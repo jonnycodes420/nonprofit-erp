@@ -1246,7 +1246,10 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       const countIn = l => { const m = /^(Nobody|[\d,]+) (?:person is|people are)?/.exec(String(l || "")); return !m ? undefined : m[1] === "Nobody" ? 0 : num(m[1]); };
       for (const [w, l] of [["LYBUNT", lyL], ["lapsed", lapL]]) if (l && countIn(l) === undefined) diffs.push(`Atlas, asked how many ${w} donors, gave no count: ${l}`);
       agree(`LYBUNT, Atlas against the key${label ? ` (${label})` : ""}`, [["the key", key.lybunt.length], ["Atlas, asked how many LYBUNT donors", countIn(lyL)]]);
-      agree(`Lapsed, Atlas against the key${label ? ` (${label})` : ""}`, [["the key", key.lapsed.length], ["Atlas, asked how many lapsed donors", countIn(lapL)]]);
+      // The registry's Lapsed (DEFINE-1: Atlas and Ask) leaves out anyone marked deceased; the Donors list's Lapsed filter,
+      // compared above with the key, does not. That split predates ATLAS-13 and is in its report for the next brief.
+      const dead13 = new Set((await q(`SELECT id FROM donors WHERE org_id = $1 AND deceased IS TRUE`, [orgId])).map(r => r.id));
+      agree(`Lapsed, Atlas against the key${label ? ` (${label})` : ""}`, [["the key, less anyone marked deceased (the registry's rule)", key.lapsed.filter(id => !dead13.has(id)).length], ["Atlas, asked how many lapsed donors", countIn(lapL)]]);
       const fyName = `fiscal year ${String(ly.currentPeriod.from).slice(0, 4)}`;
       if (lyL && !String(lyL).includes(fyName)) diffs.push(`LYBUNT: Atlas's answer does not name its period ("${fyName}…"): ${lyL}`);
       const cy = key.between(`${yr}-01-01`, key.asOf);
