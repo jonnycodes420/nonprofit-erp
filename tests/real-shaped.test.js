@@ -220,6 +220,9 @@ async function main() {
   // IMPORT-13: REAL_SHAPED_ONLY=I13 runs §I13 alone (tests/lib/import13Checks.js, the gauntlet in order); CI runs everything.
   const i13 = () => require("./lib/import13Checks").import13({ ok, api, q, freshOrg, importJob, surfaces, XLSX, snapshot, snapDiff, drainQueue });
   if (process.env.REAL_SHAPED_ONLY === "I13") { await i13(); await closeDb(); summary(); return; }
+  // IMPORT-14: REAL_SHAPED_ONLY=I14 runs §I14 alone (tests/lib/import14Round2.js, round 2 of the stress test); I14_SCALE=1 adds the 100K import (nightly)
+  const i14 = () => require("./lib/import14Round2").import14Round2({ ok, api, q, freshOrg, importJob, surfaces, drainQueue });
+  if (process.env.REAL_SHAPED_ONLY === "I14") { await i14(); await closeDb(); summary(); return; }
   const ORG = "org_hs1real";
   const tok = await freshOrg(ORG, "Real-shaped (test)");
   const gSheets = await sheetsOf("jp-gift-history-287.xlsx");
@@ -638,6 +641,7 @@ async function main() {
   await n10c();
   await n10d();   // NUMBERS-10 item 6
   await i13();   // IMPORT-13: the gauntlet
+  await i14();   // IMPORT-14: round 2
 
   await closeDb();
   summary();

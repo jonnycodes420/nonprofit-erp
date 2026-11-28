@@ -50,6 +50,7 @@ const PW = require("../pledgeWrite");   // FIX-60: the one writer of a pledge an
 // when it says "none".
 const DM = require("../donorMatch");
 const PM = require("../personMatch");
+const ME = require("../server/imports/matchEvidence");
 
 // FIX-55 · THE FILE IS SENT ONCE. The first preview keeps the cells it read
 // under their fingerprint (`fileKey`), for this org, for half an hour; a re-read
@@ -196,8 +197,10 @@ async function deletedPeopleIndex(orgId) {
 }
 
 // Who each record in the file is in this org: matched, new, or a question.
-async function matchPeople(orgId, u, answers, privacy) {
+async function matchPeople(orgId, u, answers, privacy, opts = {}) {
   const out = new Map();
+  const undone = await require("../server/imports/trashedByUndo").undoneIndex(query, orgId);   // IMPORT-14
+  const comeBack = [];
   const picks = (answers && answers.people) || {};
   const deletedPicks = (answers && answers.deletedPeople) || {};
   const idx = await orgPeopleIndex(orgId);
@@ -224,10 +227,14 @@ async function matchPeople(orgId, u, answers, privacy) {
       }
       if (!idx.mightMatch(p.email, nm)) { members.push({ name: nm, status: "new", id: null }); continue; }
       const m = await DM.matchDonor(orgId, { email: p.email, name: nm, line1: p.address, postal: p.zip }, sq);
-      if (m.state === "matched" && m.selectedId) {
-        const d = living(m.selectedId);
-        members.push({ name: nm, status: "matched", id: m.selectedId, by: m.by || "name", isClient: !!(d && d.isClient) });
-      } else if (m.state === "choices") members.push({ name: nm, status: "ambiguous", id: null, candidates: m.choices || [] });
+      // IMPORT-14: a name match needs evidence when the emails disagree; a question carries its group
+      const v = ME.judge(m, p, nm, snap);
+      const vg = v && v.status === "ambiguous" ? ME.groupPick(v, answers) : null;
+      if (v && (vg || v.status !== "ambiguous")) {
+        const w = vg || v;
+        const d = w.id ? living(w.id) : null;
+        members.push({ name: nm, status: w.status, id: w.id || null, by: w.by || null, isClient: !!(d && d.isClient) });
+      } else if (v) members.push({ name: nm, status: "ambiguous", id: null, candidates: v.candidates, group: v.group, suggested: v.suggested });
       else {
         // A one-word name ("Arnold") is weak to CHECK-2 by design; the record
         // with exactly that name, when there is only one, is still that record.
@@ -237,6 +244,14 @@ async function matchPeople(orgId, u, answers, privacy) {
           members.push({ name: nm, status: "matched", id: exact, by: "the same name", isClient: !!(d && d.isClient) });
         } else members.push({ name: nm, status: "new", id: null });
       }
+    }
+    // IMPORT-14: someone an undo of their own file put in the trash comes back, by the ID or the email
+    if (undone.size) for (const [i, x] of members.entries()) {
+      if (i !== 0 || x.status !== "new" || x.by === "you") continue;
+      const hit = undone.find({ externalId: p.externalId, email: p.email });
+      if (!hit) continue;
+      members[i] = { name: x.name, status: "matched", id: hit.id, by: `${hit.by}, back from the trash`, fromTrash: true };
+      comeBack.push(hit.id);
     }
     // FIX-54: a name the matcher calls new may be someone she deleted
     for (const [i, x] of members.entries()) {
@@ -256,6 +271,10 @@ async function matchPeople(orgId, u, answers, privacy) {
     const client = privacy.on && (members.some(x => x.isClient || (x.id && privacy.clientIds.has(x.id))) || (p.email && privacy.clientEmails.has(p.email)));
     out.set(p.key, { members, client });
   }
+  out.snap = snap;   // IMPORT-14: the matched list names the record each match went to
+  out.fromTrash = comeBack;
+  // IMPORT-14: the write brings them back inside its transaction, stamped for this file, so its Undo puts them back
+  if (opts.restoreFor && comeBack.length) await require("../server/imports/trashedByUndo").bringBackForImport(orgId, comeBack, opts.restoreFor.who, opts.restoreFor.fileKey);
   return out;
 }
 
@@ -461,7 +480,7 @@ async function saveMappingAfter(orgId, body, who) {
     [newId("ism"), orgId, key, JSON.stringify(Rm.fileHeaders(body.sheets)), JSON.stringify(mapping), who.id, who.name]);
 }
 
-async function buildUnderstanding(req, body) {
+async function buildUnderstanding(req, body, opts = {}) {
   const orgId = req.user.orgId;
   const Rm = await R();
   const tz = await ctx.orgTz(orgId).catch(() => null);
@@ -480,13 +499,16 @@ async function buildUnderstanding(req, body) {
   }
   u.savedMapping = saved ? { id: saved.id, savedAt: saved.savedAt, columns: Object.keys(savedOv).length } : null;
   const privacy = await require("../clientSafe").privacyFor(orgId).catch(() => ({ on: false, clientIds: new Set(), clientEmails: new Set() }));
-  const matches = await matchPeople(orgId, u, body.answers, privacy);
+  const matches = await matchPeople(orgId, u, body.answers, privacy, opts);
   // who-questions: two people of one name in this org
   for (const p of u.people) {
     const m = matches.get(p.key);
     for (const x of m.members) if (x.status === "ambiguous") {
-      u.questions.push({ id: `person:${p.key}|${x.name}`, kind: "person", key: `${p.key}|${x.name}`,
-        text: `Your records have more than one ${x.name}. Which one is on row ${String(p.lines[0]).split(":")[1]}?`,
+      const row = String(p.lines[0]).split(":")[1] || p.lines[0];
+      u.questions.push({ id: `person:${p.key}|${x.name}`, kind: "person", key: `${p.key}|${x.name}`, group: x.group || "sameName", suggested: x.suggested || null,
+        text: x.group === "otherEmail"
+          ? `${x.name} on row ${row}${p.email ? ` (${p.email})` : ""} has the same name as ${x.candidates[0].name}${x.candidates[0].email ? ` (${x.candidates[0].email})` : ""} in Steward. The same person?`
+          : `Your records have more than one ${x.name}. Which one is on row ${row}?`,
         options: [...x.candidates.map(c => ({ key: c.id, label: `${c.name}${c.email ? ", " + c.email : ""}` })), { key: "new", label: "Someone new" }] });
     }
   }
@@ -573,6 +595,11 @@ async function buildUnderstanding(req, body) {
   u.peopleLine = { persons: personsNow, new: newPeople, matched: matchedPeople, waiting: waitingPeople, balanced: newPeople + matchedPeople + waitingPeople === personsNow,
     sentence: `${personsNow.toLocaleString("en-US")} ${personsNow === 1 ? "person" : "people"}: ${newPeople.toLocaleString("en-US")} new, ${matchedPeople.toLocaleString("en-US")} already in Steward`
       + (waitingPeople ? `, ${waitingPeople.toLocaleString("en-US")} waiting on your answer` : "") };
+  // IMPORT-14: no row is matched without being shown; the questions come in groups, each with one answer for all
+  u.matchedList = ME.matchedList(u, matches, matches.snap);
+  u.questionGroups = ME.questionGroups(u.questions);
+  const nBack = (matches.fromTrash || []).length;
+  u.fromTrash = nBack ? { count: nBack, sentence: `${nBack.toLocaleString("en-US")} ${nBack === 1 ? "person comes" : "people come"} back from the trash instead of being made again: an import you undid had made them, and they match by the ID in your file or the email.` } : null;
   // an event already on the calendar with the suggested name. IMPORT-10 (shared/eventMatch.js):
   // case, spacing and punctuation never make a second event; a close name asks "Did you mean …?"
   // the name the commit gives the event: hers, the file's (its title rows), or the date question's guess
@@ -752,7 +779,7 @@ function stageForRoles(roles) {
 async function writePlan({ req, body, importId, who, report }) {
   const orgId = req.user.orgId;
   await report("Reading the file", 0, 0, true);
-  const out = await buildUnderstanding(req, { ...body, useModel: false });
+  const out = await buildUnderstanding(req, { ...body, useModel: false }, { restoreFor: { who, fileKey: fileFingerprint(body) } });   // IMPORT-14
   const { u, matches } = out;
   const Rm = await R();
   if (!u.ready) return { status: 409, body: { error: "questions_open", message: `${u.questions.length} ${u.questions.length === 1 ? "question needs" : "questions need"} an answer first.`, questions: u.questions } };

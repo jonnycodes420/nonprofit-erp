@@ -1,0 +1,73 @@
+// shared/importTypeWords.js · IMPORT-14 item 4. A PLAIN FILE'S PLEDGES AND SOFT CREDITS ARE REAL.
+//
+// Round 2: "the Type column was mapped to Transaction type, and the Pledge row
+// still imported as a cash gift. Pete has no pledge, no Pledges tab, and no $400
+// balance after his $200 payment." Pledge meaning came only from a recognised
+// export (Salesforce's Stage) or a Method of "Pledge"; a generic Type, Gift type
+// or Kind column only labelled the row. And: "the soft credit is not a soft
+// credit: it is custom-field text on Sam, Sue was never created as a person."
+// A soft-credit name nobody else in the file was became a note on the gift.
+//
+// Pure, so the reader (shared/sheetRead.js) and its tests share one rule:
+//   · typeSaysPledge(type): a Type whose words say pledge, commitment or promise
+//     (and not a payment on one) is a pledge, written through the one pledge path;
+//   · typeSaysPayment(type): "Payment", "Pledge payment", "Installment" is money
+//     that pays the person's pledge in this file when no link names one;
+//   · linkTypePayments: those payments onto the pledge (the earliest one of the
+//     same person dated on or before the payment, else their only one);
+//   · softCreditPeople: a soft-credit name no person in the file carries is a
+//     person of its own (matched against the org like any other, or created),
+//     so the credit is a real gift_soft_credits row, never money and never text.
+"use strict";
+
+const PLEDGE_RE = /\b(pledge|pledged|commitment|committed|promise|promised)\b/i;
+const PAYMENT_RE = /\b(payment|paid|installment|instalment)\b/i;
+
+export const typeSaysPledge = t => !!t && PLEDGE_RE.test(t) && !PAYMENT_RE.test(t);
+export const typeSaysPayment = t => !!t && PAYMENT_RE.test(t);
+
+// gifts with typePayment and no pledgeOf get the person's pledge in this file.
+export function linkTypePayments(gifts, pledges) {
+  const byPerson = new Map();
+  for (const p of pledges) { const a = byPerson.get(p.personKey) || []; a.push(p); byPerson.set(p.personKey, a); }
+  for (const a of byPerson.values()) a.sort((x, y) => String(x.date || "").localeCompare(String(y.date || "")) || x.line - y.line);
+  let linked = 0;
+  for (const g of gifts) {
+    if (!g.typePayment || g.pledgeOf) continue;
+    const mine = byPerson.get(g.personKey) || [];
+    const p = mine.filter(x => !x.date || !g.date || x.date <= g.date).find(x => (x.openCents || 0) > 0) || (mine.length === 1 ? mine[0] : null);
+    if (!p) continue;
+    g.pledgeOf = p.rowId;
+    p.paidCents = (p.paidCents || 0) + g.cents;
+    p.openCents = Math.max(0, (p.pledgeCents || 0) - p.paidCents);
+    p.why = `${p.why}; ${g.who} paid ${dollars(g.cents)} on row ${g.line}, ${dollars(p.openCents)} still open`;
+    linked++;
+  }
+  return linked;
+}
+const dollars = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// A soft-credit ref that reads as a person's name (letters, not an ID).
+const nk = v => String(v || "").toLowerCase().replace(/[^a-z0-9& ]+/g, " ").replace(/\s+/g, " ").trim();
+const readsAsName = r => /[a-z]/i.test(r) && !/^[a-z]{0,3}[-_ ]?\d+$/i.test(String(r).trim()) && !/@/.test(r);
+
+// columnCredits: [{ giftRowId, sheet, line, refs }]; people: the reader's Map.
+// makePerson(name, credit) returns a person object for the Map. Returns the people added.
+export function softCreditPeople(columnCredits, people, makePerson) {
+  const known = new Set();
+  for (const p of people.values()) {
+    if (p.name) known.add(nk(p.name));
+    for (const q of p.people || []) if (q && q.name) known.add(nk(q.name));
+    for (const id of [p.externalId, ...(p.ids || []), ...(p.otherIds || [])].filter(Boolean)) known.add(String(id).toLowerCase());
+  }
+  const added = [];
+  for (const c of columnCredits) for (const ref of c.refs) {
+    const k = nk(ref);
+    if (!k || known.has(k) || known.has(String(ref).toLowerCase()) || !readsAsName(ref)) continue;
+    known.add(k);
+    const p = makePerson(String(ref).trim(), c);
+    people.set(p.key, p);
+    added.push(p);
+  }
+  return added;
+}

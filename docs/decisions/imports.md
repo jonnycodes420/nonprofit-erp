@@ -375,6 +375,29 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     "Undone, except 1 person you kept: Leah (a note was added Nov 27)", and the confirm names them first.
   Rows from before: `scripts/ops/import13-gauntlet-rows.js` (read only, counts by org).
 
+- **The migration finishes, whatever the file and whatever's already there (IMPORT-14).** Graded by
+  `tests/fixtures/import/gauntlet/round2/` (`tests/real-shaped.test.js` §I14, `tests/lib/import14Round2.js`):
+  · **A candidate needs evidence** (`server/imports/matchEvidence.js` over CHECK-2's one matcher). The numbers in a name
+    are part of it (`donorMatch.nameFit`: "Scale2000 Donor 0031" is not "Scale1000 Donor 0031"). The same email or the old
+    system's ID is a sure match. A name match is sure when nothing disagrees; when the file's email and the record's differ,
+    the address, phone or ZIP must agree too, else it is a question when the full names are the same and someone new when
+    they are not. Questions carry their group ("More than one person in Steward has this name", "Same name, different
+    email"), each answered at once (`answers.peopleGroups = { sameName | otherEmail: "new" | "suggested" }`), and "Treat every
+    remaining one as someone new" (`answers.peopleRest = "new"`) sits at the top. Every match is listed with its reason
+    (`u.matchedList`), counted from the same members as the People line, so nobody is matched unshown.
+  · **Restore says what comes back** (`server/donors/restoreWords.js`). An import's Undo removes its gifts; each trash row it
+    writes keeps what it took (`__giftsRemoved`), and the Trash row, the restore confirm (`GET /trash/people/restore-preview`)
+    and the restore's answer read one sentence: "Donor 0003 and 25 gifts, $412.50", or "Donor 0003. Their 25 gifts ($X) were
+    removed when you undid the import on Nov 27; import the file again to bring them back."
+  · **The same file after its Undo brings its people back** (`server/imports/trashedByUndo.js`): a person an undo of their own
+    file trashed is matched by the old system's ID or the email (never a name), counted on the preview ("N people come back
+    from the trash"), brought back inside the import's one transaction and stamped for this file, so its Undo puts them back.
+  · **A plain file's pledges and soft credits are real** (`shared/importTypeWords.js`). A Type, Gift type or Kind that says
+    pledge, commitment or promise is a pledge through the one pledge path; a later "Payment" row of the same person pays it.
+    A soft-credit name no one in the file carries is a person of their own (matched or created), so the credit is a
+    `gift_soft_credits` row, never money and never a note.
+  Rows from before: `scripts/ops/import14-funds-and-restores-readonly.js` (read only, counts by org).
+
 ## Gotchas
 - **A catch inside the mapper's memos turned a TDZ bug into "No rows ready — map a column".** Make
   `rethrowProgrammerError(e)` the first line of those catches, and use `errorMessage` in async handlers. (BUILD-84)

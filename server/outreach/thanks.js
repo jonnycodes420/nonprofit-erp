@@ -36,6 +36,7 @@ let app = routers.r0;
 // that makes a thank-you queue a lie.
 app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
+  const TB_LIST = require("../../shared/numbers/thankBacklog");
   const rows = await query(
     `SELECT t.id, t.donor_id, t.gift_id, t.body, t.voice, t.opened_at, t.created_at,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
@@ -47,8 +48,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
        JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
        JOIN gifts g ON g.id = t.gift_id AND g.org_id = t.org_id
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = t.org_id
-      WHERE t.org_id = ? AND t.sent_at IS NULL AND t.skipped_at IS NULL
-        AND d.deleted_at IS NULL AND d.deceased IS NOT TRUE   -- PEOPLE-1: kept, not offered (Undo brings them back)
+      WHERE t.org_id = ? AND ${TB_LIST.READY("t", "g", "d")}   -- IMPORT-14: the backlog's READY (PEOPLE-1's deleted and deceased stay out)
       ORDER BY g.amount DESC, t.created_at ASC`, [orgId]);
   const [org] = await query("SELECT name, voice_samples FROM orgs WHERE id=?", [orgId]);
   const BKq = await import("../../shared/brandKit.js");
@@ -71,12 +71,15 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const beforeWords = before ? ` ${before.toLocaleString("en-US")} more ${before === 1 ? "draft is" : "drafts are"} for ${before === 1 ? "a gift" : "gifts"} dated before ${sinceWords}.` : "";
   const backlog = { ...bl, sinceWords, inside, before, source: { key: "unthanked", params: { since } }, definition: TB.SENTENCE,
     sentence: bl.n !== inside || bl.drafted !== bl.n || before ? TB.backlogWords(bl, sinceWords) + beforeWords : null };
+  // IMPORT-14 item 5: the headline's number is the backlog's own count of ready drafts, the call its detail
+  // line and Reports read; the list above is that same set (READY), so the two cannot part.
+  const ready = bl.ready;
   res.json({
-    count: rows.length,
+    count: ready,
     backlog,
     // The sentence Home shows. Numbers under ten spelled, BUILD-86 C.2's rule.
-    headline: rows.length === 0 ? null
-      : `${["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][rows.length] || rows.length} thank-you${rows.length === 1 ? "" : "s"} ready.`,
+    headline: ready === 0 ? null
+      : `${["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][ready] || ready.toLocaleString("en-US")} thank-you${ready === 1 ? "" : "s"} ready.`,
     // "Mark all as sent" is offered only when every draft has been opened.
     allOpened: rows.length > 0 && rows.every(r => !!r.opened_at),
     voice: { ready: voice.ready, samples: voice.count, needs: Math.max(0, draftMod.VOICE_SAMPLE_MIN - voice.count) },

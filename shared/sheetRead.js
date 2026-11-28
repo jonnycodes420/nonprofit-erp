@@ -35,7 +35,8 @@ import { SECTION_LABEL_RE, noteLine as NOTE_LINE, fixZip, rowLedger as ledgerOf 
 import { readTotalRow, checkHeadline } from "./totalRows.js";
 import { applySheetKinds, linkGiftSheetsById, joinSentence, sheetsSetAside } from "./sheetWorkbook.js";   // IMPORT-11
 import { rowChecks, rowCheckLists } from "./importRowChecks.js";   // IMPORT-11: the cap, copies, far outside, future-dated
-import * as GR from "./importGiftRules.js";   // IMPORT-13: one gift per ID, unreadable dates, total lines, email-only rows
+import * as GR from "./importGiftRules.js";
+import { typeSaysPledge, typeSaysPayment, linkTypePayments, softCreditPeople } from "./importTypeWords.js";   // IMPORT-14: a plain file's pledges and soft credits   // IMPORT-13: one gift per ID, unreadable dates, total lines, email-only rows
 import { GIFT_EXTRA_HEADER_ROLES, GIFT_EXTRA_ROLE_LABELS, SOFT_CREDIT_STATUS, softCreditRow, takeGiftExtras, settleGiftExtras } from "./giftExtras.js";   // IMPORT-12
 import { RESTRICTION_CODES, MAILING_REMOVE_RE, SHARED_PHONE_MAX, countLines,
   demotePeopleSheetAmounts, mergedLinesOf, partnersAndHouseholds, spouseQuestion, choiceLines, amountChecks, importButtonSentence,
@@ -97,7 +98,7 @@ const HEADER_ROLES = [
   ["frequency", ["frequency", "recurring", "recurrence", "interval", "schedule", "how often", "gift frequency"]],
   ["paid", ["completed", "paid", "paid?", "collected", "fulfilled", "received?", "complete", "paid yet"]],
   ["status", ["status", "stage", "payment status", "gift status", "transaction status"]],
-  ["type", ["type", "transaction type", "txn type", "gift type"]],
+  ["type", ["type", "transaction type", "txn type", "gift type", "kind", "gift kind"]],
   ["pledgeTotal", ["pledge total", "total pledged", "total pledge", "3 yr total", "3 year total", "three year total", "multi-year total", "commitment", "total commitment"]],
   ["fund", ["fund", "designation", "fund name", "gl code", "fund/designation", "restricted to", "gl_code"]],
   ["campaign", ["campaign", "appeal", "campaign title", "campaign name", "solicit code", "appeal name", "event", "solicit_code"]],
@@ -1442,6 +1443,9 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const paidCol = role("paid");
       const methodRaw = s(get(b, "method"));
       if (/^pledge$/i.test(methodRaw)) { paid = false; paidSource = "file"; }
+      // IMPORT-14: a Type, Gift type or Kind that says pledge, commitment or promise is a pledge, not cash
+      const typePledge = !pledgeList && typeSaysPledge(type);
+      if (typePledge) { paid = false; paidSource = "file"; }
       if (paidCol) {
         const yn = yesNo(get(b, "paid"));
         if (yn === true) { paid = true; paidSource = "file"; }
@@ -1545,17 +1549,23 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         pledges.push({ ...base, note: noteParts.join(". ") || null, kind: "pledge", pledgeCents: cents(amt), years: 1, thisYearCents: cents(amt), paidCents: 0, openCents: cents(amt),
                        installments: [{ seq: 1, dueDate: singleDue(dueBase), cents: cents(amt), paid: false }],
                        dueDate: singleDue(dueBase), datedBy: ownDate ? datedBy : (dueBase ? answers.pledgeDue : "none"), why: paidSource === "you" ? "you said not yet paid" : /^pledge$/i.test(methodRaw) ? `Method "Pledge": a promise, not yet paid`
+                         : typePledge && !paidCol && !(status && (STATUS_PAID.has(status) || STATUS_PLEDGE.has(status))) ? `${role("type").header || "Type"} "${type}": a promise, not yet paid`
                          : pledgeList && !paidCol ? `"${t.header[role("amount").index]}": a promise, not yet paid` : `"${t.header[(paidCol || role("status") || {}).index] || "Status"}" says not yet paid` });
         person.roles.add("pledger");
         continue;
       }
-      gifts.push({ ...base, kind: "gift" });
+      gifts.push({ ...base, kind: "gift", ...(typeSaysPayment(type) ? { typePayment: true } : {}) });   // IMPORT-14: a payment finds its pledge
       person.roles.add("donor");
       personGiftCents.set(pkey, (personGiftCents.get(pkey) || 0) + cents(amt));
     }
   }
   // IMPORT-12: a refund nets against its gift; soft credits find their gift and person; payments their pledge
+  // IMPORT-14: a soft-credit name nobody in the file carries is a person of their own (matched or created), never text
+  softCreditPeople(columnCredits, people, (name, c) => ({ key: `soft:${name.toLowerCase()}`, name, kind: isOrgName(name) ? "organization" : "person", household: null, people: [],
+    email: null, phone: null, address: null, address2: null, city: null, state: null, zip: null, country: null, externalId: null, lines: [`${c.sheet}:${c.line}`],
+    roles: new Set(), attendance: null, comms: {}, kept: {}, flags: [], personNotes: [], rawName: name, firstTable: null, firstSheet: c.sheet, firstLine: c.line, softCredited: true }));
   const { refunds, soft } = settleGiftExtras({ refundCands, columnCredits, rowCredits, gifts, pledges, people: [...people.values()], aside, fmt$ });
+  linkTypePayments(gifts, pledges);   // IMPORT-14: "Payment" rows pay the person's pledge in this file
   // "Gave at dinner" beside a gift sheet: skipped only when it foots, person by
   // person, against the gifts this file gives them; otherwise kept, never lost.
   // "Gave at dinner", Lifetime, Last gift beside a gift sheet: checked person by

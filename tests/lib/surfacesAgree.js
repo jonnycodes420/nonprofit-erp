@@ -62,6 +62,9 @@
 //             flows20 (FLOWS-20, tests/lib/flows20Checks.js: journeyCounts, the list header vs
 //             How it is going vs the rows, against entries of people on file),
 //             define1 (DEFINE-1, tests/lib/define1Checks.js: populations, endedPace)
+//             import14 (IMPORT-14 item 5, tests/lib/import14Checks.js: thankHeadline, mergeLifetime)
+//   merge     IMPORT-14: { keptId, lifetime } from POST /data-health/merge, read right after it: the
+//             dialog's Lifetime against the kept person's profile
 //   only      [names]: run just these checks (FLOWS-11)
 //   plantEvent (eventId, { rep, kiosk }) => { rep, kiosk }: change an event's
 //             bodies before its checks, to prove they can go red (FIX-59)
@@ -1309,6 +1312,9 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   if (!skipSet.has("numbers10softevent")) await require("./numbers10SoftEventChecks").numbers10SoftEventChecks({ orgId, get, q, agree, skip });   // NUMBERS-10 items 3, 5
   // ── REPORTS-6 · the Board view = the board deck = its PDF = Your dashboard's tiles = the reports (tests/lib/reports6Checks.js) ──
   if (!skipSet.has("reports6")) await require("./reports6Checks").reports6Checks({ get, raw, agree, skip });
+  // ── IMPORT-14 item 5 · Home's "N thank-yous ready" = its count = its drafts, each for a gift that has come in;
+  //    a merge's "Lifetime giving is now" = the profile's (ctx.merge, tests/lib/import14Checks.js) ──
+  if (!skipSet.has("import14")) await require("./import14Checks").import14Checks({ orgId, get, q, agree, diffs, skip: skipSet, merge: ctx.merge, today: orgTime.orgToday(org || {}, new Date(testNow())) });
 
   // TRUTH-1: a disagreement logged in docs/defects.md (tests/lib/knownDefects.js),
   // at exactly the value its defect predicts, is still found and still printed,
