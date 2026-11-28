@@ -61,6 +61,10 @@ const RULES = [
   // HOME-7: keeping this week's five changes nothing on screen; Not now, Doesn't fit, Done and Add to calls move the deck and tasks.
   [/^\/home\/five\/start$/, []],
   [/^\/home\/five\b/, ["insights", "task"]],
+  // REPORTS-6: "Do something with these people" makes a group, a mailing draft (with its list) or call steps, and
+  // their Undos take them back; a report's schedule and Your dashboard's tiles move no figure (their screens re-read).
+  [/^\/report-people\/(group|mailing|calls|batches)\b/, ["group", "person", "draft", "task"]],
+  [/^\/report-schedules\b|^\/your-dashboard\b/, []],
   [/^\/donor-relationships?\b/, ["person", "totals", "pledge"]],
   [/^\/gift-attribution\b/, ["gift", "person", "totals"]],
   // LETTERS-1: "Mark these as sent" stamps each printed gift's acknowledgment (and its thank-you when she says so).
