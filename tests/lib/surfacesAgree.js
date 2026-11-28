@@ -1309,6 +1309,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   //    pledges; Room to give's usual gift is the profile's Average gift; the thank-you line and the rail name one gift
   //    (tests/lib/numbers11MoveChecks.js, Rufus's and Epsilon's shapes in real-shaped §N11B) ──
   if (!skipSet.has("numbers11moves")) await require("./numbers11MoveChecks").numbers11MoveChecks({ orgId, get, q, agree, skip });
+  // ── numbers11 F3 · NUMBERS-11 item 3 · Finance's buckets foot to every gift on file; one donor count for Annual and Year over year (tests/lib/numbers11FinanceChecks.js) ──
+  if (!skipSet.has("numbers11finance")) await require("./numbers11FinanceChecks").numbers11FinanceChecks({ orgId, get, q, agree, skip });
 
   // TRUTH-1: a disagreement logged in docs/defects.md (tests/lib/knownDefects.js),
   // at exactly the value its defect predicts, is still found and still printed,

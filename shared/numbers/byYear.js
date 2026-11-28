@@ -26,6 +26,7 @@ const { AFTER_IMPORT, LIFETIME } = require("./lifetime");
 const { FIRST_DATE, FIRST_ON_FILE_AGG, EARLIER, IMPORTED_FIRST } = require("./firstGift");
 const { IS_CREDIT, NOT_CREDIT } = require("../../creditTypes");
 const { COUNTED } = require("./giftCount");   // TRUTH-3: one rule for counting a gift
+const { GIVER_ROW } = require("./donorCount");   // NUMBERS-11 item 3: a gift refunded in full makes nobody a donor, as the Annual report counts
 
 const PERSON_YEARS_MAX = 40;   // a longer history than this is very rare; older gifts get one row
 const ORG_YEARS = 10;
@@ -208,7 +209,7 @@ function donorKindsSql(orgId, spans) {
               FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::text[]) AS y(k, f, t, pf, pt)
               JOIN gifts g ON g.org_id = ? AND g.date >= y.f AND g.date <= y.t AND ${MONEY("g")}
              GROUP BY y.k, y.f, y.pf, y.pt, g.donor_id, g.org_id
-            HAVING COUNT(*) FILTER (WHERE g.amount > 0) > 0) p
+            HAVING COUNT(*) FILTER (WHERE ${GIVER_ROW("g")}) > 0) p
       JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
       LEFT JOIN (SELECT fg.donor_id, ${FIRST_ON_FILE_AGG("fg")} AS first FROM gifts fg WHERE fg.org_id = ? GROUP BY fg.donor_id) fa
              ON fa.donor_id = d.id
@@ -262,7 +263,7 @@ function orgYearsSql(orgId, spans) {
   const perPerson = spans.map((s, i) => `SUM(g.amount) FILTER (WHERE g.i${i}) AS s${i},
              COUNT(*) FILTER (WHERE g.i${i} AND g.gift) AS n${i},
              MAX(g.amount) FILTER (WHERE g.i${i} AND g.amount > 0) AS mx${i},
-             COUNT(*) FILTER (WHERE g.i${i} AND g.amount > 0) AS pos${i}`);
+             COUNT(*) FILTER (WHERE g.i${i} AND ${GIVER_ROW("g")}) AS pos${i}`);
   const kindArgs = [];
   const perSpan = spans.map((s, i) => {
     const giver = `p.pos${i} > 0 AND p.erased_at IS NULL`;
