@@ -31,6 +31,7 @@ import { countLabel } from "./countWords.js";
 import { guessDates, amountTidier } from "./sheetGuesses.js";   // IMPORT-9
 import { AUCTION_HEADER_ROLES, AUCTION_ROLE_LABELS, tidyAuctionColumns, auctionFactsOf, auctionValueQuestion } from "./auctionSheet.js";   // ASKS-1
 import { moneyOf, looksMoney, hasCurrencyMark, serialToIso } from "./sheetCells.js";
+import { localiseGrid, currencyWord, EUROPEAN_HEADER_ROLES, CURRENCY_HEADER_RE } from "./localeCells.js";   // IMPORT-14: 1.234,56 and Montant
 import { SECTION_LABEL_RE, noteLine as NOTE_LINE, fixZip, rowLedger as ledgerOf } from "./importRows.js";
 import { readTotalRow, checkHeadline } from "./totalRows.js";
 import { applySheetKinds, linkGiftSheetsById, joinSentence, sheetsSetAside } from "./sheetWorkbook.js";   // IMPORT-11
@@ -140,6 +141,7 @@ const HEADER_ROLES = [
   ["staff", ["staff", "employee", "staff member", "staff?"]],
   ...AUCTION_HEADER_ROLES,   // ASKS-1: Bidder, Winning bid, Item, Value (shared/auctionSheet.js)
   ...GIFT_EXTRA_HEADER_ROLES,   // IMPORT-12 (shared/giftExtras.js)
+  ...EUROPEAN_HEADER_ROLES,   // IMPORT-14: Nom, Montant, Datum (shared/localeCells.js)
 ];
 // A column that adds up money kept elsewhere ("Gave at dinner" beside a Gifts
 // sheet). Checked against the gifts before it is skipped; one that does not
@@ -636,6 +638,7 @@ export function mapColumns(table, opts = {}) {
     const p = profileColumn(table, c, opts);
     const col = { index: c, header: header[c], profile: p, role: null, reason: "", by: null };
     if (!p.count) { col.role = "ignore"; col.reason = "the column is empty"; col.by = "rule"; cols.push(col); continue; }
+    if (CURRENCY_HEADER_RE.test(h) && p.sample.some(v => currencyWord(v) && !/^usd$/i.test(v))) { col.role = "giftNote"; col.reason = "the currency, kept on each gift's note"; col.by = "rule"; cols.push(col); continue; }   // IMPORT-14
     if (IGNORED_HEADERS.has(h)) { col.role = "ignore"; col.reason = IGNORED_HEADERS.get(h); col.by = "rule"; cols.push(col); continue; }
     if (!h && labelsOnly(table, c)) { col.role = "ignore"; col.reason = "section labels and totals, not a column"; col.by = "rule"; cols.push(col); continue; }
     let role = HEADER_INDEX.get(h) || null;
@@ -713,7 +716,7 @@ export function applyOverrides(cols, overrides = {}) {
     if (!col || !byKey(k)) continue;
     if (!ROLE_LABELS[role]) { refused.push({ header: col.header, role, reason: "not a place Steward can put a column" }); continue; }
     if (!["ignore", "note", "giftNote", "category", "keep", "logistics"].includes(role) && !contentFits(role, col.profile)) {
-      refused.push({ header: col.header, role, reason: `the cells in "${col.header}" do not read as ${ROLE_LABELS[role].toLowerCase()}` });
+      refused.push({ header: col.header, role, reason: `This column has no ${role === "amount" || role === "pledgeTotal" ? "amounts" : role === "date" ? "dates" : ROLE_LABELS[role].toLowerCase()} Steward can read: ${(col.profile.sample || []).slice(0, 3).map(v => `'${v}'`).join(", ")}…` });   // IMPORT-14: said on the column, never a silent revert
       continue;
     }
     // the role moves: whoever held it lets go
@@ -881,10 +884,11 @@ export function pairExportFiles(files = []) {
 //            rows: { "<sheet>:<line>": "gift" | "pledge" | "skip" } }
 export function understand({ sheets = [], fileName = "", today, overrides = {}, answers = {}, ownPhones = [] } = {}) {
   const T = today || new Date().toISOString().slice(0, 10);
-  const all = [], notes = [];
+  const all = [], notes = [], localeAsks = [];
   for (const sh of sheets) {
+    const lg = localiseGrid(sh.grid || [], answers, sh.name); localeAsks.push(...lg.questions);   // IMPORT-14: 1.234,56, asked once when a column reads both ways
     // IMPORT-5: a report that writes its customer above their lines (QuickBooks) gives each line its customer
-    const f = findTables(sh.name, reshapeKnownGrid(sh.grid || []));
+    const f = findTables(sh.name, reshapeKnownGrid(lg.grid));
     f.tables.forEach((t, i) => { t.key = `${sh.name}#${i + 1}`; all.push(t); });
     notes.push(...f.notes);
   }
@@ -1500,6 +1504,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       // HARDEN-1: a monthly word ("Reccuring") is kept on the gift as written; no plan is made from it
       if (freq.kind === "monthly" && freq.original) noteParts.push(`Frequency in your file: ${freq.original}`);
       if (dateNote) noteParts.push(dateNote);
+      { const cw = currencyWord(amtRaw); if (cw && !t.cols.some(x => x.role === "giftNote" && CURRENCY_HEADER_RE.test(hnorm(x.header)))) noteParts.push(`Currency in your file: ${cw}`); }   // IMPORT-14
       // a stable key for this row, so a second import adds nothing
       const sig = [hnorm(t.header.join("|")), who.name.toLowerCase(), email, cents(amt), methodRaw.toLowerCase(), freq.original.toLowerCase(),
                    s(get(b, "paid")).toLowerCase(), dateCol ? s(get(b, "date")) : "", s(get(b, "giftId")), extId.toLowerCase(),
@@ -1653,6 +1658,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
                      hint: "Yes marks them deposited on their own dates, so Finance does not list them as Not yet on a deposit. Pledges are not gifts yet and are not marked.",
                      options: [{ key: "yes", label: "Yes" }, { key: "no", label: "No, I still need to deposit them" }] });
   }
+  questions.push(...localeAsks);   // IMPORT-14: the number format, once for the file
   for (const q of [GR.unreadableDateQuestion({ aside, gifts, answers }), GR.emailOnlyQuestion({ aside, answers, emailOnlyUsed })]) if (q) questions.push(q);   // IMPORT-13
   const auctionQ = auctionValueQuestion(gifts, answers);   // ASKS-1: never assume what an item was worth
   if (auctionQ) questions.push(auctionQ);

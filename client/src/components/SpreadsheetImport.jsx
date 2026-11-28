@@ -22,6 +22,7 @@ import ImportGiftLine from "./ImportGiftLine";   // FIX-58: one accounting
 import { FirstLook } from "./Insights";   // INSIGHTS-1 the first look
 import { errorMessage, isNetworkFailure } from "../lib/domainError";
 import { pageOrgName } from "../lib/orgBinding";
+import { unreadableText } from "../../../shared/localeCells";   // IMPORT-14: a file whose characters didn't read is refused
 import { decodeSpreadsheetBytesDetailed, extractWorkbookFromSheetJS, analyzeWorkbookSheet, classifyWorkbookSheets } from "../../../shared/importShape";
 import { gridsFromWorkbook, gridFromText, SHEET_ROLES, pledgeMoneyWords, readsAsWorkbook } from "../../../shared/sheetRead";
 import { WorkbookImport } from "./WorkbookImport";
@@ -94,6 +95,8 @@ export async function readSheetFile(file) {
     return gridsFromWorkbook(XLSX.read(buf, { type: "array", cellDates: true }), XLSX);
   }
   const dec = decodeSpreadsheetBytesDetailed(buf);
+  const bad = unreadableText(dec.text);
+  if (bad) throw Object.assign(new Error(bad), { unreadable: true });
   return [{ name: "Sheet1", grid: gridFromText(dec.text) }];
 }
 
@@ -257,7 +260,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
         setPhase(`Read ${n(rows, "row")}${s.length > 1 ? ` on ${n(s.length, "sheet")}` : ""}. Matching the people in it with everyone already in Steward`);
         setSheets(s);
       }
-      catch (e) { if (live) { setMsg("Steward could not open that file: " + errorMessage(e)); setBusy(""); } }
+      catch (e) { if (live) { setMsg(e && e.unreadable ? e.message : "Steward could not open that file: " + errorMessage(e)); setBusy(""); } }
     })();
     return () => { live = false; };
   }, [file]);
@@ -858,6 +861,9 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                           value={!col.role ? "" : col.role === "ignore" ? "ignore" : "std:" + col.role}
                           onChange={v => setOverrides(o => ({ ...o, [`${t.key}|${col.index}`]: v === "ignore" ? "ignore" : String(v).replace(/^std:/, "") }))} />
                       </div>
+                      {/* IMPORT-14: a choice the cells refuse says why, on its column; it never reverts silently */}
+                      {(t.refused || []).filter(r => r.header === col.header).map((r, i) => (
+                        <div key={i} data-testid="sheet-column-refused" style={{ flex: "1 1 100%", fontSize: 12, color: T.ink, background: T.gold100, borderRadius: 6, padding: "4px 8px" }}>{r.reason}</div>))}
                     </div>))}
                 </div>))}
             </details>

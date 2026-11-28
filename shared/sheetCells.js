@@ -21,11 +21,11 @@ export function looksMoney(v) {
   if (typeof v === "number") return true;
   const t = s(v).replace(/^(in[- ]?kind|ik)[:\s]+/i, "").replace(/^usd\s+/i, "");
   if (!t) return false;
-  if (/^[+-]?\s*\$?\s*\(?[+-]?\$?\s*\d[\d,]*(\.\d{1,2})?\)?\s*(usd)?$/i.test(t)) return true;
+  if (/^[+-]?\s*\$?\s*\(?[+-]?\$?\s*\d[\d,]*(\.\d{1,2})?\)?\s*(usd|eur)?$/i.test(t)) return true;   // IMPORT-14: \"1234.56 EUR\" (shared/localeCells.js)
   if (/^\$?\d+(\.\d+)?[kK]$/.test(t)) return true;
   return false;
 }
-export function hasCurrencyMark(v) { return /[$€£]|usd/i.test(s(v)); }
+export function hasCurrencyMark(v) { return /[$€£]|usd|eur/i.test(s(v)); }
 
 // Excel serial day → ISO. 1900 system, with Excel's phantom Feb 29 1900.
 export function serialToIso(n) {

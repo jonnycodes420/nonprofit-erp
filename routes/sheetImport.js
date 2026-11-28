@@ -663,6 +663,8 @@ app.post("/sheet-import/understand", requireAuth, importOpen, wrap(async (req, r
     body = { ...body, sheets: kept.sheets, fileName: body.fileName || kept.fileName };
   }
   if (!body.sheets.some(sh => sh.grid.length)) return res.status(400).json({ error: "empty", message: "The file has no cells in it." });
+  // IMPORT-14: cells whose characters didn't read (a UTF-16 file read as UTF-8) are refused in one sentence, never read as people
+  { const L = await import("../shared/localeCells.js"); const bad = L.unreadableText(body.sheets.map(sh => sh.grid.slice(0, 200).map(r => (r || []).join(" ")).join("\n")).join("\n")); if (bad) return res.status(422).json({ error: "unreadable", message: bad, sentence: bad }); }
   const key = fileFingerprint(body);
   PREVIEW_FILES.set(`${req.user.orgId}|${key}`, { at: Date.now(), sheets: body.sheets, fileName: body.fileName });
   trimCache(PREVIEW_FILES);

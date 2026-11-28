@@ -5,7 +5,7 @@
 // The questions come from shared/importGiftRules.js and server/imports/knownGifts.js.
 import { T } from "../shared";
 
-export const FILE_CHOICE_IDS = ["unreadableDates", "emailOnly", "changedGifts", "noteFlags"];
+export const FILE_CHOICE_IDS = ["unreadableDates", "emailOnly", "changedGifts", "noteFlags", "numberFormat"];   // IMPORT-14: 1.234,56 or 1,234.56
 const usd = c => (c == null ? "" : (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const btn = (on, suggested) => ({ background: on ? T.greenDk : T.white, color: on ? T.white : T.ink, border: on ? "none" : suggested ? "1px dashed " + T.greenDk : "1px solid " + T.bg3,
   borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" });
@@ -14,6 +14,7 @@ const rowWords = (q, r) => {
   if (q.id === "unreadableDates") return `${where}: ${r.who || "someone"}, ${usd(r.cents)}, "${r.words}"`;
   if (q.id === "emailOnly") return `${where}: ${r.email}${r.cents != null ? `, ${usd(r.cents)}` : ""}`;
   if (q.id === "changedGifts") return `${where}: ${r.who}, ${r.sentence}`;
+  if (q.id === "numberFormat") return `${r.header}: "${r.eu.join('", "')}" and "${r.us.join('", "')}"`;
   return `${where}: ${r.name}, "${r.note}"`;
 };
 
@@ -27,7 +28,7 @@ export function FileChoices({ questions = [], answers = {}, setAnswer, disabled 
         <div style={{ fontSize: 13, fontWeight: 800, color: T.ink, margin: "0 0 6px" }}>{q.text}</div>
         {q.hint && <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>{q.hint}</div>}
         <details style={{ marginTop: 6, fontSize: 12, color: T.ink }}>
-          <summary style={{ cursor: "pointer" }}>{`See the ${q.count === 1 ? "row" : `${q.count.toLocaleString("en-US")} rows`}`}</summary>
+          <summary style={{ cursor: "pointer" }}>{q.id === "numberFormat" ? "See the amounts" : `See the ${q.count === 1 ? "row" : `${q.count.toLocaleString("en-US")} rows`}`}</summary>
           {(q.rows || []).map((r, i) => <div key={i} data-testid={`sheet-choice-${q.id}-row`}>{rowWords(q, r)}</div>)}
           {q.count > (q.rows || []).length && <div>{`and ${(q.count - q.rows.length).toLocaleString("en-US")} more`}</div>}
         </details>
@@ -36,7 +37,7 @@ export function FileChoices({ questions = [], answers = {}, setAnswer, disabled 
             <button type="button" key={o.key} data-testid={`sheet-choice-${q.id}-${o.key}`} aria-pressed={chosen === o.key} disabled={disabled}
               data-suggested={!chosen && o.key === q.default ? "1" : undefined} style={btn(chosen === o.key, !chosen && o.key === q.default)}
               onClick={() => setAnswer({ [q.id]: o.key })}>{o.label}</button>))}
-          {!chosen && <span style={{ fontSize: 12, color: T.ink3 }}>{`Steward suggests "${(q.options.find(o => o.key === q.default) || {}).label}"; it stands unless you choose.`}</span>}
+          {!chosen && q.default && <span style={{ fontSize: 12, color: T.ink3 }}>{`Steward suggests "${(q.options.find(o => o.key === q.default) || {}).label}"; it stands unless you choose.`}</span>}
         </div>
       </div>
     );
