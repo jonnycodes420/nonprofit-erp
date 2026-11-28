@@ -353,7 +353,7 @@ async function comms3({ admin }) {
   const dash = readOr("client/src/components/Dashboard.jsx"), words = readOr("client/src/lib/thankYouUndo.js");
   const rail = readOr("client/src/components/HomeRail.jsx");
   ok("§11 Home's Thank-yous count and the rail re-read after a draft or gift change (nothing fired steward:home-cards)",
-    /useChanged\(\["gift", "draft", "task", "person", "totals"\], \(\) => \{\n\s*apiFetch\("\/home\/cards"\)/.test(rail));
+    /useChanged\(\["gift", "draft", "task", "person", "totals"\], m => \{[\s\S]{0,300}?apiFetch\("\/home\/cards"\)/.test(rail));
   ok("§11 Home's Mark sent and Skip offer the shared Undo toast, naming the person and the gift, Undo through /unsent and /unskip",
     /offerUndo\(tyUndoOffer\(/.test(dash) && /\$\{what==="sent"\?"unsent":"unskip"\}/.test(dash)
     && /Marked \$\{gift\} thanked\./.test(words) && /Skipped the thank-you for \$\{gift\}/.test(words));

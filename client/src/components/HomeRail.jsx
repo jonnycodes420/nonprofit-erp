@@ -52,7 +52,13 @@ export function useRailReads() {
   useEffect(() => { const on = () => apiFetch("/home/cards").then(r => setCards(r || null)).catch(() => {}); window.addEventListener("steward:home-cards", on); return () => window.removeEventListener("steward:home-cards", on); }, []);
   // NUMBERS-11 item 1: nothing ever fired "steward:home-cards", so Mark sent on Home left the Thank-yous count and the
   // rail's "gift waiting" as they were. A gift, draft or task change now re-reads the cards and the thank-you clock.
-  useChanged(["gift", "draft", "task", "person", "totals"], () => {
+  // The worker's echo of a write this rail just re-read for is skipped: a read after a write is already fresh
+  // (FRESH-4's scoresPending), and reading twice took one gift on Home past stale1's request budget.
+  const railReadAt = useRef(0);
+  useChanged(["gift", "draft", "task", "person", "totals"], m => {
+    const now = Date.now();
+    if (m && m.source === "worker" && now - railReadAt.current < 10000) return;
+    railReadAt.current = now;
     apiFetch("/home/cards").then(r => setCards(r || null)).catch(() => {});
     apiFetch("/thank-yous/clock").then(r => setClock(r || null)).catch(() => {});
   });
