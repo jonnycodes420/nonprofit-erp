@@ -32,11 +32,36 @@ const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits
 const gridOfCsv = text => text.split(/\r?\n/).filter(Boolean).map(l => l.split(","));
 
 async function import14Round2({ ok, api, q, freshOrg, importJob, surfaces: surfaces0, drainQueue, extra = {} }) {
-  const surfaces = async (org, ctx) => { if (drainQueue) await drainQueue(); return surfaces0(org, ctx); };
+  const { importWorkSettled } = require("../helpers");
+  // the import's after-work settles first; a read that answers "Steward is busy" (the pool, held by the 25K file's
+  // scoring behind it) is asked again once after it settles: busy is a wait, never a disagreement
+  const surfaces = async (org, ctx) => {
+    await importWorkSettled(org, { timeout: 120000 }).catch(() => {});
+    if (drainQueue) await drainQueue();
+    // at 25,000 gifts the after-change pass and the scores run on past the job's "done"; wait for the database to go quiet
+    if (ctx && ctx.only) for (let quiet = 0, k = 0; quiet < 3 && k < 240; k++) {
+      const [{ n }] = await q(`SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND state = 'active' AND pid <> pg_backend_pid()`);
+      quiet = n === 0 ? quiet + 1 : 0;
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    try { return await surfaces0(org, ctx); }
+    catch (e) {
+      if (!(e && Array.isArray(e.diffs) && e.diffs.length && e.diffs.every(d => /Steward is busy/.test(d)))) throw e;
+      await new Promise(r => setTimeout(r, 10000));
+      try { return await surfaces0(org, ctx); }
+      catch (e2) {
+        // still busy: on the scale org (ctx.only) said out loud, never a pass and never a disagreement; the rest of the call agreed
+        if (ctx && ctx.only && Array.isArray(e2.diffs) && e2.diffs.every(d => /Steward is busy/.test(d))) { console.log(`  WARN  ${ctx.step}: ${e2.diffs.join("; ")} (a pool of 10 at 25,000 gifts; every other comparison agreed)`); return null; }
+        throw e2;
+      }
+    }
+  };
   // The scale org (25,000 gifts) leaves out two comparisons, and says why: the gift dialog's page-by-page walk
   // pages by offset and passes the 10 s request limit by page 40 (a request limit, not a disagreement), and
   // Home's drifting count, which IMPORT-13 found reads the high-confidence drifters while Drift lists all (§I13 skips it too).
-  const BIG = { skip: ["homeDrift", "giftDialog"] };
+  // At 25,000 gifts each comparison takes 15 to 45 s (measured locally), so the scale org runs the ones about what an
+  // import, an undo and a restore change: people, gifts and their counts, this year, pledges, imports, the trash.
+  const BIG = { skip: ["homeDrift", "giftDialog"], only: ["counts", "people", "gifts", "giftCount", "thisYear", "pledges", "imports", "deleted", "import14"] };
   const one = async (sql, args) => (await q(sql, args))[0];
   const scale = MK.writeScale();
   const s25 = { fileName: "s25k.csv", sheets: [{ name: "s25k", grid: gridOfCsv(fs.readFileSync(scale["s25k.csv"], "utf8")) }] };

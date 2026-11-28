@@ -221,7 +221,12 @@ async function main() {
   const i13 = () => require("./lib/import13Checks").import13({ ok, api, q, freshOrg, importJob, surfaces, XLSX, snapshot, snapDiff, drainQueue });
   if (process.env.REAL_SHAPED_ONLY === "I13") { await i13(); await closeDb(); summary(); return; }
   // IMPORT-14: REAL_SHAPED_ONLY=I14 runs §I14 alone (tests/lib/import14Round2.js, round 2 of the stress test); I14_SCALE=1 adds the 100K import (nightly)
-  const i14 = () => require("./lib/import14Round2").import14Round2({ ok, api, q, freshOrg, importJob, surfaces, drainQueue });
+  const i14 = async () => {
+    const F = require("./lib/import14/funds");   // item 6: funds asked, Bloomerang's fund columns, every system
+    await F.fundChecksPure({ ok });
+    await F.fundChecks({ ok, api, q, freshOrg, importJob, surfaces });
+    await require("./lib/import14Round2").import14Round2({ ok, api, q, freshOrg, importJob, surfaces, drainQueue });
+  };
   if (process.env.REAL_SHAPED_ONLY === "I14") { await i14(); await closeDb(); summary(); return; }
   const ORG = "org_hs1real";
   const tok = await freshOrg(ORG, "Real-shaped (test)");
