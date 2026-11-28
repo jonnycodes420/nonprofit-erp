@@ -1305,6 +1305,10 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   // ── NUMBERS-10 item 1 · one fund total: card = dialog = Transactions = fund balances; covered fees said (tests/lib/numbers10FundChecks.js) ──
   if (!skipSet.has("numbers10fund")) await require("./numbers10FundChecks").numbers10FundChecks({ orgId, get, q, agree, skip });
   if (!skipSet.has("numbers10softevent")) await require("./numbers10SoftEventChecks").numbers10SoftEventChecks({ orgId, get, q, agree, skip });   // NUMBERS-10 items 3, 5
+  // ── numbers11 F2 · NUMBERS-11 items 2 and 4: a move counts gifts and names each one; a pledge move names the open
+  //    pledges; Room to give's usual gift is the profile's Average gift; the thank-you line and the rail name one gift
+  //    (tests/lib/numbers11MoveChecks.js, Rufus's and Epsilon's shapes in real-shaped §N11B) ──
+  if (!skipSet.has("numbers11moves")) await require("./numbers11MoveChecks").numbers11MoveChecks({ orgId, get, q, agree, skip });
 
   // TRUTH-1: a disagreement logged in docs/defects.md (tests/lib/knownDefects.js),
   // at exactly the value its defect predicts, is still found and still printed,
