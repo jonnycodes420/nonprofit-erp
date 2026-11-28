@@ -4666,6 +4666,7 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
   const undated = giftHistRows[0] && giftHistRows[0].undated;
   if (undated && undated.n + undated.cents) ledgerStatus.waiting.sentence += " " + NUM.allGifts.undatedWords(undated, "finance");
   ledgerStatus.all.sentence = `${NUM.allGifts.SENTENCE} ${NUM.allGifts.undatedWords(undated, "finance")}`;
+  ledgerStatus.foot = split.foot;   // NUMBERS-11 item 3: what the three hold, what is beside them, every gift on file
 
   const FB = NUM.financeBasis;   // TRUTH-6 (W-1107-Finance-39X): each basis named, one line to Fundraising's figure
   const basis = { ...FB.BASIS, ...(await FB.financeBasis(query, orgId, { from: cur.start, to: cur.end, today: orgToday(_fpTz), revenueCents: Math.round(ytdRevenue * 100) })) };   // ORG_TZ_SEAM_OK

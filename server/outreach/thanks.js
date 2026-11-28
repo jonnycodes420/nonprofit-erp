@@ -160,6 +160,23 @@ app.post("/thank-yous/:id/skip", requireAuth, checkWriteAccess, wrap(async (req,
   if (!r.changes) return res.status(404).json({ error: "Draft not found" });
   res.json({ ok: true });
 }));
+// NUMBERS-11 item 1: Skip's Undo. The draft waits again; a draft already sent stays as it is.
+app.post("/thank-yous/:id/unskip", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const r = await run("UPDATE thank_you_drafts SET skipped_at=NULL WHERE id=? AND org_id=? AND sent_at IS NULL AND skipped_at IS NOT NULL",
+    [req.params.id, req.user.orgId]);
+  if (!r.changes) {
+    const [d] = await query("SELECT id FROM thank_you_drafts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+    if (!d) return res.status(404).json({ error: "Draft not found" });
+  }
+  res.json({ ok: true, sentence: "Back in the thank-you list." });
+}));
+// NUMBERS-11 item 1: "Mark not thanked" on the gift's row, for good (giftNotThanked.js).
+const giftNotThanked = require("./giftNotThanked").makeNotThanked({ query, run, unsend: unsendThankYou });
+app.post("/gifts/:id/not-thanked", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const r = await giftNotThanked(req.user.orgId, req.params.id, actor(req));
+  if (req.audit && r.status === 200) { req.audit.entity("gift", req.params.id); req.audit.after({ thanked: false, draftsBack: r.body.draftsBack }); }
+  res.status(r.status).json(r.body);
+}));
 
 app.post("/thank-yous/mark-all-sent", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;

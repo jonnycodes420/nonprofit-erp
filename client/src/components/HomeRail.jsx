@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useStickyTop } from "../lib/stickyRail";
 import { apiFetch, takeParked } from "../api";
+import { useChanged } from "../lib/changes";   // NUMBERS-11 item 1
 import { T } from "./shared";
 import { SkeletonBar } from "./Skeleton";
 import { openCheckSnap } from "./CheckSnap";
@@ -49,6 +50,18 @@ export function useRailReads() {
   }, []);
   // HOME-7: a write anywhere re-reads the cards (FRESH-4's rule: a read after a write is never older than it).
   useEffect(() => { const on = () => apiFetch("/home/cards").then(r => setCards(r || null)).catch(() => {}); window.addEventListener("steward:home-cards", on); return () => window.removeEventListener("steward:home-cards", on); }, []);
+  // NUMBERS-11 item 1: nothing ever fired "steward:home-cards", so Mark sent on Home left the Thank-yous count and the
+  // rail's "gift waiting" as they were. A gift, draft or task change now re-reads the cards and the thank-you clock.
+  // The worker's echo of a write this rail just re-read for is skipped: a read after a write is already fresh
+  // (FRESH-4's scoresPending), and reading twice took one gift on Home past stale1's request budget.
+  const railReadAt = useRef(0);
+  useChanged(["gift", "draft", "task", "person", "totals"], m => {
+    const now = Date.now();
+    if (m && m.source === "worker" && now - railReadAt.current < 10000) return;
+    railReadAt.current = now;
+    apiFetch("/home/cards").then(r => setCards(r || null)).catch(() => {});
+    apiFetch("/thank-yous/clock").then(r => setClock(r || null)).catch(() => {});
+  });
   return { calls, goal, clock, owners, cards, ready: calls !== undefined && goal !== undefined && clock !== undefined && owners !== undefined && cards !== undefined && mail };
 }
 

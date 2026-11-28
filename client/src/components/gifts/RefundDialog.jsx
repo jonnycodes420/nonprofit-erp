@@ -10,6 +10,8 @@ import { T, Modal } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { orgTodayCivil } from "../../lib/orgToday";
 import DateInput from "../inputs/LazyDateInput";
+import FieldMsg from "../inputs/FieldMsg";
+import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
 
 const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box", width: "100%" };
 const lbl = { fontSize: 11.5, fontWeight: 700, color: T.ink3, marginBottom: 4, display: "block" };
@@ -23,12 +25,14 @@ export default function RefundDialog({ gift, leftCents, onClose, onSaved }) {
   const [err, setErr] = useState("");
   const [confirm, setConfirm] = useState(null);   // { sentence, cents } for a Stripe gift
   const [done, setDone] = useState(null);
+  const req = useRequired();
   const send = async (stripeOk) => {
     setErr("");
     const cents = Math.round(Number(f.amount) * 100);
-    if (!(cents > 0)) { setErr("Type the amount to refund."); return; }
-    if (cents > leftCents) { setErr(`Only ${usd(leftCents)} is left to refund on this gift.`); return; }
-    if (!f.reason.trim()) { setErr("Say why it is being refunded."); return; }
+    // NUMBERS-11 item 5: each missing or wrong field says so beside itself and takes the cursor.
+    if (!req.check([["amount", cents > 0, "Type the amount to refund."],
+      ["amount", !(cents > leftCents), `Only ${usd(leftCents)} is left to refund on this gift.`],
+      ["reason", !!f.reason.trim(), "Say why it is being refunded."]])) return;
     setBusy(true);
     try {
       const r = await apiFetch(`/gifts/${gift.id}/refund`, { method: "POST", body: JSON.stringify({
@@ -60,12 +64,12 @@ export default function RefundDialog({ gift, leftCents, onClose, onSaved }) {
         </> : <>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <label><span style={lbl}>Amount ($), up to {usd(leftCents)}</span>
-              <input type="number" min="0" step="0.01" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="refund-amount" style={inp} autoFocus /></label>
+              <input type="number" min="0" step="0.01" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="refund-amount" style={inp} autoFocus {...req.field("amount")} /><FieldMsg {...req.msg("amount")} /></label>
             <label><span style={lbl}>Date</span>
               <DateInput value={f.date} onChange={e => setF({ ...f, date: e.target.value })} data-testid="refund-date" style={inp} /></label>
           </div>
           <label><span style={lbl}>Reason</span>
-            <input value={f.reason} onChange={e => setF({ ...f, reason: e.target.value })} placeholder="Donor asked; charged twice; event cancelled…" data-testid="refund-reason" style={inp} /></label>
+            <input value={f.reason} onChange={e => setF({ ...f, reason: e.target.value })} placeholder="Donor asked; charged twice; event cancelled…" data-testid="refund-reason" style={inp} {...req.field("reason")} /><FieldMsg {...req.msg("reason")} /></label>
           {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink }}>{err}</div>}
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button type="button" style={btn(false)} onClick={onClose}>Cancel</button>
