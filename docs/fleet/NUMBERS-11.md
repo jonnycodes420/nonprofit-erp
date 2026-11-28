@@ -18,7 +18,9 @@
 ## Clicks to try for the next three nights
 1. **(Needs a write: org_stagewalk.)** Home → Thank-yous → Read the draft → Mark sent.
    - Right: a toast "Marked <name>'s $X gift thanked. Steward sent nothing." with Undo, still there after 30 seconds.
-     The tab's count drops by one within about a second.
+     The tab's count drops by the draft's gifts within a few seconds when the gift is inside the tab's window (gifts
+     since the date the rail names). A draft for an older gift leaves the count as it is. Checked on staging 28 Nov:
+     144 → 143 → 144 with Undo.
    - Press Undo: the row and the count come back.
 2. **(Needs a write: org_stagewalk.)** On another draft, click Skip.
    - Right: "Skipped the thank-you for …" with Undo. Undo brings the row back.
