@@ -257,7 +257,7 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
                 <label style={{ ...lab, flex: "2 1 200px" }}>Who won it<input style={inp} list="auction-winner-donors" value={wf.name} autoFocus
                   onChange={e => setWf(x => ({ ...x, name: e.target.value }))} placeholder="Type a name on file" data-testid="auction-winner-name" /></label>
                 <label style={{ ...lab, flex: "1 1 120px" }}>Winning bid<input style={inp} inputMode="decimal" value={wf.amount}
-                  onChange={e => setWf(x => ({ ...x, amount: e.target.value }))} placeholder="450" data-testid="auction-winner-amount" /></label>
+                  onChange={e => setWf(x => ({ ...x, amount: e.target.value }))} placeholder="e.g. 450" data-testid="auction-winner-amount" /></label>
                 <button style={btn(true)} disabled={isReadOnly || !wf.name.trim() || !wf.amount.trim()} onClick={() => saveWinner(it)} data-testid="auction-winner-save">Save the winner</button>
                 <button style={btn(false)} onClick={() => setWinnerFor(null)}>Cancel</button>
               </div>

@@ -32,6 +32,14 @@
 //      once someone has a stage it says the other reason.
 // What makes COMMS-3 fail on main: /opened answers "draft,task" (§7); /unsent is a 404 (§8);
 // the audience answer has no reach (§9) and no zeroWhy (§10).
+//
+//   NUMBERS-11 item 1 (§11, extended here rather than a new suite; W-1128-Fundraising-T1):
+//   §11 Home's Mark sent and Skip each offer the shared Undo toast naming the person and gift;
+//      Skip's Undo (POST /thank-yous/:id/unskip) puts the draft back; and after the hour's Undo,
+//      POST /gifts/:id/not-thanked takes the thank-you back for good (the gift not thanked, the
+//      draft waiting, the timeline line gone) with an audit row naming the gift.
+// What makes §11 fail on main: tyAct offers no Undo; /unskip and /not-thanked are 404s; Home's cards
+// listen only for steward:home-cards, which nothing fires, so the Thank-yous count stays after Mark sent.
 // Planted (§7): taking the header line out of /opened turns §7 red.
 // What makes it fail on main: no turnOn on the audience or hub (§1); the
 // setting's sentence says nothing about sending staying manual (§2); the
@@ -332,6 +340,44 @@ async function comms3({ admin }) {
     undo.status === 200 && ((back.body && back.body.drafts) || []).some(d => d.id === draft.id)
     && (await q(`SELECT id FROM interactions WHERE org_id=$1 AND metadata->>'draftId'=$2`, [ORG, draft.id])).length === 0
     && ack2.acknowledgement_sent === ack0.acknowledgement_sent && String(ack2.thanked_at) === String(ack0.thanked_at), { undo: undo.status, body: undo.body, ack0, ack2 });
+
+  // §11 NUMBERS-11 item 1: Skip and its Undo, then Mark not thanked for good.
+  const skip = await api("POST", `/thank-yous/${draft.id}/skip`, admin);
+  const gone = await api("GET", "/thank-yous", admin);
+  const unskip = await api("POST", `/thank-yous/${draft.id}/unskip`, admin);
+  const back2 = await api("GET", "/thank-yous", admin);
+  ok("§11 Skip takes the draft out and Skip's Undo puts it back",
+    skip.status === 200 && !((gone.body && gone.body.drafts) || []).some(d => d.id === draft.id)
+    && unskip.status === 200 && ((back2.body && back2.body.drafts) || []).some(d => d.id === draft.id), { skip: skip.status, unskip: unskip.status, body: unskip.body });
+  const readOr = f => { try { return require("fs").readFileSync(path.join(__dirname, "..", f), "utf8"); } catch { return ""; } };
+  const dash = readOr("client/src/components/Dashboard.jsx"), words = readOr("client/src/lib/thankYouUndo.js");
+  const rail = readOr("client/src/components/HomeRail.jsx");
+  ok("§11 Home's Thank-yous count and the rail re-read after a draft or gift change (nothing fired steward:home-cards)",
+    /useChanged\(\["gift", "draft", "task", "person", "totals"\], m => \{[\s\S]{0,300}?apiFetch\("\/home\/cards"\)/.test(rail));
+  ok("§11 Home's Mark sent and Skip offer the shared Undo toast, naming the person and the gift, Undo through /unsent and /unskip",
+    /offerUndo\(tyUndoOffer\(/.test(dash) && /\$\{what==="sent"\?"unsent":"unskip"\}/.test(dash)
+    && /Marked \$\{gift\} thanked\./.test(words) && /Skipped the thank-you for \$\{gift\}/.test(words));
+  // Marked sent, then the hour passes: Undo is closed, Mark not thanked is not.
+  await api("POST", `/thank-yous/${draft.id}/sent`, admin);
+  await q(`UPDATE thank_you_drafts SET sent_at = NOW() - interval '2 hours' WHERE id=$1`, [draft.id]);
+  const late = await api("POST", `/thank-yous/${draft.id}/unsent`, admin);
+  ok("§11 after an hour the toast's Undo says it stays sent", late.status === 409, { late: late.status });
+  const nt = await api("POST", `/gifts/${draft.giftId}/not-thanked`, admin);
+  const [g11] = await q(`SELECT thanked_at FROM gifts WHERE id=$1`, [draft.giftId]);
+  const back3 = await api("GET", "/thank-yous", admin);
+  const lines = await q(`SELECT id FROM interactions WHERE org_id=$1 AND metadata->>'draftId'=$2`, [ORG, draft.id]);
+  ok("§11 Mark not thanked, for good: the gift not thanked, its draft waiting again, the Thank-you sent line gone",
+    nt.status === 200 && g11.thanked_at == null && ((back3.body && back3.body.drafts) || []).some(d => d.id === draft.id) && lines.length === 0,
+    { nt: nt.status, body: nt.body, thanked_at: g11.thanked_at, lines: lines.length });
+  let audit = [];
+  for (let k = 0; k < 20 && !audit.length; k++) {
+    audit = await q(`SELECT entity_type, entity_id FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE $2`, [ORG, `%/gifts/${draft.giftId}/not-thanked`]);
+    if (!audit.length) await new Promise(r => setTimeout(r, 150));
+  }
+  const auditSkip = await q(`SELECT id FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE $2`, [ORG, `%/thank-yous/${draft.id}/unskip`]);
+  ok("§11 Mark not thanked and Skip's Undo each write the audit trail, the gift named", audit.length === 1 && audit[0].entity_id === draft.giftId && auditSkip.length === 1, { audit, auditSkip: auditSkip.length });
+  const other = await api("POST", `/gifts/g_nobody_n11/not-thanked`, admin);
+  ok("§11 Mark not thanked on a gift that is not this org's answers 404", other.status === 404, other.status);
 
   // §9 the reach bar adds to Donors.
   const aud = (await api("GET", "/communications/audience", admin)).body || {};

@@ -487,8 +487,9 @@ async function main() {
   ok("§9 Planned is for people: no foundation, company or fund, and it counts people, not dollars", orgy.length === 0 && plannedTab.cents === null && /\b(person|people)$/.test(plannedTab.atStake),
      { orgs: orgy.map(m => m.name), atStake: plannedTab.atStake });
   const oak = (r3.body.cards.find(x => x.kind === "upgraded") || { items: [] }).items.find(i => /OAKVILLE/i.test(i.name));
-  ok("§9 same-day gifts are one gift in the words: OAKVILLE's $5,000 and $20,000 on Dec 16, 2025 read as $25,000", !!oak && /\$25,000/.test(oak.how.say) && !/\$20,000/.test(oak.how.say)
-     && !moves.filter(m => /OAKVILLE/i.test(m.name)).some(m => /\$20,000/.test(m.what + m.say)), oak && oak.how.say);
+  // NUMBERS-11 item 2 reverses the old "one gift in the words" rule: a day's gifts are named each, never their sum.
+  ok("§9 same-day gifts are named each in the words: OAKVILLE's $5,000 and $20,000 on Dec 16, 2025, never $25,000", !!oak && /\$20,000 and \$5,000|\$5,000 and \$20,000/.test(oak.how.say) && !/gifts? of \$25,000/.test(oak.how.say)
+     && !moves.filter(m => /OAKVILLE/i.test(m.name)).some(m => /gifts? of \$25,000/.test(m.what + m.say)), { say: oak && oak.how.say, moves: moves.filter(m => /OAKVILLE/i.test(m.name)).map(m => m.what + " | " + m.say) });   // "Gave $25,000 in December 2025" is a month's total, and right
   const oakUnit = oak && (await api("GET", `/insights/donor/${oak.lead}?asOf=${AS_OF}`, tok)).body.unit;
   ok("§9 …and a foundation never gets the Planned flag", !!oakUnit && oakUnit.planned === false, oakUnit && oakUnit.plannedWhy);
   const spCard = card(r3, "sponsors");

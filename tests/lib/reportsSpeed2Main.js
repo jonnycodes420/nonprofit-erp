@@ -5,7 +5,8 @@
 // reportAnnual, reportFigures, yearSpans, reportYearLabel; helpers-4 reportYearBounds). Only the requires
 // are this file's: everything they call (shared/numbers, figureSources, orgTime,
 // the fiscal-year helpers) is the live code, so the frozen part is exactly the
-// code this build rewrote. Do not edit the copied functions.
+// code this build rewrote. Do not edit the copied functions, except for a deliberate rule change, marked
+// where it is (NUMBERS-11: the donor rule, shared/numbers/donorCount.js).
 "use strict";
 const path = require("path");
 const R = p => require(path.join(__dirname, "../..", p));
@@ -50,7 +51,7 @@ function main(query) {
                 FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::text[]) AS y(k, f, t, pf, pt)
                 JOIN gifts g ON g.org_id = ? AND g.date >= y.f AND g.date <= y.t AND ${MONEY("g")}
                GROUP BY y.k, y.f, y.pf, y.pt, g.donor_id, g.org_id
-              HAVING COUNT(*) FILTER (WHERE g.amount > 0) > 0) p
+              HAVING COUNT(*) FILTER (WHERE g.amount > 0 AND g.refunded_in_full IS NOT TRUE) > 0) p   -- NUMBERS-11 item 3: the one change since the freeze (a gift refunded in full makes nobody a donor, shared/numbers/donorCount.js)
         JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         LEFT JOIN (SELECT fg.donor_id, ${FIRST_ON_FILE_AGG("fg")} AS first FROM gifts fg WHERE fg.org_id = ? GROUP BY fg.donor_id) fa
                ON fa.donor_id = d.id

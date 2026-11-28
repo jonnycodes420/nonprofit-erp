@@ -18,7 +18,7 @@ const FAMILIES = {
   gift:      { re: /^\/donors\/:[a-zA-Z]+\/gifts$|^\/gifts\/(:[a-zA-Z]+|new-person)(\/|$)/,
                routes: ["POST /donors/:id/gifts", "PUT /gifts/:id", "DELETE /gifts/:id", "POST /gifts/:id/receipt", "POST /gifts/:id/restore",
                  "PUT /gifts/:id/extras", "POST /gifts/:id/cheque", "POST /gifts/:id/refund", "POST /gifts/new-person", "PUT /gifts/:id/custom-fields",
-                 "POST /gifts/:id/thank-call", "POST /gifts/:id/call-snooze"] },
+                 "POST /gifts/:id/thank-call", "POST /gifts/:id/call-snooze", "POST /gifts/:id/not-thanked"] },
   pledge:    { re: /^\/donors\/:[a-zA-Z]+\/pledges$|^\/pledges\//,
                routes: ["POST /pledges/run-reminders", "POST /donors/:id/pledges", "PUT /pledges/:id/installments", "PUT /pledges/:id", "DELETE /pledges/:id",
                  "POST /pledges/process-reminders", "POST /pledges/:id/resend"] },

@@ -10,6 +10,8 @@ import { apiFetch } from "../../api";
 import { T, Modal } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { announceUndone } from "../../lib/recentUndo";
+import FieldMsg from "../inputs/FieldMsg";
+import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
 
 const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box", width: "100%" };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
@@ -21,9 +23,10 @@ export default function UndoRefundDialog({ refund, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(null);
+  const req = useRequired();
   const cents = -Math.round(Number(refund.amount) * 100);
   const send = async () => {
-    if (!reason.trim()) { setErr("Say why the refund is being undone."); return; }
+    if (!req.check([["reason", !!reason.trim(), "Say why the refund is being undone."]])) return;   // NUMBERS-11: beside Why, cursor in it
     setBusy(true); setErr("");
     try {
       const r = await apiFetch(`/refunds/${encodeURIComponent(refund.id)}/undo`, { method: "POST", body: JSON.stringify({ reason: reason.trim() }) });
@@ -45,7 +48,7 @@ export default function UndoRefundDialog({ refund, onClose, onSaved }) {
           </div>
           <label><span style={{ fontSize: 11.5, fontWeight: 700, color: T.ink3, marginBottom: 4, display: "block" }}>Why</span>
             <input value={reason} onChange={e => setReason(e.target.value)} maxLength={300} autoFocus placeholder="Recorded on the wrong gift; the check cleared after all…"
-              data-testid="undo-refund-reason" style={inp} onKeyDown={e => { if (e.key === "Enter") send(); }} /></label>
+              data-testid="undo-refund-reason" style={inp} onKeyDown={e => { if (e.key === "Enter") send(); }} {...req.field("reason")} /><FieldMsg {...req.msg("reason")} /></label>
           {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink }}>{err}</div>}
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button type="button" style={btn(false)} onClick={onClose}>Cancel</button>
