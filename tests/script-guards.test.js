@@ -434,6 +434,9 @@ const PROD_READONLY = [
   // SELECTs only, ROLLBACK; a remote DATABASE_URL needs --i-know-this-is-prod
   // and the /health identity match. Prints the offending rows, exits 1.
   "demo-real-people-check",
+  // FRESH-5 item 3 — counts, per org, the people Lapsed on the list and Current on the profile. SELECTs
+  // only, no --apply, no BASE, no network; the nightly sweep is what moves them.
+  "fresh5-stuck-lapsed",
 ];
 
 // Browser-driving captures: default loopback; any writes ride the logged-in
@@ -489,6 +492,7 @@ const EXEMPT = {
   "railway-drift": "STAGE-2 — reads prod's and staging's Railway service settings and variable NAMES (each with its own environment's token, through Railway's GraphQL API) and prints what differs. Never prints or compares a value, except STEWARD_ENV, read only to check it is \"staging\". No BASE, no DB, no writes",
   "affected": "CI-SPEED-1 — `npm run affected`: reads the git diff, the suite files and .generated/suite-timings.json (fetched with `gh run download` when missing), then runs the chosen suites through tests/run-all.sh with SHARD_SELF=1 (its own loopback scratch database and server, tests/shard.sh). No app call and no DB of its own; a BASE it is given is passed to run-all.sh unchanged",
   "affected-slots": "CI-SPEED-1 — the two machine slots `npm run affected` runs in: mkdir locks under /tmp holding a pid. No BASE, no DB, no network",
+  "raw-write-scan": "FRESH-5 item 2 — a pure SOURCE scan (client/src) for a non-GET fetch( outside api.js. No BASE, no DB, no network, no writes",
   "tree-already-passed": "CHORE-2 — asks the GitHub Actions API whether this exact git TREE already passed, and writes two job outputs. Read-only against GitHub, no BASE, no DB, no app writes; every failure mode falls back to running the battery",
 };
 
