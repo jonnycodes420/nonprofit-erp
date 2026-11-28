@@ -876,7 +876,7 @@ const LIBRARY = [
       const before = x.days.filter(g => g.date < addDays(ctx.dataEnd, -364)).slice(-1)[0];
       const after = x.days.filter(g => g.date >= addDays(ctx.dataEnd, -364)).sort((a, b) => b.amount_cents - a.amount_cents)[0];
       const facts = [["12 months before", money(x.P12)], ["last 12 months", money(x.L12)]];
-      if (before) facts.push(["earlier gift", `${money(before.amount_cents)} (${monthYear(before.date)})`]);
+      if (before) facts.push([`earlier ${dayGifts(before)}`, `${dayMoney(before)} (${monthYear(before.date)})`]);   // NUMBERS-11: each gift of the day
       if (after) facts.push([`recent ${dayGifts(after)}`, `${dayMoney(after)} (${monthYear(after.date)})`]);
       // POLISH-5: the thank-you names the gift the profile's header shows as Last
       // gift (the newest one), not the biggest day of the year, which the header never shows.

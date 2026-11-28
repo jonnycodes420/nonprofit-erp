@@ -22,7 +22,9 @@ const OPEN_THANK_TASK = g => `EXISTS (SELECT 1 FROM tasks tt WHERE tt.org_id = $
 // newest gift (Oct 27, 2026); both wait, so this line names the thread's gift and the two are one step about one gift.
 const OPEN_THANK_THREAD = g => `EXISTS (SELECT 1 FROM threads th WHERE th.org_id = ${g}.org_id AND th.opening_gift_id = ${g}.id AND th.closed_at IS NULL AND th.next_step_type IN ('thank','thank_you_note'))`;
 
-async function afterMove(query, orgId, ids) {
+// `selfId`: whose profile asks. In a household each member's rail shows their own thank-you step, so a gift of
+// theirs with an open step comes before another member's (NUMBERS-11: household1 §7 named the other member's).
+async function afterMove(query, orgId, ids, selfId = null) {
   if (!ids || !ids.length) return null;
   const rows = await query(
     `SELECT g.id, g.donor_id, gd.name AS giver, LEFT(g.date,10) AS date, ROUND(g.amount*100)::bigint AS cents, ${AWAITING("g")} AS awaiting,
@@ -36,7 +38,8 @@ async function afterMove(query, orgId, ids) {
   // names the gift it was made for ("Thank Rufus · $325 just came in"), while this line named the
   // newest gift ($25). With an open thank-you task for a gift that still waits, this line names
   // that gift, so the two Next step lines are one step about one gift.
-  const pick = (last.awaiting === true && rows.find(r => r.awaiting === true && r.open_task === true)) || last;
+  const stepped = rows.filter(r => r.awaiting === true && r.open_task === true);
+  const pick = (last.awaiting === true && (stepped.find(r => r.donor_id === selfId) || stepped[0])) || last;
   // ONE-MOVE-1 item 2: whose gift it is, so another member of the household is never thanked for it by name
   return words({ giftId: pick.id, giverId: pick.donor_id, giver: pick.giver || null, date: pick.date, cents: Number(pick.cents),
     nth: pick === last ? rows.length : 0, awaiting: pick.awaiting === true });
