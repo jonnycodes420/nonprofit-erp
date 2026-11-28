@@ -843,6 +843,31 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     try { fs.unlinkSync(file); } catch { /* gone */ }
   }
 
+  // ── §N2 · the pledge delete's Suggested ask, as staging reads it (FRESH-5 re-check after merge) ──
+  // A suite reads Insights in TEST_MODE, which waits for the rebuild, so §N could not see what staging saw:
+  // the move "Collect $1,875: the pledge as promised" read for 4 s from the Insights built before the
+  // delete. This puts that stored answer back after the delete and reads as production does (no wait).
+  {
+    await person("f5bea", "Bea Lindqvist");
+    await api("POST", `/donors/${P("f5bea")}/gifts`, tok, { amount: 80, date: today, type: "one-time", payment_method: "check" });
+    const pl = await api("POST", `/donors/${P("f5bea")}/pledges`, tok, { amount: 1875, dueDate: require("./clock").dayOffset(90) });
+    const plId = pl.body && (pl.body.id || (pl.body.pledge && pl.body.pledge.id));
+    await api("GET", `/donors/${P("f5bea")}/status`, tok);   // TEST_MODE: waits for the build with the pledge in it
+    const [held] = await q(`SELECT as_of::text AS as_of, fingerprint, body, built_at, ms FROM stored_insights WHERE org_id=$1 ORDER BY as_of DESC LIMIT 1`, [ORG]);
+    const askBefore = held && /187500/.test(String(held.body));
+    const del = await api("DELETE", `/pledges/${plId}`, tok);
+    await api("GET", `/donors/${P("f5bea")}/status`, tok);   // let the rebuild land, then put the old answer back
+    if (held) await q(`UPDATE stored_insights SET fingerprint=$3, body=$4, built_at=$5, ms=$6 WHERE org_id=$1 AND as_of::text=$2`, [ORG, held.as_of, held.fingerprint, held.body, held.built_at, held.ms]);
+    const was = process.env.INSIGHTS_TEST_WAIT_MS; process.env.INSIGHTS_TEST_WAIT_MS = "0";
+    const DBM = require("../db");
+    const got = held ? await require("../server/insights/personAsk").asksFor(DBM.query, ORG, [P("f5bea")], held.as_of).catch(e => ({ error: e.message })) : {};
+    if (was == null) delete process.env.INSIGHTS_TEST_WAIT_MS; else process.env.INSIGHTS_TEST_WAIT_MS = was;
+    const said = JSON.stringify((got.asks && got.asks.get(P("f5bea"))) || null);
+    ok("§N2 a pledge deleted: read from the Insights stored before the delete (which ask $1,875), the person's ask no longer says $1,875",
+      askBefore && del.status === 200 && !got.error && !/187500/.test(said), { askBefore, del: del.status, said: said.slice(0, 300), error: got.error });
+    if (DBM.closePool) await DBM.closePool().catch(() => {});
+  }
+
   await browser.close();
   await closeDb();
   summary();
