@@ -31,6 +31,7 @@ import { EditedMarker } from "../EditHistory";
 import { stepAgainstProposals } from "../../../../shared/nextStepAgree.js";
 import RefundDialog from "../gifts/RefundDialog";   // MONEY-4: Record a refund
 import UndoRefundDialog from "../gifts/UndoRefundDialog";   // UNDO-1: Undo refund
+import MarkNotThanked from "../gifts/MarkNotThanked";   // NUMBERS-11 item 1
 import { displayOrgDateShort } from "../../lib/orgDay";
 import { methodLabel } from "../../../../shared/giftMethods.js";   // GIFTS-3: one name per method, blank = Not set
 import GiftForm from "../gifts/GiftForm";   // GIFTS-3: one gift form for New gift and Edit
@@ -39,6 +40,8 @@ import { lifetimeShareWords, sharePercent } from "../../../../shared/lifetimeSha
 import PledgeSchedule, { emptySchedule, scheduleBody } from "../gifts/PledgeSchedule";   // GIFTS-1: one payment or installments
 import { giftTypeLabel, ZERO_GIFT_LABEL } from "../../../../shared/giftWords.js";   // TRUTH-4: the $0 label
 import OfflinePlans from "./OfflinePlans";   // PLEDGES-2: a recurring plan staff record by hand
+import FieldMsg from "../inputs/FieldMsg";
+import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
 import { compareGifts } from "../../../../shared/giftOrder.js";
 import ByYear from "./ByYear";   // HISTORY-1: giving by fiscal year   // FEEL-1: "Pledge payment", never "Pledge_payment"
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
@@ -57,6 +60,7 @@ const undoRefundOpen=(r,all)=>{const o=(all||[]).find(x=>x.id===r.refund_of);con
 function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,addGiftOpen,addPgOpen,addPlannedGift,addPledge,addPledgeOpen,addToPipeline,askAmt,askName,askOpen,campaigns,closeAsk,deleteGift,deletePlannedGift,deletePledge,dismissSuggestion,dismissedSug,donor,downloadReceiptPdf,dpItems,dpTab,exportGiftsCSV,figs,fundAffinity,fundLoading,giftCfDefs,giftCfEditStr,giftCountReal,giftEditForm,giftEditId,giftErr,giftLoading,giftMoreOpen,giftPeopleQ,giftReadErr,giftSaving,gifts,giftsFull,hasDesignation,household,isAdmin,isReadOnly,isTeam,loadGiftsFull,lockMajor,moveSuggestions,moves,onNavigate,onStageChange,openProposals,opps,pgForm,pgOpen,pgSaving,pipelineAdded,plannedGifts,pledgeEdit,pledgeForm,pledgeResendBusyId,pledgeResentIds,pledgeSaving,pledges,propData,proposalsKnown,receiptBusyId,receiptForGift,receiptsEnabled,recurResendBusy,recurResendSent,recurringSub,refundRows,reloadProps,resendPledgeReminder,resendRecurringLink,saveGiftEdit,savePledgeEdit,sc,scores,sendReceipt,sendYearEndStatement,seqId,seqLoading,seqOpen,seqToast,sequences,setAddGiftForm,setAddGiftOpen,setAddPgOpen,setAddPledgeOpen,setAskAmt,setAskName,setAskOpen,setDpTab,setGiftEditForm,setGiftEditId,setGiftLoading,setGiftMoreOpen,setHhModalOpen,setPgForm,setPgOpen,setPledgeEdit,setPledgeForm,setPledgeStatus,setRelatedOpen,setSeqId,setSeqLoading,setSeqOpen,setSeqToast,setShowYearEnd,setYearDrill,setYearEndYear,showYearEnd,softCredit,status,toggleDesignation,yearDrill,yearEndBusy,yearEndErr,yearEndYear}){
   const [refunding,setRefunding]=useState(null);   // MONEY-4: { gift, leftCents } while Record a refund is open
   const [unrefunding,setUnrefunding]=useState(null);   // UNDO-1: the refund row while Undo refund is open
+  const pledgeReq=useRequired();   // NUMBERS-11 item 5: a pledge saved with no amount said nothing
   // GIFTS-3: the Edit is the one gift form; it opens with the gift's attribution
   // and its soft credit, tribute and match, so a save changes only what she changed.
   const [giftEditErr,setGiftEditErr]=useState("");
@@ -275,7 +279,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 <div style={{fontSize:14,fontWeight:800,color:T.ink}}>Gift History</div>
                 <div style={{fontSize:12,color:T.ink3,marginTop:2}}>
                   {/* NUMBERS-10 item 4 (W-1127-Finance-01): the count and the total are the rows listed below, by each row's server flag (shared/numbers/giftHistoryHead.js) */}
-                  Total: <strong data-testid="dp-gifts-total" style={{color:T.greenDk}}>{fmtFull(giftsFull.filter(g=>g.in_total).reduce((s,g)=>s+Math.round(g.amount*100),0)/100)}</strong> · <span data-testid="dp-gifts-count">{giftCountReal} {giftCountReal===1?"gift":"gifts"}</span>
+                  Total: <strong data-testid="dp-gifts-total" style={{color:T.greenDk}}>{fmtFull(giftsFull.filter(g=>g.in_total).reduce((s,g)=>s+Math.round(g.amount*100),0)/100)}</strong> · <span data-testid="dp-gifts-count">{giftCountReal} {giftCountReal===1?"gift":"gifts"}</span> all time{/* NUMBERS-11 item 4: the period beside the count, as "gave 51 times this fiscal year" says its own */}
                   {giftsFull.length!==giftCountReal&&<span data-testid="dp-gifts-not-counted"> · {giftsFull.length} rows listed: {notCountedWords(giftsFull)}, not in the count</span>}
                   {/* TRUTH-6: a scheduled gift (dated after today) is listed, and in no total until its date. */}
                   {giftsFull.some(g=>g.scheduled)&&<span data-testid="dp-gifts-scheduled-note"> · {giftsFull.filter(g=>g.scheduled).length} scheduled, not counted until {giftsFull.filter(g=>g.scheduled).length===1?"its":"their"} date</span>}
@@ -399,7 +403,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               {g.fee>0&&g.amount>0&&<div data-testid="dp-gift-fee-net" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Fee {fmtFull(g.fee)}, net {fmtFull(Math.round((g.amount-g.fee)*100)/100)}</div>}</td>
                             <td style={{padding:"9px 12px",color:T.ink3}}>{giftTypeLabel(g.type)}</td>
                             <td data-testid="dp-gift-method" style={{padding:"9px 12px",color:T.ink3}}>{methodLabel(g.payment_method)}</td>
-                            <td style={{padding:"9px 12px",textAlign:"center"}}>{/* FLOWS-14: shared/thankState.js, the lists' rule */}{g.amount<0?<span style={{color:T.ink3,fontSize:12}}>Not a gift</span>:thankState(g)?.key==="refunded"?<span data-testid="dp-gift-refunded-thanks" style={{color:T.ink3,fontSize:12}}>{REFUNDED_WORDS}</span>:thankState(g)?.key==="thanked"?<span data-testid="dp-gift-thanked" style={{color:T.greenDk,fontSize:13}}>✓</span>:<span data-testid="dp-gift-not-thanked" style={{color:T.ink3,fontSize:12}}>Not yet</span>}</td>
+                            <td style={{padding:"9px 12px",textAlign:"center"}}>{/* FLOWS-14: shared/thankState.js, the lists' rule */}{g.amount<0?<span style={{color:T.ink3,fontSize:12}}>Not a gift</span>:thankState(g)?.key==="refunded"?<span data-testid="dp-gift-refunded-thanks" style={{color:T.ink3,fontSize:12}}>{REFUNDED_WORDS}</span>:thankState(g)?.key==="thanked"?<span style={{display:"inline-flex",flexDirection:"column",alignItems:"center",gap:2}}><span data-testid="dp-gift-thanked" style={{color:T.greenDk,fontSize:13}}>✓</span>{/* NUMBERS-11 item 1 */}{!isReadOnly&&<MarkNotThanked giftId={g.id} onDone={()=>loadGiftsFull()}/>}</span>:<span data-testid="dp-gift-not-thanked" style={{color:T.ink3,fontSize:12}}>Not yet</span>}</td>
                             <td style={{padding:"9px 12px",whiteSpace:"nowrap"}}>
                               <ReceiptCell g={g} rc={rc} isReadOnly={isReadOnly}/>
                             </td>
@@ -439,10 +443,12 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               <div style={{marginTop:-6,marginBottom:8}}><MailTypeSwitches keys={["pledge_reminder"]} from="pledges"/></div>
               {addPledgeOpen&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"14px",marginBottom:10}}>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:8}}>
-                  <input value={pledgeForm.amount} onChange={e=>setPledgeForm(p=>({...p,amount:e.target.value}))} placeholder="Pledged amount ($)" type="number" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none"}}/>
+                  <input value={pledgeForm.amount} onChange={e=>setPledgeForm(p=>({...p,amount:e.target.value}))} placeholder="Pledged amount ($)" type="number" data-testid="dp-pledge-amount" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none"}} {...pledgeReq.field("amount")}/>
+                  <FieldMsg {...pledgeReq.msg("amount")}/>
                 </div>
                 <PledgeSchedule value={pledgeForm.sched||emptySchedule(pledgeForm.dueDate)} amount={pledgeForm.amount}
-                  onChange={sc=>setPledgeForm(p=>({...p,sched:sc,...scheduleBody(sc)}))}/>
+                  onChange={sc=>{pledgeReq.clear("due");setPledgeForm(p=>({...p,sched:sc,...scheduleBody(sc)}));}}/>
+                <FieldMsg {...pledgeReq.msg("due")}/>
                 {/* Attribution FIX — a pledge attributes at pledge time (capital
                     campaigns are mostly pledges). Payments against it inherit the
                     campaign; the campaign shows this as "pledged" until paid. */}
@@ -455,7 +461,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 )}
                 <input value={pledgeForm.notes} onChange={e=>setPledgeForm(p=>({...p,notes:e.target.value}))} placeholder="Notes (optional)" style={{width:"100%",background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none",boxSizing:"border-box",marginBottom:8}}/>
                 <div style={{display:"flex",gap:8}}>
-                  <button onClick={addPledge} disabled={pledgeSaving} style={{background:T.terracotta,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
+                  <button onClick={()=>{if(pledgeReq.check([["amount",Number(pledgeForm.amount)>0,"Type the amount pledged."],["due",!!pledgeForm.dueDate,"Pick when it is due."]]))addPledge();}} disabled={pledgeSaving} data-testid="dp-pledge-save" style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
                   <button onClick={()=>setAddPledgeOpen(false)} style={{background:T.bg,border:"none",borderRadius:8,padding:"7px 12px",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
                 </div>
               </div>}

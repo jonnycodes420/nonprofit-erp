@@ -46,7 +46,6 @@
   "components/GrantReports.jsx",
   "components/Grants.jsx",
   "components/Groups.jsx",
-  "components/HomeRail.jsx",
   "components/HowDidItDo.jsx",
   "components/ImportUndo.jsx",
   "components/InboxConnect.jsx",

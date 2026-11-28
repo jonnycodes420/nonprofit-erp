@@ -124,7 +124,7 @@ function ProposalForm({ open, onClose, onSaved, meta, donorId, existing, donorNa
           <input style={inp} value={f.purpose} onChange={e => set("purpose", e.target.value)} placeholder="Lead gift for the new barn" /></div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div><label style={lbl}>Ask amount</label>
-            <input style={inp} value={f.askAmount} onChange={e => set("askAmount", e.target.value)} placeholder="25,000" /></div>
+            <input style={inp} value={f.askAmount} onChange={e => set("askAmount", e.target.value)} placeholder="e.g. 25,000" /></div>
           <div><label style={lbl}>Expected close</label>
             <DateInput style={inp} value={f.expectedClose} onChange={e => set("expectedClose", e.target.value)} /></div>
         </div>
@@ -558,9 +558,9 @@ export function PortfolioView({ isReadOnly, onNavigate }) {
           {editing ? (
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <label style={{ fontSize: 12, color: T.ink2 }}>Target for {d.fiscalLabel}
-                <input style={{ ...inp, marginLeft: 8 }} value={tVal} onChange={e => setTVal(e.target.value)} placeholder="150,000" /></label>
+                <input style={{ ...inp, marginLeft: 8 }} value={tVal} onChange={e => setTVal(e.target.value)} placeholder="e.g. 150,000" /></label>
               <label style={{ fontSize: 12, color: T.ink2 }}>Count cap
-                <input style={{ ...inp, marginLeft: 8, width: 90 }} value={cVal} onChange={e => setCVal(e.target.value)} placeholder="120" /></label>
+                <input style={{ ...inp, marginLeft: 8, width: 90 }} value={cVal} onChange={e => setCVal(e.target.value)} placeholder="e.g. 120" /></label>
               <button onClick={saveTarget} style={{ background: T.gold, border: "none", borderRadius: 9, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer" }}>Save</button>
               <button onClick={() => setEditing(false)} style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 9, padding: "8px 14px", fontSize: 13, color: T.ink2, cursor: "pointer" }}>Cancel</button>
               <span style={{ fontSize: 11, color: T.ink3 }}>Leave either blank to say you have not decided.</span>

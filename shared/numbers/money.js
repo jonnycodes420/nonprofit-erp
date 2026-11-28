@@ -53,6 +53,7 @@ const sumCents = rows => (rows || []).filter(isMoney).reduce((n, r) => n + cents
 // Fundraising said 363 and the Giving summary 362 when one person's only row
 // was a $0 gift. Needs person alias `d` joined.
 // FLOWS-9: a person whose only gift was refunded in full gave nothing (GIFT's own refund rule).
-const GIVERS = (g = "g", d = "d") => `COUNT(DISTINCT ${g}.donor_id) FILTER (WHERE ${g}.amount > 0 AND ${g}.refunded_in_full IS NOT TRUE AND ${d}.erased_at IS NULL)`;
+// NUMBERS-11 item 3: the rule lives in donorCount.js, which Year over year reads too.
+const GIVERS = require("./donorCount").GIVERS;
 
 module.exports = { GIVERS, MONEY, GIFT, LIVE, LEDGER_LIVE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };
