@@ -118,4 +118,4 @@ async function readerChecks({ ok, api, q, freshOrg, importJob, surfaces }) {
   return { org: ORG, importId: run.importId };
 }
 
-module.exports = { europeanFile, readerPure, readerChecks, EUROPEAN_KEY: KEY };
+module.exports = { europeanFile, readerPure, readerChecks, gridOf, EUROPEAN_KEY: KEY };

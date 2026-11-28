@@ -91,6 +91,28 @@ async function import14Round2({ ok, api, q, freshOrg, importJob, surfaces: surfa
   ok("§I14.A2 Sam's gift soft-credits Sue as a real soft credit; Sue's own Lifetime stays $0; no Soft Credit custom field (item 4)",
     !!sc && sc.credited === "Sue Okafor" && sc.giver === "Sam Okafor" && Number(sc.sue_lifetime) === 0 && samField.n === 0, JSON.stringify([sc, samField]));
   await surfaces(ORGA, { token: tokA, step: "§I14.A2 the plain file" });
+  // item 3: Batch A's encodings and delimiters, through the browser's own read of the bytes, into the same org
+  const RD = require("./import14/reader");
+  for (const [f, k] of [["a1-european-utf16.csv", null], ["a5-utf8-bom.csv", KEY.a5], ["a6-windows1252.csv", KEY.a6], ["a7-tabs.tsv", KEY.a7]]) {
+    const { grid, unreadable } = await RD.gridOf(fs.readFileSync(path.join(FX, f)));
+    if (!k) {
+      const u1 = (await api("POST", "/sheet-import/understand", tokA, { fileName: f, sheets: [{ name: "Sheet1", grid }] })).body || {};
+      const renee = (u1.gifts || []).find(g => g.who === KEY.a1.renee.name);
+      ok(`§I14.A1 ${f}: four gifts, Renée Lacroix's 1.234,56 is $1,234.56 on Mar 15, 2026, EUR kept (item 3)`,
+        !unreadable && (u1.counts || {}).gifts === KEY.a1.gifts && (u1.counts || {}).giftCents === KEY.a1.cents && renee && renee.cents === KEY.a1.renee.cents && renee.date === KEY.a1.renee.date && /EUR/.test(renee.note || ""),
+        JSON.stringify([unreadable, u1.counts && [u1.counts.gifts, u1.counts.giftCents], renee]));
+      continue;
+    }
+    const j = await importJob(tokA, { fileName: f, sheets: [{ name: "Sheet1", grid }] });
+    const names = (await q(`SELECT name FROM donors WHERE org_id=$1 AND name = ANY($2) AND deleted_at IS NULL`, [ORGA, k.names])).map(r => r.name);
+    const land = await one(`SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(amount*100)),0)::bigint AS c FROM gifts WHERE org_id=$1 AND import_id=$2`, [ORGA, j.importId]);
+    ok(`§I14.A ${f}: read as written (${k.names.join(", ")}), ${k.gifts} gifts, ${usd(k.cents)} (item 3)`,
+      !unreadable && j.end && j.end.status === "done" && names.length === k.names.length && land.n === k.gifts && Number(land.c) === k.cents, JSON.stringify([unreadable, grid[1], names, land, j.end && j.end.status]));
+    await surfaces(ORGA, { token: tokA, step: `§I14.A ${f}` });
+  }
+  const a8 = await RD.gridOf(fs.readFileSync(path.join(FX, "a8-unreadable.csv")));
+  ok("§I14.A8 bytes that are no text are refused in one sentence, never read as people (item 3)",
+    a8.unreadable === "This file's characters didn't read. Save it from Excel as CSV UTF-8 and try again.", JSON.stringify([a8.unreadable, a8.grid.slice(0, 2)]).slice(0, 200));
   for (const step of extra.batchA || []) await step({ org: ORGA, tok: tokA, FX, KEY, R });
 
   // ── §I14.S the scale files ─────────────────────────────────────────────────

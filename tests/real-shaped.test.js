@@ -225,6 +225,9 @@ async function main() {
     const F = require("./lib/import14/funds");   // item 6: funds asked, Bloomerang's fund columns, every system
     await F.fundChecksPure({ ok });
     await F.fundChecks({ ok, api, q, freshOrg, importJob, surfaces });
+    const RD = require("./lib/import14/reader");   // item 3: the European file, read or refused; a mapping choice sticks or says why
+    await RD.readerPure(ok);
+    await RD.readerChecks({ ok, api, q, freshOrg, importJob, surfaces });
     await require("./lib/import14Round2").import14Round2({ ok, api, q, freshOrg, importJob, surfaces, drainQueue });
   };
   if (process.env.REAL_SHAPED_ONLY === "I14") { await i14(); await closeDb(); summary(); return; }
