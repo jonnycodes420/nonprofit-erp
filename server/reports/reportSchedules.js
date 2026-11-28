@@ -320,13 +320,15 @@ function mount(ctx) {
 
 // The 5-minute tick (routes/jobs.js): every org with an enabled schedule, at its own clock.
 async function processReportSchedules({ query, orgTime }) {
-  if (!hooks) return;
+  if (!hooks) return { orgs: [] };
+  const sentFor = [];   // jobAudit.js: a writing job returns the orgs it sent for
   const orgs = await query(`SELECT DISTINCT o.id, o.name, o.timezone FROM orgs o JOIN report_schedules s ON s.org_id = o.id
                              WHERE s.enabled = true AND s.deleted_at IS NULL`);
   for (const org of orgs) {
-    try { await hooks.runReportSchedulesForOrg(org, { clock: orgTime.orgClock(org) }); }
+    try { const r = await hooks.runReportSchedulesForOrg(org, { clock: orgTime.orgClock(org) }); if (r.sent) sentFor.push(org.id); }
     catch (e) { console.error("[report-schedules]", org.id, e.message); }
   }
+  return { orgs: sentFor };
 }
 
 module.exports = { routers, mount, processReportSchedules, KIND };
