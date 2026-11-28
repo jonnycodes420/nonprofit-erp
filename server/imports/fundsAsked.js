@@ -96,7 +96,7 @@ function newFundsQuestion(rows, idx, answers = {}, { known = null } = {}) {
   return {
     id: "newFunds", kind: "newFunds", optional: open === 0, count: n, open,
     text: `${n === 1 ? "1 fund isn't" : `${n} funds aren't`} in Steward yet: ${funds.map(f => f.name).join(", ")}.`,
-    hint: known ? `${known} Importing creates ${n === 1 ? "it" : "them"} as ${n === 1 ? "a fund" : "funds"}, unless you put ${n === 1 ? "its" : "their"} gifts in a fund you already have.`
+    hint: known ? `${known.sentence || "Read as a known system's export."} Importing creates ${n === 1 ? "it" : "them"} as ${n === 1 ? "a fund" : "funds"}, unless you put ${n === 1 ? "its" : "their"} gifts in a fund you already have.`
       : "Nothing is created until you say so. Create each one, or put its gifts in a fund you already have.",
     ...(known ? { default: "create", fromKnownSystem: true } : {}),
     funds: funds.map(f => ({ ...f, sentence: `${f.gifts.toLocaleString("en-US")} ${f.gifts === 1 ? "gift" : "gifts"}, ${money(f.cents)}` })),
