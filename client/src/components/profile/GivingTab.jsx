@@ -31,6 +31,7 @@ import { EditedMarker } from "../EditHistory";
 import { stepAgainstProposals } from "../../../../shared/nextStepAgree.js";
 import RefundDialog from "../gifts/RefundDialog";   // MONEY-4: Record a refund
 import UndoRefundDialog from "../gifts/UndoRefundDialog";   // UNDO-1: Undo refund
+import MarkNotThanked from "../gifts/MarkNotThanked";   // NUMBERS-11 item 1
 import { displayOrgDateShort } from "../../lib/orgDay";
 import { methodLabel } from "../../../../shared/giftMethods.js";   // GIFTS-3: one name per method, blank = Not set
 import GiftForm from "../gifts/GiftForm";   // GIFTS-3: one gift form for New gift and Edit
@@ -399,7 +400,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               {g.fee>0&&g.amount>0&&<div data-testid="dp-gift-fee-net" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Fee {fmtFull(g.fee)}, net {fmtFull(Math.round((g.amount-g.fee)*100)/100)}</div>}</td>
                             <td style={{padding:"9px 12px",color:T.ink3}}>{giftTypeLabel(g.type)}</td>
                             <td data-testid="dp-gift-method" style={{padding:"9px 12px",color:T.ink3}}>{methodLabel(g.payment_method)}</td>
-                            <td style={{padding:"9px 12px",textAlign:"center"}}>{/* FLOWS-14: shared/thankState.js, the lists' rule */}{g.amount<0?<span style={{color:T.ink3,fontSize:12}}>Not a gift</span>:thankState(g)?.key==="refunded"?<span data-testid="dp-gift-refunded-thanks" style={{color:T.ink3,fontSize:12}}>{REFUNDED_WORDS}</span>:thankState(g)?.key==="thanked"?<span data-testid="dp-gift-thanked" style={{color:T.greenDk,fontSize:13}}>✓</span>:<span data-testid="dp-gift-not-thanked" style={{color:T.ink3,fontSize:12}}>Not yet</span>}</td>
+                            <td style={{padding:"9px 12px",textAlign:"center"}}>{/* FLOWS-14: shared/thankState.js, the lists' rule */}{g.amount<0?<span style={{color:T.ink3,fontSize:12}}>Not a gift</span>:thankState(g)?.key==="refunded"?<span data-testid="dp-gift-refunded-thanks" style={{color:T.ink3,fontSize:12}}>{REFUNDED_WORDS}</span>:thankState(g)?.key==="thanked"?<span style={{display:"inline-flex",flexDirection:"column",alignItems:"center",gap:2}}><span data-testid="dp-gift-thanked" style={{color:T.greenDk,fontSize:13}}>✓</span>{/* NUMBERS-11 item 1 */}{!isReadOnly&&<MarkNotThanked giftId={g.id} onDone={()=>loadGiftsFull()}/>}</span>:<span data-testid="dp-gift-not-thanked" style={{color:T.ink3,fontSize:12}}>Not yet</span>}</td>
                             <td style={{padding:"9px 12px",whiteSpace:"nowrap"}}>
                               <ReceiptCell g={g} rc={rc} isReadOnly={isReadOnly}/>
                             </td>
