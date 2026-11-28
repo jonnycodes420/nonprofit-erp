@@ -21,12 +21,29 @@ function askOfMove(move) {
   return { askCents: a.cents, sentence: a.words, rule: a.rule, monthly: false, from: "move", kind: move.kind, gift: a.gift || null };
 }
 
+// FRESH-5 (W-1112-Volunteers-01X): the people whose own change came after the stored answer was taken.
+// A pledge deleted left "Suggested one-time ask: $1,875 · Collect $1,875: the pledge as promised" on the
+// profile for 4 s on staging: the move was read from the Insights built before the delete, and a
+// production read never waits for the rebuild. While the answer is stale, such a person has no stored
+// move; the caller's fallback (engagement.suggestedAsk, read from their rows now) answers until the
+// rebuild lands. Every write to a person goes through the after-change step, which logs an event here.
+async function changedSince(query, orgId, donorIds, since) {
+  if (!since || !donorIds.length) return new Set();
+  const rows = await query(
+    `SELECT DISTINCT x.id FROM events_outbox e, unnest(e.donor_ids) AS x(id)
+      WHERE e.org_id = ? AND e.donor_ids && ?::text[] AND e.created_at >= ?::timestamptz AND x.id = ANY(?::text[])`,
+    [orgId, donorIds, since, donorIds]);
+  return new Set(rows.map(r => r.id));
+}
+
 // donorId -> the ask (or null), for several people, from one read of the org's Insights.
 async function asksFor(query, orgId, donorIds, asOf) {
   const out = new Map();
   const got = await D.insightsFor(orgId, asOf).catch(() => ({ preparing: true }));
   if (got.preparing || !got.result) return { preparing: true, asks: out };
+  const moved = got.stale ? await changedSince(query, orgId, donorIds, got.builtFrom || got.builtAt).catch(() => new Set(donorIds)) : new Set();
   for (const id of donorIds) {
+    if (moved.has(id)) continue;
     const m = I.nextMoveFor(got.result, id);
     if (m) out.set(id, { move: m, ask: askOfMove(m) });
   }
@@ -41,4 +58,4 @@ async function askFor(query, orgId, donorId, asOf, fallback) {
   return { move: null, ask: fallback ? await fallback() : null, fromMove: false };
 }
 
-module.exports = { asksFor, askFor, askOfMove };
+module.exports = { asksFor, askFor, askOfMove, changedSince };
