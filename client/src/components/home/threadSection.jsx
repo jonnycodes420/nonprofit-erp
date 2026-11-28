@@ -56,8 +56,8 @@ export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gs
             <div className="dash-cpad" style={{...cPad,...sHdrPad,...sHdr}}>
               <span style={{display:"flex",flexDirection:"column",gap:6,minWidth:0}}>
                 <span style={{display:"flex",alignItems:"center",gap:10,alignSelf:"flex-start"}}>
-                  <span style={sSerif}>The Thread</span>
-                  {surface==="home"&&foldBtn("thread","the Thread")}
+                  {/* HOME-8: on Home the panel's tab names the Thread, and the tab is its fold */}
+                  {surface!=="home"&&<span style={sSerif}>The Thread</span>}
                 </span>
                 {/* HOME-CALM — THE MORNING SENTENCE IS GONE FROM HOME, and it
                     is gone because First thing says the same thing better. It
@@ -156,7 +156,7 @@ export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gs
                 <button onClick={()=>onNavigate&&onNavigate("journeys",{})}
                   style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",textDecoration:"underline"}}>{jsNotice.step}</button>
               </div>)}
-            {homeCalm&&homeRows.length>0&&!homeFold.thread&&(<>
+            {homeCalm&&homeRows.length>0&&(<>
               <ul data-testid="home-thread-list" style={{listStyle:"none",margin:0,padding:0}}>
                 {(threadExpanded?homeRows:homeRows.slice(0,5)).map(r=>r.el)}
               </ul>

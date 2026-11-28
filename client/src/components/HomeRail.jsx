@@ -17,7 +17,7 @@ import { reloadMailTypes, mailTypesNow } from "../lib/mailTypes";
 import { useMorningEmail } from "../lib/morningEmail";   // FLOWS-18: the morning email as it really is
 
 const card = { border: "1px solid " + T.bg3, borderRadius: 14, padding: "12px 14px", background: T.white };
-const eyebrow = { fontSize: 10, fontWeight: 800, color: T.ink3, marginBottom: 6 };
+const eyebrow = { fontSize: 12, fontWeight: 700, color: T.ink2, marginBottom: 6 };   // HOME-8: the rail cards' one eyebrow (home/HomeCards.jsx EYEBROW)
 const link = { background: "none", border: "none", padding: 0, fontFamily: "inherit", fontSize: 13.5, color: T.greenDk, fontWeight: 700, cursor: "pointer", textAlign: "left" };
 
 // The rail's own reads: the calls, the goal under them, the To confirm count
@@ -54,12 +54,27 @@ export function useRailReads() {
 
 // SWEEP-1 · nobody owns a donor yet (every import starts that way): her 25
 // largest givers become hers in one click, and Undo takes that batch back.
-export function OwnersCard({ owners, onNavigate }) {
+export function OwnersCard({ owners, onNavigate, isAdmin = true }) {
   const [done, setDone] = useState(null);   // { ids, n } once assigned
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const mail = useMorningEmail();   // FLOWS-18
-  if (!owners || (!owners.offer && !done)) return null;
+  if (!owners) return null;
+  // HOME-8: once owners are chosen the card still says what is true: the givers she owns, or that
+  // none are hers yet (an admin can choose on Donors). It hides only when nobody has given.
+  const mine = Number(owners.mine) || 0;
+  if (!owners.offer && !done) {
+    if (!owners.givers || (!mine && !isAdmin)) return null;
+    return (
+      <div data-testid="home-owners" data-state={mine ? "mine" : "none"} style={card}>
+        <div style={eyebrow}>Your givers</div>
+        <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>
+          {mine ? `You own ${mine === 1 ? "1 giver" : `${mine.toLocaleString("en-US")} givers`}, and your five start with them.`
+            : "No givers are yours yet. Choose yours on Donors, and your five start with them."}</div>
+        <button type="button" data-testid="home-owners-donors" style={{ ...link, marginTop: 8 }} onClick={() => onNavigate && onNavigate("donors")}>{mine ? "Open Donors" : "Choose on Donors"}</button>
+      </div>
+    );
+  }
   const go = async () => {
     setBusy(true); setMsg("");
     try { const r = await apiFetch("/home/owners/assign", { method: "POST", body: "{}" }); setDone(r); }

@@ -1007,7 +1007,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
     // BUILD-86 C.2 — the `attn-*` hooks stay. BUILD-45 D-1 proved a row's left
     // region must be a real <a href="/donors/:id"> with the action button as a
     // SIBLING, never nested (keyboard and new-tab both break otherwise).
-    HL.threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, moreOpen, onNavigate, openRailDonor, railView, rowSource, setMoreOpen, surface, t, threadClause }));
+    homeCalm?HL.threadRowCompact({ finishRow, isReadOnly, onNavigate, openRailDonor, t }):HL.threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, moreOpen, onNavigate, openRailDonor, railView, rowSource, setMoreOpen, surface, t, threadClause }));   // HOME-8: one line per step on Home
   });
 
   // ── HOME-CALM · THE STOPPED CARD IS A ROW ─────────────────────────────
