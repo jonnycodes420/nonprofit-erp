@@ -246,14 +246,6 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
         } else members.push({ name: nm, status: "new", id: null });
       }
     }
-    // IMPORT-14: someone an undo of their own file put in the trash comes back, by the ID or the email
-    if (undone.size) for (const [i, x] of members.entries()) {
-      if (i !== 0 || x.status !== "new" || x.by === "you") continue;
-      const hit = undone.find({ externalId: p.externalId, email: p.email });
-      if (!hit) continue;
-      members[i] = { name: x.name, status: "matched", id: hit.id, by: `${hit.by}, back from the trash`, fromTrash: true };
-      comeBack.push(hit.id);
-    }
     // FIX-54: a name the matcher calls new may be someone she deleted
     for (const [i, x] of members.entries()) {
       if ((x.status !== "new" && x.status !== "ambiguous") || x.by === "you") continue;
@@ -267,6 +259,15 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
       const nameOnly = hit.by === "the same name";
       if (nameOnly && deletedPicks[`${p.key}|${x.name}`] === "different") { members[i] = { ...x, deletedAsked: hit.id }; continue; }
       members[i] = { name: x.name, status: "deleted", id: null, deletedId: hit.id, deletedName: hit.name, by: hit.by, nameOnly };
+    }
+    // IMPORT-14: someone an undo of their own file put in the trash comes back, by the ID or the email;
+    // after FIX-54, so a person she deleted by hand stays her decision
+    if (undone.size) for (const [i, x] of members.entries()) {
+      if (i !== 0 || x.status !== "new" || x.by === "you") continue;
+      const hit = undone.find({ externalId: p.externalId, email: p.email });
+      if (!hit) continue;
+      members[i] = { name: x.name, status: "matched", id: hit.id, by: `${hit.by}, back from the trash`, fromTrash: true };
+      comeBack.push(hit.id);
     }
     // CLIENT-SAFE-1: a person marked as a client is never made a donor here.
     const client = privacy.on && (members.some(x => x.isClient || (x.id && privacy.clientIds.has(x.id))) || (p.email && privacy.clientEmails.has(p.email)));
@@ -958,7 +959,7 @@ async function writePlan({ req, body, importId, who, report }) {
   summary.connections = await require("../server/imports/connectionsImport").linkFromFile({ query, orgId, people: u.people, personIds, importId, who, eventId });
 
   // funds named in the file: the org's own, or created / placed as she answered (IMPORT-14 item 6)
-  const fundIdFor = await require("../server/imports/fundsAsked").fundResolver({ query, run, newId }, { orgId, answers: body.answers || {}, summary });
+  const fundIdFor = await require("../server/imports/fundsAsked").fundResolver({ query, run, newId }, { orgId, answers: body.answers || {}, summary, known: !!u.knownShape });
 
   // pledges first, so a paid first year lands on its own instalment. Each
   // pledge is its own row's amount, never a total column (FIX-52).

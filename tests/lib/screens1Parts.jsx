@@ -75,6 +75,8 @@ import * as SheetKinds from "../../client/src/components/import/SheetKinds.jsx";
 import * as EventPick from "../../client/src/components/import/EventPick.jsx";   // IMPORT-10
 import * as ImportedBefore from "../../client/src/components/import/ImportedBefore.jsx";   // IMPORT-10
 import * as FileChoices from "../../client/src/components/import/FileChoices.jsx";   // IMPORT-13
+import * as NewFunds from "../../client/src/components/import/NewFunds.jsx";   // IMPORT-14
+import * as PeopleQuestions from "../../client/src/components/import/PeopleQuestions.jsx";   // IMPORT-14
 
 import * as driftSection from "../../client/src/components/home/driftSection.jsx";
 import * as goalSections from "../../client/src/components/home/goalSections.jsx";
@@ -187,6 +189,16 @@ export const CASES = [
   ["import/FileChoices", () => <FileChoices.FileChoices setAnswer={noop} disabled={false} answers={{}}
     questions={[{ id: "unreadableDates", count: 1, default: "aside", text: "1 gift has a date Steward couldn't read: 'next Friday'", rows: [{ line: 37, who: "Bram Whitlock", cents: 50000, words: "next Friday" }],
       options: [{ key: "aside", label: "Set them aside" }, { key: "undated", label: "Import them undated" }] }]}/>, /1 gift has a date Steward couldn't read: 'next Friday'[\s\S]*Import them undated/],
+  // IMPORT-14: funds the org doesn't have are asked; who is already here, in groups, every match shown
+  ["import/NewFunds", () => <NewFunds.NewFunds setAnswers={noop} disabled={false} answers={{}}
+    q={{ kind: "newFunds", text: "2 funds aren't in Steward yet: Fund That Does Not Exist 2099, Buidling Fund.", hint: "Nothing is created until you say so.",
+      funds: [{ key: "fund that does not exist 2099", name: "Fund That Does Not Exist 2099", sentence: "1 gift, $300.00" }, { key: "buidling fund", name: "Buidling Fund", sentence: "1 gift, $125.00", suggest: { id: "f_b", name: "Building Fund" } }],
+      orgFunds: [{ id: "f_b", name: "Building Fund" }] }}/>, /2 funds aren't in Steward yet[\s\S]*Buidling Fund/],
+  ["import/PeopleQuestions", () => <><PeopleQuestions.PeopleQuestions setAnswers={noop} disabled={false} answers={{}}
+    u={{ questionGroups: [{ group: "sameName", text: "More than one person in Steward has this name", count: 1, suggested: 0 }],
+      questions: [{ id: "person:k|Ana Ruiz", kind: "person", key: "k|Ana Ruiz", group: "sameName", text: "Your records have more than one Ana Ruiz. Which one is on row 4?", options: [{ key: "d1", label: "Ana Ruiz" }, { key: "new", label: "Someone new" }] }] }}/>
+    <PeopleQuestions.MatchedList u={{ matchedList: { count: 1, byReason: { "same email": 1 }, rows: [{ name: "Bo Lind", line: "Sheet1:2", to: "Bo Lind", why: "same email" }] } }}/></>,
+    /Treat every remaining one as someone new[\s\S]*1 person already in Steward \(1 by same email\)/],
   // IMPORT-11: what each sheet is; the cap, copies and future-dated rows
   ["import/SheetKinds", () => <SheetKinds.SheetKinds setAnswers={noop} disabled={false} answers={{}}
     u={{ joinSentence: "60 people and 136 gifts ($8,005.00) joined on Constituent ID.", tables: [{ sheet: "Donors", kind: "people" }, { sheet: "Gifts", kind: "gifts" }],

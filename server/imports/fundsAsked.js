@@ -65,9 +65,17 @@ async function orgFundIndex(query, orgId) {
 const money = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Pure: the question for a plan's gifts against the org's fund index.
-const picksOf = answers => { const p = answers && answers.newFunds; return p === "create" ? new Proxy({}, { get: () => "create" }) : (p && typeof p === "object" ? p : {}); };
-function newFundsQuestion(rows, idx, answers = {}) {
-  const picks = picksOf(answers);
+// IMPORT-14 (IMPORT-5 holds): a file a known system's export shape claims names that system's own funds, so each is
+// created unless she puts its gifts elsewhere: shown, defaulted, never holding Import ("the pair imports with no
+// question"). A plain file's fund (round 2: "Fund That Does Not Exist 2099", "Buidling Fund") still waits for her.
+const picksOf = (answers, known = false) => {
+  const p = answers && answers.newFunds;
+  if (p === "create") return new Proxy({}, { get: () => "create" });
+  const mine = p && typeof p === "object" ? p : {};
+  return known ? new Proxy(mine, { get: (o, k) => (typeof k === "string" && o[k]) || "create" }) : mine;
+};
+function newFundsQuestion(rows, idx, answers = {}, { known = null } = {}) {
+  const picks = picksOf(answers, !!known);
   const missing = new Map();
   for (const g of rows) {
     const nm = String(g.fund || "").trim();
@@ -88,7 +96,9 @@ function newFundsQuestion(rows, idx, answers = {}) {
   return {
     id: "newFunds", kind: "newFunds", optional: open === 0, count: n, open,
     text: `${n === 1 ? "1 fund isn't" : `${n} funds aren't`} in Steward yet: ${funds.map(f => f.name).join(", ")}.`,
-    hint: "Nothing is created until you say so. Create each one, or put its gifts in a fund you already have.",
+    hint: known ? `${known} Importing creates ${n === 1 ? "it" : "them"} as ${n === 1 ? "a fund" : "funds"}, unless you put ${n === 1 ? "its" : "their"} gifts in a fund you already have.`
+      : "Nothing is created until you say so. Create each one, or put its gifts in a fund you already have.",
+    ...(known ? { default: "create", fromKnownSystem: true } : {}),
     funds: funds.map(f => ({ ...f, sentence: `${f.gifts.toLocaleString("en-US")} ${f.gifts === 1 ? "gift" : "gifts"}, ${money(f.cents)}` })),
     orgFunds: idx.funds,
   };
@@ -97,7 +107,7 @@ function newFundsQuestion(rows, idx, answers = {}) {
 // The preview: pushes the question onto u.questions when the file names funds the org doesn't have.
 async function askNewFunds({ query }, { orgId, u, answers }) {
   const idx = await orgFundIndex(query, orgId);
-  const q = newFundsQuestion([...(u.gifts || []), ...(u.pledges || [])], idx, answers);
+  const q = newFundsQuestion([...(u.gifts || []), ...(u.pledges || [])], idx, answers, { known: u.knownShape || null });
   if (q) u.questions.push(q);
   return q;
 }
@@ -106,9 +116,9 @@ async function askNewFunds({ query }, { orgId, u, answers }) {
 // created only when she said "create", or goes to the fund she picked. A name
 // she didn't answer is never created (the gate stops the commit first; this
 // refuses rather than invent one if it is ever reached).
-async function fundResolver({ query, run, newId }, { orgId, answers, summary }) {
+async function fundResolver({ query, run, newId }, { orgId, answers, summary, known = false }) {
   const idx = await orgFundIndex(query, orgId);
-  const picks = picksOf(answers);
+  const picks = picksOf(answers, known);
   const made = new Map();
   return async name => {
     const nm = String(name || "").trim().replace(/\s+/g, " ");
