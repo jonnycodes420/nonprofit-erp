@@ -217,6 +217,9 @@ async function main() {
   // NUMBERS-10 item 6: REAL_SHAPED_ONLY=N10D runs §N10D alone (tests/lib/numbers10DeleteChecks.js); CI runs everything.
   const n10d = () => require("./lib/numbers10DeleteChecks").n10Delete({ ok, api, q, freshOrg, surfaces, drainQueue });
   if (process.env.REAL_SHAPED_ONLY === "N10D") { await n10d(); await closeDb(); summary(); return; }
+  // NUMBERS-11 item 3: REAL_SHAPED_ONLY=N11C runs §N11C alone (tests/lib/numbers11FinanceChecks.js); CI runs everything.
+  const n11c = () => require("./lib/numbers11FinanceChecks").n11Finance({ ok, api, q, freshOrg, surfaces });
+  if (process.env.REAL_SHAPED_ONLY === "N11C") { await n11c(); await closeDb(); summary(); return; }
   const ORG = "org_hs1real";
   const tok = await freshOrg(ORG, "Real-shaped (test)");
   const gSheets = await sheetsOf("jp-gift-history-287.xlsx");
@@ -631,6 +634,7 @@ async function main() {
   await n10Fund();   // NUMBERS-10 item 1
   await n10c();
   await n10d();   // NUMBERS-10 item 6
+  await n11c();   // NUMBERS-11 item 3 (§N11C)
 
   await closeDb();
   summary();

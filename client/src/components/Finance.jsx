@@ -30,6 +30,7 @@ import MergeFunds from "./finance/MergeFunds";   // TRUTH-3: funds are a managed
 import PostToBooks from "./finance/PostToBooks";   // LEDGER-3: a waiting gift can post, with Undo
 import { FinFundCards, Definitions4 } from "./finance/FundCards";   // NUMBERS-8: the fund cards and their dialog, one module
 import { Figure } from "./Figure";   // TRUTH-3: the ledger's three figures open their gifts
+import LedgerFoot from "./finance/LedgerFoot";   // NUMBERS-11 item 3: the gifts in no bucket, so the three foot
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { ConnectionLines, FlowWord } from "./connections/flowParts";   // HONEST-1, HONEST-2
 import { ledgerAmountProblem } from "../lib/amountCheck";   // INPUT-1
@@ -1258,6 +1259,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                 </div>
               );
             })}
+            <LedgerFoot foot={summary.ledgerStatus.foot} />
           </div>
         )}
         {summary?.ledgerStatus && summary.ledgerStatus.all.count > 0 && <PostToBooks isReadOnly={isReadOnly} onChanged={() => reloadSummary().catch(() => {})}/>}

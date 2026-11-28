@@ -21,7 +21,9 @@ export default function MergeFunds({ funds, onChanged, isReadOnly }) {
   useEffect(() => { apiFetch("/finance/funds/near-duplicates").then(r => setNear(r.groups || [])).catch(() => setNear([])); }, [funds]);
   if (isReadOnly || live.length < 2) return null;
   const body = () => JSON.stringify({ keeperId: keeper, mergeIds: merge });
-  const look = () => { setErr(""); setDone(null); apiFetch("/finance/funds/merge/preview", { method: "POST", body: body() }).then(setPreview).catch(e => setErr(errorMessage(e))); };
+  const look = (k = keeper, m = merge) => { setErr(""); setDone(null); apiFetch("/finance/funds/merge/preview", { method: "POST", body: JSON.stringify({ keeperId: k, mergeIds: m }) }).then(setPreview).catch(e => setErr(errorMessage(e))); };
+  // NUMBERS-11 item 3: a look-alike pair is offered once, as a merge she previews and confirms; nothing merges by itself.
+  const offer = g => { setKeeper(g.keeperId); setMerge(g.mergeIds); look(g.keeperId, g.mergeIds); };
   const go = () => apiFetch("/finance/funds/merge", { method: "POST", body: body() })
     .then(r => { setDone(r); setPreview(null); setMerge([]); onChanged && onChanged(); }).catch(e => setErr(errorMessage(e)));
   const undo = () => apiFetch(`/finance/funds/merge/${done.mergeId}/undo`, { method: "POST", body: "{}" })
@@ -32,7 +34,10 @@ export default function MergeFunds({ funds, onChanged, isReadOnly }) {
       <div style={{ fontSize: 12, color: T.ink3, marginBottom: 10, lineHeight: 1.6 }}>
         Two funds that are one fund in different words become one. Pick the fund to keep, then the ones to fold into it. You see what moves before anything changes, and you can undo it.
       </div>
-      {near.map((g, i) => <div key={i} data-testid="fund-near-duplicate" style={{ fontSize: 12.5, color: T.ink, marginBottom: 6 }}>{g.sentence}</div>)}
+      {near.map((g, i) => <div key={i} data-testid="fund-near-duplicate" style={{ fontSize: 12.5, color: T.ink, marginBottom: 6, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <span>{g.sentence}</span>
+        {g.keeperId && <button type="button" style={btn(false)} onClick={() => offer(g)} data-testid="fund-near-merge">{`Merge into ${((g.funds || []).find(f => f.id === g.keeperId) || {}).name || "one fund"}`}</button>}
+      </div>)}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", marginTop: 6 }}>
         <label style={{ fontSize: 12.5, color: T.ink }}>Keep{" "}
           <select data-testid="merge-keeper" value={keeper} onChange={e => { setKeeper(e.target.value); setMerge(m => m.filter(x => x !== e.target.value)); setPreview(null); }}>
@@ -44,7 +49,7 @@ export default function MergeFunds({ funds, onChanged, isReadOnly }) {
           <label key={f.id} style={{ fontSize: 12.5, color: T.ink }}>
             <input type="checkbox" checked={merge.includes(f.id)} onChange={e => { setMerge(m => e.target.checked ? [...m, f.id] : m.filter(x => x !== f.id)); setPreview(null); }} /> {f.name}
           </label>))}
-        <button type="button" style={btn(false)} disabled={!keeper || !merge.length} onClick={look} data-testid="merge-preview">See what moves</button>
+        <button type="button" style={btn(false)} disabled={!keeper || !merge.length} onClick={() => look()} data-testid="merge-preview">See what moves</button>
       </div>
       {preview && <div style={{ marginTop: 10, fontSize: 13, color: T.ink }}>
         <div data-testid="merge-preview-sentence">{preview.sentence}</div>
