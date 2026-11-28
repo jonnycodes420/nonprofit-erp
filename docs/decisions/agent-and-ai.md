@@ -343,3 +343,15 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   conversations, About.
 - A ranking by money over a period (top donors) shows each person's period total from Ask's own rows, never the last gift.
 - The reading-off line is `shared/atlasReading.js READING_OFF`; the dialog, the Home Thread and Settings > Atlas read it.
+
+## ATLAS-13 · Atlas names its period, speaks in whole sentences, reads one next move (2026-11-28)
+
+- Every Atlas count of lapsed, LYBUNT, SYBUNT or retention names its period in words from the span the report itself
+  used (`server/atlas/periodWords.js`), never "last fiscal year" alone. Lapsed is rolling 12 months; a year said with it
+  is LYBUNT for that year, and the answer says why.
+- A total for a period (calendar year, fiscal year, since a date, month, quarter, range) is `server/atlas/orgTotal.js`,
+  read before any campaign name, and its figure is the `gifts` figure source. "This year" alone stays with Ask.
+- Every line of a brief (Atlas's and Brief me's) passes `server/donors/briefWhole.js sentenceProblem`; a failing line or
+  section is the template's. A stored Atlas line is cut after a whole sentence (`cutWhole`), never mid-word.
+- The brief's Next step is `nextMoveOf(…, { withStep: true }).step`, the profile rail's first open item. No other read.
+- A question in the Ask box that names the Top 100 while it is off gets the panel's off line (`routes/why.js`).
