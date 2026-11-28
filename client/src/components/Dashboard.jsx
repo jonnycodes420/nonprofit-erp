@@ -961,6 +961,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // another typeface. The Dashboard keeps them: on the board the bands ARE
   // the shape of the answer.
   const homeCalm = surface==="home" && !threadAllOpen;
+  const homePanel = surface==="home" && !editMode && !scopedHome;   // HOME-8: the Thread is a tab of Home's panel (homeWork), drawn one line per step
   // TASKS-2 — the first row is ALSO a Thread row. First thing says it in a
   // sentence; the Thread is the list, and a list missing its first item read
   // as empty to the director whose one conversation was that item.
@@ -1017,7 +1018,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
     // BUILD-86 C.2 — the `attn-*` hooks stay. BUILD-45 D-1 proved a row's left
     // region must be a real <a href="/donors/:id"> with the action button as a
     // SIBLING, never nested (keyboard and new-tab both break otherwise).
-    HL.threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, moreOpen, onNavigate, openRailDonor, railView, rowSource, setMoreOpen, surface, t, threadClause }));
+    homeCalm&&homePanel?HL.threadRowCompact({ finishRow, isReadOnly, onNavigate, openRailDonor, t }):HL.threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, moreOpen, onNavigate, openRailDonor, railView, rowSource, setMoreOpen, surface, t, threadClause }));   // HOME-8: one line per step on Home
   });
 
   // ── HOME-CALM · THE STOPPED CARD IS A ROW ─────────────────────────────
@@ -1083,7 +1084,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const homeCrossoverCard = HL.homeCrossoverCard({ crossover, onNavigate, surface });
 
   const threadSection=(
-      HL.threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gsNotice, homeCalm, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setGsNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData })
+      HL.threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gsNotice, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setGsNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData })
   );
 
   // ── BUILD-83 Part 5.3 — YOUR MONTHLY DONORS, between the Thread and Drift.

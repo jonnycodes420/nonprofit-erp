@@ -137,16 +137,15 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
             </article>
           );
           return (
-            <div key={r.donorId} data-testid="five-row" data-donor={r.donorId} style={{ ...ROW, alignItems: "center" }}>
-              <span style={RANK}>{rank}</span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
-                  <DonorLink id={r.donorId} onOpen={() => person(r.donorId)} className="attn-donor-name" style={{ ...NAME, fontSize: 15, textDecoration: "none" }}>{r.name}</DonorLink><span style={PILL}>{r.pill}</span>
-                </div>
-                <div style={{ fontSize: 13.5, color: T.ink2, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.what}</div>
+            // HOME-8: a grid (homeGrid.js .five-row): one line on a wide screen; on a phone the name, then the figure and the reason, then Open.
+            <div key={r.donorId} data-testid="five-row" data-donor={r.donorId} className="five-row" style={{ ...ROW, display: "grid", gap: undefined, alignItems: undefined }}>
+              <span className="five-rank" style={RANK}>{rank}</span>
+              <div className="five-name" style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap", minWidth: 0 }}>
+                <DonorLink id={r.donorId} onOpen={() => person(r.donorId)} className="attn-donor-name" style={{ ...NAME, fontSize: 15, textDecoration: "none" }}>{r.name}</DonorLink><span style={PILL}>{r.pill}</span>
               </div>
-              {fig(r)}
-              <button type="button" data-testid="five-open-row" style={B2} onClick={() => openRow(r)}>Open</button>
+              <div className="five-what" style={{ fontSize: 13.5, color: T.ink2, minWidth: 0 }}>{r.what}</div>
+              <span className="five-fig">{fig(r)}</span>
+              <button type="button" className="five-btn" data-testid="five-open-row" style={B2} onClick={() => openRow(r)}>Open</button>
             </div>
           );
         })}
