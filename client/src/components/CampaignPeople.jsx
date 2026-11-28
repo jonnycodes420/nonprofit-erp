@@ -8,7 +8,7 @@
 // figure's rows as a file (GET /figures/:source/export.csv). Every number is a
 // <Figure> with its source and its sentence, and opens its rows.
 import { useEffect, useState } from "react";
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch, API, authHeaders } from "../api";
 import { T } from "./shared";
 import { Figure } from "./Figure";
 import { DonorLink } from "./RecordLink";
@@ -63,7 +63,7 @@ export function CampaignPeople({ g }) {
   ];
   const download = async r => {
     setNote("");
-    const res = await fetch(`${API}/figures/${r.source}/export.csv?${qs(r.params)}`, { headers: { Authorization: `Bearer ${getToken()}` } }).catch(() => null);
+    const res = await fetch(`${API}/figures/${r.source}/export.csv?${qs(r.params)}`, { headers: authHeaders() }).catch(() => null);
     if (!res || !res.ok) { setNote("That file could not be made. Try again in a minute."); return; }
     const url = URL.createObjectURL(await res.blob()), a = document.createElement("a");
     a.href = url; a.download = `${String(g.name || "campaign").replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${r.file}.csv`;
