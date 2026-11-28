@@ -14,7 +14,8 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   const [d] = await query("SELECT id, deceased FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, orgId]);
   if (!d) return { missing: true };
   const got = await D.insightsFor(orgId, asOf, opts);
-  if (got.preparing) return { preparing: true, got, deceased: d.deceased === true };
+  // ATLAS-13 item 3: the rail's Next step doesn't wait on Insights, so the brief doesn't either.
+  if (got.preparing) return { preparing: true, got, deceased: d.deceased === true, ...(opts.withStep ? { step: await railStep(orgId, d.id) } : {}) };
   const r = got.result;
   let move = d.deceased === true ? null : I.nextMoveFor(r, d.id);
   if (move && move.item && move.item.pledgeId) {

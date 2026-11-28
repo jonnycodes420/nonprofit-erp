@@ -51,8 +51,22 @@ const isWhole = line => sentenceProblem(line) === null;
 const finish = line => { const t = norm(line); return /[”"]$/.test(t) && !/[.!?][”"]$/.test(t) ? `${t}.` : t; };
 
 // Each sentence of a line that holds several (Atlas's opening: "X is a donor …. The last conversation …. Next: …").
-const SPLIT = /(?<=[.!?][”"’)]?)\s+(?=["“$0-9A-Z])/;
-const sentencesOf = text => norm(text).split(SPLIT).filter(Boolean);
+// A quote is part of its sentence: "Meeting, Jun 11: “Coffee downtown. Asked about the mural.”" is one sentence, never
+// split at the full stop inside the quote (atlas3-answers §4, CI on #589).
+function sentencesOf(text) {
+  const out = [];
+  let depth = 0, straight = false, cur = "";
+  for (const part of norm(text).split(/(\s+)/)) {
+    cur += part;
+    if (/^\s+$/.test(part)) continue;
+    depth += (part.match(/“/g) || []).length - (part.match(/”/g) || []).length;
+    if ((part.match(/"/g) || []).length % 2) straight = !straight;
+    if (depth <= 0 && !straight && /[.!?](?:["”’')\]]+)?$/.test(part)) { out.push(cur.trim()); cur = ""; }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  // "Larkspur Supply Co., Inc. is an organization": a piece that doesn't start as a sentence belongs to the one before.
+  return out.filter(Boolean).reduce((a, p) => { if (a.length && !/^["“'‘($0-9A-Z]/.test(p)) a[a.length - 1] += ` ${p}`; else a.push(p); return a; }, []);
+}
 const problemsIn = text => sentencesOf(text).map(s => ({ line: s, why: sentenceProblem(s) })).filter(x => x.why);
 
 // Atlas's brief: each fact a whole sentence, or its template (`fact.fallback`), or left out.
