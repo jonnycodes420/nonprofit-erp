@@ -9,8 +9,8 @@
 //                source), newest first, each Thanked, Receipted or To thank
 //   major        only when the org has Major Gifts turned on (NAV-2, orgs.nav_layout): the Major
 //                Gifts page's own figures (GET /major-gifts/dashboard), the assigned people at each
-//                `donors.stage` (figureSources `pipeline-stage`'s rule), and the three whose next
-//                step is soonest or most overdue
+//                `donors.stage` (figureSources `pipeline-stage`'s rule), and the three people with an
+//                open ask or a planned next move, soonest or most overdue first (majorNext.js, HOME-8)
 //   yearEnd      given since Nov 1, every fund (givingBetween), against last year by the same date;
 //                a goal bar only when a running goal is named for year-end
 //   retention    computeRetentionRate, this fiscal year and last (the Retention report's number)
@@ -89,22 +89,15 @@ async function major(req, query, orgId, today) {
   const counts = await query(`SELECT d.stage, COUNT(*)::int AS n FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.assigned_to IS NOT NULL
                                  AND d.stage = ANY(?) GROUP BY d.stage`, [orgId, STAGES.slice(0, 5)]);   // the pipeline's stages; Lapsed is not one
   const stages = STAGES.map(s => ({ stage: s, n: (counts.find(c => c.stage === s) || {}).n || 0, source: { key: "pipeline-stage", params: { stage: s } } })).filter(s => s.n > 0);
-  // The three whose next step is soonest or most overdue: an open step on an assigned person with a stage.
-  const next = await query(
-    `SELECT t.donor_id, d.name, d.stage, t.next_step_label AS step, LEFT(t.due_date, 10) AS due,
-            (SELECT MAX(o.target_amount) FROM opportunities o WHERE o.org_id = d.org_id AND o.donor_id = d.id AND o.status = 'open') AS ask
-       FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-      WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL AND d.assigned_to IS NOT NULL AND d.stage = ANY(?)
-        AND (t.snoozed_until IS NULL OR t.snoozed_until <= ?)
-      ORDER BY t.due_date ASC, d.name LIMIT 3`, [orgId, STAGES.slice(0, 5), today]).catch(() => []);
+  // HOME-8: the three are people in the pipeline (an open ask or a planned next move), soonest or most overdue first.
+  const next = await require("./majorNext").majorNext(query, orgId, today).catch(e => { console.error("[home/cards] major next:", e.message); return []; });
   const t = mg.tiles || {};
   return {
     fiscalLabel: mg.fiscalLabel || null,
     open: { cents: Math.round(Number((t.pipeline || {}).amount || 0) * 100), asks: (t.pipeline || {}).count || 0, people: (t.pipeline || {}).people ?? null, definition: (t.pipeline || {}).definition || null },
     yes: { cents: Math.round(Number((t.committedThisYear || {}).amount || 0) * 100), gifts: (t.committedThisYear || {}).count || 0, definition: (t.committedThisYear || {}).definition || null },
     stages, stagesDefinition: "Every prospect assigned to an officer, by the stage they are in today.",
-    next: next.map(x => ({ donorId: x.donor_id, name: x.name, stage: x.stage, step: x.step, due: x.due, late: x.due < today ? daysBetween(x.due, today) : 0,
-      askCents: x.ask != null ? Math.round(Number(x.ask) * 100) : null })),
+    next,   // server/reports/majorNext.js
   };
 }
 
@@ -116,7 +109,11 @@ async function retention(deps, orgId) {
     rate: now.thinData ? null : now.retentionRate, retained: now.retained, prior: now.prevYearCount, label: now.period.label, prevLabel: now.period.prevLabel,
     lastRate: last && !last.thinData ? last.retentionRate : null, thin: !!now.thinData,
     source: { key: "retention", params: {} },
-    sentence: now.thinData ? null : `${now.retained.toLocaleString("en-US")} of ${now.prevYearCount.toLocaleString("en-US")} people who gave in ${now.period.prevLabel} have given in ${now.period.label}.${last && !last.thinData && last.retentionRate != null ? ` Last year: ${last.retentionRate}%.` : ""}`,
+    // HOME-8: thin data still has a true sentence (the counts); only the rate is held back, and it says why.
+    floorWhy: !now.thinData ? null : now.prevYearCount < ((now.floor && now.floor.minPriorYearDonors) || 20)
+      ? `With fewer than ${(now.floor && now.floor.minPriorYearDonors) || 20} givers last year, one person moves the rate by 5 points or more, so Steward shows the count.`
+      : "Steward has less than 18 months of your giving, so it shows the count, not a rate.",
+    sentence: now.prevYearCount > 0 ? `${now.retained.toLocaleString("en-US")} of ${now.prevYearCount.toLocaleString("en-US")} people who gave in ${now.period.prevLabel} have given in ${now.period.label}.${last && !last.thinData && last.retentionRate != null ? ` Last year: ${last.retentionRate}%.` : ""}` : null,
   };
 }
 
