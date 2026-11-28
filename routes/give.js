@@ -3420,6 +3420,11 @@ app.post("/give/:orgSlug/started", donateLimiter, wrap(async (req, res) => {
 
 // ── The staff side ─────────────────────────────────────────────────────────
 const GS = () => require("../figureSources");
+// JOURNEYS-5: an unfinished gift becomes a step on the person's Thread after a day (hourly sweep).
+const GSS = require("../server/give/giftStartSteps");
+app.post("/gift-starts/sweep", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
+  res.json(await GSS.sweep(req.user.orgId));
+}));
 const formKey = r => r.giving_page_id || r.form_path || "";
 async function giftStartRow(orgId, id) {
   const [r] = await query(
@@ -3535,12 +3540,14 @@ app.post("/gift-starts/:id/send", requireAuth, requireAdmin, checkWriteAccess, w
       [newId("int"), orgId, donor.id, "email", `Email: ${subject} (their gift on ${r.form_name || "a giving form"} did not go through)`,
        String(orgToday(await orgTz(orgId))), me.id, me.name]);   // ORG_TZ_SEAM_OK
   }
+  await require("../server/give/giftStartSteps").markSent(orgId, r.id, me);   // JOURNEYS-5: the Thread's step is done
   res.status(201).json({ sent: true });
 }));
 
 app.post("/gift-starts/:id/dismiss", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const r = await run("UPDATE gift_starts SET dismissed_at=NOW() WHERE id=? AND org_id=? AND dismissed_at IS NULL", [req.params.id, req.user.orgId]);
   if (!r.changes) return res.status(404).json({ error: "Not found" });
+  await require("../server/give/giftStartSteps").markDismissed(req.user.orgId, req.params.id);   // JOURNEYS-5: and its Thread step
   res.json({ ok: true });
 }));
 

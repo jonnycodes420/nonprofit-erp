@@ -87,12 +87,12 @@ function mountHousehold(app, ctx) {
     if (!c) return res.status(404).json({ error: "Household not found" });
     const L = await householdLines(query, orgId, c.members, year);
     if (!L.giftCount) return res.status(400).json({ error: `No gifts found for ${year} from anyone in ${c.household.name}.` });
-    const out = await issue(org, c, L, year, { by: actor(req), send: req.body.send === true });
+    const out = await issue(org, c, L, year, { by: actor(req), send: req.body.send === true, includeHours: req.body.includeHours === true });
     res.status(201).json(out);
   }));
 
   // The statement itself, made (or made again: RECEIPTS-1's Reissue passes `receiptNumber`).
-  function issue(org, c, L, year, { by, send = false, receiptNumber: reissueAs = null }) {
+  function issue(org, c, L, year, { by, send = false, receiptNumber: reissueAs = null, includeHours = false }) {
     const orgId = org.id;
     return require("../shared/personLock").withPersonLock("year-end", orgId, `${c.household.id}:${year}`, async () => {
       await run(`UPDATE receipts SET voided_at = NOW(), void_reason = 'Superseded by a newly generated statement'
@@ -105,6 +105,9 @@ function mountHousehold(app, ctx) {
       const [primary] = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [c.household.primaryId, orgId]);
       const receiptNumber = reissueAs || await allocateReceiptNumber(orgId);
       const brand = await resolveOrgBrandTheme(orgId).catch(() => null);
+      // JOURNEYS-5: "Include volunteer hours", every member's hours from their own record, added.
+      const hoursGiven = await require("./statementHours").hoursGiven(orgId, c.members.map(m => m.id), year,
+        { include: includeHours === true, today: orgToday(await orgTz(orgId)) });   // ORG_TZ_SEAM_OK
       const snapshot = {
         type: "year_end", household: true,
         orgLegalName: org.legal_name || org.name,
@@ -124,6 +127,7 @@ function mountHousehold(app, ctx) {
         lineItems,
         members: L.per.map(p => ({ name: p.name, totalAmount: toDollars(p.totalCents), gifts: p.lines.length })),
         totalAmount: toDollars(L.totalCents), totalDeductible: toDollars(L.deductibleCents),
+        ...(hoursGiven ? { hoursGiven } : {}),
       };
       if (TF.isDemoOrg(org)) snapshot.demo = true;
       const pdf = await renderReceiptPdf(snapshot);

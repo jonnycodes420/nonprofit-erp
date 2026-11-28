@@ -961,7 +961,7 @@ function issueYearEndStatement(org, donor, year, opts = {}) {
   return require("../shared/personLock").withPersonLock("year-end", org.id, `${donor.id}:${year}`,
     () => issueYearEndStatementNow(org, donor, year, opts));
 }
-async function issueYearEndStatementNow(org, donor, year, { send = true, by = SYS_AUTO, receiptNumber: reissueAs = null } = {}) {
+async function issueYearEndStatementNow(org, donor, year, { send = true, by = SYS_AUTO, receiptNumber: reissueAs = null, includeHours = false } = {}) {
   const gifts = await query(
     `SELECT * FROM gifts WHERE org_id=? AND donor_id=? AND (is_sample IS NOT TRUE)
        AND date >= ? AND date <= ? ORDER BY date ASC`,
@@ -986,19 +986,19 @@ async function issueYearEndStatementNow(org, donor, year, { send = true, by = SY
   }));
   const totalAmount = ST.totalAmount;
   const totalDeductible = ST.totalDeductible;
-  // COMMS-2 §3 — "your year with us": hours given and events attended that
-  // year, unless the org turned the section off. Facts, not money: nothing in
-  // it touches a total.
+  // COMMS-2 §3 — "your year with us": the events they came to that year,
+  // unless the org turned the section off. Facts, not money: nothing in it
+  // touches a total. JOURNEYS-5: hours moved to their own box, off by default.
   let yourYear = null;
   if (org.statement_your_year !== false) {
-    const [h] = await query(`SELECT COALESCE(SUM(ROUND(hours * 100)), 0)::int AS hh, COUNT(*)::int AS n FROM volunteer_shifts
-                               WHERE org_id=? AND person_id=? AND LEFT(date, 4) = ? AND ${require("../../shared/numbers/served").SERVED_LIVE(null, "org_id")}`, [org.id, donor.id, String(year)]);
     const evs = await query(`SELECT e.name, e.date::text AS date FROM event_attendees a JOIN events e ON e.id = a.event_id
                                WHERE a.org_id=? AND a.donor_id=? AND (a.status='attended' OR a.checked_in_at IS NOT NULL)
                                  AND EXTRACT(YEAR FROM e.date) = ? ORDER BY e.date`, [org.id, donor.id, year]);
-    const hours = (h && h.hh) ? h.hh / 100 : 0;
-    if (hours > 0 || evs.length) yourYear = { volunteerHours: hours, shifts: h ? h.n : 0, events: evs.map(e => e.name) };
+    if (evs.length) yourYear = { events: evs.map(e => e.name) };
   }
+  // JOURNEYS-5 — "Include volunteer hours": the record's own hours, a sentence under the tax lines.
+  const hoursGiven = await require("../receipts/statementHours").hoursGiven(org.id, [donor.id], year,
+    { include: includeHours === true, today: orgToday(await orgTz(org.id)) });   // ORG_TZ_SEAM_OK
 
   const receiptNumber = reissueAs || await allocateReceiptNumber(org.id);   // RECEIPTS-1: a reissue keeps its number, with a suffix
   const brand = await resolveOrgBrandTheme(org.id).catch(() => null); // BUILD-64: shared resolver, frozen at issue
@@ -1021,6 +1021,7 @@ async function issueYearEndStatementNow(org, donor, year, { send = true, by = SY
     taxYear: year,
     lineItems, totalAmount, totalDeductible,
     yourYear,
+    ...(hoursGiven ? { hoursGiven } : {}),
   };
   // BUILD-65 Part 5: the "create your free giving account" CTA has LEFT the PDF.
   // A year-end statement may be handed to an accountant or attached to a filing;
@@ -1228,7 +1229,7 @@ app.get("/donors/:id/receipts", requireAuth, wrap(async (req, res) => {
 }));
 
 app.post("/donors/:id/year-end-statement", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { year, send } = req.body;
+  const { year, send, includeHours } = req.body;
   const taxYear = parseInt(year, 10);
   if (!taxYear) return res.status(400).json({ error: "year required" });
   const orgId = req.user.orgId;
@@ -1237,7 +1238,7 @@ app.post("/donors/:id/year-end-statement", requireAuth, checkWriteAccess, wrap(a
   const [donor] = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!donor) return res.status(404).json({ error: "Donor not found" });
 
-  const result = await issueYearEndStatement(org, donor, taxYear, { send: send !== false, by: actor(req) });
+  const result = await issueYearEndStatement(org, donor, taxYear, { send: send !== false, by: actor(req), includeHours: includeHours === true });
   if (result.skipped) return res.status(400).json({ error: `No gifts found for ${taxYear}.` });
   res.status(201).json(result.receipt);
 }));
