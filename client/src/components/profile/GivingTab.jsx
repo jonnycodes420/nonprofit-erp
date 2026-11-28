@@ -39,6 +39,8 @@ import { lifetimeShareWords, sharePercent } from "../../../../shared/lifetimeSha
 import PledgeSchedule, { emptySchedule, scheduleBody } from "../gifts/PledgeSchedule";   // GIFTS-1: one payment or installments
 import { giftTypeLabel, ZERO_GIFT_LABEL } from "../../../../shared/giftWords.js";   // TRUTH-4: the $0 label
 import OfflinePlans from "./OfflinePlans";   // PLEDGES-2: a recurring plan staff record by hand
+import FieldMsg from "../inputs/FieldMsg";
+import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
 import { compareGifts } from "../../../../shared/giftOrder.js";
 import ByYear from "./ByYear";   // HISTORY-1: giving by fiscal year   // FEEL-1: "Pledge payment", never "Pledge_payment"
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
@@ -57,6 +59,7 @@ const undoRefundOpen=(r,all)=>{const o=(all||[]).find(x=>x.id===r.refund_of);con
 function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,addGiftOpen,addPgOpen,addPlannedGift,addPledge,addPledgeOpen,addToPipeline,askAmt,askName,askOpen,campaigns,closeAsk,deleteGift,deletePlannedGift,deletePledge,dismissSuggestion,dismissedSug,donor,downloadReceiptPdf,dpItems,dpTab,exportGiftsCSV,figs,fundAffinity,fundLoading,giftCfDefs,giftCfEditStr,giftCountReal,giftEditForm,giftEditId,giftErr,giftLoading,giftMoreOpen,giftPeopleQ,giftReadErr,giftSaving,gifts,giftsFull,hasDesignation,household,isAdmin,isReadOnly,isTeam,loadGiftsFull,lockMajor,moveSuggestions,moves,onNavigate,onStageChange,openProposals,opps,pgForm,pgOpen,pgSaving,pipelineAdded,plannedGifts,pledgeEdit,pledgeForm,pledgeResendBusyId,pledgeResentIds,pledgeSaving,pledges,propData,proposalsKnown,receiptBusyId,receiptForGift,receiptsEnabled,recurResendBusy,recurResendSent,recurringSub,refundRows,reloadProps,resendPledgeReminder,resendRecurringLink,saveGiftEdit,savePledgeEdit,sc,scores,sendReceipt,sendYearEndStatement,seqId,seqLoading,seqOpen,seqToast,sequences,setAddGiftForm,setAddGiftOpen,setAddPgOpen,setAddPledgeOpen,setAskAmt,setAskName,setAskOpen,setDpTab,setGiftEditForm,setGiftEditId,setGiftLoading,setGiftMoreOpen,setHhModalOpen,setPgForm,setPgOpen,setPledgeEdit,setPledgeForm,setPledgeStatus,setRelatedOpen,setSeqId,setSeqLoading,setSeqOpen,setSeqToast,setShowYearEnd,setYearDrill,setYearEndYear,showYearEnd,softCredit,status,toggleDesignation,yearDrill,yearEndBusy,yearEndErr,yearEndYear}){
   const [refunding,setRefunding]=useState(null);   // MONEY-4: { gift, leftCents } while Record a refund is open
   const [unrefunding,setUnrefunding]=useState(null);   // UNDO-1: the refund row while Undo refund is open
+  const pledgeReq=useRequired();   // NUMBERS-11 item 5: a pledge saved with no amount said nothing
   // GIFTS-3: the Edit is the one gift form; it opens with the gift's attribution
   // and its soft credit, tribute and match, so a save changes only what she changed.
   const [giftEditErr,setGiftEditErr]=useState("");
@@ -439,10 +442,12 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               <div style={{marginTop:-6,marginBottom:8}}><MailTypeSwitches keys={["pledge_reminder"]} from="pledges"/></div>
               {addPledgeOpen&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"14px",marginBottom:10}}>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:8}}>
-                  <input value={pledgeForm.amount} onChange={e=>setPledgeForm(p=>({...p,amount:e.target.value}))} placeholder="Pledged amount ($)" type="number" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none"}}/>
+                  <input value={pledgeForm.amount} onChange={e=>setPledgeForm(p=>({...p,amount:e.target.value}))} placeholder="Pledged amount ($)" type="number" data-testid="dp-pledge-amount" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none"}} {...pledgeReq.field("amount")}/>
+                  <FieldMsg {...pledgeReq.msg("amount")}/>
                 </div>
                 <PledgeSchedule value={pledgeForm.sched||emptySchedule(pledgeForm.dueDate)} amount={pledgeForm.amount}
-                  onChange={sc=>setPledgeForm(p=>({...p,sched:sc,...scheduleBody(sc)}))}/>
+                  onChange={sc=>{pledgeReq.clear("due");setPledgeForm(p=>({...p,sched:sc,...scheduleBody(sc)}));}}/>
+                <FieldMsg {...pledgeReq.msg("due")}/>
                 {/* Attribution FIX — a pledge attributes at pledge time (capital
                     campaigns are mostly pledges). Payments against it inherit the
                     campaign; the campaign shows this as "pledged" until paid. */}
@@ -455,7 +460,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 )}
                 <input value={pledgeForm.notes} onChange={e=>setPledgeForm(p=>({...p,notes:e.target.value}))} placeholder="Notes (optional)" style={{width:"100%",background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none",boxSizing:"border-box",marginBottom:8}}/>
                 <div style={{display:"flex",gap:8}}>
-                  <button onClick={addPledge} disabled={pledgeSaving} style={{background:T.terracotta,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
+                  <button onClick={()=>{if(pledgeReq.check([["amount",Number(pledgeForm.amount)>0,"Type the amount pledged."],["due",!!pledgeForm.dueDate,"Pick when it is due."]]))addPledge();}} disabled={pledgeSaving} data-testid="dp-pledge-save" style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
                   <button onClick={()=>setAddPledgeOpen(false)} style={{background:T.bg,border:"none",borderRadius:8,padding:"7px 12px",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
                 </div>
               </div>}

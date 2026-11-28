@@ -21,7 +21,11 @@
 //      $3,375; matches deleted people $6,600) ✓"), and the list's flag is the
 //      receipt's footing: a row whose columns disagree reads ✗ in both, even
 //      with a stored "reconciled" in its summary.
-//   §6 (browser, production build) the same screens, by clicks.
+//   §6 (browser, production build) the same screens, by clicks. NUMBERS-11 items 5 and 6: an empty
+//      required field (refund Reason, Undo refund's Why, a grant's Funder) says so beside it and takes the
+//      cursor; the grant form shows no number it will not save; a half-filled New Event asks before Back,
+//      a rail link and closing the tab (red on main: no message by the field, focus on the button, a bare
+//      50000 placeholder, Back and links silent).
 // HOW IT GOES RED ON MAIN: "payments not set up" / "No payments set up", no
 // first payment, closed deadlines listed and counted (§1); no refund route (§2);
 // offline plans missing and MRR $0 (§3); footer 84-2917365 (§4); no footing (§5).
@@ -65,6 +69,15 @@ async function person(id, name, kind = "individual", deleted = false) {
 }
 const gift = async (tok, donor, body) => { const r = await api("POST", `/donors/${donor}/gifts`, tok, { idempotencyKey: crypto.randomUUID(), ...body }); return { ...r, id: r.body && (r.body.gift ? r.body.gift.id : r.body.id) }; };
 const one = async (sql, a) => (await q(sql, a))[0] || {};
+// NUMBERS-11 item 5: after a submit, is the cursor in this field, and is its own message beside it (aria-describedby)?
+const requiredShown = (page, testid) => page.waitForTimeout(400).then(() => page.evaluate(t => {
+  const el = document.querySelector(`[data-testid="${t}"]`);
+  const a = document.activeElement;
+  const ids = ((el && el.getAttribute("aria-describedby")) || "").split(/\s+/).filter(Boolean);
+  const m = ids.map(i => document.getElementById(i)).find(Boolean);
+  const r = m && m.getBoundingClientRect();
+  return { focused: !!el && a === el, focusedOn: a && (a.getAttribute("data-testid") || a.tagName), msg: m ? m.textContent : "", visible: !!r && r.height > 0, invalid: el && el.getAttribute("aria-invalid") };
+}, testid));
 
 // The Stripe mock: every request recorded, a refund answered as made.
 const stripeCalls = [];
@@ -286,6 +299,10 @@ async function fire(evt) {
     await page.locator("button,[role=tab]", { hasText: /^Giving/ }).first().click();
     await page.locator('[data-testid="dp-gift-refund"]').first().click({ timeout: 15000 });
     await page.locator('[data-testid="refund-amount"]').fill("30");
+    // NUMBERS-11 item 5 (W-1128-Finance-03): Record with an empty Reason says so beside the field and puts the cursor there.
+    await page.locator('[data-testid="refund-save"]').click();
+    const rq1 = await requiredShown(page, "refund-reason");
+    ok("§6 N11 Record a refund with no Reason: the message beside Reason, and the cursor in it", rq1.focused && /why it is being refunded/.test(rq1.msg) && rq1.visible, rq1);
     await page.locator('[data-testid="refund-reason"]').fill("Wrong amount keyed");
     await page.locator('[data-testid="refund-save"]').click();
     const done = await txt('[data-testid="refund-done"]');
@@ -294,6 +311,29 @@ async function fire(evt) {
     await page.locator('[data-testid="dp-gift-refunded"]').first().waitFor({ timeout: 10000 }).catch(() => {});
     const lbl = await txt('[data-testid="dp-gift-refunded"]');
     ok("§6 the gift says it was refunded, beside its amount", lbl === "Refunded $30, net $50", lbl);
+    // NUMBERS-11 item 5: Undo refund's Why, the same.
+    await page.locator('[data-testid="dp-gift-undo-refund"]').first().click({ timeout: 10000 });
+    await page.locator('[data-testid="undo-refund-reason"]').waitFor({ timeout: 10000 });
+    await page.locator('[data-testid="undo-refund-save"]').click();
+    const rq2 = await requiredShown(page, "undo-refund-reason");
+    ok("§6 N11 Undo refund with no Why: the message beside Why, and the cursor in it", rq2.focused && /why the refund is being undone/.test(rq2.msg) && rq2.visible, rq2);
+    await page.keyboard.press("Escape");
+    // NUMBERS-11 item 5: a new grant's Ask. What the field shows is what is saved: a bare number in an
+    // empty field read as a default of 50,000 and saved $0 (staging, 28 Nov). And Save with no Funder says so.
+    await page.goto(`${APP}/app/grants`, { waitUntil: "networkidle" });
+    await page.locator('[data-testid="grant-add"]').click({ timeout: 15000 });
+    const holders = await page.locator('[data-testid="grant-new-form"] input').evaluateAll(els => els.map(e => ({ v: e.value, ph: e.placeholder }))).catch(() => []);
+    ok("§6 N11 the new grant form shows no number it will not save (an empty field's hint reads as a hint)",
+      holders.length >= 3 && holders.every(h => h.v !== "" || !/^[\d$,.\s]+$/.test(h.ph)), holders);
+    await page.locator('[data-testid="grant-new-save"]').click({ timeout: 5000 }).catch(() => {});
+    const rq3 = await requiredShown(page, "grant-new-funder");
+    ok("§6 N11 Save grant with no Funder: the message beside Funder, and the cursor in it", rq3.focused && /funder/i.test(rq3.msg) && rq3.visible, rq3);
+    await page.locator('[data-testid="grant-new-funder"],input[placeholder="e.g. Meridian Foundation"]').first().fill("Halyard Fixture Fund");
+    await page.locator('[data-testid="grant-new-amount"],input[placeholder="50000"]').first().fill("10000");
+    await page.locator('[data-testid="grant-new-save"],button:has-text("Save grant")').first().click();
+    await page.waitForTimeout(1500);
+    const gNew = await one(`SELECT amount AS a FROM grants WHERE org_id=$1 AND funder='Halyard Fixture Fund'`, [ORG]);
+    ok("§6 N11 a typed Ask of 10,000 is saved as 10,000", Number(gNew.a) === 10000, gNew);
     await page.goto(`${APP}/app/fundraising`, { waitUntil: "networkidle" });
     await page.getByText("Money in", { exact: true }).first().click();
     await page.getByText("Recurring giving", { exact: true }).first().click();
@@ -308,6 +348,34 @@ async function fire(evt) {
     await page.locator('[data-testid="imports-open"]', { hasText: "test-donors.csv" }).first().click({ timeout: 15000 });
     const foot = await txt('[data-testid="import-receipt-footing-dollars"]');
     ok("§6 the import receipt foots in dollars", foot === FOOT, foot);
+    // NUMBERS-11 item 6 (W-1128-Volunteers-02): a half-filled New Event asks before Back, a rail link or closing the tab.
+    await page.goto(`${APP}/dashboard`, { waitUntil: "networkidle" });
+    await page.locator('[data-nav-id="events"]').first().click();
+    await page.getByRole("button", { name: "New event", exact: true }).click({ timeout: 15000 });
+    await page.locator('input[placeholder="e.g. Spring Gala 2026"]').fill("Half-typed harvest supper");
+    await page.goBack();
+    const askedBack = await page.getByText("Leave without saving?", { exact: true }).first().waitFor({ timeout: 4000 }).then(() => true, () => false);
+    ok("§6 N11 Back from a half-filled New Event asks 'Leave without saving?'", askedBack, page.url());
+    if (askedBack) await page.getByRole("button", { name: "Keep editing", exact: true }).click();
+    await page.waitForTimeout(500);
+    const kept = await page.locator('input[placeholder="e.g. Spring Gala 2026"]').inputValue({ timeout: 3000 }).catch(() => null);
+    ok("§6 N11 Keep editing keeps what was typed, on the Events address", kept === "Half-typed harvest supper" && /\/app\/events/.test(page.url()), { kept, url: page.url() });
+    await page.locator('[data-nav-id="grants"]').first().click().catch(() => {});
+    const askedLink = await page.getByText("Leave without saving?", { exact: true }).first().waitFor({ timeout: 4000 }).then(() => true, () => false);
+    ok("§6 N11 a rail link from a half-filled New Event asks too", askedLink);
+    if (askedLink) await page.getByRole("button", { name: "Leave without saving", exact: true }).click();
+    await page.waitForTimeout(800);
+    ok("§6 N11 Leave without saving goes where the link said", /\/app\/grants/.test(page.url()), page.url());
+    await page.goto(`${APP}/app/events`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "New event", exact: true }).click({ timeout: 15000 });
+    await page.locator('input[placeholder="e.g. Spring Gala 2026"]').fill("Closing the tab");
+    let unloadAsked = false;
+    page.on("dialog", d => { if (d.type() === "beforeunload") unloadAsked = true; d.dismiss().catch(() => {}); });
+    // Leaving the page for another address (a typed URL, a reload, closing the tab) runs the same beforeunload
+    // handler; headless Chromium shows its dialog on a navigation, not on page.close.
+    await page.goto(`${APP}/dashboard`).catch(() => {});
+    await new Promise(r => setTimeout(r, 800));
+    ok("§6 N11 leaving the page (closing the tab, a typed address) with a half-filled New Event asks first (beforeunload)", unloadAsked && /\/app\/events/.test(page.url()), page.url());
   } finally { await browser.close(); }
   if (mock) mock.close();
   await closeDb();

@@ -7,6 +7,7 @@ import { announce, kindsOfWrite, onAnyChange } from "./lib/changes";   // STALE-
 import { portfolioBefore, portfolioAfter } from "./lib/portfolioRoutes.js";   // ACCESS-2B
 import { abortIfLeaving } from "./lib/leaving.js";   // FLAKE-3
 import { bodySentence } from "./lib/errorCodes.js";   // FLOWS-16 item 6
+import { formSaved } from "./lib/dirtyGuard";   // NUMBERS-11 item 6
 
 // GRANTS-1: one adapter for a legacy grant row, used by the first load and by
 // the Grants screen when it opens a grant created since (a planned renewal).
@@ -301,6 +302,7 @@ export async function apiFetch(path, options = {}) {
     const meta = {};   // LIVE-2: the server's X-Steward-Changed, read by apiFetchNow
     return apiFetchNow(path, options, 0, meta).then(v => {
       after();
+      formSaved();   // NUMBERS-11 item 6: a write that landed is the form's save; its typing is no longer unsaved
       const w = kindsOfWrite(path, method, options.body, meta.changed);
       announce(w);
       // LAG-1: what the worker does next reaches the screen as it lands. Loaded on

@@ -9,6 +9,8 @@
 // own (its card above reads "Card on file · Stripe"); this one reads
 // "Recorded by staff · offline". The server computes every date and state.
 import { useEffect, useState } from "react";
+import FieldMsg from "../inputs/FieldMsg";
+import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { askConfirm } from "../ConfirmDialog";
@@ -34,6 +36,7 @@ export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
   const [pay, setPay] = useState(null);       // { planId, date, amount }
   const [convert, setConvert] = useState(null); // { planId, ids: Set }
   const [err, setErr] = useState("");
+  const req = useRequired();   // NUMBERS-11 item 5: Save plan with no amount said nothing (a disabled button)
   const load = () => apiFetch(`/donors/${encodeURIComponent(donorId)}/offline-plans`)
     .then(r => setPlans(r.plans || [])).catch(() => setPlans([]));
   useEffect(() => { setPlans(null); setForm(null); setPay(null); setConvert(null); load(); }, [donorId]);
@@ -69,7 +72,7 @@ export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
       </div>
       {err && <div role="alert" style={{ fontSize: 12, color: T.ink, marginBottom: 6 }}>{err}</div>}
       {form && <div data-testid="offline-plan-form" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: 14, marginBottom: 10, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <input aria-label="Amount" placeholder="Amount ($)" type="number" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} style={{ ...input, width: 110 }} />
+        <span><input aria-label="Amount" placeholder="Amount ($)" type="number" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} style={{ ...input, width: 110 }} data-testid="offline-plan-amount" {...req.field("amount")} /><FieldMsg {...req.msg("amount")} /></span>
         <select aria-label="How often" value={form.frequency} onChange={e => setForm({ ...form, frequency: e.target.value })} style={input}>{FREQS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <label style={{ fontSize: 12, color: T.ink3 }}>From <DateInput aria-label="Start date" value={form.startDate} onChange={e => setForm({ ...form, startDate: e.target.value })} style={input} /></label>
         <label style={{ fontSize: 12, color: T.ink3 }}>Until <DateInput aria-label="End date" value={form.endDate} onChange={e => setForm({ ...form, endDate: e.target.value })} style={input} /></label>
@@ -77,7 +80,8 @@ export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
           <option value="">No fund</option>{funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
         <select aria-label="Paid by" value={form.method} onChange={e => setForm({ ...form, method: e.target.value })} style={input}>
           {[["check", "Check"], ["bank draft", "Bank draft"], ["payroll", "Employer payroll"], ["cash", "Cash"], ["other", "Other"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        <button type="button" data-testid="offline-plan-save" onClick={save} disabled={!(Number(form.amount) > 0) || !form.startDate} style={btn(true)}>Save plan</button>
+        <button type="button" data-testid="offline-plan-save" onClick={() => { if (req.check([["amount", Number(form.amount) > 0, "Type the amount of each payment."], ["start", !!form.startDate, "Pick the date the plan starts."]])) save(); }} style={btn(true)}>Save plan</button>
+        <FieldMsg {...req.msg("start")} />
         <button type="button" onClick={() => setForm(null)} style={{ ...btn(false), border: "none" }}>Cancel</button>
       </div>}
       {!plans.length && !form && <div style={{ fontSize: 12, color: T.ink3, fontStyle: "italic" }}>None. Record one for a check every month, a bank draft or a payroll gift.</div>}
