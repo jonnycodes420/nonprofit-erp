@@ -38,7 +38,8 @@
 //      Skip's Undo (POST /thank-yous/:id/unskip) puts the draft back; and after the hour's Undo,
 //      POST /gifts/:id/not-thanked takes the thank-you back for good (the gift not thanked, the
 //      draft waiting, the timeline line gone) with an audit row naming the gift.
-// What makes §11 fail on main: tyAct offers no Undo; /unskip and /not-thanked are 404s.
+// What makes §11 fail on main: tyAct offers no Undo; /unskip and /not-thanked are 404s; Home's cards
+// listen only for steward:home-cards, which nothing fires, so the Thank-yous count stays after Mark sent.
 // Planted (§7): taking the header line out of /opened turns §7 red.
 // What makes it fail on main: no turnOn on the audience or hub (§1); the
 // setting's sentence says nothing about sending staying manual (§2); the
@@ -350,6 +351,9 @@ async function comms3({ admin }) {
     && unskip.status === 200 && ((back2.body && back2.body.drafts) || []).some(d => d.id === draft.id), { skip: skip.status, unskip: unskip.status, body: unskip.body });
   const readOr = f => { try { return require("fs").readFileSync(path.join(__dirname, "..", f), "utf8"); } catch { return ""; } };
   const dash = readOr("client/src/components/Dashboard.jsx"), words = readOr("client/src/lib/thankYouUndo.js");
+  const rail = readOr("client/src/components/HomeRail.jsx");
+  ok("§11 Home's Thank-yous count and the rail re-read after a draft or gift change (nothing fired steward:home-cards)",
+    /useChanged\(\["gift", "draft", "task", "person", "totals"\], \(\) => \{\n\s*apiFetch\("\/home\/cards"\)/.test(rail));
   ok("§11 Home's Mark sent and Skip offer the shared Undo toast, naming the person and the gift, Undo through /unsent and /unskip",
     /offerUndo\(tyUndoOffer\(/.test(dash) && /\$\{what==="sent"\?"unsent":"unskip"\}/.test(dash)
     && /Marked \$\{gift\} thanked\./.test(words) && /Skipped the thank-you for \$\{gift\}/.test(words));
