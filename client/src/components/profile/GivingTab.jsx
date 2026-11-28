@@ -275,7 +275,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 <div style={{fontSize:14,fontWeight:800,color:T.ink}}>Gift History</div>
                 <div style={{fontSize:12,color:T.ink3,marginTop:2}}>
                   {/* NUMBERS-10 item 4 (W-1127-Finance-01): the count and the total are the rows listed below, by each row's server flag (shared/numbers/giftHistoryHead.js) */}
-                  Total: <strong data-testid="dp-gifts-total" style={{color:T.greenDk}}>{fmtFull(giftsFull.filter(g=>g.in_total).reduce((s,g)=>s+Math.round(g.amount*100),0)/100)}</strong> · <span data-testid="dp-gifts-count">{giftCountReal} {giftCountReal===1?"gift":"gifts"}</span>
+                  Total: <strong data-testid="dp-gifts-total" style={{color:T.greenDk}}>{fmtFull(giftsFull.filter(g=>g.in_total).reduce((s,g)=>s+Math.round(g.amount*100),0)/100)}</strong> · <span data-testid="dp-gifts-count">{giftCountReal} {giftCountReal===1?"gift":"gifts"}</span> all time{/* NUMBERS-11 item 4: the period beside the count, as "gave 51 times this fiscal year" says its own */}
                   {giftsFull.length!==giftCountReal&&<span data-testid="dp-gifts-not-counted"> · {giftsFull.length} rows listed: {notCountedWords(giftsFull)}, not in the count</span>}
                   {/* TRUTH-6: a scheduled gift (dated after today) is listed, and in no total until its date. */}
                   {giftsFull.some(g=>g.scheduled)&&<span data-testid="dp-gifts-scheduled-note"> · {giftsFull.filter(g=>g.scheduled).length} scheduled, not counted until {giftsFull.filter(g=>g.scheduled).length===1?"its":"their"} date</span>}

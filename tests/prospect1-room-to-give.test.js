@@ -74,7 +74,7 @@ const call = async (tok, method, p, body) => {
   const yearOf = d => new Date(Date.parse(today + "T00:00:00Z") - d * 86400000).toISOString().slice(0, 4);
   const texts = k => (words[k].reasons || []).map(r => r.text);
   ok("§1 Whitcombe's reasons read from her rows, word for word",
-    JSON.stringify(texts("whitcombe")) === JSON.stringify([`Gave $2,500 once in ${yearOf(600)}, usually gives $300`, "Gave to two different funds or campaigns", "Came to an event"]), texts("whitcombe"));
+    JSON.stringify(texts("whitcombe")) === JSON.stringify([`Gave $2,500 once in ${yearOf(600)}, usually gives $628.57 (their average gift)`, "Gave to two different funds or campaigns", "Came to an event"]), texts("whitcombe"));
   ok("§1 Solvang's monthly gift and one-time gifts are both on the record",
     texts("solvang").includes("Gives $40 a month and gave $700 more in one-time gifts in the last twelve months"), texts("solvang"));
   ok("§1 Pemberton's one reason is the donor-advised fund", JSON.stringify(texts("pemberton")) === JSON.stringify(["Has given through a donor-advised fund"]), texts("pemberton"));

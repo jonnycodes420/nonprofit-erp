@@ -94,11 +94,15 @@ export function assess(facts) {
   const annualCents = y0;
 
   if (gifts.length >= 3) {
+    // The rule (a gift three times their median) is unchanged. NUMBERS-11 item 4 (W-1128-Donors-01): the words name the
+    // profile's Average gift when the facts carry it (prospect.js loadFacts reads shared/numbers/giftCount.js
+    // averageCentsByPerson), so "usually gives $11" never stands beside an Average gift of $16.81 on one page.
     const usual = median(gifts.map(g => g.cents));
+    const said = Number(f.averageCents) > 0 ? Number(f.averageCents) : usual;
     const largest = gifts.reduce((a, b) => (b.cents > a.cents || (b.cents === a.cents && b.date > a.date) ? b : a));
     if (usual > 0 && largest.cents >= BIG_GIFT_MULTIPLE * usual) {
       const times = gifts.filter(g => g.cents === largest.cents).length;
-      add("bigGift", `Gave ${dollars(largest.cents)} ${times === 1 ? "once" : `${spell(times)} times`} in ${String(largest.date).slice(0, 4)}, usually gives ${dollars(usual)}`);
+      add("bigGift", `Gave ${dollars(largest.cents)} ${times === 1 ? "once" : `${spell(times)} times`} in ${String(largest.date).slice(0, 4)}, usually gives ${dollars(said)}${Number(f.averageCents) > 0 ? " (their average gift)" : ""}`);
     }
   }
   let falling = false;

@@ -17,11 +17,16 @@ const { AWAITING } = require("../../shared/numbers/thanks");
 // POLISH-15 item 6: the gift has an open thank-you task (thankYouOnce.js stamps it with thanks_gift_id).
 const OPEN_THANK_TASK = g => `EXISTS (SELECT 1 FROM tasks tt WHERE tt.org_id = ${g}.org_id AND tt.thanks_gift_id = ${g}.id AND tt.done = 0 AND tt.voided_at IS NULL)`;
 
+// NUMBERS-11 item 4 (W-1128-Donors-01): or an open thank-you next step (a thread) was opened by the gift. The rail's
+// Next step names the gift its thread opened on ("Send thank-you note" for Sep 27, 2025) while this line thanked the
+// newest gift (Oct 27, 2026); both wait, so this line names the thread's gift and the two are one step about one gift.
+const OPEN_THANK_THREAD = g => `EXISTS (SELECT 1 FROM threads th WHERE th.org_id = ${g}.org_id AND th.opening_gift_id = ${g}.id AND th.closed_at IS NULL AND th.next_step_type IN ('thank','thank_you_note'))`;
+
 async function afterMove(query, orgId, ids) {
   if (!ids || !ids.length) return null;
   const rows = await query(
     `SELECT g.id, g.donor_id, gd.name AS giver, LEFT(g.date,10) AS date, ROUND(g.amount*100)::bigint AS cents, ${AWAITING("g")} AS awaiting,
-            ${OPEN_THANK_TASK("g")} AS open_task
+            (${OPEN_THANK_TASK("g")} OR ${OPEN_THANK_THREAD("g")}) AS open_task
        FROM gifts g JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id AND gd.deleted_at IS NULL   -- ONE-MOVE-1: a trashed person's gifts drive no step
       WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${COUNTED("g")} AND g.date IS NOT NULL
       ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids]);

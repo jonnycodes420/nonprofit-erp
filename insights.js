@@ -292,6 +292,14 @@ function giftDays(dated) {
   }
   return [...m.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
 }
+// NUMBERS-11 item 2 (W-1127-Finance-01, a repeat): a day of gifts is named gift by gift, never as one
+// summed gift. Tidewater's two $7,500 gifts on one day read "Your gift of $15,000", an amount no gift was.
+// dayMoney(day) is "$7,500 and $7,500" (or "$7,500" for one); dayGifts(day) is "gift" or "gifts".
+const dayMoney = day => {
+  const each = ((day && day.gifts) || []).map(g => money(g.amount_cents));
+  return each.length <= 1 ? money(day ? day.amount_cents : 0) : `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]}`;
+};
+const dayGifts = day => (((day && day.gifts) || []).length > 1 ? "gifts" : "gift");
 // A unit of people: not an organisation record, and no member named like a
 // foundation, a company or a fund.
 const ORG_NAME = /\b(foundation|fund|inc|llc|ltd|corp|corporation|company|co|bank|church|association|club|partners|group|enterprises|motors|farms?)\b\.?/i;
@@ -399,7 +407,10 @@ function computeInsights(input) {
     // HOME-3: gifts from one giver on one day read as one gift in every
     // sentence (BDH gave $5,000 and $20,000 on 2025-12-16: one $25,000 gift).
     x.days = giftDays(dated);
-    x.occasions = x.days.length + x.undated.length;
+    // NUMBERS-11 item 2 (W-1127-Finance-01): how many times they gave is how many gifts, the profile header's
+    // count (shared/numbers/giftCount.js: above $0, not refunded in full, not a credit row), never how many days.
+    // Two gifts on one day are two gifts: "First gift, no second yet" beside "gave twice" was the day count.
+    x.occasions = x.count;
     x.firstDay = x.days[0] || null;
     x.lastDay = x.days[x.days.length - 1] || null;
     x.isPerson = isPersonUnit(u);
@@ -787,8 +798,8 @@ const LIBRARY = [
     const items = xs.map(x => {
       const g = x.lastDay, yr = g.date.slice(0, 4), yearCents = x.byYear[yr] || g.amount_cents;
       return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: yearCents,
-        what: `Last gave ${money(g.amount_cents)} on ${longDate(g.date)}${x.rhythm.words ? ` (${x.rhythm.words.toLowerCase()})` : ""}. Nothing since.`,
-        facts: [["last gift", money(g.amount_cents)], ["last gift date", longDate(g.date)], [`${yr} giving`, money(yearCents)]],
+        what: `Last gave ${dayMoney(g)} on ${longDate(g.date)}${x.rhythm.words ? ` (${x.rhythm.words.toLowerCase()})` : ""}. Nothing since.`,
+        facts: [[`last ${dayGifts(g)}`, dayMoney(g)], ["last gift date", longDate(g.date)], [`${yr} giving`, money(yearCents)]],
         how: { who: whoFor(x, x.rung), channel: g.amount_cents >= 100000 ? "Call" : "Note", when: windowWords(ctx.asOf, addDays(ctx.asOf, 14)),
           say: `${hello(x)}, thank you for your gift in ${monthYear(g.date)}. It did real good, and we'd love to have you with us again this year.`,
           ask: x.noAsk ? null : lastGiftAsk(g) } };
@@ -838,7 +849,7 @@ const LIBRARY = [
       const g = x.firstDay;
       const what = x.sinceCents > 0
         ? `Gave ${money(x.statedCents)} before Steward; ${money(x.sinceCents)} since.`
-        : `Gave ${money(x.statedCents)} before Steward, the latest ${money(g.amount_cents)} on ${longDate(g.date)}.`;
+        : `Gave ${money(x.statedCents)} before Steward, the latest ${dayMoney(g)} on ${longDate(g.date)}.`;
       return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: g.amount_cents, what,
         facts: [["given before Steward", money(x.statedCents)], ...(x.sinceCents > 0 ? [["since", money(x.sinceCents)]] : []),
                 ["latest gift", money(g.amount_cents)], ["latest gift date", longDate(g.date)]],
@@ -866,7 +877,7 @@ const LIBRARY = [
       const after = x.days.filter(g => g.date >= addDays(ctx.dataEnd, -364)).sort((a, b) => b.amount_cents - a.amount_cents)[0];
       const facts = [["12 months before", money(x.P12)], ["last 12 months", money(x.L12)]];
       if (before) facts.push(["earlier gift", `${money(before.amount_cents)} (${monthYear(before.date)})`]);
-      if (after) facts.push(["recent gift", `${money(after.amount_cents)} (${monthYear(after.date)})`]);
+      if (after) facts.push([`recent ${dayGifts(after)}`, `${dayMoney(after)} (${monthYear(after.date)})`]);
       // POLISH-5: the thank-you names the gift the profile's header shows as Last
       // gift (the newest one), not the biggest day of the year, which the header never shows.
       const lastOne = (x.days || []).slice(-1)[0] || null;   // a day's gifts are one gift (INSIGHTS §9)
@@ -875,14 +886,14 @@ const LIBRARY = [
       // earlier gift was designated there.
       const fundOf = day => { const fs = [...new Set(((day && day.gifts) || []).map(g => g.own_fund).filter(Boolean))]; return fs.length === 1 ? fs[0] : null; };
       const lastFund = fundOf(lastOne), afterFund = fundOf(after);
-      if (lastOne) facts.push(["last gift", `${money(lastOne.amount_cents)} (${monthYear(lastOne.date)})`]);
+      if (lastOne) facts.push([`last ${dayGifts(lastOne)}`, `${dayMoney(lastOne)} (${monthYear(lastOne.date)})`]);
       if (fdnName) facts.push(["through", fdnName]);
       if (x.designated.length) facts.push(["designated", x.designated[0]]);
       return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: x.L12,
-        what: `${money(x.P12)} in the 12 months before, then ${money(x.L12)} in the last 12 months${after ? `, including ${money(after.amount_cents)} in ${monthYear(after.date)}` : ""}${fdnName ? ` through ${fdnName}` : ""}${afterFund ? ` for ${afterFund}` : ""}.`,
+        what: `${money(x.P12)} in the 12 months before, then ${money(x.L12)} in the last 12 months${after ? `, including ${dayMoney(after)} in ${monthYear(after.date)}` : ""}${fdnName ? ` through ${fdnName}` : ""}${afterFund ? ` for ${afterFund}` : ""}.`,
         facts,
         how: { who: whoFor(x, "upgrade"), channel: "Visit", when: windowWords(ctx.asOf, addDays(ctx.asOf, 30)),
-          say: `${hello(x)}, thank you. Your gift${lastOne ? ` of ${money(lastOne.amount_cents)}` : ""}${fdnName ? ` through ${fdnName}` : ""}${lastOne && lastFund ? ` for ${lastFund}` : ""} went further than you might know. Could we show you what it did, in person?`,
+          say: `${hello(x)}, thank you. Your ${dayGifts(lastOne)}${lastOne ? ` of ${dayMoney(lastOne)}` : ""}${fdnName ? ` through ${fdnName}` : ""}${lastOne && lastFund ? ` for ${lastFund}` : ""} went further than you might know. Could we show you what it did, in person?`,
           ask: x.noAsk ? null : oneAsk(x) } };
     });
     return {
@@ -921,6 +932,10 @@ const LIBRARY = [
   // 6. Open pledges to collect
   function pledges(U, ctx) {
     const y = ctx.thisYear, items = [];
+    // NUMBERS-11 item 4 (W-1128-Settings-01): a move about one pledge of several names them all, so "a $310 pledge"
+    // never stands alone beside "Open pledge $920" (three open pledges) on the same profile.
+    const openOf = x => (x.openPledges.length > 1
+      ? ` One of ${x.openPledges.length} open pledges (${x.openPledges.map(o => money(o.balance)).join(", ")}), ${money(x.openPledges.reduce((n, o) => n + o.balance, 0))} still to come in all.` : "");
     for (const x of U) {
       if (x.unit.people.every(p => p.deceased)) continue;   // PEOPLE-1: no one collects a pledge from someone marked deceased
       for (const p of x.openPledges) {
@@ -938,7 +953,7 @@ const LIBRARY = [
         if (multi) for (const [k, i] of inst.entries()) facts.push([`${i.due_date ? i.due_date.slice(0, 4) : "Undated"} installment`, `${money(i.cents)}${leftOf[k].left <= 0 ? " (paid)" : leftOf[k].left * 100 < i.cents ? ` (${money(Math.round(leftOf[k].left * 100))} left)` : ""}`]);
         const due = (dueNow[0] && dueNow[0].due_date) || p.due_date && ymd(p.due_date);
         items.push({ key: x.key + ":" + p.id, unit: x.key, pledgeId: p.id, still: p.balance, name: x.name, ids: x.ids, lead: x.lead, cents: nowCents || p.balance, multi,
-          what: `Pledged ${money(p.cents)}: ${money(p.paid)} received, ${money(p.balance)} still to come.${multi && nowCents ? ` ${money(nowCents)} is due this year.` : ""}`,
+          what: `Pledged ${money(p.cents)}: ${money(p.paid)} received, ${money(p.balance)} still to come.${multi && nowCents ? ` ${money(nowCents)} is due this year.` : ""}${openOf(x)}`,
           installments: inst.map((i, k) => ({ year: i.due_date ? i.due_date.slice(0, 4) : null, due: i.due_date, cents: i.cents, paid: leftOf[k].left <= 0 })),
           facts,
           how: { who: whoFor(x, x.rung), channel: p.balance >= 100000 ? "Call" : "Letter",
