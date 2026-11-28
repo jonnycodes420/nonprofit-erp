@@ -384,7 +384,8 @@ function computeInsights(input) {
     const byYear = {};
     for (const g of dated) byYear[g.date.slice(0, 4)] = (byYear[g.date.slice(0, 4)] || 0) + g.amount_cents;
     const ps = pledgesOfUnit.get(u) || [];
-    const openPledges = ps.filter(p => p.status !== "fulfilled" && p.status !== "cancelled" && p.status !== "written_off" && p.balance > 0);
+    const openPledges = ps.filter(p => p.status !== "fulfilled" && p.status !== "cancelled" && p.status !== "written_off" && p.balance > 0)
+      .sort((a, b) => String(a.due_date ? ymd(a.due_date) : "9999").localeCompare(String(b.due_date ? ymd(b.due_date) : "9999")) || String(a.id).localeCompare(String(b.id)));   // NUMBERS-11: one order, by due date, so a move names them the same way every read
     const x = {
       // PEOPLE-1: a move names and leads with the living (a widow's household is "Ruth Lee", not "Ruth & Harold").
       unit: u, key: u.key, name: u.people.some(p => p.deceased) && u.people.some(p => !p.deceased) ? u.people.filter(p => !p.deceased).map(p => p.name).join(" & ") : u.name, ids: u.people.map(p => p.id),
