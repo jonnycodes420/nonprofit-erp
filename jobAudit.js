@@ -43,6 +43,7 @@ const JOB_WRITES = {
   processPledgeInstallmentReminders: "reminds a donor about a pledge instalment",
   processSavedReportSchedule:        "sends a saved report on its schedule",
   processBoardPackSchedule:          "sends the board pack to the org's staff and board addresses",
+  processReportSchedules:            "REPORTS-6: sends a scheduled report, as a PDF, to the people an admin named on its schedule",
   processWorkflowSweeps:             "runs the workflow recipes that are due",
   deliverWebhooks:                   "delivers a queued webhook to the org's endpoint",
   retryFailedNotifications:          "retries a notification that failed to send",

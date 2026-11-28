@@ -799,7 +799,7 @@ async function caseRefresh() {
   console.log(`  ...  ${L}: the window closed with the job ${atClose ? atClose.status : "not yet written"}`);
   const job = await waitForDb(async () => { const j = await one("SELECT status FROM sheet_import_jobs WHERE org_id=$1", [o.orgId]); return j && j.status !== "running" ? j : null; }, 120000);
   const c = await counts(o.orgId);
-  ok(`${L} §8 the import, closed mid-way, finished on the server (278 gifts)`, closed && job && job.status === "done" && c.gifts === 278 && c.alive > 0, { closed, job, c });
+  ok(`${L} §8 the import, closed mid-way, finished on the server (278 gifts and its one refund)`, closed && job && job.status === "done" && c.gifts === 279 && c.alive > 0, { closed, job, c });
   const filled = await page.waitForFunction(() => !document.body.innerText.includes("No donors yet."), null, { timeout: 20000 }).then(() => true).catch(() => false);
   ok(`${L} §8 the Donors page behind it fills in on its own, with no reload`, filled, (await page.locator("body").innerText().catch(() => "")).slice(0, 200));
   await surfacesAgree(L, o);

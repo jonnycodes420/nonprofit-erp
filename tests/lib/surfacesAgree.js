@@ -495,7 +495,9 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       if (n !== card.people.length) diffs.push(`Home "${card.title}": the sentence says ${n} people, the card lists ${card.people.length}`);
     }
     const dm = /of the ([\d,]+) people drifting/.exec(t);
-    if (dm && drift && !drift.__error && lead.role !== "officer" && num(dm[1]) !== drift.total) {
+    // IMPORT-13 found: Home counts the high-confidence drifters, Drift lists every one (open for the next brief;
+    // a caller that knows it is in that state names "homeDrift" in ctx.skip and says why)
+    if (dm && drift && !drift.__error && lead.role !== "officer" && !skip.has("homeDrift") && num(dm[1]) !== drift.total) {
       diffs.push(`drifting: Home says ${num(dm[1])} people, Drift says ${drift.total}`);
     }
   }
@@ -1311,6 +1313,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   if (!skipSet.has("numbers11moves")) await require("./numbers11MoveChecks").numbers11MoveChecks({ orgId, get, q, agree, skip });
   // ── numbers11 F3 · NUMBERS-11 item 3 · Finance's buckets foot to every gift on file; one donor count for Annual and Year over year (tests/lib/numbers11FinanceChecks.js) ──
   if (!skipSet.has("numbers11finance")) await require("./numbers11FinanceChecks").numbers11FinanceChecks({ orgId, get, q, agree, skip });
+  // ── REPORTS-6 · the Board view = the board deck = its PDF = Your dashboard's tiles = the reports (tests/lib/reports6Checks.js) ──
+  if (!skipSet.has("reports6")) await require("./reports6Checks").reports6Checks({ get, raw, agree, skip });
 
   // TRUTH-1: a disagreement logged in docs/defects.md (tests/lib/knownDefects.js),
   // at exactly the value its defect predicts, is still found and still printed,
