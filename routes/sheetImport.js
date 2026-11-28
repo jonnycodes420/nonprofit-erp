@@ -613,6 +613,8 @@ async function buildUnderstanding(req, body, opts = {}) {
   u.importedBefore = await require("../server/imports/importedBefore").importedBefore({ query, orgId, fileKey: fileFingerprint(body), fileName: body.fileName, u, answers: body.answers, timeZone: (tz || {}).timezone });
   // IMPORT-11 item 3: gifts far outside the pattern, under their own heading (import them, or set them aside)
   if (u.rowChecks) u.rowChecks.outliers = await require("../server/imports/outliers").importOutliers(query, orgId, u, matches).catch(() => null);
+  // IMPORT-14 item 6: a fund the org doesn't have is asked, never created unasked
+  await require("../server/imports/fundsAsked").askNewFunds({ query }, { orgId, u, answers: body.answers || {} });
   u.ready = u.questions.filter(q => !q.optional).length === 0;
   const button = Rm.importButtonSentence(u, { matched: matchedPeople, waiting: waitingPeople });
   if (!u.ready) button.text = `Answer ${u.questions.filter(q => !q.optional).length === 1 ? "1 question" : u.questions.filter(q => !q.optional).length + " questions"} first`;
@@ -950,23 +952,8 @@ async function writePlan({ req, body, importId, who, report }) {
   // CONNECT-1: Introduced by and Guest of, matched to people already here, never a new person.
   summary.connections = await require("../server/imports/connectionsImport").linkFromFile({ query, orgId, people: u.people, personIds, importId, who, eventId });
 
-  // funds named in the file
-  const fundCache = new Map();
-  const fundIdFor = async name => {
-    const nm = String(name || "").trim();
-    if (!nm) return null;
-    const k = nm.toLowerCase();
-    if (fundCache.has(k)) return fundCache.get(k);
-    const [hit] = await query("SELECT id FROM fin_funds WHERE org_id=? AND LOWER(name)=LOWER(?) LIMIT 1", [orgId, nm]);
-    let id = hit ? hit.id : null;
-    if (!id) {
-      id = newId("fund");
-      await run("INSERT INTO fin_funds (id,org_id,name,restricted,description) VALUES (?,?,?,false,'Created by an import')", [id, orgId, nm.slice(0, 120)]);
-      summary.fundsCreated.push(id);
-    }
-    fundCache.set(k, id);
-    return id;
-  };
+  // funds named in the file: the org's own, or created / placed as she answered (IMPORT-14 item 6)
+  const fundIdFor = await require("../server/imports/fundsAsked").fundResolver({ query, run, newId }, { orgId, answers: body.answers || {}, summary });
 
   // pledges first, so a paid first year lands on its own instalment. Each
   // pledge is its own row's amount, never a total column (FIX-52).

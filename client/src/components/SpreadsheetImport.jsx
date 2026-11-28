@@ -34,6 +34,7 @@ import { EventSuggest, EventMatchQuestion, dayOf } from "./import/EventPick";   
 import { ImportedBefore } from "./import/ImportedBefore";   // IMPORT-10: the same file twice is asked
 import { FileChoices, FILE_CHOICE_IDS } from "./import/FileChoices";   // IMPORT-13: unreadable dates, email-only rows, changed gifts, notes
 import { PeopleQuestions, MatchedList } from "./import/PeopleQuestions";   // IMPORT-14: who is already here, asked in groups
+import { NewFunds } from "./import/NewFunds";   // IMPORT-14: funds the org doesn't have are asked
 import { told } from "../lib/stewardTold";   // HOME-3: the pages behind the window re-read
 import { droppedSpreadsheet, filesAsOne, isFileDrag, SheetDropTarget } from "./SheetDropTarget";   // PERF-4
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
@@ -350,7 +351,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
   const giftsQ = eventGiftsQ || (typeof answers.useEventDate === "boolean" && answers.eventDate ? giftsAsked : null);
   const pledgeQ = pledgeDueQ || (answers.pledgeDue ? pledgeAsked : null);
   useEffect(() => { const q = u && u.questions.find(x => x.id === "date"); if (q && !dateAsked) setDateAsked(q); }, [u, dateAsked]);
-  const otherQs = u ? u.questions.filter(q => !["date", "event", "eventGifts", "pledgeDue", "nearDuplicates", "giftsDeposited", "spouseLinks", "auctionValue", "eventMatch", "importedBefore", ...FILE_CHOICE_IDS].includes(q.id) && q.kind !== "column" && q.kind !== "deletedPerson" && q.kind !== "dateOrder" && q.kind !== "person") : [];
+  const otherQs = u ? u.questions.filter(q => !["date", "event", "eventGifts", "pledgeDue", "nearDuplicates", "giftsDeposited", "spouseLinks", "auctionValue", "eventMatch", "importedBefore", ...FILE_CHOICE_IDS].includes(q.id) && q.kind !== "column" && q.kind !== "newFunds" && q.kind !== "deletedPerson" && q.kind !== "dateOrder" && q.kind !== "person") : [];
   const dateOrderQs = u ? u.questions.filter(q => q.kind === "dateOrder") : [];   // IMPORT-9
   // FIX-59: two defaulted questions, each answered once for the file
   const nearQ = u ? u.questions.find(q => q.id === "nearDuplicates") : null;
@@ -641,6 +642,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             )}
 
             <FileChoices questions={u.questions} answers={answers} setAnswer={setAnswer} disabled={rereading} />
+            <NewFunds q={u.questions.find(q => q.kind === "newFunds")} answers={answers} setAnswers={setAnswers} disabled={rereading} />
             {/* FIX-59: gifts from a file were almost always banked already; Yes unless she says No */}
             {depositQ && (
               <div style={box} data-testid="sheet-question-deposited">

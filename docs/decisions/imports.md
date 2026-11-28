@@ -397,6 +397,15 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     A soft-credit name no one in the file carries is a person of their own (matched or created), so the credit is a
     `gift_soft_credits` row, never money and never a note.
   Rows from before: `scripts/ops/import14-funds-and-restores-readonly.js` (read only, counts by org).
+- **A file never invents a fund (IMPORT-14, replacing BUILD-88a's "otherwise it is created unrestricted" for the one reader).**
+  A fund name the org doesn't have (an active fund's name or a merged fund's alias, trimmed, any case) is listed in the
+  preview, "2 funds aren't in Steward yet: Fund That Does Not Exist 2099, Buidling Fund", each with Create it or Put
+  these gifts in… (a close existing name suggested, at most 2 edits: Buidling → Building), and Import waits until each is
+  answered (`answers.newFunds`: per name "create" or a fund id, or "create" for all). `server/imports/fundsAsked.js` holds
+  the question and the commit's resolver, so the preview lists exactly what the write would create. Undo removes the
+  funds a run made. A campaign is a label on the gift (`gifts.campaign`), never a record an import creates. A known
+  system's "Transaction Fund" / "Gift Campaign" heading is its own Fund or Campaign (`shapeColumn`), and
+  `tests/lib/import14/funds.js` checks every system in `exportShapes.js`.
 
 ## Gotchas
 - **A catch inside the mapper's memos turned a TDZ bug into "No rows ready — map a column".** Make
