@@ -99,6 +99,9 @@ const GUARDED_WRITERS = [
   // NUMBERS-10 item 1: moves covered-fee gifts' ledger rows written at the gift before the fee to the charge, one org.
   // Dry run by default; --apply writes through writerDbUrl, one audit row. Never org_creo; the demo only on staging.
   "numbers10-fee-rows",
+  // NUMBERS-11 item 2: rewrites open thank-you drafts that say a day's gifts as one summed gift, one org; lists stale
+  // Home-five moves and pre-NUMBERS-11 stored answers. Dry run (READ ONLY) by default; --apply writes through writerDbUrl.
+  "numbers11-stale-moves",
   // FLOWS-14: removes refund rows whose gift is gone, one org. Dry run by default; --apply writes
   // through writerDbUrl, and a remote target must hold org_stagewalk and answer env "staging" on BASE.
   "flows14-orphan-refunds",

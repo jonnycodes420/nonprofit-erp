@@ -1031,7 +1031,7 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
         </div>
         <div style={{ marginBottom: 16 }}>
           <label style={lbl}>Goal amount</label>
-          <input value={goal} onChange={e => setGoal(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="15000" inputMode="decimal" style={field} />
+          <input value={goal} onChange={e => setGoal(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="e.g. 15000" inputMode="decimal" style={field} />
         </div>
         <div style={{ marginBottom: 16 }}>
           <label style={lbl}>Type</label>

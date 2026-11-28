@@ -159,7 +159,7 @@ export function cardsBlock({ goal, goalForm, goalModalMode, inp, layoutError, re
             <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:4}}>Label</div>
             <input value={goalForm.label} onChange={e=>setGoalForm(f=>({...f,label:e.target.value}))} placeholder="e.g. Win back $50,000 in lapsed giving" style={inp}/>
             <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:4}}>Target amount ($)</div>
-            <input type="number" value={goalForm.goalAmount} onChange={e=>setGoalForm(f=>({...f,goalAmount:e.target.value}))} placeholder="25000" style={inp}/>
+            <input type="number" value={goalForm.goalAmount} onChange={e=>setGoalForm(f=>({...f,goalAmount:e.target.value}))} placeholder="e.g. 25000" style={inp}/>
             <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:4}}>Goal type</div>
             <div style={{display:"flex",gap:6,marginBottom:10}}>
               {[["total_raised","Total raised"],["lapsed_recovery","Lapsed recovery"]].map(([v,l])=>(

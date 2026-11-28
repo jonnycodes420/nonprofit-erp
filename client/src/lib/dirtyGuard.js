@@ -25,14 +25,35 @@ const holders = new Set();
 export function markDirty(token, dirty) {
   if (dirty) holders.add(token); else holders.delete(token);
 }
-export const isDirty = () => holders.size > 0;
+
+// NUMBERS-11 item 6 (W-1128-Volunteers-02) · TYPING IN ANY FORM COUNTS, WITH NO CODE IN THE FORM.
+// A New Event with a name typed was thrown away by Back: only the forms that called useDirtyGuard
+// were known here. Now a keystroke (an `input` event) inside a shared dialog (Modal's
+// .modal-sheet-inner) or a panel marked data-form-guard marks that form unsaved, until it closes
+// (it leaves the page), a write lands (its save; api.js calls formSaved), or she chooses
+// Leave without saving. A search box (type=search, data-no-guard) is not a form.
+const typedIn = new Set();
+const GUARDED = ".modal-sheet-inner,[data-form-guard]";
+const typedLive = () => { for (const b of typedIn) if (!b.isConnected) typedIn.delete(b); return typedIn.size; };
+const onUnload = (e) => { if (typedLive()) { e.preventDefault(); e.returnValue = ""; } };
+const unloadWatch = on => { if (typeof window === "undefined") return; window.removeEventListener("beforeunload", onUnload); if (on) window.addEventListener("beforeunload", onUnload); };
+export function formSaved() { if (typedIn.size) { typedIn.clear(); unloadWatch(false); } }
+if (typeof document !== "undefined") {
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (!t || !t.closest || t.type === "search" || t.closest("[data-no-guard]")) return;
+    const box = t.closest(GUARDED);
+    if (box && !typedIn.has(box)) { typedIn.add(box); unloadWatch(true); }
+  }, true);
+}
+export const isDirty = () => holders.size > 0 || typedLive() > 0;
 
 // Returns true when it's OK to navigate. Confirming clears the registry (the
 // forms unmount with the navigation).
 export function confirmIfDirty(message) {
-  if (!holders.size) return true;
+  if (!isDirty()) return true;
   const ok = window.confirm(message || "You have unsaved changes, leave without saving them?");
-  if (ok) holders.clear();
+  if (ok) { holders.clear(); formSaved(); }
   return ok;
 }
 
@@ -42,8 +63,8 @@ export function confirmIfDirty(message) {
 // while it is open waits on the same answer.
 let asking = null;
 export function leaveIfClean(go, onStay) {
-  if (!holders.size) { go(); return true; }
-  if (!asking) asking = askLeave().then(ok => { asking = null; if (ok === true) holders.clear(); return ok === true; });
+  if (!isDirty()) { go(); return true; }
+  if (!asking) asking = askLeave().then(ok => { asking = null; if (ok === true) { holders.clear(); formSaved(); } return ok === true; });
   asking.then(ok => { if (ok) go(); else if (onStay) onStay(); });
   return false;
 }

@@ -19,6 +19,8 @@
 //   · Save and add another, with the date, method, fund, campaign, appeal and
 //     fundraiser carried as "Same as last" (lib/stickyGift.js).
 import { useRef, useState } from "react";
+import FieldMsg from "../inputs/FieldMsg";
+import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
 import { apiFetch } from "../../api";
 import { track } from "../../lib/analyticsDoor";   // ANALYTICS-1
 import { T, Modal, fmtFull } from "../shared";
@@ -68,6 +70,7 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
   const [saved, setSaved] = useState("");      // "Saved $60 from Kit Ravensworth." after Save and add another
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const req = useRequired();   // NUMBERS-11 item 5
   const idem = useRef(null);
   const newPersonOk = !fixedPerson;
   const [tribOpen, setTribOpen] = useState(false);
@@ -95,8 +98,9 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
 
   const save = async (another = false, answer = null) => {
     setErr(""); setSaved("");
-    if (giftAmountProblem(f.amount)) { setErr(giftAmountProblem(f.amount)); return; }   // INPUT-1: said, keeping what she typed
-    if (!(Number(f.amount) > 0)) { setErr("Type the amount."); return; }
+    // NUMBERS-11 item 5: an amount problem is said beside Amount, with the cursor put there.
+    const amountMsg = giftAmountProblem(f.amount) || (!(Number(f.amount) > 0) ? "Type the amount." : "");
+    if (!req.check([["amount", !amountMsg, amountMsg]])) return;
     // GIFTS-3 item 2: text typed into a picker and never picked is not saved, and not dropped either.
     const unpicked = Object.entries(f.typed || {}).find(([k, t]) => t && !f[k]);
     if (unpicked) { setErr(`You typed '${unpicked[1]}' for the ${{ page: "fundraiser or giving page", trib: "person the tribute honors" }[unpicked[0]] || unpicked[0]} but did not pick one. Pick it from the list, or clear the box.`); return; }
@@ -158,7 +162,7 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
           </div>)}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
           <label><span style={lbl}>Amount ($)</span>
-            <input type="number" min="0" step="0.01" value={f.amount} onChange={e => setF({ amount: e.target.value })} data-testid={testid + "-amount"} style={inp} autoFocus /></label>
+            <input type="number" min="0" step="0.01" value={f.amount} onChange={e => setF({ amount: e.target.value })} data-testid={testid + "-amount"} style={inp} autoFocus {...req.field("amount")} /><FieldMsg {...req.msg("amount")} /></label>
           <label><span style={lbl}>Date</span>
             <DateInput value={f.date} onChange={e => setF({ date: e.target.value })} data-testid={testid + "-date"} style={inp} /></label>
           <label><span style={lbl}>Method</span>

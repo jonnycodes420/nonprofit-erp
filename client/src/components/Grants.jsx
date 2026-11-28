@@ -25,6 +25,8 @@ import GrantOverview from "./GrantOverview";
 import GrantEmailPath from "./GrantEmailPath";
 import SheetImport from "./SheetImport";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import FieldMsg from "./inputs/FieldMsg";
+import { useRequired } from "../lib/required";   // NUMBERS-11 item 5
 
 // ── Grant Log Modal ────────────────────────────────────────────────────────
 function GrantLogModal({grant,onSave,onClose}){
@@ -466,10 +468,11 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
   const [prospectAI,setProspectAI]=useState(""); const [prospectLoading,setProspectLoading]=useState(false);
   const [showAdd,setShowAdd]=useState(false);
   const [newGrant,setNewGrant]=useState({funder:"",program:"",amount:"",status:"researching",deadline:"",officer:""});
+  const grantReq=useRequired();   // NUMBERS-11 item 5: Save with no Funder says so beside it
   const [addLoading,setAddLoading]=useState(false);
 
   const addGrant=async()=>{
-    if(!newGrant.funder.trim())return;
+    if(!grantReq.check([["funder",!!newGrant.funder.trim(),"Name the funder, so the grant has someone to belong to."]]))return;
     setAddLoading(true);
     try{
       const raw=await apiFetch("/grants",{method:"POST",body:JSON.stringify({
@@ -555,13 +558,14 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
     {sheetOpen&&<SheetImport where="grants" onClose={()=>setSheetOpen(false)} onDone={()=>setBoardKey(k=>k+1)}/>}
     {showAdd&&(()=>{
       const inp={background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 12px",color:T.ink,fontSize:13,outline:"none",width:"100%",boxSizing:"border-box"};
-      return <Card style={{display:"flex",flexDirection:"column",gap:12}}>
+      return <Card data-testid="grant-new-form" data-form-guard="" style={{display:"flex",flexDirection:"column",gap:12}}>
         <div style={{fontSize:14,fontWeight:700,color:T.ink}}>New grant</div>
         <div className="grant-add-form-grid" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:10}}>
-          {[["funder","Funder *","text","e.g. Meridian Foundation"],["program","Program","text","e.g. After-school sailing"],["amount","Ask ($)","number","50000"],["officer","Program officer","text",""]].map(([k,l,t,ph])=>(
+          {[["funder","Funder *","text","e.g. Meridian Foundation"],["program","Program","text","e.g. After-school sailing"],["amount","Ask ($)","number","e.g. 50,000"],["officer","Program officer","text",""]].map(([k,l,t,ph])=>(
             <div key={k} style={{display:"flex",flexDirection:"column",gap:4}}>
               <label style={{fontSize:11,fontWeight:700,color:T.ink3}}>{l}</label>
-              <input type={t} value={newGrant[k]} onChange={e=>setNewGrant(p=>({...p,[k]:e.target.value}))} placeholder={ph} style={inp}/>
+              <input type={t} value={newGrant[k]} onChange={e=>setNewGrant(p=>({...p,[k]:e.target.value}))} placeholder={ph} style={inp} data-testid={`grant-new-${k}`} {...(k==="funder"?grantReq.field("funder"):{})}/>
+              {k==="funder"&&<FieldMsg {...grantReq.msg("funder")}/>}
             </div>
           ))}
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
@@ -572,7 +576,7 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
           </div>
         </div>
         <div style={{display:"flex",gap:8}}>
-          <button onClick={addGrant} disabled={addLoading||!newGrant.funder.trim()} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"9px 18px",color:T.white,fontSize:13,fontWeight:700,cursor:newGrant.funder.trim()?"pointer":"not-allowed",opacity:newGrant.funder.trim()?1:0.5}}>{addLoading?"Saving…":"Save grant"}</button>
+          <button onClick={addGrant} disabled={addLoading} data-testid="grant-new-save" style={{background:T.greenDk,border:"none",borderRadius:8,padding:"9px 18px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer"}}>{addLoading?"Saving…":"Save grant"}</button>
           <button onClick={()=>setShowAdd(false)} style={{background:T.bg,border:"none",borderRadius:8,padding:"9px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
         </div>
       </Card>;

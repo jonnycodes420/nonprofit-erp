@@ -126,6 +126,7 @@ Node scripts:
 | `ops/flows15-old-rows.js` | Saved Atlas answers whose list count is a money value, and unsent campaigns that now leave never-givers out (FLOWS-15, W-1116-Atlas-01X, W-1114-Fundraising-17). Read only, no `--apply`. |
 | `ops/flows15-demo-first-gift.js` | Puts the demo's first-gift version on Harborlight's Year-end appeal (FLOWS-15, W-1114-Fundraising-17). `org_b72demo` only; dry run unless `--apply`, staging or loopback only. |
 | `ops/flows12-erased-links.js` | Erased people still linked to a household or an officer (FLOWS-12, W-1114-Finance-29X). Read only, no `--apply`: every picker and portfolio count already reads past them; it lists the rows for REPAIR-1. |
+| `ops/numbers11-stale-moves.js` | Open thank-you drafts that thank "your gift of <the day's sum>" when the day held two or more gifts, this week's Home five rows from before NUMBERS-11, and stored Insights answers that rebuild on their next read (NUMBERS-11 item 2). Dry run by default | `DATABASE_URL=… node scripts/ops/numbers11-stale-moves.js`, then `--org <org id> --apply --i-know-this-is-prod` |
 
 `ci/builder-access-check.js` (SECURE-3) is run by the battery (`tests/script-guards.test.js`): it fails if
 this environment holds a Railway token, a Supabase secret or a remote postgres URL, and warns about

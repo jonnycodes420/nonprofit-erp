@@ -4,6 +4,8 @@ import { apiFetch, adaptDonor, prefetch, takeParked } from "../api";
 import { usePeopleById, peopleCounts } from "../lib/people";
 import { useAuth } from "../main";
 import { T, fmtFull, daysUntil, daysDiff, GoldMoment } from "./shared";
+import { offerUndo } from "./EditHistory";
+import { tyUndoOffer } from "../lib/thankYouUndo";
 import { orgTodayPlus, orgTimezone } from "../lib/orgToday";
 import { HOME_FIRST_READS, RAIL_READS, HOME_SCOPED_FIRST, homeScopeReads, initialScope } from "../lib/homeReads";   // HARDEN-2, PERF-2
 import { isBirthdayOn, MONTHS as BIRTH_MONTHS } from "../../../shared/birthday.js";
@@ -170,9 +172,14 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
     try{ await navigator.clipboard.writeText(d.body); setTyCopied(d.id); setTimeout(()=>setTyCopied(null),2500); }
     catch(e){ rethrowProgrammerError(e); setTyErr("Your browser would not let Steward reach the clipboard. Select the draft and copy it."); }
   };
+  // NUMBERS-11 item 1: Mark sent and Skip each say what happened, with Undo for a minute (the shared toast).
   const tyAct=async(id,what)=>{
     setTyErr("");
-    try{ await apiFetch(`/thank-yous/${id}/${what}`,{method:"POST"}); setTyOpen(null); await loadThankYous(); if(loadThreads)loadThreads(); }
+    const d=((thankYous&&thankYous.drafts)||[]).find(x=>x.id===id);
+    try{
+      await apiFetch(`/thank-yous/${id}/${what}`,{method:"POST"}); setTyOpen(null); await loadThankYous(); if(loadThreads)loadThreads();
+      offerUndo(tyUndoOffer(d||{id},what,async()=>{ const y=await apiFetch(`/thank-yous/${id}/${what==="sent"?"unsent":"unskip"}`,{method:"POST"}); await loadThankYous(); if(loadThreads)loadThreads(); return y; }),"thank-you");
+    }
     catch(e){ setTyErr(errorMessage(e,"That could not be saved.")); }
   };
   const tyMarkAll=async()=>{
