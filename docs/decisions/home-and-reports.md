@@ -826,3 +826,24 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - The truth check (`tests/lib/home7Checks.js`) holds Home's thank-yous, year-end, retention and Major gifts against
   their reports.
 
+
+## HOME-8 · the new Home, finished to the mockup (2026-11-28)
+
+- **Home's Thread tab is one line per step** (`home/threadCompact.jsx`): the day ("N days late" in brass, Today, a
+  weekday this week, else the date), the name (opens the person), the step, and Done. Same rows, order and count as the
+  Thread (Dashboard.jsx builds both from the one threads read); the full Thread rows (Log a touch too, Calendar, the menu)
+  stay off Home. Logging a touch is in the rail's person view (a click on the line). The row is not `attn-row`, whose
+  phone rules wrap a row into three lines.
+- **Retention hides only when nobody gave last year.** Under the floor (`RETENTION_FLOOR`: fewer than 20 givers last
+  year, or under 18 months of history) it shows the counts ("6 of 12"), each opening its half, and says why there is no
+  rate (`retention.floorWhy`).
+- **Your givers hides only when nobody has given.** While nobody owns anyone an admin is offered the top 25 (SWEEP-1);
+  after that it says how many givers are hers (`GET /home/owners` `mine`, `givers`), or, for an admin who owns none,
+  to choose on Donors.
+- **Major gifts' three are people in the pipeline** (`server/reports/majorNext.js`): an open ask (an opportunity at an
+  open proposal stage, the pipeline tile's rule) or a planned next move (an open plan-of-care touch). Each person's day
+  is the sooner of the ask's expected close and the move's due day; earliest first (most overdue leads), then the larger
+  ask, then the name. With nobody: "No open asks yet. Open the pipeline to add one." and the stage line stays. A Thread
+  step on a staged person is not a pipeline move.
+- **The five's rows stack on a phone** (≤ 600 px, `homeGrid.js .five-row`): the name, then the figure and the reason,
+  then Open.

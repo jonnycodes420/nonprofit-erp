@@ -22,6 +22,18 @@ const money = c => fmtWhole((Number(c) || 0) / 100);
 const stageWord = s => (STAGES.find(x => x.id === s) || { label: s }).label;
 const plural = (n, one, many) => `${Number(n).toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
+// One line per person: the ask (its stage, amount, close day) and the next move (its day, or how late).
+const shortDay = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const lateWords = n => `${n === 1 ? "1 day" : n + " days"} late`;
+function majorLine(p) {
+  const parts = [];
+  if (p.askCents != null) parts.push(`${p.askStage || "Open ask"} ${money(p.askCents)}${p.closeOn ? `, answer by ${shortDay(p.closeOn)}` : ""}`);
+  else if (p.stage) parts.push(stageWord(p.stage));
+  if (p.move) parts.push(`${p.move}${p.moveDue ? ` ${shortDay(p.moveDue)}` : ""}`);
+  if (p.late) parts.push(lateWords(p.late));
+  return parts.join(" · ");
+}
+
 function Head({ title, link, onLink }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
@@ -41,7 +53,7 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
         <Head title="Major gifts" link="Open the pipeline" onLink={toMg} />
         <div style={{ display: "flex", gap: 28, flexWrap: "wrap", marginTop: 12 }}>
           <div><button type="button" style={{ ...NAME, ...BIG, fontWeight: 400 }} onClick={toMg} title={mj.open.definition || undefined} data-testid="home-major-open" data-cents={mj.open.cents}>{money(mj.open.cents)}</button>
-            <div style={DEF}>{mj.open.cents > 0 ? `in open asks${mj.open.people ? ` across ${plural(mj.open.people, "person", "people")}` : ""}` : "no open asks yet"}</div></div>
+            <div style={DEF}>{mj.open.cents > 0 ? `in open asks${mj.open.people ? ` across ${plural(mj.open.people, "person", "people")}` : ""}` : "in open asks"}</div></div>
           <div><button type="button" style={{ ...NAME, ...BIG, fontWeight: 400 }} onClick={toMg} title={mj.yes.definition || undefined} data-testid="home-major-yes" data-cents={mj.yes.cents}>{money(mj.yes.cents)}</button>
             <div style={DEF}>{mj.yes.gifts > 0 ? `said yes this year, ${plural(mj.yes.gifts, "gift", "gifts")}` : "nobody has said yes yet this year"}</div></div>
         </div>
@@ -53,10 +65,12 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
             {mj.stages.map((s, i) => <span key={s.stage}>{i > 0 && " · "}<Figure variant="inline" value={s.n} label={`Prospects in ${stageWord(s.stage)}`} definition={mj.stagesDefinition} source={s.source} figureKey={"home-stage-" + s.stage} why={false} /> {stageWord(s.stage).toLowerCase()}</span>)}
           </div>
         </div>}
+        {/* HOME-8: people in the pipeline (an open ask or a planned next move), soonest or most overdue first */}
         <div style={{ marginTop: 10 }}>
+          {!mj.next.length && <div data-testid="home-major-none" style={{ ...LI, color: T.ink2 }}>No open asks yet. <button type="button" style={LNK} onClick={toMg}>Open the pipeline</button> to add one.</div>}
           {mj.next.map(p => (
-            <div key={p.donorId} style={LI}><DonorLink id={p.donorId} onOpen={() => openProfile(p.donorId)} className="attn-donor-name" style={{ ...NAME, textDecoration: "none" }}>{p.name}</DonorLink>
-              <div style={{ fontSize: 13, color: T.ink2, marginTop: 2 }}>{[stageWord(p.stage), p.askCents ? money(p.askCents) : null, p.step, p.late ? `${p.late === 1 ? "1 day" : p.late + " days"} late` : null].filter(Boolean).join(" · ")}</div></div>
+            <div key={p.donorId} data-testid="home-major-person" style={LI}><DonorLink id={p.donorId} onOpen={() => openProfile(p.donorId)} className="attn-donor-name" style={{ ...NAME, textDecoration: "none" }}>{p.name}</DonorLink>
+              <div style={{ fontSize: 13, color: T.ink2, marginTop: 2 }}>{majorLine(p)}</div></div>
           ))}
         </div>
       </section>}
@@ -123,12 +137,15 @@ export function RailCards({ cards, owners, OwnersCard, onNavigate, openProfile, 
       <p style={DEF}>{ty.sentence}</p>
       {ty.n > 0 && <button type="button" style={{ ...LNK, marginTop: 6 }} onClick={() => onNavigate && onNavigate("fundraising", { frSection: "acknowledgments" })}>Open the thank-yous</button>}
     </div>}
-    {rt && rt.rate != null && <div data-testid="home-retention" style={RAIL}>
+    {/* HOME-8: Retention hides only when nobody gave last year; on thin data it shows the counts and says why there is no rate */}
+    {rt && rt.prior > 0 && <div data-testid="home-retention" data-thin={rt.rate == null ? "1" : undefined} style={RAIL}>
       <div style={EYEBROW}>Retention</div>
-      <div><span style={BIG}><Figure variant="inline" kind="percent" value={rt.rate} suffix="%" label="Retention" source={rt.source} figureKey="home-retention" why={false} /></span> <span style={{ fontSize: 13.5, color: T.ink2 }}>of last year's givers gave again</span></div>
-      <p style={DEF}>{rt.sentence}</p>
+      {rt.rate != null
+        ? <div><span style={BIG}><Figure variant="inline" kind="percent" value={rt.rate} suffix="%" label="Retention" source={rt.source} figureKey="home-retention" why={false} /></span> <span style={{ fontSize: 13.5, color: T.ink2 }}>of last year's givers gave again</span></div>
+        : <div><span style={BIG}><Figure variant="inline" value={rt.retained} label="Gave again this year" source={{ key: "retention-retained", params: {} }} figureKey="home-retention-retained" why={false} /> of <Figure variant="inline" value={rt.prior} label="Gave last year" source={{ key: "retention-prior", params: {} }} figureKey="home-retention-prior" why={false} /></span> <span style={{ fontSize: 13.5, color: T.ink2 }}>last-year givers gave again</span></div>}
+      <p style={DEF}>{rt.sentence}{rt.floorWhy ? " " + rt.floorWhy : ""}</p>
     </div>}
-    {isAdmin && !isReadOnly && OwnersCard && <OwnersCard owners={owners} onNavigate={onNavigate} />}
+    {!isReadOnly && OwnersCard && <OwnersCard owners={owners} isAdmin={isAdmin} onNavigate={onNavigate} />}
     {cn.length > 0 && <div data-testid="home-connections" style={RAIL}>
       <div style={EYEBROW}>Connections</div>
       {cn.map(c => {

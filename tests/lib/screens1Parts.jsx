@@ -94,6 +94,7 @@ import * as retentionSections from "../../client/src/components/home/retentionSe
 import * as sectionStack from "../../client/src/components/home/sectionStack.jsx";
 import * as threadRows from "../../client/src/components/home/threadRows.jsx";
 import * as threadSection from "../../client/src/components/home/threadSection.jsx";
+import * as threadCompact from "../../client/src/components/home/threadCompact.jsx";   // HOME-8
 import * as HomeLater from "../../client/src/components/home/HomeLater.js";
 import * as DriftList from "../../client/src/components/home/DriftList.jsx";
 import * as ReadoutPanel from "../../client/src/components/home/ReadoutPanel.jsx";
@@ -220,6 +221,7 @@ export const CASES = [
   ["home/retentionSections", () => retentionSections.retentionPipelineSection(ctx({ ...wrap, countsByStage: { prospect: 3, active: 12, lapsed: 4 }, driftData: null, recurringHealth: null })), /Pipeline[\s\S]*Prospect/],
   ["home/driftSection", () => { const e = driftSection.driftEmptyState(ctx({ driftData: { counts: { driftingHigh: 0, lapsed: 3 }, evaluated: 40, giftedDonorCount: 40, onPattern: 37, excluded: 0 }, driftRows: [], driftHighRows: [] })); return <div>{e.head}{e.body}</div>; }, /No donors drifting[\s\S]*Checked 40 donors/],
   ["home/threadRows", () => <ul>{threadRows.threadReadoutRow(ctx({ ro: { id: "r1", title: "Your file brought in 312 people.", forDate: "2026-11-01", lines: [] } }))}</ul>, /312 people/],
+  ["home/threadCompact", () => <ul>{threadCompact.threadRowCompact(ctx({ t: { id: "th1", donorId: "d1", donorName: "Mabel Orrin", overdue: true, overdueDays: 2, nextStep: { label: "Send the spring photos", due: "2026-11-20" } }, finishRow: noop, onNavigate: noop, openRailDonor: noop, isReadOnly: false }))}</ul>, /2 days late[\s\S]*Mabel Orrin[\s\S]*Send the spring photos[\s\S]*Done/],
   ["home/threadSection", () => threadSection.homeCrossoverCard(ctx({ surface: "home", crossover: { nextStep: { label: "Ask 6 volunteers for a first gift", why: "They already give their time." } }, onNavigate: noop })), /Ask 6 volunteers/],
   ["home/moreSections", () => moreSections.sequencesSection(ctx({ ...wrap, seqLines: [{ id: "s1", line: "Welcome series: 3 people this week" }] })), /Sequences/],
   ["home/railViews", () => railViews.railListView(ctx({ L: { title: "Follow-ups", rows: [], empty: "Nothing planned." }, railBack: () => null, railRow: () => null })), /Follow-ups[\s\S]*Nothing planned/],

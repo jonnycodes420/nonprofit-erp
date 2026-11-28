@@ -288,13 +288,16 @@ const OWNERS_TOP = 25;
 const UNOWNED = `org_id=? AND deleted_at IS NULL AND is_sample IS NOT TRUE AND total_giving > 0
   AND assigned_to IS NULL AND pending_assignee_invite_id IS NULL`;
 app.get("/home/owners", requireAuth, wrap(async (req, res) => {
-  if (req.user.role !== "admin") return res.json({ offer: false });
+  // HOME-8: `mine` (the givers she owns) and `givers` (everyone who gave) let the rail's Your givers card
+  // say what is true once owners are chosen, instead of hiding: it hides only when nobody has given.
   const [r] = await query(`SELECT COUNT(*) FILTER (WHERE assigned_to IS NULL AND pending_assignee_invite_id IS NULL)::int AS unowned,
-      COUNT(*) FILTER (WHERE assigned_to IS NOT NULL OR pending_assignee_invite_id IS NOT NULL)::int AS owned
-    FROM donors WHERE org_id=? AND deleted_at IS NULL AND is_sample IS NOT TRUE AND total_giving > 0`, [req.user.orgId]);
-  const unowned = num(r && r.unowned), owned = num(r && r.owned);
+      COUNT(*) FILTER (WHERE assigned_to IS NOT NULL OR pending_assignee_invite_id IS NOT NULL)::int AS owned,
+      COUNT(*) FILTER (WHERE assigned_to = ?)::int AS mine, COUNT(*)::int AS givers
+    FROM donors WHERE org_id=? AND deleted_at IS NULL AND is_sample IS NOT TRUE AND total_giving > 0`, [req.user.userId, req.user.orgId]);
+  const unowned = num(r && r.unowned), owned = num(r && r.owned), mine = num(r && r.mine), givers = num(r && r.givers);
+  if (req.user.role !== "admin") return res.json({ offer: false, mine, givers });
   // offered while nobody owns anyone: once owners are being chosen, the Donors list is where
-  res.json({ offer: unowned > 0 && owned === 0, unowned, top: Math.min(OWNERS_TOP, unowned) });
+  res.json({ offer: unowned > 0 && owned === 0, unowned, top: Math.min(OWNERS_TOP, unowned), mine, givers });
 }));
 app.post("/home/owners/assign", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   if (req.user.role !== "admin") return res.status(403).json({ error: "admin_only", message: "Only an admin can choose owners." });
