@@ -25,17 +25,15 @@ function mount(ctx) {
     orgToday, orgTz, query, reportHooks, requireAuth, wrap } = ctx;
   const deps = { computeRetentionRate, computeDriftForDonors };
 
-  // Major Gifts is on when the org's menu shows it (navGroups.js DEFAULT_OFF holds it off by default).
-  async function majorGiftsOn(org) {
-    const N = await import("../../client/src/lib/navGroups.js");
+  // Major Gifts is on when the org's menu shows it. Major Gifts is off by default (client/src/lib/navGroups.js
+  // DEFAULT_OFF), so it is on only when the org's saved menu names it and does not hide it: navLayout's rule for
+  // one entry. Read here from the org row, because the deployed backend has no client/ (.railwayignore) and
+  // importing navGroups.js 500'd the deck on staging (REPORTS-6 re-check, 28 Nov).
+  function majorGiftsOn(org) {
     let saved = org.nav_layout;
     try { if (typeof saved === "string") saved = JSON.parse(saved); } catch { saved = null; }
-    const groups = N.orgNavLayout(Array.isArray(saved) ? saved : null);
-    for (const g of groups || []) for (const it of g.items || []) {
-      const id = typeof it === "string" ? it : it && it.id;
-      if (id === "majorgifts") return typeof it === "string" ? true : it.visible !== false && it.hidden !== true;
-    }
-    return false;
+    const row = Array.isArray(saved) ? saved.find(r => r && r.id === "majorgifts") : null;
+    return !!row && row.visible !== false;
   }
 
   const metricOf = (board, key) => (board.metrics || []).find(m => m.key === key) || null;
@@ -72,7 +70,7 @@ function mount(ctx) {
       rows: (top.rows || []).slice(0, TOP_N).map(r => ({ name: r.name, detail: r.dateLabel || "", value: r.amount, kind: "money" })) });
 
     // 4. The major-gift pipeline, only when Major Gifts is on.
-    if (await majorGiftsOn(org)) {
+    if (majorGiftsOn(org)) {
       const stages = await query(
         `SELECT COALESCE(stage, 'none') AS stage FROM donors WHERE org_id = ? AND deleted_at IS NULL AND assigned_to IS NOT NULL GROUP BY 1`, [orgId]);
       const rows = [];
