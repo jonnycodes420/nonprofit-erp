@@ -135,6 +135,30 @@ const counts = async () => {
   const on = await run1(tok, { scheduleId: s1.body.id, today: "2026-11-16" });
   check(on.body.sent === 1 && mails.length === 1, "§3 with Staff mail on again, the period goes", JSON.stringify(on.body));
 
+  // §5 — the board deck (a scheduled target) loads in the deployed backend. The backend tarball has no
+  // client/ (.railwayignore), so a request-path module that imports from client/ 500s on staging and prod
+  // while every local run, which has the whole repo, passes (REPORTS-6 staging re-check, 28 Nov).
+  const fs = require("fs"), path = require("path");
+  const ROOT = path.join(__dirname, "..");
+  const ignored = fs.readFileSync(path.join(ROOT, ".railwayignore"), "utf8").split("\n").map(l => l.trim());
+  check(ignored.includes("client/"), "§5 the backend tarball leaves client/ out (.railwayignore), so nothing on a request path may import it");
+  // Script-only modules (they run where the repo is whole), each with its reason.
+  const SCRIPT_ONLY = new Set(["server/org/navTurnOn.js"]);   // NAV-2: used by scripts/ci/seed-demo.js and scripts/ops/*, never by a route
+  const offenders = [];
+  const walk = dir => {
+    for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      const rel = path.posix.join(dir, e.name);
+      if (e.isDirectory()) { if (e.name !== "node_modules") walk(rel); continue; }
+      if (!/\.(c?js)$/.test(e.name) || SCRIPT_ONLY.has(rel)) continue;
+      const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+      if (/(require|import)\(\s*[^)]*["'`][^"'`]*\bclient\/src\//.test(src) || /(require|import)\([^)]*"client",\s*"src"/.test(src)) offenders.push(rel);
+    }
+  };
+  for (const d of ["server", "routes", "shared"]) walk(d);
+  check(offenders.length === 0, "§5 no server, routes or shared module imports from client/src (the deployed backend has none)", offenders);
+  const deck = await api("GET", "/board-deck", tok);
+  check(deck.status === 200 && Array.isArray(deck.body.pages) && deck.body.pages.some(p => p.key === "ytd"), "§5 the board deck composes", deck.status);
+
   await reset();
   await closeDb();
   await new Promise(r => sink.close(r));

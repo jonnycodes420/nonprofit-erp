@@ -35,3 +35,8 @@ prebuilt dashboard with a gallery. Steward's schedules went to the report's owne
   staff mail (3 red).
 - **Found on the way**: the retention tile shows the report's last whole year while the Board view's Retention is this
   fiscal year so far; both are labelled with their period, and the check compares each with its own report.
+- **Found on the staging re-check (after merge)**: Make the board deck answered 500 on staging. The deck read Major Gifts'
+  menu setting by importing `client/src/lib/navGroups.js`, and the deployed backend has no `client/` (`.railwayignore`);
+  every local run has the whole repo, so nothing local could see it. The deck now reads the org's saved menu row itself
+  (navLayout's rule for one entry), and `reports6-schedule` §5 fails on any server, routes or shared module that imports
+  from `client/src` (red on main with the deck's import, green after).
