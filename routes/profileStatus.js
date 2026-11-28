@@ -89,7 +89,7 @@ async function closeness(orgId, d, today, w) {
   };
   const [rhythmF, [ytdRows], ...rest] = await Promise.all([
     rhythmFact(),
-    query(`SELECT COUNT(*)::int AS n FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) BETWEEN ? AND ?`, [orgId, d.id, w.cyFrom, today]),
+    query(`SELECT COUNT(*)::int AS n FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../shared/numbers/giftCount").COUNTED("g")} AND LEFT(g.date,10) BETWEEN ? AND ?`, [orgId, d.id, w.cyFrom, today]),
     valueFact({ key: "volunteer-hours", params: { from: w.w0From, to: today, donor: d.id } },
       v => (v.value > 0 ? `${Number(v.value).toLocaleString("en-US")} volunteer hours in the last 12 months` : null)),
     eventFact(),

@@ -160,7 +160,7 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
     if (want !== yoy.body) diffs.push(`${o.id} year-over-year ${firstDiff(want, yoy.body)}`);
     // And by hand, from the raw rows (an independent key, ARCHITECTURE.md "Tests"): each year's
     // money (credit rows out, a gift scheduled after today out, a deleted person's out), its
-    // counted gifts (above zero, not refunded in full) and its donors (a row above zero, not erased).
+    // counted gifts (above zero, not refunded in full) and its donors (a row above zero, not refunded in full, not erased).
     const raw = await q(`SELECT g.amount::text AS amount, LEFT(g.date, 10) AS date, LOWER(TRIM(COALESCE(g.type, ''))) AS type, g.refunded_in_full,
                                 g.scheduled_on, g.donor_id, d.deleted_at, d.erased_at
                            FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id WHERE g.org_id = $1`, [o.id]);
@@ -169,7 +169,7 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
         && (!r.scheduled_on || r.scheduled_on <= today));
       const cents = rows.reduce((n, r) => n + Math.round(Number(r.amount) * 100), 0);
       const count = rows.filter(r => Number(r.amount) > 0 && !r.refunded_in_full).length;
-      const donors = new Set(rows.filter(r => Number(r.amount) > 0 && !r.erased_at).map(r => r.donor_id)).size;
+      const donors = new Set(rows.filter(r => Number(r.amount) > 0 && !r.refunded_in_full && !r.erased_at).map(r => r.donor_id)).size;   // NUMBERS-11: refunded in full makes nobody a donor
       if (cents !== yr.cents || count !== yr.giftCount || donors !== yr.donors)
         diffs.push(`${o.id} ${yr.label} by hand: ${cents}/${count}/${donors} vs ${yr.cents}/${yr.giftCount}/${yr.donors}`);
     }

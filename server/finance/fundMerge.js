@@ -43,9 +43,14 @@ const REFS = [
 ];
 
 // "General Operating Fund", "general", "General  Operating" → "general".
+// NUMBERS-11 item 3 (W-1128-Finance-02, "fund names still appear in two spellings"): a word and its plural are
+// one word ("Scholarship Fund" and "Scholarships", "Youth Program" and "Youth Programs"), so the pair is offered
+// as a merge. Never merged by this: she confirms each one (imports ask, closeFund()).
+const singular = w => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
 function fundKey(name) {
   return String(name || "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9 ]+/g, " ")
-    .replace(/\b(fund|funds|operating|operations|the)\b/g, " ").replace(/\s+/g, " ").trim();
+    .replace(/\b(fund|funds|operating|operations|the)\b/g, " ").replace(/\s+/g, " ").trim()
+    .split(" ").map(singular).join(" ");
 }
 
 // The live (not retired) fund whose name is this one in other words, or null.
@@ -159,11 +164,19 @@ function mount(ctx) {
 
   // Pairs of live funds whose names are one fund in other words.
   app.get("/finance/funds/near-duplicates", requireAuth, wrap(async (req, res) => {
-    const rows = await query("SELECT id, name, restricted FROM fin_funds WHERE org_id = ? AND retired_at IS NULL ORDER BY created_at, id", [req.user.orgId]);
+    // NUMBERS-11 item 3: each group is offered once as a merge, with the fund to keep (the one most gifts name,
+    // then the oldest) and the ones to fold into it; the merge itself waits for her preview and confirm.
+    const rows = await query(
+      `SELECT f.id, f.name, f.restricted, (SELECT COUNT(*) FROM gifts g WHERE g.org_id = f.org_id AND g.fund_id = f.id)::int AS gifts
+         FROM fin_funds f WHERE f.org_id = ? AND f.retired_at IS NULL ORDER BY f.created_at, f.id`, [req.user.orgId]);
     const by = new Map();
     for (const r of rows) { const k = fundKey(r.name); if (!k) continue; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
-    const groups = [...by.values()].filter(g => g.length > 1).map(g => ({ funds: g, sentence: `${[...new Set(g.map(f => `"${f.name}"`))].join(" and ")} look like one fund${new Set(g.map(f => f.name)).size < g.length ? " (two of them share a name)" : ""}.` }));
-    res.json({ groups, definition: "Two funds are one fund in other words when their names match after case, spacing, punctuation and the words \"Fund\" and \"Operating\" are set aside." });
+    const groups = [...by.values()].filter(g => g.length > 1).map(g => {
+      const keeper = g.reduce((a, b) => (b.gifts > a.gifts ? b : a), g[0]);
+      return { funds: g, keeperId: keeper.id, mergeIds: g.filter(f => f.id !== keeper.id).map(f => f.id),
+        sentence: `${[...new Set(g.map(f => `"${f.name}"`))].join(" and ")} look like one fund${new Set(g.map(f => f.name)).size < g.length ? " (two of them share a name)" : ""}.` };
+    });
+    res.json({ groups, definition: "Two funds are one fund in other words when their names match after case, spacing, punctuation, a plural \"s\" and the words \"Fund\" and \"Operating\" are set aside." });
   }));
 
   app.post("/finance/funds/merge/preview", requireAuth, admin, wrap(async (req, res) => {

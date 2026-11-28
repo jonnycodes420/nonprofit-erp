@@ -38,6 +38,18 @@ async function giftCounts(query, orgId, ids) {
   return new Map(rows.map(r => [r.id, Number(r.n) || 0]));
 }
 
+// NUMBERS-11 item 4 (W-1128-Donors-01) · THE PROFILE'S AVERAGE GIFT, PER PERSON IN ONE READ.
+// The profile's Average gift tile (figure donor-average-gift): the money on file, refunds off,
+// over the counted gifts. Room to give's "usually gives" reads this, so the two say one number
+// (it read a median of its own: "usually gives $11" beside an Average gift of $16.81).
+async function averageCentsByPerson(query, orgId, ids) {
+  if (!ids || !ids.length) return new Map();
+  const { MONEY } = require("./money");
+  const rows = await query(`SELECT g.donor_id, COALESCE(SUM(g.amount) FILTER (WHERE ${MONEY("g")}), 0)::text AS money_dollars, COUNT(*) FILTER (WHERE ${COUNTED("g")})::int AS n
+                              FROM gifts g WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) GROUP BY g.donor_id`, [orgId, ids]);
+  return new Map(rows.filter(r => r.n > 0).map(r => [r.donor_id, Math.round(Math.round(Number(r.money_dollars) * 100) / r.n)]));
+}
+
 // TRUTH-4 · THE WORDS FOR A $0 ROW. Listed in history with this label; a list
 // whose rows are counted leaves it out and says the line below instead.
 const ZERO_LABEL = require("../giftWords.js").ZERO_GIFT_LABEL;
@@ -59,4 +71,4 @@ function zeroOnFileSql(where, args, byFund) {
 
 const SENTENCE = "A gift is a hard-credit gift above $0. A $0 or soft-credit record shows in history, labeled, but is never counted, averaged or receipted.";
 
-module.exports = { KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };
+module.exports = { KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, averageCentsByPerson, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };
