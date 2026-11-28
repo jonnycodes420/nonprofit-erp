@@ -10,7 +10,8 @@
 // and the card says so. Read only.
 "use strict";
 
-const civil = s => (s == null ? null : (s instanceof Date ? s.toISOString() : String(s)).slice(0, 10)) || null;
+// Both days arrive as 'YYYY-MM-DD' text (to_char / LEFT in the reads below), never through a Date.
+const civil = s => (s == null ? null : String(s).slice(0, 10)) || null;
 const DAY = 86400000;
 const between = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / DAY);
 
