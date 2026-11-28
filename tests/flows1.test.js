@@ -273,7 +273,8 @@ async function reset(org) {
     const row = page.locator("li", { hasText: "Barnaby Kettlewell" }).filter({ hasText: "spring visit" }).first();
     await row.waitFor({ timeout: 20000 });
     await shot("home-step");
-    ok("§8 logging a call is an optional link on the row, beside Mark done (main: Done opened it every time)", await row.locator('[data-testid="thread-row-log"]').count() === 1);
+    // HOME-8: Home's Thread is one line per step (the day, the name, the step, Done); logging a touch is in the rail's person view.
+    ok("§8 Home's step is one line with Done and nothing else (HOME-8; main: Log a touch too, Calendar and a menu on every row)", await row.locator('[data-testid="thread-row-log"]').count() === 0 && await row.locator('[data-testid="thread-row-done"]').count() === 1);
     await row.getByRole("button", { name: /^(Mark done|Done)$/ }).click();
     await page.waitForTimeout(1500);
     const dialog = await page.locator('[role="dialog"]').count();

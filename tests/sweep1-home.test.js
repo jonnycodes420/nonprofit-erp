@@ -134,10 +134,27 @@ const gift = (k, amount, date) => q(`INSERT INTO gifts (id,org_id,donor_id,amoun
     const done = await api("POST", "/home/owners/assign", tok, {});
     const mine = await q(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND assigned_to=$2 AND assigned_by IS NOT NULL`, [ORG, "u_" + ORG]);
     ok("§5 one click makes them hers, stamped with who assigned them", done.status === 200 && done.body.n === 5 && mine[0].n === 5, [done.body, mine[0]]);
-    ok("§5 once someone has an owner, Home stops offering", (await api("GET", "/home/owners", tok)).body.offer === false);
+    const after = (await api("GET", "/home/owners", tok)).body;
+    ok("§5 once someone has an owner, Home stops offering", after.offer === false);
+    // HOME-8: the Your givers card then says how many are hers (main: no `mine`, so the card hid)
+    ok("§5 HOME-8: ...and says how many givers are hers, out of everyone who gave", after.mine === 5 && after.givers === 5, after);
     const undo = await api("POST", "/home/owners/undo", tok, { ids: done.body.ids });
     const left = await q(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND assigned_to IS NOT NULL`, [ORG]);
     ok("§5 Undo takes exactly that batch back", undo.status === 200 && undo.body.n === 5 && left[0].n === 0, [undo.body, left[0]]);
+
+    // §6 · HOME-8: Retention on thin data says its counts; Major gifts lists people in the pipeline, not chores
+    const cards0 = (await api("GET", "/home/cards", tok)).body;
+    const rt = cards0.retention || {};
+    ok("§6 Retention with five givers last year: no rate, but the counts and why (main: no sentence, so the card hid)",
+      rt.rate === null && rt.prior === 5 && rt.retained === 3 && /^3 of 5 people who gave in /.test(rt.sentence || "") && /fewer than 20 givers last year/.test(rt.floorWhy || ""), rt);
+    await q(`UPDATE orgs SET nav_layout=$2 WHERE id=$1`, [ORG, JSON.stringify([{ id: "majorgifts", visible: true }])]);
+    await q(`UPDATE donors SET stage='cultivate', assigned_to=$2, assigned_to_name='Allie Staffer' WHERE org_id=$1 AND id = ANY($3)`, [ORG, "u_" + ORG, [D("pat"), D("mrs")]]);
+    await api("POST", `/donors/${D("mrs")}/threads`, tok, { label: "Mail a birthday card", due: today });
+    const empty = ((await api("GET", "/home/cards", tok)).body.major || {}).next;
+    ok("§6 Major gifts with no open ask and no planned move lists nobody (main: a staged person's birthday card)", Array.isArray(empty) && empty.length === 0, empty);
+    await q(`INSERT INTO opportunities (id,org_id,donor_id,name,target_amount,status,proposal_stage,expected_close,created_by,created_by_name) VALUES ('o_sweep1_pat',$1,$2,'Building fund',10000,'open','asked',$3,'system:test','test')`, [ORG, D("pat"), soon]);
+    const next = ((await api("GET", "/home/cards", tok)).body.major || {}).next || [];
+    ok("§6 ...and with an open ask, the person asked, with the ask and its day", next.length === 1 && next[0].donorId === D("pat") && next[0].askCents === 1000000 && next[0].closeOn === soon, next);
   } catch (e) {
     ok("suite ran without throwing", false, e.stack);
   } finally {
