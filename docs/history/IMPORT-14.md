@@ -19,3 +19,15 @@ scale files into `.generated/`), each key computed from the rows it writes.
 - **A Type of "Pledge" was cash.** Pledge meaning came from a recognised export's Stage or a Method of "Pledge"; a generic
   Type only labelled the row. **A soft credit to someone not on a row was a note.** `settleSoftCredits` looked only among the
   file's people.
+- **A European export read as people with no gifts; mapping Montant to Amount reverted.** The browser decoded UTF-16 as
+  UTF-8; `applyOverrides` checked a chosen role against cells it could not read (1.234,56, 15.03.2026) and the refusal sat
+  unshown in `tables[].refused` (`shared/localeCells.js`).
+- **A file invented funds.** `fundIdFor` created any fund name the org lacked (`server/imports/fundsAsked.js`).
+- **The merge dialog and Home's thank-you headline counted their own way** (raw sums with scheduled gifts; every open draft).
+
+**Decided here:** a same full name with a different email is matched as before but shown, as an optional question
+defaulted to the match ("Someone new" one click), so older files keep their behaviour and nothing is matched unshown. The
+truth check on the 25,000-gift org runs a narrowed set and prints "busy" reads as WARN lines: at that size the check's own
+fan-out (about 23 reads at once on a pool of 10) gets 503 busy answers locally. That is a finding for the next brief
+(the Donors list, Fundraising and the Board answer busy under fan-out at 25,000 gifts), not a disagreement.
+The 100,000-row import runs nightly (`load-nightly.yml`, `I14_SCALE=1`); CI runs its preview.

@@ -42,8 +42,11 @@ function judge(m, p, nm, snap) {
     if (m.by === "email" || !emailsDisagree(p, rec)) return { status: "matched", id: m.selectedId, by: m.by || "name" };
     const also = corroboration(p, rec);
     if (also) return { status: "matched", id: m.selectedId, by: `same name and ${also.replace(/^same /, "")}` };
+    // the same full name with another email: matched as before (a person changes email), but shown and asked,
+    // never silent: an optional question, "Match as suggested" by default, "Someone new" one click
     if (fullName(nm) === fullName(rec && rec.name))
-      return { status: "ambiguous", group: "otherEmail", candidates: [{ id: rec.id, name: rec.name, email: rec.email || null }], suggested: rec.id };
+      return { status: "matched", id: rec.id, by: "same name, a different email in your file", group: "otherEmail", optional: true,
+               candidates: [{ id: rec.id, name: rec.name, email: rec.email || null }], suggested: rec.id };
     return { status: "new" };
   }
   if (m.state === "choices") {
@@ -59,6 +62,10 @@ function judge(m, p, nm, snap) {
 
 // A question's answer from her group answers, when she gave none for it alone.
 function groupPick(x, answers) {
+  if (x.optional) {   // asked, defaulted to the suggestion: only "new" changes it
+    const g = ((answers && answers.peopleGroups) || {})[x.group];
+    return g === "new" || (answers && answers.peopleRest === "new") ? { status: "new", id: null, by: "you" } : null;
+  }
   const groups = (answers && answers.peopleGroups) || {};
   const g = groups[x.group];
   if (g === "suggested" && x.suggested) return { status: "matched", id: x.suggested, by: "you (as suggested)" };
@@ -87,7 +94,7 @@ function matchedList(u, matches, snap, limit = 500) {
 function questionGroups(questions) {
   const out = new Map();
   for (const q of questions) if (q.kind === "person" && q.group) {
-    const g = out.get(q.group) || { group: q.group, text: GROUPS[q.group], count: 0, suggested: 0 };
+    const g = out.get(q.group) || { group: q.group, text: GROUPS[q.group], count: 0, suggested: 0, optional: !!q.optional };
     g.count++; if (q.suggested) g.suggested++;
     out.set(q.group, g);
   }

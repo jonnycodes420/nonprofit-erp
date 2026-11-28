@@ -229,11 +229,12 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
       const m = await DM.matchDonor(orgId, { email: p.email, name: nm, line1: p.address, postal: p.zip }, sq);
       // IMPORT-14: a name match needs evidence when the emails disagree; a question carries its group
       const v = ME.judge(m, p, nm, snap);
-      const vg = v && v.status === "ambiguous" ? ME.groupPick(v, answers) : null;
+      const vg = v && (v.status === "ambiguous" || v.optional) ? ME.groupPick(v, answers) : null;
       if (v && (vg || v.status !== "ambiguous")) {
         const w = vg || v;
         const d = w.id ? living(w.id) : null;
-        members.push({ name: nm, status: w.status, id: w.id || null, by: w.by || null, isClient: !!(d && d.isClient) });
+        members.push({ name: nm, status: w.status, id: w.id || null, by: w.by || null, isClient: !!(d && d.isClient),
+          ...(v.optional ? { askGroup: v.group, candidates: v.candidates, suggested: v.suggested } : {}) });
       } else if (v) members.push({ name: nm, status: "ambiguous", id: null, candidates: v.candidates, group: v.group, suggested: v.suggested });
       else {
         // A one-word name ("Arnold") is weak to CHECK-2 by design; the record
@@ -503,10 +504,12 @@ async function buildUnderstanding(req, body, opts = {}) {
   // who-questions: two people of one name in this org
   for (const p of u.people) {
     const m = matches.get(p.key);
-    for (const x of m.members) if (x.status === "ambiguous") {
+    for (const x of m.members) if (x.status === "ambiguous" || x.askGroup) {
       const row = String(p.lines[0]).split(":")[1] || p.lines[0];
-      u.questions.push({ id: `person:${p.key}|${x.name}`, kind: "person", key: `${p.key}|${x.name}`, group: x.group || "sameName", suggested: x.suggested || null,
-        text: x.group === "otherEmail"
+      const g = x.askGroup || x.group || "sameName";
+      u.questions.push({ id: `person:${p.key}|${x.name}`, kind: "person", key: `${p.key}|${x.name}`, group: g, suggested: x.suggested || null,
+        ...(x.askGroup ? { optional: true, default: x.suggested } : {}),
+        text: g === "otherEmail"
           ? `${x.name} on row ${row}${p.email ? ` (${p.email})` : ""} has the same name as ${x.candidates[0].name}${x.candidates[0].email ? ` (${x.candidates[0].email})` : ""} in Steward. The same person?`
           : `Your records have more than one ${x.name}. Which one is on row ${row}?`,
         options: [...x.candidates.map(c => ({ key: c.id, label: `${c.name}${c.email ? ", " + c.email : ""}` })), { key: "new", label: "Someone new" }] });
