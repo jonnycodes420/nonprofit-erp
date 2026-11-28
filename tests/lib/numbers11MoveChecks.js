@@ -49,8 +49,10 @@ async function numbers11MoveChecks({ orgId, get, q, agree, skip, sample = 12 }) 
     const giftFacts = (i.facts || []).filter(f => /\bgifts?\b/i.test(String(f[0])));
     const text = [i.what, i.how && i.how.say].filter(Boolean).join(" ");
     for (const id of i.ids || []) for (const s of daySums.get(id) || []) {
-      // a household move names any member's gift: a single gift of that amount anywhere in the unit is a real gift, not a sum
-      if ((i.ids || []).some(u => (giftCents.get(u) || new Set()).has(s))) continue;
+      // A single person is held to their own gifts. Only a household (two or more people in the move) reads the unit's
+      // gifts, since its move may name another member's single gift of that amount.
+      const own = (i.ids || []).length > 1 ? i.ids : [id];
+      if (own.some(u => (giftCents.get(u) || new Set()).has(s))) continue;
       const said = new RegExp(`gift of \\${usd(s).replace(/[.,]/g, m => "\\" + m)}(?![\\d,])|^\\${usd(s).replace(/[.,]/g, m => "\\" + m)} \\(`);
       agree(`numbers11 ${i.kind} for ${i.lead} names each gift of a day, never their sum ${usd(s)}`,
         [["the rows", "each gift"], ["the move", said.test(text) || giftFacts.some(f => f[1] === usd(s) || String(f[1]).startsWith(usd(s) + " (")) ? `one gift of ${usd(s)}` : "each gift"]], String);

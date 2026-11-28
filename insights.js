@@ -109,7 +109,9 @@ function oneAsk(x) {
 // (the move opens it: `gift`). It was oneAsk's largest-gift rule ("Ask $50,000")
 // under words that said otherwise, for a donor whose last gift was $10,000.
 function lastGiftAsk(g) {
-  return { cents: g.amount_cents, words: `Ask ${money(g.amount_cents)}: what they gave last, on ${longDate(g.date)}.`,
+  // NUMBERS-11 item 2: a last day of two gifts is named gift by gift ("$50 and $25 on Aug 3, 2025"); the ask is what that day gave.
+  const many = ((g && g.gifts) || []).length > 1;
+  return { cents: g.amount_cents, words: `Ask ${money(g.amount_cents)}: what they gave last${many ? `, ${g.gifts.map(x => money(x.amount_cents)).join(", ").replace(/, ([^,]*)$/, " and $1")}` : ""}, on ${longDate(g.date)}.`,
     rule: "A lapsing donor is asked for what they gave last.", gift: { date: g.date, cents: g.amount_cents } };
 }
 // ", rounded" when rounding moved the figure, so the words never claim an exact amount
@@ -853,7 +855,7 @@ const LIBRARY = [
         : `Gave ${money(x.statedCents)} before Steward, the latest ${dayMoney(g)} on ${longDate(g.date)}.`;
       return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: g.amount_cents, what,
         facts: [["given before Steward", money(x.statedCents)], ...(x.sinceCents > 0 ? [["since", money(x.sinceCents)]] : []),
-                ["latest gift", money(g.amount_cents)], ["latest gift date", longDate(g.date)]],
+                [`latest ${dayGifts(g)}`, dayMoney(g)], ["latest gift date", longDate(g.date)]],   // NUMBERS-11: each gift of the day
         how: { who: whoFor(x, x.rung), channel: g.amount_cents >= 25000 || x.statedCents >= 1000000 ? "Call" : "Note",
           when: windowWords(ctx.asOf, addDays(ctx.asOf, 14)),
           say: `${hello(x)}, thank you for your gift in ${monthYear(g.date)}, and for everything you gave before it. Would you give again before the year is out?`,
