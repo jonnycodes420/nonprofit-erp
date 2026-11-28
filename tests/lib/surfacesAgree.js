@@ -1229,6 +1229,31 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       const foot = (rep.rows || []).reduce((n, r) => n + cents(r.priorYearTotal), 0);
       if (rep.figures && rep.figures.atStake) agree(`${kind} money`, [["the report's header", cents(rep.figures.atStake.value)], ["the report's rows, added up", foot]], money);
     }
+    // ATLAS-13 item 1 and 4: Atlas's answers are surfaces too. Its LYBUNT and lapsed counts are the key's, its
+    // LYBUNT line names the report's fiscal years in words, and "How much did we raise in <year>?" is the key's
+    // money for that calendar year to today. Its request rows are removed after, like the households check's.
+    if (!skip.has("atlas") && !(org && org.agent_paused_at) && ly && ly.currentPeriod && ly.currentPeriod.from === key.fiscalYear.from) {
+      const yr = String(key.asOf).slice(0, 4);
+      const ASKS = ["How many LYBUNT donors?", "How many lapsed donors do we have?", `How much did we raise in ${yr}?`];
+      const said = await Promise.all(ASKS.map(t => H.api("POST", "/atlas", token, { text: t }).then(r => r.body).catch(() => null)));
+      const ids13 = said.map(b => b && b.request && b.request.id).filter(Boolean);
+      if (ids13.length) {
+        await q(`DELETE FROM atlas_actions WHERE org_id = $1 AND request_id = ANY($2)`, [orgId, ids13]);
+        await q(`DELETE FROM voice_memos WHERE org_id = $1 AND id = ANY($2)`, [orgId, ids13]);
+        await q(`DELETE FROM agent_instructions WHERE org_id = $1 AND persona = 'atlas' AND text = ANY($2) AND created_at >= $3`, [orgId, ASKS, new Date(t0 - 1000).toISOString()]);
+      }
+      const [lyL, lapL, totL] = said.map(answerLine);
+      const countIn = l => { const m = /^(Nobody|[\d,]+) (?:person is|people are)?/.exec(String(l || "")); return !m ? undefined : m[1] === "Nobody" ? 0 : num(m[1]); };
+      for (const [w, l] of [["LYBUNT", lyL], ["lapsed", lapL]]) if (l && countIn(l) === undefined) diffs.push(`Atlas, asked how many ${w} donors, gave no count: ${l}`);
+      agree(`LYBUNT, Atlas against the key${label ? ` (${label})` : ""}`, [["the key", key.lybunt.length], ["Atlas, asked how many LYBUNT donors", countIn(lyL)]]);
+      agree(`Lapsed, Atlas against the key${label ? ` (${label})` : ""}`, [["the key", key.lapsed.length], ["Atlas, asked how many lapsed donors", countIn(lapL)]]);
+      const fyName = `fiscal year ${String(ly.currentPeriod.from).slice(0, 4)}`;
+      if (lyL && !String(lyL).includes(fyName)) diffs.push(`LYBUNT: Atlas's answer does not name its period ("${fyName}…"): ${lyL}`);
+      const cy = key.between(`${yr}-01-01`, key.asOf);
+      const atlasCy = MONEY_RE.exec(String(totL || ""));
+      agree(`money raised in calendar year ${yr} to today${label ? ` (${label})` : ""}`, [["the key", cy.cents], ["Atlas, asked how much we raised in " + yr, atlasCy ? Math.round(num(atlasCy[1]) * 100) : (/^Nothing was raised/.test(String(totL || "")) ? 0 : undefined)]], money);
+      if (totL && !new RegExp(`calendar year ${yr}`).test(totL)) diffs.push(`Atlas's ${yr} total does not say its period: ${totL}`);
+    }
   }
 
   // ── TRUTH-3 · GIFT COUNT AGREES ─────────────────────────────────────────

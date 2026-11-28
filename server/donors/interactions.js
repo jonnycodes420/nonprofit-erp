@@ -360,7 +360,8 @@ app.post("/donors/:id/brief", requireAuth, requireCrm, checkWriteAccess, wrap(as
   const finish = (status, out) => { if (write) { write(status < 300 ? { type: "brief", brief: out } : { type: "error", ...out }); return res.end(); } return res.status(status).json(out); };
   if (!(req.query && req.query.fresh === "1")) {
     const hit = await BF.cachedBrief(query, orgId, ctx.donor.id, fp);
-    const kept = hit && BC.completeBrief(hit.brief, ctx);   // ATLAS-4: a brief kept from before is completed too
+    // ATLAS-4: a brief kept from before is completed too; ATLAS-13 item 2: and whole, section by section (briefWhole.js).
+    const kept = hit && require("./briefWhole").wholeBrief(BC.completeBrief(hit.brief, ctx), BC.completeBrief(require("./briefTemplate").templateBrief(ctx, toCents), ctx));
     if (hit) return finish(200, { runId: hit.runId, donorId: ctx.donor.id, donorName: ctx.donor.name, headline: kept.headline, sections: kept.sections,
       dropped: kept.dropped || [], droppedSentence: B.droppedSentence(kept.dropped || []), rowsRead: ctx.refs.size, footer: B.BRIEF_FOOTER, cached: true, writtenAt: hit.writtenAt });
   }
@@ -406,11 +407,12 @@ app.post("/donors/:id/brief", requireAuth, requireCrm, checkWriteAccess, wrap(as
     return finish(502, { error: "The brief could not be written just now.", runId });
   }
 
-  const checked = BC.completeBrief(BF.scrub(B.validateBrief(raw, {
+  // ATLAS-13 item 2: a section that is not whole sentences is the template's section instead (briefWhole.js).
+  const checked = require("./briefWhole").wholeBrief(BC.completeBrief(BF.scrub(B.validateBrief(raw, {
     rows: ctx.refs,
     ungrounded: (text, opts) => TH.ungroundedClaims(text, opts),
     groundedValues: ctx.grounded,
-  })), ctx);
+  })), ctx), BC.completeBrief(require("./briefTemplate").templateBrief(ctx, toCents), ctx));
   await run(
     `UPDATE agent_runs SET status='done', finished_at=NOW(), actions=?, declined=?, withheld=?, withheld_reason=? WHERE id=?`,
     [JSON.stringify({ brief: checked, donorId: ctx.donor.id }), checked.dropped.length, checked.dropped.length,

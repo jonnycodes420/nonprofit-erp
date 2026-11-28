@@ -14,3 +14,7 @@ export const READING_OFF = "My reading is off for this organization, so I answer
 // is absent from the dialog header"): with AI off or unavailable, the Atlas dialog's header says this,
 // one steady line, and no answer repeats it. Settings > Atlas keeps READING_OFF, the longer line.
 export const LIMITED_HEADER = "Answers use templates while AI is off";
+
+// ATLAS-13 item 5: staging has no Anthropic key of its own, so the fleet's QA walk always met AI off there and could
+// not tell it from a fault. On staging (STEWARD_ENV=staging) the header says so plainly, instead of LIMITED_HEADER.
+export const STAGING_HEADER = "AI is off on staging, so these answers are the template ones";

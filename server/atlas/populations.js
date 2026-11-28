@@ -47,17 +47,22 @@ const day = d => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) ? `${MON[Number(d.
 // { line, answer } with the list answer's shape (AtlasAnswer draws it, Open list opens all of it).
 // `get`: GET as her (the very route the screen reads). `query`: for the lapsed rows.
 // ATLAS-12 item 1: `calendar` (she said "calendar") reads the same report in calendar years, and says so.
-async function populationAnswer(key, { get, query, orgId, calendar = false }) {
+// ATLAS-13 item 1: `year` (her "in 2025", "in FY 2026") reads the report for that year, as its year picker does.
+async function populationAnswer(key, { get, query, orgId, calendar = false, year = null }) {
   const P = populationOf(key);
   if (!P) return null;
-  let people = [], units = null, atStakeCents = null;
+  let people = [], units = null, atStakeCents = null, periods = null, lapsedOn = null;
   if (P.report) {
-    const r = await get(`/reports/${P.report}${calendar ? "?yearMode=calendar" : ""}`);
+    const qs = [year ? `year=${encodeURIComponent(year)}` : "", calendar ? "yearMode=calendar" : year ? "yearMode=fiscal" : ""].filter(Boolean).join("&");
+    const r = await get(`/reports/${P.report}${qs ? "?" + qs : ""}`);
     if (r.status >= 300 || !r.body || !Array.isArray(r.body.rows)) return { line: `I couldn't read the ${P.word} report just now. Reports > ${P.word} has it. ${P.definition}` };
     people = r.body.rows.map(x => ({ donorId: x.id, name: x.name, cents: Math.round((Number(x.priorYearTotal) || 0) * 100), lifetimeCents: Math.round((Number(x.lifetimeGiving) || 0) * 100) }));
     people.sort((a, b) => b.cents - a.cents || String(a.donorId).localeCompare(String(b.donorId)));
     // ATLAS-11 item 2: the report's own households (buntUnits) and dollars (its atStake figure), never summed here.
     units = Array.isArray(r.body.units) ? r.body.units.length : null;
+    const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]).catch(() => []);
+    periods = { cur: r.body.currentPeriod || null, prior: r.body.priorPeriod || null, mode: r.body.yearMode || (calendar ? "calendar" : "fiscal"),
+      today: require("../../orgTime").orgToday(o || {}) };   // the report's own spans; ORG_TZ_SEAM_OK
     const st = r.body.figures && r.body.figures.atStake;
     atStakeCents = st && st.cents != null ? Number(st.cents) : st && st.value != null ? Math.round(Number(st.value) * 100) : null;
   } else {
@@ -68,15 +73,26 @@ async function populationAnswer(key, { get, query, orgId, calendar = false }) {
       `SELECT id, name, LEFT(${require("../../shared/numbers/lastGift").LAST_DATE("donors")}, 10) AS last_gift_date, ROUND((${require("../../shared/numbers/lifetime").LIFETIME("donors")}) * 100)::bigint AS cents
          FROM donors WHERE ${df.whereSql} ORDER BY cents DESC NULLS LAST, id`, df.params);
     people = rows.map(x => ({ donorId: x.id, name: x.name, cents: 0, lifetimeCents: Number(x.cents) || 0, last: x.last_gift_date }));
+    // ATLAS-13 item 1: the rolling window, from the lapse rule's own bounds (lapseRule.js), said as dates.
+    const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]).catch(() => []);
+    lapsedOn = require("../../lapseRule").bounds(require("../../orgTime").orgToday(o || {}));   // ORG_TZ_SEAM_OK
   }
+  const SP = require("./periodWords");
+  // "fiscal year 2025–26" / "calendar year 2025", from a span the report returned.
+  const yearName = span => (!span ? null : periods && periods.mode === "calendar" ? `calendar year ${String(span.from).slice(0, 4)}` : SP.fiscalWords(span).replace(/,.*$/, ""));
+  const periodLine = P.report && periods && periods.cur && periods.prior
+    ? (key === "lybunt"
+      ? `Counted in ${periods.mode === "calendar" ? yearName(periods.cur) : SP.fiscalWords(periods.cur)}: each gave in ${yearName(periods.prior)} and hasn't given in ${yearName(periods.cur)}${periods.cur.to >= periods.today ? " so far" : ""}.`
+      : `Counted in ${periods.mode === "calendar" ? yearName(periods.cur) : SP.fiscalWords(periods.cur)}: each gave in some year before ${yearName(periods.cur)} and hasn't given in it${periods.cur.to >= periods.today ? " so far" : ""}.`)
+    : lapsedOn ? `Counted on ${SP.dayWords(lapsedOn.today)}: no gift since ${SP.dayWords(lapsedOn.lapsedOnOrBefore)}, ${SP.rollingWords(lapsedOn.today)}.` : "";
   const count = people.length;
   const cal = !!(calendar && P.report);
-  const lastYear = cal ? "last calendar year" : "last fiscal year";
+  const lastYear = periods && periods.prior ? `in ${yearName(periods.prior)}` : cal ? "last calendar year" : "last fiscal year";   // ATLAS-13: the year by name
   const asked = cal ? ` Counted in calendar years, as you asked; Reports > ${P.word} counts fiscal years unless you pick Calendar year there.` : "";
   // Lifetime by the profile's rule (shared/numbers, periodAmounts.lifetimeCents), never the stored rollup.
   const life = await require("../../shared/numbers/periodAmounts").lifetimeCents(query, orgId, people.slice(0, SHOWN).map(p => p.donorId)).catch(() => new Map());
   for (const p of people.slice(0, SHOWN)) if (life.has(p.donorId)) p.lifetimeCents = life.get(p.donorId);
-  if (!count) return { line: `Nobody is ${P.word} right now. ${P.definition}${asked}` };
+  if (!count) return { line: `Nobody is ${P.word}${year ? "" : " right now"}. ${periodLine ? periodLine + " " : ""}${cal ? P.definition.replace(/\s*Counted in fiscal years[^.]*\./, "").replace(/\bfiscal year\b/g, "year") : P.definition}${asked}`.replace(/\s+/g, " ").trim() };
   const shown = people.slice(0, SHOWN).map(p => {
     const lifetime = `Lifetime ${usd(p.lifetimeCents)}`;
     const amount = P.report ? `${usd(p.cents)} ${key === "lybunt" ? lastYear : "in the last year they gave"}` : (day(p.last) ? `last gift ${day(p.last)}` : "last gift not dated");
@@ -87,10 +103,12 @@ async function populationAnswer(key, { get, query, orgId, calendar = false }) {
   const hh = units != null ? `, in ${units.toLocaleString("en-US")} ${units === 1 ? "household" : "households"}` : "";
   const gave = atStakeCents != null ? `. Together they gave ${usd(atStakeCents)} ${key === "lybunt" ? lastYear : "in the last year each of them gave"}` : "";
   return {
-    line: `${count.toLocaleString("en-US")} ${are} ${P.word}${hh}${gave}${P.report && !cal ? ". The same list as Reports > " + P.word : ""}. ${P.definition}${asked}`,
+    // ATLAS-13 item 1: counted in calendar years, the registry's "Counted in fiscal years" would contradict the period line.
+    line: `${count.toLocaleString("en-US")} ${are} ${P.word}${hh}${gave}. ${periodLine ? periodLine + " " : ""}${P.report && !cal ? "The same list as Reports > " + P.word + ". " : ""}${cal ? P.definition.replace(/\s*Counted in fiscal years[^.]*\./, "").replace(/\bfiscal year\b/g, "year") : P.definition}${asked}`.replace(/\s+/g, " ").trim(),
     answer: { type: "list", question: P.word, count, unit: "people", ids: people.map(p => p.donorId), reason: P.definition.replace(/^[^:]+:\s*/, "").replace(/\.$/, ""),
       more: Math.max(0, count - shown.length), people: shown, countSentence: `${count.toLocaleString("en-US")} ${count === 1 ? "person matches" : "people match"}.`, population: key, ...(cal ? { yearMode: "calendar" } : {}),
-      ...(units != null ? { households: units } : {}), ...(atStakeCents != null ? { totalCents: atStakeCents } : {}) },
+      ...(units != null ? { households: units } : {}), ...(atStakeCents != null ? { totalCents: atStakeCents } : {}),
+      ...(periods && periods.cur ? { period: { current: periods.cur, prior: periods.prior, yearMode: periods.mode } } : lapsedOn ? { period: { noGiftSince: lapsedOn.lapsedOnOrBefore, today: lapsedOn.today } } : {}) },
   };
 }
 

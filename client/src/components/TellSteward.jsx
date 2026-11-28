@@ -99,6 +99,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
   const [source, setSource] = useState("typed");
   const [name, setName] = useState(atlasName());
   const [thread, setThread] = useState([]);       // ATLAS-3: the answers so far, oldest first
+  const [offHeader, setOffHeader] = useState(null);   // ATLAS-13 item 5: staging says its AI is off, in its own words
   const [aiOff, setAiOff] = useState(false);      // ATLAS-11 item 5: /atlas/status says AI is off or unavailable
   const [followText, setFollowText] = useState(""); // ATLAS-11 item 3: the follow-up box under every answer
   const [progress, setProgress] = useState("");   // ATLAS-3: what Atlas is doing right now
@@ -114,7 +115,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
   const sentAt = useRef(0);
 
   useEffect(() => {
-    atlasStatus().then(s => { setName(s.name); setAiOff(s.ai === "off"); }).catch(() => {});
+    atlasStatus().then(s => { setName(s.name); setAiOff(s.ai === "off"); setOffHeader(s.offHeader || null); }).catch(() => {});
     if (autoSend && initialText) send(initialText);
     // ATLAS-11 item 4: reopening Atlas shows the conversation as it was (kept server-side, 7 days).
     else if (!requestId && !initialText) apiFetch("/atlas/conversation").then(r => {
@@ -277,7 +278,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
   const limited = aiOff || !!(request && request.ai === "off") || thread.some(r => r && r.ai === "off");
 
   return (
-    <Modal onClose={onClose} title={name} subtitle={limited ? <span data-testid="atlas-limited">{LIMITED_HEADER}</span> : sub} width={560} align={phone ? "top" : "center"} ariaLabel={name}>
+    <Modal onClose={onClose} title={name} subtitle={limited ? <span data-testid="atlas-limited">{offHeader || LIMITED_HEADER}</span> : sub} width={560} align={phone ? "top" : "center"} ariaLabel={name}>
       <div data-testid="tell-steward-sheet" data-atlas="panel" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {err && <div role="alert" style={{ background: T.cream || "#F0EDE6", color: T.ink, borderRadius: 10, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.45 }}>{err}</div>}
         {micTip && !request && <div data-testid="tell-mic-tip" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.45 }}>{SAFARI_MIC_TIP}</div>}

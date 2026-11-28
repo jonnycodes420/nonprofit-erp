@@ -11,6 +11,7 @@ import { useState } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
+import { Figure } from "../Figure";   // ATLAS-13 item 4: a total with a source opens the rows behind it
 
 const link = { background: "none", border: "none", padding: 0, font: "inherit", color: T.ink, textAlign: "left", cursor: "pointer",
   textDecoration: "underline", textDecorationColor: T.bg3, textUnderlineOffset: 3 };
@@ -39,7 +40,9 @@ export default function AtlasAnswer({ line, onGo, onAsk, busy }) {
   // and the total of the rows drawn, footing to the cent. A Home figure draws each of its parts.
   if (a.type === "figure") return (
     <dl data-testid="atlas-figure" style={{ margin: "6px 0 0", display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 12px", fontSize: 13 }}>
-      {a.parts.map(p => <div key={p.label} style={{ display: "contents" }}><dt style={quiet}>{p.label}</dt><dd data-testid="atlas-figure-part" style={{ margin: 0, color: T.ink, fontVariantNumeric: "tabular-nums" }}>{usd(p.cents)}</dd></div>)}
+      {a.parts.map(p => <div key={p.label} style={{ display: "contents" }}><dt style={quiet}>{p.label}</dt><dd data-testid="atlas-figure-part" style={{ margin: 0, color: T.ink, fontVariantNumeric: "tabular-nums" }}>{p.source && p.source.key
+        ? <Figure variant="inline" kind={p.count != null ? "count" : "money"} value={p.count != null ? Number(p.count) : (Number(p.cents) || 0) / 100} label={p.label} source={p.source} figureKey={`atlas-${p.source.key}`} />
+        : p.count != null ? Number(p.count).toLocaleString("en-US") : usd(p.cents)}</dd></div>)}
     </dl>
   );
   if (a.type !== "list" && a.type !== "why") return null;
