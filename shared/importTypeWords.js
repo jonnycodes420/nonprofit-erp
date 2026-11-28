@@ -21,7 +21,7 @@
 "use strict";
 
 const PLEDGE_RE = /\b(pledge|pledged|commitment|committed|promise|promised)\b/i;
-const PAYMENT_RE = /\b(payment|paid|installment|instalment)\b/i;
+const PAYMENT_RE = /\b(payments?|pmts?|pymts?|paid|installments?|instalments?)\b/i;   // eKYROS writes "Pledge Pmt"
 
 export const typeSaysPledge = t => !!t && PLEDGE_RE.test(t) && !PAYMENT_RE.test(t);
 export const typeSaysPayment = t => !!t && PAYMENT_RE.test(t);

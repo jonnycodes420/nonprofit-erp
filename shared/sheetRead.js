@@ -1448,7 +1448,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const methodRaw = s(get(b, "method"));
       if (/^pledge$/i.test(methodRaw)) { paid = false; paidSource = "file"; }
       // IMPORT-14: a Type, Gift type or Kind that says pledge, commitment or promise is a pledge, not cash
-      const typePledge = !pledgeList && typeSaysPledge(type);
+      const typePledge = !pledgeList && !t.shape && typeSaysPledge(type);   // a known system's export keeps its own pledge rules (IMPORT-12)
       if (typePledge) { paid = false; paidSource = "file"; }
       if (paidCol) {
         const yn = yesNo(get(b, "paid"));
@@ -1559,7 +1559,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         person.roles.add("pledger");
         continue;
       }
-      gifts.push({ ...base, kind: "gift", ...(typeSaysPayment(type) ? { typePayment: true } : {}) });   // IMPORT-14: a payment finds its pledge
+      gifts.push({ ...base, kind: "gift", ...(!t.shape && typeSaysPayment(type) ? { typePayment: true } : {}) });   // IMPORT-14: a payment finds its pledge
       person.roles.add("donor");
       personGiftCents.set(pkey, (personGiftCents.get(pkey) || 0) + cents(amt));
     }
