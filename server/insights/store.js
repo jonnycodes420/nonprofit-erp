@@ -129,7 +129,9 @@ async function parsed(orgId, row) {
 
 async function storedRow(orgId, day) {
   await ensure();
-  const cols = `as_of, fingerprint, built_at::text AS built_at`;
+  // FRESH-5: built_from is when the build read its fingerprint and rows (built_at less its ms), so a
+  // caller can tell which people changed after the stored answer was taken (server/insights/personAsk.js).
+  const cols = `as_of, fingerprint, built_at::text AS built_at, (built_at - make_interval(secs => COALESCE(ms, 0) / 1000.0))::text AS built_from`;
   const [own] = await query(`SELECT ${cols} FROM stored_insights WHERE org_id = ? AND as_of = ?`, [orgId, day]);
   if (own) return own;
   // Another day's answer (yesterday's, before the morning build) is stale, not missing.
@@ -164,7 +166,7 @@ async function read(orgId, asOf, { waitMs = 0, explicitDay = false } = {}) {
   const result = row && await parsed(orgId, row);
   if (!result) { stats.preparing++; return { result: null, stale: false, preparing: true, sentence: PREPARING }; }
   stats.reads++;
-  return { result, stale: !fresh(row), preparing: false, builtAt: row.built_at };
+  return { result, stale: !fresh(row), preparing: false, builtAt: row.built_at, builtFrom: row.built_from };
 }
 
 // After her click on an Insights button: queue the build now and wait for it
