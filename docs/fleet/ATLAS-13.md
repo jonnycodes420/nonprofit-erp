@@ -19,7 +19,7 @@ own sentences). The Ask box on Home and Reports (a Top 100 question while the To
    raise in 2027?" says that year hasn't started.
 5. **(Read only.)** In one conversation: "Who are our LYBUNT donors?" → "How much did we raise this fiscal year?" → "list
    them" → "From your earlier question, "Who are our LYBUNT donors": …" with the LYBUNT people. Press Start over, then
-   "list them": there is nothing to list.
+   "list them": the LYBUNT people are not listed (the earlier conversation has ended).
 6. **(Read only, Harborlight.)** Atlas → "How much is left for the year-end goal?", "What's left for Annual Fund?", "How
    much more do we need for year-end?" → each answers from that goal's card (raised of the goal, left, pace), the same
    figures as Home's goal bar.
