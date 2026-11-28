@@ -21,9 +21,13 @@ and the recurring gifts list (a card line under "Card · Stripe"). The public **
    click a reason with the panel already open. It must scroll, not close the panel.
 3. **(Read only, Harborlight.)** Press the Stripe card's button. The panel opens on the Stripe history's figures,
    proof and Last three checks, with "Set up Stripe" below them. No Stripe Connect page opens.
-4. **(Needs a write: org_stagewalk.)** Recurring → Recurring Health: the line "Cards updated by the bank this
-   year: 0" is shown even at nought, and the 0 opens an empty list. The recurring gifts list: a card gift shows
-   its card line ("Visa ending 4242 · not updated since Steward first read it"). An offline gift has none.
+4. **(Read only, Harborlight.)** Recurring → Recurring Health: the line reads "Cards updated by the bank this
+   year: N". Harborlight holds 5 bank updates from Jun 16 to Nov 11; N counts those on gifts still giving.
+   Click N: its rows foot to N. The recurring gifts list: under "Card · Stripe", a card gift whose card the bank
+   updated reads "<Brand> ending <4> · updated by the bank <date>", and the others read "… · not updated since
+   Steward first read it". An offline gift has no card line. Off the happy path: an org with card gifts and no
+   updates this year still shows the line at "0" (the #580 follow-up). An org with no card gift on Stripe, such
+   as org_stagewalk, shows no panel at all; that is correct.
 5. **(Read only, no sign-in.)** `/status`: on staging no real org holds Stripe or a giving source. So "Stripe gift
    sync" and "Other connection syncs" show **no status word and no percentage**, with the sentence "No live Stripe
    connection to measure yet." Nothing on the page says Working over example data.
@@ -43,5 +47,5 @@ Connect step. The Gmail and Outlook card (its badge is now "Example data" in the
 source tile (`weekWhy.js` was widened, not changed). The QuickBooks Sync and Sync all buttons (the pause check runs
 first). The order page's calendar embed (`SlotPicker` is unchanged and still used there).
 
-**Needs a write:** item 4, and any QuickBooks pause check (three failed syncs need a connected QuickBooks
-sandbox). Run those in org_stagewalk only, never in Harborlight.
+**Needs a write:** any QuickBooks pause check (three failed syncs need a connected QuickBooks sandbox). Run it
+in org_stagewalk only, never in Harborlight. Every other click above is read only.
