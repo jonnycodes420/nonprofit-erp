@@ -74,6 +74,7 @@ import * as RowChecks from "../../client/src/components/import/RowChecks.jsx";  
 import * as SheetKinds from "../../client/src/components/import/SheetKinds.jsx";   // IMPORT-11
 import * as EventPick from "../../client/src/components/import/EventPick.jsx";   // IMPORT-10
 import * as ImportedBefore from "../../client/src/components/import/ImportedBefore.jsx";   // IMPORT-10
+import * as FileChoices from "../../client/src/components/import/FileChoices.jsx";   // IMPORT-13
 
 import * as driftSection from "../../client/src/components/home/driftSection.jsx";
 import * as goalSections from "../../client/src/components/home/goalSections.jsx";
@@ -182,6 +183,10 @@ export const CASES = [
     <EventPick.EventMatchQuestion setAnswer={noop} disabled={false} q={{ id: "eventMatch", typed: "Night of The Stars", eventId: "evt_1", eventName: "NIght of the Stars 2026", eventDate: "2026-10-03", text: "Did you mean NIght of the Stars 2026?", hint: "Close to an event on your calendar." }}/></>, /NIght of the Stars 2026 · Oct 3, 2026[\s\S]*Did you mean NIght of the Stars 2026\?/],
   ["import/ImportedBefore", () => <ImportedBefore.ImportedBefore setAnswer={noop} onClose={noop} disabled={false}
     q={{ id: "importedBefore", importId: "imp_1", text: "You imported this file on Nov 12 (45 gifts). Import again anyway?" }}/>, /You imported this file on Nov 12 \(45 gifts\)[\s\S]*Import again anyway/],
+  // IMPORT-13: one file's choices, each listing its rows
+  ["import/FileChoices", () => <FileChoices.FileChoices setAnswer={noop} disabled={false} answers={{}}
+    questions={[{ id: "unreadableDates", count: 1, default: "aside", text: "1 gift has a date Steward couldn't read: 'next Friday'", rows: [{ line: 37, who: "Bram Whitlock", cents: 50000, words: "next Friday" }],
+      options: [{ key: "aside", label: "Set them aside" }, { key: "undated", label: "Import them undated" }] }]}/>, /1 gift has a date Steward couldn't read: 'next Friday'[\s\S]*Import them undated/],
   // IMPORT-11: what each sheet is; the cap, copies and future-dated rows
   ["import/SheetKinds", () => <SheetKinds.SheetKinds setAnswers={noop} disabled={false} answers={{}}
     u={{ joinSentence: "60 people and 136 gifts ($8,005.00) joined on Constituent ID.", tables: [{ sheet: "Donors", kind: "people" }, { sheet: "Gifts", kind: "gifts" }],
