@@ -259,7 +259,17 @@ async function requireAuth(req, res, next) {
         }
       }
     }
-    // ── ACCESS-4 · THE TEAM TABLE ──────────────────────────────────────────
+    // ── ACCESS-1 · THE VIEWER ──────────────────────────────────────────────
+    // A viewer changes nothing. Decided here, by method, so a write route added
+    // tomorrow is refused tomorrow (shared/viewOnly.js holds the rule).
+    if (req.user.role === "viewer") {
+      const refusal = await require("./server/auth/access").viewerRefusalFor(req);
+      if (refusal) {
+        if (req.audit) req.audit.skip("view_only");
+        return res.status(refusal.status).json(refusal.body);
+      }
+    }
+    // ── ACCESS-4 · THE TEAM TABLE (after the viewer, whose refusal says view-only) ──
     // Billing is an admin's; the Major Gifts page, and Giving strength wherever
     // it rides, are for admins and staff with the Major gifts tick. Decided by
     // the route that matched (server/auth/roleRules.js), so a new route is under
@@ -273,16 +283,6 @@ async function requireAuth(req, res, next) {
         return res.status(refusal.status).json(refusal.body);
       }
       RR.shapeAnswers(req, res);
-    }
-    // ── ACCESS-1 · THE VIEWER ──────────────────────────────────────────────
-    // A viewer changes nothing. Decided here, by method, so a write route added
-    // tomorrow is refused tomorrow (shared/viewOnly.js holds the rule).
-    if (req.user.role === "viewer") {
-      const refusal = await require("./server/auth/access").viewerRefusalFor(req);
-      if (refusal) {
-        if (req.audit) req.audit.skip("view_only");
-        return res.status(refusal.status).json(refusal.body);
-      }
     }
     next();
   } catch (err) {

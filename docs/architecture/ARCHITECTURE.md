@@ -66,6 +66,27 @@ data. A demo or fixture org has an id in tests and seeds, never in app code. The
 ratchet counts org ids and slugs in app code (tests, scripts and fixtures excepted), and the count
 may only go down.
 
+## Permissions live where the data lives (ACCESS-4)
+
+The server refuses data by role; the interface only decides what to draw. A screen hiding a tab,
+a card or a column is a courtesy, never the guard.
+
+- **One door.** Who may reach a route is decided in `requireAuth` (auth.js), after the route has
+  matched, from the role and the per-person permissions read live on every request: the volunteer
+  coordinator (VOL-1), the viewer (ACCESS-1), the portfolio (ACCESS-2) and the Team table's rules
+  (`server/auth/roleRules.js`: billing is an admin's; the Major Gifts page and Giving strength need
+  the Major gifts tick). A rule matches the route's pattern, never the typed URL, so a route added
+  tomorrow is under it tomorrow.
+- **What the table says is what the server does.** `shared/roleCan.js` is the Team table's words.
+  A change to who sees what changes the rule and the words in the same commit.
+- **A read that rides on every page** (the plan line, the band notice) is cut down for those who may
+  not see the rest, never dropped from the page.
+- **A figure on many answers** (Giving strength) is taken out of the answer by the door for someone
+  without the permission, and a sort or filter by it is refused, not silently answered.
+- **Atlas answers only from pages the asker can open**, and says so in one sentence when it can't.
+- **The guard** is `tests/access4-roles.test.js`: every route of the live router, for each role and
+  each per-person permission, serves or refuses as the suite's own reading of the Team table says.
+
 ## Layers
 
 - **A route** reads the request, checks who is asking, calls a service and writes the response.
