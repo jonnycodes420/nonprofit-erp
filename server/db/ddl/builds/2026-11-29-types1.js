@@ -49,7 +49,7 @@ async function run(pool) {
   await pool.query(`CREATE OR REPLACE FUNCTION steward_gift_types() RETURNS TRIGGER
     LANGUAGE plpgsql AS $$
     DECLARE t TEXT := LOWER(TRIM(COALESCE(NEW.type, '')));
-    DECLARE typed BOOLEAN := current_setting('steward.typed_import', true) = 'on';
+    DECLARE typed BOOLEAN := COALESCE(current_setting('steward.typed_import', true) = 'on', FALSE);   -- NULL in a session that never set it
     BEGIN
       IF NOT typed THEN
         IF t IN ('pledge', 'pledged') THEN
