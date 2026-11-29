@@ -206,7 +206,12 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
   // FLOWS-3: a by-hand start of a dated journey counts from its date (the
   // next Dec 1, or this person's birthday start), the day the preview showed.
   // FLOWS-12 item 4: the one schedule (journeySchedule.js), which the batch preview reads per person too.
-  const { steps } = await require("./journeySchedule").scheduleFor({ template: winner, steps: v.steps, person: donor, today, byHand: !!opts.forceJourneyId });
+  // JOURNEYS-5: a step for one size of gift is kept only for that gift (the
+  // gift that started it, else their first gift), and an ask that names their
+  // last gift says it (server/outreach/journeyBands.js).
+  const kept = await require("../outreach/journeyBands").stepsForPerson(query, orgId, donor, v.steps, triggerKey, opts);
+  if (!kept.length) return { started: false, reason: "no_step_for_this_gift" };
+  const { steps } = await require("./journeySchedule").scheduleFor({ template: winner, steps: kept, person: donor, today, byHand: !!opts.forceJourneyId });
 
   const current = await query(
     `SELECT p.id, p.template_id, p.template_name, p.priority, COALESCE(t.exclusive, false) AS exclusive
@@ -286,7 +291,7 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
   }
 
   for (const s of steps) {
-    const src = v.steps[s.seq - 1] || {};
+    const src = kept[s.seq - 1] || {};
     await run(
       `INSERT INTO cultivation_plan_steps (id,org_id,plan_id,seq,step_type,label,due_date,status,draft_kind,owner_id,owner_name)
        VALUES (?,?,?,?,?,?,?,'pending',?,?,?)`,

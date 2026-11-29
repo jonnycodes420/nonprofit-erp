@@ -48,7 +48,8 @@ function register(app, ctx) {
     } else if (old.type === "year_end") {
       const [donor] = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [old.donor_id, orgId]);
       if (!donor) return refuse("The person this statement is for is no longer on file.");
-      const out = await issueYearEndStatement(org, donor, Number(old.tax_year), { send: false, by, receiptNumber: number });
+      const out = await issueYearEndStatement(org, donor, Number(old.tax_year), { send: false, by, receiptNumber: number,
+        includeHours: require("./statementHours").includedOn(old) });   // JOURNEYS-5: the same choice as the one it replaces
       if (!out.receipt) return refuse(`The ${old.tax_year} statement was left as it was: there are no gifts for ${old.tax_year} on file now.`);
       made = out.receipt;
     } else if (old.type === "household_year_end") {
@@ -56,7 +57,8 @@ function register(app, ctx) {
       if (!c) return refuse("The household this statement is for is no longer on file.");
       const L = await householdLines(query, orgId, c.members, Number(old.tax_year));
       if (!L.giftCount) return refuse(`The ${old.tax_year} household statement was left as it was: there are no gifts for ${old.tax_year} on file now.`);
-      made = await issueHouseholdStatement(org, c, L, Number(old.tax_year), { by, send: false, receiptNumber: number });
+      made = await issueHouseholdStatement(org, c, L, Number(old.tax_year), { by, send: false, receiptNumber: number,
+        includeHours: require("./statementHours").includedOn(old) });
     } else {
       return refuse("This kind of receipt can't be reissued here.");
     }

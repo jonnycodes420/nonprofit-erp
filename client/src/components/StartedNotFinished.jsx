@@ -21,7 +21,7 @@ const btn = (primary, disabled) => ({
 });
 const fieldStyle = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, fontFamily: "inherit", color: T.ink, background: T.white };
 
-function NoteModal({ row, onClose, onSent, isAdmin, isReadOnly }) {
+export function NoteModal({ row, onClose, onSent, isAdmin, isReadOnly, onDismiss }) {
   const [draft, setDraft] = useState(null);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -49,6 +49,7 @@ function NoteModal({ row, onClose, onSent, isAdmin, isReadOnly }) {
         {blocked && <div role="status" style={{ fontSize: 13, color: T.ink }}>{draft.refused}</div>}
         {!isAdmin && !blocked && <div style={{ fontSize: 13, color: T.ink3 }}>An admin sends notes to donors. Copy it, or ask an admin to send it.</div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+          {onDismiss && <button type="button" data-testid="unfinished-dismiss" style={btn(false, busy || isReadOnly)} disabled={busy || isReadOnly} onClick={onDismiss}>Dismiss</button>}
           <button type="button" style={btn(false)} onClick={() => { try { navigator.clipboard.writeText(`${subject}\n\n${body}`); } catch { /* the words are on screen */ } }}>Copy</button>
           <button type="button" data-testid="unfinished-send" style={btn(true, busy || blocked || !isAdmin || isReadOnly)} disabled={busy || blocked || !isAdmin || isReadOnly} onClick={send}>{busy ? "Sending…" : "Send"}</button>
         </div>

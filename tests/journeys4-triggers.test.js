@@ -19,6 +19,9 @@
 //      the registrant never checked in at an event that kept a list; not the
 //      person who came. A guest named on a registration is a person record.
 //   §4 THE EMAIL TRIGGER WITH NO OPEN DATA SAYS SO AND STAYS OFF.
+//   §5 JOURNEYS-5: the three ready-made journeys (each step a draft or a task), the
+//      turn-on sentence, the by-amount steps, the lapsed ask, and a gift left
+//      unfinished as a Thread step. Nothing reaches the send path without a click.
 //
 // HOW IT WOULD GO RED: a trigger missing or firing on the wrong person (§1);
 // the sweep's event key dropped so a second run enrols again (§1 "once"); the
@@ -240,6 +243,87 @@ const day = s => Math.round(Date.parse(String(s).slice(0, 10) + "T00:00:00Z") / 
      && JSON.stringify(guestRow.person_types) === '["other"]', JSON.stringify({ status: reg.status, guestRow }));
   const guests = (await GR.memberIds(ORG, { kind: "dynamic", rules: { eventGuest: "brought_guest" }, org_id: ORG }).catch(() => null));
   ok("§3 'came as someone's guest, not a donor yet' finds them", Array.isArray(guests) && guestRow && guests.includes(guestRow.donor_id), JSON.stringify(guests));
+
+  // ── §5 JOURNEYS-5 · READY-MADE JOURNEYS, AND A GIFT LEFT UNFINISHED ──────────
+  // Three journeys arrive OFF, every step a draft or a task; turning one on says what
+  // lands where first; the by-amount journey gives each first gift its one step; the
+  // lapsed ask names the last gift; an unfinished gift becomes a Thread step once a day
+  // has passed; and nothing reaches the send path without a click (no email_log row,
+  // no journey_sends row, every draft waiting for review). How it goes red: drop the
+  // band filter (a $300 giver gets all three thank-yous), give a step an automatic send,
+  // or have the sweep send or mark the note sent.
+  const mailBefore = Number((await q(`SELECT COUNT(*)::int n FROM email_log WHERE org_id=$1`, [ORG]))[0].n);
+  const cat5 = await api("GET", "/journeys", tok);
+  const READY = ["new_donor_welcome", "first_gift_by_amount", "lapsed_comeback"];
+  const ready = READY.map(k => (cat5.body.presets || []).find(p => p.key === k));
+  ok("§5 Journeys offers the three ready-made journeys", ready.every(p => p && p.lifecycle === true), ready.map(p => p && p.key));
+  const J5 = await import("../shared/journeyShape.js");
+  const PL5 = await import("../shared/planShape.js");
+  ok("§5 every step of each is a draft (her own saved email) or a task, a step type the Thread knows, and none sends itself",
+     ready.every(p => p.steps.every(st => PL5.PLAN_STEP_TYPES.some(t => t.type === st.type) && !st.auto && !st.autoSend
+       && (st.starter ? !st.draft : (st.draft == null || J5.isKnownDraft(st.draft))))), JSON.stringify(ready.map(p => p.steps)));
+  const made5 = {};
+  for (const k of READY) {
+    const m = await api("POST", "/journeys", tok, { presetKey: k });
+    made5[k] = m.body;
+    ok(`§5 "${k}" is made off, its emails drafting from her saved copies`, m.status === 201 && m.body.enabled === false
+       && m.body.steps.every(st => st.draft == null || /^template:et_/.test(st.draft))
+       && m.body.steps.filter(st => st.draft).length === J5.presetByKey(k).steps.filter(st => st.starter).length, JSON.stringify(m.body).slice(0, 300));
+  }
+  const plan5 = await api("GET", `/journeys/${made5.first_gift_by_amount.id}/turn-on`, tok);
+  ok("§5 before turning it on: who is in it, what starts it, and each step's day, kind and queue",
+     plan5.status === 200 && plan5.body.inIt.count === 0 && /Nobody is in it yet/.test(plan5.body.inIt.sentence) && /when this happens: they give for the first time\./.test(plan5.body.starts)
+       && plan5.body.steps.length === 3 && plan5.body.steps.map(st => st.kind).join() === "task,task,draft"
+       && /Drafts to review/.test(plan5.body.steps[2].sentence) && /for a gift of \$250 or more/.test(plan5.body.steps[0].sentence) && /for a gift of \$100 to \$249\)/.test(plan5.body.steps[1].sentence)
+       && plan5.body.nothingSends === "Nothing in it is sent without a person pressing Send.", JSON.stringify(plan5.body).slice(0, 600));
+  ok("§5 and reading it turned nothing on", (await q(`SELECT journey_enabled FROM cultivation_templates WHERE id=$1`, [made5.first_gift_by_amount.id]))[0].journey_enabled === false);
+  for (const k of ["first_gift_by_amount", "lapsed_comeback"]) await api("PATCH", `/journeys/${made5[k].id}`, tok, { enabled: true });
+  const firstGiver = [["big", 300], ["mid", 150], ["small", 40]];
+  for (const [id, amt] of firstGiver) {
+    await q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name) VALUES ($1,$2,$3,$4,'system:test','test')`, [P("fg_" + id), ORG, `J5 First ${id}`, `fg_${id}@j4trig.local`]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'system:test','test')`, [`g_j5_${id}`, ORG, P("fg_" + id), amt, civilPlusDays(-1)]);
+  }
+  const ap5 = await api("POST", `/journeys/${made5.first_gift_by_amount.id}/apply`, tok, { donorIds: firstGiver.map(([id]) => P("fg_" + id)) });
+  const stepsOf = async (tplId, donor) => (await q(`SELECT st.label, st.draft_kind, st.status FROM cultivation_plan_steps st JOIN cultivation_plans p ON p.id=st.plan_id
+                                                     WHERE p.org_id=$1 AND p.template_id=$2 AND p.donor_id=$3 ORDER BY st.seq`, [ORG, tplId, donor]));
+  const bands = {};
+  for (const [id] of firstGiver) bands[id] = await stepsOf(made5.first_gift_by_amount.id, P("fg_" + id));
+  ok("§5 by amount: $300 gets the call, $150 the handwritten note, $40 the email draft, one step each",
+     ap5.body.started === 3 && bands.big.map(x => x.label).join() === "Call to say thank you" && bands.mid.map(x => x.label).join() === "Write a handwritten thank-you note"
+       && bands.small.map(x => x.label).join() === "Send the thank-you email" && /^template:/.test(bands.small[0].draft_kind || ""), JSON.stringify({ r: ap5.body.started, bands }));
+  const drafts5 = await q(`SELECT status, source FROM milestone_drafts WHERE org_id=$1 AND donor_id=$2`, [ORG, P("fg_small")]);
+  ok("§5 the $40 thank-you is a draft waiting for review, not a send", drafts5.length === 1 && drafts5[0].status === "pending_review" && drafts5[0].source === "journey", JSON.stringify(drafts5));
+  await q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name) VALUES ($1,$2,'J5 Lapsed','lapsed@j4trig.local','system:test','test')`, [P("lapsed"), ORG]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,created_by,created_by_name) VALUES ('g_j5_lap1',$1,$2,100,$3,'system:test','test'),('g_j5_lap2',$1,$2,250,$4,'system:test','test')`,
+    [ORG, P("lapsed"), civilPlusDays(-900), civilPlusDays(-700)]);
+  await api("POST", `/journeys/${made5.lapsed_comeback.id}/apply`, tok, { donorIds: [P("lapsed")] });
+  const lap = await stepsOf(made5.lapsed_comeback.id, P("lapsed"));
+  ok("§5 the lapsed journey: a personal note, a story, then an ask for what they gave last ($250)",
+     lap.map(x => x.label).join(" | ") === "Write them a personal note | Send a story of what giving did | Ask for $250, what they gave last time", JSON.stringify(lap));
+
+  // A gift left unfinished. One started 25 hours ago on the Year-End page; one 2 hours ago (not yet).
+  await q(`INSERT INTO gift_starts (id,org_id,form_name,form_path,amount,email,first_name,started_at,created_by,created_by_name) VALUES
+             ('gs_j5_old',$1,'Year-End','/give/journeys-four-t/year-end',100,'opener@j4trig.local','J4',NOW() - interval '25 hours','system:give-form','Giving form'),
+             ('gs_j5_new',$1,'Year-End','/give/journeys-four-t/year-end',60,'pledger@j4trig.local','J4',NOW() - interval '2 hours','system:give-form','Giving form')`, [ORG]);
+  const sw1 = await api("POST", "/gift-starts/sweep", tok, {});
+  const sw2 = await api("POST", "/gift-starts/sweep", tok, {});
+  const gsTasks = await q(`SELECT id, title, donor_id, done, voided_at FROM tasks WHERE org_id=$1 AND gift_start_id IS NOT NULL`, [ORG]);
+  ok("§5 a gift unfinished for a day is one step for the person, and only once",
+     sw1.body.opened === 1 && sw2.body.opened === 0 && gsTasks.length === 1 && gsTasks[0].donor_id === P("opener")
+       && gsTasks[0].title === "Started a $100 gift on the Year-End page and didn't finish", JSON.stringify({ sw1: sw1.body, sw2: sw2.body, gsTasks }));
+  const th5 = await api("GET", "/threads?scope=all&cap=200", tok);
+  const gsRow = (th5.body.list || []).find(r => r.giftStartId === "gs_j5_old");
+  ok("§5 the Thread says what happened, with the note as the step", !!gsRow && gsRow.lastTouch.line === "Started a $100 gift on the Year-End page and didn't finish"
+       && gsRow.nextStep.label === "Send the drafted note, or dismiss it", JSON.stringify(gsRow || th5.body.list.map(r => r.nextStep.label)).slice(0, 400));
+  const [gs5] = await q(`SELECT note_sent_at FROM gift_starts WHERE id='gs_j5_old'`);
+  const autoSends = Number((await q(`SELECT COUNT(*)::int n FROM journey_sends WHERE org_id=$1`, [ORG]))[0].n);
+  const mailAfter = Number((await q(`SELECT COUNT(*)::int n FROM email_log WHERE org_id=$1`, [ORG]))[0].n);
+  ok("§5 nothing reached the send path without a click: no note sent, no journey send, no email", !gs5.note_sent_at && autoSends === 0 && mailAfter === mailBefore,
+     { note: gs5.note_sent_at, autoSends, mailBefore, mailAfter });
+  const dis = await api("POST", "/gift-starts/gs_j5_old/dismiss", tok, {});
+  const [gsT] = await q(`SELECT voided_at FROM tasks WHERE org_id=$1 AND gift_start_id='gs_j5_old'`, [ORG]);
+  const th6 = await api("GET", "/threads?scope=all&cap=200", tok);
+  ok("§5 dismissing it takes the step off the Thread", dis.status === 200 && !!gsT.voided_at && !(th6.body.list || []).some(r => r.giftStartId === "gs_j5_old"), JSON.stringify(gsT));
 
   await closeDb();
   summary("journeys4-triggers");
