@@ -27,6 +27,7 @@ and reproduced through the import API the screen calls (the reader, the commit, 
   payment pointing at nothing (checked at commit, since the one reader writes a refund's row and then points it).
 
 **Left OPEN at the cap:** IMPORT-12-R1 (a fully refunded gift read three ways on Lapsed, LYBUNT and the fiscal-year
-tiles) was not reached. No `--apply` repair for imports whose refunds were set aside (staging has one, in
+tiles) was not reached. The walk saw its cousin on Home: after a $300 gift and a $100 refund, Drift says "Two gifts on
+record, 8 days apart" and This week's five "$300 a year of giving", counting the refund row as a gift. No `--apply` repair for imports whose refunds were set aside (staging has one, in
 org_stagefixtures): the census lists them, and undo plus a fresh import nets them. The old column mapper still writes a
 date column mapped to Notes as text; the one reader is the default door.
