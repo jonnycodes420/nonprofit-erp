@@ -596,6 +596,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const l = line13(await ask10(text)).line || "";
     left13.push({ text, ok: l.startsWith(`${name}:`) && / left\b/.test(l), l });
   }
+  // Second staging re-check (bcdcd29): both Annual Funds were drafts there, and Atlas still asked which. Running is Home's
+  // rule (the goal's dates hold today), never its status.
+  await q(`UPDATE campaigns SET status = 'draft' WHERE org_id = $1 AND id IN ('camp_atl11_af', 'camp_atl11_af0')`, [F9.ORG]);
+  for (const text of ["What's left for Annual Fund?", "How much is left for Annual Fund?"]) {
+    const l = line13(await ask10(text)).line || "";
+    left13.push({ text: `${text} (both drafts)`, ok: l.startsWith(`Annual Fund ${yNow}:`) && / left\b/.test(l), l });
+  }
+  await q(`UPDATE campaigns SET status = 'active' WHERE org_id = $1 AND id = 'camp_atl11_af'`, [F9.ORG]);
   ok("§11 item 6: four ways of asking what is left on a named goal answer from that goal's card; of two Annual Funds, the running one", left13.every(x => x.ok), left13.filter(x => !x.ok));
   await q(`DELETE FROM campaigns WHERE org_id = $1 AND id = 'camp_atl13_ye'`, [F9.ORG]);
   await q(`UPDATE campaigns SET status = 'completed' WHERE org_id = $1 AND id = 'camp_atl11_af0'`, [F9.ORG]);
