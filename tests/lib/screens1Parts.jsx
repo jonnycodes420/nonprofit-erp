@@ -36,6 +36,7 @@ import * as ViewerExports from "../../client/src/components/settings/ViewerExpor
 import * as RoleTable from "../../client/src/components/settings/RoleTable.jsx";   // POLISH-14
 import * as ImportsHistory from "../../client/src/components/settings/ImportsHistory.jsx";
 import * as importsWords from "../../client/src/components/settings/importsWords.js";
+import * as ImportReceiptExtras from "../../client/src/components/settings/ImportReceiptExtras.jsx";   // DATA-1
 import * as InboundEmailCard from "../../client/src/components/settings/InboundEmailCard.jsx";
 import * as MatchingEmployersCard from "../../client/src/components/settings/MatchingEmployersCard.jsx";
 import * as PortalWebsiteSnippet from "../../client/src/components/settings/PortalWebsiteSnippet.jsx";
@@ -140,6 +141,7 @@ export const CASES = [
   ["settings/RoleTable", () => <RoleTable.RoleTable isAdmin={false}/>, /What each role can do[\s\S]*Only if an admin turns on Viewers can export/],
   ["settings/ImportsDrop", () => <ImportsDrop.ImportsDrop isReadOnly={false}><div>Bring in a spreadsheet</div></ImportsDrop.ImportsDrop>, /Bring in a spreadsheet/],
   ["settings/ImportsHistory", () => <ImportsHistory.ImportsHistory/>, /Every file you have loaded, newest first/],
+  ["settings/ImportReceiptExtras", () => <ImportReceiptExtras.ImportReceiptExtras importId="imp_x" undone/>, /Download the receipt \(PDF\)/],
   ["settings/importsWords", () => <div>{importsWords.fmtMoney(1234.5)} · {importsWords.fmtCount(1200)}</div>, /\$1,234\.50 · 1,200/],
   ["settings/InboundEmailCard", () => <InboundEmailCard.InboundEmailCard isReadOnly={false}/>, /Log an email by BCC[\s\S]*log-wrenfield@/],
   ["settings/MatchingEmployersCard", () => <MatchingEmployersCard.MatchingEmployersCard isAdmin isReadOnly={false}/>, /Employers Who Match Gifts/],

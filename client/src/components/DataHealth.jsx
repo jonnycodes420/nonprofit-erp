@@ -11,6 +11,7 @@ import { displayDate } from "../../../shared/displayDate.js";
 import { countLabel } from "../../../shared/countWords.js";
 import { displayOrgDate } from "../lib/orgDay";
 import { KeptHeads, keptSentence } from "./merge/KeptHeads";   // FLOWS-2
+import { SuggestionQueue } from "./dataHealth/SuggestionQueue";   // DATA-1: the queue of suggestions
 
 const fmtMoney = c => "$" + (Number(c || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const plural = countLabel;
@@ -83,6 +84,9 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
   // Bumped after every change, so the merges list (where Undo lives) reloads
   // the moment a merge lands rather than on the next visit.
   const [tick, setTick] = useState(0);
+  // DATA-1 item 2: opened from an import's receipt, the queue shows that file's people (?dhImport=)
+  const [dhImport, setDhImport] = useState(() => new URLSearchParams(window.location.search).get("dhImport") || null);
+  const [cmpQ, setCmpQ] = useState(null);
   const load = () => apiFetch("/data-health").then(setHealth).catch(e => setErr(e.message || "Data health couldn't load."));
   useEffect(() => { load(); }, []);
   const toggle = k => setOpen(o => (o === k ? null : k));
@@ -151,7 +155,11 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
   const clean = !shown.some(l => l.count > 0);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }} data-testid="data-health">
+      <SuggestionQueue importId={dhImport} onClearImport={() => setDhImport(null)} tick={tick} isReadOnly={isReadOnly} onOpenDonor={onOpenDonor}
+        onCompare={setCmpQ} onDone={() => { setTick(t => t + 1); load(); setTimeout(load, 1200); }} />
+      {cmpQ && <CompareModal pair={cmpQ} onClose={() => setCmpQ(null)} onMerged={msg => { setCmpQ(null); done(msg); }} />}
       <Card>
+        <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, marginBottom: 4 }}>Every check</div>
         <div style={{ fontSize: 13, color: T.ink3, marginBottom: 6 }}>
           What looks messy in your file, with a reason for each. Nothing changes until you approve it.
           {health.lastRun && checkedWords(health.lastRun) && <span data-testid="dh-checked"> {checkedWords(health.lastRun)}</span>}

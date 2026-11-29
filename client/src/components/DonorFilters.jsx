@@ -150,7 +150,7 @@ export function FilterBuilder({ setup, where, setWhere, error, total, onClearAll
           </button>
         )}
         <button type="button" data-testid="dir-add-filter" onClick={() => (open ? reset() : setOpen(true))} style={btn} aria-expanded={open}>
-          + Add filter
+          More filters
         </button>
         {conds.length > 0 && <span data-testid="filter-count" style={{ fontSize: 12, color: T.ink3 }}>{Number(total || 0).toLocaleString("en-US")} {total === 1 ? "person matches" : "people match"}</span>}
         {(conds.length > 0 || anyFilter) && <>

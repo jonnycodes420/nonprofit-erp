@@ -59,7 +59,7 @@
 const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
-const { ok, summary, login, api, q, closeDb, mailTypesOn, drainQueue } = require("./helpers");
+const { ok, summary, login, api, q, closeDb, mailTypesOn, drainQueue, BASE } = require("./helpers");
 
 const XLSX = require(path.join(__dirname, "..", "client", "node_modules", "xlsx"));
 const FX = path.join(__dirname, "fixtures", "import", "real-shaped");
@@ -280,6 +280,34 @@ async function main() {
   const horse = (GU.aside || []).find(a => a.cents === -480000) || {};
   ok("§1 the -$4,800 \"Purchase of Oakwell Horse\" is set aside as money paid out, not a refund", /paid out|expense|purchase/i.test(horse.reason || ""), horse.reason);
   ok("§1 the receipt reconciles and offers Undo", rc.reconciled === true && rc.canUndo === true, JSON.stringify([rc.reconciled, rc.canUndo, rc.findings]));
+  // DATA-1 item 3: the receipt downloads as one page, and its figures are the screen's (GET /imports/:id)
+  // and the check page's (GET /imports/:id/verify): every figure, each set-aside reason, and agree or the differences.
+  // RED ON MAIN (a64fb99): /imports/:id/receipt/pdf is a 404.
+  {
+    const pr = await fetch(`${BASE}/imports/${G_RUN}/receipt/pdf`, { headers: { Authorization: `Bearer ${tok}` } });
+    const buf = Buffer.from(await pr.arrayBuffer());
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const pdoc = pr.status === 200 ? await pdfjs.getDocument({ data: new Uint8Array(buf), verbosity: 0 }).promise : null;
+    let text = "";
+    if (pdoc) for (let i = 1; i <= pdoc.numPages; i++) text += (await (await pdoc.getPage(i)).getTextContent()).items.map(t => t.str).join(" ") + " ";
+    text = text.replace(/\s+/g, " ");
+    const vf = (await api("GET", `/imports/${G_RUN}/verify`, tok)).body || {};
+    const m$ = d => "$" + Number(d || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const n = v => Number(v || 0).toLocaleString("en-US");
+    const fig = (label, v) => (` ${text} `).includes(` ${label} ${v} `);
+    const want = [["Rows in the file", n(rc.rowsIn)], ["People added", n(rc.donorsCreated)], ["People already here", n(rc.peopleMatched ?? rc.donorsMerged)],
+      ["Gifts", n(rc.giftLine ? rc.giftLine.rows : rc.giftsCreated)], ["Given", m$(rc.dollarsGiven ?? rc.dollarsCreated)], ["Set aside", n(rc.rowsSetAside)]];
+    const missing = want.filter(([l, v]) => !fig(l, v));
+    ok("§1 DATA-1: the receipt downloads as a one-page PDF", pr.status === 200 && /attachment/.test(pr.headers.get("content-disposition") || "") && pdoc && pdoc.numPages === 1,
+      [pr.status, pdoc && pdoc.numPages]);
+    ok("§1 DATA-1: the PDF's figures are the receipt screen's (rows in, people added and matched, gifts, given, set aside)",
+      !missing.length && text.includes(rc.name) && text.includes("Allie Test"), { missing, want });
+    const gaps = ((vf.money || {}).gaps || []).map(g => g.sentence);
+    const differ = [...(vf.lines || []), ...(vf.byYear || [])].filter(l => !l.matches);
+    ok("§1 DATA-1: each set-aside reason is the check page's own, and the check page's answer is on it", gaps.length > 0 && gaps.every(g => text.includes(g))
+      && (differ.length ? text.includes(`finds ${differ.length === 1 ? "1 difference" : differ.length + " differences"}`) && differ.every(l => text.includes(`${l.label}: your file`)) : text.includes("The check page agrees")),
+      { gaps: gaps.filter(g => !text.includes(g)), differ: differ.map(l => l.label) });
+  }
   const byYear = await q("SELECT LEFT(date::text,4) AS y, SUM(amount)::numeric AS s FROM gifts WHERE org_id=$1 AND import_id=$2 GROUP BY 1", [ORG, G_RUN]);
   const landedYear = Object.fromEntries(byYear.map(r => [String(r.y), centsOf(r.s)]));
   const asideYear = {};

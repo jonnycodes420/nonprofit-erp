@@ -873,10 +873,11 @@ function peopleLine(r, summary) {
 }
 
 // One run, with the receipt exactly as it was shown.
-app.get("/imports/:id", requireAuth, wrap(async (req, res) => {
+// DATA-1: the receipt as a function, so its PDF (receiptPdf.js) prints the screen's own figures.
+async function importDetail(req) {
   const [r] = await query(`SELECT i.*, ${IMPORT_WHO_SQL} AS actor_user_name FROM imports i LEFT JOIN users u ON u.id = i.actor_user_id AND u.org_id = i.org_id
                              WHERE i.id=? AND i.org_id=?`, [req.params.id, req.user.orgId]);
-  if (!r) return res.status(404).json({ error: "import not found" });
+  if (!r) return null;
   const summary = { ...(typeof r.summary_json === "string" ? JSON.parse(r.summary_json) : (r.summary_json || {})),
     scheduledCents: (await scheduledByRun(req.user.orgId, [r.id])).get(r.id) || 0 };   // TRUTH-6
   // FIX-58: an undone import says Undone, and only that
@@ -887,7 +888,7 @@ app.get("/imports/:id", requireAuth, wrap(async (req, res) => {
   // FIX-58: the gift rows said once, each part opening its rows
   const src = part => ({ key: "import-gifts", params: { import: r.id, ...(part ? { part } : {}) } });
   const giftLine = summary.giftLine ? { ...summary.giftLine, sources: { gifts: src("gifts"), first: src("first"), refunds: src("refunds"), all: src(null) } } : null;
-  res.json({
+  return {
     import: {
       id: r.id, name: r.name, sourceFilename: r.source_filename, shape: r.shape,
       startedAt: r.started_at, committedAt: r.committed_at, by: r.actor_user_name || null,
@@ -915,7 +916,25 @@ app.get("/imports/:id", requireAuth, wrap(async (req, res) => {
       ...importUndoWindow(r, (await orgTz(req.user.orgId)).timezone),
       summary,
     },
-  });
+  };
+}
+app.get("/imports/:id", requireAuth, wrap(async (req, res) => {
+  const out = await importDetail(req);
+  if (!out) return res.status(404).json({ error: "import not found" });
+  res.json(out);
+}));
+// DATA-1 item 3: the receipt, one page to forward (server/imports/receiptPdf.js)
+app.get("/imports/:id/receipt/pdf", requireAuth, wrap(async (req, res) => {
+  const detail = await importDetail(req);
+  if (!detail) return res.status(404).json({ error: "import not found" });
+  const verify = await require("../onboard/verifyRoutes").verifyDetail(req).catch(() => null);
+  const RP = require("./receiptPdf");
+  const facts = RP.receiptFacts(detail.import, verify, (await orgTz(req.user.orgId)).timezone);
+  const pdf = await RP.renderReceiptPdf(facts, await orgRow(req.user.orgId));
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="import-receipt-${detail.import.id}.pdf"`);
+  res.setHeader("Content-Length", pdf.length);
+  res.end(pdf);
 }));
 
 // ── THE MOVE REPORT ────────────────────────────────────────────────────────

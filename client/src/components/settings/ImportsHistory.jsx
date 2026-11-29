@@ -8,6 +8,7 @@ import { displayDateShort } from "../../../../shared/displayDate";
 import ImportGiftLine from "../ImportGiftLine";
 import ImportUndo from "../ImportUndo";
 import { fmtCount, fmtMoney } from "./importsWords";
+import { ImportReceiptExtras } from "./ImportReceiptExtras";   // DATA-1 items 2 and 3
 import { displayOrgDate, displayOrgDateShort } from "../../lib/orgDay";
 import { orgTodayCivil } from "../../lib/orgToday";   // POLISH-14 item 2: the org's day, with the year only when it isn't this year
 import { windowWords } from "../../../../shared/importUndo.js";   // POLISH-15 item 5: the window's length, from its one place
@@ -158,6 +159,7 @@ export function ImportsHistory(){
               {open.summary&&open.summary.leadSentence&&(
                 <div style={{fontSize:14,color:T.ink,lineHeight:1.6,marginBottom:12}}>{open.summary.leadSentence}</div>
               )}
+              <ImportReceiptExtras importId={open.id} undone={!!open.reversedAt} style={{marginBottom:10}}/>
               <div style={{fontSize:11.5,color:T.ink3}}>Recorded {open.committedAt?displayOrgDate(open.committedAt):""}. Stored at the moment it committed, this screen never recomputes it.</div>
               {/* FIX-52: every receipt that undoes as a whole offers Undo for its
                   window, whether or not it reconciles. */}

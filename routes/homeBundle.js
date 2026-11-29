@@ -45,6 +45,7 @@ const HOME_READS = new Set([
   // PERF-4: the other main pages' first reads (client/src/lib/pageReads.js
   // PAGE_READS), asked for at the boot and parked for the page. All plain GETs;
   // none asks a third party.
+  "/donors/list-pins", "/org/menu",   // DATA-1: Donors' pinned tabs (with their counts) and the org's menu. Plain GETs.
   "/privacy", "/me", "/donors/list-setup", "/org/team", "/portfolio/officers", "/custom-fields", "/donors/custom-field-values/all",
   "/giving-pages", "/fundraising/campaigns",
   "/ask/suggestions", "/meetings/by-staff", "/saved-reports", "/dashboards", "/saved-dashboards", "/finance/funds",

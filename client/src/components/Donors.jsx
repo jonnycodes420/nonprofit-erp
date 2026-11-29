@@ -1,7 +1,7 @@
 import { NoRecentMeetingPanel, WarmNotAskedPanel } from "./MovesPanels";
 import PopulationCount from "./PopulationCount";   // DEFINE-1: the Re-engage count says which population it is
 import { viewMatches } from "../lib/viewEdited";   // FLOWS-20
-import { useListFilters, anyFilterOn } from "../lib/listFilters";
+import { useListFilters, anyFilterOn, listQuery } from "../lib/listFilters";
 import { givingStrengthOf } from "../../../shared/givingStrength.js";   // LIST-6 item 1   // LIST-6: one filter object, read from the address
 import { useProfileReads, openProfileReads } from "../lib/profileReads";   // LOAD-1
 import { useState, useEffect, useMemo, useRef, Component, lazy, Suspense } from "react";
@@ -35,6 +35,7 @@ import { composeNextMove } from "../../../shared/nextMove.js";
 // the import above).
 import { DonorMap } from "./DonorMap";
 import { DataHealth } from "./DataHealth";
+import { PinnedTabs } from "./donors/PinnedTabs";   // DATA-1 item 5: pinned views and quick chips
 import { DriftList } from "./DriftList";   // HOME-4: Drift opens here from Home's chip
 import { AssignModal, DirectoryView, ReEngageView, TeamView } from "./DonorDirectory";
 import { directoryFilterCount, useDirectoryIds, FilteredChip } from "./donors/ReEngageFilter";   // FLOWS-4
@@ -266,26 +267,17 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
     let cancelled=false;
     (async()=>{
       try{
-        const qs=new URLSearchParams({limit:String(DIR_PAGE_SIZE),offset:String(dirPage*DIR_PAGE_SIZE)});
         // FIX-1 D — Donors shows donors. Volunteers have their own roster,
         // staff and board sit under Settings, and search still finds anyone.
         // IMPORT-6: the switch picks Everyone, Donors or Contacts, each counted.
-        const roleQ=dirPeople==="donors"?"donor":dirPeople==="contacts"?"contact":dirPeople==="everyone"?"":"auto";
-        if(roleQ)qs.set("role",roleQ);
+        // DATA-1: the filters' part is lib/listFilters.js listQuery, the one a pinned tab's count asks.
+        const qs=listQuery({people:dirPeople,fromImport:dirImport,fromAtlas:dirAtlas,search:dirSearch,stage:dirStage,owner:dirAssignee,
+          designation:dirDesignation,household:dirHousehold,status:dirStatus,where:dirWhereStr},{units:dirUnitsOn});
+        qs.set("limit",String(DIR_PAGE_SIZE));qs.set("offset",String(dirPage*DIR_PAGE_SIZE));
         qs.set("roleCounts","1");
-        if(dirImport)qs.set("fromImport",dirImport);
-        if(dirAtlas)qs.set("fromAtlas",dirAtlas);
-        if(dirSearch.trim())qs.set("search",dirSearch.trim());
-        if(dirStage)qs.set("stage",dirStage);
-        if(dirAssignee)qs.set("assignedTo",dirAssignee);
-        if(dirDesignation)qs.set("designation",dirDesignation);
         if(dirSort)qs.set("sort",dirSort);
-        if(dirHousehold)qs.set("household",dirHousehold);
-        if(dirStatus){const [k,v]=dirStatus.split(":");qs.set(k,v);}
         if(dirDir)qs.set("dir",dirDir);
         if(dirCols)qs.set("cols",dirCols);
-        if(dirWhereStr)qs.set("where",dirWhereStr);
-        if(dirUnitsOn)qs.set("households","1");
         const want=qs.toString();
         setDirWant(want);
         const r=await apiFetch(`/donors?${want}`);
@@ -1009,6 +1001,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       </Card>}
 
       {addWarn&&<div data-testid="add-email-warning" role="status" style={{background:T.bg2,border:"1px solid "+T.gold600,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,margin:"0 0 10px",display:"flex",gap:10,alignItems:"center"}}><span style={{flex:1}}>{addWarn}</span><button type="button" onClick={()=>setAddWarn("")} style={{background:"none",border:"none",color:T.greenDk,fontWeight:700,cursor:"pointer"}}>OK</button></div>}
+      {view==="directory"&&listSetup&&<PinnedTabs userId={userId} LF={LF} setLF={setLF} views={listSetup.views||[]} activeViewId={activeViewId} viewEdited={viewEdited} onPickView={pickView} unitsOn={dirUnitsOn} setup={listSetup} reloadKey={dirReloadKey}/>}
       {view==="directory"&&<DirectoryView donors={dirPageRows} loading={dirRows===null||(searchPending&&dirPageRows.length===0)} serverTotal={dirUnitsOn&&dirUnits?dirUnits.unitCounts.units:dirTotal} units={dirUnitsOn&&dirUnits?dirUnits:null} householdsTogether={dirUnitsOn} setHouseholdsTogether={on=>persistLayout({householdsTogether:on}).catch(e=>console.warn("[list-layout]",e&&e.message))} updating={!!dirWant&&dirWant!==dirGot&&dirRows!==null} page={dirPage} pageSize={DIR_PAGE_SIZE} onPage={setDirPage} clientFilterCount={0} peopleView={dirPeopleShown||dirPeople||"donors"} setPeopleView={setDirPeople} roleCounts={roleCounts} fromImport={dirImport} clearFromImport={()=>setLF({fromImport:""})} fromAtlas={dirAtlas} clearFromAtlas={()=>setLF({fromAtlas:""})}
         anyFilter={!!(dirSearch.trim()||dirStage||dirAssignee||dirDesignation||dirHousehold||dirStatus||dirWhereStr||dirImport||dirAtlas)}
         exportParams={{role:(dirPeopleShown||dirPeople)==="contacts"?"contact":(dirPeopleShown||dirPeople)==="everyone"?"":"donor",...(dirImport?{fromImport:dirImport}:{}),...(dirAtlas?{fromAtlas:dirAtlas}:{}),search:dirSearch.trim(),stage:dirStage,assignedTo:dirAssignee,designation:dirDesignation,sort:dirSort,household:dirHousehold,...(dirWhereStr?{where:dirWhereStr}:{}),...(dirStatus?{[dirStatus.split(":")[0]]:dirStatus.split(":")[1]}:{})}} statusFilter={dirStatus} setStatusFilter={setDirStatus} sortBy={dirSort} setSortBy={v=>{setDirSort(v);setDirDir("");}} sortDir={dirDir} setSort={(k,d)=>{setDirSort(k);setDirDir(d);}} household={dirHousehold} clearHousehold={()=>setDirHousehold("")} totalDonors={peopleCount?peopleCount.total:undefined} orgTeam={orgTeam} isAdmin={isAdmin} onSelectDonor={selectDonor} onAssign={d=>setAssignTarget(d)} stageFilter={dirStage} setStageFilter={setDirStage} assigneeFilter={dirAssignee} setAssigneeFilter={setDirAssignee} designationFilter={dirDesignation} setDesignationFilter={setDirDesignation} officers={officers} officerColorMap={officerColorMap} portfolioMeta={portfolioMeta} pendingInvites={pendingInvites} onOfficersChanged={loadOfficers} onLoadSampleData={loadSampleData} sampleLoading={sampleLoading} hasSampleData={sampleStatus?.hasSampleData} onAddDonor={()=>setShowAdd(true)} onBulkDone={reloadDonors} isReadOnly={isReadOnly} listSetup={listSetup} layout={layout} setLayoutLocal={setLayout} persistLayout={persistLayout} resetLayout={resetLayout} saveOrgLayout={saveOrgLayout} where={dirWhere} setWhere={w=>{setDirWhere(w);}} filterError={filterError} views={(listSetup&&listSetup.views)||[]} activeViewId={activeViewId} viewEdited={viewEdited} onPickView={pickView} onSaveView={saveView} onUpdateView={updateView} onClearFilters={clearFilters} onDeleteView={deleteView} onPageSize={n=>persistLayout({pageSize:n}).catch(e=>console.warn("[list-layout]",e&&e.message))} includeScreening={includeScreening}/>}

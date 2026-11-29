@@ -12,6 +12,11 @@
 //     so that write leaves it stale until a reload.
 // Data only: nothing in the app imports this file.
 export const SURFACES = [
+  // DATA-1: the suggestion queue, the donors list's tab counts, a field's history, an import's suggestion count
+  { name: "data-health.suggestions", file: "components/dataHealth/SuggestionQueue.jsx", read: "Data health: the suggestions, their count and each kind's", shows: ["donors", "gifts"] },
+  { name: "donors.tab-counts", file: "components/donors/PinnedTabs.jsx", read: "Donors: each pinned tab's count", shows: ["donors", "gifts"] },
+  { name: "profile.field-history", file: "components/profile/FieldTools.jsx", read: "A field's History on the profile", shows: ["donors"] },
+  { name: "imports.receipt-suggestions", file: "components/settings/ImportReceiptExtras.jsx", read: "An import's receipt: the suggestions for its people", shows: ["donors", "imports"] },
   { name: "profile.record", file: "components/Donors.jsx", read: "the open record: Notes summary line, header, and what the profile was handed", shows: ["donors", "gifts", "interactions"] },
   { name: "donors.list", file: "components/Donors.jsx", read: "Directory, the people count, the whole-org list", shows: ["donors"] },
   { name: "donors.officers", file: "components/Donors.jsx", read: "Team: each owner's people and dollars", shows: ["donors", "gifts"] },

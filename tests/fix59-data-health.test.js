@@ -21,6 +21,8 @@
 //      its undo, and says why.
 //   §8 FIX-60: a line's example names are the org's own matching rows, or
 //      none; no name is typed into the copy.
+//   §10 DATA-1: Data health is a queue of suggestions, one row each, with
+//      Accept (a merge with Undo), Edit, Dismiss (it sticks) and Accept all.
 //   §9 SAFE-EDIT-1 item 4: a restore from Settings, Trash re-checks (it failed
 //      the trigger constraint in the background, every time), and a guard: every
 //      word a caller passes to recheckSoon or runDataHealth is one the
@@ -343,6 +345,88 @@ async function main() {
     const run9 = await waitRun("restore", before && before.created_at);
     ok("§9 a restore from Settings, Trash writes a Data health run that says why", rs.status === 200 && rs.body.restored === 1 && run9 && run9.trigger === "restore"
       && (!before || new Date(run9.created_at) > new Date(before.created_at)), [rs.status, rs.body && rs.body.restored, before, run9]);
+  }
+
+  // ── §10 DATA-1 · Data health is a queue of suggestions ───────────────────
+  // One row per suggestion, each kind planted once: a likely duplicate, a name
+  // in capitals, an email that bounced, an address missing its ZIP, a giver
+  // with no address. The count at the top is the count of rows; Accept on a
+  // duplicate merges with an Undo that restores both records; a dismissed
+  // suggestion never comes back; Accept all of a kind takes every row of it.
+  // RED ON MAIN (a64fb99): GET /data-health/suggestions is a 404.
+  {
+    const ORG_D = "org_data1_health";
+    const D = s => `${ORG_D}_${s}`;
+    const tokD = await freshOrg(ORG_D, "DATA-1 suggestions (test)");
+    const snapD = async ids => JSON.stringify((await q(`SELECT to_jsonb(d.*) - 'updated_at' AS j FROM donors d WHERE org_id=$1 AND id = ANY($2) ORDER BY id`, [ORG_D, ids])).map(r => r.j));
+    const add = (id, name, x = {}) => q(
+      `INSERT INTO donors (id,org_id,name,email,email2,phone,address,city,state,zip,household_id,email_unreachable,email_unreachable_reason,created_by,created_by_name,created_at,updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'system:test/data1','DATA-1 test',$14::timestamptz,$14::timestamptz)`,
+      [D(id), ORG_D, name, x.email || null, x.email2 || null, x.phone || null, x.address || null, x.city || null, x.state || null, x.zip || null,
+       x.household || null, !!x.bounced, x.bounced ? "bounced" : null, x.at || "2026-09-01T15:00:00Z"]);
+    const giftD = (id, donor, amount, date) => q(
+      `INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name)
+       VALUES ($1,$2,$3,$4,$5,'cash','check','system:test/data1','DATA-1 test')`, [D(id), ORG_D, D(donor), amount, date]);
+    await q(`INSERT INTO households (id,org_id,name,created_by,created_by_name) VALUES ($1,$2,'The Tarrant household','system:test/data1','DATA-1 test')`, [D("hh1"), ORG_D]);
+    await add("ruth1", "Ruthanne Vellacott", { email: "ruthanne.v@example.org", address: "40 Ferrule St", city: "Bangor", state: "ME", zip: "04401", at: "2026-01-05T15:00:00Z" });
+    await add("ruth2", "Ruthanne Vellacott", { email: "ruthanne.v@example.org", at: "2026-06-05T15:00:00Z" });
+    await giftD("rg1", "ruth1", 250, "2026-03-02");
+    // the stored totals as the after-change step writes them, so a merge's recompute moves nothing
+    await q(`UPDATE donors SET total_giving=250, gift_count=1, last_gift_date='2026-03-02', last_gift_amount=250, first_gift_date='2026-03-02' WHERE id=$1`, [D("ruth1")]);
+    await add("caps", "ODALYS MCBRIDE-O'NEILL", { address: "7 Tamarack Way", city: "Orono", state: "ME", zip: "04473" });
+    await add("bounce", "Pelham Strake", { email: "pelham@bounce.example.org", email2: "p.strake@example.org", bounced: true, address: "3 Kettle Rd", city: "Bath", state: "ME", zip: "04530" });
+    await add("nozip", "Imogen Tarrant", { address: "18 Weir Road", city: "Belfast", state: "ME", household: D("hh1") });
+    await add("noaddr", "Linus Tarrant", { household: D("hh1") });
+    await add("nozip2", "Corwin Ashgrove", { address: "18 Weir Road", city: "Belfast", state: "ME", zip: "04915" });
+    await giftD("lg1", "noaddr", 80, "2026-04-11");
+    const sug = async (qs = "") => (await api("GET", `/data-health/suggestions${qs}`, tokD)).body || {};
+    const s0 = await sug();
+    const rows0 = s0.rows || [];
+    const kinds = rows0.map(r => r.kind);
+    ok("§10 one row per suggestion: each planted kind is in the queue", ["duplicate", "name_case", "email_bounced", "address_no_zip", "gifts_no_address"].every(k => kinds.includes(k)), kinds);
+    ok("§10 the count at the top is the count of rows", s0.total === rows0.length && s0.total === Object.values(s0.byKind || {}).reduce((a, b) => a + b, 0)
+      && String(s0.sentence).startsWith(`${s0.total} suggestions`), { total: s0.total, rows: rows0.length, sentence: s0.sentence });
+    const caps = rows0.find(r => r.kind === "name_case") || {};
+    ok("§10 a name in capitals proposes the name a person would write", caps.proposal && caps.proposal.name === "Odalys McBride-O'Neill", caps);
+    const zip = rows0.find(r => r.kind === "address_no_zip" && r.donorId === D("nozip")) || {};
+    ok("§10 a missing ZIP is borrowed from another person at the same street", zip.proposal && zip.proposal.zip === "04915" && zip.canAccept, zip);
+    const home = rows0.find(r => r.kind === "gifts_no_address") || {};
+    ok("§10 a giver with no address is offered the household's address", home.donorId === D("noaddr") && home.proposal && home.proposal.address === "18 Weir Road", home);
+    const bnc = rows0.find(r => r.kind === "email_bounced") || {};
+    ok("§10 a bounced email proposes the other email", bnc.proposal && bnc.proposal.email === "p.strake@example.org", bnc);
+
+    // Accept on a duplicate merges, and the merge's Undo restores both
+    const dup = rows0.find(r => r.kind === "duplicate") || {};
+    const beforeDup = await snapD([D("ruth1"), D("ruth2")]);
+    const acc = await api("POST", "/data-health/suggestions/accept", tokD, { items: [{ kind: "duplicate", key: dup.key }] });
+    const mergedAway = await one(`SELECT deleted_at FROM donors WHERE id=$1`, [D("ruth2")]);
+    const accepted = (acc.body && acc.body.accepted) || [];
+    ok("§10 Accept on a duplicate merges the pair (the one with the gift is kept)", acc.status === 201 && accepted.length === 1 && dup.keptId === D("ruth1")
+      && !!(mergedAway && mergedAway.deleted_at), [acc.status, acc.body, mergedAway]);
+    const und = accepted[0] ? await api("POST", `/data-health/merges/${encodeURIComponent(accepted[0].mergeId)}/undo`, tokD, {}) : { status: 0 };
+    const afterDup = await snapD([D("ruth1"), D("ruth2")]);
+    const moved = (() => { const b = JSON.parse(beforeDup), a = JSON.parse(afterDup); return b.flatMap((r, i) => Object.keys(r).filter(k => JSON.stringify(r[k]) !== JSON.stringify((a[i] || {})[k])).map(k => `${r.id}.${k}: ${JSON.stringify(r[k])} → ${JSON.stringify((a[i] || {})[k])}`)); })();
+    ok("§10 the merge's Undo puts both records back exactly", und.status === 200 && !moved.length, [und.status, moved]);
+
+    // Dismiss sticks: never back for the same reason, on the queue or the duplicates line
+    const s1 = await sug();
+    const dup1 = (s1.rows || []).find(r => r.kind === "duplicate") || {};
+    const dis = await api("POST", "/data-health/suggestions/dismiss", tokD, { items: [{ kind: "duplicate", key: dup1.key }, { kind: "name_case", key: caps.key }] });
+    await api("POST", "/data-health/run", tokD, {});
+    const s2 = await sug();
+    const dupLine = (await api("GET", "/data-health/duplicates", tokD)).body || {};
+    ok("§10 a dismissed suggestion never comes back for the same reason (queue, duplicates line, after a re-check)", dis.status === 201 && dis.body.dismissed === 2
+      && !(s2.rows || []).some(r => r.key === dup1.key || r.key === caps.key) && dupLine.total === 0 && s2.total === s1.total - 2, [dis.body, s2.total, s1.total, dupLine.total]);
+
+    // Accept all of a kind, and an edit
+    const all = await api("POST", "/data-health/suggestions/accept", tokD, { kind: "address_no_zip", all: true });
+    const zipNow = await one(`SELECT zip FROM donors WHERE id=$1`, [D("nozip")]);
+    ok("§10 Accept all of a kind writes every row of it to the person record", all.status === 201 && all.body.accepted.length === (s2.byKind || {}).address_no_zip && zipNow.zip === "04915", [all.body, zipNow]);
+    const ed = await api("POST", "/data-health/suggestions/accept", tokD, { items: [{ kind: "email_bounced", key: bnc.key, edit: "pelham.s@example.org" }] });
+    const em = await one(`SELECT email, email2, notes, email_unreachable FROM donors WHERE id=$1`, [D("bounce")]);
+    ok("§10 Edit writes what she typed; the bounced address moves to Notes", ed.status === 201 && em.email === "pelham.s@example.org" && /pelham@bounce\.example\.org/.test(em.notes || "") && em.email_unreachable === false, em);
+    const s3 = await sug();
+    ok("§10 an accepted suggestion leaves the queue, and the count follows", s3.total === (s3.rows || []).length && s3.total === s2.total - ((all.body && all.body.accepted) || []).length - 1, [s3.total, s2.total]);
   }
 
   await closeDb();
