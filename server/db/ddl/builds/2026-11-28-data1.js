@@ -1,4 +1,4 @@
-// server/db/ddl/data1.js · DATA-1 item 5. THE DONORS LIST'S PINNED VIEWS, PER PERSON.
+// server/db/ddl/builds/2026-11-28-data1.js · DATA-1 item 5. THE DONORS LIST'S PINNED VIEWS, PER PERSON.
 //
 // Additive only. `pool` is part7's DDL session (schema.js ddlSession): a short
 // lock_timeout and a retry, so a CREATE never queues in front of reads. A new
