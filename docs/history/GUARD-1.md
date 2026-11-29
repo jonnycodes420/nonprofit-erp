@@ -12,9 +12,11 @@ Classes 6 and 7 of the seven (Jarvis, 29 Nov). The fleet kept finding controls t
 
 What the pass found on its first run, beyond the fleet's five, all fixed:
 - the task checklist's Add with nothing typed;
-- Copy on the profile when the clipboard refused;
+- Copy, in 40 places, when the browser refused the clipboard: every one said nothing. One fix covers them all: `client/src/lib/copyFallback.js` falls back to the older copy command at boot;
 - the middle of an event card, where a tile swallowed the click;
 - four choice buttons that didn't say they were already chosen;
 - Branding's preview button.
+
+Left for the brief that owns confirm and undo (the pass logs these as NOTE, it doesn't fail on them): Journeys' "Remove it" deletes a journey at once, and a profile tag's ✕ removes the tag at once.
 
 Why "a refused move says so": Home's "Open the pipeline" called `navigateTo("majorgifts")`. For somebody without Major Gifts, NAV-2's `routeMajorGifts` turned that into Home, and she was already on Home, so the click did nothing at all. The general rule is that a move a person may not make says why, where she clicked.

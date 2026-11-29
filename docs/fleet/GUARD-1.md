@@ -9,7 +9,7 @@ GUARD-1 adds two guards and two small fixes. Every control on every screen is no
 - **Settings → Branding:** the preview's "Primary action" is a picture of a button now, not a button.
 - **Found by the new pass and fixed:**
   - **Tasks → a task → checklist "Add":** waits, with a title, until something is typed.
-  - **Profile:** the contact line's Copy email, phone or city, and a field's Copy, say "Couldn't copy" when the browser refuses.
+  - **Every Copy button** (40 of them: share links, the profile's email and city, API keys, giving-page links). When the browser refuses the clipboard, Copy now falls back and still copies, and says "Copied". On the profile, if even that fails, it says "Couldn't copy".
   - **Events:** the middle of an event card (the Raised tile) opens the event, like the rest of the card.
   - **Selected states:** Events' Upcoming/Past/All, Donors' Directory/Re-engage/…, Major Gifts' My portfolio/All portfolios and Calendar's Today say which is chosen (for screen readers too).
 
@@ -40,11 +40,15 @@ GUARD-1 adds two guards and two small fixes. Every control on every screen is no
    - Off the path: click the Raised dollar figure itself. Its rows open, not the event.
 8. **(Needs a write: org_stagewalk.)** Tasks → open a task → checklist.
    - Right: with nothing typed, Add is greyed and its tooltip says "Type an item first". Type an item: Add adds it.
+9. **(Read only.)** Open a person, then click their email address in the line under the name.
+   - Right: it reads "Copied" for a moment, and the address is on your clipboard.
+   - Do the same with Peer-to-peer's or Auctions' "Copy". Each one says it copied.
 
 ## What could have broken nearby
 - Every move to Major Gifts from elsewhere for someone without it, such as an older Fundraising link to the pipeline. It lands on Home with the note, where before it landed on Home in silence.
 - The top bar's layout at 1440 and 390. The pill is the same size, now with a pointer cursor.
 - Branding's preview card.
+- Anything that copies: share links, API keys, invite links. Copy now goes through one fallback at boot.
 
 ## Needs a write
 - None of the clicks above writes.
