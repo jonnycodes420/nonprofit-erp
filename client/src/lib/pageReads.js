@@ -17,7 +17,8 @@ import { openProfileReads } from "./profileReads";
 import { startHomeReads } from "./bootReads";   // PROFILE-SPEED-1: Home's own bundles, when Home is clicked to
 
 const DONORS = ["/privacy", "/me", "/donors/counts", "/donors/list-setup", "/org/team", "/portfolio/officers",
-  "/custom-fields?entity=donor", "/donors/custom-field-values/all"];
+  "/custom-fields?entity=donor", "/donors/custom-field-values/all",
+  "/donors/list-pins", "/org/menu"];   // DATA-1: the pinned tabs with their counts, and the org's menu (Top 100's switch)
 export const PAGE_READS = [
   [/^\/donors\/?$/, () => DONORS],
   [/^\/donors\/[^/]+$/, () => DONORS],

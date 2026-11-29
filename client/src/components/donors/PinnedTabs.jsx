@@ -10,7 +10,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
-import { EMPTY_FILTERS, FILTER_KEYS, listQuery } from "../../lib/listFilters";
+import { FILTER_KEYS } from "../../lib/listFilters";
+import { listQuery, viewFilters, builtInFilters } from "../../../../shared/listQuery.js";
 import { EMPTY_WHERE, whereParam } from "../DonorFilters";
 import { shownTags } from "../../lib/internalLabels";
 import { useLiveRev } from "../../lib/liveRead";
@@ -22,14 +23,6 @@ const small = { background: "none", border: "1px solid " + T.bg3, borderRadius: 
 const chipSel = on => ({ appearance: "none", WebkitAppearance: "none", background: on ? T.ink : T.white, color: on ? T.white : T.ink2,
   border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 99, padding: "5px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", maxWidth: 220 });
 
-// A saved view's filters, as pickView (Donors.jsx) applies them.
-export function viewFilters(v) {
-  const c = v.chips || {};
-  const w = v.filters && Array.isArray(v.filters.conditions) ? { join: v.filters.join === "or" ? "or" : "and", conditions: v.filters.conditions } : EMPTY_WHERE;
-  return { ...EMPTY_FILTERS, savedView: v.id, where: whereParam(w), search: c.search || "", stage: c.stage || "", owner: c.owner || "", designation: c.designation || "",
-    status: c.status || "", household: c.household || "", people: c.people || "" };
-}
-const builtInFilters = (key, userId) => ({ ...EMPTY_FILTERS, owner: key === "mine" ? userId : key === "no_owner" ? "none" : "" });
 const sameFilters = (a, b) => FILTER_KEYS.filter(k => k !== "savedView").every(k => String(a[k] || "") === String(b[k] || ""));
 
 // The day a year before (or two) the org's today, for the Last gift chip.
@@ -44,14 +37,17 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
   const [counts, setCounts] = useState({});
   const [editing, setEditing] = useState(false);
   const [err, setErr] = useState(null);
-  useEffect(() => { apiFetch("/donors/list-pins").then(r => { setPins(r.pins); setToday(r.today); }).catch(() => setPins(["all", "mine", "no_owner"])); }, []);
+  const liveRev = useLiveRev("donors.tab-counts", ["person", "gift"]);   // a save anywhere moves the counts
+  // her tabs, the org's today and each tab's count, in one read (Donors' first reads carry it: lib/pageReads.js)
+  const [served, setServed] = useState({});
+  useEffect(() => { apiFetch("/donors/list-pins").then(r => { setPins(r.pins); setToday(r.today); setServed(r.counts || {}); }).catch(() => setPins(["all", "mine", "no_owner"])); }, [liveRev, reloadKey]);
   const byId = useMemo(() => new Map((views || []).map(v => [v.id, v])), [views]);
   const tabs = (pins || []).map(k => BUILT_IN[k] ? { key: k, label: BUILT_IN[k], f: builtInFilters(k, userId) } : byId.get(k) ? { key: k, label: byId.get(k).name, f: viewFilters(byId.get(k)), view: byId.get(k) } : null).filter(Boolean);
-  const liveRev = useLiveRev("donors.tab-counts", ["person", "gift"]);   // a save anywhere moves the counts
   const tabSig = tabs.map(t => t.key + ":" + listQuery(t.f).toString()).join("|");
   // each tab's count: the list's own read for its filters, one row asked for
+  // with "Show households together" on, the list counts giving units, so each tab asks the list's own read
   useEffect(() => {
-    if (!tabs.length) return;
+    if (!tabs.length || !unitsOn) return;
     let live = true;
     Promise.all(tabs.map(t => {
       const qs = listQuery(t.f, { units: unitsOn }); qs.set("limit", "1");
@@ -59,8 +55,9 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
     })).then(list => { if (live) setCounts(Object.fromEntries(list)); });
     return () => { live = false; };
   }, [tabSig, unitsOn, reloadKey, liveRev]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const shownCounts = unitsOn ? counts : served;
 
-  const save = next => { setPins(next); apiFetch("/donors/list-pins", { method: "PUT", body: JSON.stringify({ pins: next }) }).then(r => setPins(r.pins)).catch(e => setErr(e.sentence || "The tabs didn't save.")); };
+  const save = next => { setPins(next); apiFetch("/donors/list-pins", { method: "PUT", body: JSON.stringify({ pins: next }) }).then(r => { setPins(r.pins); if (r.counts) setServed(r.counts); }).catch(e => setErr(e.sentence || "The tabs didn't save.")); };
   const move = (i, d) => { const n = pins.slice(); const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; save(n); };
   const activeKey = (() => {
     if (activeViewId && !viewEdited && pins && pins.includes(activeViewId)) return activeViewId;
@@ -100,7 +97,7 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
         {tabs.map((t, i) => (
           <span key={t.key} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
             <button type="button" role="tab" aria-selected={activeKey === t.key} data-testid={`donor-tab-${t.view ? "view" : t.key}`} data-tab={t.key} onClick={() => open(t)} style={tab(activeKey === t.key)}>
-              {t.label} <span data-testid="donor-tab-count" style={{ color: T.ink3, fontWeight: 600 }}>{counts[t.key] == null ? "" : Number(counts[t.key]).toLocaleString("en-US")}</span>
+              {t.label} <span data-testid="donor-tab-count" style={{ color: T.ink3, fontWeight: 600 }}>{shownCounts[t.key] == null ? "" : Number(shownCounts[t.key]).toLocaleString("en-US")}</span>
             </button>
             {editing && <span style={{ display: "inline-flex", gap: 3, marginRight: 10 }}>
               <button type="button" aria-label={`Move ${t.label} left`} disabled={i === 0} onClick={() => move(i, -1)} style={small}>◀</button>

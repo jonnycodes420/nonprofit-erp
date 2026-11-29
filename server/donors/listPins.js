@@ -6,9 +6,10 @@
 // Pins are per person: one row per (org, person) in donor_list_pins. A person
 // with no row sees the three built-in tabs, All, Mine and No owner. A saved
 // view is pinned by its id, and only one of her own (donor_list_views.user_id);
-// a view she deletes falls off her tabs on the next read. What each tab shows,
-// and its count, is the list's own read (GET /donors) with that tab's filter, so
-// a tab's count is the number of rows the tab opens.
+// a view she deletes falls off her tabs on the next read. Each tab's filters are
+// shared/listQuery.js's, the Directory's own, and its count is GET /donors's total
+// for them (listTotal), so a tab's count is the number of rows the tab opens. The
+// counts come in this one read, which Donors' first reads carry (lib/pageReads.js).
 "use strict";
 const express = require("express");
 
@@ -18,7 +19,33 @@ const DEFAULT_PINS = BUILT_IN.slice();
 const MAX_PINS = 12;
 
 function mount(ctx) {
-  const { query, run, requireAuth, requireCrm, wrap, actor, orgToday, orgTz } = ctx;
+  const { query, run, requireAuth, requireCrm, wrap, actor, orgToday, orgTz, buildDonorListFilter } = ctx;
+  const GR = require("../../groups");
+  const LQ = () => import("../../shared/listQuery.js");
+  // The total GET /donors gives for these filters (server/donors/routes.js: the role counts, else a COUNT
+  // over the same filter), so a tab's count is the list it opens. Null when the filter can't run.
+  async function listTotal(req, f) {
+    const { listQuery } = await LQ();
+    const q = { ...Object.fromEntries(listQuery(f)), roleCounts: "1" };
+    const r = { ...req, query: q };
+    const { roleCounts, role, everyoneFilter } = await GR.directoryRoles(req.user.orgId, q, rq => buildDonorListFilter({ ...r, query: rq }));
+    const counted = GR.totalFromRoleCounts(roleCounts, role);
+    if (counted != null) return Number(counted);
+    const filter = everyoneFilter && String(role || "") === "" ? everyoneFilter : await buildDonorListFilter(role === q.role ? r : { ...r, query: { ...q, role } });
+    if (filter.badFilter || filter.badRole || filter.badStatus) return null;
+    const [c] = await query(`SELECT COUNT(*) AS c FROM donors WHERE ${filter.whereSql}`, filter.params);
+    return Number(c.c);
+  }
+  // Each pinned tab's count, side by side.
+  async function countsFor(req, pins) {
+    const { builtInFilters, viewFilters, BUILT_IN_TABS } = await LQ();
+    const views = new Map((await query(`SELECT id, filters, chips FROM donor_list_views WHERE org_id = ? AND user_id = ?`, [req.user.orgId, req.user.userId])).map(v => [v.id, v]));
+    const out = await Promise.all(pins.map(async k => {
+      const f = BUILT_IN_TABS.includes(k) ? builtInFilters(k, req.user.userId) : views.has(k) ? viewFilters({ id: k, filters: views.get(k).filters, chips: views.get(k).chips || {} }) : null;
+      return [k, f ? await listTotal(req, f).catch(() => null) : null];
+    }));
+    return Object.fromEntries(out);
+  }
   const own = async (orgId, userId) => new Set((await query(`SELECT id FROM donor_list_views WHERE org_id = ? AND user_id = ?`, [orgId, userId])).map(v => v.id));
   const pinsOf = async (orgId, userId) => {
     const [row] = await query(`SELECT pins FROM donor_list_pins WHERE org_id = ? AND user_id = ?`, [orgId, userId]);
@@ -28,7 +55,8 @@ function mount(ctx) {
   };
   routers.r1.get("/donors/list-pins", requireAuth, requireCrm, wrap(async (req, res) => {
     const { orgId, userId } = req.user;
-    res.json({ pins: await pinsOf(orgId, userId), builtIn: BUILT_IN, today: orgToday(await orgTz(orgId)) });   // ORG_TZ_SEAM_OK
+    const pins = await pinsOf(orgId, userId);
+    res.json({ pins, builtIn: BUILT_IN, today: orgToday(await orgTz(orgId)), counts: await countsFor(req, pins) });   // ORG_TZ_SEAM_OK
   }));
   routers.r1.put("/donors/list-pins", requireAuth, requireCrm, wrap(async (req, res) => {
     const { orgId, userId } = req.user;
@@ -42,7 +70,7 @@ function mount(ctx) {
     await run(`INSERT INTO donor_list_pins (org_id, user_id, pins, created_by, created_by_name, updated_at) VALUES (?, ?, ?::jsonb, ?, ?, NOW())
                ON CONFLICT (org_id, user_id) DO UPDATE SET pins = EXCLUDED.pins, updated_at = NOW()`,
       [orgId, userId, JSON.stringify(pins), who.id, who.name]);
-    res.json({ pins });
+    res.json({ pins, counts: await countsFor(req, pins) });
   }));
 }
 

@@ -58,23 +58,5 @@ export function useListFilters() {
   return { f, set, clear };
 }
 
-// DATA-1 item 5 · THE LIST'S READ, AS ONE FUNCTION. The query GET /donors runs for a set of filters
-// (`f`, these keys; `where` already the chips' JSON), so the Directory's rows and a pinned tab's count
-// ask the server the same question, and a tab's count is the number of rows it opens.
-export function listQuery(f, { units = false } = {}) {
-  const qs = new URLSearchParams();
-  const people = f.people || "";
-  const roleQ = people === "donors" ? "donor" : people === "contacts" ? "contact" : people === "everyone" ? "" : "auto";
-  if (roleQ) qs.set("role", roleQ);
-  if (f.fromImport) qs.set("fromImport", f.fromImport);
-  if (f.fromAtlas) qs.set("fromAtlas", f.fromAtlas);
-  if (String(f.search || "").trim()) qs.set("search", String(f.search).trim());
-  if (f.stage) qs.set("stage", f.stage);
-  if (f.owner) qs.set("assignedTo", f.owner);
-  if (f.designation) qs.set("designation", f.designation);
-  if (f.household) qs.set("household", f.household);
-  if (f.status) { const [k, v] = String(f.status).split(":"); qs.set(k, v); }
-  if (f.where) qs.set("where", f.where);
-  if (units) qs.set("households", "1");
-  return qs;
-}
+// DATA-1 item 5: the list's read is shared/listQuery.js, the one the server's tab counts build too.
+export { listQuery } from "../../../shared/listQuery.js";
