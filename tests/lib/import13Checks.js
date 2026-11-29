@@ -110,7 +110,7 @@ async function import13({ ok, api, q, freshOrg, importJob, surfaces: surfaces0, 
   ok("§I13.4 New Donor One reads $500", centsOf((await person("New Donor One")).total_giving) === KEY.lifetimes["New Donor One"], (await person("New Donor One")));
   const rc3 = (await api("GET", `/imports/${p3.importId}`, tok)).body.import || {};
   ok("§I13.6 the headline and the footing count the same list: 15 already here + 1 set aside, both",
-    rc3.footing && rc3.footing.rowsSentence === "22 rows in the file = 6 written + 15 already here + 1 set aside ✓", rc3.footing && rc3.footing.rowsSentence);
+    rc3.footing && rc3.footing.rowsSentence === "22 rows in the file = 6 gifts + 15 already here + 1 set aside ✓", rc3.footing && rc3.footing.rowsSentence);
   await surfaces(ORG, { token: tok, step: "§I13 pass 3", importId: p3.importId });
   // "Update to the file's amount": the one gift edited; Undo puts it back
   const upd = { fileName: "st-001-update.csv", sheets: [{ name: "Sheet1", grid: [["Gift ID", "Donor Name", "Email", "Gift Date", "Amount"], ["ST-001", "Amelia Hart", "amelia.hart@stress.test", "2026-01-15", "$999.00"]] }] };

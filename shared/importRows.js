@@ -44,13 +44,14 @@ export function rowLedger({ tables, usable, aside, totals, totalChecks = [], not
   const out = new Map();   // key → { sheet, line, reason, who, cents }
   const asideAt = (sheet, line, reason, extra = {}) => { const k = key(sheet, line); if (!out.has(k)) out.set(k, { sheet, line, reason, ...extra }); };
   for (const a of aside) asideAt(a.sheet, a.line, a.reason, { who: a.who || null, cents: a.cents ?? null });
-  for (const x of totals) asideAt(x.sheet, x.line, `a ${x.subtotal ? "subtotal" : "total"} row (${fmt$(x.statedCents)}), checked against the rows above it`);
-  for (const x of totalChecks) asideAt(x.sheet, x.line, `not read, check it: ${x.reason}`, { cents: x.statedCents, check: true });   // IMPORT-10
+  for (const x of totals) asideAt(x.sheet, x.line, `a ${x.subtotal ? "subtotal" : "total"} row (${fmt$(x.statedCents)}), checked against the rows above it`, { total: true });
+  for (const x of totalChecks) asideAt(x.sheet, x.line, `not read, check it: ${x.reason}`, { cents: x.statedCents, check: true, total: true });   // IMPORT-10
   for (const x of notes) if (x.label) asideAt(x.sheet, x.line, x.noteLine ? `a note ("${x.text.slice(0, 80)}"), not a person or a gift` : `a section label ("${x.text}"), not a person or a gift`);
   const written = new Set();
   for (const p of people.values()) for (const l of p.lines) written.add(l);
   for (const g of [...gifts, ...pledges, ...noteRows]) written.add(key(g.sheet, g.line));
   let read = 0, wrote = 0;
+  const writtenLines = [];   // TYPES-1: each written row, so it is typed once (shared/importRowKind.js)
   const missing = [], setAside = [], readBySheet = {};   // IMPORT-7: each sheet's rows, for its own line on the receipt
   const used = new Set(usable);
   const leftOut = t => t.kind === "notes" ? "notes about people already on the list" : t.kind === "summary" ? "a summary of amounts with no names" : "a table with no names and no amounts";
@@ -61,8 +62,10 @@ export function rowLedger({ tables, usable, aside, totals, totalChecks = [], not
     if (b.repeatHeader) setAside.push({ sheet: t.sheet, line: b.line, reason: "the header row again (a page break)" });
     else if (!used.has(t)) setAside.push({ sheet: t.sheet, line: b.line, reason: leftOut(t) });
     else if (out.has(k)) setAside.push(out.get(k));
-    else if (written.has(k)) wrote++;
+    else if (written.has(k)) { wrote++; writtenLines.push(k); }
     else missing.push({ sheet: t.sheet, line: b.line, text: b.cells.map(s).filter(Boolean).slice(0, 6).join(" · ") });
   }
-  return { read, written: wrote, setAside, missing, readBySheet, balanced: !missing.length && read === wrote + setAside.length };
+  const out0 = { read, written: wrote, setAside, missing, readBySheet, balanced: !missing.length && read === wrote + setAside.length };
+  Object.defineProperty(out0, "writtenLines", { value: writtenLines, enumerable: false });   // in memory only: a 100,000-row file does not send it to the browser
+  return out0;
 }
