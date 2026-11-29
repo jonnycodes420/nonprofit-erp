@@ -1145,7 +1145,8 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
               // band was told to "Start a subscription".
               const isSubscriber=!!billing.plan&&billing.plan!=="trial"&&billing.plan!=="seed";
               const hasSub=!!billing.hasSubscription;
-              const planLabel=planDisplayName(billing.plan)||billing.plan;
+              const planName=planDisplayName(billing.plan)||billing.plan;
+              const planLabel=planName==="Earlier plan"?"an earlier plan":planName;   // PRICING-2: no old tier name
               return (
               <div style={{display:"flex",flexDirection:"column",gap:10}}>
                 <div style={{fontSize:12.5,color:T.ink3,lineHeight:1.5}}>

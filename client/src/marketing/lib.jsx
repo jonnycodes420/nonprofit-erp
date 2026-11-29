@@ -221,7 +221,7 @@ export function PillarBand({ p, tint = "cream", flip, link, children }) {
 // band, no setup-fee amount and no record count: prices reach a customer on the
 // call, in Jonathan's quote and close link. Nothing here reads /public/pricing,
 // and client/scripts/no-public-prices.mjs fails the build if a figure from
-// pricing.json reaches the site's output.
+// shared/pricing.js reaches the site's output.
 export const PRICING_LINE = "Pricing depends on the size of your donor file and comes with hands-on setup. We'll walk you through it on a call.";
 export function PriceBlock({ h1 }) {
   const H = h1 ? "h1" : "h2";

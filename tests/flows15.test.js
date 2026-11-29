@@ -271,12 +271,15 @@ const mock = http.createServer((req, res) => {
   const tab = ((await api("GET", "/people/everyone-breakdown", tok)).body || {});
   const donorsTab = ((tab.parts || []).find(p => p.key === "donors") || {}).n;
   const records = (bill.pricing1 || bill).records;
-  ok("§5 Records + imported giving with no gift row − every giver not on the tab = the Donors tab, from the tab's own count",
-    records + gap.markedNoGift - gap.giftNotMarked === donorsTab && gap.records === records && gap.donorsTab === donorsTab, { records, gap, donorsTab });
-  ok("§5 each part is named: 1 with imported giving and no gift row (Imelda), 1 erased, 1 archived; the volunteer who gave is on the tab, the never-givers on neither side (DEFINE-1)",
-    gap.markedNoGift === 1 && gap.erasedGivers === 1 && gap.archivedGivers === 1 && gap.unmarkedGivers === 0, gap);
-  ok("§5 and the line is the sum: \"Records N, plus 1 person whose giving was imported with no gift row, minus 1 erased giver whose gifts remain, minus 1 archived giver, is the Donors tab's M.\"",
-    gap.sentence === `Records ${records.toLocaleString("en-US")}, plus 1 person whose giving was imported with no gift row, minus 1 erased giver whose gifts remain, minus 1 archived giver, is the Donors tab's ${donorsTab.toLocaleString("en-US")}.`, gap.sentence);
+  // PRICING-2: a record is a gift in the last 24 months, and an erased person is never one (households.js
+  // PERSON), so the erased giver is on neither side now; anyone whose gifts are all older is the second plus.
+  const olderPart = gap.olderGivers ? `, plus ${gap.olderGivers.toLocaleString("en-US")} ${gap.olderGivers === 1 ? "person" : "people"} whose last gift was more than 24 months ago` : "";
+  ok("§5 Records + imported giving with no gift row + givers older than 24 months − every record not on the tab = the Donors tab, from the tab's own count",
+    records + gap.markedNoGift + gap.olderGivers - gap.giftNotMarked === donorsTab && gap.records === records && gap.donorsTab === donorsTab, { records, gap, donorsTab });
+  ok("§5 each part is named: 1 with imported giving and no gift row (Imelda), the erased giver is no record (PRICING-2), 1 archived; the volunteer who gave is on the tab, the never-givers on neither side (DEFINE-1)",
+    gap.markedNoGift === 1 && gap.erasedGivers === 0 && gap.archivedGivers === 1 && gap.unmarkedGivers === 0, gap);
+  ok("§5 and the line is the sum: \"Records N, plus 1 person whose giving was imported with no gift row, minus 1 archived giver, is the Donors tab's M.\"",
+    gap.sentence === `Records ${records.toLocaleString("en-US")}, plus 1 person whose giving was imported with no gift row${olderPart}, minus 1 archived giver, is the Donors tab's ${donorsTab.toLocaleString("en-US")}.`, gap.sentence);
 
   // ── §6 the Stripe card ──────────────────────────────────────────────────────
   console.log("\n§6 the Stripe card");

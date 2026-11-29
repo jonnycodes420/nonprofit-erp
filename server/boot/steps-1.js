@@ -959,8 +959,8 @@ app.use(require("../../routes/webhooks").routers.r0);
 // parsed object instead of a Buffer and threw on every real delivery. Moved
 // here so it's registered before the global parser, matching /stripe/webhook.
 // ── Platform billing webhook (BUILD-24) ────────────────────────────────────
-// Steward's OWN subscription (the org pays Steward: Core $249 / Team $499,
-// founding partners $199). This is a
+// Steward's OWN subscription (the org pays Steward its band's price, from
+// shared/pricing.js). This is a
 // SEPARATE integration from donation processing: donations flow through each
 // org's CONNECTED Stripe account on the /stripe/webhook endpoint (with its own
 // idempotency + gift recording). The two never cross — different endpoints,

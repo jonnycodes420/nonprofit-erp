@@ -132,10 +132,10 @@ function billingMock() {
       if (req.method === "GET" && cs && sessions[cs[1]]) return res.end(JSON.stringify(sessions[cs[1]]));
       if (req.method === "GET" && /^\/v1\/subscriptions\//.test(req.url)) return res.end(JSON.stringify(SUB));
       // PRICING-1: each test price id answers with its own amount and cadence,
-      // read from pricing.json, and a setup price is one-time.
+      // read from shared/pricing.js (PRICING-2), and a setup price is one-time.
       const pm = req.url.match(/^\/v1\/prices\/price_test_r(\d+)([mys])/);
       if (req.method === "GET" && pm) {
-        const t = require("../pricing.json").tiers.find(x => x.id === "r" + pm[1]);
+        const t = require("../pricing").tierById("r" + pm[1]);
         const usd = pm[2] === "m" ? t.monthlyUsd : pm[2] === "y" ? t.yearlyUsd : t.setupUsd;
         return res.end(JSON.stringify({ id: req.url.split("/")[3], object: "price", unit_amount: usd * 100, currency: "usd",
           ...(pm[2] === "s" ? { recurring: null } : { recurring: { interval: pm[2] === "y" ? "year" : "month", interval_count: 1 } }) }));

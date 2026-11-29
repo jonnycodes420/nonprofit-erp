@@ -52,13 +52,13 @@ for (const [label, re] of BANNED) {
   const hits = clientFiles.filter(f => re.test(read(f)));
   ok(hits.length === 0, `no client source carries ${label} (found in: ${hits.join(", ")})`);
 }
-// The plan picker offers pricing.json's bands and nothing else.
+// The plan picker offers shared/pricing.js's bands and nothing else (PRICING-2: the one price file).
 const picker = read("client/src/components/PlanPicker.jsx");
-// PRICING-1: the bundled list is the first paint and /public/pricing replaces it.
-ok(/import PRICING from "\.\.\/\.\.\/\.\.\/pricing\.json"/.test(picker) && /useState\(PRICING\.tiers\)/.test(picker)
+// The bands are the first paint and /public/pricing (the same file, served) replaces them.
+ok(/import \{ BANDS, annualUsd \} from "\.\.\/\.\.\/\.\.\/shared\/pricing\.js"/.test(picker) && /useState\(FIRST_TIERS\)/.test(picker)
    && /\/public\/pricing/.test(picker) && /tiers\.map/.test(picker),
-   "PlanPicker renders pricing.json's tiers, as the server serves them");
-ok(!/\b(Core|Team)\b/.test(picker) && !/\b249\b/.test(picker), "PlanPicker names no Core, no Team and no $249");
+   "PlanPicker renders shared/pricing.js's bands, as the server serves them");
+ok(!/\b(Core|Team)\b/.test(picker) && !/\$\d/.test(picker.replace(/\/\/.*$/gm, "")), "PlanPicker names no Core, no Team and writes no price of its own");
 // Server: no route is gated on a tier any more (only the Portal tier, which is
 // not the CRM, is refused the CRM).
 // SPLIT-1: the CRM's routes live in server/<domain>/ now.

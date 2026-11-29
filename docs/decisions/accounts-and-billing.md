@@ -84,18 +84,36 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 - **Return typed billing errors, never a raw 500:** `plan_not_configured`, `plan_mode_mismatch`,
   `portal_not_configured` via `billingConfigError`. The client shows them through `billingErrorMessage`.
   (BUILD-24)
-- **`pricing.json` is the one price list, and every number lives there** (PRICING-1). One plan,
-  everything included, unlimited users, no platform fee, month to month. Four bands by RECORDS:
-  $199 up to 500, $299 up to 2,500, $449 up to 10,000, $649 up to 25,000, then a conversation.
-  Yearly is ten times monthly; each band has a one-time setup fee ($250 / $500 / $1,000 / $1,500).
-  The server reads it at boot and serves it at `GET /public/pricing`; signup, Billing and the plan
-  picker read that, so a number changed in the file needs a server deploy and no client build. The
-  client bundle's copy is only the first paint (and the prerendered site line). `pricing.js` adds
-  the lookups; `closeLink.js` builds the plans from it. `legacyTiers` (the GTM-1a t-bands) are
-  recognised for ever and never offered.
-- **A record is one sentence, `recordSentence`, and `countRecords` is that sentence in SQL.** A
-  non-deleted person or organization with at least one gift, any date. Prospects, volunteers and
-  contacts with no gift never count; four gifts from one person is one record. (PRICING-1)
+- **`shared/pricing.js` is the one price file, and every plan dollar amount lives there** (PRICING-2,
+  replacing PRICING-1's `pricing.json`). Three bands by records (`BANDS`: up to 500, 501 to 2,500,
+  2,501 to 10,000), each with a monthly price and a one-time setup fee; over 10,000 is a quote
+  (`QUOTE`), with no computed price. An annual plan is `ANNUAL_MONTHS` (10) times the monthly, billed
+  once a year, and is computed (`annualUsd`), never written down. The browser imports it (named
+  imports only) and the server requires it; root `pricing.js` is a price-free adapter for the
+  server's older callers. The arch-check `plan-prices` rule (a hard rule) fails CI on a plan's dollar
+  amount anywhere else in app code or `scripts/ops/`.
+- **The one price is `priceFor` (shared/pricing.js), read through `server/admin/priceTerms.js`
+  `priceOfOrg(s)`.** Order: free until a date, then a negotiated rate (an /ops term, else a price agreed
+  before PRICING-2 in `orgs.custom_price_cents`), then the quote, then an earlier plan at what Stripe
+  bills (`billing_mrr_cents`), then the band. Billing, the trial reminder, the impact line, the band
+  check and /ops all read it. (PRICING-2)
+- **Plans sold before PRICING-2 are "Earlier plan" (`EARLIER_PLANS`).** Core, Team, Founding,
+  Seed/Growth/Impact, the GTM-1a t-bands and the PRICING-1 r25000 band: recognised by the webhook through
+  their env vars, never named on a screen, never sold by a close link, never measured against a band.
+  An org on one pays what Stripe bills until Jonathan sets its terms on /ops. (PRICING-2)
+- **Per-org terms are set on /ops → Pricing only** (`org_price_terms`): a negotiated rate, setup waived,
+  free until a date, or a quote. Each row carries a reason and the actor stamp; a new term of a kind ends
+  the open one, nothing is deleted. A quote gets its own Stripe prices from /ops (prices only). The
+  super-admin custom-price route answers 410. No org is named in code. (PRICING-2)
+- **A record is a person or organization with a gift in the last 24 months** (PRICING-2, Jonathan
+  29 Nov 2026). `shared/numbers/records.js` holds the count and its `SENTENCE`: households.js PERSON
+  (not deleted, sample or erased) with a money.js GIFT (above $0, not refunded in full, already dated)
+  dated on or after the org's today minus 24 months, in the org's own zone; that day counts. Billing,
+  the band check, /ops, the census and Billing's records-gap line read it.
+- **A band change applies at the next renewal, never mid-cycle, and is never emailed** (PRICING-2).
+  The daily check raises one in-app notice dated the renewal (`tier_notice_*`); the day before it,
+  `applyAgreedBandMoves` swaps the subscription's price with no proration. No yes is asked; the old
+  agree and move-down routes answer 410. An org with terms or on an earlier plan is never moved.
 - **A plan id is `<band>_<cadence>`** (`t5000_yearly`). A yearly plan's first charge is the YEARLY
   figure: read it with `planAmountUsd(plan)`, never `plan.monthlyUsd`, which is still the monthly
   number on purpose. `planInterval(plan)` is what the Stripe price-check compares cadence against.
@@ -198,7 +216,7 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 - **Stripe's $0 `subscription_create` invoice is not a payment.** `invoice.payment_succeeded` with
   `amount_paid: 0` and `billing_reason: "subscription_create"` changes nothing; it used to flip a brand-new
   org from `trialing` to `active` in the second it was born. (FIX-32)
-- **The plan picker (`PlanPicker.jsx`) renders `pricing.json`'s bands and nothing else.** It opens only
+- **The plan picker (`PlanPicker.jsx`) renders `shared/pricing.js`'s bands and nothing else.** It opens only
   for an org whose PAID subscription has lapsed. The retired Core $249 / Team $499 list is gone from the
   client. (FIX-32)
 - **Enforce cross-officer visibility (all portfolios, the officer filter, bulk assign) as admin-only on the

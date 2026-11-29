@@ -1,0 +1,192 @@
+// shared/pricing.js · PRICING-2. ONE PRICE, COMPUTED ONCE.
+//
+// Every dollar amount for a Steward plan is in this file and nowhere else
+// (Jonathan, 29 Nov 2026). Billing, the close link, the webhook's price map,
+// /ops, the Stripe price script and the census all read it. The arch-check
+// `plan-prices` rule fails CI on a plan's dollar amount written anywhere else.
+//
+// The public website shows no price (ONBOARD-4): its one action is booking a
+// call. The site's build fails on any figure from this file
+// (client/scripts/no-public-prices.mjs).
+//
+// Both sides read this file: the browser imports it (ESM, shared/ is
+// "type": "module"), the server requires it (Node 22 loads ESM through
+// require). Import only the names you need, so the browser bundle holds no
+// more of it than the screen shows.
+//
+// WHAT A RECORD IS lives in shared/numbers/records.js with its count, not
+// here: a price is set by the count, it does not define it.
+
+// ── THE BANDS ──────────────────────────────────────────────────────────────
+// `maxRecords` is inclusive: exactly 500 records is the first band, 501 the
+// second. Each band has a monthly price and a one-time setup fee. An annual
+// plan is ANNUAL_MONTHS times the monthly price, billed once a year (ten
+// months for twelve), so the annual figure is computed, never written down.
+// Each band names the env vars that carry its three Stripe price ids; the ids
+// themselves are Jonathan's to create (scripts/ops/stripe-live-prices.js).
+export const BANDS = Object.freeze([
+  Object.freeze({ id: "r500",   maxRecords: 500,   monthlyUsd: 249, setupUsd: 250, label: "Up to 500 records",
+    envMonthly: "STRIPE_PRICE_R500_MONTHLY", envYearly: "STRIPE_PRICE_R500_YEARLY", envSetup: "STRIPE_PRICE_R500_SETUP" }),
+  Object.freeze({ id: "r2500",  maxRecords: 2500,  monthlyUsd: 399, setupUsd: 500, label: "501 to 2,500 records",
+    envMonthly: "STRIPE_PRICE_R2500_MONTHLY", envYearly: "STRIPE_PRICE_R2500_YEARLY", envSetup: "STRIPE_PRICE_R2500_SETUP" }),
+  Object.freeze({ id: "r10000", maxRecords: 10000, monthlyUsd: 529, setupUsd: 750, label: "2,501 to 10,000 records",
+    envMonthly: "STRIPE_PRICE_R10000_MONTHLY", envYearly: "STRIPE_PRICE_R10000_YEARLY", envSetup: "STRIPE_PRICE_R10000_SETUP" }),
+]);
+
+// Ten months for twelve.
+export const ANNUAL_MONTHS = 10;
+export const annualUsd = monthlyUsd => monthlyUsd * ANNUAL_MONTHS;
+
+// Above the top band there is no computed price: Jonathan quotes it and sets
+// it on /ops. A real state with a name, never a missing band.
+export const QUOTE = Object.freeze({
+  id: "quote",
+  minRecords: BANDS[BANDS.length - 1].maxRecords + 1,
+  label: "Over 10,000 records",
+  line: "Your plan is set with Jonathan.",
+});
+
+// The two cadences, by the word a person reads and the word in a plan value
+// (`r2500_yearly`). "yearly" stays the plan-value word, so every existing
+// subscription's metadata still reads.
+export const INTERVALS = Object.freeze({ monthly: "Monthly", yearly: "Annual" });
+
+// ── THE INTERNAL TEST PRICE ────────────────────────────────────────────────
+// One dollar, never offered. Only a super-admin control moves an org onto it.
+// The browser never imports this name, so it is not in any bundle
+// (tests/gtm1a-internal-price.test.js).
+export const INTERNAL_TEST = Object.freeze({
+  id: "internal_test", name: "Internal test", monthlyUsd: 1,
+  env: "STRIPE_PRICE_INTERNAL_TEST", publiclyOfferable: false,
+});
+
+// ── EARLIER PLANS ──────────────────────────────────────────────────────────
+// The plans Steward sold before PRICING-2: their plan values and the env vars
+// that carry their Stripe prices, so the webhook still recognises a renewal.
+// No name and no amount: an org on one pays what its Stripe subscription
+// bills (orgs.billing_mrr_cents) until Jonathan sets its terms on /ops.
+export const EARLIER_PLANS = Object.freeze([
+  ["core", "STRIPE_PRICE_CORE"], ["team", "STRIPE_PRICE_TEAM"], ["founding", "STRIPE_PRICE_FOUNDING"],
+  ["seed", "STRIPE_PRICE_SEED"], ["growth", "STRIPE_PRICE_GROWTH"], ["impact", "STRIPE_PRICE_IMPACT"],
+  ["t1000_monthly", "STRIPE_PRICE_T1000_MONTHLY"], ["t1000_yearly", "STRIPE_PRICE_T1000_YEARLY"],
+  ["t5000_monthly", "STRIPE_PRICE_T5000_MONTHLY"], ["t5000_yearly", "STRIPE_PRICE_T5000_YEARLY"],
+  ["t10000_monthly", "STRIPE_PRICE_T10000_MONTHLY"], ["t10000_yearly", "STRIPE_PRICE_T10000_YEARLY"],
+  ["r25000_monthly", "STRIPE_PRICE_R25000_MONTHLY"], ["r25000_yearly", "STRIPE_PRICE_R25000_YEARLY"],
+].map(([plan, env]) => Object.freeze({ plan, env })));
+export const EARLIER_PLAN_NAME = "Earlier plan";
+
+// $50 a month off, for ever, on whichever band a founding org is on: a Stripe
+// coupon rather than a price, so it survives a band change. Server only.
+export const FOUNDING_COUPON = Object.freeze({ couponId: "Gv9E1KkK", promotionCode: "STEWARD50", offUsdPerMonth: 50 });
+
+// ── LOOKUPS ────────────────────────────────────────────────────────────────
+
+export const bandById = id => BANDS.find(b => b.id === id) || null;
+
+// The band a record count falls in, or QUOTE above the top band. Null only
+// for a count that is not a count.
+export function bandForRecords(n) {
+  const count = Number(n);
+  if (!Number.isFinite(count) || count < 0) return null;
+  return BANDS.find(b => count <= b.maxRecords) || QUOTE;
+}
+
+// A plan value (`r2500_yearly`) → { band, interval }, or null for any plan
+// that is not a current band plan (an earlier plan, the trial, internal).
+export function bandOfPlan(plan) {
+  const m = /^([a-z0-9]+)_(monthly|yearly)$/.exec(String(plan || ""));
+  const band = m && bandById(m[1]);
+  return band ? { band, interval: m[2] } : null;
+}
+
+export const isEarlierPlan = plan => EARLIER_PLANS.some(p => p.plan === String(plan || ""));
+
+// The one answer to "what is this plan called?", for every screen: a band
+// plan is named by its band, every plan sold before PRICING-2 is "Earlier
+// plan" (no old tier name reaches a screen). Null for a value nothing
+// recognises, so a caller shows the raw value rather than a wrong name.
+export function planDisplayName(plan) {
+  const s = String(plan || "").trim();
+  if (!s) return null;
+  if (s === INTERNAL_TEST.id) return INTERNAL_TEST.name;
+  const on = bandOfPlan(s) || (bandById(s) ? { band: bandById(s) } : null);
+  if (on) return on.band.label;
+  if (isEarlierPlan(s)) return EARLIER_PLAN_NAME;
+  if (s === "trial") return "Trial";
+  if (s === "portal") return "Donor Portal";
+  return null;
+}
+
+// The cadence under the name: "Monthly" or "Annual".
+export function planDisplayBand(plan) {
+  const on = bandOfPlan(plan);
+  return on ? INTERVALS[on.interval] : null;
+}
+
+// What one band costs, in whole dollars, for one cadence.
+export function bandPrice(band, interval = "monthly") {
+  if (!band || band === QUOTE || band.id === QUOTE.id) return null;
+  return { monthlyUsd: band.monthlyUsd, annualUsd: annualUsd(band.monthlyUsd), setupUsd: band.setupUsd,
+    chargeUsd: interval === "yearly" ? annualUsd(band.monthlyUsd) : band.monthlyUsd, interval };
+}
+
+// The env var that carries a band's Stripe price for "monthly", "yearly" or
+// "setup".
+export function priceEnvFor(bandId, interval) {
+  const b = bandById(bandId);
+  if (!b) return null;
+  return interval === "yearly" ? b.envYearly : interval === "monthly" ? b.envMonthly : interval === "setup" ? b.envSetup : null;
+}
+
+// ── THE ONE PRICE ──────────────────────────────────────────────────────────
+// What an org pays, and why. Every screen and the Stripe check read this.
+//   org:     { plan, billing_mrr_cents, custom_price_cents }
+//   records: the count from shared/numbers/records.js
+//   terms:   the org's open terms from /ops (server/admin/priceTerms.js):
+//            [{ kind: "rate"|"setup_waived"|"free_until"|"quote", monthly_cents,
+//               annual_cents, until_on, reason }]
+//   today:   "YYYY-MM-DD", the org's civil today (a free_until ends on its day)
+// Returns { source, band, interval, monthlyUsd, annualUsd, chargeUsd, setupUsd,
+//           setupWaived, freeUntil, quote, nextBand, toNextBand, sentence }.
+//
+// Order: free_until beats everything while it runs; a negotiated rate beats
+// the band; a quote org has no computed price, only what Jonathan set; an
+// earlier plan pays what Stripe bills; otherwise the band of its records.
+export function priceFor({ org = {}, records = 0, terms = [], today = null } = {}) {
+  const fits = bandForRecords(records);
+  const onPlan = bandOfPlan(org.plan);
+  const interval = (onPlan && onPlan.interval) || (/_yearly$/.test(String(org.plan || "")) ? "yearly" : "monthly");
+  const open = (terms || []).filter(t => t && !t.ended_at);
+  const term = kind => open.find(t => t.kind === kind) || null;
+  const free = term("free_until");
+  const rate = term("rate");
+  const quote = term("quote");
+  const setupWaived = !!term("setup_waived");
+  const band = fits === QUOTE ? null : fits;
+  const next = band ? BANDS[BANDS.indexOf(band) + 1] || QUOTE : null;
+  const base = {
+    band: band ? band.id : (fits ? QUOTE.id : null), bandLabel: fits ? fits.label : null, interval,
+    setupUsd: setupWaived ? 0 : (band ? band.setupUsd : null), setupWaived,
+    nextBand: next ? next.id : null, nextBandLabel: next ? next.label : null,
+    toNextBand: band ? Math.max(0, band.maxRecords + 1 - Number(records || 0)) : null,
+    freeUntil: null, quote: fits === QUOTE,
+  };
+  const set = (source, monthlyCents, annualCents) => {
+    const m = monthlyCents == null ? null : monthlyCents / 100;
+    const a = annualCents != null ? annualCents / 100 : (m == null ? null : annualUsd(m));
+    return { ...base, source, monthlyUsd: m, annualUsd: a, chargeUsd: interval === "yearly" ? a : m };
+  };
+  if (free && (!today || !free.until_on || String(free.until_on).slice(0, 10) >= today))
+    return { ...set("free_until", 0, 0), freeUntil: free.until_on ? String(free.until_on).slice(0, 10) : null };
+  if (rate) return set("rate", rate.monthly_cents, rate.annual_cents);
+  // A price agreed before PRICING-2 (the super-admin custom price, a signed
+  // quote): a negotiated rate that has no reason row yet.
+  if (org.custom_price_cents != null) return set("rate", Number(org.custom_price_cents), null);
+  if (fits === QUOTE) return quote ? set("quote", quote.monthly_cents, quote.annual_cents) : set("quote", null, null);
+  if (isEarlierPlan(org.plan)) {
+    const c = org.billing_mrr_cents == null ? null : Number(org.billing_mrr_cents);
+    return set("earlier", c, c == null ? null : c * 12);   // billing_mrr_cents is the monthly figure
+  }
+  if (!band) return set("none", null, null);
+  return set("band", band.monthlyUsd * 100, annualUsd(band.monthlyUsd) * 100);
+}

@@ -156,6 +156,31 @@ function unsharedWrites(f) {
   return bad;
 }
 
+// PRICING-2 · ONE PRICE FILE. A plan's dollar amount lives in shared/pricing.js and nowhere else in
+// app code or scripts/ops. Two shapes: a price key given a number (`monthlyUsd: 249`), and a dollar
+// figure of any band's monthly, annual or setup price (read from shared/pricing.js, so this check
+// holds no copy) on a line that talks about a plan. Also any "$NNN/mo" or "$NNN a month" on a line
+// naming a plan, tier, band or an old tier name, which is how "Team $499" was written.
+const PRICE_HOME = new Set(["shared/pricing.js"]);
+const PRICE_KEY = /\b(monthlyUsd|yearlyUsd|annualUsd|setupUsd|amountUsd|priceUsd)\s*:\s*\d/;
+const PLAN_WORDS = /\b(plan|band|Team|Core|Founding|Seed|Sapling|Orchard|Forest|setup fee|subscription)\b/;
+const PER_MONTH = /\$\s?\d{2,3}(,\d{3})?\s*(\/\s*mo\b|\/\s*month|a month|per month)/;
+let PLAN_FIGURE = null;
+function planFigure() {
+  if (PLAN_FIGURE) return PLAN_FIGURE;
+  const file = path.join(ROOT, "shared", "pricing.js");
+  const P = fs.existsSync(file) ? require(file) : { BANDS: [], annualUsd: n => n };
+  const figs = new Set();
+  for (const b of P.BANDS) for (const n of [b.monthlyUsd, P.annualUsd(b.monthlyUsd), b.setupUsd]) { figs.add(String(n)); figs.add(Number(n).toLocaleString("en-US")); }
+  PLAN_FIGURE = figs.size ? new RegExp("\\$\\s?(" + [...figs].map(x => x.replace(",", ",")).join("|") + ")(?![\\d,])") : /$^/;
+  return PLAN_FIGURE;
+}
+const isPriceScope = f => (isAppCode(f) || /^scripts\/ops\/.+\.js$/.test(f)) && !PRICE_HOME.has(f) && !/^client\/src\/marketing\//.test(f);
+const planPriceLine = l => PRICE_KEY.test(l) || (PLAN_WORDS.test(l) && (planFigure().test(l) || PER_MONTH.test(l)));
+// A comment line is not a price anyone reads; a price in code or copy is.
+const isCommentLine = l => /^\s*(\/\/|\*|\/\*|\{\s*\/\*)/.test(l);
+const countPlanPrices = f => read(f).split("\n").filter(l => !isCommentLine(l) && planPriceLine(l)).length;
+
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|avif)$/i;
 const IMAGE_OK = f => f.startsWith("client/src/assets/") || f.startsWith("assets/");
 
@@ -240,6 +265,13 @@ const CHECKS = {
     measure: files => Object.fromEntries(files.filter(f => SHELLS.has(f)).map(f => [f, lineCount(f)])),
     worse: (key, now, base) => base == null ? `${key} has no cap in the baseline`
       : now > base ? `${key} grew to ${now} lines (cap ${base}); put the new code in its parts` : null,
+  },
+  // PRICING-2: zero in the build that made it, so a hard rule.
+  "plan-prices": {
+    what: "a plan's dollar amount written outside shared/pricing.js (a hard rule: the one price file)",
+    hard: true,
+    measure: files => Object.fromEntries(files.filter(isPriceScope).map(f => [f, countPlanPrices(f)]).filter(([, n]) => n > 0)),
+    worse: (key, now) => `${key}: ${now} line(s) with a plan's dollar amount; read it from shared/pricing.js (BANDS, annualUsd, priceFor)`,
   },
   "big-images": {
     what: `committed images over ${IMAGE_MAX / 1024} KB outside client/src/assets/ and assets/ (a hard rule)`,

@@ -19,23 +19,15 @@ const { computeTrialEnd, TRIAL_DAYS } = require("./trialEnd");
 const { DEFAULT_TZ } = require("./orgTime");
 const PRICING = require("./pricing");
 
-// The three plans a close link may sell, and what they cost. These prices are
-// the live commercial model as of BUILD-90 (they superseded the lower set
-// BUILD-24 shipped). The Stripe Price ids behind them are Jonathan's to
-// create — anything that spends or charges money is — so each plan names the
-// env var that carries its id rather than an id.
-// LEGACY — the three plans BUILD-90 sold. Real organisations are on these
-// Stripe prices right now, so the ids and the env vars do not move. GTM-1a
-// stopped OFFERING them (there is one plan now, priced by band) but a close
-// link may still name one, and the webhook must still recognise a renewal.
-const LEGACY_CLOSE_PLANS = [
-  { id: "founding", name: "Founding", monthlyUsd: 199, env: "STRIPE_PRICE_FOUNDING" },
-  { id: "core",     name: "Core",     monthlyUsd: 249, env: "STRIPE_PRICE_CORE" },
-  { id: "team",     name: "Team",     monthlyUsd: 499, env: "STRIPE_PRICE_TEAM" },
-];
+// PRICING-2: the plans Steward sold before (Founding, Core, Team and the
+// GTM-1a t-bands) are gone from this catalogue with their prices. An org on
+// one is recognised by the webhook through shared/pricing.js EARLIER_PLANS
+// and pays what its Stripe subscription bills until Jonathan sets its terms
+// on /ops. No close link can sell one.
+const LEGACY_CLOSE_PLANS = [];
 
 // GTM-1a — THE PLANS ON SALE. One plan, three bands, two cadences, built from
-// shared/pricing.js so the page, the checkout sentence and the Stripe
+// shared/pricing.js so Billing, the checkout sentence and the Stripe
 // price-check all read one list. A plan id is `<tier>_<cadence>`, e.g.
 // `t5000_yearly`, and that string is what lands in orgs.plan and in the
 // subscription metadata.
@@ -44,14 +36,14 @@ const tierPlans = (t, legacy) => {
   // FIX-4 6 — THE PLAN HAS A NAME. `name` reaches the welcome email's
   // subject line, the founder notification and every admin refusal, and it
   // read "Steward · Up to 5,000 active donors" — a specification where a
-  // name belongs. Seed / Sapling / Orchard, with the size after it.
+  // name belongs. PRICING-2: "Steward · 501 to 2,500 records".
   TIER_CLOSE_PLANS.push({
-    id: `${t.id}_monthly`, name: `${t.name} · ${t.band.toLowerCase()}`, tierId: t.id, interval: "month",
+    id: `${t.id}_monthly`, name: `Steward · ${t.band.toLowerCase()}`, tierId: t.id, interval: "month",
     tierName: t.name, band: t.band, setupUsd: t.setupUsd ?? null, setupEnv: t.envSetup || null,
     monthlyUsd: t.monthlyUsd, amountUsd: t.monthlyUsd, env: t.envMonthly, ...(legacy ? { legacy: true } : {}),
   });
   TIER_CLOSE_PLANS.push({
-    id: `${t.id}_yearly`, name: `${t.name} · ${t.band.toLowerCase()}, yearly`, tierId: t.id, interval: "year",
+    id: `${t.id}_yearly`, name: `Steward · ${t.band.toLowerCase()}, annual`, tierId: t.id, interval: "year",
     tierName: t.name, band: t.band,
     // `monthlyUsd` stays the MONTHLY figure because that is what it has always
     // meant; `amountUsd` is what Stripe actually charges on the first charge,
@@ -60,12 +52,8 @@ const tierPlans = (t, legacy) => {
     monthlyUsd: t.monthlyUsd, amountUsd: t.yearlyUsd, env: t.envYearly, ...(legacy ? { legacy: true } : {}),
   });
 };
-// PRICING-1: the four record bands are on sale. The GTM-1a t-bands are not,
-// but an org may be on one, so their plans stay in the catalogue as legacy:
-// the webhook still recognises them and nothing offers them.
+// PRICING-2: the three record bands are on sale; above them is a quote.
 const LEGACY_TIER_PLANS = [];
-{ const before = TIER_CLOSE_PLANS.length; for (const t of PRICING.LEGACY_TIERS) tierPlans(t, true);
-  LEGACY_TIER_PLANS.push(...TIER_CLOSE_PLANS.splice(before)); }
 for (const t of PRICING.TIERS) tierPlans(t, false);
 
 // The $1 internal price. In this catalogue because the checkout machinery is

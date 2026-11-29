@@ -6,6 +6,7 @@
 //   /ops/imports       LEAD-IMPORT-1, upload a walk report or the lead's summary (opsImportRoutes.js)
 //   /ops/journey, /ops/flow DEVBOARD-3, the Journey and How-it-works tabs (opsJourneyRoutes.js)
 //   /ops/onboarding    ONBOARD-2, the Onboarding tab (server/onboard/opsBoardRoutes.js)
+//   /ops/pricing       PRICING-2, the Pricing tab: per-org terms (opsPricingRoutes.js)
 //
 // GET /ops is read-only. It never writes a row (the worker's opsBoardRefresh writes the one
 // cached snapshot), never shows a donor, a secret, an address or a connection
@@ -139,6 +140,8 @@ function mount(ctx) {
   // ONBOARD-2: the Onboarding tab, behind this same door, and its worker job.
   require("../onboard/opsBoardRoutes").mount(app, { query, run, wrap, opsOnly, opsLimiter });
   require("../onboard/jobs").define(ctx);
+  // PRICING-2: the Pricing tab (per-org terms, band changes, quote prices), behind this same door.
+  require("./opsPricingRoutes").mount(app, { query, run, wrap, opsOnly, opsLimiter, withTransaction: ctx.withTransaction, runTx: ctx.runTx, billing: ctx.billing });
   // SALES-1: the Sales tab, Steward's own CRM, behind this same door.
   require("./sales/routes").mount(app, { query, run, wrap, opsOnly, billing: ctx.billing });
   require("./sales/routesB").defineJobs({ query, run });   // SALES-1 Part B: the sales mailbox read, on the worker

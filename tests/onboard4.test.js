@@ -83,9 +83,11 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
   // ── §2 · NO PRICE AND NO "FREE" ON THE PUBLIC SITE ──────────────────────────────────
   {
     const { execFileSync } = require("child_process");
-    const { priceRules, findPrices } = await import(path.join(CLIENT, "scripts", "no-public-prices.mjs"));
-    const pricing = JSON.parse(fs.readFileSync(path.join(ROOT, "pricing.json"), "utf8"));
-    const rules = priceRules(pricing);
+    const { sharedPriceRules, findPrices } = await import(path.join(CLIENT, "scripts", "no-public-prices.mjs"));
+    // PRICING-2: the figures come from shared/pricing.js, the one price file.
+    const P2 = require("../shared/pricing.js");
+    const pricing = { tiers: P2.BANDS.map(b => ({ monthlyUsd: b.monthlyUsd, setupUsd: b.setupUsd })) };
+    const rules = await sharedPriceRules();
     // The planted page: the checker must catch the old price line, a setup fee and Start free.
     const planted = findPrices(`<p>Everything included, from $${pricing.tiers[0].monthlyUsd}/mo.</p><p>A one-time setup fee of $${pricing.tiers[1].setupUsd.toLocaleString("en-US")}.</p><a>Start free</a>`, rules, "planted");
     ok("§2 the checker catches a planted price, a setup fee and Start free", ["price", "setup fee", "free offer"].every(k => planted.some(h => h.kind === k)), planted);

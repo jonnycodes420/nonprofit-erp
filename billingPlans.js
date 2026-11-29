@@ -18,12 +18,12 @@
 // the webhook the moment it exists — a plan value the webhook does not know
 // is a subscription that silently stops updating the org's plan.
 const PRICING = require("./pricing");
+// PRICING-2: the bands on sale (shared/pricing.js BANDS) and every plan sold
+// before them (EARLIER_PLANS), each with the env var that carries its price.
 const TIER_PLAN_IDS = [];
-// PRICING-1: the record bands and the GTM-1a t-bands orgs may still be on.
-const ALL_TIERS = [...PRICING.TIERS, ...PRICING.LEGACY_TIERS];
-for (const t of ALL_TIERS) TIER_PLAN_IDS.push(`${t.id}_monthly`, `${t.id}_yearly`);
+for (const t of PRICING.TIERS) TIER_PLAN_IDS.push(`${t.id}_monthly`, `${t.id}_yearly`);
 const BILLING_PLAN_VALUES = new Set([
-  "core", "team", "founding", "seed", "growth", "impact",
+  ...PRICING.EARLIER_PLANS.map(p => p.plan),
   PRICING.INTERNAL_TEST.id, ...TIER_PLAN_IDS,
 ]);
 
@@ -31,25 +31,15 @@ const BILLING_PLAN_VALUES = new Set([
 // Returns null when the price isn't one we recognize.
 function planForPriceId(priceId, env = process.env) {
   if (!priceId) return null;
-  const entries = [
-    [env.STRIPE_PRICE_CORE, "core"],
-    [env.STRIPE_PRICE_TEAM, "team"],
-    [env.STRIPE_PRICE_FOUNDING, "founding"],
-    [env.STRIPE_PRICE_SEED, "seed"],
-    [env.STRIPE_PRICE_GROWTH, "growth"],
-    [env.STRIPE_PRICE_IMPACT, "impact"],
-    [env[PRICING.INTERNAL_TEST.env], PRICING.INTERNAL_TEST.id],
-  ];
-  // The six tier prices, monthly and yearly. Appended rather than written out
-  // so the list cannot fall behind pricing.js.
-  for (const t of ALL_TIERS) {
+  const entries = PRICING.EARLIER_PLANS.map(p => [env[p.env], p.plan]);
+  entries.push([env[PRICING.INTERNAL_TEST.env], PRICING.INTERNAL_TEST.id]);
+  for (const t of PRICING.TIERS) {
     entries.push([env[t.envMonthly], `${t.id}_monthly`]);
     entries.push([env[t.envYearly], `${t.id}_yearly`]);
   }
   const hit = entries.find(([pid]) => pid && pid === priceId);
   return hit ? hit[1] : null;
 }
-
 // The plan a subscription currently reflects: prefer the live price (survives a
 // portal plan switch), fall back to metadata.plan (reliable at checkout time).
 function planFromSubscription(sub, env = process.env) {

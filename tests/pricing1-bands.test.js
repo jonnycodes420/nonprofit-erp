@@ -6,14 +6,17 @@
 // its monthly starts, and that growing past a band never changes a price
 // without the owner's yes.
 //
+// PRICING-2 re-read it: the prices, the count and the band move are PRICING-2's (shared/pricing.js,
+// shared/numbers/records.js; the edges and the 24-month window are tests/pricing2.test.js). What
+// stays here is the close link's money and the move at renewal.
+//
 // WHAT WOULD MAKE THIS FAIL (each planted and watched go red before the green
 // was trusted):
 //   · a prospect, volunteer or contact with no gift counted       → §1
-//   · a band edge off by one (`<` for `<=`)                       → §2
+//   · a close link selling a band at a price shared/pricing.js does not hold → §2
 //   · the setup fee missing from Checkout, or on it twice          → §3
 //   · the first invoice (it carries the setup fee) ending the trial → §3
-//   · a note after ONE month over                                  → §4
-//   · a price that moves without the owner's yes                   → §4
+//   · a band change that moves the price before the renewal (mid-cycle) → §4
 //   · a custom-price org measured or moved                         → §5
 //
 //   §1  the count is people with at least one gift
@@ -21,7 +24,7 @@
 //   §3  the close link charges the setup fee once and the monthly starts on the first charge date
 //       (ONBOARD-4: public signup is closed, so §2 and §3 go through Jonathan's close link, the
 //       one way in, which builds the same Checkout from the same plans)
-//   §4  one month over changes nothing; two months sends a note; the price moves only with a yes
+//   §4  crossing a band raises an in-app notice dated the renewal; the price moves at the renewal, unprorated
 //   §5  a custom-price org is never moved
 //
 // Run on the scratch stack: BASE, DATABASE_URL, and the shard server env in
@@ -33,7 +36,7 @@ const stripe = require("stripe")("sk_test_dummy");
 const { BASE, ok, summary, login, api, q, closeDb, BILLING_MOCK_PORT } = require("./helpers");
 const PRICING = require("../pricing");
 const { computeTrialEnd } = require("../trialEnd");
-const { testNow } = require("./clock");
+const { testNow, dayOffset } = require("./clock");
 
 const SECRET = process.env.STRIPE_BILLING_WEBHOOK_SECRET || process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
 const ORG = "org_p1bands", CUSTOM = "org_p1custom";
@@ -41,6 +44,8 @@ const SUPER = "p1-super@t.local";
 const ADMIN = "p1-admin@t.local", CUST_ADMIN = "p1-custom@t.local", PW = "loadtest1234";
 const SIGNUP = n => `p1-signup-${n}@pricing1.test`;
 const DAY = 86400000;
+// PRICING-2: a record is a gift in the last 24 months, so the fixtures give a month ago.
+const RECENT = dayOffset(-30);
 
 // ── the platform-billing Stripe mock ───────────────────────────────────────
 // Every test price id answers with its own amount from pricing.json; it
@@ -114,15 +119,15 @@ async function addPerson(org, id, { gifts = 0, deleted = false, types = null } =
   await q(`INSERT INTO donors (id,org_id,name,total_giving,deleted_at${types ? ",person_types" : ""}) VALUES ($1,$2,$3,0,$4${types ? ",$5" : ""})`,
     [id, org, "Person " + id, deleted ? new Date(testNow()).toISOString() : null, ...(types ? [JSON.stringify(types)] : [])]);
   for (let i = 0; i < gifts; i++) {
-    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,created_by,created_by_name) VALUES ($1,$2,$3,25,'2019-03-01','system:test','test')`,
-      [`g_${id}_${i}`, org, id]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,created_by,created_by_name) VALUES ($1,$2,$3,25,$4,'system:test','test')`,
+      [`g_${id}_${i}`, org, id, RECENT]);
   }
 }
 // N people with one gift each, in one statement.
 async function addGivers(org, prefix, n) {
   await q(`INSERT INTO donors (id,org_id,name,total_giving) SELECT $2 || g, $1, 'Giver ' || g, 25 FROM generate_series(1,$3::int) g`, [org, prefix, n]);
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,created_by,created_by_name)
-           SELECT 'g_' || $2 || g, $1, $2 || g, 25, '2026-01-10', 'system:test', 'test' FROM generate_series(1,$3::int) g`, [org, prefix, n]);
+           SELECT 'g_' || $2 || g, $1, $2 || g, 25, $4, 'system:test', 'test' FROM generate_series(1,$3::int) g`, [org, prefix, n, RECENT]);
 }
 const orgRow = async id => (await q(`SELECT plan, subscription_status, trial_ends_at, tier_notice_band, tier_notice_effective_at,
     tier_notice_agreed_at, setup_fee_cents, setup_fee_paid_at, custom_price_cents FROM orgs WHERE id=$1`, [id]))[0];
@@ -153,25 +158,24 @@ const orgRow = async id => (await q(`SELECT plan, subscription_status, trial_end
   ok("…and the sentence that defines it travels with it", r.body.sentence === PRICING.RECORD_SENTENCE, r.body.sentence);
   const st = await api("GET", "/billing/status", admin);
   ok("Billing shows the same count and how it is counted", st.body.records === 2 && st.body.recordSentence === PRICING.RECORD_SENTENCE
-    && st.body.band && st.body.band.label === "Up to 500 records" && st.body.priceUsd === 199, st.body);
+    && st.body.band && st.body.band.label === "Up to 500 records" && st.body.priceUsd === PRICING.tierById("r500").monthlyUsd, st.body);
 
   console.log("\n— §2 · every band edge picks the right price and setup fee —");
-  const EDGES = [[500, "r500", 199, 250], [501, "r2500", 299, 500], [2500, "r2500", 299, 500], [2501, "r10000", 449, 1000],
-                 [10000, "r10000", 449, 1000], [10001, "r25000", 649, 1500], [25000, "r25000", 649, 1500]];
+  // PRICING-2: the figures are shared/pricing.js's; the edges themselves are tests/pricing2.test.js.
+  const EDGES = [500, 501, 2500, 2501, 10000].map(n => { const t = PRICING.tierForRecordCount(n); return [n, t.id, t.monthlyUsd, t.setupUsd]; });
   for (const [n, band, monthly, setup] of EDGES) {
     const before = sessions.length;
-    const t = PRICING.tierForRecordCount(n);
-    const su = await close(SIGNUP(n), "Edge " + n, `${t ? t.id : "none"}_monthly`);
+    const su = await close(SIGNUP(n), "Edge " + n, `${band}_monthly`);
     const s = sessions[before];
-    ok(`${n.toLocaleString("en-US")} records: ${band}, $${monthly}/month, $${setup} setup`,
-      t && t.id === band && t.monthlyUsd === monthly && t.setupUsd === setup && su.status === 201 && su.body.monthlyUsd === monthly
+    ok(`${n.toLocaleString("en-US")} records: ${band}, $${monthly}/month, $${setup} setup, and the close link sells exactly that`,
+      su.status === 201 && su.body.monthlyUsd === monthly
       && s && s.form.get("line_items[0][price]") === `price_test_${band}m` && s.form.get("line_items[1][price]") === `price_test_${band}s`,
       { status: su.status, body: su.body, items: s && [s.form.get("line_items[0][price]"), s.form.get("line_items[1][price]")] });
   }
-  ok("25,001 records: talk to us, no band and no price", PRICING.tierForRecordCount(25001) === null);
+  ok("10,001 records: a quote, no band and no price", PRICING.tierForRecordCount(10001) === null);
   const yb = sessions.length;
   const yr = await close(SIGNUP("y"), "Edge yearly", "r2500_yearly");
-  ok("yearly is ten times monthly ($2,990) with the same setup fee", yr.status === 201 && PRICING.tierById("r2500").yearlyUsd === 2990
+  ok("annual is ten times monthly with the same setup fee", yr.status === 201 && PRICING.tierById("r2500").yearlyUsd === PRICING.tierById("r2500").monthlyUsd * 10
     && sessions[yb] && sessions[yb].form.get("line_items[0][price]") === "price_test_r2500y" && sessions[yb].form.get("line_items[1][price]") === "price_test_r2500s", yr.body);
 
   console.log("\n— §3 · the close link charges the setup fee once and the monthly starts on the first charge date —");
@@ -224,38 +228,30 @@ const orgRow = async id => (await q(`SELECT plan, subscription_status, trial_end
   ok("a second completion is still one org and one setup fee, paid at the same moment",
     orgs[0].n === 1 && after.setup_fee_cents === 25000 && new Date(after.setup_fee_paid_at).getTime() === new Date(paidAt).getTime(), after);
 
-  console.log("\n— §4 · one month over changes nothing; two months sends a note; the price moves only with a yes —");
+  console.log("\n— §4 · crossing a band: an in-app notice dated the renewal, and the price moves at the renewal —");
   await addGivers(ORG, "dp_", 499);    // 2 + 499 = 501, one over the first band
   const upd0 = updates.length;
-  r = await api("GET", "/billing/donor-band?recount=1&at=2026-08-15T12:00:00Z", admin);
+  const renewAt = new Date((await q(`SELECT current_period_end FROM orgs WHERE id=$1`, [ORG]))[0].current_period_end).getTime();
+  r = await api("GET", "/billing/donor-band?recount=1", admin);
   let row = await orgRow(ORG);
-  ok("August, 501 records: over, one month, no note", r.body.count === 501 && r.body.over === true && r.body.monthsOver === 1 && !r.body.noted
-    && !row.tier_notice_band && row.plan === "r500_monthly", { body: r.body, row });
-  r = await api("GET", "/billing/donor-band?recount=1&at=2026-09-15T12:00:00Z", admin);
-  row = await orgRow(ORG);
-  ok("September, still over: two months running, the note goes out for the next band",
-    r.body.noted === true && r.body.monthsOver === 2 && row.tier_notice_band === "r2500", { body: r.body, row });
-  ok("…the change waits at least thirty days", new Date(row.tier_notice_effective_at).getTime() - Date.parse("2026-09-15T12:00:00Z") >= 30 * DAY - 1000,
-    row.tier_notice_effective_at);
+  ok("501 records: the notice is raised for the next band, dated the next renewal", r.body.count === 501 && r.body.noted === true
+    && row.tier_notice_band === "r2500" && Math.abs(new Date(row.tier_notice_effective_at).getTime() - renewAt) < 1000, { body: r.body, row });
   ok("…and the price has not moved", row.plan === "r500_monthly" && updates.length === upd0, { plan: row.plan, updates: updates.length - upd0 });
-  r = await api("POST", "/billing/band/apply-now", admin, { at: new Date(new Date(row.tier_notice_effective_at).getTime() + 5 * DAY).toISOString() });
+  r = await api("POST", "/billing/band/apply-now", admin, { at: new Date(renewAt - 3 * DAY).toISOString() });
   row = await orgRow(ORG);
-  ok("after the notice period, without the owner's yes, nothing moves", r.status === 200 && r.body.up.length === 0
+  ok("three days before the renewal, nothing moves (never mid-cycle)", r.status === 200 && r.body.moved.length === 0
     && row.plan === "r500_monthly" && updates.length === upd0, { body: r.body, plan: row.plan });
   const st2 = await api("GET", "/billing/status", admin);
-  ok("Billing shows the note, the next band's price and the date", st2.body.notice && st2.body.notice.band === "r2500" && st2.body.notice.monthlyUsd === 299
-    && !st2.body.notice.agreedAt, st2.body.notice);
+  ok("Billing shows the notice, the next band's price and the renewal date", st2.body.notice && st2.body.notice.band === "r2500"
+    && st2.body.notice.monthlyUsd === PRICING.tierById("r2500").monthlyUsd && !!st2.body.notice.effectiveAt, st2.body.notice);
   r = await api("POST", "/billing/band/agree", admin);
-  ok("the owner says yes", r.status === 200, r.body);
-  r = await api("POST", "/billing/band/apply-now", admin, { at: new Date(Date.parse("2026-09-15T12:00:00Z") + 10 * DAY).toISOString() });
-  row = await orgRow(ORG);
-  ok("…a yes does not move it before the notice period ends", r.body.up.length === 0 && row.plan === "r500_monthly", { body: r.body, plan: row.plan });
+  ok("there is nothing to agree to: the old yes route says so and changes nothing", r.status === 410 && (await orgRow(ORG)).plan === "r500_monthly", r.body);
   SUB = { id: "sub_p1_bands", status: "active", items: { data: [{ id: "si_bands", price: { id: "price_test_r500m", recurring: { interval: "month" } } }] } };
-  r = await api("POST", "/billing/band/apply-now", admin, { at: new Date(new Date(row.tier_notice_effective_at).getTime() + DAY).toISOString() });
+  r = await api("POST", "/billing/band/apply-now", admin, { at: new Date(renewAt - 12 * 60 * 60 * 1000).toISOString() });
   row = await orgRow(ORG);
   const up = updates[updates.length - 1];
-  ok("with the yes and after the date, the subscription moves to the next band's price, unprorated",
-    r.body.up.length === 1 && row.plan === "r2500_monthly" && up && up.form.get("items[0][price]") === "price_test_r2500m"
+  ok("the day of the renewal, the subscription moves to the next band's price, unprorated, so the renewal invoice is the first at it",
+    r.body.moved.length === 1 && row.plan === "r2500_monthly" && !row.tier_notice_band && up && up.form.get("items[0][price]") === "price_test_r2500m"
     && up.form.get("proration_behavior") === "none", { body: r.body, plan: row.plan, sent: up && Object.fromEntries(up.form) });
 
   console.log("\n— §5 · a custom-price org is never moved —");
@@ -271,8 +267,8 @@ const orgRow = async id => (await q(`SELECT plan, subscription_status, trial_end
   const c3 = await api("POST", "/billing/band/apply-now", custAdmin, { at: "2026-12-01T12:00:00Z" });
   const crow = await orgRow(CUSTOM);
   ok("900 records on a $149 custom price: never measured against a band",
-    c1.body.checked === false && c1.body.reason === "custom_price" && c2.body.reason === "custom_price", { c1: c1.body, c2: c2.body });
-  ok("…and never moved, even with a notice and a yes on file", c3.body.up.length === 0 && crow.plan === "r500_monthly"
+    c1.body.checked === false && c1.body.reason === "terms" && c2.body.reason === "terms", { c1: c1.body, c2: c2.body });
+  ok("…and never moved, even with a notice on file", c3.body.moved.length === 0 && crow.plan === "r500_monthly"
     && crow.custom_price_cents === 14900 && updates.length === upd1, { body: c3.body, row: crow });
   const cst = await api("GET", "/billing/status", custAdmin);
   ok("Billing shows the agreed price and its end date", cst.body.customPrice && cst.body.customPrice.usd === 149

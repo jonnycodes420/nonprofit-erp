@@ -981,23 +981,21 @@ function AppShell() {
     )}
     {/* ── GTM-1b 1 · YOU HAVE GROWN PAST YOUR BAND ──────────────────────
         Brass, not red: this is not a failure and nothing is wrong. It is
-        news, with a date attached, and the date is at least thirty days out.
+        news, with a date attached: the org's next renewal (PRICING-2).
         It says plainly that nothing has changed — the single most important
         sentence on it, because the natural reading of a billing banner is
         that you have already been charged. */}
     {donorBand?.notice&&!donorBand.notice.dismissedAt&&(
       <div data-testid="band-notice" style={{background:T.gold700,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
         <span style={{flex:1,minWidth:240}}>
-          {/* PRICING-1: the count is the TOTAL records, over the band two months running. */}
+          {/* PRICING-2: records crossed into another band; the price changes at the next renewal, never mid-cycle. */}
           <strong style={{color:T.gold50}}>You have {Number(donorBand.notice.count||0).toLocaleString()} records</strong>
-          {", more than your plan's band for two months running. "}
+          {`, which puts you in the ${String(donorBand.notice.nextBandLabel||"next").toLowerCase()} band. `}
           {donorBand.notice.nextMonthlyUsd
-            ? <>The next band, {String(donorBand.notice.nextBandLabel||"").toLowerCase()}, is ${donorBand.notice.nextMonthlyUsd} a month. </>
-            : <>Above {String(donorBand.notice.nextBandLabel||"").replace(/ records$/,"").toLowerCase()} records is a conversation rather than a price. </>}
-          <strong style={{color:T.gold50}}>Nothing changes without your yes</strong>
-          {donorBand.notice.effectiveAt
-            ? <>, and not before {new Date(donorBand.notice.effectiveAt).toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}.</>
-            : <>.</>}
+            ? <>That band is ${donorBand.notice.nextMonthlyUsd.toLocaleString("en-US")} a month, from your next renewal{donorBand.notice.effectiveAt
+                ? <> on {new Date(donorBand.notice.effectiveAt).toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</> : null}. </>
+            : <>Above 10,000 records your plan is set with Jonathan. </>}
+          <strong style={{color:T.gold50}}>Nothing changes before then.</strong>
         </span>
         <button onClick={()=>navigateTo("settings",{section:"billing"})}
           style={{background:T.gold500,border:"none",borderRadius:8,color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>

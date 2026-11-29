@@ -438,7 +438,7 @@ const SERVED_TEXT = { "shared/helpArticles.js": fs.readFileSync(path.join(ROOT, 
     // lead's book-a-demo source tag are unchanged.
     const reach = { ...SRC_TEXT,
       "client/src/pages/LostAndFound.jsx": lfSrc,
-      "pricing.json": fs.readFileSync(path.join(ROOT, "pricing.json"), "utf8") };
+      "shared/pricing.js": fs.readFileSync(path.join(ROOT, "shared", "pricing.js"), "utf8") };
     const demos = Object.entries(reach).filter(([, t]) => /Book a (20-minute )?demo/i.test(t)).map(([f]) => f);
     ok("no \"Book a demo\" anywhere on the site", demos.length === 0, demos);
     // Every link to /book, in any file a visitor reaches, says Book a call.
@@ -487,7 +487,7 @@ const SERVED_TEXT = { "shared/helpArticles.js": fs.readFileSync(path.join(ROOT, 
     // units (a component, or one article or guide), comments, inline styles
     // and example screens removed.
     const texts = { ...Object.fromEntries(Object.entries(SRC_TEXT).filter(([f]) => /\.jsx?$/.test(f))),
-      "pricing.json": fs.readFileSync(path.join(ROOT, "pricing.json"), "utf8") };
+      "shared/pricing.js": fs.readFileSync(path.join(ROOT, "shared", "pricing.js"), "utf8") };
     const found = [], orphans = [], unlinked = [];
     for (const [f, raw] of Object.entries(texts)) {
       // CONTENT-1: a glossary term's calc block is worked example arithmetic.
@@ -588,7 +588,7 @@ const SERVED_TEXT = { "shared/helpArticles.js": fs.readFileSync(path.join(ROOT, 
       const AVOID = [/money left on the table/i, /\bleads?\b(?!\s+(?:gifts?|donors?|times?)\b)/i, /\bconversions?\b/i, /\bchurn/i,
         /\brecovered\b/i, /\bwon back\b/i, /revenue leakage/i, /\bAI-powered\b/i];
       const TECHNICAL = /^\/(security|subprocessors|dpa|your-data|status|legal\/)/;
-      const PRICING_TIERS = JSON.parse(fs.readFileSync(path.join(ROOT, "pricing.json"), "utf8")).tiers;
+      const PRICING_TIERS = require("../pricing").TIERS;   // PRICING-2: shared/pricing.js, the one price file
       const prices = [...PRICING_TIERS.flatMap(t => [t.monthlyUsd, t.yearlyUsd])].map(n => "$" + n.toLocaleString("en-US"));
       const priceRe = new RegExp("(" + prices.map(p => p.replace(/[$,]/g, m => "\\" + m)).join("|") + ")(?![\\d,])");
       const hit = { dash: [], avoid: [], users: [], price: [], blocks: [], tier: [], size: [], line: [] };
@@ -608,7 +608,11 @@ const SERVED_TEXT = { "shared/helpArticles.js": fs.readFileSync(path.join(ROOT, 
         // block (Home and /pricing); everywhere else, no plan price at all.
         const html = page.slice(page.indexOf('<div id="root">'));
         const outside = text(html) + " " + r.title + " " + r.description;   // ONBOARD-4: no price anywhere, the block included
-        { const m = outside.match(priceRe); if (m) hit.price.push(r.path + " " + m[0]); }
+        // PRICING-2: a plan figure is a price when price words sit beside it (the site checker's rule);
+        // "a handwritten note for $100 to $249" on What's new is a donor amount.
+        for (const m of outside.matchAll(new RegExp(priceRe.source, "g"))) {
+          if (/\/\s*mo\b|\/\s*month|\/\s*year|\b(a|per) (month|year)\b|\b(monthly|yearly|annual(ly)?|plan|plans|pricing|price|priced|subscription|billed|costs?)\b/i.test(outside.slice(Math.max(0, m.index - 60), m.index + 60))) { hit.price.push(r.path + " " + m[0]); break; }
+        }
         if (/class="price-block"/.test(html)) {
           hit.blocks.push(r.path);
           if (!text(html.match(/<section class="price-block"[\s\S]*?<\/section>/)[0]).includes(FROM_LINE)) hit.line.push(r.path);

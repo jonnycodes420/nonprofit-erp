@@ -1,26 +1,32 @@
 import { useEffect, useState } from "react";
 import { apiFetch, billingErrorMessage } from "../api";
 import { T, Modal } from "./shared";
-import PRICING from "../../../pricing.json";
+import { BANDS, annualUsd } from "../../../shared/pricing.js";   // PRICING-2: the one price file
+
+// The first paint, until /public/pricing answers (the same file, served).
+const FIRST_TIERS = BANDS.map(b => ({ id: b.id, band: b.label, monthlyUsd: b.monthlyUsd, yearlyUsd: annualUsd(b.monthlyUsd) }));
 
 // In-app plan-selection modal for an org whose PAID subscription has ended
 // (read-only, or cancelled after the first charge). It launches a real Stripe
 // Checkout for the chosen band. It is deliberately separate from the Stripe
 // Customer Portal, which only manages an existing subscription.
 //
-// FIX-32: the plans are pricing.json's and nothing else: one plan, everything
+// FIX-32: the plans are shared/pricing.js's and nothing else: one plan, everything
 // included, priced on active donors, monthly or yearly. It used to render the
 // retired legacy prices. A trial cancelled inside its thirty days never
 // opens this: it gets "Keep Steward" on the plan it already chose (App.jsx).
 export default function PlanPicker({ open, onClose }) {
   const [loading, setLoading] = useState(null);
   const [interval, setInterval] = useState("monthly");
-  // PRICING-1: the server's list, so a price changed in pricing.json shows here
-  // without a client build. The bundled copy is the first paint.
-  const [tiers, setTiers] = useState(PRICING.tiers);
+  // The server's list (shared/pricing.js, served), with the record sentence.
+  const [tiers, setTiers] = useState(FIRST_TIERS);
+  const [recordSentence, setRecordSentence] = useState("");
   useEffect(() => {
     if (!open) return;
-    apiFetch("/public/pricing").then(p => { if (Array.isArray(p?.tiers) && p.tiers.length) setTiers(p.tiers); }).catch(() => {});
+    apiFetch("/public/pricing").then(p => {
+      if (Array.isArray(p?.tiers) && p.tiers.length) setTiers(p.tiers);
+      if (p?.recordSentence) setRecordSentence(p.recordSentence);
+    }).catch(() => {});
   }, [open]);
 
   if (!open) return null;
@@ -57,12 +63,12 @@ export default function PlanPicker({ open, onClose }) {
           <div style={{ fontSize:14,color:T.ink3,maxWidth:480,margin:"0 auto",lineHeight:1.5 }}>
             One plan, everything included. The price follows how many records you have. Your donors, gifts and history are exactly as you left them.
           </div>
-          <div style={{ fontSize:12,color:T.ink3,maxWidth:480,margin:"8px auto 0",lineHeight:1.5 }}>{PRICING.recordSentence}</div>
+          <div style={{ fontSize:12,color:T.ink3,maxWidth:480,margin:"8px auto 0",lineHeight:1.5 }}>{recordSentence}</div>
           <div role="group" aria-label="Billing interval" style={{ display:"inline-flex",gap:4,marginTop:16,background:T.bg2,borderRadius:99,padding:4 }}>
             {["monthly","yearly"].map(iv => (
               <button key={iv} onClick={() => setInterval(iv)} aria-pressed={interval === iv}
                 style={{ background:interval === iv ? T.white : "transparent",border:"none",borderRadius:99,padding:"6px 14px",fontSize:12,fontWeight:700,color:T.ink,cursor:"pointer" }}>
-                {iv === "monthly" ? "Monthly" : "Yearly, two months free"}
+                {iv === "monthly" ? "Monthly" : "Annual, ten months for twelve"}
               </button>
             ))}
           </div>

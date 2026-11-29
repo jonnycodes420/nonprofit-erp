@@ -27,15 +27,13 @@
 // query parameters the app reads") impossible to honour and broken billing
 // for the organisations already paying.
 //
-// EVERY NUMBER COMES FROM pricing.json, the same list the signup route prices
-// against and closeLink.js builds its Stripe plans from. A price on this page
-// that disagrees with the price on the card is the defect BUILD-90 shipped a
-// Stripe price-check for.
+// PRICING-2: this page shows no price at all; the prices are in
+// shared/pricing.js, which Billing, the close link and Stripe read, and which
+// this page never imports.
 // LANDING-5 · NO TIERS ON THE MARKETING SITE. The four cards and the compare
 // table are gone: one block says where the price starts and that everything
 // is included, and the one button is Book a call. Billing, the Stripe prices
-// and the in-app plans are unchanged (pricing.json still lists them; the
-// signup route and Settings, Billing still read them).
+// and the in-app plans read shared/pricing.js.
 //
 // A SIGNED-IN organisation that lands here to change plan (UpgradeModal)
 // still gets its way through: one button to Settings, Billing.

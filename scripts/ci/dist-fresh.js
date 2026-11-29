@@ -43,8 +43,8 @@ const path = require("path");
 
 // What the client bundle is built from. client/ is the app; the rest are the
 // files outside it that client/src imports or globs (shared/, the three root
-// CommonJS modules Lost & Found bundles, pricing.json, the changelog entries).
-const INPUTS = ["client", "shared", "lapseRule.js", "drift.js", "orgTime.js", "pricing.json", "docs/changelog"];
+// CommonJS modules Lost & Found bundles, the changelog entries; shared/ holds the price file).
+const INPUTS = ["client", "shared", "lapseRule.js", "drift.js", "orgTime.js", "docs/changelog"];
 const STAMP = ".steward-build.json";
 
 function git(repo, args) {

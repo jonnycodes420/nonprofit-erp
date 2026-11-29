@@ -136,6 +136,7 @@ rather than writing a second.
 | What the people someone brought in gave since (CONNECT-1) | `shared/numbers/broughtIn.js`: the people linked to a connector by Introduced by or Guest of, and their gifts dated on or after the link (money.js's rule); the figure sources `brought-in-people` and `brought-in-gifts` |
 | Campaign and goal pace (FLOWS-7) | `shared/numbers/pace.js`: `paceOf` (On pace only when the share raised or committed is at least the share of time gone and the projection reaches the goal; Behind pace with the gap in dollars), `paceMath` (the projection). The server attaches it; no screen works it out |
 | Who an audience reaches and why not (FLOWS-7) | `shared/numbers/audienceReasons.js`: Everyone's people only, each in one place by the send's own decision; the Overview, the campaign editor and the send read it |
+| Records, the count a price is set by (PRICING-2) | `shared/numbers/records.js`: `RECORD` (a person with a gift in the last 24 months, the org's own days), `countRecords`, `countRecordsFor`, `SENTENCE`; the price itself is `shared/pricing.js` `priceFor` |
 | Tasks due or overdue (FLOWS-7) | `shared/numbers/taskDue.js`: `VIEW_SQL` (Tasks' views), `dueFor` (the morning email's list), `teamCounts` (its team row) |
 
 Every number on a screen is a `<Figure>` with a `source` (CLAUDE.md), so the place that computes it
@@ -275,6 +276,7 @@ each one matches:
 | `short-ids` | none (a hard rule, IDS-1) | a line of server code with `uuid().slice(` or `randomUUID().slice(`, or a UUID with its dashes stripped cut to 12 hex or fewer. A new row id is `newId(prefix)` from `server/shared/newId.js` |
 | `split-shells` | `server.js`, `db.js` and `client/src/components/DonorProfile.jsx`, each with the length SPLIT-2 left it | count `\n`; a shell may not grow past its baseline. New code goes in its parts: `server/boot/` (helpers, steps), `server/db/` (pool, query helpers, schema, `ddl/partN.js`, seed) and `components/profile/` (the `useProfile*` hooks, the tabs, the rail) |
 | `boot-shares` | none (a hard rule, SPLIT-2) | in `server/boot/helpers-N.js` and `steps-N.js`, a write to a module-scope name (outside the `__boot.register` bind) whose next statement is not `__share({ name })`; without it every other module keeps reading the old value |
+| `plan-prices` | none (a hard rule, PRICING-2) | a line of app code or `scripts/ops/` (not `shared/pricing.js`, not comments, not the marketing site, which shows none) with a price key given a number (`monthlyUsd: 249`), or a band's figure or a "$NNN a month" beside a plan word |
 | `big-images` | none (it is a hard rule, not a ratchet) | any committed image over 500 KB outside `client/src/assets/` and `assets/` |
 
 A pattern match will miss things and catch some innocent lines. That is the trade: it is a
