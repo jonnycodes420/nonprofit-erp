@@ -207,11 +207,14 @@ async function main() {
   // POLISH-13 item 5 (W-1119-Atlas-13): the receipt and the row say the date in words, from the one
   // setting (shared/importUndo.js), and past its window an import says so (main: no sentence at all).
   const IU = await import("../shared/importUndo.js");
-  const wantOpen = IU.undoWords(IU.undoUntil("sheet", rc.committedAt || rc.committed_at || testNow()), { now: testNow(), shape: "sheet" });
+  // MAIN-FIX: the server says the day in the org's zone (orgTz → normalizeTimezone); so does the check,
+  // or from midnight UTC until midnight in the org's zone the two name different days.
+  const orgZone = require("../orgTime").normalizeTimezone((await one("SELECT timezone FROM orgs WHERE id=$1", [ORG])).timezone);
+  const wantOpen = IU.undoWords(IU.undoUntil("sheet", rc.committedAt || rc.committed_at || testNow()), { now: testNow(), timeZone: orgZone, shape: "sheet" });
   // POLISH-15 item 5: the words are "Undo available until <date> (<length> from the import)."
   ok("§3b the receipt and its row say \"Undo available until <date> (30 days from the import).\"",
     /^Undo available until [A-Z][a-z]{2} \d{1,2}, \d{4} \(30 days from the import\)\.$/.test(rc.undoSentence || "") && row5.undoSentence === rc.undoSentence
-      && rc.undoSentence === IU.undoWords(rc.undoUntil, { now: testNow(), shape: "sheet" }), JSON.stringify([rc.undoSentence, row5.undoSentence, wantOpen]));
+      && rc.undoSentence === IU.undoWords(rc.undoUntil, { now: testNow(), timeZone: orgZone, shape: "sheet" }), JSON.stringify([rc.undoSentence, row5.undoSentence, wantOpen]));
   const [{ c: was }] = await q(`SELECT committed_at AS c FROM imports WHERE id=$1`, [RUN]);
   await q(`UPDATE imports SET committed_at = committed_at - INTERVAL '31 days' WHERE id=$1`, [RUN]);
   const old5 = (await api("GET", `/imports/${RUN}`, tok)).body.import || {};
