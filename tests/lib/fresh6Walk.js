@@ -107,11 +107,11 @@ async function walk(page, fx) {
   // ── 4 · A TASK AND A NOTE, ON SCREEN WITHIN 1.5 S OF THE CLICK, WHILE THE PROFILE'S RE-READS ARE SLOW ──
   await open(`/donors/${fx.people.b}`);
   const made = async (label, clicks, text, postRe) => {
-    const t0 = Date.now();
+    const t0 = performance.now();
     const r = await holding(page, /^\/donors\/[^/]+(\/tasks|\/conversations|)$/, async () => {
       const answered = page.waitForResponse(x => x.request().method() === "POST" && postRe.test(new URL(x.url()).pathname), { timeout: 15000 }).then(x => x.status()).catch(() => null);
       await clicks();
-      const at = await page.waitForFunction(s => document.body.innerText.includes(s), text, { timeout: SEEN_MS + 2500, polling: 30 }).then(() => Date.now() - t0).catch(() => null);
+      const at = await page.waitForFunction(s => document.body.innerText.includes(s), text, { timeout: SEEN_MS + 2500, polling: 30 }).then(() => performance.now() - t0).catch(() => null);
       return { at, status: await answered };
     }, 2000);
     push({ label, ok: r.status && r.status < 300 && r.at != null && r.at <= SEEN_MS, ms: r.at, status: r.status });
@@ -165,8 +165,8 @@ async function walk(page, fx) {
   {
     await open(`/donors/${fx.people.a}`);
     const shown = await page.waitForSelector('[data-testid="dp-room-to-give"]', { timeout: 15000 }).then(() => true).catch(() => false);
-    let at = null; const t0 = Date.now();
-    const seen = r => { if (r.request().method() === "GET" && new RegExp(`/donors/${fx.people.a}/room-to-give$`).test(new URL(r.url()).pathname) && at == null) at = Date.now() - t0; };
+    let at = null; const t0 = performance.now();
+    const seen = r => { if (r.request().method() === "GET" && new RegExp(`/donors/${fx.people.a}/room-to-give$`).test(new URL(r.url()).pathname) && at == null) at = performance.now() - t0; };
     page.on("response", seen);
     const del = await page.evaluate(async ([api, gid]) => {
       const tk = localStorage.getItem("npe_token");
