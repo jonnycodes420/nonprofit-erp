@@ -12,6 +12,7 @@ import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { EMPTY_FILTERS, FILTER_KEYS, listQuery } from "../../lib/listFilters";
 import { EMPTY_WHERE, whereParam } from "../DonorFilters";
+import { shownTags } from "../../lib/internalLabels";
 
 const BUILT_IN = { all: "All", mine: "Mine", no_owner: "No owner" };
 const tab = on => ({ background: "none", border: "none", borderBottom: "2px solid " + (on ? T.greenDk : "transparent"), padding: "8px 2px", marginRight: 14,
@@ -137,7 +138,7 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
         </select>
         <select aria-label="Tag" data-testid="chip-tag" disabled={orJoin} value={tagNow} onChange={e => setCond("tags", e.target.value ? { field: "tags", op: "is", value: e.target.value } : null)} style={chipSel(!!tagNow)}>
           <option value="">Tag: any</option>
-          {optionsOf("tags").map(o => <option key={o.value} value={o.value}>Tag: {o.label}</option>)}
+          {optionsOf("tags").filter(o => shownTags([o.value]).length).map(o => <option key={o.value} value={o.value}>Tag: {o.label}</option>)}
         </select>
         {orJoin && <span style={{ fontSize: 12, color: T.ink3 }}>Your filters match any one condition; set them to match all to use these.</span>}
       </div>
