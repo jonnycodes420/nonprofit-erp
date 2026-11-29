@@ -374,6 +374,7 @@ async function main() {
     // the stored totals as the after-change step writes them, so a merge's recompute moves nothing
     await q(`UPDATE donors SET total_giving=250, gift_count=1, last_gift_date='2026-03-02', last_gift_amount=250, first_gift_date='2026-03-02' WHERE id=$1`, [D("ruth1")]);
     await add("caps", "ODALYS MCBRIDE-O'NEILL", { address: "7 Tamarack Way", city: "Orono", state: "ME", zip: "04473" });
+    await add("low", "teodor brannigan", { address: "2 Spoke Ln", city: "Camden", state: "ME", zip: "04843" });
     await add("bounce", "Pelham Strake", { email: "pelham@bounce.example.org", email2: "p.strake@example.org", bounced: true, address: "3 Kettle Rd", city: "Bath", state: "ME", zip: "04530" });
     await add("nozip", "Imogen Tarrant", { address: "18 Weir Road", city: "Belfast", state: "ME", household: D("hh1") });
     await add("noaddr", "Linus Tarrant", { household: D("hh1") });
@@ -425,6 +426,13 @@ async function main() {
     const ed = await api("POST", "/data-health/suggestions/accept", tokD, { items: [{ kind: "email_bounced", key: bnc.key, edit: "pelham.s@example.org" }] });
     const em = await one(`SELECT email, email2, notes, email_unreachable FROM donors WHERE id=$1`, [D("bounce")]);
     ok("§10 Edit writes what she typed; the bounced address moves to Notes", ed.status === 201 && em.email === "pelham.s@example.org" && /pelham@bounce\.example\.org/.test(em.notes || "") && em.email_unreachable === false, em);
+    // the staging re-check (DATA-1): Undo of a name is a line in that name's History, beside the Accept
+    const low = ((await sug("?kind=name_case")).rows || []).find(r => r.donorId === D("low")) || {};
+    const nacc = await api("POST", "/data-health/suggestions/accept", tokD, { items: [{ kind: "name_case", key: low.key }] });
+    const nund = await api("POST", "/data-health/suggestions/undo", tokD, { batchId: nacc.body && nacc.body.nameBatchId });
+    const fhist = (await api("GET", `/donors/${encodeURIComponent(low.donorId)}/field-history?field=name`, tokD)).body || {};
+    const fromDH = (fhist.rows || []).filter(r => r.fromKind === "data_health");
+    ok("§10 a name's History lists the Accept and its Undo, each from Data health", nacc.status === 201 && nund.status === 200 && fromDH.length === 2, [nacc.status, nund.status, (fhist.rows || []).map(r => r.from)]);
     const s3 = await sug();
     ok("§10 an accepted suggestion leaves the queue, and the count follows", s3.total === (s3.rows || []).length && s3.total === s2.total - ((all.body && all.body.accepted) || []).length - 1, [s3.total, s2.total]);
   }
