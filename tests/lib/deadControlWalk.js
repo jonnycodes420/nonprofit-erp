@@ -25,7 +25,7 @@ async function everyControlAnswers(browser, { auth, api, password, officer = nul
     officer = off.status === 200 ? off.body : null;
     ok("the walk can sign in as the seeded staff member", !!officer, off.status);
   }
-  const t0 = Date.now();
+  const t0 = performance.now();
   const global = new Map();
   const pageFor = async (a, { orgsSeen } = {}) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -85,7 +85,7 @@ async function everyControlAnswers(browser, { auth, api, password, officer = nul
   // second screen: it is dead too.
   const once = [...global].filter(([, v]) => v !== "alive" && v !== "dead").map(([k, v]) => `${v} · ${k.replace(/^\w+\|/, "")}`);
   ok("every control answers a click · the controls shown on one screen only", once.length === 0, once.slice(0, 6));
-  console.log(`  · every-control pass: ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  console.log(`  · every-control pass: ${((performance.now() - t0) / 1000).toFixed(0)} s`);
 }
 
 module.exports = { everyControlAnswers };

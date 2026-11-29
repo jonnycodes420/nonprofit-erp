@@ -114,8 +114,8 @@ async function clickAndWatch(page, scope, key, { onDialogBox } = {}) {
     clicked = await el.click({ timeout: 2500 }).then(() => true).catch(() => false);
   }
   let after = before;
-  const t0 = Date.now();
-  while (clicked && Date.now() - t0 < WAIT_MS) {
+  const t0 = performance.now();
+  while (clicked && performance.now() - t0 < WAIT_MS) {
     await page.waitForTimeout(100);
     after = await page.evaluate(() => ({ url: location.href, muts: window.__dc ? window.__dc.muts : 0, dialogs: window.__dc ? window.__dc.dialogs() : 0 })).catch(() => ({ url: "(navigated)", muts: 0, dialogs: 0 }));
     if (events.length || after.url !== before.url || after.muts !== before.muts) break;
@@ -180,7 +180,7 @@ async function deadControls(page, { what = "", scope = null, skip = null, global
     // A destructive control an earlier click revealed ("Remove it" under "Remove this journey?") is
     // that click's confirm: the earlier click was answered, and this one is never pressed.
     if (destructive && !first.has(c.key)) { res.skipped.push(c.label + " (a confirm's second step: never pressed)"); continue; }
-    const t0 = Date.now();
+    const t0 = performance.now();
     let r = await clickAndWatch(page, scope, c.key);
     if (r.found && !r.clicked && depth > 0) {   // something covered it: open the screen afresh, once
       await reopen(page, home, settle);
@@ -193,7 +193,7 @@ async function deadControls(page, { what = "", scope = null, skip = null, global
       const again = await clickAndWatch(page, scope, c.key);
       if (again.found && again.clicked) r = again;
     }
-    if (process.env.DC_DEBUG) console.log(`    dc ${String(Date.now() - t0).padStart(5)}ms ${c.key} → ${r.found ? (r.clicked ? r.how.join(", ") || "NOTHING" : "not clickable") : "gone"}`);
+    if (process.env.DC_DEBUG) console.log(`    dc ${String(Math.round(performance.now() - t0)).padStart(5)}ms ${c.key} → ${r.found ? (r.clicked ? r.how.join(", ") || "NOTHING" : "not clickable") : "gone"}`);
     if (!r.found || !r.clicked) continue;   // it went away with an earlier click (a menu closed)
     res.checked++;
     const name = `${what ? what + " · " : ""}${c.label}`;
