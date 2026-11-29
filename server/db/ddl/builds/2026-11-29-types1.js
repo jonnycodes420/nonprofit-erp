@@ -102,6 +102,7 @@ async function run(pool) {
     LANGUAGE plpgsql AS $$
     DECLARE o RECORD;
     BEGIN
+      IF current_setting('steward.typed_import', true) IS DISTINCT FROM 'on' THEN RETURN NEW; END IF;   -- the typed door (a merge's Undo puts back what it took)
       SELECT id, amount, refund_of INTO o FROM gifts WHERE id = NEW.gift_id AND org_id = NEW.org_id;
       IF o.id IS NULL OR o.amount <= 0 OR o.refund_of IS NOT NULL THEN
         RAISE EXCEPTION 'TYPES-1: a soft credit points at a gift received in this org (% is not one)', NEW.gift_id USING ERRCODE = 'check_violation';
