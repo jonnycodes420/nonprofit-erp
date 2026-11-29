@@ -25,7 +25,11 @@ const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one :
 const fmt$ = c => (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const unreadableDateReason = words => `a date Steward couldn't read ("${s(words).slice(0, 40)}")`;
-export const EMAIL_ONLY_REASON = email => `only an email (${email}), no name`;
+// TYPES-1: the real cause, when it is one: a row with more or fewer cells than the header reads shifted, so its
+// name landed in another column (a comma inside an unquoted name or address is the usual one)
+export const EMAIL_ONLY_REASON = (email, shift = null) => shift
+  ? `only an email (${email}), no name: this row has ${shift.cells} cells where the header has ${shift.header}, so its columns read shifted (look for a comma inside a name or address that is not in quotes)`
+  : `only an email (${email}), no name`;
 export const REFUND_UNMATCHED = cents => `a refund with no gift to match (${fmt$(cents)})`;
 
 // One per understand() call: the first line each gift ID was on. The same ID on

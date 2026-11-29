@@ -19,12 +19,15 @@
 //     person of its own (matched against the org like any other, or created),
 //     so the credit is a real gift_soft_credits row, never money and never text.
 "use strict";
+import { kindWords, saysSoftCredit } from "./importRowKind.js";
 
 const PLEDGE_RE = /\b(pledge|pledged|commitment|committed|promise|promised)\b/i;
 const PAYMENT_RE = /\b(payments?|pmts?|pymts?|paid|installments?|instalments?)\b/i;   // eKYROS writes "Pledge Pmt"
 
-export const typeSaysPledge = t => !!t && PLEDGE_RE.test(t) && !PAYMENT_RE.test(t);
-export const typeSaysPayment = t => !!t && PAYMENT_RE.test(t);
+// TYPES-1: read through the one word rule, so "pledge_payment" is a payment and "Pledge-Commitment" a pledge
+// (a \b does not split on "_"), and a soft credit is never a pledge or a payment (shared/importRowKind.js)
+export const typeSaysPledge = t => !!t && !saysSoftCredit(t) && PLEDGE_RE.test(kindWords(t)) && !PAYMENT_RE.test(kindWords(t));
+export const typeSaysPayment = t => !!t && !saysSoftCredit(t) && PAYMENT_RE.test(kindWords(t));
 
 // gifts with typePayment and no pledgeOf get the person's pledge in this file.
 export function linkTypePayments(gifts, pledges) {

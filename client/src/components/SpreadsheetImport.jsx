@@ -253,12 +253,12 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
       try {
         const s = await readSheetFile(file);
         if (!live) return;
-        const rows = s.reduce((a, sh) => a + (sh.grid || []).length, 0);
-        setPhase(`Read ${n(rows, "row")}${s.length > 1 ? ` on ${n(s.length, "sheet")}` : ""}. Giving each sheet its role`);
+        // TYPES-1: no row count here: the header is not a row, and the one count is the receipt's (shared/importReceipt.js)
+        setPhase(`Opened ${s.length > 1 ? n(s.length, "sheet") : file.name}. Giving each sheet its role`);
         const wbk = await workbookRolesOf(file, s);
         if (!live) return;
         if (wbk) { setWorkbook(wbk); setBusy(""); setPhase(""); return; }
-        setPhase(`Read ${n(rows, "row")}${s.length > 1 ? ` on ${n(s.length, "sheet")}` : ""}. Matching the people in it with everyone already in Steward`);
+        setPhase(`Opened ${s.length > 1 ? n(s.length, "sheet") : file.name}. Matching the people in it with everyone already in Steward`);
         setSheets(s);
       }
       catch (e) { if (live) { setMsg(e && e.unreadable ? e.message : "Steward could not open that file: " + errorMessage(e)); setBusy(""); } }

@@ -862,7 +862,10 @@ function peopleLine(r, summary) {
   const gifts = Number(r.gifts_created) || 0, rowsIn = Number(r.rows_in) || 0;
   const made = Number(r.donors_created) || 0;
   const matched = summary.peopleMatched != null ? Number(summary.peopleMatched) || 0 : Number(r.donors_merged) || Number(summary.donorsMatched) || 0;
-  if (rowsIn || gifts || !(made + matched)) return { peopleRowsIn: null, peopleSentence: null };
+  // TYPES-1: rows_in is every row of the file now (people too), so a file of people is one whose receipt has no money rows
+  const rc = summary.receipt && summary.receipt.parts ? summary.receipt.parts : null;
+  const moneyRows = rc ? rc.gift + rc.pledge_payment + rc.refund + rc.pledge + rc.soft_credit + rc.already : rowsIn;
+  if (moneyRows || gifts || !(made + matched)) return { peopleRowsIn: null, peopleSentence: null };
   const rowsP = summary.personRowsInFile != null ? Number(summary.personRowsInFile) || 0 : null;
   const folded = rowsP != null ? Math.max(0, rowsP - made - matched) : 0;
   const n = (k, w) => `${k.toLocaleString("en-US")} ${k === 1 ? w : w + "s"}`;
