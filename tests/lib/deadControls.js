@@ -30,7 +30,7 @@ const WAIT_MS = 2000;
 const DESTRUCTIVE = /\b(delete|remove|discard|erase|deactivate|revoke|disconnect|archive|trash|unlink|reset|cancel (the )?(plan|subscription|gift|recurring))\b/i;
 const OUTWARD = /^(send\b|send |publish|go live|charge|pay |refund|launch|sign out|log ?out|switch to |start (the )?(trial|subscription)|buy\b|upgrade\b)/i;
 // FRESH-4's change marks are polled on their own: a click is not answered by one.
-const POLL = /\/changes\/marks(\?|$)/;
+const POLL = /\/changes\/marks(\?|$)|\/perf\/page-ready/;   // and the page-ready beacon
 const ASSET = /\.(js|mjs|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|map)(\?|$)|\/_vercel\/|fonts\.(googleapis|gstatic)|\/favicon/;
 
 // Installed in the page: a mutation counter and the control finder. A control's key is its
@@ -48,11 +48,21 @@ const PROBE = () => {
   const label = el => (el.getAttribute("aria-label") || el.innerText || el.title || el.getAttribute("data-testid") || el.value || "")
     .replace(/\s+/g, " ").trim().slice(0, 70);
   const SEL = 'button, a, [role=button], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=tab], [role=link], [role=option], summary';
-  dc.list = scope => {
-    const host = scope ? document.querySelector(scope) : document.body;
-    if (!host) return [];
+  // Something drawn as a button in the top bar is one to a person: a bordered, rounded box of a few
+  // words with no control in it or around it (the org pill was a <div> drawn so, and did nothing).
+  const looksLikeAButton = el => {
+    if (el.closest(SEL) || el.querySelector(SEL) || !el.closest(".app-topbar")) return false;
+    const st = getComputedStyle(el), words = (el.innerText || "").trim();
+    return parseFloat(st.borderTopWidth) > 0 && parseFloat(st.borderTopLeftRadius) >= 6 && words.length > 0 && words.length <= 40 && !el.querySelector("div");
+  };
+  // Each control once, in page order, with its key: its region, its tag and its label, and an index
+  // among the controls that share them.
+  const controls = host => {
     const seen = new Map(), out = [];
-    for (const el of host.querySelectorAll(SEL)) {
+    const all = [...host.querySelectorAll(SEL)];
+    for (const el of host.querySelectorAll(".app-topbar div, .app-topbar span")) if (looksLikeAButton(el)) all.push(el);
+    all.sort((a, b) => a === b ? 0 : (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);   // in page order
+    for (const el of all) {
       if (el.matches("button, a") && el.parentElement && el.parentElement.closest(SEL) && !el.parentElement.closest(SEL).matches("a[href], summary")) continue;
       if (el.disabled || el.getAttribute("aria-disabled") === "true" || !shown(el)) continue;
       // A choice already made (the open tab, the pressed toggle) rightly does nothing again.
@@ -62,26 +72,23 @@ const PROBE = () => {
       const region = el.closest('[role=dialog],[aria-modal=true],.modal,[data-modal]') ? "dialog" : el.closest(".app-content") ? "page" : "chrome";
       const base = `${region}|${el.tagName.toLowerCase()}|${lab}`;
       const n = seen.get(base) || 0; seen.set(base, n + 1);
-      const href = el.tagName === "A" ? (el.getAttribute("href") || "") : "";
-      out.push({ key: `${base}|${n}`, region, label: lab, tag: el.tagName.toLowerCase(), href,
-        realHref: !!href && href !== "#" && !/^javascript:/i.test(href), destructive: el.hasAttribute("data-destructive") });
+      out.push({ el, key: `${base}|${n}`, region, lab });
     }
     return out;
   };
-  dc.find = (scope, key) => {
+  dc.list = scope => {
     const host = scope ? document.querySelector(scope) : document.body;
-    const seen = new Map();
-    for (const el of (host || document.body).querySelectorAll(SEL)) {
-      if (el.matches("button, a") && el.parentElement && el.parentElement.closest(SEL) && !el.parentElement.closest(SEL).matches("a[href], summary")) continue;
-      if (el.disabled || el.getAttribute("aria-disabled") === "true" || !shown(el)) continue;
-      if (["aria-selected", "aria-pressed", "aria-checked"].some(a => el.getAttribute(a) === "true") || el.getAttribute("aria-current")) continue;
-      const lab = label(el); if (!lab) continue;
-      const region = el.closest('[role=dialog],[aria-modal=true],.modal,[data-modal]') ? "dialog" : el.closest(".app-content") ? "page" : "chrome";
-      const base = `${region}|${el.tagName.toLowerCase()}|${lab}`;
-      const n = seen.get(base) || 0; seen.set(base, n + 1);
-      if (`${base}|${n}` === key) return el;
-    }
-    return null;
+    if (!host) return [];
+    return controls(host).map(({ el, key, region, lab }) => {
+      const href = el.tagName === "A" ? (el.getAttribute("href") || "") : "";
+      return { key, region, label: lab, tag: el.tagName.toLowerCase(), href,
+        realHref: !!href && href !== "#" && !/^javascript:/i.test(href), destructive: el.hasAttribute("data-destructive") };
+    });
+  };
+  dc.find = (scope, key) => {
+    const host = (scope && document.querySelector(scope)) || document.body;
+    const hit = controls(host).find(c => c.key === key);
+    return hit ? hit.el : null;
   };
   dc.dialogs = () => [...document.querySelectorAll('[role=dialog],[aria-modal=true],[role=alertdialog]')].filter(shown).length;
 };
@@ -147,13 +154,12 @@ async function restore(page, r, { settle, base, home }) {
 // global: a Map shared by every screen of a walk. A rail or top-bar control is judged on the first
 // screen that shows it; one that does nothing there may only lead to where it already is (the
 // wordmark on Home), so it gets one more screen and is dead only when it does nothing on both.
-async function deadControls(page, { what = "", scope = null, skip = null, global = new Map(), settle = null, max = 90, depth = 1, home = null } = {}) {
+async function deadControls(page, { what = "", scope = null, skip = null, global = new Map(), settle = null, max = 90, depth = 1, home = null, done = new Set() } = {}) {
   await page.evaluate(PROBE);
   home = home || page.url();
   const res = { checked: 0, dead: [], acted: [], skipped: [], hrefs: 0 };
   const skipRe = skip ? new RegExp(skip, "i") : null;
-  const done = new Set();
-  let n = 0;
+  let n = 0, first = null;
   // The list is read again after every click, so a control a click reveals ("Show one at a time"
   // appears once "Show them" is pressed) is clicked too.
   for (;;) {
@@ -162,6 +168,7 @@ async function deadControls(page, { what = "", scope = null, skip = null, global
     // "Open" re-keyed): only what a click revealed is.
     const c = list.find(x => !done.has(x.key) && !done.has("label:" + x.region + "|" + x.label));
     if (!c) break;
+    if (!first) first = new Set(list.map(x => x.key));
     done.add(c.key); done.add("label:" + c.region + "|" + c.label);
     const g = c.region === "chrome" ? `${c.tag}|${c.label}` : null;
     if (g && global.has(g) && (global.get(g) === "alive" || global.get(g) === what || global.get(g) === "dead")) continue;
@@ -170,11 +177,21 @@ async function deadControls(page, { what = "", scope = null, skip = null, global
     if (c.realHref) { res.hrefs++; res.checked++; if (g) global.set(g, "alive"); continue; }
     if (++n > max) { res.skipped.push(`past the cap of ${max} on this screen`); break; }
     const destructive = c.destructive || DESTRUCTIVE.test(c.label);
+    // A destructive control an earlier click revealed ("Remove it" under "Remove this journey?") is
+    // that click's confirm: the earlier click was answered, and this one is never pressed.
+    if (destructive && !first.has(c.key)) { res.skipped.push(c.label + " (a confirm's second step: never pressed)"); continue; }
     const t0 = Date.now();
     let r = await clickAndWatch(page, scope, c.key);
     if (r.found && !r.clicked && depth > 0) {   // something covered it: open the screen afresh, once
       await reopen(page, home, settle);
       r = await clickAndWatch(page, scope, c.key);
+    }
+    // Nothing: open the screen afresh and press it once more. A control left in an odd state by an
+    // earlier click (a card already open) answers now; a dead one is dead twice.
+    if (r.found && r.clicked && !r.how.length && depth > 0) {
+      await reopen(page, home, settle);
+      const again = await clickAndWatch(page, scope, c.key);
+      if (again.found && again.clicked) r = again;
     }
     if (process.env.DC_DEBUG) console.log(`    dc ${String(Date.now() - t0).padStart(5)}ms ${c.key} → ${r.found ? (r.clicked ? r.how.join(", ") || "NOTHING" : "not clickable") : "gone"}`);
     if (!r.found || !r.clicked) continue;   // it went away with an earlier click (a menu closed)
@@ -197,4 +214,4 @@ async function deadControls(page, { what = "", scope = null, skip = null, global
   return res;
 }
 
-module.exports = { deadControls, DESTRUCTIVE, OUTWARD, WAIT_MS };
+module.exports = { deadControls, PROBE, DESTRUCTIVE, OUTWARD, WAIT_MS };

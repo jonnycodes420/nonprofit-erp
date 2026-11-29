@@ -7,6 +7,11 @@ GUARD-1 adds two guards and two small fixes. Every control on every screen is no
 - **Home, Major gifts card, "Open the pipeline"** (and the card's two dollar figures), for a person without the Major Gifts tick.
 - **Lost and Found** (`/tools/lost-and-found`), "Run the free audit" before a file is chosen.
 - **Settings → Branding:** the preview's "Primary action" is a picture of a button now, not a button.
+- **Found by the new pass and fixed:**
+  - **Tasks → a task → checklist "Add":** waits, with a title, until something is typed.
+  - **Profile:** the contact line's Copy email, phone or city, and a field's Copy, say "Couldn't copy" when the browser refuses.
+  - **Events:** the middle of an event card (the Raised tile) opens the event, like the rest of the card.
+  - **Selected states:** Events' Upcoming/Past/All, Donors' Directory/Re-engage/…, Major Gifts' My portfolio/All portfolios and Calendar's Today say which is chosen (for screen readers too).
 
 ## Clicks to try for the next three nights
 1. **(Read only.)** In a browser that has been signed in to two orgs, click the org pill in the top bar.
@@ -29,6 +34,12 @@ GUARD-1 adds two guards and two small fixes. Every control on every screen is no
 6. **(Read only.)** Open a person → Notes → "Add a note about them" → "Attach a file".
    - Right: the system file picker opens.
    - Automation sees this as a file chooser, not as a change on the page. The CI pass counts a file chooser as an answer.
+
+7. **(Read only.)** Events → click the middle of an event card, on the Raised box.
+   - Right: the event opens.
+   - Off the path: click the Raised dollar figure itself. Its rows open, not the event.
+8. **(Needs a write: org_stagewalk.)** Tasks → open a task → checklist.
+   - Right: with nothing typed, Add is greyed and its tooltip says "Type an item first". Type an item: Add adds it.
 
 ## What could have broken nearby
 - Every move to Major Gifts from elsewhere for someone without it, such as an older Fundraising link to the pipeline. It lands on Home with the note, where before it landed on Home in silence.

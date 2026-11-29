@@ -10,4 +10,11 @@ Classes 6 and 7 of the seven (Jarvis, 29 Nov). The fleet kept finding controls t
 - **Fleet FAILs are tests.** `tests/fleet/<fleet ID>.test.js`, run by `tests/fleet.test.js`. GUARD-1 seeds the folder with the 16 fixed IDs that can be checked at the API level.
 - **The seven classes** are in ARCHITECTURE.md, each with its rule, its guard and its owner. Every brief now names its class (`docs/briefs/TEMPLATE.md`).
 
+What the pass found on its first run, beyond the fleet's five, all fixed:
+- the task checklist's Add with nothing typed;
+- Copy on the profile when the clipboard refused;
+- the middle of an event card, where a tile swallowed the click;
+- four choice buttons that didn't say they were already chosen;
+- Branding's preview button.
+
 Why "a refused move says so": Home's "Open the pipeline" called `navigateTo("majorgifts")`. For somebody without Major Gifts, NAV-2's `routeMajorGifts` turned that into Home, and she was already on Home, so the click did nothing at all. The general rule is that a move a person may not make says why, where she clicked.

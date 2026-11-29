@@ -382,7 +382,7 @@ function AppShell() {
     // GUARD-1: a link to Major Gifts for somebody without it used to land on Home in silence, so
     // Home's "Open the pipeline" did nothing at all. A refused move says so, where she clicked.
     if(t==="dashboard"&&mgFrom!=="dashboard"&&canMG===false){   // only a refusal turns a Major Gifts move into Home
-      setNavRefused("Major Gifts isn't open to you. An admin can give you access in Settings, Team.");
+      setNavRefused(x=>({text:"Major Gifts isn't open to you. An admin can give you access in Settings, Team.",n:((x&&x.n)||0)+1}));   // a second click shows it again
       setTimeout(()=>setNavRefused(null),8000);
       if(tab==="dashboard")return false;
     }
@@ -1151,8 +1151,8 @@ function AppShell() {
         Code intact, re-enable by uncommenting.
     {showVoiceMemo&&<VoiceMemoModal donors onClose={()=>setShowVoiceMemo(false)} onSaved={()=>loadData()}/>}
     */}
-    {navRefused&&<div role="status" data-testid="nav-refused" style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.ink,color:T.white,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:10,maxWidth:380}}>
-      <span>{navRefused}</span>
+    {navRefused&&<div key={navRefused.n} role="status" data-testid="nav-refused" style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.ink,color:T.white,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:10,maxWidth:380}}>
+      <span>{navRefused.text}</span>
       <button onClick={()=>setNavRefused(null)} aria-label="Close" style={{marginLeft:"auto",background:"rgba(255,255,255,0.2)",border:"none",borderRadius:6,color:T.white,cursor:"pointer",padding:"2px 8px",fontSize:13,fontWeight:700}}>✕</button>
     </div>}
     {stripeToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.white,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(26,107,74,0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
