@@ -141,7 +141,9 @@ async function cleanup(orgId) {
   // requireAuth-derived role reflects the LIVE row, not the JWT (overlay).
   {
     const a = await registerOrg("overlay");
-    await q("UPDATE users SET role='staff' WHERE id=$1", [a.userId]); // before any authed request → uncached
+    // ACCESS-4: the pipeline is for admins and staff with the Major gifts tick; she keeps the tick, so the
+    // read serves and canViewAll still says whether the live role (not the JWT's) is an admin's.
+    await q("UPDATE users SET role='staff', can_major_gifts=true WHERE id=$1", [a.userId]); // before any authed request → uncached
     const pipe = await api("GET", "/pipeline", a.token);
     ok("GET /pipeline returns canViewAll", pipe.status === 200 && typeof pipe.body?.canViewAll === "boolean", pipe.status);
     ok("(fails pre-fix) requireAuth role overlay: demoted admin → canViewAll false", pipe.body?.canViewAll === false, pipe.body?.canViewAll);

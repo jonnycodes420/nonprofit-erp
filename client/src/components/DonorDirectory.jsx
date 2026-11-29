@@ -120,6 +120,7 @@ function ColDef({ text, testid, dark }) {
 
 // ── Re-engage View ─────────────────────────────────────────────────────────
 function ReEngageView({donors,org,onLogTouchpoint,onSelectDonor,initialWin=null,unfiltered=null,onClearFilters=null}){
+  const canStrength=useCanMajorGifts();   // ACCESS-4: Giving strength follows the Major gifts tick (the server leaves it out otherwise)
   // BUILD-77 Part 1f — a re-engage list is an ASK surface: the no-ask family
   // (deceased / do-not-contact / do-not-solicit) never appears here, and an
   // unlinked imported sustainer belongs to the recurring reconnect list —
@@ -220,7 +221,7 @@ function ReEngageView({donors,org,onLogTouchpoint,onSelectDonor,initialWin=null,
           <div className="re-col-lastgift" style={{...HEAD,color:T.white,textAlign:"right"}}>Last gift</div>
           <div className="re-col-days" style={{...HEAD,color:T.white,textAlign:"right"}}>Since last gift</div>
           <div className="re-col-score" style={{...HEAD,color:T.white,textAlign:"right"}}>
-            {GIVING_STRENGTH_LABEL}<ColDef text={GIVING_STRENGTH_DEF} testid="re-def-giving-strength" dark/>
+            {canStrength&&<>{GIVING_STRENGTH_LABEL}<ColDef text={GIVING_STRENGTH_DEF} testid="re-def-giving-strength" dark/></>}
           </div>
           <div className="re-col-actions" style={{...HEAD,color:T.white,textAlign:"right"}}></div>
         </div>
@@ -256,7 +257,7 @@ function ReEngageView({donors,org,onLogTouchpoint,onSelectDonor,initialWin=null,
                 </>:<div style={{fontSize:11,color:T.ink3}}>no dates on file</div>}
               </div>
               <div className="re-col-score" style={{textAlign:"right"}}>
-                {sc!=null
+                {!canStrength?null:sc!=null
                   ?<span title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{fontSize:13,fontWeight:800,color:scColor,background:scColor+"18",borderRadius:7,padding:"3px 9px",display:"inline-block",cursor:"help"}}>{sc}</span>
                   :<span data-testid="giving-strength-none" title={givingStrengthNone(d)} style={{color:T.ink3,fontSize:11}}>{givingStrengthPending(d)?"Not yet":"No gifts yet"}</span>}
               </div>
@@ -430,7 +431,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
   const fieldByKey=useMemo(()=>Object.fromEntries((setup.fields||[]).map(f=>[f.key,f])),[setup]);
   const allCols=cleanColumns(lay.columns,setup.fields);
   // Room to give is only ever drawn for someone who may see it.
-  const visCols=allCols.filter(k=>!(isRoomKey(k)&&!canMajorGifts));
+  const visCols=allCols.filter(k=>!((isRoomKey(k)||k==="generosity")&&!canMajorGifts));   // ACCESS-4: Giving strength too
   const colWidths=lay.widths||{};
   const [editingCols,setEditingCols]=useState(false);
   const [dragCol,setDragCol]=useState(null);
@@ -726,7 +727,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
           <option value="last_gift_date">Sort: last gift</option>
           <option value="name">Sort: name</option>
           <option value="engagement">Sort: engagement</option>
-          <option value="generosity">Sort: giving strength</option>
+          {canMajorGifts&&<option value="generosity">Sort: giving strength</option>}
           {canMajorGifts&&<option value="room_to_give">Sort: room to give</option>}
           {/* LIST-4: a column header's sort (a custom field, City, Added...) names itself, never "total given". */}
           {sortBy&&!["total_giving","last_gift_date","name","engagement","generosity","room_to_give"].includes(sortBy)&&<option value={sortBy}>Sort: {(fieldByKey[sortBy]||{}).label||sortBy}</option>}
@@ -1155,7 +1156,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                     {d.lastGift?<>{" · "}{d.lastAmount>0?lastAmountWords(d)+" ":""}{displayMonth(d.lastGift)}</>:" · no gifts yet"}
                   </div>
                 </div>
-                {sc!=null
+                {!canMajorGifts?null:sc!=null
                   ?<span title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{background:scColor+"18",color:scColor,borderRadius:8,padding:"5px 10px",fontSize:13,fontWeight:800,flexShrink:0}}>{sc}</span>
                   :<span data-testid="giving-strength-none" title={givingStrengthNone(d)} style={{color:T.ink3,fontSize:11,flexShrink:0}}>{givingStrengthPending(d)?"Not yet":"No gifts yet"}</span>}
               </div>

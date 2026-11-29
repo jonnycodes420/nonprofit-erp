@@ -928,13 +928,15 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   req.atlasCtx = { gate: agentGate(orgId) };
   req.atlasCtx.gate.catch(() => {});
   // ATLAS-7: a group ask ("every donor who gave over 1000 … in my top 100 … a journey") is read in code, never as one person.
-  const group = await GA.read(text);
+  // ACCESS-4: a question about a page the asker can't open (billing, the Major Gifts page) is refused in one sentence.
+  const pageNo = require("../server/auth/roleRules").atlasRefusal(text, req.user);
+  const group = pageNo ? null : await GA.read(text);
   // FLOWS-13 item 6 (W-1114-Atlas-23): what code answers for certain is known before any model is
   // asked. ATLAS-6's shapes (a setting, a thing not kept, a forecast, an amount) and a question that
   // names nothing Steward keeps (server/atlas/noSource.js) skip the model's read and the lookup loop.
   // ATLAS-8: "list them" after an answer, LYBUNT, Home's figures: rows a screen already holds.
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk).
-  const early = group ? null : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
+  const early = pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : group ? null : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
     || BA.read(text, await all.catch(() => [])) || await answeredInCode(orgId, text, { today, all }));
   const read = group ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: [group], code: true }
     : early ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: early, code: true }
