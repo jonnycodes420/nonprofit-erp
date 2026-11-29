@@ -20,6 +20,7 @@ const routers = {
 const LOG_CLOSE = require("./logClose");   // SENDS-1: what logging a conversation closes
 const NextStep = require("./nextStep");   // EDIT-2: a person's next step, one rule
 function mount(ctx) {
+  module.exports.composeThreads = composeThreads;   // ATLAS-13 item 3: nextMoveOf reads the profile rail's Next step here (hoisted below)
 const {
   ACK_READY, CAL_READY, NOT_YOURS, OU, UNDO_SECONDS, actor, advanceCultivationPlan, checkWriteAccess,
   composeOfficerMonthly, composeWeekInReview, computeThreadHealth, engagementMod, inOrgDays, journeyMod,

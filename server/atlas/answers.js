@@ -109,10 +109,12 @@ async function listAnswer({ ask, query, orgId, asHer, req, today = null }) {
 function periodTotalWords(ask) {
   const plan = ask && (ask.plan || ask.qplan);
   const people = answerPeople(ask);
-  if (!plan || plan.metric !== "raised" || plan.kind !== "who" || !plan.period || !people.length || !people.every(p => Number.isFinite(Number(p.cents)))) return null;
+  // ATLAS-13 item 6 (W-1128-Atlas-02): any "who" list over a period (who gave in January 2026), not only a ranking by
+  // money, shows each person's own money in that period from Ask's rows, never a last gift dated outside it.
+  if (!plan || plan.kind !== "who" || !plan.period || plan.period.kind === "all_time" || !people.length || !people.every(p => Number.isFinite(Number(p.cents)))) return null;
   const label = String((ask.figures && ask.figures.value && ask.figures.value.label) || "");
   const said = label.includes(" · ") ? label.split(" · ").slice(1).join(" · ").replace(/\s*\([^)]*\)\s*$/, "").trim() : "";
-  if (said) return said;
+  if (said) return /^(?:\d|fy\b|q[1-4]\b|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(said) ? `in ${said}` : said;
   const K = { this_year: "this year", last_year: "last year", all_time: "in all", this_month: "this month", last_month: "last month" };
   return K[plan.period.kind] || "in the period asked";
 }
@@ -139,10 +141,6 @@ async function personAnswer({ query, orgId, donorId, today, more = false }) {   
   // ATLAS-8 item 5: the last conversation of any kind (the profile's rule, and a volunteer shift), and the About facts.
   const BR = require("./briefReads");
   const [convs, aboutLines] = await Promise.all([BR.lastConversations(query, orgId, donorId, more ? 10 : 3, today), BR.aboutFacts(query, orgId, donorId)]);
-  const [task] = await query(`SELECT id, title, due FROM tasks WHERE org_id=? AND donor_id=? AND COALESCE(done,0)=0 AND voided_at IS NULL
-                               ORDER BY due NULLS LAST, created_at LIMIT 1`, [orgId, donorId]).catch(() => []);
-  const [plan] = task ? [] : await query(`SELECT s.label, s.due_date FROM cultivation_plans p JOIN cultivation_plan_steps s ON s.plan_id = p.id
-                               WHERE p.org_id=? AND p.donor_id=? AND p.status='active' AND s.status IN ('open','pending') ORDER BY s.seq LIMIT 1`, [orgId, donorId]).catch(() => []);
   const n = Number(d.gift_count) || 0;
   const giving = n
     ? `${first} has given ${usd(toCents(d.total_giving))} across ${n} ${n === 1 ? "gift" : "gifts"}, most recently ${usd(toCents(d.last_gift_amount))} on ${day(d.last_gift_date)}.${d.donor_since ? ` Donor since ${day(String(d.donor_since).slice(0, 10))}.` : ""}`
@@ -152,24 +150,32 @@ async function personAnswer({ query, orgId, donorId, today, more = false }) {   
   // ATLAS-9 item 1: what is open leads (asks, gifts not yet thanked, the next meeting, the next step), then what happened.
   const open = await require("./briefOpen").openItems(query, orgId, donorId, { today, first, ...(more ? { show: 1000 } : {}) });
   // ATLAS-10 item 2: the profile's Next move, from the one function its panel reads (server/insights/nextMoveOf.js).
-  const nm = await require("../insights/nextMoveOf").nextMoveOf(query, orgId, donorId, today || require("../../orgTime").civilOf(new Date()).slice(0, 10))
+  // ATLAS-13 item 3: and the rail's Next step from the same function (withStep), never a second rule read here.
+  const nm = await require("../insights/nextMoveOf").nextMoveOf(query, orgId, donorId, today || require("../../orgTime").civilOf(new Date()).slice(0, 10), { withStep: true })
     .catch(e => { console.error("[atlas] next move:", e.message); return {}; });
   const MS = nm.move ? await import("../../shared/moveSentence.js") : null;
   const moveLine = nm.move ? { kind: "next_move", line: `Next move: ${MS.moveSentence(nm.move.item && nm.move.item.how, first, nm.move.title).replace(/\.$/, "")} (${nm.move.title}).`, link: { tab: "donor", donorId } }
     : nm.after && nm.after.thank ? { kind: "next_move", line: `Next: thank ${first} for the ${nm.after.amount} gift on ${nm.after.day}.`, link: { tab: "donor", donorId, section: "giving" } }   // the profile's own words
     : null;
-  const step = task ? { kind: "next", line: `Next step: ${task.title}${task.due ? `, due ${day(task.due)}` : ""}.`, link: { tab: "donor", donorId, section: "thread" } }
-    : plan ? { kind: "next", line: `Next step: ${plan.label}${plan.due_date ? `, due ${day(plan.due_date)}` : ""}.`, link: { tab: "donor", donorId, section: "thread" } }
-    : null;
+  const step = nm.step ? { kind: "next", line: `Next step: ${String(nm.step.label).replace(/[.\s]+$/, "")}${nm.step.due ? `, ${nm.step.overdue ? "was due" : "due"} ${day(String(nm.step.due).slice(0, 10))}` : ""}.`, link: { tab: "donor", donorId, section: "thread" } } : null;
   const nexts = [moveLine, step].filter(Boolean);
   if (!nexts.length) nexts.push({ kind: "next", line: nm.preparing ? `There is no next step planned for ${first} yet, and Steward is still working out the next moves.` : `There is no next step planned for ${first}.`, link: { tab: "donor", donorId, section: "thread" } });
-  const convLines = convs.filter((c, i) => convs.findIndex(x => x.id === c.id) === i).map(c => ({ kind: "conversation", id: c.id, line: `${TYPE[c.type] || "Conversation"}, ${day(c.date)}${String(c.note || "").trim() ? `: "${String(c.note).replace(/\s+/g, " ").slice(0, 160)}"` : ""}`, link: { tab: "donor", donorId, section: c.section || "timeline" } }));
+  // ATLAS-13 item 2: a conversation line is a sentence: its note whole up to 160 characters, else cut at a word with "…",
+  // the quote closed and a full stop after it; its template ("A call on Nov 3, 2026, with a note on their timeline.") stands by.
+  const W = require("../donors/briefWhole");
+  // A cut never ends on a word that leads into more ("on the…"): those are taken off too.
+  const LEADS = /\s+(?:as|by|of|to|for|with|from|in|on|at|about|into|than|via|and|or|but|nor|so|because|if|that|which|while|the|a|an|her|his|their|our|my|your)$/i;
+  const quoteOf = n => { const t = String(n || "").replace(/\s+/g, " ").trim(); if (t.length <= 160) return t.replace(/[.\s]+$/, "");
+    let c = t.slice(0, 160).replace(/\s+\S*$/, "").replace(/[,;:\s]+$/, ""); for (let i = 0; i < 4 && LEADS.test(c); i++) c = c.replace(LEADS, "").replace(/[,;:\s]+$/, ""); return c + "…"; };
+  const convLines = convs.filter((c, i) => convs.findIndex(x => x.id === c.id) === i).map(c => ({ kind: "conversation", id: c.id,
+    line: `${TYPE[c.type] || "Conversation"}, ${day(c.date)}${String(c.note || "").trim() ? `: “${quoteOf(c.note)}”.` : "."}`,
+    fallback: `${TYPE[c.type] || "A conversation"} on ${day(c.date)}${String(c.note || "").trim() ? ", with a note on their timeline" : ""}.`, link: { tab: "donor", donorId, section: c.section || "timeline" } }));
   const facts = [
     ...open,
     ...nexts,
     { kind: "giving", line: giving, link: { tab: "donor", donorId, section: "giving" } },
     ...(convLines.length ? convLines : [{ kind: "conversation", line: "No conversation logged yet.", link: { tab: "donor", donorId, section: "timeline" } }]),
-    about ? { kind: "about", line: `About ${first}: ${about}`, link: { tab: "donor", donorId } }
+    about ? { kind: "about", line: `About ${first}: ${about.replace(/\s+/g, " ")}${/[.!?]["”’)]*$/.test(about) ? "" : "."}`, fallback: `${first} has an About note on their record.`, link: { tab: "donor", donorId } }
       : { kind: "about", line: `Nobody has written an About note for ${first} yet.`, link: { tab: "donor", donorId } },
     // ATLAS-5 (W-1108-Atlas-02X): each note once, by its id.
     ...aboutLines.map(l => ({ kind: "about", line: `${l}.`, link: { tab: "donor", donorId } })),
@@ -181,7 +187,10 @@ async function personAnswer({ query, orgId, donorId, today, more = false }) {   
   const opening = more ? null : require("./briefAsk").summary({ name: d.name, first, isOrg: d.kind === "organisation", giftCount: n,
     lifetime: usd(toCents(d.total_giving)), lastAmount: usd(toCents(d.last_gift_amount)), lastDay: d.last_gift_date, since: d.donor_since ? String(d.donor_since).slice(0, 10) : null,
     rhythm: n >= 3 ? await rhythmWords(query, orgId, donorId, today).catch(() => "") : "", convs, next: moveLine || step ? nexts[0].line : null, day });
-  return { donorId, name: d.name, about, spoke: more ? `Here's everything Steward holds on ${endOnName(d.name)}` : opening, facts, today, more };
+  // ATLAS-13 item 2: every line a whole sentence, or its template sentence, never a fragment (briefWhole.js).
+  const whole = W.wholeFacts(facts);
+  const opened = more ? null : W.wholeText(opening, `${d.name} is on file. ${giving}`);
+  return { donorId, name: d.name, about, spoke: more ? `Here's everything Steward holds on ${endOnName(d.name)}` : opened, facts: whole.facts, today, more, ...(whole.replaced.length ? { replaced: whole.replaced } : {}) };
 }
 
 // The profile's Giving rhythm phrase ("about every month", "every December"): drift.js over their gifts, as the rail reads it.

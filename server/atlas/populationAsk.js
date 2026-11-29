@@ -77,9 +77,17 @@ function norm(text) {
 
 // What her words ask, or null:
 //   { ids: [population ids, each answered and named], call: boolean, ambiguous: boolean }
+// ATLAS-13 item 1: a year she names ("lapsed in 2025", "LYBUNT for FY 2026") is the report's year, never ignored.
+const YEAR = /\b(?:in|during|for|of) (?:(?:the )?(calendar) year )?(\d{4})\b|\b(?:in |for |of )?(?:the )?(?:fy|fiscal year) ?'?(\d{4}|\d{2})\b/;
 function readPopulation(text) {
   let t = norm(text);
   if (!t || t.length > 160) return null;
+  let year = null;
+  const ym = t.match(YEAR);
+  if (ym) {
+    year = ym[2] ? { value: Number(ym[2]), calendar: true } : { value: ym[3].length === 2 ? 2000 + Number(ym[3]) : Number(ym[3]), calendar: false };
+    t = t.replace(YEAR, " ").replace(/\s+/g, " ").trim();
+  }
   const hit = new Set();
   let rest = t;
   for (const [id, res] of Object.entries(CUES)) for (const re of res) {
@@ -101,7 +109,13 @@ function readPopulation(text) {
   let ambiguous = false;
   if (ids.length === 1 && ids[0] === "lapsed" && fiscal) { ids = ["lapsed", "lybunt"]; ambiguous = true; }
   if (call) ids = ids.map(id => ASKABLE[id] || id);
-  return { ids, call, ambiguous, ...(CALENDAR.test(t) ? { calendar: true } : {}) };
+  // Lapsed is counted over the last 12 months, never by year: "lapsed in 2025" is LYBUNT for that year, said so.
+  let lapsedYear = false;
+  if (year && !call) {
+    if (ids.includes("lapsed") || ids.includes("lapsing")) { ids = ["lybunt"]; ambiguous = false; lapsedYear = true; }
+    if (ids.some(id => id !== "lybunt" && id !== "sybunt")) return null;   // a year on a list with no year picker stays with Ask
+  }
+  return { ids, call, ambiguous, ...(CALENDAR.test(t) || (year && year.calendar) ? { calendar: true } : {}), ...(year ? { year: year.value, lapsedYear } : {}) };
 }
 
 module.exports = { readPopulation, norm, CUES, ASKABLE };

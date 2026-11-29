@@ -215,7 +215,7 @@ async function logAction(req, a) {
   a = { ...a, line: require("../server/atlas/noRepeat").tidyLine(a.line, req.atlasSaid || (req.atlasSaid = { defs: new Set() })) };
   await run(`INSERT INTO atlas_actions (id,org_id,request_id,card_id,run_id,kind,state,line,donor_id,place,place_id,link,waits,undoable,actor_id,actor_name,created_by,created_by_name,question)
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [id, req.user.orgId, a.requestId || null, a.cardId || null, a.runId || null, a.kind, a.state, String(a.line).slice(0, 400),
+    [id, req.user.orgId, a.requestId || null, a.cardId || null, a.runId || null, a.kind, a.state, require("../server/donors/briefWhole").cutWhole(a.line, 1200),   // ATLAS-13 item 2: whole sentences, never "one ro"
      a.donorId || null, a.place || null, a.placeId || null, JSON.stringify(a.link || null), !!a.waits, !!a.undoable,
      "system:atlas", atlasName(), who.id, who.name, RS.auditQuestion(req.atlasQuestion)]);   // ATLAS-8 item 6: what she asked
   return id;
@@ -521,7 +521,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
   // about the whole org (Ask) and the org's Top 100 read everyone, so they are
   // said once and left out.
   if (require("../server/auth/portfolio").isScoped(req.user)) {
-    const kept = steps.filter(x => x.kind !== "question" && x.kind !== "top100" && x.kind !== "population" && x.kind !== "population_call" && x.kind !== "home_figure" && x.kind !== "campaign_ask");   // ATLAS-8, ATLAS-9: the org's lists too
+    const kept = steps.filter(x => x.kind !== "question" && x.kind !== "top100" && x.kind !== "population" && x.kind !== "population_call" && x.kind !== "home_figure" && x.kind !== "campaign_ask" && x.kind !== "period_total" && x.kind !== "retention");   // ATLAS-8, ATLAS-9: the org's lists too
     if (kept.length < steps.length) await logAction(req, { ...base, kind: "refused", state: "refused",
       line: "You see the people assigned to you, so I can only answer about them. Questions about the whole organization are for colleagues who see everyone." });
     steps = kept;
@@ -773,7 +773,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         if (o11.answer) await saveAnswer(orgId, m.id, aid11, o11.answer);
         break;
       }
-      case "prior_rows": case "population": case "population_call": case "home_figure":   // ATLAS-8, ATLAS-9: rows already on a screen
+      case "prior_rows": case "population": case "population_call": case "home_figure": case "period_total": case "retention":   // ATLAS-8, ATLAS-9: rows already on a screen; ATLAS-13: the org's total
         await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j });
         break;
       case "question": {
@@ -893,7 +893,9 @@ require("../server/atlas/conversation").mount({ query, run, wrap, requireAuth, c
 app.get("/atlas/status", requireAuth, wrap(async (req, res) => {
   const AT_ = await AT();
   const gate = await agentGate(req.user.orgId);
-  res.json({ name: atlasName(), ai: gate.ok ? "on" : "off", reason: gate.ok ? null : gate.reason, rules: AT_.ATLAS_RULES, aiOffLine: gate.ok ? null : AT_.AI_OFF_LINE });
+  // ATLAS-13 item 5: on staging, the header line says staging's AI is off (shared/atlasReading.js STAGING_HEADER).
+  const offHeader = gate.ok ? null : require("../server/shared/stagingEnv").isStaging() ? (await import("../shared/atlasReading.js")).STAGING_HEADER : null;
+  res.json({ name: atlasName(), ai: gate.ok ? "on" : "off", reason: gate.ok ? null : gate.reason, rules: AT_.ATLAS_RULES, aiOffLine: gate.ok ? null : AT_.AI_OFF_LINE, ...(offHeader ? { offHeader } : {}) });
 }));
 
 app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {

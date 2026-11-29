@@ -87,7 +87,8 @@ async function answer({ req, res, ctx, gate, B, query, run, newId, toCents }) {
   const hit = !(req.query && req.query.fresh === "1") ? await BF.cachedBrief(query, orgId, ctx.donor.id, fp) : null;
   if (hit) return finish({ runId: hit.runId, donorId: ctx.donor.id, donorName: ctx.donor.name, headline: hit.brief.headline, sections: hit.brief.sections,
     dropped: [], droppedSentence: null, rowsRead: ctx.refs.size, footer: B.BRIEF_FOOTER, cached: true, writtenAt: hit.writtenAt, ...extra });
-  const brief = BC.completeBrief(templateBrief(ctx, toCents), ctx);   // the About note first, in full (FLOWS-10)
+  const done = BC.completeBrief(templateBrief(ctx, toCents), ctx);   // the About note first, in full (FLOWS-10)
+  const brief = require("./briefWhole").wholeBrief(done, done);   // ATLAS-13 item 2: whole sentences only
   const runId = newId("arun");
   await run(`INSERT INTO agent_runs (id,org_id,status,plan,read_summary,actions,finished_at,declined,withheld) VALUES (?,?,?,?,?,?,NOW(),0,0)`,
     [runId, orgId, "done", JSON.stringify({ kind: "prospect_brief", donorId: ctx.donor.id, fingerprint: fp, source: "template" }),

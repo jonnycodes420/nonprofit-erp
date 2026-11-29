@@ -14,7 +14,8 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   const [d] = await query("SELECT id, deceased FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, orgId]);
   if (!d) return { missing: true };
   const got = await D.insightsFor(orgId, asOf, opts);
-  if (got.preparing) return { preparing: true, got, deceased: d.deceased === true };
+  // ATLAS-13 item 3: the rail's Next step doesn't wait on Insights, so the brief doesn't either.
+  if (got.preparing) return { preparing: true, got, deceased: d.deceased === true, ...(opts.withStep ? { step: await railStep(orgId, d.id) } : {}) };
   const r = got.result;
   let move = d.deceased === true ? null : I.nextMoveFor(r, d.id);
   if (move && move.item && move.item.pledgeId) {
@@ -34,7 +35,17 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   // ONE-MOVE-1 item 2: another household member's gift is named as theirs, never thanked in this person's name
   if (after && after.giverId && after.giverId !== d.id) after.household = { line: `Household: thank ${after.giver || "them"} for the ${after.amount} gift on ${after.day}.`,
     note: `The gift is ${after.giver || "another household member"}'s. It shows here because you are in one household.` };
-  return { got, result: r, move, after, unit, deceased: d.deceased === true };
+  // ATLAS-13 item 3: the profile rail's Next step (GET /threads?donorId, the one composer), so Atlas's brief,
+  // the rail and the main column's Next move are read from one place and can't disagree.
+  const step = opts.withStep ? await railStep(orgId, d.id) : undefined;
+  return { got, result: r, move, after, unit, deceased: d.deceased === true, ...(opts.withStep ? { step } : {}) };
 }
 
-module.exports = { nextMoveOf };
+// The first open item the profile rail shows as its Next step: { label, due, kind, overdue } or null.
+async function railStep(orgId, donorId) {
+  const out = await require("../tasks/routes").composeThreads(orgId, { donorId, scope: "all" }).catch(e => { console.error("[next move] rail step:", e.message); return null; });
+  const it = out && Array.isArray(out.list) ? out.list[0] : null;
+  return it && it.nextStep && it.nextStep.label ? { label: String(it.nextStep.label), due: it.nextStep.due || null, kind: it.kind || null, overdue: !!it.overdue } : null;
+}
+
+module.exports = { nextMoveOf, railStep };

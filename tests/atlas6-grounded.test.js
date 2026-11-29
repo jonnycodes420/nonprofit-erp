@@ -362,7 +362,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const lyr11 = (await api("GET", "/reports/lybunt", tok9)).body;
   const money11 = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
   ok("§8 \"LYBUNT dollars\" answers count, households and dollars, each Reports > LYBUNT's, with the registry's sentence",
-    (lyb11.line || "").startsWith(`${lyr11.rows.length} ${lyr11.rows.length === 1 ? "person is" : "people are"} LYBUNT, in ${lyr11.units.length} household`) && (lyb11.line || "").includes(`gave ${money11(lyr11.figures.atStake.cents)} last fiscal year`) && (lyb11.line || "").endsWith(W9.population("lybunt").sentence), { line: lyb11.line, rows: lyr11.rows.length, units: lyr11.units.length, atStake: lyr11.figures.atStake });
+    (lyb11.line || "").startsWith(`${lyr11.rows.length} ${lyr11.rows.length === 1 ? "person is" : "people are"} LYBUNT, in ${lyr11.units.length} household`) && (lyb11.line || "").includes(`gave ${money11(lyr11.figures.atStake.cents)} in fiscal year ${lyr11.priorPeriod.from.slice(0, 4)}–${String(Number(lyr11.priorPeriod.from.slice(0, 4)) + 1).slice(2)}`) /* ATLAS-13 item 1: the year by name */ && (lyb11.line || "").endsWith(W9.population("lybunt").sentence), { line: lyb11.line, rows: lyr11.rows.length, units: lyr11.units.length, atStake: lyr11.figures.atStake });
   // Item 4: the conversation, kept server-side; reopening reads it back; Start over empties it.
   const c1 = await ask10("How much has Hugo Strand given?");
   const c2 = await ask10("Tell me more", c1.id);
@@ -500,6 +500,114 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     jBefore.answered === true && /^No journey step is due from /.test(jBefore.sentence) && jBefore.sentence.includes(`The next one is the Welcome call for Marguerite Fallowmere`), jBefore.sentence);
   await q(`DELETE FROM cultivation_plan_steps WHERE org_id = $1 AND id LIKE 'cps_p15%'`, [F9.ORG]);
   await q(`DELETE FROM cultivation_plans WHERE org_id = $1 AND id LIKE 'cp_p15%'`, [F9.ORG]);
+
+  // ── §11 ATLAS-13: one lapsed said one way; whole sentences; one next move; totals; the conversation and the goal ──
+  // Red on main (ebe3f14, ATLAS-13 report): "lapsed in <year>" answered today's rolling list and LYBUNT named no year;
+  // a long conversation note was cut mid-word with its quote open; the brief's Next step read the tasks table (a second
+  // rule) and named a task the profile rail never shows; "How much did we raise in <year>?" answered the Annual Fund
+  // card; "list them" after a total said there was no list; "What's left for Annual Fund?" and "How much is left for
+  // the year-end goal?" missed; a month's list showed a last gift dated after the month; the Ask box said it couldn't
+  // answer "top 100". Planted: each fix taken out turns its check red (see the report).
+  const W13 = require("../server/donors/briefWhole");
+  const LONG13 = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const fyName13 = from => { const y = Number(from.slice(0, 4)), m = Number(from.slice(5, 7)); return `fiscal year ${y}–${String(y + 1).slice(2)}, ${LONG13[m - 1]} to ${LONG13[(m + 10) % 12]}`; };
+  const line13 = r => ((r.lines || []).find(l => l.kind === "answer") || (r.lines || [])[0] || {});
+  // Item 1: LYBUNT is Reports > LYBUNT's count, and says its fiscal years by name.
+  const ly13 = await ask10("How many LYBUNT donors?");
+  const rep13 = (await api("GET", "/reports/lybunt", tok9)).body;
+  const lyl13 = line13(ly13).line || "";
+  const lyN13 = /^([\d,]+) (?:person is|people are) LYBUNT/.exec(lyl13);
+  ok("§11 item 1: LYBUNT's count is the report's, and its line names the report's fiscal year in words (\"fiscal year 2026–27, July to June\")",
+    !!lyN13 && Number(lyN13[1].replace(/,/g, "")) === rep13.rows.length && lyl13.includes(fyName13(rep13.currentPeriod.from)) && lyl13.includes(fyName13(rep13.priorPeriod.from).replace(/,.*$/, "")), { lyl13, cur: rep13.currentPeriod });
+  const yPrev = Number(today.slice(0, 4)) - 1;
+  const lap13 = line13(await ask10(`How many donors lapsed in ${yPrev}?`)).line || "";
+  const rep13b = (await api("GET", `/reports/lybunt?year=${yPrev}&yearMode=calendar`, tok9)).body;
+  const lapN = /(Nobody|[\d,]+) (?:person is |people are )?(?:is )?LYBUNT/.exec(lap13);
+  ok(`§11 item 1: "lapsed in ${yPrev}" is LYBUNT for calendar year ${yPrev} (the report's count for that year), never today's rolling list`,
+    !!lapN && (lapN[1] === "Nobody" ? 0 : Number(lapN[1].replace(/,/g, ""))) === rep13b.rows.length && lap13.includes(`calendar year ${yPrev}`) && !/Lapsed 12\+ months/.test(lap13.split("this is LYBUNT")[1] || lap13), lap13);
+  const ret13 = line13(await ask10("What's our retention rate?")).line || "";
+  const prior13 = (await api("GET", "/figures/retention-prior/rows?page=1&pageSize=1", tok9)).body;
+  ok("§11 item 1: retention says both fiscal years by name and the count it is measured against (never \"Retention is no figure yet\")",
+    /fiscal year \d{4}–\d{2} \(\w+ to \w+\)/.test(ret13) && ret13.includes(` the ${Number(prior13.value).toLocaleString("en-US")} `) && !/no figure yet/.test(ret13), ret13);
+  // Item 2: a brief is whole sentences, a long note and an About note with no full stop included.
+  const note13 = "Talked about the boat program and how her daughter has taken to the pottery wheel this autumn, and she asked whether the spring paddle needs volunteers on the water or on the dock this year and";
+  await q(`DELETE FROM interactions WHERE org_id = $1 AND id = 'int_atl13'`, [F9.ORG]);
+  await q(`INSERT INTO interactions (id, org_id, donor_id, type, date, note, logged_by_name) VALUES ('int_atl13', $1, 'd_atl9_teodor', 'call', $2, $3, 'Dana Ortiz')`, [F9.ORG, F9.addDays(today, -3), note13]);
+  await q(`UPDATE donors SET about_them = 'Sails on Sundays and prefers a call to an email' WHERE org_id = $1 AND id = 'd_atl9_teodor'`, [F9.ORG]);
+  const b13 = await ask10("Brief me on Teodor");
+  const bl13 = (b13.lines || []).find(l => l.answer && l.answer.type === "person") || {};
+  const said13 = [bl13.line, ...((bl13.answer && bl13.answer.facts) || []).map(f => f.line)].filter(Boolean);
+  const frag13 = W13.briefFragments(said13);
+  ok("§11 item 2: every line of a brief is a whole sentence (a 190-character note and an About note with no full stop included)",
+    said13.length >= 4 && frag13.length === 0 && said13.some(l => /pottery wheel/.test(l)), frag13.length ? frag13 : said13);
+  const tmpl13 = { headline: "H", sections: [{ key: "giving", title: "Their giving", sentences: [{ text: "Teodor has given $250 across 1 gift." }] }, { key: "conversations", title: "Last five", sentences: [{ text: "A call on Nov 25, 2026, with a note on their timeline." }] }], dropped: [] };
+  const ai13 = { headline: "H", sections: [{ key: "giving", title: "Their giving", sentences: [{ text: "Teodor gave $250 in September 2025." }] }, { key: "conversations", title: "Last five", sentences: [{ text: "They talked about the boat program and" }] }], dropped: [] };
+  const wb13 = W13.wholeBrief(ai13, tmpl13);
+  ok("§11 item 2: Brief me's section that ends on a fragment falls back to the template's section; a whole one is kept",
+    wb13.sections.find(x => x.key === "conversations").sentences[0].text === "A call on Nov 25, 2026, with a note on their timeline." && wb13.sections.find(x => x.key === "giving").sentences[0].text === "Teodor gave $250 in September 2025." && wb13.fromTemplate.join() === "conversations", wb13);
+  // Item 3: the brief's Next step is the profile rail's (GET /threads), never a task the rail doesn't show.
+  await q(`DELETE FROM tasks WHERE org_id = $1 AND id LIKE 'task_atl13%'`, [F9.ORG]);
+  await q(`INSERT INTO tasks (id, org_id, title, due, donor_id, done, link_kind, created_by, created_by_name) VALUES
+           ('task_atl13a', $1, 'Old next-step task the rail folds into its thread', $2, 'd_atl9_teodor', 0, 'next_step', 'system:test', 'atlas13 fixture'),
+           ('task_atl13b', $1, 'Send Teodor the paddle volunteer sheet', $3, 'd_atl9_teodor', 0, NULL, 'system:test', 'atlas13 fixture')`, [F9.ORG, F9.addDays(today, 1), F9.addDays(today, 4)]);
+  const rail13 = ((await api("GET", "/threads?donorId=d_atl9_teodor", tok9)).body.list || [])[0];
+  const b13b = await ask10("Brief me on Teodor");
+  const facts13 = (((b13b.lines || []).find(l => l.answer && l.answer.type === "person") || {}).answer || {}).facts || [];
+  const step13 = (facts13.find(f => f.kind === "next") || {}).line || "";
+  ok("§11 item 3: the brief's Next step is the profile rail's first open item, read through nextMoveOf (one rule, not the tasks table)",
+    !!rail13 && step13.startsWith(`Next step: ${rail13.nextStep.label.replace(/[.\s]+$/, "")}`) && !/Old next-step task/.test(step13), { step13, rail: rail13 && rail13.nextStep });
+  await q(`DELETE FROM tasks WHERE org_id = $1 AND id LIKE 'task_atl13%'`, [F9.ORG]);
+  // Item 4: totals for a calendar year, a fiscal year and since a date, each the gift rows added here, with its period and its rows.
+  const sumIn = async (from, to) => Number((await q(`SELECT COALESCE(ROUND(SUM(amount) * 100), 0)::bigint AS c FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+                                                     WHERE g.org_id = $1 AND d.deleted_at IS NULL AND LEFT(g.date, 10) BETWEEN $2 AND $3`, [F9.ORG, from, to]))[0].c);
+  const yNow = today.slice(0, 4), fyFrom = rep13.currentPeriod.from, since13 = F9.addDays(today, -40);
+  const MON13 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const sinceWords = `${LONG13[Number(since13.slice(5, 7)) - 1]} ${Number(since13.slice(8, 10))}, ${since13.slice(0, 4)}`;
+  const tot13 = [];
+  for (const [text, from, words] of [[`How much did we raise in ${yNow}?`, `${yNow}-01-01`, `calendar year ${yNow}`], ["How much did we raise this fiscal year?", fyFrom, fyName13(fyFrom).replace(/, (\w+ to \w+)$/, " ($1)")],
+    [`How much have we raised since ${sinceWords}?`, since13, `since ${MON13[Number(since13.slice(5, 7)) - 1]} ${Number(since13.slice(8, 10))}, ${since13.slice(0, 4)}`]]) {
+    const l = line13(await ask10(text));
+    const want = await sumIn(from, today);
+    const src = l.answer && l.answer.parts && l.answer.parts[0] && l.answer.parts[0].source;
+    const rowsV = src ? (await api("GET", `/figures/${src.key}/rows?from=${src.params.from}&to=${src.params.to}&page=1&pageSize=1`, tok9)).body : null;
+    tot13.push({ text, ok: cents(l.line) === want && (l.line || "").includes(words) && !!rowsV && Math.round(Number(rowsV.value) * 100) === want, line: l.line, want, rows: rowsV && rowsV.value });
+  }
+  ok("§11 item 4: \"How much did we raise in <year> / this fiscal year / since <date>?\" with AI off: the figure (the gift rows added here), its period in words, and a source whose rows foot to it",
+    tot13.every(x => x.ok), tot13.filter(x => !x.ok));
+  // Item 6: "list them" reaches back past an answer with no people to the latest list in the conversation.
+  const l1 = await ask10("How many LYBUNT donors?");
+  const l2 = await ask10("How much did we raise this fiscal year?", l1.id);
+  const l3 = await ask10("list them", l2.id);
+  const l3a = (l3.lines || []).find(l => l.answer && l.answer.people) || {};
+  const l1ids = ((((l1.lines || []).find(l => l.answer && l.answer.people) || {}).answer || {}).people || []).map(p => p.donorId);
+  ok("§11 item 6: \"list them\" after a total lists the LYBUNT answer before it, and says which question it lists (W-1128-Atlas-T6)",
+    /^From your earlier question, "How many LYBUNT donors"/.test(l3a.line || "") && l1ids.length > 0 && ((l3a.answer && l3a.answer.people) || []).map(p => p.donorId).join() === l1ids.join(), { lines: (l3.lines || []).map(l => l.line), want: l1ids });
+  // Item 6: what is left on a goal, in her words, from the goal's own card (Home's figures).
+  await q(`DELETE FROM campaigns WHERE org_id = $1 AND id = 'camp_atl13_ye'`, [F9.ORG]);
+  await q(`INSERT INTO campaigns (id, org_id, name, type, status, goal_amount, start_date, end_date, created_by, created_by_name)
+           VALUES ('camp_atl13_ye', $1, $2, 'appeal', 'active', 60000, $3, $4, 'system:test', 'atlas13 fixture')`, [F9.ORG, `Year-end ${yNow}`, F9.addDays(today, -20), `${yNow}-12-31`]);
+  const left13 = [];
+  for (const [text, name] of [["How much is left for the year-end goal?", `Year-end ${yNow}`], ["What's left for Annual Fund?", `Annual Fund ${yNow}`], ["How much do we have left for the Annual Fund?", `Annual Fund ${yNow}`], ["How much more do we need for year-end?", `Year-end ${yNow}`]]) {
+    const l = line13(await ask10(text)).line || "";
+    left13.push({ text, ok: l.startsWith(`${name}:`) && / left\b/.test(l), l });
+  }
+  ok("§11 item 6: four ways of asking what is left on a named goal answer from that goal's card; of two Annual Funds, the running one", left13.every(x => x.ok), left13.filter(x => !x.ok));
+  await q(`DELETE FROM campaigns WHERE org_id = $1 AND id = 'camp_atl13_ye'`, [F9.ORG]);
+  // Item 6 (W-1128-Atlas-02): a month's list shows each person's money in that month, never a gift dated after it.
+  const mo13 = (await q(`SELECT LEFT(date, 7) AS m FROM gifts WHERE org_id = $1 AND donor_id = 'd_atl12_mo' AND amount > 0 ORDER BY date LIMIT 1`, [F9.ORG]))[0].m;
+  const mWords = `${LONG13[Number(mo13.slice(5, 7)) - 1]} ${mo13.slice(0, 4)}`;
+  const ml13 = (await ask10(`Who gave in ${mWords}?`)).lines || [];
+  const mp13 = ((ml13.find(l => l.answer && l.answer.people) || {}).answer || {}).people || [];
+  const bad13 = [];
+  for (const p of mp13) {
+    const want = Number((await q(`SELECT COALESCE(ROUND(SUM(amount) * 100), 0)::bigint AS c FROM gifts WHERE org_id = $1 AND donor_id = $2 AND LEFT(date, 7) = $3`, [F9.ORG, p.donorId, mo13]))[0].c);
+    if (cents(p.amount) !== want || !String(p.amount).includes(`in ${mWords}`)) bad13.push({ name: p.name, amount: p.amount, want });
+  }
+  ok(`§11 item 6: "Who gave in ${mWords}?" shows each person's gifts in ${mWords}, never a last gift from after it`, mp13.length > 0 && !bad13.length, bad13.length ? bad13 : ml13.map(l => l.line));
+  // Item 6 (W-1127-Atlas-02): the Ask box (Home's question box, Reports' Ask) says the Top 100 is off, and where to turn it on.
+  await q(`UPDATE orgs SET top100_enabled = false WHERE id = $1`, [F9.ORG]);
+  const ab13 = (await api("POST", "/ask", tok9, { text: "Who is on my Top 100?" })).body || {};
+  ok("§11 item 6: the Ask box says the Top 100 is off and where to turn it on, the panel's own line (prod's surface)", ab13.sentence === require("../server/majorGifts/top100Switch").OFF_LINE, ab13.sentence);
 
   await closeDb();
   summary();
