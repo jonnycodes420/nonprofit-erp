@@ -108,7 +108,8 @@ export function BrandingManager({orgId,isAdmin,isReadOnly,onSaved}){
             </div>
             <div style={{padding:"16px 18px",display:"flex",flexDirection:"column",gap:12}}>
               <div style={{fontSize:13,color:T.ink3}}>Dear Sample Donor, thank you for your generous gift…</div>
-              <button data-swatch="" style={{alignSelf:"flex-start",background:effAccent,border:"none",borderRadius:8,padding:"8px 16px",color:T.white,fontSize:12,fontWeight:700}}>Primary action</button>
+              {/* GUARD-1: a picture of a button in the preview, not a control: it did nothing when pressed */}
+              <span data-swatch="" aria-hidden="true" style={{alignSelf:"flex-start",background:effAccent,border:"none",borderRadius:8,padding:"8px 16px",color:T.white,fontSize:12,fontWeight:700}}>Primary action</span>
               <div style={{fontSize:11,color:T.ink3}}>The dashboard welcome, receipts, and donor emails use this header.</div>
             </div>
           </div>

@@ -225,7 +225,7 @@ function EventCard({ event, onManage, onAddAttendees, onOpenRows }) {
             ["Raised", fmtFull(raised), "raised", money ? money.definitions.raised : "Every gift attributed to this event, at its full amount."],
             ["Registered", String(registered), "registered", EVENT_FIGURES.registered],
           ].map(([label, value, rowsKey, sentence]) => label === "Raised" && money ? (
-            <div key={label} data-testid="ev-card-raised" title={sentence} onClick={e => e.stopPropagation()}
+            <div key={label} data-testid="ev-card-raised" title={sentence}
               style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 9px", textAlign: "left" }}>
               <div style={{ fontSize: 9.5, fontWeight: 800, color: T.ink3 }}>{label}</div>
               <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.25 }}>
@@ -1978,7 +1978,7 @@ export function Events({ data, isReadOnly }) {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div style={{ display: "flex", gap: 4, background: T.bg2, borderRadius: 10, padding: 3 }}>
           {[["upcoming", "Upcoming"], ["past", "Past"], ["all", "All"], ...(events.some(e => e.archived_at) ? [["archived", "Archived"]] : []), ["auctions", "Auctions"]].map(([v, l]) => (
-            <button key={v} onClick={() => setFilter(v)} style={{ background: filter === v ? T.white : "transparent", border: filter === v ? "1px solid " + T.bg3 : "none", borderRadius: 7, padding: "6px 16px", color: filter === v ? T.ink : T.ink3, fontSize: 13, fontWeight: filter === v ? 700 : 400, cursor: "pointer", boxShadow: filter === v ? T.shadow : "none" }}>
+            <button key={v} aria-pressed={filter === v} onClick={() => setFilter(v)} style={{ background: filter === v ? T.white : "transparent", border: filter === v ? "1px solid " + T.bg3 : "none", borderRadius: 7, padding: "6px 16px", color: filter === v ? T.ink : T.ink3, fontSize: 13, fontWeight: filter === v ? 700 : 400, cursor: "pointer", boxShadow: filter === v ? T.shadow : "none" }}>
               {l}
             </button>
           ))}
