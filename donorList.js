@@ -148,7 +148,8 @@ const FIELDS = [
   // permission); the word rides on the row from prospect.roomToGive.
   F("room_to_give", "Room to give", "Giving", { format: "text", majorGifts: true, cell: "room_to_give" }),
   F("engagement", "Engagement", "Giving", { format: "number", sort: "engagement_score", cell: "engagement" }),
-  F("generosity", "Giving strength", "Giving", { format: "number", sort: "generosity_score", cell: "generosity" }),
+  // ACCESS-4: Giving strength follows the Major gifts tick, as Room to give does (server/auth/roleRules.js).
+  F("generosity", "Giving strength", "Giving", { format: "number", sort: "generosity_score", majorGifts: true, cell: "generosity" }),
   // WEALTH-1: the 1 to 5 score a person set by hand (shared/numbers/wealthScore.js). Only
   // for someone who may see it (server/wealth/access.js); blanks sort last both ways.
   F("wealth_score", "Wealth Score", "Giving", { format: "number", sort: "wealth_rating", wealth: true, cell: "wealth_score",

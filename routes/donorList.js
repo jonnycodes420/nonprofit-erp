@@ -70,7 +70,7 @@ app.get("/donors/list-setup", requireAuth, requireCrm, wrap(async (req, res) => 
   const known = new Set(shown.filter(f => f.col).map(f => f.key));
   // A column whose field has gone (an archived custom field) leaves quietly.
   res.json({
-    groups: DL.GROUPS, fields: shown.map(DL.publicField), defaultColumns: DL.DEFAULT_COLUMNS, pageSizes: DL.PAGE_SIZES,
+    groups: DL.GROUPS, fields: shown.map(DL.publicField), defaultColumns: DL.DEFAULT_COLUMNS.filter(k => known.has(k)), pageSizes: DL.PAGE_SIZES,   // ACCESS-4: what she may see
     layout: { ...layout, columns: layout.columns.filter(k => known.has(k)) },
     views: views.map(v => viewOut(v, userId)),
     canSetOrgDefault: isAdmin(req),

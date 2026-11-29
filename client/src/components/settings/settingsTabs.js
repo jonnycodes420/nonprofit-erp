@@ -72,7 +72,8 @@ export const SETTINGS_TABS=[
   {id:"account",label:"Account"},
   // HONEST-2 item 3 — the plan, its price, the next charge, the card and the invoices. Every
   // "Choose a plan" or "Upgrade" in the app lands here, never on the public pricing page.
-  {id:"billing",label:"Billing",viewerHidden:true},
+  // ACCESS-4: admins only, as the Team table says ("Every page but billing") and the server refuses (server/auth/roleRules.js).
+  {id:"billing",label:"Billing",viewerHidden:true,adminOnly:true},
   // STAFF-MAIL-1 — the morning email (what is in it, when) and every other
   // staff email, each off until the person turns it on.
   {id:"myemail",label:"Your email"},

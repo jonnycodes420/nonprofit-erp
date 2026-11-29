@@ -34,8 +34,8 @@ const SAFE_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 // The live row, never the token: the home org's on users, a further org's on
 // its membership. { sees, canExport, canWealth }.
 async function accessFor(userId, orgId) {
-  if (!userId) return { sees: "everyone", canExport: true, canWealth: true };
-  const [u] = await query(`SELECT org_id, sees, can_export, can_wealth FROM users WHERE id = ?`, [String(userId)]).catch(() => []);
+  if (!userId) return { sees: "everyone", canExport: true, canWealth: true, canMajorGifts: false };
+  const [u] = await query(`SELECT org_id, sees, can_export, can_wealth, can_major_gifts FROM users WHERE id = ?`, [String(userId)]).catch(() => []);
   let row = u;
   if (u && orgId && String(u.org_id) !== String(orgId)) {
     [row] = await query(`SELECT sees, can_export, can_wealth FROM org_memberships
@@ -45,6 +45,8 @@ async function accessFor(userId, orgId) {
     sees: row && row.sees === "assigned" ? "assigned" : "everyone",
     canExport: !row || row.can_export !== false,
     canWealth: !row || row.can_wealth !== false,
+    // ACCESS-4: the Major gifts tick (prospect.canSee's rule): the home org's row; in a further org only an admin has it.
+    canMajorGifts: !!(u && row === u && u.can_major_gifts),
   };
 }
 
