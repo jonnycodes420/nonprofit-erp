@@ -283,7 +283,7 @@ async function main() {
     const vf = (await api("GET", `/imports/${G_RUN}/verify`, tok)).body || {};
     const m$ = d => "$" + Number(d || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const n = v => Number(v || 0).toLocaleString("en-US");
-    const fig = (label, v) => new RegExp(`${label} ${v.replace(/[$.]/g, "\\$&")}(\\s|$)`).test(text);
+    const fig = (label, v) => (` ${text} `).includes(` ${label} ${v} `);
     const want = [["Rows in the file", n(rc.rowsIn)], ["People added", n(rc.donorsCreated)], ["People already here", n(rc.peopleMatched ?? rc.donorsMerged)],
       ["Gifts", n(rc.giftLine ? rc.giftLine.rows : rc.giftsCreated)], ["Given", m$(rc.dollarsGiven ?? rc.dollarsCreated)], ["Set aside", n(rc.rowsSetAside)]];
     const missing = want.filter(([l, v]) => !fig(l, v));
