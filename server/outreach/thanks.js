@@ -40,9 +40,9 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const rows = await query(
     `SELECT t.id, t.donor_id, t.gift_id, t.body, t.voice, t.opened_at, t.created_at,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
-            g.amount::float AS amount, g.date AS gift_date, f.name AS fund_name,
+            g.amount::float AS amount, g.date AS gift_date, f.name AS fund_name, f.public_name AS fund_public, g.fund_id,
             -- NUMBERS-10 item 4: the day's other gifts this draft thanks for (ONE-MOVE-1), each by its amount
-            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ag.amount::float) ORDER BY ag.created_at, ag.id)
+            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ag.amount::float, 'fund_id', ag.fund_id) ORDER BY ag.created_at, ag.id)
                FROM gifts ag WHERE ag.org_id = t.org_id AND ag.id = ANY(t.also_gift_ids)) AS also_gifts
        FROM thank_you_drafts t
        JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
@@ -56,6 +56,16 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const samples = Array.isArray(org?.voice_samples) ? org.voice_samples
     : (typeof org?.voice_samples === "string" ? JSON.parse(org.voice_samples || "[]") : []);
   const draftMod = await import("../../shared/draftNote.js");
+  // LEDGER-1 item 4: the gift clause the draft was written with is restated from the gift rows now.
+  const GT = require("../../shared/numbers/giftText");
+  const genFund = rows.length ? await require("../../shared/numbers/defaultFund").defaultFundId(query, orgId).catch(() => null) : null;
+  const giftNow = r => {
+    const also = Array.isArray(r.also_gifts) ? r.also_gifts : [];
+    const oneFund = also.every(a => a.fund_id === r.fund_id);
+    const pub = String(r.fund_public || "").trim() || null;
+    return { cents: [r.amount, ...also.map(a => a.amount)].map(a => Math.round(Number(a) * 100)), date: r.gift_date ? String(r.gift_date).slice(0, 10) : null,
+      fund: oneFund ? (pub || r.fund_name || null) : null, general: oneFund && !pub && !!genFund && r.fund_id === genFund };
+  };
   const voice = draftMod.voiceFrom(samples);
   // NUMBERS-9 item 6 (W-1125-Finance-T7): the card counted drafts and said nothing of the gifts
   // waiting behind them ("4 thank-yous ready" beside 7 gifts not yet thanked). The backlog is the
@@ -88,7 +98,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
       fundName: r.fund_name || null, voiceUsed: r.voice, opened: !!r.opened_at,
       subject: "Thank you for your gift",   // COMMS-3: Open in my email's subject line
       // POLISH-2: signed by whoever is reading the queue, since she sends it.
-      body: draftMod.signThankYou(r.body, { donorName: r.donor_name, senderName: (me && (BKq.personSignature(me) || me.name)), orgName: org && org.name, voiceUsed: r.voice,
+      body: draftMod.signThankYou(GT.restateGift(r.body, giftNow(r)), { donorName: r.donor_name, senderName: (me && (BKq.personSignature(me) || me.name)), orgName: org && org.name, voiceUsed: r.voice,
         person: { salutation: r.donor_salutation, spouseName: r.donor_spouse, kind: r.donor_kind } }) })),
   });
 }));

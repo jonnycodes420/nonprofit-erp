@@ -2704,14 +2704,19 @@ const SOURCES = {
     label: "Prospects in this stage",
     measure: () => "count",
     params: { stage: "word:required" },
-    sentence: () => "Every prospect assigned to an officer who is in this stage today.",
-    sql: (orgId, p) => ({
-      sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, d.last_gift_date AS date, NULL::numeric AS amount, d.stage AS detail
-              FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.assigned_to IS NOT NULL
-               AND ${p.stage === "none" ? "d.stage IS NULL" : "d.stage = ?"}`,
-      args: p.stage === "none" ? [orgId] : [orgId, p.stage],
-      order: "name, id",
-    }),
+    // LEDGER-1 item 2: shared/numbers/pipeline.js's rule, the one Home's card and the board count by.
+    sentence: p => (p && p.stage === "lapsed"
+      ? "Everyone on a fundraiser's board marked Lapsed. Lapsed is not a stage: they are counted beside the pipeline, not in it."
+      : "Everyone a fundraiser is assigned to who is in this stage today (the stage a person placed, else the one their giving suggests)."),
+    sql: (orgId, p) => {
+      const PL = require("./shared/numbers/pipeline");
+      return {
+        sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, d.last_gift_date AS date, NULL::numeric AS amount, ${PL.STAGE_OF("d")} AS detail
+                FROM donors d WHERE d.org_id = ? AND ${p.stage === "none" ? "d.deleted_at IS NULL AND d.assigned_to IS NOT NULL AND d.stage IS NULL" : `${PL.ON_A_BOARD("d")} AND ${PL.STAGE_OF("d")} = ?`}`,
+        args: p.stage === "none" ? [orgId] : [orgId, p.stage],
+        order: "name, id",
+      };
+    },
   },
   "other-income": {
     label: "Other income",
@@ -3071,7 +3076,10 @@ function valueOf(measure, agg) {
   }
   return { value: Number(agg.n) || 0, cents: null };
 }
-function orderClause(o) { return o || "date DESC NULLS LAST, id DESC"; }
+// LEDGER-1 item 5: every paged read ends on the whole row, so two rows that tie on the source's order
+// (a gift split across funds shares its id) always land in the same order and no page repeats a row
+// another page holds. `x` is the row alias both readers use (plainFigure, giftRows.giftRowsPage).
+function orderClause(o) { return `${o || "date DESC NULLS LAST, id DESC"}, x::text`; }
 
 async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wantRows }) {
   const measure = def.measure(p);

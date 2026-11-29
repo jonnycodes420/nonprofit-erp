@@ -120,6 +120,13 @@ app.put("/portfolio/officers/:userId/color", requireAuth, requireAdmin, requireC
 // GET /pipeline — the board: prospects grouped by stage, officer color map,
 // ask amount + stage age + next task per card, and the forecast. Batched
 // queries only (no N+1). Optional ?assignedTo= (portfolio) and ?designation=.
+// LEDGER-1 item 2: the board's head, the pipeline counted by shared/numbers/pipeline.js for the scope
+// on screen, plus every board's count when the scope is narrower (Home's card counts every board).
+async function pipelineHead(PL, query, orgId, sc, isAdmin) {
+  const mine = await PL.pipelineCounts(query, orgId, sc);
+  const all = mine.scope === "all" || !isAdmin ? null : await PL.pipelineCounts(query, orgId, { scope: "all" });
+  return { ...mine, all: all ? { inPipeline: all.inPipeline, lapsed: all.lapsed, sentence: `Every fundraiser's board: ${all.sentence.replace(/^./, c => c.toLowerCase())}` } : null };
+}
 app.get("/pipeline", requireAuth, wrap(async (req, res) => {
   const { orgId, userId } = req.user;
   const ERASED = await import("../../shared/erasedLabel.js");
@@ -186,11 +193,10 @@ app.get("/pipeline", requireAuth, wrap(async (req, res) => {
             d.total_giving, d.last_gift_date, d.assigned_to, d.assigned_to_name, d.updated_at, d.created_at
        FROM donors d WHERE ${sql.join(filters, sql` AND `)}`);
 
-  // Open asks aggregated per donor (org-wide, joined in JS).
-  const oppAgg = await query(
-    `SELECT donor_id, COALESCE(SUM(target_amount),0) AS ask, COUNT(*)::int AS cnt
-       FROM opportunities WHERE org_id=? AND status='open' GROUP BY donor_id`, [orgId]);
-  const askByDonor = Object.fromEntries(oppAgg.map(o => [o.donor_id, { ask: parseFloat(o.ask) || 0, cnt: o.cnt }]));
+  // Open asks per person on the board (LEDGER-1: shared/numbers/pipeline.js, the one rule for an ask).
+  const PL = require("../../shared/numbers/pipeline");
+  const askMap = await PL.asksFor(query, orgId, donors.map(d => d.id));
+  const askByDonor = Object.fromEntries(askMap);
 
   // Most recent move INTO the donor's current stage → stage age.
   const lastMoves = await query(
@@ -244,6 +250,7 @@ app.get("/pipeline", requireAuth, wrap(async (req, res) => {
     stage_age: (a, b) => (b.stageAge || 0) - (a.stageAge || 0),
   }[sort];
   const PER_COLUMN_CAP = 200;
+  const asks = PL.columnAsks(columns);   // LEDGER-1: each column's open asks, its whole list, before the cap
   const counts = {};
   for (const s of ALL_PIPELINE_STAGES) {
     counts[s] = columns[s].length;
@@ -259,7 +266,10 @@ app.get("/pipeline", requireAuth, wrap(async (req, res) => {
   res.json({
     tier, locked, single_user, multiOfficer, stages, scope, sort, canViewAll: isAdmin,
     officers: officers.map(o => ({ id: o.id, name: o.name, color: o.portfolio_color })),
-    columns, counts, total: donors.length, cap: PER_COLUMN_CAP,
+    columns, counts, asks, total: donors.length, cap: PER_COLUMN_CAP,
+    // LEDGER-1 item 2: the pipeline's one count (Home's Major gifts card reads the same function, all boards),
+    // for this scope, and for every board when she is looking at one. Lapsed is beside it, never in it.
+    pipeline: await pipelineHead(PL, query, orgId, { scope, userId, assignedTo }, isAdmin),
     forecast: {
       open: Math.round(forecastOpen), weighted: Math.round(forecastWeighted), openCount,
       wonThisPeriod: parseFloat(wonAgg[0].amt) || 0, wonCount: wonAgg[0].cnt,

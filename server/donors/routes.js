@@ -239,31 +239,11 @@ app.get("/donors/custom-field-values/all", requireAuth, wrap(async (req, res) =>
 // that shows the suggestion must say it is one (Home does).
 app.get("/donors/stage-counts", requireAuth, wrap(async (req, res) => {
   const _svis = require("../auth/portfolio").visibleSql(req);   // ACCESS-2: their people only
-  const rows = await query(
-    `SELECT COALESCE(stage, suggested_stage) AS stage,
-            (stage IS NOT NULL) AS placed,
-            COUNT(*) AS count, COALESCE(SUM(total_giving),0) AS total
-       FROM donors WHERE org_id = ? AND deleted_at IS NULL
-        AND COALESCE(stage, suggested_stage) IS NOT NULL${_svis.sql}
-      GROUP BY 1, 2`,
-    [req.user.orgId, ..._svis.args]
-  );
-  const merge = (acc, r) => {
-    const k = r.stage;
-    acc[k] = acc[k] || { stage: k, count: 0, total: 0 };
-    acc[k].count += parseInt(r.count, 10);
-    acc[k].total += parseFloat(r.total) || 0;
-    return acc;
-  };
-  const placedRows = rows.filter(r => r.placed === true || r.placed === "t");
-  const suggestedRows = rows.filter(r => !(r.placed === true || r.placed === "t"));
-  const placed = Object.values(placedRows.reduce(merge, {}));
-  const suggested = Object.values(suggestedRows.reduce(merge, {}));
-  const anyPlaced = placed.reduce((n, r) => n + r.count, 0) > 0;
+  // LEDGER-1: counted in shared/numbers/pipeline.js (funnelCounts), the pipeline's one home.
   // An OBJECT, deliberately: the caller must know whether it is holding the
   // board a human built or a suggestion the file proposed, and an array cannot
   // carry that without a caller that silently ignores it.
-  res.json({ counts: anyPlaced ? placed : suggested, placed, suggested, anyPlaced });
+  res.json(await require("../../shared/numbers/pipeline").funnelCounts(query, req.user.orgId, _svis));
 }));
 
 // ── PROFILE-1 — THE FOUR FIGURES AT THE TOP OF A PERSON'S RECORD ───────────

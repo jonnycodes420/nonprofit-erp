@@ -63,7 +63,9 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
           </div>
           <div style={{ fontSize: 13, color: T.ink2, marginTop: 6, lineHeight: 1.5 }}>
             {mj.stages.map((s, i) => <span key={s.stage}>{i > 0 && " · "}<Figure variant="inline" value={s.n} label={`Prospects in ${stageWord(s.stage)}`} definition={mj.stagesDefinition} source={s.source} figureKey={"home-stage-" + s.stage} why={false} /> {stageWord(s.stage).toLowerCase()}</span>)}
+            {mj.lapsed && <span data-testid="home-major-lapsed">{" · beside it, "}<Figure variant="inline" value={mj.lapsed.n} label="Lapsed, on a board" definition={mj.stagesDefinition} source={mj.lapsed.source} figureKey="home-stage-lapsed" why={false} /> lapsed</span>}
           </div>
+          {mj.stagesSentence && <div style={DEF} data-testid="home-major-stages-sentence">{mj.stagesSentence}</div>}
         </div>}
         {/* HOME-8: people in the pipeline (an open ask or a planned next move), soonest or most overdue first */}
         <div style={{ marginTop: 10 }}>
@@ -128,7 +130,9 @@ export function RailCards({ cards, owners, OwnersCard, onNavigate, openProfile, 
       <p style={DEF}>Given since Nov 1, every fund. Last year by this date: <Figure variant="inline" kind="money" whole value={ye.lastCents / 100} label="Last year by this date" source={ye.lastSource} figureKey="home-year-end-last" why={false} />.</p>
       {ye.goal && <div style={{ marginTop: 8 }}>
         <div aria-hidden style={{ height: 6, borderRadius: 3, background: T.bg2, overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: Math.min(100, ye.goal.pct) + "%", background: T.greenDk }} /></div>
-        <p style={DEF}>{ye.goal.pct}% of your {money(ye.goal.goalCents)} {ye.goal.name}{ye.daysLeft > 0 ? `, with ${ye.daysLeft} days to go` : ""}.</p>
+        {/* LEDGER-1 item 3: the bar is the goal's own raised against its own goal, said as such; never the
+            since-Nov-1 total above beside a percent of something else. */}
+        <p style={DEF} data-testid="home-year-end-goal">{ye.goal.sentence}</p>
       </div>}
     </div>}
     {ty && <div data-testid="home-rail-thanks" style={RAIL}>

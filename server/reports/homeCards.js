@@ -30,7 +30,6 @@ const DAY = 86400000;
 const civil = s => String(s || "").slice(0, 10);
 const daysBetween = (a, b) => Math.round((Date.UTC(...b.split("-").map((x, i) => Number(x) - (i === 1 ? 1 : 0))) - Date.UTC(...a.split("-").map((x, i) => Number(x) - (i === 1 ? 1 : 0)))) / DAY);
 const addDays = (d, n) => new Date(Date.UTC(...d.split("-").map((x, i) => Number(x) - (i === 1 ? 1 : 0))) + n * DAY).toISOString().slice(0, 10);
-const STAGES = ["prospect", "qualify", "cultivate", "solicit", "steward", "lapsed"];
 
 // Major Gifts is on for an org when its sidebar names it visible (NAV-2: off until the org adds it).
 const majorOn = saved => {
@@ -85,10 +84,10 @@ async function major(req, query, orgId, today) {
   const r = await require("../../inProcess").get("/major-gifts/dashboard", { headers: req.headers, remoteAddress: req.socket && req.socket.remoteAddress });
   if (r.status !== 200) return null;
   const mg = JSON.parse(r.body);
-  // The assigned people at each stage: figureSources pipeline-stage's own rule, so each count opens its rows.
-  const counts = await query(`SELECT d.stage, COUNT(*)::int AS n FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.assigned_to IS NOT NULL
-                                 AND d.stage = ANY(?) GROUP BY d.stage`, [orgId, STAGES.slice(0, 5)]);   // the pipeline's stages; Lapsed is not one
-  const stages = STAGES.map(s => ({ stage: s, n: (counts.find(c => c.stage === s) || {}).n || 0, source: { key: "pipeline-stage", params: { stage: s } } })).filter(s => s.n > 0);
+  // LEDGER-1 item 2: the pipeline is shared/numbers/pipeline.js, the one count the board reads too
+  // (every fundraiser's board here; Lapsed beside it, never in it). Each count opens `pipeline-stage`.
+  const PL = await require("../../shared/numbers/pipeline").pipelineCounts(query, orgId, { scope: "all" });
+  const stages = PL.stages.filter(s => s.n > 0).map(s => ({ stage: s.stage, n: s.n, source: { key: "pipeline-stage", params: { stage: s.stage } } }));
   // HOME-8: the three are people in the pipeline (an open ask or a planned next move), soonest or most overdue first.
   const next = await require("./majorNext").majorNext(query, orgId, today).catch(e => { console.error("[home/cards] major next:", e.message); return []; });
   const t = mg.tiles || {};
@@ -96,7 +95,8 @@ async function major(req, query, orgId, today) {
     fiscalLabel: mg.fiscalLabel || null,
     open: { cents: Math.round(Number((t.pipeline || {}).amount || 0) * 100), asks: (t.pipeline || {}).count || 0, people: (t.pipeline || {}).people ?? null, definition: (t.pipeline || {}).definition || null },
     yes: { cents: Math.round(Number((t.committedThisYear || {}).amount || 0) * 100), gifts: (t.committedThisYear || {}).count || 0, definition: (t.committedThisYear || {}).definition || null },
-    stages, stagesDefinition: "Every prospect assigned to an officer, by the stage they are in today.",
+    stages, stagesDefinition: PL.definition, inPipeline: PL.inPipeline, stagesSentence: `${PL.sentence} Every fundraiser's board.`,
+    lapsed: PL.lapsed ? { n: PL.lapsed, source: { key: "pipeline-stage", params: { stage: "lapsed" } } } : null,
     next,   // server/reports/majorNext.js
   };
 }
@@ -124,7 +124,13 @@ async function yearEnd(req, query, orgId, today) {
   try {
     const r = await require("../../inProcess").get("/home/annual-goal", { headers: req.headers, remoteAddress: req.socket && req.socket.remoteAddress });
     const g = r.status === 200 ? ((JSON.parse(r.body).running || []).find(x => /year[\s-]?end/i.test(x.name || "") && x.goalCents > 0)) : null;
-    if (g) goal = { name: g.name, goalCents: g.goalCents, raisedCents: g.raisedCents, pct: Math.round(g.raisedCents / g.goalCents * 100) };
+    if (g) {
+      // LEDGER-1 item 3: the goal's own raised, against its own goal, labelled; the card's big figure is
+      // every gift since Nov 1, a different total, so the two are never set side by side unnamed.
+      const pct = Math.round(g.raisedCents / g.goalCents * 100);
+      goal = { name: g.name, goalCents: g.goalCents, raisedCents: g.raisedCents, pct, source: g.source || null,
+        sentence: `${g.name}: ${money(g.raisedCents)} raised toward its ${money(g.goalCents)} goal (${pct}%)${s.daysLeft > 0 ? `, with ${s.daysLeft} days to go` : ""}. That goal counts only what is given to it; the figure above is every gift since Nov 1.` };
+    }
   } catch { /* no goal bar */ }
   return { ...s, cents: now.cents, lastCents: then.cents, source: { key: "gifts", params: { from: s.from, to: s.to } }, lastSource: { key: "gifts", params: { from: s.lastFrom, to: s.lastTo } },
     sentence: `Given since Nov 1, every fund. Last year by this date: ${money(then.cents)}.`, goal };

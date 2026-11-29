@@ -108,7 +108,11 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
   // of each drifting donor's USUAL gift (the amount their own sentence names),
   // not their trailing-24-month total and never their lifetime. The list is
   // sorted by that same figure, so what ranks a row is what the row displays.
-  const atRiskAmount = toDollars(high.reduce((s, a) => s + toCents(a.usualGift || 0), 0));
+  // LEDGER-1 item 3: the heading's counts and its at-risk figure are the listed rows' own
+  // (shared/numbers/driftFigures.js); the people reached recently are a labelled line of their own.
+  const DF = require("../../shared/numbers/driftFigures");
+  const figs = DF.driftFigures(map.values());
+  const atRiskAmount = toDollars(figs.atRiskCents);
 
   // ENGAGE-1 — ENGAGEMENT IS ONE INPUT TO THE EARLY SIGNS. A medium-confidence
   // drift (an early sign) is stronger when the person has also gone quiet
@@ -157,9 +161,9 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
     atRiskAmount,
     atRiskBasis: "usualGift",   // BUILD-83 Part 3.3 — the next gift, not the lifetime
     counts: {
-      driftingHigh: high.length,
-      driftingMedium: medium.length,
-      handled: drifting.filter(a => a.handled).length,
+      driftingHigh: figs.high.length,       // LEDGER-1: the listed rows (not reached in the last 30 days)
+      driftingMedium: figs.medium.length,
+      handled: figs.handled.n,
       lapsed: lapsed.length,
     },
     evaluated: map.size,          // every non-deleted donor the computation looked at
@@ -170,6 +174,8 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
     // and loses its dollars: lifetime giving of people who stopped is history,
     // not risk. Kept on the payload as null so a stale client renders nothing.
     lapsedAmount: null,
+    // LEDGER-1 item 3: drifting people reached in the last 30 days, still at risk, off the list and its total.
+    handled: { ...figs.handled, sentence: DF.handledWords(figs.handled, driftEngine.DRIFT.HANDLED_SNOOZE_DAYS) },
     cap,
     sinceYesterday,
     total: surfaced.length,

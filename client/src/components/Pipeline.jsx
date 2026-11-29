@@ -123,7 +123,7 @@ function ProspectCard({ card, colorMap, onOpen, onMove, isReadOnly, dndEnabled, 
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
             {card.askAmount > 0 && <span style={{ fontSize: 12, fontWeight: 800, color: T.gold600 }}>{`${fmt(card.askAmount)} ask${card.openOppCount > 1 ? ` ×${card.openOppCount}` : ""}`}</span>}
-            {card.totalGiving > 0 && <span style={{ fontSize: 11, color: T.ink3 }}>{`${fmt(card.totalGiving)} given`}</span>}{/* POLISH-12: one text node, so no reader loses the space (polish5's seam check) */}
+            {card.totalGiving > 0 && <span style={{ fontSize: 11, color: T.ink3 }} data-testid="pipeline-card-lifetime">{`Lifetime ${fmt(card.totalGiving)}`}</span>}{/* POLISH-12: one text node, so no reader loses the space (polish5's seam check) */}
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6, gap: 6 }}>
             {card.stageAge != null && <span style={{ fontSize: 11, color: card.stageAge > 120 ? T.terracotta : T.ink3 }}>{card.stageAge}d in stage</span>}
@@ -339,6 +339,12 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
         </div>}
       </div>
 
+      {/* LEDGER-1 item 2: the pipeline's one count and its sentence (shared/numbers/pipeline.js), the same as Home's card. */}
+      {data?.pipeline && <div data-testid="pipeline-count" style={{ fontSize: 13, color: T.ink2, margin: "0 0 10px", lineHeight: 1.5 }}>
+        <span data-testid="pipeline-count-sentence">{data.pipeline.sentence}</span>
+        {data.pipeline.all && <span data-testid="pipeline-count-all"> {data.pipeline.all.sentence}</span>}
+        <span style={{ display: "block", fontSize: 12, color: T.ink3 }}>{data.pipeline.definition}</span>
+      </div>}
       {totalCards === 0 ? (
         <EmptyState           title={anyFilter ? "No prospects match these filters" : (scope === "mine" ? "Your pipeline is empty, and that's the point" : "No prospects on the board yet")}
           message={anyFilter
@@ -350,7 +356,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
           {STAGE_META.map(s => {
             const cards = displayColumns[s.id] || [];
             const trueCount = counts[s.id] ?? cards.length;
-            const colAsk = cards.reduce((a, c) => a + c.askAmount, 0);
+            const colAsk = (data?.asks || {})[s.id] || 0;   // LEDGER-1: the server's sum, the column's whole list
             const visible = shown[s.id] || COL_PAGE;
             const showCards = cards.slice(0, visible);
             const isDropTarget = dndEnabled && dropStage === s.id && drag && drag.stage !== s.id;
@@ -361,7 +367,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
                 onDrop={dndEnabled ? e => onColDrop(e, s.id) : undefined}
                 style={{ flex: "1 1 230px", minWidth: 220, background: isDropTarget ? T.green100 : T.bg2, borderRadius: T.radius, padding: 10, outline: isDropTarget ? `2px dashed ${T.green600 || T.greenMid}` : "2px dashed transparent", outlineOffset: -2, transition: "background .15s, outline-color .15s" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>{s.label}</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>{s.label}{s.id === "lapsed" && <span style={{ fontWeight: 400, color: T.ink3 }}> · not in the pipeline</span>}</div>
                   <div style={{ fontSize: 12, color: T.ink3 }}>{trueCount}</div>
                 </div>
                 <div style={{ fontSize: 11, color: T.ink3, marginBottom: 8 }}>{s.hint}{colAsk > 0 ? ` · ${fmt(colAsk)} asks` : ""}</div>
