@@ -195,7 +195,8 @@ async function main() {
   ok("§3 gifts received + pledges open = the Gifts sheet's total, to the cent", centsOf(g.s) + centsOf(pl.s) === E.fileCents, centsOf(g.s) + centsOf(pl.s));
   const rc = (await api("GET", `/imports/${RUN}`, tok)).body.import || {};
   ok("§3 the receipt reconciles", rc.reconciled === true, JSON.stringify(rc.findings));
-  ok("§3 rows = gifts + pledges + set aside + errored", rc.rowsIn === rc.giftsCreated + (rc.pledgesCreated || 0) + rc.rowsSetAside + rc.rowsErrored && rc.pledgesCreated === E.pledges,
+  // TYPES-1: the one receipt: every row of the file (the people rows too) is written as its one type or set aside
+  ok("§3 rows = written (each row's one type) + set aside + errored", rc.footing && rc.rowsIn === rc.footing.rows.written + rc.rowsSetAside + rc.rowsErrored && rc.footing.rows.balanced && rc.pledgesCreated === E.pledges,
      JSON.stringify([rc.rowsIn, rc.giftsCreated, rc.pledgesCreated, rc.rowsSetAside, rc.rowsErrored]));
   ok("§3 dollars = gifts + pledges + set aside + errored", centsOf(rc.dollarsIn) === centsOf(rc.dollarsCreated) + centsOf(rc.pledgeDollarsCreated), JSON.stringify([rc.dollarsIn, rc.dollarsCreated, rc.pledgeDollarsCreated]));
   ok("§3 the receipt offers Undo, for 30 days", rc.canUndo === true && rc.undoUntil && (new Date(rc.undoUntil) - testNow()) > 29 * 86400e3, JSON.stringify([rc.canUndo, rc.undoUntil]));

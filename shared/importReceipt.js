@@ -1,0 +1,51 @@
+// shared/importReceipt.js · TYPES-1 item 4. ONE RECEIPT FUNCTION.
+//
+// The fleet, one file: "Read 12 rows" (the browser, counting the header), then
+// "11 rows = 8 + 3" (the preview: gifts + pledges + set aside, but not the
+// person-only rows or the soft-credit row), then "10 rows, 8 + 2" (the
+// receipt: the same parts, the pledge read a third way). Each surface added
+// its own parts. Now one function counts the file from the typed rows
+// (shared/importRowKind.js typedRows), and the preview's headline, the
+// receipt, its PDF and the check page render what it returns:
+//
+//   rows in the file (the header and blank lines are not rows)
+//     = gifts + pledge payments + refunds + pledges (their own line)
+//       + soft credits (recognition, never money) + people only
+//       + already here + set aside (a total line and an email alone are set aside, with their reasons)
+//
+// Dollars stay the footing's (server/imports/footing.js): money in the file =
+// imported + set aside + errored, a soft credit never in it. Pure.
+import { typedRows } from "./importRowKind.js";
+
+const n = (k, one, many) => `${Number(k).toLocaleString("en-US")} ${k === 1 ? one : many}`;
+const MONEY = new Set(["gift", "pledge_payment", "refund", "pledge"]);
+
+// u: the one reader's plan. already: Set of "sheet:line" the database already held (the commit's dupLines).
+export function receiptOf(u, { already = new Set() } = {}) {
+  const t = typedRows(u || {});
+  const parts = { gift: 0, pledge_payment: 0, refund: 0, pledge: 0, soft_credit: 0, person: 0, already: 0, aside: 0 };
+  const cents = { gift: 0, pledge_payment: 0, refund: 0, pledge: 0, soft_credit: 0, person: 0, already: 0, aside: 0 };
+  for (const r of t.rows) {
+    const k = MONEY.has(r.kind) && already.has(`${r.sheet}:${r.line}`) ? "already" : r.kind;
+    parts[k] = (parts[k] || 0) + 1;
+    cents[k] = (cents[k] || 0) + (Number(r.cents) || 0);
+  }
+  const file = (u && u.rowLedger && u.rowLedger.read) || 0;
+  const counted = Object.values(parts).reduce((a, b) => a + b, 0);
+  const written = counted - parts.aside - parts.already;
+  const balanced = file === counted && !t.conflicts.length && !t.missing.length;
+  const words = [
+    [parts.gift, n(parts.gift, "gift", "gifts")],
+    [parts.pledge_payment, n(parts.pledge_payment, "pledge payment", "pledge payments")],
+    [parts.refund, n(parts.refund, "refund", "refunds")],
+    [parts.pledge, n(parts.pledge, "pledge", "pledges")],
+    [parts.soft_credit, n(parts.soft_credit, "soft credit", "soft credits")],
+    [parts.person, `${parts.person.toLocaleString("en-US")} ${parts.person === 1 ? "person" : "people"} only`],
+    [parts.already, `${parts.already.toLocaleString("en-US")} already here`],
+    [parts.aside, `${parts.aside.toLocaleString("en-US")} set aside`],
+  ].filter(([k]) => k).map(([, w]) => w);
+  return {
+    file, written, parts, cents, balanced, conflicts: t.conflicts, missing: t.missing,
+    sentence: `${n(file, "row", "rows")} in the file = ${words.join(" + ") || "nothing"} ${balanced ? "✓" : "✗"}`,
+  };
+}

@@ -112,7 +112,7 @@ const { DIST } = require("./lib/dist");
   for (let i = 0; i < 400 && c.status === 202; i++) { const j = await api("GET", `/sheet-import/jobs/${encodeURIComponent(c.body.importId)}`, tok); if (j.body.status !== "running") break; await new Promise(r => setTimeout(r, 150)); }
   const imp = ((await api("GET", `/imports/${c.body.importId}`, tok)).body || {}).import || {};
   ok("§4 the import foots: \"File $1,800 = imported $775 + scheduled $1,025 + set aside $0\"", imp.footing && imp.footing.balanced === true && /^File \$1,800 = imported \$775 \+ scheduled \$1,025 \+ set aside \$0 ✓$/.test(imp.footing.dollarsSentence), imp.footing && imp.footing.dollarsSentence);
-  ok("§4 …every row written, none set aside", imp.footing && imp.footing.rowsSentence === "5 rows in the file = 5 written + 0 set aside ✓", imp.footing && imp.footing.rowsSentence);
+  ok("§4 …every row written, none set aside", imp.footing && imp.footing.rowsSentence === "5 rows in the file = 5 gifts ✓", imp.footing && imp.footing.rowsSentence);
   const [linus] = await q("SELECT g.scheduled_on, d.id FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND d.name='Linus Farrow'", [f.org]);
   const lp = linus ? (await api("GET", `/donors/${linus.id}`, tok)).body || {} : {};
   ok("§4 the imported postdated gift is scheduled, the same rule as by hand", linus && linus.scheduled_on === day(40) && lp.figures && !lp.figures.lifetime.cents && (lp.gifts || []).every(g => g.scheduled === true), { linus, life: lp.figures && lp.figures.lifetime });

@@ -604,3 +604,21 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   reads the PDF's text back against both.
 - The receipt's "N suggestions for the people this file brought in" is Data health's queue filtered to the people the
   import created (`?importId=`); it opens Data health at `/donors?view=health&dhImport=<id>`.
+
+## TYPES-1 · a soft credit can't become a gift, and a date can't become a note (2026-11-29)
+
+- One word rule for a row's kind (`shared/importRowKind.js` `kindOfWords`), any case and spelling ("soft_credit",
+  "Soft-Credit", "SC", "pledge_payment", "Pledge Pmt"), read from the Type, Status or Method column alike. The old
+  mapper's `classifyGiftType` and Gift history call it; Gift history, which writes gifts only, sets a soft credit, a
+  pledge or a negative row aside by name.
+- A column is the gift's date when most of its cells read as dates (half or more), and the amount when most read as
+  money; the cells that don't are set aside by name (IMPORT-13), never the reason the column became a note or a field.
+  Her choice of Date given stands when any cell reads as a date. A column of dates on a gift list with no date yet is
+  the date, never "On each gift's note".
+- A row with more or fewer cells than its header says so when it is set aside ("this row has 5 cells where the header
+  has 4, so its columns read shifted"). A quote after a space opens a quoted cell (`, "Ortiz, Ben"`).
+- The rows in the file are the rows the reader read: never the header, never a blank line. The browser no longer says
+  "Read N rows" before the reader runs.
+- A note whose words say deceased ("Deceased 2024", "Passed away") is offered with do-not-contact's question; the
+  default leaves it as it is.
+- An old-mapper "Pledge Payment" is stored as cash until import-semantics links its pledge, so no payment points at nothing.

@@ -339,6 +339,8 @@ const PROD_READONLY = [
   "import13-gauntlet-rows",
   // IMPORT-14: counts, by org, funds an import made that hold nothing else and people restored after an undo with no gifts; READ ONLY, no --apply.
   "import14-funds-and-restores-readonly",
+  // TYPES-1: counts, by org, rows stored before TYPES-1 that break its type rules, and sheet imports whose refunds were set aside; READ ONLY, no --apply.
+  "types1-census-readonly",
   // FLOWS-4: counts stale "Missed you" drafts, tasks on archived events, hours and meeting notes saved twice; SELECTs only, no --apply.
   "flows4-volunteer-rows",
   // FLOWS-3: counts people in Draft/Paused journeys and early dated first steps; SELECTs only, no --apply.
