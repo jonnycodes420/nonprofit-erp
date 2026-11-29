@@ -236,6 +236,20 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // answer to a new filter.
   const[dirWant,setDirWant]=useState("");
   const[dirGot,setDirGot]=useState("");
+  // FRESH-6: the list's question, built once for the read and for the screen. The rows on screen are
+  // the answer to dirGot; while that is not the question asked now (a view, a sort, a filter, a page),
+  // the list shows its loading state, never the last question's rows ("Donors list sorting showed a
+  // stale order first"). Only typing in the search box keeps them, narrowed to the words (FIX-45).
+  const dirQuery=()=>{
+    const qs=listQuery({people:dirPeople,fromImport:dirImport,fromAtlas:dirAtlas,search:dirSearch,stage:dirStage,owner:dirAssignee,
+      designation:dirDesignation,household:dirHousehold,status:dirStatus,where:dirWhereStr},{units:dirUnitsOn});
+    qs.set("limit",String(DIR_PAGE_SIZE));qs.set("offset",String(dirPage*DIR_PAGE_SIZE));
+    qs.set("roleCounts","1");
+    if(dirSort)qs.set("sort",dirSort);
+    if(dirDir)qs.set("dir",dirDir);
+    if(dirCols)qs.set("cols",dirCols);
+    return qs.toString();
+  };
   useEffect(()=>{const t=setTimeout(()=>{const w=search.trim();if(w!==LF.search){pushedSearch.current=w;setLF({search:w});}},300);return()=>clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[search]);
@@ -266,19 +280,12 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
     if(view!=="directory"||!layoutReady)return;
     let cancelled=false;
     (async()=>{
+      const want=dirQuery();
       try{
         // FIX-1 D — Donors shows donors. Volunteers have their own roster,
         // staff and board sit under Settings, and search still finds anyone.
         // IMPORT-6: the switch picks Everyone, Donors or Contacts, each counted.
         // DATA-1: the filters' part is lib/listFilters.js listQuery, the one a pinned tab's count asks.
-        const qs=listQuery({people:dirPeople,fromImport:dirImport,fromAtlas:dirAtlas,search:dirSearch,stage:dirStage,owner:dirAssignee,
-          designation:dirDesignation,household:dirHousehold,status:dirStatus,where:dirWhereStr},{units:dirUnitsOn});
-        qs.set("limit",String(DIR_PAGE_SIZE));qs.set("offset",String(dirPage*DIR_PAGE_SIZE));
-        qs.set("roleCounts","1");
-        if(dirSort)qs.set("sort",dirSort);
-        if(dirDir)qs.set("dir",dirDir);
-        if(dirCols)qs.set("cols",dirCols);
-        const want=qs.toString();
         setDirWant(want);
         const r=await apiFetch(`/donors?${want}`);
         if(cancelled)return;
@@ -292,7 +299,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
         setDirRowsFor(dirSearch.trim());
       }catch(e){
         if(cancelled||isAbort(e))return;   // FLAKE-3: the page was left mid-read; nobody to tell
-        setDirWant("");   // LIST-2: an answer came back, even if it was a refusal: no longer updating
+        setDirWant("");setDirGot(want);   // LIST-2: an answer came back, even if it was a refusal: no longer updating (FRESH-6: and it answers this question)
         // LIST-1: a filter the server cannot run says why, in its own sentence.
         if(e&&e.status===400&&(e.error==="bad_filter"||e.sentence)){setFilterError(e.sentence||"That filter could not be run.");setDirRows([]);setDirTotal(0);return;}
         // LIST-2: the count line is the count of the rows shown, so a list that
@@ -424,7 +431,11 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   const searchPending=dirRows!==null&&dirRowsFor!==null&&search.trim()!==dirRowsFor;
   // LIST-1: the Directory's filters run on the server now (where=), across
   // every page; the old page-only filters belong to the whole-org views.
-  const dirPageRows=(dirRows||[])
+  const dirAskedNow=view==="directory"&&layoutReady?dirQuery():"";
+  const dirOtherQuestion=dirRows!==null&&!!dirGot&&!!dirAskedNow&&dirGot!==dirAskedNow;
+  const sansWords=q=>{const g=new URLSearchParams(q);g.delete("search");g.delete("cols");return g.toString();};   // the columns shown are the same rows
+  const dirOldRows=dirOtherQuestion&&sansWords(dirGot)!==sansWords(dirAskedNow);
+  const dirPageRows=dirOldRows?[]:(dirRows||[])
     .filter(d=>!searchPending||!searchTerm||((d.name||"")+" "+(d.email||"")).toLowerCase().includes(searchTerm));
 
   const loadOfficers=()=>apiFetch("/portfolio/officers").then(r=>{setOfficers(r.officers||[]);setPortfolioMeta({tier:r.tier||PLAN_UNKNOWN,single_user:!!r.single_user,file:r.file||null});setPendingInvites((r.invites||[]).map(i=>({id:"invite:"+i.id,name:i.name,email:i.email,pending:true})));}).catch(()=>{});
@@ -1002,7 +1013,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
 
       {addWarn&&<div data-testid="add-email-warning" role="status" style={{background:T.bg2,border:"1px solid "+T.gold600,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,margin:"0 0 10px",display:"flex",gap:10,alignItems:"center"}}><span style={{flex:1}}>{addWarn}</span><button type="button" onClick={()=>setAddWarn("")} style={{background:"none",border:"none",color:T.greenDk,fontWeight:700,cursor:"pointer"}}>OK</button></div>}
       {view==="directory"&&listSetup&&<PinnedTabs userId={userId} LF={LF} setLF={setLF} views={listSetup.views||[]} activeViewId={activeViewId} viewEdited={viewEdited} onPickView={pickView} unitsOn={dirUnitsOn} setup={listSetup} reloadKey={dirReloadKey}/>}
-      {view==="directory"&&<DirectoryView donors={dirPageRows} loading={dirRows===null||(searchPending&&dirPageRows.length===0)} serverTotal={dirUnitsOn&&dirUnits?dirUnits.unitCounts.units:dirTotal} units={dirUnitsOn&&dirUnits?dirUnits:null} householdsTogether={dirUnitsOn} setHouseholdsTogether={on=>persistLayout({householdsTogether:on}).catch(e=>console.warn("[list-layout]",e&&e.message))} updating={!!dirWant&&dirWant!==dirGot&&dirRows!==null} page={dirPage} pageSize={DIR_PAGE_SIZE} onPage={setDirPage} clientFilterCount={0} peopleView={dirPeopleShown||dirPeople||"donors"} setPeopleView={setDirPeople} roleCounts={roleCounts} fromImport={dirImport} clearFromImport={()=>setLF({fromImport:""})} fromAtlas={dirAtlas} clearFromAtlas={()=>setLF({fromAtlas:""})}
+      {view==="directory"&&<DirectoryView donors={dirPageRows} loading={dirRows===null||dirOldRows||(searchPending&&dirPageRows.length===0)} serverTotal={dirUnitsOn&&dirUnits?dirUnits.unitCounts.units:dirTotal} units={dirUnitsOn&&dirUnits?dirUnits:null} householdsTogether={dirUnitsOn} setHouseholdsTogether={on=>persistLayout({householdsTogether:on}).catch(e=>console.warn("[list-layout]",e&&e.message))} updating={(!!dirWant&&dirWant!==dirGot||dirOtherQuestion)&&dirRows!==null} page={dirPage} pageSize={DIR_PAGE_SIZE} onPage={setDirPage} clientFilterCount={0} peopleView={dirPeopleShown||dirPeople||"donors"} setPeopleView={setDirPeople} roleCounts={roleCounts} fromImport={dirImport} clearFromImport={()=>setLF({fromImport:""})} fromAtlas={dirAtlas} clearFromAtlas={()=>setLF({fromAtlas:""})}
         anyFilter={!!(dirSearch.trim()||dirStage||dirAssignee||dirDesignation||dirHousehold||dirStatus||dirWhereStr||dirImport||dirAtlas)}
         exportParams={{role:(dirPeopleShown||dirPeople)==="contacts"?"contact":(dirPeopleShown||dirPeople)==="everyone"?"":"donor",...(dirImport?{fromImport:dirImport}:{}),...(dirAtlas?{fromAtlas:dirAtlas}:{}),search:dirSearch.trim(),stage:dirStage,assignedTo:dirAssignee,designation:dirDesignation,sort:dirSort,household:dirHousehold,...(dirWhereStr?{where:dirWhereStr}:{}),...(dirStatus?{[dirStatus.split(":")[0]]:dirStatus.split(":")[1]}:{})}} statusFilter={dirStatus} setStatusFilter={setDirStatus} sortBy={dirSort} setSortBy={v=>{setDirSort(v);setDirDir("");}} sortDir={dirDir} setSort={(k,d)=>{setDirSort(k);setDirDir(d);}} household={dirHousehold} clearHousehold={()=>setDirHousehold("")} totalDonors={peopleCount?peopleCount.total:undefined} orgTeam={orgTeam} isAdmin={isAdmin} onSelectDonor={selectDonor} onAssign={d=>setAssignTarget(d)} stageFilter={dirStage} setStageFilter={setDirStage} assigneeFilter={dirAssignee} setAssigneeFilter={setDirAssignee} designationFilter={dirDesignation} setDesignationFilter={setDirDesignation} officers={officers} officerColorMap={officerColorMap} portfolioMeta={portfolioMeta} pendingInvites={pendingInvites} onOfficersChanged={loadOfficers} onLoadSampleData={loadSampleData} sampleLoading={sampleLoading} hasSampleData={sampleStatus?.hasSampleData} onAddDonor={()=>setShowAdd(true)} onBulkDone={reloadDonors} isReadOnly={isReadOnly} listSetup={listSetup} layout={layout} setLayoutLocal={setLayout} persistLayout={persistLayout} resetLayout={resetLayout} saveOrgLayout={saveOrgLayout} where={dirWhere} setWhere={w=>{setDirWhere(w);}} filterError={filterError} views={(listSetup&&listSetup.views)||[]} activeViewId={activeViewId} viewEdited={viewEdited} onPickView={pickView} onSaveView={saveView} onUpdateView={updateView} onClearFilters={clearFilters} onDeleteView={deleteView} onPageSize={n=>persistLayout({pageSize:n}).catch(e=>console.warn("[list-layout]",e&&e.message))} includeScreening={includeScreening}/>}
 

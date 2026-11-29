@@ -66,6 +66,27 @@ data. A demo or fixture org has an id in tests and seeds, never in app code. The
 ratchet counts org ids and slugs in app code (tests, scripts and fixtures excepted), and the count
 may only go down.
 
+## Permissions live where the data lives (ACCESS-4)
+
+The server refuses data by role; the interface only decides what to draw. A screen hiding a tab,
+a card or a column is a courtesy, never the guard.
+
+- **One door.** Who may reach a route is decided in `requireAuth` (auth.js), after the route has
+  matched, from the role and the per-person permissions read live on every request: the volunteer
+  coordinator (VOL-1), the viewer (ACCESS-1), the portfolio (ACCESS-2) and the Team table's rules
+  (`server/auth/roleRules.js`: billing is an admin's; the Major Gifts page and Giving strength need
+  the Major gifts tick). A rule matches the route's pattern, never the typed URL, so a route added
+  tomorrow is under it tomorrow.
+- **What the table says is what the server does.** `shared/roleCan.js` is the Team table's words.
+  A change to who sees what changes the rule and the words in the same commit.
+- **A read that rides on every page** (the plan line, the band notice) is cut down for those who may
+  not see the rest, never dropped from the page.
+- **A figure on many answers** (Giving strength) is taken out of the answer by the door for someone
+  without the permission, and a sort or filter by it is refused, not silently answered.
+- **Atlas answers only from pages the asker can open**, and says so in one sentence when it can't.
+- **The guard** is `tests/access4-roles.test.js`: every route of the live router, for each role and
+  each per-person permission, serves or refuses as the suite's own reading of the Team table says.
+
 ## Layers
 
 - **A route** reads the request, checks who is asking, calls a service and writes the response.
@@ -119,6 +140,18 @@ rather than writing a second.
 
 Every number on a screen is a `<Figure>` with a `source` (CLAUDE.md), so the place that computes it
 is also the place its rows come from.
+
+## A view shows its own key (FRESH-6)
+
+A view that reads by a key (a report, a list's view, sort and page, a person) shows the answer to
+**its current key, or its loading state: never another key's answer**, not even for one frame.
+`client/src/lib/liveRead.js` enforces it: `useLiveRead` stores every answer with the key that asked
+(its deps) and returns `undefined` with `loading` while the key on screen has no answer of its own;
+an answer for a key that has moved on is dropped. A view that reads outside `useLiveRead` stores its
+answer through `useAnswerFor(key)` from the same file. A re-read of the **same** key after a write may
+keep the old answer until the new one lands (the same question, a moment older); a new key never
+does. A create hands its row to the lists that show it at the answer (`lib/justMade.js`, through
+api.js), as a delete already takes its row off.
 
 ## Words
 

@@ -7,7 +7,8 @@
 //                rail card, the Thank-yous tab and Reports read), oldest first, and the oldest's age
 //   recentGifts  every gift dated in the last 7 days (figureSources `gifts`, the Giving report's
 //                source), newest first, each Thanked, Receipted or To thank
-//   major        only when the org has Major Gifts turned on (NAV-2, orgs.nav_layout): the Major
+//   major        only when the org has Major Gifts turned on (NAV-2, orgs.nav_layout), and only for an
+//                admin or staff with the Major gifts tick (ACCESS-4, server/auth/roleRules.js): the Major
 //                Gifts page's own figures (GET /major-gifts/dashboard), the assigned people at each
 //                `donors.stage` (figureSources `pipeline-stage`'s rule), and the three people with an
 //                open ask or a planned next move, soonest or most overdue first (majorNext.js, HOME-8)
@@ -165,7 +166,7 @@ function mount(app, deps) {
     const [ty, rg, mj, ye, rt, cn, td] = await Promise.all([
       safe(thankYous(query, orgId, today), "thank-yous"),
       safe(recentGifts(query, orgId, today), "recent gifts"),
-      majorOn(org && org.nav_layout) ? safe(major(req, query, orgId, today), "major") : Promise.resolve(null),
+      majorOn(org && org.nav_layout) && require("../auth/roleRules").hasMajorGifts(req.user) ? safe(major(req, query, orgId, today), "major") : Promise.resolve(null),
       safe(yearEnd(req, query, orgId, today), "year-end"),
       safe(retention(deps, orgId), "retention"),
       safe(connections(deps, orgId), "connections"),

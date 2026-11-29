@@ -1023,7 +1023,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       </>}
       {/* HONEST-2 item 3 (W-1126-Integrations-03): Billing is its own section. "Choose a plan" sent her to
           the public pricing page and back to Organization; every plan link in the app comes here now. */}
-      {section==="billing"&&<>
+      {section==="billing"&&isAdmin&&<>
       <div data-testid="settings-billing" hidden={userRole===VIEWER} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
         <SectionLabel>Billing</SectionLabel>
         {billing ? (
@@ -1095,7 +1095,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
               const head=(atRisk>0&&quiet>0)
                 ? <><strong style={{color:T.ink}}>{fmt(atRisk)}</strong> at risk across <strong style={{color:T.ink}}>{quiet.toLocaleString()}</strong> quiet {plural(quiet, "donor")}{cost!=null&&<> · your plan is <strong style={{color:T.ink}}>${cost}/mo</strong></>}. No platform fee, no donor tip.</>
                 : watching>0
-                  ? <>Steward is watching <strong style={{color:T.ink}}>{watching}</strong> recurring {plural(watching, "donor")} for failed cards, money most orgs lose silently{cost!=null&&<>, on a <strong style={{color:T.ink}}>${cost}/mo</strong> plan</>}. No platform fee, no donor tip.</>
+                  ? <>Steward is watching <strong style={{color:T.ink}}>{watching}</strong> recurring {plural(watching, "gift")} for failed cards, money most orgs lose silently{cost!=null&&<>, on a <strong style={{color:T.ink}}>${cost}/mo</strong> plan</>}. No platform fee, no donor tip.</>
                   : <>No platform fee, no donor tip, <strong style={{color:T.green600}}>$0</strong> to Steward on every gift{cost!=null&&<>, on a <strong style={{color:T.ink}}>${cost}/mo</strong> plan</>}.</>;
               const brow=(label,value,note)=>(
                 <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",gap:12,padding:"7px 0",borderTop:"1px solid "+T.bg3}}>
