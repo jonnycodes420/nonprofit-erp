@@ -7,13 +7,19 @@
 // is the pass and says what counts. It runs LAST: its clicks write (a thread planned, a section
 // moved), and every other leg reads the demo as it was seeded.
 //
-// The fleet's cases, red on main (5d3f… GUARD-1's report has the run):
-//   · Home's "Open the pipeline" for a staff member without Major Gifts: the move was refused and
-//     landed on Home, where she already was. Nothing happened.
-//   · The top bar's org pill (shown once a browser has used two orgs): drawn as a button, a <div>.
-//   · Lost and Found's "Run the free audit" with no file, and the note dialog's "Attach a file":
-//     each opens the system file picker, which this pass counts (a file chooser is a dialog).
+// The fleet's cases, run on main's code (GUARD-1's report has each):
+//   · Home's "Open the pipeline" for a staff member without Major Gifts: red. The move was refused and
+//     landed on Home, where she already was.
+//   · The top bar's org pill (shown once a browser has used two orgs): red. A <div> drawn as a button;
+//     the pass treats a bordered pill in the top bar as a control.
+//   · Lost and Found's "Run the free audit" with no file, and the note dialog's "Attach a file": each
+//     opens the system file picker, which this pass counts (a file chooser is a dialog).
 //   · "Show one at a time" in the Thread: answered on main (it folds the list back).
+// HOW IT GOES RED: plant <button type="button" onClick={() => {}}> in Home's card heads, or put the
+// org pill back as a <div>; both fail "every control answers a click · Home".
+// It takes about seven minutes on a laptop: each screen clicks at most 40 controls (25 on a profile
+// tab, whose header and rail are clicked once for all eight), a control repeated row by row once,
+// and five inside any dialog a click opens.
 "use strict";
 
 const { deadControls } = require("./deadControls");
