@@ -1049,6 +1049,8 @@ async function undoNameFixes(orgId, batchId, kinds, door) {
     for (const r of rows) {
       if (r.kind === "name_notes") {
         await runTx(client, "UPDATE donors SET name=?, notes=?, updated_at=NOW() WHERE id=? AND org_id=?", [r.before_name, r.before_notes, r.donor_id, orgId]);
+      } else if (r.kind === "name_case") {   // DATA-1: only the name was written
+        await runTx(client, "UPDATE donors SET name=?, updated_at=NOW() WHERE id=? AND org_id=?", [r.before_name, r.donor_id, orgId]);
       } else {
         await runTx(client, "UPDATE donors SET name=?, spouse_name=?, household_id=?, updated_at=NOW() WHERE id=? AND org_id=?",
           [r.before_name, r.before_spouse_name, r.before_household_id, r.donor_id, orgId]);
@@ -1413,6 +1415,10 @@ app.post("/data-health/ncoa/dismiss", requireAuth, checkWriteAccess, wrap(async 
   res.json({ dismissed: r.changes });
 }));
 
+// DATA-1: the suggestion queue (server/dataHealth/suggestionRoutes.js), writing through this file's paths
+const SQ = { app, query, run, runTx, withTransaction, requireAuth, checkWriteAccess, wrap, markDonorsForGeocoding, who, livePeople, duplicatePairs, bounceMap, dismissedKeys, mergePeople, afterMerge, undoNameFixes, MergeRefused };
+require("../server/dataHealth/suggestionRoutes").mount(SQ);
+module.exports.suggestionsFor = SQ.suggestionsFor;   // DATA-1 item 2: the import receipt's count
 module.exports.afterImport = afterImport;
 module.exports.recheckSoon = recheckSoon;
 module.exports.runDataHealth = runDataHealth;

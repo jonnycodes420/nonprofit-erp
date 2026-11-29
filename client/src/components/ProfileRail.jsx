@@ -17,6 +17,7 @@ import { orgTodayCivil } from "../lib/orgToday";
 import { displayOrgDateShort } from "../lib/orgDay";   // POLISH-14 item 2: a charge is a moment, read on the org's day
 import { MEETING_ACTION } from "./MeetingPanels";
 import { ClientFlag } from "./PrivacyPanel";
+import { FieldTools } from "./profile/FieldTools";   // DATA-1 item 4
 
 // Ink ground, light text. The greys are cream at reduced opacity, the design
 // system's own answer for secondary text on ink.
@@ -215,7 +216,7 @@ export function ContactExtras({ contact, donorId, isReadOnly, afterAddress = nul
   return (
     <>
       {donorId && (contact.privacyOn || contact.isClient) && <><dt style={DIM}>Privacy</dt><dd style={{ margin: 0 }}><ClientFlag donorId={donorId} isClient={contact.isClient} isReadOnly={isReadOnly} /></dd></>}
-      {contact.address && <><dt style={DIM}>Address</dt><dd style={{ margin: 0, overflowWrap: "anywhere" }} data-testid="dp-rail-address"><span style={contact.addressBad ? { textDecoration: "line-through" } : undefined}>{contact.address}</span></dd></>}
+      {contact.address && <><dt style={DIM}>Address</dt><dd style={{ margin: 0, overflowWrap: "anywhere" }} data-testid="dp-rail-address"><FieldTools donorId={donorId} field="address" text={contact.address}><span style={contact.addressBad ? { textDecoration: "line-through" } : undefined}>{contact.address}</span></FieldTools></dd></>}
       {afterAddress}
       {contact.preferred && <><dt style={DIM}>Prefers</dt><dd style={{ margin: 0 }}>{contact.preferred}</dd></>}
       {(contact.flags || []).length > 0 && <><dt style={DIM}>Careful</dt><dd style={{ margin: 0, display: "flex", flexDirection: "column", gap: 3 }} data-testid="dp-rail-flags">

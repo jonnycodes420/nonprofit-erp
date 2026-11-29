@@ -1143,6 +1143,7 @@ async function run7(pool) {
   await require("./flows8").run(pool);   // FLOWS-8: a group frozen from a report remembers which, and when
   await require("./asks2").run(pool);   // ASKS-2: a group of review rows decided at once, one Undo
   await require("./numbers6").run(pool);   // NUMBERS-6: an org marked as a test; the nightly check by rule
+  await require("./data1").run(pool);   // DATA-1: the donors list's pinned views, per person
   await require("./flows11").run(pool);   // FLOWS-11: a journey knows the gift that started it
   await require("./edit2").run(pool);   // EDIT-2: one touch logged to many people, one Undo
   await require("./flows19").run(pool);   // FLOWS-19: who was on Re-engage each day

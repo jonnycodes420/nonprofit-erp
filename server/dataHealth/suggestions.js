@@ -1,0 +1,227 @@
+// server/dataHealth/suggestions.js · DATA-1 item 1. DATA HEALTH IS A QUEUE OF SUGGESTIONS.
+//
+// The pure half: what each kind of suggestion finds on a person, and the fix
+// it proposes. Nothing here reads or writes the database, so the page, the
+// import receipt's count and the tests read the SAME rows. One row is one
+// suggestion; the count at the top of the page is the length of the list.
+//
+//   duplicate         two people who look like one (dataHealth.js findPairs)
+//   name_case         a person's name typed in all capitals or all lower case
+//   email_bounced     the main email bounced
+//   address_no_zip    a street address with no ZIP
+//   gifts_no_address  someone who has given, with no street address
+//
+// A dismissal is remembered by (kind, key), and each key carries the value it
+// was about, so a dismissed suggestion never comes back for the same reason.
+// A duplicate's dismissal is the pair dismissal the duplicates line already
+// keeps ("pair"), so the two never disagree.
+"use strict";
+
+const DH = require("../../dataHealth");
+
+const KINDS = ["duplicate", "name_case", "email_bounced", "address_no_zip", "gifts_no_address"];
+// The dismissal table's kind for each, and the words for the page's filter.
+const DISMISS_KIND = { duplicate: "pair", name_case: "name_case", email_bounced: "email_bounced", address_no_zip: "address_no_zip", gifts_no_address: "gifts_no_address" };
+const KIND_WORDS = {
+  duplicate: { one: "likely duplicate", many: "likely duplicates" },
+  name_case: { one: "name in all capitals or all lower case", many: "names in all capitals or all lower case" },
+  email_bounced: { one: "email that bounced", many: "emails that bounced" },
+  address_no_zip: { one: "address missing a ZIP", many: "addresses missing a ZIP" },
+  gifts_no_address: { one: "giver with no address", many: "givers with no address" },
+};
+const isKind = k => KINDS.includes(k);
+const blank = v => v == null || String(v).trim() === "";
+const sameName = (a, b) => DH.normName(a.name) === DH.normName(b.name);
+const plural = (n, w) => `${Number(n).toLocaleString("en-US")} ${n === 1 ? w.one : w.many}`;
+
+// ── Names ──────────────────────────────────────────────────────────────────
+// "MARY O'NEILL" → "Mary O'Neill", "mcdonald" → "McDonald", "anne-marie" → "Anne-Marie".
+function nameWord(w) {
+  if (!w) return w;
+  const low = w.toLowerCase();
+  if (/^(ii|iii|iv|vi|vii)$/.test(low)) return low.toUpperCase();
+  if (/^(jr|sr)\.?$/.test(low)) return low[0].toUpperCase() + low.slice(1);
+  return low.split("-").map(part => part.split("'").map((p, i, all) => {
+    if (!p) return p;
+    // O'Neill, D'Angelo: the letter after an apostrophe is a capital when the part before it is one letter
+    const cap = p[0].toUpperCase() + p.slice(1);
+    if (i > 0 && all[i - 1].length !== 1) return p;
+    if (/^mc[a-z]{2,}/.test(p)) return "Mc" + p[2].toUpperCase() + p.slice(3);
+    return cap;
+  }).join("'")).join("-");
+}
+const nameCase = s => String(s || "").trim().split(/\s+/).map(nameWord).join(" ");
+// A name typed all in capitals or all in lower case, with three letters or more.
+// An organization's name is its own ("YMCA", "ACME Fund") and is left alone.
+function nameCaseOf(d) {
+  if (d.kind === "organization" || d.kind === "organisation") return null;
+  const name = String(d.name || "").trim();
+  const letters = name.replace(/[^A-Za-z]/g, "");
+  if (letters.length < 3) return null;
+  const upper = name === name.toUpperCase(), lower = name === name.toLowerCase();
+  if (!upper && !lower) return null;
+  const after = nameCase(name);
+  if (after === name) return null;
+  return { found: upper ? "Name typed in capitals" : "Name typed in lower case", after };
+}
+
+// ── Emails ─────────────────────────────────────────────────────────────────
+// The bounced address comes off the main line. A second email that has not
+// bounced takes its place; otherwise the record keeps no main email. Either
+// way the old address is written into Notes, so nothing is lost.
+function bouncedFix(d, bounced) {
+  const email = String(d.email || "").trim();
+  const other = String(d.email2 || "").trim();
+  const otherOk = other && DH.isValidEmail(other) && other.toLowerCase() !== email.toLowerCase() && !bounced.has(other.toLowerCase());
+  return otherOk
+    ? { proposal: { email: other, email2: null }, fix: `Make ${other} the main email. ${email} moves to Notes.` }
+    : { proposal: { email: null }, fix: `Take ${email} off the record. It moves to Notes, so nothing is sent to it.` };
+}
+
+// ── Addresses ──────────────────────────────────────────────────────────────
+const lineKey = d => DH.normName(d.address).replace(/\s+/g, " ").trim();
+const placeKey = d => `${lineKey(d)}|${DH.normName(d.city)}|${String(d.state || "").trim().toUpperCase()}`;
+const US = d => blank(d.country) || /^(us|usa|united states( of america)?)$/i.test(String(d.country).trim());
+const addressLine = a => [a.address, a.address2, [a.city, [a.state, a.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(x => !blank(x)).join(", ");
+// A ZIP the record already holds somewhere else: typed at the end of the street
+// line or the city, or on another person at the same street, city and state.
+function zipFor(d, zipsByPlace) {
+  for (const v of [d.address2, d.city, d.address]) {
+    const m = String(v || "").match(/\b(\d{5})(?:-(\d{4}))?\s*$/);
+    if (m) return { zip: m[2] ? `${m[1]}-${m[2]}` : m[1], from: "typed into the address" };
+  }
+  const z = zipsByPlace.get(placeKey(d));
+  return z ? { zip: z.zip, from: `on ${z.name}, at the same address` } : null;
+}
+
+// ── The queue ──────────────────────────────────────────────────────────────
+// people: live people (routes/dataHealth.js PERSON_COLS, with notes not needed).
+// pairs: findPairs' pairs. bounced: Map of lower-case email → reason.
+// givers: Set of person ids with a gift above zero on file (shared/numbers/money.js GIFT).
+// dismissed: { kind: Set(key) }. onlyIds: a Set of person ids (an import's people), or null.
+function buildSuggestions({ people, pairs, bounced, givers, dismissed = {}, onlyIds = null }) {
+  const byId = new Map(people.map(d => [d.id, d]));
+  const gone = (kind, key) => !!(dismissed[DISMISS_KIND[kind]] && dismissed[DISMISS_KIND[kind]].has(key));
+  const inScope = id => !onlyIds || onlyIds.has(id);
+  const rows = [];
+  const brief = d => ({ id: d.id, name: d.name, place: [d.city, d.state].filter(Boolean).join(", ") || null,
+    email: d.email || null, giftCount: Number(d.gift_count || 0), lifetimeCents: Math.round(Number(d.total_giving || 0) * 100) });
+
+  // 1 · likely duplicates, strongest first (findPairs' order). The one kept is
+  // the one with more gifts, else the one on file longer (the bulk merge's rule).
+  for (const p of pairs) {
+    if (!inScope(p.a) && !inScope(p.b)) continue;
+    const A = byId.get(p.a), B = byId.get(p.b);
+    if (!A || !B || gone("duplicate", p.key || DH.pairKey(p.a, p.b))) continue;
+    const ga = Number(A.gift_count || 0), gb = Number(B.gift_count || 0);
+    const keepA = ga !== gb ? ga > gb : new Date(A.created_at) <= new Date(B.created_at);
+    const K = keepA ? A : B, M = keepA ? B : A;
+    rows.push({ kind: "duplicate", key: DH.pairKey(p.a, p.b), donorId: K.id, name: K.name,
+      found: `May be the same person as ${M.name}: ${(p.reasons || []).join("; ") || "similar records"}.`,
+      fix: `${sameName(K, M) ? `Merge the two into one, keeping the ${ga !== gb ? `record with ${Math.max(ga, gb) === 1 ? "the gift" : "the gifts"}` : "record added first"}` : `Merge ${M.name} into ${K.name}`}. Undo stays open for 30 days.`,
+      confidence: p.confidence, crossHousehold: !!p.crossHousehold,
+      keptId: K.id, mergedId: M.id, kept: brief(K), merged: brief(M), canAccept: true });
+  }
+
+  // the street addresses with a ZIP, for a missing one to borrow
+  const zipsByPlace = new Map();
+  for (const d of people) {
+    if (blank(d.address) || blank(d.zip) || blank(d.city)) continue;
+    const k = placeKey(d);
+    if (!zipsByPlace.has(k)) zipsByPlace.set(k, { zip: String(d.zip).trim(), name: d.name });
+  }
+  // a household's address, for a giver who has none
+  const homeOf = new Map();
+  for (const d of people) {
+    if (!d.household_id || blank(d.address) || homeOf.has(d.household_id)) continue;
+    homeOf.set(d.household_id, { address: d.address, address2: d.address2 || null, city: d.city || null, state: d.state || null, zip: d.zip || null, name: d.name });
+  }
+
+  const sorted = people.filter(d => inScope(d.id)).sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  for (const d of sorted) {
+    // 2 · a name in capitals or lower case
+    const nc = nameCaseOf(d);
+    if (nc && !gone("name_case", `${d.id}:${d.name}`)) {
+      rows.push({ kind: "name_case", key: `${d.id}:${d.name}`, donorId: d.id, name: d.name,
+        found: `${nc.found}: "${d.name}".`, fix: `Write it "${nc.after}".`, proposal: { name: nc.after }, edit: { field: "name", value: nc.after }, canAccept: true });
+    }
+    // 3 · the main email bounced
+    const e = String(d.email || "").trim().toLowerCase();
+    const didBounce = e && ((d.email_unreachable && d.email_unreachable_reason !== "complained") || bounced.get(e) === "bounced");
+    if (didBounce && !gone("email_bounced", `${d.id}:${e}`)) {
+      const f = bouncedFix(d, bounced);
+      rows.push({ kind: "email_bounced", key: `${d.id}:${e}`, donorId: d.id, name: d.name,
+        found: `${d.email} bounced.`, fix: f.fix, proposal: f.proposal, edit: { field: "email", value: "" }, canAccept: true });
+    }
+    // 4 · a street address with no ZIP (a US address: a ZIP is how the post office reads it)
+    if (!blank(d.address) && blank(d.zip) && US(d)) {
+      const key = `${d.id}:${DH.oneLine({ address: d.address, address2: d.address2, city: d.city, state: d.state, zip: "" })}`;
+      if (!gone("address_no_zip", key)) {
+        const z = zipFor(d, zipsByPlace);
+        rows.push({ kind: "address_no_zip", key, donorId: d.id, name: d.name,
+          found: `${addressLine(d)} has no ZIP.`,
+          fix: z ? `Add the ZIP ${z.zip}, ${z.from}.` : "Type the ZIP: Steward has no ZIP for this street on file.",
+          proposal: z ? { zip: z.zip } : null, edit: { field: "zip", value: z ? z.zip : "" }, canAccept: !!z });
+      }
+    }
+    // 5 · has given, and no street address to thank them at
+    if (givers.has(d.id) && blank(d.address) && !d.deceased && !gone("gifts_no_address", d.id)) {
+      const home = d.household_id ? homeOf.get(d.household_id) : null;
+      rows.push({ kind: "gifts_no_address", key: d.id, donorId: d.id, name: d.name,
+        found: "Has given, and has no street address on file.",
+        fix: home ? `Use the household's address, on ${home.name}: ${addressLine(home)}.` : "Type the address: no one in their household has one on file.",
+        proposal: home ? { address: home.address, address2: home.address2, city: home.city, state: home.state, zip: home.zip } : null,
+        edit: { field: "address", value: home ? { address: home.address, address2: home.address2 || "", city: home.city || "", state: home.state || "", zip: home.zip || "" } : { address: "", address2: "", city: "", state: "", zip: "" } },
+        canAccept: !!home });
+    }
+  }
+  return rows;
+}
+
+// The counts by kind, and the one sentence for the top of the page.
+function countsOf(rows) {
+  const byKind = Object.fromEntries(KINDS.map(k => [k, 0]));
+  for (const r of rows) byKind[r.kind]++;
+  return { total: rows.length, byKind };
+}
+function sentenceOf(rows, { forImport = false } = {}) {
+  const n = rows.length;
+  if (!n) return forImport ? "No suggestions for the people this file brought in." : "No suggestions: nothing Steward checks for needs a fix.";
+  const parts = KINDS.filter(k => rows.some(r => r.kind === k)).map(k => plural(rows.filter(r => r.kind === k).length, KIND_WORDS[k]));
+  return `${n.toLocaleString("en-US")} ${n === 1 ? "suggestion" : "suggestions"}${forImport ? " for the people this file brought in" : ""}: ${parts.join(", ")}.`;
+}
+// The import receipt's line (item 2): "12 suggestions for the people this file brought in".
+const importLine = n => `${Number(n).toLocaleString("en-US")} ${n === 1 ? "suggestion" : "suggestions"} for the people this file brought in`;
+
+// An edit she typed, checked before it is written. Returns { value } or { error }.
+function cleanEdit(kind, raw) {
+  if (kind === "name_case") {
+    const v = String(raw == null ? "" : raw).replace(/\s+/g, " ").trim();
+    if (!v) return { error: "Type the name." };
+    if (v.length > 200) return { error: "A name is 200 characters or fewer." };
+    return { value: { name: v } };
+  }
+  if (kind === "email_bounced") {
+    const v = String(raw == null ? "" : raw).trim();
+    if (!v) return { value: { email: null } };
+    if (!DH.isValidEmail(v)) return { error: "That isn't a valid email address." };
+    return { value: { email: v } };
+  }
+  if (kind === "address_no_zip") {
+    const v = String(raw == null ? "" : raw).trim();
+    if (!/^\d{5}(-\d{4})?$/.test(v)) return { error: "A ZIP is five digits, like 04101, or nine, like 04101-1234." };
+    return { value: { zip: v } };
+  }
+  if (kind === "gifts_no_address") {
+    const a = raw && typeof raw === "object" ? raw : {};
+    const t = k => String(a[k] == null ? "" : a[k]).trim().slice(0, 200) || null;
+    const v = { address: t("address"), address2: t("address2"), city: t("city"), state: t("state"), zip: t("zip") };
+    if (!v.address) return { error: "Type the street address." };
+    if (!v.city && !v.zip) return { error: "Type the city or the ZIP as well." };
+    if (v.zip && !/^\d{5}(-\d{4})?$/.test(v.zip)) return { error: "A ZIP is five digits, like 04101, or nine, like 04101-1234." };
+    return { value: v };
+  }
+  return { error: "That suggestion can't be edited here." };
+}
+
+module.exports = { KINDS, KIND_WORDS, DISMISS_KIND, isKind, nameCase, nameCaseOf, buildSuggestions, countsOf, sentenceOf, importLine, cleanEdit };
