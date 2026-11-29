@@ -18,6 +18,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { apiFetch, API } from "./api";
 import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHere } from "./lib/orgBinding";
 import { installCommitGuard } from "./lib/commitGuard";
+import { installCopyFallback } from "./lib/copyFallback";   // GUARD-1: a copy the browser refuses still copies
 import { installChunkReload, reopenAfterUpdate, REOPENING_WORDS } from "./lib/chunkReload";   // FRESH-1 item 2
 import { safeNext } from "./lib/appUrls";
 import { start as startAnalytics, identifyFrom, forget as forgetAnalytics } from "./lib/analyticsDoor";   // ANALYTICS-1
@@ -125,6 +126,7 @@ installOrgBinding(API);
 installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
 // HARDEN-1: only a click on a commit button commits (lib/commitGuard.js).
 installCommitGuard();
+installCopyFallback();
 installChunkReload();
 function RouteFallback() {
   const path = typeof window !== "undefined" ? window.location.pathname : "/";

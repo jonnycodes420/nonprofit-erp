@@ -488,9 +488,12 @@ export function TopBar({ auth, logout, onNavigate, screen }) {
 
     <div style={{flex:1}}/>
 
-    {orgLabel && <div data-testid="topbar-org" title={"You are in " + orgLabel}
+    {/* GUARD-1: the pill is drawn like a button, so it is one: it opens the org switcher for
+        somebody in more than one org, and the organization's settings otherwise. */}
+    {orgLabel && <button type="button" data-testid="topbar-org" title={manyOrgs ? `You are in ${orgLabel}. Switch organization` : `You are in ${orgLabel}. Organization settings`}
+      onClick={() => manyOrgs ? setSwitchOpen(true) : onNavigate("settings", { section: "org" })}
       style={{maxWidth:260,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:T.inkInverse,fontSize:13.5,fontWeight:700,
-              padding:"4px 10px",border:"1px solid "+T.green650,borderRadius:8}}>{orgLabel}</div>}
+              padding:"4px 10px",border:"1px solid "+T.green650,borderRadius:8,background:"transparent",cursor:"pointer",fontFamily:"inherit"}}>{orgLabel}</button>}
     {viewer && <div data-testid="topbar-view-only" title="View-only access: you can see every page, and change nothing"
       style={{color:T.gold,fontSize:12,fontWeight:700,padding:"4px 9px",border:"1px solid "+T.gold,borderRadius:8,whiteSpace:"nowrap"}}>View only</div>}
 

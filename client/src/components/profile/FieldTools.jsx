@@ -51,7 +51,7 @@ export function FieldTools({ donorId, field, text, children }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    try { await navigator.clipboard.writeText(String(text || "")); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* the browser said no */ }
+    try { await navigator.clipboard.writeText(String(text || "")); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { setCopied("fail"); setTimeout(() => setCopied(false), 1800); }   // GUARD-1: a refusal says so
   };
   return (
     <span data-testid={`dp-field-${field}`} style={{ position: "relative", display: "block" }}
@@ -59,7 +59,7 @@ export function FieldTools({ donorId, field, text, children }) {
       {children}
       {/* drawn only while hovered or focused, so the field's own text reads as before */}
       {donorId && on && <span data-testid={`dp-field-tools-${field}`} style={{ position: "absolute", top: -2, right: 0, display: "flex", gap: 4, background: T.white, borderRadius: 6 }}>
-        {text ? <button type="button" data-testid={`dp-field-copy-${field}`} onClick={copy} style={TOOL} aria-label={`Copy ${field}`}>{copied ? "Copied" : "Copy"}</button> : null}
+        {text ? <button type="button" data-testid={`dp-field-copy-${field}`} onClick={copy} style={TOOL} aria-label={`Copy ${field}`}>{copied === "fail" ? "Couldn't copy" : copied ? "Copied" : "Copy"}</button> : null}
         <button type="button" data-testid={`dp-field-history-${field}`} onClick={() => setOpen(true)} style={TOOL} aria-label={`History of ${field}`}>History</button>
       </span>}
       {open && <HistoryDialog donorId={donorId} field={field} onClose={() => setOpen(false)} />}

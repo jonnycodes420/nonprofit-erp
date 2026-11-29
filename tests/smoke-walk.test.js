@@ -1928,6 +1928,7 @@ async function donorScreensSayNothingWrong(browser) {
   await donorScreensSayNothingWrong(browser);
   await homeSaysNothingWrong(browser);   // SWEEP-1
   await LEGS.live2WriteLeg(browser);
+  await require("./lib/deadControlWalk").everyControlAnswers(browser, { auth, api, password: DEMO.password, APP, ok, tabs: want, donorId: three[0] && three[0].id, profileTabs: PROFILE_TABS });   // GUARD-1: last, its clicks write
 
   // SECURE-2 item 5: the policy is really served (so a clean walk means
   // something), it runs no inline script and no eval, and nothing any leg

@@ -120,7 +120,7 @@ export function TaskSheet({ t, team = [], onClose, onChanged, onError, onFinish,
           {!isReadOnly && <div style={{ display: "flex", gap: 6 }}>
             <input value={newItem} onChange={e => setNewItem(e.target.value)} placeholder="Add an item"
               onKeyDown={e => { if (e.key === "Enter") addItem(); }} style={inp} />
-            <button onClick={addItem} style={outlineBtn}>Add</button>
+            <button onClick={addItem} disabled={!newItem.trim()} title={newItem.trim() ? undefined : "Type an item first"} style={{ ...outlineBtn, opacity: newItem.trim() ? 1 : 0.5, cursor: newItem.trim() ? "pointer" : "default" }}>Add</button>{/* GUARD-1: with nothing typed it did nothing */}
           </div>}
         </div>
         {err && <div role="alert" data-testid="sheet-error" style={{ fontSize: 12.5, color: T.ink }}>{err}</div>}
