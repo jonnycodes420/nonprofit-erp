@@ -1104,6 +1104,15 @@ async function ledgerOne() {
   ok("§L a $2,608 gift is corrected to $2,686.20", g.status === 201 && fix.status === 200, JSON.stringify([g.status, fix.status, fix.body]).slice(0, 200));
   const draft = ((await api("GET", "/thank-yous", tok)).body.drafts || []).find(x => x.giftId === gid);
   ok("§L the gift's thank-you draft thanks her for $2,686.20, the gift as it is now", !!draft && /\$2,686\.20/.test(draft.body) && !/\$2,608\b/.test(draft.body), draft && draft.body);
+  // Two gifts on one day share one draft (ONE-MOVE-1); the second one is corrected. Main rewrote a draft
+  // only when its first gift was edited, so the draft kept "$1,000 and $25".
+  const two = await person("Corwin Ashgrove");
+  const a1 = await gift(two.id, 1000, today), a2 = await gift(two.id, 25, today);
+  const a2id = a2.body && (a2.body.gift || a2.body).id;
+  const fix2 = await api("PUT", `/gifts/${a2id}`, tok, { amount: "30" });
+  const d2 = ((await api("GET", "/thank-yous", tok)).body.drafts || []).find(x => x.donorId === two.id);
+  ok("§L one day's two gifts, the second corrected from $25 to $30: the draft names $1,000 and $30",
+    a1.status === 201 && fix2.status === 200 && !!d2 && /\$1,000 and \$30\b/.test(d2.body) && !/\$25\b/.test(d2.body), d2 && d2.body);
   const board = (await api("GET", "/pipeline?scope=all", tok)).body || {};
   ok("§L the board says Lapsed is not a stage and counts 2 in the pipeline, 1 Lapsed beside it",
     !!board.pipeline && board.pipeline.inPipeline === 2 && board.pipeline.lapsed === 1 && /Lapsed is not a stage/.test(board.pipeline.definition), JSON.stringify(board.pipeline));
