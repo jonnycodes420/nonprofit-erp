@@ -86,6 +86,8 @@ export const EXPORT_SHAPES = [
     key: "bloomerang", system: "Bloomerang", part: "Transactions", pairWith: "bloomerang-constituents",
     signals: ["account number", "transaction number", "appeal", "email address", "soft credit name(s)", "is refunded", "pledge transaction number", "has tribute"],
     columns: { "account number": "externalId", "transaction number": "giftId", "appeal": "giftNote", "method": "method", "fund": "fund", "campaign": "campaign",
+      // IMPORT-14: Bloomerang's transaction report heads them "Transaction Fund", "Transaction Campaign"
+      "transaction fund": "fund", "transaction campaign": "campaign", "transaction appeal": "giftNote",
       "name": { role: "ignore", reason: "the same person as First Name and Last Name, which Steward reads" },
       // IMPORT-12: Bloomerang's own transaction types; a pledge is a promise, its payments are money
       "type": { role: "status", values: { donation: "received", "pledge payment": "received", "recurring donation payment": "received", pledge: "pledged",
@@ -256,8 +258,17 @@ export function shapeOfTable(header = [], rows = []) {
 }
 
 // The column spec a shape gives one header, normalised: { role, reason, values }.
+// IMPORT-14: a system that heads its gift columns "Transaction Fund" or "Gift
+// Campaign" means its own Fund or Campaign; the prefix falls back to the bare
+// column only for where the money went (fund, campaign, appeal), never an id or a date.
+const PREFIXED = /^(transaction|gift|donation|opportunity) (.+)$/;
+const PREFIX_ROLES = new Set(["fund", "campaign", "giftNote"]);
 export function shapeColumn(shape, header, cells = []) {
-  const spec = shape && shape.columns[hnorm(header)];
+  let spec = shape && shape.columns[hnorm(header)];
+  if (!spec && shape) {
+    const m = hnorm(header).match(PREFIXED), base = m && shape.columns[m[2]];
+    if (typeof base === "string" && PREFIX_ROLES.has(base)) spec = base;
+  }
   if (!spec) return null;
   if (typeof spec === "string") return { role: spec };
   if (spec.skipWhen) {

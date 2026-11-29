@@ -320,6 +320,9 @@ const live = async id => !!(await one(`SELECT 1 AS x FROM donors WHERE id=$1 AND
         const rows = await page.locator('[data-testid="trash-row"]').count();
         const rowText = rows ? await page.locator('[data-testid="trash-row"]').first().innerText() : "";
         await page.locator('[data-testid="trash-restore"]').first().click();
+        // IMPORT-14: Restore first says what comes back, counted, and she presses it
+        await page.waitForSelector('[data-testid="trash-restore-confirm"]', { timeout: 15000 });
+        await page.locator('[data-testid="trash-restore-yes"]').click();
         await page.waitForSelector('[data-testid="trash-restored"]', { timeout: 15000 });
         const done = await page.locator('[data-testid="trash-restored"]').innerText();
         ok("§7 Settings, Trash: search finds her with who and why, and Restore brings her back",

@@ -1,0 +1,101 @@
+{
+  "a1": {
+    "rows": 4,
+    "gifts": 4,
+    "renee": {
+      "name": "Renée Lacroix",
+      "cents": 123456,
+      "date": "2026-03-15",
+      "currency": "EUR"
+    },
+    "cents": 1406006
+  },
+  "a2": {
+    "pledges": 1,
+    "pete": {
+      "pledgeCents": 60000,
+      "paymentCents": 20000,
+      "openCents": 40000
+    },
+    "gifts": 3,
+    "giftCents": 43000,
+    "softCredit": {
+      "from": "Sam Okafor",
+      "to": "Sue Okafor",
+      "cents": 15000
+    }
+  },
+  "a3": {
+    "gifts": 3,
+    "cents": 48500,
+    "newFunds": [
+      "Fund That Does Not Exist 2099",
+      "Buidling Fund"
+    ],
+    "closeTo": {
+      "Buidling Fund": "Building Fund"
+    },
+    "existing": [
+      "Building Fund"
+    ]
+  },
+  "a4": {
+    "gifts": 3,
+    "cents": 154500,
+    "funds": {
+      "T-5001": "Building Fund",
+      "T-5002": "General Fund",
+      "T-5003": "Building Fund"
+    },
+    "campaigns": {
+      "T-5001": "Spring Drive 2026",
+      "T-5002": "Spring Drive 2026",
+      "T-5003": "Capital Campaign"
+    }
+  },
+  "a5": {
+    "gifts": 2,
+    "cents": 10500,
+    "names": [
+      "José Núñez",
+      "Søren Åberg"
+    ]
+  },
+  "a6": {
+    "gifts": 2,
+    "cents": 20000,
+    "names": [
+      "Hélène Côté",
+      "François Lefèvre"
+    ]
+  },
+  "a7": {
+    "gifts": 2,
+    "cents": 128500,
+    "names": [
+      "Uma Fairbanks",
+      "Vic Ostrowski"
+    ]
+  },
+  "a8": {
+    "refused": true
+  },
+  "s25k": {
+    "people": 1000,
+    "gifts": 25000,
+    "cents": 73750000,
+    "perPerson": 25,
+    "donor0003": {
+      "name": "Scale1000 Donor 0003",
+      "email": "scale1000-0003@scale.round2.test",
+      "gifts": 25,
+      "cents": 75000
+    }
+  },
+  "s100k": {
+    "people": 2000,
+    "gifts": 100000,
+    "cents": 295000000,
+    "perPerson": 50
+  }
+}

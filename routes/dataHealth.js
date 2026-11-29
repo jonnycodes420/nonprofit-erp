@@ -661,6 +661,11 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     const keptJ = snap.find(r => r.id === keptId)?.j, mergedJ = snap.find(r => r.id === mergedId)?.j;
     if (!keptJ || !mergedJ) { const e = new MergeRefused("One of these people is no longer on file."); e.status = 404; throw e; }
     const [keptCentsBefore, mergedCentsBefore] = await giftCentsTx(client, orgId, [keptId, mergedId]);   // SPEED-2: one statement for both
+    // IMPORT-14 item 5: the dialog's Lifetime is the profile's: the stored donors.total_giving (donorSummary.js,
+    // shared/numbers/lifetime.js's rule, scheduled gifts out per TRUTH-6), the figure the merge preview showed.
+    // The raw row sums above stay the footing check: every row moves, scheduled or not. The fleet read
+    // "Lifetime giving is now $1,055.25" off the raw sums, each donor's two scheduled December gifts in it.
+    const lifeBefore = new Map([[keptId, cents(keptJ.total_giving)], [mergedId, cents(mergedJ.total_giving)]]);
     const moved = [], setAside = [];
     const pick = choices && typeof choices === "object" ? { ...DH.defaultChoices(keptJ, mergedJ), ...choices } : DH.defaultChoices(keptJ, mergedJ);
     for (const k of Object.keys(pick)) if (pick[k] !== "kept" && pick[k] !== "other") pick[k] = "kept";
@@ -752,6 +757,9 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     // NUMBERS-1: the kept person's summary by the one statement (donorSummary.js).
     await require("../shared/numbers/donorTotals").recomputeStoredTotals((s, a) => runTx(client, s, a), orgId, [keptId]);   // NUMBERS-6
 
+    const [lifeAfter] = await queryTx(client, "SELECT total_giving FROM donors WHERE id=? AND org_id=?", [keptId, orgId]);
+    const keptLifetimeAfter = cents(lifeAfter && lifeAfter.total_giving);
+
     // 5. One line on the kept person's timeline, and the record undo reads.
     const movedCount = moved.reduce((n, m) => n + (m.ids ? m.ids.length : m.keys.length), 0);
     const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
@@ -759,7 +767,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     const leftWords = leftovers.length ? ` Also on file for them: ${leftovers.join(", ")}.` : "";
     await runTx(client, "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name) VALUES (?,?,?,?,?,?,?,?)",
       [noteId, orgId, keptId, "note",
-       `Merged "${other.name}"${other.email ? ` <${other.email}>` : ""} into this record: ${movedCount} linked row${movedCount === 1 ? "" : "s"} moved${setAside.length ? `, ${setAside.length} set aside because this record already had them` : ""}. Lifetime giving ${dollars(keptCentsAfter)}.${leftWords} The merge can be undone for ${UNDO_DAYS} days from Data health.`,
+       `Merged "${other.name}"${other.email ? ` <${other.email}>` : ""} into this record: ${movedCount} linked row${movedCount === 1 ? "" : "s"} moved${setAside.length ? `, ${setAside.length} set aside because this record already had them` : ""}. Lifetime giving ${dollars(keptLifetimeAfter)}.${leftWords} The merge can be undone for ${UNDO_DAYS} days from Data health.`,
        today, me.id, me.name]);
     const mergeId = newId("dm");
     await runTx(client,
@@ -770,7 +778,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
        JSON.stringify(moved), JSON.stringify(setAside), JSON.stringify(pick), noteId, confidence, JSON.stringify(reasons || []), bulk, me.id, me.name]);
     return { mergeId, keptId, mergedId, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
       setAside: setAside.map(s => ({ table: s.table, why: s.why })),
-      lifetime: { keptBeforeCents: keptCentsBefore, mergedBeforeCents: mergedCentsBefore, keptAfterCents: keptCentsAfter } };
+      lifetime: { keptBeforeCents: lifeBefore.get(keptId) || 0, mergedBeforeCents: lifeBefore.get(mergedId) || 0, keptAfterCents: keptLifetimeAfter } };
   }));
 }
 
