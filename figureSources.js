@@ -3076,10 +3076,11 @@ function valueOf(measure, agg) {
   }
   return { value: Number(agg.n) || 0, cents: null };
 }
-// LEDGER-1 item 5: every paged read ends on the whole row, so two rows that tie on the source's order
-// (a gift split across funds shares its id) always land in the same order and no page repeats a row
-// another page holds. `x` is the row alias both readers use (plainFigure, giftRows.giftRowsPage).
-function orderClause(o) { return `${o || "date DESC NULLS LAST, id DESC"}, x::text`; }
+// LEDGER-1 item 5: every paged read ends on the row's id and amount (columns every source has), so
+// two rows that tie on the source's order always land in the same order and no page repeats a row
+// another page holds. (The whole row, x::text, was tried first: on a 15k-gift org it made every
+// drawer read sort by row text, and the truth check's parallel reads went "busy".) `x` is the row alias both readers use (plainFigure, giftRows.giftRowsPage).
+function orderClause(o) { return `${o || "date DESC NULLS LAST, id DESC"}, x.id, x.amount`; }
 
 async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wantRows }) {
   const measure = def.measure(p);

@@ -21,5 +21,5 @@ screen from writing its own.
   staging rows that still carried an old figure came another way (1 in Harborlight, 3 in the walk
   org on 29 Nov), and the dry run `scripts/ops/ledger1-stale-gift-text.js` lists them. This week's
   five read today's deck's words for a move still in it.
-- **Paged lists.** The figure sources end every paged order on the whole row; a paged report's foot
+- **Paged lists.** The figure sources end every paged order on the row's id and amount (the whole row as text was tried first and made big orgs' drawers slow enough for the truth check to read "busy"); a paged report's foot
   says "This page only".

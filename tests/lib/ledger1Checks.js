@@ -28,6 +28,8 @@ async function ledger1Checks({ orgId, get, q, agree, diffs, skip, today, key }) 
   // held the server past the next import's request; the counts above them still run there.
   const small = !key || !(key.people > 1500);
   if (!small) { skip = new Set([...skip, "paged"]); }
+  let cardsP = null;
+  const homeCards = () => (cardsP = cardsP || get("/home/cards").catch(() => null));
 
   // ── pipeline ──
   if (!skip.has("pipeline")) {
@@ -37,7 +39,7 @@ async function ledger1Checks({ orgId, get, q, agree, diffs, skip, today, key }) 
                           GROUP BY 1`, [orgId]);
     const k = s => (key.find(r => r.s === s) || {}).n || 0;
     const board = await get("/pipeline?scope=all").catch(() => null);
-    const cards = await get("/home/cards").catch(() => null);
+    const cards = await homeCards();
     const home = cards && cards.major;
     for (const s of [...PIPE, "lapsed"]) {
       const homeN = home ? (s === "lapsed" ? (home.lapsed ? home.lapsed.n : 0) : ((home.stages || []).find(x => x.stage === s) || { n: 0 }).n) : undefined;
@@ -83,7 +85,7 @@ async function ledger1Checks({ orgId, get, q, agree, diffs, skip, today, key }) 
 
   // ── year-end card ──
   if (!skip.has("yearEnd")) {
-    const cards = await get("/home/cards").catch(() => null);
+    const cards = await homeCards();
     const ye = cards && cards.yearEnd;
     if (ye && ye.source) {
       const f = await get(`/figures/gifts/rows?from=${ye.source.params.from}&to=${ye.source.params.to}&page=1&pageSize=1`).catch(() => null);

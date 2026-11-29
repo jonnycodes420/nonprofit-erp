@@ -161,7 +161,7 @@ surfaces disagree after this, it is a display bug, findable in minutes.
   history line keeps its words, but the amount, fund and date in them are read from the gift row each
   time they are shown (`giftText.js`), never a copy made when they were written.
 - **A paged list can be footed.** Every paged read ends its order on something unique (the figure
-  sources end on the whole row, `x::text`), so no page repeats a row; a foot that adds one page says
+  sources end on the row's `id` and `amount`), so no page repeats a row; a foot that adds one page says
   "This page only", and the whole range's total is the head's figure.
 - **Two ratchets hold it** (`money-math`, `gift-counts` below): a new SUM over a money column, a client
   `reduce` over amounts, or a COUNT over gifts, giving or stages outside the layer goes red in CI.
