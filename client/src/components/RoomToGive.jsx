@@ -7,8 +7,9 @@
 // Room to give is a PLAIN WORD and its reasons: Strong, Some, or Not yet
 // known. Never a meter, never a made-up number. A wealth figure is always a
 // range from a named screening file with its date. Nothing here sends anything.
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { apiFetch } from "../api";
+import { useChanged } from "../lib/changes";
 import { T, Modal } from "./shared";
 import { ColumnTargetSelect } from "./ColumnTargetSelect";
 import { errorMessage } from "../lib/domainError";
@@ -29,8 +30,13 @@ export function RoomToGiveBlock({ donorId, isReadOnly }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const load = () => apiFetch(`/donors/${donorId}/room-to-give`).then(setR).catch(() => setR(false));
-  useEffect(() => { setR(null); load(); }, [donorId]);
+  // FRESH-6 item 4 ("Room to give kept a stale average ($32.35) for several minutes after a gift delete was
+  // undone"): it read once per person. It re-reads on every gift change (a save, a delete, its Undo), and
+  // only the newest read's answer is kept.
+  const seq = useRef(0);
+  const load = () => { const n = ++seq.current; return apiFetch(`/donors/${donorId}/room-to-give`).then(v => { if (n === seq.current) setR(v); }).catch(() => { if (n === seq.current) setR(false); }); };
+  useEffect(() => { setR(null); load(); }, [donorId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useChanged(["gift", "pledge"], () => { load(); });
   if (!r) return null;
   const s = r.screening;
   const del = async () => {

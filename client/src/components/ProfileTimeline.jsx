@@ -10,6 +10,7 @@ import { RelationshipTimeline } from "./MeetingPanels";
 import { ATTACHMENTS_CHANGED } from "./ProfileTimelineParts";
 import { VOLUNTEER_HOURS_CHANGED } from "./VolunteerPanel";
 import { useWriteStamp } from "../lib/profileRefresh";
+import { useJustMade, withMade } from "../lib/justMade";
 
 // PROFILE-1 (header) — the tasks, files and volunteer shifts beside the
 // timeline, read ONCE per profile: the tab row's counts and every tab's list
@@ -49,6 +50,8 @@ export function useTimelineExtras(donorId, ints) {
     window.addEventListener(VOLUNTEER_HOURS_CHANGED, loadService);
     return () => { alive = false; window.removeEventListener(VOLUNTEER_HOURS_CHANGED, loadService); };
   }, [donorId, stamp]);
+  // FRESH-6 item 2: a task made for this person shows in Coming up and the counts at the create's answer.
+  useJustMade("task", row => { if (row.donor_id === donorId || row.donorId === donorId) setTasks(t => withMade(t, row)); });
   return { tasks, attachments, service };
 }
 
