@@ -7,13 +7,21 @@
 //
 //   · a gift's date is a real calendar day (YYYY-MM-DD) or NULL (undated),
 //     never text such as "next Friday" or "2026-02-30";
-//   · a soft or matching credit is never a gifts row: it is a gift_soft_credits
-//     row pointing at a gift (creditTypes.js lists the words);
+//   · a soft or matching credit from a file is never a gifts row: it is a
+//     gift_soft_credits row pointing at a gift (creditTypes.js lists the words).
+//     A credit row typed by hand on the gift form (FIX-49) stays, kept out of
+//     money by creditTypes.js NOT_CREDIT;
 //   · a pledge is never a gifts row: a promise is not money until a gift pays it;
 //   · a refund (a negative gift) points at the gift it refunds, in the same org,
 //     and that gift is money received (above zero, not itself a refund);
 //   · a pledge payment points at a pledge (pledge_id);
 //   · a soft credit points at a gift that is money received.
+//
+// WHERE THEY HOLD: in the door that types every row before it writes (the one reader's commit,
+// routes/sheetImport.js, sets steward.typed_import for its transaction): every rule. Everywhere: a
+// pledge is never a gifts row. The other doors still write what they always have (the old mapper's
+// unlinked refunds and credit rows, a hand-entered matching credit, legacy text dates that reports
+// must still read); typing them is the next brief's, and the census counts their rows.
 //
 // Triggers, not CHECK constraints, so that a row already stored is never
 // re-checked when an unrelated column changes (an UPDATE of thanked_at on an
@@ -42,10 +50,10 @@ async function run(pool) {
     LANGUAGE plpgsql AS $$
     DECLARE t TEXT := LOWER(TRIM(COALESCE(NEW.type, '')));
     BEGIN
-      IF NEW.date IS NOT NULL AND NOT steward_iso_day(NEW.date) THEN
+      IF NEW.date IS NOT NULL AND NEW.date <> '' AND NOT steward_iso_day(NEW.date) AND current_setting('steward.typed_import', true) = 'on' THEN   -- '' is an older writer's "no date"
         RAISE EXCEPTION 'TYPES-1: a gift''s date is a calendar day or nothing, not "%"', NEW.date USING ERRCODE = 'check_violation';
       END IF;
-      IF t IN (${CREDIT_LIST}) THEN
+      IF t IN (${CREDIT_LIST}) AND current_setting('steward.typed_import', true) = 'on' THEN   -- the typed door; a hand-entered credit row (FIX-49) is kept out of money by NOT_CREDIT
         RAISE EXCEPTION 'TYPES-1: a soft or matching credit is not a gift; it is a gift_soft_credits row on the gift it credits' USING ERRCODE = 'check_violation';
       END IF;
       IF t IN ('pledge', 'pledged') THEN
@@ -59,13 +67,16 @@ async function run(pool) {
 
   // The links are checked when the transaction commits: an import writes a refund's row and then points it at its
   // gift, and links a payment to its pledge, inside one transaction. The row is read again as it stands at commit.
+  // The credit and link rules hold inside the door that types every row (the one reader's commit sets
+  // steward.typed_import for its transaction, routes/sheetImport.js). The old mapper still writes unlinked refunds and
+  // credit rows by design, and rows from before MONEY-4 exist (FLOWS-14's orphans): the census lists those.
   await pool.query(`CREATE OR REPLACE FUNCTION steward_gift_links() RETURNS TRIGGER
     LANGUAGE plpgsql AS $$
     DECLARE g RECORD;
     DECLARE o RECORD;
     BEGIN
-      SELECT id, org_id, amount, type, refund_of, pledge_id INTO g FROM gifts WHERE id = NEW.id;
-      IF g.id IS NULL THEN RETURN NULL; END IF;   -- written and removed in the same transaction
+      SELECT id, org_id, amount, type, refund_of, pledge_id, import_id INTO g FROM gifts WHERE id = NEW.id;
+      IF g.id IS NULL OR current_setting('steward.typed_import', true) IS DISTINCT FROM 'on' THEN RETURN NULL; END IF;   -- removed since, or not the typed door
       IF LOWER(TRIM(COALESCE(g.type, ''))) IN ('pledge payment', 'pledge installment') AND g.pledge_id IS NULL THEN
         RAISE EXCEPTION 'TYPES-1: a pledge payment points at its pledge (pledge_id)' USING ERRCODE = 'check_violation';
       END IF;

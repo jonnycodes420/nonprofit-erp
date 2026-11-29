@@ -23,10 +23,14 @@ and reproduced through the import API the screen calls (the reader, the commit, 
   column reads shifted; the name column was blank. The reason now says so, with both counts.
 - **Deceased notes were never offered.** IMPORT-13's question listed a note only when it read like a preference
   ("asked for no more mail"); "Deceased 2024" doesn't, so it was offered on no file.
-- **The schema allowed all of it.** Triggers now refuse a date that is text, a credit or a pledge as a gift, a refund or a
-  payment pointing at nothing (checked at commit, since the one reader writes a refund's row and then points it).
+- **The schema allowed all of it.** Triggers now refuse a pledge as a gift everywhere, and, inside the one reader's commit,
+  a date that is text, a credit as a gift, and a refund or payment pointing at nothing (checked at commit, since the one
+  reader writes a refund's row and then points it). CI's first run showed why not everywhere yet: the gift form's
+  "matching gift credit" rows (FIX-49), the old mapper's unlinked refunds, FLOWS-14's orphan refunds and a report
+  fixture's legacy text date are all states other doors still write or old data still holds. Those doors are OPEN.
 
-**Left OPEN at the cap:** IMPORT-12-R1 (a fully refunded gift read three ways on Lapsed, LYBUNT and the fiscal-year
+**Left OPEN at the cap:** the schema rules for every door but the one reader (the old mapper, the gift form's credit
+rows, legacy text dates). IMPORT-12-R1 (a fully refunded gift read three ways on Lapsed, LYBUNT and the fiscal-year
 tiles) was not reached. The walk saw its cousin on Home: after a $300 gift and a $100 refund, Drift says "Two gifts on
 record, 8 days apart" and This week's five "$300 a year of giving", counting the refund row as a gift. No `--apply` repair for imports whose refunds were set aside (staging has one, in
 org_stagefixtures): the census lists them, and undo plus a fresh import nets them. The old column mapper still writes a

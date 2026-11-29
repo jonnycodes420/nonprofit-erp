@@ -158,13 +158,22 @@ async function schema() {
   await q(`INSERT INTO donors (id,org_id,name) VALUES ('t1d_a',$1,'Rory Testwell')`, [org]);
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('t1g_a',$1,'t1d_a',100,'2026-03-01','cash')`, [org]);
   const refused = async (sql, args) => q(sql, args).then(() => false, e => /TYPES-1/.test(e.message));
-  ok("§C a date that is text is refused", await refused(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('t1g_b',$1,'t1d_a',100,'next Friday','cash')`, [org]));
-  ok("§C a date that is no calendar day is refused", await refused(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('t1g_c',$1,'t1d_a',100,'2026-02-30','cash')`, [org]));
-  ok("§C a soft credit as a gifts row is refused", await refused(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('t1g_d',$1,'t1d_a',300,'2026-03-01','soft_credit')`, [org]));
+  // the credit and link rules hold inside the typed door's transaction (routes/sheetImport.js sets steward.typed_import)
+  const refusedTyped = async (sql, args) => {
+    const { Client } = require("pg");
+    const c = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest" });
+    await c.connect();
+    try { await c.query("BEGIN"); await c.query("SELECT set_config('steward.typed_import', 'on', true)"); await c.query(sql.replace(/\$1/g, `'${org}'`)); await c.query("COMMIT"); return false; }
+    catch (e) { await c.query("ROLLBACK").catch(() => {}); return /TYPES-1/.test(e.message); }
+    finally { await c.end(); }
+  };
+  ok("§C in the typed door, a date that is text is refused", await refusedTyped(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('t1g_b',$1,'t1d_a',100,'next Friday','cash')`, [org]));
+  ok("§C in the typed door, a date that is no calendar day is refused", await refusedTyped(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('t1g_c',$1,'t1d_a',100,'2026-02-30','cash')`, [org]));
+  ok("§C in the typed door, a soft credit as a gifts row is refused", await refusedTyped(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,import_id) VALUES ('t1g_d',$1,'t1d_a',300,'2026-03-01','soft_credit','imp_t1')`, [org]));
   ok("§C a pledge as a gifts row is refused", await refused(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('t1g_e',$1,'t1d_a',500,'2026-03-01','pledge')`, [org]));
-  ok("§C a refund that points at no gift is refused", await refused(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('t1g_f',$1,'t1d_a',-50,'2026-03-01','refund')`, [org]));
-  ok("§C a pledge payment that points at no pledge is refused", await refused(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('t1g_g',$1,'t1d_a',50,'2026-03-01','pledge payment')`, [org]));
-  ok("§C a soft credit on a refund is refused", await refused(`INSERT INTO gift_soft_credits (id,org_id,gift_id,donor_id,amount) VALUES ('t1s_a',$1,'no_such_gift','t1d_a',10)`, [org]));
+  ok("§C in the typed door, a refund that points at no gift is refused", await refusedTyped(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,import_id) VALUES ('t1g_f',$1,'t1d_a',-50,'2026-03-01','refund','imp_t1')`, [org]));
+  ok("§C in the typed door, a pledge payment that points at no pledge is refused", await refusedTyped(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,import_id) VALUES ('t1g_g',$1,'t1d_a',50,'2026-03-01','pledge payment','imp_t1')`, [org]));
+  ok("§C in the typed door, a soft credit on no gift received is refused", await refusedTyped(`INSERT INTO gift_soft_credits (id,org_id,gift_id,donor_id,amount) VALUES ('t1s_a',$1,'no_such_gift','t1d_a',10)`, [org]));
   ok("§C a refund that points at its gift, and an undated gift, are accepted",
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of) VALUES ('t1g_h',$1,'t1d_a',-100,'2026-03-02','refund','t1g_a'), ('t1g_i',$1,'t1d_a',5,NULL,'cash')`, [org]).then(() => true, e => e.message));
 }

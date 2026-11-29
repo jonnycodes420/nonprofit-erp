@@ -1166,7 +1166,7 @@ async function writePlan({ req, body, importId, who, report }) {
   // IMPORT-13: the undo date, once, from the run's own commit time in the org's zone (the Imports list's one function)
   const undo = await undoOf(orgId, importId);
   return { status: 201, touched: [...touched], body: { importId, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
-    aside: receipt.parts.aside, receipt: summary.receipt, sentence, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
+    aside: u.aside.length, receipt: summary.receipt, sentence, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
     undatedGifts: summary.undatedGiftIds.length, attendees: summary.attendees, eventName: evName || null,
     eventDateKnown: !!evDate, optOuts: u.counts.optOuts, doNotContact: u.counts.doNotContact,
     columnAccount: u.columnAccount, button: summary.button, reconciled: true, giftLine: summary.giftLine,
@@ -1251,6 +1251,8 @@ async function runJob(req, body, importId, who) {
   const report = progress(importId);
   try {
     const out = await withAdvisoryLock("import:" + orgId, () => DB.withAmbientTransaction(async () => {
+      // TYPES-1: this door types every row before it writes, so its transaction is held to the type rules at the database
+      await run("SELECT set_config('steward.typed_import', 'on', true)");
       const r = await writePlan({ req, body, importId, who, report });
       // a plan refused before writing leaves nothing to commit; throwing keeps that true
       if (r.status !== 201) { const e = new Error("refused"); e.refused = r; throw e; }

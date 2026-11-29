@@ -32,7 +32,8 @@ export const kindWords = raw => String(raw ?? "").toLowerCase().replace(/[_\-./]
 
 const CASH = new Set(["", "cash", "check", "cheque", "credit card", "cc", "ach", "online", "venmo", "stock", "recurring", "grant", "eft", "wire", "paypal", "card",
   "gift", "donation", "contribution", "one time", "onetime", "received", "payment received"]);
-const SOFT_RE = /^(soft ?credits?|sc|soft|soft credit (gift|donation|row)|matching gift credit|matched gift credit|match(ing)? credit|hard credit reversal)$|\bsoft ?credit/;
+// a matching or hard-credit row stays what it always was on these doors: a credit row on gifts, kept out of money (creditTypes.js)
+const SOFT_RE = /^(soft ?credits?|sc|soft|soft credit (gift|donation|row))$|\bsoft ?credit/;
 const PAYMENT_RE = /^(pledge (payment|pmt|pymt|installment|instalment)s?|installments?|instalments?|pledge paid)$/;
 const PLEDGE_RE = /^(pledge|pledged|pledges|commitment|committed|promise|promised|pledge commitment|multi year pledge)$/;
 
@@ -82,6 +83,8 @@ export function typedRows(u) {
   }
   for (const c of u.softCredits || []) if (c.line != null && c.fromRow) put(c.sheet, c.line, "soft_credit", { cents: c.cents });
   const ledger = u.rowLedger || {};
+  // a row the server set aside after the reader (a client's row, a match to someone deleted) is set aside, whatever it was read as
+  for (const a of u.aside || []) if (a.line != null) at.set(`${a.sheet}:${a.line}`, { sheet: a.sheet, line: a.line, kind: "aside", cents: a.totalLine ? 0 : (a.cents ?? null), reason: a.reason });
   for (const a of ledger.setAside || []) if (!at.has(`${a.sheet}:${a.line}`)) at.set(`${a.sheet}:${a.line}`, { sheet: a.sheet, line: a.line, kind: "aside", cents: a.total || a.totalLine ? 0 : (a.cents ?? null), reason: a.reason });   // a total line is a row, never money
   // every other row the ledger counted as written is a person (a person row, a soft-credit row's person, a row merged into one)
   for (const l of ledger.writtenLines || []) { const [sheet, line] = splitKey(l); if (!at.has(l)) at.set(l, { sheet, line, kind: "person" }); }

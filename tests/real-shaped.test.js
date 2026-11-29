@@ -429,7 +429,7 @@ async function main() {
   ok("§D no method or completed column became a field on the person", !(await one("SELECT 1 AS x FROM custom_field_defs WHERE org_id=$1 AND LOWER(label) IN ('method','completed','frequency','3 yr total')", [ORG])), "");
   ok("§D \"Morley Brookwood\" is one person", (await q("SELECT id FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND name ~ '^Morley\\s+Brookwood'", [ORG])).length === 1, "");
   const drc = (await api("GET", `/imports/${D_RUN}`, tok)).body.import || {};
-  ok("§D the receipt reconciles (gifts + pledges = rows) and offers Undo", drc.reconciled === true && drc.canUndo === true && drc.rowsIn === DK.personRows, JSON.stringify([drc.reconciled, drc.rowsIn, drc.findings]));
+  ok("§D the receipt reconciles (every row of the file, the totals row set aside) and offers Undo", drc.reconciled === true && drc.canUndo === true && drc.rowsIn === DK.personRows + DK.totalsRows, JSON.stringify([drc.reconciled, drc.rowsIn, drc.findings]));
   await surfaces(ORG, { step: "after dinner", importId: D_RUN });
   // §D FIX-60 · A FRESH PLEDGE IS ACTIVITY. A $15,000 pledger with no gift in
   // a year read Lapsed: the rule read gifts only. Nobody who pledged at the

@@ -102,7 +102,7 @@ function importFooting(row, summary) {
   rows.already = already; rows.setAside = aside - already;
   const nr = (k, one, many) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
   const peopleOnly = row.shape === "sheet" && !created && !pledges && !already && n(s.personRowsInFile) > 0 && !dollars.asideBy.length;
-  const rowsSentence = rc ? rc.sentence.replace(/[✓✗]$/, rows.balanced ? "✓" : "✗") : peopleOnly
+  const rowsSentence = rc && !peopleOnly ? rc.sentence.replace(/[✓✗]$/, rows.balanced ? "✓" : "✗") : peopleOnly
     ? `${nr(n(s.personRowsInFile) + aside, "row", "rows")} in the file = ${nr(n(sc.donorsCreated ?? row.donors_created), "person created", "people created")}${n(s.peopleMatched) ? ` + ${n(s.peopleMatched).toLocaleString("en-US")} already here` : ""} + ${aside.toLocaleString("en-US")} set aside ${rows.balanced ? "✓" : "✗"}`
     : `${nr(rowsIn, "row", "rows")} in the file = ${(created + pledges).toLocaleString("en-US")} written`
     + `${already ? ` + ${already.toLocaleString("en-US")} already here` : ""} + ${(aside - already).toLocaleString("en-US")} set aside${errored ? ` + ${errored.toLocaleString("en-US")} errored` : ""} ${rows.balanced ? "✓" : "✗"}`;
