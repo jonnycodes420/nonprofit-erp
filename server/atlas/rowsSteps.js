@@ -12,18 +12,23 @@ const WR = require("./whyRows");
 const POP = require("./populations");
 const A = require("../../auditTrail");
 
-const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure"]);
+const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention"]);   // ATLAS-13 items 1 and 4: retention, period_total
 
 // The steps her words make, or null. `prior`: AN.priorContext's (the request before).
 function read(text, prior) {
   const fu = prior && prior.id ? WR.followUp(text) : null;
   if (fu) return [{ kind: "prior_rows", mode: fu, follows: prior.id, words: text }];
+  // ATLAS-13 item 4: "how much did we raise in 2026 / this fiscal year / since September 1", read before a campaign name.
+  const total = require("./orgTotal").read(text);
+  if (total) return [total];
+  const ret = require("./retentionAsk").read(text);   // ATLAS-13 item 1: retention with its two fiscal years
+  if (ret) return [ret];
   const home = WR.homeAsked(text);
   if (home) return [{ kind: "home_figure", which: home, words: text }];
   // ATLAS-9 items 2 and 3: any phrasing the registry's words name; a call question lists that population.
   const pop = require("./populationAsk").readPopulation(text);
   if (pop && pop.call) return pop.ids.map(key => ({ kind: "population_call", key, words: text }));
-  if (pop) return pop.ids.map((key, i) => ({ kind: "population", key, words: text, ...(pop.calendar ? { calendar: true } : {}), ...(pop.ambiguous ? { both: pop.ids, first: i === 0 } : {}) }));
+  if (pop) return pop.ids.map((key, i) => ({ kind: "population", key, words: text, ...(pop.calendar ? { calendar: true } : {}), ...(pop.year ? { year: pop.year, lapsedYear: !!pop.lapsedYear } : {}), ...(pop.ambiguous ? { both: pop.ids, first: i === 0 } : {}) }));
   return null;
 }
 
@@ -31,7 +36,7 @@ function read(text, prior) {
 async function run(st, { log, save, get, query, orgId, parse }) {
   let out;
   if (st.kind === "prior_rows") {
-    const prior = await WR.lastAnswer(query, orgId, st.follows, parse);
+    let prior = await WR.lastAnswer(query, orgId, st.follows, parse);
     // ATLAS-10 item 1: "Tell me more" after a person's brief shows more (every open item, more
     // conversations), never "that's everything" while the brief was holding lines back.
     // ATLAS-11 item 3: a lifetime answer about one person ("Margaret's total") goes on the same way.
@@ -51,16 +56,29 @@ async function run(st, { log, save, get, query, orgId, parse }) {
       else if (pa) out = { line: `That brief was everything Steward holds on ${pa.name}: nothing in it was held back. Their record has the full timeline.`, link: { tab: "donor", donorId: pid, section: "timeline" } };
     }
     if (!out && st.mode === "more") out = await require("./moreRows").moreRows(prior, { query, orgId });   // ATLAS-11 item 3: the rows behind a number, the next of a list
+    // ATLAS-13 item 6 (W-1128-Atlas-T6): "list them" lists the newest answer in the conversation that had people,
+    // not only the one just above it (listBack.js walks the chain back).
+    let from = st.follows;
+    if (!out && st.mode === "list" && !require("./listBack").hasPeople(prior)) {
+      const LB = require("./listBack"), found = await LB.latestWithPeople(query, orgId, st.follows, parse);
+      if (found) { const fl = WR.followUpLine("list", found.answer); out = { ...fl, line: LB.earlierLine(found, fl.line) }; from = found.requestId; prior = found.answer; }
+    }
     if (!out) out = WR.followUpLine(st.mode, prior);
     // FRESH-2 item 4: rows drawn again from an answer older than a gift or a change to a person say so.
     if (out && out.answer && prior && (prior.type === "why" || prior.type === "list")) {
-      const since = await require("./sinceAnswer").sinceLine(query, orgId, st.follows);
+      const since = await require("./sinceAnswer").sinceLine(query, orgId, from);
       if (since) out = { ...out, line: `${out.line} ${since}` };
     }
   } else if (st.kind === "population") {
-    out = await POP.populationAnswer(st.key, { get, query, orgId, calendar: !!st.calendar });
+    out = await POP.populationAnswer(st.key, { get, query, orgId, calendar: !!st.calendar, year: st.year || null });
+    // ATLAS-13 item 1: "lapsed in 2025" is LYBUNT for that year, and says why.
+    if (out && st.lapsedYear) out.line = `Lapsed is counted over the last 12 months, not by year, so for ${st.calendar ? st.year : `fiscal year ${st.year}`} this is LYBUNT: who gave the year before and not in it. ${out.line}`;
     // "Lapsed this year" could be either list: both answer, each named, and the first says so.
     if (out && st.both && st.first) out.line = `That can mean two different lists, so here are both: ${st.both.map(k => (POP.populationOf(k) || {}).word).join(" and ")}. ${out.line}`;
+  } else if (st.kind === "retention") {
+    out = await require("./retentionAsk").run(st, { get, query, orgId });
+  } else if (st.kind === "period_total") {
+    out = await require("./orgTotal").run(st, { query, orgId });
   } else if (st.kind === "population_call") {
     out = await POP.populationCallAnswer(st.key, { query, orgId });
   } else if (st.kind === "home_figure") {
@@ -70,6 +88,8 @@ async function run(st, { log, save, get, query, orgId, parse }) {
     out = st.which === "stopped_monthly"
       ? await require("./stoppedMonthly").stoppedMonthly({ get, query, orgId, today: OT.orgToday(o || {}), orgDay: w => OT.orgToday(o || {}, new Date(w)) })   // ORG_TZ_SEAM_OK
       : await WR.homeAnswer(st.which, get, o || null);
+    // ATLAS-13 item 6: a goal she named that has no campaign of that name is answered by Home's goal bar, and says so.
+    if (out && st.said && st.which === "goal_left") out = { ...out, line: `No campaign, appeal or fund is called "${st.said}", so this is Home's goal bar. ${out.line}` };
     // ATLAS-12 item 3: no goal bar and one goal running: that goal's own card, as campaignAsk says it.
     if (!out && st.which === "goal_left") {
       const one = (((await get("/home/annual-goal")).body || {}).running || [])[0];

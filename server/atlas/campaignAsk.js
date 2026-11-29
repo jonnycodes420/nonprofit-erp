@@ -134,11 +134,17 @@ const dollars = c => require("../../money").formatCentsPlain(Math.round(Number(c
 
 // The step her words make, or null. Reads names only (no figures): figures come in run().
 async function read(text, { query, orgId }) {
-  const asked = readCampaignAsk(text);
+  // ATLAS-13 item 6: "what's left for X", "how much do we have left for X" … said as "how much is left for X" (goalWords.js).
+  const GW = require("./goalWords"), left = GW.readLeft(text);
+  const asked = readCampaignAsk(left ? left.canonical : text);
   if (!asked) return null;
   const items = await namedThings(query, orgId);
-  const hits = matchNamed(asked.words, items);
+  let hits = matchNamed(asked.words, items);
+  // What is left is asked of a goal that is running: of several matches, the one running with a goal.
+  if (left && hits.length > 1) { const live = hits.filter(h => h.running && h.hasGoal); if (live.length === 1) hits = live; }
   if (hits.length === 1) return [{ kind: "campaign_ask", id: hits[0].id, of: hits[0].kind, name: hits[0].name, words: text }];
+  // "the year-end goal" with no campaign of that name: Home's goal bar, said as such (rowsSteps home_figure).
+  if (left && !hits.length && left.saidGoal) return [{ kind: "home_figure", which: "goal_left", said: asked.words, words: text }];
   if (hits.length > 1) return [{ kind: "campaign_ask", choose: hits.slice(0, 4).map(h => ({ id: h.id, of: h.kind, name: h.name })), said: asked.words, words: text }];
   if (!asked.kindSaid) return null;   // "how is Margaret doing": not a campaign, and not ours to answer
   return [{ kind: "campaign_ask", none: closest(asked.words, items), said: asked.words, words: text }];

@@ -171,7 +171,7 @@ const STOPPED_RE2 = /\b(?:monthly|recurring|sustain\w*) (?:donors?|givers?|gifts
 function homeAsked(text) {
   const t = String(text || "");
   if (STOPPED_RE.test(t) || STOPPED_RE2.test(t)) return "stopped_monthly";
-  if (require("./goalAsk").goalAsked(t) || (GOAL_RE.test(t) && /\b(?:the|our|annual) goal\b/i.test(t))) return "goal_left";   // ATLAS-12 item 3: a goal she names is campaignAsk's
+  if (require("./goalAsk").goalAsked(require("./goalWords").canon(t)) || (GOAL_RE.test(t) && /\b(?:the|our|annual) goal\b/i.test(t))) return "goal_left";   // ATLAS-12 item 3: a goal she names is campaignAsk's
   return null;
 }
 const dayWords = d => require("./grounded").dayWords(String(d || "").slice(0, 10));

@@ -1,0 +1,114 @@
+// server/atlas/orgTotal.js · ATLAS-13 item 4. "HOW MUCH DID WE RAISE IN 2026?" GETS AN ANSWER, AI ON OR OFF.
+//
+// The walk (27 Nov) asked on staging and got nothing. Reproduced on staging
+// (ebe3f14, the walker): the campaign reader took "2026" as a name and
+// answered with the Annual Fund 2026 goal card ($250 of $20,000), not the
+// organization's 2026. Since-a-date ("since September 1") had no reader at all.
+//
+// Read in code before any model (rowsSteps.read, so a part of a compound
+// question reads it too): the org as the subject (we, the organization) and a
+// raise verb, then a period and nothing else:
+//   a calendar year     "in 2026", "this calendar year", "in calendar year 2025"
+//   a fiscal year       "this fiscal year", "last fiscal year", "in FY 2026"
+//   since a date        "since September 1", "since 9/1/2026"
+//   a range, a month, a quarter   as shared/atlasDates.js periodOf reads them
+// "This year" and "last year" alone stay with Ask, which counts them as fiscal
+// years (ATLAS-12): one reading of those words, not two.
+//
+// The figure is the `gifts` figure source for those days (figureSources.js:
+// every gift dated in the span, hard credit only, never past the org's today),
+// the source Reports and the Board read, so the number and the rows its link
+// opens are one computation. The answer says the period in words.
+"use strict";
+
+const PW = require("./periodWords");
+
+const HEAD = /^(?:(?:and|so|ok|okay)[, ]+)?(?:how much (?:money )?(?:did|have|has|had) (?:we|the org|the organization|our org|our organization|our nonprofit|the nonprofit) (?:raise|raised|bring in|brought in|receive|received|take in|taken in|took in|collect|collected|get|got|gotten)|how much (?:money )?(?:was|has been|have we) (?:raised|given|donated|received|brought in)|how much (?:money )?(?:came|has come) in|what (?:did|have) we (?:raise|raised|bring in|brought in|take in|taken in)|what (?:was|is|were) (?:our |the )?(?:total )?(?:raised|giving|gifts|donations|revenue|fundraising total)|(?:our |the )?total (?:raised|giving|gifts|donations|given))\b/;
+// The period words this reader answers; anything else stays with the other readers.
+const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const PERIODS = [
+  { kind: "calendar", re: /^(?:in|during|for|over) (?:(?:the )?calendar year )?(\d{4})$/ },
+  { kind: "calendar", re: /^(?:in |during |for |over )?(this|last) calendar year(?: so far)?$/ },
+  { kind: "calendar", re: /^(?:in |during |for |over )?(?:the )?calendar year (\d{4})$/ },
+  { kind: "fiscal", re: /^(?:in |during |for |over )?(?:so far )?(this|last|the last|previous|prior|the previous|the prior) (?:fiscal year|fy)(?: so far)?$/ },
+  { kind: "fiscal", re: /^(?:in |during |for |over )?(?:the )?(?:fy|fiscal year) ?'?(\d{4}|\d{2})$/ },
+  { kind: "since", re: /^since (?:the start of |the beginning of )?(.{3,30})$/ },
+  { kind: "dates", re: new RegExp(`^(?:between|from) .{3,30} (?:and|to|through|thru|until|till|-) .{3,30}$|^(?:in|during|for|this|last) ${MONTH}(?:,? \\d{4})?$|^(?:in |during )?(?:this|last) (?:month|quarter)$|^(?:in |during )?(?:q[1-4]|(?:the )?(?:first|second|third|fourth) quarter)(?: (?:of )?\\d{4})?$|^(?:year to date|ytd)$`) },
+];
+const TAIL = /\s+(?:in total|total|so far|altogether|all together|overall|in all|in gifts|in donations|from donors)$/;
+const norm = t => String(t || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[?!.]+\s*$/, "").replace(/\s+/g, " ").trim();
+
+// { kind: "period_total", period: { kind, said }, words } or null.
+function read(text) {
+  let t = norm(text);
+  if (!t || t.length > 120) return null;
+  const h = t.match(HEAD);
+  if (!h) return null;
+  let rest = t.slice(h[0].length).trim();
+  for (let i = 0; i < 2; i++) rest = rest.replace(TAIL, "").trim();
+  if (!rest) return null;   // no period said: Ask's "how much have we raised" (fiscal year so far)
+  for (const p of PERIODS) {
+    const m = rest.match(p.re);
+    if (m) return { kind: "period_total", period: { kind: p.kind, said: rest, arg: m[1] || null }, words: String(text || "").trim() };
+  }
+  return null;
+}
+
+// The span, from her words and the org's settings: { from, to, words } or { cant }.
+async function spanOf(period, { org, today }) {
+  const D = await import("../../shared/atlasDates.js");
+  const FY = require("../../shared/numbers/fiscalYear");
+  const sm = FY.startMonth(org || {});
+  const sofar = to => (to > today ? " so far" : "");
+  const cap = to => (to > today ? today : to);
+  if (period.kind === "calendar") {
+    const y = /^\d{4}$/.test(String(period.arg)) ? Number(period.arg) : Number(today.slice(0, 4)) - (period.arg === "last" ? 1 : 0);
+    const from = `${y}-01-01`, to = `${y}-12-31`;
+    if (from > today) return { cant: `Calendar year ${y} hasn't started yet, so nothing has been raised in it.` };
+    return { from, to: cap(to), words: `in calendar year ${y}${sofar(to)} (${PW.spanWords(from, cap(to))})` };
+  }
+  if (period.kind === "fiscal") {
+    let fy;
+    if (/^\d{2,4}$/.test(String(period.arg))) {
+      const endYear = period.arg.length === 2 ? 2000 + Number(period.arg) : Number(period.arg);   // FY 2026 is the year that ends in 2026 (atlasDates.periodOf)
+      fy = FY.yearStarting(sm === 1 ? endYear : endYear - 1, sm);
+    } else fy = FY.yearStarting(FY.startYearOf(today, sm) - (/this/.test(period.arg) ? 0 : 1), sm);
+    if (fy.start > today) return { cant: `Fiscal year ${PW.fiscalName({ from: fy.start }).replace(/^fiscal year /, "")} hasn't started yet, so nothing has been raised in it.` };
+    return { from: fy.start, to: cap(fy.end), words: `in ${PW.fiscalName({ from: fy.start })}${sofar(fy.end)}, ${PW.spanWords(fy.start, cap(fy.end))}` };
+  }
+  if (period.kind === "since") {
+    const p = D.periodOf(`from ${period.arg} to ${today}`, today);
+    if (!p || !p.from) return { cant: `I couldn't read "${period.arg}" as a date. Try "since September 1, 2026".` };
+    if (p.from > today) return { cant: `${PW.dayWords(p.from)} is after today, so nothing has been raised since then.` };
+    return { from: p.from, to: today, words: `since ${PW.dayWords(p.from)} (${PW.spanWords(p.from, today)})` };
+  }
+  let p = D.periodOf(period.said, today);
+  if (p && p.fiscal) {
+    const sy = p.fiscal.endYear != null ? (sm === 1 ? p.fiscal.endYear : p.fiscal.endYear - 1) : FY.startYearOf(today, sm) + p.fiscal.offset;
+    const fy = FY.yearStarting(sy, sm);
+    p = { from: fy.start, to: fy.end, words: `in ${PW.fiscalName({ from: fy.start })}` };
+  }
+  if (!p || !p.from) return { cant: `I couldn't read "${period.said}" as dates.` };
+  if (p.from > today) return { cant: "That period hasn't started yet, so nothing has been raised in it." };
+  return { from: p.from, to: cap(p.to), words: `${p.words}${sofar(p.to)} (${PW.spanWords(p.from, cap(p.to))})` };
+}
+
+// { line, answer, link } for the step.
+async function run(st, { query, orgId }) {
+  const [o] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
+  const today = require("../../orgTime").orgToday(o || {});   // ORG_TZ_SEAM_OK: the org's today, never UTC's
+  const s = await spanOf(st.period, { org: o, today });
+  if (s.cant) return { line: s.cant };
+  const source = { key: "gifts", params: { from: s.from, to: s.to } };
+  const f = await require("../../figureSources").figureValue(orgId, source, {});
+  const cents = f.cents != null ? Number(f.cents) : Math.round(Number(f.value || 0) * 100);
+  const n = Number(f.totalRows) || 0;
+  const usd = c => require("../../money").formatCentsPlain(Math.round(c));
+  const line = cents || n
+    ? `You raised ${usd(cents)} ${s.words}. Every gift dated in those days counts, leaving out soft and matching credits (recognition, never money); the figure opens the gifts behind it.`
+    : `Nothing was raised ${s.words}: no gift is dated in those days.`;
+  return { line, link: { tab: "reports" },
+    answer: { type: "figure", topic: "total", parts: [{ label: `Raised ${s.words.replace(/\s*\([^)]*\)$/, "").replace(/, [A-Z][a-z]{2} \d.*$/, "")}`, cents, source }], sources: { raised: source }, period: { from: s.from, to: s.to, words: s.words } } };
+}
+
+module.exports = { read, run, spanOf };
