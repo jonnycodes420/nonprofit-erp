@@ -105,7 +105,7 @@ async function populationAnswer(key, { get, query, orgId, calendar = false, year
   return {
     // ATLAS-13 item 1: counted in calendar years, the registry's "Counted in fiscal years" would contradict the period line.
     line: `${count.toLocaleString("en-US")} ${are} ${P.word}${hh}${gave}. ${periodLine ? periodLine + " " : ""}${P.report && !cal ? "The same list as Reports > " + P.word + ". " : ""}${cal ? P.definition.replace(/\s*Counted in fiscal years[^.]*\./, "").replace(/\bfiscal year\b/g, "year") : P.definition}${asked}`.replace(/\s+/g, " ").trim(),
-    answer: { type: "list", question: P.word, count, unit: "people", ids: people.map(p => p.donorId), reason: P.definition.replace(/^[^:]+:\s*/, "").replace(/\.$/, ""),
+    answer: { type: "list", question: P.word, count, unit: "people", ids: people.map(p => p.donorId), reason: (cal ? P.definition.replace(/\s*Counted in fiscal years[^.]*\./, "").replace(/\bfiscal year\b/g, "year") : P.definition).replace(/^[^:]+:\s*/, "").replace(/\.$/, ""),   // ATLAS-13 re-check: in calendar years, said so
       more: Math.max(0, count - shown.length), people: shown, countSentence: `${count.toLocaleString("en-US")} ${count === 1 ? "person matches" : "people match"}.`, population: key, ...(cal ? { yearMode: "calendar" } : {}),
       ...(units != null ? { households: units } : {}), ...(atStakeCents != null ? { totalCents: atStakeCents } : {}),
       ...(periods && periods.cur ? { period: { current: periods.cur, prior: periods.prior, yearMode: periods.mode } } : lapsedOn ? { period: { noGiftSince: lapsedOn.lapsedOnOrBefore, today: lapsedOn.today } } : {}) },

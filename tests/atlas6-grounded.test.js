@@ -523,6 +523,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const lap13 = line13(await ask10(`How many donors lapsed in ${yPrev}?`)).line || "";
   const rep13b = (await api("GET", `/reports/lybunt?year=${yPrev}&yearMode=calendar`, tok9)).body;
   const lapN = /(Nobody|[\d,]+) (?:person is |people are )?(?:is )?LYBUNT/.exec(lap13);
+  const lapR13 = (((await ask10(`How many donors lapsed in ${yPrev}?`)).lines || []).find(l => l.answer && l.answer.type === "list") || {}).answer || {};
+  ok(`§11 item 1 (staging re-check): in calendar years the list's own line never says "fiscal year"`, !lapR13.reason || !/fiscal/i.test(lapR13.reason), lapR13.reason);
   ok(`§11 item 1: "lapsed in ${yPrev}" is LYBUNT for calendar year ${yPrev} (the report's count for that year), never today's rolling list`,
     !!lapN && (lapN[1] === "Nobody" ? 0 : Number(lapN[1].replace(/,/g, ""))) === rep13b.rows.length && lap13.includes(`calendar year ${yPrev}`) && !/Lapsed 12\+ months/.test(lap13.split("this is LYBUNT")[1] || lap13), lap13);
   const ret13 = line13(await ask10("What's our retention rate?")).line || "";
@@ -586,6 +588,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await q(`DELETE FROM campaigns WHERE org_id = $1 AND id = 'camp_atl13_ye'`, [F9.ORG]);
   await q(`INSERT INTO campaigns (id, org_id, name, type, status, goal_amount, start_date, end_date, created_by, created_by_name)
            VALUES ('camp_atl13_ye', $1, $2, 'appeal', 'active', 60000, $3, $4, 'system:test', 'atlas13 fixture')`, [F9.ORG, `Year-end ${yNow}`, F9.addDays(today, -20), `${yNow}-12-31`]);
+  // Staging re-check (0ed983b): last year's Annual Fund was still marked active after its end date, and "What's left for
+  // Annual Fund?" asked which. It is left active here, as on staging.
+  await q(`UPDATE campaigns SET status = 'active' WHERE org_id = $1 AND id = 'camp_atl11_af0'`, [F9.ORG]);
   const left13 = [];
   for (const [text, name] of [["How much is left for the year-end goal?", `Year-end ${yNow}`], ["What's left for Annual Fund?", `Annual Fund ${yNow}`], ["How much do we have left for the Annual Fund?", `Annual Fund ${yNow}`], ["How much more do we need for year-end?", `Year-end ${yNow}`]]) {
     const l = line13(await ask10(text)).line || "";
@@ -593,6 +598,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
   ok("§11 item 6: four ways of asking what is left on a named goal answer from that goal's card; of two Annual Funds, the running one", left13.every(x => x.ok), left13.filter(x => !x.ok));
   await q(`DELETE FROM campaigns WHERE org_id = $1 AND id = 'camp_atl13_ye'`, [F9.ORG]);
+  await q(`UPDATE campaigns SET status = 'completed' WHERE org_id = $1 AND id = 'camp_atl11_af0'`, [F9.ORG]);
   // Item 6 (W-1128-Atlas-02): a month's list shows each person's money in that month, never a gift dated after it.
   const mo13 = (await q(`SELECT LEFT(date, 7) AS m FROM gifts WHERE org_id = $1 AND donor_id = 'd_atl12_mo' AND amount > 0 ORDER BY date LIMIT 1`, [F9.ORG]))[0].m;
   const mWords = `${LONG13[Number(mo13.slice(5, 7)) - 1]} ${mo13.slice(0, 4)}`;
