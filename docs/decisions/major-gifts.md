@@ -367,3 +367,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   (`server/majorGifts/top100Edit.js`). Stage and Owner go through the person's own routes
   (`PATCH /donors/:id/stage`, `/assign`), so the pipeline's rules and the admin-only assign hold.
 - Every edit is recorded by the one audit write; the PATCH routes add the before and after.
+
+## The pipeline is counted once (LEDGER-1)
+
+Home's Major gifts card, the board, Home's Pipeline Funnel and the figure source `pipeline-stage` read `shared/numbers/pipeline.js`. In the pipeline: assigned to a fundraiser, at one of the five stages (placed, else suggested). Lapsed is not a stage: it is counted beside the pipeline, never in it, and both surfaces show the one sentence that says so. A board card's figure is the person's Lifetime (the profile's word and number).

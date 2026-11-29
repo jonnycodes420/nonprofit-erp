@@ -116,9 +116,35 @@ rather than writing a second.
 | Campaign and goal pace (FLOWS-7) | `shared/numbers/pace.js`: `paceOf` (On pace only when the share raised or committed is at least the share of time gone and the projection reaches the goal; Behind pace with the gap in dollars), `paceMath` (the projection). The server attaches it; no screen works it out |
 | Who an audience reaches and why not (FLOWS-7) | `shared/numbers/audienceReasons.js`: Everyone's people only, each in one place by the send's own decision; the Overview, the campaign editor and the send read it |
 | Tasks due or overdue (FLOWS-7) | `shared/numbers/taskDue.js`: `VIEW_SQL` (Tasks' views), `dueFor` (the morning email's list), `teamCounts` (its team row) |
+| The Major Gifts pipeline (LEDGER-1) | `shared/numbers/pipeline.js`: `pipelineCounts` (everyone a fundraiser is assigned to, at one of five stages, placed else suggested; Lapsed beside it, never in it; scope said), `DEFINITION` (the one sentence Home's card and the board show), `asksFor`, `columnAsks`, `funnelCounts` (Home's Pipeline Funnel, placed vs suggested); the source `pipeline-stage` |
+| Drift's heading (LEDGER-1) | `shared/numbers/driftFigures.js`: the counts and the at-risk figure worked out from the rows the list shows; people reached in the last 30 days are their own labelled line |
+| A gift named in stored words (LEDGER-1) | `shared/numbers/giftText.js` `restateGift`: a thank-you draft's gift clause (amount, date, fund) restated from the gift rows at every read; This week's five read today's deck's words for a move still in it |
 
 Every number on a screen is a `<Figure>` with a `source` (CLAUDE.md), so the place that computes it
 is also the place its rows come from.
+
+## The ledger layer (LEDGER-1)
+
+Every money figure and every count a person sees is a derivation from the ledger (gifts, refunds,
+pledges, soft credits as their own rows), computed in **one layer**: `shared/numbers/`, the figure
+sources (`figureSources.js` and `server/**/*Sources.js`) and `shared/giftFooting.js`. A screen, card,
+PDF, email or Atlas answer reads that layer; it never sums, filters or counts gifts itself. When two
+surfaces disagree after this, it is a display bug, findable in minutes.
+
+- **A count is a number too.** Stage counts, drift counts, buckets and "N people" are computed in the
+  layer, once, and every surface that shows one reads the same function (the pipeline: Home's Major
+  gifts card and the board both read `pipeline.js`).
+- **A heading is its rows.** A list's heading (its count, its total) is worked out from the rows it
+  lists. People the list leaves out are a labelled line of their own, never folded into the heading.
+- **Words that name money read the ledger when shown.** A stored draft, a weekly snapshot or a
+  history line keeps its words, but the amount, fund and date in them are read from the gift row each
+  time they are shown (`giftText.js`), never a copy made when they were written.
+- **A paged list can be footed.** Every paged read ends its order on something unique (the figure
+  sources end on the whole row, `x::text`), so no page repeats a row; a foot that adds one page says
+  "This page only", and the whole range's total is the head's figure.
+- **Two ratchets hold it** (`money-math`, `gift-counts` below): a new SUM over a money column, a client
+  `reduce` over amounts, or a COUNT over gifts, giving or stages outside the layer goes red in CI.
+  The truth check (`tests/lib/ledger1Checks.js`) asks the surfaces the ratchet names at once.
 
 ## Words
 
@@ -242,6 +268,8 @@ each one matches:
 | `short-ids` | none (a hard rule, IDS-1) | a line of server code with `uuid().slice(` or `randomUUID().slice(`, or a UUID with its dashes stripped cut to 12 hex or fewer. A new row id is `newId(prefix)` from `server/shared/newId.js` |
 | `split-shells` | `server.js`, `db.js` and `client/src/components/DonorProfile.jsx`, each with the length SPLIT-2 left it | count `\n`; a shell may not grow past its baseline. New code goes in its parts: `server/boot/` (helpers, steps), `server/db/` (pool, query helpers, schema, `ddl/partN.js`, seed) and `components/profile/` (the `useProfile*` hooks, the tabs, the rail) |
 | `boot-shares` | none (a hard rule, SPLIT-2) | in `server/boot/helpers-N.js` and `steps-N.js`, a write to a module-scope name (outside the `__boot.register` bind) whose next statement is not `__share({ name })`; without it every other module keeps reading the old value |
+| `money-math` | per app file outside the ledger layer, the lines that do money math (LEDGER-1) | a line with SQL `SUM(` over a money column (`amount`, `total_giving`, `target_amount`, `gift_amount`, `*_cents`, `raised`, `imported_total`, `price`), or a client `.reduce(` over `.amount`, `.cents`, `.*Cents`, `.totalGiving`, `.askAmount`, `.raised`, `.value`. The layer (`shared/numbers/`, `figureSources.js`, `server/**/*Sources.js`, `shared/giftFooting.js`) is exempt |
+| `gift-counts` | per app file outside the ledger layer, the lines that count gifts, givers or stages (LEDGER-1) | a line with SQL `COUNT(` and `FROM gifts`, `JOIN gifts`, `gift_count`, `total_giving`, `last_gift_date`, `suggested_stage`, `x.stage` or `FROM opportunities` |
 | `big-images` | none (it is a hard rule, not a ratchet) | any committed image over 500 KB outside `client/src/assets/` and `assets/` |
 
 A pattern match will miss things and catch some innocent lines. That is the trade: it is a
