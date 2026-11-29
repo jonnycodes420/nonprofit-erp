@@ -119,12 +119,12 @@ function closest(words, items, n = 3) {
 // Every campaign, appeal and fund on file, with whether it is running today.
 async function namedThings(query, orgId) {
   const [camps, funds] = await Promise.all([
-    query(`SELECT id, name, type, status, LEFT(start_date::text, 10) AS start, LEFT(end_date::text, 10) AS ends, goal_amount
+    query(`SELECT id, name, type, status, LEFT(start_date::text, 10) AS start, LEFT(end_date::text, 10) AS ends, goal_amount, (end_date IS NULL OR end_date >= CURRENT_DATE) AS not_ended
              FROM campaigns WHERE org_id = ? AND retired_at IS NULL AND COALESCE(name, '') <> ''`, [orgId]),
     query(`SELECT id, name FROM fin_funds WHERE org_id = ? AND retired_at IS NULL AND COALESCE(name, '') <> ''`, [orgId]).catch(() => []),
   ]);
   return [
-    ...camps.map(c => ({ kind: "campaign", id: c.id, name: c.name, type: c.type || "campaign", start: c.start, running: c.status === "active", hasGoal: Number(c.goal_amount) > 0 })),
+    ...camps.map(c => ({ kind: "campaign", id: c.id, name: c.name, type: c.type || "campaign", start: c.start, running: c.status === "active", hasGoal: Number(c.goal_amount) > 0, notEnded: c.not_ended !== false })),
     ...funds.map(f => ({ kind: "fund", id: f.id, name: f.name, type: "fund", running: true })),
   ];
 }
@@ -141,7 +141,8 @@ async function read(text, { query, orgId }) {
   const items = await namedThings(query, orgId);
   let hits = matchNamed(asked.words, items);
   // What is left is asked of a goal that is running: of several matches, the one running with a goal.
-  if (left && hits.length > 1) { const live = hits.filter(h => h.running && h.hasGoal); if (live.length === 1) hits = live; }
+  // ATLAS-13 re-check (staging): a goal still marked active after its end date has nothing left to raise, so it isn't running here.
+  if (left && hits.length > 1) { const live = hits.filter(h => h.running && h.hasGoal && h.notEnded); if (live.length === 1) hits = live; }
   if (hits.length === 1) return [{ kind: "campaign_ask", id: hits[0].id, of: hits[0].kind, name: hits[0].name, words: text }];
   // "the year-end goal" with no campaign of that name: Home's goal bar, said as such (rowsSteps home_figure).
   if (left && !hits.length && left.saidGoal) return [{ kind: "home_figure", which: "goal_left", said: asked.words, words: text }];
