@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { T, Card } from "../shared";
 import { countLabel } from "../../../../shared/countWords.js";
+import { useLive } from "../../lib/liveRead";
 
 const KIND = {
   duplicate: { label: "Likely duplicates", tag: "Likely duplicate", one: "likely duplicate" },
@@ -67,6 +68,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
   };
   const load = (n = shown) => apiFetch(`/data-health/suggestions?${qs(n)}`).then(r => { setData(r); setErr(null); }).catch(e => setErr(e.sentence || e.message || "The suggestions didn't load."));
   useEffect(() => { setShown(PAGE); load(PAGE); }, [kind, importId, tick]);
+  useLive("data-health.suggestions", ["person", "gift"], () => load());   // a record changed anywhere: the queue re-reads
 
   const act = async (path, body, after) => {
     setBusy(true); setErr(null);

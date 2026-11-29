@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { T, Modal } from "../shared";
 import { displayOrgDate } from "../../lib/orgDay";
+import { useLiveRev } from "../../lib/liveRead";
 
 const TOOL = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 6, padding: "1px 7px", fontSize: 11, fontWeight: 700,
   color: T.ink2, cursor: "pointer", fontFamily: "inherit", lineHeight: 1.6 };
@@ -18,10 +19,11 @@ const TOOL = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 
 function HistoryDialog({ donorId, field, onClose }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
+  const rev = useLiveRev("profile.field-history", ["person"], { person: donorId });
   useEffect(() => {
     apiFetch(`/donors/${encodeURIComponent(donorId)}/field-history?field=${encodeURIComponent(field)}`)
       .then(setD).catch(e => setErr(e.sentence || e.message || "The history didn't load."));
-  }, [donorId, field]);
+  }, [donorId, field, rev]);
   const when = at => { try { return displayOrgDate(at); } catch { return String(at).slice(0, 10); } };
   return (
     <Modal onClose={onClose} title={d ? `${d.label}: its history` : "History"} width={520} ariaLabel="Field history">

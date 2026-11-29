@@ -13,6 +13,7 @@ import { T } from "../shared";
 import { EMPTY_FILTERS, FILTER_KEYS, listQuery } from "../../lib/listFilters";
 import { EMPTY_WHERE, whereParam } from "../DonorFilters";
 import { shownTags } from "../../lib/internalLabels";
+import { useLiveRev } from "../../lib/liveRead";
 
 const BUILT_IN = { all: "All", mine: "Mine", no_owner: "No owner" };
 const tab = on => ({ background: "none", border: "none", borderBottom: "2px solid " + (on ? T.greenDk : "transparent"), padding: "8px 2px", marginRight: 14,
@@ -46,6 +47,7 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
   useEffect(() => { apiFetch("/donors/list-pins").then(r => { setPins(r.pins); setToday(r.today); }).catch(() => setPins(["all", "mine", "no_owner"])); }, []);
   const byId = useMemo(() => new Map((views || []).map(v => [v.id, v])), [views]);
   const tabs = (pins || []).map(k => BUILT_IN[k] ? { key: k, label: BUILT_IN[k], f: builtInFilters(k, userId) } : byId.get(k) ? { key: k, label: byId.get(k).name, f: viewFilters(byId.get(k)), view: byId.get(k) } : null).filter(Boolean);
+  const liveRev = useLiveRev("donors.tab-counts", ["person", "gift"]);   // a save anywhere moves the counts
   const tabSig = tabs.map(t => t.key + ":" + listQuery(t.f).toString()).join("|");
   // each tab's count: the list's own read for its filters, one row asked for
   useEffect(() => {
@@ -56,7 +58,7 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
       return apiFetch(`/donors?${qs.toString()}`).then(r => [t.key, unitsOn && r.unitCounts ? r.unitCounts.units : r.total]).catch(() => [t.key, null]);
     })).then(list => { if (live) setCounts(Object.fromEntries(list)); });
     return () => { live = false; };
-  }, [tabSig, unitsOn, reloadKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tabSig, unitsOn, reloadKey, liveRev]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = next => { setPins(next); apiFetch("/donors/list-pins", { method: "PUT", body: JSON.stringify({ pins: next }) }).then(r => setPins(r.pins)).catch(e => setErr(e.sentence || "The tabs didn't save.")); };
   const move = (i, d) => { const n = pins.slice(); const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; save(n); };
