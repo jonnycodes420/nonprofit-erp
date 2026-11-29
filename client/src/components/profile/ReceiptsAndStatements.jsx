@@ -92,11 +92,12 @@ export function useReceipts(donor, gifts, open = true) {
   const [yearEndBusy, setYearEndBusy] = useState(false);
   const [yearEndErr, setYearEndErr] = useState("");
   const [statement, setStatement] = useState(null);
+  const [includeHours, setIncludeHours] = useState(false);   // JOURNEYS-5: off by default
   // FLOWS-11 (W-1114-Finance-29): `householdId` makes the household's one statement; tax receipts stay per giver.
   const sendYearEndStatement = async (householdId = null) => {
     setYearEndBusy(true); setYearEndErr(""); setStatement(null);
     try {
-      const r = await apiFetch(householdId ? `/households/${householdId}/year-end-statement` : `/donors/${donor.id}/year-end-statement`, { method: "POST", body: JSON.stringify({ year: parseInt(yearEndYear, 10), send: false }) });
+      const r = await apiFetch(householdId ? `/households/${householdId}/year-end-statement` : `/donors/${donor.id}/year-end-statement`, { method: "POST", body: JSON.stringify({ year: parseInt(yearEndYear, 10), send: false, includeHours }) });
       setStatement(r);
       await loadDonorReceipts();
     } catch (e) { setYearEndErr((e && (e.sentence || e.message)) || errorMessage(e, "Could not make the statement.")); }
@@ -105,7 +106,7 @@ export function useReceipts(donor, gifts, open = true) {
   const toggleYearEnd = v => { const next = typeof v === "function" ? v(showYearEnd) : v; setShowYearEnd(next); if (!next) { setStatement(null); setYearEndErr(""); } };
 
   return { donorReceipts, receiptsEnabled, receiptBusyId, receiptForGift, sendReceipt, emailReceipt, voidReceipt, downloadReceiptPdf, receiptNote,
-    showYearEnd, setShowYearEnd: toggleYearEnd, yearEndYear, setYearEndYear, yearEndBusy, yearEndErr, sendYearEndStatement, statement };
+    showYearEnd, setShowYearEnd: toggleYearEnd, yearEndYear, setYearEndYear, yearEndBusy, yearEndErr, sendYearEndStatement, statement, includeHours, setIncludeHours };
 }
 
 // A gift's receipt cell: make it, then Download and Email.
@@ -186,6 +187,11 @@ export function YearEndPanel({ rc, donor, household, isReadOnly }) {
           </label>
           <div style={{ fontSize: 11, color: T.ink3, lineHeight: 1.5 }}>{choice.sentence} Tax receipts for each gift stay with the person who gave it.</div>
         </div>)}
+      <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 10, fontSize: 12.5, color: T.ink }}>
+        <input type="checkbox" data-testid="dp-year-end-hours" checked={!!rc.includeHours} onChange={e => rc.setIncludeHours(e.target.checked)} />
+        Include volunteer hours
+        <span style={{ fontSize: 11, color: T.ink3 }}>· one sentence under the tax lines; the totals never change</span>
+      </label>
       {rc.yearEndErr && <div role="alert" data-testid="dp-year-end-err" style={{ fontSize: 12, color: T.ink, marginTop: 8 }}>{rc.yearEndErr}</div>}
       {!s && <div style={{ fontSize: 11, color: T.ink3, marginTop: 8, lineHeight: 1.5 }}>Puts every {rc.yearEndYear} gift into one statement and shows it here. It replaces any earlier statement for that year. Nothing is emailed until you choose to.</div>}
       {s && snap && (
@@ -207,6 +213,8 @@ export function YearEndPanel({ rc, donor, household, isReadOnly }) {
           </table>
           {Array.isArray(snap.members) && <div data-testid="dp-year-end-members" style={{ fontSize: 11.5, color: T.ink, marginTop: 4 }}>{snap.members.map(m => `${m.name} gave ${fmtFull(m.totalAmount)}`).join("; ")}. Together, {fmtFull(snap.totalAmount)}.</div>}
           <div style={{ fontSize: 11, color: T.ink3, marginTop: 4 }}>The total is every {snap.taxYear} gift above; the tax-deductible part is {fmtFull(snap.totalDeductible)}.</div>
+          {snap.hoursGiven && snap.hoursGiven.sentence ? <div data-testid="dp-year-end-hours-line" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>{snap.hoursGiven.sentence}</div>
+            : rc.includeHours ? <div data-testid="dp-year-end-hours-none" style={{ fontSize: 11.5, color: T.ink3, marginTop: 6 }}>No volunteer hours in {snap.taxYear} on {snap.household ? "their records" : "their record"}, so no hours line was added.</div> : null}
           <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
             <button type="button" data-testid="dp-year-end-download" style={{ ...linkBtn, fontSize: 12.5 }} onClick={() => rc.downloadReceiptPdf(s.id, `${snap.taxYear}-giving-statement`)}>Download PDF</button>
             {!isReadOnly && !(fresh && fresh.sent_at) && <button type="button" data-testid="dp-year-end-email" disabled={rc.receiptBusyId === s.id} style={{ ...linkBtn, fontSize: 12.5 }}

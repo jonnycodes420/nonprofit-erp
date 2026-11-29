@@ -822,6 +822,7 @@ app.delete("/tasks/:id", requireAuth, wrap(async (req, res) => {
 // out of the stat; they resurface by construction the day snoozed_until
 // arrives. `donorId` asks for one donor's thread and bypasses scope and cap —
 // a donor record shows its own thread whoever owns it.
+const GIFT_START_NEXT = "Send the drafted note, or dismiss it";   // JOURNEYS-5
 async function composeThreads(orgId, { donorId = null, scope = "mine", userId = null, isAdmin = false, cap = null, visible = null } = {}) {
   // ACCESS-2B: for someone who sees only their own people, the Thread is about
   // them only (server/auth/portfolio.js visibleSql over `d`); "" for everyone else.
@@ -867,11 +868,12 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
   // is not a follow-up and does not belong on a donor's record.
   const taskRows = await query(
     `SELECT k.id, k.title, k.due, k.type, k.donor_id, k.assigned_to, k.assigned_to_name, k.calendar_event_id,
-            k.created_at, k.source_gift_id, d.name AS donor_name, d.email AS donor_email, d.total_giving, d.gift_count,
+            k.created_at, k.source_gift_id, k.gift_start_id, gs.started_at AS gift_started_at, d.name AS donor_name, d.email AS donor_email, d.total_giving, d.gift_count,
             sg.amount AS source_gift_amount, sg.date AS source_gift_date
        FROM tasks k
        JOIN donors d ON d.id = k.donor_id AND d.org_id = k.org_id
        LEFT JOIN gifts sg ON sg.id = k.source_gift_id AND sg.org_id = k.org_id
+       LEFT JOIN gift_starts gs ON gs.id = k.gift_start_id AND gs.org_id = k.org_id
       WHERE k.org_id = ? AND k.done = 0 AND k.voided_at IS NULL AND k.donor_id IS NOT NULL AND d.deleted_at IS NULL
         AND k.due IS NOT NULL AND k.due <> ''
         -- FIX-31: a next step's own task IS the thread row above, and a deadline
@@ -1009,18 +1011,23 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
         ...(k.calendar_event_id ? [{ kind: "meeting", id: k.calendar_event_id, donorId: k.donor_id, date: due }] : []),
         ...ItemRefs.refsNamedIn([k.title], catalog)],
       stepRef: k.calendar_event_id ? { kind: "meeting", id: k.calendar_event_id, donorId: k.donor_id, date: due } : { kind: "task", id: k.id, donorId: k.donor_id },
-      nextStep: { type: k.type || "task", label: k.title, due, time: null, originalDue: null },
+      // JOURNEYS-5: an unfinished gift reads as what happened, and the step is the note.
+      nextStep: { type: k.type || "task", label: k.gift_start_id ? GIFT_START_NEXT : k.title, due, time: null, originalDue: null },
       // FIX-33: a meeting's prep and after tasks open the meeting they belong to.
       calendarEventId: k.calendar_event_id || null,
       // FIX-34: Done on a task row finishes THAT task, through its own route,
       // never the donor's open thread (logging a conversation would close the
       // meeting step a prep task belongs to). The row then shows the next step.
       doneRoute: `/tasks/${encodeURIComponent(k.id)}/complete`,
+      // JOURNEYS-5: a gift left unfinished; the row opens its drafted note (Send or Dismiss).
+      giftStartId: k.gift_start_id || null,
       overdue: due < today,
       overdueDays: due < today ? (orgTime.daysBetween(due, today) ?? 0) : 0,
       daysOpen: Math.max(0, daysOpen), openedOn,
       owner: k.assigned_to ? { id: k.assigned_to, name: k.assigned_to_name } : null,
-      lastTouch: { kind: "none", type: null, date: openedOn, line: null, actor: k.assigned_to_name || null },
+      lastTouch: k.gift_start_id
+        ? { kind: "none", type: null, date: k.gift_started_at ? orgToday(org, new Date(k.gift_started_at)) : openedOn, line: k.title, actor: null }   // ORG_TZ_SEAM_OK
+        : { kind: "none", type: null, date: openedOn, line: null, actor: k.assigned_to_name || null },
       snoozedUntil: null, followon: null,
       signals: {
         dueDate: due, stepType: k.type || "task", stepLabel: k.title, daysOpen: Math.max(0, daysOpen),

@@ -3,6 +3,13 @@
 Read this when you touch the pipeline, stage or status, moves, opportunities, portfolios and assignment, or wealth scoring.
 
 ## Rules
+- **Three ready-made journeys and a step for one size of gift (JOURNEYS-5, 28 Nov 2026).** New donor welcome, First gift
+  thank-you by amount and Bring back a lapsed donor are presets marked `lifecycle` (shared/journeyShape.js), shown first
+  as "Ready to use"; each arrives off and every step is a starter draft (her own saved copy of the email) or a task. A
+  step may carry `giftBand` ({minCents, maxCents}, both ends included): a person gets only the steps whose band holds the
+  gift that started the journey, else their first gift; an unknown amount gets no banded step
+  (`server/outreach/journeyBands.js`). `askLastGift` names their last gift on the step. "Turn it on" first reads
+  GET /journeys/:id/turn-on (who is in it, what starts it, each step's day, kind and whose queue), and turns nothing on.
 - **The chain is a CSS GRID, one column per node, four shared rows.** Rows are: the timing
   caption, the node (a fixed 26px row), the step name, the date. Every column is placed in those
   same four rows, so the captions share a baseline, the names share one and the dates share one,
