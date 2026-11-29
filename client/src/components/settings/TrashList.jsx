@@ -16,6 +16,7 @@ const dayOf = iso => { try { return new Date(iso).toLocaleDateString("en-GB", { 
 export function TrashList({ isAdmin, isReadOnly, onChanged }) {
   const [q, setQ] = useState("");
   const [data, setData] = useState(null);
+  const [asking, setAsking] = useState(null);   // IMPORT-14: the restore confirm
   const [more, setMore] = useState([]);
   const [picked, setPicked] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
@@ -48,7 +49,14 @@ export function TrashList({ isAdmin, isReadOnly, onChanged }) {
     try { const r = await apiFetch(`/trash/people?limit=${PAGE}&offset=${people.length}&q=${encodeURIComponent(q)}`, { cache: "no-store" }); setMore(m => [...m, ...r.people]); }
     catch (e) { setErr(errorMessage(e, "Could not read the trash.")); }
   };
+  // IMPORT-14: Restore first says what comes back, counted (GET /trash/people/restore-preview), then she presses it
+  const ask = async ids => {
+    setErr(""); setSaid("");
+    try { const r = await apiFetch(`/trash/people/restore-preview?ids=${encodeURIComponent(ids.join(","))}`, { cache: "no-store" }); setAsking({ ids, sentence: r.sentence }); }
+    catch (e) { setErr(errorMessage(e, "Could not read what Restore brings back.")); }
+  };
   const restore = async ids => {
+    setAsking(null);
     setBusy(true); setErr(""); setSaid("");
     try {
       const r = await apiFetch("/trash/people/restore", { method: "POST", body: JSON.stringify({ ids }) });
@@ -73,10 +81,19 @@ export function TrashList({ isAdmin, isReadOnly, onChanged }) {
         <input data-testid="trash-search" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name or email"
           aria-label="Search the trash" style={{ flex: "1 1 220px", minWidth: 0, padding: "7px 10px", border: "1px solid " + T.bg3, borderRadius: 8, fontFamily: "inherit", fontSize: 13 }} />
         <button type="button" data-testid="trash-restore-selected" style={{ ...btn(true), opacity: picked.size && !isReadOnly ? 1 : 0.45 }}
-          disabled={!picked.size || busy || isReadOnly} onClick={() => restore([...picked])}>
+          disabled={!picked.size || busy || isReadOnly} onClick={() => ask([...picked])}>
           {busy ? "Restoring…" : `Restore ${picked.size ? picked.size.toLocaleString("en-US") + " " : ""}selected`}
         </button>
       </div>
+      {asking && (
+        <div data-testid="trash-restore-confirm" style={{ border: "1px solid " + T.gold500, borderRadius: 10, padding: "10px 12px", margin: "6px 0", background: T.white, fontSize: 13, color: T.ink }}>
+          <div data-testid="trash-restore-says">{asking.sentence}</div>
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <button type="button" data-testid="trash-restore-yes" style={btn(true)} disabled={busy || isReadOnly} onClick={() => restore(asking.ids)}>Restore</button>
+            <button type="button" style={btn(false)} onClick={() => setAsking(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
       {said && <div role="status" data-testid="trash-restored" style={{ fontSize: 13, margin: "6px 0", color: T.ink }}>{said}</div>}
       {err && <div role="alert" style={{ fontSize: 13, margin: "6px 0", color: T.ink }}>{err}</div>}
       {data && !people.length && <div style={{ fontSize: 13, color: T.ink3 }}>{q ? "Nobody in the trash matches that." : "The trash is empty."}</div>}
@@ -88,10 +105,11 @@ export function TrashList({ isAdmin, isReadOnly, onChanged }) {
               <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 13.5, color: T.ink }}>{p.name}{p.email ? <span style={{ fontWeight: 400, color: T.ink3 }}> · {p.email}</span> : null}</div>
                 <div style={{ fontSize: 12.5, color: T.ink3 }}>
-                  {p.why} · by {p.deletedBy}{p.gifts ? ` · ${p.gifts.toLocaleString("en-US")} ${p.gifts === 1 ? "gift" : "gifts"}` : ""} · leaves on its own {dayOf(p.leavesOn)}
+                  {p.why} · by {p.deletedBy} · leaves on its own {dayOf(p.leavesOn)}
                 </div>
+                {p.comesBack && <div data-testid="trash-comes-back" style={{ fontSize: 12.5, color: T.ink }}>{`Restore brings back: ${p.comesBack}`}</div>}
               </div>
-              <button type="button" data-testid="trash-restore" style={btn(false)} disabled={busy || isReadOnly} onClick={() => restore([p.id])}>Restore</button>
+              <button type="button" data-testid="trash-restore" style={btn(false)} disabled={busy || isReadOnly} onClick={() => ask([p.id])}>Restore</button>
             </div>
           ))}
         </div>

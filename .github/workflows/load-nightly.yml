@@ -105,6 +105,14 @@ jobs:
       - name: Twenty users, seven minutes
         run: node scripts/load/ten-orgs.js run
 
+      # IMPORT-14: round 2's 100,000-row file imports into an org holding the 25,000-row file's people, to the cent,
+      # and undoes (tests/lib/import14Round2.js, I14_SCALE=1). Too long for CI's shards, so it runs here, nightly.
+      - name: Round 2's 100,000-row import (IMPORT-14)
+        if: always()
+        run: |
+          (cd client && npm ci --no-audit --no-fund)
+          REAL_SHAPED_ONLY=I14 I14_SCALE=1 node tests/real-shaped.test.js
+
       - name: Keep the summary and the log
         if: always()
         uses: actions/upload-artifact@v4

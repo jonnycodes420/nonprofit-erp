@@ -53,9 +53,19 @@ async function login(email, password = "loadtest1234") {
 // Returns { status, body (parsed json or raw text), ms, bytes }
 let autoSettleImports = true;   // FIX-37, see api() below
 function importAutoSettle(on) { autoSettleImports = !!on; }
+// IMPORT-14 item 6: a file's fund the org doesn't have is now a question that
+// holds Import. Before it, the one reader made every such fund unasked, and the
+// suites written then import files naming funds a fresh test org never had. A
+// preview or commit sent without answers.newFunds answers "Create all", the one
+// click she would give; a body that names newFunds (even {}) is sent as written,
+// which is how tests/lib/import14/funds.js tests the question itself.
+const SHEET_IMPORT_PATH = /^\/sheet-import\/(understand|commit)\b/;
+const withFundsAnswered = (method, path, body) => (method === "POST" && SHEET_IMPORT_PATH.test(path) && body && typeof body === "object"
+  && !(body.answers && Object.prototype.hasOwnProperty.call(body.answers, "newFunds")) ? { ...body, answers: { ...(body.answers || {}), newFunds: "create" } } : body);
 let autoDrain = true;   // JOBS-1, see api() below; a suite watching the queue run turns it off
 function queueAutoDrain(on) { autoDrain = !!on; }
-async function api(method, path, token, body) {
+async function api(method, path, token, body0) {
+  const body = withFundsAnswered(method, path, body0);
   const t0 = performance.now();
   const r = await fetch(BASE + path, {
     method,

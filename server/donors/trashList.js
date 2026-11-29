@@ -48,6 +48,14 @@ function whySentence(row, tz, files) {
   return `Deleted, ${day}`;
 }
 
+// The people named who are in the trash, with their trash row (what went with them).
+async function trashRows(query, orgId, ids) {
+  return query(`SELECT d.id, d.name, d.deleted_at, r.row_data FROM donors d
+                  LEFT JOIN LATERAL (SELECT row_data FROM deleted_records x WHERE x.org_id = d.org_id AND x.table_name = 'donors' AND x.record_id = d.id
+                                      AND x.restored_at IS NULL ORDER BY x.created_at DESC LIMIT 1) r ON true
+                 WHERE d.org_id = ? AND d.id = ANY(?) AND ${IN_TRASH("d")}`, [orgId, ids]);
+}
+
 function mount(ctx) {
 const { query, requireAuth, requireAdmin, checkWriteAccess, wrap, orgTzName } = ctx;
 const app = routers.r1;
@@ -72,6 +80,7 @@ app.get("/trash/people", requireAuth, requireAdmin, wrap(async (req, res) => {
       WHERE ${where}
       ORDER BY d.deleted_at DESC, d.name, d.id LIMIT ? OFFSET ?`, [...args, limit, offset]);
   const tz = await orgTzName(orgId);
+  const back = await require("./restoreWords").comesBack(query, orgId, rows, tz);   // IMPORT-14
   const importIds = [...new Set(rows.map(r => { const x = r.row_data ? (typeof r.row_data === "string" ? JSON.parse(r.row_data) : r.row_data) : {}; return (x.__why && x.__why.importId) || x.__importUndo; }).filter(Boolean))];
   const files = new Map(importIds.length ? (await query(`SELECT id, COALESCE(NULLIF(source_filename, ''), name) AS file_name FROM imports WHERE org_id = ? AND id = ANY(?)`, [orgId, importIds])).filter(f => f.file_name).map(f => [f.id, f.file_name]) : []);
   // who deleted them: the user's name now, by id (a renamed user reads by their new name)
@@ -86,11 +95,12 @@ app.get("/trash/people", requireAuth, requireAdmin, wrap(async (req, res) => {
     total: n, inTrash: all, limit, offset, keepDays: KEEP_DAYS,
     sentence: `${all.toLocaleString("en-US")} ${all === 1 ? "person is" : "people are"} in the trash. Each one leaves on their own ${KEEP_DAYS} days after they went in`
       + (early ? `, and anyone who was already here on ${fromDay}, when the trash began emptying itself, leaves on ${firstOut}` : "")
-      + `; Restore brings them back with their gifts, notes and links.`,
-    people: rows.map(r => ({
+      + `; Restore brings each one back with what stayed with them in the trash, and each row says what that is.`,   // IMPORT-14
+    people: rows.map((r, i) => ({
       id: r.id, name: r.name, email: r.email || null, gifts: r.gifts, deletedAt: r.deleted_at, leavesOn: r.leaves_on,
       deletedBy: users.get(r.created_by) || r.created_by_name || "Steward",
       why: whySentence(r, tz, files),
+      comesBack: back[i].sentence, giftsRemoved: back[i].removed ? back[i].removed.n : 0,   // IMPORT-14: what Restore gives back, counted
     })),
   });
 }));
@@ -100,22 +110,30 @@ app.get("/people/everyone-breakdown", requireAuth, wrap(async (req, res) => {
   res.json(await require("../../shared/numbers/everyoneBreakdown").everyoneBreakdown(query, req.user.orgId));
 }));
 
+// IMPORT-14: the restore confirm says exactly what comes back, counted, before she presses it. A read.
+app.get("/trash/people/restore-preview", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const orgId = req.user.orgId;
+  const ids = [...new Set(String(req.query.ids || "").split(",").map(x => x.trim()).filter(Boolean))].slice(0, 5000);
+  const rows = ids.length ? await trashRows(query, orgId, ids) : [];
+  const list = await require("./restoreWords").comesBack(query, orgId, rows, await orgTzName(orgId));
+  res.json({ people: list.map(x => ({ id: x.id, name: x.name, gifts: x.gifts, cents: x.cents, giftsRemoved: x.removed ? x.removed.n : 0, sentence: x.sentence })),
+    sentence: require("./restoreWords").restoreSentence(list) });
+}));
+
 app.post("/trash/people/restore", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const ids = Array.isArray(req.body && req.body.ids) ? [...new Set(req.body.ids.map(String))].slice(0, 5000) : [];
   if (!ids.length) return res.status(400).json({ error: "ids_required", sentence: "Choose who to restore." });
-  const inTrash = (await query(`SELECT d.id, d.name FROM donors d WHERE d.org_id = ? AND d.id = ANY(?) AND ${IN_TRASH("d")}`, [orgId, ids]));
+  const inTrash = await trashRows(query, orgId, ids);
+  const said = await require("./restoreWords").comesBack(query, orgId, inTrash, await orgTzName(orgId));   // IMPORT-14: read before they come back
   const back = inTrash.length ? await require("../../personTrash").bringPeopleBack(orgId, inTrash.map(d => d.id), { exceptMerged: true, touch: true }) : [];
   if (back.length) {
     await require("../../afterChange").afterChange(orgId, back, { door: "trash_restore" }).catch(e => console.error("[trash] restore:", e.message));
     require("../../routes/dataHealth").recheckSoon(orgId, "restore");
   }
   if (req.audit) { req.audit.entity("donor", back.length === 1 ? back[0] : null); req.audit.after({ restored: back }); }
-  const one = back.length === 1 ? inTrash.find(d => d.id === back[0]) : null;
-  res.json({ restored: back.length, ids: back,
-    sentence: !back.length ? "Nobody was restored: they are no longer in the trash."
-      : one ? `${one.name} is back, with their gifts, notes and links.`
-      : `${back.length.toLocaleString("en-US")} people are back, with their gifts, notes and links.` });
+  const backSet = new Set(back);
+  res.json({ restored: back.length, ids: back, sentence: require("./restoreWords").restoreSentence(said.filter(x => backSet.has(x.id)), { done: true }) });
 }));
 }
 

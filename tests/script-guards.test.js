@@ -337,6 +337,8 @@ const PROD_READONLY = [
   "import11-over-cap",
   // IMPORT-13: counts, by org, possible repeated gifts in one import, undated gifts with words in the date, workbooks whose pledges wrote nothing; READ ONLY, no --apply.
   "import13-gauntlet-rows",
+  // IMPORT-14: counts, by org, funds an import made that hold nothing else and people restored after an undo with no gifts; READ ONLY, no --apply.
+  "import14-funds-and-restores-readonly",
   // FLOWS-4: counts stale "Missed you" drafts, tasks on archived events, hours and meeting notes saved twice; SELECTs only, no --apply.
   "flows4-volunteer-rows",
   // FLOWS-3: counts people in Draft/Paused journeys and early dated first steps; SELECTs only, no --apply.

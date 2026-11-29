@@ -192,9 +192,18 @@ async function browserLeg() {
         const t0 = performance.now();
         // both files at once, as she drops them
         await page.setInputFiles('[data-testid="sheet-file"]', key.files.map(f => path.join(FX, f)));
+        // IMPORT-14 item 6: a file no system claims (eKYROS publishes no export, so its fixture reads as a plain file)
+        // asks about the funds Steward doesn't have, and that is the only thing it asks: she creates them in one click
+        let fundsAsked = false;
+        if (k === "ekyros") {
+          await page.waitForSelector('[data-testid="sheet-new-funds-create-all"]', { timeout: 180000 });
+          fundsAsked = true;
+          await page.click('[data-testid="sheet-new-funds-create-all"]');
+        }
         await page.waitForSelector('[data-testid="sheet-import-go"]:not([disabled])', { timeout: 180000 });
         const go = (await page.textContent('[data-testid="sheet-import-go"]')) || "";
         const asks = /^Answer/.test(go.trim());
+        if (k === "ekyros") ok("§2 ekyros: the funds it names are asked (it is no known system's export), and nothing else", fundsAsked && !asks, go.trim().slice(0, 120));
         ok(`§2 ${k}: the screen asks nothing before Import`, !asks, go.trim().slice(0, 120));
         await page.click('[data-testid="sheet-import-go"]');
         await page.waitForSelector('[data-testid="sheet-result-headline"]', { timeout: 600000 });
