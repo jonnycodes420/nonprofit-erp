@@ -59,9 +59,9 @@ async function wipe() {
   }
   await q(`DELETE FROM users WHERE email=$1`, [SUPER]).catch(() => {});
 }
-async function addOrg(id, tz, plan = "r500_monthly") {
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,$2,$3,1,'active',$4,$5)`,
-    [id, "Pricing Two " + id.slice(7), id.replace(/_/g, "-"), plan, tz]);
+async function addOrg(id, tz, plan = "r500_monthly", status = "active") {
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,$2,$3,1,$6,$4,$5)`,
+    [id, "Pricing Two " + id.slice(7), id.replace(/_/g, "-"), plan, tz, status]);
 }
 // n people, each with one $25 gift on `date`.
 async function addGivers(org, prefix, n, date) {
@@ -130,7 +130,7 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
   await addOrg(NY, "America/New_York");
   await addOrg(KIRI, "Pacific/Kiritimati");
   await addOrg(BIG, "America/New_York", "r10000_monthly");
-  await addOrg(TERMS, "America/New_York", "r2500_yearly");
+  await addOrg(TERMS, "America/New_York", "r2500_yearly", "trialing");   // before its plan starts, so the setup fee is still ahead
   const admin = id => `p2-admin-${id.slice(7)}@t.local`;
   for (const o of ORGS) await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Admin','admin')`, ["u_" + o, o, admin(o), hash]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES ('u_p2_super',$1,$2,$3,'Jonathan Test','admin',true)`, [NY, SUPER, hash]);

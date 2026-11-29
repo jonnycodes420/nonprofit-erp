@@ -909,7 +909,9 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
     nextChargeAt: isTrial ? org.trial_ends_at : org.current_period_end,
     setupFee: {
       paid: !!org.setup_fee_paid_at, paidAt: org.setup_fee_paid_at, waived: price.setupWaived,
-      usd: org.setup_fee_cents != null ? org.setup_fee_cents / 100 : price.setupUsd,
+      // A fee not yet paid is shown only before the plan starts (the trial); an org already
+      // running was never charged one and won't be (PRICING-2 walk).
+      usd: org.setup_fee_cents != null ? org.setup_fee_cents / 100 : (isTrial ? price.setupUsd : null),
     },
     // A price agreed before PRICING-2 (orgs.custom_price_cents), with the day it ends.
     customPrice: org.custom_price_cents != null
@@ -1258,7 +1260,7 @@ app.post("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, 
       console.error(
         `[close-link] PRICE MISMATCH: ${plan.env} (${priceId}) is ${actual}, ${cadence}, ` +
         `but the ${plan.name} plan is $${planAmountUsd(plan)} every ${planInterval(plan)}. Refusing to mint a link that would ` +
-        `quote one number and charge another. Run scripts/ops/stripe-live-prices.js and update ${plan.env}.`
+        `quote one number and charge another. Run scripts/ops/stripe-live-prices.js and point ${plan.env} at the price it prints.`
       );
       return res.status(400).json({
         error: "plan_price_mismatch",
