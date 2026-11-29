@@ -37,22 +37,53 @@ export function useLiveRev(name, topics, ids = null) {
   return useChangeRev(topics, ids);
 }
 
+// ── FRESH-6 · AN ANSWER BELONGS TO THE KEY THAT ASKED (docs/architecture/ARCHITECTURE.md, "A view shows its own key") ──
+// Jarvis, 29 Nov: "switching reports shows the previous report's table under the new heading on first
+// read" (7 of 9 switches). The read for the new report had not landed, and the screen kept the old
+// report's answer, so the new heading sat over the old rows. The rule: a view may show its loading
+// state, never another key's answer. Every answer is stored with the key that asked for it, and a view
+// reads it only while that is still its key; between a key change and its answer it gets `undefined`
+// (its loading state), even for the one render before an effect runs. An answer that lands after its
+// key has moved on is dropped. A re-read of the SAME key (after a write) may keep the old answer on
+// screen until the new one lands: that is the same question, a moment older.
+//
+// keyOf: a key is a string, or an array of strings and numbers (a read's deps), compared by value.
+export const keyOf = k => (Array.isArray(k) ? JSON.stringify(k) : String(k));
+
+// [data for this key or undefined, put(forKey, data), has(answered for this key)].
+// put() stores data under forKey: pass the key the read was STARTED with, never the current one.
+export function useAnswerFor(key) {
+  const k = keyOf(key);
+  const [st, setSt] = useState({ key: null, data: undefined });
+  const put = useCallback((forKey, data) => setSt(s => {
+    const fk = keyOf(forKey);
+    const d = typeof data === "function" ? data(s.key === fk ? s.data : undefined) : data;
+    return { key: fk, data: d };
+  }), []);
+  const mine = st.key === k;
+  return [mine ? st.data : undefined, put, mine];
+}
+
 export function useLiveRead(name, topics, read, deps = [], { ids = null, keepWhileReading = true } = {}) {
-  const [state, setState] = useState({ data: undefined, error: null, loading: true });
+  const key = keyOf(deps.map(d => (d && typeof d === "object" ? JSON.stringify(d) : d)));
+  const [state, setState] = useState({ key: null, data: undefined, error: null, loading: true });
   const seq = useRef(0);
   const readRef = useRef(read);
   readRef.current = read;
   const reload = useCallback(() => {
     const n = ++seq.current;
-    setState(s => (keepWhileReading && s.data !== undefined ? s : { ...s, loading: true }));
+    // A re-read of the same key may keep its answer while it reads; a new key never shows the old one.
+    setState(s => (keepWhileReading && s.key === key && s.data !== undefined ? s : { key, data: undefined, error: null, loading: true }));
     return Promise.resolve().then(() => readRef.current()).then(
-      data => { if (n === seq.current) setState({ data, error: null, loading: false }); return data; },
-      error => { if (n === seq.current) setState(s => ({ data: s.data, error, loading: false })); },
+      data => { if (n === seq.current) setState({ key, data, error: null, loading: false }); return data; },
+      error => { if (n === seq.current) setState(s => ({ key, data: s.key === key ? s.data : undefined, error, loading: false })); },
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, [key]);
   useEffect(() => { reload(); return () => { seq.current++; }; }, [reload]);
   useChanged(topics, () => { reload(); }, ids);
   const setData = useCallback(fn => setState(s => ({ ...s, data: typeof fn === "function" ? fn(s.data) : fn })), []);
-  return { ...state, reload, setData };
+  // The render between a key change and the effect that reads it: this key has no answer yet.
+  const mine = state.key === key;
+  return { data: mine ? state.data : undefined, error: mine ? state.error : null, loading: mine ? state.loading : true, key, reload, setData };
 }

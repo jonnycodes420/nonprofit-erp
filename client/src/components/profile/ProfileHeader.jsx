@@ -92,6 +92,12 @@ function MoreMenu({groups,onPick,onClose}){
 }
 
 function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPickerOpen,aiErr,aiMap,briefOpen,canMajorGifts,convoOpen,copyDraftEmail,donor,downloadImpactSummary,dpMoreOpen,dpThread,draftCopied,editingInt,exportPersonData,filingLookupOpen,getAI,headName,headTags,impactPdfLoading,isAdmin,isReadOnly,isTeam,isVolunteer,loadDpThread,loadGiftsFull,loadRel,loadingKey,lockMajor,makeVolOpen,noteOpen,onAddTask,onClose,onDelete,onEdit,onIntEdited,onInteractionAdded,onNavigate,openForNextMove,org,photoUrl,planOpen,prospectBriefOpen,sendYourPageLink,setBriefOpen,setConvoOpen,setDpMoreOpen,setDpTab,setEditingInt,setEraseMsg,setEraseOpen,setEraseWord,setFilingLookupOpen,setLocalInts,setMadeVol,setMakeVolOpen,setNoteOpen,setPhotoUrl,setPlanOpen,setProspectBriefOpen,setPublicFiling,setShowGiftModal,setSuggestOpen,setVideoThanksOpen,setVolOpen,setWhyStopOpen,suggestOpen,videoThanksOpen,volOpen,whyStopOpen,yourPageMsg,setAddPledgeOpen,noGifts}){
+  // FRESH-6 item 2: a note or conversation just saved is on the record at once, from the save's answer, before
+  // the profile's re-read lands; that re-read then replaces it with the same row. (It was skipped while the
+  // record's list had not been read locally yet, so a first note waited for the next read.)
+  const madeHere=r=>{if(!r||!r.interactionId)return;const touch=String(r.touch||"note_only");
+    const row={id:r.interactionId,type:touch==="gift"?"gift":touch.startsWith("call")?"call":touch==="email"?"email":touch==="note_only"?"note":touch==="ask"?"ask":"meeting",note:r.line,date:r.date,metadata:r.place?{location:r.place}:null};
+    setLocalInts(prev=>[row,...(prev??donor.interactions??[]).filter(x=>x.id!==row.id)]);};
   const since=useDonorSince(donor.id,noGifts);   // PROFILE-4: the quiet line under the name
   useEffect(()=>{ track("profile_opened",{person_type:(Array.isArray(donor.personTypes)&&donor.personTypes[0])||(Array.isArray(donor.person_types)&&donor.person_types[0])||"donor",read_only:!!isReadOnly}); },[donor.id]);   // eslint-disable-line react-hooks/exhaustive-deps -- ANALYTICS-1: once per person opened, by kind only
   const volSt=useVolunteerStatus(donor.id);   // RULES-1 item 7: shared with the role line's Mark as former
@@ -257,9 +263,9 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
                 ?<LogConversationModal donor={{id:donor.id,name:donor.name}} org={org} editing={editingInt} onSaved={onIntEdited} onClose={()=>setEditingInt(null)}/>
                 :<LogTouchpointModal donor={donor} editing={editingInt} onSave={onIntEdited} onClose={()=>setEditingInt(null)}/>;})()}
             {noteOpen&&<LogConversationModal donor={{id:donor.id,name:donor.name}} org={org} onNavigate={onNavigate} initialTouch="note_only"
-            onSaved={()=>{loadDpThread();loadRel();loadGiftsFull();if(onInteractionAdded)onInteractionAdded();}} onClose={()=>setNoteOpen(false)}/>}
+            onSaved={r=>{madeHere(r);loadDpThread();loadRel();loadGiftsFull();if(onInteractionAdded)onInteractionAdded();}} onClose={()=>setNoteOpen(false)}/>}
           {convoOpen&&<LogConversationModal donor={{id:donor.id,name:donor.name}} thread={dpThread} org={org} onNavigate={onNavigate}
-              onSaved={r=>{loadDpThread();if(onInteractionAdded)onInteractionAdded();setLocalInts(prev=>prev?[{id:r.interactionId,type:r.touch==="gift"?"gift":r.touch.startsWith("call")?"call":r.touch==="email"?"email":r.touch==="note_only"?"note":r.touch==="ask"?"ask":"meeting",note:r.line,date:r.date,metadata:r.place?{location:r.place}:null},...prev]:prev);
+              onSaved={r=>{loadDpThread();if(onInteractionAdded)onInteractionAdded();madeHere(r);
                 // FIX-14 Part 1 — every count on the record re-reads the one
                 // source: the header's figures, the rail, the rhythm, the timeline.
                 loadRel();loadGiftsFull();}}

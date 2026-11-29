@@ -27,3 +27,11 @@ export function StartCard({ name, isReadOnly, onCall, onNote, onGift }) {
     </section>
   );
 }
+
+// FRESH-6 item 3 ("Activity tab was blank on first load"): until the record's first read lands, the
+// Activity pane says it is reading, never an empty page.
+export function ActivityReading({ name }) {
+  return <div data-testid="dp-activity-loading" role="status" style={{ color: T.ink3, fontSize: 13, padding: "8px 2px" }}>
+    {name ? `Reading ${name}'s record…` : "Reading the record…"}
+  </div>;
+}

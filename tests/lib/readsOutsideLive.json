@@ -78,7 +78,6 @@
   "components/ReportBuilder.jsx",
   "components/ReportCheck.jsx",
   "components/Reports.jsx",
-  "components/RoomToGive.jsx",
   "components/SavedDashboards.jsx",
   "components/SecurityPanel.jsx",
   "components/Settings.jsx",
