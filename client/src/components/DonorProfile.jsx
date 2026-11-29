@@ -30,7 +30,7 @@ import { askConfirm } from "./ConfirmDialog";
 import { PlanFollowUpModal } from "./PlanFollowUp";
 import { useIsPhone } from "../lib/stickyRail";
 import { useFrameHeight } from "./profile/columns";
-import { StartCard } from "./profile/StartCard";
+import { ActivityReading, StartCard } from "./profile/StartCard";
 import { displayName } from "../../../shared/displayName.js";
 import { orgTodayPlus, civilDaysAgo } from "../lib/orgToday";   // FIX-14 Part 1 — the org's today, never the UTC day
 import OpenPledgeBanner from "./OpenPledgeBanner";   // IMPORT-5: the open pledge up front
@@ -135,7 +135,7 @@ function DonorProfile({donor,onClose,onStageChange,onLogTouchpoint,aiMap,aiErr={
           {/* ── PROFILE-2 · ACTIVITY: the next move, Coming up, then everything
               that happened, by month. The other tabs filter the same timeline. */}
           {dpTab==="activity"&&<div className="dp2-cream" data-testid="dp-tab-activity" style={{padding:"24px var(--dp-gutter,40px) 40px",display:"flex",flexDirection:"column",gap:16}}>
-            {nothingLogged&&<StartCard name={callName} isReadOnly={isReadOnly} onCall={()=>setConvoOpen(true)} onNote={()=>setNoteOpen(true)} onGift={()=>{setDpTab("giving");setAddGiftOpen(true);}}/>}
+            {!rel&&<ActivityReading name={callName}/>}{nothingLogged&&<StartCard name={callName} isReadOnly={isReadOnly} onCall={()=>setConvoOpen(true)} onNote={()=>setNoteOpen(true)} onGift={()=>{setDpTab("giving");setAddGiftOpen(true);}}/>}
             {!isPhone&&nextMoveNode}
             <ComingUpMain tasks={tlExtras.tasks} meetings={(rel&&rel.upcoming)||[]} onTaskOutcome={onTaskOutcome} isReadOnly={isReadOnly} onAddTask={onAddTask}/>
             {rel?.nextMeeting&&<MeetingCard meeting={rel.nextMeeting} donor={donor} before={before&&before.meeting.id===rel.nextMeeting.id?before:null} onReload={()=>{loadRel();loadDpThread();}}/>}

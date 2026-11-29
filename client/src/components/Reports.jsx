@@ -485,12 +485,15 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   // ── Narrative + table per report ──────────────────────────────────────────
   let narrative = null, table = null, empty = false;
-  const d = data && data.key === active ? data.d : null;
   // ARCH-1: a ready marker for the browser legs, never drawn. "ready" once the
   // answer for THIS report and THESE settings has come back (or failed), so a
   // check reads the report's own rows and figures, not the last report's or
   // nothing; "other" for a report another component fetches for itself.
   const reportCurrent = !!data && data.key === active && data.params === paramsStr;
+  // FRESH-6: the rows on screen are this report's at these settings, or none: another period's or
+  // another report's answer never shows under this heading, even for the render before the read starts.
+  const d = reportCurrent ? data.d : null;
+  const waiting = isTab && !customIncomplete && !err && !reportCurrent;
   const reportState = !isTab ? "other" : customIncomplete || (!loading && (reportCurrent || !!err)) ? "ready" : "loading";
 
   if (isTab && !loading && !err && d) {
@@ -917,7 +920,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
           {customIncomplete && <div style={{ fontSize: 13, color: T.ink3, padding: "24px 0", textAlign: "center" }}>Pick a start and end date to run this report.</div>}
 
-          {!customIncomplete && loading && <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "center", padding: "48px 0", color: T.ink3, fontSize: 13 }}>
+          {!customIncomplete && (loading || waiting) && <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "center", padding: "48px 0", color: T.ink3, fontSize: 13 }}>
             <span style={{ display: "inline-block", width: 14, height: 14, border: `2px solid ${T.bg3}`, borderTopColor: T.greenDk, borderRadius: "50%", animation: "sp 0.7s linear infinite" }} />
             Running {label}…
           </div>}
@@ -937,7 +940,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
                   {!DIGEST_REPORTS.includes(active) && <ReportActions spec={{ kind: "tab", key: active, query: paramsStr, label }} />}
                   {table}
                 </> : null);
-            if (customIncomplete || loading) return null;
+            if (customIncomplete || loading || waiting) return null;
             return <>{errBlock}{body}</>;
           })()}
         </Card>}

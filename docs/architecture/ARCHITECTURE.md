@@ -120,6 +120,18 @@ rather than writing a second.
 Every number on a screen is a `<Figure>` with a `source` (CLAUDE.md), so the place that computes it
 is also the place its rows come from.
 
+## A view shows its own key (FRESH-6)
+
+A view that reads by a key (a report, a list's view, sort and page, a person) shows the answer to
+**its current key, or its loading state: never another key's answer**, not even for one frame.
+`client/src/lib/liveRead.js` enforces it: `useLiveRead` stores every answer with the key that asked
+(its deps) and returns `undefined` with `loading` while the key on screen has no answer of its own;
+an answer for a key that has moved on is dropped. A view that reads outside `useLiveRead` stores its
+answer through `useAnswerFor(key)` from the same file. A re-read of the **same** key after a write may
+keep the old answer until the new one lands (the same question, a moment older); a new key never
+does. A create hands its row to the lists that show it at the answer (`lib/justMade.js`, through
+api.js), as a delete already takes its row off.
+
 ## Words
 
 Defined once. Use these words in code, copy and briefs.
