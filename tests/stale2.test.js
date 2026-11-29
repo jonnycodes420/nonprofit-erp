@@ -50,6 +50,11 @@
 //   §K FRESH-4 item 5, the walk: each of those writes with real clicks, and the visible number or line
 //      changes within 1.5 s with no reload; the template's Event invite taken out stays out (item 4)
 //
+//   §O FRESH-6 item 5: switching reports (three, twice round), the Donors list's pinned views and sort,
+//      and two profiles, frame by frame with the switch's read held back: no frame shows the last key's
+//      rows; a task and a note show within 1.5 s of the click; the Tasks badge and Room to give follow
+//      (tests/lib/fresh6Walk.js)
+//
 // FRESH-4 plants (each red, then taken back out; the FRESH-4 report names them):
 //   · the scores bypass taken out of server/donors/people.js (a stale cache back) → §L red
 //   · isWide() in client/src/lib/changes.js answering false (the missing re-read back) → §K red (the gift)
@@ -866,6 +871,39 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     ok("§N2 a pledge deleted: read from the Insights stored before the delete (which ask $1,875), the person's ask no longer says $1,875",
       askBefore && del.status === 200 && !got.error && !/187500/.test(said), { askBefore, del: del.status, said: said.slice(0, 300), error: got.error });
     if (DBM.closePool) await DBM.closePool().catch(() => {});
+  }
+
+  // ── §O · FRESH-6 item 5: A SWITCH NEVER SHOWS THE LAST KEY'S ROWS; A CREATE SHOWS AT ONCE ──
+  // Reports (three, twice round), the Donors list's pinned views and sort, two profiles, frame by frame
+  // with the switch's read held back (tests/lib/fresh6Walk.js); a task and a note within 1.5 s of the
+  // click; the Tasks badge when an older read lands last; Room to give after a gift delete.
+  {
+    const F6 = require("./lib/fresh6Walk");
+    const { dayOffset } = require("./clock");
+    const tagO = "o" + String(today).replace(/-/g, "").slice(-4);
+    await person("f6ash", "Ash Tamberlane");
+    await person("f6bex", "Bex Oyelaran");
+    for (const [id, name] of [["f6cy", "Cy Wendell"], ["f6dee", "Dee Ashworth"]]) { await person(id, name); await q(`UPDATE donors SET assigned_to=NULL, assigned_to_name=NULL WHERE id=$1`, [P(id)]); }
+    const gA = await api("POST", `/donors/${P("f6ash")}/gifts`, tok, { amount: 400, date: today, type: "one-time", payment_method: "check" });
+    await api("POST", `/donors/${P("f6ash")}/gifts`, tok, { amount: 35, date: dayOffset(-200), type: "one-time", payment_method: "check" });
+    await api("POST", `/donors/${P("f6bex")}/gifts`, tok, { amount: 60, date: dayOffset(-500), type: "one-time", payment_method: "check" });
+    await api("POST", `/donors/${P("f6cy")}/gifts`, tok, { amount: 25, date: today, type: "one-time", payment_method: "check" });
+    const aLine = `Ash walk line ${tagO}`;
+    await api("POST", `/donors/${P("f6ash")}/conversations`, tok, { touchKind: "note_only", line: aLine, date: today, nextStep: { skipped: true } });
+    await api("POST", `/donors/${P("f6ash")}/conversations`, tok, { touchKind: "call", outcome: "reached", line: `Ash call ${tagO}`, date: today, nextStep: { skipped: true } });   // engagement on file: the card (and Room to give) is drawn
+    await require("./lib/drainQueue").drainQueue(q, { orgId: ORG, scores: true, timeout: 20000 });   // Ash's engagement card (Room to give sits in it)
+    const aGift = gA.body && (gA.body.id || (gA.body.gift && gA.body.gift.id));
+    ok("§O the fixture: Ash's gift and line, two people with no owner", gA.status === 201 && !!aGift, { gift: gA.status, aGift });
+    const lgO = await api("POST", "/auth/login", null, { email: EMAIL, password: PASSWORD });
+    const ctxO = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await ctxO.addInitScript(([tk, u, o]) => { localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); localStorage.setItem("steward_test_hooks", "1"); },
+      [lgO.body.token, JSON.stringify(lgO.body.user), JSON.stringify(lgO.body.org)]);
+    const pageO = await ctxO.newPage();
+    const steps = await F6.walk(pageO, { app: APP, api: process.env.BASE || "http://localhost:5601", tag: tagO, today, todayUs: `${today.slice(5, 7)}/${today.slice(8, 10)}/${today.slice(0, 4)}`,
+      reports: [{ id: "std:ack-backlog", name: "Acknowledgment backlog" }, { id: "std:first-time", name: "First-time donors this year" }, { id: "std:monthly-givers", name: "Monthly givers and status" }],
+      people: { a: P("f6ash"), aName: "Ash Tamberlane", aLine, aGift, b: P("f6bex"), bName: "Bex Oyelaran" } });
+    for (const st of steps) ok(`§O ${st.label}`, st.ok, st);
+    await ctxO.close();
   }
 
   await browser.close();
