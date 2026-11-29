@@ -213,7 +213,7 @@ export default function CalendarPage({ isReadOnly, onNavigate, isAdmin }) {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
         <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontWeight: 400, fontSize: narrow ? 26 : 32, margin: 0, color: T.ink }}>Calendar</h1>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <button type="button" style={chip} onClick={() => setAnchor(today)}>Today</button>
+          <button type="button" style={chip} onClick={() => setAnchor(today)} aria-current={anchor === today ? "date" : undefined} title={anchor === today ? "Showing today" : "Go to today"}>Today</button>
           <button type="button" aria-label="Back" style={chip} onClick={() => setAnchor(a => step(view, a, -1))}>‹</button>
           <button type="button" aria-label="Forward" style={chip} onClick={() => setAnchor(a => step(view, a, 1))}>›</button>
           <span data-testid="cal-title" style={{ fontSize: 14, fontWeight: 700, color: T.ink, marginLeft: 4 }}>{title}</span>

@@ -255,6 +255,24 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
   Jonathan: `docs/needs-jonathan/<BRIEF>.md`, with `node scripts/ci/needs-jonathan.js` printing
   the open list.
 
+## Classes of bug we design out (29 Nov)
+
+We stop fixing bugs one ticket at a time and remove whole classes of them. Each class has one rule,
+one guard a machine runs (a ratchet in `scripts/ci/arch-check.js` or a CI suite that fails when the
+rule is broken), and one build that owns it. **Every brief names the class it serves and the guard
+that proves it** (`docs/briefs/TEMPLATE.md`), and its findings table has a class column. A finding
+that fits no class is said so, and is a candidate for an eighth.
+
+| # | Class | The rule | The guard | Owner |
+|---|---|---|---|---|
+| 1 | Divergence (one ledger layer) | A figure is computed once, in the ledger layer (`shared/numbers/`, the figure sources), and every screen, draft and report reads it; no screen does its own money math or count | `route-gift-sql`, `number-copies` and LEDGER-1's ledger ratchets in arch-check; `assertSurfacesAgree` (`tests/lib/surfacesAgree.js`) over every surface they name | LEDGER-1 |
+| 2 | Permissions at the data | The server refuses the data by role; the interface only decides what to draw. A screen never hides what the server would hand over | ACCESS-4's permissions suite and `tests/tenant-matrix.test.js` | ACCESS-4 |
+| 3 | Types that can't collapse | A soft credit is never a gift, a date never a note, a header never a row: each kind is its own type, held by a constraint, not by care | TYPES-1's constraints and suite, `tests/real-shaped.test.js` | TYPES-1 |
+| 4 | Import invariants | Every import foots (rows in = rows written + rows set aside, to the cent), checked by the machine on every run | TYPES-1's invariants in `tests/real-shaped.test.js` and the truth check | TYPES-1 |
+| 5 | Freshness tied to the query | A view may show a skeleton, never another query's data; a read after a write is never older than it. Enforced in `liveRead` itself | `tests/stale2.test.js`'s browser leg | FRESH-6 |
+| 6 | No unwired control | Every control does something when clicked: a request, a dialog, a navigation or a visible change. A `<button>` has an onClick, is a form's submit, or is disabled with a title saying why; an `<a>` has an href. A move a person may not make says so where she clicked, never lands nowhere in silence | `unwired-controls` (a hard rule) and `disabled-no-reason` (a ratchet) in arch-check; smoke-walk's last leg clicks every control on every screen (`tests/lib/deadControlWalk.js`, `tests/lib/deadControls.js`) | GUARD-1 |
+| 7 | Builder and checker apart | The build that makes a change is not the only judge of it: every fleet FAIL a build fixes becomes `tests/fleet/<fleet ID>.test.js`, reproducing the fleet's own steps, so a fixed bug can only return by failing CI; the fleet re-walks what the build says changed (`docs/fleet/<BRIEF>.md`) | `tests/fleet.test.js` runs the folder and holds it to its shape (named for the ID, quotes the fleet, names the fix) | GUARD-1 |
+
 ## The ratchet
 
 `node scripts/ci/arch-check.js` runs in CI's `guards` job and in the pre-push hook. Each check
@@ -277,6 +295,8 @@ each one matches:
 | `split-shells` | `server.js`, `db.js` and `client/src/components/DonorProfile.jsx`, each with the length SPLIT-2 left it | count `\n`; a shell may not grow past its baseline. New code goes in its parts: `server/boot/` (helpers, steps), `server/db/` (pool, query helpers, schema, `ddl/partN.js`, seed) and `components/profile/` (the `useProfile*` hooks, the tabs, the rail) |
 | `boot-shares` | none (a hard rule, SPLIT-2) | in `server/boot/helpers-N.js` and `steps-N.js`, a write to a module-scope name (outside the `__boot.register` bind) whose next statement is not `__share({ name })`; without it every other module keeps reading the old value |
 | `plan-prices` | none (a hard rule, PRICING-2) | a line of app code or `scripts/ops/` (not `shared/pricing.js`, not comments, not the marketing site, which shows none) with a price key given a number (`monthlyUsd: 249`), or a band's figure or a "$NNN a month" beside a plan word |
+| `unwired-controls` | none (a hard rule, GUARD-1) | per client `.jsx` file, each opening tag read whole: a `<button>` with no `onClick` (or key, drag or pointer handler), no `type="submit"`, and not `disabled` with a `title` or `aria-describedby`; an `<a>` with no `href`. A tag that spreads props is not counted. `node scripts/ci/unwired-controls.js` lists them |
+| `disabled-no-reason` | per client file, the disabled buttons that don't say why | a `<button>` with `disabled` and no `title` or `aria-describedby`; one disabled only while its own work runs (`disabled={saving}`) is exempt, its label is the reason |
 | `big-images` | none (it is a hard rule, not a ratchet) | any committed image over 500 KB outside `client/src/assets/` and `assets/` |
 
 A pattern match will miss things and catch some innocent lines. That is the trade: it is a

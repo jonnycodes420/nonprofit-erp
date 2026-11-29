@@ -181,6 +181,7 @@ const planPriceLine = l => PRICE_KEY.test(l) || (PLAN_WORDS.test(l) && (planFigu
 const isCommentLine = l => /^\s*(\/\/|\*|\/\*|\{\s*\/\*)/.test(l);
 const countPlanPrices = f => read(f).split("\n").filter(l => !isCommentLine(l) && planPriceLine(l)).length;
 
+const UNWIRED = require("./unwired-controls");   // GUARD-1
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|avif)$/i;
 const IMAGE_OK = f => f.startsWith("client/src/assets/") || f.startsWith("assets/");
 
@@ -272,6 +273,19 @@ const CHECKS = {
     hard: true,
     measure: files => Object.fromEntries(files.filter(isPriceScope).map(f => [f, countPlanPrices(f)]).filter(([, n]) => n > 0)),
     worse: (key, now) => `${key}: ${now} line(s) with a plan's dollar amount; read it from shared/pricing.js (BANDS, annualUsd, priceFor)`,
+  },
+  // GUARD-1: a control with no behaviour. Zero in the build that made it, so a hard rule.
+  "unwired-controls": {
+    what: "a <button> with no onClick, no type=\"submit\" and no disabled-with-a-reason, or an <a> with no href (a hard rule)",
+    hard: true,
+    measure: files => Object.fromEntries(files.filter(UNWIRED.isClient).map(f => [f, UNWIRED.unwired(read(f)).length]).filter(([, n]) => n > 0)),
+    worse: (key, now) => `${key}: ${now} control(s) that do nothing when clicked; give each its onClick (or href), or make it not a control. node scripts/ci/unwired-controls.js ${key} lists them`,
+  },
+  // GUARD-1: a disabled button that doesn't say why. Only goes down.
+  "disabled-no-reason": {
+    what: "a disabled <button> with no title or aria-describedby saying why (in-flight disables excepted)",
+    measure: files => Object.fromEntries(files.filter(UNWIRED.isClient).map(f => [f, UNWIRED.disabledNoReason(read(f))]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} disabled button(s) that don't say why (baseline ${base || 0}); add a title naming what it waits for` : null,
   },
   "big-images": {
     what: `committed images over ${IMAGE_MAX / 1024} KB outside client/src/assets/ and assets/ (a hard rule)`,

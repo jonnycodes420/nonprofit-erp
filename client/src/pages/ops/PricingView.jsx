@@ -47,7 +47,7 @@ function TermForm({ org, kinds, onDone }) {
         <input aria-label="Annual dollars" type="number" min={0} value={annual} onChange={e => setAnnual(e.target.value)} placeholder="Annual $ (10× if empty)" style={{ ...INP, width: 170 }} /></>}
       {kind === "free_until" && <input aria-label="Last free day" type="date" value={until} onChange={e => setUntil(e.target.value)} style={INP} />}
       <input aria-label="Reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why (every term carries its reason)" style={{ ...INP, flex: 1, minWidth: 220 }} />
-      <button data-testid="pricing-term-save" style={{ ...BTN, opacity: busy ? 0.7 : 1 }} disabled={busy || reason.trim().length < 3} onClick={save}>Set term</button>
+      <button data-testid="pricing-term-save" style={{ ...BTN, opacity: busy ? 0.7 : 1 }} disabled={busy || reason.trim().length < 3} title={reason.trim().length < 3 ? "Say why first: every term carries its reason" : undefined} onClick={save}>Set term</button>
       {msg && <span role="status" style={{ fontSize: 12, color: INK }}>{msg}</span>}
     </div>
   );

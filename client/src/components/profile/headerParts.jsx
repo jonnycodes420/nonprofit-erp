@@ -19,16 +19,20 @@ function ActIcon({ kind }) {
   return <svg {...p}><path d="M5 19h4L19.5 8.5a2.1 2.1 0 0 0-3-3L6 16v3z" /><path d="M14 7l3 3" /></svg>;
 }
 
+const REFUSED = "refused";   // GUARD-1: the browser said no to the copy
+
 // PROFILE-3 · THE CONTACT LINE: email · phone · city, each copied with a
 // click, or one quiet "Add email or phone" when there is neither.
 function Copyable({ text, label, testid }) {
   const [done, setDone] = useState(false);
   const copy = () => {
-    try { navigator.clipboard && navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); }).catch(() => {}); } catch { /* no clipboard */ }
+    // GUARD-1: a copy the browser refuses (no permission, a page that isn't secure) said nothing at all.
+    const show = v => { setDone(v); setTimeout(() => setDone(false), 1800); };
+    try { if (!navigator.clipboard) return show(REFUSED); navigator.clipboard.writeText(text).then(() => show(true)).catch(() => show(REFUSED)); } catch { show(REFUSED); }
   };
-  return <button type="button" data-testid={testid} onClick={copy} title={done ? "Copied" : `Copy ${label}`} aria-label={`Copy ${label}: ${text}`}
+  return <button type="button" data-testid={testid} onClick={copy} title={done === REFUSED ? "Your browser didn't allow copying. Select the text instead." : done ? "Copied" : `Copy ${label}`} aria-label={`Copy ${label}: ${text}`}
     style={{ background: "none", border: "none", padding: 0, margin: 0, font: "inherit", color: "inherit", cursor: "copy", overflowWrap: "anywhere", textAlign: "left" }}>
-    {done ? "Copied" : text}</button>;
+    {done === REFUSED ? "Couldn't copy" : done ? "Copied" : text}</button>;
 }
 
 // PROFILE-4 · THE QUIET LINE UNDER THE NAME: "Donor since 2017", then email ·

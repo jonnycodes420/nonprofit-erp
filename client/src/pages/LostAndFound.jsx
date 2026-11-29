@@ -154,6 +154,7 @@ export function LostAndFoundAudit({ compact = false, onDone }) {
   const [formState, setFormState] = useState("");   // "" | sending | sent | error
   const [formErr, setFormErr] = useState("");
   const [drag, setDrag] = useState(false);
+  const [picking, setPicking] = useState(false);   // GUARD-1: the button was pressed with no file yet
   const fileRef = useRef(null);
   const workerRef = useRef(null);
 
@@ -290,12 +291,16 @@ export function LostAndFoundAudit({ compact = false, onDone }) {
                 onChange={e => handleFile(e.target.files && e.target.files[0])} style={{ display: "none" }}/>
               {/* FIX-13 · the button says what it does. Picking a file (or
                   dropping one on this box) runs the audit straight away. */}
-              <button type="button" data-testid="lf-choose" onClick={() => fileRef.current && fileRef.current.click()}
+              <button type="button" data-testid="lf-choose" onClick={() => { setPicking(true); if (fileRef.current) fileRef.current.click(); }}
                 disabled={state === "reading"}
                 style={{ background: EMERALD, color: WHITE, border: "none", borderRadius: 12, padding: "15px 30px",
                          fontSize: 16, fontWeight: 700, cursor: state === "reading" ? "wait" : "pointer", fontFamily: "inherit" }}>
                 {state === "reading" ? "Working…" : "Run the free audit"}
               </button>
+              {/* GUARD-1: with no file yet, pressing the button opens the picker AND says what it needs, so
+                  the press is answered even where the picker is slow to show. */}
+              {picking && state === "idle" && <p data-testid="lf-needs-file" role="status" style={{ fontSize: 14, color: GREY, margin: "12px 0 0" }}>
+                Choose a CSV or Excel file from your computer to start the audit. Nothing is read until you pick one.</p>}
               <div data-testid="lf-privacy" style={{ display: "inline-flex", alignItems: "center", gap: 8,
                 marginTop: compact ? 14 : 18, fontSize: 14, fontWeight: 600, color: WASH_INK, background: WASH,
                 borderRadius: 99, padding: "8px 16px" }}>
