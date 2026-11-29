@@ -4,6 +4,17 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 
 ## Rules
 
+- **ACCESS-4 (2026-11-29). What the Team table says is what the server does.** `server/auth/roleRules.js`,
+  run in `requireAuth` after the route matched: every `/billing` route is an admin's except the chrome's two reads
+  (`/billing/status`, `/billing/donor-band`), which a non-admin gets cut to the banners' state (no price, records,
+  band or card). The Major Gifts page (the pipeline board and its figures, `/proposals`, portfolios, the Top 100 and
+  care plans, Room to give, screening, public filings, prospect briefs) and Giving strength need the Major gifts
+  tick (`users.can_major_gifts`; in a further org only an admin has it); Home's Major gifts card is drawn only for
+  them. Giving strength is taken out of every JSON answer for anyone else, and a sort by it is a 403. Engagement
+  is not under the tick: the table gives staff every page but billing. A person's own asks on their profile and a
+  stage change stay with staff. **Tasks' Everyone stays for staff** (this file was silent; the Team table now says
+  "everyone's tasks"). Atlas refuses, in one sentence, a question about a page the asker can't open.
+  `tests/access4-roles.test.js` walks the live router against the suite's own copy of these rules.
 - **ACCESS-2 (2026-11-10). A portfolio user sees their people and nobody else, decided in one door.** "Sees: Everyone /
   Only people assigned to them" is `users.sees` (home org) or `org_memberships.sees` (a further org); admins always see
   everyone. `requireAuth` runs `server/auth/portfolio.js` `gate` for a portfolio user after the route matched: every

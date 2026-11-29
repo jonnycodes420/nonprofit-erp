@@ -53,3 +53,9 @@ export function dateWords(d) {
   return new Date(t).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 
+// ACCESS-4: Fundraising's sections a person sees. Major gifts (At a glance, Proposals) reads the pipeline, which
+// is for admins and staff with the Major gifts tick; the server refuses it to anyone else (server/auth/roleRules.js).
+export function useMajorGiftsSections(sections) {
+  const can = useCanMajorGifts();
+  return sections.filter(x => x.id !== "majorgifts" || can);
+}

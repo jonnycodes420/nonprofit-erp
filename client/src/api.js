@@ -4,6 +4,7 @@ import { saveDrafts } from "./lib/idleDraft";
 import { inSupport, leaveSupport } from "./lib/supportSession";   // FIX-57
 import { bundlePath } from "./lib/homeReads";   // PERF-2
 import { announce, kindsOfWrite, onAnyChange } from "./lib/changes";   // STALE-1: one refresh, everywhere
+import { handOver } from "./lib/justMade.js";   // FRESH-6 item 2
 import { portfolioBefore, portfolioAfter } from "./lib/portfolioRoutes.js";   // ACCESS-2B
 import { abortIfLeaving } from "./lib/leaving.js";   // FLAKE-3
 import { bodySentence } from "./lib/errorCodes.js";   // FLOWS-16 item 6
@@ -305,6 +306,7 @@ export async function apiFetch(path, options = {}) {
       after();
       formSaved();   // NUMBERS-11 item 6: a write that landed is the form's save; its typing is no longer unsaved
       const w = kindsOfWrite(path, method, options.body, meta.changed);
+      handOver(path, method, v);   // FRESH-6 item 2: a created row reaches the lists that show it at once
       announce(w);
       // LAG-1: what the worker does next reaches the screen as it lands. Loaded on
       // the first write, so Home's first download does not carry it (perf-app's budget).

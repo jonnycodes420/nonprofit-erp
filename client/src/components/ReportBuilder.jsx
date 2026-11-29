@@ -12,6 +12,7 @@
 // kept at the foot, and every person row opening that person.
 import { useState, useEffect, useMemo } from "react";
 import { apiFetch, API } from "../api";
+import { useAnswerFor } from "../lib/liveRead";
 import { T, Card } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { cellText, centsOf, footCents, footCount, sortValue, nextSort, sortRows, splitHandlerRows } from "../lib/reportFormat";
@@ -304,21 +305,26 @@ export function BuilderView({ onSaved, onCancel, onOpen }) {
 // One standard or saved report, run: its name, its question, CSV and PDF, and
 // the results. `meta` is its entry from /saved-reports, when it is known.
 export function ReportRunView({ id, meta, onOpen }) {
-  const [out, setOut] = useState(null);
-  const [msg, setMsg] = useState("");
   // POLISH-14 item 6: a paged report's range and page ({} is its own default, Home's window).
-  const [ask, setAsk] = useState({});
-  useEffect(() => { setAsk({}); }, [id]);
+  // FRESH-6: the range belongs to the report it was picked on, so another report opens on its own default.
+  const [askFor, setAskFor] = useState({ id, ask: {} });
+  const ask = askFor.id === id ? askFor.ask : {};
+  const setAsk = fn => setAskFor(a => ({ id, ask: typeof fn === "function" ? fn(a.id === id ? a.ask : {}) : fn }));
   const qs = new URLSearchParams(Object.entries(ask).filter(([, v]) => v)).toString();
   const fileQs = new URLSearchParams(Object.entries({ from: ask.from, to: ask.to }).filter(([, v]) => v)).toString();
+  // FRESH-6: the answer is kept with the report and page that asked (lib/liveRead.js useAnswerFor), so
+  // switching reports shows "Running…" until this report's rows land, never the last report's table.
+  const [run, putRun] = useAnswerFor([id, qs]);
+  const out = run && run.out ? run.out : null;
+  const msg = run && run.msg ? run.msg : "";
+  const setMsg = m => putRun([id, qs], r => ({ ...(r || {}), msg: m }));
   useEffect(() => {
     let dead = false;
-    setMsg("");
     apiFetch(`/saved-reports/${encodeURIComponent(id)}/run${qs ? "?" + qs : ""}`)
-      .then(o => { if (!dead) setOut(o); })
-      .catch(e => { if (!dead) setMsg(errorMessage(e, "That report could not run.")); });
+      .then(o => { if (!dead) putRun([id, qs], { out: o }); })
+      .catch(e => { if (!dead) putRun([id, qs], { msg: errorMessage(e, "That report could not run.") }); });
     return () => { dead = true; };
-  }, [id, qs]);
+  }, [id, qs, putRun]);
   const name = meta?.name || out?.report?.name || "";
   const question = meta?.question || out?.report?.question || "";
   return (
@@ -326,7 +332,7 @@ export function ReportRunView({ id, meta, onOpen }) {
       <Card style={{ padding: "18px 22px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 17, fontWeight: 800, color: T.ink }}>{name}</div>
+            <div data-testid="rb-view-name" style={{ fontSize: 17, fontWeight: 800, color: T.ink }}>{name}</div>
             {question && <div style={{ fontSize: 13, color: T.ink3, marginTop: 2 }}>{question}</div>}
           </div>
           <div style={{ display: "flex", gap: 8 }}>

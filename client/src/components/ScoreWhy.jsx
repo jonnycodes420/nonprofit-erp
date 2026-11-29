@@ -74,13 +74,14 @@ export function ScoreCard({ donorId, scores, children, onLog }) {
           {s.engagement}
         </button>
         <span data-testid="dp-score-band" style={{ fontSize: 13, fontWeight: 700, color: BAND_COLOUR[s.band] || T.ink }}>{s.bandLabel}</span>
-        <span style={{ marginLeft: "auto", fontSize: 12.5, color: T.ink2 }}>
+        {/* ACCESS-4: the server leaves Giving strength out for someone without the Major gifts tick */}
+        {s.generosity != null && <span style={{ marginLeft: "auto", fontSize: 12.5, color: T.ink2 }}>
           Giving strength{" "}
           <button type="button" data-testid="dp-score-generosity" onClick={() => setWhy(true)}
             style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 800, fontSize: 14, color: T.ink, fontFamily: "inherit" }}>
             {s.generosity}
           </button>
-        </span>
+        </span>}
       </div>
       {s.reason && <div data-testid="dp-score-reason" style={{ fontSize: 13, color: T.ink2, lineHeight: 1.55, marginTop: 4 }}>{s.reason}</div>}
       <button type="button" data-testid="dp-score-why" onClick={() => setWhy(true)}
@@ -138,11 +139,11 @@ export function ScoreWhyModal({ s, onClose }) {
           <p style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.6, margin: "0 0 8px" }}>{s.explanation.engagement}</p>
           <PartsTable score="engagement" parts={s.parts.engagement} total={s.engagement} onOpen={p => setOpen({ p, score: "engagement" })} />
         </div>
-        <div>
+        {s.generosity != null && <div>
           <div style={{ fontSize: 15, fontWeight: 800, color: T.ink, marginBottom: 4 }}>Giving strength {s.generosity}</div>
           <p style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.6, margin: "0 0 8px" }}>{s.explanation.generosity}</p>
-          <PartsTable score="generosity" parts={s.parts.generosity} total={s.generosity} onOpen={p => setOpen({ p, score: "generosity" })} />
-        </div>
+          <PartsTable score="generosity" parts={s.parts.generosity || []} total={s.generosity} onOpen={p => setOpen({ p, score: "generosity" })} />
+        </div>}
         <p style={{ fontSize: 12, color: T.ink3, margin: 0 }}>{s.explanation.parts}{s.computedFor ? ` Worked out for ${s.computedFor}.` : ""}</p>
       </div>
       {open && (

@@ -1093,6 +1093,8 @@ function sign(payload, opts) { return jwt.sign(payload, process.env.JWT_SECRET, 
   await q(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name) VALUES ($1,$2,$3,'call','p2 call note',$4,$5,'Officer Two')`,
     [`i_${A}_p2`, A, `d_${A}_p2`, TODAY, `u_${A}_off2`]);
   const off1 = aStaff; // u_${A}_staff owns d_${A}
+  // ACCESS-4: the pipeline board is for admins and staff with the Major gifts tick; both officers are major gifts officers.
+  await q(`UPDATE users SET can_major_gifts=true WHERE id = ANY($1)`, [[`u_${A}_staff`, `u_${A}_off2`]]);
 
   // The enforced wall: the pipeline board downgrades a staff scope=all /
   // foreign assignedTo to the officer's OWN portfolio.

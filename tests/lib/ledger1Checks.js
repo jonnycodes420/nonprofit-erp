@@ -23,6 +23,11 @@ const PIPE = ["prospect", "qualify", "cultivate", "solicit", "steward"];
 async function ledger1Checks({ orgId, get, q, agree, diffs, skip, today, key }) {
   const cents = v => Math.round(Number(v || 0) * 100);
   const money = c => `$${(Number(c) / 100).toFixed(2)}`;
+  // The walks (pages, each card's profile, the backlog over all time) are for an org a suite builds
+  // to the size of the defect. On an import-sized org (import-systems' 4,314 people and 14k gifts) they
+  // held the server past the next import's request; the counts above them still run there.
+  const small = !key || !(key.people > 1500);
+  if (!small) { skip = new Set([...skip, "paged"]); }
 
   // ── pipeline ──
   if (!skip.has("pipeline")) {
@@ -49,7 +54,7 @@ async function ledger1Checks({ orgId, get, q, agree, diffs, skip, today, key }) 
     if (board && board.pipeline && !/Lapsed is not a stage/.test(board.pipeline.definition || "")) diffs.push("ledger1 pipeline: the board does not say whether Lapsed is a stage");
     if (home && home.stagesDefinition !== (board && board.pipeline && board.pipeline.definition)) diffs.push("ledger1 pipeline: Home's card and the board define the pipeline in different words");
     // each card: Lifetime is the profile's, the ask is their open proposals (by hand)
-    const cardsOn = board && board.columns ? Object.values(board.columns).flat().slice(0, 12) : [];
+    const cardsOn = board && board.columns ? Object.values(board.columns).flat().slice(0, small ? 12 : 3) : [];
     if (cardsOn.length) {
       const asks = await q(`SELECT donor_id, ROUND(SUM(target_amount)::numeric * 100)::bigint AS c FROM opportunities
                              WHERE org_id = $1 AND status = 'open' AND donor_id = ANY($2::text[]) GROUP BY donor_id`, [orgId, cardsOn.map(c => c.donorId)]);
