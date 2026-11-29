@@ -28,6 +28,8 @@
 //      one; a stock receipt names its shares and ticker;
 //   6. Reissue voids a receipt and makes it again as the same number with -R1, then -R2, and the
 //      list flags a receipt issued with the org's address in the donor block.
+//
+// JOURNEYS-5: 7. "Include volunteer hours" (off by default) adds one sentence and moves no figure.
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 
@@ -194,6 +196,45 @@ async function clear() {
   const flag = id => (list.body?.receipts || []).find(r => r.id === id)?.org_address_in_donor_block;
   ok("6. the list flags a receipt issued with the org's address in the donor block, and not one issued now",
      flag("rcpt_cm2_old") === true && flag(re2.body?.receipt?.id) === false, { old: flag("rcpt_cm2_old"), now: flag(re2.body?.receipt?.id) });
+
+  // ── JOURNEYS-5 · "INCLUDE VOLUNTEER HOURS" ────────────────────────────────
+  // 7. Off by default: no hours line. On: "You also gave 42 hours of your time in 2025." from the
+  //    record's own hours (five 8-hour shifts and a 2-hour one in 2025; one in 2024 is not counted),
+  //    and the tax figures and every line are the same, to the cent. A household's statement adds its
+  //    members' hours; a reissue keeps the choice. How it goes red: add the hours into a total, or
+  //    print them when the box is off, or count the 2024 shift.
+  const shifts = [["a", `${Y}-02-01`, 8], ["b", `${Y}-03-01`, 8], ["c", `${Y}-04-01`, 8], ["d", `${Y}-05-01`, 8], ["e", `${Y}-06-01`, 8],
+                  ["f", `${Y}-10-01`, 2], ["old", `${Y - 1}-04-01`, 5]];
+  for (const [k, d, h] of shifts) await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'system:test','test')`, [`vs_cm2_${k}`, ORG, DONOR, d, h]);
+  const activeYe = async () => (await q(`SELECT id, amount::text AS amount, deductible_amount::text AS ded, snapshot, pdf_data FROM receipts WHERE org_id=$1 AND donor_id=$2 AND type='year_end' AND voided_at IS NULL`, [ORG, DONOR]))[0];
+  const snapOf = r => r && (typeof r.snapshot === "string" ? JSON.parse(r.snapshot) : r.snapshot);
+  await api("POST", `/donors/${DONOR}/year-end-statement`, tok, { year: Y, send: false });
+  const off = await activeYe(), offSnap = snapOf(off);
+  ok("7. hours off (the default): no hours line on the statement, even with hours on the record",
+     off && !offSnap.hoursGiven && !(offSnap.yourYear && offSnap.yourYear.volunteerHours) && !pdfRuns(Buffer.from(off.pdf_data, "base64")).join(" ").includes("hours of your time"), offSnap && { h: offSnap.hoursGiven, y: offSnap.yourYear });
+  const onRes = await api("POST", `/donors/${DONOR}/year-end-statement`, tok, { year: Y, send: false, includeHours: true });
+  const on = await activeYe(), onSnap = snapOf(on);
+  ok("7. hours on: \"You also gave 42 hours of your time in 2025.\" on the snapshot and in the PDF",
+     onRes.status === 201 && onSnap.hoursGiven && onSnap.hoursGiven.sentence === `You also gave 42 hours of your time in ${Y}.`
+       && pdfRuns(Buffer.from(on.pdf_data, "base64")).join(" ").includes("42 hours of your time"), onSnap && onSnap.hoursGiven);
+  ok("7. hours on: the tax figures are unchanged to the cent, line for line",
+     c(on.ded) === 27039 && c(on.amount) === 32039 && c(onSnap.totalDeductible) === 27039 && c(onSnap.totalAmount) === 32039
+       && JSON.stringify(onSnap.lineItems) === JSON.stringify(offSnap.lineItems), { ded: on.ded, amount: on.amount });
+  const reYe = await api("POST", `/receipts/${on.id}/reissue`, tok, {});
+  const reSnap = snapOf(await activeYe());
+  ok("7. a reissue of a statement with hours keeps them", reYe.status === 201 && reSnap.hoursGiven && reSnap.hoursGiven.hours === 42, reYe.body);
+  await q(`INSERT INTO households (id,org_id,name,primary_donor_id) VALUES ('h_cm2t',$1,'The Wexley-Brack household',$2)`, [ORG, DONOR]);
+  await q(`UPDATE donors SET household_id='h_cm2t' WHERE id = ANY($1::text[])`, [[DONOR, BARE]]);
+  await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,created_by,created_by_name) VALUES ('vs_cm2_bare',$1,$2,$3,3,'system:test','test')`, [ORG, BARE, `${Y}-07-04`]);
+  const hhOff = await api("POST", "/households/h_cm2t/year-end-statement", tok, { year: Y });
+  const hhOn = await api("POST", "/households/h_cm2t/year-end-statement", tok, { year: Y, includeHours: true });
+  const hs = r => r && r.body && (typeof r.body.snapshot === "string" ? JSON.parse(r.body.snapshot) : r.body.snapshot);
+  ok("7. the household statement: off by default, and on it adds both members' hours (45)",
+     hhOff.status === 201 && !hs(hhOff).hoursGiven && hhOn.status === 201 && hs(hhOn).hoursGiven && hs(hhOn).hoursGiven.sentence === `You also gave 45 hours of your time in ${Y}.`,
+     { off: hs(hhOff) && hs(hhOff).hoursGiven, on: hs(hhOn) && hs(hhOn).hoursGiven });
+  ok("7. the household's tax figures are unchanged to the cent by the hours",
+     c(hs(hhOn).totalDeductible) === c(hs(hhOff).totalDeductible) && c(hs(hhOn).totalAmount) === c(hs(hhOff).totalAmount) && c(hs(hhOn).totalDeductible) === 27039
+       && JSON.stringify(hs(hhOn).lineItems) === JSON.stringify(hs(hhOff).lineItems), { on: hs(hhOn).totalDeductible, off: hs(hhOff).totalDeductible });
 
   await clear();
   await closeDb();

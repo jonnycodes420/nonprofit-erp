@@ -584,6 +584,72 @@ PRESETS.push(
       { type: "send", label: "Mail a birthday card", offsetDays: 0 },
     ] },
 );
+// JOURNEYS-5 — three lifecycle journeys, offered first, beside "Create a
+// journey". Every step is a draft (a starter: her own saved copy of that
+// email, written for review when the step opens) or a task she does herself.
+// All arrive OFF. `giftBand` keeps a step only for a first gift in that band,
+// so each person gets one of the three thank-yous; `askLastGift` names their
+// last gift on the step ("Ask for $250, what they gave last time").
+PRESETS.push(
+  { key: "new_donor_welcome", name: "New donor welcome", trigger: "first_gift", priority: 50, lifecycle: true,
+    blurb: "A thank-you within two days, a story of what the gift did at three weeks, an invitation at two months.",
+    steps: [
+      { type: "send",      label: "Send the thank-you",                  offsetDays: 2,  starter: "first_gift_welcome" },
+      { type: "send",      label: "Send a story of what their gift did", offsetDays: 21, starter: "impact_report" },
+      { type: "follow_up", label: "Send the invitation",                 offsetDays: 60, starter: "event_invitation" },
+    ] },
+  { key: "first_gift_by_amount", name: "First gift thank-you by amount", trigger: "first_gift", priority: 55, lifecycle: true,
+    blurb: "A call for $250 and up, a handwritten note for $100 to $249, an email for less.",
+    steps: [
+      { type: "thank", label: "Call to say thank you",              offsetDays: 2, giftBand: { minCents: 25000 } },
+      { type: "send",  label: "Write a handwritten thank-you note", offsetDays: 2, giftBand: { minCents: 10000, maxCents: 24999 } },
+      { type: "send",  label: "Send the thank-you email",           offsetDays: 2, giftBand: { maxCents: 9999 }, starter: "thank_you" },
+    ] },
+  { key: "lapsed_comeback", name: "Bring back a lapsed donor", trigger: "lapsed", priority: 45, lifecycle: true,
+    blurb: "A personal note, a story a month later, then an ask for what they gave last.",
+    steps: [
+      { type: "send",         label: "Write them a personal note",       offsetDays: 0 },
+      { type: "send",         label: "Send a story of what giving did",  offsetDays: 30, starter: "impact_report" },
+      { type: "check_in_ask", label: "Ask for what they gave last time", offsetDays: 60, askLastGift: true },
+    ] },
+);
+export const LIFECYCLE_PRESET_KEYS = PRESETS.filter(p => p.lifecycle).map(p => p.key);
+
+// ── JOURNEYS-5 · A STEP FOR ONE SIZE OF GIFT ─────────────────────────────
+// A band is cents, both ends included; a step with no band is for everyone.
+export function sanitizeGiftBand(b) {
+  if (!b || typeof b !== "object") return null;
+  const out = {};
+  const min = Number(b.minCents), max = Number(b.maxCents);
+  if (Number.isInteger(min) && min > 0) out.minCents = min;
+  if (Number.isInteger(max) && max > 0) out.maxCents = max;
+  if (out.minCents && out.maxCents && out.minCents > out.maxCents) return null;
+  return out.minCents || out.maxCents ? out : null;
+}
+export const inGiftBand = (band, cents) => !band
+  || (Number.isFinite(cents) && (!band.minCents || cents >= band.minCents) && (!band.maxCents || cents <= band.maxCents));
+// The steps one person gets for a gift of `cents`. An unknown amount keeps
+// only the steps every gift gets: a banded step is never guessed into.
+export const stepsForGift = (steps = [], cents = null) =>
+  steps.filter(s => !s.giftBand || (Number.isFinite(cents) && inGiftBand(s.giftBand, cents)));
+const bandDollars = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+export function giftBandWords(band) {
+  if (!band) return "";
+  // A top of $249.99 is said the way a person says it: "$100 to $249".
+  const top = c => (c % 100 === 99 ? bandDollars(c - 99) : bandDollars(c));
+  if (band.minCents && band.maxCents) return `for a gift of ${bandDollars(band.minCents)} to ${top(band.maxCents)}`;
+  if (band.minCents) return `for a gift of ${bandDollars(band.minCents)} or more`;
+  return `for a gift under ${bandDollars(band.maxCents + 1)}`;
+}
+// The label on the Thread for an ask that names their last gift.
+export function askLastGiftLabel(label, lastGiftCents) {
+  return Number(lastGiftCents) > 0 ? `Ask for ${bandDollars(Number(lastGiftCents))}, what they gave last time` : label;
+}
+// How many touches one person gets: the banded steps are one touch between them.
+export function touchCount(steps = []) {
+  const banded = steps.filter(s => s && s.giftBand);
+  return steps.length - banded.length + (banded.length ? 1 : 0);
+}
 export const PRESET_KEYS = PRESETS.map(p => p.key);
 export const presetByKey = k => PRESETS.find(p => p.key === k) || null;
 
@@ -831,7 +897,10 @@ export function validateJourney(input = {}) {
     // have to come back from the resolved copy rather than from base.
     const timing = i === 0 && raw.timing && raw.timing.from === "previous"
       ? { ...raw.timing, from: "trigger" } : (raw.timing || { from: "trigger", value: s.offsetDays, unit: "days" });
+    // JOURNEYS-5 — a step for one size of gift, and an ask that names their last gift.
+    const giftBand = sanitizeGiftBand(raw.giftBand);
     return { ...s, timing, note: sanitizeNote(raw.note),
+             ...(giftBand ? { giftBand } : {}), ...(raw.askLastGift === true ? { askLastGift: true } : {}),
              draft: isKnownDraft(draft) ? draft : null, ownerMode,
              ownerId: ownerMode === "specific" ? (raw.ownerId || null) : null,
              ownerName: ownerMode === "specific" ? sanitizeLabel(raw.ownerName) : "" };
@@ -945,7 +1014,7 @@ export function journeySpan(steps = []) {
   return last < 45 ? countLabel(Math.max(1, Math.round(last / 7)), "week") : countLabel(Math.round(last / 30), "month");
 }
 export function touchesSentence(steps = []) {
-  const n = steps.length;
+  const n = touchCount(steps);
   if (!n) return "No steps yet.";
   return `${countLabel(n, "touch", "touches")} over ${journeySpan(steps)}. Nothing is sent without you.`;
 }

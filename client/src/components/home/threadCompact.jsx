@@ -15,6 +15,7 @@ import { displayName } from "../../../../shared/displayName.js";
 import { displayDateShort } from "../../../../shared/displayDate";
 import { orgTodayCivil } from "../../lib/orgToday";
 import { rowClick } from "../../lib/appUrls";
+import { GiftStartActions } from "../GiftStartNote";   // JOURNEYS-5: an unfinished gift reads its note, never a bare Done
 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const noon = d => Date.parse(String(d).slice(0, 10) + "T12:00:00Z");
@@ -29,9 +30,11 @@ export function dayWords(t, today) {
   return { words: days > 0 && days < 7 ? DAY[new Date(noon(due)).getUTCDay()] : displayDateShort(due, today) };
 }
 
-export function threadRowCompact({ finishRow, isReadOnly, onNavigate, openRailDonor, t }) {
+export function threadRowCompact({ finishRow, isReadOnly, onNavigate, openRailDonor, t, onChanged }) {
   const w = dayWords(t, orgTodayCivil());
-  const step = t.nextStep ? String(t.nextStep.label || "").trim().replace(/\.$/, "") : "";
+  // JOURNEYS-5: a gift left unfinished says what happened ("Started a $100 gift on … and didn't finish").
+  const line = t.giftStartId && t.lastTouch && t.lastTouch.line ? t.lastTouch.line : (t.nextStep ? t.nextStep.label : "");
+  const step = String(line || "").trim().replace(/\.$/, "");
   return (
     <li key={t.id} className="home-thread-row" data-testid="panel-thread-row" data-late={w.late ? "1" : undefined}
       style={{ display: "flex", gap: 12, alignItems: "center", borderBottom: "1px solid " + T.bg2, fontSize: 14, minHeight: 48 }}>
@@ -45,7 +48,8 @@ export function threadRowCompact({ finishRow, isReadOnly, onNavigate, openRailDo
           {step && <> · {step}</>}
         </span>
       </div>
-      {!isReadOnly && <button type="button" data-testid="thread-row-done" onClick={() => finishRow(t)} title="Marks this step done"
+      {t.giftStartId && <GiftStartActions t={t} isReadOnly={isReadOnly} compact onChanged={onChanged || (() => {})} />}
+      {!isReadOnly && !t.giftStartId && <button type="button" data-testid="thread-row-done" onClick={() => finishRow(t)} title="Marks this step done"
         style={{ background: "none", border: "none", padding: "0 6px", minHeight: 44, color: T.ink, fontSize: 14, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>Done</button>}
     </li>
   );

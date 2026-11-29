@@ -74,6 +74,11 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   set it aside (`giftStartOpenSql` in figureSources.js, the one definition). A note is a draft a person
   edits and an admin sends, kind `gift_unfinished` (marketing): once per person per form, never after
   they gave. Connected platforms are not seen and the list says so.
+  JOURNEYS-5: a start open for a day whose email is a person on file becomes one task on their Thread
+  (`tasks.gift_start_id`, the hourly `giftStartSteps` job, `server/give/giftStartSteps.js`): "Started a $100 gift on
+  the Year-End page and didn't finish", owned by their relationship owner, its step the drafted note (Send or
+  Dismiss). Nothing sends on its own; sending marks the task done, and dismissing it or a gift arriving voids it.
+  A start that matches nobody stays on the list only: a public form never makes a person record.
 - **The give form's returning-donor sign-in uses the portal's magic link and shows only when the org's
   portal is on.** The tribute question is on step one. The exit nudge (`form_config.exitNudge`) is off by
   default, desktop only, once per visit. PayPal and Venmo buttons stay hidden until the partner program

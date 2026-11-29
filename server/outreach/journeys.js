@@ -265,6 +265,9 @@ app.get("/journeys/suggest-big-gift", requireAuth, wrap(async (req, res) => {
   });
 }));
 
+// JOURNEYS-5: what turning a journey on sets going, before the click (a GET).
+require("./journeyTurnOn").register(app, { query, requireAuth, wrap, journeyMod, planMod, orgTime, orgToday, orgTz });
+
 // Create one, from a preset or from scratch. `presetKey` fills the steps; the
 // body may then override any of them, which is what "pick a preset, adjust"
 // means in the onboarding step.
@@ -728,11 +731,14 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
   const v = J.validateJourney({ name: t.name, trigger: t.trigger_key, priority: t.priority,
                                 amountCents: t.trigger_amount_cents, steps: t.steps, triggerFilters: t.trigger_filters || {} });
   const steps = PL.planFromTemplate({ steps: v.steps, today: from }, orgTime.addDays);
+  // JOURNEYS-5: a step for another size of gift is marked, not dated, for this person.
+  const giftCents = donor.amount != null ? Math.round(Number(donor.amount) * 100) : null;
   res.json({
     donor: { id: donor.id, name: donor.name, basis },
     from,
     live: false,
     steps: steps.map((s, i) => ({ seq: s.seq, label: s.label, dueDate: s.dueDate,
+      ...((v.steps[i] || {}).giftBand && !J.inGiftBand(v.steps[i].giftBand, giftCents) ? { otherGift: J.giftBandWords(v.steps[i].giftBand) } : {}),
       draft: (v.steps[i] || {}).draft || null,
       state: s.dueDate === today ? "today" : s.dueDate < today ? "past" : "upcoming" })),
     legend: "Nobody is in this journey yet, so these are the dates it would have produced for this person. Change a step and they move.",

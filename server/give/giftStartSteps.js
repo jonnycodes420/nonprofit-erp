@@ -1,0 +1,104 @@
+// server/give/giftStartSteps.js · JOURNEYS-5. A GIFT LEFT UNFINISHED BECOMES A STEP FOR A PERSON.
+//
+// PARITY-4 records a gift started on one of Steward's own giving forms (`gift_starts`: the email
+// step of the three-step form, or a Checkout session). Until now it lived only on Fundraising's
+// "Gifts not finished" list. Now, once a start has stayed open for a day (giftStartOpenSql, the
+// one definition: no gift from that email since, nobody set it aside), and its email belongs to a
+// person already on file, the sweep below opens ONE task on that person's Thread:
+//
+//   "Started a $100 gift on the Year-End page and didn't finish"
+//
+// owned by their relationship owner (unassigned when they have none). The task carries the start
+// (`tasks.gift_start_id`), and the Thread row offers the drafted note (GET /gift-starts/:id/draft)
+// to read, change and Send, or Dismiss. NOTHING SENDS ON ITS OWN: the note goes only through POST
+// /gift-starts/:id/send, a person's press (kind `gift_unfinished`, donorMailDecision, the one-note
+// rule). Sending it marks the task done; dismissing it, or a gift arriving, takes the task away.
+//
+// What it can't see: a start whose email matches nobody on file stays on the Fundraising list (a
+// public form never makes a person record), and a gift started on a connected platform is not seen.
+"use strict";
+const { query, run } = require("../../db");
+const { newId } = require("../shared/newId");
+
+const ACTOR = { id: "system:gift-unfinished", name: "Steward (unfinished gift)" };
+const OPEN_FOR = "1 day";        // "didn't finish within a day"
+const LOOK_BACK = "14 days";     // a start older than this is not raised as new
+
+function money(n) {
+  const v = Number(n);
+  return "$" + v.toLocaleString("en-US", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+}
+// The step's words. A page called "Year-End" reads "on the Year-End page"; the org's own giving
+// form with no title reads "on your giving page".
+function stepTitle(r) {
+  const amount = Number(r.amount) > 0 ? ` ${money(r.amount)}` : "";
+  const name = String(r.form_name || "").trim();
+  const page = !name || /^giving (page|form)$/i.test(name) ? "your giving page"
+    : /\bpage$/i.test(name) ? `the ${name}` : `the ${name} page`;
+  const monthly = r.frequency === "monthly" ? " monthly" : "";
+  return `Started a${amount}${monthly} gift on ${page} and didn't finish`;
+}
+
+// One pass, for one org or every org. Returns what it did, for the log and the tests.
+async function sweep(orgId = null) {
+  const GS = require("../../figureSources");
+  const orgs = orgId ? [{ id: orgId }]
+    : await query(`SELECT DISTINCT org_id AS id FROM gift_starts WHERE started_at >= NOW() - INTERVAL '${LOOK_BACK}'`);
+  let opened = 0, closed = 0;
+  for (const o of orgs) {
+    // Raise: open for a day, a person on file, no note about this form yet, no step for it yet.
+    const due = await query(
+      `SELECT s.id, s.amount, s.frequency, s.form_name, s.started_at, d.id AS donor_id, d.assigned_to, d.assigned_to_name
+         FROM gift_starts s
+         JOIN LATERAL (SELECT x.id, x.assigned_to, x.assigned_to_name FROM donors x
+                        WHERE x.org_id = s.org_id AND LOWER(x.email) = LOWER(s.email) AND x.deleted_at IS NULL
+                          AND x.deceased IS NOT TRUE AND x.do_not_contact IS NOT TRUE
+                        ORDER BY x.created_at LIMIT 1) d ON true
+        WHERE s.org_id = ? AND s.started_at < NOW() - INTERVAL '${OPEN_FOR}' AND s.started_at >= NOW() - INTERVAL '${LOOK_BACK}'
+          AND s.note_sent_at IS NULL AND ${GS.giftStartOpenSql("s")}
+          AND NOT EXISTS (SELECT 1 FROM gift_starts n WHERE n.org_id = s.org_id AND LOWER(n.email) = LOWER(s.email)
+                            AND COALESCE(n.giving_page_id, n.form_path, '') = COALESCE(s.giving_page_id, s.form_path, '') AND n.note_sent_at IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM tasks k WHERE k.org_id = s.org_id AND k.gift_start_id = s.id)
+        ORDER BY s.started_at`, [o.id]);
+    if (due.length) {
+      const [tz] = await query("SELECT timezone FROM orgs WHERE id=?", [o.id]);
+      const today = require("../../orgTime").orgToday({ timezone: tz && tz.timezone });   // ORG_TZ_SEAM_OK
+      for (const r of due) {
+        const ins = await run(
+          `INSERT INTO tasks (id, org_id, title, due, priority, type, done, donor_id, assigned_to, assigned_to_name, updated_at,
+                              created_by, created_by_name, gift_start_id)
+           VALUES (?,?,?,?,?,?,0,?,?,?,NOW(),?,?,?) ON CONFLICT DO NOTHING`,
+          [newId("t"), o.id, stepTitle(r), today, "medium", "email", r.donor_id, r.assigned_to || null, r.assigned_to_name || null,
+           ACTOR.id, ACTOR.name, r.id]);
+        if (ins && ins.changes) opened++;
+      }
+    }
+    // Settle: a step whose start is no longer open (a gift came, someone set it aside) goes.
+    const gone = await run(
+      `UPDATE tasks k SET voided_at = NOW(), voided_reason = 'gift_start_settled', updated_at = NOW()
+         FROM gift_starts s
+        WHERE k.org_id = ? AND k.gift_start_id = s.id AND s.org_id = k.org_id AND k.done = 0 AND k.voided_at IS NULL
+          AND s.note_sent_at IS NULL AND NOT (${GS.giftStartOpenSql("s")})`, [o.id]);
+    closed += (gone && gone.changes) || 0;
+  }
+  return { orgs: orgs.length, opened, closed };
+}
+
+// The note was sent (by a person): the step is done, by them.
+async function markSent(orgId, giftStartId, who = {}) {
+  await run(`UPDATE tasks SET done = 1, completed_at = NOW(), completed_by_name = ?, updated_at = NOW()
+              WHERE org_id = ? AND gift_start_id = ? AND done = 0 AND voided_at IS NULL`,
+    [who.name || null, orgId, giftStartId]).catch(e => console.error("[gift-unfinished] done:", e.message));
+}
+// Set aside: the step goes with it.
+async function markDismissed(orgId, giftStartId) {
+  await run(`UPDATE tasks SET voided_at = NOW(), voided_reason = 'gift_start_dismissed', updated_at = NOW()
+              WHERE org_id = ? AND gift_start_id = ? AND done = 0 AND voided_at IS NULL`, [orgId, giftStartId])
+    .catch(e => console.error("[gift-unfinished] dismiss:", e.message));
+}
+
+if (process.env.DISABLE_BACKGROUND_TICKS !== "1") {
+  require("../../jobQueue").define("giftStartSteps", { everyMs: 60 * 60 * 1000, firstMs: 5 * 60e3, run: () => sweep() });
+}
+
+module.exports = { sweep, markSent, markDismissed, stepTitle, ACTOR };

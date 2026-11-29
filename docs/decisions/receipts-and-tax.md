@@ -3,6 +3,12 @@
 Read this when you touch receipts, acknowledgments, letters, year-end statements, or the legal entity and EIN.
 
 ## Rules
+- **Volunteer hours on a statement are a tick, off by default (JOURNEYS-5, 28 Nov 2026).** The year-end statement and the
+  household statement have "Include volunteer hours"; ticked, the snapshot carries `hoursGiven` and the PDF prints one
+  sentence under the tax lines ("You also gave 42 hours of your time this year."; "in 2025" for an earlier year). The hours
+  are the record's own `volunteer-hours` figure for the tax year, added across a household's members
+  (`server/receipts/statementHours.js`). They touch no total, line, deductible amount or footing, and a reissue keeps the
+  choice. COMMS-2's "Your year with us" keeps the events only. `tests/comms2-statement-total.test.js` §7.
 - **A receipt is not a thank-you.** `gifts.acknowledgement_sent` is the IRS fact (a written
   acknowledgment exists), set by the receipt writer when the PDF is made. "Thanked" is
   `shared/numbers/thanks.js` (THANKED / AWAITING: `thanked_at`, written only by the thank-you paths, or

@@ -7,11 +7,12 @@ import { tabHref, urlParam, editTemplateHref } from "../lib/appUrls";
 import { offerUndo } from "./EditHistory";
 import { AutoSendSteps, SendingTomorrow, PauseAllSending } from "./AutoSend";   // AUTO-1
 import { countLabel } from "../../../shared/countWords.js";
-import { journeySpan, dayWord } from "../../../shared/journeyShape.js";   // POLISH-7: the one journey span; FLOWS-4: Day N
+import { journeySpan, dayWord, giftBandWords } from "../../../shared/journeyShape.js";   // POLISH-7: the one journey span; FLOWS-4: Day N
 import { JourneyDateFields } from "./JourneyDateFields";   // DATES-1
 import { JourneyBatches } from "./BulkJourney";   // DATES-1: undo a batch from the Donors list
 import { OlderTemplateNote } from "./OlderTemplateNote";   // POLISH-9
 import { JourneyPriorityField } from "./JourneyPriorityField";   // POLISH-15
+import { ReadyJourneys, TurnOnDialog } from "./JourneyReady";   // JOURNEYS-5
 
 // ── FIX-5 · JOURNEYS: YOURS, AND PREMIUM ──────────────────────────────────
 //
@@ -168,7 +169,7 @@ function Chain({ steps, sel, onSelect, editable, dragFrom, onDragStart, onDrop, 
               </div>
               <div style={{ gridRow: 4, gridColumn: i + 1, textAlign: "center", fontSize: 11,
                             color: T.ink3, paddingTop: 3 }}>
-                {preview && preview.steps && preview.steps[i] ? fmtShort(preview.steps[i].dueDate) : " "}
+                {preview && preview.steps && preview.steps[i] ? (preview.steps[i].otherGift ? "Not for this gift" : fmtShort(preview.steps[i].dueDate)) :" "}
               </div>
             </Fragment>
           );
@@ -206,7 +207,8 @@ function ChainList({ steps, sel, onSelect, preview }) {
               <div style={{ fontSize: 13.5, fontWeight: 600 }}>{s.label}</div>
               <div style={{ fontSize: 11.5, color: T.ink3 }}>
                 {whenWord(s)}
-                {preview && preview.steps && preview.steps[i] && preview.steps[i].dueDate
+                {s.giftBand ? ` · ${giftBandWords(s.giftBand)}` : ""}
+                {preview && preview.steps && preview.steps[i] && preview.steps[i].dueDate && !preview.steps[i].otherGift
                   ? ` · ${fmtShort(preview.steps[i].dueDate)}` : ""}
               </div>
             </div>
@@ -631,6 +633,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
   const [meta, setMeta] = useState(null);          // name, description, trigger, conditions, priority
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [turnOn, setTurnOn] = useState(null);   // JOURNEYS-5: the confirm before a journey is turned on
   const [stats, setStats] = useState(null);
   const openingRef = useRef(null);   // FLOWS-20: the journey whose preview and stats may land
   const [rowsPanel, setRowsPanel] = useState(null);
@@ -945,6 +948,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
           </span>
         </div>
       )}
+      {editable && <ReadyJourneys presets={data.presets || []} onPick={pressPreset} />}
 
       {err && <div style={{ fontSize: 13, color: T.terra700, background: T.terra100, border: "1px solid " + T.terra200,
                             borderRadius: 9, padding: "9px 12px", marginBottom: 12 }}>{err}</div>}
@@ -1063,9 +1067,9 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                             <div style={{ fontSize: 11.5, color: RAIL.dim, marginTop: 2 }}>{preview.donor.basis}</div>
                           </div>
                           <div style={{ marginTop: 10 }}>
-                            {(preview.steps || []).map((s, i) => (
+                            {(preview.steps || []).filter(s => !s.otherGift).map((s, i, shownSteps) => (
                               <div key={i} style={{ display: "flex", gap: 9, padding: "9px 0",
-                                                    borderBottom: i < preview.steps.length - 1 ? "1px solid " + RAIL.line : "none" }}>
+                                                    borderBottom: i < shownSteps.length - 1 ? "1px solid " + RAIL.line : "none" }}>
                                 <span style={{ width: 8, height: 8, borderRadius: "50%", marginTop: 6, flexShrink: 0,
                                                background: s.state === "today" ? T.green500 : RAIL.dim,
                                                opacity: s.state === "upcoming" ? 0.55 : 1 }} />
@@ -1095,6 +1099,12 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                       onClick={async () => {
                         // JOURNEYS-4: a trigger with nothing to read is refused with its sentence.
                         setErr("");
+                        // JOURNEYS-5: turning on first says who is in it and what lands where, on which day.
+                        if (!current.enabled && !turnOn?.confirmed) {
+                          setTurnOn({ id: current.id });
+                          return;
+                        }
+                        setTurnOn(null);
                         try { await apiFetch(`/journeys/${current.id}`, { method: "PATCH", body: JSON.stringify({ enabled: !current.enabled }) }); }
                         catch (e) { setErr(e?.message || "Could not turn it on."); return; }
                         const d = await load();
@@ -1169,7 +1179,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
         <>
           <div style={{ ...CAP, marginBottom: 10 }}>Start from one of these</div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            {(data.presets || []).map(p => (
+            {(data.presets || []).filter(p => !p.lifecycle).map(p => (
               <button key={p.key} onClick={() => pressPreset(p)} data-testid={"jb-preset-" + p.key}
                 style={{ background: T.white, border: "1.5px solid " + T.bg3, borderRadius: 12, padding: "12px 15px",
                          cursor: "pointer", fontFamily: "inherit", textAlign: "left", maxWidth: 260 }}>
@@ -1180,6 +1190,19 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
             ))}
           </div>
         </>
+      )}
+
+      {turnOn && (
+        <TurnOnDialog id={turnOn.id} busy={!!turnOn.confirmed} onClose={() => setTurnOn(null)}
+          onConfirm={async () => {
+            setTurnOn(t => ({ ...t, confirmed: true }));
+            try { await apiFetch(`/journeys/${turnOn.id}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) }); }
+            catch (e) { setErr(e?.message || "Could not turn it on."); setTurnOn(null); return; }
+            setTurnOn(null);
+            const d = await load();
+            const fresh = (d?.journeys || []).find(x => x.id === turnOn.id);
+            if (fresh) setMeta(m => ({ ...m, enabled: !!fresh.enabled }));
+          }} />
       )}
 
       {/* ── FIX-5 item 1 · YOU ALREADY HAVE THIS ONE ──────────────────── */}
