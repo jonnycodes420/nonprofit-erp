@@ -341,8 +341,8 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
 
       {/* LEDGER-1 item 2: the pipeline's one count and its sentence (shared/numbers/pipeline.js), the same as Home's card. */}
       {data?.pipeline && <div data-testid="pipeline-count" style={{ fontSize: 13, color: T.ink2, margin: "0 0 10px", lineHeight: 1.5 }}>
-        <span data-testid="pipeline-count-sentence">{data.pipeline.sentence}</span>
-        {data.pipeline.all && <span data-testid="pipeline-count-all"> {data.pipeline.all.sentence}</span>}
+        {/* one text node, so no reader loses the space between the two sentences (polish5's seam check) */}
+        <span data-testid="pipeline-count-sentence">{data.pipeline.all ? `${data.pipeline.sentence} ${data.pipeline.all.sentence}` : data.pipeline.sentence}</span>
         <span style={{ display: "block", fontSize: 12, color: T.ink3 }}>{data.pipeline.definition}</span>
       </div>}
       {totalCards === 0 ? (
