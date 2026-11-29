@@ -13,6 +13,10 @@ import { displayOrgDate } from "../lib/orgDay";
 import { KeptHeads, keptSentence } from "./merge/KeptHeads";   // FLOWS-2
 import { SuggestionQueue } from "./dataHealth/SuggestionQueue";   // DATA-1: the queue of suggestions
 
+// DATA-1: the import a receipt's link opened Data health for (?dhImport=), taken once when the app loads,
+// before the Donors list rewrites the address, and handed to the first Data health that mounts.
+let pendingImport = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("dhImport") : null;
+const takeImport = () => { const v = pendingImport; pendingImport = null; return v || null; };
 const fmtMoney = c => "$" + (Number(c || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const plural = countLabel;
 const CONF_WORD = { high: "High", medium: "Medium", low: "Low" };
@@ -85,7 +89,7 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
   // the moment a merge lands rather than on the next visit.
   const [tick, setTick] = useState(0);
   // DATA-1 item 2: opened from an import's receipt, the queue shows that file's people (?dhImport=)
-  const [dhImport, setDhImport] = useState(() => new URLSearchParams(window.location.search).get("dhImport") || null);
+  const [dhImport, setDhImport] = useState(() => new URLSearchParams(window.location.search).get("dhImport") || takeImport());
   const [cmpQ, setCmpQ] = useState(null);
   const load = () => apiFetch("/data-health").then(setHealth).catch(e => setErr(e.message || "Data health couldn't load."));
   useEffect(() => { load(); }, []);

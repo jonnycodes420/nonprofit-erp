@@ -201,8 +201,13 @@ function mount(c) {
   }));
 
   app.post("/data-health/suggestions/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-    const out = await undoNameFixes(req.user.orgId, String((req.body && req.body.batchId) || ""), ["name_case"], "data_health_suggestions_undo");
+    const batchId = String((req.body && req.body.batchId) || "");
+    // each person the Undo puts back, for the audit row the middleware writes (a field's History reads it)
+    const fixes = await query("SELECT donor_id, before_name, after_name FROM name_fixes WHERE org_id = ? AND batch_id = ? AND kind = 'name_case' AND undone_at IS NULL", [req.user.orgId, batchId]);
+    const out = await undoNameFixes(req.user.orgId, batchId, ["name_case"], "data_health_suggestions_undo");
     if (!out) return res.status(404).json({ error: "Nothing to undo." });
+    if (req.audit) req.audit.perRecord(fixes.map(f => ({ entityType: "donor", entityId: f.donor_id, action: "updated",
+      summary: "Data health suggestion undone: the name put back", before: { name: f.after_name }, after: { name: f.before_name } })));
     res.json(out);
   }));
 }

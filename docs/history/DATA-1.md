@@ -23,3 +23,9 @@ to accept, edit or dismiss; HubSpot shows a field's history and pins saved views
 - **Pinned views.** `donor_list_pins` (one row per person, the tab keys in her order). Each tab's count is
   `GET /donors` with that tab's filters through `lib/listFilters.js listQuery`, the same builder the Directory's own
   read now uses, so a tab's number is the rows it opens. The quick chips write conditions into the list's one `where`.
+
+**Follow-up after the staging re-check (29 Nov).** Two things the fleet's clicks found on staging at `766a74a`:
+the names Undo wrote an audit row tied to no person, so a name's History showed the Accept and not its Undo (now
+`req.audit.perRecord`, one row per person put back; `fix59-data-health` §10 red before, green after); and the
+receipt's link lost `?dhImport=` because Donors rewrites the address before Data health mounts, so it opened the
+whole org's queue (now taken once when the app loads; seen on staging, fixed and walked locally).
