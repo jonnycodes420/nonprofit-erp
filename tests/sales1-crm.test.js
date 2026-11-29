@@ -10,6 +10,8 @@
 //   door     an org admin reaches /ops/sales                             → §0
 //
 // Fake fixtures only, made-up names (tests/fixtures/sales1/). Nothing sends.
+// PRICING-2: list prices are the bands' (shared/pricing.js): the bundle is 501 to 2,500, CRM alone up to 500.
+const BUNDLE_LIST = require("../shared/pricing.js").bandById("r2500").monthlyUsd, CRM_LIST = require("../shared/pricing.js").bandById("r500").monthlyUsd;
 const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
@@ -515,7 +517,7 @@ function pdfText6(buf) {
   const snap6 = ord6.body && ord6.body.order && ord6.body.order.snapshot;
   ok("§16 \"Open your order\" opens ORDER-1's order under the same link, with the quote's price, list price, start day and setup fee",
     open6.status === 200 && open6.body.path === `/start/${tok6}` && ord6.status === 200 && snap6 && snap6.figures.priceCents === 14900 && snap6.figures.setupCents === 25000
-    && snap6.figures.firstChargeOn === dayWords6(start6, true) && /List price \$299 \/ month/.test(snap6.lines[0].detail) && snap6.lines[2].label === `Until ${dayWords6(start6, true)}`
+    && snap6.figures.firstChargeOn === dayWords6(start6, true) && new RegExp(`List price \\$${BUNDLE_LIST} \\/ month`).test(snap6.lines[0].detail) && snap6.lines[2].label === `Until ${dayWords6(start6, true)}`
     && snap6.signer.email === "ottilie@wrenfield.example.org", { open: open6.body, figures: snap6 && snap6.figures, plan: snap6 && snap6.lines[0] });
   ok("§16 the order carries the agreement without its blank block; a second press opens the same order",
     snap6 && snap6.agreement && /this document\s+governs/.test(snap6.agreement.text) && !/For Steward Software LLC|_{6,}/.test(snap6.agreement.text)

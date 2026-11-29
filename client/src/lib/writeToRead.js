@@ -78,6 +78,10 @@ export const WRITE_TO_READ = [
 // fails CI on a write in client/src that announces nothing (lib/changes.js kindsOfWrite
 // answers "other") unless it is named here, with why no figure on any screen shows it.
 export const NO_SCREEN_READS = [
+  // PRICING-2: a price term and a quote's Stripe prices show only on /ops → Pricing, which re-reads itself after each
+  // press; the org's Settings → Billing reads the price fresh each time it opens.
+  { method: "POST", re: /^\/ops\/pricing\/[^/]+\/terms$/, why: "a term shows on /ops → Pricing, which re-reads itself; Billing reads the price when it opens" },
+  { method: "POST", re: /^\/ops\/pricing\/terms\/[^/]+\/(end|stripe)$/, why: "ending a term or making a quote's Stripe prices shows only on /ops → Pricing, which re-reads itself" },
   // SALES-6: Send to sign, and the deal value's Undo on the deal header. Sales data shows only on /ops → Sales,
   // and the deal header that sends these re-reads itself and tells the record page (onChanged).
   { method: "POST", re: /^\/ops\/sales\/deals\/[^/]+\/send-to-sign$/, why: "the order is made for the deal page that pressed it, which re-reads its header and Quote panel" },

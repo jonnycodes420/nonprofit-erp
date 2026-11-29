@@ -12,6 +12,8 @@
 // billing Stripe here is a local mock (sk_test_dummy) that records every request, so the test
 // reads the subscription Steward created and every call that could move money.
 // Made-up fixtures only. Nothing is emailed by a quote. The suite sets its own clock.
+// PRICING-2: list prices are the bands' (shared/pricing.js): the bundle is 501 to 2,500, CRM alone up to 500.
+const BUNDLE_LIST = require("../shared/pricing.js").bandById("r2500").monthlyUsd, CRM_LIST = require("../shared/pricing.js").bandById("r500").monthlyUsd;
 const http = require("http");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
@@ -47,7 +49,7 @@ function billingMock() {
         const u = req.url.split("?")[0];
         if (req.method === "POST" && u === "/v1/customers") return send({ id: "cus_sales3_" + seen.length, object: "customer" });
         if (req.method === "POST" && /^\/v1\/customers\//.test(u)) return send({ id: u.split("/")[3], object: "customer" });
-        if (req.method === "GET" && /^\/v1\/prices\//.test(u)) return send({ id: u.split("/")[3], object: "price", product: "prod_test_steward", unit_amount: 29900, currency: "usd", recurring: { interval: "month", interval_count: 1 } });
+        if (req.method === "GET" && /^\/v1\/prices\//.test(u)) return send({ id: u.split("/")[3], object: "price", product: "prod_test_steward", unit_amount: BUNDLE_LIST * 100, currency: "usd", recurring: { interval: "month", interval_count: 1 } });
         if (req.method === "POST" && u === "/v1/subscriptions") {
           const te = form.get("trial_end");
           return send({ id: "sub_sales3_" + seen.length, object: "subscription", status: te ? "trialing" : "active", trial_end: te ? Number(te) : null, metadata: {} });
@@ -107,17 +109,17 @@ const stageOf = async dealId => (await q(`SELECT s.name, d.value_cents FROM sale
   // HOW IT GOES RED (SALES3_PLANT=noreason): $250 under a $299 list saves with no reason.
   const meta = (await S(sup, "GET", `/deals/${dealA}/quotes`)).body;
   const bundle = meta.plans.plans.find(p => p.key === "bundle");
-  ok("§1 the plans start with the public $299 bundle and CRM alone; billing starts Jan 1, 2027 by default",
-    bundle && bundle.listCents === 29900 && meta.plans.plans.some(p => p.key === "crm") && meta.defaultStart === "2027-01-01", meta.plans);
+  ok("§1 the plans start with the bundle at its band's list price and CRM alone; billing starts Jan 1, 2027 by default",
+    bundle && bundle.listCents === BUNDLE_LIST * 100 && meta.plans.plans.some(p => p.key === "crm") && meta.defaultStart === "2027-01-01", meta.plans);
   const start = plusDays(10);
   const noReason = await S(sup, "POST", `/deals/${dealA}/quotes`, { plan: "bundle", price: "250", start_on: start });
-  ok("§1 a price below list with no reason is refused, and says why", noReason.status === 400 && noReason.body.field === "reason" && /below the list price of \$299/.test(noReason.body.message || ""), noReason.body);
+  ok("§1 a price below list with no reason is refused, and says why", noReason.status === 400 && noReason.body.field === "reason" && new RegExp(`below the list price of \\$${BUNDLE_LIST}`).test(noReason.body.message || ""), noReason.body);
   ok("§1 …and nothing was saved", (await q(`SELECT COUNT(*)::int AS n FROM sales_quotes WHERE deal_id = $1`, [dealA]))[0].n === 0);
   const v1 = await S(sup, "POST", `/deals/${dealA}/quotes`, { plan: "bundle", price: "275", reason: "beta", start_on: start });
   const v2 = await S(sup, "POST", `/deals/${dealA}/quotes`, { plan: "bundle", price: "250", reason: "family pricing", start_on: start, setup_fee: "150" });
   const vs = (await S(sup, "GET", `/deals/${dealA}/quotes`)).body.quotes;
   ok("§1 each save is a new version; the newer one replaces the older", v1.status === 201 && v2.status === 201 && vs.length === 2 && vs[0].version === 2 && vs[0].state === "draft" && vs[1].state === "superseded", vs.map(x => [x.version, x.state]));
-  ok("§1 the version keeps the plan, price, reason, start, setup fee and term", vs[0].price_cents === 25000 && vs[0].list_cents === 29900 && vs[0].below_list_reason === "family pricing"
+  ok("§1 the version keeps the plan, price, reason, start, setup fee and term", vs[0].price_cents === 25000 && vs[0].list_cents === BUNDLE_LIST * 100 && vs[0].below_list_reason === "family pricing"
     && vs[0].start_on === start && vs[0].setup_fee_cents === 15000 && vs[0].term === "month_to_month" && vs[0].created_by_name === "Close Super", vs[0]);
   const tooSoon = await S(sup, "POST", `/deals/${dealB}/quotes`, { plan: "crm", start_on: plusDays(1) });
   ok("§1 a start day under three days away is refused (Stripe can't hold it)", tooSoon.status === 400 && tooSoon.body.field === "start_on", tooSoon.body);
@@ -137,9 +139,9 @@ const stageOf = async dealId => (await q(`SELECT s.name, d.value_cents FROM sale
   ok("§2 the page shows the org's name, the plan, the price, the start day and what's included", pageA.status === 200 && pa.orgName === "Quillfeather Animal Haven" && pa.priceCents === 25000
     && pa.startOn === start && pa.plan === bundle.name && pa.includes.length === bundle.includes.length && pa.setupFeeCents === 15000, pa);
   ok("§2 …with the customer agreement, and the hash of exactly what's shown", /Steward Customer Agreement/.test(pa.agreement && pa.agreement.text) && pa.agreement.sha256 === crypto.createHash("sha256").update(pa.agreement.text, "utf8").digest("hex"));
-  ok("§2 A's link shows A's quote only: never B's org, price or the reason kept below list", !/Tarnwick|family pricing/.test(pageA.text) && pa.priceCents !== 29900 - 10000, pageA.text.slice(0, 300));
+  ok("§2 A's link shows A's quote only: never B's org, price or the reason kept below list", !/Tarnwick|family pricing/.test(pageA.text) && pa.priceCents !== BUNDLE_LIST * 100 - 10000, pageA.text.slice(0, 300));
   const pageB = (await raw("GET", `/public/quote/${tokB}`)).json();
-  ok("§2 B's link shows B's", pageB.orgName === "Tarnwick Choir Society" && pageB.priceCents === 19900, pageB);
+  ok("§2 B's link shows B's", pageB.orgName === "Tarnwick Choir Society" && pageB.priceCents === CRM_LIST * 100, pageB);
   const bad = await raw("GET", `/public/quote/${"x".repeat(43)}`);
   ok("§2 a made-up token is a 404 that names nothing", bad.status === 404 && !/Quillfeather|Tarnwick/.test(bad.text));
   // A new link turns the old one off; an expired one says so.
@@ -234,8 +236,8 @@ const stageOf = async dealId => (await q(`SELECT s.name, d.value_cents FROM sale
   const fc = home.forecast;
   const startMonth = start.slice(0, 7), bMonth = plusDays(40).slice(0, 7);
   const mA = fc.months.find(m => m.month === startMonth), mB = fc.months.find(m => m.month === bMonth);
-  ok("§4 the forecast counts signed quotes in full at their price, from the month billing starts", fc.signedCents === 25000 + 19900 && fc.signedDeals === 2
-    && mA && mA.signedStartingCents >= 25000 && (startMonth === bMonth ? mA.signedStartingCents === 44900 : (mB && mB.signedStartingCents === 19900)), { signed: fc.signedCents, months: fc.months.map(m => [m.month, m.signedStartingCents]) });
+  ok("§4 the forecast counts signed quotes in full at their price, from the month billing starts", fc.signedCents === 25000 + CRM_LIST * 100 && fc.signedDeals === 2
+    && mA && mA.signedStartingCents >= 25000 && (startMonth === bMonth ? mA.signedStartingCents === 25000 + CRM_LIST * 100 : (mB && mB.signedStartingCents === CRM_LIST * 100)), { signed: fc.signedCents, months: fc.months.map(m => [m.month, m.signedStartingCents]) });
   ok("§4 …and a signed deal is not also in the weighted pipeline", fc.weightedCents === 0, fc.weightedCents);
   ok("§4 the signed figure carries its sentence", /accepted quote/.test(fc.sentences.signed));
   // The line's day count, by hand, at the edge: billing tomorrow and today.
