@@ -11,7 +11,7 @@
 // (today + overdue). It says so in its tooltip, and the Tasks page shows the
 // same number ("13 due today or overdue"). It re-reads after every write the
 // app makes (api.js onWrite), and when Tell Steward changes something.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
 import { useChanged } from "./changes";   // STALE-1: the one channel; told() is in it
 
@@ -31,9 +31,14 @@ export const badgeTitle = c => `${dueNowWords(c)}. ${BADGE_VS_FOLLOWUPS}`;
 
 export function useTaskBadge(enabled = true) {
   const [counts, setCounts] = useState(null);
+  // FRESH-6 item 4 ("sidebar Tasks count … stayed 54 after the task was deleted"): two reads in flight
+  // (the create's, then the delete's) could land out of order, and the last to land won. Only the
+  // newest read's answer is kept now, as lib/liveRead.js keeps it.
+  const seq = useRef(0);
   const load = useCallback(() => {
     if (!enabled) return;
-    apiFetch(TASK_BADGE_READ).then(setCounts).catch(() => {});
+    const n = ++seq.current;
+    apiFetch(TASK_BADGE_READ).then(c => { if (n === seq.current) setCounts(c); }).catch(() => {});
   }, [enabled]);
   useEffect(() => { load(); }, [load]);
   // STALE-1: a change that touches tasks (a write, Tell Steward, Atlas, the
