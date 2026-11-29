@@ -14,6 +14,7 @@ import { rowFigure } from "../../../../shared/threadFigures";
 import { PutItOnMyCalendar, ThreadDismissMenu } from "../ThreadMenus";
 import { apiFetch } from "../../api";
 import { offerUndo } from "../EditHistory";
+import { GiftStartActions } from "../GiftStartNote";   // JOURNEYS-5: an unfinished gift's note
 
 export function threadReadoutRow({ ro }) {
   return (
@@ -179,9 +180,10 @@ export function threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, m
         </div>
       </div>
       <div className="attn-row-actions" style={{display:"flex",gap:8,flexShrink:0,alignItems:"center",padding:"8px 16px 8px 8px"}}>
-        <button className="attn-row-action" onClick={()=>finishRow(t)} disabled={isReadOnly}
+        {t.giftStartId&&<GiftStartActions t={t} isReadOnly={isReadOnly} onChanged={()=>loadThreads()}/>}
+        {!t.giftStartId&&<button className="attn-row-action" onClick={()=>finishRow(t)} disabled={isReadOnly}
           data-testid="thread-row-done" title={isReadOnly?"Reactivate your subscription to make changes.":"Marks this step done"}
-          style={{background:T.white,border:"1.5px solid "+T.ink,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:12,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",whiteSpace:"nowrap",opacity:isReadOnly?0.45:1}}>Mark done</button>
+          style={{background:T.white,border:"1.5px solid "+T.ink,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:12,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",whiteSpace:"nowrap",opacity:isReadOnly?0.45:1}}>Mark done</button>}
         {!isReadOnly&&t.kind!=="task"&&finishRow.logCall&&<button type="button" data-testid="thread-row-log" onClick={()=>finishRow.logCall(t)}
           style={{background:"none",border:"none",padding:"4px 2px",color:T.ink3,fontSize:11.5,textDecoration:"underline",textUnderlineOffset:2,cursor:"pointer",whiteSpace:"nowrap",fontFamily:"inherit"}}>Log a touch too</button>}
         {/* BUILD-94 Part 5 — a next step is an appointment somebody has to

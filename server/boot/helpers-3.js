@@ -150,6 +150,11 @@ async function renderReceiptPdf(snapshot) {
         doc.font("Helvetica").fontSize(9).fillColor(INK).text(bits.join(" ") + " Thank you for all of it.", 50, y, { width: PW - 100, lineGap: 2 });
         y = doc.y + 16;
       }
+      // JOURNEYS-5 — "Include volunteer hours", ticked when it was made: one sentence, never money.
+      if (snapshot.hoursGiven && snapshot.hoursGiven.sentence) {
+        doc.font("Helvetica").fontSize(10).fillColor(INK).text(snapshot.hoursGiven.sentence, 50, y, { width: PW - 100, lineGap: 2 });
+        y = doc.y + 16;
+      }
     }
 
     if (snapshot.customMessage) {
