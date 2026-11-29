@@ -17,7 +17,8 @@ export function GiftStartActions({ t, isReadOnly, onChanged }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const show = async () => {
     setOpen(true);
-    try { const me = await apiFetch("/me"); setIsAdmin(!!(me && me.user && me.user.role === "admin")); } catch { setIsAdmin(false); }
+    // The role this browser signed in with; the send route checks it again on the server.
+    try { setIsAdmin((JSON.parse(localStorage.getItem("npe_user") || "null") || {}).role === "admin"); } catch { setIsAdmin(false); }
   };
   const dismiss = async () => {
     try { await apiFetch(`/gift-starts/${encodeURIComponent(t.giftStartId)}/dismiss`, { method: "POST", body: "{}" }); } catch { /* the list reloads either way */ }

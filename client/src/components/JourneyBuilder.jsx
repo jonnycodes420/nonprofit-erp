@@ -12,7 +12,7 @@ import { JourneyDateFields } from "./JourneyDateFields";   // DATES-1
 import { JourneyBatches } from "./BulkJourney";   // DATES-1: undo a batch from the Donors list
 import { OlderTemplateNote } from "./OlderTemplateNote";   // POLISH-9
 import { JourneyPriorityField } from "./JourneyPriorityField";   // POLISH-15
-import { ReadyJourneys, TurnOnDialog, loadTurnOn } from "./JourneyReady";   // JOURNEYS-5
+import { ReadyJourneys, TurnOnDialog } from "./JourneyReady";   // JOURNEYS-5
 
 // ── FIX-5 · JOURNEYS: YOURS, AND PREMIUM ──────────────────────────────────
 //
@@ -1101,7 +1101,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                         setErr("");
                         // JOURNEYS-5: turning on first says who is in it and what lands where, on which day.
                         if (!current.enabled && !turnOn?.confirmed) {
-                          try { setTurnOn({ plan: await loadTurnOn(current.id), id: current.id }); } catch (e) { setErr(e?.message || "Could not read what it would do."); }
+                          setTurnOn({ id: current.id });
                           return;
                         }
                         setTurnOn(null);
@@ -1192,8 +1192,8 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
         </>
       )}
 
-      {turnOn && turnOn.plan && (
-        <TurnOnDialog plan={turnOn.plan} busy={!!turnOn.confirmed} onClose={() => setTurnOn(null)}
+      {turnOn && (
+        <TurnOnDialog id={turnOn.id} busy={!!turnOn.confirmed} onClose={() => setTurnOn(null)}
           onConfirm={async () => {
             setTurnOn(t => ({ ...t, confirmed: true }));
             try { await apiFetch(`/journeys/${turnOn.id}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) }); }

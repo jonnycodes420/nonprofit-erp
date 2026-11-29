@@ -7,10 +7,11 @@
 // organization that came through this campaign), and each report is a
 // figure's rows as a file (GET /figures/:source/export.csv). Every number is a
 // <Figure> with its source and its sentence, and opens its rows.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { apiFetch, API, authHeaders } from "../api";
 import { T } from "./shared";
 import { Figure } from "./Figure";
+import { useLiveRead } from "../lib/liveRead";
 import { DonorLink } from "./RecordLink";
 
 const money = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
@@ -41,20 +42,17 @@ function People({ title, testid, fig, source, label, empty, kind = "count" }) {
 }
 
 export function CampaignPeople({ g }) {
-  const [top, setTop] = useState(null);
-  const [fresh, setFresh] = useState(null);
   const [note, setNote] = useState("");
   const id = g && g.id;
   const topSrc = { key: "campaign-donors", params: { campaign: id } };
   const newSrc = { key: "appeal-why", params: { campaign: id, part: "newcomers" } };
-  useEffect(() => {
-    if (!id) return;
-    let live = true;
-    setTop(null); setFresh(null);
-    apiFetch(`/figures/campaign-donors/rows?${qs({ campaign: id, pageSize: 5 })}`).then(f => live && setTop(f)).catch(() => live && setTop({ rows: [], value: 0, sentence: "" }));
-    apiFetch(`/figures/appeal-why/rows?${qs({ campaign: id, part: "newcomers", pageSize: 5 })}`).then(f => live && setFresh(f)).catch(() => live && setFresh({ rows: [], value: 0, sentence: "" }));
-    return () => { live = false; };
-  }, [id]);
+  const none = { rows: [], value: 0, sentence: "" };
+  // Both cards read again when a gift, a person or a campaign is saved (lib/liveRead.js).
+  const { data } = useLiveRead("campaign.people", ["gift", "person", "totals"], () => !id ? Promise.resolve(null) : Promise.all([
+    apiFetch(`/figures/campaign-donors/rows?${qs({ campaign: id, pageSize: 5 })}`).catch(() => none),
+    apiFetch(`/figures/appeal-why/rows?${qs({ campaign: id, part: "newcomers", pageSize: 5 })}`).catch(() => none),
+  ]), [id], { keepWhileReading: false });
+  const [top, fresh] = data || [null, null];
   if (!id) return null;
   const reports = [
     { key: "gifts", label: "Every gift to this campaign", source: "goal-raised", params: { campaign: id }, file: "gifts" },

@@ -3,13 +3,14 @@
 //
 // The three are presets marked `lifecycle` (shared/journeyShape.js). Pressing
 // one makes it OFF, with every step editable, through the builder's own
-// pressPreset. Turning any journey on first reads GET /journeys/:id/turn-on,
+// pressPreset. Turning any journey on first opens a dialog that reads GET /journeys/:id/turn-on,
 // which says who is in it, what starts it, and on which day each step lands
 // in whose queue. Nothing is turned on until "Turn it on" in the dialog.
 import { useState } from "react";
 import { T, Modal } from "./shared";
 import { apiFetch } from "../api";
 import { DonorLink } from "./RecordLink";
+import { useLiveRead } from "../lib/liveRead";
 
 const BTN = { font: "inherit", fontSize: 13, fontWeight: 600, borderRadius: 9, padding: "9px 15px", cursor: "pointer", border: "1px solid " + T.bg3, background: "transparent", color: T.ink };
 const BTN_GO = { ...BTN, background: T.greenDk, borderColor: T.greenDk, color: T.white, fontWeight: 700 };
@@ -38,10 +39,21 @@ export function ReadyJourneys({ presets = [], onPick }) {
   );
 }
 
-// The confirm. `plan` is GET /journeys/:id/turn-on's answer.
-export function TurnOnDialog({ plan, busy, onConfirm, onClose }) {
+// The confirm. It reads GET /journeys/:id/turn-on, and reads it again when a
+// step or a plan is saved while it is open, so "who is in it" stays true.
+export function TurnOnDialog({ id, busy, onConfirm, onClose }) {
   const [showAll, setShowAll] = useState(false);
-  if (!plan) return null;
+  const { data: plan, error } = useLiveRead("journey.turn-on", ["task", "person"],
+    () => apiFetch(`/journeys/${encodeURIComponent(id)}/turn-on`), [id]);
+  if (!plan) {
+    return (
+      <Modal onClose={onClose} title="Turn on this journey">
+        <div data-testid="jb-turn-on-reading" role="status" style={{ fontSize: 13.5, color: T.ink }}>
+          {error ? (error.message || "Steward could not read what it would do. Try again in a minute.") : "Reading what it would do…"}
+        </div>
+      </Modal>
+    );
+  }
   const people = plan.inIt?.people || [];
   return (
     <Modal onClose={onClose} title={`Turn on "${plan.journey?.name || "this journey"}"`}>
@@ -77,8 +89,4 @@ export function TurnOnDialog({ plan, busy, onConfirm, onClose }) {
       </div>
     </Modal>
   );
-}
-
-export async function loadTurnOn(id) {
-  return apiFetch(`/journeys/${encodeURIComponent(id)}/turn-on`);
 }
