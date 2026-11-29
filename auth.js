@@ -269,6 +269,21 @@ async function requireAuth(req, res, next) {
         return res.status(refusal.status).json(refusal.body);
       }
     }
+    // ── ACCESS-4 · THE TEAM TABLE (after the viewer, whose refusal says view-only) ──
+    // Billing is an admin's; the Major Gifts page, and Giving strength wherever
+    // it rides, are for admins and staff with the Major gifts tick. Decided by
+    // the route that matched (server/auth/roleRules.js), so a new route is under
+    // the rule the day it is added.
+    {
+      const RR = require("./server/auth/roleRules");
+      req.user.majorGifts = req.user.role === "admin" || !!(req.user.portfolio && req.user.portfolio.canMajorGifts);
+      const refusal = RR.refusalFor(req);
+      if (refusal) {
+        if (req.audit) req.audit.skip(refusal.body.error);
+        return res.status(refusal.status).json(refusal.body);
+      }
+      RR.shapeAnswers(req, res);
+    }
     next();
   } catch (err) {
     next(err);
