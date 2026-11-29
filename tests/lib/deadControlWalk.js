@@ -1,0 +1,86 @@
+// tests/lib/deadControlWalk.js · GUARD-1 item 1, smoke-walk's last leg. EVERY CONTROL ANSWERS.
+//
+// On every screen the walk opens (Home, every rail tab, a donor's profile and each of its tabs,
+// the public Lost and Found audit, and Home as a staff member without Major Gifts), every enabled
+// button, link and menu item is clicked, and a click that changes nothing within two seconds (no
+// request, no dialog, no navigation, no change to the page) fails the walk. tests/lib/deadControls.js
+// is the pass and says what counts. It runs LAST: its clicks write (a thread planned, a section
+// moved), and every other leg reads the demo as it was seeded.
+//
+// The fleet's cases, red on main (5d3f… GUARD-1's report has the run):
+//   · Home's "Open the pipeline" for a staff member without Major Gifts: the move was refused and
+//     landed on Home, where she already was. Nothing happened.
+//   · The top bar's org pill (shown once a browser has used two orgs): drawn as a button, a <div>.
+//   · Lost and Found's "Run the free audit" with no file, and the note dialog's "Attach a file":
+//     each opens the system file picker, which this pass counts (a file chooser is a dialog).
+//   · "Show one at a time" in the Thread: answered on main (it folds the list back).
+"use strict";
+
+const { deadControls } = require("./deadControls");
+
+async function everyControlAnswers(browser, { auth, api, password, officer = null, APP, ok, tabs, donorId, profileTabs }) {
+  profileTabs = profileTabs.filter(t => t !== "related");   // the rail's Household and related is a dialog, reached from its tabs
+  if (!officer && api) {   // the seeded staff member, who has no Major Gifts tick
+    const off = await api("POST", "/auth/login", null, { email: "officer@harborlight.demo", password });
+    officer = off.status === 200 ? off.body : null;
+    ok("the walk can sign in as the seeded staff member", !!officer, off.status);
+  }
+  const t0 = Date.now();
+  const global = new Map();
+  const pageFor = async (a, { orgsSeen } = {}) => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    await page.addInitScript(([t, u, o, seen]) => {
+      localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o);
+      // A browser that has been signed in to two orgs: the top bar names the org (HARDEN-1), and its pill is a control.
+      if (seen) localStorage.setItem("steward_orgs_seen", seen);
+    }, [a.token, JSON.stringify(a.user), JSON.stringify(a.org), orgsSeen ? JSON.stringify(orgsSeen) : null]);
+    return page;
+  };
+  const settleOn = page => async () => {
+    await page.waitForFunction(() => {
+      const m = document.querySelector(".app-content") || document.querySelector("main") || document.body;
+      return (m.innerText || "").trim().length > 0 && m.querySelectorAll("*").length > 8;
+    }, null, { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(300);
+  };
+  const screen = async (page, name, url, prep) => {
+    const settle = settleOn(page);
+    await page.goto(APP + url, { waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => {});
+    await settle();
+    if (prep) await prep(page);
+    const r = await deadControls(page, { what: name, global, settle, max: 30 });
+    ok(`every control answers a click · ${name} (${r.checked} checked)`, r.dead.length === 0, r.dead.slice(0, 6));
+    ok(`a destructive control asks first · ${name}`, r.acted.length === 0, r.acted.slice(0, 4));
+    return r;
+  };
+
+  const page = await pageFor(auth, { orgsSeen: [auth.org && auth.org.id, "org_another_seen"] });
+  await screen(page, "Home", "/dashboard");
+  for (const id of tabs) await screen(page, `tab ${id}`, `/app/${id}`);
+  if (donorId) for (const tab of profileTabs) {
+    await screen(page, `donor profile · ${tab}`, `/donors/${encodeURIComponent(donorId)}`, async p => {
+      if (tab === "activity") return;
+      const b = p.locator(`.dp-tabs [data-tab="${tab}"]`).first();
+      if (await b.count()) { await b.click().catch(() => {}); await p.waitForTimeout(700); }
+    });
+  }
+  await page.close();
+
+  const pub = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await screen(pub, "Lost and Found (no file)", "/tools/lost-and-found");
+  await pub.close();
+
+  if (officer) {
+    const o = await pageFor(officer);
+    const r = await screen(o, "Home, as staff without Major Gifts", "/dashboard");
+    void r;
+    await o.close();
+  }
+  // A rail or top-bar control that did nothing on the one screen that showed it never got its
+  // second screen: it is dead too.
+  const once = [...global].filter(([, v]) => v !== "alive" && v !== "dead").map(([k, v]) => `${v} · ${k.replace(/^\w+\|/, "")}`);
+  ok("every control answers a click · the controls shown on one screen only", once.length === 0, once.slice(0, 6));
+  console.log(`  · every-control pass: ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+}
+
+module.exports = { everyControlAnswers };
