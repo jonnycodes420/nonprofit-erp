@@ -57,3 +57,6 @@ export function useListFilters() {
   const clear = () => set(EMPTY_FILTERS);
   return { f, set, clear };
 }
+
+// DATA-1 item 5: the list's read is shared/listQuery.js, the one the server's tab counts build too.
+export { listQuery } from "../../../shared/listQuery.js";

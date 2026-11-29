@@ -41,6 +41,7 @@ import { droppedSpreadsheet, filesAsOne, isFileDrag, SheetDropTarget } from "./S
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { usePreviewChoice, PreviewToggle, StagedNotice } from "./import/ImportPreview";   // ONBOARD-1: "Preview first"
 import { previewHeadline } from "../../../shared/importHeadline.js";   // NUMBERS-10: the headline foots the file
+import { ImportReceiptExtras } from "./settings/ImportReceiptExtras";   // DATA-1 items 2 and 3
 
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "12px 14px" };
 const h3 = { fontSize: 13, fontWeight: 800, color: T.ink, margin: "0 0 6px" };
@@ -940,6 +941,8 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                 )}
               </div>
             )}
+            {/* DATA-1 items 2 and 3: the import ends on its own clean-up, and its receipt to forward */}
+            {!undone && result.importId && <ImportReceiptExtras importId={result.importId} style={{ marginTop: 10 }} />}
             <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
               {result.importId && <div style={{ flex: "1 1 260px" }}><ImportUndo importId={result.importId} onUndone={r => setUndone(r.sentence || "Undone.")} />
                 {!undone && <div data-testid="sheet-undo-until" style={{ ...small, marginTop: 6 }}>{(result.undo && result.undo.sentence) || undoWords(undoUntil("sheet", committedAt.current || new Date()), { shape: "sheet" })}</div>}</div>}

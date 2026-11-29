@@ -37,9 +37,10 @@ function mount(ctx) {
     res.json(await ST.previewEligible(query, req.user.orgId));
   }));
 
-  app.get("/imports/:id/verify", requireAuth, wrap(async (req, res) => {
+  // DATA-1: the check page's answer as a function, so the receipt's PDF reads the same figures
+  async function verifyDetail(req) {
     const r = await importRow(req);
-    if (!r) return res.status(404).json({ error: "import_not_found" });
+    if (!r) return null;
     const summary = parse(r.summary_json);
     const file = summary.moveFile || null;
     const vf = summary.verifyFile || {};
@@ -62,7 +63,7 @@ function mount(ctx) {
     const heldByKey = sheet ? await ST.heldForIds(query, req.user.orgId, r.id, spotKeys, { LIFETIME, GIFT_COUNT, LAST_DATE })
       : await ST.heldForKeys(query, req.user.orgId, r.id, spotKeys, { LIFETIME, GIFT_COUNT, LAST_DATE });
     const spot = V.spotCheck({ fileSpot: vf.spot || [], heldByKey });
-    res.json({
+    return {
       import: { id: r.id, name: r.name, sourceFilename: r.source_filename, committedAt: r.committed_at, by: r.actor_user_name,
         state: stateOf(r), stagedAt: r.staged_at, acceptedAt: r.accepted_at, acceptedByName: r.accepted_by_name,
         acceptReason: r.accept_reason, acceptedOnBehalf: !!r.accepted_on_behalf,
@@ -79,7 +80,13 @@ function mount(ctx) {
         money: "Your file's total is every row in it, read once when the file was opened. In Steward is what this import holds, to the cent.",
         spot: "Ten donors picked at random from the file when it was imported: the file's own rows for each, beside their lifetime, last gift and gift count in Steward.",
       },
-    });
+    };
+  }
+  module.exports.verifyDetail = verifyDetail;
+  app.get("/imports/:id/verify", requireAuth, wrap(async (req, res) => {
+    const out = await verifyDetail(req);
+    if (!out) return res.status(404).json({ error: "import_not_found" });
+    res.json(out);
   }));
 
   app.post("/imports/:id/accept", requireAuth, requireAdmin, wrap(async (req, res) => {

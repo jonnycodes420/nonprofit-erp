@@ -244,7 +244,8 @@ async function fieldsFor(orgId) {
   const ev = events.map(e => ({ value: e.id, label: e.date ? `${e.name} (${String(e.date).slice(0, 10)})` : e.name }));
   const choices = {
     owner: [{ value: "none", label: "No owner" }, ...owners.map(u => ({ value: u.id, label: u.name }))],
-    tags: tags.map(t => ({ value: t.tag, label: t.tag })),
+    // DATA-1: an import's own flags (has-refused-rows:N, shares-id:X) are not tags a person picks (donorTags.js)
+    tags: tags.filter(t => !require("./donorTags").isInternalTag(t.tag)).map(t => ({ value: t.tag, label: t.tag })),
     group: groups.map(g => ({ value: g.id, label: g.name })),
     fund: funds.map(x => ({ value: x.id, label: x.name })),
     campaign: campaigns.map(x => ({ value: x.id, label: x.name })),

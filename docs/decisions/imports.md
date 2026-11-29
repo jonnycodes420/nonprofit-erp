@@ -596,3 +596,11 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - No value column is ONE blocking question ("What were these items worth?"): a value per item, or "$0 value (fully deductible)". Never assumed.
 - With the gala linked, each item is matched by name in the gala's auction or made there, marked paid by its gift; an auction made for the gala is made already closed. What the import made carries `import_id`, and Undo removes it (`server/events/auctionImport.js`).
 - Linking an auction sheet to an event on the calendar dates its gifts on the event's day, so each gets a receipt.
+
+## DATA-1 · the receipt to forward, and an import's own clean-up (2026-11-28)
+
+- `GET /imports/:id/receipt/pdf` prints `importDetail` (the receipt's own answer) and `verifyDetail` (the check
+  page's). It computes no figure; a new figure on the receipt goes in those answers first. `tests/real-shaped.test.js`
+  reads the PDF's text back against both.
+- The receipt's "N suggestions for the people this file brought in" is Data health's queue filtered to the people the
+  import created (`?importId=`); it opens Data health at `/donors?view=health&dhImport=<id>`.

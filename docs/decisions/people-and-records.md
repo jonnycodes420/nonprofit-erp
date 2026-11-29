@@ -705,3 +705,16 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
 - A delete that carries money or people goes through removal.js: the old routes answer through `routes/removal.js` `removeThrough(req, res, kind, id)`, with kinds in `server/removal/moneyKinds.js` (grant, transaction, opportunity, program, journey, volunteer_hours). `scripts/ci/delete-scan.js` (CI guard) fails a new `app.delete(` that hard-deletes a table with money or person ids without it; its ALLOW list says why each exception stands.
 - A grant's money on the funder (its award pledge and the gifts that paid it) is named in its confirm with two ways forward; "Remove them too" runs the one gift delete and the one pledge delete first, so receipts are checked as for any gift.
 - Staging's walkers' trash is tidied by `scripts/ops/staging-trash-tidy.js --staging` (dry run; `--apply` purges through `purgePeople`).
+
+## DATA-1 · Data health suggests; a field shows its history (2026-11-28)
+
+- **Data health is a queue of suggestions** (`server/dataHealth/suggestions.js`): one row per suggestion, the count
+  at the top is the length of the list, and a new kind of check adds a kind there, not a second list. An accept goes
+  through an existing write (a merge, `name_fixes`, `donor_address_history`, the record) and the after-change step;
+  it never invents a value: a ZIP or address is proposed only when the record or a neighbour on file holds it.
+- **A dismissal is keyed by the value it was about** (`data_health_dismissals`), so it never comes back for the same
+  reason and comes back if the value changes. A duplicate's dismissal is the `pair` one the duplicates line keeps.
+- **Accept all of duplicates is the bulk merge's rule**: high confidence, one household, each person once.
+- **A field's history reads the audit trail and nothing new.** The trail keeps no copy of a person's name, email,
+  phone or address (FIX-12); History says who changed it, when and from where, and says plainly that the values are
+  not kept. Never add those values to the audit log to fill the gap.
