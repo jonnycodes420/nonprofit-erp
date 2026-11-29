@@ -722,6 +722,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
   const fileFpCounts = new Map();
   const matchesExisting = [];  // rows that look like an existing gift — imported, and flagged
   const toInsert = [];
+  const { kindOfWords } = await import("../../shared/importRowKind.js");   // TYPES-1: one rule for a row's kind
   for (const g of gifts) {
     // BUILD-73 Part 2 — the money seam; was Math.round(rawAmt).
     const hCents = toCents(g.amount);
@@ -731,6 +732,11 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
     roundingAdjustment += round2(rawAmt - amt);
     if (!g.donorId || !validDonorIds.has(g.donorId)) { invalid++; ledger.errored("donor_not_in_org", amt); continue; }
     if (amt === 0) { invalid++; ledger.skipped("zero_amount", amt); continue; }
+    // TYPES-1: a soft credit or a pledge is never money received; this door writes gifts only, so it sets them aside by name
+    const rowKind = kindOfWords(g.type).kind;
+    if (rowKind === "soft_credit") { invalid++; ledger.skipped("soft_credit_not_money", amt); continue; }
+    if (rowKind === "pledge") { invalid++; ledger.skipped("pledge_not_money", amt); continue; }
+    if (amt < 0) { invalid++; ledger.skipped("refund_without_gift", amt); continue; }
     const date = normalizeGiftDate(g.date);
     if (!date) { invalid++; ledger.errored("unparseable_or_missing_date", amt); continue; }
     // TRUTH-6 (W-1109-Finance-15): a row dated after today comes in as a
@@ -753,7 +759,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
       }
       fileFpCounts.set(rowKey, (fileFpCounts.get(rowKey) || 0) + 1);
     }
-    toInsert.push({ donorId:g.donorId, amount:amt, date, type:g.type||"cash", campaign:g.campaign||"", fund_id:g.fund_id||null, notes:g.notes||"", externalId, rowKey,
+    toInsert.push({ donorId:g.donorId, amount:amt, date, type: rowKind === "pledge_payment" ? "cash" : (g.type||"cash"), campaign:g.campaign||"", fund_id:g.fund_id||null, notes:g.notes||"", externalId, rowKey,
       paymentMethod: valueAs("paymentMethod", String(g.paymentMethod || "").trim().slice(0, 60)) || null });
   }
   const duplicateCandidates = {

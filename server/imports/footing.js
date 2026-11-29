@@ -65,6 +65,11 @@ function importFooting(row, summary) {
   const rowsIn = n(row.rows_in), created = n(row.gifts_created), pledges = n(s.pledgesCreated ?? sc.pledgesCreated),
         aside = n(row.rows_set_aside), errored = n(row.rows_errored);
   const rows = { file: rowsIn, written: created + pledges, gifts: created, pledges, aside, errored, balanced: rowsIn === created + pledges + aside + errored };
+  // TYPES-1: a spreadsheet import stores the one receipt (shared/importReceipt.js): every row typed once, people-only
+  // rows and soft credits included, so its rows are the receipt's and the line is the receipt's sentence
+  const rc = s.receipt && typeof s.receipt === "object" && s.receipt.parts ? s.receipt : null;
+  if (rc) Object.assign(rows, { written: rc.written, pledges: rc.parts.pledge, softCredits: rc.parts.soft_credit, peopleOnly: rc.parts.person,
+    balanced: rc.balanced && rowsIn === rc.file && aside === rc.parts.aside + rc.parts.already && errored === 0 });
   // Dollars.
   const inC = c(row.dollars_in), madeC = c(row.dollars_created),
         pledgeC = s.pledgeDollarsCreated != null ? c(s.pledgeDollarsCreated) : sc.pledgeCents != null ? n(sc.pledgeCents) : 0,
@@ -97,7 +102,7 @@ function importFooting(row, summary) {
   rows.already = already; rows.setAside = aside - already;
   const nr = (k, one, many) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
   const peopleOnly = row.shape === "sheet" && !created && !pledges && !already && n(s.personRowsInFile) > 0 && !dollars.asideBy.length;
-  const rowsSentence = peopleOnly
+  const rowsSentence = rc ? rc.sentence.replace(/[✓✗]$/, rows.balanced ? "✓" : "✗") : peopleOnly
     ? `${nr(n(s.personRowsInFile) + aside, "row", "rows")} in the file = ${nr(n(sc.donorsCreated ?? row.donors_created), "person created", "people created")}${n(s.peopleMatched) ? ` + ${n(s.peopleMatched).toLocaleString("en-US")} already here` : ""} + ${aside.toLocaleString("en-US")} set aside ${rows.balanced ? "✓" : "✗"}`
     : `${nr(rowsIn, "row", "rows")} in the file = ${(created + pledges).toLocaleString("en-US")} written`
     + `${already ? ` + ${already.toLocaleString("en-US")} already here` : ""} + ${(aside - already).toLocaleString("en-US")} set aside${errored ? ` + ${errored.toLocaleString("en-US")} errored` : ""} ${rows.balanced ? "✓" : "✗"}`;

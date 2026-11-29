@@ -142,6 +142,22 @@ Defined once. Use these words in code, copy and briefs.
   (`shared/fiscalPeriod.js`: "FY 2026–27", or "FY 2026" when it is the calendar year). A screen
   that means the calendar year says "2026" and computes the calendar year on purpose.
 
+## Types that cannot collapse into each other (TYPES-1)
+
+- **A row of a file is typed once, before any writer sees it.** `shared/importRowKind.js` reads a Type, Status or
+  Method cell into exactly one kind (`kindOfWords`: gift, pledge, pledge payment, soft credit, refund, in-kind), for
+  every door (the one reader, the old mapper and workbook, Gift history), and `typedRows` turns the reader's plan into
+  one record per row (gift, pledge, pledge payment, soft credit, refund, person only, set aside with its reason). The
+  commit refuses a plan in which a row is two types or none. A new door calls these; it does not read the words itself.
+- **The database refuses what can't be true** (`server/db/ddl/builds/2026-11-29-types1.js`): a gift's date is a calendar
+  day or NULL; a soft or matching credit, or a pledge, is never a `gifts` row; a refund points at a gift received in its
+  org; a pledge payment points at its pledge; a soft credit points at a gift that is money. The kind is checked at once,
+  the links when the transaction commits. Old rows are never re-checked; `scripts/ops/types1-census-readonly.js` counts them.
+- **Every import balances, and one function says so.** `shared/importReceipt.js` `receiptOf` counts the rows of the
+  file (never the header) by their one type; the preview's headline, the stored receipt, the footing, its PDF and the
+  check page render it. `tests/import-invariant.test.js` generates a thousand seeded files and holds rows, dollars
+  (receipt, PDF, database, Lifetime), types and Undo to their keys.
+
 ## Size
 
 No new file over 1,500 lines. A file already over that may only shrink, and the ratchet allows it

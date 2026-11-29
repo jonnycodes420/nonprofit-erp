@@ -792,6 +792,10 @@ async function writePlan({ req, body, importId, who, report }) {
   const Rm = await R();
   if (!u.ready) return { status: 409, body: { error: "questions_open", message: `${u.questions.length} ${u.questions.length === 1 ? "question needs" : "questions need"} an answer first.`, questions: u.questions } };
   if (!u.gifts.length && !u.pledges.length && !u.people.length) return { status: 400, body: { error: "nothing", message: "Nothing in this file is a person or a gift." } };
+  // TYPES-1: every row is typed once before any writer sees it (shared/importRowKind.js); a row read as two types,
+  // or as none, is a plan this door does not write
+  { const tr = (await import("../shared/importRowKind.js")).typedRows(u);
+    if (tr.conflicts.length || tr.missing.length) return { status: 409, body: { error: "rows_not_typed", message: `${tr.conflicts.length + tr.missing.length} ${tr.conflicts.length + tr.missing.length === 1 ? "row was" : "rows were"} not read as exactly one thing (a gift, a pledge, a soft credit, a refund, a person or set aside), so nothing was imported.`, rows: [...tr.conflicts, ...tr.missing].slice(0, 20) } }; }
   // IMPORT-12: a refund is a gift row of its own, negative, written with the gifts and pointed at its gift after
   u.gifts = [...u.gifts, ...require("../server/imports/giftExtrasWrite").refundsToWrite(u)];
   const [already] = await query("SELECT id FROM imports WHERE id=? AND org_id=?", [importId, orgId]);
@@ -1098,7 +1102,11 @@ async function writePlan({ req, body, importId, who, report }) {
   // A row already here (a second import of the same file) is set aside as such.
   const giftRows = u.gifts.filter(g => g.kind !== "installment");
   const asideCents = u.aside.reduce((n, x) => n + (x.cents || 0), 0);
-  const rowsIn = giftRows.length + u.pledges.length + u.aside.length;
+  // TYPES-1: one receipt (shared/importReceipt.js): the rows in the file are every row the reader read (never the
+  // header), each one typed once: gifts, pledge payments, refunds, pledges, soft credits, people only, already here, set aside
+  const HL = await import("../shared/importHeadline.js");
+  const receipt = (await import("../shared/importReceipt.js")).receiptOf(u, { already: dupLines });
+  const rowsIn = receipt.file;
   const dollarsInCents = giftRows.reduce((n, g) => n + g.cents, 0) + u.pledges.reduce((n, p) => n + p.pledgeCents, 0) + asideCents;
   summary.counts = { ...u.counts, giftsCreated, giftCents, pledgesCreated, pledgeCents, duplicates, donorsCreated, attendees: summary.attendees, installmentGifts, installmentCents };
   // FIX-58 · ONE ACCOUNTING. The preview said "106 gifts $124,290" and the
@@ -1129,9 +1137,8 @@ async function writePlan({ req, body, importId, who, report }) {
   summary.undatedGiftIds = (await query("SELECT id FROM gifts WHERE org_id=? AND import_id=? AND date IS NULL", [orgId, importId])).map(r => r.id);
   // NUMBERS-10 item 6: the headline foots the file, rows and dollars, and names the scheduled gifts (shared/importHeadline.js).
   const sch = await require("../shared/numbers/scheduled").scheduledOfImport(query, orgId, importId);
-  summary.headline = (await import("../shared/importHeadline.js")).importHeadline({ done: true, gifts: giftsCreated, giftCents,
-    scheduled: sch.n, scheduledCents: sch.cents, pledges: u.pledges.length, pledgeCents: u.pledges.reduce((n, p) => n + p.pledgeCents, 0),
-    already: dupLines.size, alreadyCents: duplicateCents, aside: u.aside.length, asideCents });
+  summary.headline = HL.importHeadline(HL.headlineArgs(u, { already: dupLines, scheduled: sch, done: true }));   // TYPES-1: the receipt's parts
+  summary.receipt = { file: receipt.file, written: receipt.written, parts: receipt.parts, cents: receipt.cents, balanced: receipt.balanced, sentence: receipt.sentence };
   summary.totals = u.totals;
   summary.fileKey = fileFingerprint(body);   // IMPORT-10: the same file is known again (server/imports/importedBefore.js)
   summary.aside = u.aside.slice(0, 500);
@@ -1144,7 +1151,7 @@ async function writePlan({ req, body, importId, who, report }) {
                                   rows_set_aside, rows_errored, dollars_in, dollars_created, actor_user_id, actor_user_name, summary_json)
              VALUES (?,?,?,?,'sheet',NOW(),?,?,?,?,0,?,?,?,?,?)`,
     [importId, orgId, (body.fileName || "Spreadsheet").slice(0, 200), body.fileName || null,
-     rowsIn, giftsCreated, donorsCreated, u.aside.length + duplicates, dollarsInCents / 100, giftCents / 100, who.id, who.name, JSON.stringify(summary)]);
+     rowsIn, giftsCreated, donorsCreated, receipt.parts.aside + receipt.parts.already, dollarsInCents / 100, giftCents / 100, who.id, who.name, JSON.stringify(summary)]);
   // ONBOARD-1: "Preview first" hides the batch in this same transaction; if it cannot be held back whole, nothing is written.
   const staged = req.body && req.body.preview === true ? await require("../server/onboard/staging").stageImport({ query, run }, orgId, importId, { rollback: true }) : null;
   if (staged && !staged.staged) return { status: 409, body: { error: "preview_not_possible", message: staged.sentence, sentence: staged.sentence } };
@@ -1159,7 +1166,7 @@ async function writePlan({ req, body, importId, who, report }) {
   // IMPORT-13: the undo date, once, from the run's own commit time in the org's zone (the Imports list's one function)
   const undo = await undoOf(orgId, importId);
   return { status: 201, touched: [...touched], body: { importId, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
-    aside: u.aside.length, sentence, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
+    aside: receipt.parts.aside, receipt: summary.receipt, sentence, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
     undatedGifts: summary.undatedGiftIds.length, attendees: summary.attendees, eventName: evName || null,
     eventDateKnown: !!evDate, optOuts: u.counts.optOuts, doNotContact: u.counts.doNotContact,
     columnAccount: u.columnAccount, button: summary.button, reconciled: true, giftLine: summary.giftLine,

@@ -237,6 +237,9 @@ async function main() {
     await require("./lib/import14Round2").import14Round2({ ok, api, q, freshOrg, importJob, surfaces, drainQueue });
   };
   if (process.env.REAL_SHAPED_ONLY === "I14") { await i14(); await closeDb(); summary(); return; }
+  // TYPES-1: REAL_SHAPED_ONLY=T1 runs §T1 alone (tests/lib/types1Checks.js, the fleet's typed file); CI runs everything.
+  const t1 = () => require("./lib/types1Checks").types1({ ok, api, q, freshOrg, importJob, surfaces });
+  if (process.env.REAL_SHAPED_ONLY === "T1") { await t1(); await closeDb(); summary(); return; }
   const ORG = "org_hs1real";
   const tok = await freshOrg(ORG, "Real-shaped (test)");
   const gSheets = await sheetsOf("jp-gift-history-287.xlsx");
@@ -686,6 +689,7 @@ async function main() {
   await n11c();   // NUMBERS-11 item 3 (§N11C)
   await i13();   // IMPORT-13: the gauntlet
   await i14();   // IMPORT-14: round 2
+  await t1();   // TYPES-1: the fleet's typed file
 
   await closeDb();
   summary();
