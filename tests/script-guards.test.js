@@ -433,6 +433,9 @@ const PROD_READONLY = [
   // for an hours sum without SERVED and a Donor label drawn from stored roles. No server, no database,
   // no network, no writes. Exit 1 on a finding.
   "donor-label-scan",
+  // GUARD-1 — the unwired-controls scan, and arch-check's module for it. A pure SOURCE scan (client/src
+  // .jsx) for a <button> or <a> with no behaviour. No server, no database, no network, no writes.
+  "unwired-controls",
   // FIX-3 C — is there a real person in the demo? READ ONLY transaction,
   // SELECTs only, ROLLBACK; a remote DATABASE_URL needs --i-know-this-is-prod
   // and the /health identity match. Prints the offending rows, exits 1.
