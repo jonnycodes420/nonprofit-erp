@@ -9,6 +9,7 @@ import { parseExclusionValue } from "./customFieldShape.js";
 import { tokenizeText, containsTokenRun, eitherContainsTokenRun } from "./textMatch.js";
 import { parseBirthday } from "./birthday.js";
 import { countLabel, plural } from "./countWords.js";
+import { decodeUtf16 } from "./localeCells.js";   // IMPORT-14: a UTF-16 file is read as UTF-16
 // Pure, JSX/React-free import-shape detection + transaction grouping — kept in a
 // lib (like client/src/lib/money.js) so the Node suite can unit-test it directly
 // (tests/import-shape.test.js dynamic-imports it). Donors.jsx imports these so
@@ -212,6 +213,7 @@ export function normalizeDate(val, opts = {}) {
     if (r = civil(+m[1], +m[2], +m[3])) return r;
     return { value: null, warn: `not a real calendar date '${s}'` };
   }
+  if (m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/)) return civil(+m[3], +m[2], +m[1]) || { value: null, warn: `not a real calendar date '${s}'` };   // IMPORT-14: 15.03.2026 is day first
   // Excel serial — 5-digit day count from 1899-12-30 (Lotus epoch, bug and all)
   if (/^\d{5}$/.test(s)) {
     const n = parseInt(s, 10);
@@ -648,6 +650,7 @@ export function repairDoubleEncodedText(text) {
 // repair is per line. Never emits U+FFFD.
 export function decodeSpreadsheetBytesDetailed(bytes) {
   const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  { const w = decodeUtf16(buf); if (w) return { text: w.text.replace(/^\uFEFF/, ""), cp1252Lines: [], mojibakeRepaired: 0, mojibakeRepairs: [], encoding: w.encoding }; }
   let start = 0;
   if (buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) start = 3;
   const body = start ? buf.subarray(start) : buf;

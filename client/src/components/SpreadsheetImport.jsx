@@ -22,6 +22,7 @@ import ImportGiftLine from "./ImportGiftLine";   // FIX-58: one accounting
 import { FirstLook } from "./Insights";   // INSIGHTS-1 the first look
 import { errorMessage, isNetworkFailure } from "../lib/domainError";
 import { pageOrgName } from "../lib/orgBinding";
+import { unreadableText } from "../../../shared/localeCells";   // IMPORT-14: a file whose characters didn't read is refused
 import { decodeSpreadsheetBytesDetailed, extractWorkbookFromSheetJS, analyzeWorkbookSheet, classifyWorkbookSheets } from "../../../shared/importShape";
 import { gridsFromWorkbook, gridFromText, SHEET_ROLES, pledgeMoneyWords, readsAsWorkbook } from "../../../shared/sheetRead";
 import { WorkbookImport } from "./WorkbookImport";
@@ -33,6 +34,8 @@ import { RowChecksPreview, RowChecksCounted } from "./import/RowChecks";   // IM
 import { EventSuggest, EventMatchQuestion, dayOf } from "./import/EventPick";   // IMPORT-10: the event you meant
 import { ImportedBefore } from "./import/ImportedBefore";   // IMPORT-10: the same file twice is asked
 import { FileChoices, FILE_CHOICE_IDS } from "./import/FileChoices";   // IMPORT-13: unreadable dates, email-only rows, changed gifts, notes
+import { PeopleQuestions, MatchedList } from "./import/PeopleQuestions";   // IMPORT-14: who is already here, asked in groups
+import { NewFunds } from "./import/NewFunds";   // IMPORT-14: funds the org doesn't have are asked
 import { told } from "../lib/stewardTold";   // HOME-3: the pages behind the window re-read
 import { droppedSpreadsheet, filesAsOne, isFileDrag, SheetDropTarget } from "./SheetDropTarget";   // PERF-4
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
@@ -92,6 +95,8 @@ export async function readSheetFile(file) {
     return gridsFromWorkbook(XLSX.read(buf, { type: "array", cellDates: true }), XLSX);
   }
   const dec = decodeSpreadsheetBytesDetailed(buf);
+  const bad = unreadableText(dec.text);
+  if (bad) throw Object.assign(new Error(bad), { unreadable: true });
   return [{ name: "Sheet1", grid: gridFromText(dec.text) }];
 }
 
@@ -255,7 +260,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
         setPhase(`Read ${n(rows, "row")}${s.length > 1 ? ` on ${n(s.length, "sheet")}` : ""}. Matching the people in it with everyone already in Steward`);
         setSheets(s);
       }
-      catch (e) { if (live) { setMsg("Steward could not open that file: " + errorMessage(e)); setBusy(""); } }
+      catch (e) { if (live) { setMsg(e && e.unreadable ? e.message : "Steward could not open that file: " + errorMessage(e)); setBusy(""); } }
     })();
     return () => { live = false; };
   }, [file]);
@@ -349,7 +354,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
   const giftsQ = eventGiftsQ || (typeof answers.useEventDate === "boolean" && answers.eventDate ? giftsAsked : null);
   const pledgeQ = pledgeDueQ || (answers.pledgeDue ? pledgeAsked : null);
   useEffect(() => { const q = u && u.questions.find(x => x.id === "date"); if (q && !dateAsked) setDateAsked(q); }, [u, dateAsked]);
-  const otherQs = u ? u.questions.filter(q => !["date", "event", "eventGifts", "pledgeDue", "nearDuplicates", "giftsDeposited", "spouseLinks", "auctionValue", "eventMatch", "importedBefore", ...FILE_CHOICE_IDS].includes(q.id) && q.kind !== "column" && q.kind !== "deletedPerson" && q.kind !== "dateOrder") : [];
+  const otherQs = u ? u.questions.filter(q => !["date", "event", "eventGifts", "pledgeDue", "nearDuplicates", "giftsDeposited", "spouseLinks", "auctionValue", "eventMatch", "importedBefore", ...FILE_CHOICE_IDS].includes(q.id) && q.kind !== "column" && q.kind !== "newFunds" && q.kind !== "deletedPerson" && q.kind !== "dateOrder" && q.kind !== "person") : [];
   const dateOrderQs = u ? u.questions.filter(q => q.kind === "dateOrder") : [];   // IMPORT-9
   // FIX-59: two defaulted questions, each answered once for the file
   const nearQ = u ? u.questions.find(q => q.id === "nearDuplicates") : null;
@@ -640,6 +645,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             )}
 
             <FileChoices questions={u.questions} answers={answers} setAnswer={setAnswer} disabled={rereading} />
+            <NewFunds q={u.questions.find(q => q.kind === "newFunds")} answers={answers} setAnswers={setAnswers} disabled={rereading} />
             {/* FIX-59: gifts from a file were almost always banked already; Yes unless she says No */}
             {depositQ && (
               <div style={box} data-testid="sheet-question-deposited">
@@ -720,6 +726,9 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               onAnswer={(key, v) => setAnswers(a => ({ ...a, dateOrder: { ...(a.dateOrder || {}), [key]: v } }))} />
             <AuctionValues u={u} answers={answers} setAnswers={setAnswers} disabled={rereading} />
             <EventMatchQuestion q={u.questions.find(q => q.id === "eventMatch")} setAnswer={setAnswer} disabled={rereading} />
+            <PeopleQuestions u={u} answers={answers} setAnswers={setAnswers} disabled={rereading} />
+            <MatchedList u={u} />
+            {u.fromTrash && <div style={{ ...small, color: T.ink }} data-testid="sheet-from-trash">{u.fromTrash.sentence}</div>}
             {otherQs.length > 0 && (
               <div style={{ ...box, borderColor: T.gold500 }} data-testid="sheet-questions">
                 <div style={h3}>{otherQs.length === 1 ? "One thing Steward can't tell" : `${otherQs.length} things Steward can't tell`}</div>
@@ -852,6 +861,9 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                           value={!col.role ? "" : col.role === "ignore" ? "ignore" : "std:" + col.role}
                           onChange={v => setOverrides(o => ({ ...o, [`${t.key}|${col.index}`]: v === "ignore" ? "ignore" : String(v).replace(/^std:/, "") }))} />
                       </div>
+                      {/* IMPORT-14: a choice the cells refuse says why, on its column; it never reverts silently */}
+                      {(t.refused || []).filter(r => r.header === col.header).map((r, i) => (
+                        <div key={i} data-testid="sheet-column-refused" style={{ flex: "1 1 100%", fontSize: 12, color: T.ink, background: T.gold100, borderRadius: 6, padding: "4px 8px" }}>{r.reason}</div>))}
                     </div>))}
                 </div>))}
             </details>

@@ -125,9 +125,15 @@ const zip5 = z => String(z || "").replace(/[^0-9]/g, "").slice(0, 5) || null;
 const likeEscape = s => String(s).replace(/[\\%_]/g, c => "\\" + c);
 
 // One read name against one record's name: { strength, why } or null.
+// IMPORT-14: the numbers in a name are part of it. word() drops digits, so
+// "Scale2000 Donor 0031" and "Scale1000 Donor 0007" both read "scale donor" and
+// every one of 2,000 people was offered the same 8 records. Two names that
+// carry numbers are one name only when they carry the same numbers.
+const numbersIn = s => (String(s || "").match(/\d+/g) || []).map(x => x.replace(/^0+(?=\d)/, "")).join(" ");
 function nameFit(n, rec) {
   const r = parseName(rec);
   if (!r || !n || r.last !== n.last) return null;
+  if (numbersIn(n.raw) !== numbersIn(r.raw)) return null;
   if (n.middle.length && r.middle.length && n.middle[0] !== r.middle[0]) return null;   // a different middle initial is somebody else
   if (!n.first || !r.first) return { strength: "weak", why: "same last name" };
   if (n.first === r.first) return { strength: "strong", why: "same name" };
@@ -306,7 +312,7 @@ async function jointFor(orgId, names, person, q = query) {
 // Only for reads that happen inside one request; a write never goes through it.
 async function orgSnapshot(orgId, q = query) {
   const rows = await q(
-    `SELECT d.id, d.name, d.email, d.address, d.zip, d.household_id, d.spouse_name, d.is_client,
+    `SELECT d.id, d.name, d.email, d.phone, d.address, d.zip, d.household_id, d.spouse_name, d.is_client,
             d.external_donor_id, d.external_donor_ids, COALESCE(h.name,'') AS hh_name
        FROM donors d LEFT JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id
       WHERE d.org_id=? AND d.deleted_at IS NULL

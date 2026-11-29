@@ -1,0 +1,4 @@
+Account Number,First Name,Last Name,Email Address,Transaction Number,Date,Amount,Method,Transaction Fund,Transaction Campaign,Appeal,Type
+B-1001,Iris,Calloway,iris.c@round2.test,T-5001,2026-05-01,500.00,Check,Building Fund,Spring Drive 2026,Spring Letter,Donation
+B-1002,Jonah,Peretz,jonah.p@round2.test,T-5002,2026-05-02,45.00,Credit Card,General Fund,Spring Drive 2026,Spring Email,Donation
+B-1003,Kira,Lindqvist,kira.l@round2.test,T-5003,2026-05-03,1000.00,Check,Building Fund,Capital Campaign,Board Ask,Donation

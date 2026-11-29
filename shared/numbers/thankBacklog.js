@@ -36,14 +36,25 @@ const WAITING = (g = "g", d = "d", since = "?") =>
 const DRAFTED = (g = "g") =>
   `EXISTS (SELECT 1 FROM thank_you_drafts td WHERE td.org_id = ${g}.org_id AND (td.gift_id = ${g}.id OR ${g}.id = ANY(td.also_gift_ids)) AND td.sent_at IS NULL AND td.skipped_at IS NULL)`;   // ONE-MOVE-1: a gift folded into its day's draft is drafted
 
-// { n, cents, drafted, since } for one org.
+// IMPORT-14 item 5: a thank-you draft is READY when its gift still waits (WAITING of any date, EVER): a
+// draft for a scheduled gift whose day has not come, a refunded gift, sample data or a thanked gift is not
+// ready. Home's headline counted every open draft ("139 thank-yous ready") while its own detail line and
+// the Reports backlog said 132 gifts: the extra seven were drafts for scheduled December gifts. The card's
+// list and its headline both read this.
+const READY = (t = "td", g = "g", d = "d") =>
+  `(${t}.sent_at IS NULL AND ${t}.skipped_at IS NULL AND ${d}.deceased IS NOT TRUE AND ${WAITING(g, d, "'0001-01-01'")})`;
+
+// { n, cents, drafted, ready, since } for one org. `ready` is the drafts READY (the headline's number).
 async function backlog(query, orgId, since) {
   const [r] = await query(
     `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents,
-            COUNT(*) FILTER (WHERE ${DRAFTED("g")})::int AS drafted
+            COUNT(*) FILTER (WHERE ${DRAFTED("g")})::int AS drafted,
+            (SELECT COUNT(*)::int FROM thank_you_drafts td JOIN gifts g ON g.id = td.gift_id AND g.org_id = td.org_id
+               JOIN donors d ON d.id = td.donor_id AND d.org_id = td.org_id
+              WHERE td.org_id = ? AND ${READY("td", "g", "d")}) AS ready
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, since]);
-  return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, drafted: Number(r && r.drafted) || 0, since };
+      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, orgId, since]);
+  return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, drafted: Number(r && r.drafted) || 0, ready: Number(r && r.ready) || 0, since };
 }
 
 // Acknowledgments' backlog: the waiting gifts dated on or before `cutoff` (her N days), oldest first,
@@ -99,4 +110,4 @@ function backlogWords(b, sinceWords) {
   return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${tail}.`;
 }
 
-module.exports = { EVER, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, backlog, backlogWords, SENTENCE };
+module.exports = { EVER, READY, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, backlog, backlogWords, SENTENCE };

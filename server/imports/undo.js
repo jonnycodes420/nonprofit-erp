@@ -186,6 +186,9 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // FIX-37: undo while the recent-gift work runs: stop it first, so nothing
   // is written after the undo has read what to remove.
   await cancelRecentWork(orgId, id);
+  // IMPORT-14: what each person holds from this file, read before it goes, so the trash says what Restore gives back
+  const giftsByPerson = st.giftsByPerson || await require("../donors/restoreWords").removedByPerson(query, orgId, id);
+  if (!st.giftsByPerson) await saveState(orgId, id, { removed, giftsByPerson });
   const gifts = await query("SELECT id, donor_id, pledge_id FROM gifts WHERE org_id=? AND import_id=?", [orgId, id]);
   const giftIds = gifts.map(g => g.id);
   // LIVE-1 — the journeys this import's gifts started are stopped and taken
@@ -330,6 +333,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // FIX-52's count of the ones already deleted is kept.
   await step("moving the people this file created to the trash", 0, orphans.length);
   const made = await require("./undoMoves").trashCreated(require("../../db"), orgId, imp, orphans, who);
+  await require("../donors/restoreWords").stampRemoved(require("../../db"), orgId, id, giftsByPerson, made.moved.map(m => m.id));
   await onMoved([...made.moved, ...made.discarded]);
   removed.discarded = (Number((st.removed || {}).discarded) || 0) + made.discarded.length;
   removed.people = (Number((st.removed || {}).people) || 0) + made.moved.length + made.alreadyInTrash.length + made.discarded.length;

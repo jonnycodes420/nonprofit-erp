@@ -38,6 +38,7 @@ async function flows11Checks({ orgId, get, q, agree, diffs, skip, today }) {
         let listed = 0, n = 0;
         for (let page = 1; page <= 200; page++) {
           const f = await get(`/figures/gifts/rows?${params}&page=${page}&pageSize=200`).catch(() => null);
+          if (f && !Array.isArray(f.rows)) { diffs.push(`gift dialog: page ${page} did not answer (${JSON.stringify(f).slice(0, 120)})`); break; }   // IMPORT-14: said, never a crash
           if (!f || !f.rows.length) break;
           for (const r of f.rows) { listed += C(r.amount); n++; for (const x of r.refunds || []) listed += C(x.amount); if (r.counted === false) diffs.push(`gift dialog: a row not counted as a gift (${r.id}, ${r.detail}) is paged as one`); }
           if (page === 1 && f.notCounted) for (const x of f.notCounted.rows) listed += C(x.amount);
