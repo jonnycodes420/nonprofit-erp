@@ -307,7 +307,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
         {showPortfolioToggle && (
           <div style={{ display: "flex", background: T.bg2, borderRadius: T.radiusSm, padding: 3 }}>
             {[["mine", "My portfolio"], ["all", "All portfolios"]].map(([v, l]) => (
-              <button key={v} onClick={() => { setScope(v); if (v === "mine") setAssignedTo(""); }}
+              <button key={v} aria-pressed={scope === v && !assignedTo} onClick={() => { setScope(v); if (v === "mine") setAssignedTo(""); }}
                 style={{ background: scope === v && !assignedTo ? T.bgCard : "transparent", border: "none", borderRadius: 6, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, color: scope === v && !assignedTo ? T.ink : T.ink3, cursor: "pointer", boxShadow: scope === v && !assignedTo ? T.shadow : "none" }}>{l}</button>
             ))}
           </div>

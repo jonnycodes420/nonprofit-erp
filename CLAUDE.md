@@ -70,6 +70,7 @@ Every future build is checked against this (WHY-1, `docs/decisions/why.md`).
   not red. Red is only for a destructive confirm.
 - **The TDZ rule.** A module-scope or component-scope `const` is declared above every line
   that reads it. Shared consts go in one block under the imports. Run `scripts/ci/tdz-scan.js`.
+- **Seven classes of bug are designed out**, each with its rule, guard and owner in `ARCHITECTURE.md` ("Classes of bug we design out"); a brief names its class, and a fixed fleet FAIL adds `tests/fleet/<ID>.test.js`.
 - **A guard must be proven able to fail.** State what would make it fail, then plant that
   defect and watch it go red before you trust the green.
 - **At most ONE new test per build, and only if it guards money, donor data, email or
