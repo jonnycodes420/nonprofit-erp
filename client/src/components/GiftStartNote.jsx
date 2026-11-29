@@ -12,7 +12,9 @@ import { apiFetch } from "../api";
 
 const NoteModal = lazy(() => import("./StartedNotFinished").then(m => ({ default: m.NoteModal })));
 
-export function GiftStartActions({ t, isReadOnly, onChanged }) {
+// `compact` draws it as Home's one-line Thread draws Done: underlined words, no filled button.
+const COMPACT = { background: "none", border: "none", padding: "0 6px", minHeight: 44, color: T.ink, fontSize: 14, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2, cursor: "pointer", fontFamily: "inherit", flexShrink: 0, whiteSpace: "nowrap" };
+export function GiftStartActions({ t, isReadOnly, onChanged, compact = false }) {
   const [open, setOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const show = async () => {
@@ -27,7 +29,7 @@ export function GiftStartActions({ t, isReadOnly, onChanged }) {
   return (
     <>
       <button type="button" className="attn-row-action" data-testid="thread-gift-start-note" onClick={show} disabled={isReadOnly}
-        style={{ background: T.greenDk, border: "1.5px solid " + T.greenDk, borderRadius: 8, padding: "7px 14px", color: T.white, fontSize: 12, fontWeight: 700,
+        style={compact ? { ...COMPACT, opacity: isReadOnly ? 0.45 : 1 } : { background: T.greenDk, border: "1.5px solid " + T.greenDk, borderRadius: 8, padding: "7px 14px", color: T.white, fontSize: 12, fontWeight: 700,
                  cursor: isReadOnly ? "not-allowed" : "pointer", whiteSpace: "nowrap", opacity: isReadOnly ? 0.45 : 1 }}>Read the note</button>
       {open && (
         <Suspense fallback={null}>
