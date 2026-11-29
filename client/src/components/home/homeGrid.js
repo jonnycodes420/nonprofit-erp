@@ -34,6 +34,22 @@ export const HOME_GRID_CSS = `
 .home-shell .home-rail { order: 0; }
 /* HOME-7: two cards side by side (Major gifts and Planned giving; Recent gifts and Drift), one column on a phone */
 .home-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--h-4); align-items: start; }
+/* HOME-8: the Thread tab on Home, one line per step (threadCompact.jsx) */
+.home-thread-row:hover { background: ${T.ground || T.bg}; }
+@media (max-width: 600px) {
+  .home-thread-line { flex-wrap: wrap; row-gap: 2px !important; }
+  .home-thread-line > [data-testid="panel-thread-day"] { flex: 1 1 100% !important; }
+}
+/* HOME-8: a row of the five. Wide: rank, the name over the reason, the figure, Open. On a phone (HOME-7's report: the name
+   squeezed against the figure) it stacks: the name, then the figure and the reason, then Open. */
+.five-row { grid-template-columns: 28px minmax(0, 1fr) auto auto; grid-template-areas: "rank name fig btn" "rank what fig btn"; column-gap: 16px; row-gap: 2px; align-items: center; }
+.five-rank { grid-area: rank; align-self: start; } .five-name { grid-area: name; } .five-fig { grid-area: fig; } .five-btn { grid-area: btn; }
+.five-what { grid-area: what; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 600px) {
+  .five-row { grid-template-columns: 28px minmax(0, 1fr); grid-template-areas: "rank name" "rank fig" "rank what" "rank btn"; column-gap: 12px; row-gap: 4px; }
+  .five-what { white-space: normal; }
+  .five-btn { justify-self: start; margin-top: 6px; }
+}
 @media (min-width: 1100px) {
   .home-shell-top { display: grid; grid-template-columns: minmax(0, 7fr) minmax(300px, 3fr); align-items: stretch; }
   .home-rail { width: auto; }
