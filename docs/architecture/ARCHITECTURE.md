@@ -144,7 +144,6 @@ rather than writing a second.
 Every number on a screen is a `<Figure>` with a `source` (CLAUDE.md), so the place that computes it
 is also the place its rows come from.
 
-<<<<<<< HEAD
 ## The ledger layer (LEDGER-1)
 
 Every money figure and every count a person sees is a derivation from the ledger (gifts, refunds,
@@ -167,7 +166,7 @@ surfaces disagree after this, it is a display bug, findable in minutes.
 - **Two ratchets hold it** (`money-math`, `gift-counts` below): a new SUM over a money column, a client
   `reduce` over amounts, or a COUNT over gifts, giving or stages outside the layer goes red in CI.
   The truth check (`tests/lib/ledger1Checks.js`) asks the surfaces the ratchet names at once.
-=======
+
 ## A view shows its own key (FRESH-6)
 
 A view that reads by a key (a report, a list's view, sort and page, a person) shows the answer to
@@ -179,7 +178,6 @@ answer through `useAnswerFor(key)` from the same file. A re-read of the **same**
 keep the old answer until the new one lands (the same question, a moment older); a new key never
 does. A create hands its row to the lists that show it at the answer (`lib/justMade.js`, through
 api.js), as a delete already takes its row off.
->>>>>>> origin/main
 
 ## Words
 
