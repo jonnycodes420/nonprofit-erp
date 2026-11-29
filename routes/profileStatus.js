@@ -223,7 +223,8 @@ async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = fa
   else if (lc === "lapsed" || drifting) { step = "ask them back"; why = lc === "lapsed" ? DS.LIFECYCLES.lapsed.sentence : "They are past their usual gap between gifts."; }
   else if (lc === "new" && giftCount === 1) { step = "ask for a second gift"; why = "Their first gift was in the last 12 months and they have not given again."; }
   else if (sub) { step = "thank them for giving every month"; why = "They have a monthly gift running."; }
-  else if (score && Number(score.generosity) >= 80) { step = "invite them to a visit"; why = "Their giving puts them among your most generous (generosity 80 or more)."; }
+  else if (viewerMaySee && score && Number(score.generosity) >= 80)   // ACCESS-4: Giving strength follows the Major gifts tick
+  { step = "invite them to a visit"; why = "Their giving puts them among your most generous (generosity 80 or more)."; }
   else if (giftCount >= 2) { step = "ask about monthly giving"; why = "They have given more than once and do not give monthly yet."; }
   else if (giftCount === 1) { step = "ask for a second gift"; why = "They have given once."; }
   else { step = "get to know them"; why = "They have not given yet."; }

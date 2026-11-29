@@ -18,7 +18,8 @@ import { resolveAssetUrl } from "../lib/assetUrl";
 import { PortalBannerCrop, PORTAL_CAMPAIGN_HERO_RATIO } from "./PortalBanner";
 import { errorMessage } from "../lib/domainError";
 import { Pipeline } from "./Pipeline";
-import { FR_SECTIONS, resolveFr } from "../lib/fundraisingSections";
+import { FR_SECTIONS as ALL_FR_SECTIONS, resolveFr } from "../lib/fundraisingSections";
+import { useCanMajorGifts } from "../lib/majorGifts";   // ACCESS-4: the Major gifts section reads the pipeline
 import { frShown } from "../lib/navMoves";   // NAV-1 (menu): Peer-to-peer only with a P2P page
 import { PeerToPeerView } from "./PeerToPeer";
 import { AuctionsView } from "./Auctions";
@@ -114,6 +115,9 @@ function StatTile({ label, value, sub, accent, onClick: go, ariaLabel, source, d
 
 
 export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, initialSection, initialScope, hasP2p, mgViews, mgStageTop }) {   // NAV-2: mgViews while Major Gifts is off the rail
+  // ACCESS-4: Major gifts (At a glance, Proposals) is for admins and staff with the Major gifts tick; the server refuses the rest.
+  const canMG = useCanMajorGifts();
+  const FR_SECTIONS = ALL_FR_SECTIONS.filter(x => x.id !== "majorgifts" || canMG);
   // BUILD-57 — deep-linkable (Home's Recurring tab lands on the recurring
   // section via navigateTo("fundraising",{frSection:"recurring"})); consumed
   // on mount only, navNonce remounts like the other intent tabs.
