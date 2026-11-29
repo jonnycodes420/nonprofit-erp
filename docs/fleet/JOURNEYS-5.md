@@ -32,7 +32,7 @@ donors, New donors, Reports).
    what they gave in all" downloads a CSV whose rows match Top donors).
 6. **(Needs a write.)** On a giving page in org_stagewalk, choose $100, give the email of a person already on file,
    continue, and close the page. The next day (the sweep is hourly, after 24 hours) Home → The Thread shows that person:
-   "Started a $100 gift on the <page> page and didn't finish yesterday. Next: send the drafted note, or dismiss it."
+   "Started a $100 gift on the <page> page and didn't finish", with **Read the note** where other rows have Done.
    **Read the note** → **Dismiss**: the row leaves the Thread and nothing is sent. An email that matches nobody on file
    appears only on Fundraising → Money in → Started, not finished.
 
@@ -41,3 +41,10 @@ filtered); journey previews on a person's rail (they read the same steps); every
 steps per person); Tasks (a new task kind with `gift_start_id`); the Fundraising "Started, not finished" list and its
 note dialog; the year-end statement PDF for orgs with "Your year with us" on (hours left that section); Reissue on a
 statement; the campaign page's thermometer and How did it do.
+
+**Learned on the way (for the next build):**
+- A new component that reads the server must read through `lib/liveRead.js` (`useLiveRead`) and name its surface in
+  `client/src/lib/surfaces.js`. Otherwise stale2 §E2 fails on CI (`npm run affected` does not map to it). A role check
+  reads the signed-in user from the session, not from `/me`.
+- Home's Thread is HOME-8's one-line row (`home/threadCompact.jsx`), separate from the full Thread rows
+  (`home/threadRows.jsx`). A step kind that must not be closed with a bare Done needs its action in both.
