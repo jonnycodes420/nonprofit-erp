@@ -869,47 +869,60 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
   // the same one Checkout showed, because all three build the sentence from
   // this one field through closeLink.js. No phone call required to cancel:
   // the button beside it posts to /billing/cancel.
-  const planPrice = closePlan(plan);
   const tz = await orgTzName(req.user.orgId);
-  const chargeUsd = org.custom_price_cents != null ? org.custom_price_cents / 100 : planPrice && planPrice.monthlyUsd;   // ONBOARD-1
-  const firstChargeSentenceText = isTrial && trialEndsAt && planPrice
+  // PRICING-2 · THE ONE PRICE: shared/pricing.js priceFor, from the one record
+  // count (shared/numbers/records.js) and the terms Jonathan set on /ops.
+  const priced = await require("../server/admin/priceTerms").priceOfOrg(query, req.user.orgId);
+  const price = priced.price, records = priced.records;
+  const chargeUsd = price.chargeUsd;
+  const firstChargeSentenceText = isTrial && trialEndsAt && chargeUsd != null && price.source !== "free_until"
     ? firstChargeSentence({ monthlyUsd: chargeUsd, firstChargeAt: trialEndsAt, tz })
     : null;
 
-  const [[seatRow], [recordRow], records] = await Promise.all([
+  const [[seatRow], [recordRow]] = await Promise.all([
     query("SELECT COUNT(*) AS c FROM users WHERE org_id=?", [req.user.orgId]),
     query("SELECT COUNT(*) AS c FROM donors WHERE org_id=? AND deleted_at IS NULL", [req.user.orgId]),
-    countRecords(req.user.orgId),
   ]);
-  // PRICING-1 · what Billing says: the band, the record count and how it is
-  // counted, the price, the next charge, and whether the setup fee was paid.
-  const tierNow = PRICING.tierForPlanValue(plan);
-  const isLegacyBand = !!(tierNow && !PRICING.tierById(tierNow.id));
-  const interval = String(plan).endsWith("_yearly") ? "yearly" : "monthly";
-  const countBand = PRICING.tierForRecordCount(records);
+  // What Billing says: the band, the record count and its sentence, monthly
+  // or annual, the price, the setup fee, and how far the org is from the next
+  // band. Over 10,000 records: "Your plan is set with Jonathan."
+  const interval = price.interval;
+  const nextBand = price.nextBand ? (PRICING.bandById(price.nextBand) || PRICING.QUOTE) : null;
+  const noticeBand = org.tier_notice_band ? (PRICING.bandById(org.tier_notice_band) || PRICING.QUOTE) : null;
   const pricing1 = {
     records,
     recordSentence: PRICING.RECORD_SENTENCE,
-    band: tierNow ? { id: tierNow.id, label: tierNow.band, maxRecords: tierNow.maxRecords, legacy: isLegacyBand } : null,
-    countBand: countBand ? { id: countBand.id, label: countBand.band } : { id: PRICING.TALK_TO_US.id, label: PRICING.TALK_TO_US.band },
+    band: price.band ? { id: price.band, label: price.bandLabel, quote: price.quote } : null,
+    countBand: price.band ? { id: price.band, label: price.bandLabel } : null,
     interval,
-    priceUsd: planPrice ? planAmountUsd(planPrice) : null,
+    intervalLabel: PRICING.INTERVALS[interval],
+    priceSource: price.source,
+    priceUsd: price.chargeUsd,
+    monthlyPriceUsd: price.monthlyUsd,
+    annualPriceUsd: price.annualUsd,
+    quoteLine: price.quote ? PRICING.QUOTE.line : null,
+    freeUntil: price.freeUntil,
+    toNextBand: price.toNextBand,
+    nextBand: nextBand ? { id: nextBand.id, label: nextBand.label,
+      monthlyUsd: nextBand.monthlyUsd != null ? nextBand.monthlyUsd : null,
+      sentence: `${Number(price.toNextBand).toLocaleString("en-US")} more ${price.toNextBand === 1 ? "record" : "records"} would put you in ${nextBand.label}${nextBand.monthlyUsd != null ? `, at $${nextBand.monthlyUsd.toLocaleString("en-US")} a month` : ", where your plan is set with Jonathan"}.` } : null,
     nextChargeAt: isTrial ? org.trial_ends_at : org.current_period_end,
     setupFee: {
-      paid: !!org.setup_fee_paid_at, paidAt: org.setup_fee_paid_at,
-      usd: org.setup_fee_cents != null ? org.setup_fee_cents / 100 : (tierNow && tierNow.setupUsd) || null,
+      paid: !!org.setup_fee_paid_at, paidAt: org.setup_fee_paid_at, waived: price.setupWaived,
+      // A fee not yet paid is shown only before the plan starts (the trial); an org already
+      // running was never charged one and won't be (PRICING-2 walk).
+      usd: org.setup_fee_cents != null ? org.setup_fee_cents / 100 : (isTrial ? price.setupUsd : null),
     },
+    // A price agreed before PRICING-2 (orgs.custom_price_cents), with the day it ends.
     customPrice: org.custom_price_cents != null
       ? { usd: org.custom_price_cents / 100, endsOn: require("../orgTime").civilOf(org.custom_price_ends_on), note: org.custom_price_note || null } : null,
-    notice: org.tier_notice_band ? {
-      band: org.tier_notice_band,
-      label: (PRICING.tierById(org.tier_notice_band) || PRICING.TALK_TO_US).band,
-      monthlyUsd: (PRICING.tierById(org.tier_notice_band) || {}).monthlyUsd || null,
-      effectiveAt: org.tier_notice_effective_at, count: org.tier_notice_count, agreedAt: org.tier_notice_agreed_at,
+    notice: noticeBand ? {
+      band: noticeBand.id, label: noticeBand.label,
+      monthlyUsd: noticeBand.monthlyUsd != null ? noticeBand.monthlyUsd : null,
+      effectiveAt: org.tier_notice_effective_at, count: org.tier_notice_count,
     } : null,
-    downTo: org.band_down_to ? { band: org.band_down_to, label: (PRICING.tierById(org.band_down_to) || {}).band || org.band_down_to,
-      requestedAt: org.band_down_requested_at, at: org.current_period_end } : null,
-    canMoveDown: !!(tierNow && !isLegacyBand && countBand && countBand.maxRecords < tierNow.maxRecords && org.custom_price_cents == null),
+    downTo: null,
+    canMoveDown: false,
   };
 
   res.json({
@@ -933,7 +946,7 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
     hasSubscription: !!org.stripe_subscription_id,
     // BUILD-90 90b — the date, the amount, and whether cancelling costs nothing.
     signedAt: org.signed_at,
-    monthlyUsd: planPrice ? chargeUsd : null,
+    monthlyUsd: chargeUsd,
     firstChargeAt: isTrial ? org.trial_ends_at : null,
     firstChargeSentence: firstChargeSentenceText,
     // Before the first charge, cancelling means paying nothing. After it, the
@@ -1247,7 +1260,7 @@ app.post("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, 
       console.error(
         `[close-link] PRICE MISMATCH: ${plan.env} (${priceId}) is ${actual}, ${cadence}, ` +
         `but the ${plan.name} plan is $${planAmountUsd(plan)} every ${planInterval(plan)}. Refusing to mint a link that would ` +
-        `quote one number and charge another. Run scripts/once/create-billing-products.js and update ${plan.env}.`
+        `quote one number and charge another. Run scripts/ops/stripe-live-prices.js and point ${plan.env} at the price it prints.`
       );
       return res.status(400).json({
         error: "plan_price_mismatch",
@@ -1322,8 +1335,7 @@ app.get("/billing/donor-band", requireAuth, wrap(async (req, res) => {
     // TEST_MODE may pin the clock (`at`), so a suite can measure two months
     // running without waiting for them. Nothing else may.
     const at = process.env.TEST_MODE === "1" && req.query.at ? Date.parse(String(req.query.at)) : NaN;
-    const fresh = await checkRecordBand(req.user.orgId, { send: process.env.TEST_MODE === "1" && req.query.send === "1",
-      ...(Number.isFinite(at) ? { now: at } : {}) });
+    const fresh = await checkRecordBand(req.user.orgId, { ...(Number.isFinite(at) ? { now: at } : {}) });
     return res.json({ ...fresh, sentence: PRICING.RECORD_SENTENCE, recounted: true });
   }
 
@@ -1350,18 +1362,11 @@ app.get("/billing/donor-band", requireAuth, wrap(async (req, res) => {
   });
 }));
 
-// PRICING-1 · THE OWNER'S YES. The band note never moves a price by itself.
-// An admin agreeing records who and when; the new price starts on the notice's
-// effective date (applyAgreedBandMoves), never sooner. Above the top band
-// there is no price to agree to, only a conversation.
-app.post("/billing/band/agree", requireAuth, requireAdmin, wrap(async (req, res) => {
-  const [org] = await query(`SELECT tier_notice_band, tier_notice_effective_at, custom_price_cents FROM orgs WHERE id=?`, [req.user.orgId]);
-  if (!org || !org.tier_notice_band) return res.status(409).json({ error: "no_open_notice", message: "There is no band change waiting for you." });
-  if (!PRICING.tierById(org.tier_notice_band)) return res.status(409).json({ error: "talk_to_us", message: "Above the largest band the next step is a conversation. Reply to the note and we will talk." });
-  await run(`UPDATE orgs SET tier_notice_agreed_at=NOW(), tier_notice_agreed_by=? WHERE id=? AND tier_notice_band IS NOT NULL`,
-    [req.user.userId, req.user.orgId]);
-  res.json({ ok: true, band: org.tier_notice_band, effectiveAt: org.tier_notice_effective_at });
-}));
+// PRICING-2: a band change applies at the org's next renewal, never mid-cycle,
+// and needs no yes (Jonathan, 29 Nov 2026). These two answer so an old page
+// that still posts here is told plainly; they change nothing.
+const BAND_AT_RENEWAL = { error: "band_at_renewal", message: "A band change applies at your next renewal on its own. Nothing to agree to, and nothing changed." };
+app.post("/billing/band/agree", requireAuth, requireAdmin, wrap(async (req, res) => { res.status(410).json(BAND_AT_RENEWAL); }));
 
 // TEST_MODE only: run the daily band moves now, at a pinned instant, for the
 // caller's own org, so a suite can prove a price moves only with a yes.
@@ -1371,21 +1376,7 @@ app.post("/billing/band/apply-now", requireAuth, requireAdmin, wrap(async (req, 
   res.json(await applyAgreedBandMoves({ orgId: req.user.orgId, ...(Number.isFinite(at) ? { now: at } : {}) }));
 }));
 
-// Moving DOWN: on the owner's request, at renewal, and only to the band the
-// current record count fits. `cancel: true` withdraws the request.
-app.post("/billing/band/move-down", requireAuth, requireAdmin, wrap(async (req, res) => {
-  if (req.body && req.body.cancel === true) {
-    await run(`UPDATE orgs SET band_down_to=NULL, band_down_requested_at=NULL WHERE id=?`, [req.user.orgId]);
-    return res.json({ ok: true, cancelled: true });
-  }
-  const [org] = await query(`SELECT plan, current_period_end, custom_price_cents FROM orgs WHERE id=?`, [req.user.orgId]);
-  const tierNow = org && PRICING.tierById(String(org.plan || "").split("_")[0]);
-  if (!tierNow || org.custom_price_cents != null) return res.status(409).json({ error: "no_band_plan", message: "Your price is not set by band, so there is nothing to move." });
-  const fits = PRICING.tierForRecordCount(await countRecords(req.user.orgId));
-  if (!fits || fits.maxRecords >= tierNow.maxRecords) return res.status(409).json({ error: "not_smaller", message: "Your records still need the band you are on." });
-  await run(`UPDATE orgs SET band_down_to=?, band_down_requested_at=NOW() WHERE id=?`, [fits.id, req.user.orgId]);
-  res.json({ ok: true, band: fits.id, label: fits.band, at: org.current_period_end });
-}));
+app.post("/billing/band/move-down", requireAuth, requireAdmin, wrap(async (req, res) => { res.status(410).json(BAND_AT_RENEWAL); }));
 
 // Dismissing the banner hides the BANNER. It does not withdraw the notice, it
 // does not move the date, and the sentence stays in Settings → Billing — a
@@ -1419,16 +1410,13 @@ app.post("/billing/donor-band/dismiss", requireAuth, requireAdmin, wrap(async (r
 app.get("/public/pricing", wrap(async (req, res) => {
   const agr = customerAgreement.agreement();
   res.json({
+    // PRICING-2: every figure from shared/pricing.js; the annual is ten months for twelve.
     tiers: PRICING.TIERS.map(t => ({
-      id: t.id, name: t.name, band: t.band, maxRecords: t.maxRecords, featured: !!t.featured,
+      id: t.id, name: t.name, band: t.band, maxRecords: t.maxRecords,
       monthlyUsd: t.monthlyUsd, yearlyUsd: t.yearlyUsd, setupUsd: t.setupUsd,
     })),
-    fromMonthlyUsd: PRICING.fromMonthlyUsd(),
+    annualMonths: PRICING.ANNUAL_MONTHS,
     talkToUs: PRICING.TALK_TO_US,
-    included: PRICING.INCLUDED,
-    termsStrip: PRICING.TERMS_STRIP,
-    yearlyNote: PRICING.YEARLY_NOTE,
-    setupNote: PRICING.SETUP_NOTE,
     recordSentence: PRICING.RECORD_SENTENCE,
     agreement: { version: agr.version, sha256: agr.sha256, available: !!agr.ok },
   });
@@ -1867,7 +1855,7 @@ app.post("/admin/orgs/:id/internal-test-price", requireAuth, requireSuperAdmin, 
   });
   await run(`UPDATE orgs SET plan=? WHERE id=?`, [PRICING.INTERNAL_TEST.id, org.id]);
   console.log(`[internal-price] ${org.id} (${org.name}) moved onto the $1 price by ${req.user.email}`);
-  res.json({ ok: true, orgId: org.id, orgName: org.name, plan: PRICING.INTERNAL_TEST.id, monthlyUsd: 1 });
+  res.json({ ok: true, orgId: org.id, orgName: org.name, plan: PRICING.INTERNAL_TEST.id, monthlyUsd: PRICING.INTERNAL_TEST.monthlyUsd });
 }));
 
 // GET /admin/close-links — what has been handed out, and what it became.
@@ -2466,27 +2454,12 @@ app.post("/admin/orgs/:id/extend-trial", requireAuth, requireSuperAdmin, wrap(as
   res.json(orgs[0]);
 }));
 
-// PRICING-1 · EXISTING DEALS HOLD. A custom price (CKRH at $149, a beta org
-// free until its date) is recorded here, by a super-admin only, with the date
-// it ends. An org with a custom price is never measured against a band and
-// never moved to a band price automatically, before or after that date: when
-// it ends, a person decides what happens next. `clear: true` removes it.
+// PRICING-2: price terms are set in one place, /ops → Pricing (org_price_terms,
+// each with a reason and the actor stamp). The super-admin custom price that
+// PRICING-1 kept here is retired; a price it already set (orgs.custom_price_cents)
+// is still honoured as a negotiated rate by shared/pricing.js priceFor.
 app.post("/admin/orgs/:id/custom-price", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
-  const b = req.body || {};
-  const [org] = await query("SELECT id FROM orgs WHERE id=?", [req.params.id]);
-  if (!org) return res.status(404).json({ error: "Org not found" });
-  if (b.clear === true) {
-    await run("UPDATE orgs SET custom_price_cents=NULL, custom_price_ends_on=NULL, custom_price_note=NULL WHERE id=?", [req.params.id]);
-    return res.json({ ok: true, customPrice: null });
-  }
-  const usd = Number(b.monthlyUsd);
-  if (!Number.isFinite(usd) || usd < 0) return res.status(400).json({ error: "custom_price_invalid", message: "Enter the monthly price in dollars (0 for free)." });
-  const endsOn = b.endsOn ? String(b.endsOn).slice(0, 10) : null;
-  if (endsOn && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) return res.status(400).json({ error: "ends_on_invalid", message: "The end date must be a date." });
-  const note = b.note ? String(b.note).slice(0, 200) : null;
-  await run("UPDATE orgs SET custom_price_cents=?, custom_price_ends_on=?, custom_price_note=? WHERE id=?",
-    [Math.round(usd * 100), endsOn, note, req.params.id]);
-  res.json({ ok: true, customPrice: { usd, endsOn, note } });
+  res.status(410).json({ error: "moved_to_ops", message: "Price terms are set on /ops, Pricing, with a reason for each. Nothing changed here." });
 }));
 
 app.post("/admin/orgs/:id/change-plan", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
@@ -2494,7 +2467,7 @@ app.post("/admin/orgs/:id/change-plan", requireAuth, requireSuperAdmin, wrap(asy
   // CKRH-1 — the list was written before the tiers existed and had gone stale:
   // Seed, Sapling and Orchard are what the pricing page sells, and a super
   // admin could not name any of them here. It is now the LEGACY list plus
-  // whatever `pricing.json` currently holds, so the one price list stays the
+  // whatever `shared/pricing.js` currently holds, so the one price list stays the
   // one price list and this route cannot drift from it again.
   const tierIds = [];
   for (const t of [...(PRICING.TIERS || []), ...(PRICING.LEGACY_TIERS || [])]) { tierIds.push(t.id, `${t.id}_monthly`, `${t.id}_yearly`); }

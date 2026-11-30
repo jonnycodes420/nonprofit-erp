@@ -333,6 +333,8 @@ const PROD_READONLY = [
   "integrity3-trash-rows",
   // ASKS-1: lists sheet imports that kept an auction sheet's columns as custom fields; SELECTs only, no --apply.
   "asks1-auction-sheets-readonly",
+  // PRICING-2: every org's plan today and its band under the new prices, by id; one READ ONLY session, SELECT only, no --apply.
+  "pricing2-census-readonly",
   // IMPORT-11: counts gifts over $100,000,000 by org; one READ ONLY session, SELECT only, no --apply.
   "import11-over-cap",
   // IMPORT-13: counts, by org, possible repeated gifts in one import, undated gifts with words in the date, workbooks whose pledges wrote nothing; READ ONLY, no --apply.

@@ -61,7 +61,7 @@ let PRICES = {
   // FIX-32: the battery now sets STRIPE_PRICE_T1000_MONTHLY (golden journey J11).
   price_test_t1000m:   { unit_amount: 19900, currency: "usd", recurring: { interval: "month", interval_count: 1 } },
   // PRICING-1: the record bands the battery configures (tests/shard.sh), each at its own amount.
-  ...Object.fromEntries(require("../pricing.json").tiers.flatMap(t => [
+  ...Object.fromEntries(require("../pricing").TIERS.flatMap(t => [
     [`price_test_${t.id}m`, { unit_amount: t.monthlyUsd * 100, currency: "usd", recurring: { interval: "month", interval_count: 1 } }],
     [`price_test_${t.id}y`, { unit_amount: t.yearlyUsd * 100, currency: "usd", recurring: { interval: "year", interval_count: 1 } }],
   ])),
@@ -133,34 +133,25 @@ async function reset() {
   const staff = await login(STAFF);
 
   console.log("— §1 · the pure module: the plans, and the sentence she reads —");
-  // GTM-1a — the catalogue grew: the three LEGACY plans are still exactly
-  // what they were (real orgs are on those Stripe prices), and the six tier
-  // plans plus the internal $1 price joined them. Both halves are asserted,
-  // because "the legacy prices did not move" is the load-bearing half.
-  ok("the three legacy plans are untouched, and they are the live prices",
-     LEGACY_CLOSE_PLANS.map(p => `${p.id}:${p.monthlyUsd}`).join(",") === "founding:199,core:249,team:499",
-     LEGACY_CLOSE_PLANS);
-  // PRICING-1: four record bands, each with a one-time setup fee.
-  ok("…and the tier plans are the four record bands, monthly and yearly, each with its setup fee",
+  // PRICING-2: one price file. The plans sold before it (Founding, Core, Team and the
+  // GTM-1a bands) left this catalogue with their prices: no close link sells one.
+  ok("the plans sold before PRICING-2 are gone from the close-link catalogue, with their prices",
+     LEGACY_CLOSE_PLANS.length === 0 && !CLOSE_PLANS.some(p => p.legacy) && !closePlan("core") && !closePlan("team"), CLOSE_PLANS.map(p => p.id));
+  ok("…and the tier plans are the three record bands, monthly and annual (ten months for twelve), each with its setup fee",
      TIER_CLOSE_PLANS.map(p => `${p.id}:${p.amountUsd}+${p.setupUsd}`).join(",")
-       === "r500_monthly:199+250,r500_yearly:1990+250,r2500_monthly:299+500,r2500_yearly:2990+500,"
-         + "r10000_monthly:449+1000,r10000_yearly:4490+1000,r25000_monthly:649+1500,r25000_yearly:6490+1500",
+       === require("../shared/pricing.js").BANDS.flatMap(b => [`${b.id}_monthly:${b.monthlyUsd}+${b.setupUsd}`, `${b.id}_yearly:${b.monthlyUsd * 10}+${b.setupUsd}`]).join(","),
      TIER_CLOSE_PLANS.map(p => `${p.id}:${p.amountUsd}+${p.setupUsd}`));
-  ok("…and the GTM-1a bands are still recognised, never sold",
-     CLOSE_PLANS.filter(p => p.legacy).map(p => `${p.id}:${p.amountUsd}`).join(",")
-       === "t1000_monthly:199,t1000_yearly:1990,t5000_monthly:299,t5000_yearly:2990,t10000_monthly:499,t10000_yearly:4990"
-       && !require("../closeLink").SELLABLE_CLOSE_PLANS.some(p => p.legacy));
   ok("…and a yearly plan's first charge names the YEARLY figure, not the monthly one",
      /\$2,990/.test(checkoutNotice({ monthlyUsd: 2990, firstChargeAt: Date.parse("2026-10-20T12:00:00Z"), tz: "America/New_York" })));
   ok("an unknown plan is refused", validateCloseLink({ orgName: "X", contactEmail: "a@b.org", plan: "enterprise" }).error === "invalid_plan");
-  ok("a missing org name is refused", validateCloseLink({ contactEmail: "a@b.org", plan: "core" }).error === "org_name_required");
-  ok("a malformed email is refused", validateCloseLink({ orgName: "X", contactEmail: "not-an-email", plan: "core" }).error === "contact_email_invalid");
+  ok("a missing org name is refused", validateCloseLink({ contactEmail: "a@b.org", plan: "r500_monthly" }).error === "org_name_required");
+  ok("a malformed email is refused", validateCloseLink({ orgName: "X", contactEmail: "not-an-email", plan: "r500_monthly" }).error === "contact_email_invalid");
   ok("the email is normalised to lower case",
-     validateCloseLink({ orgName: "X", contactEmail: "  ED@Sparrow.ORG ", plan: "core" }).contactEmail === "ed@sparrow.org");
+     validateCloseLink({ orgName: "X", contactEmail: "  ED@Sparrow.ORG ", plan: "r500_monthly" }).contactEmail === "ed@sparrow.org");
 
   const pinned = Date.parse("2026-09-20T12:00:00.000Z");
   const params = checkoutSessionParams({
-    plan: closePlan("core"), orgName: "Sparrow", contactEmail: "ed@sparrow.org",
+    plan: closePlan("r500_monthly"), orgName: "Sparrow", contactEmail: "ed@sparrow.org",
     closeLinkId: "cl_pin", priceId: "price_x", successUrl: "s", cancelUrl: "c", now: pinned, tz: "America/New_York",
   });
   ok("the session is a subscription with a thirty-day trial",
@@ -181,13 +172,13 @@ async function reset() {
      checkoutNotice({ monthlyUsd: 249, firstChargeAt: computeTrialEnd(Date.parse("2026-09-21T01:00:00Z")), tz: "America/New_York" }));
 
   console.log("\n— §2 · only a super-admin opens the door —");
-  let r = await api("POST", "/admin/close-links", staff, { orgName: "Sparrow", contactEmail: NEW_ED, plan: "core" });
+  let r = await api("POST", "/admin/close-links", staff, { orgName: "Sparrow", contactEmail: NEW_ED, plan: "r500_monthly" });
   ok("a staff user cannot mint a close link", r.status === 403, r.body);
-  r = await api("POST", "/admin/close-links", null, { orgName: "Sparrow", contactEmail: NEW_ED, plan: "core" });
+  r = await api("POST", "/admin/close-links", null, { orgName: "Sparrow", contactEmail: NEW_ED, plan: "r500_monthly" });
   ok("…nor can an anonymous caller", r.status === 401, r.status);
   r = await api("POST", "/admin/close-links", supr, { orgName: "Sparrow", contactEmail: NEW_ED, plan: "enterprise" });
   ok("an unknown plan is a clean 400, not a Stripe error", r.status === 400 && r.body.error === "invalid_plan", r.body);
-  r = await api("POST", "/admin/close-links", supr, { orgName: "Sparrow", contactEmail: SUPER, plan: "core" });
+  r = await api("POST", "/admin/close-links", supr, { orgName: "Sparrow", contactEmail: SUPER, plan: "r500_monthly" });
   ok("an email that already has an account is refused BEFORE Stripe is called",
      r.status === 409 && r.body.error === "email_in_use", r.body);
   const sessionsBefore = sessions.length;
@@ -199,8 +190,8 @@ async function reset() {
   // was true and Checkout would have read the sentence closeLink.js composes
   // ("$249") while Stripe charged the old one. A configured price id is not
   // enough; the number is checked.
-  PRICES.price_test_core = { unit_amount: 14900, currency: "usd", recurring: { interval: "month", interval_count: 1 } };
-  r = await api("POST", "/admin/close-links", supr, { orgName: "Sparrow Ministries", contactEmail: NEW_ED, plan: "core" });
+  PRICES.price_test_r500m = { unit_amount: 14900, currency: "usd", recurring: { interval: "month", interval_count: 1 } };
+  r = await api("POST", "/admin/close-links", supr, { orgName: "Sparrow Ministries", contactEmail: NEW_ED, plan: "r500_monthly" });
   ok("a price at the WRONG AMOUNT refuses the link", r.status === 400 && r.body.error === "plan_price_mismatch", r.body);
   ok("…and the refusal names both numbers, so it is actionable",
      // GTM-1a — the cadence is named too, because a plan may now be yearly
@@ -210,27 +201,27 @@ async function reset() {
   ok("…and no close_links row was written",
      (await q(`SELECT id FROM close_links WHERE contact_email=$1`, [NEW_ED])).length === 0);
 
-  PRICES.price_test_core = { unit_amount: 24900, currency: "usd", recurring: { interval: "year", interval_count: 1 } };
-  r = await api("POST", "/admin/close-links", supr, { orgName: "Sparrow Ministries", contactEmail: NEW_ED, plan: "core" });
+  PRICES.price_test_r500m = { unit_amount: 24900, currency: "usd", recurring: { interval: "year", interval_count: 1 } };
+  r = await api("POST", "/admin/close-links", supr, { orgName: "Sparrow Ministries", contactEmail: NEW_ED, plan: "r500_monthly" });
   ok("a price at the right amount but the WRONG CADENCE also refuses",
      r.status === 400 && r.body.error === "plan_price_mismatch" && /every 1 year/.test(r.body.message || ""), r.body);
 
-  PRICES.price_test_core = { unit_amount: 24900, currency: "usd", recurring: { interval: "month", interval_count: 1 } };
+  PRICES.price_test_r500m = { unit_amount: 24900, currency: "usd", recurring: { interval: "month", interval_count: 1 } };
 
   console.log("\n— §3 · the link, and what it leaves behind before it is walked —");
-  r = await api("POST", "/admin/close-links", supr, { orgName: "Sparrow Ministries", contactEmail: NEW_ED, plan: "core" });
+  r = await api("POST", "/admin/close-links", supr, { orgName: "Sparrow Ministries", contactEmail: NEW_ED, plan: "r500_monthly" });
   ok("a super-admin gets a Checkout URL", r.status === 201 && /^https:\/\/checkout\.stripe\.test\//.test(r.body.url || ""), r.body);
   const linkId = r.body.id;
   ok("…the response states the plan, the price and the first charge date",
-     r.body.plan === "core" && r.body.monthlyUsd === 249 && /^\d{4}-\d{2}-\d{2}T/.test(r.body.firstChargeAt || ""), r.body);
+     r.body.plan === "r500_monthly" && r.body.monthlyUsd === 249 && /^\d{4}-\d{2}-\d{2}T/.test(r.body.firstChargeAt || ""), r.body);
   ok("…and hands back the exact sentence Checkout will show",
-     /^Your first charge is \$249 on .+\. Cancel any time before then and you pay nothing\.$/.test(r.body.notice || ""), r.body.notice);
+     /^Today you pay the one-time setup fee of \$250\. Your first charge is \$249 on .+\. Cancel any time before then and you pay nothing more\.$/.test(r.body.notice || ""), r.body.notice);
 
   const sent = sessions[sessions.length - 1];
   ok("the session Stripe was actually asked for is a 30-day trial in subscription mode",
      sent.form.get("mode") === "subscription" && sent.form.get("subscription_data[trial_period_days]") === "30", sent.raw);
   ok("…with the card collected and the price attached",
-     sent.form.get("payment_method_collection") === "always" && sent.form.get("line_items[0][price]") === "price_test_core", sent.raw);
+     sent.form.get("payment_method_collection") === "always" && sent.form.get("line_items[0][price]") === "price_test_r500m", sent.raw);
   ok("…and the customer's email prefilled so she does not retype it",
      sent.form.get("customer_email") === NEW_ED, sent.raw);
 
@@ -249,11 +240,11 @@ async function reset() {
     id: "sub_cl_1", object: "subscription", status: "trialing", customer: "cus_test_cl",
     trial_start: now, trial_end: now + 30 * 86400, current_period_end: now + 30 * 86400,
     default_payment_method: { id: "pm_1", object: "payment_method", type: "card", card: { brand: "visa", last4: "4242" } },
-    items: { data: [{ price: { id: "price_test_core" } }] },
+    items: { data: [{ price: { id: "price_test_r500m" } }] },
   };
   r = await fireBilling("evt_cl_1", "checkout.session.completed", {
     id: sent.id, object: "checkout.session", customer: "cus_test_cl", subscription: "sub_cl_1",
-    metadata: { closeLinkId: linkId, plan: "core", orgName: "Sparrow Ministries", contactEmail: NEW_ED },
+    metadata: { closeLinkId: linkId, plan: "r500_monthly", orgName: "Sparrow Ministries", contactEmail: NEW_ED },
   });
   ok("the webhook accepts it", r.status === 200, r.body);
 
@@ -261,7 +252,7 @@ async function reset() {
   ok("ONE org exists", orgs.length === 1, orgs.map(o => o.id));
   const org = orgs[0];
   ok("…named what the room agreed", org.name === "Sparrow Ministries", org.name);
-  ok("…on the plan that was sold", org.plan === "core", org.plan);
+  ok("…on the plan that was sold", org.plan === "r500_monthly", org.plan);
   ok("…and it is TRIALING, not active", org.subscription_status === "trialing", org.subscription_status);
   // FIX-53: Close a deal and its paid checkout start the org with Staff mail
   // and Donor mail both off, each its own switch (a NULL Staff mail would
@@ -316,11 +307,11 @@ async function reset() {
   // Redelivery of the same event (Stripe retries), and a DIFFERENT event
   // carrying the same close link (a refreshed success page). Both no-op.
   r = await fireBilling("evt_cl_1", "checkout.session.completed", {
-    id: sent.id, customer: "cus_test_cl", subscription: "sub_cl_1", metadata: { closeLinkId: linkId, plan: "core" },
+    id: sent.id, customer: "cus_test_cl", subscription: "sub_cl_1", metadata: { closeLinkId: linkId, plan: "r500_monthly" },
   });
   ok("a redelivered event is a duplicate", r.body.duplicate === true, r.body);
   r = await fireBilling("evt_cl_2", "checkout.session.completed", {
-    id: sent.id, customer: "cus_test_cl", subscription: "sub_cl_1", metadata: { closeLinkId: linkId, plan: "core" },
+    id: sent.id, customer: "cus_test_cl", subscription: "sub_cl_1", metadata: { closeLinkId: linkId, plan: "r500_monthly" },
   });
   ok("a NEW event naming the same link is accepted and does nothing", r.status === 200, r.body);
   ok("still exactly one org", (await q(`SELECT id FROM orgs WHERE close_link_id=$1`, [linkId])).length === 1);
@@ -344,9 +335,9 @@ async function reset() {
   ok("…while a band with no Stripe price yet reads as NOT configured, never as ready",
      listed.body.plans.filter(p => !p.configured).every(p => p.ready === false),
      listed.body.plans.filter(p => !p.configured).map(p => p.id));
-  PRICES.price_test_team = { unit_amount: 29900, currency: "usd", recurring: { interval: "month", interval_count: 1 } };
+  PRICES.price_test_r2500m = { unit_amount: 29900, currency: "usd", recurring: { interval: "month", interval_count: 1 } };
   const stale = await api("GET", "/admin/close-links", supr);
-  const teamRow = stale.body.plans.find(p => p.id === "team");
+  const teamRow = stale.body.plans.find(p => p.id === "r2500_monthly");
   ok("…so a price left at a retired amount reads as CONFIGURED BUT NOT READY, not as fine",
      teamRow.configured === true && teamRow.ready === false && teamRow.stripeAmountUsd === 299, teamRow);
 
@@ -368,7 +359,7 @@ async function reset() {
   const planBefore = o8.plan;
   r = await fireBilling("evt_cl_del", "customer.subscription.deleted", {
     id: "sub_cl_1", object: "subscription", customer: "cus_test_cl", status: "canceled",
-    items: { data: [{ price: { id: "price_test_core" } }] },
+    items: { data: [{ price: { id: "price_test_r500m" } }] },
   });
   ok("a cancel inside the trial is accepted", r.status === 200, r.body);
   o8 = (await q(`SELECT * FROM orgs WHERE id=$1`, [org.id]))[0];
@@ -393,7 +384,7 @@ async function reset() {
   const keep = sessions[before8];
   ok("Keep Steward opens a Checkout", r.status === 200 && !!keep, r.body);
   ok("…for the plan on her close link, not one the client names",
-     keep && keep.form.get("line_items[0][price]") === "price_test_core", keep && keep.form.get("line_items[0][price]"));
+     keep && keep.form.get("line_items[0][price]") === "price_test_r500m", keep && keep.form.get("line_items[0][price]"));
   ok("…ending the free period on the SAME date",
      keep && Number(keep.form.get("subscription_data[trial_end]")) === Math.floor(new Date(o8.trial_ends_at).getTime() / 1000),
      keep && keep.form.get("subscription_data[trial_end]"));

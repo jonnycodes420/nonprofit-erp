@@ -163,7 +163,7 @@ const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
   const records = (bill.pricing1 || bill).records;
   ok("§14 Billing says how many have imported giving and no gift row, the line foots to the Donors tab (an erased giver too), and the people open",
     gap.markedNoGift >= 1 && /plus [\d,]+ (person|people) whose giving was imported with no gift row/.test(gap.sentence || "") && gap.source && gap.source.key === "marked-donor-no-gift"
-      && records + gap.markedNoGift - gap.giftNotMarked === dir.n, { gap, records, directory: dir.n });
+      && records + gap.markedNoGift + (gap.olderGivers || 0) - gap.giftNotMarked === dir.n, { gap, records, directory: dir.n });   // PRICING-2: older givers are the second plus
   const rows = await api("GET", "/figures/marked-donor-no-gift/rows", tok);
   ok("§14 the figure opens the people behind it", rows.status === 200 && JSON.stringify(rows.body).includes("Caspar Fenwright"), { status: rows.status });
 

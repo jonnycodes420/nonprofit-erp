@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// scripts/ops/stripe-live-prices.js · PRICING-1. THE BAND PRICES IN STRIPE.
+// scripts/ops/stripe-live-prices.js · PRICING-1, re-read by PRICING-2. THE BAND PRICES IN STRIPE.
 //
-// For every band in pricing.json this makes sure Stripe has one product
-// ("Steward · Up to 2,500 records", metadata steward_band=r2500) and three
-// prices on it: monthly, yearly (two months free) and the one-time setup fee.
-// Then it prints the env lines to paste into Railway, named exactly as
-// pricing.json names them (envMonthly / envYearly / envSetup).
+// For every band in shared/pricing.js (the one price file) this makes sure
+// Stripe has one product ("Steward · 501 to 2,500 records", metadata
+// steward_band=r2500) and three prices on it: monthly, annual (ten times the
+// monthly, billed once a year) and the one-time setup fee. Then it prints the
+// env lines to paste into Railway, named exactly as shared/pricing.js names
+// them (envMonthly / envYearly / envSetup).
 //
 // SAFE TO RUN TWICE. Every price carries a lookup_key (steward_r2500_monthly,
 // steward_r2500_yearly, steward_r2500_setup). A re-run finds the price by its
 // key and reuses it when the amount, cadence and currency still match, so the
-// second run creates nothing and prints the same ids. If pricing.json changed
+// second run creates nothing and prints the same ids. If shared/pricing.js changed
 // an amount, a NEW price is created with `transfer_lookup_key: true`, which
 // moves the key to it; the old price is left as it is (nothing is archived,
 // and organisations already on it stay on it).
@@ -25,8 +26,8 @@
 //   preview:     add --dry-run to either; it reads Stripe and creates nothing.
 //
 // STRIPE_BILLING_API_BASE (tests only) points the client at a local mock, the
-// same seam server.js uses for the billing client. PRICING_JSON overrides the
-// path of the price list (tests only).
+// same seam server.js uses for the billing client. PRICING_FILE overrides the
+// path of the price file (tests only: a copy with one price changed).
 "use strict";
 const path = require("path");
 const Stripe = require("stripe");
@@ -43,7 +44,8 @@ if (!isLive && !isTest) { console.error("STRIPE_BILLING_SECRET_KEY is not a Stri
 if (isLive && !LIVE_FLAG) { console.error("Refusing: this is a LIVE key. Pass --live to create live prices."); process.exit(1); }
 if (isTest && LIVE_FLAG) { console.error("Refusing: --live was passed with a TEST key."); process.exit(1); }
 
-const PRICING = require(process.env.PRICING_JSON ? path.resolve(process.env.PRICING_JSON) : path.join(__dirname, "..", "..", "pricing.json"));
+const P = require(process.env.PRICING_FILE ? path.resolve(process.env.PRICING_FILE) : path.join(__dirname, "..", "..", "shared", "pricing.js"));
+const BANDS = P.BANDS.map(b => ({ ...b, band: b.label, yearlyUsd: P.annualUsd(b.monthlyUsd) }));
 
 const baseOpts = (() => {
   if (!process.env.STRIPE_BILLING_API_BASE) return {};
@@ -96,7 +98,7 @@ async function ensurePrice(productId, t, want) {
 (async () => {
   console.log(`Steward band prices, ${isLive ? "LIVE" : "TEST"} mode${DRY ? " (dry run, nothing is created)" : ""}\n`);
   const env = [];
-  for (const t of PRICING.tiers) {
+  for (const t of BANDS) {
     console.log(`${t.band}`);
     const productId = await ensureProduct(t);
     const wants = [

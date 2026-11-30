@@ -172,7 +172,7 @@
     "client/src/components/WorkbookImport.jsx": 1,
     "client/src/components/XeroSync.jsx": 3,
     "client/src/marketing/pages/book.jsx": 1,
-    "client/src/pages/AdminDashboard.jsx": 12,
+    "client/src/pages/AdminDashboard.jsx": 11,
     "client/src/pages/Donate.jsx": 2,
     "client/src/pages/GivingDashboard.jsx": 1,
     "client/src/pages/ImportVerify.jsx": 2,

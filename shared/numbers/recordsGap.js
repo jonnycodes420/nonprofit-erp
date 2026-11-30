@@ -31,32 +31,42 @@ const { IS_DONOR } = require("./isDonor");   // FLOWS-18: the Donors tab's one r
 const donorOnlySql = d => IS_DONOR(d);
 const { EVERYONE } = require("./everyone");
 
+// PRICING-2: Records is shared/numbers/records.js's count (a gift in the last 24 months, the
+// org's own days), so this line reads that one rule and can never disagree with Billing.
+const RECORDS = require("./records");
+const IS_RECORD = (d = "d") => RECORDS.RECORD(d, "w.since");
 const HAS_GIFT_ROW = (d = "d") => `EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id = ${d}.id AND g.org_id = ${d}.org_id)`;
 const ON_DONORS_TAB = (d = "d") => `(${EVERYONE(d)} AND ${donorOnlySql(d)})`;
-// On the Donors tab and not a record.
+// On the Donors tab and not a record: no gift row at all (imported giving only), or
+// gift rows that are all older than the 24 months.
 const MARKED_NO_GIFT = (d = "d") => `(${ON_DONORS_TAB(d)} AND NOT ${HAS_GIFT_ROW(d)})`;
+const OLDER_GIVER = (d = "d") => `(${ON_DONORS_TAB(d)} AND ${HAS_GIFT_ROW(d)} AND NOT ${IS_RECORD(d)})`;
 // A record and not on the Donors tab, each in one place: erased, else archived, else not marked Donor.
-const ERASED_GIVER = (d = "d") => `(${HAS_GIFT_ROW(d)} AND ${d}.erased_at IS NOT NULL)`;
-const ARCHIVED_GIVER = (d = "d") => `(${HAS_GIFT_ROW(d)} AND ${d}.erased_at IS NULL AND ${d}.archived_at IS NOT NULL)`;
-const UNMARKED_GIVER = (d = "d") => `(${HAS_GIFT_ROW(d)} AND ${d}.erased_at IS NULL AND ${d}.archived_at IS NULL AND NOT ${donorOnlySql(d)})`;
-const GIFT_NOT_MARKED = (d = "d") => `(${HAS_GIFT_ROW(d)} AND NOT ${ON_DONORS_TAB(d)})`;
+// (A record is never erased since PRICING-2; the part stays so the keys read on.)
+const ERASED_GIVER = (d = "d") => `(${IS_RECORD(d)} AND ${d}.erased_at IS NOT NULL)`;
+const ARCHIVED_GIVER = (d = "d") => `(${IS_RECORD(d)} AND ${d}.erased_at IS NULL AND ${d}.archived_at IS NOT NULL)`;
+const UNMARKED_GIVER = (d = "d") => `(${IS_RECORD(d)} AND ${d}.erased_at IS NULL AND ${d}.archived_at IS NULL AND NOT ${donorOnlySql(d)})`;
+const GIFT_NOT_MARKED = (d = "d") => `(${IS_RECORD(d)} AND NOT ${ON_DONORS_TAB(d)})`;
 
 // One pass over the people Records reads (not deleted): both totals and every part.
-const countsSql = () => `SELECT COUNT(*) FILTER (WHERE ${HAS_GIFT_ROW("d")})::int AS records,
+const countsSql = () => `WITH w AS (SELECT ${RECORDS.SINCE("?::text")} AS since)
+                         SELECT COUNT(*) FILTER (WHERE ${IS_RECORD("d")})::int AS records,
                                 COUNT(*) FILTER (WHERE ${ON_DONORS_TAB("d")})::int AS donors_tab,
                                 COUNT(*) FILTER (WHERE ${MARKED_NO_GIFT("d")})::int AS marked_no_gift,
+                                COUNT(*) FILTER (WHERE ${OLDER_GIVER("d")})::int AS older_givers,
                                 COUNT(*) FILTER (WHERE ${ERASED_GIVER("d")})::int AS erased_givers,
                                 COUNT(*) FILTER (WHERE ${ARCHIVED_GIVER("d")})::int AS archived_givers,
                                 COUNT(*) FILTER (WHERE ${UNMARKED_GIVER("d")})::int AS unmarked_givers
-                           FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL`;
+                           FROM donors d CROSS JOIN w WHERE d.org_id = ? AND d.deleted_at IS NULL`;
 
 const n = x => Number(x) || 0;
 // The row from countsSql, as the parts.
 function gapOf(row) {
   const g = { records: n(row && row.records), donorsTab: n(row && row.donors_tab), markedNoGift: n(row && row.marked_no_gift),
+    olderGivers: n(row && row.older_givers),
     erasedGivers: n(row && row.erased_givers), archivedGivers: n(row && row.archived_givers), unmarkedGivers: n(row && row.unmarked_givers) };
   g.giftNotMarked = g.erasedGivers + g.archivedGivers + g.unmarkedGivers;
-  g.foots = g.records + g.markedNoGift - g.giftNotMarked === g.donorsTab;
+  g.foots = g.records + g.markedNoGift + g.olderGivers - g.giftNotMarked === g.donorsTab;
   return g;
 }
 
@@ -69,6 +79,7 @@ function gapSentence(g = {}) {
   if (PLANT === "nogap") return "";
   const parts = [];
   if (g.markedNoGift) parts.push(`plus ${plural(g.markedNoGift, "person", "people")} whose giving was imported with no gift row`);
+  if (g.olderGivers) parts.push(`plus ${plural(g.olderGivers, "person", "people")} whose last gift was more than 24 months ago`);
   if (g.erasedGivers) parts.push(`minus ${plural(g.erasedGivers, "erased giver", "erased givers")} whose gifts remain`);
   if (g.archivedGivers) parts.push(`minus ${plural(g.archivedGivers, "archived giver", "archived givers")}`);
   if (g.unmarkedGivers) parts.push(`minus ${plural(g.unmarkedGivers, "person", "people")} whose gift rows add to nothing given`);
@@ -87,6 +98,6 @@ function markedNoGiftRowsSql(orgId) {
   };
 }
 
-module.exports = { MARKED_NO_GIFT, GIFT_NOT_MARKED, ERASED_GIVER, ARCHIVED_GIVER, UNMARKED_GIVER, ON_DONORS_TAB, HAS_GIFT_ROW,
+module.exports = { MARKED_NO_GIFT, OLDER_GIVER, GIFT_NOT_MARKED, ERASED_GIVER, ARCHIVED_GIVER, UNMARKED_GIVER, ON_DONORS_TAB, HAS_GIFT_ROW,
   countsSql, gapOf, gapSentence, markedNoGiftRowsSql,
-  MARKED_NO_GIFT_SENTENCE: "People whose giving came in as an imported history total, with no gift row in Steward. The Donors tab counts them, because they have given; Billing's Records does not, because a record is a person or organization with at least one gift row." };
+  MARKED_NO_GIFT_SENTENCE: "People whose giving came in as an imported history total, with no gift row in Steward. The Donors tab counts them, because they have given; Billing's Records does not, because a record is a person or organization with a gift in the last 24 months." };

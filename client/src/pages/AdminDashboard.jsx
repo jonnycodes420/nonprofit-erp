@@ -5,6 +5,7 @@ import { rowOpenProps } from "../lib/rowOpen";
 import { errorMessage, rethrowProgrammerError } from "../lib/domainError";
 import { displayDate } from "../../../shared/displayDate";
 import { planDisplayName, planDisplayBand } from "../lib/planNames";
+import { BANDS } from "../../../shared/pricing.js";   // PRICING-2
 import { CHANGELOG as CHANGELOG_ADMIN } from "../lib/changelog";
 import { enterSupport } from "../lib/supportSession";   // FIX-57
 import { countLabel } from "../../../shared/countWords.js";
@@ -13,7 +14,6 @@ import StartLinkPanel from "../components/admin/StartLinkPanel";   // ONBOARD-1
 import OrdersToSign from "../components/admin/OrdersToSign";   // ORDER-1 item 5
 import OrgMenuPanel from "../components/admin/OrgMenuPanel";
 import BackgroundWorkSwitch from "../components/admin/BackgroundWorkSwitch";   // BGWORK-1   // NAV-1 (menu): an org's sidebar and Major Gifts tabs
-import DateInput from "../components/inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 
 const API = import.meta.env.VITE_API_URL || "https://nonprofit-erp-production.up.railway.app";
 
@@ -99,8 +99,9 @@ const PLAN_COLOR = { trial: "#d97706", seed: "#3b82f6", growth: "#10b981", impac
 // FIX-4 6 — the PLAN column names the tier, and says the size under it.
 // It printed the raw plan value, so a new org read as `t5000_monthly` in the
 // one place that is supposed to say what somebody is paying for.
-const PLAN_LABEL = { trial: "Trial", seed: "Seed", growth: "Growth", impact: "Impact" };
-const planName = plan => planDisplayName(plan) || PLAN_LABEL[plan] || plan || "No plan";
+// PRICING-2: the plans a super-admin may set, by the one name function: the trial and each band, monthly or annual.
+const PLAN_CHOICES = ["trial", ...BANDS.flatMap(b => [`${b.id}_monthly`, `${b.id}_yearly`])];
+const planName = plan => planDisplayName(plan) || plan || "No plan";
 const planBand = plan => planDisplayBand(plan);
 const PLAN_BADGE = {
   trial:  { bg: A.amberWash, color: A.amberInk },
@@ -544,37 +545,13 @@ function SupportOpen({ org, PBTN }) {
 // PRICING-1 · EXISTING DEALS HOLD. "Custom price, ends on": an org with one
 // (CKRH at $149, a beta org free until its date) is never measured against a
 // band and never moved to a band price automatically.
-function CustomPrice({ orgId, detail, INP, PBTN, onSaved }) {
-  const has = detail.custom_price_cents != null;
-  const [usd, setUsd] = useState(has ? String(detail.custom_price_cents / 100) : "");
-  const [ends, setEnds] = useState(detail.custom_price_ends_on ? String(detail.custom_price_ends_on).slice(0, 10) : "");
-  const [note, setNote] = useState(detail.custom_price_note || "");
-  const [msg, setMsg] = useState("");
-  async function save(clear) {
-    setMsg("");
-    try {
-      await adminFetch("/admin/orgs/" + orgId + "/custom-price", { method: "POST",
-        body: JSON.stringify(clear ? { clear: true } : { monthlyUsd: Number(usd), endsOn: ends || null, note }) });
-      onSaved(clear ? { custom_price_cents: null, custom_price_ends_on: null, custom_price_note: null }
-        : { custom_price_cents: Math.round(Number(usd) * 100), custom_price_ends_on: ends || null, custom_price_note: note });
-      if (clear) { setUsd(""); setEnds(""); setNote(""); }
-      setMsg(clear ? "Back to band pricing." : "Saved. This org is never moved to a band price automatically.");
-    } catch (e) { setMsg(errorMessage(e)); }
-  }
+// PRICING-2: an org's price terms (a negotiated rate, setup waived, free
+// until a date, a quote) are set in one place, /ops → Pricing, each with a
+// reason and who set it. This panel says so and links there.
+function CustomPrice() {
   return (
-    <div data-testid="admin-custom-price" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <label style={{ fontSize: 12, color: A.secondary }}>Custom price $</label>
-        <input data-testid="admin-custom-price-usd" type="number" min={0} value={usd} onChange={e => setUsd(e.target.value)} placeholder="149" style={{ ...INP, width: 80 }} />
-        <span style={{ fontSize: 12, color: A.secondary }}>/mo, ends on</span>
-        <DateInput data-testid="admin-custom-price-ends" value={ends} onChange={e => setEnds(e.target.value)} style={{ ...INP, width: 150 }} />
-      </div>
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <input value={note} onChange={e => setNote(e.target.value)} placeholder="Why (e.g. first customer, beta until launch)" style={{ ...INP, flex: 1 }} />
-        <button data-testid="admin-custom-price-save" onClick={() => save(false)} disabled={usd === ""} style={{ ...PBTN }}>Save</button>
-        {has && <button onClick={() => save(true)} style={{ ...PBTN }}>Remove</button>}
-      </div>
-      {msg && <div style={{ fontSize: 11, color: A.muted }}>{msg}</div>}
+    <div data-testid="admin-custom-price" style={{ fontSize: 12, color: A.secondary, lineHeight: 1.5 }}>
+      Price terms are set on <a href="/ops?tab=pricing" style={{ color: A.green, fontWeight: 700 }}>/ops, Pricing</a>, with a reason for each.
     </div>
   );
 }
@@ -916,7 +893,7 @@ function OrgPanel({ org, onClose, onRefresh }) {
               </div>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <select value={newPlan} onChange={e => setNewPlan(e.target.value)} style={{ ...INP, flex: 1, appearance: "none" }}>
-                  {["trial", "seed", "growth", "impact"].map(p => <option key={p} value={p}>{PLAN_LABEL[p]}</option>)}
+                  {PLAN_CHOICES.map(p => <option key={p} value={p}>{planName(p)}{planDisplayBand(p) ? `, ${planDisplayBand(p).toLowerCase()}` : ""}</option>)}
                 </select>
                 <button onClick={changePlan} disabled={working} style={{ ...PBTN }}
                   onMouseEnter={e => { e.currentTarget.style.borderColor = A.green; e.currentTarget.style.color = A.green; }}
@@ -924,7 +901,7 @@ function OrgPanel({ org, onClose, onRefresh }) {
                   Change Plan
                 </button>
               </div>
-              {detail && <CustomPrice orgId={org.id} detail={detail} INP={INP} PBTN={PBTN} onSaved={d => setDetail(dd => ({ ...dd, ...d }))} />}
+              {detail && <CustomPrice />}
               <div style={{ display: "flex", gap: 8 }}>
                 <button onClick={() => navigator.clipboard.writeText(org.id)} style={{ ...PBTN, flex: 1 }}
                   onMouseEnter={e => { e.currentTarget.style.borderColor = A.green; e.currentTarget.style.color = A.green; }}
@@ -1009,7 +986,7 @@ function Organizations({ orgs, loading, onRefresh, onCloseOrg }) {
   const [extendOrgId, setExtendOrgId] = useState(null);
   const [extDays, setExtDays] = useState("14");
   const [changePlanOrgId, setChangePlanOrgId] = useState(null);
-  const [newPlan, setNewPlan] = useState("growth");
+  const [newPlan, setNewPlan] = useState("r500_monthly");   // PRICING-2
   const [dollarBusy, setDollarBusy] = useState(null);
   const [startLinkOrg, setStartLinkOrg] = useState(null);   // ONBOARD-1
   const [reconcileBusy, setReconcileBusy] = useState(null);
@@ -1179,7 +1156,7 @@ function Organizations({ orgs, loading, onRefresh, onCloseOrg }) {
                     {changePlanOrgId === o.id ? (
                       <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                         <select value={newPlan} onChange={e => setNewPlan(e.target.value)} style={{ ...INP, padding: "4px 8px", fontSize: 12 }}>
-                          {["trial","seed","growth","impact"].map(p => <option key={p} value={p}>{p}</option>)}
+                          {PLAN_CHOICES.map(p => <option key={p} value={p}>{planName(p)}{planDisplayBand(p) ? `, ${planDisplayBand(p).toLowerCase()}` : ""}</option>)}
                         </select>
                         <button onClick={() => quickChangePlan(o.id)} style={{ ...ABTN, fontSize: 11, color: A.blue, borderColor: A.blueEdge }}>Set</button>
                         <button onClick={() => setChangePlanOrgId(null)} style={{ background: "none", border: "none", color: A.muted, fontSize: 14, cursor: "pointer" }}>✕</button>

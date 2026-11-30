@@ -317,20 +317,11 @@ async function agentTrialAllowance(orgId) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 595
 
-// ── PRICING-1 · RECORDS, AND THE BAND THEY PUT YOU IN ─────────────────────
-//
-// THE COUNT IS THE SENTENCE ON SIGNUP AND BILLING, IN SQL. `pricing.json`'s
-// recordSentence says "a person or organization with at least one gift", and
-// this is that and nothing else: a DISTINCT non-deleted donor row with at
-// least one gift, any date. Prospects, volunteers and contacts with no gift
-// never count. Four gifts from one person is one record.
+// ── PRICING-2 · RECORDS, AND THE BAND THEY PUT YOU IN ─────────────────────
+// The one count (shared/numbers/records.js): Billing, the band check and /ops
+// read it, and every screen shows its sentence beside it.
 async function countRecords(orgId) {
-  const [row] = await query(
-    `SELECT COUNT(*) AS c FROM donors d
-      WHERE d.org_id = ? AND d.deleted_at IS NULL
-        AND EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id = d.id AND g.org_id = d.org_id)`,
-    [orgId]);
-  return Number(row && row.c) || 0;
+  return require("../../shared/numbers/records").countRecords(query, orgId);
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 596
@@ -339,9 +330,8 @@ async function countRecords(orgId) {
 // founding, and the GTM-1a t-bands) has no band in this catalogue and is never
 // told it is over one: inventing a band for them would be inventing a bill.
 function bandOfPlan(plan) {
-  const id = String(plan || "");
-  if (!id.includes("_")) return null;
-  return PRICING.tierById(id.split("_")[0]);
+  const on = PRICING.bandOfPlan(plan);
+  return on ? PRICING.tierById(on.band.id) : null;
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 599
@@ -364,28 +354,27 @@ function prevMonthKey(key, back = 1) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 601
 
-// Count, record this month, compare, and, only when the org has been over its
-// band for MONTHS_OVER_BEFORE_NOTE months running, record ONE open notice and
-// tell the owner. Returns what it found either way.
-//
-// IT NEVER TOUCHES THE SUBSCRIPTION. Not the plan column, not Stripe, not the
-// amount. The price moves only through applyAgreedBandMoves, after the notice
-// period, and only when the owner said yes.
-async function checkRecordBand(orgId, { send = true, now = Date.now() } = {}) {
+// PRICING-2 · WHEN RECORDS CROSS INTO ANOTHER BAND. Count, record this month,
+// compare with the band the org's plan is priced at. A different band raises
+// ONE open notice, in the app only (Settings → Billing for the admin, /ops for
+// Jonathan), dated the org's next renewal. NOTHING IS EMAILED, and nothing
+// here touches the subscription: the price moves only in applyBandMovesAtRenewal,
+// at that renewal, never mid-cycle. An org with terms set on /ops (a rate, a
+// quote, free until a date) or a price agreed before PRICING-2 is never
+// measured; nor is an org on an earlier plan, which keeps what it pays until
+// Jonathan sets its terms.
+async function checkRecordBand(orgId, { now = Date.now() } = {}) {
   const [org] = await query(
-    `SELECT id, name, plan, subscription_status, tier_notice_band, tier_notice_effective_at,
-            custom_price_cents, custom_price_ends_on
+    `SELECT id, plan, COALESCE(current_period_end, trial_ends_at) AS renews_at, tier_notice_band, tier_notice_effective_at, custom_price_cents
        FROM orgs WHERE id=?`, [orgId]);
   if (!org) return { checked: false, reason: "org_not_found" };
   const count = await countRecords(orgId);
-
-  // Existing deals hold: a custom price is never measured against a band.
-  if (org.custom_price_cents != null) return { checked: false, reason: "custom_price", count, plan: org.plan };
+  const terms = await require("../admin/priceTerms").openTermsFor(query, orgId);
+  if (org.custom_price_cents != null || terms.some(t => t.kind !== "setup_waived"))
+    return { checked: false, reason: "terms", count, plan: org.plan };
   const band = bandOfPlan(org.plan);
   if (!band) return { checked: false, reason: "no_band_on_this_plan", count, plan: org.plan };
-
-  const fits = count <= band.maxRecords;
-  const shouldBe = PRICING.tierForRecordCount(count);   // null = above the top band
+  const fits = PRICING.bandForRecords(count);   // QUOTE above the top band
   const tz = await orgTzName(orgId);
   const month = monthKey(now, tz);
   await run(
@@ -393,62 +382,37 @@ async function checkRecordBand(orgId, { send = true, now = Date.now() } = {}) {
      VALUES (?, ?, ?, ?, ?, NOW())
      ON CONFLICT (org_id, month) DO UPDATE SET record_count=EXCLUDED.record_count, band_id=EXCLUDED.band_id,
        over=EXCLUDED.over, measured_at=NOW()`,
-    [orgId, month, count, band.id, !fits]);
+    [orgId, month, count, band.id, fits.id !== band.id]);
 
-  if (fits) {
-    // Back inside the band they pay for: the open notice is withdrawn. A
-    // warning that is no longer true is worse than no warning.
+  if (fits.id === band.id) {
+    // Back inside the band it pays for: the open notice is withdrawn.
     if (org.tier_notice_band) {
       await run(`UPDATE orgs SET tier_notice_band=NULL, tier_notice_at=NULL, tier_notice_effective_at=NULL,
                    tier_notice_count=NULL, tier_notice_dismissed_at=NULL, tier_notice_agreed_at=NULL, tier_notice_agreed_by=NULL
                  WHERE id=?`, [orgId]);
-      console.log(`[tier] ${orgId} is back inside ${band.band} (${count}): the open notice is withdrawn`);
     }
-    return { checked: true, over: false, count, band: band.id, maxRecords: band.maxRecords, month };
+    return { checked: true, moved: false, count, band: band.id, month };
   }
-
-  // Over this month. Was it over for the months before, running?
-  const want = [];
-  for (let i = 1; i < MONTHS_OVER_BEFORE_NOTE; i++) want.push(prevMonthKey(month, i));
-  const prior = want.length
-    ? await query(`SELECT month FROM org_record_months WHERE org_id=? AND over=true AND month = ANY(?)`, [orgId, want])
-    : [];
-  const monthsOver = 1 + prior.length;
-  const nextBandId = shouldBe ? shouldBe.id : PRICING.TALK_TO_US.id;
-  if (monthsOver < MONTHS_OVER_BEFORE_NOTE) {
-    return { checked: true, over: true, count, band: band.id, maxRecords: band.maxRecords, month,
-             monthsOver, noted: false, nextBand: nextBandId };
+  // The next renewal: the end of the period paid for, or the trial's first charge.
+  const effectiveAt = org.renews_at ? new Date(org.renews_at).toISOString() : null;
+  if (org.tier_notice_band === fits.id) {
+    await run(`UPDATE orgs SET tier_notice_count=?, tier_notice_effective_at=? WHERE id=?`, [count, effectiveAt, orgId]);
+    return { checked: true, count, band: band.id, nextBand: fits.id, noted: true, alreadyNoticed: true, effectiveAt, month };
   }
-
-  // The SAME notice, not a new one: a second check that finds the same band
-  // must not restart the thirty days or send a second note.
-  if (org.tier_notice_band === nextBandId) {
-    return { checked: true, over: true, count, band: band.id, maxRecords: band.maxRecords, month, monthsOver,
-             nextBand: nextBandId, noted: true, alreadyNoticed: true, effectiveAt: org.tier_notice_effective_at };
-  }
-
-  const effectiveAt = new Date(now + TIER_NOTICE_DAYS * 24 * 60 * 60 * 1000);
   await run(
     `UPDATE orgs SET tier_notice_band=?, tier_notice_at=NOW(), tier_notice_effective_at=?,
        tier_notice_count=?, tier_notice_dismissed_at=NULL, tier_notice_agreed_at=NULL, tier_notice_agreed_by=NULL WHERE id=?`,
-    [nextBandId, effectiveAt.toISOString(), count, orgId]);
-  console.log(`[tier] ${orgId} (${org.name}) has ${count} records, over ${band.band} for ${monthsOver} months running. `
-    + `Note raised for ${nextBandId}; nothing changes before ${effectiveAt.toISOString()} and nothing changes without the owner's yes.`);
-
-  let mailed = { sent: false, skipped: "not_requested" };
-  if (send) mailed = await sendTierNoticeEmail({ orgId, orgName: org.name, count, band, nextBandId, effectiveAt })
-    .catch(e => ({ sent: false, failed: e.message }));
-
-  return { checked: true, over: true, count, band: band.id, maxRecords: band.maxRecords, month, monthsOver,
-           nextBand: nextBandId, noted: true, effectiveAt: effectiveAt.toISOString(), mailed };
+    [fits.id, effectiveAt, count, orgId]);
+  console.log(`[band] ${orgId} has ${count} records: ${band.id} → ${fits.id} at its next renewal (${effectiveAt || "no renewal date"}). In-app notice only.`);
+  return { checked: true, count, band: band.id, nextBand: fits.id, noted: true, effectiveAt, month };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 602
 
-// Every priced org, once a day. Cheap: one COUNT per org with a band plan.
+// Every org on a band plan, once a day: one COUNT each.
 async function checkAllRecordBands({ now = Date.now() } = {}) {
   const orgs = await query(
-    `SELECT id FROM orgs WHERE position('_' in COALESCE(plan, '')) > 0 AND custom_price_cents IS NULL
+    `SELECT id FROM orgs WHERE plan ~ '_(monthly|yearly)$' AND custom_price_cents IS NULL
         AND COALESCE(org_kind, '') NOT IN ('demo', 'internal_test', 'fixture')`, []);
   const out = { checked: 0, noted: 0, orgs: [] };
   for (const o of orgs) {
@@ -461,36 +425,39 @@ async function checkAllRecordBands({ now = Date.now() } = {}) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 603
 
-// The daily job: measure every banded org, then apply only the moves an owner
-// agreed to (up, after the notice) or asked for (down, at renewal).
+// The daily job: measure every banded org, then apply the changes whose
+// renewal has come.
 async function processRecordBands({ now = Date.now() } = {}) {
   const checked = await checkAllRecordBands({ now });
   const moved = await applyAgreedBandMoves({ now });
-  const orgs = [...new Set([...checked.orgs, ...moved.up.map(m => m.id), ...moved.down.map(m => m.id)])];
-  return { orgs, detail: `${checked.checked} measured, ${checked.noted} noted, ${moved.up.length} up, ${moved.down.length} down, ${moved.skipped.length} skipped` };
+  const orgs = [...new Set([...checked.orgs, ...moved.moved.map(m => m.id)])];
+  return { orgs, detail: `${checked.checked} measured, ${checked.noted} noted, ${moved.moved.length} moved at renewal, ${moved.skipped.length} skipped` };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 604
 
-// THE ONLY PLACE A BAND PRICE MOVES. Up: the notice period has passed AND the
-// owner said yes. Down: the owner asked AND the subscription has reached its
-// renewal. Each swaps the subscription's one recurring price in Stripe with no
-// proration, then writes orgs.plan. Nothing here runs for a custom price.
+// THE ONLY PLACE A BAND PRICE MOVES (PRICING-2): at the org's renewal. On
+// the day before current_period_end (or after it, if the job missed that
+// day), swap the subscription's one recurring price with NO proration, so the
+// renewal invoice is the first one at the new price and nothing is charged
+// mid-cycle. A quote is never applied here: Jonathan sets it on /ops.
+const RENEWAL_LEAD_MS = 24 * 60 * 60 * 1000;
 async function applyAgreedBandMoves({ now = Date.now(), orgId = null } = {}) {
-  const out = { up: [], down: [], skipped: [] };
+  const out = { moved: [], skipped: [], up: [], down: [] };
   const rows = await query(
-    `SELECT id, plan, stripe_subscription_id, tier_notice_band, tier_notice_effective_at, tier_notice_agreed_at,
-            band_down_to, current_period_end, custom_price_cents
+    `SELECT id, plan, stripe_subscription_id, tier_notice_band, tier_notice_effective_at, current_period_end
        FROM orgs
       WHERE custom_price_cents IS NULL AND stripe_subscription_id IS NOT NULL AND (?::text IS NULL OR id = ?)
-        AND ((tier_notice_agreed_at IS NOT NULL AND tier_notice_effective_at <= to_timestamp(? / 1000.0))
-          OR (band_down_to IS NOT NULL AND current_period_end IS NOT NULL AND current_period_end <= to_timestamp(? / 1000.0)))`,
-    [orgId, orgId, now, now]);
+        AND tier_notice_band IS NOT NULL AND tier_notice_effective_at IS NOT NULL
+        AND tier_notice_effective_at <= to_timestamp(? / 1000.0)`,
+    [orgId, orgId, now + RENEWAL_LEAD_MS]);
+  const termsByOrg = await require("../admin/priceTerms").openTermsByOrg(query, rows.map(r => r.id));
   for (const o of rows) {
-    const up = o.tier_notice_agreed_at && new Date(o.tier_notice_effective_at).getTime() <= now;
-    const toBand = up ? o.tier_notice_band : o.band_down_to;
-    const tier = PRICING.tierById(toBand);
-    if (!tier) { out.skipped.push({ id: o.id, reason: "no_price_for_" + toBand }); continue; }
+    if ((termsByOrg[o.id] || []).some(t => t.kind !== "setup_waived")) { out.skipped.push({ id: o.id, reason: "terms" }); continue; }
+    const from = bandOfPlan(o.plan);
+    const tier = PRICING.tierById(o.tier_notice_band);
+    if (!from) { out.skipped.push({ id: o.id, reason: "no_band_on_this_plan" }); continue; }
+    if (!tier) { out.skipped.push({ id: o.id, reason: "quote" }); continue; }
     const interval = String(o.plan || "").endsWith("_yearly") ? "yearly" : "monthly";
     const priceId = PRICING.priceIdFor(tier.id, interval, process.env);
     if (!priceId) { out.skipped.push({ id: o.id, reason: "price_not_configured" }); continue; }
@@ -508,56 +475,18 @@ async function applyAgreedBandMoves({ now = Date.now(), orgId = null } = {}) {
          tier_notice_dismissed_at=NULL, tier_notice_agreed_at=NULL, tier_notice_agreed_by=NULL,
          band_down_to=NULL, band_down_requested_at=NULL WHERE id=?`,
       [`${tier.id}_${interval}`, o.id]);
-    (up ? out.up : out.down).push({ id: o.id, to: `${tier.id}_${interval}` });
-    console.log(`[tier] ${o.id} moved ${up ? "up" : "down"} to ${tier.id}_${interval}, ${up ? "with the owner's yes" : "at renewal, as the owner asked"}`);
+    const m = { id: o.id, from: o.plan, to: `${tier.id}_${interval}` };
+    out.moved.push(m);
+    (tier.maxRecords > from.maxRecords ? out.up : out.down).push(m);
+    console.log(`[band] ${o.id} moved ${o.plan} → ${m.to} at renewal, no proration`);
   }
   return out;
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 605
 
-// The email. To the org's own admin, through the org mail gate like every
-// other org-addressed send — a new org has mail off until a super-admin turns
-// it on, so this is correctly refused there and says so in the log. The
-// IN-APP notice is what carries the message in that case, which is why the
-// notice is recorded before the email is attempted.
-async function sendTierNoticeEmail({ orgId, orgName, count, band, nextBandId, effectiveAt }) {
-  const admins = await query(
-    `SELECT email, name FROM users WHERE org_id=? AND role='admin' AND deactivated_at IS NULL
-      ORDER BY created_at ASC LIMIT 1`, [orgId]);
-  if (!admins.length) return { sent: false, skipped: "no_admin" };
-  const to = admins[0].email;
-  const tz = await orgTzName(orgId);
-  const when = formatChargeDate(effectiveAt, tz);
-  const next = PRICING.tierById(nextBandId);
-  const priceLine = next
-    ? `The next band is ${next.band}, at $${next.monthlyUsd} a month or $${next.yearlyUsd} a year.`
-    : `You are above every published band, so the next step is a conversation rather than a price.`;
-  const appUrl = publicAppUrl();
-
-  const { sent, error } = await (async () => {
-    const r = await resend.emails.send({
-      _stewardOrgId: orgId, _stewardKind: "tier_notice",
-      from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev",
-      to, replyTo: process.env.FOUNDER_EMAIL || undefined,
-      subject: `${orgName} has grown past its plan`,
-      html: `<div style="font-family:Georgia,serif;font-size:15px;color:#0f1a12;line-height:1.7;max-width:520px">
-  <p>Steward has counted more records than your plan covers for ${MONTHS_OVER_BEFORE_NOTE} months running: <strong>${count.toLocaleString("en-US")} records</strong> on ${escapeHtml(orgName)}.</p>
-  <p>${escapeHtml(PRICING.RECORD_SENTENCE)}</p>
-  <p>You are paying for ${escapeHtml(band.band)}. ${escapeHtml(priceLine)}</p>
-  <p><strong>Nothing has changed, and nothing will change without your yes.</strong>
-     Your card has not been charged differently and your plan has not moved. If you agree, the new price
-     starts no sooner than ${escapeHtml(when)}; you can say yes in Settings, Billing (<a href="${appUrl}/settings#billing">${appUrl.replace(/^https?:\/\//, "")}/settings</a>).
-     If the count looks wrong, it usually means a file imported more people than you expected: reply to this
-     message and we will look at it together.</p>
-  <p style="color:#5A554F;font-size:13px">Steward &middot; stewardapp.dev</p>
-</div>`,
-    });
-    return { sent: !r.error, error: r.error };
-  })();
-  if (!sent) console.warn(`[tier] notice email to ${orgId} was not sent: ${error && error.message}`);
-  return { sent, to, error: error ? error.name : null };
-}
+// PRICING-2: the band notice is never emailed (sendTierNoticeEmail is gone).
+// The admin reads it in Settings → Billing; Jonathan reads it on /ops.
 // SPLIT-2 end
 // SPLIT-2 server.js piece 606
 
@@ -580,15 +509,17 @@ async function processTrialReminders({ now = Date.now(), send = true } = {}) {
   for (const org of orgs) {
     if (!isReminderDue(org.trial_ends_at, now)) continue;
     out.considered++;
-    const plan = closePlan(org.plan);
-    if (!plan) { out.skipped.push({ id: org.id, reason: "no_priced_plan" }); continue; }
+    // PRICING-2: the amount is the one price (terms, band, or what Stripe bills an earlier plan).
+    const priced = await require("../admin/priceTerms").priceOfOrg(query, org.id);
+    const chargeUsd = priced && priced.price ? priced.price.chargeUsd : null;
+    if (chargeUsd == null || (priced.price.source === "free_until")) { out.skipped.push({ id: org.id, reason: "no_priced_plan" }); continue; }
     const admins = await query(
       "SELECT email FROM users WHERE org_id=? AND role='admin' AND deactivated_at IS NULL ORDER BY created_at ASC LIMIT 1", [org.id]);
     const to = admins[0]?.email;
     if (!to) { out.skipped.push({ id: org.id, reason: "no_admin" }); continue; }
     const tz = await orgTzName(org.id);
     // ONBOARD-1: an org on a custom price is told the custom price (its start link charges it).
-    const amountUsd = org.custom_price_cents != null ? org.custom_price_cents / 100 : planAmountUsd(plan);
+    const amountUsd = chargeUsd;
     const sentence = firstChargeSentence({ monthlyUsd: amountUsd, firstChargeAt: org.trial_ends_at, tz });
     // Canonical domain via the vercel.json /billing/cancel proxy rewrite — a
     // cancel link is exactly where an unfamiliar host would read as a phish.
@@ -618,7 +549,7 @@ async function processTrialReminders({ now = Date.now(), send = true } = {}) {
     // Stamped only after a delivered send, so a Resend outage retries next tick
     // instead of silently eating the one warning she gets.
     if (send) await run("UPDATE orgs SET trial_reminder_sent_at=NOW() WHERE id=?", [org.id]);
-    out.sent.push({ id: org.id, to, trialEndsAt: org.trial_ends_at, amount: planAmountUsd(plan) });
+    out.sent.push({ id: org.id, to, trialEndsAt: org.trial_ends_at, amount: chargeUsd });
   }
   return out;
 }
@@ -1425,4 +1356,4 @@ async function fetchMailboxMessages(providerKey, token, donorEmails, { onProgres
 }
 // SPLIT-2 end
 
-__share({ processPledgeReminders, trialCanceled, getOrgAccessState, checkWriteAccess, billingCustomerColumn, checkBillingPriceModes, scheduleBillingModeCheck, signCancelToken, agentTrialAllowance, countRecords, bandOfPlan, monthKey, prevMonthKey, checkRecordBand, checkAllRecordBands, processRecordBands, applyAgreedBandMoves, sendTierNoticeEmail, processTrialReminders, effectivePlanLimits, checkPlanLimit, refreshMailboxSyncHealth, startSyncRun, finishSyncRun, syncErrorSentence, noteRetryAfter, syncMailbox, syncMailboxLocked, gmailHistoryNow, gmailUnchanged, syncMailboxRun, syncCalendar, syncCalendarLocked, syncCalendarRun, pushStewardDates, pushStewardDatesRun, fetchCalendarEvents, calRefusal, graphDeltaWalk, graphDeltaGate, saveGraphDelta, calendarUnchanged, gcalTokenWalk, googleCalendarGate, mailboxAccessToken, fetchMailboxMessages });
+__share({ processPledgeReminders, trialCanceled, getOrgAccessState, checkWriteAccess, billingCustomerColumn, checkBillingPriceModes, scheduleBillingModeCheck, signCancelToken, agentTrialAllowance, countRecords, bandOfPlan, monthKey, prevMonthKey, checkRecordBand, checkAllRecordBands, processRecordBands, applyAgreedBandMoves, processTrialReminders, effectivePlanLimits, checkPlanLimit, refreshMailboxSyncHealth, startSyncRun, finishSyncRun, syncErrorSentence, noteRetryAfter, syncMailbox, syncMailboxLocked, gmailHistoryNow, gmailUnchanged, syncMailboxRun, syncCalendar, syncCalendarLocked, syncCalendarRun, pushStewardDates, pushStewardDatesRun, fetchCalendarEvents, calRefusal, graphDeltaWalk, graphDeltaGate, saveGraphDelta, calendarUnchanged, gcalTokenWalk, googleCalendarGate, mailboxAccessToken, fetchMailboxMessages });

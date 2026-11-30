@@ -1,0 +1,278 @@
+// PRICING-2 · ONE PRICE, COMPUTED ONCE. It guards money: what each org is priced at, which
+// records set that price, and that Stripe, Billing and the public site all read one file.
+//
+//   §1  every band edge (500/501, 2,500/2,501, 10,000/10,001), counted by the server
+//   §2  a record is a gift in the last 24 months, on the org's own days: a gift exactly 24 months
+//       ago counts, one 24 months and a day ago does not, and an org whose day has already turned
+//       (Kiritimati, at noon New York) opens its window a day later
+//   §3  annual = 10 × monthly, for every band, on Billing and in shared/pricing.js
+//   §4  an /ops term beats the band (a negotiated rate, free until a date), and ending it puts the band back
+//   §5  a quote org (over 10,000 records) has no computed price, until Jonathan quotes one
+//   §6  Stripe's price for each band equals Billing's (scripts/ops/stripe-live-prices.js against a mock)
+//   §7  the public site's built pages and the landing copy carry no plan dollar amount
+//
+// WHAT WOULD MAKE THIS FAIL (each planted and watched go red before the green was trusted):
+//   · a band edge off by one (`<` for `<=`) in shared/pricing.js                      → §1
+//   · the window as `>` instead of `>=`, or opened on New York's day for every org     → §2
+//   · an annual written down instead of computed, or eleven months for twelve          → §3
+//   · priceFor reading the band before the terms                                       → §4
+//   · a quote org given the top band's price                                           → §5
+//   · one band's price changed in a COPY of shared/pricing.js: the script prices Stripe from the
+//     copy and Billing does not, and §6 goes red. The suite runs that plant itself, every run.
+//   · a plan figure on a marketing page                                                → §7
+"use strict";
+if (!require("./lib/pinnedStack").runPinnedOrContinue(__filename)) return;
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const http = require("http");
+const bcrypt = require("bcryptjs");
+const { execFileSync, spawn } = require("child_process");
+const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { testNow } = require("./clock");
+const P = require("../shared/pricing.js");
+const R = require("../shared/numbers/records");
+
+const ROOT = path.join(__dirname, "..");
+const CLIENT = path.join(ROOT, "client");
+const PW = "loadtest1234";
+const NY = "org_p2_ny", KIRI = "org_p2_kiri", BIG = "org_p2_big", TERMS = "org_p2_terms";
+const ORGS = [NY, KIRI, BIG, TERMS];
+const SUPER = "p2-super@t.local";
+
+// The org's civil today, in its own zone, on the run's clock.
+const todayIn = tz => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(testNow()));
+// 24 months back on the calendar; a day that month lacks is its last day (Postgres's rule).
+function monthsBack(ymd, n) {
+  let [y, m, d] = ymd.split("-").map(Number);
+  m -= n; while (m < 1) { m += 12; y -= 1; }
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${y}-${String(m).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+}
+const dayBefore = ymd => new Date(Date.parse(ymd + "T12:00:00Z") - 86400000).toISOString().slice(0, 10);
+
+async function wipe() {
+  for (const o of ORGS) {
+    for (const t of ["org_price_terms", "gifts", "donors", "users", "org_record_months"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o]).catch(() => {});
+    await q(`DELETE FROM orgs WHERE id=$1`, [o]).catch(() => {});
+  }
+  await q(`DELETE FROM users WHERE email=$1`, [SUPER]).catch(() => {});
+}
+async function addOrg(id, tz, plan = "r500_monthly", status = "active") {
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,$2,$3,1,$6,$4,$5)`,
+    [id, "Pricing Two " + id.slice(7), id.replace(/_/g, "-"), plan, tz, status]);
+}
+// n people, each with one $25 gift on `date`.
+async function addGivers(org, prefix, n, date) {
+  await q(`INSERT INTO donors (id,org_id,name,total_giving) SELECT $2 || g, $1, 'Giver ' || g, 25 FROM generate_series(1,$3::int) g`, [org, prefix, n]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,created_by,created_by_name)
+           SELECT 'g' || $2 || g, $1, $2 || g, 25, $4, 'system:test', 'test' FROM generate_series(1,$3::int) g`, [org, prefix, n, date]);
+}
+const count = org => R.countRecords((sql, args) => q(sql.replace(/\?/g, (() => { let i = 0; return () => "$" + (++i); })()), args), org);
+
+// ── a Stripe mock for the price script: products and prices, nothing else ──
+function stripeMock() {
+  const prices = [], products = [];
+  const srv = http.createServer((req, res) => {
+    let b = ""; req.on("data", c => b += c);
+    req.on("end", () => {
+      res.setHeader("Content-Type", "application/json");
+      const u = new URL(req.url, "http://x");
+      const form = new URLSearchParams(b);
+      if (req.method === "GET" && u.pathname === "/v1/products") return res.end(JSON.stringify({ object: "list", data: products, has_more: false }));
+      if (req.method === "POST" && u.pathname === "/v1/products") {
+        const p = { id: "prod_p2_" + (products.length + 1), object: "product", active: true, name: form.get("name"), metadata: { steward_band: form.get("metadata[steward_band]") } };
+        products.push(p); return res.end(JSON.stringify(p));
+      }
+      if (req.method === "GET" && u.pathname === "/v1/prices") {
+        const key = u.searchParams.get("lookup_keys[0]") || u.searchParams.get("lookup_keys[]");
+        return res.end(JSON.stringify({ object: "list", data: prices.filter(p => p.lookup_key === key).slice(-1), has_more: false }));
+      }
+      if (req.method === "POST" && u.pathname === "/v1/prices") {
+        const p = { id: "price_p2_" + (prices.length + 1), object: "price", active: true, currency: form.get("currency"), unit_amount: Number(form.get("unit_amount")),
+          lookup_key: form.get("lookup_key"), product: form.get("product"),
+          recurring: form.get("recurring[interval]") ? { interval: form.get("recurring[interval]"), interval_count: 1 } : null };
+        prices.push(p); return res.end(JSON.stringify(p));
+      }
+      res.statusCode = 404; res.end(JSON.stringify({ error: { message: "mock: " + req.method + " " + req.url } }));
+    });
+  });
+  return new Promise(r => srv.listen(0, () => r({ srv, prices, port: srv.address().port })));
+}
+// The prices the script makes in Stripe, by env name → cents, from `file` (the price file it reads).
+async function stripePricesFrom(file) {
+  const m = await stripeMock();
+  // Async, so this process's event loop keeps answering the mock while the script runs.
+  const out = await new Promise(resolve => {
+    const c = spawn(process.execPath, [path.join(ROOT, "scripts", "ops", "stripe-live-prices.js")],
+      { env: { ...process.env, STRIPE_BILLING_SECRET_KEY: "sk_test_p2", STRIPE_BILLING_API_BASE: `http://127.0.0.1:${m.port}`, ...(file ? { PRICING_FILE: file } : {}) } });
+    let stdout = "", stderr = "";
+    c.stdout.on("data", d => stdout += d); c.stderr.on("data", d => stderr += d);
+    const kill = setTimeout(() => c.kill(), 60000);
+    c.on("close", status => { clearTimeout(kill); resolve({ status, stdout, stderr }); });
+  });
+  m.srv.close();
+  const lines = Object.fromEntries((out.stdout || "").split("\n").filter(l => /^STRIPE_PRICE_\w+=price_/.test(l)).map(l => l.split("=")));
+  const byId = Object.fromEntries(m.prices.map(p => [p.id, p]));
+  return { status: out.status, stderr: out.stderr, made: m.prices.length, cents: Object.fromEntries(Object.entries(lines).map(([k, id]) => [k, byId[id] && byId[id].unit_amount])) };
+}
+// Billing's figure for each band's env name, in cents, from GET /public/pricing (shared/pricing.js, served).
+const billingCents = tiers => Object.fromEntries(P.BANDS.flatMap(b => {
+  const t = tiers.find(x => x.id === b.id) || {};
+  return [[b.envMonthly, t.monthlyUsd * 100], [b.envYearly, t.yearlyUsd * 100], [b.envSetup, t.setupUsd * 100]];
+}));
+const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object.keys(b).every(k => a[k] === b[k]);
+
+(async () => {
+  await wipe();
+  const hash = bcrypt.hashSync(PW, 10);
+  await addOrg(NY, "America/New_York");
+  await addOrg(KIRI, "Pacific/Kiritimati");
+  await addOrg(BIG, "America/New_York", "r10000_monthly");
+  await addOrg(TERMS, "America/New_York", "r2500_yearly", "trialing");   // before its plan starts, so the setup fee is still ahead
+  const admin = id => `p2-admin-${id.slice(7)}@t.local`;
+  for (const o of ORGS) await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Admin','admin')`, ["u_" + o, o, admin(o), hash]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES ('u_p2_super',$1,$2,$3,'Jonathan Test','admin',true)`, [NY, SUPER, hash]);
+  const tok = {}; for (const o of ORGS) tok[o] = await login(admin(o));
+  const sup = await login(SUPER);
+  const status = async o => (await api("GET", "/billing/status", tok[o])).body || {};
+
+  // ── §2 · THE 24-MONTH WINDOW, ON THE ORG'S OWN DAYS ───────────────────────────────
+  {
+    const nyToday = todayIn("America/New_York"), kiriToday = todayIn("Pacific/Kiritimati");
+    const edge = monthsBack(nyToday, 24), past = dayBefore(edge);
+    ok("§2 the run is on a day where Kiritimati is already a day ahead of New York (noon NY)", kiriToday > nyToday, { nyToday, kiriToday });
+    await addGivers(NY, "p2ny_edge", 1, edge);       // exactly 24 months ago: a record
+    await addGivers(NY, "p2ny_past", 1, past);       // 24 months and a day ago: not a record
+    await addGivers(NY, "p2ny_now", 1, nyToday);     // today: a record
+    // A person whose only rows are a refund in full and a soft credit is not a record.
+    await q(`INSERT INTO donors (id,org_id,name,total_giving) VALUES ('p2ny_refunded',$1,'Refunded Only',0)`, [NY]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,refunded_in_full,created_by,created_by_name) VALUES ('gp2ny_ref',$1,'p2ny_refunded',40,$2,true,'system:test','test')`, [NY, nyToday]);
+    const nyCount = await count(NY);
+    ok("§2 a gift exactly 24 months ago counts, one 24 months and a day ago does not, a refund in full does not", nyCount === 2, { nyCount, edge, past });
+    const s = await status(NY);
+    ok("§2 Billing shows that same count, with the sentence that defines it", s.records === 2 && s.recordSentence === R.SENTENCE && /last 24 months/.test(s.recordSentence), { records: s.records, sentence: s.recordSentence });
+    const gap = (await api("GET", "/billing/records-gap", tok[NY])).body || {};
+    ok("§2 the line under Records reads the same count and still adds up to the Donors tab", gap.records === 2 && gap.foots === true, gap);
+    // Kiritimati's today is NY's tomorrow, so NY's 24-months-ago day is 24 months and a day ago there.
+    await addGivers(KIRI, "p2ki_nyedge", 1, edge);
+    await addGivers(KIRI, "p2ki_edge", 1, monthsBack(kiriToday, 24));
+    const kiriCount = await count(KIRI);
+    ok("§2 the window opens on the org's own day: in Kiritimati New York's edge day is already outside", kiriCount === 1, { kiriCount, kiriToday });
+  }
+
+  // ── §1 · EVERY BAND EDGE, COUNTED BY THE SERVER ───────────────────────────────────
+  {
+    const today = todayIn("America/New_York");
+    const pure = [[0, "r500"], [500, "r500"], [501, "r2500"], [2500, "r2500"], [2501, "r10000"], [10000, "r10000"], [10001, "quote"]];
+    ok("§1 shared/pricing.js puts every edge in its band (500/501, 2,500/2,501, 10,000/10,001)", pure.every(([n, b]) => P.bandForRecords(n).id === b),
+      pure.map(([n]) => [n, P.bandForRecords(n).id]));
+    // The server, counting real rows: BIG grows across each edge.
+    let have = 0;
+    const growTo = async n => { await addGivers(BIG, `p2b${have}_`, n - have, today); have = n; return status(BIG); };
+    const edges = [];
+    for (const [n, band] of [[500, "r500"], [501, "r2500"], [2500, "r2500"], [2501, "r10000"], [10000, "r10000"], [10001, "quote"]]) {
+      const s = await growTo(n);
+      edges.push({ n, records: s.records, band: s.band && s.band.id, want: band });
+    }
+    ok("§1 Billing's band at each edge, from the server's own count", edges.every(e => e.records === e.n && e.band === e.want), edges);
+  }
+
+  // ── §5 · A QUOTE ORG HAS NO COMPUTED PRICE ────────────────────────────────────────
+  {
+    const s = await status(BIG);
+    ok("§5 over 10,000 records Billing shows no price, only \"Your plan is set with Jonathan.\"",
+      s.band && s.band.quote === true && s.priceUsd == null && s.monthlyPriceUsd == null && s.quoteLine === "Your plan is set with Jonathan." && s.setupFee.usd == null, s);
+    ok("§5 …and shared/pricing.js computes no price for it either", P.priceFor({ org: { plan: "r10000_monthly" }, records: 10001 }).monthlyUsd == null);
+    const r = await api("POST", `/ops/pricing/${BIG}/terms`, sup, { kind: "quote", monthlyUsd: 900, reason: "Quoted on the call" });
+    const s2 = await status(BIG);
+    ok("§5 a quote set on /ops is its price, annual ten times it, with the reason and who set it",
+      r.status === 201 && s2.priceUsd === 900 && s2.annualPriceUsd === 9000 && r.body.term.reason === "Quoted on the call" && r.body.term.created_by === "u_p2_super" && !!r.body.term.created_by_name, { r: r.body, s2 });
+    const notOps = await api("POST", `/ops/pricing/${BIG}/terms`, tok[BIG], { kind: "rate", monthlyUsd: 1, reason: "self-serve" });
+    ok("§5 only a super-admin sets terms: the org's own admin gets a 404 and nothing is written", notOps.status === 404
+      && (await q(`SELECT COUNT(*)::int AS c FROM org_price_terms WHERE org_id=$1 AND kind='rate'`, [BIG]))[0].c === 0, notOps.status);
+  }
+
+  // ── §3 · ANNUAL = 10 × MONTHLY ────────────────────────────────────────────────────
+  {
+    ok("§3 shared/pricing.js: every band's annual is ten times its monthly", P.ANNUAL_MONTHS === 10 && P.BANDS.every(b => P.bandPrice(b, "yearly").annualUsd === b.monthlyUsd * 10));
+    const pub = (await api("GET", "/public/pricing")).body || {};
+    ok("§3 the served list (what Billing and the close link read): annual is ten times monthly", P.BANDS.every(b => { const t = pub.tiers.find(x => x.id === b.id); return t && t.yearlyUsd === t.monthlyUsd * 10 && t.monthlyUsd === b.monthlyUsd; }), pub.tiers);
+    await addGivers(TERMS, "p2t_", 600, todayIn("America/New_York"));
+    const s = await status(TERMS);
+    const r2500 = P.bandById("r2500");
+    ok("§3 an annual org in 501 to 2,500 is billed ten months for twelve, once a year, with that band's setup fee",
+      s.band.id === "r2500" && s.interval === "yearly" && s.intervalLabel === "Annual" && s.priceUsd === r2500.monthlyUsd * 10 && s.setupFee.usd === r2500.setupUsd && s.priceSource === "band", s);
+    ok("§3 …and Billing says how far it is from the next band", s.toNextBand === 2500 - 600 + 1 && s.nextBand.id === "r10000" && /more records would put you in 2,501 to 10,000 records/.test(s.nextBand.sentence), s.nextBand);
+  }
+
+  // ── §4 · AN /ops OVERRIDE BEATS THE BAND ──────────────────────────────────────────
+  {
+    const rate = await api("POST", `/ops/pricing/${TERMS}/terms`, sup, { kind: "rate", monthlyUsd: 150, reason: "Pilot rate" });
+    const waived = await api("POST", `/ops/pricing/${TERMS}/terms`, sup, { kind: "setup_waived", reason: "Pilot" });
+    const s = await status(TERMS);
+    ok("§4 a negotiated rate beats the band, annual at ten times it, setup waived", rate.status === 201 && waived.status === 201
+      && s.priceSource === "rate" && s.priceUsd === 1500 && s.monthlyPriceUsd === 150 && s.setupFee.waived === true && s.setupFee.usd === 0, s);
+    const noReason = await api("POST", `/ops/pricing/${TERMS}/terms`, sup, { kind: "rate", monthlyUsd: 10, reason: "" });
+    ok("§4 a term with no reason is refused, in words", noReason.status === 400 && /why/i.test(noReason.body.message), noReason.body);
+    const until = monthsBack(todayIn("America/New_York"), -1);
+    await api("POST", `/ops/pricing/${TERMS}/terms`, sup, { kind: "free_until", untilOn: until, reason: "Free first month" });
+    const f = await status(TERMS);
+    ok("§4 free until a date beats the rate while it runs", f.priceSource === "free_until" && f.priceUsd === 0 && f.freeUntil === until, f);
+    const open = await q(`SELECT id, kind FROM org_price_terms WHERE org_id=$1 AND ended_at IS NULL`, [TERMS]);
+    for (const t of open) await api("POST", `/ops/pricing/terms/${t.id}/end`, sup, {});
+    const back = await status(TERMS);
+    const kept = await q(`SELECT COUNT(*)::int AS c FROM org_price_terms WHERE org_id=$1 AND ended_at IS NOT NULL AND ended_by='u_p2_super'`, [TERMS]);
+    ok("§4 ending the terms puts the band's price back, and every ended term stays in the history with who ended it",
+      back.priceSource === "band" && back.priceUsd === P.bandById("r2500").monthlyUsd * 10 && kept[0].c === open.length, { back: back.priceSource, kept: kept[0].c });
+    const ops = (await api("GET", "/ops/pricing", sup)).body || {};
+    const row = (ops.rows || []).find(r => r.id === TERMS);
+    ok("§4 /ops lists the org with its records, band and price (the same price Billing shows)", row && row.records === 600 && row.price.band === "r2500" && row.price.chargeUsd === back.priceUsd, row);
+  }
+
+  // ── §6 · STRIPE'S PRICE FOR EACH BAND EQUALS BILLING'S ────────────────────────────
+  {
+    const pub = (await api("GET", "/public/pricing")).body || {};
+    const want = billingCents(pub.tiers || []);
+    const real = await stripePricesFrom(null);
+    ok("§6 the price script makes one monthly, one annual and one setup price per band, in test mode", real.status === 0 && real.made === P.BANDS.length * 3, { status: real.status, made: real.made, err: real.stderr });
+    ok("§6 every Stripe price the script makes equals Billing's figure for it, to the cent", same(real.cents, want), { stripe: real.cents, billing: want });
+    // The plant, every run: a COPY of the price file with one band's price changed.
+    const copy = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "p2-")), "pricing-copy.mjs");
+    fs.writeFileSync(copy, fs.readFileSync(path.join(ROOT, "shared", "pricing.js"), "utf8").replace(/monthlyUsd: 399,/, "monthlyUsd: 409,"));
+    const planted = await stripePricesFrom(copy);
+    ok("§6 PROVED ABLE TO FAIL: a copy with one band price changed makes Stripe prices Billing does not show, and the check goes red",
+      planted.status === 0 && !same(planted.cents, want) && planted.cents.STRIPE_PRICE_R2500_MONTHLY === 40900, planted.cents);
+  }
+
+  // ── §7 · NO PLAN DOLLAR AMOUNT ON THE PUBLIC SITE ─────────────────────────────────
+  {
+    const { sharedPriceRules, findPrices } = await import(path.join(CLIENT, "scripts", "no-public-prices.mjs"));
+    const rules = await sharedPriceRules();
+    const b = P.BANDS[1];
+    const plantedHits = findPrices(`<p>From $${b.monthlyUsd}/mo, or $${P.annualUsd(b.monthlyUsd).toLocaleString("en-US")} a year.</p><p>Setup fee $${b.setupUsd}.</p>`, rules, "planted");
+    ok("§7 the site's checker reads shared/pricing.js and catches a planted monthly, annual and setup figure",
+      plantedHits.filter(h => h.kind === "price").length >= 2 && plantedHits.some(h => h.kind === "setup fee"), plantedHits);
+    ok("§7 …and does not read a donor amount that shares a band's figure as a price (What's new: a note for $100 to $249)",
+      findPrices("Thank a donor: a call for $250 and up, a handwritten note for $100 to $249, an email for less.", rules).length === 0);
+    execFileSync(process.execPath, [path.join(CLIENT, "node_modules", "vite", "bin", "vite.js"), "build", "-c", "vite.prerender.config.js", "--logLevel", "error"], { cwd: CLIENT, stdio: "inherit" });
+    const prevEnv = process.env.NODE_ENV; process.env.NODE_ENV = "production";
+    const { render, ROUTES } = await import(path.join(CLIENT, "dist-prerender", "prerender.mjs"));
+    process.env.NODE_ENV = prevEnv;
+    const hits = [];
+    for (const r of ROUTES) if (r.page !== "article" && r.page !== "glossaryTerm") hits.push(...findPrices(render(r.path), rules, r.path));
+    hits.push(...findPrices(fs.readFileSync(path.join(CLIENT, "dist-prerender", "prerender.mjs"), "utf8"), rules, "the marketing bundle"));
+    const landing = path.join(CLIENT, "src", "marketing");
+    const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : /\.(js|jsx|json)$/.test(e.name) ? [path.join(d, e.name)] : []);
+    // The landing copy as written: comments stripped (the build drops them), plan figures only
+    // (a free offer is onboard4's, on the built pages).
+    const uncomment = t => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+    for (const f of walk(landing)) hits.push(...findPrices(uncomment(fs.readFileSync(f, "utf8")), rules, path.relative(ROOT, f)).filter(h => h.kind !== "free offer"));
+    ok(`§7 no plan dollar amount on any of ${ROUTES.length} built marketing pages, in the marketing bundle, or in the landing copy`, hits.length === 0, hits.slice(0, 8));
+  }
+
+  await wipe();
+  await closeDb();
+  summary();
+})().catch(async e => { console.error(e); try { await wipe(); await closeDb(); } catch { /* closing */ } process.exit(1); });

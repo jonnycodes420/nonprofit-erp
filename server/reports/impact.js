@@ -405,7 +405,10 @@ app.get("/impact", requireAuth, OS.cached("impact", { perUser: false }), wrap(as
     Math.round(onlineGivingProcessed * (FEE_ASSUMPTION_PCT / 100) * 100) / 100;
   const watchingRecurringCount = watchRows[0]?.c || 0;
   const plan = orgRows[0]?.plan || "trial";
-  const planMonthlyCost = PLAN_MONTHLY_COST[plan] ?? null;
+  // PRICING-2: what the plan costs is the one price (shared/pricing.js priceFor,
+  // through server/admin/priceTerms.js), never a list of its own.
+  const priced = await require("../admin/priceTerms").priceOfOrg(query, orgId).catch(() => null);
+  const planMonthlyCost = priced && priced.price ? priced.price.monthlyUsd : null;
 
   // ── BUILD-83 Part 3.3 — THE "QUIET DONORS" COHORT IS DELETED. ────────────
   // It was Σ LIFETIME giving of every donor with no gift in six months, which
@@ -442,13 +445,6 @@ app.get("/impact", requireAuth, OS.cached("impact", { perUser: false }), wrap(as
   });
 }));
 
-// Published monthly price per plan (USD) — mirrors pages/Pricing.jsx's
-// CHECKOUT_PLANS/BILLING_PLANS. Used ONLY to render the ROI comparison
-// ("your plan is $249/mo") next to Steward's recovered-dollars figure; not a
-// billing source of truth. trial → null (nothing charged yet).
-const PLAN_MONTHLY_COST = {
-  core: 249, team: 499, founding: 199, seed: 99, growth: 249, impact: 499,
-};
 }
 
 module.exports = { routers, mount };

@@ -43,7 +43,7 @@ const usd = cents => "$" + (cents / 100).toLocaleString("en-US", { minimumFracti
 
 // The price the link quotes: the org's custom price, or a band's monthly price.
 // Returns { cents, basis, tierId } or an error. A band is one of the sellable
-// tiers in pricing.json, never the internal $1 price.
+// bands in shared/pricing.js, never the internal $1 price.
 function resolvePrice({ priceSource, band, org }) {
   if (priceSource === "custom") {
     if (!org || org.custom_price_cents == null) {

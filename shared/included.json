@@ -1,5 +1,5 @@
 {
-  "_note": "ONBOARD-4 · what every plan includes, in words. Moved out of pricing.json so the public site can say it without carrying a price: the site's build must hold no figure from pricing.json (client/scripts/no-public-prices.mjs). pricing.js reads it back for GET /public/pricing.",
+  "_note": "ONBOARD-4 · what every plan includes, in words. Moved out of the price list so the public site can say it without carrying a price: the site's build must hold no figure from shared/pricing.js (client/scripts/no-public-prices.mjs). pricing.js reads it back for GET /public/pricing.",
   "includedGroups": [
     {
       "name": "Donors",

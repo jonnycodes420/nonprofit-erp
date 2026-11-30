@@ -646,10 +646,8 @@ __share({ billingModeStatus });
 
 // Which STRIPE_PRICE_* env var backs each plan — used only for a precise server
 // log ("billing key is TEST but STRIPE_PRICE_TEAM is a LIVE price").
-const PLAN_PRICE_ENV = {
-  core: "STRIPE_PRICE_CORE", team: "STRIPE_PRICE_TEAM", founding: "STRIPE_PRICE_FOUNDING",
-  seed: "STRIPE_PRICE_SEED", growth: "STRIPE_PRICE_GROWTH", impact: "STRIPE_PRICE_IMPACT",
-};
+// PRICING-2: every plan sold before the bands, from shared/pricing.js.
+const PLAN_PRICE_ENV = Object.fromEntries(PRICING.EARLIER_PLANS.map(p => [p.plan, p.env]));
 // SPLIT-2 end
 __share({ PLAN_PRICE_ENV });
 // SPLIT-2 server.js piece 589
@@ -658,7 +656,7 @@ __share({ PLAN_PRICE_ENV });
 // are actually on sale, not only for the three legacy plans.
 // PRICING-1: each record band's one-time setup price, and the GTM-1a bands
 // orgs may still be on, are checked the same way.
-for (const t of [...PRICING.TIERS, ...PRICING.LEGACY_TIERS]) {
+for (const t of PRICING.TIERS) {
   PLAN_PRICE_ENV[`${t.id}_monthly`] = t.envMonthly;
   PLAN_PRICE_ENV[`${t.id}_yearly`] = t.envYearly;
   if (t.envSetup) PLAN_PRICE_ENV[`${t.id}_setup`] = t.envSetup;
@@ -715,13 +713,13 @@ const AGENT_TRIAL_PLAN_ALLOWANCE = 25;
 __share({ AGENT_TRIAL_PLAN_ALLOWANCE });
 // SPLIT-2 server.js piece 597
 
-// THIRTY DAYS, from pricing.json. The agreement says a new price does not
-// take effect for at least this long after the owner is told.
-const TIER_NOTICE_DAYS = PRICING.BAND_MOVE.noticeDays;
+// PRICING-2: a band change applies at the org's next renewal, never
+// mid-cycle; these two are kept only for the callers that still read them.
+const TIER_NOTICE_DAYS = 0;
 // SPLIT-2 end
 __share({ TIER_NOTICE_DAYS });
 // SPLIT-2 server.js piece 598
-const MONTHS_OVER_BEFORE_NOTE = PRICING.BAND_MOVE.monthsOverBeforeNote;
+const MONTHS_OVER_BEFORE_NOTE = 1;
 // SPLIT-2 end
 __share({ MONTHS_OVER_BEFORE_NOTE });
 // SPLIT-2 server.js piece 607
@@ -775,6 +773,11 @@ for (const p of require("../../closeLink").CLOSE_PLANS.filter(c => c.tierId)) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 611
 PLAN_LIMITS.internal_test = { seats: SEATS_UNLIMITED, records: 999999999, extraSeatPrice: null };
+// PRICING-2: the GTM-1a t-band and r25000 plans left the close-link catalogue
+// with their prices; an org on one keeps unlimited users and a record count
+// that is never a door (SOFT_BAND_PLANS below).
+for (const p of PRICING.EARLIER_PLANS) if (!PLAN_LIMITS[p.plan] && p.plan.includes("_"))
+  PLAN_LIMITS[p.plan] = { seats: SEATS_UNLIMITED, records: 999999999, extraSeatPrice: null };
 // SPLIT-2 end
 // SPLIT-2 server.js piece 612
 
@@ -785,7 +788,8 @@ const TIER_PLAN_IDS = require("../../closeLink").CLOSE_PLANS.filter(c => c.tierI
 // SPLIT-2 end
 __share({ TIER_PLAN_IDS });
 // SPLIT-2 server.js piece 613
-const SOFT_BAND_PLANS = new Set(["core", "team", "founding", "portal", "internal_test", ...TIER_PLAN_IDS]);
+const SOFT_BAND_PLANS = new Set(["core", "team", "founding", "portal", "internal_test", ...TIER_PLAN_IDS,
+  ...PRICING.EARLIER_PLANS.map(p => p.plan).filter(p => p.includes("_"))]);   // PRICING-2
 // SPLIT-2 end
 __share({ SOFT_BAND_PLANS });
 // SPLIT-2 server.js piece 616

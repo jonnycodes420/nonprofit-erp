@@ -70,7 +70,7 @@ async function seed() {
      !JSON.stringify(pub.body).includes(ID) && !JSON.stringify(pub.body.tiers).includes("\"monthlyUsd\":1,"),
      JSON.stringify(pub.body.tiers));
   ok("…and the bands it serves are exactly the four that are on sale",
-     pub.body.tiers.map(t => t.id).join(",") === "r500,r2500,r10000,r25000", pub.body.tiers.map(t => t.id));
+     pub.body.tiers.map(t => t.id).join(",") === "r500,r2500,r10000", pub.body.tiers.map(t => t.id));
 
   // The client bundles shared/pricing.js. A price that is only kept out of a
   // ROUTE is still shipped to every browser if it is in the catalogue the

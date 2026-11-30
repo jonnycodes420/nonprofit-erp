@@ -122,6 +122,8 @@ async function main(file, atFn = null) {
     cwd: ROOT, stdio: ["ignore", log, log],
     env: { ...process.env, ...clockEnv, PORT: String(port), DATABASE_URL: pinUrl.toString(), DISABLE_BACKGROUND_TICKS: "1",
       SESSION_CACHE_TTL_MS: "0", JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", SENTRY_DSN: "",
+      // PRICING-2: the shard server's scratch credential key (tests/shard.sh), so a super-admin can turn on two-factor here too.
+      STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789",
       RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: "http://localhost:9",
       STRIPE_SECRET_KEY: "sk_test_dummy", STRIPE_API_BASE: "http://localhost:9", STRIPE_BILLING_API_BASE: "http://localhost:9" },
   });
