@@ -8,6 +8,7 @@
 // its own Stripe prices with one press (prices only; nothing is charged).
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../api";
+import DateInput from "../../components/inputs/LazyDateInput";   // POLISH-6: the one date box
 
 const INK = "#0F1A12", WHITE = "#FFFFFF", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
 const usd = n => (n == null ? null : "$" + Number(n).toLocaleString("en-US"));
@@ -45,7 +46,7 @@ function TermForm({ org, kinds, onDone }) {
       </select>
       {money && <><input aria-label="Monthly dollars" type="number" min={0} value={monthly} onChange={e => setMonthly(e.target.value)} placeholder="Monthly $" style={{ ...INP, width: 100 }} />
         <input aria-label="Annual dollars" type="number" min={0} value={annual} onChange={e => setAnnual(e.target.value)} placeholder="Annual $ (10× if empty)" style={{ ...INP, width: 170 }} /></>}
-      {kind === "free_until" && <input aria-label="Last free day" type="date" value={until} onChange={e => setUntil(e.target.value)} style={INP} />}
+      {kind === "free_until" && <DateInput aria-label="Last free day" value={until} onChange={e => setUntil(e.target.value)} style={INP} />}
       <input aria-label="Reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why (every term carries its reason)" style={{ ...INP, flex: 1, minWidth: 220 }} />
       <button data-testid="pricing-term-save" style={{ ...BTN, opacity: busy ? 0.7 : 1 }} disabled={busy || reason.trim().length < 3} title={reason.trim().length < 3 ? "Say why first: every term carries its reason" : undefined} onClick={save}>Set term</button>
       {msg && <span role="status" style={{ fontSize: 12, color: INK }}>{msg}</span>}
