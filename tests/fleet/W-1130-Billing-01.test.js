@@ -1,5 +1,6 @@
 // fleet: "Billing page renders BLANK for director and officer on staging Harborlight at /app/billing (sidebar and demo banner only, no content, no error, confirmed twice for officer)."
 // fixed by: TRUST-3
+// inputs: /app/billing typed in the address bar, as the director (admin) and the officer (staff) (made-up data in the test's own org)
 //
 // /app/billing was never a page: Billing is a section of Settings, so the address parsed as a tab named "billing" that
 // nothing draws, for every role (prod had it too; neither PRICING-2 nor ACCESS-4 caused it). The address now opens

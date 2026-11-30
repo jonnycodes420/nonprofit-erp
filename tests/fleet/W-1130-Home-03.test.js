@@ -1,5 +1,6 @@
 // fleet: "Thank-you Mark sent Undo: count stayed 163 and the row stayed missing until reload" · "Add to a journey from Reports: no toast, count, or Undo on the Reports page." · "Counts flash wrong while loading (Everyone 64, Donors 64, Contacts 0, settling to 129, 71, 58)" · "profile Next banner names only one gift for a two-gift donor."
 // fixed by: TRUST-3
+// inputs: Thank-you drafts → Mark sent, then the toast's Undo; Reports → Add to a journey; Donors loading; a two-gift donor's profile (made-up data in the test's own org)
 //
 // Undo and toasts show at once (item 4):
 //   · Mark sent's Undo puts the draft back on the server and the list re-reads, as Skip's Undo always did; before,

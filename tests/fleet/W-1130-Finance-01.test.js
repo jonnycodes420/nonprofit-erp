@@ -1,5 +1,6 @@
 // fleet: "Include volunteer hours" for year-end statements: findable where she'd look (the year-end statement screen), with per-donor figures in the dry run.
 // fixed by: TRUST-3
+// inputs: Settings → Tax receipts → Year-end giving statements → Include volunteer hours → Dry run (made-up data in the test's own org)
 //
 // The box lived only on one profile's statement. Settings → Tax receipts → Year-end giving statements now has
 // "Include volunteer hours" for the whole run, and its dry run lists each person the run writes to: what they gave in

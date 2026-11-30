@@ -1,5 +1,6 @@
 // fleet: "The deposit question asks about 1 gift of the 0: -1 are not asked about."
 // fixed by: TRUST-3
+// inputs: A spreadsheet import whose gift's Gift ID Steward already holds at another amount, previewed (made-up data in the test's own org)
 //
 // The preview wrote the deposit question's count, then IMPORT-13 set aside the file's one gift (its Gift ID is a gift
 // Steward already has, at another amount), and the line compared the stale count with what was left. Now the question

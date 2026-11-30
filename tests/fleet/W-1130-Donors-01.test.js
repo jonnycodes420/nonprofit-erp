@@ -1,5 +1,6 @@
 // fleet: "Donors name sort is not alphabetical by displayed name." · "More filters panel stays open after Clear filters." · "Tag filter has only 'Tag: any'." · "Recent gifts gift links land on the unfiltered Donors list." · "Thread '12 are coming up, Show them' only scrolls and changes nothing." · "emptying the Donors search box does not clear the filter (URL keeps ?q=)."
 // fixed by: TRUST-3
+// inputs: Donors → Sort: name; More filters, then Clear filters; the Tag filter; Home → Recent gifts → a giver's name; the Thread's Show them; the search box emptied (made-up data in the test's own org)
 //
 // The dead controls GUARD-1's pass missed. Each is fixed, and smoke-walk's dead-control leg (tests/lib/deadControls.js,
 // deadControlWalk.js) now has the rule that would have failed it. This file holds the server's side of each:

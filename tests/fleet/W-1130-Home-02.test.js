@@ -1,5 +1,6 @@
 // fleet: "Ledger Recheck One occupied ranks 1, 2 and 3 at $2,686 each." · "after the rank 1 five article is emptied, the next article shows the draft quote with no Open the draft, Copy, or Send it buttons"
 // fixed by: TRUST-3
+// inputs: Home → This week's five, rank 1 emptied (Not now / Done), then the next article (made-up data in the test's own org)
 //
 // This week's five picks people. On staging the four rows were one person on four records (the same name and email,
 // made by one import), each a slot. The ranking now keys a slot by the person (records sharing an email are one), a

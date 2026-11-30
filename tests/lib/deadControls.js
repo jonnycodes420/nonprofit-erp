@@ -37,7 +37,10 @@ const ASSET = /\.(js|mjs|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|map)(\?|$)|\/
 // region, its tag and its label, with an index among controls that share them.
 const PROBE = () => {
   if (window.__dc) return;
-  const dc = window.__dc = { muts: 0 };
+  const dc = window.__dc = { muts: 0, prints: 0 };
+  // A print opens the browser's print dialog, which headless Chromium never draws: counted as the click's answer, as
+  // the other native dialogs are (TRUST-3: "Print the brief" was judged once the cap stopped counting Show N controls).
+  window.print = () => { dc.prints++; };
   new MutationObserver(list => { for (const m of list) if (!(m.type === "attributes" && m.attributeName === "data-dc-key")) dc.muts++; })
     .observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });   // <head> takes style tags on its own
   const shown = el => {
@@ -98,9 +101,10 @@ const PROBE = () => {
   // whether the list a control belongs to lists people: the nearest card, section or panel around it links a profile
   dc.listsPeople = el => { const box = el && el.closest('section, [role=tabpanel], [role=dialog], .home-card, article, [data-testid]:not(button):not(a)');
     return !!(box && box !== document.body && box.querySelector('a[href^="/donors/"]')); };
-  dc.people = () => [...new Set([...document.querySelectorAll('.app-content a[href^="/donors/"]')].filter(shown).map(el => el.getAttribute("href").split(/[?#]/)[0]))];
+  const hostOf = sc => (sc && document.querySelector(sc)) || document.querySelector(".app-content") || document.body;   // a dialog's own controls count in the dialog
+  dc.people = sc => [...new Set([...hostOf(sc).querySelectorAll('a[href^="/donors/"]')].filter(shown).map(el => el.getAttribute("href").split(/[?#]/)[0]))];
   // and when the list isn't people, the page's lines of text (a deposit or a timeline entry is often a plain div)
-  dc.rowTexts = () => { const m = document.querySelector(".app-content") || document.body;
+  dc.rowTexts = sc => { const m = hostOf(sc);
     return [...new Set((m.innerText || "").split("\n").map(t => t.replace(/\s+/g, " ").trim()).filter(Boolean))]; };
   dc.oneChoice = () => [...document.querySelectorAll(".app-content select")].filter(el => shown(el) && !el.disabled && el.options.length <= 1)
     .map(el => (el.getAttribute("aria-label") || el.getAttribute("data-testid") || (el.options[0] && el.options[0].text) || "a menu").slice(0, 60));
@@ -131,7 +135,7 @@ async function clickAndWatch(page, scope, key, { onDialogBox, want = 0 } = {}) {
   const onDownload = d => { events.push("download"); d.cancel().catch(() => {}); };
   const onPopup = p => { events.push("new tab"); p.close().catch(() => {}); };
   page.on("request", onReq); page.on("dialog", onDlg); page.on("filechooser", onChooser); page.on("download", onDownload); ctx.on("page", onPopup);
-  const before = await page.evaluate(([sc, k]) => ({ url: location.href, muts: window.__dc.muts, dialogs: window.__dc.dialogs(), rows: window.__dc.rowTexts(), people: window.__dc.people(),
+  const before = await page.evaluate(([sc, k]) => ({ url: location.href, muts: window.__dc.muts, prints: window.__dc.prints, dialogs: window.__dc.dialogs(), rows: window.__dc.rowTexts(sc), people: window.__dc.people(sc),
     listsPeople: window.__dc.listsPeople(window.__dc.find(sc, k)) }), [scope || null, key]);
   // People when the control's own list links people (a row redrawn in another layout is not a new row: main's Show
   // them redrew the same people), else the rows' words (deposits, a timeline, a portal's people).
@@ -153,14 +157,14 @@ async function clickAndWatch(page, scope, key, { onDialogBox, want = 0 } = {}) {
   const t0 = performance.now();
   while (clicked && performance.now() - t0 < WAIT_MS) {
     await page.waitForTimeout(100);
-    after = await page.evaluate(() => ({ url: location.href, muts: window.__dc ? window.__dc.muts : 0, dialogs: window.__dc ? window.__dc.dialogs() : 0 })).catch(() => ({ url: "(navigated)", muts: 0, dialogs: 0 }));
-    if (events.length || after.url !== before.url || after.muts !== before.muts) break;
+    after = await page.evaluate(() => ({ url: location.href, muts: window.__dc ? window.__dc.muts : 0, prints: window.__dc ? window.__dc.prints : 0, dialogs: window.__dc ? window.__dc.dialogs() : 0 })).catch(() => ({ url: "(navigated)", muts: 0, prints: 0, dialogs: 0 }));
+    if (events.length || after.url !== before.url || after.muts !== before.muts || after.prints !== before.prints) break;
   }
   // A control that names N and says Show: wait for its rows (a read may bring them), up to the same two seconds.
   let rowsAfter = null;
   if (clicked && want && after.url === before.url && !(after.dialogs > before.dialogs)) {
     const t1 = performance.now();
-    do { const now = await page.evaluate(p => window.__dc ? (p ? window.__dc.people() : window.__dc.rowTexts()) : [], byPeople).catch(() => []); rowsAfter = now.filter(t => !had.has(t)).length; if (rowsAfter >= need) break; await page.waitForTimeout(150); }
+    do { const now = await page.evaluate(([p, sc]) => window.__dc ? (p ? window.__dc.people(sc) : window.__dc.rowTexts(sc)) : [], [byPeople, scope || null]).catch(() => []); rowsAfter = now.filter(t => !had.has(t)).length; if (rowsAfter >= need) break; await page.waitForTimeout(150); }
     while (performance.now() - t1 < WAIT_MS);
   }
   page.off("request", onReq); page.off("dialog", onDlg); page.off("filechooser", onChooser); page.off("download", onDownload); ctx.off("page", onPopup);
@@ -169,6 +173,7 @@ async function clickAndWatch(page, scope, key, { onDialogBox, want = 0 } = {}) {
   if (after.url !== before.url) how.push("navigated");
   if (after.dialogs > before.dialogs) how.push("opened a dialog");
   if (after.muts !== before.muts) how.push("changed the page");
+  if (after.prints > before.prints) how.push("opened the print dialog");
   how.push(...events);
   return { clicked, found: !!el, how, navigated: after.url !== before.url, url: before.url, openedDialog: after.dialogs > before.dialogs, requests: events.filter(e => e.startsWith("request")) };
 }

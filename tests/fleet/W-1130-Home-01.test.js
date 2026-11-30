@@ -1,5 +1,6 @@
 // fleet: "Thank-yous tab says 175 while the draft list is exactly 164 (11 gifts waiting with no draft ready)" · "Recent gifts tab says 50 but the dialog total is 166 (50 is the page size)" · "'Ask the 11 volunteers' opens a Volunteers page showing 9 volunteers." · "Team tab says 'Nobody owns a donor yet' while the Directory shows Walk as owner on 69 rows." · "Gave this year 69 people match, with a 53 vs 54 count mismatch inside the filtered view."
 // fixed by: TRUST-3
+// inputs: Home → the Thank-yous and Recent gifts tabs and All gifts; Ask the N volunteers; Donors → Team; Donors → Giving this year: Gave this year; Home → Major gifts (made-up data in the test's own org)
 //
 // Each count is the count of the list it opens, asked at once by assertSurfacesAgree (tests/lib/trust3Checks.js) on
 // an org shaped like the fleet's: 55 gifts this week (more than the 50-row page), two of the three people who gave
