@@ -9,6 +9,7 @@
 // gift history, dinner and contacts files, fake names) through the running
 // server ($BASE). Then the SAME database is read three times, each by a tree
 // booted in its own process with background work off (tests/lib/equivalenceSnap.js):
+//   H0  this tree, a warm-up that takes the writes a first read still makes;
 //   H1  this tree: every GET route it can fill from the org's rows, every
 //       figure source an answer named ({ key, params }), every source in the
 //       registry with its spec's parameters; the list becomes the plan
@@ -151,9 +152,14 @@ async function main() {
     // the base tree runs on this tree's dependencies: a move changes no package.json
     ok("the base tree has the same dependencies (package-lock.json unchanged)", fs.readFileSync(path.join(wt, "package-lock.json"), "utf8") === fs.readFileSync(path.join(ROOT, "package-lock.json"), "utf8"));
     for (const nm of ["node_modules", "client/node_modules"]) if (fs.existsSync(path.join(ROOT, nm))) fs.symlinkSync(path.join(ROOT, nm), path.join(wt, nm));
-    const h1 = await snap(ROOT, path.join(tmp, "h1.json"), null);
-    const plan = h1.plan;
+    // H0, a warm-up: some first reads still write (a default row a GET creates the
+    // first time, a score it recomputes), and such a write between two passes would
+    // turn a stored answer into a fresh one in the next. H0 builds the plan and takes
+    // those writes; the three passes compared come after it.
+    const h0 = await snap(ROOT, path.join(tmp, "h0.json"), null);
+    const plan = h0.plan;
     fs.writeFileSync(path.join(tmp, "plan.json"), JSON.stringify(plan));
+    const h1 = await snap(ROOT, path.join(tmp, "h1.json"), path.join(tmp, "plan.json"));
     console.log(`  the plan: ${plan.routeCalls} GET routes filled from the org's rows (${plan.unfilled.length} with a part no row fills), ${plan.figureCalls} figures the answers named, ${plan.registryCalls} from the registry's specs`);
     ok("the plan reaches the routes and the figures", plan.routeCalls >= 300 && plan.figureCalls + plan.registryCalls >= 80, [plan.routeCalls, plan.figureCalls, plan.registryCalls]);
     const answered = h1.results.filter(r => r.status === 200).length;
