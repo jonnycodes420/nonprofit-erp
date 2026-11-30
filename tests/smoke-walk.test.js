@@ -1690,7 +1690,7 @@ async function donorScreensSayNothingWrong(browser) {
     const caps = (org.body && org.body.capabilities) || {};
     ok("§connected GET /org says address lookup is not set up (no provider on this server), as a boolean",
        caps.geocoding === false, caps);
-    ok("§connected …and the same rule says it is with a key", require("../geocode").geocodingConfigured({ GEOCODIO_API_KEY: "fake" }) === true);
+    ok("§connected …and the same rule says it is with a key", require("../server/donors/geocode").geocodingConfigured({ GEOCODIO_API_KEY: "fake" }) === true);
     ok("§connected …and the answer carries no key", !/GEOCODIO|api_key|NOMINATIM/i.test(JSON.stringify(caps)), caps);
     // Its own page with the service worker blocked: the app's worker answers
     // fetches itself, and a route on the walk's page never sees /org.

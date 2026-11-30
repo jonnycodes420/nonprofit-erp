@@ -104,7 +104,7 @@ app.patch("/donors/:id/wealth-score", requireAuth, mayOr403, checkWriteAccess, w
     req.audit.after && req.audit.after({ wealth_score: p.score, ...(b.fromSuggestion === true ? { accepted_suggestion: true } : {}) });
   }
   // A score can move someone into a group by rule.
-  await require("../afterChange").afterChange(orgId, [d.id], { door: "wealth_score", recalc: false }).catch(() => {});
+  await require("../server/effects/afterChange").afterChange(orgId, [d.id], { door: "wealth_score", recalc: false }).catch(() => {});
   const [now] = await query(`SELECT id, wealth_rating, wealth_rating_set_at, wealth_rating_set_by_name FROM donors WHERE id = ? AND org_id = ?`, [d.id, orgId]);
   res.json({ ...out(now, p.score == null ? await suggestionFor(orgId, d.id) : null),
     sentence: p.score == null ? `${d.name}'s Wealth Score is cleared.` : `${d.name}'s Wealth Score is ${p.score}.` });
@@ -131,7 +131,7 @@ app.post("/donors/bulk-wealth-score", requireAuth, mayOr403, checkWriteAccess, w
       req.audit.perRecord && req.audit.perRecord(changing.map(r => ({ entityType: "donor", entityId: r.id, label: r.name,
         before: { wealth_score: r.wealth_rating == null ? null : Number(r.wealth_rating) }, after: { wealth_score: p.score } })));
     }
-    await require("../afterChange").afterChange(orgId, changing.map(r => r.id), { door: "wealth_score", recalc: false }).catch(() => {});
+    await require("../server/effects/afterChange").afterChange(orgId, changing.map(r => r.id), { door: "wealth_score", recalc: false }).catch(() => {});
   }
   const n = changing.length;
   res.json({ changed: n, already: rows.length - n,

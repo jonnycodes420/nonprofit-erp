@@ -32,10 +32,10 @@
 // happened is a "how did it go" (GET /calendar/to-log), not a booking.
 "use strict";
 
-const { query, run } = require("./db");
-const orgTime = require("./orgTime");
+const { query, run } = require("../../db");
+const orgTime = require("../../shared/numbers/orgTime");
 const crypto = require("crypto");
-const { randomHex } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 // server.js points this at scheduleScores, so a booking moves the stored
 // engagement score on the next debounce rather than at the six-hour tick.

@@ -57,7 +57,7 @@ async function withOffline(query, orgId, today, cardRows) {
   // FLOWS-19 item 2: the day a plan was cancelled, in the org's own calendar (an 11pm Eastern
   // cancel is that day, not the next day in UTC). The screen reads `canceledOn`.
   const [o] = rows.some(r => r.canceledAt) ? await query("SELECT timezone FROM orgs WHERE id=?", [orgId]) : [];
-  for (const r of rows) r.canceledOn = r.canceledAt ? require("../../orgTime").orgToday({ timezone: o && o.timezone }, new Date(r.canceledAt)) : null;   // ORG_TZ_SEAM_OK
+  for (const r of rows) r.canceledOn = r.canceledAt ? require("../../shared/numbers/orgTime").orgToday({ timezone: o && o.timezone }, new Date(r.canceledAt)) : null;   // ORG_TZ_SEAM_OK
   return rows;
 }
 // MRR: the card plans' monthly sum (computed by the route) plus the offline plans', and the sentence that says so.

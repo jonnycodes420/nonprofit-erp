@@ -21,7 +21,7 @@ const AW = require("../server/ai/appealWhy");
 const P = require("../server/wealth/prospect");
 const GR = require("../server/groups/groups");
 const FS = require("../figureSources");
-const lapseRule = require("../lapseRule");   // FIX-51: the one lapse rule
+const lapseRule = require("../shared/numbers/lapseRule");   // FIX-51: the one lapse rule
 const NUMBERS = require("../shared/numbers");   // NUMBERS-4: one home for every giving number
 const { endOnName } = require("../shared/endOnName.js");   // POLISH-12: a name ending in "Inc." takes no second period
 

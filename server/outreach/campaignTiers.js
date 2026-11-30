@@ -23,7 +23,7 @@ const WINDOW_SENTENCE = "A level here holds only people who gave in the last 12 
 async function tierIds(orgId, tiers) {
   const want = [...new Set((tiers || []).map(String))].filter(k => TIER_KEYS.includes(k));
   if (!want.length) return [];
-  const DS = require("../../donorStatus");
+  const DS = require("../donors/donorStatus");
   const st = DS.statusSql(orgId, await DS.todayFor(orgId), await DS.cutsFor(orgId));
   const rows = await query(`SELECT s.donor_id FROM (${st.sql}) s WHERE s.last12 > 0 AND s.level IN (${want.map(() => "?").join(",")})`, [...st.args, ...want]);
   return rows.map(r => r.donor_id);
@@ -31,7 +31,7 @@ async function tierIds(orgId, tiers) {
 
 // The sentence under the picker: the org's own cut points, then the window.
 async function tierSentence(orgId) {
-  const DS = require("../../donorStatus");
+  const DS = require("../donors/donorStatus");
   return `${DS.levelSentence(await DS.cutsFor(orgId))} ${WINDOW_SENTENCE}`;
 }
 

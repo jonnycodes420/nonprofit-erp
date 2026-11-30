@@ -151,7 +151,7 @@ async function personAnswer({ query, orgId, donorId, today, more = false }) {   
   const open = await require("./briefOpen").openItems(query, orgId, donorId, { today, first, ...(more ? { show: 1000 } : {}) });
   // ATLAS-10 item 2: the profile's Next move, from the one function its panel reads (server/insights/nextMoveOf.js).
   // ATLAS-13 item 3: and the rail's Next step from the same function (withStep), never a second rule read here.
-  const nm = await require("../insights/nextMoveOf").nextMoveOf(query, orgId, donorId, today || require("../../orgTime").civilOf(new Date()).slice(0, 10), { withStep: true })
+  const nm = await require("../insights/nextMoveOf").nextMoveOf(query, orgId, donorId, today || require("../../shared/numbers/orgTime").civilOf(new Date()).slice(0, 10), { withStep: true })
     .catch(e => { console.error("[atlas] next move:", e.message); return {}; });
   const MS = nm.move ? await import("../../shared/moveSentence.js") : null;
   const moveLine = nm.move ? { kind: "next_move", line: `Next move: ${MS.moveSentence(nm.move.item && nm.move.item.how, first, nm.move.title).replace(/\.$/, "")} (${nm.move.title}).`, link: { tab: "donor", donorId } }

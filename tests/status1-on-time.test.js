@@ -23,9 +23,9 @@ const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, civilToday, drainQueue } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const RHY = require("../shared/numbers/rhythm");
-const lapseRule = require("../lapseRule");
+const lapseRule = require("../shared/numbers/lapseRule");
 const drift = require("../shared/numbers/drift");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 const engagement = require("../server/insights/engagement");
 
 const PASSWORD = "loadtest1234";

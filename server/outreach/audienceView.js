@@ -46,7 +46,7 @@ function pillFor(st, today, cyFrom) {
 
 // Everything a card or a figure needs: the people with an email (by segment), and the facts.
 async function segmentPeople({ query }, orgId) {
-  const DS = require("../../donorStatus");
+  const DS = require("../donors/donorStatus");
   const today = await DS.todayFor(orgId);
   const cuts = await DS.cutsFor(orgId);
   const st = DS.statusSql(orgId, today, cuts);

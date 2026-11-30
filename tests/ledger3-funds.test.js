@@ -26,7 +26,7 @@ const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
 const BASE = process.env.BASE || "http://localhost:5601";
 const PASSWORD = "loadtest1234";
-const addDays = require("../orgTime").addDays;
+const addDays = require("../shared/numbers/orgTime").addDays;
 const cents = v => Math.round(Number(v || 0) * 100);
 
 (async () => {

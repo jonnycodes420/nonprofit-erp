@@ -103,7 +103,7 @@ async function listRows(orgId, listId, today, visible) {
     // profile header's own rule, for every row in three reads. A household's
     // row reads every person in it, and shows the latest.
     const hhPeople = [...households.values()].flatMap(h => h.money ? h.money.people.map(x => x.id) : []);
-    for (const [id, lc] of await require("../../meetings").lastContactsFor(orgId, [...new Set([...ids, ...hhPeople])])) lastConv.set(id, lc);
+    for (const [id, lc] of await require("../donors/meetings").lastContactsFor(orgId, [...new Set([...ids, ...hhPeople])])) lastConv.set(id, lc);
     // EDIT-2: the next step is the one rule (server/tasks/nextStep.js): the
     // soonest open step due today or later, else the most overdue.
     for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today)) next.set(id, n);

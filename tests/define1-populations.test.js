@@ -89,7 +89,7 @@ const PASSWORD = "loadtest1234";
     { reach: r.reach.map(d => d.id), groups: r.groups.map(g => [g.reason, g.count]) });
 
   // ── §4 the truth check (with a campaign that ended short of its goal) ─────
-  const addDays = require("../orgTime").addDays;
+  const addDays = require("../shared/numbers/orgTime").addDays;
   await api("POST", "/fundraising/campaigns", tok, { name: "Spring Lanterns", goalAmount: 1000, startDate: addDays(today, -60), endDate: addDays(today, -1) });
   const { assertSurfacesAgree } = require("./lib/surfacesAgree");
   const res = await assertSurfacesAgree(ORG, { token: tok, soft: true, only: ["define1", "populations", "endedPace"] });

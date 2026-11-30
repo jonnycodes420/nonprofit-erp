@@ -55,7 +55,7 @@ async function thankYous(query, orgId, today) {
   return {
     n: all.n, cents: all.cents, drafted: all.drafted, since, oldest, oldestDays,
     source: { key: "unthanked", params: { since } }, definition: TB.SENTENCE,
-    sentence: all.n ? `Gifts since ${require("../../orgTime").formatCivil(since)} with no thank-you yet. The oldest is ${oldestDays === 0 ? "from today" : oldestDays === 1 ? "1 day" : `${oldestDays} days`}${oldestDays === 0 ? "" : " old"}.` : "Every gift has its thank-you.",
+    sentence: all.n ? `Gifts since ${require("../../shared/numbers/orgTime").formatCivil(since)} with no thank-you yet. The oldest is ${oldestDays === 0 ? "from today" : oldestDays === 1 ? "1 day" : `${oldestDays} days`}${oldestDays === 0 ? "" : " old"}.` : "Every gift has its thank-you.",
     rows: rows.slice(0, 50).map(r => ({ id: r.id, donorId: r.donor_id, name: r.name, date: civil(r.date), cents: Math.round(Number(r.amount) * 100), fund: r.fund || null })),
   };
 }

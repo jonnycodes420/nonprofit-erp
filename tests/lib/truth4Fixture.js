@@ -14,7 +14,7 @@
 "use strict";
 const bcrypt = require("bcryptjs");
 const { login, api, q, mailTypesOn } = require("../helpers");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const { testNow } = require("../clock");
 
 const PW = "loadtest1234";

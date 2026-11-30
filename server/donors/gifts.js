@@ -13,7 +13,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // The WRITING of a row happens in middleware/auditTrail.js and nowhere else.
 const auditTrailMod = require("../../auditTrail");
 const SEND_GATE = require("../../sendGate");   // SEND-GATE-1: a staff click is the confirm for one message
-const TL = require("../../timelineLine");
+const TL = require("./timelineLine");
 const NUM = require("../../campaignMatch");
 const RCE = require("./receiptEmail");   // FLOWS-1: a receipt or statement emailed only on its own click
 const PW = require("../../pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
@@ -420,7 +420,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
        req.params.id, req.user.orgId]
     );
     // NUMBERS-1: a soft credit follows the gift's new amount.
-    for (const sql of require("../../donorSummary").SOFT_CREDIT_RESIZE) await run(sql, [req.params.id, req.user.orgId]);
+    for (const sql of require("./donorSummary").SOFT_CREDIT_RESIZE) await run(sql, [req.params.id, req.user.orgId]);
     // Full recalc replaces the old delta — delta was wrong when editing a non-latest gift's amount
     await recalcDonorSummary(g.donor_id, req.user.orgId);
     // BUILD-43 (state-diff harness finding): the gift's LEDGER STAMP must move
@@ -455,7 +455,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
       fundId: after.fund_id || null, type: after.type || "cash", force: true, replace: true })
       .catch(e => console.error("[gift-edit] redraft:", e.message));
   }
-  await require("../../afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false })
+  await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false })
     .catch(e => console.error("[gift-edit] after-change:", e.message));
   // POLISH-9 (W-1107-Finance-04X): the edited screen draws from this answer, never
   // the old number for the second it takes a re-read to land.
@@ -582,7 +582,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   }); // end withAdvisoryLock(gift:…) — delete + recalc serialized per gift
   // LEDGER-1: the one after-change step, as every gift door runs it (the
   // totals were just written above, so recalc is off).
-  if (g.donor_id) await require("../../afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false })
+  if (g.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false })
     .catch(e => console.error("[gift-delete] after-change:", e.message));
   // THANKS-1 item 3 (Jonathan's call): a removed gift is a change to the record, not something
   // that happened with the donor, so nothing goes on the timeline. FIX-10's sentence (which
@@ -908,7 +908,7 @@ app.put("/pledges/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
   // the surplus from the gifts actually linked to this pledge.
   const recomputed = await recalcPledgePayment(req.params.id, req.user.orgId);
   // FRESH-5: the one after-change step, as the pledge's create runs it (its scores, its Suggested ask, its stage).
-  if (p.donor_id) await require("../../afterChange").afterChange(req.user.orgId, [p.donor_id], { door: "pledge", recalc: false }).catch(e => console.error("[pledge-edit] after-change:", e.message));
+  if (p.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [p.donor_id], { door: "pledge", recalc: false }).catch(e => console.error("[pledge-edit] after-change:", e.message));
   const rows = await query("SELECT * FROM pledges WHERE id=?", [req.params.id]);
   res.json({ ...rows[0], ...(recomputed || {}) });
 }));

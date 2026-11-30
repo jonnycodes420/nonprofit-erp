@@ -87,7 +87,7 @@ async function makeOrg(id, slug, name, users) {
   // DEFINE-1: a Donor is someone who has given. Fay has no gift row; her giving came in as imported history.
   await q(`UPDATE donors SET imported_total = 30 WHERE org_id=$1 AND id='d_l1_fay'`, [ORG]);
   const { query: dbq } = require("../db");
-  await require("../afterChange").recalcDonorSummaryBatch(dbq, people.map(p => p[0]), ORG);
+  await require("../server/effects/afterChange").recalcDonorSummaryBatch(dbq, people.map(p => p[0]), ORG);
 
   const ta = await login(A.email), tb = await login(B.email);
   ok("both people sign in", !!ta && !!tb);
@@ -168,7 +168,7 @@ async function makeOrg(id, slug, name, users) {
 
   // ── §3 The numbers are the profile's ──
   const FS = require("../figureSources");
-  const orgTime = require("../orgTime");
+  const orgTime = require("../shared/numbers/orgTime");
   const [vo] = await q(`SELECT timezone, vocabulary_json FROM orgs WHERE id=$1`, [ORG]);
   const fyStart = orgTime.orgFiscalYearStart(vo || {});
   const all = await api("GET", `/donors?role=donor&limit=100&offset=0&cols=lifetime,this_year,pledge_balance,cf:chapter,zip`, ta);

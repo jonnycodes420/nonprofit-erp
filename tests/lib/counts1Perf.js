@@ -33,7 +33,7 @@ const BUDGET_MS = 300;
 // The route before COUNTS-1 (routes/donorLookups.js at 8b33f91), verbatim.
 async function oldCounts(orgId) {
   const { query } = require("../../db");
-  const DS = require("../../donorStatus");
+  const DS = require("../../server/donors/donorStatus");
   const today = await DS.todayFor(orgId);
   const st = DS.statusSql(orgId, today, await DS.cutsFor(orgId));
   const re = require("../../shared/numbers/lapse").reengageSql("donors", today);

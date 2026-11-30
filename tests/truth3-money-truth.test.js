@@ -31,7 +31,7 @@ const bcrypt = require("bcryptjs");
 const path = require("path");
 const { ok, summary, login, api, q, closeDb, mailTypesOn } = require("./helpers");
 const { testNow } = require("./clock");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
 const RUN = require("crypto").randomBytes(4).toString("hex");

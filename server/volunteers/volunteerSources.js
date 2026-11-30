@@ -12,7 +12,7 @@
 "use strict";
 const VST = require("../../shared/numbers/volunteerStatus");
 const SRV = require("../../shared/numbers/served");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const WEEK = require("./weekProblemsHook");
 
 async function orgDay(orgId) {

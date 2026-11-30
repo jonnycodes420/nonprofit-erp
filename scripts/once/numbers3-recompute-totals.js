@@ -28,7 +28,7 @@ const SKIP = ["org_creo"];
 
 (async () => {
   const { query, run } = require("../../db");
-  const { DONOR_SUMMARY_UPDATE, DONOR_SUMMARY_DIFF } = require("../../donorSummary");
+  const { DONOR_SUMMARY_UPDATE, DONOR_SUMMARY_DIFF } = require("../../server/donors/donorSummary");
   const orgs = (await query(`SELECT id FROM orgs WHERE NOT (id = ANY(?)) ORDER BY id`, [SKIP])).map(r => r.id);
   console.log(`${apply ? "APPLY" : "DRY RUN"} · ${orgs.length} org(s) (skipping ${SKIP.join(", ")})`);
   let people = 0, touched = 0;

@@ -210,7 +210,7 @@ async function main() {
   const IU = await import("../shared/importUndo.js");
   // MAIN-FIX: the server says the day in the org's zone (orgTz → normalizeTimezone); so does the check,
   // or from midnight UTC until midnight in the org's zone the two name different days.
-  const orgZone = require("../orgTime").normalizeTimezone((await one("SELECT timezone FROM orgs WHERE id=$1", [ORG])).timezone);
+  const orgZone = require("../shared/numbers/orgTime").normalizeTimezone((await one("SELECT timezone FROM orgs WHERE id=$1", [ORG])).timezone);
   const wantOpen = IU.undoWords(IU.undoUntil("sheet", rc.committedAt || rc.committed_at || testNow()), { now: testNow(), timeZone: orgZone, shape: "sheet" });
   // POLISH-15 item 5: the words are "Undo available until <date> (<length> from the import)."
   ok("§3b the receipt and its row say \"Undo available until <date> (30 days from the import).\"",

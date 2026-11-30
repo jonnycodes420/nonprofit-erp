@@ -10,7 +10,7 @@
 const { storedCentsOr0 } = require("../../money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const express = require("express");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
-const lapseRule = require("../../lapseRule");   // FIX-49: the one lapse rule
+const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { sql } = require("../db/sql");   // REDTEAM-2: SQL text only from the code
 

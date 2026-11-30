@@ -27,7 +27,7 @@
 // composeTodayMeetings), /meetings/by-staff and Home's Visits YTD.
 "use strict";
 
-const { query } = require("./db");
+const { query } = require("../../db");
 
 // The org's zone, in SQL, from the org row itself. Written by the timezone
 // route only after orgTime.isValidTimezone, and NOT NULL with a default.
@@ -121,7 +121,7 @@ const CONVERSATION_TYPES = ["call", "email", "ask", "stewardship", "letter", "te
 const TOUCH_LOGGED = "(i.metadata->>'touch_kind') IS NOT NULL";
 async function conversationsWith(orgId, donorId, { limit = 500 } = {}) {
   const lim = Math.max(1, Math.min(1000, Number(limit) || 500));
-  const { EVENT_CAME } = require("./shared/numbers/events");
+  const { EVENT_CAME } = require("../../shared/numbers/events");
   const [talk, came] = await Promise.all([query(
     `SELECT i.id, 'logged' AS kind, i.donor_id, i.type, i.note, LEFT(i.date, 10) AS date, i.logged_by_name AS who
        FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id
@@ -155,7 +155,7 @@ async function lastContactsFor(orgId, donorIds) {
   const ids = [...new Set((donorIds || []).filter(Boolean).map(String))];
   const out = new Map();
   if (!ids.length) return out;
-  const { EVENT_CAME } = require("./shared/numbers/events");
+  const { EVENT_CAME } = require("../../shared/numbers/events");
   const m = meetingsSql(orgId, { held: true, eachPerson: true });
   const [talk, came, met] = await Promise.all([query(
     `SELECT DISTINCT ON (i.donor_id) i.donor_id, i.type, 'logged' AS kind, LEFT(i.date, 10) AS date

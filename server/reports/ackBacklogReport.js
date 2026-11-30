@@ -20,7 +20,7 @@ const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits
 
 async function ackBacklogReport(orgId, opts = {}) {
   const crm = require("../../routes/crm");
-  const DS = require("../../donorStatus");
+  const DS = require("../donors/donorStatus");
   const figureSources = require("../../figureSources");
   const DD = await import("../../shared/displayDate.js");
   const [since, today] = await Promise.all([crm.reportHooks.thanksSince(orgId), DS.todayFor(orgId)]);

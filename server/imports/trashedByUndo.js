@@ -45,7 +45,7 @@ async function undoneIndex(query, orgId) {
 async function bringBackForImport(orgId, ids, who, fileKey) {
   if (!ids.length) return [];
   const { ambientClient } = require("../db/query");
-  const back = await require("../../personTrash").bringPeopleBack(orgId, ids, { exceptMerged: true, touch: true, client: ambientClient() });
+  const back = await require("../donors/personTrash").bringPeopleBack(orgId, ids, { exceptMerged: true, touch: true, client: ambientClient() });
   await require("./restoredPeople").markBroughtBack(require("../../db"), orgId, back, who, fileKey);
   return back;
 }

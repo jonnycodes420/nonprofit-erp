@@ -910,7 +910,7 @@ async function syncCalendarLocked(conn, userId, orgId, providerKey, trigger) {
 
 async function syncCalendarRun(conn, userId, orgId, providerKey) {
   const CL = await import("../../shared/calendarLog.js");
-  const ME = require("../../meetingEffects");
+  const ME = require("../donors/meetingEffects");
   const token = await mailboxAccessToken(conn, orgId, providerKey);
   if (!token) throw Object.assign(new Error("token refused"), { code: "token_refused" });
   const readStartedAt = new Date();
@@ -1035,7 +1035,7 @@ async function pushStewardDatesRun(conn, userId, orgId, providerKey) {
   if (!on && !stored.length) return { pushed: 0 };
   const token = await mailboxAccessToken(conn, orgId, providerKey);
   if (!token) throw Object.assign(new Error("token refused"), { code: "token_refused" });
-  const CALR = require("../../calendar");
+  const CALR = require("../tasks/calendar");
   const tzRow = await orgTz(orgId);
   const tz = tzRow.timezone || orgTime.DEFAULT_TZ;
   const from = orgToday(tzRow), to = orgTime.addDays(from, PUSH_AHEAD_DAYS);   // ORG_TZ_SEAM_OK

@@ -84,7 +84,7 @@ async function orgFacts(orgId, role) {
   // HONEST-2 item 1 (W-1126-Integrations-01): what the assistant says about a connection is its one
   // status (server/connections/status.js), the same words as the Settings badge, never its own "healthy".
   try {
-    const OT = require("../orgTime");
+    const OT = require("../shared/numbers/orgTime");
     const orgTz = async id => OT.normalizeTimezone(((await query("SELECT timezone FROM orgs WHERE id=?", [id]))[0] || {}).timezone);
     const body = await require("../server/connections/honest").connectionsFor({ query, orgTz, orgToday: OT.orgToday, orgTime: OT }, orgId);
     for (const c of connections) {

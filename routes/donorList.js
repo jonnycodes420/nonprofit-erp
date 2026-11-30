@@ -16,7 +16,7 @@
 // Declared ahead of crm.js's /donors/:id (Express order).
 "use strict";
 const express = require("express");
-const DL = require("../donorList");
+const DL = require("../server/donors/donorList");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };
@@ -75,7 +75,7 @@ app.get("/donors/list-setup", requireAuth, requireCrm, wrap(async (req, res) => 
     views: views.map(v => viewOut(v, userId)),
     canSetOrgDefault: isAdmin(req),
     // FIX-55 item 6: the miles filter needs a provider AND stored coordinates.
-    hasGeocoding: require("../geocode").geocodingConfigured() && !!(geo && geo.on),
+    hasGeocoding: require("../server/donors/geocode").geocodingConfigured() && !!(geo && geo.on),
   });
 }));
 
@@ -206,7 +206,7 @@ app.post("/donors/bulk-tag", requireAuth, requireCrm, checkWriteAccess, wrap(asy
                 WHERE donors.id = v.id AND donors.org_id = ?`, [changed.map(c => c[0]), changed.map(c => c[1]), orgId]);
     req.audit && req.audit.action && req.audit.action(`${remove ? "removed" : "added"} the tag "${tag}" ${remove ? "from" : "to"} ${changed.length} ${changed.length === 1 ? "person" : "people"}`);
     // A tag can move someone into (or out of) a group by rule.
-    await require("../afterChange").afterChange(orgId, changed.map(c => c[0]), { door: "list_tag", recalc: false }).catch(() => {});
+    await require("../server/effects/afterChange").afterChange(orgId, changed.map(c => c[0]), { door: "list_tag", recalc: false }).catch(() => {});
   }
   const n = changed.length, who = k => `${k.toLocaleString("en-US")} ${k === 1 ? "person" : "people"}`;
   res.json({ ...(remove ? { removed: n } : { tagged: n }), already: rows.length - n, tag, changedIds: changed.map(c => c[0]),

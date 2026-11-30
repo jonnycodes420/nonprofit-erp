@@ -18,7 +18,7 @@
 // recorded by the one audit write; nothing here writes one.
 "use strict";
 const express = require("express");
-const F = require("../interactionFiles");
+const F = require("../server/donors/interactionFiles");
 
 const routers = { r0: express.Router() };
 const grantImportMod = () => import("../shared/grantImport.js");
@@ -154,7 +154,7 @@ app.get("/sheets/:id", requireAuth, wrap(async (req, res) => {
 app.get("/sheets/:id/file", requireAuth, wrap(async (req, res) => {
   const [r] = await query(`SELECT * FROM stored_sheets WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!r) return res.status(404).json({ error: "Not found" });
-  const { getThemeAsset } = require("../assetStore");
+  const { getThemeAsset } = require("../server/shared/assetStore");
   const a = await getThemeAsset(r.asset_id);
   if (!a || a.orgId !== req.user.orgId) return res.status(404).json({ error: "file_gone", sentence: "The original file is no longer there." });
   res.setHeader("Content-Type", r.content_type);

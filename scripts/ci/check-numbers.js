@@ -26,10 +26,10 @@ const FS = require("../../figureSources");
 const NUM = require("../../numbers");
 const money = require("../../money");
 const { isGift: isGiftRow } = require("../../shared/numbers/money");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const { statementLines } = require("../../statementTotals");
-const DS = require("../../donorStatus");
-const lapseRule = require("../../lapseRule");
+const DS = require("../../server/donors/donorStatus");
+const lapseRule = require("../../shared/numbers/lapseRule");
 const CT = require("../../creditTotals");   // FIX-51: the census lines' two figures
 
 const CREDIT = new Set(FS.BOOKKEEPER_EXCLUDED_TYPES);
@@ -235,7 +235,7 @@ async function checkOrg(orgId, opts = {}) {
   if (!narrow) {
   // ── imported history in the tags (FIX-49) ───────────────────────────
   {
-    const DS = require("../../donorStatus");
+    const DS = require("../../server/donors/donorStatus");
     // NUMBERS-4 (seed 695574508): a soft or matching credit row is not a gift,
     // so it is never anyone's first gift; this key counted one.
     const giftsOf = id => (byDonor.get(id) || []).filter(g => c(g.amount) > 0 && !CREDIT.has(String(g.type || "").trim().toLowerCase()));

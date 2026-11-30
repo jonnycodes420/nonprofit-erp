@@ -44,7 +44,7 @@
 
 const { query, run, uuid, withTransaction, withAdvisoryLock, runTx } = require("./db");
 const QS = require("./qboSync");
-const { matchPerson } = require("./personMatch");
+const { matchPerson } = require("./server/shared/personMatch");
 const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const VENDOR = "quickbooks";
@@ -592,7 +592,7 @@ async function saveRun({ orgId, runId, picks = {}, who, today, deps }) {
   await run(`UPDATE qbo_read_runs SET status='saved', saved_at=NOW(), import_id=? WHERE id=? AND org_id=?`, [importId, runId, orgId]);
   // LIVE-1 · the one after-change step (it recomputes the totals in one
   // statement; this was a loop of one recompute per person), then the readout.
-  const AFTER = require("./afterChange");
+  const AFTER = require("./server/effects/afterChange");
   const ac = await AFTER.afterChangeNow(orgId, [...touched], { door: "qbo_read", history: true, runTag: importId });
   if (newGiftIds.length) {
     await require("./server/insights/readout").writeReadout(orgId, { sourceKind: "qbo", sourceId: importId, sourceName: "QuickBooks",
@@ -703,7 +703,7 @@ async function undoRun({ orgId, runId, who, deps }) {
     `SELECT d.id FROM donors d WHERE d.org_id=? AND d.created_import_id=? AND d.deleted_at IS NULL
        AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=d.id)
        AND NOT EXISTS (SELECT 1 FROM interactions i WHERE i.donor_id=d.id)`, [orgId, r.import_id]);
-  const trashedPeople = !orphans.length ? [] : await require("./personTrash").trashPeople(orgId, orphans.map(o => o.id), who && who.id ? who : { id: "system:qbo-read-undo", name: "Steward (undo)" },
+  const trashedPeople = !orphans.length ? [] : await require("./server/donors/personTrash").trashPeople(orgId, orphans.map(o => o.id), who && who.id ? who : { id: "system:qbo-read-undo", name: "Steward (undo)" },
     { why: { kind: "import_undo", importId: r.import_id }, extra: { __importUndo: r.import_id, __created: true } });
   for (const d of donorIds) await recalcDonorSummary(d, orgId).catch(() => {});
   await run(`UPDATE imports SET reversed_at=NOW(), reversed_by=? WHERE id=? AND org_id=?`, [who.name || who.id, r.import_id, orgId]);

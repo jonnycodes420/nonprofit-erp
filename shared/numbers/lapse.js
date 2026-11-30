@@ -27,7 +27,7 @@
 // (YYYY-MM-DD text or a DATE), their id expression, and the org's today, and
 // returns { sql, args } with `?` placeholders in the order the text reads them.
 "use strict";
-const lapseRule = require("../../lapseRule");
+const lapseRule = require("./lapseRule");
 const { bounds } = lapseRule;
 
 // A pledge is "made" on the earliest of the day it was recorded, its due date

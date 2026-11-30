@@ -72,7 +72,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { ok, summary, q, closeDb } = require("./helpers");
 const { buildInventory } = require("../scripts/lib/routeInventory");
-const { DONOR_SUMMARY_UPDATE } = require("../donorSummary");
+const { DONOR_SUMMARY_UPDATE } = require("../server/donors/donorSummary");
 const { testNow, civilDay } = require("./clock");
 
 const M = `http://localhost:${process.env.PORT}`;
@@ -1235,7 +1235,7 @@ function sign(payload, opts) { return jwt.sign(payload, process.env.JWT_SECRET, 
   // same 404 a missing id gets. Fails if the door goes back to serving by id
   // alone (the signed-out and cross-org probes get the bytes).
   console.log("\n§11 · files and assets: signed out, other org, public page");
-  const IXF = require("../interactionFiles");
+  const IXF = require("../server/donors/interactionFiles");
   const aid = (k) => "pa_" + crypto.createHash("sha256").update(B + "|" + k).digest("hex").slice(0, 24);
   const bytes = Buffer.from("ZZMARKB private file bytes");
   const putB = (id, kind, ct, pub) => q(`INSERT INTO portal_assets (id,org_id,kind,content_type,bytes,storage,data,is_public)

@@ -86,7 +86,7 @@ async function priceOfOrgs(query, orgIds, { at = new Date() } = {}) {
   const ids = [...new Set((orgIds || []).filter(Boolean))];
   if (!ids.length) return {};
   const R = require("../../shared/numbers/records");
-  const { orgToday } = require("../../orgTime");
+  const { orgToday } = require("../../shared/numbers/orgTime");
   const [orgs, counts, terms] = await Promise.all([
     query(`SELECT id, plan, timezone, billing_mrr_cents, custom_price_cents FROM orgs WHERE id = ANY(?)`, [ids]),
     R.countRecordsFor(query, ids),

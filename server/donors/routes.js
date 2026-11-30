@@ -8,8 +8,8 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
-const DTAGS = require("../../donorTags");   // FIX-33: internal flags never reach a screen as tags
-const ItemRefs = require("../../itemRefs");   // THREAD-2: the things a sentence names
+const DTAGS = require("./donorTags");   // FIX-33: internal flags never reach a screen as tags
+const ItemRefs = require("./itemRefs");   // THREAD-2: the things a sentence names
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only here
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { sql } = require("../db/sql");   // REDTEAM-2: SQL text only from the code
@@ -138,7 +138,7 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
       computeDriftForDonors(req.user.orgId, { donorIds: ids.length ? ids : ["_none_"], store: false }),   // LIST-2: a GET writes nothing
     ])),
     timed("room", mayRoom && ids.length ? PRm.roomToGive(req.user.orgId, ids) : null),
-    timed("cells", cols.length ? require("../../donorList").cellsFor(req.user.orgId, donors, cols) : null),
+    timed("cells", cols.length ? require("./donorList").cellsFor(req.user.orgId, donors, cols) : null),
     // LIST-2: the Lifetime on each row is the profile's (shared/numbers/lifetime.js),
     // one read for the page, so the column and the Lifetime filter agree with it.
     timed("lifetime", ids.length ? require("../../shared/numbers/lifetime").lifetimeCents(query, req.user.orgId, ids) : null),
@@ -479,7 +479,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
 // come from. A card with nothing to say is null or an empty list, never an
 // empty object, so the client leaves it out. Every number carries the source
 // its rows open from. A read only: nothing here writes or heals.
-const railMeetings = require("../../meetings");
+const railMeetings = require("./meetings");
 const railMoney = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
 const RAIL_PROVIDER_WORD = { paypal: "PayPal", zeffy: "Zeffy", givebutter: "Givebutter", square: "Square", stripe: "Stripe", quickbooks: "QuickBooks" };
 function railNextBirthday(month, day, today) {
@@ -902,7 +902,7 @@ app.delete("/donors/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   // FIX-22: a donor delete is soft (deleted_at). INTEGRITY-2: through the one
   // door out (personTrash.trashPeople), so their household and relationship
   // links go with them and come back with Restore.
-  const gone = await require("../../personTrash").trashPeople(req.user.orgId, [req.params.id], actor(req), { why: { kind: "delete" }, voidReceipts });
+  const gone = await require("./personTrash").trashPeople(req.user.orgId, [req.params.id], actor(req), { why: { kind: "delete" }, voidReceipts });
   const [t] = gone;
   if (!t) return res.status(404).json({ error: "Donor not found" });
   const undoId = t.undoId;
@@ -954,7 +954,7 @@ app.patch("/donors/:id/assign", requireAuth, requireAdmin, requireCrm, checkWrit
        officerId, req.params.id, req.user.orgId]
     );
     if (r.changes && (prev.assigned_to || null) !== officerId) {
-      await require("../../timelineLine").timelineLine({ orgId: req.user.orgId, donorId: req.params.id, type: "other",
+      await require("./timelineLine").timelineLine({ orgId: req.user.orgId, donorId: req.params.id, type: "other",
         note: officerId ? `Reassigned from ${prev.assigned_to_name || "nobody"} to ${officerName}` : `Unassigned from ${prev.assigned_to_name || "nobody"}`,
         actorId: req.user.userId, actorName: byName, key: `reassign:${newId("ra")}`, metadata: { via: "assign", from: prev.assigned_to || null, to: officerId } });
     }

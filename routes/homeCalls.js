@@ -15,7 +15,7 @@
 const express = require("express");
 const CT = require("../server/home/callsToMake");
 const FS = require("../figureSources");
-const DS = require("../donorStatus");
+const DS = require("../server/donors/donorStatus");
 const OS = require("../orgSummary");   // SCALE-2: stored until something changes
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

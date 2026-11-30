@@ -58,7 +58,7 @@ async function trashCreated(db, orgId, imp, people, who) {
       catch (e) { console.error("[imports] undo kept a staged person another record holds:", id, e.code || e.message); }
     }
   }
-  const out = live.length ? await require("../../personTrash").trashPeople(orgId, live, actor,
+  const out = live.length ? await require("../donors/personTrash").trashPeople(orgId, live, actor,
     { why: WHY(imp.id), extra: { __importUndo: imp.id, __created: true } }) : [];
   return { moved: out.map(g => ({ id: g.id, from: "active", to: "trash", how: "created" })), alreadyInTrash: already, discarded };
 }

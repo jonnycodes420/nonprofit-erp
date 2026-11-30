@@ -425,7 +425,7 @@ async function registerForEvent({ orgId, event, level, donorId, qty, paid = true
   for (const g of (guests || []).slice(0, 10)) {
     if (!g || g.toLowerCase() === String(donor.name || "").toLowerCase()) continue;
     // JOURNEYS-4 — the guest is a person record of their own (personMatch.js).
-    const gid = await require("../../personMatch").findOrCreateGuest(orgId, String(g), who).catch(() => null);
+    const gid = await require("../shared/personMatch").findOrCreateGuest(orgId, String(g), who).catch(() => null);
     await run(`INSERT INTO event_attendees (id,event_id,org_id,donor_id,name,status,level_id,quantity,source,guest_of,notes)
                VALUES (?,?,?,?,?,'registered',?,0,'public',?,?) ON CONFLICT (event_id, donor_id) DO NOTHING`,
       [newId("att"), event.id, orgId, gid, String(g).slice(0, 200), level.id, attendee.id, `Guest of ${donor.name}.`]).catch(() => {});

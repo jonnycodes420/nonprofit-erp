@@ -173,7 +173,7 @@ function mount(app, ctx) {
       const b = out.body;
       if (b.donorId) await recalcDonorSummary(b.donorId, orgId);
       if (b.pledgeId) await recalcPledgePayment(b.pledgeId, orgId);
-      if (b.donorId) await require("../../afterChange").afterChange(orgId, [b.donorId], { door: "gift_form", recalc: false })
+      if (b.donorId) await require("../effects/afterChange").afterChange(orgId, [b.donorId], { door: "gift_form", recalc: false })
         .catch(e => console.error("[gift-restore] after-change:", e.message));
       if (req.audit) { req.audit.entity("gift", giftId); req.audit.summary(`Put back a removed gift. ${b.sentence}`); }
     }

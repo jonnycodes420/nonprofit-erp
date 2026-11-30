@@ -21,7 +21,7 @@
 "use strict";
 const bcrypt = require("bcryptjs");
 const { login, api, q, mailTypesOn } = require("../helpers");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const { testNow } = require("../clock");
 
 const PW = "loadtest1234";
@@ -108,7 +108,7 @@ async function buildTruth5Org(run = require("crypto").randomBytes(4).toString("h
               imported_last_gift_date = $3, imported_last_gift_amount = 300 WHERE id = $4 AND org_id = $5`,
     [through, `imp_t5_${run}`, day(today, -450), atk, ORG]);
   // The import's own recompute (donorSummary.js): the stored rollup says 6, the import's count.
-  await require("../../donorSummary").recomputeSummaries((sql, args) => q(sql, args), ORG, [atk]);
+  await require("../../server/donors/donorSummary").recomputeSummaries((sql, args) => q(sql, args), ORG, [atk]);
 
   // ── W-1107-Donors-21X: a $926 gift in March, a $0 row on the 5th ─────────
   const quill = await person("quill", "Marlowe Quill");

@@ -368,7 +368,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // restored (movable), through the one door out, in this same undo.
   if (alsoMove && stayed.some(p => p.movable)) {
     await step("moving the people with activity since to the trash");
-    const moved = await require("../../personTrash").trashPeople(orgId, stayed.filter(p => p.movable).map(p => p.id), who,
+    const moved = await require("../donors/personTrash").trashPeople(orgId, stayed.filter(p => p.movable).map(p => p.id), who,
       { why: { kind: "undo_moved_too", importId: id }, voidReceipts });   // SENDS-3: void only on her yes; else the route asked first
     await onMoved(moved.map(m => ({ id: m.id, from: "active", to: "trash", how: "moved_too" })));
     const movedIds = new Set(moved.map(m => m.id));
@@ -426,7 +426,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
         + "; and the preferences it set turned back off. Nothing else was touched." });
   }
   // LIVE-1 — the people it touched are recomputed by the one after-change step.
-  await require("../../afterChange").afterChange(orgId, recompute, { door: "csv_import", history: true });
+  await require("../effects/afterChange").afterChange(orgId, recompute, { door: "csv_import", history: true });
   // what was there leads (a file of people only says its people, never "0 gifts removed")
   const money = [removed.gifts && n(removed.gifts, "gift", "gifts"), removed.pledges && n(removed.pledges, "pledge", "pledges")].filter(Boolean).join(" and ");
   // INTEGRITY-3: the people it created go to the trash, and the sentence says so

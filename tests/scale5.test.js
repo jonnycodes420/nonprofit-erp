@@ -89,7 +89,7 @@ async function shape(org) {
   const tok = {};
   for (const o of [A, B, X, F]) tok[o] = await login(`admin@${o.replace(/_/g, "-")}.example`);
   const lapseVia = (org) => api("POST", "/pipeline/run-auto-lapse", tok[org]).then(r => { if (r.status !== 200) throw new Error(`run-auto-lapse ${org}: ${r.status}`); return r.body.moved; });
-  const deps = { query, run, autoLapseOrg: lapseVia, orgClock: require("../orgTime").orgClock };
+  const deps = { query, run, autoLapseOrg: lapseVia, orgClock: require("../shared/numbers/orgTime").orgClock };
   const tickB = () => SMART.tick(deps, { onlyOrgs: [B, X, F], markKey: "scale5" });
 
   const first = await tickB();
@@ -154,7 +154,7 @@ async function shape(org) {
   const [sw] = await q(`SELECT swept_on FROM smart_move_sweeps WHERE org_key=$1`, [B]);
   ok("§2 the nightly records the org's day, so it runs once a night", sw && /^\d{4}-\d\d-\d\d$/.test(sw.swept_on), JSON.stringify(sw));
   const again = await SMART.nightly(deps, { onlyOrgs: [B], now: new Date(testNow()) });
-  ok("§2 outside its quiet hours, or swept already today, the nightly passes it by", !again.swept.includes(B) || (() => { const h = require("../orgTime").orgClock({ timezone: "America/New_York" }).hour; return h >= SMART.NIGHT_FROM && h < SMART.NIGHT_TO && sw.swept_on !== require("../orgTime").orgClock({ timezone: "America/New_York" }).date; })(), JSON.stringify(again));
+  ok("§2 outside its quiet hours, or swept already today, the nightly passes it by", !again.swept.includes(B) || (() => { const h = require("../shared/numbers/orgTime").orgClock({ timezone: "America/New_York" }).hour; return h >= SMART.NIGHT_FROM && h < SMART.NIGHT_TO && sw.swept_on !== require("../shared/numbers/orgTime").orgClock({ timezone: "America/New_York" }).date; })(), JSON.stringify(again));
 
   // ── §3 every per-org background sweep reads the live-org list ──────────
   const src = f => fs.readFileSync(path.join(ROOT, f), "utf8");

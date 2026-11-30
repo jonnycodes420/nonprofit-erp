@@ -194,7 +194,7 @@ function checkLayout(m, label) {
            SELECT 'g_' || u.donor, $1, u.donor, u.amount, '2026-03-14', 'check', ${sys} FROM unnest($2::text[], $3::numeric[]) AS u(donor, amount)`,
   [ORG, gifts.map(p => p.id), gifts.map(p => p.gift)]);
   const { query: dbq } = require("../db");
-  await require("../afterChange").recalcDonorSummaryBatch(dbq, people.map(p => p.id), ORG);
+  await require("../server/effects/afterChange").recalcDonorSummaryBatch(dbq, people.map(p => p.id), ORG);
   const scored = people.filter(p => p.engagement != null);
   await q(`DELETE FROM donor_scores WHERE org_id=$1`, [ORG]);
   await q(`INSERT INTO donor_scores (org_id,donor_id,engagement,generosity,band,created_by,created_by_name)

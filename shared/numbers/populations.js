@@ -22,7 +22,7 @@ const groupCount = rules => async ({ query, orgId }) => {
   const [r] = await query(`SELECT COUNT(*)::int AS n FROM donors WHERE ${df.whereSql}`, df.params);
   return Number(r.n) || 0;
 };
-const today = orgId => require("../../donorStatus").todayFor(orgId);
+const today = orgId => require("../../server/donors/donorStatus").todayFor(orgId);
 
 const HOW = {
   donors: { source: "shared/numbers/isDonor.js IS_DONOR, over shared/numbers/everyone.js EVERYONE",
@@ -37,7 +37,7 @@ const HOW = {
   lapsed: { source: "shared/numbers/lapse.js lapsedSql through donorStatus.statusSql (the Lapsed tag), deceased out", rules: { lifecycle: "lapsed", notDeceased: "1" } },
   lapsing: { source: "shared/numbers/lapse.js lapsingSql through donorStatus.statusSql (the Lapsing tag)", rules: { lifecycle: "lapsing" } },
   lapsing_or_lapsed: { source: "donorStatus.js quietIds (lapse.js lapsingSql or lapsedSql)",
-    count: async ({ orgId }) => (await require("../../donorStatus").quietIds(orgId, await today(orgId))).size },
+    count: async ({ orgId }) => (await require("../../server/donors/donorStatus").quietIds(orgId, await today(orgId))).size },
   reengage: { source: "shared/numbers/lapse.js reengageSql (server/donors/peopleCounts.js, the Re-engage badge)",
     count: async ({ orgId }) => (await require("../../server/donors/peopleCounts").peopleCounts(orgId)).reengage },
   lost: { source: "shared/numbers/lapse.js lostSql, within reengageSql" },

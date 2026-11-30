@@ -17,7 +17,7 @@
 // Reading it writes nothing.
 
 const { query } = require("../../db");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const { FIRST_DATE } = require("../../shared/numbers/firstGift");
 const WHY = require("../ai/why");
 

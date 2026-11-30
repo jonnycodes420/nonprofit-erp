@@ -13,7 +13,7 @@
 // a history gift and is never held back by this.
 "use strict";
 
-const orgTime = require("./orgTime");
+const orgTime = require("./shared/numbers/orgTime");
 
 const HISTORY_DAYS = 30;
 const HISTORY_NOTE = `Gifts older than ${HISTORY_DAYS} days won't start journeys or thank-yous.`;

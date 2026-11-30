@@ -30,7 +30,7 @@ const fs = require("fs");
 const path = require("path");
 const { ok, summary, api, q, closeDb, browserLegOrSkip } = require("./helpers");
 const { buildTruth6Org } = require("./lib/truth6Fixture");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 
 const APP = process.env.APP_URL || "http://localhost:4173";
 const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright");

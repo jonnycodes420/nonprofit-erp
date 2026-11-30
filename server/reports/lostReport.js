@@ -11,7 +11,7 @@
 "use strict";
 const { query } = require("../../db");
 const LAPSE = require("../../shared/numbers/lapse");
-const DS = require("../../donorStatus");
+const DS = require("../donors/donorStatus");
 const AT_RISK = require("../../shared/numbers/atRisk");   // TRUTH-4: one at-risk figure with Lost & Found
 
 const cents = v => Math.round(Number(v || 0) * 100);

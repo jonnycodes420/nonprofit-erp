@@ -21,7 +21,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ok, summary, api, q, closeDb, browserLegOrSkip } = require("./helpers");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 const { buildTruth4Org } = require("./lib/truth4Fixture");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 

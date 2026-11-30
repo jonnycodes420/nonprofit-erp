@@ -16,7 +16,7 @@
 // without recomputing. SCORES-1: a change rescores the people it touched; the
 // full pass rescores the org; both write only the rows that changed.
 
-const { meetingsSql } = require("../../meetings");
+const { meetingsSql } = require("../donors/meetings");
 const driftEngine = require("../../shared/numbers/drift");
 const RHYTHM = require("../../shared/numbers/rhythm");   // STATUS-1: the one rhythm
 
@@ -24,7 +24,7 @@ let W = null;
 async function weights() { if (!W) W = await import("../../shared/engagementWeights.js"); return W; }
 
 const DAY = 86400000;
-const civil = d => (d == null ? null : String(d instanceof Date ? require("../../orgTime").civilOf(d) : d).slice(0, 10));
+const civil = d => (d == null ? null : String(d instanceof Date ? require("../../shared/numbers/orgTime").civilOf(d) : d).slice(0, 10));
 function ageDays(today, date) {
   const a = Date.parse(today + "T00:00:00Z"), b = Date.parse(civil(date) + "T00:00:00Z");
   return Number.isFinite(a) && Number.isFinite(b) ? Math.round((a - b) / DAY) : Infinity;
@@ -320,11 +320,11 @@ function onTimeThrough(gifts, today) {
 // and the two disagreed. Both now read this, from the gifts as they are now.
 async function closenessNow(q, orgId, donorId, today, bandKey) {
   const w = await weights();
-  const DS = require("../../donorStatus");
+  const DS = require("../donors/donorStatus");
   const { gifts } = await givingRows(q, orgId, donorId);
   // FIX-60: a person held by a pledge (lapseRule.js pledgeHold) is on track,
   // the same as donorStatus.closenessSql says for lists.
-  const LR = require("../../lapseRule");
+  const LR = require("../../shared/numbers/lapseRule");
   const held = LR.pledgeHold(await require("../../shared/numbers/lapse").pledgesFor(q, orgId, donorId, today), today) === "hold";   // past due is not on track
   // MONEY-3 · ONE ANSWER TO "ON TRACK". On track is the stored on-time date
   // (lapse.js ON_TIME_THROUGH), the one the Lapsing tag, the Directory's
@@ -586,7 +586,7 @@ async function suggestedAsk(q, orgId, donorId, opts = {}) {
   const SA = await ASK.ready;
   if (opts.monthly) {
     const [{ timezone } = {}] = await q(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
-    const today = require("../../orgTime").orgToday({ timezone });
+    const today = require("../../shared/numbers/orgTime").orgToday({ timezone });
     const a = driftEngine.assessDrift(rows.filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.date || "")).map(r => ({ date: r.date, amount: Number(r.amount) })), today);
     if (a.cadenceDays > 0 && a.usualGift > 0) {
       const m = SA.monthlyAskCents({ usualGiftCents: cents(a.usualGift), giftsPerYear: 365 / a.cadenceDays,

@@ -36,8 +36,8 @@
 // the allowlist cannot quietly open it.
 "use strict";
 const express = require("express");
-const { readSearch } = require("../searchTerms");
-const { meetingsSql } = require("../meetings");
+const { readSearch } = require("../server/donors/searchTerms");
+const { meetingsSql } = require("../server/donors/meetings");
 const PM = require("../server/donors/personMatch");   // LIST-2: who a search for a person finds
 
 const routers = { r0: express.Router() };

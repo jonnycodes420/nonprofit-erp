@@ -19,7 +19,7 @@ const TYPE = { call: "Call", meeting: "Meeting", email: "Email", note: "Note", v
 
 // The newest `limit` conversations of any kind, volunteer shifts among them: { id, type, date, note, section }.
 async function lastConversations(query, orgId, donorId, limit = 3, today = null) {
-  const M = require("../../meetings");
+  const M = require("../donors/meetings");
   const [talk, shifts] = await Promise.all([
     M.conversationsWith(orgId, donorId, { limit }).catch(e => { console.error("[atlas] brief conversations:", e.message); return []; }),
     query(`SELECT id, LEFT(date, 10) AS date, hours, role, note FROM volunteer_shifts WHERE org_id=? AND person_id=? AND date IS NOT NULL AND LEFT(date, 10) <= ? ORDER BY date DESC, id DESC LIMIT ?`, [orgId, donorId, today || "9999-12-31", limit]).catch(() => []),

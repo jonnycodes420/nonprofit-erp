@@ -9,7 +9,7 @@
 // (server/outreach/journeyBatchPeople.js) both ask this, person by person, so
 // the date a preview shows is the date the step is written with.
 "use strict";
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 
 // template: the journey row (trigger_key, trigger_filters). steps: its
 // validated steps (planShape.validateTemplate). person: the donor row (with

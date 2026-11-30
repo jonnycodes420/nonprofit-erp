@@ -11,7 +11,7 @@
 const { PERSON } = require("../../../shared/numbers/households");
 const SIGNALS = require("../../onboard/signals");
 const BOARD = require("../../onboard/board");
-const { orgToday } = require("../../../orgTime");
+const { orgToday } = require("../../../shared/numbers/orgTime");
 
 const iso = t => (t ? new Date(t).toISOString() : null);
 

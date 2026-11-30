@@ -96,7 +96,7 @@ const FISCAL = new RegExp([
   String.raw`\bconst\s+fyOf\s*=`,
   String.raw`getMonth\(\)\s*(\+\s*1\s*)?(<|>=)\s*\w*${SM}`,
 ].join("|"));
-const FISCAL_HOME = new Set(["orgTime.js", "shared/fiscalPeriod.js", "shared/numbers/fiscalYear.js"]);   // NUMBERS-3: the home
+const FISCAL_HOME = new Set(["shared/numbers/orgTime.js", "shared/fiscalPeriod.js", "shared/numbers/fiscalYear.js"]);   // NUMBERS-3: the home
 const isAppCode = f => CODE.test(f) && !/^(tests|scripts|docs|audit|node_modules)\//.test(f) && !/(^|\/)node_modules\//.test(f);
 
 // A test that reads the real clock instead of setting its own (the same count

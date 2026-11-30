@@ -35,8 +35,8 @@ const fs = require("fs");
 const path = require("path");
 const { ok, summary } = require("./helpers");
 const db = require("../db");
-const orgTime = require("../orgTime");
-const lapseRule = require("../lapseRule");
+const orgTime = require("../shared/numbers/orgTime");
+const lapseRule = require("../shared/numbers/lapseRule");
 const goingOut = require("../goingOut");
 
 const ROOT = path.join(__dirname, "..");

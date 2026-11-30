@@ -21,8 +21,8 @@
 "use strict";
 const express = require("express");
 const { anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
-const orgTime = require("../orgTime");
-const ItemRefs = require("../itemRefs");   // THREAD-2: every name in a result is a link
+const orgTime = require("../shared/numbers/orgTime");
+const ItemRefs = require("../server/donors/itemRefs");   // THREAD-2: every name in a result is a link
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };
@@ -191,7 +191,7 @@ async function closeMeeting(req, { donorId, date, how, today, interactionId }) {
   await run(`UPDATE interactions SET metadata = COALESCE(metadata,'{}'::jsonb) || ?::jsonb WHERE id=? AND org_id=?`,
     [JSON.stringify({ calendar_event_id: ev.id, meeting_title: ev.title }), interactionId, orgId]);
   const effects = await query(`SELECT * FROM meeting_effects WHERE calendar_event_id=? AND org_id=?`, [ev.id, orgId]);
-  await require("../meetingEffects").meetingLogged(ev.id, interactionId);
+  await require("../server/donors/meetingEffects").meetingLogged(ev.id, interactionId);
   // The step and tasks that were waiting on this meeting: tied to it, or due
   // that day (or the day before) and naming it ("Coffee tomorrow. Bring Lily's
   // class schedule." for the coffee). Another task due that day stays open.

@@ -91,7 +91,7 @@ app.post("/donors/:id/split-to-household", requireAuth, checkWriteAccess, wrap(a
   // WIRE-1: joining a household is a line on the person (as POST /households writes it).
   const who = await staffWho(req);
   for (const donorId of out.joined)
-    await require("../../timelineLine").timelineLine({ orgId, donorId, note: `Joined ${out.householdName}.`, actorId: who.id, actorName: who.name,
+    await require("./timelineLine").timelineLine({ orgId, donorId, note: `Joined ${out.householdName}.`, actorId: who.id, actorName: who.name,
       metadata: { via: "household", household_id: out.householdId, change: "joined" } });
   req.audit = { ...(req.audit || {}), record: { donor_id: out.keptId, merged_id: out.mergedId, merge_id: mergeId, household_id: out.householdId } };
   require("../../routes/dataHealth").recheckSoon && require("../../routes/dataHealth").recheckSoon(orgId, "merge_undo");

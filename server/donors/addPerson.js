@@ -10,7 +10,7 @@
 //
 // Answers { status, body } for the route to send.
 "use strict";
-const ItemRefs = require("../../itemRefs");   // THREAD-2: the things a sentence names
+const ItemRefs = require("./itemRefs");   // THREAD-2: the things a sentence names
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 async function addPerson(ctx, req, b) {

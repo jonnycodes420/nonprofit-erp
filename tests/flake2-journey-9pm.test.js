@@ -32,7 +32,7 @@ if (!runPinnedOrContinue(__filename, { at: () => nextNyHour(21) })) return;
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { testNow, civilDay } = require("./clock");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 
 const RUN = require("crypto").randomBytes(4).toString("hex");
 const ORG = `org_flake2_${RUN}`, OWNER = `owner-${RUN}@flake2.local`, PW = "loadtest1234";

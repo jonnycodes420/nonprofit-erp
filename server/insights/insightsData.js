@@ -59,7 +59,7 @@ async function rowsFor(orgId) {
   for (const i of installments) (inst.get(i.pledge_id) || inst.set(i.pledge_id, []).get(i.pledge_id)).push(i);
   return {
     // NUMBERS-4: the ladder's major line is the org's Giving levels cut (shared/numbers/tags.js).
-    org: { name: org[0] && org[0].name, cuts: require("../../shared/numbers/tags").cutsOf(org[0]), fiscalStartMonth: org[0] ? require("../../orgTime").orgFiscalStartMonth(org[0]) : 7 },
+    org: { name: org[0] && org[0].name, cuts: require("../../shared/numbers/tags").cutsOf(org[0]), fiscalStartMonth: org[0] ? require("../../shared/numbers/orgTime").orgFiscalStartMonth(org[0]) : 7 },
     people, households, gifts,
     pledges: pledges.map(p => ({ ...p, installments: inst.get(p.id) || [] })),
     // PLEDGES-2: a fund is named from the fund a gift is booked to, never from its memo

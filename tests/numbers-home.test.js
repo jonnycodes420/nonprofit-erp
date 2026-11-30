@@ -214,7 +214,7 @@ const at = iso => new Date(iso);
   ok("§10 ...and 364 days ago is lapsing", states[L12b].s === "lapsing", states[L12b]);
   ok("§10 an open pledge on schedule holds a long-quiet person: giving, pledge-held, not lapsed", states[PH].s === "giving" && states[PH].h === true, states[PH]);
   ok("§10 a pledge past due is its own state, never lapsing or lapsed", states[PO].s === "pledge_overdue", states[PO]);
-  const LR = require("../lapseRule");
+  const LR = require("../shared/numbers/lapseRule");
   ok("§10 the pure rule (lapseRule.lapseState) says the same for the four dates",
     LR.lapseState("2026-02-02", TODAY) === "lapsing" && LR.lapseState("2026-02-03", TODAY) === "giving"
     && LR.lapseState("2025-11-02", TODAY) === "lapsed" && LR.lapseState("2025-11-03", TODAY) === "lapsing");
@@ -278,7 +278,7 @@ const at = iso => new Date(iso);
   ok("§15 $300 paid, a $500 matching credit and a $100 refund: paid is $200, both ways", Number(pd.a) === 200 && Number(pd.b) === 200, pd);
 
   // ── §16 no giving tag without a gift ─────────────────────────────────────
-  const DS = require("../donorStatus");
+  const DS = require("../server/donors/donorStatus");
   const NG = await person("ng"), NR = await person("nr"), NC = await person("nc"), NP = await person("np"), NU = await person("nu");
   await gift(NR, "2026-10-01", -20); await gift(NC, "2026-10-01", 500, { type: "Soft credit" }); await gift(NU, "2026-10-20", 40);
   await q(`INSERT INTO pledges (id,org_id,donor_id,amount,status,created_by,created_by_name) VALUES ($1,$2,$3,100,'open',${sys})`, [`p_${ORG}_np`, ORG, NP]);

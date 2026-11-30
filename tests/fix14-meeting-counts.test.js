@@ -26,7 +26,7 @@ const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 
 const ORG = "org_fix14mc";
 const PW = bcrypt.hashSync("loadtest1234", 10);

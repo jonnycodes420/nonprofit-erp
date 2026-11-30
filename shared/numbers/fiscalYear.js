@@ -13,7 +13,7 @@
 //
 // Server-side, CommonJS (shared/numbers/package.json), no database.
 "use strict";
-const orgTime = require("../../orgTime");
+const orgTime = require("./orgTime");
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad = n => String(n).padStart(2, "0");

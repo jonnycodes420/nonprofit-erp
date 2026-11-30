@@ -18,7 +18,7 @@
 const express = require("express");
 const GR = require("../server/groups/groups");
 const { querySetwise } = require("../db");
-const DS = require("../donorStatus");
+const DS = require("../server/donors/donorStatus");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const RS = require("../server/groups/reportSource");   // FLOWS-8: groups frozen from a report
 

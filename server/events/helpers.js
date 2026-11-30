@@ -7,7 +7,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
-const TL = require("../../timelineLine");
+const TL = require("../donors/timelineLine");
 
 function mount(ctx) {
 const {
@@ -134,9 +134,9 @@ async function eventPageHtml(e, q = {}, { editable = false } = {}) {
           : (l.kind === "sponsor" ? "Sponsor" : "Register")}</button>
       </form>`;
     // FIX-41: a level's own small picture, in a fixed square beside its name.
-    const lpic = require("../../pictures").readPicture(l.picture);
+    const lpic = require("../shared/pictures").readPicture(l.picture);
     return `<div class="card${l.kind === "sponsor" ? " sponsor" : ""}" data-level-kind="${esc(l.kind)}">
-      ${lpic ? `<div style="float:right;width:72px;margin:0 0 8px 12px">${require("../../pictures").pictureHtml({ ...lpic, alt: lpic.alt || l.name }, { ratio: "1 / 1", radius: 10, sizes: "72px" })}</div>` : ""}
+      ${lpic ? `<div style="float:right;width:72px;margin:0 0 8px 12px">${require("../shared/pictures").pictureHtml({ ...lpic, alt: lpic.alt || l.name }, { ratio: "1 / 1", radius: 10, sizes: "72px" })}</div>` : ""}
       <div class="row"><h2>${esc(l.name)}</h2>${soldOut
         ? `<span class="pill shut">Sold out</span>`
         : `<span class="pill open">${free ? "Free" : esc(evMoney(l.price))}</span>`}</div>
@@ -163,7 +163,7 @@ async function eventPageHtml(e, q = {}, { editable = false } = {}) {
     ? `<div class="hero video"><iframe src="${esc(video.embedUrl)}" title="${esc(e.name)}" loading="lazy"
          allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`
     : /^\/portal-assets\/pa_[a-f0-9]{24}$/.test(String(e.hero_image_url || ""))
-    ? `<div class="hero"${editable ? ` data-st-photo="cover"` : ""}><img src="${esc(e.hero_image_url)}?w=1280" srcset="${esc(e.hero_image_url)}?w=640 640w, ${esc(e.hero_image_url)}?w=1280 1280w, ${esc(e.hero_image_url)}?w=1920 1920w" sizes="(max-width: 760px) 100vw, 720px" alt="${esc((e.hero_meta && e.hero_meta.alt) || e.name)}" style="object-position:${require("../../pictures").focusCss(require("../../pictures").readPicture({ url: e.hero_image_url, ...(e.hero_meta || {}) }))}"></div>`
+    ? `<div class="hero"${editable ? ` data-st-photo="cover"` : ""}><img src="${esc(e.hero_image_url)}?w=1280" srcset="${esc(e.hero_image_url)}?w=640 640w, ${esc(e.hero_image_url)}?w=1280 1280w, ${esc(e.hero_image_url)}?w=1920 1920w" sizes="(max-width: 760px) 100vw, 720px" alt="${esc((e.hero_meta && e.hero_meta.alt) || e.name)}" style="object-position:${require("../shared/pictures").focusCss(require("../shared/pictures").readPicture({ url: e.hero_image_url, ...(e.hero_meta || {}) }))}"></div>`
     : "";
   const day = EPG.civil(e.date), lastDay = EPG.civil(e.end_date);
   const dateWords = lastDay && lastDay !== day ? `${evDayWords(day)} to ${evDayWords(lastDay)}` : evDayWords(day);

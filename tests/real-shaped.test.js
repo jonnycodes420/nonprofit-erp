@@ -449,7 +449,7 @@ async function main() {
     const ins = (await api("GET", "/insights", tok)).body || {};
     const lapsingCard = (ins.cards || []).filter(c => c.kind === "lapsing").flatMap(c => (c.items || []).flatMap(i => i.ids || [i.donorId || i.lead])).filter(id => pledgers.includes(id));
     const hist = (await q("SELECT COUNT(DISTINCT p.donor_id)::int AS n FROM pledges p WHERE p.org_id=$1 AND p.import_id=$2 AND EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=p.donor_id AND g.amount > 0 AND g.date < $3)",
-      [ORG, D_RUN, require("../lapseRule").bounds(require("../orgTime").orgToday({})).lapsedOnOrBefore]))[0].n;
+      [ORG, D_RUN, require("../shared/numbers/lapseRule").bounds(require("../shared/numbers/orgTime").orgToday({})).lapsedOnOrBefore]))[0].n;
     console.log(`  [real-shaped] ${pledgers.length} dinner pledgers, ${hist} with a gift more than a year ago`);
     ok(`§D FIX-60 no dinner pledger (${pledgers.length}) reads Lapsed or Lapsing: tags, list filters, Home's lapsing card`,
        pledgers.length > 0 && hist > 0 && quietTags.length === 0 && inLists.length === 0 && lapsingCard.length === 0,

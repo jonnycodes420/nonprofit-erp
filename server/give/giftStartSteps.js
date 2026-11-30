@@ -62,7 +62,7 @@ async function sweep(orgId = null) {
         ORDER BY s.started_at`, [o.id]);
     if (due.length) {
       const [tz] = await query("SELECT timezone FROM orgs WHERE id=?", [o.id]);
-      const today = require("../../orgTime").orgToday({ timezone: tz && tz.timezone });   // ORG_TZ_SEAM_OK
+      const today = require("../../shared/numbers/orgTime").orgToday({ timezone: tz && tz.timezone });   // ORG_TZ_SEAM_OK
       for (const r of due) {
         const ins = await run(
           `INSERT INTO tasks (id, org_id, title, due, priority, type, done, donor_id, assigned_to, assigned_to_name, updated_at,

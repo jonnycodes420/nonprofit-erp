@@ -11,7 +11,7 @@
 // permission. `canSee` reads the LIVE row on every request, never the JWT.
 "use strict";
 const { query } = require("../../db");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 
 let R = null, IS = null;
 const rtg = async () => (R = R || await import("../../shared/roomToGive.js"));

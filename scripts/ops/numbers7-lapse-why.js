@@ -20,9 +20,9 @@
 //   DATABASE_URL=… node scripts/ops/numbers7-lapse-why.js           # every org
 "use strict";
 const { Pool } = require("pg");
-const lapseRule = require("../../lapseRule");
+const lapseRule = require("../../shared/numbers/lapseRule");
 const L = require("../../shared/numbers/lapse");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const { isGift } = require("../../shared/numbers/money");
 const { isCredit } = require("../../creditTypes");
 

@@ -24,17 +24,17 @@
 // opens each tag's donors. A refund is a gift with a negative amount: it comes
 // off the 12-month total, but it never counts as "gave".
 
-const { query } = require("./db");
-const orgTime = require("./orgTime");
-const lapseRule = require("./lapseRule");
+const { query } = require("../../db");
+const orgTime = require("../../shared/numbers/orgTime");
+const lapseRule = require("../../shared/numbers/lapseRule");
 
 // NUMBERS-4: the first gift is shared/numbers/firstGift.js's rule.
-const FG = require("./shared/numbers/firstGift");
+const FG = require("../../shared/numbers/firstGift");
 const { IMPORTED_FIRST } = FG;
-const { NOT_CREDIT } = require("./creditTypes");   // TRUTH-1: a credit row is not a gift
+const { NOT_CREDIT } = require("../../creditTypes");   // TRUTH-1: a credit row is not a gift
 
 const IMP_FIRST = IMPORTED_FIRST("d");
-const TAGS = require("./shared/numbers/tags");
+const TAGS = require("../../shared/numbers/tags");
 const DEFAULT_CUTS = TAGS.DEFAULT_CUTS;
 const NEW_DAYS = 90;
 
@@ -100,7 +100,7 @@ async function todayFor(orgId, at = new Date()) {
 // (FIX-49; the calendar year when the org's year starts in January).
 // NUMBERS-3: the two fiscal years are shared/numbers/fiscalYear.js's.
 function windowsFor(today, cuts = null) {
-  const { cyFrom, lyFrom } = require("./shared/numbers/fiscalYear").thisAndLast(today, (cuts && cuts.fyStartMonth) || 1);
+  const { cyFrom, lyFrom } = require("../../shared/numbers/fiscalYear").thisAndLast(today, (cuts && cuts.fyStartMonth) || 1);
   const lb = lapseRule.bounds(today);
   return {
     today,
@@ -121,7 +121,7 @@ function statusSql(orgId, today, cuts, { donorId = null } = {}) {
   // activity; INSIGHTS-1: lapsing respects rhythm). A person held by a pledge
   // is never Lapsing, reads Current rather than Lapsed, and one with an
   // installment past due carries pledge_overdue instead.
-  const L = require("./shared/numbers/lapse");
+  const L = require("../../shared/numbers/lapse");
   // FIX-49: the old system's last gift is a gift they gave, so it counts for
   // lapsing and lapsed exactly as a gift on file does.
   const LAST = "GREATEST(a.last_date, a.imp_last)";
@@ -165,10 +165,10 @@ function statusSql(orgId, today, cuts, { donorId = null } = {}) {
         SELECT g.donor_id, g.org_id,
                ROUND(COALESCE(SUM(g.amount) FILTER (WHERE LEFT(g.date,10) BETWEEN ? AND ?), 0)::numeric, 2) AS last12,
                ${FG.FIRST_ON_FILE_AGG("g")} AS first_date,
-               MAX(LEFT(g.date,10)) FILTER (WHERE ${require("./shared/numbers/giftCount").KEPT("g")}) AS last_date,
-               COALESCE(BOOL_OR(${require("./shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) BETWEEN ? AND ?), false) AS w0,
-               MIN(LEFT(g.date,10)) FILTER (WHERE ${require("./shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) BETWEEN ? AND ?) AS first_w0,
-               MAX(LEFT(g.date,10)) FILTER (WHERE ${require("./shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) < ?) AS prev_date,
+               MAX(LEFT(g.date,10)) FILTER (WHERE ${require("../../shared/numbers/giftCount").KEPT("g")}) AS last_date,
+               COALESCE(BOOL_OR(${require("../../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) BETWEEN ? AND ?), false) AS w0,
+               MIN(LEFT(g.date,10)) FILTER (WHERE ${require("../../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) BETWEEN ? AND ?) AS first_w0,
+               MAX(LEFT(g.date,10)) FILTER (WHERE ${require("../../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) < ?) AS prev_date,
                -- FIX-49: the old system's gifts count as giving before. A person
                -- whose imported history starts before the window is not New;
                -- the imported first and last gift dates are dates they gave.
@@ -176,14 +176,14 @@ function statusSql(orgId, today, cuts, { donorId = null } = {}) {
                             CASE WHEN LEFT(NULLIF(d.imported_last_gift_date, ''), 10) < ? THEN LEFT(d.imported_last_gift_date, 10) END)) AS imp_prev,
                MIN(LEFT(${IMP_FIRST}, 10)) AS imp_first,
                MAX(LEFT(NULLIF(d.imported_last_gift_date, ''), 10)) AS imp_last,
-               COALESCE(BOOL_OR(${require("./shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) BETWEEN ? AND ?), false) AS this_cy,
-               COALESCE(BOOL_OR(${require("./shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) BETWEEN ? AND ?), false) AS last_cy
+               COALESCE(BOOL_OR(${require("../../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) BETWEEN ? AND ?), false) AS this_cy,
+               COALESCE(BOOL_OR(${require("../../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) BETWEEN ? AND ?), false) AS last_cy
           FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
          -- TRUTH-1: a soft or matching credit row is recognition, never a
          -- gift: it neither keeps someone off Lapsed nor counts toward a level.
          WHERE g.org_id = ? AND LEFT(g.date,10) <= ? AND ${NOT_CREDIT("g")}${donorId ? " AND g.donor_id = ?" : ""}
          GROUP BY g.donor_id, g.org_id
-        HAVING BOOL_OR(${require("./shared/numbers/giftCount").KEPT("g")})
+        HAVING BOOL_OR(${require("../../shared/numbers/giftCount").KEPT("g")})
       ) a${U ? `
       LEFT JOIN unit su ON su.donor_id = a.donor_id
       LEFT JOIN od sod ON sod.donor_id = a.donor_id
@@ -231,8 +231,8 @@ function tagCondition(key, orgId, today, cuts, alias = "") {
 function closenessSql(today, alias = "") {
   const a = alias ? alias + "." : "donors.";
   const w = windowsFor(today);
-  const hold = require("./shared/numbers/lapse").holdSql(`${a}id`, today);
-  const late = require("./shared/numbers/lapse").overdueSql(`${a}id`, today);   // a pledge past due is not on track
+  const hold = require("../../shared/numbers/lapse").holdSql(`${a}id`, today);
+  const late = require("../../shared/numbers/lapse").overdueSql(`${a}id`, today);   // a pledge past due is not on track
   const band = `COALESCE((SELECT ds.band FROM donor_scores ds WHERE ds.org_id = ${a}org_id AND ds.donor_id = ${a}id), 'distant')`;
   // STATUS-1: on track is the one rhythm's on time (shared/numbers/rhythm.js),
   // as afterChange.js stored it on the person's last change: their expected
@@ -240,8 +240,8 @@ function closenessSql(today, alias = "") {
   // gift. Never donor_scores.pattern, which the nightly scores wrote and a gift
   // since could have made wrong; the profile reads the same rule live
   // (engagement.patternOf), and TRUTH-1's key checks the two agree.
-  const onTime = `COALESCE(${require("./shared/numbers/lapse").ON_TIME_THROUGH(`${a}id`)} >= ?, false)
-      AND EXISTS (SELECT 1 FROM gifts gt WHERE gt.org_id = ${a}org_id AND gt.donor_id = ${a}id AND ${require("./shared/numbers/giftCount").KEPT("gt")} AND LEFT(gt.date, 10) > ? AND LEFT(gt.date, 10) <= ? AND ${require("./shared/numbers/money").MONEY("gt")})`;
+  const onTime = `COALESCE(${require("../../shared/numbers/lapse").ON_TIME_THROUGH(`${a}id`)} >= ?, false)
+      AND EXISTS (SELECT 1 FROM gifts gt WHERE gt.org_id = ${a}org_id AND gt.donor_id = ${a}id AND ${require("../../shared/numbers/giftCount").KEPT("gt")} AND LEFT(gt.date, 10) > ? AND LEFT(gt.date, 10) <= ? AND ${require("../../shared/numbers/money").MONEY("gt")})`;
   // "Arrived" is their first activity on file: a gift, a conversation or a
   // volunteer shift, and only for someone with none of those, the day their
   // record was made (an import made today is not a new relationship).
@@ -254,7 +254,7 @@ function closenessSql(today, alias = "") {
 }
 function firstSeenSql(a) {
   return `COALESCE(LEAST(
-      (SELECT MIN(LEFT(gn.date,10)) FROM gifts gn WHERE gn.org_id = ${a}org_id AND gn.donor_id = ${a}id AND ${require("./shared/numbers/giftCount").KEPT("gn")}),
+      (SELECT MIN(LEFT(gn.date,10)) FROM gifts gn WHERE gn.org_id = ${a}org_id AND gn.donor_id = ${a}id AND ${require("../../shared/numbers/giftCount").KEPT("gn")}),
       (SELECT MIN(LEFT(ix.date,10)) FROM interactions ix WHERE ix.org_id = ${a}org_id AND ix.donor_id = ${a}id AND COALESCE(ix.date,'') <> ''),
       (SELECT MIN(LEFT(vs.date::text,10)) FROM volunteer_shifts vs WHERE vs.org_id = ${a}org_id AND vs.person_id = ${a}id)),
     LEFT(${a}created_at::text,10))`;
@@ -279,7 +279,7 @@ async function statusFor(orgId, donorId, { today = null, cuts = null } = {}) {
   if (row.lapsing) keys.push("lapsing");
   if (row.pledge_overdue) keys.push("pledge_overdue");
   // INTEGRITY-1: Current only through a linked person says who (server/donors/currentThrough.js)
-  const through = await require("./server/donors/currentThrough").currentThrough(query, orgId, donorId, row, today);
+  const through = await require("./currentThrough").currentThrough(query, orgId, donorId, row, today);
   const tags = keys.map(k => ({
     key: k, label: tagLabel(k), kind: LEVELS[k] ? "level" : LIFECYCLES[k] ? "lifecycle" : k,
     sentence: k === "current" && row.pledge_held ? PLEDGE_HELD_SENTENCE : k === "current" && through ? through.sentence : tagSentence(k, cuts),

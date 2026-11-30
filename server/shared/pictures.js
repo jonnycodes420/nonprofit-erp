@@ -118,7 +118,7 @@ const SLOTS = {
 
 const express = require("express");
 // REDTEAM-2: every table and column a slot names, the only names its SQL may hold (server/db/sql.js).
-const { sql } = require("./server/db/sql");
+const { sql } = require("../db/sql");
 const SLOT_NAMES = new Set(Object.values(SLOTS).flatMap(x => [x.table, x.col, x.meta, x.label]).filter(Boolean));
 const slotName = n => sql.id(n, SLOT_NAMES);
 // The slot's read: its column, its words and focus, its label, from its own row (or the org's).
@@ -202,7 +202,7 @@ function mount(ctx) {
     const before = row ? (s.meta ? (row.v || null) : (readPicture(row.v) || {}).url || null) : null;
     const p = c.picture;
     // EDITOR-1: "stock" is believed only of a photo that IS one of Steward's.
-    if (p && p.stock && !(await require("./routes/stockPhotos").isStockUrl(orgId, p.url))) delete p.stock;
+    if (p && p.stock && !(await require("../../routes/stockPhotos").isStockUrl(orgId, p.url))) delete p.stock;
     if (s.byOrg) {
       if (!row) await run(`INSERT INTO portal_settings (org_id) VALUES (?) ON CONFLICT (org_id) DO NOTHING`, [orgId]);
       await run(sql`UPDATE portal_settings SET ${slotName(s.col)} = ${p ? JSON.stringify(p) : null}::jsonb WHERE org_id = ${orgId}`);

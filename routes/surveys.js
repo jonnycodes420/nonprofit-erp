@@ -18,7 +18,7 @@
 const express = require("express");
 const SL = require("../surveyLinks");
 const GR = require("../server/groups/groups");   // PARITY-1 Part D: a survey can be for a Group
-const orgTime = require("../orgTime");   // CLOCK-1: a look-back counts the org's days
+const orgTime = require("../shared/numbers/orgTime");   // CLOCK-1: a look-back counts the org's days
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };

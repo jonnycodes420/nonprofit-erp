@@ -10,7 +10,7 @@
     { "id": "givingPage", "stage": 0, "title": "Giving page", "says": "A donor gives on the public page; Stripe Connect confirms it and the webhook records it.",
       "modules": ["routes/give.js", "stripeEvents.js"], "jobs": [], "area": "giving" },
     { "id": "people", "stage": 1, "title": "People and gifts", "says": "recordGift writes the gift (the one gift path); the after-change step updates the person and writes the event to the outbox.",
-      "modules": ["server/boot/helpers-1.js", "afterChange.js", "donorSummary.js", "server/shared/outbox.js"], "jobs": ["handler:afterChange"], "area": "profile" },
+      "modules": ["server/boot/helpers-1.js", "server/effects/afterChange.js", "server/donors/donorSummary.js", "server/shared/outbox.js"], "jobs": ["handler:afterChange"], "area": "profile" },
     { "id": "numbers", "stage": 2, "title": "shared/numbers", "says": "One home per number: money, lifetime, last gift, lapse, the fiscal year. Every screen reads these.",
       "modules": ["shared/numbers/index.js", "shared/numbers/money.js", "shared/numbers/lifetime.js", "shared/numbers/lapse.js"], "jobs": [], "area": "reports" },
     { "id": "scores", "stage": 3, "title": "Scores and rhythm", "says": "The worker rescores the people a change touched, and reads each giver's rhythm.",

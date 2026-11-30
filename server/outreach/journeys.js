@@ -8,8 +8,8 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
-const { orgTzSql, orgTodaySql, orgDateOfSql } = require("../../orgTime");   // CLOCK-1: the org's day, not the database's
-const DTAGS = require("../../donorTags");   // FIX-33: internal flags never reach a screen as tags
+const { orgTzSql, orgTodaySql, orgDateOfSql } = require("../../shared/numbers/orgTime");   // CLOCK-1: the org's day, not the database's
+const DTAGS = require("../donors/donorTags");   // FIX-33: internal flags never reach a screen as tags
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../../emailCompose");

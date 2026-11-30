@@ -18,7 +18,7 @@
 const express = require("express");
 const AC = require("../auctionCore");
 const ORG_KIND = require("../orgKind");   // ADMIN-CLEAN: real subscription amounts
-const TL = require("../timelineLine");   // WIRE-1 rule 2: every act lands on the timeline   // PARITY-2 Part 4: who won, and the split
+const TL = require("../server/donors/timelineLine");   // WIRE-1 rule 2: every act lands on the timeline   // PARITY-2 Part 4: who won, and the split
 const { rateLimit } = require("../rateLimitStore");   // SCALE-1: shared by every replica
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { sql } = require("../server/db/sql");   // REDTEAM-2: SQL text only from the code
@@ -1024,7 +1024,7 @@ app.post("/stripe/webhook", (req, res, next) => stripeWebhookRaw(req, res, err =
                   [remaining, g.id, orgId]);
                 await runTx(client, "UPDATE fin_transactions SET amount=$1 WHERE gift_id=$2 AND org_id=$3", [remaining, g.id, orgId]);
                 // NUMBERS-1: its soft credits shrink with it.
-                for (const sql of require("../donorSummary").SOFT_CREDIT_RESIZE) await runTx(client, sql, [g.id, orgId]);
+                for (const sql of require("../server/donors/donorSummary").SOFT_CREDIT_RESIZE) await runTx(client, sql, [g.id, orgId]);
               });
               // F-5: a shrunk payment may drop a pledge back below fulfilled.
               if (g.pledge_id) await recalcPledgePayment(g.pledge_id, orgId).catch(() => {});

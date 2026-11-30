@@ -54,7 +54,7 @@ const MAIL_ASSETS = `SELECT asset_id FROM grant_documents WHERE source = 'mailbo
 
 (async () => {
   const SM = require("../../server/mail/sealedMail");
-  const AS = require("../../assetStore");
+  const AS = require("../../server/shared/assetStore");
   const { query, run } = require("../../db");
   const current = SM.currentKeyId();
   const problem = SM.mailKeyProblem();

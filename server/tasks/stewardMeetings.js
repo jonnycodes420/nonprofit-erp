@@ -13,7 +13,7 @@
 // only, and nobody is invited or emailed: there is no calendar to send from.
 "use strict";
 const { newId } = require("../shared/newId");
-const ME = () => require("../../meetingEffects");
+const ME = () => require("../donors/meetingEffects");
 
 const PROVIDER = "steward";
 const PLANT = process.env.TEST_MODE === "1" ? String(process.env.FLOWS10_PLANT || "") : "";   // FLOWS-10: tests/flows10.test.js plants defects; never set outside tests

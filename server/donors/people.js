@@ -8,7 +8,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
-const TL = require("../../timelineLine");
+const TL = require("./timelineLine");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -87,7 +87,7 @@ app.get("/donors/:id/scores", requireAuth, wrap(async (req, res) => {
     lastGiftDate: ((await require("../../shared/numbers/lastGift").lastGifts(query, orgId, [d.id]).catch(() => new Map())).get(d.id) || {}).date || null,
     // FIX-24 2b: "the most recent touch N days ago" said for today, not for the day the scores ran.
     band: band.key, bandLabel: band.label, reason: row ? engagementMod.reasonFor(row, orgToday(await orgTz(orgId)),   // ORG_TZ_SEAM_OK
-      ((await require("../../meetings").lastContactWith(orgId, d.id)) || {}).date || null) : null,   // COUNTS-1: the one Last contact
+      ((await require("./meetings").lastContactWith(orgId, d.id)) || {}).date || null) : null,   // COUNTS-1: the one Last contact
     computedFor: row ? row.computed_for : null, computedAt: row ? row.computed_at : null,
     parts: {
       engagement: parts.engagement.map(x => ({ ...x, label: W.TOUCH_POINTS[x.key].label, how: W.TOUCH_POINTS[x.key].how, one: W.TOUCH_POINTS[x.key].one, many: W.TOUCH_POINTS[x.key].many,
@@ -290,7 +290,7 @@ app.get("/person-photos/:id", wrap(async (req, res) => {
   if (!asset) return res.status(404).json({ error: "not_found" });
   res.set("Content-Type", asset.contentType);
   res.set("X-Content-Type-Options", "nosniff");                                    // SECURE-1
-  res.set("Content-Security-Policy", require("../../assetStore").ASSET_CSP);
+  res.set("Content-Security-Policy", require("../shared/assetStore").ASSET_CSP);
   // PRIVATE, and never longer than the signature it rode in on. Content
   // addressing still makes the bytes immutable, so a shared cache is the only
   // thing being refused here — correctly, for a photograph of a person.

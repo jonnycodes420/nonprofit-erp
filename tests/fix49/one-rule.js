@@ -66,7 +66,7 @@ module.exports = async function run() {
     giving: await person("Giving Now", [[addDays(today, -30), 60], [addDays(today, -400), 60]]),
     monthly: await person("Monthly, Three Months Quiet", [[addDays(today, -95), 25], [addDays(today, -125), 25], [addDays(today, -155), 25], [addDays(today, -185), 25]]),
   };
-  await q(require("../../donorSummary").DONOR_SUMMARY_UPDATE(), [org]);
+  await q(require("../../server/donors/donorSummary").DONOR_SUMMARY_UPDATE(), [org]);
   const LAPSED = [P.lapsedNow, P.lapsedEdge, P.lapsedOld, P.lapsedImported].sort();
   const LAPSING = [P.lapsingNow, P.lapsingEdge].sort();
   const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
@@ -129,15 +129,15 @@ module.exports = async function run() {
     audit.sections.map(s => [s.key, s.count]));
 
   // ── Retained, on the org's fiscal year ──────────────────────────────────
-  const fy = require("../../orgTime").orgFiscalYearStart({ timezone: "America/New_York", vocabulary_json: { fiscal_year_start_month: 7 } });
+  const fy = require("../../shared/numbers/orgTime").orgFiscalYearStart({ timezone: "America/New_York", vocabulary_json: { fiscal_year_start_month: 7 } });
   const lastFy = addDays(fy, -20), thisFy = addDays(fy, 5) <= today ? addDays(fy, 5) : today;
   const ret = await person("Retained On The Fiscal Year", [[lastFy, 100], [thisFy, 100]]);
-  await q(require("../../donorSummary").DONOR_SUMMARY_UPDATE("AND d.id = $2"), [org, ret]);
+  await q(require("../../server/donors/donorSummary").DONOR_SUMMARY_UPDATE("AND d.id = $2"), [org, ret]);
   ok("§6 Retained is gave last fiscal year and again this fiscal year", (await tagsOf(ret)).includes("retained"), { lastFy, thisFy, tags: await tagsOf(ret) });
 
   // ── 7. giving levels ────────────────────────────────────────────────────
   const lv = await person("Level Three Thousand", [[addDays(today, -20), 3000]]);
-  await q(require("../../donorSummary").DONOR_SUMMARY_UPDATE("AND d.id = $2"), [org, lv]);
+  await q(require("../../server/donors/donorSummary").DONOR_SUMMARY_UPDATE("AND d.id = $2"), [org, lv]);
   const add = await api("POST", `/donors/${lv}/gifts`, tok, { amount: 3500, date: today, type: "check" });
   ok("§7 a gift is recorded", add.status === 200 || add.status === 201, add.status);
   const [st1] = await q(`SELECT status, total_giving::float AS t FROM donors WHERE id=$1`, [lv]);
@@ -155,7 +155,7 @@ module.exports = async function run() {
   // ── 8. one household grouping ───────────────────────────────────────────
   const a = await person("Ada Lovelace", [[addDays(today, -40), 200]]), b = await person("Ben Lovelace", [[addDays(today, -50), 300]]);
   const c = await person("Cleo Marsh", [[addDays(today, -60), 50]]), dd = await person("Dev Marsh", [[addDays(today, -70), 70]]);
-  await q(require("../../donorSummary").DONOR_SUMMARY_UPDATE(), [org]);
+  await q(require("../../server/donors/donorSummary").DONOR_SUMMARY_UPDATE(), [org]);
   const link = await api("POST", `/donors/${a}/relationships`, tok, { relatedDonorId: b, relationshipType: "spouse" });
   ok("§8 two people are linked as spouses", link.status === 201, link.body);
   const hhOf = async id => (await q(`SELECT household_id FROM donors WHERE id=$1`, [id]))[0].household_id;

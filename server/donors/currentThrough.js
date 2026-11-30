@@ -11,7 +11,7 @@
 "use strict";
 
 const L = require("../../shared/numbers/lapse");
-const lapseRule = require("../../lapseRule");
+const lapseRule = require("../../shared/numbers/lapseRule");
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayWords = (iso, today) => `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}${iso.slice(0, 4) !== String(today || "").slice(0, 4) ? `, ${iso.slice(0, 4)}` : ""}`;

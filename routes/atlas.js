@@ -24,7 +24,7 @@
 "use strict";
 const express = require("express");
 const { anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
-const DM = require("../donorMatch");
+const DM = require("../server/donors/donorMatch");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const AN = require("../server/atlas/answers");   // ATLAS-3: lists, people, an unrecorded gift, a link
 const PG = require("../server/atlas/progress");   // ATLAS-3: the status line, one step at a time

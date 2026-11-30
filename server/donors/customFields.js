@@ -21,12 +21,12 @@
 // server owns: the defs lookup, the money-seam cents conversion, and the DB
 // writes. CJS↔ESM: the shape module is loaded once via dynamic import.
 
-const { query, run } = require("./db.js");
-const { toCents } = require("./money.js");
+const { query, run } = require("../../db.js");
+const { toCents } = require("../../money.js");
 
 let _shapePromise = null;
 function shape() {
-  _shapePromise ||= import("./shared/customFieldShape.js");
+  _shapePromise ||= import("../../shared/customFieldShape.js");
   return _shapePromise;
 }
 

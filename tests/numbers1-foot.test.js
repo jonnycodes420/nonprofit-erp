@@ -168,7 +168,7 @@ async function step(o, s) {
       const recordGift = require("../server.js").locals.recordGift;
       await recordGift({ orgId: o.org, donorId: donor, amount, date: null, undated: true, history: true, alreadyThanked: true, post: false,
                          campaignId: campaignId || null, type: "cash", paymentMethod: "Check", actorId: "system:test", actorName: "test", timeline: false });
-      await require("../afterChange").afterChange(o.org, [donor], { door: "test", history: true });
+      await require("../server/effects/afterChange").afterChange(o.org, [donor], { door: "test", history: true });
       return `undated gift $${amount} to ${donor.slice(-1)}${campaignId ? ` for ${campaignId.split("_").pop()}` : ""}`;
     }
     case "dateUndated": {
@@ -351,7 +351,7 @@ async function shrink(seq, today) {
     for (const [i, a] of amounts.entries())
       await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'check',${sys})`,
         [`g_${m.org}_${i}`, m.org, `d_${m.org}`, a, civilPlusDays(-(60 + i * 200))]);
-    await q(require("../donorSummary").DONOR_SUMMARY_UPDATE(), [m.org]);
+    await q(require("../server/donors/donorSummary").DONOR_SUMMARY_UPDATE(), [m.org]);
     await q(`INSERT INTO campaigns (id,org_id,name,type,status,goal_amount,start_date,end_date) VALUES ($1,$2,'GivingTuesday','appeal','draft',20000,$3::date,$4::date)`,
       [`c_${m.org}`, m.org, civilPlusDays(27), civilPlusDays(48)]);
     m.tok = await login(`n1m-${SEED}@example.org`);

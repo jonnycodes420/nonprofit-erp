@@ -134,7 +134,7 @@ const figureSources = require("../../figureSources");
 // FIX-19: every user id that comes from the request is checked against the org here.
 const OU = require("../../orgUsers");
 // PARITY-1: giving level, lifecycle, retained and closeness, defined once.
-const DS = require("../../donorStatus");
+const DS = require("../donors/donorStatus");
 // PARITY-1 Part D: Groups (saved lists, static or by rule).
 const GR = require("../groups/groups");
 
@@ -160,7 +160,7 @@ async function keepImportedTotals(q, orgId, ids, sourceName, importId = null) {
   if (!ids || !ids.length) return;
   const words = String(sourceName || "").replace(/\s+/g, " ").trim().slice(0, 80) || "your old system";
   // NUMBERS-4: in batches (donorSummary.js), so a 25,000-person file is linear.
-  const DS = require("../../donorSummary");
+  const DS = require("../donors/donorSummary");
   await DS.keepImportedTotalsFor(q, orgId, ids, words, orgToday(await orgTz(orgId)), importId);   // ORG_TZ_SEAM_OK
   // FIX-49: and the one statement, so first_gift_date reads the old system's
   // first (or last) gift the moment the file is in, not at the next gift.

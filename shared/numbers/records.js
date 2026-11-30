@@ -19,7 +19,7 @@
 "use strict";
 const { PERSON } = require("./households");
 const { GIFT } = require("./money");
-const orgTime = require("../../orgTime");
+const orgTime = require("./orgTime");
 
 const MONTHS = 24;
 const SENTENCE = "A record is a person or organization with at least one gift in the last 24 months. Volunteers, guests and contacts with no gift in that time don't count.";

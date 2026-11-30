@@ -9,7 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const PLEDGE_PAYMENT_WORDS = /^\s*pledge\s+(payment|installment)s?\s*$/i;   // TYPES-1
 const express = require("express");
-const lapseRule = require("../../lapseRule");   // FIX-49: the one lapse rule
+const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {

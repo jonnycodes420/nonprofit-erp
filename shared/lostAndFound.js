@@ -36,7 +36,7 @@ import { displayDate as dateWords } from "./displayDate.js";
 import { normalizeDate, normalizeMoney, normalizeName, normalizeEmail } from "./importShape.js";
 // FIX-49 decision 6: lapsed and lapsing are Steward's one rule (lapseRule.js,
 // pure, bundled into the worker beside drift.js), judged from `today`.
-import lapseRuleMod from "../lapseRule.js";
+import lapseRuleMod from "./numbers/lapseRule.js";
 // STATUS-1: lapsing respects the person's own rhythm here as in Steward (the
 // one rhythm, shared/numbers/rhythm.js): a person whose next gift is not due
 // yet is not lapsing.

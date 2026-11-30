@@ -23,7 +23,7 @@
 "use strict";
 const { Pool } = require("pg");
 const crypto = require("crypto");
-const { STALE_RECORDS_SQL } = require("../../personTrash");
+const { STALE_RECORDS_SQL } = require("../../server/donors/personTrash");
 
 const ACTOR = { id: "system:scripts/ci/close-stale-deletions", name: "Fix: deletion record left open after a restore", kind: "system" };
 

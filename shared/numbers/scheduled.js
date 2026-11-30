@@ -16,7 +16,7 @@
 // money.js MONEY and GIFT read DUE, so every total and count in Steward that
 // goes through them leaves a scheduled gift out until its day.
 "use strict";
-const orgTime = require("../../orgTime");
+const orgTime = require("./orgTime");
 
 // SQL: the org's today, YYYY-MM-DD, for gift row `g`'s org.
 const ORG_TODAY = (g = "g") => `to_char(${orgTime.orgTodaySql(orgTime.orgTzSql(`${g}.org_id`))}, 'YYYY-MM-DD')`;

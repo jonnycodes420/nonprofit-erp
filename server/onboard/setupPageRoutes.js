@@ -63,7 +63,7 @@ function mount(app, ctx) {
   app.get("/onboarding/setup/team", requireAuth, wrap(async (req, res) => res.json({ me: req.user.userId, ...(await DATA.team(query, req.user.orgId)) })));
   app.get("/onboarding/setup/sample", requireAuth, wrap(async (req, res) => res.json({ gift: await DATA.sampleGift(query, req.user.orgId) })));
   app.get("/onboarding/setup/call", requireAuth, wrap(async (req, res) => {
-    const DS = require("../../donorStatus");
+    const DS = require("../donors/donorStatus");
     const today = await DS.todayFor(req.user.orgId);
     res.json(await DATA.call(query, req.user.orgId, today, (...a) => require("../insights/insightsData").insightsFor(...a)));
   }));

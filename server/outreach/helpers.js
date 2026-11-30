@@ -7,8 +7,8 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
-const lapseRule = require("../../lapseRule");   // FIX-49: the one lapse rule
-const { orgTzSql, orgDayWindowSql, orgDateOfSql } = require("../../orgTime");
+const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
+const { orgTzSql, orgDayWindowSql, orgDateOfSql } = require("../../shared/numbers/orgTime");
 // CLOCK-1: a timestamp inside "the last w days" is tested against the ORG's
 // midnights, and a timestamp read as a day is the org's day of it.
 const SINCE = (col, org) => orgDayWindowSql(col, orgTzSql(org), "?::date - ?::int", null);

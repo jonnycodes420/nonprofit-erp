@@ -18,7 +18,7 @@ const ORG = (process.argv.find(a => a.startsWith("--org=")) || "").slice(6) || n
 async function main() {
   const { query, closePool } = require("../../db");
   const LAPSE = require("../../shared/numbers/lapse");
-  const { orgToday } = require("../../orgTime");
+  const { orgToday } = require("../../shared/numbers/orgTime");
   const orgs = await query(`SELECT id, timezone FROM orgs WHERE (?::text IS NULL OR id = ?) ORDER BY id`, [ORG, ORG]);
   let total = 0;
   for (const o of orgs) {

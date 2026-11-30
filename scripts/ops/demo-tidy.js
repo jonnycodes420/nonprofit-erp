@@ -81,7 +81,7 @@ function appWriters() {
 }
 
 async function plan(c, org, opts, log) {
-  const ctx = { orgId: org.id, today: opts.today || require("../../orgTime").orgToday(org), now: new Date().toISOString(),
+  const ctx = { orgId: org.id, today: opts.today || require("../../shared/numbers/orgTime").orgToday(org), now: new Date().toISOString(),
     actor: ACTOR, marlowe: opts.marlowe || null, gifts: [] };
   const sections = [];
   const entries = [];

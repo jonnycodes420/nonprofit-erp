@@ -134,7 +134,7 @@ function startSink(port) {
 
   // ── §5 the stale rhythm write skips itself ───────────────────────────────
   {
-    const AC = require("../afterChange");
+    const AC = require("../server/effects/afterChange");
     const add = await api("POST", "/donors", tok, { name: "Benedikt Orme", stage: "donor" });
     const did = add.body?.id;
     await api("POST", `/donors/${did}/gifts`, tok, { amount: 100, date: "2025-11-01", type: "cash" });

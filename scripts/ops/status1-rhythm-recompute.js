@@ -40,7 +40,7 @@ async function main() {
     const orgs = (await client.query(`SELECT DISTINCT org_id FROM donor_rhythm WHERE ($1::text IS NULL OR org_id = $1) ORDER BY org_id`, [orgArg])).rows.map(r => r.org_id);
     for (const orgId of orgs) {
       const [{ timezone } = {}] = (await client.query(`SELECT timezone FROM orgs WHERE id = $1`, [orgId])).rows;
-      const today = require("../../orgTime").orgToday({ timezone });
+      const today = require("../../shared/numbers/orgTime").orgToday({ timezone });
       const stored = (await client.query(
         `SELECT r.donor_id, r.rhythm, r.cadence_days, r.expected_next,
                 (SELECT json_agg(json_build_object('date', LEFT(g.date, 10), 'amount', g.amount::float8) ORDER BY g.date)

@@ -70,7 +70,7 @@ async function totalsByOrg(query, links) {
 // one that does). The statement itself is donorSummary.js's (the rule, said
 // once); this is the only place that runs it. `run(sql, params)` is the
 // caller's query, inside its transaction or not.
-const summary = () => require("../../donorSummary");   // lazily: donorSummary.js loads shared/numbers itself
+const summary = () => require("../../server/donors/donorSummary");   // lazily: donorSummary.js loads shared/numbers itself
 // These people (batched, so 25,000 after an import stays linear).
 const recomputeStoredTotals = (run, orgId, ids) => summary().recomputeSummaries(run, orgId, ids);
 // Everyone in the org (the boot fixture's seed, the NUMBERS-6 recompute).

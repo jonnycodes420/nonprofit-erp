@@ -25,7 +25,7 @@ const { newId } = require("../shared/newId");
 const DECIDE = require("./reviewDecide");
 const NG = require("../../shared/numbers/notGiftGroups");
 const { settleDonorRoles } = require("../../shared/numbers/donorType");
-const { afterChange } = require("../../afterChange");
+const { afterChange } = require("../effects/afterChange");
 
 const DECISIONS = new Set(["keep", "not_gift", "partly"]);
 const MAX_ROWS = 2000;

@@ -226,7 +226,7 @@ global.Image = function () { calls.push({ how: "Image", args: [] }); };
   const readSrc = (...p) => strip(fs.readFileSync(path.join(ROOT, ...p), "utf8"));
   for (const [what, src] of [["the worker", worker], ["the audit module", shared],
     ["the rescue module", readSrc("shared", "lostAndFoundRescue.js")], ["shared/numbers/drift.js", readSrc("shared/numbers/drift.js")],
-    ["orgTime.js", readSrc("orgTime.js")], ["the worker's env shim", readSrc("client", "src", "lib", "lostAndFoundEnv.js")]]) {
+    ["shared/numbers/orgTime.js", readSrc("shared/numbers/orgTime.js")], ["the worker's env shim", readSrc("client", "src", "lib", "lostAndFoundEnv.js")]]) {
     for (const bad of ["fetch(", "XMLHttpRequest", "sendBeacon", "new WebSocket", "EventSource", "new Image"]) {
       ok(`§3 ${what} contains no ${bad.replace(/[(]/, "")}`, !src.includes(bad), bad);
     }

@@ -23,8 +23,8 @@
 // Everything runs in ONE transaction. A table that does not exist on an older
 // database is skipped; any other failure undoes the whole erasure.
 "use strict";
-const { query, withTransaction } = require("./db");
-const SEALED_MAIL = require("./server/mail/sealedMail");
+const { query, withTransaction } = require("../../db");
+const SEALED_MAIL = require("../mail/sealedMail");
 
 const ERASED_NAME = "Erased person";
 

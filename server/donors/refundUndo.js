@@ -106,7 +106,7 @@ function mount(ctx) {
       });
       if (r.gift_pledge_id) await recalcPledgePayment(r.gift_pledge_id, orgId).catch(() => {});
       await recalcDonorSummary(r.gift_donor_id, orgId).catch(() => {});
-      await require("../../afterChange").afterChange(orgId, [r.gift_donor_id], { door: "gift_form", recalc: false })
+      await require("../effects/afterChange").afterChange(orgId, [r.gift_donor_id], { door: "gift_form", recalc: false })
         .catch(e => console.error("[refund-undo] after-change:", e.message));
       if (req.audit) { req.audit.entity("gift", giftId, r.donor_name || null); req.audit.action("refund undone");
         req.audit.summary(`Undid the ${usd(cents)} refund of ${r.donor_name || "a donor"}'s ${usd(toC(r.gift_amount))} gift. Reason: ${reason}`); }

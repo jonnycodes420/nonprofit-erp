@@ -25,7 +25,7 @@
 "use strict";
 const { MONEY } = require("./money");
 const { PERSON } = require("./households");
-const orgTime = require("../../orgTime");
+const orgTime = require("./orgTime");
 
 const CONNECT_TYPES = Object.freeze(["introduced_by", "guest_of"]);
 const TYPES_SQL = "('introduced_by','guest_of')";

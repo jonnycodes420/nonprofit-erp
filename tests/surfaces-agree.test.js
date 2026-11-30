@@ -36,7 +36,7 @@ if (!require("./lib/pinnedStack").runPinnedOrContinue(__filename)) return;
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, civilToday, drainQueue } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 
 const PASSWORD = "loadtest1234";
 const STAMP = require("crypto").randomBytes(5).toString("hex");
@@ -256,7 +256,7 @@ function zoneProbe(tz, Y) {
   const code = `
     import { createRequire } from "module";
     const require = createRequire(${JSON.stringify(ROOT + "/")});
-    const O = require("./orgTime.js");
+    const O = require("./shared/numbers/orgTime.js");
     const D = await import(${JSON.stringify("file://" + ROOT + "/shared/displayDate.js")});
     const jan = "${Y}-01-01", dec = "${Y - 1}-12-31";
     console.log(JSON.stringify({

@@ -288,7 +288,7 @@ app.post("/donors/import", requireAuth, wrap(async (req, res) => {
   // `recalc: false`: a donors-only file carries the totals the old system
   // stated and no gift rows, so recomputing from gifts would zero them.
   await keepImportedTotals(query, req.user.orgId, createdDonorIds, req.body.sourceName);
-  await require("../../afterChange").afterChange(req.user.orgId, createdDonorIds, { door: "csv_import", history: true, recalc: false });
+  await require("../effects/afterChange").afterChange(req.user.orgId, createdDonorIds, { door: "csv_import", history: true, recalc: false });
   res.json({ created, duplicates, duplicatesOnFile, duplicatesInFile, batchErrors, namelessRows, geocodeQueued, photosQueued, unsubscribedImported, reconciliation: ledger.report() });
   // GTM-1b 1 — AFTER AN IMPORT, COUNT. The file is the thing that changes an
   // org's size, so this is where the active-donor count is re-taken. It runs

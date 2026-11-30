@@ -18,7 +18,7 @@
 //   · campaignWindowRefusal: the sentence a write gets when it tries to credit
 //     a campaign with a gift dated outside the window.
 const FS = require("./figureSources");
-const orgTime = require("./orgTime");
+const orgTime = require("./shared/numbers/orgTime");
 const money = require("./money");
 const { query } = require("./db");
 const EVF = require("./shared/numbers/events");   // EVENTS-3: an event's guests, by party

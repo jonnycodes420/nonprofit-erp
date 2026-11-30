@@ -29,7 +29,7 @@ const BATCH = Math.max(1, Math.min(500, parseInt(batchArg ? batchArg.slice(8) : 
 if (apply) process.env.DATABASE_URL = require("../lib/prodGuard").writerDbUrl();
 
 (async () => {
-  const AS = require("../../assetStore");
+  const AS = require("../../server/shared/assetStore");
   const { query } = require("../../db");
   if (!AS.s3Config()) {
     console.error("S3 is not configured (PORTAL_ASSETS_S3_*). Nothing to move to; nothing was changed.");

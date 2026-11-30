@@ -925,7 +925,7 @@ async function undoMergeIn(client, orgId, mergeId, me) {
         }
       }
       for (const giftId of resized)
-        for (const sql of require("../donorSummary").SOFT_CREDIT_RESIZE) await client.query(sql, [giftId, orgId]);
+        for (const sql of require("../server/donors/donorSummary").SOFT_CREDIT_RESIZE) await client.query(sql, [giftId, orgId]);
       if (m.note_id) await runTx(client, "DELETE FROM interactions WHERE id=? AND org_id=?", [m.note_id, orgId]);
       // Gifts given to the kept person since the merge stay with them, and a
       // gift edited, split or refunded since changes what the snapshot says.
@@ -1044,7 +1044,7 @@ app.post("/data-health/couples/apply", requireAuth, checkWriteAccess, wrap(async
       n++;
     }
   });
-  if (touched.length) await require("../afterChange").afterChange(orgId, touched, { door: "data_health_couples" }).catch(e => console.error("[data-health] couples after change:", e.message));
+  if (touched.length) await require("../server/effects/afterChange").afterChange(orgId, touched, { door: "data_health_couples" }).catch(e => console.error("[data-health] couples after change:", e.message));
   res.status(201).json({ applied: n, batchId, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} now two people in one household.` });
 }));
 // One Undo for a batch of name fixes, whichever kind: a couple's second person
@@ -1073,7 +1073,7 @@ async function undoNameFixes(orgId, batchId, kinds, door) {
       touched.push(r.donor_id);
     }
   });
-  await require("../afterChange").afterChange(orgId, touched, { door }).catch(() => {});
+  await require("../server/effects/afterChange").afterChange(orgId, touched, { door }).catch(() => {});
   return { undone: rows.length, sentence: `Undone. ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "name is" : "names are"} back as they were.` };
 }
 app.post("/data-health/couples/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -1115,7 +1115,7 @@ app.post("/data-health/names/apply", requireAuth, checkWriteAccess, wrap(async (
       touched.push(d.id);
     }
   });
-  if (touched.length) await require("../afterChange").afterChange(orgId, touched, { door: "data_health_names" }).catch(e => console.error("[data-health] names after change:", e.message));
+  if (touched.length) await require("../server/effects/afterChange").afterChange(orgId, touched, { door: "data_health_names" }).catch(e => console.error("[data-health] names after change:", e.message));
   const n = touched.length;
   res.status(201).json({ applied: n, batchId, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} cleaned; any note in ${n === 1 ? "it" : "them"} is in the person's Notes.` });
 }));
@@ -1181,7 +1181,7 @@ app.post("/data-health/businesses/link", requireAuth, checkWriteAccess, wrap(asy
   const id = newId("drel");
   await run("INSERT INTO donor_relationships (id, org_id, donor_id_a, donor_id_b, relationship_type, notes, created_by, created_by_name) VALUES (?,?,?,?,?,?,?,?)",
     [id, orgId, p.id, o.id, "owner", "Linked from Data health: people and their businesses", me.id, me.name]);
-  await require("../afterChange").afterChange(orgId, [p.id, o.id], { door: "relationship", recalc: false }).catch(e => console.error("[polish-4] link:", e.message));
+  await require("../server/effects/afterChange").afterChange(orgId, [p.id, o.id], { door: "relationship", recalc: false }).catch(e => console.error("[polish-4] link:", e.message));
   res.status(201).json({ id, sentence: `${p.name} now gives through ${o.name}. A gift from either keeps both off Lapsed.` });
 }));
 app.post("/data-health/businesses/dismiss", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -1268,7 +1268,7 @@ app.post("/data-health/pledge-dates/apply", requireAuth, checkWriteAccess, wrap(
       touched.add(p.donorId); n++;
     }
   }));
-  if (touched.size) await require("../afterChange").afterChange(orgId, [...touched], { door: "data_health_pledge_dates" }).catch(e => console.error("[data-health] pledge dates after change:", e.message));
+  if (touched.size) await require("../server/effects/afterChange").afterChange(orgId, [...touched], { door: "data_health_pledge_dates" }).catch(e => console.error("[data-health] pledge dates after change:", e.message));
   res.status(201).json({ applied: n, batchId: n ? batchId : null, sentence: `${pledgeWord(n)} ${n === 1 ? "its" : "their"} first installment on Dec 31 of the event's year now.` });
 }));
 app.post("/data-health/pledge-dates/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -1284,7 +1284,7 @@ app.post("/data-health/pledge-dates/undo", requireAuth, checkWriteAccess, wrap(a
     await runTx(client, "UPDATE pledge_date_fixes SET undone_at=NOW() WHERE org_id=? AND batch_id=?", [orgId, batchId]);
   });
   const donors = (await query("SELECT DISTINCT donor_id FROM pledges WHERE org_id=? AND id = ANY(?)", [orgId, pledgeIds])).map(r => r.donor_id);
-  await require("../afterChange").afterChange(orgId, donors, { door: "data_health_pledge_dates_undo" }).catch(() => {});
+  await require("../server/effects/afterChange").afterChange(orgId, donors, { door: "data_health_pledge_dates_undo" }).catch(() => {});
   res.json({ undone: pledgeIds.length, sentence: `Undone. ${pledgeIds.length.toLocaleString("en-US")} ${pledgeIds.length === 1 ? "pledge is" : "pledges are"} back as ${pledgeIds.length === 1 ? "it was" : "they were"}.` });
 }));
 

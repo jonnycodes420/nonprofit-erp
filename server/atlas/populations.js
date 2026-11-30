@@ -62,7 +62,7 @@ async function populationAnswer(key, { get, query, orgId, calendar = false, year
     units = Array.isArray(r.body.units) ? r.body.units.length : null;
     const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]).catch(() => []);
     periods = { cur: r.body.currentPeriod || null, prior: r.body.priorPeriod || null, mode: r.body.yearMode || (calendar ? "calendar" : "fiscal"),
-      today: require("../../orgTime").orgToday(o || {}) };   // the report's own spans; ORG_TZ_SEAM_OK
+      today: require("../../shared/numbers/orgTime").orgToday(o || {}) };   // the report's own spans; ORG_TZ_SEAM_OK
     const st = r.body.figures && r.body.figures.atStake;
     atStakeCents = st && st.cents != null ? Number(st.cents) : st && st.value != null ? Math.round(Number(st.value) * 100) : null;
   } else {
@@ -75,7 +75,7 @@ async function populationAnswer(key, { get, query, orgId, calendar = false, year
     people = rows.map(x => ({ donorId: x.id, name: x.name, cents: 0, lifetimeCents: Number(x.cents) || 0, last: x.last_gift_date }));
     // ATLAS-13 item 1: the rolling window, from the lapse rule's own bounds (lapseRule.js), said as dates.
     const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]).catch(() => []);
-    lapsedOn = require("../../lapseRule").bounds(require("../../orgTime").orgToday(o || {}));   // ORG_TZ_SEAM_OK
+    lapsedOn = require("../../shared/numbers/lapseRule").bounds(require("../../shared/numbers/orgTime").orgToday(o || {}));   // ORG_TZ_SEAM_OK
   }
   const SP = require("./periodWords");
   // "fiscal year 2025–26" / "calendar year 2025", from a span the report returned.

@@ -44,7 +44,7 @@ async function run(st, { log, save, get, query, orgId, parse }) {
     if (st.mode === "more" && morePerson) {
       const pid = prior.donorId || prior.donorIds[0];
       const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]).catch(() => []);
-      const OT = require("../../orgTime");
+      const OT = require("../../shared/numbers/orgTime");
       const pa = await require("./answers").personAnswer({ query, orgId, donorId: pid, today: OT.orgToday(o || {}), more: true });   // ORG_TZ_SEAM_OK
       // ATLAS-10 follow-up (staging re-check, Rufus Tallgrass): two gifts of $25 on one day are two
       // lines with the same words, so what the brief showed is counted line by line, never as a set.
@@ -84,7 +84,7 @@ async function run(st, { log, save, get, query, orgId, parse }) {
   } else if (st.kind === "home_figure") {
     const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]).catch(() => []);
     // ATLAS-12 item 5: stopped monthly is Home's Drifting and Recurring read together (stoppedMonthly.js).
-    const OT = require("../../orgTime");
+    const OT = require("../../shared/numbers/orgTime");
     out = st.which === "stopped_monthly"
       ? await require("./stoppedMonthly").stoppedMonthly({ get, query, orgId, today: OT.orgToday(o || {}), orgDay: w => OT.orgToday(o || {}, new Date(w)) })   // ORG_TZ_SEAM_OK
       : await WR.homeAnswer(st.which, get, o || null);

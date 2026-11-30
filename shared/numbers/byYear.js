@@ -19,7 +19,7 @@
 // Every figure carries the source that opens its rows (server/reports/yoySources.js).
 "use strict";
 const SCHED_DUE = require("./scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
-const orgTime = require("../../orgTime");
+const orgTime = require("./orgTime");
 const FY = require("./fiscalYear");
 const { MONEY, GIFT, LIVE } = require("./money");
 const { AFTER_IMPORT, LIFETIME } = require("./lifetime");

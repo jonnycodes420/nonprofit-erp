@@ -15,7 +15,7 @@ const { NOT_CREDIT } = require("../../creditTypes");   // FIX-49: soft and match
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // SCALE-2: org-wide figures are stored per org and served until something changes.
 const OS = require("../../orgSummary");
-const lapseRule = require("../../lapseRule");   // FIX-49: the one lapse rule
+const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
 const { sql } = require("../db/sql");   // REDTEAM-2: SQL text only from the code
 const GOAL_TABLES = { goal: "fundraising_goals", campaign: "campaigns" };   // REDTEAM-2: the tables a goal's setting lives in
 
@@ -129,7 +129,7 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
       : (x, y) => (y.usualGift || 0) - (x.usualGift || 0));
   const cap = driftEngine.DRIFT.HOME_LIST_CAP;
   // FIX-33 · "Meeting set for 16 Oct" on a drifting row, so nobody calls her twice.
-  const meetingSet = await require("../../meetingEffects").meetingSetFor(orgId, drifting.map(a => a.donorId)).catch(() => new Map());
+  const meetingSet = await require("../donors/meetingEffects").meetingSetFor(orgId, drifting.map(a => a.donorId)).catch(() => new Map());
   const row = a => ({
     meetingSet: meetingSet.get(a.donorId)?.sentence || null,
     donorId: a.donorId, donorName: a.donorName, reason: a.reason,

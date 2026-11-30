@@ -37,7 +37,7 @@ if (APPLY) process.env.DATABASE_URL = require("../lib/prodGuard").writerDbUrl();
 async function main() {
   const { query, withTransaction } = require("../../db");
   const { SHIFT_DATE_SQL } = require("../../server/volunteers/toSend");
-  const { orgTzSql } = require("../../orgTime");
+  const { orgTzSql } = require("../../shared/numbers/orgTime");
   // Tomorrow in each org's own zone, in SQL, so one statement reads every org.
   const rows = await query(
     `SELECT md.id, md.org_id, d.name, ${SHIFT_DATE_SQL} AS shift_date,

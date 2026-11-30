@@ -144,7 +144,7 @@ async function reset(org) {
     [ORG, part.map(g => g[0]), part.map(g => g[1]), part.map(g => g[2]), part.map(g => g[3])]);
   }
   const { query: dbq } = require("../db");
-  await require("../afterChange").recalcDonorSummaryBatch(dbq, people.map(p => p.id), ORG);
+  await require("../server/effects/afterChange").recalcDonorSummaryBatch(dbq, people.map(p => p.id), ORG);
   // Rhea's stored total is stale (a gift recorded above the line, then refunded off the file
   // without a recompute): the profile reads her gifts, $19,500.
   await q(`UPDATE donors SET total_giving=$2 WHERE org_id=$1 AND id='d_l2_rhea'`, [ORG, named.rhea.stale]);

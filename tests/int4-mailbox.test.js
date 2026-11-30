@@ -247,7 +247,7 @@ const countLike = async (orgId, needle) => {
   const oldRead = ((prof.body && prof.body.interactions) || []).find(i => i.id === "int_int4_old");
   ok("§8 the profile timeline reads the sealed row back exactly as it was written",
     !!oldRead && oldRead.note === `${OLD_LINE}\n\n${OLD_BODY}` && !("body_sealed" in oldRead), oldRead);
-  const AS = (() => { try { return require("../assetStore"); } catch { return null; } })();
+  const AS = (() => { try { return require("../server/shared/assetStore"); } catch { return null; } })();
   const opened = AS ? await AS.getThemeAsset(OLD_ASSET).catch(e => ({ error: e.code || e.message })) : null;
   ok("§8 the attachment opens to its original bytes through the one asset reader", !!opened && Buffer.isBuffer(opened.buffer) && opened.buffer.equals(OLD_PDF),
     opened && (opened.error || opened.buffer && opened.buffer.subarray(0, 12).toString()));

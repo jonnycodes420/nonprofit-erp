@@ -166,7 +166,7 @@ async function importValueMapper(orgId) {
 async function recalcDonorSummaryBatch(donorIds, orgId) {
   // LIVE-1: the query moved to afterChange.js, the one after-change step, so
   // there is one copy of it.
-  return require("../../afterChange").recalcDonorSummaryBatch(query, donorIds, orgId);
+  return require("../effects/afterChange").recalcDonorSummaryBatch(query, donorIds, orgId);
 }
 
 // buildAssigneeResolver — for a Team org, validate the per-donor `assignedTo`

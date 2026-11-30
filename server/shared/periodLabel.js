@@ -7,7 +7,7 @@
 // A campaign or appeal name is a name, never a period label.
 "use strict";
 const FP = import("../../shared/fiscalPeriod.js");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 
 // The org's fiscal year that `bounds` ({ start }) begins, as "FY 2026–27" (or
 // "FY 2026" when it is the calendar year).

@@ -10,7 +10,7 @@
 const express = require("express");
 const REPEAT = require("./repeat");
 const TDONE = require("./threadDone");   // FLOWS-1: every way a repeating task is finished makes its next one
-const ItemRefs = require("../../itemRefs");   // THREAD-2: the things a sentence names
+const ItemRefs = require("../donors/itemRefs");   // THREAD-2: the things a sentence names
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {

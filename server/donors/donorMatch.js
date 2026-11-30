@@ -30,7 +30,7 @@
 // it is skipped.
 "use strict";
 
-const { query } = require("./db");
+const { query } = require("../../db");
 
 // The nicknames people sign checks with. Each line is one family of names.
 const NICK_GROUPS = [

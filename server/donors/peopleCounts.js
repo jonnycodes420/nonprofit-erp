@@ -21,7 +21,7 @@
 // checks them against the rows).
 "use strict";
 const { query } = require("../../db");
-const DS = require("../../donorStatus");
+const DS = require("./donorStatus");
 const L = require("../../shared/numbers/lapse");
 const { NOT_CREDIT } = require("../../creditTypes");
 
@@ -45,7 +45,7 @@ function countsSql(orgId, today, visible) {
   // unitLast is the later of the two). The CASE asks lapse.js's per-person
   // reads (the linked people, the pledges, the rhythm) only of them, and a
   // recent giver is answered from the date alone. The rule is lapse.js's.
-  const b = require("../../lapseRule").bounds(today);
+  const b = require("../../shared/numbers/lapseRule").bounds(today);
   const own = (expr) => `CASE WHEN (${expr})::date <= ?::date THEN`;
   const sql = `
     WITH ${U.with},
@@ -77,7 +77,7 @@ function reengageRowsSql(orgId, today, visible) {
   const v = visible && visible.sql ? visible : { sql: "", args: [] };
   const U = L.unitSetsSql(orgId, today);
   const re = L.reengageSql("donors", today, { linkedLast: "ud.linked_last", held: "ud.held" });
-  const b = require("../../lapseRule").bounds(today);
+  const b = require("../../shared/numbers/lapseRule").bounds(today);
   const own = L.LAST_ON_RECORD("donors");
   const sql = `
     WITH ${U.with}

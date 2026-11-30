@@ -19,7 +19,7 @@
 // the one task). Both journeys are PAUSED: the people in them carry on, and
 // nobody new is swept in while somebody is giving the demo (tonight's supper
 // would otherwise make thirty-five no-shows tomorrow morning).
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 
 async function seedJourneys4(q, ORG, { TODAY }) {
   const J = await import("../../shared/journeyShape.js");

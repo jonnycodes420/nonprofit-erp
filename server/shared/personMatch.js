@@ -12,8 +12,8 @@
 //   2. Name, only when exactly one person has it, and only when that person
 //      has no email or the same one. A different address under the same name
 //      is somebody else: two Maria Lopezes are two people.
-const { query } = require("./db");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { query } = require("../../db");
+const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
 
 async function findPersonId(orgId, { email, name } = {}, q = query) {
   const e = String(email || "").trim().toLowerCase();

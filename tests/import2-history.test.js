@@ -224,7 +224,7 @@ async function reset() {
     // TRUTH-1: the gifts and the total above were written straight to the
     // table (no recordGift, no after-change step), so each person's stored
     // lifetime is put back to what their rows say before the truth check reads it.
-    await q(require("../donorSummary").DONOR_SUMMARY_UPDATE(), [ORG]);
+    await q(require("../server/donors/donorSummary").DONOR_SUMMARY_UPDATE(), [ORG]);
 
     // ── §9 · ⌘K finds what was said ──────────────────────────────────────
     const se = await api("GET", "/search?q=" + encodeURIComponent("talk to my wife"), tok);

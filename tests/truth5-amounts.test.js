@@ -106,7 +106,7 @@ const cents = v => Math.round(Number(v || 0) * 100);
 
   // ── §6 one word, one population ──────────────────────────────────────────
   const LW = require("../shared/numbers/lapseWords").LAPSE_WORDS;
-  const LR = require("../lapseRule").WORDS;
+  const LR = require("../shared/numbers/lapseRule").WORDS;
   ok("§6 Lapsed and Lost are the lapse rule's two windows, word for word", LW.lapsed.definition === LR.lapsedRecent && LW.lost.definition === LR.lost, LW);
   ok("§6 LYBUNT names gave last fiscal year, not this one", /last fiscal year/.test(LW.lybunt.definition) && LW.lybunt.word === "LYBUNT", LW.lybunt);
 

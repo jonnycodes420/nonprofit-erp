@@ -15,7 +15,7 @@
 // routes/volunteerScheduling.js, beside VOL-1's one sign-up path.
 
 const { query } = require("./db");
-const orgTime = require("./orgTime");
+const orgTime = require("./shared/numbers/orgTime");
 
 const KIND = "volunteer";
 // The SQL that means "a page that takes gifts". Every read of giving_pages

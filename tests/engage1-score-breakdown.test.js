@@ -26,7 +26,7 @@
 // of apportioning and check 1 goes red.
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 
 const ORG = "org_eng1t", TZ = "America/New_York";
 const PW = bcrypt.hashSync("loadtest1234", 10);

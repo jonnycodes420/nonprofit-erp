@@ -20,7 +20,7 @@ const { newId } = require("../server/shared/newId");   // IDS-1: every new row i
 // live subscription is actually on rather than trusting a stale column.
 const { planFromSubscription } = require("../billingPlans");
 const ORG_KIND = require("../orgKind");
-const orgTime = require("../orgTime");   // CLOCK-1: Steward's own months
+const orgTime = require("../shared/numbers/orgTime");   // CLOCK-1: Steward's own months
 
 const routers = {
   r0: express.Router(),
@@ -915,7 +915,7 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
     },
     // A price agreed before PRICING-2 (orgs.custom_price_cents), with the day it ends.
     customPrice: org.custom_price_cents != null
-      ? { usd: org.custom_price_cents / 100, endsOn: require("../orgTime").civilOf(org.custom_price_ends_on), note: org.custom_price_note || null } : null,
+      ? { usd: org.custom_price_cents / 100, endsOn: require("../shared/numbers/orgTime").civilOf(org.custom_price_ends_on), note: org.custom_price_note || null } : null,
     notice: noticeBand ? {
       band: noticeBand.id, label: noticeBand.label,
       monthlyUsd: noticeBand.monthlyUsd != null ? noticeBand.monthlyUsd : null,

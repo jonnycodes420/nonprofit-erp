@@ -18,7 +18,7 @@
 // Every write is recorded by the one audit write; nothing here writes one.
 "use strict";
 const express = require("express");
-const TL = require("../timelineLine");   // WIRE-1 rule 2: grant moves land on the funder
+const TL = require("../server/donors/timelineLine");   // WIRE-1 rule 2: grant moves land on the funder
 
 const routers = { r0: express.Router() };
 const shapeMod = () => import("../shared/grantShape.js");

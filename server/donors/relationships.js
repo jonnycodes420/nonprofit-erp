@@ -12,7 +12,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // FIX-11 Part 1 — the audit log's own vocabulary (the sentence a row reads as).
 // The WRITING of a row happens in middleware/auditTrail.js and nowhere else.
 const auditTrailMod = require("../../auditTrail");
-const TL = require("../../timelineLine");
+const TL = require("./timelineLine");
 
 const routers = {
   r1: express.Router(),
@@ -498,7 +498,7 @@ app.post("/donors/:id/relationships", requireAuth, checkWriteAccess, wrap(async 
   // household record, the one grouping (db.js householdsFromLinks).
   if (HOUSEHOLD_RELATIONSHIP_TYPES.includes(relationshipType)) await require("../../db").householdsFromLinks(orgId).catch(e => console.error("[fix-49] household:", e.message));
   // POLISH-4: one giving unit now; an automatic Lapsed either one outlived goes.
-  if (PERSON_TO_ORG.has(relationshipType) || HOUSEHOLD_RELATIONSHIP_TYPES.includes(relationshipType)) await require("../../afterChange").afterChange(orgId, [idA, idB], { door: "relationship", recalc: false }).catch(e => console.error("[polish-4] link:", e.message));
+  if (PERSON_TO_ORG.has(relationshipType) || HOUSEHOLD_RELATIONSHIP_TYPES.includes(relationshipType)) await require("../effects/afterChange").afterChange(orgId, [idA, idB], { door: "relationship", recalc: false }).catch(e => console.error("[polish-4] link:", e.message));
   res.status(201).json({ id });
 }));
 

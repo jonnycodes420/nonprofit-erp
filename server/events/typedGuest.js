@@ -12,7 +12,7 @@
 // donor) whom search finds and Everyone counts. The guest row then points at
 // them like any other guest from the directory.
 "use strict";
-const PM = require("../../personMatch");
+const PM = require("../shared/personMatch");
 
 async function typedGuestPerson(ctx, req, { name, email }) {
   const orgId = req.user.orgId;
