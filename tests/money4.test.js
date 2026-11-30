@@ -260,7 +260,7 @@ async function fire(evt) {
   // TRUTH-6: the future-dated rows come in as scheduled, never set aside.
   const FOOT = "File $13,650 = imported $3,675 + scheduled $3,375 + set aside $6,600 (matches deleted people $6,600) ✓";
   ok("§5 the receipt foots in dollars, the set-aside named by reason", rec.footing && rec.footing.dollarsSentence === FOOT, rec.footing);
-  ok("§5 and in rows", rec.footing && rec.footing.rowsSentence === "20 rows in the file = 17 written + 3 set aside ✓", rec.footing && rec.footing.rowsSentence);
+  ok("§5 and in rows", rec.footing && rec.footing.rowsSentence === "20 rows in the file = 17 gifts + 3 set aside ✓", rec.footing && rec.footing.rowsSentence);
   const listRow = async () => ((await api("GET", "/imports", tok)).body.imports || []).find(x => x.id === IMP) || {};
   const lr = await listRow();
   ok("§5 the list's flag is the receipt's footing (both reconciled)", lr.reconciled === true && rec.reconciled === true && !!rec.footing && rec.footing.balanced === true, lr);

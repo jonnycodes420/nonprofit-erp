@@ -237,6 +237,9 @@ async function main() {
     await require("./lib/import14Round2").import14Round2({ ok, api, q, freshOrg, importJob, surfaces, drainQueue });
   };
   if (process.env.REAL_SHAPED_ONLY === "I14") { await i14(); await closeDb(); summary(); return; }
+  // TYPES-1: REAL_SHAPED_ONLY=T1 runs §T1 alone (tests/lib/types1Checks.js, the fleet's typed file); CI runs everything.
+  const t1 = () => require("./lib/types1Checks").types1({ ok, api, q, freshOrg, importJob, surfaces });
+  if (process.env.REAL_SHAPED_ONLY === "T1") { await t1(); await closeDb(); summary(); return; }
   const ORG = "org_hs1real";
   const tok = await freshOrg(ORG, "Real-shaped (test)");
   const gSheets = await sheetsOf("jp-gift-history-287.xlsx");
@@ -426,7 +429,7 @@ async function main() {
   ok("§D no method or completed column became a field on the person", !(await one("SELECT 1 AS x FROM custom_field_defs WHERE org_id=$1 AND LOWER(label) IN ('method','completed','frequency','3 yr total')", [ORG])), "");
   ok("§D \"Morley Brookwood\" is one person", (await q("SELECT id FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND name ~ '^Morley\\s+Brookwood'", [ORG])).length === 1, "");
   const drc = (await api("GET", `/imports/${D_RUN}`, tok)).body.import || {};
-  ok("§D the receipt reconciles (gifts + pledges = rows) and offers Undo", drc.reconciled === true && drc.canUndo === true && drc.rowsIn === DK.personRows, JSON.stringify([drc.reconciled, drc.rowsIn, drc.findings]));
+  ok("§D the receipt reconciles (every row of the file, the totals row set aside) and offers Undo", drc.reconciled === true && drc.canUndo === true && drc.rowsIn === DK.personRows + DK.totalsRows, JSON.stringify([drc.reconciled, drc.rowsIn, drc.findings]));
   await surfaces(ORG, { step: "after dinner", importId: D_RUN });
   // §D FIX-60 · A FRESH PLEDGE IS ACTIVITY. A $15,000 pledger with no gift in
   // a year read Lapsed: the rule read gifts only. Nobody who pledged at the
@@ -686,6 +689,7 @@ async function main() {
   await n11c();   // NUMBERS-11 item 3 (§N11C)
   await i13();   // IMPORT-13: the gauntlet
   await i14();   // IMPORT-14: round 2
+  await t1();   // TYPES-1: the fleet's typed file
 
   await closeDb();
   summary();

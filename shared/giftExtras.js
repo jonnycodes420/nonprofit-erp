@@ -151,10 +151,11 @@ export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) 
   const giftExt = new Map(gifts.filter(g => g.externalId).map(g => [String(g.externalId).toLowerCase(), g]));
   const out = [], unplaced = [];
   const seen = new Set();
-  const add = (g, personKey, how) => {
+  const add = (g, personKey, how, row = null) => {
     const k = `${g.rowId}|${personKey}`;
     if (seen.has(k) || personKey === g.personKey) return;
-    seen.add(k); out.push({ giftRowId: g.rowId, personKey, cents: g.cents, how });
+    // TYPES-1: a soft-credit ROW keeps its own line, so it is typed once (shared/importRowKind.js typedRows)
+    seen.add(k); out.push({ giftRowId: g.rowId, personKey, cents: g.cents, how, ...(row ? { sheet: row.sheet, line: row.line, fromRow: true } : {}) });
   };
   for (const c of columnCredits) {
     const g = gifts.find(x => x.rowId === c.giftRowId);
@@ -166,7 +167,7 @@ export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) 
   for (const c of rowCredits) {
     let g = c.giftLink ? giftExt.get(c.giftLink) : null;
     if (!g) g = gifts.find(x => x.kind === "gift" && x.cents === c.cents && x.date === c.date && x.personKey !== c.personKey) || null;
-    if (g) add(g, c.personKey, "row"); else unplaced.push(c);
+    if (g) add(g, c.personKey, "row", c); else unplaced.push(c);
   }
   return { credits: out, unplaced };
 }
