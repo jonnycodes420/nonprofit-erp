@@ -1276,7 +1276,8 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
           </span>))}
         {filter && <button type="button" onClick={() => setFilter("")} style={{ ...sumBtn(false), fontWeight: 600, color: T.ink3, marginLeft: 12 }}>Show every connection</button>}
         <div data-testid="connections-summary-defs" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55, marginTop: 4, maxWidth: 760 }}>
-          {BUCKETS.filter(b => b === "working" || b === "needs_you" || counts[b]).map(b => <span key={b}><b style={{ color: T.ink }}>{BUCKET_WORDS[b].many[0].toUpperCase() + BUCKET_WORDS[b].many.slice(1)}</b>: {BUCKET_WORDS[b].definition} </span>)}
+          {BUCKETS.filter(b => b === "working" || b === "needs_you" || counts[b])
+            .map(b => `${BUCKET_WORDS[b].many[0].toUpperCase() + BUCKET_WORDS[b].many.slice(1)}: ${BUCKET_WORDS[b].definition}`).join(" ")}
         </div>
       </div>
       {msg && <div role="status" style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
