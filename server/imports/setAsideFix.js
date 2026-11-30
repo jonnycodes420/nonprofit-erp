@@ -31,6 +31,7 @@ const money = require("../money/money");
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const parse = v => (typeof v === "string" ? JSON.parse(v || "{}") : (v || {}));
+const { heldCents } = require("../../shared/numbers/depositMatch");   // the one sum of a set of rows' cents
 const keyOf = a => `${a.sheet || ""}:${a.line}`;
 
 // "3/14/2O26" -> "3/14/2026": a letter between or beside digits that is a digit misread.
@@ -85,7 +86,7 @@ async function fixesFor({ query }, orgId, importId) {
 
 // The receipt moves `n` rows and `cents` from set aside to gifts (or back, with negatives).
 async function moveOnReceipt(s, rowsMoved, sign) {
-  const n = rowsMoved.length * sign, c = rowsMoved.reduce((t, r) => t + r.cents, 0) * sign;
+  const n = rowsMoved.length * sign, c = heldCents(rowsMoved) * sign;
   const RK = require("./footing").reasonKey;
   s.dollarsSetAside = Math.round((Number(s.dollarsSetAside) || 0) * 100 - c) / 100;
   if (s.asideByReason && typeof s.asideByReason === "object") for (const r of rowsMoved) { const k = RK(r.reason); s.asideByReason[k] = (Number(s.asideByReason[k]) || 0) - r.cents * sign; }
@@ -135,7 +136,7 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
       s.fixedAside = [...(s.fixedAside || []), ...made.map(m => ({ ...m, aside: (s.aside || []).find(a => keyOf(a) === keyOf(m)) }))];
       s.aside = (s.aside || []).filter(a => !fixedKeys.has(keyOf(a)));
       await moveOnReceipt(s, made, 1);
-      const c = made.reduce((t, m) => t + m.cents, 0);
+      const c = heldCents(made);
       await run(`UPDATE imports SET gifts_created = gifts_created + ?, rows_set_aside = rows_set_aside - ?, dollars_created = dollars_created + ?, summary_json = ?
                   WHERE id=? AND org_id=?`, [made.length, made.length, c / 100, JSON.stringify(s), plan.importId, orgId]);
       return { made, cents: c };
@@ -168,7 +169,7 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
       s.fixedAside = (s.fixedAside || []).filter(m => m.batchId !== batchId);
       s.aside = [...(s.aside || []), ...back.map(m => m.aside || { sheet: m.sheet, line: m.line, who: m.who, cents: m.cents, reason: m.reason, unreadableDate: m.from })];
       await moveOnReceipt(s, back, -1);
-      const c = back.reduce((t, m) => t + m.cents, 0);
+      const c = heldCents(back);
       await x(`UPDATE imports SET gifts_created = gifts_created - $1, rows_set_aside = rows_set_aside + $1, dollars_created = dollars_created - $2, summary_json = $3
                 WHERE id=$4 AND org_id=$5`, [back.length, c / 100, JSON.stringify(s), imp.id, orgId]);
       return { back, gone, cents: c };

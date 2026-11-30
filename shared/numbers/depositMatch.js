@@ -1,4 +1,4 @@
-// server/atlas/inContext/subsetSum.js · ATLAS-14 item 3. THE GIFTS A DEPOSIT HOLDS, TO THE CENT.
+// shared/numbers/depositMatch.js · ATLAS-14 item 3. THE GIFTS A DEPOSIT HOLDS, TO THE CENT.
 //
 // Rillet's example: a $6,345 payment matched to 19 invoices. Steward's: a bank
 // deposit's amount, and the open, undeposited gifts that add up to it exactly.
@@ -10,6 +10,9 @@
 //                           so an older cheque is deposited before a newer one).
 //   closest(items, target)  when no set is exact: the reachable total nearest the
 //                           target (under it on a tie) and one set that makes it.
+//   heldCents(items)        what a set of rows holds, in cents: a deposit's gifts (the record
+//                           route's check, the card's totals) and a set of set-aside import rows.
+//                           The one sum; no caller adds cents of its own.
 //
 // A table over every total up to the target, one pass per item (0/1 knapsack,
 // walked from the top so no item is used twice). `from[s]` is the item that first
@@ -40,6 +43,8 @@ function walk(items, from, total) {
 }
 function tooBig(items, target) { return items.length > MAX_ITEMS || target > MAX_CENTS || !(target > 0); }
 
+const heldCents = items => (items || []).reduce((n, it) => n + (Number(it && it.cents) > 0 ? Math.round(Number(it.cents)) : 0), 0);
+
 function exact(items, target) {
   if (tooBig(items, target)) return null;
   const { from, reached } = table(items, target);
@@ -47,7 +52,7 @@ function exact(items, target) {
 }
 function closest(items, target) {
   if (tooBig(items, target)) return null;
-  const sum = items.reduce((n, it) => n + (it.cents > 0 ? it.cents : 0), 0);
+  const sum = heldCents(items);
   const top = Math.min(MAX_CENTS, Math.max(target, Math.min(sum, target * 2)));
   const { from, reached } = table(items, top);
   let best = -1;
@@ -59,4 +64,4 @@ function closest(items, target) {
   return best > 0 ? { cents: best, items: walk(items, from, best) } : null;
 }
 
-module.exports = { exact, closest, MAX_ITEMS, MAX_CENTS };
+module.exports = { exact, closest, heldCents, MAX_ITEMS, MAX_CENTS };

@@ -155,8 +155,8 @@ async function deposit(c) {
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${ND.SQL("g")} ORDER BY g.date, g.id LIMIT 400`, [c.orgId]))
     .map(r => ({ id: r.id, date: String(r.date || "").slice(0, 10), method: r.payment_method, cents: Number(r.cents), name: r.name }));
-  const all = open.reduce((n, g) => n + g.cents, 0);
-  const S = require("./subsetSum");
+  const S = require("../../../shared/numbers/depositMatch");
+  const all = S.heldCents(open);
   const match = S.exact(open, cents);
   const list = gs => gs.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   if (!match) {
@@ -221,7 +221,7 @@ async function setAside(c) {
   const fixable = plan.rows.filter(r => r.fix), stay = plan.rows.filter(r => !r.fix);
   const count = Math.max(plan.setAside, plan.rows.length), staying = count - fixable.length;
   if (!fixable.length) return { line: `None of the ${count} rows set aside from ${plan.name} is one I can fix: ${stay.slice(0, 2).map(r => `line ${r.line}, ${r.why.replace(/\.$/, "")}`).join("; ")}${stay.length > 2 ? "; and the rest the same way" : ""}.` };
-  const cents = fixable.reduce((n, r) => n + r.cents, 0);
+  const cents = require("../../../shared/numbers/depositMatch").heldCents(fixable);
   return {
     kind: "set_aside",
     card: { title: `Fix ${fixable.length} set-aside ${fixable.length === 1 ? "row" : "rows"} from ${plan.name}`,

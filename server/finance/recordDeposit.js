@@ -40,7 +40,7 @@ function mount({ app, wrap, requireAuth, checkWriteAccess, actor, orgToday, orgT
           FOR UPDATE OF g`, [orgId, ids])).rows;
       if (open.length !== ids.length) return { refused: { status: 409, error: "not_open",
         sentence: `${ids.length - open.length === 1 ? "One of those gifts is" : `${ids.length - open.length} of those gifts are`} not on Not yet on a deposit any more, so nothing was recorded.` } };
-      const held = open.reduce((n, g) => n + Number(g.cents), 0);
+      const held = require("../../shared/numbers/depositMatch").heldCents(open);
       if (held !== cents) return { refused: { status: 400, error: "does_not_foot",
         sentence: `Those gifts add up to ${money.formatCents(held)}, not ${money.formatCents(cents)}, so nothing was recorded.` } };
       const ref = refOf(day, cents);

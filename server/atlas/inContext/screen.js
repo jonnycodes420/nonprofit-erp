@@ -68,7 +68,7 @@ async function listAnswer({ query, req }, text, screen) {
                              WHERE d.org_id = ? AND d.id = ANY(?::text[]) AND d.deleted_at IS NULL${v.sql} ORDER BY d.total_giving DESC NULLS LAST, d.id`,
     [req.user.orgId, picked, ...v.args]);
   const said = m[2] ? Number(m[2]) : null;
-  const cents = rows.reduce((n, r) => n + Number(r.cents), 0);
+  const cents = require("../../../shared/numbers/lifetime").addedLifetimeCents(rows);
   const which = screen.list.selectedIds.length ? "you picked" : "on this list";
   const top = rows.slice(0, 3).map(r => `${r.name} (${usd(r.cents)})`);
   const mismatch = said != null && said !== rows.length ? ` You said ${said}; ${rows.length === 1 ? "one is" : `${rows.length} are`} ${which}.` : "";
