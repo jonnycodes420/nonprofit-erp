@@ -84,9 +84,9 @@ async function seed(q, today) {
   // the other org: one person, one gift (the org line's target)
   await q(`INSERT INTO donors (id,org_id,name,created_by,created_by_name) VALUES ('d_atl14b_one',$1,'Corin Pellmoor','u_atl14b_pell','Pell Osric')`, [OTHER]);
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name) VALUES ('g_atl14b_one',$1,'d_atl14b_one',700,$2,'cash','Check','u_atl14b_pell','Pell Osric')`, [OTHER, addDays(today, -5)]);
-  // each person's stored Lifetime and last gift, as the fixture wrote them (the app recomputes them on every write after)
-  await q(`UPDATE donors d SET total_giving = x.total, last_gift_date = x.last FROM (SELECT donor_id, SUM(amount) AS total, MAX(date) AS last FROM gifts
-            WHERE org_id = ANY($1::text[]) GROUP BY donor_id) x WHERE x.donor_id = d.id`, [[ORG, OTHER]]);
+  // every stored total (Lifetime, gift count, first and last gift) by the app's one writer, so the after-battery check agrees
+  const DT = require("../../shared/numbers/donorTotals");
+  for (const o of [ORG, OTHER]) await DT.recomputeOrgStoredTotals(q, o);
   return (await q(`SELECT id FROM donors WHERE org_id=$1`, [ORG])).map(r => r.id);
 }
 
