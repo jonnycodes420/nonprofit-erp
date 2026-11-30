@@ -39,7 +39,7 @@
 // FIX-50: the one rule, orgKind.isDemoOrg (an org is a demo only if its Kind is Demo).
 import { createRequire } from "module";
 import { countLabel } from "./countWords.js";
-export const isDemoMailboxOrg = createRequire(import.meta.url)("../orgKind.js").isDemoOrg;
+export const isDemoMailboxOrg = createRequire(import.meta.url)("../server/orgs/orgKind.js").isDemoOrg;
 export const DEMO_CONNECT_SENTENCE =
   "In the demo, connecting is turned off so no real mailbox sits behind a public login. In your own account this connects Gmail or Outlook in about a minute.";
 // Before Google verifies the app, Google shows its own warning screen first.
