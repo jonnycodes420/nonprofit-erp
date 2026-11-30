@@ -1,4 +1,5 @@
 // smoke-walk — CHORE-2. EVERY SCREEN, OPENED, AT LEAST ONCE.
+// guards: INV-11 (docs/INVARIANTS.md)
 //
 // The 238 suites retired in CHORE-2 (docs/tests-retired.md) included nearly
 // all the per-screen browser checks. This is what replaces them: one walk

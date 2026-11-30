@@ -1,6 +1,7 @@
 # Steward — Nonprofit ERP SaaS
 
 **Read `docs/architecture/ARCHITECTURE.md` before writing code. Where it and a brief disagree, ask; don't guess.**
+**How every build runs (invariant first, fleet verifies, Jonathan ships): `docs/architecture/HOW-WE-BUILD.md`. Steward's sentences: `docs/INVARIANTS.md`.**
 
 Every session reads this file on every turn. Keep it short: **200 lines at most**, enforced by
 `tests/claude-md.test.js`. Rules for one area live in `docs/decisions/`. The story of how

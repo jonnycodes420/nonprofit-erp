@@ -1,5 +1,6 @@
 // fleet: "'List them' looks only at the immediately preceding answer ... and cannot refer back to an earlier list in the same conversation"
 // fixed by: ATLAS-13
+// inputs: Atlas prompts in order: "How many LYBUNT donors?", "How much did we raise this fiscal year?", "list them" (made-up data in the test's own org)
 //
 // The fleet's conversation, AI off (template answers): "How many LYBUNT donors?" (a list of people), then "How much did
 // we raise this fiscal year?" (a total, no people), then "list them". Atlas lists the LYBUNT people from two answers

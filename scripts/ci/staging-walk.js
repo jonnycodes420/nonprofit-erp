@@ -8,6 +8,13 @@
 //   5. an import       a one-person file through /donors/import-combined, its run
 //                      recorded, then Undo (/imports/:id/reverse), and the person is gone
 //   6. a report        /app/reports draws, and GET /reports/giving-summary answers
+//   7. a messy import  GATE-1: the fleet's tests/fleet/fixtures/messy/14-amounts-as-text.csv ("$1,000.00",
+//                      "1k", "$ 75") through the one reader (/sheet-import), its receipt $3,575.50 in five
+//                      gifts (the file's key), then its Undo, and its people are gone
+//   8. the officer     GATE-1: the second walk person, staff without Major Gifts, signs in; the
+//                      server refuses her the pipeline (major_gifts_only) and the invoices (admin_only),
+//                      the people list carries no Giving strength, and Home draws for her clean.
+//                      Skipped, and said so, until STAGING_WALK_OFFICER_PASSWORD is set
 //
 // It writes only to the walk org (made-up people, seeded by scripts/ops/staging-seed.js),
 // never to the demo org Muse walks. It REFUSES to walk anything whose /health
@@ -25,12 +32,35 @@ const API = (process.env.STAGING_API_URL || "").replace(/\/+$/, "");
 const APP = (process.env.STAGING_APP_URL || "").replace(/\/+$/, "");
 const EMAIL = process.env.STAGING_WALK_EMAIL || "walker@walk.staging.invalid";
 const PASSWORD = process.env.STAGING_WALK_PASSWORD || "";
+// GATE-1 item 7: the officer (staff, no Major Gifts), seeded by scripts/ops/staging-seed.js.
+const OFFICER_EMAIL = process.env.STAGING_WALK_OFFICER_EMAIL || "officer@walk.staging.invalid";
+const OFFICER_PASSWORD = process.env.STAGING_WALK_OFFICER_PASSWORD || "";
+const MESSY = path.join(__dirname, "..", "..", "tests", "fleet", "fixtures", "messy", "14-amounts-as-text.csv");
+const MESSY_KEY = { gifts: 5, cents: 357550, people: ["Alma Arnold", "Theo Bennett", "Priya Castillo", "Jonah Dawson", "Omar Ellison"] };
 const SHA = (process.env.WALK_SHA || process.env.GITHUB_SHA || "local").slice(0, 7);
 const outArg = process.argv.indexOf("--out");
 const OUT = outArg > 0 ? process.argv[outArg + 1] : null;
 
 const steps = [];
 const step = (name, ok, why = "") => { steps.push({ name, ok: !!ok, why: ok ? "" : String(why).slice(0, 200) }); console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` · ${why}`}`); return !!ok; };
+// A step that can't run yet (a variable not set) is said, never counted as a pass or a fail.
+const skips = [];
+const skip = (name, why) => { skips.push({ name, why }); console.log(`SKIP ${name} · ${why}`); };
+
+// A CSV, read to the grid the app's own reader sends (quotes and doubled quotes; no other dialect).
+function csvGrid(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
 
 async function call(method, p, token, body) {
   const res = await fetch(API + p, { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -137,14 +167,87 @@ async function main() {
     const rep = await call("GET", "/reports/giving-summary", token);
     step("6 the giving report answers", rep.status === 200, `GET /reports/giving-summary answered ${rep.status}`);
     if (page) { const t = await screen(page, trouble, "/app/reports"); step("6 Reports draws", t.length === 0, t.slice(0, 3).join("; ")); }
+
+    // 7. GATE-1: one of the fleet's messy files, through the one reader, then its Undo
+    await messyImport(token);
   } finally { if (browser) await browser.close().catch(() => {}); }
+
+  // 8. GATE-1: the role checks, as the officer (staff without Major Gifts)
+  await officerChecks(pw);
+}
+
+async function messyImport(token) {
+  const sheets = [{ name: "14-amounts-as-text", grid: csvGrid(fs.readFileSync(MESSY, "utf8")) }];
+  const body = { fileName: "14-amounts-as-text.csv", sheets };
+  const u = await call("POST", "/sheet-import/understand", token, body);
+  if (!step("7 a messy file reads without a question", u.status === 200 && u.body && u.body.ready === true,
+    `understand answered ${u.status} ${JSON.stringify((u.body && (u.body.questions || u.body.message)) || u.body).slice(0, 140)}`)) return;
+  const start = await call("POST", "/sheet-import/commit", token, { ...body, background: true });
+  const importId = start.body && start.body.importId;
+  if (!step("7 the messy import starts", start.status === 202 && importId, `commit answered ${start.status} ${JSON.stringify(start.body).slice(0, 120)}`)) return;
+  let end = null;
+  for (let t = 0; t < 120 && !end; t++) {
+    const j = await call("GET", `/sheet-import/jobs/${encodeURIComponent(importId)}`, token);
+    if (j.status === 200 && j.body && j.body.status !== "running") end = j.body; else await new Promise(r => setTimeout(r, 1000));
+  }
+  const rec = end && (end.receipt || end.result || end);
+  const giftsIn = rec && (rec.gifts != null ? rec.gifts : rec.giftsCreated);
+  const cents = rec && (rec.giftCents != null ? rec.giftCents : rec.dollars != null ? Math.round(Number(rec.dollars) * 100) : null);
+  step("7 its receipt is the file's key: 5 gifts, $3,575.50 (\"1k\" is $1,000)", end && end.status !== "failed" && Number(giftsIn) === MESSY_KEY.gifts && Number(cents) === MESSY_KEY.cents,
+    `the job ended ${end ? end.status : "never"} with ${JSON.stringify(rec).slice(0, 160)}`);
+  const undo = await call("POST", `/imports/${encodeURIComponent(importId)}/reverse`, token);
+  step("7 Undo takes the messy import back out", undo.status === 200 || undo.status === 202, `reverse answered ${undo.status} ${JSON.stringify(undo.body).slice(0, 120)}`);
+  let left = MESSY_KEY.people;
+  for (let i = 0; i < 20 && left.length; i++) {
+    const still = [];
+    for (const name of left) {
+      const s = await call("GET", `/donors?search=${encodeURIComponent(name)}`, token);
+      const r = Array.isArray(s.body) ? s.body : (s.body && (s.body.donors || s.body.rows)) || [];
+      if (r.some(d => d.name === name)) still.push(name);
+    }
+    left = still;
+    if (left.length) await new Promise(r => setTimeout(r, 1500));
+  }
+  step("7 and its five people are gone", !left.length, `still on the list 30 s after Undo: ${left.join(", ")}`);
+}
+
+async function officerChecks(pw) {
+  if (!OFFICER_PASSWORD) { skip("8 the officer's role checks", "STAGING_WALK_OFFICER_PASSWORD is not set (docs/needs-jonathan/GATE-1.md)"); return; }
+  const login = await call("POST", "/auth/login", null, { email: OFFICER_EMAIL, password: OFFICER_PASSWORD });
+  const tok = login.body && login.body.token;
+  if (!step("8 the officer signs in", login.status === 200 && tok, `the officer could not sign in (${login.status})`)) return;
+  const me = login.body.user || {};
+  step("8 she is staff", me.role === "staff", `signed in as ${me.role}`);
+  const pipe = await call("GET", "/pipeline", tok);
+  step("8 the server refuses her the pipeline", pipe.status === 403 && pipe.body && pipe.body.error === "major_gifts_only", `GET /pipeline answered ${pipe.status} ${JSON.stringify(pipe.body).slice(0, 100)}`);
+  const inv = await call("GET", "/billing/invoices", tok);
+  step("8 and the invoices", inv.status === 403 && inv.body && inv.body.error === "admin_only", `GET /billing/invoices answered ${inv.status} ${JSON.stringify(inv.body).slice(0, 100)}`);
+  const list = await call("GET", "/donors?limit=5", tok);
+  const rows = Array.isArray(list.body) ? list.body : (list.body && (list.body.donors || list.body.rows)) || [];
+  step("8 the people list carries no Giving strength for her", list.status === 200 && rows.length > 0 && !/generosity/i.test(JSON.stringify(rows)),
+    `GET /donors answered ${list.status} with ${rows.length} people${/generosity/i.test(JSON.stringify(rows)) ? ", Giving strength included" : ""}`);
+  if (!pw) return;
+  let browser = null;
+  try {
+    browser = await pw.chromium.launch();
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+    await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+      [tok, JSON.stringify(me), JSON.stringify(login.body.org || {})]);
+    const page = await ctx.newPage(); const trouble = [];
+    page.on("pageerror", e => trouble.push("threw: " + e.message.slice(0, 140)));
+    page.on("console", m => { if (m.type() === "error" && !/React DevTools|\[SW\]/.test(m.text()) && !/\/ai\/stream|fonts\.googleapis|\/favicon/.test((m.location() || {}).url || "")) trouble.push("console: " + m.text().slice(0, 140)); });
+    page.on("response", r => { if (r.status() >= 500 && r.url().startsWith(API)) trouble.push(`${r.status()} ${r.url().replace(API, "").slice(0, 90)}`); });
+    const t = await screen(page, trouble, "/dashboard");
+    step("8 Home draws for her, with no error and no 5xx", t.length === 0, t.slice(0, 3).join("; "));
+  } catch (e) { step("8 Home draws for her", false, e.message.slice(0, 120)); }
+  finally { if (browser) await browser.close().catch(() => {}); }
 }
 
 // The one line a commit status carries (GitHub keeps 140 characters).
 function summaryLine(list) {
   const failed = list.filter(s => !s.ok);
   if (!list.length) return "The walk did not run.";
-  if (!failed.length) return `All ${list.length} checks passed: sign in, Home, a profile, a gift, an import and its undo, a report.`;
+  if (!failed.length) return `All ${list.length} checks passed: sign in, Home, a profile, a gift, imports and their undo, a report${skips.length ? `; skipped: ${skips.map(x => x.name.replace(/^\d+ /, "")).join(", ")}` : list.some(s => /^8 /.test(s.name)) ? ", the officer's roles" : ""}.`.slice(0, 140);
   return `${failed.length} of ${list.length} failed. First: ${failed[0].name}: ${failed[0].why}`.slice(0, 140);
 }
 
@@ -154,9 +257,9 @@ if (require.main === module) {
       const line = summaryLine(steps);
       const ok = steps.length > 0 && steps.every(s => s.ok);
       console.log(`\n${ok ? "STAGING WALK PASSED" : "STAGING WALK FAILED"}: ${line}`);
-      if (OUT) fs.writeFileSync(OUT, JSON.stringify({ ok, sha: SHA, line, steps }, null, 2));
-      if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Staging walk: ${ok ? "passed" : "FAILED"}\n\n${steps.map(s => `- ${s.ok ? "✅" : "❌"} ${s.name}${s.ok ? "" : ` · ${s.why}`}`).join("\n")}\n`);
+      if (OUT) fs.writeFileSync(OUT, JSON.stringify({ ok, sha: SHA, line, steps, skips }, null, 2));
+      if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Staging walk: ${ok ? "passed" : "FAILED"}\n\n${steps.map(s => `- ${s.ok ? "✅" : "❌"} ${s.name}${s.ok ? "" : ` · ${s.why}`}`).concat(skips.map(s => `- ⏭️ ${s.name} · ${s.why}`)).join("\n")}\n`);
       process.exit(ok ? 0 : 1);
     });
 }
-module.exports = { summaryLine };
+module.exports = { summaryLine, csvGrid };

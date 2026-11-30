@@ -93,3 +93,15 @@ name so `/ops` shows it as Muse's latest staging walk.
 
 `BASE=<staging API> railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging`
 (`docs/needs-jonathan/STAGE-1.md` step 8).
+
+## The officer and the messy files (GATE-1)
+
+- **org_stagewalk has two people:** the walker (admin) and the officer (`officer@walk.staging.invalid`,
+  staff, without Major Gifts), whose password is `STAGING_WALK_OFFICER_PASSWORD` (staging web and the
+  GitHub secret, the same value, read the same way as the walker's and never printed). The staging walk
+  runs its role checks as her (step 8): the pipeline and the invoices refused, no Giving strength on the
+  people list, Home drawn clean. Until the variable is set the walk says SKIP for step 8, never PASS.
+- **The fleet's messy files** are `tests/fleet/fixtures/messy/` (made-up people, each file's key in its
+  README). The seed checks each reads in org_stagewalk without a question; the walk imports
+  `14-amounts-as-text.csv` and undoes it after every merge (step 7).
+

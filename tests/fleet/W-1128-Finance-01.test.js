@@ -1,5 +1,6 @@
 // fleet: "Finance Posted plus Waiting plus History gift counts sum to 5,157 against an expected 5,190 after imports, 33 gifts short, while the dollars foot exactly."
 // fixed by: NUMBERS-11
+// inputs: Finance → Posted, Waiting and History gift counts after imports (a refund in full, a scheduled gift, a person in Trash) (made-up data in the test's own org)
 //
 // Five gifts this year: two plain, one refunded in full, one scheduled ahead, one of a person moved to Trash. Finance's
 // buckets hold the two and the line under them names the other three by kind ("Not in a bucket: 1 gift refunded in

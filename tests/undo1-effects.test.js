@@ -1,4 +1,5 @@
 // tests/undo1-effects.test.js · UNDO-1 (Jarvis's 22 Nov sweep). The build's one new suite: it
+// guards: INV-6 (docs/INVARIANTS.md)
 // guards money and donor data. Every side effect a write causes is recorded, and Undo takes it back.
 //
 // §1 Refund then Undo refund: the refund row goes, every surface foots to the cent to what it

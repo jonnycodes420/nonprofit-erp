@@ -1,4 +1,5 @@
 // tests/auto1-send.test.js · AUTO-1. A JOURNEY EMAIL STEP THAT SENDS ITSELF.
+// guards: INV-12 (docs/INVARIANTS.md)
 //
 // Donor mail in one suite, against the booted server and its mail sink:
 //   §1 who may turn it on: not for words nobody here saved (a starter, or an

@@ -1,4 +1,5 @@
 // SECURITY §1 — cross-tenant isolation suite.
+// guards: INV-9 (docs/INVARIANTS.md)
 // @no-retry (FLAKE-4): a cross-tenant leak that shows one run in two is still a leak.
 // Local scratch server + Postgres (tests/README.md recipe). No external creds.
 //

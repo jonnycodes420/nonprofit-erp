@@ -1,4 +1,5 @@
 // tests/clock-boundaries.test.js · CLOCK-1's one new test. EVERY DAY IS THE ORG'S DAY.
+// guards: INV-7 (docs/INVARIANTS.md)
 //
 // A window that cuts the day at the database's midnight (UTC on prod) is a day
 // ahead of New York from 8 PM, and a test that read the real clock passed or

@@ -1,4 +1,5 @@
 // tests/truth4-surfaces.test.js — TRUTH-4. EVERY SURFACE AGREES ON GIFTS, PEOPLE
+// guards: INV-1 (docs/INVARIANTS.md)
 // AND AT-RISK MONEY.
 //
 // The QA fleet (8 Nov) found one $0 gift counted on some screens and not

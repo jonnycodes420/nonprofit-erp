@@ -1,5 +1,6 @@
 // fleet: "a Top 100-off question does not say Top 100 is off or where to turn it on"
 // fixed by: ATLAS-13 (the Ask box; POLISH-15 fixed the Atlas panel)
+// inputs: with Top 100 turned off, the Atlas panel and the Ask box: "Who is on my Top 100?" (made-up data in the test's own org)
 //
 // An org with its Top 100 turned off asks "Who is on my Top 100?" in both places the fleet asked: the Atlas panel
 // (POST /atlas, POLISH-15) and the Ask box on Home and Reports (POST /ask, ATLAS-13: it never read the switch, so prod

@@ -1,4 +1,5 @@
 // tests/edit2.test.js · EDIT-2 (a customer, Nov 18). The build's one new suite: it guards donor
+// guards: INV-15 (docs/INVARIANTS.md)
 // data (touches written to many people at once, their one Undo, and which person's next step
 // Steward names).
 //

@@ -1,4 +1,5 @@
 // THE PERMANENT MAIL BLOCK (mailBlock.js, 2026-09-24).
+// guards: INV-13 (docs/INVARIANTS.md)
 //
 // hello@justinsplaceky.com must never receive mail from Steward, from any org,
 // for any reason, until Jonathan removes it himself. This suite PLANTS sends
