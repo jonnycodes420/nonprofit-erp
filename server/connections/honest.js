@@ -9,6 +9,7 @@
 
 const { buildConnectionCards } = require("./cards");
 const { flowOf, summarize } = require("./status");
+const W = require("../../shared/connectionWords.js");   // HONEST-5: one word per connection
 
 // QuickBooks: what is waiting, what is stopping it, and whether anything has ever gone.
 // Pending is qboSync.pendingRowsSql, the same definition as the Pending list and its figure.
@@ -62,7 +63,7 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   const qbo = needsQbo ? await qboFacts(deps.query, orgId) : null;
   const [org] = await deps.query("SELECT org_kind, qbo_auto_sync FROM orgs WHERE id=?", [orgId]);
   const demo = require("../orgs/orgKind").isDemoOrg(org);   // HONEST-2 item 1: a demo's connections are examples
-  const checks = skipChecks ? {} : await CK.recentChecks(deps.query, orgId);
+  const checks = skipChecks ? {} : await CK.recentChecks(deps.query, orgId, 3, { now });
   // HONEST-4 item 1: each card's proof (its last real activity, what moved in 30 days), from its own rows.
   const PF = require("./proof");
   const act = await PF.realActivity(deps.query, orgId);
@@ -79,6 +80,7 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
     card.example = !!(card.proof && card.proof.example);
     if (card.example && card.flow) card.flow = { ...card.flow, example: true };
     card.badge = CK.badgeOf(card, { reasons: card.reasons, checks: card.checks, now, example: card.example });
+    wordOf(card);
   }
   // HONEST-4 item 6: a 30-day figure that moved since the last check says why.
   if (!skipChecks) {
@@ -86,9 +88,37 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
     for (const card of body.cards) if (why[card.id] && card.proof) card.proof.moved30.why = why[card.id];
   }
   const sum = summarize(body.cards);
+  const header = headerOf(body.cards);
   // HONEST-3 item 2: when a connection needs someone, whether anyone will be emailed about it.
   const alertReach = sum.counts.needs_you && !skipChecks ? await require("./alertReach").alertReach(deps.query, orgId) : null;
-  return { ...body, flowCounts: sum.counts, flowSentence: sum.sentence, alertReach };
+  return { ...body, flowCounts: sum.counts, flowSentence: sum.sentence, alertReach, header };
 }
 
-module.exports = { connectionsFor, qboFacts, oauthReadiness };
+// HONEST-5 item 1: a card's one word. An example (the demo's rows, or sample rows) says "Example data"
+// and its story, and nothing on it says Connected: not its own sentence (cards.js wrote "Connected.
+// Nothing has been sent this month yet." on the demo's QuickBooks), not its flow, not its proof.
+// `word` is what the header, Home's rail and every list read: { bucket, label, sentence }.
+function wordOf(card) {
+  if (card.example) {
+    card.sentence = W.exampleWords(card.flow ? card.flow.sentence : card.sentence);
+    if (card.flow) card.flow = { ...card.flow, label: W.EXAMPLE_LABEL, sentence: card.sentence,
+      head: card.flow.head ? W.exampleWords(card.flow.head) : card.flow.head, step: null };
+  }
+  const file = require("./checks").isFileCard(card) && !!card.connected;
+  const bucket = W.bucketOf({ badgeState: card.badge ? card.badge.state : null, flowState: card.flow ? card.flow.state : null,
+    status: card.connected ? null : "not_connected", file });
+  card.word = { bucket, label: card.badge && card.badge.words ? card.badge.words : card.flow ? card.flow.label : "",
+    sentence: card.flow ? card.flow.sentence : card.sentence || "",
+    last: card.proof ? card.proof.lastWords : null };
+  return card.word;
+}
+
+// HONEST-5 item 3: the header counts every connection by its one word, and each number names its cards.
+function headerOf(cards) {
+  const counts = Object.fromEntries(W.BUCKETS.map(b => [b, 0]));
+  const ids = Object.fromEntries(W.BUCKETS.map(b => [b, []]));
+  for (const c of cards) { const b = (c.word && c.word.bucket) || "off"; counts[b]++; ids[b].push(c.id); }
+  return { counts, ids, sentence: W.headerWords(counts), definitions: Object.fromEntries(W.BUCKETS.map(b => [b, W.BUCKET_WORDS[b].definition])) };
+}
+
+module.exports = { connectionsFor, qboFacts, oauthReadiness, wordOf, headerOf };

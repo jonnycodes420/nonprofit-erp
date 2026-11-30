@@ -26,6 +26,7 @@ import { displayDate } from "../../../shared/displayDate.js";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
 import QboChecklist from "./qbo/QboChecklist";   // HONEST-1 item 3
+const NO_FUND_ID = "__none";   // server/qbo/qboSync.js NO_FUND: gifts that name no fund
 import { countLabel } from "../../../shared/countWords.js";   // POLISH-15 item 6
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3 };
@@ -240,7 +241,14 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
         </div>
         {!mapOpen && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>
           {/* POLISH-15 item 6: counts through the one plural helper (shared/countWords.js), never "1 campaigns" */}
-          {Object.values(m.funds || {}).filter(x => x.accountId).length} of {countLabel((d.funds || []).length, "fund")} mapped,
+          {/* HONEST-5 item 3: Finance's funds are counted as funds; the "Unrestricted (no fund)" row is named on
+              its own, never counted as a seventh fund. Only a fund still on the list counts as mapped. */}
+          {(() => {
+            const real = (d.funds || []).filter(f => f.id !== NO_FUND_ID);
+            const done = real.filter(f => m.funds && m.funds[f.id] && m.funds[f.id].accountId).length;
+            const none = m.funds && m.funds[NO_FUND_ID] && m.funds[NO_FUND_ID].accountId;
+            return <>{done} of {countLabel(real.length, "fund")} mapped; gifts with no fund {none ? "are mapped" : "aren't mapped"},</>;
+          })()}
           {" "}{countLabel(Object.values(m.campaigns || {}).filter(x => x.accountId).length, "campaign")} mapped.
           {" "}          {m.depositAccount ? <>Money lands in {m.depositAccount.name || m.depositAccount.id}.</> : "No account for the money to land in is chosen yet."}
         </div>}

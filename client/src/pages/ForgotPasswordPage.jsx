@@ -137,7 +137,8 @@ export default function ForgotPasswordPage() {
               </form>
 
               <div style={{ marginTop: 20, textAlign: "center" }}>
-                <Link to="/login" style={{ fontSize: 13, color: "rgba(240,237,230,0.7)", textDecoration: "none" }}>
+                {/* HONEST-5 item 6: on the white card, emerald (7.6:1), never cream at 70% (1.1:1). */}
+                <Link to="/login" style={{ fontSize: 13, color: PAL.emerald, fontWeight: 600, textDecoration: "none" }}>
                   ← Back to login
                 </Link>
               </div>

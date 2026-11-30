@@ -154,7 +154,7 @@ export function LostAndFoundAudit({ compact = false, onDone }) {
   const [formState, setFormState] = useState("");   // "" | sending | sent | error
   const [formErr, setFormErr] = useState("");
   const [drag, setDrag] = useState(false);
-  const [picking, setPicking] = useState(false);   // GUARD-1: the button was pressed with no file yet
+  const [picking, setPicking] = useState(0);   // GUARD-1: how many times the button was pressed with no file yet (HONEST-5)
   const fileRef = useRef(null);
   const workerRef = useRef(null);
 
@@ -291,7 +291,18 @@ export function LostAndFoundAudit({ compact = false, onDone }) {
                 onChange={e => handleFile(e.target.files && e.target.files[0])} style={{ display: "none" }}/>
               {/* FIX-13 · the button says what it does. Picking a file (or
                   dropping one on this box) runs the audit straight away. */}
-              <button type="button" data-testid="lf-choose" onClick={() => { setPicking(true); if (fileRef.current) fileRef.current.click(); }}
+              {/* HONEST-5 item 6: the fleet's browser can't see a native file picker, and the sentence was set in
+                  the same tick the picker opened, below the fold on a phone, so the press looked like nothing.
+                  Now each press first says what it needs (a new key re-announces it), brings it into view, and
+                  opens the picker on the next frame. */}
+              <button type="button" data-testid="lf-choose" onClick={() => {
+                setPicking(n => (Number(n) || 0) + 1);
+                requestAnimationFrame(() => {
+                  const say = document.querySelector('[data-testid="lf-needs-file"]');
+                  if (say && say.scrollIntoView) say.scrollIntoView({ block: "nearest" });
+                  setTimeout(() => { if (fileRef.current) fileRef.current.click(); }, 60);
+                });
+              }}
                 disabled={state === "reading"}
                 style={{ background: EMERALD, color: WHITE, border: "none", borderRadius: 12, padding: "15px 30px",
                          fontSize: 16, fontWeight: 700, cursor: state === "reading" ? "wait" : "pointer", fontFamily: "inherit" }}>
@@ -299,7 +310,7 @@ export function LostAndFoundAudit({ compact = false, onDone }) {
               </button>
               {/* GUARD-1: with no file yet, pressing the button opens the picker AND says what it needs, so
                   the press is answered even where the picker is slow to show. */}
-              {picking && state === "idle" && <p data-testid="lf-needs-file" role="status" style={{ fontSize: 14, color: GREY, margin: "12px 0 0" }}>
+              {picking && state === "idle" && <p key={picking} data-testid="lf-needs-file" data-press={picking} role="status" aria-live="polite" style={{ fontSize: 14, color: GREY, margin: "12px 0 0", scrollMarginBottom: 24 }}>
                 Choose a CSV or Excel file from your computer to start the audit. Nothing is read until you pick one.</p>}
               <div data-testid="lf-privacy" style={{ display: "inline-flex", alignItems: "center", gap: 8,
                 marginTop: compact ? 14 : 18, fontSize: 14, fontWeight: 600, color: WASH_INK, background: WASH,
