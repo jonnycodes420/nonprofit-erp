@@ -1,4 +1,5 @@
 // tests/build103-soft-credit.test.js — BUILD-103. THE ONE GUARD THIS BUILD EARNED.
+// guards: INV-3 (docs/INVARIANTS.md)
 //
 // Peer-to-peer is the one feature in Steward where a person who is not the
 // donor gets credit for the donor's money. That is exactly the shape of the

@@ -19,13 +19,20 @@ const walkWord = w => (!w || !w.state ? "not walked" : w.state === "success" ? "
 const walkGood = w => (!w || !w.state || w.state === "pending" ? null : w.state === "success");
 const runWord = r => (!r ? "none yet" : r.status !== "completed" ? "running" : r.conclusion === "success" ? "live, smoke passed" : r.conclusion || "stopped");
 
+// GATE-1 item 4: what the fleet has not verified yet, by its check ID.
+const stateWord = { "not walked yet": "not walked yet", failed: "failed", partly: "partly", "no checks": "no fleet checks", unknown: "could not be read" };
+
 export function ShipView({ data, error, busy, onShip, onRollback, result }) {
   const [confirm, setConfirm] = useState(null);   // "ship" | "rollback"
+  const [unverifiedOk, setUnverifiedOk] = useState(false);
   if (error) return <section style={card} data-testid="ops-ship"><h2 style={{ fontSize: 17, margin: "0 0 4px" }}>Ship to customers</h2><p style={says}>{error}</p></section>;
   if (!data) return <section style={card} data-testid="ops-ship"><h2 style={{ fontSize: 17, margin: "0 0 4px" }}>Ship to customers</h2><p style={says}>Loading…</p></section>;
   const st = data.staging || {};
   const builds = data.pending || [];
   const names = builds.map(b => b.build || b.title);
+  const unverified = (data.verification && data.verification.unverified) || [];
+  const verifiedOf = b => ((data.verification && data.verification.builds) || []).find(v => v.build === b.build) || null;
+  const fleetWord = v => !v ? "" : v.done ? "fleet: verified" : `fleet: ${v.checks.filter(c => c.state === "verified").length} of ${v.checks.length} verified`;
   return <section style={card} data-testid="ops-ship">
     <h2 style={{ fontSize: 17, fontWeight: 700, margin: "0 0 4px" }}>Ship to customers</h2>
     <p style={says}>Every merge goes to staging and is walked there. Customers get it only when you press Ship, which deploys exactly staging's commit to prod and runs the prod smoke.</p>
@@ -41,7 +48,7 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
     {builds.length === 0 ? <p style={says}>Nothing waiting.</p> :
       <table style={{ borderCollapse: "collapse", width: "100%", marginBottom: 12 }}><tbody>
         {builds.map(b => <tr key={b.sha}><td style={{ ...cell, width: 150, fontWeight: 600 }}>{b.build || short(b.sha)}</td>
-          <td style={cell}>{b.title}</td>
+          <td style={cell}>{b.title}{verifiedOf(b) && verifiedOf(b).checks.length ? <span style={{ opacity: 0.7 }}> · {fleetWord(verifiedOf(b))}</span> : null}</td>
           <td style={{ ...cell, width: 110 }}><span style={pill(walkGood(b.walk))}>{walkWord(b.walk)}</span></td></tr>)}
       </tbody></table>}
     {data.held && data.held.rows && data.held.rows.length ? <div data-testid="ship-held" style={{ background: CREAM, borderRadius: 8, padding: "10px 14px", margin: "0 0 12px" }}>
@@ -52,13 +59,27 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
       </tbody></table>
     </div> : null}
     {data.errors && data.errors.length ?<p style={says}>Could not read: {data.errors.join(" ")}</p> : null}
+    {unverified.length ? <div data-testid="ship-unverified" style={{ background: CREAM, borderRadius: 8, padding: "10px 14px", margin: "0 0 12px" }}>
+      <div style={{ fontWeight: 600, fontSize: 14, margin: "0 0 4px" }}>Not verified by the fleet yet ({unverified.length})</div>
+      <p style={{ ...says, margin: "0 0 6px" }}>Shipping waits for nothing: you can ship these, and the confirm asks you to say you are shipping them unverified.</p>
+      <table style={{ borderCollapse: "collapse", width: "100%" }}><tbody>
+        {unverified.map((u, i) => <tr key={`${u.build}-${u.id || i}`}><td style={{ ...cell, width: 150, fontWeight: 600 }}>{u.id || u.build}</td>
+          <td style={cell}>{u.text}</td><td style={{ ...cell, width: 130 }}><span style={pill(u.state === "failed" || u.state === "partly" ? false : null)}>{stateWord[u.state] || u.state}</span></td></tr>)}
+      </tbody></table>
+    </div> : null}
     {confirm ? <div role="dialog" aria-label="Confirm" style={{ background: CREAM, borderRadius: 8, padding: "12px 14px", margin: "0 0 10px" }}>
       <p style={{ margin: "0 0 10px", fontSize: 14 }}>{confirm === "ship"
         ? <>Ship {short(st.web)} to customers? Going out: <b>{names.join(", ") || "one commit"}</b>.</>
         : <>Roll prod back from {short(data.prodSha)} to {short(data.previousSha)}? Customers lose what shipped since.</>}</p>
-      <button type="button" disabled={busy} style={btn(true, busy)} onClick={() => { setConfirm(null); (confirm === "ship" ? onShip : onRollback)(); }}>
+      {confirm === "ship" && unverified.length ? <label style={{ display: "block", fontSize: 14, margin: "0 0 10px" }}>
+        <input type="checkbox" data-testid="ship-unverified-ok" checked={unverifiedOk} onChange={e => setUnverifiedOk(e.target.checked)} />{" "}
+        I'm shipping {unverified.length === 1 ? "this item" : `these ${unverified.length} items`} unverified.</label> : null}
+      <button type="button" disabled={busy || (confirm === "ship" && unverified.length > 0 && !unverifiedOk)}
+        title={confirm === "ship" && unverified.length > 0 && !unverifiedOk ? "Tick the box to say you are shipping what the fleet has not verified." : ""}
+        style={btn(true, busy || (confirm === "ship" && unverified.length > 0 && !unverifiedOk))}
+        onClick={() => { setConfirm(null); setUnverifiedOk(false); (confirm === "ship" ? () => onShip(unverified.length > 0) : onRollback)(); }}>
         {confirm === "ship" ? `Ship ${names.length || 1} to customers` : "Roll back"}</button>{" "}
-      <button type="button" style={btn(false, false)} onClick={() => setConfirm(null)}>Cancel</button>
+      <button type="button" style={btn(false, false)} onClick={() => { setConfirm(null); setUnverifiedOk(false); }}>Cancel</button>
     </div> : null}
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
       <button type="button" data-testid="ship-button" disabled={!data.canShip || busy} title={data.shipReason || ""} style={btn(true, !data.canShip || busy)} onClick={() => setConfirm("ship")}>Ship to customers</button>
@@ -78,12 +99,12 @@ export default function ShipCard() {
     .catch(e => setError(e && e.status === 404 ? "This card is for Steward's super-admins." : "The ship card could not be read. Try again in a minute.")), []);
   const running = !!(data && data.lastShip && data.lastShip.status !== "completed");
   useEffect(() => { load(); const t = setInterval(load, running ? 20000 : 120000); return () => clearInterval(t); }, [load, running]);
-  const send = async (path, sha) => {
+  const send = async (path, sha, extra = {}) => {
     setBusy(true); setResult(null);
-    try { const r = await apiFetch(path, { method: "POST", body: JSON.stringify({ sha }) }); setResult(r.message); }
+    try { const r = await apiFetch(path, { method: "POST", body: JSON.stringify({ sha, ...extra }) }); setResult(r.message); }
     catch (e) { setResult((e && e.body && e.body.message) || (e && e.message) || "That did not start."); }
     finally { setBusy(false); load(); }
   };
   return <ShipView data={data} error={error} busy={busy} result={result}
-    onShip={() => send("/ops/ship", data.staging.web)} onRollback={() => send("/ops/rollback", data.previousSha)} />;
+    onShip={unverifiedOk => send("/ops/ship", data.staging.web, unverifiedOk ? { unverifiedOk: true } : {})} onRollback={() => send("/ops/rollback", data.previousSha)} />;
 }

@@ -16,6 +16,7 @@ import ImportCard from "./ops/ImportCard";
 import NumbersCard from "./ops/NumbersCard";   // NUMBERS-6
 import SalesView from "./ops/sales/SalesView";   // SALES-1
 import PricingView from "./ops/PricingView";   // PRICING-2
+import { InvariantsCard, FleetVerdictsCard } from "./ops/GateCards";   // GATE-1
 
 const INK = "#0F1A12", CREAM = "#F0EDE6", EMERALD = "#0D5C3A";
 const TABS = [["machine", "Machine"], ["sales", "Sales"], ["pricing", "Pricing"], ["onboarding", "Onboarding"], ["map", "Map"], ["journey", "Journey"], ["flow", "How it works"]];
@@ -45,6 +46,7 @@ export default function OpsPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [got, setGot] = useState({});        // { map: {data, error}, journey: …, flow: … }
+  const [imports, setImports] = useState(0);  // GATE-1: a report just imported re-reads Fleet verdicts at once
 
   const load = useCallback(() => apiFetch("/ops")
     .then(d => { setData(d); setError(null); })
@@ -86,7 +88,8 @@ export default function OpsPage() {
     <Link to="/admin" data-back-to-admin="1" style={{ color: EMERALD, fontSize: 13, fontWeight: 600, textDecoration: "none", padding: "10px 0" }}>← Back to admin</Link>
   </div>;
 
-  if (tab === "machine") return <OpsView data={data} error={error} tabs={tabs} onShot={openShot} ship={<ShipCard />} numbers={<NumbersCard />} importer={<ImportCard onImported={load} />} />;
+  if (tab === "machine") return <OpsView data={data} error={error} tabs={tabs} onShot={openShot} ship={<><ShipCard key={`ship-${imports}`} /><InvariantsCard /></>} numbers={<NumbersCard />}
+    importer={<><ImportCard onImported={() => { load(); setImports(n => n + 1); }} /><FleetVerdictsCard key={`fv-${imports}`} /></>} />;
   const g = got[tab] || {};
   const wide = tab === "journey" || tab === "flow" || tab === "onboarding" || tab === "sales";
   return <div style={{ background: CREAM, minHeight: "100vh", color: INK, fontFamily: wide ? "'DM Sans', system-ui, sans-serif" : "Inter, system-ui, sans-serif", padding: "24px 16px 64px", boxSizing: "border-box" }}>

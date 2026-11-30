@@ -1,4 +1,5 @@
 // REPORTS-4 · EVERY FIGURE FOOTS TO ITS ROWS.
+// guards: INV-2 (docs/INVARIANTS.md)
 //
 // The one test this build earns, because these are the money figures a board
 // and a bookkeeper read: every figure in docs/reports-4/figures.md that this

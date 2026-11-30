@@ -1,4 +1,5 @@
 // tests/why1-sentence-check.test.js — WHY-1 test 2. AI WRITES THE SENTENCE, NEVER THE FACTS.
+// guards: INV-17 (docs/INVARIANTS.md)
 //
 //     With AI off, and with AI on but a model that invents a number the facts
 //     do not hold, the answer shows the TEMPLATE sentence and never the

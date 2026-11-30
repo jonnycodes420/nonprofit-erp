@@ -12,6 +12,7 @@
 const crypto = require("crypto");
 const BOARD = require("./board");
 const LEAD = require("./leadImport");
+const FC = require("./gate/fleetChecks");
 
 const TEXT_MAX = 500_000;     // characters: a morning's summary is a few KB
 
@@ -80,7 +81,11 @@ function preview(base, imports, { text, fileName }) {
   if (!/\.md$/i.test(name)) return { error: "not_md", message: "Upload the report as a .md file." };
   const report = LEAD.readReport(text, name);
   if (!report.date) return { error: "no_date", message: "No date in the file name or its first heading (YYYY-MM-DD)." };
-  if (!report.count) return { error: "no_lines", message: "No result lines were found in that file.", shape: report.shape, unread: report.unread };
+  // GATE-1: a build's verdict (Jarvis's, at any hour) or its <BRIEF>-F<n> check lines count as results too.
+  const one = [{ body: text, report_date: report.date, seq: 0 }];
+  const gate = [...FC.buildVerdictsIn(one)].map(([build, v]) => ({ build, id: null, verdict: v.verdict, words: v.words }))
+    .concat([...FC.verdictsIn(one)].map(([id, v]) => ({ build: id.replace(/-F\d+$/, ""), id, verdict: v.verdict, words: v.words })));
+  if (!report.count && !gate.length) return { error: "no_lines", message: "No result lines were found in that file.", shape: report.shape, unread: report.unread };
   const sha = shaOf(text);
   const duplicate = imports.find(i => i.sha256 === sha) || null;
   const before = deriveBoard(base, imports);
@@ -98,7 +103,9 @@ function preview(base, imports, { text, fileName }) {
     it.effect = !id || duplicate ? null : changes.added.includes(id) ? "new item" : changes.reopened.includes(id) ? `reopens ${id}`
       : changes.verified.includes(id) ? `verifies ${id}` : changes.stillOpen.includes(id) ? `already open as ${id}` : null;
   }
-  return { shape: report.shape, date: report.date, file: name, sha, items, unread: report.unread,
+  // A line the gate read is read, so it is not listed as unread.
+  const gateRead = t => FC.verdictsIn([{ body: t }]).size > 0 || FC.buildVerdictsIn([{ body: t }]).size > 0;
+  return { shape: report.shape, date: report.date, file: name, sha, items, gate, unread: (report.unread || []).filter(u => !gateRead(u.text)),
     duplicate: duplicate ? { file: duplicate.file_name, at: new Date(duplicate.created_at).toISOString(), by: duplicate.created_by_name } : null,
     changes };
 }
@@ -125,7 +132,12 @@ function morning(board, imports) {
     return h ? h.on : null;
   };
   const verified = board.items.filter(it => { const on = verifiedOn(it); return on && on >= yesterday; }).map(it => it.id);
-  return { date: last.report_date, file: last.file_name, shape: report.shape, uploadedAt: new Date(last.created_at).toISOString(), by: last.created_by_name,
+  // GATE-1: a report that is only build verdicts (Jarvis's, at any hour) is said as that, not as a walk with no fails.
+  const one = [{ body: last.body, report_date: last.report_date, seq: 0 }];
+  const gate = [...FC.buildVerdictsIn(one)].map(([build, v]) => ({ build, verdict: v.verdict }));
+  const gateChecks = FC.verdictsIn(one).size;
+  const verdictsOnly = !report.count && (gate.length > 0 || gateChecks > 0);
+  return { verdictsOnly, gate, gateChecks, date: last.report_date, file: last.file_name, shape: report.shape, uploadedAt: new Date(last.created_at).toISOString(), by: last.created_by_name,
     fails: fails.length, tiers, tierNames: LEAD.TIERS, top, verifiedSinceYesterday: verified.length, verifiedIds: verified, yesterday };
 }
 

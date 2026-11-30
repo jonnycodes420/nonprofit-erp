@@ -1,5 +1,6 @@
 // fleet: "Delete on a written-off $1,200 pledge opens a dialog promising removal, confirms with no feedback, and the pledge is still there after reload, and deleting a donor's gifts still leaves the 'Call to say thank you' journey step and note in place with no gift behind it."
 // fixed by: NUMBERS-10
+// inputs: Pledges → Delete on a written-off // fixed by: NUMBERS-10,200 pledge, confirm, reload; delete a donor's gifts, then her journey step (made-up data in the test's own org)
 //
 // Two halves, both the fleet's:
 //   · a pledge with a payment, written off: the pledge list says why it can't be deleted BEFORE any confirm

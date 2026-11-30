@@ -1,4 +1,5 @@
 // Script prod-write guard (BUILD-55 Part 1, 2026-08-15). Pure Node; the last
+// guards: INV-19 (docs/INVARIANTS.md)
 // section (FIX-23) reads the scratch database and re-seeds the demo twice.
 // Run: node tests/script-guards.test.js
 //
@@ -442,6 +443,9 @@ const PROD_READONLY = [
   // GUARD-1 — the unwired-controls scan, and arch-check's module for it. A pure SOURCE scan (client/src
   // .jsx) for a <button> or <a> with no behaviour. No server, no database, no network, no writes.
   "unwired-controls",
+  // GATE-1 — every sentence in docs/INVARIANTS.md has a guard, and every fixed fleet ID has its test.
+  // Reads docs/ and tests/ only. No server, no database, no network, no writes. Exit 1 on a finding.
+  "invariants-check",
   // FIX-3 C — is there a real person in the demo? READ ONLY transaction,
   // SELECTs only, ROLLBACK; a remote DATABASE_URL needs --i-know-this-is-prod
   // and the /health identity match. Prints the offending rows, exits 1.

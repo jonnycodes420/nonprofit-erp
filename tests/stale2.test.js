@@ -1,4 +1,5 @@
 // tests/stale2.test.js: STALE-2. NO FIGURE ON SCREEN IS OLDER THAN THE LAST
+// guards: INV-10 (docs/INVARIANTS.md)
 // ACTION, AND AN EVENT'S GUEST LEAVES NOTHING BEHIND ON A PROFILE.
 // Guards donor data: the QA fleet (7 Nov 2026, W-1107-*) found figures that
 // waited for a reload after STALE-1, and a guest's "Came to" left on a
