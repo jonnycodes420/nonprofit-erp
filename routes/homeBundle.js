@@ -12,7 +12,7 @@
 // a general proxy.
 "use strict";
 const express = require("express");
-const inProcess = require("../inProcess");
+const inProcess = require("../server/shared/inProcess");
 
 const routers = { r0: express.Router() };
 

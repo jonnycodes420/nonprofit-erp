@@ -31,7 +31,7 @@ const NAME = "storedReportsRefresh";
 
 function schedule(orgId) {
   if (!orgId || process.env.ORG_SUMMARY_OFF === "1") return null;
-  return require("../../jobQueue").enqueue({ name: NAME, orgId, key: `${NAME}:${orgId}`, payload: { orgId }, runAfterMs: 0, priority: 3 });
+  return require("../jobs/jobQueue").enqueue({ name: NAME, orgId, key: `${NAME}:${orgId}`, payload: { orgId }, runAfterMs: 0, priority: 3 });
 }
 
 // Folded per org, like the slower refresh: the job's key holds one waiting
@@ -43,7 +43,7 @@ function refreshNow(orgId) {
   return require("../orgs/orgSummary").refreshOrg(orgId, { named: true });
 }
 
-require("../../jobQueue").handle(NAME, (payload) => refreshNow(payload && payload.orgId));
+require("../jobs/jobQueue").handle(NAME, (payload) => refreshNow(payload && payload.orgId));
 // Asked for when the relay moves an org's gift or person events: once per org
 // each time, never a job per event (an import writes a gift.recorded for every
 // gift: 2,125 in one file), and never a `handler:` job, which every write's

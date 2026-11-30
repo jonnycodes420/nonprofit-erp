@@ -25,7 +25,7 @@
 // it is refused in production.
 "use strict";
 
-const SF = require("./safeFetch");
+const SF = require("./server/shared/safeFetch");
 
 const UA = "StewardSetup/1.0 (+https://www.stewardapp.dev)";
 const MAX_PAGES = 4;

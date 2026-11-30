@@ -31,8 +31,8 @@
 // off in the same transaction its journey is written, and an org that already
 // has a running journey on the same trigger keeps it (the recipe joins it
 // rather than starting a twin beside it).
-const { query, withTransaction, queryTx, runTx, withTryAdvisoryLock, uuid } = require("./db");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { query, withTransaction, queryTx, runTx, withTryAdvisoryLock, uuid } = require("../../db");
+const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const ACTOR = { id: "system:fix49-workflows", name: "Steward (workflows moved to journeys)" };
 const asJson = (v, fb) => v == null ? fb : (typeof v === "object" ? v : (() => { try { return JSON.parse(v); } catch { return fb; } })());
@@ -82,7 +82,7 @@ const KEPT = {
 const CONVERTIBLE = Object.keys(JOURNEY_FOR);
 
 let Jmod = null;
-const journeyShape = async () => (Jmod = Jmod || await import("./shared/journeyShape.js"));
+const journeyShape = async () => (Jmod = Jmod || await import("../../shared/journeyShape.js"));
 
 // One recipe row to one journey. Returns the conversion row it wrote.
 async function convertOne(wf, J) {
@@ -92,7 +92,7 @@ async function convertOne(wf, J) {
   // A step that names an EMAIL-1 starter drafts from the org's own copy of it.
   steps = await Promise.all(steps.map(async st => {
     if (!st.starter) return st;
-    const tid = await require("./routes/emailTemplates").ensureStarterTemplate(wf.org_id, st.starter, ACTOR).catch(() => null);
+    const tid = await require("../../routes/emailTemplates").ensureStarterTemplate(wf.org_id, st.starter, ACTOR).catch(() => null);
     const { starter, ...rest } = st;
     return tid ? { ...rest, draft: `template:${tid}` } : rest;
   }));

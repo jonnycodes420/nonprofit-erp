@@ -22,7 +22,7 @@ const path = require("path");
 const http = require("http");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, SINK_PORT } = require("./helpers");
-const MB = require("../mailBlock");
+const MB = require("../server/mail/mailBlock");
 const { readSource } = require("../scripts/lib/readSource");
 
 const ORG = "org_mailblock";

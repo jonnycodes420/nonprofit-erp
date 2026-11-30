@@ -150,7 +150,7 @@ const MAIL_KINDS = (() => {
 
   // The one gate, in this process, bound to the scratch database (the server binds it at boot).
   const EM = require("../routes/email");
-  EM.mount({ isBlockedAddress: require("../mailBlock").isBlockedAddress, orgMailGateCache: new Map(),
+  EM.mount({ isBlockedAddress: require("../server/mail/mailBlock").isBlockedAddress, orgMailGateCache: new Map(),
     query: (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () => "$" + (++i)), args); } });
   const wrong = [];
   for (const kind of MAIL_KINDS) {

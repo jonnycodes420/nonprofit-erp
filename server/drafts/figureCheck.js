@@ -12,7 +12,7 @@
 //     (shared/numbers/draftFigures.js). The first rule alone let "$3,200"
 //     stand as a total because one of their gifts was $3,200.
 "use strict";
-const DRAFT_CHECK = require("../../draftCheck");
+const DRAFT_CHECK = require("../mail/draftCheck");
 const { draftFigures, dollars } = require("../../shared/numbers/draftFigures");
 const { fiscalYearToDate } = require("../../shared/numbers/fiscalYear");
 const { query } = require("../../db");

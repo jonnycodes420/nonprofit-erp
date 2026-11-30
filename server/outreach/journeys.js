@@ -12,7 +12,7 @@ const { orgTzSql, orgTodaySql, orgDateOfSql } = require("../../shared/numbers/or
 const DTAGS = require("../donors/donorTags");   // FIX-33: internal flags never reach a screen as tags
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
-const emailCompose = require("../../emailCompose");
+const emailCompose = require("../mail/emailCompose");
 const { withoutInternalNotes } = require("../../shared/giftWords.js");   // FEEL-1: no build's note in her copy
 const JBO = require("./journeyBatchOptions");   // FLOWS-1: who of the checked people can start each journey
 const JA = require("./journeyActive");          // FLOWS-3: only an Active journey starts people
@@ -1143,7 +1143,7 @@ const BATCH_INLINE_MAX = 2000;
 const BATCH_MAX = 50000;
 const BATCH_UNDO_DAYS = 30;
 const BATCH_CHUNK = 25;
-const JQ = require("../../jobQueue");
+const JQ = require("../jobs/jobQueue");
 
 // Who the batch would start and who it would not, by the start path's own
 // rules, in one read of the people and one of the journeys they are in.

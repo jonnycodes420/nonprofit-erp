@@ -314,7 +314,7 @@ function mount(ctx) {
                VALUES (?,?,?,?,?,?,?,?, NOW() + INTERVAL '${REVIEW_DAYS} days', ?, ?)`,
     [id, orgId, row.id, audience, token ? hash(token) : null, asId, allow, clip(b.reviewerName, 80).trim() || null, who.id, who.name]);
     const [l] = await q(`SELECT expires_at FROM email_review_links WHERE id=?`, [id]);
-    const app0 = require("../../publicUrl").publicAppUrl();
+    const app0 = require("../shared/publicUrl").publicAppUrl();
     const url = audience === "outside" ? `${app0}/review/${token}` : `${app0}/app/review/${id}`;
     if (req.audit) { req.audit.entity("email_template", row.id, row.name); req.audit.action(audience === "outside" ? "shared for outside review" : "shared for review"); }
     const as = asName ? `as ${asName} sees it` : "with sample values";

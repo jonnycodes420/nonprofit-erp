@@ -16,7 +16,7 @@
 //
 // Idempotent: both runs upsert, and only rows that changed.
 "use strict";
-const JQ = require("../../../jobQueue");
+const JQ = require("../../jobs/jobQueue");
 const OUTBOX = require("../../shared/outbox");
 const { query } = require("../../../db");
 

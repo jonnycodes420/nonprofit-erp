@@ -22,9 +22,9 @@
 // donorMailDecision exactly as before.
 "use strict";
 
-const { query } = require("./db");
-const { publicAppUrl } = require("./publicUrl");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { query } = require("../../db");
+const { publicAppUrl } = require("../shared/publicUrl");
+const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 // Server functions this module needs but cannot require (they live in
 // server.js). server.js calls configure() once at boot.
@@ -33,7 +33,7 @@ function configure(d) { Object.assign(deps, d || {}); }
 
 let _blocks = null;
 async function blocksMod() {
-  if (!_blocks) _blocks = await import("./shared/emailBlocks.js");
+  if (!_blocks) _blocks = await import("../../shared/emailBlocks.js");
   return _blocks;
 }
 
@@ -51,7 +51,7 @@ function hasBlocks(campaign) { return toArray(campaign && campaign.email_blocks)
 // the same context the template editor's preview and test use, so what a
 // person previews is what each donor gets.
 async function orgRenderContext(orgId) {
-  const ectx = await require("./routes/emailTemplates").buildEmailContext(orgId);
+  const ectx = await require("../../routes/emailTemplates").buildEmailContext(orgId);
   const base = publicAppUrl();
   const m = /\/give\/([^/?#]+)$/.exec(ectx.giveLink || "");
   return {
@@ -79,7 +79,7 @@ function formatMoney(n) {
 }
 function formatDate(d) {
   if (!d) return "";
-  const iso = d instanceof Date ? require("./shared/numbers/orgTime").civilOf(d).slice(0, 10) : String(d).slice(0, 10);
+  const iso = d instanceof Date ? require("../../shared/numbers/orgTime").civilOf(d).slice(0, 10) : String(d).slice(0, 10);
   const dt = new Date(iso + "T12:00:00Z");
   if (Number.isNaN(dt.getTime())) return "";
   return dt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -98,15 +98,15 @@ async function personFields(ctx, donor, { campaignName = "" } = {}) {
   if (donor && donor.id) {
     // TRUTH-2: the last gift is the one rule (shared/numbers/lastGift): a
     // refund or a credit row is never anyone's last gift.
-    const lg = (await require("./shared/numbers/lastGift").lastGifts(query, ctx.orgId, [donor.id]).catch(() => new Map())).get(donor.id);
+    const lg = (await require("../../shared/numbers/lastGift").lastGifts(query, ctx.orgId, [donor.id]).catch(() => new Map())).get(donor.id);
     last = lg ? { amount: lg.cents / 100, date: lg.date } : null;
   }
   return {
     // Empty means "use the renderer's own fallback" ("friend", "your gift").
     // FIX-45: a joint record's first names, "Desmond and Ruth".
-    first_name: firstName && donor ? (await import("./shared/greeting.js")).firstNames({ ...donor, name: nameCase(donor.name) }) : firstName,
+    first_name: firstName && donor ? (await import("../../shared/greeting.js")).firstNames({ ...donor, name: nameCase(donor.name) }) : firstName,
     // FIX-46: what "Dear {{donor_name}}" or "Dear {{first_name}}" says.
-    greeting: firstName && donor ? (await import("./shared/greeting.js")).greetingName({ ...donor, name: nameCase(donor.name) }) : firstName,
+    greeting: firstName && donor ? (await import("../../shared/greeting.js")).greetingName({ ...donor, name: nameCase(donor.name) }) : firstName,
     last_name: lastName,
     last_gift_amount: last ? formatMoney(last.amount) : "",
     last_gift_date: last ? formatDate(last.date) : "",
@@ -161,7 +161,7 @@ async function render(ctx, { blocks, subject, preheader, fields, mode = "send" }
     throw e;
   }
   // SENDS-3 item 7: every image it references is one an inbox can show (a WebP goes as its JPEG).
-  const EI = require("./server/mail/emailImages");
+  const EI = require("./emailImages");
   const html = await EI.emailSafeHtml(String((out && out.html) || ""), ctx.orgId, query);
   const images = [];
   for (const im of (out && out.images) || []) images.push({ ...im, src: await EI.emailSafeHtml(String(im.src || ""), ctx.orgId, query, { asHtml: false }) });
@@ -178,11 +178,11 @@ async function subjectFor(subject, fields) {
   const defs = new Map((B.EMAIL_MERGE_FIELDS || []).map(f => [f.key, f]));
   // FLOWS-3 (W-1107-Fundraising-17): the subject follows the no-gift rule the
   // body does (shared/giftSentence.js), on the send, the test and the draft.
-  const GS = await import("./shared/giftSentence.js");
+  const GS = await import("../../shared/giftSentence.js");
   const f = fields || {};
   const hasTotal = !("lifetime_total" in f || "total_giving" in f) || GS.hasValue(f.lifetime_total || f.total_giving);
   const told = GS.withoutMissingGift(String(subject == null ? "" : subject), { hasGift: GS.hasValue(f.last_gift_amount || f.gift_amount), hasTotal, audienceNoGift: f.audience_no_gift === true });   // POLISH-9
-  const greeted = (await import("./shared/greeting.js")).greetMerge(told, fields && fields.greeting);   // FIX-46
+  const greeted = (await import("../../shared/greeting.js")).greetMerge(told, fields && fields.greeting);   // FIX-46
   return greeted.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (m, k) => {
     const key = k === "first" ? "first_name" : k === "org" ? "org_name" : k;
     const v = fields && fields[key];

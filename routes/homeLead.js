@@ -17,7 +17,7 @@
 // servers. Everywhere else `at` is ignored.
 "use strict";
 const express = require("express");
-const inProcess = require("../inProcess");
+const inProcess = require("../server/shared/inProcess");
 const { NOT_DELETED } = require("../server/money/campaignMatch");   // FIX-52: a deleted person's money is nobody's
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

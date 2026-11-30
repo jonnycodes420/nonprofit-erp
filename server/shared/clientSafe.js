@@ -7,14 +7,14 @@
 // not turned it on captures exactly what it did yesterday.
 "use strict";
 
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
 
 let D = null;                        // server.js hands its helpers over at boot
 function configure(deps) { D = deps; }
 
 const HEALTH_MODEL = "claude-haiku-4-5-20251001";
 const REMOVAL_UNDO_DAYS = 30;
-const CS = () => import("./shared/clientSafe.js");
+const CS = () => import("../../shared/clientSafe.js");
 
 /** { on, clientIds: Set, clientEmails: Set } for one org. One query when off. */
 async function privacyFor(orgId) {

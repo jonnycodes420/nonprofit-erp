@@ -19,7 +19,7 @@
 // family is the one the server makes. `--org <id>` limits it to one org.
 
 const { Client } = require("pg");
-const mailPolicy = require("../../mailPolicy");
+const mailPolicy = require("../../server/mail/mailPolicy");
 
 const url = process.env.DATABASE_URL || "";
 if (!url) { console.error("Set DATABASE_URL. This script only reads."); process.exit(2); }

@@ -14,7 +14,7 @@
 // on is refused with the reason (sequenceActivationProblem).
 "use strict";
 const { query, run } = require("../../db");
-const mailPolicy = require("../../mailPolicy");
+const mailPolicy = require("../mail/mailPolicy");
 const { newId } = require("../shared/newId");
 const DRAFT_KEYS = require("../../shared/numbers/draftRender");   // TRUTH-3: a draft stores figure keys, never numbers
 

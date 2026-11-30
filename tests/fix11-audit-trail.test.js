@@ -62,7 +62,7 @@ const bcrypt = require("bcryptjs");
 const { ok, summary, q, closeDb } = require("./helpers");
 const { walkRouter } = require("../scripts/lib/routeInventory");
 const { coversRoute } = require("../middleware/auditTrail");
-const A = require("../auditTrail");
+const A = require("../server/shared/auditTrail");
 const { testNow } = require("./clock");
 
 const M = "http://localhost:" + process.env.PORT;

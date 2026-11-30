@@ -50,7 +50,7 @@ function on(type, name, run, { applies = () => true, maxAttempts = 5 } = {}) {
   if (!list.some(h => h.name === name)) list.push({ name, applies, maxAttempts });
   handlers.set(type, list);
   runs.set(`${type}|${name}`, run);
-  require("../../jobQueue").handle(jobName(name), async (p) => {
+  require("../jobs/jobQueue").handle(jobName(name), async (p) => {
     const [ev] = await query(`SELECT id, org_id, type, payload, donor_ids, ready FROM events_outbox WHERE id = ?`, [p.eventId]);
     if (!ev) return;   // pruned: it ran long ago
     const fn = runs.get(`${ev.type}|${name}`);
@@ -132,7 +132,7 @@ async function relay(ids = null) {
     [rows.map(r => r.id), ACTOR.id, ACTOR.name, J.id, J.name, J.org, J.key, J.payload, J.round, J.max]);
   const out = moved[0] || { events: 0, jobs: 0 };
   if (out.events && relayedListeners.length) await tellRelayed(rows);
-  if (out.jobs) { const JQ = require("../../jobQueue"); if (JQ.runsJobs()) JQ.poke(); }
+  if (out.jobs) { const JQ = require("../jobs/jobQueue"); if (JQ.runsJobs()) JQ.poke(); }
   return out.events;
 }
 // A door relays its own event without making its caller wait on a failure:

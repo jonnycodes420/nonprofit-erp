@@ -157,7 +157,7 @@ async function invites() {
     const r1 = await call(base, "POST", "/org/invites/inv_c1/resend");
     const m = resend.sent[0] || {};
     const to = [].concat(m.to || []);
-    const mailPolicy = require("../mailPolicy");
+    const mailPolicy = require("../server/mail/mailPolicy");
     const [org] = await q(`SELECT * FROM orgs WHERE id=$1`, [ORG]);
     ok("§3 the invite is sent through Resend, in an org with no SMTP and donor mail off", r1.status === 200 && r1.body.emailSent === true && resend.sent.length === 1, JSON.stringify(r1.body));
     ok("§3 to the invitee only: no cc, no bcc, no donor", to.length === 1 && to[0] === invitee && !m.cc && !m.bcc && !/comms1\.test/.test(JSON.stringify(to)), JSON.stringify({ to, cc: m.cc, bcc: m.bcc }));

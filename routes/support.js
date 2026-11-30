@@ -125,7 +125,7 @@ async function modelAnswer(orgId, prep, messages) {
 
 async function mailJonathan(subject, text, replyTo) {
   if (!process.env.RESEND_API_KEY) { console.warn("[support] RESEND_API_KEY not set; hand-off not emailed:", subject); return false; }
-  const { isBlockedAddress } = require("../mailBlock");
+  const { isBlockedAddress } = require("../server/mail/mailBlock");
   if (isBlockedAddress(HANDOFF_TO())) return false;
   try {
     const out = await resend.emails.send({ from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev", to: HANDOFF_TO(), ...(replyTo ? { replyTo } : {}), subject, text });

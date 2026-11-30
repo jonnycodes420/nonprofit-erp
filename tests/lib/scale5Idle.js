@@ -3,7 +3,7 @@
 // runs `scale5:probe` (stamping when it began) so the suite can see a new row
 // wake it at once. On "stats" (a line on stdin) it prints its idle figures.
 "use strict";
-const JQ = require("../../jobQueue");
+const JQ = require("../../server/jobs/jobQueue");
 const { run } = require("../../db");
 
 JQ.handle("scale5:probe", async (p, job) => {

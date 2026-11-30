@@ -11,7 +11,7 @@ const express = require("express");
 const TL = require("../donors/timelineLine");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
-const emailCompose = require("../../emailCompose");
+const emailCompose = require("../mail/emailCompose");
 const SENDS_OFF = require("./sendsOff");   // SENDS-1: Off means nothing goes out
 const JP = require("../shared/journeyPaused");   // FLOWS-19 item 3: a paused journey never acts
 
@@ -71,8 +71,8 @@ async function autoSkipReason(orgId, donor, priv, today) {
 
 // SEND-GATE-2: Going out asks the same question about a step that is due
 // in the next 7 days, so what it lists is what this runner would send.
-require("../../goingOut").setJourneySkip(async (orgId, donor, day) =>
-  autoSkipReason(orgId, donor, await require("../../clientSafe").privacyFor(orgId), day));
+require("../mail/goingOut").setJourneySkip(async (orgId, donor, day) =>
+  autoSkipReason(orgId, donor, await require("../shared/clientSafe").privacyFor(orgId), day));
 
 async function skipAutoSend(orgId, send, reason, byName = null) {
   const took = await run(`UPDATE journey_sends SET status='skipped', reason=?, decided_by_name=?, updated_at=NOW() WHERE id=? AND org_id=? AND status IN ('scheduled','failed')`,
@@ -85,7 +85,7 @@ async function skipAutoSend(orgId, send, reason, byName = null) {
 
 // THE TICK. `now` is pinned only under TEST_MODE (the BUILD-94 rule).
 async function processJourneyAutoSends({ orgId = null, now = new Date(), limit = 500, cap = null } = {}) {
-  const MP = require("../../mailPolicy");
+  const MP = require("../mail/mailPolicy");
   const out = { sent: 0, skipped: 0, held: 0, waited: 0, failed: 0, capped: 0 };
   const due = await query(
     `SELECT js.*, o.auto_send_paused_at, o.timezone_confirmed_at FROM journey_sends js JOIN orgs o ON o.id = js.org_id
@@ -110,7 +110,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
     if (!ready.length) continue;
     if (!inAutoWindow(clock)) { out.waited += ready.length; continue; }
     if (!(await bulkSendAddressGate(oid)).ok) { out.waited += ready.length; continue; }
-    const priv = await require("../../clientSafe").privacyFor(oid);
+    const priv = await require("../shared/clientSafe").privacyFor(oid);
     const [{ n: sentToday }] = await query(`SELECT COUNT(*)::int AS n FROM journey_sends WHERE org_id=? AND status='sent' AND sent_day=?`, [oid, clock.date]);
     const dayCap = cap != null ? Number(cap) : AUTO_DAILY_CAP();
     let room = dayCap - sentToday;
@@ -192,7 +192,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
   return out;
 }
 if (process.env.DISABLE_BACKGROUND_TICKS !== "1") {
-  require("../../jobQueue").define("processJourneyAutoSends", { everyMs: 5 * 60 * 1000, firstMs: 60000, run: () => processJourneyAutoSends() });
+  require("../jobs/jobQueue").define("processJourneyAutoSends", { everyMs: 5 * 60 * 1000, firstMs: 60000, run: () => processJourneyAutoSends() });
 }
 
 // ── AUTO-1 · THE ROUTES ────────────────────────────────────────────────────
@@ -243,7 +243,7 @@ async function autoStepState(orgId, t, seq) {
   return { ...out, canTurnOn: !reason, reason, wordsChanged: !!changed,
     template: { id: tpl.id, name: tpl.name, savedByName: tpl.words_saved_by_name || null, savedAt: tpl.words_saved_at || null },
     words: { subject: words.subject, body: words.body, sampleName: "Margaret Chen" },
-    aboutNext7Days: n, demo: require("../../mailPolicy").isDemoOrg(org || {}), paused: !!(org && org.auto_send_paused_at),
+    aboutNext7Days: n, demo: require("../mail/mailPolicy").isDemoOrg(org || {}), paused: !!(org && org.auto_send_paused_at),
     sentence: `About ${n} ${n === 1 ? "person" : "people"} will get this in the next 7 days.` };
 }
 let app = routers.r1;
@@ -307,7 +307,7 @@ async function sendingNext(orgId, templateId = null) {
       ORDER BY d.name`, templateId ? [orgId, day, templateId] : [orgId, day]);
   const [org] = await query(`SELECT auto_send_paused_at, auto_send_paused_by_name, org_kind FROM orgs WHERE id=?`, [orgId]);
   return { day, when: dayWordsAuto(day, today), time: "9 AM", paused: !!(org && org.auto_send_paused_at), pausedByName: org && org.auto_send_paused_by_name,
-    demo: require("../../mailPolicy").isDemoOrg(org || {}),
+    demo: require("../mail/mailPolicy").isDemoOrg(org || {}),
     sends: await Promise.all(rows.map(async (r, i) => ({ id: r.id, donorId: r.donor_id, name: r.name, journey: r.journey_name, step: Number(r.seq) + 1,
       // Each person's own subject line, as it will read (the first hundred; past that, the template's).
       subject: i < 100 ? await subjectForPerson(orgId, r).catch(() => r.subject || "") : (r.subject || "") }))) };
@@ -391,7 +391,7 @@ function nudgeJourneys(orgId) {
 registerJourneyNudge(nudgeJourneys);
 if (process.env.DISABLE_BACKGROUND_TICKS !== "1") {
   // SCALE-1: a queue job (jobQueue.js), so one replica runs it, not each.
-  require("../../jobQueue").define("runJourneySweep", { everyMs: 60 * 60 * 1000, firstMs: 90000, run: () => runJourneySweep() });
+  require("../jobs/jobQueue").define("runJourneySweep", { everyMs: 60 * 60 * 1000, firstMs: 90000, run: () => runJourneySweep() });
 }
 }
 

@@ -35,7 +35,7 @@
 "use strict";
 const { query, run } = require("../../db");
 const { sql } = require("../db/sql");   // REDTEAM-2
-const inProcess = require("../../inProcess");
+const inProcess = require("../shared/inProcess");
 
 let deps = null;   // { orgTz, orgToday, signInternalToken }
 function configure(d) { deps = d; }
@@ -278,7 +278,7 @@ function scheduleRefresh(orgId) {
   try {
     // SPEED-4: and the stored reports' own refresh, at once (folded: one waiting at most).
     Promise.resolve(require("../reports/storedRefresh").schedule(orgId)).catch(e => console.error("[org-summary] enqueue", e.message));
-    require("../../jobQueue").enqueue({ name: "orgSummaryRefresh", orgId, key: `orgSummaryRefresh:${orgId}`, payload: { orgId }, runAfterMs: 2000 })
+    require("../jobs/jobQueue").enqueue({ name: "orgSummaryRefresh", orgId, key: `orgSummaryRefresh:${orgId}`, payload: { orgId }, runAfterMs: 2000 })
       .catch(e => console.error("[org-summary] enqueue", e.message));
   } catch (e) { console.error("[org-summary] enqueue", e.message); }
 }

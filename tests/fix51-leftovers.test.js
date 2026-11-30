@@ -112,7 +112,7 @@ async function oneQuietRule(tok, today) {
 async function bootOrder() {
   // A boot job scheduled before the migrations finish waits for them.
   let gate = null;
-  try { const p = require.resolve("../bootGate"); delete require.cache[p]; gate = require("../bootGate"); } catch { gate = null; }
+  try { const p = require.resolve("../server/jobs/bootGate"); delete require.cache[p]; gate = require("../server/jobs/bootGate"); } catch { gate = null; }
   ok("§3 bootGate.js exists", !!gate);
   if (gate) {
     let ran = false;

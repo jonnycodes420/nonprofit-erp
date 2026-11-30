@@ -133,7 +133,7 @@ app.get("/donors/reengage-change", requireAuth, require("../server/orgs/orgSumma
   res.json(await require("../server/donors/reengageChange").change(req.user.orgId, { visible: require("../server/auth/portfolio").visibleSql(req) }));
 }));
 // The day's list, kept once per org-day by the hourly job.
-require("../jobQueue").define("reengageSnapshot", { everyMs: 60 * 60 * 1000, firstMs: 7 * 60 * 1000, run: () => require("../server/donors/reengageChange").snapshotAll() });
+require("../server/jobs/jobQueue").define("reengageSnapshot", { everyMs: 60 * 60 * 1000, firstMs: 7 * 60 * 1000, run: () => require("../server/donors/reengageChange").snapshotAll() });
 
 // Birthdays from yesterday to seven days out, on the org's calendar. A wider
 // window than Home shows, on purpose: the browser decides which of these fall

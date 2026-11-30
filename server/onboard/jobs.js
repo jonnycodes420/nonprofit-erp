@@ -10,7 +10,7 @@ const BOARD = require("./board");
 
 function define(ctx) {
   const { query, run, stripeChargesEnabled = null, opsAlert = null } = ctx;
-  require("../../jobQueue").define("onboardingRecompute", { everyMs: 15 * 60 * 1000, firstMs: 60000,
+  require("../jobs/jobQueue").define("onboardingRecompute", { everyMs: 15 * 60 * 1000, firstMs: 60000,
     run: async () => {
       await BOARD.recompute({ query, run, stripeCheck: stripeChargesEnabled });
       await BOARD.sendMorning({ query, run, opsMail: opsAlert ? (subject, body) => opsAlert("onboarding_morning", subject, body) : null });

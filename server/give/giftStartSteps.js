@@ -98,7 +98,7 @@ async function markDismissed(orgId, giftStartId) {
 }
 
 if (process.env.DISABLE_BACKGROUND_TICKS !== "1") {
-  require("../../jobQueue").define("giftStartSteps", { everyMs: 60 * 60 * 1000, firstMs: 5 * 60e3, run: () => sweep() });
+  require("../jobs/jobQueue").define("giftStartSteps", { everyMs: 60 * 60 * 1000, firstMs: 5 * 60e3, run: () => sweep() });
 }
 
 module.exports = { sweep, markSent, markDismissed, stepTitle, ACTOR };

@@ -96,7 +96,7 @@ async function newDonor(name, email) {
   }, { timeout: 60000, interval: 100 });
   ok("§1 the journey handler was tried again, five times in all", dead && dead.attempts === 5, dead);
   ok("§1 …and stopped with its error kept", dead && /journey engine is down/.test(dead.last_error || ""), dead);
-  const listed = await require("../jobQueue").deadJobs(500);
+  const listed = await require("../server/jobs/jobQueue").deadJobs(500);
   ok("§1 it is listed on the Admin console's failed jobs, with its org", listed.some(j => j.name === "handler:journeys" && j.org_id === ORG));
   const health = await waitFor(async () => {
     const h = await fetch(`${BASE}/health`).then(r => r.json()).catch(() => null);

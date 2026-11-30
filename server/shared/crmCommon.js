@@ -234,7 +234,7 @@ const { orgTakesGifts } = require("../give/takesGifts");   // FLOWS-8: one home 
 // MAIL-1 Part 3: ONE SENTENCE ABOUT WHETHER HER EMAIL GOES, decided by the
 // mail policy (mailPolicy.js), never a raw flag. Before the donor file is in:
 // "Email turns on once your donor file is in." Once it sends: the From address.
-const mailPolicy = require("../../mailPolicy");
+const mailPolicy = require("../mail/mailPolicy");
 // The day Home's "gifts not yet thanked" counts from (its first import, else
 // the fiscal year's start), so the thank-you starter is Home's own count.
 reportHooks.thanksSince = async orgId => (await orgStewardStart(orgId)) || (await reportHooks.yearWindows(orgId)).cur.from;

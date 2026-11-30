@@ -500,7 +500,7 @@ async function buildUnderstanding(req, body, opts = {}) {
     if (model.used) u = Rm.understand({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, ownPhones });
   }
   u.savedMapping = saved ? { id: saved.id, savedAt: saved.savedAt, columns: Object.keys(savedOv).length } : null;
-  const privacy = await require("../clientSafe").privacyFor(orgId).catch(() => ({ on: false, clientIds: new Set(), clientEmails: new Set() }));
+  const privacy = await require("../server/shared/clientSafe").privacyFor(orgId).catch(() => ({ on: false, clientIds: new Set(), clientEmails: new Set() }));
   const matches = await matchPeople(orgId, u, body.answers, privacy, opts);
   // who-questions: two people of one name in this org
   for (const p of u.people) {

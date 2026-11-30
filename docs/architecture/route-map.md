@@ -39,7 +39,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /ops/journey` | `server/admin/opsJourneyRoutes.js` | `server/admin/opsJourney.js` journeyOf(), readFacts()<br>`server/admin/opsMap.js` demoHref()<br>`server/admin/opsSources.js` customerOrgs() |
 | `GET /ops/map` | `server/admin/opsMapRoutes.js` | `server/admin/opsImports.js` currentBoard()<br>`server/admin/opsMap.js` buildMap(), readMap() |
 | `GET /ops/numbers` | `server/admin/opsNumbersRoutes.js` | `server/admin/opsNumbers.js` card() |
-| `POST /ops/numbers/check-org` | `server/admin/opsNumbersRoutes.js` | `jobQueue.js` enqueue() |
+| `POST /ops/numbers/check-org` | `server/admin/opsNumbersRoutes.js` | `server/jobs/jobQueue.js` enqueue() |
 | `POST /ops/numbers/test-org` | `server/admin/opsNumbersRoutes.js` | the handler itself |
 | `GET /ops/pricing` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrgs(), termSentence()<br>`shared/numbers/records.js`<br>`shared/pricing.js` bandById(), bandPrice(), planDisplayName()<br>→ `shared/numbers/households.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js` |
 | `POST /ops/pricing/:orgId/terms` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrg(), readTerm(), setTerm(), termSentence()<br>→ `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
@@ -101,8 +101,8 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /ops/sales/lists/:id/members` | `server/admin/sales/routesA2.js` | `server/admin/sales/prospectLists.js` members() |
 | `GET /ops/sales/mailbox` | `server/admin/sales/routesB.js` | `server/admin/sales/calendar.js` NEVER_TOUCHES(), WHAT_IT_READS()<br>`server/admin/sales/email.js` mailboxes(), noReplyDays()<br>`server/shared/oauthFlow.js` oauthEnv() |
 | `POST /ops/sales/mailbox/:id/disconnect` | `server/admin/sales/routesB.js` | `server/admin/sales/email.js` disconnect() |
-| `POST /ops/sales/mailbox/:id/read` | `server/admin/sales/routesB.js` | `jobQueue.js` enqueue() |
-| `POST /ops/sales/mailbox/:provider/complete` | `server/admin/sales/routesB.js` | `jobQueue.js` enqueue()<br>`server/shared/oauthFlow.js` mailboxAddress(), oauthEnv(), stateMatches() |
+| `POST /ops/sales/mailbox/:id/read` | `server/admin/sales/routesB.js` | `server/jobs/jobQueue.js` enqueue() |
+| `POST /ops/sales/mailbox/:provider/complete` | `server/admin/sales/routesB.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/shared/oauthFlow.js` mailboxAddress(), oauthEnv(), stateMatches() |
 | `POST /ops/sales/mailbox/:provider/start` | `server/admin/sales/routesB.js` | `server/shared/oauthFlow.js` oauthEnv(), signState() |
 | `POST /ops/sales/mailbox/delete-captured` | `server/admin/sales/routesB.js` | `server/admin/sales/email.js` deleteCaptured() |
 | `PUT /ops/sales/mailbox/settings` | `server/admin/sales/routesB.js` | `server/admin/sales/model.js` listOf() |
@@ -152,7 +152,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /ops/sales/scoreboard/rows` | `server/admin/sales/routesB2.js` | `server/admin/sales/scoreboard.js` build(), load(), rows() |
 | `GET /ops/sales/search` | `server/admin/sales/routes.js` | `server/admin/sales/lists.js` search() |
 | `PUT /ops/sales/settings` | `server/admin/sales/routes.js` | `server/admin/sales/callMode.js` cleanRules()<br>`server/admin/sales/fit.js` cleanRule()<br>`server/admin/sales/templates.js` cleanTemplates() |
-| `GET /ops/sales/statement/:partnerId` | `server/admin/sales/routesB.js` | `jobQueue.js` define()<br>`server/admin/sales/calendar.js` readNow()<br>`server/admin/sales/email.js` readNow() |
+| `GET /ops/sales/statement/:partnerId` | `server/admin/sales/routesB.js` | `server/admin/sales/calendar.js` readNow()<br>`server/admin/sales/email.js` readNow()<br>`server/jobs/jobQueue.js` define() |
 | `GET /ops/sales/steward-orgs` | `server/admin/sales/routes.js` | `server/admin/sales/stewardLink.js` candidates()<br>→ `shared/numbers/households.js`, `shared/numbers/orgTime.js` |
 | `GET /ops/sales/tasks` | `server/admin/sales/routes.js` | `server/admin/sales/activities.js` tasks() |
 | `DELETE /ops/sales/terms/:id` | `server/admin/sales/routesB.js` | `server/admin/sales/partners.js` removeTerm()<br>→ `shared/numbers/partnerPayout.js` |
@@ -181,8 +181,8 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /admin/tickets/:id/reply` | `routes/agent.js` | the handler itself |
 | `GET /agent/daily-line` | `routes/agent.js` | `server/ai/aiClient.js` AI_OFF_MESSAGE(), aiGate() |
 | `GET /agent/drafts` | `routes/agent.js` | `server/drafts/render.js` renderDrafts()<br>→ `shared/numbers/draftRender.js`, `shared/numbers/index.js` |
-| `POST /agent/drafts/:id/from-template` | `routes/agent.js` | `emailCompose.js` templateFor(), templateTextFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
-| `POST /agent/drafts/:id/restore` | `routes/agent.js` | `emailCompose.js` templateFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `POST /agent/drafts/:id/from-template` | `routes/agent.js` | `server/mail/emailCompose.js` templateFor(), templateTextFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `POST /agent/drafts/:id/restore` | `routes/agent.js` | `server/mail/emailCompose.js` templateFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
 | `GET /agent/instructions` | `routes/agent.js` | the handler itself |
 | `POST /agent/instructions` | `routes/agent.js` | `routes/why.js` talkedAnswer()<br>`server/ai/aiClient.js` anthropicFor()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `figureSources.js`, `shared/numbers/answerUnit.js`, `shared/numbers/events.js`, `shared/numbers/index.js`, `shared/numbers/lapseRule.js` |
 | `POST /agent/instructions/:id/confirm` | `routes/agent.js` | `shared/numbers/orgTime.js` orgToday() |
@@ -200,7 +200,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /agent/waiting/agent_draft/:id/reopen` | `routes/agent.js` | `shared/numbers/thanks.js`<br>→ `shared/numbers/giftCount.js` |
 | `POST /agent/writes/:id/undo` | `routes/agent.js` | the handler itself |
 | `POST /ai/column-map` | `routes/agent.js` | `server/ai/aiClient.js` anthropicFor() |
-| `POST /ai/draft-email` | `routes/agent.js` | `draftCheck.js` checkDraft(), draftRecord()<br>`server/ai/aiClient.js` aiGate(), anthropicFor(), recordAiFallback()<br>`server/ai/whyNot.js` isAdminReq(), whyNot()<br>→ `shared/numbers/draftFigures.js` |
+| `POST /ai/draft-email` | `routes/agent.js` | `server/ai/aiClient.js` aiGate(), anthropicFor(), recordAiFallback()<br>`server/ai/whyNot.js` isAdminReq(), whyNot()<br>`server/mail/draftCheck.js` checkDraft(), draftRecord()<br>→ `shared/numbers/draftFigures.js` |
 | `POST /ai/stream` | `routes/agent.js` | `server/ai/aiClient.js` AI_OFF_MESSAGE(), aiGate(), anthropicFor() |
 | `POST /help/ask` | `routes/agent.js` | `server/ai/aiClient.js` AI_OFF_MESSAGE(), aiGate(), anthropicFor() |
 | `POST /help/feedback` | `routes/agent.js` | the handler itself |
@@ -229,7 +229,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /sequences/tracked/:id/turn-on-preview` | `routes/agent.js` | `server/outreach/sendsOff.js` sequenceActivationProblem()<br>→ `shared/numbers/draftRender.js` |
 | `POST /sequences/tracked/run` | `routes/agent.js` | the handler itself |
 | `GET /workflows` | `routes/agent.js` | `shared/numbers/orgTime.js` addDays(), orgToday() |
-| `PUT /workflows/:id` | `routes/agent.js` | `workflowsToJourneys.js` CONVERTIBLE(), convertWorkflows() |
+| `PUT /workflows/:id` | `routes/agent.js` | `server/mail/workflowsToJourneys.js` CONVERTIBLE(), convertWorkflows() |
 | `GET /workflows/:id/runs` | `routes/agent.js` | the handler itself |
 | `POST /workflows/run-sweeps` | `routes/agent.js` | the handler itself |
 | `POST /workflows/simulate` | `routes/agent.js` | the handler itself |
@@ -277,19 +277,19 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /auction-items/:id/winner` | `routes/auctions.js` | `auctionCore.js` cents(), dollars(), fmtMoney(), hashToken(), itemStates(), randomToken() |
 | `GET /auction-items/:id/winner-preview` | `routes/auctions.js` | `auctionCore.js` itemStates()<br>`server/shared/pictures.js` readPhotos() |
 | `POST /auction-refund-flags/:id/resolve` | `routes/auctions.js` | the handler itself |
-| `GET /auction/:slug` | `routes/auctions.js` | `auctionCore.js` cents(), deductibleSentence(), itemStates(), minNextBidCents()<br>`publicUrl.js` publicAppUrl()<br>`server/shared/pictures.js` focusCss(), pictureHtml(), readPhotos() |
+| `GET /auction/:slug` | `routes/auctions.js` | `auctionCore.js` cents(), deductibleSentence(), itemStates(), minNextBidCents()<br>`server/shared/pictures.js` focusCss(), pictureHtml(), readPhotos()<br>`server/shared/publicUrl.js` publicAppUrl() |
 | `POST /auction/:slug/bid` | `routes/auctions.js` | `auctionCore.js` cents(), dollars(), minNextBidCents() |
 | `POST /auction/:slug/register` | `routes/auctions.js` | `auctionCore.js` hashToken(), randomToken() |
 | `GET /auction/:slug/signin` | `routes/auctions.js` | the handler itself |
 | `POST /auction/:slug/signin` | `routes/auctions.js` | `auctionCore.js` hashToken(), randomToken() |
-| `POST /auction/:slug/signin-link` | `routes/auctions.js` | `auctionCore.js` hashToken(), randomToken()<br>`publicUrl.js` publicAppUrl()<br>`routes/email.js` brandEmailHeaderHtml(), donorMailDecision()<br>→ `shared/numbers/orgTime.js` |
+| `POST /auction/:slug/signin-link` | `routes/auctions.js` | `auctionCore.js` hashToken(), randomToken()<br>`routes/email.js` brandEmailHeaderHtml(), donorMailDecision()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `GET /auction/:slug/status` | `routes/auctions.js` | `auctionCore.js` cents(), itemStates(), minNextBidCents() |
 | `GET /auction/pay/:token` | `routes/auctions.js` | `auctionCore.js` cents(), deductibleCents(), resolvePayToken()<br>`server/shared/pictures.js` pictureHtml(), readPhotos() |
 | `GET /auctions` | `routes/auctions.js` | the handler itself |
 | `POST /auctions` | `routes/auctions.js` | `auctionCore.js` slugify() |
-| `GET /auctions/:id` | `routes/auctions.js` | `auctionCore.js` cents(), deductibleCents(), dollars(), itemStates(), payToken()<br>`publicUrl.js` publicAppUrl()<br>`server/shared/pictures.js` readPhotos() |
+| `GET /auctions/:id` | `routes/auctions.js` | `auctionCore.js` cents(), deductibleCents(), dollars(), itemStates(), payToken()<br>`server/shared/pictures.js` readPhotos()<br>`server/shared/publicUrl.js` publicAppUrl() |
 | `PUT /auctions/:id` | `routes/auctions.js` | the handler itself |
-| `POST /auctions/:id/closing-note` | `routes/auctions.js` | `publicUrl.js` publicAppUrl() |
+| `POST /auctions/:id/closing-note` | `routes/auctions.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `POST /auctions/:id/items` | `routes/auctions.js` | `auctionCore.js` dollars() |
 | `POST /auctions/:id/winner-emails` | `routes/auctions.js` | `auctionCore.js` itemStates() |
 | `POST /auctions/run-unpaid-sweep` | `routes/auctions.js` | the handler itself |
@@ -301,12 +301,12 @@ LEDGER-1 or a later build makes each one a single source.
 |---|---|---|
 | `GET /admin/billing-diagnostic` | `routes/billing.js` | the handler itself |
 | `GET /admin/close-links` | `routes/billing.js` | `closeLink.js` CLOSE_PLANS(), planAmountUsd()<br>→ `shared/numbers/orgTime.js` |
-| `POST /admin/close-links` | `routes/billing.js` | `closeLink.js` checkoutSessionParams(), planAmountUsd(), validateCloseLink(), validateOrgClose()<br>`publicUrl.js` publicAppUrl()<br>`trialEnd.js` computeTrialEnd()<br>→ `shared/numbers/orgTime.js` |
+| `POST /admin/close-links` | `routes/billing.js` | `closeLink.js` checkoutSessionParams(), planAmountUsd(), validateCloseLink(), validateOrgClose()<br>`server/shared/publicUrl.js` publicAppUrl()<br>`trialEnd.js` computeTrialEnd()<br>→ `shared/numbers/orgTime.js` |
 | `GET /admin/data-integrity` | `routes/billing.js` | the handler itself |
 | `POST /admin/data-integrity/fix` | `routes/billing.js` | the handler itself |
 | `POST /admin/debug/sentry-test` | `routes/billing.js` | the handler itself |
-| `POST /admin/jobs/:id/retry` | `routes/billing.js` | `jobQueue.js` retry() |
-| `GET /admin/jobs/failed` | `routes/billing.js` | `jobQueue.js` deadJobs(), refreshHealth() |
+| `POST /admin/jobs/:id/retry` | `routes/billing.js` | `server/jobs/jobQueue.js` retry() |
+| `GET /admin/jobs/failed` | `routes/billing.js` | `server/jobs/jobQueue.js` deadJobs(), refreshHealth() |
 | `GET /admin/lost-and-found` | `routes/billing.js` | the handler itself |
 | `GET /admin/metrics` | `routes/billing.js` | `orgKind.js`<br>`shared/numbers/orgTime.js` orgPeriodBounds() |
 | `POST /admin/metrics/target` | `routes/billing.js` | the handler itself |
@@ -329,7 +329,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /admin/orgs/:id/internal-test-price` | `routes/billing.js` | the handler itself |
 | `POST /admin/orgs/:id/kind` | `routes/billing.js` | `orgKind.js` |
 | `GET /admin/orgs/:id/mail` | `routes/billing.js` | the handler itself |
-| `POST /admin/orgs/:id/mail-switches` | `routes/billing.js` | `mailPolicy.js` mailSwitches()<br>`orgKind.js` isDemoOrg()<br>`routes/mailTypes.js` adminTypes()<br>→ `shared/numbers/orgTime.js` |
+| `POST /admin/orgs/:id/mail-switches` | `routes/billing.js` | `orgKind.js` isDemoOrg()<br>`routes/mailTypes.js` adminTypes()<br>`server/mail/mailPolicy.js` mailSwitches()<br>→ `shared/numbers/orgTime.js` |
 | `POST /admin/orgs/:id/mail-test` | `routes/billing.js` | the handler itself |
 | `POST /admin/orgs/:id/mark-onboarded` | `routes/billing.js` | the handler itself |
 | `POST /admin/orgs/:id/qbo-sync` | `routes/billing.js` | the handler itself |
@@ -338,14 +338,14 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /admin/orgs/:id/unarchive` | `routes/billing.js` | the handler itself |
 | `POST /admin/reconcile/run` | `routes/billing.js` | the handler itself |
 | `POST /admin/webhook-subscriptions/check` | `routes/billing.js` | the handler itself |
-| `POST /auth/forgot-password` | `routes/billing.js` | `publicUrl.js` publicAppUrl() |
-| `POST /auth/invite` | `routes/billing.js` | `contactInputs.js` checkContact()<br>`publicUrl.js` publicAppUrl()<br>`server/org/inviteMail.js` sendInvite()<br>`server/org/invites.js` inviteRefusal()<br>`server/org/teamAccess.js` saveOnInvite() |
+| `POST /auth/forgot-password` | `routes/billing.js` | `server/shared/publicUrl.js` publicAppUrl() |
+| `POST /auth/invite` | `routes/billing.js` | `server/org/inviteMail.js` sendInvite()<br>`server/org/invites.js` inviteRefusal()<br>`server/org/teamAccess.js` saveOnInvite()<br>`server/shared/contactInputs.js` checkContact()<br>`server/shared/publicUrl.js` publicAppUrl() |
 | `GET /auth/invite/:token` | `routes/billing.js` | the handler itself |
 | `POST /auth/invite/accept` | `routes/billing.js` | `server/auth/portfolio.js` flagFor()<br>`server/org/joinOrg.js` joinWithInvite()<br>`server/org/teamAccess.js` copyFromInvite()<br>`twoFactor.js` issueSession() |
-| `POST /auth/login` | `routes/billing.js` | `publicUrl.js` publicAppUrl()<br>`server/auth/portfolio.js` flagFor()<br>`twoFactor.js` clearFailures(), deviceLabel(), isDemoOrg(), isTrusted(), issueSession(), lockedUntil(), looksLikeRecovery(), mailUser(), recordFailure(), recoveryLeft(), rememberDevice(), sendEmailCode(), trustBrowser(), useEmailCode(), useRecoveryCode() |
+| `POST /auth/login` | `routes/billing.js` | `server/auth/portfolio.js` flagFor()<br>`server/shared/publicUrl.js` publicAppUrl()<br>`twoFactor.js` clearFailures(), deviceLabel(), isDemoOrg(), isTrusted(), issueSession(), lockedUntil(), looksLikeRecovery(), mailUser(), recordFailure(), recoveryLeft(), rememberDevice(), sendEmailCode(), trustBrowser(), useEmailCode(), useRecoveryCode() |
 | `POST /auth/logout` | `routes/billing.js` | `server/auth/sessionCookie.js` clearSessionCookies()<br>`twoFactor.js` revokeSessions() |
-| `POST /auth/register` | `routes/billing.js` | `contactInputs.js` checkContact()<br>`server/connections/alertReach.js` newOrgAlertDefaults()<br>`trialEnd.js` computeTrialEnd()<br>`twoFactor.js` issueSession() |
-| `POST /auth/register-org` | `routes/billing.js` | `contactInputs.js` checkContact()<br>`server/connections/alertReach.js` newOrgAlertDefaults()<br>`trialEnd.js` computeTrialEnd()<br>`twoFactor.js` issueSession() |
+| `POST /auth/register` | `routes/billing.js` | `server/connections/alertReach.js` newOrgAlertDefaults()<br>`server/shared/contactInputs.js` checkContact()<br>`trialEnd.js` computeTrialEnd()<br>`twoFactor.js` issueSession() |
+| `POST /auth/register-org` | `routes/billing.js` | `server/connections/alertReach.js` newOrgAlertDefaults()<br>`server/shared/contactInputs.js` checkContact()<br>`trialEnd.js` computeTrialEnd()<br>`twoFactor.js` issueSession() |
 | `POST /auth/reset-password` | `routes/billing.js` | the handler itself |
 | `POST /billing/band/agree` | `routes/billing.js` | the handler itself |
 | `POST /billing/band/apply-now` | `routes/billing.js` | the handler itself |
@@ -353,8 +353,8 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /billing/cancel` | `routes/billing.js` | the handler itself |
 | `GET /billing/cancel/:token` | `routes/billing.js` | `closeLink.js` closePlan(), firstChargeSentence()<br>→ `shared/numbers/orgTime.js` |
 | `POST /billing/cancel/:token` | `routes/billing.js` | the handler itself |
-| `POST /billing/create-checkout` | `routes/billing.js` | `publicUrl.js` publicAppUrl() |
-| `POST /billing/create-portal` | `routes/billing.js` | `publicUrl.js` publicAppUrl()<br>`stripeKeys.js` billingStripeMode() |
+| `POST /billing/create-checkout` | `routes/billing.js` | `server/shared/publicUrl.js` publicAppUrl() |
+| `POST /billing/create-portal` | `routes/billing.js` | `server/shared/publicUrl.js` publicAppUrl()<br>`stripeKeys.js` billingStripeMode() |
 | `GET /billing/donor-band` | `routes/billing.js` | the handler itself |
 | `POST /billing/donor-band/dismiss` | `routes/billing.js` | the handler itself |
 | `GET /billing/invoices` | `server/billing/invoices.js` | the handler itself |
@@ -400,7 +400,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /admin/orgs/:id/privacy` | `routes/clientSafe.js` | the handler itself |
 | `POST /admin/orgs/:id/privacy` | `routes/clientSafe.js` | the handler itself |
 | `POST /donors/:id/client` | `routes/clientSafe.js` | the handler itself |
-| `POST /donors/:id/client-email/remove` | `routes/clientSafe.js` | `clientSafe.js` |
+| `POST /donors/:id/client-email/remove` | `routes/clientSafe.js` | `server/shared/clientSafe.js` |
 | `GET /privacy` | `routes/clientSafe.js` | the handler itself |
 | `PUT /privacy` | `routes/clientSafe.js` | the handler itself |
 | `GET /privacy/clients` | `routes/clientSafe.js` | the handler itself |
@@ -408,8 +408,8 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /privacy/clients/upload` | `routes/clientSafe.js` | the handler itself |
 | `GET /privacy/held` | `routes/clientSafe.js` | the handler itself |
 | `POST /privacy/marks/:id/undo` | `routes/clientSafe.js` | the handler itself |
-| `GET /privacy/removals` | `routes/clientSafe.js` | `clientSafe.js` purgeRemovals() |
-| `POST /privacy/removals/:id/undo` | `routes/clientSafe.js` | `clientSafe.js` purgeRemovals() |
+| `GET /privacy/removals` | `routes/clientSafe.js` | `server/shared/clientSafe.js` purgeRemovals() |
+| `POST /privacy/removals/:id/undo` | `routes/clientSafe.js` | `server/shared/clientSafe.js` purgeRemovals() |
 
 ## connections
 
@@ -528,15 +528,15 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /donors` | `server/donors/routes.js` | `orgUsers.js` orgUser(), refuse()<br>`server/donors/donorList.js` cellsFor()<br>`server/donors/donorTags.js` visibleTags()<br>`server/donors/householdList.js`<br>`server/donors/listPage.js` pageSql()<br>`server/donors/ownerName.js` withLiveOwnerNames()<br>`server/donors/personMatch.js` FOLD(), foldedPattern(), matchReasonWords(), personMatchReasonSql()<br>`server/groups/groups.js` directoryRoles(), totalFromRoleCounts()<br>`server/money/matchingGifts.js` lookupMatchingGift()<br>`server/wealth/prospect.js` canSee(), roomToGive()<br>`shared/numbers/giftCount.js` DONOR_GIFT_COUNT()<br>`shared/numbers/isDonor.js` typesOnRead()<br>`shared/numbers/lastGift.js` LAST_GIFT_REFUNDED()<br>`shared/numbers/lifetime.js` lifetimeCents()<br>→ `shared/numbers/donorLabel.js`, `shared/numbers/everyone.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundLines.js`, `shared/numbers/givesMonthly.js`, `shared/numbers/householdGiving.js`, `shared/numbers/households.js`, `shared/numbers/lapse.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/thanks.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/wealthScore.js` |
 | `POST /donors` | `server/donors/routes.js` | `server/donors/addPerson.js` addPerson()<br>`server/shared/requestKey.js` |
 | `DELETE /donors/:id` | `server/donors/routes.js` | `server/donors/personLinks.js` receiptQuestion(), shortName(), whatGoesWith()<br>`server/donors/personTrash.js` trashPeople()<br>→ `shared/numbers/pledges.js` |
-| `GET /donors/:id` | `server/donors/routes.js` | `contactInputs.js` contactFlags()<br>`server/donors/donorTags.js` visibleTags()<br>`server/mail/sealedMail.js` openInteractions()<br>`server/money/matchingGifts.js` lookupMatchingGift()<br>`shared/numbers/giftCount.js` DONOR_GIFT_COUNT()<br>`shared/numbers/giftHistoryHead.js`<br>`shared/numbers/isDonor.js` typesOnRead()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/scheduled.js` SCHEDULED()<br>`shared/numbers/thanks.js` RECEIPT_JSON(), THANKED()<br>→ `shared/numbers/donorLabel.js`, `shared/numbers/fundLines.js`, `shared/numbers/money.js` |
-| `PUT /donors/:id` | `server/donors/routes.js` | `contactInputs.js` checkContact()<br>`server/dataHealth/integrity.js` emailWarning()<br>`server/donors/birthdayTasks.js` followBirthday()<br>`server/donors/donorTags.js` keepInternal(), visibleTags()<br>`server/donors/itemRefs.js` links()<br>`server/money/matchingGifts.js` lookupMatchingGift()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/everyone.js`, `shared/numbers/money.js` |
+| `GET /donors/:id` | `server/donors/routes.js` | `server/donors/donorTags.js` visibleTags()<br>`server/mail/sealedMail.js` openInteractions()<br>`server/money/matchingGifts.js` lookupMatchingGift()<br>`server/shared/contactInputs.js` contactFlags()<br>`shared/numbers/giftCount.js` DONOR_GIFT_COUNT()<br>`shared/numbers/giftHistoryHead.js`<br>`shared/numbers/isDonor.js` typesOnRead()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/scheduled.js` SCHEDULED()<br>`shared/numbers/thanks.js` RECEIPT_JSON(), THANKED()<br>→ `shared/numbers/donorLabel.js`, `shared/numbers/fundLines.js`, `shared/numbers/money.js` |
+| `PUT /donors/:id` | `server/donors/routes.js` | `server/dataHealth/integrity.js` emailWarning()<br>`server/donors/birthdayTasks.js` followBirthday()<br>`server/donors/donorTags.js` keepInternal(), visibleTags()<br>`server/donors/itemRefs.js` links()<br>`server/money/matchingGifts.js` lookupMatchingGift()<br>`server/shared/contactInputs.js` checkContact()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/everyone.js`, `shared/numbers/money.js` |
 | `PATCH /donors/:id/about-them` | `server/donors/routes.js` | the handler itself |
 | `POST /donors/:id/archive` | `server/donors/records.js` | the handler itself |
 | `PATCH /donors/:id/assign` | `server/donors/routes.js` | `orgUsers.js` orgUser(), refuse()<br>`server/donors/timelineLine.js` timelineLine()<br>`server/shared/personLock.js` withPersonLock()<br>→ `shared/numbers/orgTime.js` |
 | `GET /donors/:id/attachments` | `server/donors/interactions.js` | the handler itself |
 | `POST /donors/:id/brief` | `server/donors/interactions.js` | `server/ai/aiClient.js` AI_OFF_MESSAGE(), anthropicFor()<br>`server/donors/briefComplete.js` completeBrief()<br>`server/donors/briefFast.js` BRIEF_MODEL(), cachedBrief(), fingerprint(), openingLines(), scrub(), startStream(), vocabularyRule(), wantsStream()<br>`server/donors/briefTemplate.js` answer(), templateBrief()<br>`server/donors/briefWhole.js` wholeBrief()<br>`server/money/money.js` toCents() |
 | `GET /donors/:id/brief-rows` | `server/donors/interactions.js` | the handler itself |
-| `PATCH /donors/:id/contact` | `server/donors/routes.js` | `contactInputs.js` checkContact()<br>`server/dataHealth/integrity.js` emailWarning()<br>→ `shared/numbers/everyone.js`, `shared/numbers/money.js` |
+| `PATCH /donors/:id/contact` | `server/donors/routes.js` | `server/dataHealth/integrity.js` emailWarning()<br>`server/shared/contactInputs.js` checkContact()<br>→ `shared/numbers/everyone.js`, `shared/numbers/money.js` |
 | `POST /donors/:id/conversations` | `server/donors/interactions.js` | `server/donors/meetings.js` lastContactWith()<br>`server/donors/touchTypes.js` completePlanned(), prepare()<br>`server/donors/touchUndo.js` afterTouch()<br>`server/effects/afterChange.js` afterChange()<br>`server/money/money.js` parseMoneyOrThrow(), toDollars()<br>`server/tasks/logClose.js` carrySameStep(), closeOnLog()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/events.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js` |
 | `GET /donors/:id/deceased` | `server/donors/deceased.js` | the handler itself |
 | `POST /donors/:id/deceased` | `server/donors/deceased.js` | the handler itself |
@@ -551,7 +551,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /donors/:id/history` | `server/donors/records.js` | the handler itself |
 | `POST /donors/:id/interactions` | `server/donors/interactions.js` | `server/effects/afterChange.js` afterChange()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js` |
 | `GET /donors/:id/materials` | `server/donors/relationships.js` | `server/wealth/prospect.js` canSee()<br>→ `shared/numbers/giftCount.js`, `shared/numbers/orgTime.js`, `shared/numbers/served.js` |
-| `POST /donors/:id/materials` | `server/donors/relationships.js` | `shared/numbers/orgTime.js` orgToday()<br>`webAddress.js` webAddress() |
+| `POST /donors/:id/materials` | `server/donors/relationships.js` | `server/shared/webAddress.js` webAddress()<br>`shared/numbers/orgTime.js` orgToday() |
 | `GET /donors/:id/merged-from` | `server/donors/householdSplit.js` | the handler itself |
 | `GET /donors/:id/next-step` | `server/donors/touchUndo.js` | `server/donors/donorStatus.js` todayFor()<br>`server/tasks/nextStep.js` nextStepsFor()<br>→ `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/giftCount.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseRule.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/tags.js` |
 | `POST /donors/:id/not-deceased` | `server/donors/deceased.js` | the handler itself |
@@ -577,7 +577,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /donors/:id/volunteer-hours` | `server/donors/relationships.js` | `server/volunteers/personShifts.js` personShifts()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/served.js` SERVED(), SERVED_SENTENCE() |
 | `POST /donors/:id/volunteer-hours` | `server/donors/relationships.js` | `server/volunteers/longHours.js` longHoursQuestion() |
 | `GET /donors/:id/volunteer-hours.csv` | `server/donors/relationships.js` | the handler itself |
-| `POST /donors/:id/volunteer-link` | `server/donors/relationships.js` | `publicUrl.js` publicAppUrl() |
+| `POST /donors/:id/volunteer-link` | `server/donors/relationships.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `GET /donors/:id/volunteer-profile` | `server/donors/relationships.js` | `server/volunteers/volunteerRecord.js` readRecord()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/volunteerStatus.js` |
 | `POST /donors/:id/volunteer-qualifications` | `server/donors/relationships.js` | the handler itself |
 | `POST /donors/:id/year-end-statement` | `server/donors/gifts.js` | the handler itself |
@@ -610,7 +610,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /gifts/:id/refunds` | `server/donors/refunds.js` | the handler itself |
 | `POST /gifts/:id/restore` | `server/donors/giftDeleteUndo.js` | `server/effects/afterChange.js` afterChange()<br>`server/effects/writeEffects.js` finish(), onClient()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js` |
 | `POST /gifts/new-person` | `server/donors/quickAdd.js` | `server/donors/addPerson.js` addPerson()<br>`server/donors/giftAttribution.js` checkAttribution()<br>`server/donors/gifts.js` body()<br>→ `shared/numbers/fundLines.js`, `shared/numbers/giftOutlier.js`, `shared/numbers/money.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js` |
-| `POST /giving-pages/:id/fundraisers` | `server/donors/people.js` | `publicUrl.js` publicAppUrl()<br>`server/donors/timelineLine.js` timelineLine()<br>→ `shared/numbers/orgTime.js` |
+| `POST /giving-pages/:id/fundraisers` | `server/donors/people.js` | `server/donors/timelineLine.js` timelineLine()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `GET /giving-pages/:id/membership-data` | `server/donors/people.js` | `membershipPage.js` memberCount() |
 | `GET /giving-pages/:id/page/preview` | `server/donors/people.js` | `givingPageEdit.js` sameJson(), settingsOf() |
 | `GET /giving-pages/:id/volunteer-data` | `server/donors/people.js` | `volunteerPage.js` pageData()<br>→ `figureSources.js`, `shared/numbers/orgTime.js` |
@@ -618,7 +618,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /households` | `server/donors/relationships.js` | the handler itself |
 | `DELETE /households/:id` | `server/donors/relationships.js` | the handler itself |
 | `GET /households/:id` | `server/donors/relationships.js` | `server/donors/householdDetail.js` detail(), photoUrlFor()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/householdGiving.js` |
-| `PUT /households/:id` | `server/donors/relationships.js` | `auditTrail.js` diffFields() |
+| `PUT /households/:id` | `server/donors/relationships.js` | `server/shared/auditTrail.js` diffFields() |
 | `GET /interaction-files/:id` | `server/donors/interactions.js` | `server/donors/interactionFiles.js` sanitizeFilename(), verifyFileUrl()<br>`server/shared/assetStore.js` ASSET_ID_RE(), getThemeAsset() |
 | `DELETE /interactions/:id` | `server/donors/interactions.js` | the handler itself |
 | `PUT /interactions/:id` | `server/donors/interactions.js` | `server/donors/touchTypes.js`<br>`server/mail/sealedMail.js` openInteraction(), resealEdited() |
@@ -639,10 +639,10 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /photos/bulk` | `server/donors/people.js` | the handler itself |
 | `POST /photos/run` | `server/donors/people.js` | the handler itself |
 | `DELETE /pledges/:id` | `server/donors/gifts.js` | `server/donors/pledgeDelete.js` deleteRefusal(), paymentsByPledge()<br>`server/donors/pledgePayments.js` deletedLine()<br>→ `shared/numbers/money.js`, `shared/numbers/pledges.js` |
-| `PUT /pledges/:id` | `server/donors/gifts.js` | `auditTrail.js` sameValue()<br>`server/donors/timelineLine.js` lineMoney()<br>`server/effects/afterChange.js` afterChange()<br>`server/money/money.js` parseMoneyOrThrow(), toDollars()<br>`shared/numbers/pledges.js` PAID_OF()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/rhythm.js` |
+| `PUT /pledges/:id` | `server/donors/gifts.js` | `server/donors/timelineLine.js` lineMoney()<br>`server/effects/afterChange.js` afterChange()<br>`server/money/money.js` parseMoneyOrThrow(), toDollars()<br>`server/shared/auditTrail.js` sameValue()<br>`shared/numbers/pledges.js` PAID_OF()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/rhythm.js` |
 | `GET /pledges/:id/installments` | `server/donors/gifts.js` | the handler itself |
 | `PUT /pledges/:id/installments` | `server/donors/gifts.js` | `server/money/money.js` toCents() |
-| `POST /pledges/:id/resend` | `server/donors/gifts.js` | `routes/email.js` donorMailDecision(), sendPledgeReminderEmail()<br>`sendGate.js` recordStaffConfirm()<br>→ `shared/numbers/orgTime.js` |
+| `POST /pledges/:id/resend` | `server/donors/gifts.js` | `routes/email.js` donorMailDecision(), sendPledgeReminderEmail()<br>`server/mail/sendGate.js` recordStaffConfirm()<br>→ `shared/numbers/orgTime.js` |
 | `POST /pledges/process-reminders` | `server/donors/gifts.js` | the handler itself |
 | `POST /pledges/run-reminders` | `server/donors/gifts.js` | the handler itself |
 | `POST /receipts/:id/email` | `server/donors/receiptEmail.js` | the handler itself |
@@ -680,7 +680,7 @@ LEDGER-1 or a later build makes each one a single source.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `GET /campaigns/:id/as-sent` | `routes/emailsSent.js` | `campaignDelivery.js` deliveryFor() |
+| `GET /campaigns/:id/as-sent` | `routes/emailsSent.js` | `server/mail/campaignDelivery.js` deliveryFor() |
 | `GET /donors/:id/emails-received` | `routes/emailsSent.js` | the handler itself |
 | `GET /donors/:id/emails-received/:kind/:ref` | `routes/emailsSent.js` | the handler itself |
 | `GET /emails/journey/:draftId/as-sent` | `routes/emailsSent.js` | the handler itself |
@@ -701,7 +701,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /email-templates/:id/history` | `routes/emailTemplates.js` | the handler itself |
 | `POST /email-templates/:id/preview` | `routes/emailTemplates.js` | the handler itself |
 | `POST /email-templates/:id/publish` | `routes/emailTemplates.js` | the handler itself |
-| `POST /email-templates/:id/test` | `routes/emailTemplates.js` | `mailPolicy.js` categoryOf()<br>`routes/email.js` demoMailNote(), orgMaySendEmail()<br>`server/mail/testSendWords.js` afterError()<br>→ `shared/numbers/orgTime.js` |
+| `POST /email-templates/:id/test` | `routes/emailTemplates.js` | `routes/email.js` demoMailNote(), orgMaySendEmail()<br>`server/mail/mailPolicy.js` categoryOf()<br>`server/mail/testSendWords.js` afterError()<br>→ `shared/numbers/orgTime.js` |
 | `GET /email-templates/:id/usage` | `routes/emailTemplates.js` | the handler itself |
 | `GET /watch/:orgSlug/:provider/:videoId` | `routes/emailTemplates.js` | the handler itself |
 
@@ -721,7 +721,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /events` | `server/events/routes.js` | `server/numbers/numbers.js` eventsRaised()<br>→ `figureSources.js`, `shared/numbers/events.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/refunds.js` |
 | `POST /events` | `server/events/routes.js` | `routes/stockPhotos.js` stockPictureForOrg() |
 | `DELETE /events/:id` | `server/events/eventRemoval.js` | `server/events/attendanceLines.js` dropEventLines() |
-| `GET /events/:id` | `server/events/routes.js` | `figureSources.js`<br>`publicUrl.js` publicAppUrl()<br>`server/events/capacity.js` placesTaken(), seats()<br>`server/events/freeTickets.js` pageState()<br>`server/numbers/numbers.js` eventsRaised()<br>`server/volunteers/eventTeam.js` eventTeam()<br>`shared/numbers/donorLabel.js` HAS_GIVEN(), donorLabel()<br>→ `shared/numbers/bunt.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/thankBacklog.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js` |
+| `GET /events/:id` | `server/events/routes.js` | `figureSources.js`<br>`server/events/capacity.js` placesTaken(), seats()<br>`server/events/freeTickets.js` pageState()<br>`server/numbers/numbers.js` eventsRaised()<br>`server/shared/publicUrl.js` publicAppUrl()<br>`server/volunteers/eventTeam.js` eventTeam()<br>`shared/numbers/donorLabel.js` HAS_GIVEN(), donorLabel()<br>→ `shared/numbers/bunt.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/thankBacklog.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js` |
 | `PUT /events/:id` | `server/events/routes.js` | the handler itself |
 | `POST /events/:id/attendance` | `server/events/routes.js` | `server/events/attendanceLines.js` syncAttendanceLine()<br>`server/events/missedYou.js` refresh()<br>`shared/numbers/orgTime.js` civilOf(), orgToday() |
 | `POST /events/:id/attendees` | `server/events/routes.js` | `server/donors/connections.js` addConnection()<br>`server/events/capacity.js` gate()<br>`server/events/typedGuest.js` typedGuestPerson()<br>`server/shared/personMatch.js` findPersonId()<br>→ `figureSources.js`, `shared/numbers/broughtIn.js` |
@@ -752,7 +752,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `DELETE /events/:id/tables/:tableId` | `server/events/routes.js` | the handler itself |
 | `PUT /events/:id/tables/:tableId` | `server/events/routes.js` | the handler itself |
 | `GET /events/:id/waitlist` | `server/events/routes.js` | the handler itself |
-| `POST /events/:id/waitlist/:wid/offer` | `server/events/routes.js` | `publicUrl.js` publicAppUrl()<br>`routes/email.js` brandEmailHeaderHtml(), demoMailNote()<br>→ `shared/numbers/orgTime.js` |
+| `POST /events/:id/waitlist/:wid/offer` | `server/events/routes.js` | `routes/email.js` brandEmailHeaderHtml(), demoMailNote()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `GET /ticket/:code.png` | `server/events/publicPage.js` | the handler itself |
 
 ## finance
@@ -831,8 +831,8 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /mailbox/never-log` | `routes/finance.js` | the handler itself |
 | `DELETE /mailbox/never-log/:id` | `routes/finance.js` | the handler itself |
 | `GET /meetings/by-staff` | `routes/finance.js` | `figureSources.js` figureValue()<br>→ `shared/numbers/bunt.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/thankBacklog.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js` |
-| `GET /oauth/:provider/callback` | `routes/finance.js` | `publicUrl.js` oauthLandingUrl() |
-| `POST /oauth/:provider/complete` | `routes/finance.js` | `jobQueue.js` enqueue()<br>`server/money/money.js`<br>`server/shared/oauthFlow.js` mailboxAddress(), oauthEnv(), stateMatches() |
+| `GET /oauth/:provider/callback` | `routes/finance.js` | `server/shared/publicUrl.js` oauthLandingUrl() |
+| `POST /oauth/:provider/complete` | `routes/finance.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/money/money.js`<br>`server/shared/oauthFlow.js` mailboxAddress(), oauthEnv(), stateMatches() |
 | `POST /oauth/:provider/disconnect` | `routes/finance.js` | the handler itself |
 | `POST /oauth/:provider/start` | `routes/finance.js` | `orgKind.js`<br>`server/shared/oauthFlow.js` oauthEnv(), signState() |
 | `GET /oauth/status` | `routes/finance.js` | `server/shared/oauthFlow.js` oauthEnv() |
@@ -865,26 +865,26 @@ LEDGER-1 or a later build makes each one a single source.
 | Route | Registered in | Computed by |
 |---|---|---|
 | `DELETE /account` | `routes/give.js` | the handler itself |
-| `POST /account/aliases` | `routes/give.js` | `publicUrl.js` publicAppUrl()<br>`routes/email.js` consumerEmailHtml()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/aliases` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `DELETE /account/aliases/:id` | `routes/give.js` | the handler itself |
 | `POST /account/aliases/verify` | `routes/give.js` | `routes/email.js` linkAccountEmail()<br>→ `shared/numbers/orgTime.js` |
-| `POST /account/change-email` | `routes/give.js` | `publicUrl.js` publicAppUrl()<br>`routes/email.js` consumerEmailHtml()<br>→ `shared/numbers/orgTime.js` |
-| `POST /account/change-email/confirm` | `routes/give.js` | `publicUrl.js` publicAppUrl()<br>`routes/email.js` consumerEmailHtml()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/change-email` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/change-email/confirm` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `POST /account/change-password` | `routes/give.js` | the handler itself |
 | `GET /account/dashboard` | `routes/give.js` | `server/org/einLine.js` einLineOf()<br>`shared/numbers/index.js`<br>→ `shared/numbers/allGifts.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
 | `DELETE /account/follows/:id` | `routes/give.js` | the handler itself |
 | `POST /account/link-verify` | `routes/give.js` | the handler itself |
 | `POST /account/links/:id/relink` | `routes/give.js` | the handler itself |
 | `POST /account/links/:id/unlink` | `routes/give.js` | the handler itself |
-| `POST /account/login` | `routes/give.js` | `publicUrl.js` publicAppUrl()<br>`routes/email.js` consumerEmailHtml()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/login` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `POST /account/logout` | `routes/give.js` | the handler itself |
 | `GET /account/me` | `routes/give.js` | the handler itself |
 | `POST /account/orgs/add` | `routes/give.js` | the handler itself |
 | `GET /account/recurring` | `routes/give.js` | the handler itself |
-| `POST /account/request-link` | `routes/give.js` | `publicUrl.js` publicAppUrl()<br>`routes/email.js` consumerEmailHtml()<br>→ `shared/numbers/orgTime.js` |
-| `POST /account/request-reset` | `routes/give.js` | `publicUrl.js` publicAppUrl()<br>`routes/email.js` consumerEmailHtml()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/request-link` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/request-reset` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `POST /account/reset` | `routes/give.js` | the handler itself |
-| `POST /account/signup` | `routes/give.js` | `publicUrl.js` publicAppUrl()<br>`routes/email.js` consumerEmailHtml()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/signup` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `GET /account/tax-summary` | `routes/give.js` | `shared/numbers/index.js`<br>→ `shared/numbers/allGifts.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
 | `POST /account/verify` | `routes/give.js` | `routes/email.js` linkAccountEmail()<br>→ `shared/numbers/orgTime.js` |
 | `POST /assets/run-purge` | `routes/give.js` | `server/shared/assetStore.js` purgeExpiredAssets() |
@@ -892,7 +892,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /campaign-templates` | `routes/give.js` | `shared/numbers/orgTime.js` orgToday() |
 | `PUT /campaigns/:id/match` | `routes/give.js` | the handler itself |
 | `GET /campaigns/:id/plan` | `routes/give.js` | `shared/numbers/orgTime.js` orgToday() |
-| `POST /campaigns/from-template` | `routes/give.js` | `emailCompose.js` campaignFromTemplate()<br>`publicUrl.js` publicAppUrl()<br>`routes/stockPhotos.js` stockPictureForOrg()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/lastGift.js` |
+| `POST /campaigns/from-template` | `routes/give.js` | `routes/stockPhotos.js` stockPictureForOrg()<br>`server/mail/emailCompose.js` campaignFromTemplate()<br>`server/shared/publicUrl.js` publicAppUrl()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/lastGift.js` |
 | `GET /connections` | `routes/give.js` | `server/connections/honest.js` connectionsFor()<br>`shared/numbers/orgTime.js` orgToday() |
 | `GET /connections/:id/gifts` | `routes/give.js` | `shared/numbers/orgTime.js` addDays(), orgToday() |
 | `GET /connections/:id/log` | `routes/give.js` | `server/connections/history.js` withHistory() |
@@ -910,7 +910,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /gift-starts` | `routes/give.js` | `shared/numbers/orgTime.js` orgPeriodBounds() |
 | `POST /gift-starts/:id/dismiss` | `routes/give.js` | `server/give/giftStartSteps.js` markDismissed()<br>→ `figureSources.js`, `shared/numbers/orgTime.js` |
 | `GET /gift-starts/:id/draft` | `routes/give.js` | the handler itself |
-| `POST /gift-starts/:id/send` | `routes/give.js` | `orgKind.js` isDemoOrg()<br>`routes/email.js` donorMailDecision(), unsubscribeEmailFooterHtml()<br>`sendGate.js` recordStaffConfirm()<br>`server/give/giftStartSteps.js` markSent()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `figureSources.js` |
+| `POST /gift-starts/:id/send` | `routes/give.js` | `orgKind.js` isDemoOrg()<br>`routes/email.js` donorMailDecision(), unsubscribeEmailFooterHtml()<br>`server/give/giftStartSteps.js` markSent()<br>`server/mail/sendGate.js` recordStaffConfirm()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `figureSources.js` |
 | `GET /gift-starts/notice` | `routes/give.js` | the handler itself |
 | `POST /gift-starts/notice/seen` | `routes/give.js` | the handler itself |
 | `POST /gift-starts/sweep` | `routes/give.js` | `server/give/giftStartSteps.js` sweep()<br>→ `figureSources.js`, `shared/numbers/orgTime.js` |
@@ -922,7 +922,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `DELETE /giving-pages/:id` | `routes/give.js` | `server/removal/removal.js` plan() |
 | `PUT /giving-pages/:id` | `routes/give.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>→ `shared/numbers/scheduled.js` |
 | `PUT /giving-pages/:id/ab-test` | `routes/give.js` | the handler itself |
-| `GET /giving-pages/:id/embed` | `routes/give.js` | `membershipPage.js`<br>`publicUrl.js` publicAppUrl()<br>`volunteerPage.js`<br>`webAddress.js`<br>→ `figureSources.js`, `shared/numbers/orgTime.js` |
+| `GET /giving-pages/:id/embed` | `routes/give.js` | `membershipPage.js`<br>`server/shared/publicUrl.js` publicAppUrl()<br>`server/shared/webAddress.js`<br>`volunteerPage.js`<br>→ `figureSources.js`, `shared/numbers/orgTime.js` |
 | `GET /giving-pages/:id/form` | `routes/give.js` | the handler itself |
 | `PUT /giving-pages/:id/form` | `routes/give.js` | the handler itself |
 | `GET /giving-pages/:id/fundraisers` | `routes/give.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>→ `shared/numbers/scheduled.js` |
@@ -968,7 +968,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /network/application` | `routes/give.js` | the handler itself |
 | `GET /network/config` | `routes/give.js` | the handler itself |
 | `GET /network/directory` | `routes/give.js` | the handler itself |
-| `POST /network/signup` | `routes/give.js` | `twoFactor.js` issueSession()<br>`webAddress.js` webAddress() |
+| `POST /network/signup` | `routes/give.js` | `server/shared/webAddress.js` webAddress()<br>`twoFactor.js` issueSession() |
 | `GET /org-form/page` | `routes/give.js` | the handler itself |
 | `GET /org-form/page/history` | `routes/give.js` | the handler itself |
 | `POST /org-form/page/history/:vid/restore` | `routes/give.js` | `givingPageEdit.js` validateOrgForm() |
@@ -977,9 +977,9 @@ LEDGER-1 or a later build makes each one a single source.
 | `PUT /org-form/page/settings` | `routes/give.js` | `givingPageEdit.js` validateOrgForm() |
 | `GET /org/:orgSlug/matching-employers` | `routes/give.js` | the handler itself |
 | `PUT /p2p-teams/:id` | `routes/give.js` | the handler itself |
-| `PUT /peer-fundraisers/:id` | `routes/give.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>`webAddress.js`<br>→ `shared/numbers/scheduled.js` |
+| `PUT /peer-fundraisers/:id` | `routes/give.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>`server/shared/webAddress.js`<br>→ `shared/numbers/scheduled.js` |
 | `GET /peer-fundraisers/:id/gifts` | `routes/give.js` | the handler itself |
-| `GET /peer-fundraisers/manage/:token` | `routes/give.js` | `publicUrl.js` publicAppUrl()<br>`server/money/campaignMatch.js` NOT_DELETED()<br>→ `shared/numbers/scheduled.js` |
+| `GET /peer-fundraisers/manage/:token` | `routes/give.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/scheduled.js` |
 | `PUT /peer-fundraisers/manage/:token` | `routes/give.js` | the handler itself |
 | `POST /peer-fundraisers/manage/:token/thanked` | `routes/give.js` | the handler itself |
 | `GET /portal-assets/:id` | `routes/give.js` | `server/mail/emailImages.js` jpegRendition(), needsJpeg()<br>`server/shared/assetStore.js` ASSET_CSP(), getThemeAsset() |
@@ -990,7 +990,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /portal-page/publish` | `routes/give.js` | `server/give/nothingToPublish.js` nothingToPublish() |
 | `POST /portal-page/revert` | `routes/give.js` | the handler itself |
 | `POST /portal-page/starter` | `routes/give.js` | the handler itself |
-| `GET /portal-settings` | `routes/give.js` | `publicUrl.js` publicAppUrl()<br>`server/org/einLine.js` einLineOf() |
+| `GET /portal-settings` | `routes/give.js` | `server/org/einLine.js` einLineOf()<br>`server/shared/publicUrl.js` publicAppUrl() |
 | `PUT /portal-settings` | `routes/give.js` | `branding.js` normalizeAccent(), normalizeTint()<br>`server/shared/assetStore.js` ASSET_ID_RE(), pruneThemeAssets(), putThemeAsset() |
 | `GET /portal/:orgSlug/config` | `routes/give.js` | the handler itself |
 | `GET /portal/:orgSlug/give-default` | `routes/give.js` | `server/money/money.js` storedCentsOr0(), toDollars() |
@@ -1012,16 +1012,16 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /pos/mapping` | `routes/give.js` | the handler itself |
 | `PUT /pos/mapping` | `routes/give.js` | the handler itself |
 | `POST /pos/sales` | `routes/give.js` | the handler itself |
-| `POST /recurring/:donorId/resend` | `routes/give.js` | `routes/email.js` sendDunningEmail()<br>`sendGate.js` recordStaffConfirm()<br>→ `shared/numbers/orgTime.js` |
+| `POST /recurring/:donorId/resend` | `routes/give.js` | `routes/email.js` sendDunningEmail()<br>`server/mail/sendGate.js` recordStaffConfirm()<br>→ `shared/numbers/orgTime.js` |
 | `POST /recurring/check-cards` | `routes/give.js` | the handler itself |
 | `GET /recurring/exceptions` | `routes/give.js` | `shared/numbers/orgTime.js` addDays(), daysBetween(), orgToday(), parseCivil() |
 | `GET /recurring/health` | `routes/give.js` | `shared/numbers/orgTime.js` |
 | `GET /recurring/movement` | `routes/give.js` | `server/donors/offlineRoster.js` mrrWithOffline()<br>`shared/numbers/orgTime.js` orgDayWindowSql(), orgPeriodBounds(), orgToday()<br>→ `shared/numbers/money.js`, `shared/numbers/offlineMrr.js` |
 | `POST /recurring/process-dunning` | `routes/give.js` | the handler itself |
 | `GET /recurring/proposal` | `routes/give.js` | the handler itself |
-| `POST /recurring/proposal/confirm` | `routes/give.js` | `publicUrl.js` publicAppUrl()<br>`server/money/money.js` storedCentsOr0(), toCents() |
-| `POST /recurring/proposals` | `routes/give.js` | `publicUrl.js` publicAppUrl() |
-| `POST /recurring/proposals/:id/resend` | `routes/give.js` | `publicUrl.js` publicAppUrl() |
+| `POST /recurring/proposal/confirm` | `routes/give.js` | `server/money/money.js` storedCentsOr0(), toCents()<br>`server/shared/publicUrl.js` publicAppUrl() |
+| `POST /recurring/proposals` | `routes/give.js` | `server/shared/publicUrl.js` publicAppUrl() |
+| `POST /recurring/proposals/:id/resend` | `routes/give.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `GET /recurring/recovery` | `routes/give.js` | `figureSources.js` figureValue()<br>`server/money/money.js` storedCentsOr0()<br>`shared/numbers/orgTime.js` orgDayWindowSql(), orgToday(), orgTzSql()<br>→ `shared/numbers/bunt.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/thankBacklog.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js` |
 | `GET /recurring/roster` | `routes/give.js` | `server/donors/offlineRoster.js` withOffline()<br>`server/give/cardLine.js` cardLineOf(), latestUpdates()<br>`shared/numbers/index.js`<br>`shared/numbers/orgTime.js` orgToday(), orgTzSql()<br>→ `shared/numbers/allGifts.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/offlineMrr.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
 | `POST /recurring/subs/:subId/cancel` | `routes/give.js` | the handler itself |
@@ -1030,7 +1030,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /recurring/subs/:subId/resume` | `routes/give.js` | the handler itself |
 | `GET /recurring/unlinked` | `routes/give.js` | `shared/numbers/orgTime.js` addDays(), formatCivil(), orgToday(), parseCivil() |
 | `POST /recurring/unlinked/send-reconnect` | `routes/give.js` | `server/give/reconnectNote.js` orgOf(), sendOne()<br>`server/mail/sendPlan.js` |
-| `GET /recurring/update-card` | `routes/give.js` | `publicUrl.js` publicAppUrl() |
+| `GET /recurring/update-card` | `routes/give.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `GET /track/:recipientId/open.gif` | `routes/give.js` | `shared/numbers/orgTime.js` orgToday() |
 
 ## grantLibrary
@@ -1213,7 +1213,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /import-merges` | `server/imports/gifts.js` | the handler itself |
 | `POST /import-merges/:id/undo` | `server/imports/gifts.js` | the handler itself |
 | `GET /imports` | `server/imports/routes.js` | `server/imports/beforeChecks.js` beforeChecks()<br>`server/imports/importThanks.js` answerSentence(), cleanAnswer()<br>`shared/numbers/orgTime.js` orgToday() |
-| `POST /imports` | `server/imports/routes.js` | `onboarded.js` stampOnboardedFromImport()<br>`routes/dataHealth.js` afterImport()<br>`server/imports/importThanks.js` cleanAnswer()<br>`server/money/money.js` toCents(), toDollars()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/money.js` |
+| `POST /imports` | `server/imports/routes.js` | `routes/dataHealth.js` afterImport()<br>`server/imports/importThanks.js` cleanAnswer()<br>`server/mail/onboarded.js` stampOnboardedFromImport()<br>`server/money/money.js` toCents(), toDollars()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/money.js` |
 | `GET /imports/:id` | `server/imports/routes.js` | the handler itself |
 | `POST /imports/:id/archive` | `server/imports/routes.js` | the handler itself |
 | `GET /imports/:id/move-report` | `server/imports/routes.js` | `server/imports/beforeChecks.js` |
@@ -1277,7 +1277,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /email-templates/:id/live` | `server/mail/emailTogether.js` | the handler itself |
 | `POST /email-templates/:id/presence` | `server/mail/emailTogether.js` | the handler itself |
 | `POST /email-templates/:id/presence/leave` | `server/mail/emailTogether.js` | the handler itself |
-| `POST /email-templates/:id/share` | `server/mail/emailTogether.js` | `publicUrl.js` publicAppUrl() |
+| `POST /email-templates/:id/share` | `server/mail/emailTogether.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `GET /email-templates/:id/shares` | `server/mail/emailTogether.js` | the handler itself |
 | `GET /public/email-review/:token` | `server/mail/emailTogether.js` | the handler itself |
 | `POST /public/email-review/:token/comments` | `server/mail/emailTogether.js` | the handler itself |
@@ -1288,24 +1288,24 @@ LEDGER-1 or a later build makes each one a single source.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `GET /admin/orgs/:id/going-out` | `routes/mailTypes.js` | `goingOut.js` goingOut()<br>→ `shared/numbers/orgTime.js` |
+| `GET /admin/orgs/:id/going-out` | `routes/mailTypes.js` | `server/mail/goingOut.js` goingOut()<br>→ `shared/numbers/orgTime.js` |
 | `GET /admin/orgs/:id/going-out/held/:hid` | `routes/mailTypes.js` | the handler itself |
 | `GET /admin/orgs/:id/going-out/sent/:sid` | `routes/mailTypes.js` | the handler itself |
 | `GET /admin/orgs/:id/mail-types` | `routes/mailTypes.js` | the handler itself |
-| `POST /donors/:id/auto-email` | `routes/mailTypes.js` | `mailTypes.js` modeOf() |
-| `GET /donors/:id/blocked-mail` | `routes/mailTypes.js` | `mailTypes.js` modeOf(), reasonSentence(), typeOfKind() |
+| `POST /donors/:id/auto-email` | `routes/mailTypes.js` | `server/mail/mailTypes.js` modeOf() |
+| `GET /donors/:id/blocked-mail` | `routes/mailTypes.js` | `server/mail/mailTypes.js` modeOf(), reasonSentence(), typeOfKind() |
 | `POST /donors/:id/blocked-mail/:bid/send` | `routes/mailTypes.js` | the handler itself |
 | `POST /donors/auto-email/bulk` | `routes/mailTypes.js` | the handler itself |
-| `GET /going-out` | `routes/mailTypes.js` | `goingOut.js` goingOut()<br>→ `shared/numbers/orgTime.js` |
+| `GET /going-out` | `routes/mailTypes.js` | `server/mail/goingOut.js` goingOut()<br>→ `shared/numbers/orgTime.js` |
 | `GET /going-out/held/:id` | `routes/mailTypes.js` | the handler itself |
 | `POST /going-out/held/:id/send` | `routes/mailTypes.js` | the handler itself |
-| `GET /going-out/sent.csv` | `routes/mailTypes.js` | `goingOut.js` sentRows()<br>→ `shared/numbers/orgTime.js` |
-| `GET /going-out/sent/:id` | `routes/mailTypes.js` | `mailTypes.js` |
-| `POST /going-out/skip` | `routes/mailTypes.js` | `mailTypes.js` |
+| `GET /going-out/sent.csv` | `routes/mailTypes.js` | `server/mail/goingOut.js` sentRows()<br>→ `shared/numbers/orgTime.js` |
+| `GET /going-out/sent/:id` | `routes/mailTypes.js` | `server/mail/mailTypes.js` |
+| `POST /going-out/skip` | `routes/mailTypes.js` | `server/mail/mailTypes.js` |
 | `GET /mail-types` | `routes/mailTypes.js` | the handler itself |
-| `POST /mail-types/:key` | `routes/mailTypes.js` | `mailTypes.js` |
-| `GET /mail-types/:key/preview` | `routes/mailTypes.js` | `goingOut.js` sampleFor()<br>`mailTypes.js`<br>`routes/email.js` brandEmailHeaderHtml()<br>→ `shared/numbers/orgTime.js` |
-| `GET /mail-types/status` | `routes/mailTypes.js` | `mailTypes.js` |
+| `POST /mail-types/:key` | `routes/mailTypes.js` | `server/mail/mailTypes.js` |
+| `GET /mail-types/:key/preview` | `routes/mailTypes.js` | `routes/email.js` brandEmailHeaderHtml()<br>`server/mail/goingOut.js` sampleFor()<br>`server/mail/mailTypes.js`<br>→ `shared/numbers/orgTime.js` |
+| `GET /mail-types/status` | `routes/mailTypes.js` | `server/mail/mailTypes.js` |
 
 ## majorGifts
 
@@ -1358,7 +1358,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /portfolio/unassigned-prospects` | `server/majorGifts/routes.js` | `server/money/money.js` storedCentsOr0(), toDollars() |
 | `GET /proposals` | `server/majorGifts/plans.js` | `orgUsers.js` orgUser(), refuse()<br>`server/money/money.js` formatCentsPlain(), toDollars() |
 | `DELETE /proposals/:id` | `server/majorGifts/plans.js` | the handler itself |
-| `PUT /proposals/:id` | `server/majorGifts/plans.js` | `auditTrail.js` diffFields()<br>`orgUsers.js` orgUser(), refuse()<br>`server/money/money.js` parseMoneyOrThrow(), storedCentsOr0(), toDollars()<br>`server/pledges/pledgeWrite.js` writePledge()<br>`shared/numbers/orgTime.js` orgToday() |
+| `PUT /proposals/:id` | `server/majorGifts/plans.js` | `orgUsers.js` orgUser(), refuse()<br>`server/money/money.js` parseMoneyOrThrow(), storedCentsOr0(), toDollars()<br>`server/pledges/pledgeWrite.js` writePledge()<br>`server/shared/auditTrail.js` diffFields()<br>`shared/numbers/orgTime.js` orgToday() |
 | `GET /top100` | `server/majorGifts/top100.js` | `server/auth/portfolio.js` visibleSql()<br>`server/majorGifts/top100Households.js`<br>→ `shared/numbers/householdGiving.js` |
 | `PATCH /top100` | `server/majorGifts/top100.js` | the handler itself |
 | `GET /top100/export.csv` | `server/majorGifts/top100.js` | `server/auth/portfolio.js` visibleSql() |
@@ -1400,7 +1400,7 @@ LEDGER-1 or a later build makes each one a single source.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `POST /contact` | `routes/migc.js` | `mailBlock.js` isBlockedAddress() |
+| `POST /contact` | `routes/migc.js` | `server/mail/mailBlock.js` isBlockedAddress() |
 | `GET /events` | `routes/migc.js` | the handler itself |
 | `POST /subscribe` | `routes/migc.js` | the handler itself |
 
@@ -1426,15 +1426,15 @@ LEDGER-1 or a later build makes each one a single source.
 | Route | Registered in | Computed by |
 |---|---|---|
 | `GET /admin/onboard/flags` | `server/onboard/verifyRoutes.js` | the handler itself |
-| `GET /admin/orders/unsigned` | `server/onboard/orderRoutes.js` | `mailPolicy.js` orgSendsSql() |
+| `GET /admin/orders/unsigned` | `server/onboard/orderRoutes.js` | `server/mail/mailPolicy.js` orgSendsSql() |
 | `GET /admin/orgs/:id/start-links` | `server/onboard/startRoutes.js` | `pricing.js`<br>`server/admin/sales/orderDeal.js` dealForOrg()<br>`server/onboard/order.js` DEFAULTS()<br>`server/onboard/orderRoutes.js`<br>`server/onboard/startLink.js` linkState()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
-| `POST /admin/orgs/:id/start-links` | `server/onboard/startRoutes.js` | `closeLink.js` formatChargeDate()<br>`publicUrl.js` publicAppUrl()<br>`server/onboard/orderRoutes.js` create()<br>`server/onboard/startLink.js` newToken(), validateStartLink()<br>→ `shared/numbers/orgTime.js` |
+| `POST /admin/orgs/:id/start-links` | `server/onboard/startRoutes.js` | `closeLink.js` formatChargeDate()<br>`server/onboard/orderRoutes.js` create()<br>`server/onboard/startLink.js` newToken(), validateStartLink()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `PATCH /admin/start-links/:id/order` | `server/onboard/orderRoutes.js` | `server/onboard/order.js` validateOrder()<br>→ `shared/numbers/orderFigures.js` |
 | `GET /admin/start-links/:id/pdf` | `server/onboard/orderRoutes.js` | the handler itself |
-| `POST /admin/start-links/:id/send` | `server/onboard/orderRoutes.js` | `publicUrl.js` publicAppUrl()<br>`server/onboard/orderMail.js` requestSign()<br>`server/onboard/startLink.js` sha256()<br>→ `shared/numbers/orgTime.js` |
+| `POST /admin/start-links/:id/send` | `server/onboard/orderRoutes.js` | `server/onboard/orderMail.js` requestSign()<br>`server/onboard/startLink.js` sha256()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `GET /billing/agreement` | `server/onboard/startRoutes.js` | `closeLink.js` formatChargeDate()<br>→ `shared/numbers/orgTime.js` |
 | `GET /billing/agreement/pdf` | `server/onboard/startRoutes.js` | `server/onboard/agreementPdf.js` render() |
-| `POST /imports/:id/accept` | `server/onboard/verifyRoutes.js` | `onboarded.js` stampOnboardedFromImport()<br>`routes/dataHealth.js` afterImport()<br>`server/effects/afterChange.js` afterChange()<br>`server/onboard/staging.js` acceptImport()<br>`server/onboard/totals.js` isDue(), markDue()<br>→ `shared/numbers/byYear.js`, `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/onboardTotals.js`, `shared/numbers/rhythm.js`, `shared/numbers/scheduled.js` |
+| `POST /imports/:id/accept` | `server/onboard/verifyRoutes.js` | `routes/dataHealth.js` afterImport()<br>`server/effects/afterChange.js` afterChange()<br>`server/mail/onboarded.js` stampOnboardedFromImport()<br>`server/onboard/staging.js` acceptImport()<br>`server/onboard/totals.js` isDue(), markDue()<br>→ `shared/numbers/byYear.js`, `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/onboardTotals.js`, `shared/numbers/rhythm.js`, `shared/numbers/scheduled.js` |
 | `POST /imports/:id/flag` | `server/onboard/verifyRoutes.js` | the handler itself |
 | `GET /imports/:id/verify` | `server/onboard/verifyRoutes.js` | the handler itself |
 | `GET /notes/this-week` | `server/onboard/firstWinRoutes.js` | `server/auth/portfolio.js` visibleSql()<br>`server/onboard/weekNotes.js` list()<br>→ `shared/numbers/everyone.js`, `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
@@ -1519,7 +1519,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `PUT /donors/:id/custom-fields` | `server/org/integrations.js` | `server/donors/customFields.js` mergeCustomValues(), validateCustomFields() |
 | `GET /gifts/:id/custom-fields` | `server/org/integrations.js` | `server/donors/customFields.js` loadDefs() |
 | `PUT /gifts/:id/custom-fields` | `server/org/integrations.js` | `server/donors/customFields.js` mergeCustomValues(), validateCustomFields() |
-| `GET /gmail/callback` | `server/org/integrations.js` | `publicUrl.js` oauthLandingUrl() |
+| `GET /gmail/callback` | `server/org/integrations.js` | `server/shared/publicUrl.js` oauthLandingUrl() |
 | `DELETE /gmail/disconnect` | `server/org/integrations.js` | the handler itself |
 | `GET /gmail/status` | `server/org/integrations.js` | the handler itself |
 | `POST /gmail/sync` | `server/org/integrations.js` | the handler itself |
@@ -1552,8 +1552,8 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /org` | `server/org/routes.js` | `orgKind.js` isDemoOrg()<br>`server/donors/geocode.js` geocodingConfigured()<br>`server/insights/deckMoves.js` forOrg()<br>`stripeKeys.js` donationStripeKey() |
 | `GET /org-form/page/preview` | `server/org/publicPages.js` | the handler itself |
 | `GET /org/:orgSlug/event/:eventId/public` | `server/org/publicPages.js` | `shared/numbers/orgTime.js` civilOf() |
-| `GET /org/:orgSlug/giving-page/:pageSlug/fundraiser/:fundraiserSlug/public` | `server/org/publicPages.js` | `publicUrl.js` publicAppUrl()<br>`server/money/campaignMatch.js` NOT_DELETED()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/scheduled.js` |
-| `POST /org/:orgSlug/giving-page/:pageSlug/fundraisers` | `server/org/publicPages.js` | `publicUrl.js` publicAppUrl()<br>`routes/email.js` demoMailNote()<br>`server/donors/timelineLine.js` timelineLine()<br>→ `shared/numbers/orgTime.js` |
+| `GET /org/:orgSlug/giving-page/:pageSlug/fundraiser/:fundraiserSlug/public` | `server/org/publicPages.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>`server/shared/publicUrl.js` publicAppUrl()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/scheduled.js` |
+| `POST /org/:orgSlug/giving-page/:pageSlug/fundraisers` | `server/org/publicPages.js` | `routes/email.js` demoMailNote()<br>`server/donors/timelineLine.js` timelineLine()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `GET /org/:orgSlug/giving-page/:pageSlug/leaderboard` | `server/org/publicPages.js` | the handler itself |
 | `GET /org/:orgSlug/giving-page/:pageSlug/public` | `server/org/publicPages.js` | `server/give/examplePage.js` isDemo()<br>`server/give/notOpenBrand.js` notOpenBrandFull()<br>`server/give/takesGifts.js` orgTakesGifts() |
 | `GET /org/:orgSlug/giving-page/:pageSlug/team/:teamSlug/public` | `server/org/publicPages.js` | the handler itself |
@@ -1602,7 +1602,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `PUT /org/voice-samples` | `server/org/routes.js` | the handler itself |
 | `GET /org/welcome` | `server/org/routes.js` | the handler itself |
 | `POST /org/welcome/seen` | `server/org/routes.js` | the handler itself |
-| `PATCH /orgs/:id` | `server/org/routes.js` | `mailBlock.js` isBlockedAddress()<br>`server/money/money.js` parseMoneyOrThrow(), toDollars()<br>`shared/numbers/orgTime.js` isValidTimezone()<br>`webAddress.js` webAddress() |
+| `PATCH /orgs/:id` | `server/org/routes.js` | `server/mail/mailBlock.js` isBlockedAddress()<br>`server/money/money.js` parseMoneyOrThrow(), toDollars()<br>`server/shared/webAddress.js` webAddress()<br>`shared/numbers/orgTime.js` isValidTimezone() |
 | `PUT /orgs/branding` | `server/org/routes.js` | `branding.js` normalizeAccent() |
 | `PUT /orgs/major-prospect-threshold` | `server/org/routes.js` | `server/money/money.js` parseMoneyOrThrow(), toDollars() |
 | `GET /settings/inbound-email` | `server/org/integrations.js` | the handler itself |
@@ -1641,29 +1641,29 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /campaign-tidy/duplicates` | `server/outreach/campaignMerge.js` | the handler itself |
 | `POST /campaign-tidy/merge` | `server/outreach/campaignMerge.js` | the handler itself |
 | `POST /campaign-tidy/merge/:id/undo` | `server/outreach/campaignMerge.js` | the handler itself |
-| `GET /campaigns` | `server/outreach/routes.js` | `campaignDelivery.js` withDelivery() |
+| `GET /campaigns` | `server/outreach/routes.js` | `server/mail/campaignDelivery.js` withDelivery() |
 | `POST /campaigns` | `server/outreach/routes.js` | `server/mail/emailTogether.js` codeGuard() |
 | `DELETE /campaigns/:id` | `server/outreach/routes.js` | the handler itself |
-| `GET /campaigns/:id` | `server/outreach/routes.js` | `campaignDelivery.js` withDelivery() |
-| `PUT /campaigns/:id` | `server/outreach/routes.js` | `emailCompose.js` toArray()<br>`server/mail/emailTogether.js` codeGuard()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
-| `POST /campaigns/:id/approve` | `server/outreach/routes.js` | `emailCompose.js` campaignPreflight()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `GET /campaigns/:id` | `server/outreach/routes.js` | `server/mail/campaignDelivery.js` withDelivery() |
+| `PUT /campaigns/:id` | `server/outreach/routes.js` | `server/mail/emailCompose.js` toArray()<br>`server/mail/emailTogether.js` codeGuard()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `POST /campaigns/:id/approve` | `server/outreach/routes.js` | `server/mail/emailCompose.js` campaignPreflight()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
 | `PUT /campaigns/:id/briefing` | `server/outreach/routes.js` | the handler itself |
 | `PUT /campaigns/:id/compare` | `server/outreach/routes.js` | the handler itself |
 | `GET /campaigns/:id/history` | `server/outreach/routes.js` | the handler itself |
 | `GET /campaigns/:id/how-did-it-do` | `server/outreach/routes.js` | `server/ai/appealWhy.js` campaignRow(), comparableFor(), parts(), sumC(), summary() |
-| `POST /campaigns/:id/preview` | `server/outreach/routes.js` | `emailCompose.js` hasBlocks(), orgRenderContext(), personFields(), refusalSentence(), render(), sampleFields(), subjectFor(), withFooter()<br>`routes/email.js` unsubscribeEmailFooterHtml()<br>`server/outreach/firstGiftRule.js` outcomeFor()<br>`shared/numbers/neverGave.js` neverGave()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `POST /campaigns/:id/preview` | `server/outreach/routes.js` | `routes/email.js` unsubscribeEmailFooterHtml()<br>`server/mail/emailCompose.js` hasBlocks(), orgRenderContext(), personFields(), refusalSentence(), render(), sampleFields(), subjectFor(), withFooter()<br>`server/outreach/firstGiftRule.js` outcomeFor()<br>`shared/numbers/neverGave.js` neverGave()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
 | `GET /campaigns/:id/progress` | `server/outreach/routes.js` | `server/money/campaignMatch.js` CAMPAIGN_GIFT_MATCH(), NOT_DELETED()<br>`shared/numbers/endsOn.js` endsOn()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/pledges.js` PAID_BY_PLEDGE()<br>→ `shared/numbers/money.js`, `shared/numbers/scheduled.js` |
-| `POST /campaigns/:id/request-approval` | `server/outreach/routes.js` | `emailCompose.js` campaignPreflight()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
-| `POST /campaigns/:id/send` | `server/outreach/routes.js` | `emailCompose.js` campaignPreflight()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
-| `POST /campaigns/:id/take-template` | `server/outreach/routes.js` | `emailCompose.js` hasBlocks(), templateFor(), toArray()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
-| `POST /campaigns/:id/test` | `server/outreach/routes.js` | `emailCompose.js` hasBlocks(), orgRenderContext(), refusalSentence(), render(), sampleFields(), subjectFor(), withFooter()<br>`routes/email.js` brandEmailHeaderHtml(), unsubscribeEmailFooterHtml()<br>`server/mail/testSendWords.js` afterError(), refusalBefore()<br>`server/outreach/testAsPerson.js` personFields()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `POST /campaigns/:id/request-approval` | `server/outreach/routes.js` | `server/mail/emailCompose.js` campaignPreflight()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `POST /campaigns/:id/send` | `server/outreach/routes.js` | `server/mail/emailCompose.js` campaignPreflight()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `POST /campaigns/:id/take-template` | `server/outreach/routes.js` | `server/mail/emailCompose.js` hasBlocks(), templateFor(), toArray()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `POST /campaigns/:id/test` | `server/outreach/routes.js` | `routes/email.js` brandEmailHeaderHtml(), unsubscribeEmailFooterHtml()<br>`server/mail/emailCompose.js` hasBlocks(), orgRenderContext(), refusalSentence(), render(), sampleFields(), subjectFor(), withFooter()<br>`server/mail/testSendWords.js` afterError(), refusalBefore()<br>`server/outreach/testAsPerson.js` personFields()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
 | `POST /campaigns/:id/unapprove` | `server/outreach/routes.js` | the handler itself |
 | `POST /campaigns/:id/withdraw-approval` | `server/outreach/routes.js` | the handler itself |
 | `POST /campaigns/segment-preview` | `server/outreach/routes.js` | `server/outreach/campaignTiers.js` tierSentence()<br>`server/outreach/previewPerson.js` previewPerson()<br>`shared/numbers/neverGave.js` countNeverGave()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/money.js` |
-| `GET /campaigns/sent` | `server/outreach/routes.js` | `campaignDelivery.js` withDelivery() |
+| `GET /campaigns/sent` | `server/outreach/routes.js` | `server/mail/campaignDelivery.js` withDelivery() |
 | `GET /campaigns/templates` | `server/outreach/routes.js` | `server/outreach/previewPerson.js` newestGiver(), previewPerson()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/money.js` |
 | `GET /communications/audience` | `server/outreach/routes.js` | `server/outreach/audienceView.js` audienceView()<br>→ `shared/numbers/everyone.js`, `shared/numbers/isDonor.js`, `shared/numbers/lastGift.js`, `shared/numbers/lifetime.js`, `shared/numbers/populations.js`, `shared/numbers/reach.js` |
-| `GET /communications/hub` | `server/outreach/routes.js` | `campaignDelivery.js` withDelivery()<br>`server/outreach/campaignTurnOn.js` campaignEmailsOff(), isAdminReq(), turnOnNote()<br>`server/outreach/sequenceCounts.js` sequencesRunning() |
+| `GET /communications/hub` | `server/outreach/routes.js` | `server/mail/campaignDelivery.js` withDelivery()<br>`server/outreach/campaignTurnOn.js` campaignEmailsOff(), isAdminReq(), turnOnNote()<br>`server/outreach/sequenceCounts.js` sequencesRunning() |
 | `GET /donors/:id/journey-preview` | `server/outreach/journeys.js` | `server/outreach/journeyActive.js` journeyStateOf()<br>`shared/numbers/orgTime.js` orgToday() |
 | `GET /donors/:id/journeys` | `server/outreach/journeys.js` | the handler itself |
 | `POST /gifts/:id/not-thanked` | `server/outreach/thanks.js` | `server/outreach/giftNotThanked.js` |
@@ -1678,7 +1678,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /journeys/:id/apply` | `server/outreach/journeys.js` | `server/outreach/journeyActive.js` refuseNotActive() |
 | `POST /journeys/:id/apply/undo` | `server/outreach/journeys.js` | the handler itself |
 | `GET /journeys/:id/auto` | `server/outreach/autoSend.js` | the handler itself |
-| `POST /journeys/:id/batch` | `server/outreach/journeys.js` | `jobQueue.js` enqueue()<br>`server/outreach/journeyActive.js` refuseNotActive() |
+| `POST /journeys/:id/batch` | `server/outreach/journeys.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/outreach/journeyActive.js` refuseNotActive() |
 | `POST /journeys/:id/batch/preview` | `server/outreach/journeys.js` | `server/outreach/journeyActive.js` refuseNotActive()<br>`server/outreach/journeyBatchPeople.js` batchPeople()<br>`shared/numbers/orgTime.js` orgToday() |
 | `POST /journeys/:id/duplicate` | `server/outreach/journeys.js` | the handler itself |
 | `GET /journeys/:id/preview` | `server/outreach/journeys.js` | `shared/numbers/orgTime.js` orgToday() |
@@ -1688,7 +1688,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /journeys/:id/sending-tomorrow` | `server/outreach/autoSend.js` | the handler itself |
 | `POST /journeys/:id/sending-tomorrow/skip-all` | `server/outreach/autoSend.js` | the handler itself |
 | `GET /journeys/:id/stats` | `server/outreach/journeys.js` | the handler itself |
-| `POST /journeys/:id/steps/:seq/auto` | `server/outreach/autoSend.js` | `emailCompose.js` templateFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `POST /journeys/:id/steps/:seq/auto` | `server/outreach/autoSend.js` | `server/mail/emailCompose.js` templateFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
 | `GET /journeys/:id/turn-on` | `server/outreach/journeyTurnOn.js` | the handler itself |
 | `POST /journeys/batch-options` | `server/outreach/journeyBatchOptions.js` | the handler itself |
 | `GET /journeys/batches` | `server/outreach/journeys.js` | the handler itself |
@@ -1700,8 +1700,8 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /milestone-drafts` | `server/outreach/thanks.js` | `server/drafts/linkCheck.js` checkDrafts()<br>`server/drafts/render.js` renderDrafts()<br>`shared/numbers/lifetime.js` LIFETIME()<br>→ `shared/numbers/draftRender.js`, `shared/numbers/index.js`, `shared/numbers/money.js` |
 | `PUT /milestone-drafts/:id` | `server/outreach/thanks.js` | `server/drafts/render.js` renderDraft()<br>`server/receipts/letterDoc.js`<br>`shared/numbers/draftRender.js` templatize()<br>→ `shared/numbers/index.js` |
 | `POST /milestone-drafts/:id/dismiss` | `server/outreach/thanks.js` | the handler itself |
-| `POST /milestone-drafts/:id/from-template` | `server/outreach/thanks.js` | `emailCompose.js` templateFor(), templateTextFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
-| `POST /milestone-drafts/:id/restore` | `server/outreach/thanks.js` | `emailCompose.js` templateFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `POST /milestone-drafts/:id/from-template` | `server/outreach/thanks.js` | `server/mail/emailCompose.js` templateFor(), templateTextFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `POST /milestone-drafts/:id/restore` | `server/outreach/thanks.js` | `server/mail/emailCompose.js` templateFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
 | `POST /milestone-drafts/:id/reviewed` | `server/outreach/thanks.js` | the handler itself |
 | `POST /milestone-drafts/:id/send` | `server/outreach/thanks.js` | the handler itself |
 | `POST /milestone-drafts/send-reviewed` | `server/outreach/thanks.js` | `server/mail/sendPlan.js` PLAN_REQUIRED() |
@@ -1758,9 +1758,9 @@ LEDGER-1 or a later build makes each one a single source.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `POST /push/google/calendar` | `routes/push.js` | `mailboxPush.js` secretMatches() |
-| `POST /push/google/gmail` | `routes/push.js` | `mailboxPush.js` config(), kindEnabled(), verifyPubsubToken() |
-| `POST /push/microsoft` | `routes/push.js` | `mailboxPush.js` secretMatches(), whatOf() |
+| `POST /push/google/calendar` | `routes/push.js` | `server/mail/mailboxPush.js` secretMatches() |
+| `POST /push/google/gmail` | `routes/push.js` | `server/mail/mailboxPush.js` config(), kindEnabled(), verifyPubsubToken() |
+| `POST /push/microsoft` | `routes/push.js` | `server/mail/mailboxPush.js` secretMatches(), whatOf() |
 
 ## readouts
 
@@ -1869,7 +1869,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /report-people/calls/undo` | `server/reports/reportPeople.js` | the handler itself |
 | `POST /report-people/group` | `server/reports/reportPeople.js` | `shared/numbers/orgTime.js` addDays(), orgToday() |
 | `POST /report-people/mailing` | `server/reports/reportPeople.js` | `shared/numbers/orgTime.js` orgToday() |
-| `GET /report-schedules` | `server/reports/reportSchedules.js` | `mailPolicy.js` orgMailDecision()<br>`server/reports/scheduleRules.js` periodKey() |
+| `GET /report-schedules` | `server/reports/reportSchedules.js` | `server/mail/mailPolicy.js` orgMailDecision()<br>`server/reports/scheduleRules.js` periodKey() |
 | `POST /report-schedules` | `server/reports/reportSchedules.js` | the handler itself |
 | `DELETE /report-schedules/:id` | `server/reports/reportSchedules.js` | the handler itself |
 | `PUT /report-schedules/:id` | `server/reports/reportSchedules.js` | the handler itself |
@@ -1998,7 +1998,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /you/:orgSlug/card.pdf` | `routes/supporter.js` | the handler itself |
 | `GET /you/:orgSlug/enter` | `routes/supporter.js` | the handler itself |
 | `POST /you/:orgSlug/enter` | `routes/supporter.js` | the handler itself |
-| `POST /you/:orgSlug/fundraiser-link` | `routes/supporter.js` | `publicUrl.js` publicAppUrl()<br>`routes/email.js` brandEmailHeaderHtml()<br>→ `shared/numbers/orgTime.js` |
+| `POST /you/:orgSlug/fundraiser-link` | `routes/supporter.js` | `routes/email.js` brandEmailHeaderHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `GET /you/:orgSlug/icon.svg` | `routes/supporter.js` | the handler itself |
 | `POST /you/:orgSlug/link` | `routes/supporter.js` | the handler itself |
 | `GET /you/:orgSlug/manifest.webmanifest` | `routes/supporter.js` | the handler itself |
@@ -2010,15 +2010,15 @@ LEDGER-1 or a later build makes each one a single source.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `GET /survey/:orgSlug/:slug` | `routes/surveys.js` | `surveyLinks.js` readToken() |
-| `POST /survey/:orgSlug/:slug` | `routes/surveys.js` | `shared/numbers/orgTime.js` orgToday()<br>`surveyLinks.js` readToken() |
-| `GET /surveys` | `routes/surveys.js` | `surveyLinks.js` publicUrl() |
+| `GET /survey/:orgSlug/:slug` | `routes/surveys.js` | `server/mail/surveyLinks.js` readToken() |
+| `POST /survey/:orgSlug/:slug` | `routes/surveys.js` | `server/mail/surveyLinks.js` readToken()<br>`shared/numbers/orgTime.js` orgToday() |
+| `GET /surveys` | `routes/surveys.js` | `server/mail/surveyLinks.js` publicUrl() |
 | `POST /surveys` | `routes/surveys.js` | `server/groups/groups.js` groupById()<br>→ `shared/numbers/everyone.js`, `shared/numbers/firstGift.js`, `shared/numbers/giftCount.js`, `shared/numbers/givesMonthly.js`, `shared/numbers/isDonor.js`, `shared/numbers/lapse.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/thanks.js`, `shared/numbers/volunteerStatus.js` |
 | `PUT /surveys-volunteer-followup` | `routes/surveys.js` | the handler itself |
 | `PUT /surveys/:id` | `routes/surveys.js` | `server/groups/groups.js` groupById()<br>→ `shared/numbers/everyone.js`, `shared/numbers/firstGift.js`, `shared/numbers/giftCount.js`, `shared/numbers/givesMonthly.js`, `shared/numbers/isDonor.js`, `shared/numbers/lapse.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/thanks.js`, `shared/numbers/volunteerStatus.js` |
-| `POST /surveys/:id/drafts` | `routes/surveys.js` | `server/groups/groups.js` groupById(), memberSql()<br>`shared/numbers/orgTime.js` orgTodaySql(), orgTzSql()<br>`surveyLinks.js` personalUrl(), publicUrl()<br>→ `shared/numbers/everyone.js`, `shared/numbers/firstGift.js`, `shared/numbers/giftCount.js`, `shared/numbers/givesMonthly.js`, `shared/numbers/isDonor.js`, `shared/numbers/lapse.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/thanks.js`, `shared/numbers/volunteerStatus.js` |
+| `POST /surveys/:id/drafts` | `routes/surveys.js` | `server/groups/groups.js` groupById(), memberSql()<br>`server/mail/surveyLinks.js` personalUrl(), publicUrl()<br>`shared/numbers/orgTime.js` orgTodaySql(), orgTzSql()<br>→ `shared/numbers/everyone.js`, `shared/numbers/firstGift.js`, `shared/numbers/giftCount.js`, `shared/numbers/givesMonthly.js`, `shared/numbers/isDonor.js`, `shared/numbers/lapse.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/thanks.js`, `shared/numbers/volunteerStatus.js` |
 | `GET /surveys/:id/export.csv` | `routes/surveys.js` | the handler itself |
-| `GET /surveys/:id/results` | `routes/surveys.js` | `surveyLinks.js` publicUrl() |
+| `GET /surveys/:id/results` | `routes/surveys.js` | `server/mail/surveyLinks.js` publicUrl() |
 
 ## tasks
 
@@ -2123,8 +2123,8 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /volunteer-hub/person/:id` | `routes/volunteer.js` | `server/volunteers/personShifts.js` personShifts()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/served.js` SERVED() |
 | `GET /volunteer-hub/roster` | `routes/volunteer.js` | `shared/numbers/served.js`<br>→ `shared/numbers/orgTime.js` |
 | `GET /volunteer-hub/shifts` | `routes/volunteer.js` | the handler itself |
-| `GET /volunteer-hub/signup-link` | `routes/volunteer.js` | `publicUrl.js` publicAppUrl() |
-| `POST /volunteer-hub/signup-link/regenerate` | `routes/volunteer.js` | `publicUrl.js` publicAppUrl() |
+| `GET /volunteer-hub/signup-link` | `routes/volunteer.js` | `server/shared/publicUrl.js` publicAppUrl() |
+| `POST /volunteer-hub/signup-link/regenerate` | `routes/volunteer.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `POST /volunteer-hub/volunteers-group` | `routes/volunteer.js` | the handler itself |
 | `DELETE /volunteer-shifts/:id` | `routes/volunteer.js` | `routes/removal.js` removeThrough() |
 | `PATCH /volunteer-shifts/:id` | `routes/volunteer.js` | `server/volunteers/longHours.js` longHoursQuestion() |
@@ -2169,9 +2169,9 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /volunteer-hub/groups/:id/members` | `routes/volunteerScheduling.js` | `server/shared/personMatch.js` findPersonId() |
 | `POST /volunteer-hub/groups/signup` | `routes/volunteerScheduling.js` | the handler itself |
 | `GET /volunteer-hub/kiosk/:slotId` | `routes/volunteerScheduling.js` | the handler itself |
-| `POST /volunteer-hub/magic-link` | `routes/volunteerScheduling.js` | `routes/email.js` donorMailDecision(), orgMaySendEmail()<br>`sendGate.js` recordStaffConfirm()<br>→ `shared/numbers/orgTime.js` |
-| `GET /volunteer-hub/opportunities` | `routes/volunteerScheduling.js` | `publicUrl.js` publicAppUrl()<br>`shared/numbers/orgTime.js` orgToday() |
-| `POST /volunteer-hub/opportunities` | `routes/volunteerScheduling.js` | `publicUrl.js` publicAppUrl() |
+| `POST /volunteer-hub/magic-link` | `routes/volunteerScheduling.js` | `routes/email.js` donorMailDecision(), orgMaySendEmail()<br>`server/mail/sendGate.js` recordStaffConfirm()<br>→ `shared/numbers/orgTime.js` |
+| `GET /volunteer-hub/opportunities` | `routes/volunteerScheduling.js` | `server/shared/publicUrl.js` publicAppUrl()<br>`shared/numbers/orgTime.js` orgToday() |
+| `POST /volunteer-hub/opportunities` | `routes/volunteerScheduling.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `PATCH /volunteer-hub/opportunities/:id` | `routes/volunteerScheduling.js` | the handler itself |
 | `POST /volunteer-hub/opportunities/:id/archive` | `routes/volunteerScheduling.js` | the handler itself |
 | `GET /volunteer-hub/recruitment` | `routes/volunteerScheduling.js` | the handler itself |
@@ -2220,13 +2220,13 @@ LEDGER-1 or a later build makes each one a single source.
 | Route | Registered in | Computed by |
 |---|---|---|
 | `POST /billing/webhook` | `routes/webhooks.js` | `billingPlans.js` BILLING_PLAN_VALUES(), planFromSubscription()<br>`orgKind.js` monthlyCentsFromSubscription()<br>`server/admin/sales/quotes.js` cardSaved()<br>`server/onboard/startComplete.js` onCheckoutCompleted() |
-| `POST /inbound-email` | `routes/webhooks.js` | `clientSafe.js` privacyFor(), recordHold(), screenForStore()<br>`routes/grantMail.js` bccAttachmentLoader(), bccMessageId(), routeToFunderGrant()<br>`server/money/capture.js`<br>`server/money/money.js`<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/defaultFund.js` |
+| `POST /inbound-email` | `routes/webhooks.js` | `routes/grantMail.js` bccAttachmentLoader(), bccMessageId(), routeToFunderGrant()<br>`server/money/capture.js`<br>`server/money/money.js`<br>`server/shared/clientSafe.js` privacyFor(), recordHold(), screenForStore()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `shared/numbers/defaultFund.js` |
 | `GET /mailchimp/webhook/:secret` | `routes/webhooks.js` | the handler itself |
 | `POST /mailchimp/webhook/:secret` | `routes/webhooks.js` | `shared/numbers/orgTime.js` orgToday() |
 | `POST /paypal/webhook` | `routes/webhooks.js` | the handler itself |
 | `POST /resend/webhook` | `routes/webhooks.js` | `server/org/inviteMail.js` markBounced() |
 | `POST /stripe/campaign-link` | `routes/webhooks.js` | the handler itself |
-| `POST /stripe/connect` | `routes/webhooks.js` | `publicUrl.js` publicAppUrl() |
+| `POST /stripe/connect` | `routes/webhooks.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `POST /stripe/donation-page` | `routes/webhooks.js` | `server/money/money.js` toCents() |
 | `GET /stripe/status` | `routes/webhooks.js` | the handler itself |
 | `POST /stripe/webhook` | `routes/webhooks.js` | `auctionCore.js` itemStates(), quidProQuoDesc()<br>`routes/email.js` linkEmailToAccounts()<br>`server/donors/donorSummary.js` SOFT_CREDIT_RESIZE()<br>`server/donors/timelineLine.js` intervalWords(), lineMoney(), timelineLine()<br>`server/money/money.js`<br>`server/shared/thankYouOnce.js` thankYouTaskOnce()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/refunds.js` REFUNDED_CENTS_PG()<br>→ `shared/numbers/firstGift.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js` |

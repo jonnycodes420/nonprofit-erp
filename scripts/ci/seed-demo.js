@@ -3337,7 +3337,7 @@ async function main() {
     await q(`INSERT INTO portal_assets (id,org_id,kind,content_type,bytes,storage,data) VALUES ($1,$2,'video_thanks','video/webm',$3,'db',$4)
              ON CONFLICT (id) DO UPDATE SET deleted_at = NULL`, [assetId, ORG, buf.length, buf.toString("base64")]);
     const token = crypto.randomBytes(32).toString("base64url");
-    const link = `${require("../../publicUrl").publicAppUrl()}/v/${token}`;
+    const link = `${require("../../server/shared/publicUrl").publicAppUrl()}/v/${token}`;
     await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
              VALUES ('md_b72demo_video',$1,$2,'video:vt_b72demo_1','A thank-you from Harborlight Youth Collective',$3,'pending_review','video_thanks','u_b72demo','Dana Reyes')
              ON CONFLICT (id) DO UPDATE SET body = EXCLUDED.body WHERE milestone_drafts.status = 'pending_review'`,

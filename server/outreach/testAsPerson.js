@@ -12,7 +12,7 @@ async function personFields(query, orgId, donorId) {
   if (!d) return null;
   // FLOWS-19 item 1: the gift, its date and the names come from emailCompose.personFields,
   // the fill the send, the editor's preview and the starter cards use (lastGift.js's rule).
-  const f = await require("../../emailCompose").personFields({ orgId, orgName: "", base: "", orgSlug: "" }, d);
+  const f = await require("../mail/emailCompose").personFields({ orgId, orgName: "", base: "", orgSlug: "" }, d);
   const out = { first_name: f.first_name, greeting: f.greeting, full_name: d.name || "",
     last_gift_amount: f.last_gift_amount || "", last_gift_date: f.last_gift_date || "" };
   return { person: { id: d.id, name: d.name }, fields: out };

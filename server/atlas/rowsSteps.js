@@ -10,7 +10,7 @@
 "use strict";
 const WR = require("./whyRows");
 const POP = require("./populations");
-const A = require("../../auditTrail");
+const A = require("../shared/auditTrail");
 
 const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention"]);   // ATLAS-13 items 1 and 4: retention, period_total
 

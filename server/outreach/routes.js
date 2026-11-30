@@ -11,7 +11,7 @@ const express = require("express");
 const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
-const emailCompose = require("../../emailCompose");
+const emailCompose = require("../mail/emailCompose");
 
 const routers = {
   r0: express.Router(),
@@ -547,7 +547,7 @@ app.get("/campaigns", requireAuth, wrap(async (req, res) => {
     return { ...c, recipients };
   }));
   // SECURE-2: each one says what it actually did (campaignDelivery.js).
-  res.json(await require("../../campaignDelivery").withDelivery(req.user.orgId, result));
+  res.json(await require("../mail/campaignDelivery").withDelivery(req.user.orgId, result));
 }));
 
 // ── BUILD-94 Part 4 — THE SENT-CAMPAIGNS LIST ──────────────────────────────
@@ -588,7 +588,7 @@ app.get("/campaigns/sent", requireAuth, wrap(async (req, res) => {
     out.push({ ...c, unsubscribed,
       openRate: c.delivered ? Math.round((c.opened / c.delivered) * 100) : null });
   }
-  res.json({ campaigns: await require("../../campaignDelivery").withDelivery(orgId, out) });
+  res.json({ campaigns: await require("../mail/campaignDelivery").withDelivery(orgId, out) });
 }));
 
 app.get("/campaigns/:id", requireAuth, wrap(async (req, res) => {
@@ -604,7 +604,7 @@ app.get("/campaigns/:id", requireAuth, wrap(async (req, res) => {
      WHERE cr.campaign_id = ? ORDER BY cr.created_at DESC`,
     [rows[0].id]
   );
-  const [delivered] = await require("../../campaignDelivery").withDelivery(req.user.orgId, [rows[0]]);
+  const [delivered] = await require("../mail/campaignDelivery").withDelivery(req.user.orgId, [rows[0]]);
   res.json({ ...delivered, recipients });
 }));
 
@@ -991,7 +991,7 @@ app.get("/communications/hub", requireAuth, wrap(async (req, res) => {
     ...roster,
     mail,
     campaignTurnOn,
-    campaigns: await require("../../campaignDelivery").withDelivery(orgId, campaigns),
+    campaigns: await require("../mail/campaignDelivery").withDelivery(orgId, campaigns),
     sequences: seqs.map(s => ({ ...s, active: parseInt(s.active, 10) || 0 })),
     stats: {
       totalSent,

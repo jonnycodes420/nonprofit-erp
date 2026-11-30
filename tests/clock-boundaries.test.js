@@ -37,7 +37,7 @@ const { ok, summary } = require("./helpers");
 const db = require("../db");
 const orgTime = require("../shared/numbers/orgTime");
 const lapseRule = require("../shared/numbers/lapseRule");
-const goingOut = require("../goingOut");
+const goingOut = require("../server/mail/goingOut");
 
 const ROOT = path.join(__dirname, "..");
 const ORG = "org_clockb";
@@ -165,7 +165,7 @@ async function liveWindows() {
 const SITES = [
   ["server/outreach/helpers.js", /\bSINCE\(|\bDAY_OF\(/g, 16, "the journey sweep's look-backs"],
   ["server/outreach/journeys.js", /orgTodaySql|orgDateOfSql/g, 5, "a journey's trigger look-back and a plan's late steps"],
-  ["goingOut.js", /orgDayWindowSql/g, 2, "the sent-mail window"],
+  ["server/mail/goingOut.js", /orgDayWindowSql/g, 2, "the sent-mail window"],
   ["server/qbo/qboSync.js", /orgDayWindowSql/g, 1, "QuickBooks' sent since"],
   ["routes/give.js", /orgDayWindowSql\("(synced_at|pre\.created_at)"/g, 2, "the recovery year"],
   ["server/connections/cards.js", /orgDayWindowSql\("synced_at"/g, 1, "Xero's thirty days (HONEST-1 moved the Connections cards here)"],

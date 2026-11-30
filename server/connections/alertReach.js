@@ -16,7 +16,7 @@ const PREF_OFF = "Steward isn't emailing anyone about this: nobody has \"A conne
 
 // The sentence, or null when the quiet sweep's email will reach the admin it assigns.
 async function alertReach(query, orgId) {
-  const mailPolicy = require("../../mailPolicy");
+  const mailPolicy = require("../mail/mailPolicy");
   const [org] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
   const d = mailPolicy.orgMailDecision(org || null, mailPolicy.CATEGORY.STAFF);
   if (!d.send) return d.reason === "demo_org" ? DEMO : d.reason === "not_onboarded" ? NOT_YET : STAFF_OFF;

@@ -30,7 +30,7 @@
 // real routes and reads the rows back.
 const { AsyncLocalStorage } = require("node:async_hooks");
 const { query, run, uuid } = require("../db");
-const A = require("../auditTrail");
+const A = require("../server/shared/auditTrail");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 // ── THE THIRTY-THREE CALLS THAT WERE ALREADY THERE ────────────────────────

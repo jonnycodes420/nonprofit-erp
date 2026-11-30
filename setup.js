@@ -39,7 +39,7 @@ const { query, run, uuid } = require("./db");
 const NM = require("./shared/numbers/money");   // NUMBERS-5: what her imports brought in is money
 const AC = require("./server/ai/agentCall");
 const site = require("./setupSite");
-const SF = require("./safeFetch");
+const SF = require("./server/shared/safeFetch");
 const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const ACTOR = { id: "system:setup", name: "Steward (setup)" };

@@ -27,9 +27,9 @@
 //   (`auto_email_off`, mailRefusal.js), so no sweep retries it.
 
 const crypto = require("crypto");
-const { query, run, uuid } = require("./db");
+const { query, run, uuid } = require("../../db");
 const TYPES = require("./mailTypes");   // SEND-GATE-2: which emails, and who turned each on
-const CONFIRM_SCOPE = require("./server/mail/confirmScope");   // SENDS-2: a second confirm in one request needs a plan
+const CONFIRM_SCOPE = require("./confirmScope");   // SENDS-2: a second confirm in one request needs a plan
 
 const EXEMPT_KINDS = new Set(["express_link"]);
 const REFUSAL = "auto_email_off";
@@ -218,7 +218,7 @@ async function contentHold(opts) {
     const [o] = await query("SELECT receipt_address FROM orgs WHERE id = ?", [opts._stewardOrgId]);
     if (!o || !String(o.receipt_address || "").trim()) return "no_org_address";
   }
-  const BK = await import("./shared/brandKit.js");
+  const BK = await import("../../shared/brandKit.js");
   if (BK.placeholdersIn(opts.subject, opts.text, opts.html).length) return "placeholder";
   return null;
 }

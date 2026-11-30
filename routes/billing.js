@@ -235,7 +235,7 @@ const legacyRegisterGate = (req, res, next) => {
 
 app.post("/auth/register", registerLimiter, legacyRegisterGate, wrap(async (req, res) => {
   // SECURE-2 item 3: a real email (with a "did you mean" hint) and a phone in one format.
-  { const cv = await require("../contactInputs").checkContact(req.body || {}, { email: ["email"] });
+  { const cv = await require("../server/shared/contactInputs").checkContact(req.body || {}, { email: ["email"] });
     if (cv.error) return res.status(400).json({ error: cv.error, message: cv.error, field: cv.field });
     if (req.body) Object.assign(req.body, cv.values); }
   const { email, password, name, orgName, orgMission, ein } = req.body;
@@ -390,7 +390,7 @@ app.post("/auth/reset-password", passwordResetLimiter, wrap(async (req, res) => 
 // ── Self-serve org registration (SaaS signup) ──────────────────────────────
 app.post("/auth/register-org", registerLimiter, legacyRegisterGate, wrap(async (req, res) => {
   // SECURE-2 item 3: a real email (with a "did you mean" hint) and a phone in one format.
-  { const cv = await require("../contactInputs").checkContact(req.body || {}, { email: ["email"] });
+  { const cv = await require("../server/shared/contactInputs").checkContact(req.body || {}, { email: ["email"] });
     if (cv.error) return res.status(400).json({ error: cv.error, message: cv.error, field: cv.field });
     if (req.body) Object.assign(req.body, cv.values); }
   // INCIDENT 2026-09-22 — `provisioned: true` is how an org gets created FOR
@@ -522,7 +522,7 @@ app.post("/auth/register-org", registerLimiter, legacyRegisterGate, wrap(async (
 // ── Invite ─────────────────────────────────────────────────────────────────
 app.post("/auth/invite", requireAuth, requireAdmin, wrap(async (req, res) => {
   // SECURE-2 item 3: a real email (with a "did you mean" hint) and a phone in one format.
-  { const cv = await require("../contactInputs").checkContact(req.body || {}, { email: ["email"] });
+  { const cv = await require("../server/shared/contactInputs").checkContact(req.body || {}, { email: ["email"] });
     if (cv.error) return res.status(400).json({ error: cv.error, message: cv.error, field: cv.field });
     if (req.body) Object.assign(req.body, cv.values); }
   const { email, role } = req.body;
@@ -2136,11 +2136,11 @@ async function orgWithMetrics(org) {
 // SCALE-1 · A JOB THAT FAILED FIVE TIMES STOPS, AND IS LISTED HERE with its
 // org and its error. Retry puts it back on the queue with its tries reset.
 app.get("/admin/jobs/failed", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
-  const JQ = require("../jobQueue");
+  const JQ = require("../server/jobs/jobQueue");
   res.json({ jobs: await JQ.deadJobs(200), health: await JQ.refreshHealth() });
 }));
 app.post("/admin/jobs/:id/retry", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
-  const out = await require("../jobQueue").retry(req.params.id);
+  const out = await require("../server/jobs/jobQueue").retry(req.params.id);
   if (!out) return res.status(404).json({ error: "not_found" });
   res.json({ ok: true, ...out });
 }));
@@ -2554,7 +2554,7 @@ app.post("/admin/orgs/:id/email-switch", requireAuth, requireSuperAdmin, wrap(as
 // Onboarded or not, the donor-mail switch, the sending identity, and what each
 // family of mail would do right now, in sentences (mailPolicy.js decides; this
 // only reports it). A demonstration org shows everything locked, with why.
-const mailPolicy = require("../mailPolicy");
+const mailPolicy = require("../server/mail/mailPolicy");
 async function adminMailPayload(orgId) {
   const [org] = await query(
     `SELECT id, name, emails_enabled, staff_mail_enabled, billing_mail_enabled, onboarded_at, onboarded_via, onboarded_by_name, org_kind,

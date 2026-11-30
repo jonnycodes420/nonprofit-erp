@@ -64,7 +64,7 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 
   // ── §3 · THE AUDIT LOG IS SENTENCES ───────────────────────────────────────
   console.log("\n— §3 · audit log —");
-  const A = require("../auditTrail");
+  const A = require("../server/shared/auditTrail");
   const seg = A.describeAuditRow({ action: "updated", entity_type: "group", entity_label: "Spring givers",
     before: { segment: '{"rules":[{"field":"total_giving","op":"gte","value":500}]}' }, after: { segment: '{"rules":[{"field":"total_giving","op":"gte","value":1000}]}' } });
   ok("§3 a segment change never prints raw JSON", !/[{}"[\]]/.test(seg.replace(/^[^:]*: /, "")) && !/segment from "\{/.test(seg), seg);

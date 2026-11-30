@@ -108,7 +108,7 @@ function mount(app, { query, run, wrap, door, salesLimiter, whoOf, send }) {
                DO UPDATE SET credentials_sealed = EXCLUDED.credentials_sealed, token_expires_at = EXCLUDED.token_expires_at, status = 'active', last_error = NULL, updated_at = NOW()`,
       [newId("smb"), key, address, req.user.userId, sealed, expires, who.id, who.name]);
     const [mb] = await query(`SELECT id FROM sales_mailboxes WHERE provider = ? AND address = ? AND status = 'active'`, [key, address]);
-    if (mb) await require("../../../jobQueue").enqueue({ name: "salesMailboxRead", key: "salesMailboxRead:" + mb.id, payload: { mailboxId: mb.id }, priority: 2 }).catch(() => null);
+    if (mb) await require("../../jobs/jobQueue").enqueue({ name: "salesMailboxRead", key: "salesMailboxRead:" + mb.id, payload: { mailboxId: mb.id }, priority: 2 }).catch(() => null);
     if (req.audit) req.audit.label(`sales mailbox connected: ${address}`);
     res.json({ ok: true, address, sentence: `${address} is connected for Sales. Steward holds the permission encrypted and reads only mail with your sales contacts.` });
   }));
@@ -116,7 +116,7 @@ function mount(app, { query, run, wrap, door, salesLimiter, whoOf, send }) {
   app.post("/ops/sales/mailbox/:id/read", salesLimiter, door, wrap(async (req, res) => {
     const [mb] = await query(`SELECT id FROM sales_mailboxes WHERE id = ? AND status <> 'disconnected'`, [req.params.id]);
     if (!mb) return res.status(404).json({ error: "not_found" });
-    const q = await require("../../../jobQueue").enqueue({ name: "salesMailboxRead", key: "salesMailboxRead:" + mb.id, payload: { mailboxId: mb.id }, priority: 2 }).catch(() => null);
+    const q = await require("../../jobs/jobQueue").enqueue({ name: "salesMailboxRead", key: "salesMailboxRead:" + mb.id, payload: { mailboxId: mb.id }, priority: 2 }).catch(() => null);
     res.json({ ok: true, queued: !!q, sentence: "Reading now. New mail with your sales contacts shows on their records in a minute." });
   }));
   app.post("/ops/sales/mailbox/:id/disconnect", salesLimiter, door, wrap(async (req, res) => send(res, await MAIL.disconnect(ctx, req.params.id, whoOf(req)))));
@@ -217,7 +217,7 @@ function mount(app, { query, run, wrap, door, salesLimiter, whoOf, send }) {
 
 // The worker's job: read the sales mailbox every 30 minutes, and when asked.
 function defineJobs(ctx) {
-  require("../../../jobQueue").define("salesMailboxRead", { everyMs: 30 * 60 * 1000, firstMs: 90000,
+  require("../../jobs/jobQueue").define("salesMailboxRead", { everyMs: 30 * 60 * 1000, firstMs: 90000,
     run: async job => {
       const id = job && job.payload && job.payload.mailboxId;
       const boxes = await ctx.query(`SELECT id, provider, address, user_id, credentials_sealed, token_expires_at FROM sales_mailboxes WHERE status = 'active' ${id ? "AND id = ?" : ""}`, id ? [id] : []);

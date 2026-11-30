@@ -30,8 +30,8 @@ const {
 // pair: the first run is due `firstMs` after the job is first seen, then every
 // `everyMs`. Which process runs it is jobQueue.js's business (STEWARD_PROCESS).
 // `run` returns its promise and lets errors through, so a failure is retried.
-const Q = require("../jobQueue");
-const bootGate = require("../bootGate");   // FIX-51: boot jobs wait for the migrations
+const Q = require("../server/jobs/jobQueue");
+const bootGate = require("../server/jobs/bootGate");   // FIX-51: boot jobs wait for the migrations
 const every = (name, everyMs, fn, firstMs, opts = {}) => Q.define(name, { everyMs, firstMs, run: fn, ...opts });
 
 // Scheduled sweep — runs on the existing 5-min cadence (same pattern as
@@ -137,7 +137,7 @@ async function processScheduledCampaigns() {
       // FIX-45: a demo org's scheduled campaign is never picked (mailPolicy.orgSendsSql).
       `SELECT c.* FROM campaigns c JOIN orgs o ON o.id = c.org_id
         WHERE c.status='scheduled' AND c.scheduled_at IS NOT NULL AND c.scheduled_at <= NOW()
-          AND ${require("../mailPolicy").orgSendsSql("o")}`, []
+          AND ${require("../server/mail/mailPolicy").orgSendsSql("o")}`, []
     );
     for (const campaign of due) {
       try {
@@ -161,7 +161,7 @@ async function processScheduledCampaigns() {
         // EMAIL-1 — a template campaign the renderer would refuse goes back to
         // draft whole, never half-sent. (A campaign waiting for approval is
         // never here: this reads status='scheduled' only.)
-        const pre = await require("../emailCompose").campaignPreflight(campaign, campaign.org_id);
+        const pre = await require("../server/mail/emailCompose").campaignPreflight(campaign, campaign.org_id);
         if (!pre.ok) {
           await run("UPDATE campaigns SET status='draft', updated_at=NOW() WHERE id=? AND status='scheduled'", [campaign.id]);
           console.error(`[campaign-scheduler] campaign ${campaign.id} back to draft: ${pre.message}`);
@@ -343,7 +343,7 @@ async function processCardExpiry() {
       `SELECT DISTINCT o.id, o.name, o.recurring_dunning_enabled
          FROM orgs o JOIN recurring_subscriptions rs ON rs.org_id = o.id
         WHERE rs.status IN ('active','past_due','recovering') AND rs.card_exp_year IS NOT NULL
-          AND ${require("../mailPolicy").orgSendsSql("o")}`, []);   // FIX-45: never a demo org
+          AND ${require("../server/mail/mailPolicy").orgSendsSql("o")}`, []);   // FIX-45: never a demo org
     for (const org of orgs) {
       await notifyExpiringCards(org, {}).catch(e => console.error("[card-expiry]", org.id, e.message));
     }
@@ -420,7 +420,7 @@ if (!backgroundTicksDisabled()) {
 // The tick also renews every channel well before it expires (mailboxPush.js).
 const MAILBOX_SYNC_INTERVAL_MS = Number(process.env.MAILBOX_TICK_MS) > 0 && process.env.TEST_MODE === "1" ? Number(process.env.MAILBOX_TICK_MS) : 5 * 60 * 1000;
 const MAILBOX_SYNC_PARALLEL = 4;
-const MP = require("../mailboxPush");
+const MP = require("../server/mail/mailboxPush");
 // A TEST_MODE tick can be held to one org, so push1-instant never reads
 // another suite's leftover connections in a shared shard database.
 const tickOrg = () => (process.env.TEST_MODE === "1" && process.env.MAILBOX_TICK_ORG) || null;

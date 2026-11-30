@@ -42,8 +42,8 @@ const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, login, api, q, closeDb } = require("./helpers");
 const fs = require("fs");
 const path = require("path");
-const JA = require("../jobAudit");
-const A = require("../auditTrail");
+const JA = require("../server/jobs/jobAudit");
+const A = require("../server/shared/auditTrail");
 const { testNow } = require("./clock");
 
 const ORG = "org_f11job";

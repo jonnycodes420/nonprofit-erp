@@ -11,7 +11,7 @@
 // without it did not, and its failure_reason says why ("suppressed: …" is a
 // person who asked not to hear from you, which is a reason, not a fault).
 "use strict";
-const { query } = require("./db");
+const { query } = require("../../db");
 
 const n = v => Number(v || 0).toLocaleString("en-US");
 

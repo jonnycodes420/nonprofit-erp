@@ -34,7 +34,7 @@ function mount(deps) {
          <p style="color:#8fa896;font-size:13px">If you'd rather not continue your monthly gift, no action is needed, and thank you for everything you've already given.</p>`;
     const from = await donorFromAddress(orgId).catch(() => undefined);
     // SEND-GATE-2: she pressed Send for this person; SENDS-2: for more than one, on the list she was shown.
-    const confirm = await require("../../sendGate").recordStaffConfirm({ orgId, to: d.email, what: "Reconnect-your-gift note", by: actor(req) });
+    const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: d.email, what: "Reconnect-your-gift note", by: actor(req) });
     const ok = await sendDonorLifecycleEmail("reconnect", d.email, `Reconnect your monthly gift to ${dfName}`, html, from, orgId, confirm);
     if (ok) {
       await run(

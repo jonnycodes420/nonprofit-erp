@@ -43,8 +43,8 @@
 // orgs and keys. On SIGTERM a worker stops claiming and hands back what it
 // still holds (stop()).
 const os = require("os");
-const { query, run, uuid, isPoolFull } = require("./db");
-const HOLD = require("./server/perf/holders");   // SCALE-4: each job's connections are put down to it (the Capacity card)
+const { query, run, uuid, isPoolFull } = require("../../db");
+const HOLD = require("../perf/holders");   // SCALE-4: each job's connections are put down to it (the Capacity card)
 
 const MAX_ATTEMPTS = 5;
 const ORG_CAP = () => Math.max(1, Number(process.env.JOB_ORG_CAP) || 2);
@@ -448,7 +448,7 @@ let buildSha = null;
 
 // POOL-1: the heartbeat carries this process's connection budget (the
 // numbers only), so `npm run status` can add up the deploy's worst case.
-const poolBudget = () => { const { POOL_MAX, SET_POOL_MAX } = require("./db"); return { max: POOL_MAX, setMax: SET_POOL_MAX, listen: wake ? 1 : 0 }; };   // SCALE-5: the wake listener's own connection
+const poolBudget = () => { const { POOL_MAX, SET_POOL_MAX } = require("../../db"); return { max: POOL_MAX, setMax: SET_POOL_MAX, listen: wake ? 1 : 0 }; };   // SCALE-5: the wake listener's own connection
 // DEPLOY-1 · THE WORKER SAYS IT IS THERE. One row per process that runs jobs,
 // written every 30 s: its role, its build and the job types it can run. The
 // web's /health reads the newest (the worker has no public address), and
@@ -502,10 +502,10 @@ function startNow({ scheduler = true, build = null } = {}) {
   };
   ensureBeat();   // SCALE-5: one heartbeat write per process for what it holds
   // SCALE-5: with JOB_WAKE=on a new row wakes the lanes at once (server/jobs/wake.js: off by default).
-  if (require("./server/jobs/wake").wakeOn()) wake = require("./server/jobs/wake").listen(() => pokeOne());
+  if (require("./wake").wakeOn()) wake = require("./wake").listen(() => pokeOne());
   lanesDone = Promise.all(Array.from({ length: CONCURRENCY() }, () => lane()));
   // JOBS-1: the outbox's sweep relays any event its door could not.
-  require("./server/shared/outbox").startSweep();
+  require("../shared/outbox").startSweep();
   console.log(`[jobs] ${role() === "both" ? "this process runs the web and the jobs" : "worker"}: ${CONCURRENCY()} lanes, ${ORG_CAP()} per org`);
 }
 

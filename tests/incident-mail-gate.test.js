@@ -166,7 +166,7 @@ const mkDonor = async (id, org, email, isSample) =>
     orgPick.status === 200 && orgPick.body.picked === 1, orgPick.body);
   const dun = await api("POST", "/recurring/process-dunning", demoTok);
   ok("the dunning sweep picks no demo org's failed card", dun.status === 200 && dun.body.picked === 0, dun.body);
-  const mp = require("../mailPolicy");
+  const mp = require("../server/mail/mailPolicy");
   // FIX-50: one rule for the gate and the sweeps, and it is Kind alone.
   ok("one rule for the gate and the sweeps: Kind = Demo is a demo org, a stale flag or a seeded id is not",
     mp.isDemoOrg({ id: "x", org_kind: "demo" }) && !mp.isDemoOrg({ id: "org_b72demo", is_demo_org: true, org_kind: "customer" }), null);

@@ -1349,7 +1349,7 @@ async function computeRecoveryRate(orgId) {
 // which is the honest answer for most runs of most sweeps.
 async function recordTick(name, fn) {
   if (!dbReady) await DB_READY;   // HARDEN-1: never before the schema is migrated
-  const JA = require("../../jobAudit");
+  const JA = require("../jobs/jobAudit");
   const kind = JA.jobKind(name);
   if (!kind) {
     const msg = `Background job "${name}" is not classified in jobAudit.js. `

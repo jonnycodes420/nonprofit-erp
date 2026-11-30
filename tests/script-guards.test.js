@@ -563,7 +563,7 @@ for (const s of PROD_READONLY) {
   const posts = [...src.matchAll(/post\(`\$\{backend\}(\/[^`]+)`/g)].map(m => m[1]);
   ok(posts.length === 3 && posts.every(p => ["/auth/login", "/ask/preview", "/agent/preview"].includes(p)),
     `prod-ai-smoke posts only to /auth/login and the two read-only previews (found ${posts.join(", ")})`);
-  const AT = require(path.join(root, "auditTrail.js"));
+  const AT = require(path.join(root, "server/shared/auditTrail.js"));
   ok(["/ask/preview", "/agent/preview"].every(p => AT.READ_ONLY_POSTS.some(re => re.test(p))), "both previews are declared read-only in auditTrail.READ_ONLY_POSTS");
 }
 
@@ -949,7 +949,7 @@ function runClockDaysGuard() {
     const srv = require("../scripts/lib/readSource").splitText("server.js");   // SPLIT-2: server.js is split under server/boot/
     const bodyOf = name => { const i = srv.indexOf(`async function ${name}(`); return i < 0 ? "" : srv.slice(i, i + 400); };
     // FIX-51: the promise lives in bootGate.js, so a boot timer in any module waits too.
-    const gate = fs.readFileSync(path.join(root, "bootGate.js"), "utf8");
+    const gate = fs.readFileSync(path.join(root, "server/jobs/bootGate.js"), "utf8");
     ok(/markDbReady\(\)/.test(srv) && /const DB_READY = bootGate\.READY/.test(srv) && /const READY = new Promise/.test(gate),
       "server.js resolves DB_READY (bootGate.READY) when the schema is ready");
     ok(/if \(!dbReady\) await DB_READY/.test(bodyOf("recordTick")), "every background job (recordTick) waits for the schema before it runs");

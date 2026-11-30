@@ -11,7 +11,7 @@ const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-11 Part 1 — the audit log's own vocabulary (the sentence a row reads as).
 // The WRITING of a row happens in middleware/auditTrail.js and nowhere else.
-const auditTrailMod = require("../../auditTrail");
+const auditTrailMod = require("../shared/auditTrail");
 const TL = require("./timelineLine");
 
 const routers = {
@@ -106,7 +106,7 @@ app.post("/donors/:id/materials", requireAuth, wrap(async (req, res) => {
   // REDTEAM-1: a material's link is opened with window.open on the profile, so
   // a "javascript:" link ran as Steward for whoever clicked it. A web address
   // or nothing (webAddress.js, SECURE-1 §10's rule for websites).
-  const fileUrl = file_url ? require("../../webAddress").webAddress(String(file_url), 2000) : null;
+  const fileUrl = file_url ? require("../shared/webAddress").webAddress(String(file_url), 2000) : null;
   if (file_url && !fileUrl) return res.status(400).json({ error: "A file link must be a web address (https://…)." });
   if (file_type && !MATERIAL_ALLOWED_MIME_TYPES.has(file_type)) {
     return res.status(400).json({ error: `Unsupported file type: ${file_type}` });

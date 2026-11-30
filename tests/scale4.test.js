@@ -102,7 +102,7 @@ async function seed() {
   const fs = require("fs");
   const steps2 = fs.readFileSync(path.join(ROOT, "server/boot/steps-2.js"), "utf8");
   ok("§2 the number check is not on the web's tick", !/everyAfterMigrations\([^\n]*numberCheck/.test(steps2) && !/everyAfterMigrations\([^\n]*nightlyTick/.test(steps2));
-  const JQ = require("../jobQueue");
+  const JQ = require("../server/jobs/jobQueue");
   const NC = require("../server/numbers/numberCheck");
   NC.defineJobs({ define: (n, o) => JQ.define(n, { ...o, run: async () => null }), handle: (n, fn, o) => JQ.handle(n, async () => null, o) }, () => null);
   ok("§2 it is a queued job, a long one (so it runs on the worker, in a long lane)", JQ.isLong("numberCheckNightly") && JQ.isLong("numberCheckOrg"));

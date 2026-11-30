@@ -468,7 +468,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
   d.figures = await donorProfileFigures(
     req.user.orgId, d.id, orgToday(await orgTz(req.user.orgId)));   // ORG_TZ_SEAM_OK
   // SECURE-2 item 3: an imported address that is not one is kept, and flagged.
-  d.contact_flags = await require("../../contactInputs").contactFlags(d);
+  d.contact_flags = await require("../shared/contactInputs").contactFlags(d);
   res.json(d);
 }));
 
@@ -694,7 +694,7 @@ app.patch("/donors/:id/about-them", requireAuth, checkWriteAccess, wrap(async (r
 // donor_address_history beside the tidy-up's own.
 app.patch("/donors/:id/contact", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // SECURE-2 item 3: a real email (with a "did you mean" hint) and a phone in one format.
-  { const cv = await require("../../contactInputs").checkContact(req.body || {}, { email: ["email"], phone: ["phone"] });
+  { const cv = await require("../shared/contactInputs").checkContact(req.body || {}, { email: ["email"], phone: ["phone"] });
     if (cv.error) return res.status(400).json({ error: cv.error, message: cv.error, field: cv.field });
     if (req.body) Object.assign(req.body, cv.values); }
   const orgId = req.user.orgId, b = req.body || {};
@@ -732,7 +732,7 @@ app.put("/donors/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     ? ((await query("SELECT phone FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]))[0] || {}).phone : undefined;
   const phoneUntouched = keptPhone != null && req.body.phone === keptPhone;
   // SECURE-2 item 3: a real email (with a "did you mean" hint) and a phone in one format.
-  { const cv = await require("../../contactInputs").checkContact(req.body || {}, { email: ["email", "email2"], phone: phoneUntouched ? [] : ["phone"] });
+  { const cv = await require("../shared/contactInputs").checkContact(req.body || {}, { email: ["email", "email2"], phone: phoneUntouched ? [] : ["phone"] });
     if (cv.error) return res.status(400).json({ error: cv.error, message: cv.error, field: cv.field });
     if (req.body) Object.assign(req.body, cv.values); }
   const { email, phone, status, stage, tags, notes, city, state, zip, employer } = req.body;

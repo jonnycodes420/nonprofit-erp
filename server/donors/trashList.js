@@ -169,7 +169,7 @@ async function autoEmpty({ now = null } = {}) {
   return { orgs: due.length, purged };
 }
 if (process.env.DISABLE_BACKGROUND_TICKS !== "1") {
-  require("../../jobQueue").define("trashAutoEmpty", { everyMs: 6 * 3600e3, firstMs: 15 * 60e3, run: () => autoEmpty() });
+  require("../jobs/jobQueue").define("trashAutoEmpty", { everyMs: 6 * 3600e3, firstMs: 15 * 60e3, run: () => autoEmpty() });
 }
 
 module.exports = { routers, mount, autoEmpty, whySentence, purgeRows, KEEP_DAYS, AUTO_EMPTY_FROM, IN_TRASH };

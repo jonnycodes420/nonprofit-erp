@@ -15,7 +15,7 @@
 //      next worker runs each of them, once;
 //   5. it exits 0. A second signal, or the end of the window, ends it anyway.
 "use strict";
-const bootGate = require("../../bootGate");
+const bootGate = require("../jobs/bootGate");
 
 const GRACE_MS = () => Math.max(1000, Number(process.env.SHUTDOWN_GRACE_MS) || 25000);
 

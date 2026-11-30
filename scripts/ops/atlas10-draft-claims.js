@@ -15,7 +15,7 @@ const orgArg = (process.argv.find(a => a.startsWith("--org=")) || "").split("=")
 
 async function main() {
   const { query } = require("../../db");
-  const { draftRecord, checkDraft } = require("../../draftCheck");
+  const { draftRecord, checkDraft } = require("../../server/mail/draftCheck");
   const rows = await query(
     `SELECT id, org_id, donor_id, subject, body, source, created_at FROM milestone_drafts
       WHERE status = 'pending_review' ${orgArg ? "AND org_id = ?" : ""} ORDER BY org_id, created_at`, orgArg ? [orgArg] : []);

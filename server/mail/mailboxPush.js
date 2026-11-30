@@ -20,7 +20,7 @@
 // Off until Jonathan sets it up: with no PUSH_BASE_URL nothing here runs, no
 // channel is made, and the tick reads every 5 minutes exactly as before.
 const crypto = require("crypto");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const PROVIDER_WORD = { google: "Google", microsoft: "Microsoft" };
 // Which channels a connection needs, by what they cover.

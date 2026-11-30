@@ -80,7 +80,7 @@ const cardOut = c => ({
 async function deckWithDrift(req, deck, asOf) {
   let drift = null;
   try {
-    const r = await require("../inProcess").get("/drift?all=1&includeMedium=1", { headers: req.headers, remoteAddress: req.socket && req.socket.remoteAddress });
+    const r = await require("../server/shared/inProcess").get("/drift?all=1&includeMedium=1", { headers: req.headers, remoteAddress: req.socket && req.socket.remoteAddress });
     if (r.status === 200) drift = JSON.parse(r.body);
   } catch { /* the deck stands without Drift */ }
   // IMPORT-5: the guests who came and didn't give are Grow moves

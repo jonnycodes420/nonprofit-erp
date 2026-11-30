@@ -47,7 +47,7 @@
 // here: each of them now becomes Kind = Demo when an org is created, and the
 // migration (orgDemoMigration.js) set Kind for every org that one of them used to catch.
 // DEMO_ORG_IDS stays exported for the scripts that name the seeded orgs.
-const ORG_KIND = require("./orgKind");
+const ORG_KIND = require("../../orgKind");
 const DEMO_ORG_IDS = [...new Set(["org_b72demo", "org_creo", ...ORG_KIND.DEMO_ORG_IDS])];
 const isDemoOrg = ORG_KIND.isDemoOrg;
 

@@ -149,7 +149,7 @@ router.post("/contact", contactLimiter, wrap(async (req, res) => {
   const to = process.env.MIGC_CONTACT_EMAIL;
   const from = process.env.MIGC_EMAIL_FROM;
   // The permanent block (mailBlock.js): this router has its own client, so it checks too.
-  if (to && require("../mailBlock").isBlockedAddress(to)) console.warn("[mail-block] REFUSED a MIGC notification to a blocked address");
+  if (to && require("../server/mail/mailBlock").isBlockedAddress(to)) console.warn("[mail-block] REFUSED a MIGC notification to a blocked address");
   else if (process.env.RESEND_API_KEY && to && from) {
     resend.emails.send({
       from,

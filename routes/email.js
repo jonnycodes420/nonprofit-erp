@@ -10,11 +10,11 @@
 // what they read by calling mount() at the end of boot.
 // Tests read this file through readSource("server.js") (scripts/lib/readSource.js).
 
-const mailPolicy = require("../mailPolicy");   // MAIL-1: the one mail policy
-const mailRefusal = require("../mailRefusal"); // FIX-48: refused, waiting or an outage
+const mailPolicy = require("../server/mail/mailPolicy");   // MAIL-1: the one mail policy
+const mailRefusal = require("../server/mail/mailRefusal"); // FIX-48: refused, waiting or an outage
 const { civilLocale } = require("../shared/numbers/orgTime"); // HARDEN-1: a stored date is its own day
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
-const MAIL_TYPES = require("../mailTypes");   // TRUST-1: a campaign follows its type's rule
+const MAIL_TYPES = require("../server/mail/mailTypes");   // TRUST-1: a campaign follows its type's rule
 // FIX-46: what a reminder calls somebody (shared/greeting.js), loaded once.
 let GREET = null;
 const GREET_READY = import("../shared/greeting.js").then(m => { GREET = m; return m; });

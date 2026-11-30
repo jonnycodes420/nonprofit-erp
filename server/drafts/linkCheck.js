@@ -37,7 +37,7 @@ const trimUrl = u => String(u).replace(/[.,;:!?]+$/, "");
 const urlsIn = text => [...new Set((String(text || "").match(URL_RE) || []).map(trimUrl))];
 const ownHosts = () => {
   const out = new Set();
-  for (const u of [require("../../publicUrl").publicAppUrl(), process.env.PUBLIC_API_URL, process.env.API_URL]) {
+  for (const u of [require("../shared/publicUrl").publicAppUrl(), process.env.PUBLIC_API_URL, process.env.API_URL]) {
     try { if (u) out.add(new URL(u).host); } catch { /* not a URL */ }
   }
   return out;
@@ -46,7 +46,7 @@ const ownHosts = () => {
 async function askOutside(url, { readPage = false } = {}) {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < TTL_MS) return hit;
-  const { safeFetch } = require("../../safeFetch");
+  const { safeFetch } = require("../shared/safeFetch");
   // A video page is read, not just asked for: the not-here page is a page.
   let r = readPage ? null : await safeFetch(url, { method: "HEAD", timeoutMs: 3000 }).catch(() => null);
   if (readPage || (r && (r.status === 405 || r.status === 501))) r = await safeFetch(url, { method: "GET", timeoutMs: 3000 }).catch(() => null);

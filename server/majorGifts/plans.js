@@ -12,7 +12,7 @@ const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-11 Part 1 — the audit log's own vocabulary (the sentence a row reads as).
 // The WRITING of a row happens in middleware/auditTrail.js and nowhere else.
-const auditTrailMod = require("../../auditTrail");
+const auditTrailMod = require("../shared/auditTrail");
 const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 
 const routers = {

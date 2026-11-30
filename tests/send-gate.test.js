@@ -82,7 +82,7 @@ function staticGuard() {
   const { splitText, isSplitPiece } = require("../scripts/lib/readSource");
   files = files.filter(f => !isSplitPiece(f));
   const src = Object.fromEntries(files.map(f => [f, strip(splitText(f))]));
-  ok("§1 the gate exists (sendGate.js exports sendToDonor)", fs.existsSync(path.join(ROOT, "sendGate.js")) && typeof require("../sendGate").sendToDonor === "function");
+  ok("§1 the gate exists (sendGate.js exports sendToDonor)", fs.existsSync(path.join(ROOT, "server/mail/sendGate.js")) && typeof require("../server/mail/sendGate").sendToDonor === "function");
   const resendFiles = files.filter(f => /new Resend\(/.test(src[f])).sort().join();
   ok("§1 only server.js and routes/migc.js construct a Resend client", resendFiles === "routes/migc.js,server.js", resendFiles);
   const server = src["server.js"];
