@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
-const { testNow, civilDay, dayOffset, nyNoon } = require("./clock");
+const { testNow, civilDay, dayOffset, nyNoon, earlierToday } = require("./clock");
 const LISTS = require("../server/admin/sales/lists");
 const FORECAST = require("../server/admin/sales/forecast");
 const TODAY = require("../server/admin/sales/today");
@@ -172,7 +172,8 @@ function pdfText6(buf) {
   ok("§3 a custom property is an export column", /^Name,Tier,Seats\r\n/.test(csvTier.body) && /Harrow Creek Tutors,A,3/.test(csvTier.body), String(csvTier.body).slice(0, 200));
 
   // ── §5 · ACTIVITIES ────────────────────────────────────────────────────────
-  const meetAt = new Date(testNow() - 2 * 3600000).toISOString();
+  // "two hours ago, but still today": at 01:50 on a Monday two hours ago was last week (§12)
+  const meetAt = new Date(earlierToday(2)).toISOString();
   const meet = await S(sup, "POST", "/activities", { kind: "meeting", at: meetAt, body: "Walked them through Home", records: [{ type: "contact", id: c1.body.id }, { type: "contact", id: c2.body.id }, { type: "deal", id: d1.body.id }] });
   const tl = async (t, id) => (await S(sup, "GET", `/rec/${t}/${id}`)).body.timeline;
   const on3 = [await tl("contact", c1.body.id), await tl("contact", c2.body.id), await tl("deal", d1.body.id)];

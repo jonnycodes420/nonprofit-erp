@@ -76,7 +76,12 @@ async function buildFlows6Org(run = require("crypto").randomBytes(4).toString("h
 
   // ── 33X: Tobin, a month late on his own, Current through Harborview Fund ─
   await P("tobin", "Tobin Marsh");
-  for (const d of [-1125, -760, -395]) await gift(ids.tobin, 1000, civilPlusDays(d));
+  // the same day of the year, three years running, the last a month and a year ago. Counted
+  // as -1125/-760/-395 days, the first fell in another month on the 30th (2023-11-01 against
+  // two October 31sts), which reads as a Q4 giver due in December, not a month late.
+  const tobinLast = civilPlusDays(-395);
+  const yearsBefore = k => { const d = `${Number(tobinLast.slice(0, 4)) - k}${tobinLast.slice(4)}`; return d.endsWith("-02-29") ? d.replace(/29$/, "28") : d; };
+  for (const d of [yearsBefore(2), yearsBefore(1), tobinLast]) await gift(ids.tobin, 1000, d);
   await P("fund", "Harborview Fund", { kind: "organization", personTypes: ["organization"] });
   await gift(ids.fund, 5000, civilPlusDays(-30));
   const lk = await api("POST", `/donors/${ids.tobin}/relationships`, tok, { relatedDonorId: ids.fund, relationshipType: "owner" });
