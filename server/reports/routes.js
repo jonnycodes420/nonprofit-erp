@@ -13,10 +13,10 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // the net and the assertion that the deposits foot (depositsFile.js), and the
 // column sets each tool wants (bookkeeper.js), declared once so the screen,
 // this router and routes/finance.js cannot disagree about any of them.
-const DEP = require("../../depositsFile");
-const BK = require("../../bookkeeper");
+const DEP = require("../finance/depositsFile");
+const BK = require("../finance/bookkeeper");
 // SCALE-2: org-wide figures are stored per org and served until something changes.
-const OS = require("../../orgSummary");
+const OS = require("../orgs/orgSummary");
 const LANE = require("../shared/reportLane");   // REPORTS-SPEED-2: report statements share a third of the pool
 
 const routers = {

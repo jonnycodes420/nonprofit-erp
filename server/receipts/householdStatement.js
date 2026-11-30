@@ -16,8 +16,8 @@
 // (receipts_active_statement_uk covers `year_end` only). Making it again voids the earlier one, as
 // the per-person statement does.
 "use strict";
-const { toDollars } = require("../../money");
-const { statementLines } = require("../../statementTotals");
+const { toDollars } = require("../money/money");
+const { statementLines } = require("./statementTotals");
 
 const TYPE = "household_year_end";
 

@@ -140,7 +140,7 @@ function keyForPath(path) {
 }
 
 async function nightly({ log = console, orgId = null } = {}) {
-  const OS = require("../../orgSummary");
+  const OS = require("../orgs/orgSummary");
   const { query } = require("../../db");
   const { orgReportYear } = require("../../shared/numbers/orgTime");
   const orgs = orgId ? [{ id: orgId }] : await query(

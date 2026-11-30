@@ -121,7 +121,7 @@ app.get("/donors/lookup", requireAuth, wrap(async (req, res) => {
 // the org's day turning, and the nightly check compares it with a fresh one.
 // Under the nightly load test it was a whole-org pass on every Donors and Home
 // visit (1.6 s at p95).
-app.get("/donors/counts", requireAuth, require("../orgSummary").cached("people-counts", { perUser: false }), wrap(async (req, res) => {
+app.get("/donors/counts", requireAuth, require("../server/orgs/orgSummary").cached("people-counts", { perUser: false }), wrap(async (req, res) => {
   // COUNTS-1: one narrow pass (server/donors/peopleCounts.js), same rules.
   // ACCESS-2: a portfolio user's counts are their people's (orgSummary.cached passes them by).
   res.json(await require("../server/donors/peopleCounts").peopleCounts(req.user.orgId, require("../server/auth/portfolio").visibleSql(req)));
@@ -129,7 +129,7 @@ app.get("/donors/counts", requireAuth, require("../orgSummary").cached("people-c
 
 // FLOWS-19 item 5 (W-1118-Donors-T6): why Re-engage's count moved since the last day Steward kept
 // its list (server/donors/reengageChange.js). A GET: it reads the kept lists, never writes one.
-app.get("/donors/reengage-change", requireAuth, require("../orgSummary").cached("reengage-change", { perUser: false }), wrap(async (req, res) => {
+app.get("/donors/reengage-change", requireAuth, require("../server/orgs/orgSummary").cached("reengage-change", { perUser: false }), wrap(async (req, res) => {
   res.json(await require("../server/donors/reengageChange").change(req.user.orgId, { visible: require("../server/auth/portfolio").visibleSql(req) }));
 }));
 // The day's list, kept once per org-day by the hourly job.

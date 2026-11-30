@@ -104,7 +104,7 @@ async function pdfText(buf) {
   ok("§2 the PDF's deductible is the total: \"the deductible amount of these 2 gifts is $410.00\"", /deductible amount of these 2 gifts is \$410\.00/.test(text), text.slice(0, 600));
   ok("§2 the PDF names both gifts it covers", /your gift of \$500\.00/.test(text) && /your gift of \$100\.00/.test(text), text.slice(0, 600));
   const stRows = await q(`SELECT * FROM gifts WHERE org_id=$1 AND donor_id=$2 ORDER BY date`, [ORG, hugo]);
-  const st = require("../statementTotals").statementLines(stRows, { year: true });
+  const st = require("../server/receipts/statementTotals").statementLines(stRows, { year: true });
   ok("§2 the year-end statement's deductible is the same $410", st.deductibleCents === 41000, { statement: st.deductibleCents });
   ok("§2 the letter's text in the list says the same total", /deductible amount of these 2 gifts is \$410\.00/.test(mine.text || ""), mine.text);
 

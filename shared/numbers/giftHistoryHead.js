@@ -18,7 +18,7 @@
 //   any row is listed but not counted, "· 13 rows listed: 1 refund (-$15), 1 scheduled".
 "use strict";
 const { isMoney, isGift, centsOf } = require("./money");
-const { isCredit } = require("../../creditTypes");
+const { isCredit } = require("../../server/money/creditTypes");
 
 const REASONS = [
   ["refund", "refund", "refunds"],

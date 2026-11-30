@@ -263,11 +263,11 @@ const { getDb, query, run, uuid, seedOrgData, withTransaction, withAdvisoryLock,
 // SPLIT-2 end
 __share({ getDb, query, run, uuid, seedOrgData, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx });
 // SPLIT-2 server.js piece 25
-const PW = require("../../pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
+const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 // SPLIT-2 end
 __share({ PW });
 // SPLIT-2 server.js piece 26
-const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS } = require("../../campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
+const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 // SPLIT-2 end
 __share({ CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS });
 // SPLIT-2 server.js piece 27
@@ -292,7 +292,7 @@ const { normalizeAccent, normalizeTint } = require("../../branding");
 // SPLIT-2 end
 __share({ normalizeAccent, normalizeTint });
 // SPLIT-2 server.js piece 32
-const { lookupMatchingGift } = require("../../matchingGifts");
+const { lookupMatchingGift } = require("../money/matchingGifts");
 // SPLIT-2 end
 __share({ lookupMatchingGift });
 // SPLIT-2 server.js piece 33
@@ -364,7 +364,7 @@ const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for
 // SPLIT-2 end
 __share({ NUMBERS });
 // SPLIT-2 server.js piece 48
-const HISTORY = require("../../historyGifts");   // FIX-36: the one rule for gifts a history read brought in
+const HISTORY = require("../money/historyGifts");   // FIX-36: the one rule for gifts a history read brought in
 // SPLIT-2 end
 __share({ HISTORY });
 // SPLIT-2 server.js piece 49
@@ -380,13 +380,13 @@ __share({ TL });
 // of storage goes through here, and nothing else in this file converts between
 // dollars and cents. See money.js for why the eight Math.round() sites this
 // replaces were each a chance to be wrong in the same direction.
-const { toCents, toDollars, parseMoneyOrThrow, hasCents } = require("../../money");
+const { toCents, toDollars, parseMoneyOrThrow, hasCents } = require("../money/money");
 // SPLIT-2 end
 __share({ toCents, toDollars, parseMoneyOrThrow, hasCents });
 // SPLIT-2 server.js piece 52
 // The same seam, as a namespace — BUILD-87 Part 1's stored-import invariant
 // reads several of its helpers at once and naming them one by one buys nothing.
-const money = require("../../money");
+const money = require("../money/money");
 // SPLIT-2 end
 __share({ money });
 // SPLIT-2 server.js piece 53
@@ -406,7 +406,7 @@ __share({ GR });
 // SPLIT-2 server.js piece 56
 // BUILD-87 Part 4 — the one rule that gates the bookkeeper's file, stated as
 // a pure function so it can be proven able to fire without a database.
-const { bookkeeperRefusals, bookkeeperRefusalMessage } = require("../../bookkeeper");
+const { bookkeeperRefusals, bookkeeperRefusalMessage } = require("../finance/bookkeeper");
 // SPLIT-2 end
 __share({ bookkeeperRefusals, bookkeeperRefusalMessage });
 // SPLIT-2 server.js piece 57

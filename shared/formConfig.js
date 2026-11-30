@@ -26,7 +26,7 @@
 // the same function, so a preview cannot show a field the donor will not get.
 //
 // AMOUNTS ARE INTEGER CENTS everywhere in here. A suggested-amount list is money
-// on a screen; `money.js` is the seam and a float is how $25 becomes $24.99.
+// on a screen; `server/money/money.js` is the seam and a float is how $25 becomes $24.99.
 //
 // Pure: no DB, no network, no clock, no JSX. The caller supplies the org's own
 // fund ids, because whether a fund belongs to this org is a fact about the

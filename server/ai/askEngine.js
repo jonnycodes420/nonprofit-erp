@@ -14,7 +14,7 @@
 //
 // Read only. Org-scoped on every query. Nothing here writes.
 const { query } = require("../../db");
-const money = require("../../money");
+const money = require("../money/money");
 const GR = require("../groups/groups");
 const DS = require("../donors/donorStatus");
 const orgTime = require("../../shared/numbers/orgTime");
@@ -278,7 +278,7 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
     // SWEEP-4: what was pledged there, beside what came in, from the function
     // the event page reads (numbers.eventsRaised). Ask said the dinner "brought
     // in $45,340" while its page said $124,290 raised.
-    const [m] = await require("../../numbers").eventsRaised(orgId, { ids: [plan.filters.event] });
+    const [m] = await require("../numbers/numbers").eventsRaised(orgId, { ids: [plan.filters.event] });
     if (m && m.pledgedCents > 0) out.alsoFig = { label: `${out.eventName || "The event"}, pledged`, value: m.pledgedCents / 100, cents: m.pledgedCents,
       kind: "money", definition: m.definitions && m.definitions.pledged, source: m.sources && m.sources.pledged };
   }

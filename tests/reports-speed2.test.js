@@ -57,7 +57,7 @@ const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, q, closeDb, api, civilPlusDays } = require("./helpers");
 process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
 const REF = require("./lib/reportsSpeed2Main");
-const { CREDIT_TYPES } = require("../creditTypes");
+const { CREDIT_TYPES } = require("../server/money/creditTypes");
 
 const ORGS = [
   { id: "org_rs2undated", fiscal: 7, kind: "undated" },

@@ -374,7 +374,7 @@ async function donorProfileFigures(orgId, donorId, today) {
   // NUMBERS-1 · First, Largest and Average ride the same read as Lifetime, so
   // whatever refreshes one tile refreshes all of them (they were a second read
   // that the voice card and other doors never re-asked for).
-  const glance = await require("../../numbers").donorGlance(query, orgId, donorId);
+  const glance = await require("../numbers/numbers").donorGlance(query, orgId, donorId);
   const figs = Object.fromEntries(got);
   // IMPORT-4: This year leaves out gifts with no date, and says so on the figure itself.
   if (glance.undated && figs.thisYear) figs.thisYear = { ...figs.thisYear, notCounted: glance.undated.words, undatedSource: glance.undated.source };

@@ -60,7 +60,7 @@ const giftId = async (donor, amount) => (await q(`SELECT id FROM gifts WHERE don
   await wipe(`${PREFIX}%`);
   const today = civilToday();
   const { checkOrg } = require("../scripts/ci/check-numbers");
-  const NUM = require("../numbers");
+  const NUM = require("../server/numbers/numbers");
 
   // ── §1 an imported total is never erased ───────────────────────────────
   console.log("\n§1 a $50,000 imported total, with no gifts behind it");

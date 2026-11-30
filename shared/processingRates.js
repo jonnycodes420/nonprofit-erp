@@ -22,7 +22,7 @@
 // foots the gift from the recorded numbers, not from these.
 //
 // Pure: integer cents, no DB, no clock, no network. A float is how $25 becomes
-// $24.99 (`money.js` is the seam).
+// $24.99 (`server/money/money.js` is the seam).
 
 // ── THE PUBLISHED RATES ────────────────────────────────────────────────────
 // Stripe's US standard pricing, 2026. Sourced from stripe.com/pricing; the

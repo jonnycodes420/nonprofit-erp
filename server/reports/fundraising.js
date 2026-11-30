@@ -9,12 +9,12 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const SCHED_DUE = require("../../shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
 const express = require("express");
-const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../../campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
+const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
-const { NOT_CREDIT } = require("../../creditTypes");   // FIX-49: soft and matching credits are not money
+const { NOT_CREDIT } = require("../money/creditTypes");   // FIX-49: soft and matching credits are not money
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // SCALE-2: org-wide figures are stored per org and served until something changes.
-const OS = require("../../orgSummary");
+const OS = require("../orgs/orgSummary");
 const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
 const { sql } = require("../db/sql");   // REDTEAM-2: SQL text only from the code
 const GOAL_TABLES = { goal: "fundraising_goals", campaign: "campaigns" };   // REDTEAM-2: the tables a goal's setting lives in
@@ -300,7 +300,7 @@ async function goalCommitted(orgId, goal, raised) {
 }
 
 // The checker reads the goal period rule through the function that draws it.
-require("../../numbers").screens.orgGoalRaised = orgGoalRaised;
+require("../numbers/numbers").screens.orgGoalRaised = orgGoalRaised;
 
 app.get("/goals/active", requireAuth, wrap(async (req, res) => {
   // Civil date: a goal's period is a range of DAYS ON A CALENDAR, so whether
@@ -499,7 +499,7 @@ app.get("/metrics/stewardship-summary", requireAuth, OS.cached("stewardship-summ
     undated: await (async () => {
       const [u] = await query(`SELECT COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                                 WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date IS NULL`, [orgId]);
-      return u && u.n ? { count: u.n, words: require("../../numbers").undatedWords(u.n), source: { key: "undated-gifts", params: {} } } : null;
+      return u && u.n ? { count: u.n, words: require("../numbers/numbers").undatedWords(u.n), source: { key: "undated-gifts", params: {} } } : null;
     })(),
   });
 }));
@@ -563,7 +563,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-5"
     // last year, read through the one computation Home and the Board read.
     // It was the whole of the prior period ("↓ $210,535.51 vs last period"
     // beside Home's "$63,984 behind last year at this point").
-    require("../../numbers").vsLastYear(orgId, cur.start, cur.end, today),
+    require("../numbers/numbers").vsLastYear(orgId, cur.start, cur.end, today),
     periodGiving({ from: wk.start, to: wk.end }),
     query(
       `SELECT g.id, g.amount, g.date, g.stripe_payment_id, g.giving_page_id, g.payment_method, g.campaign, g.donor_id, d.name AS donor_name,
@@ -657,7 +657,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-5"
   // IMPORT-4: gifts with no date are in no period's figure; the tiles say how many.
   const [undatedRow] = await query(`SELECT COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                                      WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date IS NULL`, [orgId]);
-  const N = require("../../numbers");
+  const N = require("../numbers/numbers");
   // FUNDRAISING-2: pledges, the same three figures Home and Pledges read.
   const _fyOrg = await orgForYears(orgId);
   const pledges = { ...(await N.pledgeSummary(orgId, { yearEnd: orgTime.orgPeriodBounds(_fyOrg, "fiscal_year", 0).end, today })),
@@ -694,7 +694,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-5"
     : (/^(check|card|cash|ach|daf|stock)$/i.test(String(g.payment_method || "").trim()) ? (/^(ach|daf)$/i.test(g.payment_method.trim()) ? g.payment_method.trim().toUpperCase()
       : g.payment_method.trim()[0].toUpperCase() + g.payment_method.trim().slice(1).toLowerCase()) : null);
   res.json({
-    undated: undatedRow && undatedRow.n ? { count: undatedRow.n, words: require("../../numbers").undatedWords(undatedRow.n), source: { key: "undated-gifts", params: {} } } : null,
+    undated: undatedRow && undatedRow.n ? { count: undatedRow.n, words: require("../numbers/numbers").undatedWords(undatedRow.n), source: { key: "undated-gifts", params: {} } } : null,
     yearMode,
     periodLabel: cur.chartLabel,
     // "this fiscal year": what "this period" means, in words.
@@ -786,7 +786,7 @@ app.get("/fundraising/pledges", requireAuth, wrap(async (req, res) => {
   const today = orgToday(org);   // ORG_TZ_SEAM_OK
   const yearEnd = orgTime.orgPeriodBounds(org, "fiscal_year", 0).end;   // the day Home's "due this year" counts to
   const [summary, rows] = await Promise.all([
-    require("../../numbers").pledgeSummary(orgId, { yearEnd, today }),
+    require("../numbers/numbers").pledgeSummary(orgId, { yearEnd, today }),
     query(
       `SELECT p.id, p.donor_id, d.name AS donor_name, p.amount, p.due_date, p.created_at, p.notes,
               p.event_id, ev.name AS event_name, p.campaign_id, c.name AS campaign_name,

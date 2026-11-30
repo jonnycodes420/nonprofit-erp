@@ -31,7 +31,7 @@ const lapseRule = require("../../shared/numbers/lapseRule");
 // NUMBERS-4: the first gift is shared/numbers/firstGift.js's rule.
 const FG = require("../../shared/numbers/firstGift");
 const { IMPORTED_FIRST } = FG;
-const { NOT_CREDIT } = require("../../creditTypes");   // TRUTH-1: a credit row is not a gift
+const { NOT_CREDIT } = require("../money/creditTypes");   // TRUTH-1: a credit row is not a gift
 
 const IMP_FIRST = IMPORTED_FIRST("d");
 const TAGS = require("../../shared/numbers/tags");

@@ -1183,7 +1183,7 @@ async function run7(pool) {
   // SCALE-2 · the per-org summary's change rows. LAST, so every table above is
   // watched: one statement trigger per write event on every table with org_id
   // (orgSummary.js says which few are not, and why).
-  await require("../../../orgSummary").installTriggers(pool);
+  await require("../../orgs/orgSummary").installTriggers(pool);
 
   // Record this file's hash LAST — only a fully-completed init marks the
   // schema current, so a crash mid-init re-runs the whole thing next boot.

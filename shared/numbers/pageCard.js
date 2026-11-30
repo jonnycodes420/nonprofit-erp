@@ -8,7 +8,7 @@
 // `page-gifts`, so each opens its rows), said in one sentence, and a linked
 // campaign's total is a line of its own that names what it counts.
 "use strict";
-const money = require("../../money");
+const money = require("../../server/money/money");
 
 const giftsWord = n => (Number(n) === 1 ? "gift" : "gifts");
 

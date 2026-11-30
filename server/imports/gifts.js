@@ -808,7 +808,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
   const batchErrors = [];
   // LIVE-1 — the same split as /donors/import-combined: a gift from the last
   // 30 days goes through recordGift after commit; an older one is history.
-  const HG = require("../../historyGifts");
+  const HG = require("../money/historyGifts");
   const histToday = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
   const recentToRecord = [];
   for (let i = toInsert.length - 1; i >= 0; i--) {

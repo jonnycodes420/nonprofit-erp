@@ -7,7 +7,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
-const { storedCentsOr0 } = require("../../money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const express = require("express");
 const { requireAuth404 } = require("../../auth");   // FIX-20 Part 0: the file doors
 const { fileLimiter } = require("../shared/fileLimiter");   // one limiter, shared by the two file doors

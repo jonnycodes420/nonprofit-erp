@@ -24,7 +24,7 @@
 "use strict";
 
 const crypto = require("crypto");
-const money = require("./money");
+const money = require("./server/money/money");
 
 const SYS_PUBLIC = { id: "system:auction-public", name: "The bidder, from the auction page" };
 const BID_MAX_CENTS = 100000000;   // $1,000,000: a typo guard, not a business rule

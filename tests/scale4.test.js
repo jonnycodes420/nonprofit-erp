@@ -103,14 +103,14 @@ async function seed() {
   const steps2 = fs.readFileSync(path.join(ROOT, "server/boot/steps-2.js"), "utf8");
   ok("§2 the number check is not on the web's tick", !/everyAfterMigrations\([^\n]*numberCheck/.test(steps2) && !/everyAfterMigrations\([^\n]*nightlyTick/.test(steps2));
   const JQ = require("../jobQueue");
-  const NC = require("../numberCheck");
+  const NC = require("../server/numbers/numberCheck");
   NC.defineJobs({ define: (n, o) => JQ.define(n, { ...o, run: async () => null }), handle: (n, fn, o) => JQ.handle(n, async () => null, o) }, () => null);
   ok("§2 it is a queued job, a long one (so it runs on the worker, in a long lane)", JQ.isLong("numberCheckNightly") && JQ.isLong("numberCheckOrg"));
 
   await clean();
   await seed();
   process.env.NUMBER_CHECK_PAUSE_MS = "0";
-  const NUM = require("../numbers");
+  const NUM = require("../server/numbers/numbers");
   const { checkOrg, countLine } = require("../scripts/ci/check-numbers");
   const direct = {};
   for (const o of ORGS) direct[o.id] = countLine(await checkOrg(o.id, { screens: NUM.screens, sample: 300 }));

@@ -342,7 +342,7 @@ for (const h of ["outreach/handlers/thankYouDraft", "outreach/handlers/sequences
 require("../../inProcess").configure(app);
 // SPLIT-2 end
 // SPLIT-2 server.js piece 200
-const ORG_SUMMARY = require("../../orgSummary");
+const ORG_SUMMARY = require("../orgs/orgSummary");
 // SPLIT-2 end
 __share({ ORG_SUMMARY });
 // SPLIT-2 server.js piece 201
@@ -405,7 +405,7 @@ __share({ GREET_READY });
 // SPLIT-2 server.js piece 219
 
 // One donor's credit, the census lines' hard and soft figures (FIX-51).
-const { donorCreditTotals } = require("../../creditTotals");
+const { donorCreditTotals } = require("../money/creditTotals");
 // SPLIT-2 end
 __share({ donorCreditTotals });
 // SPLIT-2 server.js piece 220
@@ -640,7 +640,7 @@ if (!backgroundTicksDisabled()) {
 // digest reads the day's logs. The super-admin reads the latest night, and may
 // run it now; neither returns a name, an amount or an id.
 // SCALE-4: a queued job now (numberCheck.js defineJobs), so it runs on the worker, never on the web.
-require("../../numberCheck").defineJobs(require("../../jobQueue"), () => require("../../numbers").screens);
+require("../numbers/numberCheck").defineJobs(require("../../jobQueue"), () => require("../numbers/numbers").screens);
 if (!backgroundTicksDisabled()) {
   // NUMBERS-6: a scheduled gift whose day came moves its person's stored totals (server/numbers/cameDue.js).
   bootGate.everyAfterMigrations(() => require("../numbers/cameDue").recomputeCameDue(query).catch(e => console.error("[numbers] came due:", e.message)), 60 * 60 * 1000, { name: "came-due totals" });
@@ -650,12 +650,12 @@ if (!backgroundTicksDisabled()) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 266
 app.get("/admin/number-checks", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
-  res.json({ rows: await require("../../numberCheck").latest() });
+  res.json({ rows: await require("../numbers/numberCheck").latest() });
 }));
 // SPLIT-2 end
 // SPLIT-2 server.js piece 267
 app.post("/admin/number-checks/run", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
-  const out = await require("../../numberCheck").runAll({ screens: require("../../numbers").screens });
+  const out = await require("../numbers/numberCheck").runAll({ screens: require("../numbers/numbers").screens });
   res.json({ ranOn: out.ranOn, orgs: out.orgs, problems: out.problems, lines: out.lines });
 }));
 // SPLIT-2 end

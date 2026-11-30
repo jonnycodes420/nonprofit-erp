@@ -543,7 +543,7 @@ app.get("/events/:id/report", requireAuth, wrap(async (req, res) => {
   }
   // HOME-3: raised is received + pledged for the event's year, from the one
   // function the card, the first look and Reports read (numbers.eventsRaised).
-  const [money] = await require("../../numbers").eventsRaised(orgId, { ids: [event.id] });
+  const [money] = await require("../numbers/numbers").eventsRaised(orgId, { ids: [event.id] });
   const raisedCents = money ? money.raisedCents : 0;
   // EVENTS-3: every guest count is shared/numbers/events.js, by PARTY (a
   // household once), with its people beside it: "172 came · 252 people". The
@@ -556,7 +556,7 @@ app.get("/events/:id/report", requireAuth, wrap(async (req, res) => {
     goalCents: event.goal_amount == null ? null : Math.round(Number(event.goal_amount) * 100) });
   const attendance = EV.attendanceRate({ registered: G.registered, attended: G.came });
   const gsrc = list => ({ key: "event-guests", params: { event: event.id, list } });
-  const story = await require("../../numbers").eventStory(orgId, event.id);
+  const story = await require("../numbers/numbers").eventStory(orgId, event.id);
   const guestFig = (key, label, list, source, sentence) => {
     const c = G.counts[list];
     return { key, label, value: c.parties, count: c.parties, people: c.people, peopleWords: EVF.peopleWords(c),
@@ -884,7 +884,7 @@ app.get("/events", requireAuth, async (req, res) => {
     const rows = await query(`SELECT e.* FROM events e WHERE e.org_id = $1 ORDER BY e.date DESC NULLS LAST`, [orgId]);
     // HOME-3: raised the way she says it (received + pledged for the event's
     // year), one function for the card, the event page, the first look and Reports.
-    const money = new Map((await require("../../numbers").eventsRaised(orgId, { ids: rows.map(r => r.id) })).map(m => [m.id, m]));
+    const money = new Map((await require("../numbers/numbers").eventsRaised(orgId, { ids: rows.map(r => r.id) })).map(m => [m.id, m]));
     const counts = await eventCounts(orgId, rows.map(r => r.id));
     res.json(rows.map(r => ({ ...r, ...counts.get(r.id), money: money.get(r.id) || null })));
   } catch(e) { res.status(500).json({ error: e.message }); }
@@ -1111,7 +1111,7 @@ app.get("/events/:id", requireAuth, async (req, res) => {
     for (const a of attendees) a.event_given = a.donor_id && given.has(a.donor_id) ? given.get(a.donor_id) : 0;
     // PARITY-2 Part 3: the page's address, built on the one public origin.
     const public_page_url = evts[0].public_slug ? `${publicAppUrl()}/e/${encodeURIComponent(evts[0].public_slug)}` : null;
-    const [money] = await require("../../numbers").eventsRaised(orgId, { ids: [req.params.id] });
+    const [money] = await require("../numbers/numbers").eventsRaised(orgId, { ids: [req.params.id] });
     // SWEEP-4: the public page is "Not open yet" until payments are connected,
     // EVENTS-4: or until it has a free ticket (server/events/freeTickets.js).
     const page = await require("./freeTickets").pageState(query, orgId, req.params.id);

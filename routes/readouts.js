@@ -150,7 +150,7 @@ app.post("/readouts/:id/lines/:kind/act", requireAuth, checkWriteAccess, wrap(as
   if (line.action === "thank_you_draft") {
     // FIX-36's rule holds here too: a gift older than HISTORY_DAYS is history
     // and gets no thank-you, whoever presses the button.
-    const HG = require("../historyGifts");
+    const HG = require("../server/money/historyGifts");
     let tooOld = 0;
     for (const row of line.rows || []) {
       if (!row.giftId || !nameOf[row.donorId]) continue;
@@ -206,14 +206,14 @@ app.post("/readout-kinds/:kind/restore", requireAuth, checkWriteAccess, wrap(asy
 // and gets a draft (historyGifts.js, the FIX-36 rule); an older one does not.
 // "Up to", because a deceased or do-not-contact donor gets none.
 app.post("/imports/thank-you-preview", requireAuth, wrap(async (req, res) => {
-  const HG = require("../historyGifts");
+  const HG = require("../server/money/historyGifts");
   const today = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
   const dates = Array.isArray(req.body?.dates) ? req.body.dates.slice(0, 200000) : [];
   const n = dates.filter(d => !HG.isOldHistory(d, today)).length;
   // FIX-37: "have the gifts from the last 30 days already been thanked?",
   // with the default importThanks.js decides: yes for a first import, a file
   // from another system, or more than 50 gifts; otherwise no.
-  const IT = require("../importThanks");
+  const IT = require("../server/imports/importThanks");
   const firstImport = await IT.isFirstImport(query, req.user.orgId);
   const system = await IT.recognizeSystem(req.body?.headers);
   const def = IT.defaultAnswer({ firstImport, system, count: n });

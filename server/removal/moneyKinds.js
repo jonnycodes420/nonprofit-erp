@@ -14,7 +14,7 @@
 //   choice(att)       two ways forward, e.g. keep a grant's gift on the funder
 //   ownerOrAdmin      the person who entered it, or an admin (gifts, pledges, grants)
 "use strict";
-const { formatCentsPlain: usd } = require("../../money");
+const { formatCentsPlain: usd } = require("../money/money");
 
 const n = (x, one, many) => `${x} ${x === 1 ? one : (many || one + "s")}`;
 const q1 = async (q, sql, args) => (await q(sql, args))[0] || null;

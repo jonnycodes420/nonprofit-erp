@@ -60,7 +60,7 @@ const isZero = r => isMoney(r) && centsOfRow(r) === 0;
 // on gifts g / donors d / fin_funds f, three leading args: org, from, to) would
 // have listed. The `gifts` source says them as alsoOnFile.
 function zeroOnFileSql(where, args, byFund) {
-  const { NOT_CREDIT } = require("../../creditTypes");
+  const { NOT_CREDIT } = require("../../server/money/creditTypes");
   const { GIFT_FUND_ROWS } = require("./fundLines");
   const w = where.replace(` AND ${COUNTED("g")}`, "").replace(" AND g.amount > 0", "").replace(" AND g.amount <> 0", "") + " AND g.amount = 0";
   return { sql: `SELECT COUNT(DISTINCT g.id)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id

@@ -40,7 +40,7 @@ async function wordsChecks({ ok }) {
   ok("§4 the event's line reads like a person: \"1 came, and nobody gave yet.\"",
      W.eventStoryText({ attended: 1, cameGave: 0, cameDidntGive: 1, gave: 0, gaveNotCame: 0 }) === "1 came, and nobody gave yet."
      && W.eventStoryText({ attended: 5, cameGave: 2, cameDidntGive: 3, gave: 3, gaveNotCame: 1 }) === "5 came, and 2 of them gave; 3 haven't yet. 1 other gave or pledged without coming."
-     && /eventStoryText\(out\)/.test(read("numbers.js")),
+     && /eventStoryText\(out\)/.test(read("server/numbers/numbers.js")),
      W.eventStoryText({ attended: 1, cameGave: 0, cameDidntGive: 1 }));
   ok("§4 a $0 gift doesn't offer \"Send receipt\" (and the server makes none)",
      W.receiptOffered({ amount: 0 }) === false && W.receiptOffered({ amount: "0.00" }) === false && W.receiptOffered({ amount: 25 }) === true

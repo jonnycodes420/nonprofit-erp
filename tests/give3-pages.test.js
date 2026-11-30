@@ -165,7 +165,7 @@ async function reset() {
   const pc = await pub("campaign-page");
   const camps = await api("GET", "/fundraising/campaigns", TOK);
   const fr = (Array.isArray(camps.body) ? camps.body : []).find(c => c.id === "camp_give3");
-  const totals = (await require("../numbers").campaignGiftTotals((sql, params) => q(sql.replace(/\?/g, (() => { let i = 0; return () => "$" + (++i); })()), params), ORG)).find(r => r.cid === "camp_give3");
+  const totals = (await require("../server/numbers/numbers").campaignGiftTotals((sql, params) => q(sql.replace(/\?/g, (() => { let i = 0; return () => "$" + (++i); })()), params), ORG)).find(r => r.cid === "camp_give3");
   ok("§3 the bar shows $750: the two gifts inside the campaign's dates", cents(pc.body.givingPage.campaignRaised) === 75000, pc.body.givingPage.campaignRaised);
   ok("§3 it equals NUMBERS-1's campaign total", totals && cents(totals.raised) === cents(pc.body.givingPage.campaignRaised), totals);
   ok("§3 and the Fundraising screen's raised", fr && cents(fr.raised) === cents(pc.body.givingPage.campaignRaised), fr && fr.raised);

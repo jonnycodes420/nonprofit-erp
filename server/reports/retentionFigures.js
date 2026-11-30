@@ -20,7 +20,7 @@
 "use strict";
 const { query } = require("../../db");
 const FS = require("../../figureSources");
-const money = require("../../money");
+const money = require("../money/money");
 
 const NOTHING = "There is nothing yet to measure this against, so there is no percentage to show.";
 const ratio = (a, b) => { const v = b > 0 ? Math.round((a / b) * 100) : null; return { value: v, cents: null, blank: v === null ? NOTHING : null }; };

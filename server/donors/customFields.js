@@ -22,7 +22,7 @@
 // writes. CJS↔ESM: the shape module is loaded once via dynamic import.
 
 const { query, run } = require("../../db.js");
-const { toCents } = require("../../money.js");
+const { toCents } = require("../money/money.js");
 
 let _shapePromise = null;
 function shape() {

@@ -26,7 +26,7 @@
 const express = require("express");
 const { newId } = require("../shared/newId");
 const DF = require("../../shared/numbers/defaultFund");
-const { formatCentsPlain: usd } = require("../../money");
+const { formatCentsPlain: usd } = require("../money/money");
 
 const routers = { r1: express.Router() };
 

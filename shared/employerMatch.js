@@ -16,7 +16,7 @@
 //   · WHAT SHIPS TODAY is the org's OWN list: employers it already knows match,
 //     with the company's own form link. Typed by staff, shown to the donor on
 //     the page they land on after giving. No contract, no vendor, no guessing.
-//   · AND THE CURATED SNAPSHOT THAT WAS ALREADY HERE. `matchingGifts.js` at the
+//   · AND THE CURATED SNAPSHOT THAT WAS ALREADY HERE. `server/money/matchingGifts.js` at the
 //     repo root is Steward's own hand-curated list of well-known employers with
 //     public matching programmes, already shown on the donor profile. It has no
 //     form links and says plainly that it will drift, so it ranks BELOW the

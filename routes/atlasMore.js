@@ -14,7 +14,7 @@
 "use strict";
 const express = require("express");
 const { anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
-const money = require("../money");
+const money = require("../server/money/money");
 
 const routers = { r0: express.Router() };
 const SCRIPT_MODEL = () => process.env.ATLAS_MODEL || "claude-sonnet-4-6";

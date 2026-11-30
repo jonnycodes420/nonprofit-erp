@@ -4,7 +4,7 @@
   "stages": ["A gift comes in", "It is recorded", "It is counted", "The worker scores", "Steward notices", "A person reaches out", "It is closed out"],
   "boxes": [
     { "id": "import", "stage": 0, "title": "Import", "says": "A file of people and gifts: the one reader, a preview, then Done, with Undo.",
-      "modules": ["server/imports/routes.js", "server/imports/gifts.js", "recordGifts.js", "shared/importShape.js"], "jobs": [], "area": "data" },
+      "modules": ["server/imports/routes.js", "server/imports/gifts.js", "server/money/recordGifts.js", "shared/importShape.js"], "jobs": [], "area": "data" },
     { "id": "addGift", "stage": 0, "title": "Add gift", "says": "A person records a gift by hand on a profile or a deposit.",
       "modules": ["server/donors/gifts.js"], "jobs": [], "area": "gifts" },
     { "id": "givingPage", "stage": 0, "title": "Giving page", "says": "A donor gives on the public page; Stripe Connect confirms it and the webhook records it.",

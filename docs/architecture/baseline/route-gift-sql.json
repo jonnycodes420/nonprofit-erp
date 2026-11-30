@@ -2,12 +2,7 @@
   "check": "route-gift-sql",
   "what": "lines in server code (outside shared/numbers/) that sum an amount or window a gift's date",
   "counts": {
-    "bookkeeper.js": 1,
-    "campaignMatch.js": 1,
-    "capture.js": 2,
     "figureSources.js": 15,
-    "numbers.js": 7,
-    "qboSync.js": 3,
     "routes/agent.js": 1,
     "routes/billing.js": 1,
     "routes/dataHealth.js": 1,
@@ -40,6 +35,8 @@
     "server/donors/gifts.js": 2,
     "server/donors/routes.js": 1,
     "server/events/routes.js": 1,
+    "server/finance/bookkeeper.js": 1,
+    "server/finance/xeroSync.js": 3,
     "server/grants/routes.js": 2,
     "server/groups/groups.js": 2,
     "server/home/callsToMake.js": 2,
@@ -50,10 +47,14 @@
     "server/insights/insights.js": 15,
     "server/insights/insightsData.js": 1,
     "server/majorGifts/routes.js": 9,
+    "server/money/campaignMatch.js": 1,
+    "server/money/capture.js": 2,
+    "server/numbers/numbers.js": 7,
     "server/org/publicPages.js": 3,
     "server/outreach/helpers.js": 1,
     "server/outreach/journeys.js": 5,
     "server/outreach/routes.js": 3,
+    "server/qbo/qboSync.js": 3,
     "server/reports/boardPack.js": 3,
     "server/reports/dashboard.js": 5,
     "server/reports/fundraising.js": 12,
@@ -65,7 +66,6 @@
     "server/tasks/routes.js": 1,
     "shared/lostAndFound.js": 3,
     "shared/numberCensus.js": 2,
-    "shared/reportBuilder.js": 2,
-    "xeroSync.js": 3
+    "shared/reportBuilder.js": 2
   }
 }

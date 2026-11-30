@@ -33,9 +33,9 @@
 // same statement that deletes, and an answer marked below its org's floor is
 // never stored or served.
 "use strict";
-const { query, run } = require("./db");
-const { sql } = require("./server/db/sql");   // REDTEAM-2
-const inProcess = require("./inProcess");
+const { query, run } = require("../../db");
+const { sql } = require("../db/sql");   // REDTEAM-2
+const inProcess = require("../../inProcess");
 
 let deps = null;   // { orgTz, orgToday, signInternalToken }
 function configure(d) { deps = d; }
@@ -148,7 +148,7 @@ async function installTriggers(pool) {
                           FOR EACH STATEMENT EXECUTE FUNCTION ${fn}()`);
     }
   }
-  await require("./server/reports/storedReports").installPeopleTrigger(pool);   // REPORTS-SPEED-1: donors.people
+  await require("../reports/storedReports").installPeopleTrigger(pool);   // REPORTS-SPEED-1: donors.people
   return plan.length;
 }
 
@@ -178,7 +178,7 @@ function cached(name, { perUser = true, when = null, reads = null } = {}) {
       if (off() || !req.user || !req.user.orgId || !deps) return next();
       if (when && !when(req)) return next();
       // ACCESS-2: a portfolio user's answer is theirs, never the org's stored one.
-      if (require("./server/auth/portfolio").isScoped(req.user)) return next();
+      if (require("../auth/portfolio").isScoped(req.user)) return next();
       const orgId = req.user.orgId;
       const key = keyFor(name, req, perUser);
       const today = deps.orgToday(await deps.orgTz(orgId));   // ORG_TZ_SEAM_OK
@@ -277,8 +277,8 @@ function scheduleRefresh(orgId) {
   if (off() || !orgId) return;
   try {
     // SPEED-4: and the stored reports' own refresh, at once (folded: one waiting at most).
-    Promise.resolve(require("./server/reports/storedRefresh").schedule(orgId)).catch(e => console.error("[org-summary] enqueue", e.message));
-    require("./jobQueue").enqueue({ name: "orgSummaryRefresh", orgId, key: `orgSummaryRefresh:${orgId}`, payload: { orgId }, runAfterMs: 2000 })
+    Promise.resolve(require("../reports/storedRefresh").schedule(orgId)).catch(e => console.error("[org-summary] enqueue", e.message));
+    require("../../jobQueue").enqueue({ name: "orgSummaryRefresh", orgId, key: `orgSummaryRefresh:${orgId}`, payload: { orgId }, runAfterMs: 2000 })
       .catch(e => console.error("[org-summary] enqueue", e.message));
   } catch (e) { console.error("[org-summary] enqueue", e.message); }
 }

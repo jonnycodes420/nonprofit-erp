@@ -18,7 +18,7 @@
 "use strict";
 const express = require("express");
 const inProcess = require("../inProcess");
-const { NOT_DELETED } = require("../campaignMatch");   // FIX-52: a deleted person's money is nobody's
+const { NOT_DELETED } = require("../server/money/campaignMatch");   // FIX-52: a deleted person's money is nobody's
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };
@@ -166,7 +166,7 @@ async function readFacts(req, nowMs) {
       const [[r], vs, [lyAll]] = await Promise.all([
         // NUMBERS-4: money (shared/numbers/money.js): credit rows out, refunds off.
         query(`SELECT COALESCE(SUM(amount),0) AS n FROM gifts g WHERE g.org_id=? AND ${NOT_DELETED("g")} AND ${require("../shared/numbers/money").MONEY("g")} AND campaign_id=? AND date <= ?`, [orgId, c.id, today]),
-        require("../numbers").vsLastYear(orgId, start, end, today),
+        require("../server/numbers/numbers").vsLastYear(orgId, start, end, today),
         query(`SELECT COALESCE(SUM(amount),0) AS n FROM gifts g WHERE g.org_id=? AND ${NOT_DELETED("g")} AND ${require("../shared/numbers/money").MONEY("g")} AND date >= ? AND date <= ?`, [orgId, lastYear(start), lastYear(end)]),
       ]);
       const ly = { n: vs ? vs.lastYear : 0 }, ty = { n: vs ? vs.thisYear : 0 };
@@ -229,7 +229,7 @@ async function readFacts(req, nowMs) {
   // Fundraising and the Board read (numbers.vsLastYear), so the three agree.
   // HOME-3: the greeting's pace sentence reads this, every day, season or not.
   const fy = orgTime.orgPeriodBounds(org, "fiscal_year", 0, new Date(nowMs));   // ORG_TZ_SEAM_OK
-  const vs = await require("../numbers").vsLastYear(orgId, fy.start, fy.end, today);
+  const vs = await require("../server/numbers/numbers").vsLastYear(orgId, fy.start, fy.end, today);
   const fiscal = fy.start.slice(5) !== "01-01";
   const pace = vs ? { thisYear: vs.thisYear, lastYear: vs.lastYear, difference: vs.difference, fiscal, fyStart: fy.start,
     span: { from: vs.from, to: vs.to, lastFrom: vs.lastFrom, lastTo: vs.lastTo }, source: vs.differenceSource, definition: vs.sentence } : null;

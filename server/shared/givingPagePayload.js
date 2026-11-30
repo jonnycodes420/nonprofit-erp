@@ -7,7 +7,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
-const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../../campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
+const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
 
 function mount(ctx) {
@@ -56,12 +56,12 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
   if (page.campaign_id) {
     const [c] = await query("SELECT name, goal_amount, to_char(end_date,'YYYY-MM-DD') AS end_date FROM campaigns WHERE id = ? AND org_id = ?", [page.campaign_id, org.id]);
     if (c) {
-      const tot = (await require("../../numbers").campaignGiftTotals(query, org.id)).find(r => r.cid === page.campaign_id);
+      const tot = (await require("../numbers/numbers").campaignGiftTotals(query, org.id)).find(r => r.cid === page.campaign_id);
       Object.assign(page, { campaign_name: c.name, campaign_goal: c.goal_amount, campaign_end_date: c.end_date });
       if (tot) { page.campaign_raised = tot.raised; page.campaign_donors = Number(tot.donor_count) || 0; }
       // FIX-49: the bar counts the campaign's gifts and, unless the campaign says
       // "Leave grants off the public bar", its awarded grants.
-      page.campaign_raised = await require("../../numbers").publicBarRaised(query, org.id, page.campaign_id);
+      page.campaign_raised = await require("../numbers/numbers").publicBarRaised(query, org.id, page.campaign_id);
     } else page.campaign_id = null;
   }
   const GD = await import("../../shared/givingPageDesign.js");

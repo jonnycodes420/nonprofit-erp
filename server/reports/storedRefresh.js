@@ -40,7 +40,7 @@ function schedule(orgId) {
 // would otherwise queue a pass apiece). orgSummary.refreshOrg skips what is current.
 function refreshNow(orgId) {
   if (!orgId) return Promise.resolve(0);
-  return require("../../orgSummary").refreshOrg(orgId, { named: true });
+  return require("../orgs/orgSummary").refreshOrg(orgId, { named: true });
 }
 
 require("../../jobQueue").handle(NAME, (payload) => refreshNow(payload && payload.orgId));

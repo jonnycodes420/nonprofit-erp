@@ -15,7 +15,7 @@
 //   and the stored columns against the summary's own copy of them.
 // Pure: a stored imports row and its summary in, the footing out.
 "use strict";
-const money = require("../../money");
+const money = require("../money/money");
 
 // The words for why a row was set aside, short, in the receipt's order.
 const REASONS = [

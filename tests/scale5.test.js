@@ -172,7 +172,7 @@ async function shape(org) {
     ["server/boot/helpers-6.js", "processWorkflowSweeps"], ["server/boot/helpers-7.js", "processPledgeReminders"],
     ["server/boot/helpers-8.js", "processMembershipRenewals"], ["server/outreach/helpers.js", "runJourneySweep"],
     ["server/reports/storedReports.js", "nightly"], ["routes/dataHealth.js", "runDataHealthNightly"],
-    ["numberCheck.js", "nightlyTick"], ["server/smartMoves/index.js", "liveOnboarded"],
+    ["server/numbers/numberCheck.js", "nightlyTick"], ["server/smartMoves/index.js", "liveOnboarded"],
   ];
   const missing = SWEEPS.filter(([f, n]) => { const b = body(src(f), n); return !b || !/liveOrgIds\(/.test(b); });
   ok(`§3 each of the ${SWEEPS.length} per-org background sweeps reads liveOrgIds`, missing.length === 0, JSON.stringify(missing));

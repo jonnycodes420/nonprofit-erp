@@ -136,7 +136,7 @@ async function seedCapture1(q, ORG) {
   // runs on a real read ("boathouse" is close to the Harbor Skills Boat
   // fund), so the demo shows what Harborlight would actually see.
   const funds = await q(`SELECT id, name, public_name FROM fin_funds WHERE org_id=$1 ORDER BY name`, [ORG]);
-  const close2 = require("../../capture").closeFund(f2.memo, funds, org.name);
+  const close2 = require("../../server/money/capture").closeFund(f2.memo, funds, org.name);
   const fund2 = close2
     ? { id: close2.f.id, name: close2.f.name, unsure: false, why: `the memo says "${close2.pairs[0][0]}", close to ${close2.f.name}` }
     : { id: defaultFund.id, name: defaultFund.name, unsure: true, why: `the memo says "for the boathouse", which is not the name of a fund, so this is your default fund until you choose` };

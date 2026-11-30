@@ -12,7 +12,7 @@
 const express = require("express");
 const DS = require("../server/donors/donorStatus");
 const FS = require("../figureSources");
-const money = require("../money");
+const money = require("../server/money/money");
 const drift = require("../shared/numbers/drift");
 const RHY = require("../shared/numbers/rhythm");   // STATUS-1: the one rhythm
 const E = require("../server/insights/engagement");
@@ -263,7 +263,7 @@ app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
   // At a glance. Each value is the figure's own, from its source. NUMBERS-1:
   // the one builder GET /donors/:id also uses, so the header and this read
   // can never hold two different averages.
-  const pGlance = require("../numbers").donorGlance(query, orgId, d.id);
+  const pGlance = require("../server/numbers/numbers").donorGlance(query, orgId, d.id);
   const pVh = query(`SELECT COALESCE(SUM(ROUND(hours*100)),0)::bigint AS h, MIN(date) AS first, MAX(date) AS last
                        FROM volunteer_shifts WHERE org_id=? AND person_id=? AND ${require("../shared/numbers/served").SERVED(null, today)}`, [orgId, d.id]);
   const pMe = query(`SELECT role FROM users WHERE id = ? AND org_id = ?`, [req.user.userId, orgId]);

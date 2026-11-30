@@ -42,7 +42,7 @@
 
 const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, login, api, q, closeDb } = require("./helpers");
-const DEP = require("../depositsFile");
+const DEP = require("../server/finance/depositsFile");
 
 const A = "org_f11bkA", B = "org_f11bkB";
 const PW = bcrypt.hashSync("loadtest1234", 10);

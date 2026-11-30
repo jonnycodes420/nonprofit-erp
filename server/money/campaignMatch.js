@@ -11,7 +11,7 @@
 // gift counts its full amount, a fee the donor covered included (Jonathan,
 // 25 Oct: the gift is what the donor paid). Only creditTypes.js is required,
 // so figureSources.js and the routes can all load it.
-const SCHED_DUE = require("./shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
+const SCHED_DUE = require("../../shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
 const { NOT_CREDIT } = require("./creditTypes");
 // The SQL that says a gift row `g` counts toward campaign `c`. Both aliases are
 // the caller's; the donor join is inside, so a caller cannot forget it.

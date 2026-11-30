@@ -2957,7 +2957,7 @@ app.post("/inbound-email", requireFlag(INBOUND_EMAIL_ENABLED), wrap(async (req, 
   // CAPTURE-1 · capture+<slug>@: forward anything (a scan, a letter, a photo)
   // and it lands in To confirm. Only the org's own staff; anybody else is a
   // drop with nothing stored. Never logged as a conversation.
-  { const K = require("../capture");
+  { const K = require("../server/money/capture");
     const capSlug = K.captureSlug(IE.recipientAddresses(payload), INBOUND_EMAIL_DOMAIN);
     if (capSlug) {
       const [corg] = await query("SELECT id FROM orgs WHERE org_slug = ?", [capSlug]);

@@ -10,7 +10,7 @@
 const express = require("express");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 // SCALE-2: org-wide figures are stored per org and served until something changes.
-const OS = require("../../orgSummary");
+const OS = require("../orgs/orgSummary");
 
 const routers = {
   r0: express.Router(),

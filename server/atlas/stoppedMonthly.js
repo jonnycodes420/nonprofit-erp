@@ -21,7 +21,7 @@
 // What is at stake is a year of their usual gift.
 "use strict";
 
-const usd = c => require("../../money").formatCentsPlain(Math.round(Number(c) || 0));
+const usd = c => require("../money/money").formatCentsPlain(Math.round(Number(c) || 0));
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[+m[2] - 1]} ${+m[3]}, ${m[1]}` : ""; };
 const RUNNING = ["active", "recovering", "recovered", "paused", "past_due"];

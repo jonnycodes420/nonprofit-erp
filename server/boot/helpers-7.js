@@ -852,7 +852,7 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
     // becomes a card in To confirm. Only a message logged to exactly one
     // person reaches here; its PDF and image attachments are read, and kept
     // only if they become a card (capture.js fromMailboxMessage).
-    await require("../../capture").fromMailboxMessage(orgId, {
+    await require("../money/capture").fromMailboxMessage(orgId, {
       donorIds: decision.donorIds, direction: decision.direction, attachmentCount: decision.attachmentCount,
       provider: providerKey, messageId: String(m.id), receivedAt: m.receivedAt, actorId, actorName: staffName,
       loadAttachments: () => fetchMailboxAttachments(providerKey, token, m),

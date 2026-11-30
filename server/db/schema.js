@@ -65,7 +65,7 @@ async function initSchemaSteps() {
     // hash, so a boot on an unchanged schema still brings them up to date
     // (one read when nothing is missing).
     const s = await ddlSession();
-    try { await require("../../orgSummary").installTriggers(s); await lockDb(s); } finally { await s.release(); }
+    try { await require("../orgs/orgSummary").installTriggers(s); await lockDb(s); } finally { await s.release(); }
     return false;
   }
   const ddl = await ddlSession();

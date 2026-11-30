@@ -26,7 +26,7 @@
 // lifetime and gift counts, never toward a time window, and a giver whose
 // gifts include an undated one is never called slipping on time.
 "use strict";
-const CT = require("../../creditTypes");
+const CT = require("../money/creditTypes");
 
 const RUNGS = ["new", "second", "retain", "upgrade", "major"];
 const RUNG_LABEL = { new: "New", second: "Second gift", retain: "Retain", upgrade: "Upgrade", major: "Major", planned: "Planned" };

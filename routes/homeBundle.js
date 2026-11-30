@@ -189,7 +189,7 @@ app.get("/perf/peaks", requireAuth, (req, res) => {
 app.post("/org-summary/check", requireAuth, wrap(async (req, res) => {
   if (!testMode()) return res.status(404).json({ error: "Not found" });
   const lines = [];
-  const out = await require("../orgSummary").checkAll({ orgId: req.user.orgId, log: { error: m => lines.push(m), log: m => lines.push(m) } });
+  const out = await require("../server/orgs/orgSummary").checkAll({ orgId: req.user.orgId, log: { error: m => lines.push(m), log: m => lines.push(m) } });
   res.json({ ...out, lines });
 }));
 // REPORTS-SPEED-1, TEST_MODE only: the nightly pass over Retention, Annual and

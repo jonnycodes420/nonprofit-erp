@@ -179,7 +179,7 @@ async function afterChangeNow(orgId, donorIds, { door, history = false, fire = n
     // first read) asks for the one full pass, folded to the import's end.
     await deps.scheduleScores(orgId, history ? null : ids);
     // SCALE-2: the org's stored Home figures are recomputed off the request path.
-    require("../../orgSummary").scheduleRefresh(orgId);
+    require("../orgs/orgSummary").scheduleRefresh(orgId);
     // INSIGHTS-2: and the org's Insights are rebuilt on the worker, folded per org.
     await require("../insights/store").schedule(orgId);
     // RECONCILE-1: a door that writes gifts re-checks the org's old reports

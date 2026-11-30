@@ -29,8 +29,8 @@
 // through recordGift, and asking for it here throws.
 "use strict";
 const HISTORY = require("./historyGifts");
-const OUTBOX = require("./server/shared/outbox");
-const { newId } = require("./server/shared/newId");
+const OUTBOX = require("../shared/outbox");
+const { newId } = require("../shared/newId");
 
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const COLS = ["id", "org_id", "donor_id", "amount", "date", "type", "campaign", "notes", "fund_id", "payment_method", "pledge_id",
@@ -96,7 +96,7 @@ async function recordGifts(list, deps) {
     r.o.quidProQuoValue != null ? round2(Math.max(0, r.amount - Number(r.o.quidProQuoValue))) : null,
     r.o.quidProQuoValue != null ? String(r.o.quidProQuoDesc || "").slice(0, 300) : null,
     r.o.quidProQuoValue != null ? round2(Number(r.o.quidProQuoValue)) : null,
-    r.date ? require("./shared/numbers/scheduled").scheduledOn(r.date, r.o.today || today) : null,
+    r.date ? require("../../shared/numbers/scheduled").scheduledOn(r.date, r.o.today || today) : null,
     r.o.externalId ? String(r.o.externalId).slice(0, 200) : null]);
   const made = new Set((await query(
     `INSERT INTO gifts (${COLS.join(",")}) VALUES ${rows.map(() => "(" + COLS.map(() => "?").join(",") + ")").join(",")}
@@ -114,7 +114,7 @@ async function recordGifts(list, deps) {
               END,
               updated_at = NOW()
         WHERE org_id = ? AND id = ANY(?)`, [orgId, people]);
-    await require("./shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, people);   // NUMBERS-6: the one writer
+    await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, people);   // NUMBERS-6: the one writer
     // Rule 2 — one timeline line a gift, linked, with no copy of the amount
     const lines = kept.filter(r => r.o.timeline !== false);
     if (lines.length) {

@@ -28,7 +28,7 @@
 // FIX-49: soft and matching credit rows are not money, so they are in neither
 // the total nor the count (creditTypes.js).
 // Only creditTypes.js and shared/numbers (no database) are required, so server.js, afterChange.js and the seed all load it.
-const { NOT_CREDIT } = require("../../creditTypes");
+const { NOT_CREDIT } = require("../money/creditTypes");
 // NUMBERS-3: the first and last gift are GIFTS (shared/numbers/money.js GIFT:
 // money above zero). A refund dated after the last gift moved the stored last
 // gift (and made its amount negative) while the tags' last gift did not

@@ -31,7 +31,7 @@
 // and in-kind never becomes money at all; both are revenue a bookkeeper
 // records, and neither belongs in a bank deposit. Matched on the gift's type,
 // lower-cased, so "Stock", "stock" and "STOCK" are one case.
-const { depositName } = require("./shared/numbers/deposited");
+const { depositName } = require("../../shared/numbers/deposited");
 const NON_CASH_TYPES = new Set([
   "stock", "securities", "shares", "in kind", "in-kind", "in_kind", "inkind",
   "gift in kind", "gik", "crypto", "cryptocurrency", "property", "vehicle",

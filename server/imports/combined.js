@@ -380,7 +380,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   if (!thanksAnswer) {
     const today0 = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
     const recentN = (Array.isArray(req.body.gifts) ? req.body.gifts : [])
-      .filter(g => g && g.date && !require("../../historyGifts").isOldHistory(String(g.date).slice(0, 10), today0)).length;
+      .filter(g => g && g.date && !require("../money/historyGifts").isOldHistory(String(g.date).slice(0, 10), today0)).length;
     const d = IT.defaultAnswer({ firstImport: await IT.isFirstImport(query, orgId, runId),
       system: await IT.recognizeSystem(req.body.headers), count: recentN });
     thanksAnswer = { mode: d.mode };
@@ -486,7 +486,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
         // inferred is a suggestion and `stage` stays NULL until a human places
         // them. (The post-insert pass below fills suggested_stage from history.)
         d._stageExplicit ? (d.stage || null) : null,
-        toDollars(require("../../money").inputCentsOr0(d.total, "total")), toDollars(require("../../money").inputCentsOr0(d.lastAmount, "lastAmount")),  // BUILD-73: cents preserved
+        toDollars(require("../money/money").inputCentsOr0(d.total, "total")), toDollars(require("../money/money").inputCentsOr0(d.lastAmount, "lastAmount")),  // BUILD-73: cents preserved
         d.lastGift||null, parseInt(d.gifts)||(d.total?1:0),
         JSON.stringify(Array.isArray(d.tags)?d.tags:[]),
         d.notes||"", d.city||null, d.state||null,
@@ -502,7 +502,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
         d.doNotSolicit === true, d.doNotMail === true, d.doNotEmail === true,
         d.deceasedDate || null, d.address || null, d.zip || null,
         d.importedSustainer === true,
-        d.importedSustainerAmount != null ? toDollars(require("../../money").inputCentsOr0(d.importedSustainerAmount, "importedSustainerAmount")) : null,
+        d.importedSustainerAmount != null ? toDollars(require("../money/money").inputCentsOr0(d.importedSustainerAmount, "importedSustainerAmount")) : null,
         d.importedSustainerLastGift || null,
         // BUILD-78 — validated through the ONE seam above; raw never lands.
         d._cfValidated && Object.keys(d._cfValidated).length ? JSON.stringify(d._cfValidated) : null,
@@ -885,7 +885,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // recordGift's own FIX-36 branch does with it. Both are counted in this
   // ledger as created now; a recent gift recordGift then refuses is moved
   // to "skipped" or "errored" on the receipt, never lost from the count.
-  const HG = require("../../historyGifts");
+  const HG = require("../money/historyGifts");
   for (let i = giftsToInsert.length - 1; i >= 0; i--) {
     const g = giftsToInsert[i];
     if (!HG.isOldHistory(g.date, importToday)) {

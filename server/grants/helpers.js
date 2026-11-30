@@ -9,7 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 
 function mount(ctx) {
-const { storedCentsOr0 } = require("../../money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const {
   grantDocs, query, toCents, toDollars,
 } = ctx;

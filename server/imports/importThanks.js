@@ -36,9 +36,9 @@ const normH = h => String(h || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").tri
 async function recognizeSystem(headers) {
   const hs = (Array.isArray(headers) ? headers : []).map(String);
   if (!hs.length) return null;
-  const { detectNpsp } = await import("./shared/npspPreset.js");
+  const { detectNpsp } = await import("../../shared/npspPreset.js");
   if (detectNpsp(hs).isNpsp) return "salesforce";
-  const { detectMigrationPreset } = await import("./shared/migrationPresets.js");
+  const { detectMigrationPreset } = await import("../../shared/migrationPresets.js");
   const m = detectMigrationPreset(hs);
   if (m && m.key && SYSTEM_LABELS[m.key]) return m.key;
   const set = new Set(hs.map(normH));

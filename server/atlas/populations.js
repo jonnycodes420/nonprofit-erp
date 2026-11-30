@@ -40,7 +40,7 @@ function populationAsked(text) {
 }
 
 const SHOWN = 10;
-const usd = cents => require("../../money").formatCentsPlain(Math.round(Number(cents) || 0));
+const usd = cents => require("../money/money").formatCentsPlain(Math.round(Number(cents) || 0));
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = d => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) ? `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}` : "");
 

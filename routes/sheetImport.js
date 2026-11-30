@@ -44,7 +44,7 @@ const importOpen = wrap(async (req, res, next) => {
   next();
 });
 const R = () => import("../shared/sheetRead.js");
-const PW = require("../pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
+const PW = require("../server/pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 // CHECK-2's one matcher (email; names against the same last name, with
 // initials and nicknames; household; street or ZIP). A person is made new only
 // when it says "none".

@@ -12,7 +12,7 @@
 // that has not declined or cancelled, whose person is not deleted (FIX-52).
 // Invited counts: an invitation is a seat being held.
 "use strict";
-const { NOT_DELETED } = require("../../campaignMatch");
+const { NOT_DELETED } = require("../money/campaignMatch");
 
 const PLACES_SQL = `SELECT COALESCE(SUM(COALESCE(a.quantity, 1)), 0)::int AS n
   FROM event_attendees a

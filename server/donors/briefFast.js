@@ -15,7 +15,7 @@
 //     not as a row to repeat, and a sentence about what "this organization
 //     calls" anyone is dropped whatever the model wrote.
 "use strict";
-const { storedCentsOr0 } = require("../../money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const crypto = require("crypto");
 
 const BRIEF_MODEL = () => process.env.BRIEF_MODEL || "claude-sonnet-4-6";
