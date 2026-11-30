@@ -60,6 +60,12 @@ const ROOTS = ["client/src", "routes", "server", "shared", "server.js",   // SPL
   "server/ai/why.js", "server/ai/appealWhy.js", "server/wealth/prospectBrief.js", "timelineLine.js", "server/groups/groups.js",
   "server/home/callsToMake.js", "server/insights/engagement.js", "figureSources.js", "server/reports/oldReports.js", "importThanks.js"];
 
+// HOUSE-1: a root module this scan did not read at the root is not read in its
+// new folder either (scripts/lib/movedModules.json). Moving it changed where it
+// lives, not its copy; its wording is for the build that rewrites it.
+const MOVED_FROM_ROOT = (() => { try { return require("../../scripts/lib/movedModules.json").moved || {}; } catch { return {}; } })();
+const NOT_READ_AT_ROOT = new Set(Object.entries(MOVED_FROM_ROOT).filter(([n, o]) => !ROOTS.includes(o) && !ROOTS.includes(n)).map(([n]) => n));
+
 // Files that READ someone else's file: their headers and values are inputs
 // in whatever spelling the export used, so they keep the British forms.
 const PARSER_FILES = new Set([
@@ -101,7 +107,7 @@ function scanEnGb(rootDir) {
   const hits = [];
   for (const abs of files) {
     const rel = path.relative(rootDir, abs).split(path.sep).join("/");
-    if (PARSER_FILES.has(rel)) continue;
+    if (PARSER_FILES.has(rel) || NOT_READ_AT_ROOT.has(rel)) continue;
     const src = fs.readFileSync(abs, "utf8");
     let ast;
     try {
