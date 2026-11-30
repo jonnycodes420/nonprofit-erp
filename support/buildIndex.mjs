@@ -129,6 +129,12 @@ const WAITING_WHY = {
   "Constant Contact": "The sign-in is built, and it is waiting on Constant Contact's keys.",
   "Forward-to-log email": "It is built and waiting on a final check that a forwarded email lands on the right person.",
 };
+// FIX-47: what a not-built connection's card in Settings, Connections really
+// offers. A row's own line ("Gifts and recurring plans pulled in") says what it
+// WOULD do once built; printed beside "is not built" it read as a working card.
+const NOT_BUILT_CARD = {
+  "Donorbox": "Settings, Connections has a Donorbox card in the Giving section, but it does not connect to Donorbox: its only button is \"Import a file\", for Donorbox's gift export as a statement file. Nothing comes in from Donorbox on its own.",
+};
 // HONEST-5 item 4: the site's hand-typed table (CONNECTIONS) went with HONEST-2, and this builder
 // crashed reading it, so the committed index froze with Zapier "waiting on Zapier's review". The rows
 // are now the public list's own (server/connections/publicList.js, the list the site shows), plus the
@@ -143,9 +149,9 @@ export async function connectionTruth() {
     ["Square", LINES.square], ["QuickBooks Online", LINES.intuit], ["Xero", LINES.xero], ["Mailchimp", LINES.mailchimp],
     ["Constant Contact", LINES.constantcontact], ["Gmail and Outlook", LINES.inbox], ["BCC address", LINES.bcc],
     ["Bookkeeper file", LINES.bookkeeperFile], ["Open API", LINES.api], ["Webhooks", LINES.webhooks], ["Zapier", ""],
-    ["Spreadsheets and statements", LINES.statements, true], ["Donorbox", LINES.donorbox, true]];
+    ["Spreadsheets and statements", LINES.statements, true], ["Donorbox", "Gifts and recurring plans pulled in.", true]];
   const rows = named.map(([name, what, file]) => {
-    const status = WAITING_WHY[name] ? "waiting" : "works";
+    const status = NOT_BUILT_CARD[name] ? "not built" : WAITING_WHY[name] ? "waiting" : "works";
     return { name, what: plain(what), status, why: status === "waiting" ? WAITING_WHY[name] : null, file: !!file };
   });
   for (const p of Object.values(PROVIDERS)) {
@@ -157,12 +163,6 @@ export async function connectionTruth() {
 const STATUS_WORD = { works: "works today", waiting: "is not available yet", "not built": "is not built" };
 // A waiting connection that some organizations already have says so.
 const STATUS_FOR = { "QuickBooks Online": "is not open to every organization yet", "Zapier": "is " + ZAPIER_TRUTH.status };
-// FIX-47: what a not-built connection's card in Settings, Connections really
-// offers. A row's own line ("Gifts and recurring plans pulled in") says what it
-// WOULD do once built; printed beside "is not built" it read as a working card.
-const NOT_BUILT_CARD = {
-  "Donorbox": "Settings, Connections has a Donorbox card in the Giving section, but it does not connect to Donorbox: its only button is \"Import a file\", for Donorbox's gift export as a statement file. Nothing comes in from Donorbox on its own.",
-};
 
 export async function buildPassages() {
   const passages = [];

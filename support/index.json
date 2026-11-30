@@ -4051,10 +4051,10 @@
    "title": "Connections",
    "heading": "Donorbox",
    "link": "/connections",
-   "route": "/app/settings?section=connections",
+   "route": null,
    "screen": null,
-   "status": "works",
-   "text": "Donorbox works today. Its gift export comes in as a file. There is no live connection to read: you drop in its export or statement in Settings, Connections."
+   "status": "not built",
+   "text": "Donorbox is not built. Once built: gifts and recurring plans pulled in. Settings, Connections has a Donorbox card in the Giving section, but it does not connect to Donorbox: its only button is \"Import a file\", for Donorbox's gift export as a statement file. Nothing comes in from Donorbox on its own."
   },
   {
    "id": "connection:cash-app",
