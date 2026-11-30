@@ -149,7 +149,7 @@ is also the place its rows come from.
 
 Every money figure and every count a person sees is a derivation from the ledger (gifts, refunds,
 pledges, soft credits as their own rows), computed in **one layer**: `shared/numbers/`, the figure
-sources (`figureSources.js` and `server/**/*Sources.js`) and `shared/giftFooting.js`. A screen, card,
+sources (`server/figures/`, split from `figureSources.js` by HOUSE-1, and `server/**/*Sources.js`) and `shared/giftFooting.js`. A screen, card,
 PDF, email or Atlas answer reads that layer; it never sums, filters or counts gifts itself. When two
 surfaces disagree after this, it is a display bug, findable in minutes.
 
@@ -352,7 +352,7 @@ each one matches:
 | `split-shells` | `server.js`, `db.js` and `client/src/components/DonorProfile.jsx`, each with the length SPLIT-2 left it | count `\n`; a shell may not grow past its baseline. New code goes in its parts: `server/boot/` (helpers, steps), `server/db/` (pool, query helpers, schema, `ddl/partN.js`, seed) and `components/profile/` (the `useProfile*` hooks, the tabs, the rail) |
 | `boot-shares` | none (a hard rule, SPLIT-2) | in `server/boot/helpers-N.js` and `steps-N.js`, a write to a module-scope name (outside the `__boot.register` bind) whose next statement is not `__share({ name })`; without it every other module keeps reading the old value |
 | `plan-prices` | none (a hard rule, PRICING-2) | a line of app code or `scripts/ops/` (not `shared/pricing.js`, not comments, not the marketing site, which shows none) with a price key given a number (`monthlyUsd: 249`), or a band's figure or a "$NNN a month" beside a plan word |
-| `money-math` | per app file outside the ledger layer, the lines that do money math (LEDGER-1) | a line with SQL `SUM(` over a money column (`amount`, `total_giving`, `target_amount`, `gift_amount`, `*_cents`, `raised`, `imported_total`, `price`), or a client `.reduce(` over `.amount`, `.cents`, `.*Cents`, `.totalGiving`, `.askAmount`, `.raised`, `.value`. The layer (`shared/numbers/`, `figureSources.js`, `server/**/*Sources.js`, `shared/giftFooting.js`) is exempt |
+| `money-math` | per app file outside the ledger layer, the lines that do money math (LEDGER-1) | a line with SQL `SUM(` over a money column (`amount`, `total_giving`, `target_amount`, `gift_amount`, `*_cents`, `raised`, `imported_total`, `price`), or a client `.reduce(` over `.amount`, `.cents`, `.*Cents`, `.totalGiving`, `.askAmount`, `.raised`, `.value`. The layer (`shared/numbers/`, `server/figures/`, `server/**/*Sources.js`, `shared/giftFooting.js`) is exempt |
 | `gift-counts` | per app file outside the ledger layer, the lines that count gifts, givers or stages (LEDGER-1) | a line with SQL `COUNT(` and `FROM gifts`, `JOIN gifts`, `gift_count`, `total_giving`, `last_gift_date`, `suggested_stage`, `x.stage` or `FROM opportunities` |
 | `unwired-controls` | none (a hard rule, GUARD-1) | per client `.jsx` file, each opening tag read whole: a `<button>` with no `onClick` (or key, drag or pointer handler), no `type="submit"`, and not `disabled` with a `title` or `aria-describedby`; an `<a>` with no `href`. A tag that spreads props is not counted. `node scripts/ci/unwired-controls.js` lists them |
 | `disabled-no-reason` | per client file, the disabled buttons that don't say why | a `<button>` with `disabled` and no `title` or `aria-describedby`; one disabled only while its own work runs (`disabled={saving}`) is exempt, its label is the reason |
