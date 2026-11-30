@@ -21,9 +21,11 @@
 const STAGES = Object.freeze(["prospect", "qualify", "cultivate", "solicit", "steward"]);
 const LAPSED = "lapsed";
 const ON_BOARD = Object.freeze([...STAGES, LAPSED]);
-const label = s => s.charAt(0).toUpperCase() + s.slice(1);
+// The words the board and Home use for each stage (client STAGE_META): steward reads "Ongoing care".
+const WORDS = { steward: "Ongoing care" };
+const label = s => WORDS[s] || s.charAt(0).toUpperCase() + s.slice(1);
 
-const DEFINITION = "The pipeline is everyone a fundraiser is assigned to, at one of five stages: Prospect, Qualify, Cultivate, Solicit and Steward. Lapsed is not a stage: people on a board marked Lapsed are counted beside the pipeline, not in it.";
+const DEFINITION = "The pipeline is everyone a fundraiser is assigned to, at one of five stages: Prospect, Qualify, Cultivate, Solicit and Ongoing care. Lapsed is not a stage: people on a board marked Lapsed are counted beside the pipeline, not in it.";
 
 // SQL: person `d`'s board stage (placed, else suggested).
 const STAGE_OF = (d = "d") => `COALESCE(${d}.stage, ${d}.suggested_stage)`;
