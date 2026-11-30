@@ -1,5 +1,6 @@
 // fleet: "Giving tab 55 gifts, profile 'gave 51 times this fiscal year', Room to give 'gave $325 once in 2026 and usually gives $11', and Next move naming a $310 pledge while three open pledges total $920."
 // fixed by: NUMBERS-11
+// inputs: a profile's Giving tab, its glance line, Room to give and Next move (eight // fixed by: NUMBERS-111 gifts, one $325, three open pledges) (made-up data in the test's own org)
 //
 // Rufus-shaped, made up: eight $11 gifts, one $325, and three open pledges ($310, $310, $300).
 //   · Room to give's "usually gives" is the profile's Average gift, $45.89 ((8 × $11 + $325) / 9), never a median

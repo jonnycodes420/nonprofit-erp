@@ -1,5 +1,6 @@
 // fleet: "The event showed 'First-time givers 1' for a person whose first gift earlier the same day was not at that event."
 // fixed by: NUMBERS-10
+// inputs: an event's First-time givers figure, with one person's first gift earlier that day not at the event (made-up data in the test's own org)
 //
 // On the event's day: one person's first gift ever that morning was not the event's, then she gave at the event; one
 // person's first gift ever was the event's; one gave two event gifts on her first day; one gave last year and then at

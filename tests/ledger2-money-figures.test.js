@@ -1,4 +1,5 @@
 // tests/ledger2-money-figures.test.js: LEDGER-2. THE FISCAL YEAR NEVER FLIPS,
+// guards: INV-7 (docs/INVARIANTS.md)
 // SPLITS ADD UP, GOALS RECONCILE, AWARDS BOOK, LINKS COUNT. Guards money and
 // donor data. Into one fresh org (July fiscal year, New York), the real-shaped
 // gift file (tests/fixtures/import/real-shaped/, every name made up), then:

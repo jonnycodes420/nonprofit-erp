@@ -26,7 +26,7 @@
 import { useEffect, useRef, useState } from "react";
 import { pageOrgId } from "./orgBinding.js";   // FRESH-3: a write is told only to tabs on the same org
 
-export const KINDS = ["person", "gift", "pledge", "event", "grant", "task", "group", "volunteer", "fund", "totals", "note", "import", "draft", "insights", "org", "sales"];
+export const KINDS = ["person", "gift", "pledge", "event", "grant", "task", "group", "volunteer", "fund", "totals", "note", "import", "draft", "insights", "org", "sales", "invariant"];
 const ALL = KINDS;
 
 // ── WHAT A WRITE TOUCHED ─────────────────────────────────────────────────────
@@ -38,6 +38,8 @@ const ALL = KINDS;
 // kept lists hear (api.js onWrite), so an unnamed write never re-reads a page.
 const GIFT = ["gift", "person", "totals", "fund"];
 const RULES = [
+  // GATE-1: Approve or Decline on /ops → Invariant changes (the server says the same from the table it wrote).
+  [/^\/ops\/invariants\/decide$/, ["invariant"]],
   // ONBOARD-5: How you talk moves the Major cut (every level, count and tag) and the org's words;
   // owners move who owns each person (Home's portfolio, the Donors list's owner).
   [/^\/onboarding\/setup\/voice$/, ["org", "person", "totals", "insights"]],

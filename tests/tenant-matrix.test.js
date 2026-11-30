@@ -1,4 +1,5 @@
 // BUILD-75 Phase B — THE TENANT-ISOLATION MATRIX, generated, never hand-written.
+// guards: INV-9 (docs/INVARIANTS.md)
 //
 // This suite BOOTS server.js in-process (PORT 5697), walks the LIVE router via
 // scripts/lib/routeInventory.js, and generates the isolation battery from that

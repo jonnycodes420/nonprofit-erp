@@ -1,4 +1,5 @@
 // tests/surfaces-agree.test.js: HARDEN-1. EVERY SURFACE GIVES ONE ANSWER.
+// guards: INV-1 (docs/INVARIANTS.md)
 // The build's one new test (it guards donor data and money: a number on one
 // screen that another screen contradicts is a number nobody can trust).
 //

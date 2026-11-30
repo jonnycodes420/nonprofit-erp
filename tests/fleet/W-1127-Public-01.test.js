@@ -1,5 +1,6 @@
 // fleet: "/volunteer/harborlight returns Not found on production, while the working page is the non-obvious /volunteer-page/harborlight/volunteer found only through the in-app Share menu."
 // fixed by: HONEST-3
+// inputs: signed out, open /volunteer/<org slug>; then the in-app Share menu on the volunteer page (made-up data in the test's own org)
 //
 // An org of this file's own with a published volunteer page. Signed out, /volunteer/<org slug> sends the visitor to
 // that page (302), an unknown slug says "We couldn't find that organization" (never a blank Not found), the same for
