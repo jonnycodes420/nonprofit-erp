@@ -319,7 +319,7 @@ const _scoreRuns = new Map();
 __share({ _scoreRuns });
 // SPLIT-2 server.js piece 194
 // LIVE-1 — the after-change step's helpers, handed over once at boot.
-const AFTER = require("../../afterChange");
+const AFTER = require("../effects/afterChange");
 // SPLIT-2 end
 __share({ AFTER });
 // SPLIT-2 server.js piece 195
@@ -365,7 +365,7 @@ require("../../jobQueue").define("atlasQuestionsExpire", { everyMs: 24 * 60 * 60
 // FIX-33, and LIVE-1: a meeting synced from the calendar is a change to the
 // people in it, so it runs the after-change step (which schedules the scores).
 // SCORES-1: a change that names nobody waits for the six-hour pass.
-require("../../meetingEffects").onChange = (orgId, ids) => {
+require("../donors/meetingEffects").onChange = (orgId, ids) => {
   if (ids && ids.length) AFTER.afterChangeSoon(orgId, ids, { door: "mail_calendar_sync", recalc: false });
 };
 // SPLIT-2 end
@@ -391,7 +391,7 @@ let GREET = null;
 __share({ GREET });
 // SPLIT-2 server.js piece 211
 // THREAD-2: every name in a staff email links into the app (shared/itemLinks.js).
-const ItemRefs = require("../../itemRefs");
+const ItemRefs = require("../donors/itemRefs");
 // SPLIT-2 end
 __share({ ItemRefs });
 // SPLIT-2 server.js piece 212
@@ -860,7 +860,7 @@ __share({ ALL_PIPELINE_STAGES });
 // stays editable). FIX-49: the one lapse rule is lapseRule.js (no gift in the
 // last 12 months after giving before, on the org's own calendar); every door
 // reads it. LAPSE_DAYS is its day count, kept for the callers that import it.
-const lapseRule = require("../../lapseRule");
+const lapseRule = require("../../shared/numbers/lapseRule");
 // SPLIT-2 end
 __share({ lapseRule });
 // SPLIT-2 server.js piece 293
@@ -1029,7 +1029,7 @@ app.use(require("../../routes/volunteerScheduling").routers.r0);
 app.use(require("../../routes/surveys").routers.r0);   // SURVEY-1
 // SPLIT-2 end
 // SPLIT-2 server.js piece 349
-app.use(require("../../pictures").routers.r0);   // FIX-41: the one picture upload and save doors
+app.use(require("../shared/pictures").routers.r0);   // FIX-41: the one picture upload and save doors
 // SPLIT-2 end
 // SPLIT-2 server.js piece 350
 app.use(require("../../routes/videoThanks").routers.r0);   // PARITY-1 Part F

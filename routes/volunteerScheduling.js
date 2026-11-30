@@ -27,9 +27,9 @@
 //   · An hour milestone writes a DRAFT for the coordinator. It does not thank
 //     anybody. The line that is never crossed.
 const SL = require("../surveyLinks");   // SURVEY-1: the volunteer follow-up link
-const orgTime = require("../orgTime");   // CAL-1: weekly repeat of a shift (civil days)
+const orgTime = require("../shared/numbers/orgTime");   // CAL-1: weekly repeat of a shift (civil days)
 const express = require("express");
-const PM = require("../personMatch");   // WIRE-1 rule 1: one record per person
+const PM = require("../server/shared/personMatch");   // WIRE-1 rule 1: one record per person
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const HR = require("../server/volunteers/hoursReport");   // FLOWS-4: the Hours report, one row per entry
 const TO_SEND = require("../server/volunteers/toSend");   // SENDS-2: To send's age rules and its send plan
@@ -2068,8 +2068,8 @@ const RT_READY = import("../shared/richText.js").then(m => { RT = m; });
 const VA_READY = import("../shared/volunteerApply.js").then(m => { VA = m; });
 const P2_READY = Promise.all([READY, RT_READY, VA_READY]);
 const { withAdvisoryLock } = require("../db");
-const ASSETS = require("../assetStore");
-const IXF = require("../interactionFiles");
+const ASSETS = require("../server/shared/assetStore");
+const IXF = require("../server/donors/interactionFiles");
 const SYS_APPLY = { id: "system:volunteer-apply", name: "The volunteer, from the application form" };
 const APPLY_FILE_MAX = 8 * 1024 * 1024;
 const APPLY_FILE_MIME = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/heic", "image/heif"];

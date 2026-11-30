@@ -87,7 +87,7 @@ async function main() {
        `Removed ${ids.length} refund ${ids.length === 1 ? "row" : "rows"} (${usd(total)}) whose gift was already gone, left by a deposit undo before FLOWS-14.`,
        ids.length]);
   });
-  await require("../../afterChange").afterChange(ORG, people, { door: "repair", recalc: false }).catch(e => console.error("after-change:", e.message));
+  await require("../../server/effects/afterChange").afterChange(ORG, people, { door: "repair", recalc: false }).catch(e => console.error("after-change:", e.message));
   console.log(`\nRemoved ${ids.length} rows (${usd(total)}) in one transaction; ${people.length} ${people.length === 1 ? "person's" : "people's"} stored totals recomputed. Audit row as ${ACTOR.id}.`);
 }
 

@@ -102,7 +102,7 @@ async function main() {
 
   // ── §inventory ──────────────────────────────────────────────────────────
   {
-    const R = require("../removal");
+    const R = require("../server/removal/removal");
     const inv = fs.readFileSync(path.join(ROOT, "docs/fix-41/inventory.md"), "utf8");
     // The "Remove after FIX-41" column names a kind and the screen it is on:
     // `kind:ticket_type @ client/src/components/Events.jsx`, or an existing

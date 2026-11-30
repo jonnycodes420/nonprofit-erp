@@ -48,8 +48,8 @@ const PW = require("../pledgeWrite");   // FIX-60: the one writer of a pledge an
 // CHECK-2's one matcher (email; names against the same last name, with
 // initials and nicknames; household; street or ZIP). A person is made new only
 // when it says "none".
-const DM = require("../donorMatch");
-const PM = require("../personMatch");
+const DM = require("../server/donors/donorMatch");
+const PM = require("../server/shared/personMatch");
 const ME = require("../server/imports/matchEvidence");
 
 // FIX-55 · THE FILE IS SENT ONCE. The first preview keeps the cells it read
@@ -386,7 +386,7 @@ async function writeEngagement({ orgId, u, importId, eventId, personIds, who, su
   const kept = u.keptHeaders || [];
   if (kept.length) {
     const { CF_LIMITS, generateFieldKey } = await import("../shared/customFieldShape.js");
-    const CF = require("../customFields");
+    const CF = require("../server/donors/customFields");
     const keyFor = new Map();
     for (const kh of kept) {
       const label = String(kh.header).trim().slice(0, CF_LIMITS.LABEL_MAX);
@@ -695,11 +695,11 @@ app.post("/sheet-import/bring-back", requireAuth, checkWriteAccess, wrap(async (
   if (!ids.length) return res.status(400).json({ error: "ids_required", sentence: "Nobody was named to bring back." });
   // HARDEN-2: the one door back (personTrash.js): deleted_at and every open
   // deletion record of theirs, in one transaction.
-  const backIds = await require("../personTrash").bringPeopleBack(orgId, ids, { exceptMerged: true, touch: true });
+  const backIds = await require("../server/donors/personTrash").bringPeopleBack(orgId, ids, { exceptMerged: true, touch: true });
   // IMPORT-9: each trash row it closed says so, so the import that follows can list them and its Undo put them back
   await require("../server/imports/restoredPeople").markBroughtBack(require("../db"), orgId, backIds, actor(req), req.body && req.body.fileKey);
   if (backIds.length) {
-    await require("../afterChange").afterChange(orgId, backIds, { door: "sheet_import_bring_back" }).catch(e => console.error("[sheet-import] bring back:", e.message));
+    await require("../server/effects/afterChange").afterChange(orgId, backIds, { door: "sheet_import_bring_back" }).catch(e => console.error("[sheet-import] bring back:", e.message));
   }
   if (req.audit) req.audit.after({ broughtBack: backIds });
   const n = backIds.length;
@@ -1272,7 +1272,7 @@ async function runJob(req, body, importId, who) {
     await finishJob(importId, "done", { status: out.status, body: out.body });
     await saveMappingAfter(orgId, body, who).catch(e => console.error("[sheet-import] saved mapping:", e.message));
     // after the commit, outside it: the one after-change step for everyone touched
-    await require("../afterChange").afterChange(orgId, out.touched, { door: "sheet_import", history: true })
+    await require("../server/effects/afterChange").afterChange(orgId, out.touched, { door: "sheet_import", history: true })
       .catch(e => console.error("[sheet-import] after change:", e.message));
   } catch (e) {
     if (e && e.refused) { await finishJob(importId, "failed", e.refused, e.refused.body.message); return; }
@@ -1431,7 +1431,7 @@ app.post("/imports/:id/date-undated", requireAuth, checkWriteAccess, wrap(async 
   }
   const donors = [...new Set(rows.map(r => r.donor_id))];
   for (const d of donors) await ctx.recalcDonorSummary(d, orgId);
-  await require("../afterChange").afterChange(orgId, donors, { door: "sheet_import", history: true }).catch(e => console.error("[sheet-import] after change:", e.message));
+  await require("../server/effects/afterChange").afterChange(orgId, donors, { door: "sheet_import", history: true }).catch(e => console.error("[sheet-import] after change:", e.message));
   res.json({ dated: rows.length, date, eventDated,
     sentence: rows.length ? `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "gift is" : "gifts are"} now dated ${date}, and count in This year.` : "Every gift from this import already has a date." });
 }));

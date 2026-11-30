@@ -21,9 +21,9 @@
 // testable without a server.
 const crypto = require("crypto");
 const Sentry = require("@sentry/node"); // no-op if the server never init'd it
-const { query, run } = require("./db");
-const SEALED = require("./server/mail/sealedMail");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { query, run } = require("../../db");
+const SEALED = require("../mail/sealedMail");
+const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
 
 function s3Config(env = process.env) {
   const endpoint = env.PORTAL_ASSETS_S3_ENDPOINT;

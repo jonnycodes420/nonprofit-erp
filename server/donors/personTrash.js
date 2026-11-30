@@ -55,7 +55,7 @@ const STALE_RECORDS_SQL = `
 //   touch:        stamp updated_at (an import's Bring them back did).
 // Returns the ids that were deleted and are now back.
 async function bringPeopleBack(orgId, ids, { client = null, exceptMerged = false, touch = false } = {}) {
-  const db = require("./db");
+  const db = require("../../db");
   const list = [...new Set((ids || []).map(String))];
   if (!list.length) return [];
   const go = async c => {
@@ -73,8 +73,8 @@ async function bringPeopleBack(orgId, ids, { client = null, exceptMerged = false
         [orgId, back.map(r => r.id)]);
       // SAFE-EDIT-1 item 3: a household that went to the trash with its last member comes back first, so they rejoin it
       const homes = open.map(o => { const l = typeof o.links === "string" ? JSON.parse(o.links) : o.links; return l && l.household; });
-      await require("./server/donors/householdTrash").bringBack(db, c, orgId, homes);
-      if (open.length) await require("./server/donors/personLinks").giveLinks(db, c, orgId,
+      await require("./householdTrash").bringBack(db, c, orgId, homes);
+      if (open.length) await require("./personLinks").giveLinks(db, c, orgId,
         open.map(o => ({ personId: o.record_id, links: typeof o.links === "string" ? JSON.parse(o.links) : o.links })));
     }
     // Everyone named who is live now (just back, or back already by another
@@ -103,16 +103,16 @@ async function bringPeopleBack(orgId, ids, { client = null, exceptMerged = false
 // Returns [{ id, undoId }] for the people who were live and are now in the trash;
 // the array's `voidedReceipts` is how many receipts were voided.
 async function trashPeople(orgId, ids, who, { client = null, why = { kind: "delete" }, extra = {}, voidReceipts = false } = {}) {
-  const db = require("./db");
-  const { newId } = require("./server/shared/newId");
+  const db = require("../../db");
+  const { newId } = require("../shared/newId");
   const list = [...new Set((ids || []).map(String))];
   if (!list.length) return [];
   const go = async c => {
     const gone = await db.queryTx(c, "UPDATE donors SET deleted_at = NOW() WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL RETURNING id", [orgId, list]);
     if (!gone.length) return [];
-    const links = await require("./server/donors/personLinks").takeLinks(db, c, orgId, gone.map(g => g.id));
+    const links = await require("./personLinks").takeLinks(db, c, orgId, gone.map(g => g.id));
     // SAFE-EDIT-1 item 3: a household left with nobody live in it goes to the trash with them
-    await require("./server/donors/householdTrash").emptied(db, c, orgId, [...links.values()].map(l => l && l.household), who);
+    await require("./householdTrash").emptied(db, c, orgId, [...links.values()].map(l => l && l.household), who);
     const voided = new Map();
     if (voidReceipts) {
       const note = `Voided when ${(who && who.name) || "Steward"} moved this person to the trash.`;
@@ -129,7 +129,7 @@ async function trashPeople(orgId, ids, who, { client = null, why = { kind: "dele
                          VALUES ${b.map(() => "(?, ?, 'donors', ?, ?::jsonb, ?, ?)").join(",")}`,
         b.flatMap(g => {
           const l = links.get(g.id);
-          const data = { __soft: true, __why: why, ...extra, ...(require("./server/donors/personLinks").hasLinks(l) ? { __links: l } : {}),
+          const data = { __soft: true, __why: why, ...extra, ...(require("./personLinks").hasLinks(l) ? { __links: l } : {}),
             ...(voided.has(g.id) ? { __voidedReceipts: voided.get(g.id) } : {}) };
           return [g.undoId, orgId, g.id, JSON.stringify(data), (who && who.id) || "system:trash", (who && who.name) || "Steward"];
         }));

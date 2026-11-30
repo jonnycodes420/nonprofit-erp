@@ -40,7 +40,7 @@
 const guard = require("../lib/prodGuard");
 const { Client } = require("pg");
 const bcrypt = require("bcryptjs");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const { findRealPeople } = require("../lib/demoRealPeople");
 // LEDGER-3: the org's one unrestricted fund. The seed used to take the first
 // unrestricted fund by NAME (Gala Reserve) for every unassigned gift.
@@ -3827,7 +3827,7 @@ async function main() {
   // first gift: a gift dated before a campaign starts counts toward nothing,
   // so a "partway there" bar would otherwise read $0.
   {
-    const { DONOR_SUMMARY_UPDATE } = require("../../donorSummary");
+    const { DONOR_SUMMARY_UPDATE } = require("../../server/donors/donorSummary");
     for (const org of [ORG, "org_riverbend_demo", "org_meadowbrook_demo"]) {
       await q(DONOR_SUMMARY_UPDATE(), [org]);
       await q(`UPDATE campaigns c SET start_date = s.first

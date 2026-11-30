@@ -93,7 +93,7 @@ async function trashRow(table, id, req) {
     // FRESH-5 item 1 (staging, 28 Nov): a row taken off a person goes through the one after-change step, as
     // its create did. A pledge deleted left "Suggested one-time ask: $1,875" on the profile for seconds:
     // nothing ran, so the scores' read saw nothing landing and served the stored row (FRESH-4 item 3).
-    if (t.donorId) await require("../../afterChange").afterChange(req.user.orgId, [t.donorId], { door: TRASH_DOOR[table] || "logged_touch", recalc: false })
+    if (t.donorId) await require("../effects/afterChange").afterChange(req.user.orgId, [t.donorId], { door: TRASH_DOOR[table] || "logged_touch", recalc: false })
       .catch(e => console.error(`[trash] after-change (${table}):`, e.message));
     return t.trashId;
   });

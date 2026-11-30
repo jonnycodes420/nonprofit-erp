@@ -22,9 +22,9 @@
 "use strict";
 
 const crypto = require("crypto");
-const personPhoto = require("./personPhoto");
-const { matchPerson } = require("./personMatch");
-const DM = require("./donorMatch");
+const personPhoto = require("./server/donors/personPhoto");
+const { matchPerson } = require("./server/shared/personMatch");
+const DM = require("./server/donors/donorMatch");
 const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 let D = null;                        // server.js hands its helpers over at boot

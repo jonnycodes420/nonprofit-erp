@@ -94,7 +94,7 @@ const cents = v => Math.round(Number(v) * 100);
   const dhead = dcsv.text.split("\n")[0];
   ok("§1 the donors CSV has Street address, Address line 2, ZIP and Full mailing address", dcsv.status === 200
     && ["Street address", "Address line 2", "ZIP", "Full mailing address"].every(h => dhead.includes(h)) && dcsv.text.includes("12 Elm St"), dhead);
-  const DL = require("../donorList");
+  const DL = require("../server/donors/donorList");
   ok("§1 the Donors list's columns offer the same fields", ["address", "address2", "mailing_address", "city", "state", "zip"].every(k => DL.FIELDS.some(f => f.key === k && f.col)));
   const page = await call(admin, "GET", `/donors?limit=50&cols=${encodeURIComponent("name,address,address2,mailing_address")}`);
   const listed = (Array.isArray(page.body) ? page.body : page.body.donors || []).find(d => d.id === "d_a1_bell");

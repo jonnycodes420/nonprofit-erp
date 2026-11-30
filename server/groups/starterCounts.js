@@ -15,7 +15,7 @@ const NUM = require("../../shared/numbers/starterCounts");
 
 async function starterCounts(orgId, starters) {
   const RH = require("../../routes/crm").reportHooks;
-  const DS = require("../../donorStatus");
+  const DS = require("../donors/donorStatus");
   const [{ cur, prior }, since, today, cuts] = await Promise.all([RH.yearWindows(orgId), RH.thanksSince(orgId), DS.todayFor(orgId), DS.cutsFor(orgId)]);
   // FLOWS-2: "Monthly givers" is the one gives-monthly rule (shared/numbers/givesMonthly.js), as its group is.
   const monthlyIds = starters.some(x => (x.key || x) === "monthly") ? await require("../../shared/numbers/givesMonthly").givesMonthlyIds(query, orgId, today) : [];

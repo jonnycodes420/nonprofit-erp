@@ -24,7 +24,7 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
-const { putThemeAsset, assetIdFor, assetPath } = require("../assetStore");
+const { putThemeAsset, assetIdFor, assetPath } = require("../server/shared/assetStore");
 
 const routers = { r0: express.Router() };
 const STOCK_DIR = path.join(__dirname, "..", "assets", "stock");

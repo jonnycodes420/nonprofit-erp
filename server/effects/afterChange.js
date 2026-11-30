@@ -23,9 +23,9 @@
 // person it touched: a fixed number of statements, whatever the count.
 "use strict";
 
-const { uuid } = require("./db");
-const drift = require("./shared/numbers/drift");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { uuid } = require("../../db");
+const drift = require("../../shared/numbers/drift");
+const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const ACTOR = { id: "system:after-change", name: "Steward (after a change)" };
 
@@ -57,7 +57,7 @@ async function recalcDonorSummaryBatch(query, donorIds, orgId) {
   // whose last gift was removed (the old one only touched people with gifts).
   // NUMBERS-4: in batches, so 25,000 people after an import is linear.
   // NUMBERS-6: through the one writer (shared/numbers/donorTotals.js).
-  await require("./shared/numbers/donorTotals").recomputeStoredTotals(query, orgId, ids);
+  await require("../../shared/numbers/donorTotals").recomputeStoredTotals(query, orgId, ids);
 }
 
 // Who is newly in a group by rule. Every group by rule is compared, not only
@@ -101,18 +101,18 @@ async function rhythmFor(orgId, ids, { door, today }) {
   const { query } = deps;
   // LEDGER-1: this year and last are the org's FISCAL years (shared/numbers/fiscalYear.js),
   // as the profile's This fiscal year counts them; they were calendar years here.
-  const FY = require("./shared/numbers/fiscalYear");
+  const FY = require("../../shared/numbers/fiscalYear");
   const [orgRow] = await query(`SELECT vocabulary_json FROM orgs WHERE id=?`, [orgId]);
   const sm = FY.startMonth(orgRow || {});
   const year = FY.startYearOf(today, sm);
   // TIDY-1: the print of each person's gifts, read BEFORE the gifts, so the
   // write below lands only if nothing changed since (server/donors/rhythmGuard.js).
-  const GUARD = require("./server/donors/rhythmGuard");
+  const GUARD = require("../donors/rhythmGuard");
   const prints = await GUARD.readPrints(query, orgId, ids);
   const rows = await query(
     // STATUS-1: money only (no soft or matching credit row), as the profile's live read (engagement.givingRows)
     `SELECT g.donor_id, array_agg(g.date ORDER BY g.date) AS dates, array_agg(g.amount ORDER BY g.date) AS amounts
-       FROM gifts g WHERE g.org_id=? AND g.donor_id = ANY(?) AND g.amount > 0 AND ${require("./shared/numbers/money").MONEY("g")} GROUP BY g.donor_id`, [orgId, ids]);
+       FROM gifts g WHERE g.org_id=? AND g.donor_id = ANY(?) AND g.amount > 0 AND ${require("../../shared/numbers/money").MONEY("g")} GROUP BY g.donor_id`, [orgId, ids]);
   const byDonor = new Map(rows.map(r => [r.donor_id, r]));
   const { map: driftMap } = await deps.computeDriftForDonors(orgId, { donorIds: ids });
   const prior = new Map((await query(
@@ -136,7 +136,7 @@ async function rhythmFor(orgId, ids, { door, today }) {
     if (state === "drifting" && prior.get(id) !== "drifting") becameLate.push(id);
     // STATUS-1: the stored date is the last day they are on time, which today cannot move.
     // MONEY-3: rhythm.js storedThrough, the one calculation the scores store too.
-    const RHY = require("./shared/numbers/rhythm");
+    const RHY = require("../../shared/numbers/rhythm");
     vals.push(orgId, id, rhythm, a.cadenceDays || null, RHY.storedThrough(RHY.rhythmFor(gifts, today)), state,
               Math.round(thisYear * 100) / 100, Math.round(lastYear * 100) / 100, largest, door, today,
               ACTOR.id, ACTOR.name, prints.get(id));
@@ -179,15 +179,15 @@ async function afterChangeNow(orgId, donorIds, { door, history = false, fire = n
     // first read) asks for the one full pass, folded to the import's end.
     await deps.scheduleScores(orgId, history ? null : ids);
     // SCALE-2: the org's stored Home figures are recomputed off the request path.
-    require("./orgSummary").scheduleRefresh(orgId);
+    require("../../orgSummary").scheduleRefresh(orgId);
     // INSIGHTS-2: and the org's Insights are rebuilt on the worker, folded per org.
-    await require("./server/insights/store").schedule(orgId);
+    await require("../insights/store").schedule(orgId);
     // RECONCILE-1: a door that writes gifts re-checks the org's old reports
     // against Steward, once, a moment later ("Checked Oct 14, 2026").
-    if (GIFT_DOORS.has(door)) require("./server/reports/reconcile").scheduleRecheck(orgId);
+    if (GIFT_DOORS.has(door)) require("../reports/reconcile").scheduleRecheck(orgId);
     // POLISH-3: a gift (or receipt) Atlas was waiting to record, now written
     // through any door, stops asking for its tap.
-    if (!history) await require("./routes/atlas").settleForDonors(orgId, ids).catch(e => console.error("[after-change] atlas settle:", e.message));
+    if (!history) await require("../../routes/atlas").settleForDonors(orgId, ids).catch(e => console.error("[after-change] atlas settle:", e.message));
   } catch (e) {
     console.error(`[after-change] ${door} for ${ids.length}:`, e.message);
     result.error = e.message;
@@ -218,7 +218,7 @@ async function afterChange(orgId, donorIds, { door, history = false, fire = null
   // Donors list's Stage and the profile's Current agree on the re-read (it waited for the queue, 4 s on
   // staging, and for an edited or restored gift it never went). The handler runs it again; it is a no-op then.
   if (!history && deps.unlapseHeldByPledge) await deps.unlapseHeldByPledge(orgId, ids).catch(e => console.error("[after-change] unlapse:", e.message));
-  const OUTBOX = require("./server/shared/outbox");
+  const OUTBOX = require("../shared/outbox");
   const id = await OUTBOX.write(orgId, "donor.changed", { door, history, runTag, startsJourneys: typeof fire === "function" }, { donorIds: ids });
   await OUTBOX.relay([id]).catch(e => console.error("[after-change] relay (the sweep will):", e.message));
   return { ...result, queued: true, eventId: id, ms: Date.now() - started };

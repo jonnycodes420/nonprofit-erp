@@ -38,8 +38,8 @@
 //   DATABASE_URL=postgresql://steward@localhost:5544/steward_x node tests/numbers7-lapse.test.js
 "use strict";
 const { ok, summary, q, closeDb } = require("./helpers");
-const lapseRule = require("../lapseRule");
-const orgTime = require("../orgTime");
+const lapseRule = require("../shared/numbers/lapseRule");
+const orgTime = require("../shared/numbers/orgTime");
 const { isCredit } = require("../creditTypes");
 
 const SEED = Number(process.env.NUMBERS7_SEED || 70707);
@@ -214,7 +214,7 @@ async function write(org, people) {
 }
 
 (async () => {
-  const DS = require("../donorStatus");
+  const DS = require("../server/donors/donorStatus");
   const { checkOrg } = require("../scripts/ci/check-numbers");
   const { query } = require("../db");
   const r = rng(SEED);

@@ -77,7 +77,7 @@ async function reset(org) {
              FROM unnest($2::text[], $3::numeric[], $4::text[]) AS u(id, amount, date)`,
   [ORG, people.map(p => p.id), people.map(p => p.amount), people.map(p => p.date)]);
   const { query: dbq } = require("../db");
-  await require("../afterChange").recalcDonorSummaryBatch(dbq, people.map(p => p.id), ORG);
+  await require("../server/effects/afterChange").recalcDonorSummaryBatch(dbq, people.map(p => p.id), ORG);
   const tok = await login(A.email);
   ok("the admin signs in", !!tok);
 

@@ -16,7 +16,7 @@
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { testNow } = require("./clock");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 
 const RUN = require("crypto").randomBytes(4).toString("hex");
 const ORG = `org_mopup3_${RUN}`;

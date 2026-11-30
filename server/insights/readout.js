@@ -13,11 +13,11 @@
 // GAVE_AFTER_DAYS, "What changed" says so, and never says the action caused it.
 "use strict";
 
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 
 const ACTOR = { id: "system:readout", name: "Steward (what this told us)" };
 const RECENT_DAYS = 90;          // a gift line is about gifts from the last 90 days
-const lapseRule = require("../../lapseRule");   // FIX-49: "lapsed" is the one rule, as everywhere in Steward
+const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: "lapsed" is the one rule, as everywhere in Steward
 const MONTHLY_GAP_DAYS = 45;     // a monthly gift missing for more than 45 days has stopped
 const STOPPED_LOOKBACK_DAYS = 120;
 const GAVE_AFTER_DAYS = 60;

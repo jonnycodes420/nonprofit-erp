@@ -73,7 +73,7 @@ async function voice(query, orgId) {
       JOIN donors d ON d.household_id = h.id AND d.org_id = h.org_id AND d.deleted_at IS NULL
      WHERE h.org_id = ? GROUP BY h.id HAVING COUNT(*) = 2 ORDER BY h.id LIMIT 1`, [orgId]));
   const names = couple && Array.isArray(couple.names) ? couple.names : ["Debbie Vogel", "Jeff Vogel"];
-  const DS = require("../../donorStatus");
+  const DS = require("../donors/donorStatus");
   const cuts = await DS.cutsFor(orgId);
   return {
     majorCents: Number(cuts.majorCents) || Number(o.giving_level_major_cents) || null, midCents: Number(cuts.midCents) || Number(o.giving_level_mid_cents) || null,
@@ -166,7 +166,7 @@ async function assignOwners({ query, run }, orgId, rule, who) {
   const args = [orgId];
   if (which === "unowned") where += ` AND assigned_to IS NULL AND pending_assignee_invite_id IS NULL`;
   else {
-    const DS = require("../../donorStatus");
+    const DS = require("../donors/donorStatus");
     const cuts = await DS.cutsFor(orgId);
     // The Major tag's own condition, the one the Donors list's Giving level: Major filter uses.
     const tag = DS.tagCondition("major", orgId, await DS.todayFor(orgId), cuts);

@@ -12,7 +12,7 @@
 
 const mailPolicy = require("../mailPolicy");   // MAIL-1: the one mail policy
 const mailRefusal = require("../mailRefusal"); // FIX-48: refused, waiting or an outage
-const { civilLocale } = require("../orgTime"); // HARDEN-1: a stored date is its own day
+const { civilLocale } = require("../shared/numbers/orgTime"); // HARDEN-1: a stored date is its own day
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const MAIL_TYPES = require("../mailTypes");   // TRUST-1: a campaign follows its type's rule
 // FIX-46: what a reminder calls somebody (shared/greeting.js), loaded once.

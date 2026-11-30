@@ -927,7 +927,7 @@ require("../../routes/surveys").mount({
 // SPLIT-2 end
 // SPLIT-2 server.js piece 789
 // FIX-41 PICTURES · one upload door and one save door for every picture slot.
-require("../../pictures").mount({ query, run, requireAuth, checkWriteAccess, wrap, putThemeAsset, normalizeUploadImage,
+require("../shared/pictures").mount({ query, run, requireAuth, checkWriteAccess, wrap, putThemeAsset, normalizeUploadImage,
   checkThemeImageDimensions, uploadImageError, recordAssetPointerHistory, ASSET_ID_RE });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 790

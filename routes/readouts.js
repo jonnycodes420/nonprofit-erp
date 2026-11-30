@@ -85,7 +85,7 @@ app.get("/readouts", requireAuth, wrap(async (req, res) => {
 // LIVE-1 suite can prove each door called it. A 404 everywhere else.
 app.get("/after-change-log", requireAuth, wrap(async (req, res) => {
   if (!testMode()) return res.status(404).json({ error: "Not found" });
-  const AC = require("../afterChange");
+  const AC = require("../server/effects/afterChange");
   res.json({ doors: AC.DOORS, runs: AC.LOG.filter(r => r.orgId === req.user.orgId) });
 }));
 

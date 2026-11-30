@@ -18,7 +18,7 @@
 // Every write is recorded by the one audit write; nothing here writes one.
 "use strict";
 const express = require("express");
-const F = require("../interactionFiles");
+const F = require("../server/donors/interactionFiles");
 const O = require("../server/reports/oldReports");
 const R = require("../server/reports/reconcile");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -175,7 +175,7 @@ app.post("/old-reports/batches/:id/files", requireAuth, checkWriteAccess, wrap(a
   // LIVE-1 — the after-change step, with nobody: an old report's totals are
   // the organisation's history and never a person's (REPORTS-5), so this door
   // touches no one. It still calls the step, so the door map has no gaps.
-  await require("../afterChange").afterChange(orgId, [], { door: "old_reports_import", history: true });
+  await require("../server/effects/afterChange").afterChange(orgId, [], { door: "old_reports_import", history: true });
   // RECONCILE-1: checked against Steward as it comes in, and said in one line.
   const check = r.table ? await R.checkAndStore(orgId, sheetId, who).catch(e => { console.error("[reconcile] on import", e.message); return null; }) : null;
   res.status(201).json({
@@ -274,7 +274,7 @@ app.post("/old-reports/:id/add-person", requireAuth, checkWriteAccess, wrap(asyn
   await run(`INSERT INTO donors (id,org_id,name,email,status,stage,total_giving,gift_count,notes,assigned_to,assigned_to_name,created_by,created_by_name,person_types)
              VALUES (?,?,?,?,'new','prospect',0,0,?,?,?,?,?,'["donor"]'::jsonb)`,
     [id, orgId, name || email, email, `Added from ${s.file_name}, an old report that names them.`, who.id, who.name, who.id, who.name]);
-  await require("../afterChange").afterChange(orgId, [id], { door: "old_reports_import", history: true, recalc: false });
+  await require("../server/effects/afterChange").afterChange(orgId, [id], { door: "old_reports_import", history: true, recalc: false });
   const check = await R.checkAndStore(orgId, s.id, who);
   res.status(201).json({ donorId: id, name: name || email, sentence: `Added ${name || email} to Steward. No gift was made from the report.`, check: checkOut(check) });
 }));

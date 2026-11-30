@@ -36,7 +36,7 @@
 "use strict";
 const { Pool } = require("pg");
 const crypto = require("crypto");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const { GRANT_RECEIVED } = require("../../shared/numbers/pledges");
 
 const ACTOR = { id: "system:scripts/ops/gifts1-grant-received", name: "Fix: a grant's typed Received, recorded as its payment", kind: "system" };
@@ -77,7 +77,7 @@ function appWriters() {
   process.env.RESEND_BASE_URL = "http://127.0.0.1:9";
   process.env.PORT = process.env.GIFTS1_SCRIPT_PORT || "0";
   const app = require("../../server.js");
-  APP = { recordGift: app.locals.recordGift, recalcPledgePayment: app.locals.recalcPledgePayment, afterChange: require("../../afterChange").afterChange };
+  APP = { recordGift: app.locals.recordGift, recalcPledgePayment: app.locals.recalcPledgePayment, afterChange: require("../../server/effects/afterChange").afterChange };
   return APP;
 }
 

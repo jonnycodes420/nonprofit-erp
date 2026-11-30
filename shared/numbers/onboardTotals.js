@@ -55,7 +55,7 @@ function dayOneRowsSql(orgId, today) {
   const LAPSE = require("./lapse");
   const { EVERYONE } = require("./everyone");
   const st = LAPSE.stateSql(LAPSE.LAST_ON_RECORD("d"), today, "d.id");
-  const from = require("../../orgTime").addDays(today, -365);
+  const from = require("./orgTime").addDays(today, -365);
   return [`SELECT x.id, x.state, x.cents FROM (
       SELECT d.id, ${st.sql} AS state,
              (SELECT COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id

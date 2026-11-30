@@ -28,7 +28,7 @@ const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
 const BASE = process.env.BASE || "http://localhost:5601";
 const PASSWORD = "loadtest1234";
-const addDays = require("../orgTime").addDays;
+const addDays = require("../shared/numbers/orgTime").addDays;
 const cents = v => Math.round(Number(v || 0) * 100);
 
 async function pdfText(buf) {
@@ -70,7 +70,7 @@ async function pdfText(buf) {
   const fee = await give(tamsin, { amount: 100, date: today, fundId: gen });
   // The demo seed's shape: the donor covered the card fee after the row was posted at the gift.
   await q(`UPDATE gifts SET amount = 103.20, cover_fee_amount = 3.20 WHERE id=$1`, [fee]);
-  await q(require("../donorSummary").DONOR_SUMMARY_UPDATE("AND d.id = $2"), [ORG, tamsin]);   // the person's stored totals move with the gift
+  await q(require("../server/donors/donorSummary").DONOR_SUMMARY_UPDATE("AND d.id = $2"), [ORG, tamsin]);   // the person's stored totals move with the gift
   const [{ n: feeRows }] = await q(`SELECT COUNT(*)::int AS n FROM fin_transactions WHERE gift_id=$1 AND amount = 100`, [fee]);
   await api("POST", "/finance/transactions", tok, { date: today, description: "Raffle cash box", amount: 40, type: "income", fundId: gen });
   const fd = (await api("GET", "/finance/funds-detail", tok)).body || {};

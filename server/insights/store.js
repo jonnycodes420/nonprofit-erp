@@ -64,7 +64,7 @@ const fingerprint = (orgId) => require("./insightsData").fingerprint(orgId);
 
 async function orgTodayOf(orgId) {
   const [o] = await query("SELECT id, timezone FROM orgs WHERE id=?", [orgId]);
-  return o ? require("../../orgTime").orgToday(o) : null;
+  return o ? require("../../shared/numbers/orgTime").orgToday(o) : null;
 }
 
 // THE BUILD (the worker's). `asOf` is the org's today unless a TEST_MODE read

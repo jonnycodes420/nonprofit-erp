@@ -33,7 +33,7 @@ const LOGGED_EMAIL_SQL = `(created_by LIKE 'system:mailbox/%' OR created_by = 's
 const MAX_MARK = 5000;
 // ARCH-1: "this month" is the org's month, from its first midnight, through
 // the one seam; date_trunc('month', NOW()) was the database's month (UTC).
-const ORG_TIME = require("../orgTime");
+const ORG_TIME = require("../shared/numbers/orgTime");
 async function thisMonthSql(orgId, col) {
   const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]);
   const tz = ORG_TIME.normalizeTimezone(o && o.timezone);

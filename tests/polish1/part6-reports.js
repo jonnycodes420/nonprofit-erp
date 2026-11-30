@@ -17,7 +17,7 @@ const path = require("path");
 const { build, wipe, ORG } = require("./fixture-p567");
 const B = require("./browser-p567");
 const driftEngine = require(path.join(__dirname, "..", "..", "shared", "numbers", "drift.js"));
-const orgTime = require(path.join(__dirname, "..", "..", "orgTime.js"));
+const orgTime = require(path.join(__dirname, "..", "..", "shared", "numbers", "orgTime.js"));
 
 module.exports = async function part6(h) {
   const { ok, api, q } = h;

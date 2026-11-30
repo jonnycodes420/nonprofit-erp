@@ -126,9 +126,9 @@ app.post("/trash/people/restore", requireAuth, requireAdmin, checkWriteAccess, w
   if (!ids.length) return res.status(400).json({ error: "ids_required", sentence: "Choose who to restore." });
   const inTrash = await trashRows(query, orgId, ids);
   const said = await require("./restoreWords").comesBack(query, orgId, inTrash, await orgTzName(orgId));   // IMPORT-14: read before they come back
-  const back = inTrash.length ? await require("../../personTrash").bringPeopleBack(orgId, inTrash.map(d => d.id), { exceptMerged: true, touch: true }) : [];
+  const back = inTrash.length ? await require("./personTrash").bringPeopleBack(orgId, inTrash.map(d => d.id), { exceptMerged: true, touch: true }) : [];
   if (back.length) {
-    await require("../../afterChange").afterChange(orgId, back, { door: "trash_restore" }).catch(e => console.error("[trash] restore:", e.message));
+    await require("../effects/afterChange").afterChange(orgId, back, { door: "trash_restore" }).catch(e => console.error("[trash] restore:", e.message));
     require("../../routes/dataHealth").recheckSoon(orgId, "restore");
   }
   if (req.audit) { req.audit.entity("donor", back.length === 1 ? back[0] : null); req.audit.after({ restored: back }); }

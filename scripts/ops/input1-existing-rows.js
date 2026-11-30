@@ -41,7 +41,7 @@ if (APPLY) process.env.DATABASE_URL = require("../lib/prodGuard").writerDbUrl();
 
 async function main() {
   const { query, withTransaction } = require("../../db");
-  const { orgTzSql } = require("../../orgTime");
+  const { orgTzSql } = require("../../shared/numbers/orgTime");
   const args = [ORG || null, NEVER];
   const scope = a => `($1::text IS NULL OR ${a}.org_id = $1) AND NOT (${a}.org_id = ANY($2))`;
   const today = a => `to_char((NOW() AT TIME ZONE ${orgTzSql(`${a}.org_id`)})::date, 'YYYY-MM-DD')`;

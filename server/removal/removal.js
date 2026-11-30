@@ -250,7 +250,7 @@ const KINDS = {
 
 // TRASH-1 item 3: grants, ledger rows, asks, programs, journeys and a
 // volunteer's hours, whose delete routes used to skip this file.
-Object.assign(KINDS, require("./server/removal/moneyKinds").KINDS);
+Object.assign(KINDS, require("./moneyKinds").KINDS);
 
 function pageKind(noun, kind) {
   return {

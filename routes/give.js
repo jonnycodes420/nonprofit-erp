@@ -17,10 +17,10 @@
 const { storedCentsOr0 } = require("../money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const express = require("express");
 const NUMBERS = require("../shared/numbers");   // NUMBERS-3: one core, many faces (the portal's numbers are the profile's)
-const ItemRefs = require("../itemRefs");   // THREAD-2: names in staff email are links
+const ItemRefs = require("../server/donors/itemRefs");   // THREAD-2: names in staff email are links
 const AC = require("../auctionCore");   // PARITY-2 Part 4: the one definition of a winner
 const { requireAuth404 } = require("../auth");      // FIX-20 Part 0: the file doors
-const { getAssetMeta, ASSET_CSP } = require("../assetStore");
+const { getAssetMeta, ASSET_CSP } = require("../server/shared/assetStore");
 const VP = require("../volunteerPage");   // VOL-PAGE-1: a volunteer page is a giving_pages row of kind volunteer
 const MP = require("../membershipPage");  // PAGES-1: so is a membership page, of kind membership
 const GPE = require("../givingPageEdit");  // GIVE-EDIT-1: a page's own fields, drafted and published in the one editor
@@ -2319,7 +2319,7 @@ app.delete("/giving-pages/:id", requireAuth, requireAdmin, wrap(async (req, res)
   // deleted, whichever door asks (removal.js decides; POST /removals archives).
   const [pk] = await query("SELECT COALESCE(page_kind,'give') AS k FROM giving_pages WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (pk) {
-    const plan = await require("../removal").plan(query, pk.k === "volunteer" ? "volunteer_page" : "giving_page", req.user.orgId, req.params.id);
+    const plan = await require("../server/removal/removal").plan(query, pk.k === "volunteer" ? "volunteer_page" : "giving_page", req.user.orgId, req.params.id);
     if (plan.mode === "archive") return res.status(409).json({ error: "page_in_use", message: plan.body });
   }
   const { changes } = await run("DELETE FROM giving_pages WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);

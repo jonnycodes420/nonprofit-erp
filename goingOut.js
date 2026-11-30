@@ -15,7 +15,7 @@
 // links depend on what donors do, so they are not counted before they happen.
 "use strict";
 const TYPES = require("./mailTypes");
-const orgTime = require("./orgTime");   // CLOCK-1: a sent-on window counts the org's days
+const orgTime = require("./shared/numbers/orgTime");   // CLOCK-1: a sent-on window counts the org's days
 
 const DAY = 86400000;
 const PLEDGE_SCHEDULE_DAYS = [0, 3, 7, 14];   // server.js PLEDGE_REMINDER_SCHEDULE_DAYS

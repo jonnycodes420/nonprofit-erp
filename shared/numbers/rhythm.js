@@ -31,8 +31,8 @@
 // Found's worker), so it requires only orgTime.js and lapseRule.js.
 "use strict";
 
-const orgTime = require("../../orgTime");
-const lapseRule = require("../../lapseRule");
+const orgTime = require("./orgTime");
+const lapseRule = require("./lapseRule");
 
 // The knobs that decide a season. DRIFT_<NAME> overrides each, as drift.js's
 // own thresholds are overridden (drift.js re-exports these in DRIFT).

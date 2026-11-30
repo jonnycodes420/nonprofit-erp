@@ -290,7 +290,7 @@ const orgDay = instant => new Date(instant).toLocaleDateString("en-CA", { timeZo
                           UNION ALL SELECT 'note', created_by, logged_by_name FROM interactions WHERE org_id=$1 AND metadata->>'calendar_event_id'=$2`, [ORG, book.body.id]);
   ok("§7 what the booking wrote is stamped with Dana's id and NAME, never her email address (the 1440 walk caught the address)",
     stamps.length === 3 && stamps.every(r => r.id === "u_fix33_dana" && r.name === "Dana Reyes"), JSON.stringify(stamps));
-  const ME = require("../meetingEffects");
+  const ME = require("../server/donors/meetingEffects");
   const tks = await meetingTasks(evId);
   ok("§7 a prep task the business day before and an after task on the day",
     tks.length === 2 && tks.find(t => t.type === "meeting_prep")?.due === ME.businessDayBefore(day) && tks.find(t => t.type === "meeting_after")?.due === day, JSON.stringify(tks));

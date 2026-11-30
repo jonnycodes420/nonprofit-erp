@@ -13,7 +13,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../ai/aiClient");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 const EG = require("../events/eventGifts");   // GIFTS-1: a gift's event, by id or by its exact name
-const lapseRule = require("../../lapseRule");   // FIX-49: the one lapse rule
+const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
 
 const routers = {
   r1: express.Router(),

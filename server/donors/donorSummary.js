@@ -28,19 +28,19 @@
 // FIX-49: soft and matching credit rows are not money, so they are in neither
 // the total nor the count (creditTypes.js).
 // Only creditTypes.js and shared/numbers (no database) are required, so server.js, afterChange.js and the seed all load it.
-const { NOT_CREDIT } = require("./creditTypes");
+const { NOT_CREDIT } = require("../../creditTypes");
 // NUMBERS-3: the first and last gift are GIFTS (shared/numbers/money.js GIFT:
 // money above zero). A refund dated after the last gift moved the stored last
 // gift (and made its amount negative) while the tags' last gift did not
 // (MAP-1 §2.3); a credit row could be someone's last gift. One rule now,
 // shared/numbers/lastGift.js and firstGift.js, and the profile's Last gift
 // opens the same row.
-const { GIFT, MONEY } = require("./shared/numbers/money");
-const { LAST_GIFT_ORDER, NET_OF } = require("./shared/numbers/lastGift");
+const { GIFT, MONEY } = require("../../shared/numbers/money");
+const { LAST_GIFT_ORDER, NET_OF } = require("../../shared/numbers/lastGift");
 
 // FIX-49 · THE OLD SYSTEM'S FIRST GIFT, and the first gift on file: one rule,
 // shared/numbers/firstGift.js ("Donor since", the tags and first_gift_date).
-const { IMPORTED_FIRST, FIRST_ON_FILE_AGG } = require("./shared/numbers/firstGift");
+const { IMPORTED_FIRST, FIRST_ON_FILE_AGG } = require("../../shared/numbers/firstGift");
 
 // A gift on file that the imported total does not already cover.
 // IMPORT-4: an undated gift (date IS NULL) is never inside the old system's

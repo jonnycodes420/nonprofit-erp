@@ -15,8 +15,8 @@
 //   change(orgId, { at, visible })  the line for the screen: { since, today, before, now, moves, sentence }
 "use strict";
 const { query, run } = require("../../db");
-const orgTime = require("../../orgTime");
-const { LAPSED_DAYS } = require("../../lapseRule");
+const orgTime = require("../../shared/numbers/orgTime");
+const { LAPSED_DAYS } = require("../../shared/numbers/lapseRule");
 const { reengageRowsSql } = require("./peopleCounts");
 
 const ACTOR = { id: "system:reengage-snapshot", name: "Steward (daily Re-engage list)" };

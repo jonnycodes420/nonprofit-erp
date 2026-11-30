@@ -35,7 +35,7 @@ async function openItems(query, orgId, donorId, { today = null, first = "They", 
   const P = require("../../shared/proposalShape.js");
   const stageWord = Object.fromEntries(P.PROPOSAL_STAGES.map(s => [s.key, s.label]));
   const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]).catch(() => []);
-  const since = await require("../../shared/numbers/stewardStart").stewardStart(query, orgId, require("../../orgTime").normalizeTimezone(o && o.timezone)).catch(() => null);
+  const since = await require("../../shared/numbers/stewardStart").stewardStart(query, orgId, require("../../shared/numbers/orgTime").normalizeTimezone(o && o.timezone)).catch(() => null);
   const day = today || new Date().toISOString().slice(0, 10);
   const [asks, unthanked, coming] = await Promise.all([
     query(`SELECT o.id, COALESCE(NULLIF(o.name, ''), f.name) AS purpose, f.name AS fund, o.target_amount, o.proposal_stage,
@@ -46,7 +46,7 @@ async function openItems(query, orgId, donorId, { today = null, first = "They", 
       .catch(e => { console.error("[atlas] brief asks:", e.message); return []; }),
     require("../../shared/numbers/thanks").awaitingFor(query, orgId, donorId, since)
       .catch(e => { console.error("[atlas] brief thanks:", e.message); return []; }),
-    require("../../meetings").meetingsWith(orgId, donorId, { held: false, limit: 50 })
+    require("../donors/meetings").meetingsWith(orgId, donorId, { held: false, limit: 50 })
       .catch(e => { console.error("[atlas] brief meetings:", e.message); return []; }),
   ]);
   const out = [];

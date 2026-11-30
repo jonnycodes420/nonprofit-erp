@@ -138,7 +138,7 @@ function register(app, ctx) {
         FROM interactions WHERE org_id = ? AND touch_batch_id = ?`, [ids, orgId, batchId]);
       if (c.n !== ids.length || c.stray) throw new Error("touch batch did not write one touch per person");
     });
-    await require("../../afterChange").afterChange(orgId, ids, { door: "logged_touch", recalc: false });
+    await require("../effects/afterChange").afterChange(orgId, ids, { door: "logged_touch", recalc: false });
     const sentence = `Logged "${title}" to ${peopleWords(ids.length)}.${had.size ? ` Skipped ${had.size.toLocaleString("en-US")} who already had it.` : ""}`;
     if (req.audit) {
       req.audit.entity("touch_batch", batchId, title);
@@ -165,7 +165,7 @@ function register(app, ctx) {
       return { status: 200, bt, donorIds: [...new Set(gone.map(r => r.donor_id))] };
     });
     if (out.status !== 200) return res.status(out.status).json(out.body);
-    if (out.donorIds.length) await require("../../afterChange").afterChange(orgId, out.donorIds, { door: "logged_touch", recalc: false });
+    if (out.donorIds.length) await require("../effects/afterChange").afterChange(orgId, out.donorIds, { door: "logged_touch", recalc: false });
     const sentence = `Took back "${out.bt.title}" from ${peopleWords(out.donorIds.length)}.`;
     if (req.audit) { req.audit.entity("touch_batch", out.bt.id, out.bt.title); req.audit.summary(sentence, { count: out.donorIds.length }); }
     res.json({ ok: true, undone: out.donorIds.length, sentence });

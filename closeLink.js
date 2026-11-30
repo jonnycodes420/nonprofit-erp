@@ -16,7 +16,7 @@
 // server.js.
 
 const { computeTrialEnd, TRIAL_DAYS } = require("./trialEnd");
-const { DEFAULT_TZ } = require("./orgTime");
+const { DEFAULT_TZ } = require("./shared/numbers/orgTime");
 const PRICING = require("./pricing");
 
 // PRICING-2: the plans Steward sold before (Founding, Core, Team and the

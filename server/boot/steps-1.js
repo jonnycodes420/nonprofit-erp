@@ -271,7 +271,7 @@ const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS } = require("../../campaignMatch"
 // SPLIT-2 end
 __share({ CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS });
 // SPLIT-2 server.js piece 27
-const { DONOR_SUMMARY_UPDATE } = require("../../donorSummary");   // NUMBERS-1: the totals kept on a person
+const { DONOR_SUMMARY_UPDATE } = require("../donors/donorSummary");   // NUMBERS-1: the totals kept on a person
 // SPLIT-2 end
 __share({ DONOR_SUMMARY_UPDATE });
 // SPLIT-2 server.js piece 28
@@ -320,13 +320,13 @@ const { DONATION_WEBHOOK_EVENTS, BILLING_WEBHOOK_EVENTS, webhookEventDiff } = re
 // SPLIT-2 end
 __share({ DONATION_WEBHOOK_EVENTS, BILLING_WEBHOOK_EVENTS, webhookEventDiff });
 // SPLIT-2 server.js piece 39
-const { putThemeAsset, getThemeAsset, pruneThemeAssets, pruneUnreferencedAssets, refreshAssetFallbackCount, refreshRetentionCounts, purgeExpiredAssets, assetHealth, ASSET_ID_RE } = require("../../assetStore");
+const { putThemeAsset, getThemeAsset, pruneThemeAssets, pruneUnreferencedAssets, refreshAssetFallbackCount, refreshRetentionCounts, purgeExpiredAssets, assetHealth, ASSET_ID_RE } = require("../shared/assetStore");
 // SPLIT-2 end
 __share({ putThemeAsset, getThemeAsset, pruneThemeAssets, pruneUnreferencedAssets, refreshAssetFallbackCount, refreshRetentionCounts, purgeExpiredAssets, assetHealth, ASSET_ID_RE });
 // SPLIT-2 server.js piece 40
 // BUILD-94 Part 1 — the signed, expiring front door for a donor photograph
 // (a person's face is not theme imagery; see personPhoto.js's header).
-const personPhoto = require("../../personPhoto");
+const personPhoto = require("../donors/personPhoto");
 // SPLIT-2 end
 __share({ personPhoto });
 // SPLIT-2 server.js piece 41
@@ -341,7 +341,7 @@ __share({ computeGuardsOk, guardFailures });
 // BUILD-96 Part 2 — the ONE definition of what sample data is. The guard, the
 // counts and the delete all read from it; three lists would disagree, and the
 // way they would disagree is by deleting something real.
-const sampleDataMod = require("../../sampleData");
+const sampleDataMod = require("../onboard/sampleData");
 // SPLIT-2 end
 __share({ sampleDataMod });
 // SPLIT-2 server.js piece 44
@@ -352,11 +352,11 @@ __share({ PRODUCT_ID });
 // BUILD-72 Part 4 — THE date seam. Every civil-date boundary in the product
 // goes through here, computed in the ORGANIZATION's timezone. See orgTime.js
 // for the type discipline (instants vs civil dates) and why it exists.
-const geocode = require("../../geocode"); // BUILD-84 P0-4 — the ONE seam an address becomes coordinates through; never called from a read path
+const geocode = require("../donors/geocode"); // BUILD-84 P0-4 — the ONE seam an address becomes coordinates through; never called from a read path
 // SPLIT-2 end
 __share({ geocode });
 // SPLIT-2 server.js piece 46
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 // SPLIT-2 end
 __share({ orgTime });
 // SPLIT-2 server.js piece 47
@@ -372,7 +372,7 @@ const OUTBOX = require("../shared/outbox");   // JOBS-1: a change's event, writt
 // SPLIT-2 end
 __share({ OUTBOX });
 // SPLIT-2 server.js piece 50
-const TL = require("../../timelineLine");   // WIRE-1 rule 2: every act lands on the timeline
+const TL = require("../donors/timelineLine");   // WIRE-1 rule 2: every act lands on the timeline
 // SPLIT-2 end
 __share({ TL });
 // SPLIT-2 server.js piece 51
@@ -410,7 +410,7 @@ const { bookkeeperRefusals, bookkeeperRefusalMessage } = require("../../bookkeep
 // SPLIT-2 end
 __share({ bookkeeperRefusals, bookkeeperRefusalMessage });
 // SPLIT-2 server.js piece 57
-const { loadDefs: loadCfDefs, validateCustomFields, mergeCustomValues, migrateLegacyCustomFields } = require("../../customFields");
+const { loadDefs: loadCfDefs, validateCustomFields, mergeCustomValues, migrateLegacyCustomFields } = require("../donors/customFields");
 // SPLIT-2 end
 __share({ loadCfDefs, validateCustomFields, mergeCustomValues, migrateLegacyCustomFields });
 // SPLIT-2 server.js piece 58

@@ -35,7 +35,7 @@ function servedTo(to, today) {
 
 function SERVED_LIVE(alias, orgIdSql) {
   if (!/^[a-z_][a-z0-9_.]*$/i.test(String(orgIdSql || ""))) throw new Error("served: orgIdSql must be a column");
-  const orgTime = require("../../orgTime");
+  const orgTime = require("./orgTime");
   return `${alias ? alias + "." : ""}date <= (${orgTime.orgTodaySql(orgTime.orgTzSql(orgIdSql))})::text`;
 }
 

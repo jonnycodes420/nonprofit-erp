@@ -18,7 +18,7 @@
 
 const { median } = require("./rhythm");
 const { MONEY } = require("./money");
-const orgTime = require("../../orgTime");
+const orgTime = require("./orgTime");
 
 const RUNNING = ["active", "past_due", "recovering", "recovered"];   // groups.js ACTIVE_RECURRING_STATUSES
 const MIN_DAYS = 6, GAP_MIN = 21, GAP_MAX = 45;

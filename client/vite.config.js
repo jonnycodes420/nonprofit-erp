@@ -22,7 +22,7 @@ export default defineConfig({
   define: { __WN_LATEST__: JSON.stringify(changelogLatest()) },
   build: {
     // AUDIT-2 · Lost & Found's worker bundles Drift (drift.js + orgTime.js,
-    // CommonJS at the repo root) so the free audit judges donors the way
+    // CommonJS in shared/numbers/ since HOUSE-1) so the free audit judges donors the way
     // Steward does. Rollup converts only what this names.
     commonjsOptions: { include: [/node_modules/, /[\\/]drift\.js$/, /[\\/]orgTime\.js$/, /[\\/]lapseRule\.js$/, /[\\/]shared[\\/]numbers[\\/]rhythm\.js$/, /[\\/]shared[\\/]changeTopics\.cjs$/] },   // LIVE-2: the table → topic map
     // Gated on the same token that drives the Sentry plugin below, not just

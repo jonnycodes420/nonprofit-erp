@@ -95,7 +95,7 @@ async function main() {
   await withTransaction(async client => {
     const x = (sql, p) => client.query(sql, p);
     const [{ timezone } = {}] = (await x("SELECT timezone FROM orgs WHERE id = $1", [ORG])).rows;
-    const day = require("../../orgTime").orgToday({ timezone });   // ORG_TZ_SEAM_OK (the org's civil today)
+    const day = require("../../shared/numbers/orgTime").orgToday({ timezone });   // ORG_TZ_SEAM_OK (the org's civil today)
     const planIds = lists.open.map(r => r.id);
     if (planIds.length) {
       const steps = (await x(`SELECT id, thread_id, status FROM cultivation_plan_steps WHERE org_id = $1 AND plan_id = ANY($2::text[]) AND status IN ('open','pending')`, [ORG, planIds])).rows;

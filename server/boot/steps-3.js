@@ -604,7 +604,7 @@ if (!backgroundTicksDisabled()) {
   // FIX-51 · an upload whose S3 put failed every try goes to the bucket on
   // the next pass (assetStore.moveFallbackAssetsToS3; never org_creo). A queue
   // job, so one replica does it, and only after the migrations.
-  require("../../jobQueue").define("moveFallbackAssets", { everyMs: 30 * 60 * 1000, firstMs: 60000, run: () => require("../../assetStore").moveFallbackAssetsToS3() });
+  require("../../jobQueue").define("moveFallbackAssets", { everyMs: 30 * 60 * 1000, firstMs: 60000, run: () => require("../shared/assetStore").moveFallbackAssetsToS3() });
 } else {
   // Ticks off (test boot): populate the /health counters once at load — a
   // read-only count, no mail/state side effects — so the fields aren't stale.

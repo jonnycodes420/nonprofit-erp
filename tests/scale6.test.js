@@ -229,7 +229,7 @@ async function section3() {
   await clean();
   await seed();
   const { query } = require("../db");
-  const DS = require("../donorStatus");
+  const DS = require("../server/donors/donorStatus");
   const GR = require("../server/groups/groups");
   const LP = require("../server/donors/listPage");
   const PC = require("../server/donors/peopleCounts");

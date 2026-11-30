@@ -28,7 +28,7 @@
 const I = require("./insights");
 const M = require("../../money");
 const { query, run, withTransaction, withAdvisoryLock, queryTx, runTx } = require("../../db");
-const { SOFT_CREDIT_RESIZE } = require("../../donorSummary");
+const { SOFT_CREDIT_RESIZE } = require("../donors/donorSummary");
 const { newId } = require("../shared/newId");
 
 const AS_TYPE = { tickets: "ticket", ticket: "ticket", raffle: "ticket", auction: "purchase", purchase: "purchase", reimbursement: "reimbursement", refund: "reimbursement" };

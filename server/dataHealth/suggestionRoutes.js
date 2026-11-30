@@ -172,7 +172,7 @@ function mount(c) {
       }
     });
     if (touched.size) {
-      await require("../../afterChange").afterChange(orgId, [...touched], { door: "data_health_suggestions" }).catch(e => console.error("[data-1] after change:", e.message));
+      await require("../effects/afterChange").afterChange(orgId, [...touched], { door: "data_health_suggestions" }).catch(e => console.error("[data-1] after change:", e.message));
       try { await markDonorsForGeocoding(orgId, { donorIds: [...touched] }); } catch (e) { console.error("[data-1] geocode mark:", e.message); }
     }
     if (audit.length && req.audit) req.audit.perRecord(audit);

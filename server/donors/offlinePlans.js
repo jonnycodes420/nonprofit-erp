@@ -75,7 +75,7 @@ function planState(plan, payments, today) {
 function mount(ctx) {
   const { actor, checkWriteAccess, orgOwns, orgToday, orgTz, query, recordGift, requireAuth, run, toDollars, parseMoneyOrThrow, wrap } = ctx;
   const app = routers.r1;
-  const TL = require("../../timelineLine");
+  const TL = require("./timelineLine");
   const todayOf = async orgId => orgToday(await orgTz(orgId));
 
   async function plansOf(orgId, donorId, planId = null) {

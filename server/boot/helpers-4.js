@@ -166,7 +166,7 @@ async function agentGate(orgId) {
 async function resolveSegmentSpec(segment, orgId) {
   const r = await resolveSegmentSpecInner(segment, orgId);
   if (r && r.mode === "major") {
-    const DS = require("../../donorStatus");
+    const DS = require("../donors/donorStatus");
     const c = DS.tagCondition("major", orgId, await DS.todayFor(orgId), await DS.cutsFor(orgId));
     const ids = (await query(`SELECT id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND ${c.sql}`, [orgId, ...c.args])).map(x => x.id);
     return { ...r, majorIds: ids };
@@ -175,7 +175,7 @@ async function resolveSegmentSpec(segment, orgId) {
   // the same people Audience counts as Lapsing or lapsed. It read the stage
   // column, which nothing sets, so a campaign to it reached nobody.
   if (r && r.mode === "lapsed") {
-    const DS = require("../../donorStatus");
+    const DS = require("../donors/donorStatus");
     return { ...r, lapsedIds: [...await DS.quietIds(orgId, await DS.todayFor(orgId))] };
   }
   // CAMPAIGN-2 item 2: a tier is the giving level, the one rule (server/outreach/campaignTiers.js).

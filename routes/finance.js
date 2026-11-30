@@ -19,9 +19,9 @@ const { newId } = require("../server/shared/newId");   // IDS-1: every new row i
 // FIX-12 Part 7b: the after-meeting chips reach the model only through here.
 const { anthropicFor, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../server/ai/aiClient");
 const SM = require("../server/tasks/stewardMeetings");   // FLOWS-1: a meeting with no calendar connected
-const meetingsSrc = require("../meetings");   // FIX-14 Part 1 — meetings with a person, defined once
+const meetingsSrc = require("../server/donors/meetings");   // FIX-14 Part 1 — meetings with a person, defined once
 const NUM = require("../shared/numbers");   // NUMBERS-3 — one home for every giving number
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 // CLOCK-1: "today" in a window is the org's day, not the database's (UTC on prod).
 const TODAY = orgIdSql => orgTime.orgTodaySql(orgTime.orgTzSql(orgIdSql));
 const SEALED_MAIL = require("../server/mail/sealedMail");   // SECURE-3: a synced email's body opens only through it
@@ -1615,7 +1615,7 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
 
   // THIS YEAR, from the same sources the drawer opens. PROFILE-2 Part 4: the
   // org's fiscal year, the year the profile's header counts (it was January 1).
-  const DSy = require("../donorStatus");
+  const DSy = require("../server/donors/donorStatus");
   const jan1 = DSy.windowsFor(today, await DSy.cutsFor(orgId)).cyFrom;
   const fv = (key, params) => figureSources.figureValue(orgId, { key, params }, {});
   const [emails, fromThem, meetingsY, given] = await Promise.all([
@@ -1839,7 +1839,7 @@ app.post("/calendar/events/:id/log", requireAuth, checkWriteAccess, wrap(async (
     [note || null, nextStep, who.id, firstId, c.id]);
   // FIX-33 Part 3: the prep and after tasks are done and the meeting step is
   // answered. A next step with a date becomes the person's open step.
-  await require("../meetingEffects").meetingLogged(c.id, firstId);
+  await require("../server/donors/meetingEffects").meetingLogged(c.id, firstId);
   if (nextStep && nextStepDate) {
     const today = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
     for (const donorId of c.person_ids || []) {
@@ -1970,7 +1970,7 @@ app.post("/donors/:id/book-visit", requireAuth, checkWriteAccess, wrap(async (re
   // FIX-33 Part 3: the booking reaches the whole record, not only Coming up.
   // The step and tasks carry her NAME (the walk showed her email address there).
   const [me] = await query(`SELECT name FROM users WHERE id=?`, [req.user.userId]);
-  await require("../meetingEffects").applyMeeting(id, { actorId: who.id, actorName: me?.name || who.name });
+  await require("../server/donors/meetingEffects").applyMeeting(id, { actorId: who.id, actorName: me?.name || who.name });
   res.status(201).json({ ok: true, id, sentence: invite
     ? `On your calendar, and ${d.name} was sent the invitation from it.`
     : `On your calendar, with ${d.name}. No invitation was sent; you can send one from your calendar if you want to.` });   // FLOWS-3 (W-1108-Volunteers-19X)
@@ -1994,7 +1994,7 @@ app.post("/calendar/events/:id/move", requireAuth, checkWriteAccess, wrap(async 
   await run(`UPDATE calendar_events SET starts_at=?, ends_at=?, updated_at=NOW() WHERE id=?`, [startsAt, endsAt, c.id]);
   const whoM = actor(req);
   const [meM] = await query(`SELECT name FROM users WHERE id=?`, [req.user.userId]);
-  await require("../meetingEffects").applyMeeting(c.id, { actorId: whoM.id, actorName: meM?.name || whoM.name, actionKey: SM.actionKeyOf(req) });   // FLOWS-4
+  await require("../server/donors/meetingEffects").applyMeeting(c.id, { actorId: whoM.id, actorName: meM?.name || whoM.name, actionKey: SM.actionKeyOf(req) });   // FLOWS-4
   res.json({ ok: true, sentence: "Moved on your calendar, and the prep, the follow-up and the next step moved with it." });
 }));
 
@@ -2014,7 +2014,7 @@ app.post("/calendar/events/:id/cancel", requireAuth, checkWriteAccess, wrap(asyn
     return res.status(502).json({ error: "calendar_refused", sentence: "Your calendar did not accept the cancellation. Nothing changed." });
   const who = actor(req);
   const [me] = await query(`SELECT name FROM users WHERE id=?`, [req.user.userId]);
-  await require("../meetingEffects").revertMeeting(c.id, { actorId: who.id, actorName: me?.name || who.name });
+  await require("../server/donors/meetingEffects").revertMeeting(c.id, { actorId: who.id, actorName: me?.name || who.name });
   await run(`DELETE FROM calendar_events WHERE id=? AND org_id=?`, [c.id, req.user.orgId]);
   res.json({ ok: true, sentence: "Cancelled on your calendar. The prep and follow-up are closed and the next step is back to what it was." });
 }));
@@ -2032,7 +2032,7 @@ app.post("/calendar/events/:id/people", requireAuth, checkWriteAccess, wrap(asyn
     [ids, c.id, req.user.orgId]);
   const who = actor(req);
   const [me] = await query(`SELECT name FROM users WHERE id=?`, [req.user.userId]);
-  await require("../meetingEffects").applyMeeting(c.id, { actorId: who.id, actorName: me?.name || who.name });
+  await require("../server/donors/meetingEffects").applyMeeting(c.id, { actorId: who.id, actorName: me?.name || who.name });
   res.json({ ok: true, personIds: ids, sentence: `On ${d.name}'s record now, ready for notes.` });
 }));
 
@@ -2041,7 +2041,7 @@ app.post("/calendar/events/:id/people", requireAuth, checkWriteAccess, wrap(asyn
 // Meetings, next steps and tasks, shifts, events, journey steps, sends,
 // pledge instalments and (when asked) birthdays, in the org's own time.
 // Read only; a move goes through the item's own route (shared/calendarMoves.js).
-const CAL = require("../calendar");
+const CAL = require("../server/tasks/calendar");
 app.get("/calendar/items", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const D = /^\d{4}-\d{2}-\d{2}$/;

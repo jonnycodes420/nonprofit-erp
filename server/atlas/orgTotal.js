@@ -96,7 +96,7 @@ async function spanOf(period, { org, today }) {
 // { line, answer, link } for the step.
 async function run(st, { query, orgId }) {
   const [o] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
-  const today = require("../../orgTime").orgToday(o || {});   // ORG_TZ_SEAM_OK: the org's today, never UTC's
+  const today = require("../../shared/numbers/orgTime").orgToday(o || {});   // ORG_TZ_SEAM_OK: the org's today, never UTC's
   const s = await spanOf(st.period, { org: o, today });
   if (s.cant) return { line: s.cant };
   const source = { key: "gifts", params: { from: s.from, to: s.to } };

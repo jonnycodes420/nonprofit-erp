@@ -16,7 +16,7 @@
 // archive or unassign keeps what the columns were, so Undo is exact either way.
 // No route here refunds, emails, charges or touches a payment.
 const express = require("express");
-const R = require("../removal");
+const R = require("../server/removal/removal");
 // REDTEAM-2: the tables a removal may touch are its kinds' own (server/db/sql.js).
 const { sql } = require("../server/db/sql");
 const KIND_TABLES = new Set(Object.values(R.KINDS).map(k => k.table));
@@ -107,7 +107,7 @@ const WITH = {
       // POLISH-13 item 1: the funder organization this grant made, nobody's since, goes with it.
       const made = await require("../server/grants/funderMade").funderMadeBy((s, a) => ctx.queryTx(tx, s, a), orgId, row);
       if (made) {
-        await require("../personTrash").trashPeople(orgId, [made.id], who, { client: tx, why: { kind: "grant_delete", grantId: row.id } });
+        await require("../server/donors/personTrash").trashPeople(orgId, [made.id], who, { client: tx, why: { kind: "grant_delete", grantId: row.id } });
         out.__funderMade = made.id;
       }
       return out;
@@ -117,7 +117,7 @@ const WITH = {
         if (w && Array.isArray(w[t]) && w[t].length)
           await ctx.runTx(tx, `INSERT INTO ${t} SELECT * FROM jsonb_populate_recordset(NULL::${t}, ?::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(w[t])]);
       }
-      if (w && w.__funderMade) await require("../personTrash").bringPeopleBack(orgId, [w.__funderMade], { client: tx });
+      if (w && w.__funderMade) await require("../server/donors/personTrash").bringPeopleBack(orgId, [w.__funderMade], { client: tx });
     },
   },
   programs: {

@@ -46,7 +46,7 @@ const path = require("path");
 const { ok, summary, q, closeDb, login, api, civilToday, civilPlusDays } = require("./helpers");
 // NUMBERS-3: a gift written straight to the table is finished the way an
 // import finishes one, so the people it belongs to carry the right totals.
-const { DONOR_SUMMARY_UPDATE } = require("../donorSummary");
+const { DONOR_SUMMARY_UPDATE } = require("../server/donors/donorSummary");
 const finish = (org, ids) => q(DONOR_SUMMARY_UPDATE("AND d.id = ANY($2)"), [org, ids]);
 
 const ORG = "org_j3trig";

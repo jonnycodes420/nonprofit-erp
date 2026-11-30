@@ -164,7 +164,7 @@ async function writePledges(items, opts = {}) {
     const byOrg = new Map();
     prepared.forEach((pr, i) => { if (out[i].created) (byOrg.get(pr.it.orgId) || byOrg.set(pr.it.orgId, new Set()).get(pr.it.orgId)).add(pr.it.donorId); });
     for (const [orgId, ids] of byOrg)
-      require("./afterChange").afterChangeSoon(orgId, [...ids], { door: opts.door || "pledge", history: !!opts.history, recalc: false });
+      require("./server/effects/afterChange").afterChangeSoon(orgId, [...ids], { door: opts.door || "pledge", history: !!opts.history, recalc: false });
   }
   return out;
 }

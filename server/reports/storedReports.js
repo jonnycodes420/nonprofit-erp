@@ -142,7 +142,7 @@ function keyForPath(path) {
 async function nightly({ log = console, orgId = null } = {}) {
   const OS = require("../../orgSummary");
   const { query } = require("../../db");
-  const { orgReportYear } = require("../../orgTime");
+  const { orgReportYear } = require("../../shared/numbers/orgTime");
   const orgs = orgId ? [{ id: orgId }] : await query(
     `SELECT o.id FROM orgs o WHERE o.id = ANY(?::text[]) AND EXISTS (SELECT 1 FROM donors d WHERE d.org_id = o.id AND d.deleted_at IS NULL) ORDER BY o.id`,
     [await require("../orgs/liveOrgs").liveOrgIds(query)]);   // SCALE-5: live orgs only

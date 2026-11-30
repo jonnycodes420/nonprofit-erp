@@ -37,7 +37,7 @@ function mount(app, { query, run, wrap, opsOnly, opsLimiter }) {
     const orgs = await query(`SELECT o.* FROM orgs o WHERE o.data_in_at IS NOT NULL AND EXISTS (SELECT 1 FROM onboard_snapshots s WHERE s.org_id = o.id) ORDER BY o.data_in_at DESC LIMIT 100`, []);
     const out = [];
     for (const o of orgs) {
-      const today = require("../../orgTime").orgToday(o);
+      const today = require("../../shared/numbers/orgTime").orgToday(o);
       const r = await DAY1.readout({ query }, o, today, { insightsFor: require("../insights/insightsData").insightsFor });
       out.push({ orgId: o.id, name: o.name, due: r.days >= DAY1.READOUT_DAYS, ...r });
     }

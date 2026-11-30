@@ -196,7 +196,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
   {
     // HONEST-2: the org's own day of the last file. String(a Date).slice(0, 10) was "Tue Nov 24",
     // which no day count reads, so the card said "The last file was brought in ." on staging.
-    const OT = require("../../orgTime");
+    const OT = require("../../shared/numbers/orgTime");
     const [imp] = await query(
       `SELECT MAX(committed_at) AS last, MAX(${OT.orgDateOfSql("committed_at", OT.orgTzSql("org_id"))})::text AS last_day, COUNT(*)::int AS n FROM imports
         WHERE org_id=? AND shape <> 'source' AND committed_at IS NOT NULL`, [orgId]);

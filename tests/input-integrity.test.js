@@ -93,7 +93,7 @@ const NEG = "A gift can't be negative. To give money back, refund the gift.";
     const holds = await q(`SELECT handler, due_on FROM gift_day_holds WHERE gift_id=$1 ORDER BY handler`, [gid]);
     ok("§2 what follows is held for the gift's date", holds.some(h => h.handler === "thankYouDraft" && h.due_on === fut) && holds.some(h => h.handler === "journeys"), holds);
     const deps = { query: require("../db").query, orgTz: async id => (await q(`SELECT timezone FROM orgs WHERE id=$1`, [id]))[0] || {},
-      orgToday: org => require("../orgTime").orgToday(org) };
+      orgToday: org => require("../shared/numbers/orgTime").orgToday(org) };
     const GD = require("../server/outreach/giftDay");
     const early = await GD.releaseDueHolds(deps, { orgId: ORG });
     ok("§2 the tick before its day releases nothing", early.released === 0, early);

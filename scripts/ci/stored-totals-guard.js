@@ -22,7 +22,7 @@ const path = require("path");
 const ROOT = path.join(__dirname, "..", "..");
 const COLS = ["total_giving", "gift_count", "first_gift_date", "last_gift_date", "last_gift_amount"];
 // The one writer, and the statement it runs.
-const ALLOWED = new Set(["donorSummary.js", "shared/numbers/donorTotals.js", "scripts/ci/stored-totals-guard.js"]);
+const ALLOWED = new Set(["server/donors/donorSummary.js", "shared/numbers/donorTotals.js", "scripts/ci/stored-totals-guard.js"]);
 const SKIP_DIRS = new Set(["node_modules", ".git", ".generated", "client", "tests", "dist", "coverage", "_briefs", ".claude", "docs"]);
 const SKIP_PREFIX = ["scripts/seed/", "scripts/load/", "scripts/once/"];
 const SKIP_FILES = new Set(["scripts/ci/seed-demo.js", "server/db/seed.js",

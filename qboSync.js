@@ -63,7 +63,7 @@ const LIVE_REALM_SQL = `(SELECT COALESCE(bc.realm_id, '') FROM bookkeeping_conne
 // money and are never sent (shared/numbers/money.js).
 const NUMBERS = require("./shared/numbers");
 const GP = require("./server/qbo/giftParts");   // MOPUP-3: a split gift is sent as its fund lines
-const orgTime = require("./orgTime");   // CLOCK-1: "sent since a day" counts from the org's midnight
+const orgTime = require("./shared/numbers/orgTime");   // CLOCK-1: "sent since a day" counts from the org's midnight
 const NON_CASH_SQL = [...NON_CASH_TYPES].map(t => `'${String(t).replace(/'/g, "''")}'`).join(",");
 
 // ── WHERE INTUIT IS ───────────────────────────────────────────────────────

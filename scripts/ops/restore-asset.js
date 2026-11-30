@@ -24,7 +24,7 @@ const { Pool } = require("pg");
 const { writerDbUrl } = require("../lib/prodGuard");
 // The ONE retention window constant (assetStore.js) — its require chain builds
 // but never connects a DB pool, so importing the constant is side-effect free.
-const { ASSET_RETENTION_DAYS } = require("../../assetStore");
+const { ASSET_RETENTION_DAYS } = require("../../server/shared/assetStore");
 
 const [, , cmd, arg] = process.argv;
 const REPOINT = process.argv.includes("--repoint");

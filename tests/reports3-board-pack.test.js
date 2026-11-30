@@ -26,7 +26,7 @@
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, SINK_PORT } = require("./helpers");
 const http = require("http");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 
 const ORG = "org_rp3pack", ORG2 = "org_rp3pack2";
 const EMAIL = "rp3pack@example.org", EMAIL2 = "rp3pack2@example.org";

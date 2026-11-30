@@ -21,7 +21,7 @@
 // coordinator typed disappears.
 "use strict";
 const { query, run, queryTx, runTx } = require("../../db");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const { newId } = require("../shared/newId");
 const VST = require("../../shared/numbers/volunteerStatus");
 

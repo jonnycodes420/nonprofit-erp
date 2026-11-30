@@ -12,7 +12,7 @@
 // note's detail, and a suggested first line written from those facts (the
 // template path). Printing stores and sends nothing.
 "use strict";
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const { lastGifts } = require("../../shared/numbers/lastGift");
 const { EVERYONE } = require("../../shared/numbers/everyone");
 const PLANT = () => String(process.env.ONBOARD3_PLANT || "");

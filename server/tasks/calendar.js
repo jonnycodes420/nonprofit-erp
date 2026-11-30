@@ -20,7 +20,7 @@
 // closing, campaigns and giving pages ending (WIRE-1), monthly gifts expected
 // (THREAD-3) (birthdays when asked). A new
 // kind of dated row joins TYPES here, or it is not on the calendar.
-const { query } = require("./db");
+const { query } = require("../../db");
 
 const TYPES = ["meeting", "step", "deadline", "shift", "event", "journey", "send", "pledge", "membership", "auction", "campaign", "recurring", "birthday"];
 const DEFAULT_ON = ["meeting", "step", "deadline", "shift", "event", "journey", "send", "pledge", "membership", "auction", "campaign", "recurring"];   // birthdays off by default
@@ -97,7 +97,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
     jobs.push(query(
       `SELECT t.id, t.title, t.due, t.assigned_to, t.assigned_to_name, d.id AS donor_id, d.name AS donor_name
          FROM tasks t LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-        WHERE t.org_id = ? AND ${require("./server/tasks/openTaskRule").OPEN("t")} AND ${require("./server/tasks/openTaskRule").ONE_THANKS("t")}   -- FLOWS-5: the Tasks tab's rule
+        WHERE t.org_id = ? AND ${require("./openTaskRule").OPEN("t")} AND ${require("./openTaskRule").ONE_THANKS("t")}   -- FLOWS-5: the Tasks tab's rule
           -- FIX-31: a next step's or a deadline's own task is drawn once, as that step or deadline.
           AND COALESCE(t.link_kind, '') NOT IN ('next_step', 'deadline')
           AND t.due IS NOT NULL AND LEFT(t.due::text, 10) >= ? AND LEFT(t.due::text, 10) <= ?
@@ -118,7 +118,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
          LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
          LEFT JOIN users u ON u.id = g.officer_id AND u.org_id = g.org_id
         WHERE m.org_id = ? AND m.state <> 'skipped' AND g.is_sample IS NOT TRUE
-          AND ${require("./server/grants/applicationOpen").APPLICATION_DEADLINE_SHOWS("m", "g")}
+          AND ${require("../grants/applicationOpen").APPLICATION_DEADLINE_SHOWS("m", "g")}
           AND LEFT(m.due_date, 10) >= ? AND LEFT(m.due_date, 10) <= ?
           AND (?::text IS NULL OR g.officer_id = ?)`,
       [orgId, from, to, owner, owner]).then(rows => rows.forEach(r => {
@@ -154,7 +154,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
     // FEEL-1: a shift's people are counted once, by the Volunteers schedule's
     // own footer (people with a place, role by role), so the Calendar and the
     // schedule never say two numbers for one shift.
-    jobs.push(require("./routes/volunteerScheduling").scheduleRows(orgId, { from, to }).then(({ shifts }) => shifts.forEach(r => {
+    jobs.push(require("../../routes/volunteerScheduling").scheduleRows(orgId, { from, to }).then(({ shifts }) => shifts.forEach(r => {
         const needed = r.footer.needed || null, filled = r.footer.scheduled;
         const short = needed ? r.footer.short : 0;
         // FLOWS-5 (W-1110-Volunteers-08X): a draft is never shown as an ordinary upcoming shift.
@@ -204,7 +204,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
     // left on it once the payments are applied oldest due first
     // (shared/numbers/pledges.js), at what is left, never by a stale paid flag
     // or at its face amount; its line says the pledge's five values.
-    const P = require("./shared/numbers/pledges");
+    const P = require("../../shared/numbers/pledges");
     jobs.push(query(
       `SELECT oi.id, oi.due, oi.left_amount AS amount, d.id AS donor_id, d.name AS donor_name,
               ${P.SUMMARY_WORDS_SQL("p.amount", "COALESCE(pp.paid, 0)")} AS words

@@ -58,7 +58,7 @@ async function run() {
     await q(`INSERT INTO calendar_events (id,org_id,owner_user_id,provider,provider_event_id,title,starts_at,ends_at,person_ids,booked_in_steward,created_by,created_by_name)
              VALUES ($1,$2,$3,'steward',$1,'Visit with Christopher',$4,$5,ARRAY['d_f34a_chris'],true,$3,'Dana Reyes')`,
       [evId, ORG, `u_${ORG}`, start.toISOString(), new Date(start.getTime() + 3600e3).toISOString()]);
-    const { applyMeeting } = require("../../meetingEffects");
+    const { applyMeeting } = require("../../server/donors/meetingEffects");
     const ap = await applyMeeting(evId, { actorId: `u_${ORG}`, actorName: "Dana Reyes" });
     ok("FIX-34 A · the meeting was applied (next step, prep, how did it go)", ap.applied === 1, ap);
     const [th] = await q(`SELECT id FROM threads WHERE org_id=$1 AND donor_id='d_f34a_chris' AND closed_at IS NULL`, [ORG]);

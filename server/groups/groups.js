@@ -12,8 +12,8 @@
 // export and every dynamic Group run the same code. A list and a group built
 // on the same rule cannot disagree.
 const { query, querySetwise } = require("../../db");
-const DS = require("../../donorStatus");
-const orgTime = require("../../orgTime");   // CLOCK-1: "has passed" is the org's today
+const DS = require("../donors/donorStatus");
+const orgTime = require("../../shared/numbers/orgTime");   // CLOCK-1: "has passed" is the org's today
 
 let _pt = null;
 async function personTypeMod() { return _pt || (_pt = await import("../../shared/personType.js")); }
@@ -219,7 +219,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     // more days in the last 12 months about a month apart.
     const GM = require("../../shared/numbers/givesMonthly");
     where.push("donors.id = ANY(?::text[])");
-    params.push(await GM.givesMonthlyIds(query, orgId, await require("../../donorStatus").todayFor(orgId)));
+    params.push(await GM.givesMonthlyIds(query, orgId, await require("../donors/donorStatus").todayFor(orgId)));
   }
   if (q.city) { where.push("lower(trim(COALESCE(city,''))) = lower(trim(?))"); params.push(String(q.city)); }
   // AI-FIX: a state, by postal code; a record may hold "NC" or "North Carolina".
@@ -266,7 +266,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   }
   // LIST-1: the list's own filter, any field, joined by and or or (donorList.js).
   if (q.where) {
-    const c = await require("../../donorList").compileWhere(orgId, q.where, { depth: (opts.depth || 0) + 1 });
+    const c = await require("../donors/donorList").compileWhere(orgId, q.where, { depth: (opts.depth || 0) + 1 });
     if (c.error) return { badStatus: true, badFilter: c.error };
     if ((opts.depth || 0) >= 3) return { badStatus: true, badFilter: "A filter inside a group inside a filter is as deep as it goes." };
     if (c.sql) { where.push(c.sql); params.push(...c.args); }
@@ -489,7 +489,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   // A grant report due in the next N days: an open report milestone, or the
   // grant's own report date when it has no milestones.
   if (q.grantReportDue) {
-    const until = require("../../orgTime").addDays(today, Number(q.grantReportDue));
+    const until = require("../../shared/numbers/orgTime").addDays(today, Number(q.grantReportDue));
     where.push(`EXISTS (SELECT 1 FROM grants gr WHERE gr.org_id = donors.org_id AND gr.funder_donor_id = donors.id
                   AND (EXISTS (SELECT 1 FROM grant_milestones gm WHERE gm.org_id = gr.org_id AND gm.grant_id = gr.id
                                 AND gm.kind LIKE 'report%' AND gm.completed_at IS NULL AND COALESCE(gm.state,'') NOT IN ('done','cancelled')
@@ -552,8 +552,8 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   const CFS = require("../donors/cfSort");
   const cfs = CFS.isCfSort(q.sort) ? await CFS.cfSortSql(orgId, q.sort, String(q.dir || "asc")) : null;
   if (cfs && cfs.error) return { badStatus: true, badFilter: cfs.error };
-  let orderBy = (cfs && cfs.orderBy) || (q.dir && require("../../donorList").sortSql(String(q.sort || ""), String(q.dir)))
-    || (q.sort === "name" ? require("../../donorList").sortSql("name", "asc") : null)
+  let orderBy = (cfs && cfs.orderBy) || (q.dir && require("../donors/donorList").sortSql(String(q.sort || ""), String(q.dir)))
+    || (q.sort === "name" ? require("../donors/donorList").sortSql("name", "asc") : null)
     || (DONOR_SORTS[q.sort] || DONOR_SORTS.total_giving) + ", id";
   // The closeness word rides on every row as a column (selectCols), its
   // arguments ahead of the WHERE's.
@@ -648,7 +648,7 @@ function normalizeRules(raw) {
     rules[k] = String(v).trim().slice(0, 120);
   }
   if (rules.where) {
-    const p = require("../../donorList").parseWhere(rules.where);
+    const p = require("../donors/donorList").parseWhere(rules.where);
     if (p.error) errors.push(p.error);
     else if (!p.where || !p.where.conditions.length) delete rules.where;
     else rules.where = JSON.stringify(p.where);
@@ -734,7 +734,7 @@ function rulesSentence(rules = {}) {
   if (rules.zip) parts.push(/\*$/.test(rules.zip) ? `in a zip starting ${rules.zip.slice(0, -1)}` : `in ${rules.zip.split(/[,\s]+/).join(" or ")}`);
   if (rules.zipMiles) parts.push(`within ${rules.zipMiles.split(":")[1]} miles of ${rules.zipMiles.split(":")[0]}`);
   if (rules.attendedNoGift) parts.push("who came to one event and have not given since");
-  if (rules.where) parts.push(`where ${require("../../donorList").whereSentence(rules.where)}`);
+  if (rules.where) parts.push(`where ${require("../donors/donorList").whereSentence(rules.where)}`);
   if (rules.state) parts.push(`in ${rules.state}`);
   if (rules.noContactSince) parts.push(`with no contact logged since ${rules.noContactSince}`);
   if (rules.gaveEvent) parts.push("who gave to one event");

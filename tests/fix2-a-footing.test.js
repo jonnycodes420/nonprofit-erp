@@ -19,7 +19,7 @@
 
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 
 const ORG = "org_fx2afoot", ORG2 = "org_fx2afoot2";
 const EMAIL = "fx2afoot@example.org", EMAIL2 = "fx2afoot2@example.org";

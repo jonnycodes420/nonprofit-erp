@@ -8,11 +8,11 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
-const TL = require("../../timelineLine");
+const TL = require("../donors/timelineLine");
 const AL = require("./attendanceLines");   // STALE-2: a guest's timeline lines follow the guest row
 const MY = require("./missedYou");   // FLOWS-4: "Missed you" follows the guest list as it stands
 const DL = require("../../shared/numbers/donorLabel");   // WALKB-2: who is a donor, the profile's rule
-const PM = require("../../personMatch");   // WIRE-1 rule 1: one record per person   // WIRE-1 rule 2: every act lands on the timeline
+const PM = require("../shared/personMatch");   // WIRE-1 rule 1: one record per person   // WIRE-1 rule 2: every act lands on the timeline
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -492,7 +492,7 @@ async function logEventAttendance(orgId, attendee, event, status, who, day) {
     }
   }
   // LIVE-1 — coming (or not) is a change to the person: the after-change step.
-  require("../../afterChange").afterChangeSoon(orgId, [attendee.donor_id], { door: "event_checkin", recalc: false });
+  require("../effects/afterChange").afterChangeSoon(orgId, [attendee.donor_id], { door: "event_checkin", recalc: false });
   return true;
 }
 

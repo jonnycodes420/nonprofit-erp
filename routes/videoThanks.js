@@ -25,7 +25,7 @@
 // `nosniff`, so a browser never runs it as anything else.
 const express = require("express");
 const crypto = require("crypto");
-const { putThemeAsset, getThemeAsset } = require("../assetStore");
+const { putThemeAsset, getThemeAsset } = require("../server/shared/assetStore");
 const { publicAppUrl } = require("../publicUrl");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

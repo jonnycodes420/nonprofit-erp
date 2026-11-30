@@ -330,7 +330,7 @@ async function composeWeeklyOrgPart(orgId, monday) {
     figureSources.figureValue(orgId, { key: "gifts", params: { ...giftsSrc.params, measure: "count" } }),
     figureSources.figureValue(orgId, unthankedSrc),
   ]);
-  const DS = require("../../donorStatus");
+  const DS = require("../donors/donorStatus");
   const st = DS.statusSql(orgId, monday, await DS.cutsFor(orgId));
   const lapsed = await query(
     `SELECT d.id, d.name, d.email, s.last_date FROM (${st.sql}) s JOIN donors d ON d.id = s.donor_id AND d.org_id = ?

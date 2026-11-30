@@ -152,7 +152,7 @@ async function runRecentWork(orgId, runId, job) {
   const fromGifts = (await query(`SELECT DISTINCT donor_id AS id FROM gifts WHERE org_id=? AND import_id=?`, [orgId, runId])).map(r => r.id);
   const touched = [...new Set([...(touchedRaw || []), ...fromGifts])];
   await importsIdle(orgId);
-  await withAdvisoryLock(`import:${orgId}`, () => require("../../afterChange").afterChangeNow(orgId, touched, { door: "csv_import", history: true, runTag: runId }))
+  await withAdvisoryLock(`import:${orgId}`, () => require("../effects/afterChange").afterChangeNow(orgId, touched, { door: "csv_import", history: true, runTag: runId }))
     .catch(e => console.error("[import-recent] after-change:", e.message));
   const left = await query(`SELECT 1 FROM import_recent_work WHERE import_id=? LIMIT 1`, [runId]);
   if (left.length || job.cancelled) return;   // another chunk arrived; the loop runs again

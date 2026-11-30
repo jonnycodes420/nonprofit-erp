@@ -16,8 +16,8 @@
 const { query } = require("../../db");
 const money = require("../../money");
 const GR = require("../groups/groups");
-const DS = require("../../donorStatus");
-const orgTime = require("../../orgTime");
+const DS = require("../donors/donorStatus");
+const orgTime = require("../../shared/numbers/orgTime");
 const NUM = require("../../shared/numbers");
 
 let _cat = null;

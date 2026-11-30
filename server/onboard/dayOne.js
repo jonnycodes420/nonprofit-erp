@@ -15,7 +15,7 @@
 // names the next three to call, in Home's own order. It never emails anyone.
 "use strict";
 const N = require("../../shared/numbers/onboardTotals");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const PLANT = () => String(process.env.ONBOARD3_PLANT || "");
 
 const READOUT_DAYS = 30;

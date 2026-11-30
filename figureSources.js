@@ -34,17 +34,17 @@ const SCHED_DUE = require("./shared/numbers/scheduled").DUE;   // TRUTH-6: a sch
 
 const { query, querySetwise } = require("./db");
 const { CAMPAIGN_GIFT_MATCH } = require("./campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
-const { LAST_GIFT_ORDER } = require("./donorSummary");
+const { LAST_GIFT_ORDER } = require("./server/donors/donorSummary");
 const LG9 = require("./shared/numbers/lastGift");   // NUMBERS-9 item 3: the last gift net of its refund
 const { CREDIT_TYPES, NOT_CREDIT, IS_CREDIT } = require("./creditTypes");   // FIX-49: credits are not money
-const orgTime = require("./orgTime");
+const orgTime = require("./shared/numbers/orgTime");
 // ARCH-1: an instant tested against the org's civil days, and the org day it
 // falls on, through the one seam (orgTime.orgDayWindowSql); never `?::date`,
 // which cuts at the database's midnight.
 const inOrgDays = (col, a, from, to) => orgTime.orgDayWindowSql(col, orgTime.orgTzSql(`${a}.org_id`), from, to);
 const orgDayOf = (col, a) => `TO_CHAR(${col} AT TIME ZONE ${orgTime.orgTzSql(`${a}.org_id`)}, 'YYYY-MM-DD')`;
 const money = require("./money");
-const meetings = require("./meetings");   // FIX-14 Part 1 — meetings with a person, defined once
+const meetings = require("./server/donors/meetings");   // FIX-14 Part 1 — meetings with a person, defined once
 const auctionCore = require("./auctionCore");   // PARITY-2 Part 4: the one winner ordering
 // EVENTS-3: an event's guest predicates and its lists by party live in shared/numbers/events.js.
 const EVF = require("./shared/numbers/events");
@@ -983,7 +983,7 @@ const SOURCES = {
     js: async (orgId, p) => {
       const [o] = await query(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
       const E = require("./server/insights/engagement");
-      return E.partRows(query, orgId, p.donor, require("./orgTime").orgToday(o || {}), "engagement", p.part);
+      return E.partRows(query, orgId, p.donor, require("./shared/numbers/orgTime").orgToday(o || {}), "engagement", p.part);
     },
   },
   "donor-generosity-part": {
@@ -1000,7 +1000,7 @@ const SOURCES = {
     js: async (orgId, p) => {
       const [o] = await query(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
       const E = require("./server/insights/engagement");
-      return E.partRows(query, orgId, p.donor, require("./orgTime").orgToday(o || {}), "generosity", p.part);
+      return E.partRows(query, orgId, p.donor, require("./shared/numbers/orgTime").orgToday(o || {}), "generosity", p.part);
     },
   },
   "donor-last-gift": {
@@ -1507,11 +1507,11 @@ const SOURCES = {
     measure: p => p.measure || "count",
     params: { tag: "word:required", today: "date:required", measure: "measure", gave12: "bool" },
     sentence: p => {
-      const DS = require("./donorStatus");
+      const DS = require("./server/donors/donorStatus");
       return `Everyone tagged ${DS.tagLabel(p.tag)}${p.gave12 ? " who gave in the last 12 months" : ""}. ${DS.tagSentence(p.tag, DS.DEFAULT_CUTS).replace(/^Giving level is what they gave.*?: /, "Giving level is what they gave in the last 12 months, against your cut points. ")} The amount is what each gave in the last 12 months, refunds taken off.`;
     },
     sql: async (orgId, p) => {
-      const DS = require("./donorStatus");
+      const DS = require("./server/donors/donorStatus");
       if (!DS.TAG_KEYS.includes(p.tag)) throw new FigureParamError("tag is not a tag Steward knows.");
       const cuts = await DS.cutsFor(orgId);
       const st = DS.statusSql(orgId, p.today, cuts);
@@ -2262,8 +2262,8 @@ const SOURCES = {
                    -- the org's own day, never the stored status (which defaults to upcoming).
                    CASE WHEN e.archived_at IS NOT NULL THEN 'Archived'
                         WHEN COALESCE(NULLIF(e.status, ''), '') = 'cancelled' THEN 'Cancelled'
-                        WHEN LEFT(e.date::text, 10) < to_char(${require("./orgTime").orgTodaySql(require("./orgTime").orgTzSql("e.org_id"))}, 'YYYY-MM-DD') THEN 'Past'
-                        WHEN LEFT(e.date::text, 10) = to_char(${require("./orgTime").orgTodaySql(require("./orgTime").orgTzSql("e.org_id"))}, 'YYYY-MM-DD') THEN 'Today'
+                        WHEN LEFT(e.date::text, 10) < to_char(${require("./shared/numbers/orgTime").orgTodaySql(require("./shared/numbers/orgTime").orgTzSql("e.org_id"))}, 'YYYY-MM-DD') THEN 'Past'
+                        WHEN LEFT(e.date::text, 10) = to_char(${require("./shared/numbers/orgTime").orgTodaySql(require("./shared/numbers/orgTime").orgTzSql("e.org_id"))}, 'YYYY-MM-DD') THEN 'Today'
                         ELSE 'Upcoming' END AS detail
               FROM events e WHERE e.org_id = ? AND e.archived_at IS NULL AND LEFT(e.date::text, 10) BETWEEN ? AND ?`,   // FLOWS-9: archived is out of the count
       args: [orgId, p.from, p.to],

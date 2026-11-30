@@ -19,7 +19,7 @@
 //
 // House style for the words: no colons, no em dashes.
 const { query } = require("../../db");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 
 const T = { text: "text", money: "money", number: "number", date: "date", bool: "bool" };
 const f = (sql, type, label, extra = {}) => ({ sql, type, label, ...extra });

@@ -83,7 +83,7 @@ async function cancelLine(client, { orgId, g, who, tasks, journeys, openSteps })
   const note = g && g.donor_id ? cancelWords(g, { tasks, journeys, openSteps }) : null;
   if (!note) return null;
   const [o] = await queryTx(client, "SELECT timezone FROM orgs WHERE id = ?", [orgId]);
-  const day = require("../../orgTime").orgToday({ timezone: o && o.timezone });   // ORG_TZ_SEAM_OK (the org's civil today)
+  const day = require("../../shared/numbers/orgTime").orgToday({ timezone: o && o.timezone });   // ORG_TZ_SEAM_OK (the org's civil today)
   const id = require("../shared/newId").newId("i");
   await runTx(client, `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata)
                         VALUES (?, ?, ?, 'activity', ?, ?, ?, ?, ?)`,

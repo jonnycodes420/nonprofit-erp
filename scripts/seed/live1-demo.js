@@ -13,7 +13,7 @@
 // example, with one value answer ("CHK" is Check) beside it.
 "use strict";
 
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const RO = require("../../server/insights/readout");
 
 const SEED_ACTOR = ["system:seed-demo", "The demonstration file"];

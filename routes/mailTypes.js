@@ -24,7 +24,7 @@ const TYPES = require("../mailTypes");
 const SEND_GATE = require("../sendGate");
 const SENDS_OFF = require("../server/outreach/sendsOff");   // SENDS-1: one master switch
 const GOING = require("../goingOut");
-const ORG_TIME = require("../orgTime");
+const ORG_TIME = require("../shared/numbers/orgTime");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };

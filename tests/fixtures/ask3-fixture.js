@@ -6,7 +6,7 @@
 //                      "Flavia" on its own is ambiguous on file.
 //   Bram Lanternby     $400 then $600 (gave more); Cora Wickfield $500 then $200 (less).
 const bcrypt = require("bcryptjs");
-const { DONOR_SUMMARY_UPDATE } = require("../../donorSummary");
+const { DONOR_SUMMARY_UPDATE } = require("../../server/donors/donorSummary");
 module.exports = async function ask3Fixture(q, ORG, { ai = false } = {}) {
   const Y = new Date().getUTCFullYear();
   for (const t of ["question_log", "threads", "interactions", "gifts", "campaigns", "donors", "user_sessions", "users"])

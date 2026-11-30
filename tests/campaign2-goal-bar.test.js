@@ -27,7 +27,7 @@
 // Runs against the scratch server + scratch Postgres, never production.
 const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, api, q, closeDb } = require("./helpers");
-const { DONOR_SUMMARY_UPDATE } = require("../donorSummary");
+const { DONOR_SUMMARY_UPDATE } = require("../server/donors/donorSummary");
 const { civilDay, dayOffset } = require("./clock");
 
 const ORG = "org_c2bar", SLUG = "c2bar-harbor-test";

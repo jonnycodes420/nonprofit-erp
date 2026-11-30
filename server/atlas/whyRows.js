@@ -208,7 +208,7 @@ async function homeAnswer(which, get, tz = null) {
       const yearly = each * (s.interval === "year" ? 1 : s.interval === "week" ? 52 : 12);
       const when = s.lastFailedAt || s.firstFailedAt;
       return { donorId: s.donorId, name: s.donorName, cents: yearly,
-        reason: `Their ${usd(each)} ${s.interval === "year" ? "yearly" : s.interval === "week" ? "weekly" : "monthly"} card failed${when ? ` on ${dayWords(require("../../orgTime").orgToday(tz || {}, new Date(when)))}` : ""}; ${usd(yearly)} a year rides on it.` };   // the org's day, never UTC's
+        reason: `Their ${usd(each)} ${s.interval === "year" ? "yearly" : s.interval === "week" ? "weekly" : "monthly"} card failed${when ? ` on ${dayWords(require("../../shared/numbers/orgTime").orgToday(tz || {}, new Date(when)))}` : ""}; ${usd(yearly)} a year rides on it.` };   // the org's day, never UTC's
     });
     const file = (r.body.stoppedFromFileList || []).map(s => ({ donorId: s.donorId, name: s.donorName, cents: 0, reason: `Stopped giving monthly in your file (${s.detail}).` }));
     const n = (r.body.counts && r.body.counts.failedCards) || cards.length;

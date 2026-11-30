@@ -27,7 +27,7 @@
 //   node scripts/ops/money4-grant-awards.js --apply [--i-know-this-is-prod]
 "use strict";
 const { Pool } = require("pg");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 
 const ACTOR = { id: "system:scripts/ops/money4-grant-awards", name: "Fix: an awarded grant's award, recorded" };
 const SKIP_ORGS = ["org_creo", "org_b72demo"];
@@ -67,7 +67,7 @@ function appWriters() {
   const app = require("../../server.js");
   const { query } = require("../../db");
   APP = { query, recordGift: app.locals.recordGift, recalcPledgePayment: app.locals.recalcPledgePayment,
-          writePledge: require("../../pledgeWrite").writePledge, afterChange: require("../../afterChange").afterChange,
+          writePledge: require("../../pledgeWrite").writePledge, afterChange: require("../../server/effects/afterChange").afterChange,
           firstPayment: require("../../server/grants/awardFirstPayment").typedReceivedToFirstPayment };
   return APP;
 }

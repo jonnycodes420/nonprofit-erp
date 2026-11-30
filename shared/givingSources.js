@@ -12,7 +12,7 @@
 // and the adapters underneath it only fetch and shape.
 
 import { addCivilDays } from "./threadShape.js";
-import orgTime from "../orgTime.js";
+import orgTime from "./numbers/orgTime.js";
 
 // ── THE PROVIDER REGISTRY ──────────────────────────────────────────────────
 // `mode: "api"` reads on a schedule. `mode: "file"` is a statement a human

@@ -24,7 +24,7 @@
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, mailTypesOn } = require("./helpers");
 const { testNow } = require("./clock");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
 // One org per run (its own id, its own owner), so a rerun never meets the last run's rows.

@@ -12,7 +12,7 @@
 //   · More than one at a time goes through a send plan (server/mail/sendPlan.js,
 //     kind "volunteer"): she sees every name before anything goes.
 const SEND_PLAN = require("../mail/sendPlan");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 
 const VOL_SOURCES = ["volunteer_reminder", "volunteer_thanks", "volunteer_message",
   "volunteer_confirm", "volunteer_miss_you", "volunteer_group_leader"];   // VOL-PAGE-1

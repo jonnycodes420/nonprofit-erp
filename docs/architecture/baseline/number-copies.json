@@ -2,8 +2,8 @@
   "check": "number-copies",
   "what": "a second rule for a donor label (major, top tenth, lapsed, first gift) outside shared/numbers/",
   "counts": {
-    "donorStatus.js": 1,
     "server/ai/appealWhy.js": 1,
-    "server/ai/why.js": 1
+    "server/ai/why.js": 1,
+    "server/donors/donorStatus.js": 1
   }
 }

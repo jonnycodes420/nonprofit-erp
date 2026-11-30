@@ -21,7 +21,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, BASE } = require("./helpers");
 const { testNow } = require("./clock");
-const orgTime = require("../orgTime");
+const orgTime = require("../shared/numbers/orgTime");
 const { wordsChecks } = require("./feel1-words.part");
 
 const RUN = require("crypto").randomBytes(4).toString("hex");
@@ -55,7 +55,7 @@ async function reset() {
   // is inside the total it stated. On main it was counted on top ($37,450) and
   // left the total once "Use the event date" dated it: $37,206, no gift changed.
   {
-    const DS = require("../donorSummary");
+    const DS = require("../server/donors/donorSummary");
     const imp = `imp_feel1_${RUN}`, d = `d_feel1_kmw_${RUN}`;
     await q(`INSERT INTO imports (id,org_id,name) VALUES ($1,$2,'Kestrel dinner list')`, [imp, ORG]);
     await q(`INSERT INTO donors (id,org_id,name,total_giving,created_by,created_by_name,created_import_id) VALUES ($1,$2,'Kestrel Marine Works',37206,'system:test','test fixture',$3)`, [d, ORG, imp]);
@@ -161,7 +161,7 @@ async function reset() {
     ok("§3 a call logged on that follow-up, skipping the next step, leaves that follow-up open too",
        call.status < 300 && t2 && t2.closed_at == null, { status: call.status, t2 });
     ok("§3 the restored meeting step takes its thread's day back with it (meetingEffects.restoreSteps)",
-       /restoreSteps[\s\S]{0,600}UPDATE threads SET due_date=\?/.test(read("meetingEffects.js")));
+       /restoreSteps[\s\S]{0,600}UPDATE threads SET due_date=\?/.test(read("server/donors/meetingEffects.js")));
   }
 
   // ── §4 · WORDS, NOT CODE; NO RECEIPT FOR $0 ─────────────────────────────

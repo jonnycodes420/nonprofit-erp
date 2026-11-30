@@ -12,7 +12,7 @@
 
 async function rhythmForUnit(query, orgId, donorId, rhythm, today) {
   if (!rhythm || !(rhythm.dueNow || rhythm.late)) return rhythm;
-  const DS = require("../../donorStatus");
+  const DS = require("./donorStatus");
   const { row } = await DS.statusFor(orgId, donorId, { today });
   const through = await require("./currentThrough").currentThrough(query, orgId, donorId, row, today);
   if (!through) return rhythm;

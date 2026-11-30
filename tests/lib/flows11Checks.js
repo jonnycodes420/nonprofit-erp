@@ -28,7 +28,7 @@ async function flows11Checks({ orgId, get, q, agree, diffs, skip, today }) {
   // ── giftDialog ──────────────────────────────────────────────────────────
   if (on("giftDialog")) {
     // The last year to today (the fleet's FY dialog is inside it), so a big org stays quick.
-    const span = { a: require("../../orgTime").addDays(today, -365), b: today };
+    const span = { a: require("../../shared/numbers/orgTime").addDays(today, -365), b: today };
     {
       const params = `from=${span.a}&to=${span.b}`;
       const page1 = await get(`/figures/gifts/rows?${params}&page=1&pageSize=50`).catch(() => null);

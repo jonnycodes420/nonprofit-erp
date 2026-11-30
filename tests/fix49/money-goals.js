@@ -59,7 +59,7 @@ module.exports = async function run() {
   console.log("\n§1 a $103.20 gift with $3.20 of fee the donor covered");
   const g1 = await gift(rose, 103.2, civilPlusDays(-3), spring);
   await q(`UPDATE gifts SET cover_fee_amount=3.20, processor_fee_amount=3.20, processor_fee_source='stripe' WHERE id=$1 AND org_id=$2`, [g1, org]);
-  await q(require("../../donorSummary").DONOR_SUMMARY_UPDATE(), [org]);
+  await q(require("../../server/donors/donorSummary").DONOR_SUMMARY_UPDATE(), [org]);
   let f = await figs(rose);
   ok("§1 Lifetime counts the full $103.20", f.lifetime && f.lifetime.value === 103.2, f.lifetime);
   ok("§1 the campaign counts the full $103.20", (await goalOf(spring)).raised === 103.2, (await goalOf(spring)).raised);
@@ -74,7 +74,7 @@ module.exports = async function run() {
     [`g_${org}_match`, org, tom, civilPlusDays(-2), spring]);
   await q(`INSERT INTO gift_soft_credits (id,org_id,gift_id,donor_id,amount,role,created_by,created_by_name) VALUES ($1,$2,$3,$4,50,'recommender',${sys})`,
     [`sc_${org}_1`, org, g1, tom]);
-  await q(require("../../donorSummary").DONOR_SUMMARY_UPDATE(), [org]);
+  await q(require("../../server/donors/donorSummary").DONOR_SUMMARY_UPDATE(), [org]);
   f = await figs(tom);
   ok("§2 Tom's Lifetime is unchanged by the credits", (f.lifetime && f.lifetime.value) === (tomBefore.lifetime && tomBefore.lifetime.value), [tomBefore.lifetime, f.lifetime]);
   ok("§2 ...and so is his stored total", (await q(`SELECT total_giving::text AS t FROM donors WHERE id=$1`, [tom]))[0].t === "0.00");

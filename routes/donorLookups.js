@@ -21,8 +21,8 @@
 // write nothing. A volunteer coordinator never reaches /donors/* (auth.js).
 "use strict";
 const express = require("express");
-const DTAGS = require("../donorTags");
-const { orgToday, addDays } = require("../orgTime");
+const DTAGS = require("../server/donors/donorTags");
+const { orgToday, addDays } = require("../shared/numbers/orgTime");
 
 const routers = { r0: express.Router() };
 

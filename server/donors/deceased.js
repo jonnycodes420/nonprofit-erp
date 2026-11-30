@@ -184,7 +184,7 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
     req.audit.summary(`Marked ${d.name} deceased${died.value ? ` (died ${diedWords(died.value)})` : ""}.`,
       { journeysEnded: result.planIds.length, tasksClosed: result.askTaskIds.length, reminder: !!result.memorialId });
   }
-  await require("../../afterChange").afterChange(orgId, [donorId], { door: "person_flag", recalc: false }).catch(e => console.error("[people-1] after change:", e.message));
+  await require("../effects/afterChange").afterChange(orgId, [donorId], { door: "person_flag", recalc: false }).catch(e => console.error("[people-1] after change:", e.message));
   const parts = [];
   if (result.planIds.length) parts.push(`${result.planIds.length} journey${result.planIds.length === 1 ? "" : "s"} ended`);
   if (result.enrollmentIds.length) parts.push(`${result.enrollmentIds.length} sequence${result.enrollmentIds.length === 1 ? "" : "s"} stopped`);
@@ -229,7 +229,7 @@ async function unmarkDeceased(orgId, donorId, who, req = null) {
     return { reopened, threadsBack, ended };
   });
   if (req && req.audit) { req.audit.after({ deceased: false }); req.audit.summary(`Undid marking ${d.name} deceased.`, out); }
-  await require("../../afterChange").afterChange(orgId, [donorId], { door: "person_flag", recalc: false }).catch(e => console.error("[people-1] after change:", e.message));
+  await require("../effects/afterChange").afterChange(orgId, [donorId], { door: "person_flag", recalc: false }).catch(e => console.error("[people-1] after change:", e.message));
   return { body: { ok: true, deceased: false, journeysStillEnded: out.ended,
     sentence: `${d.name} is no longer marked deceased and is back in every list.`
       + (out.reopened ? ` ${out.reopened} ask${out.reopened === 1 ? "" : "s"} reopened.` : "") + (out.threadsBack ? " Their next step is open again." : "")

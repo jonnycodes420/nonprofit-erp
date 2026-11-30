@@ -63,7 +63,7 @@ async function reset(org) {
       await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'check',${sys})`, [`g_${p.id}_${i}`, ORG, p.id, amt, date]);
   }
   const { query: dbq } = require("../db");
-  await require("../afterChange").recalcDonorSummaryBatch(dbq, PEOPLE.map(p => p.id), ORG);
+  await require("../server/effects/afterChange").recalcDonorSummaryBatch(dbq, PEOPLE.map(p => p.id), ORG);
   const tok = await login(A.email);
   ok("the admin signs in", !!tok);
 

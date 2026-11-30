@@ -13,7 +13,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // FIX-12 Part 3: the one door to a model (asks the org's AI switch on every call).
 const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../ai/aiClient");
 // PARITY-1 Part B — a file on a conversation or a note (types, bytes, signed door).
-const IXF = require("../../interactionFiles");
+const IXF = require("./interactionFiles");
 const { requireAuth404 } = require("../../auth");   // FIX-20 Part 0: the file doors
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only here
 const { fileLimiter } = require("../shared/fileLimiter");   // one limiter, shared by the two file doors
@@ -61,7 +61,7 @@ app.post("/donors/:id/interactions", requireAuth, wrap(async (req, res) => {
   const rows = await query("SELECT * FROM interactions WHERE id = ?", [id]);
   calcWealthScore(req.params.id, req.user.orgId).catch(e => console.error("score recalc:", e.message));
   // LIVE-1 — a logged touch is a change to the person: the after-change step.
-  await require("../../afterChange").afterChange(req.user.orgId, [req.params.id], { door: "logged_touch", recalc: false });
+  await require("../effects/afterChange").afterChange(req.user.orgId, [req.params.id], { door: "logged_touch", recalc: false });
   res.status(201).json(rows[0]);
 }));
 // A meeting from a connected calendar: its time and place belong to the
@@ -817,11 +817,11 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
   // LIVE-1 — the conversation (and any gift it carried) is a change to the
   // person: the after-change step. A gift written above ran it already with
   // the gift form's name; this is the touch's own call.
-  await require("../../afterChange").afterChange(orgId, [req.params.id], { door: "logged_touch", recalc: false });
+  await require("../effects/afterChange").afterChange(orgId, [req.params.id], { door: "logged_touch", recalc: false });
   // TOUCH-1: a planned touch of this kind is done by logging it (early is fine).
   const completed = t1 && t1.completes ? await TOUCH.completePlanned(orgId, req.params.id, t1.completes.taskId, t1.kind.key, actor(req)) : null;
   // COUNTS-1: the one Last contact, in the same response as the log.
-  const lastContact = await require("../../meetings").lastContactWith(orgId, req.params.id);
+  const lastContact = await require("./meetings").lastContactWith(orgId, req.params.id);
   res.status(201).json({ ...out, skipped: nsSkipped, gift: giftOut, lastContact, ...(completed ? { completed } : {}) });
 }));
 

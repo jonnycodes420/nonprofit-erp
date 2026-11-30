@@ -122,7 +122,7 @@ async function freshOrg(id, name) {
   const ib = (again.body.questions || []).find(x => x.id === "importedBefore");
   const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   // MAIN-FIX: the day in the org's zone, as the server says it (not the database session's, UTC on CI).
-  const zone = require("../orgTime").normalizeTimezone((await q(`SELECT timezone FROM orgs WHERE id=$1`, [ORG]))[0].timezone);
+  const zone = require("../shared/numbers/orgTime").normalizeTimezone((await q(`SELECT timezone FROM orgs WHERE id=$1`, [ORG]))[0].timezone);
   const today = (await q(`SELECT to_char(committed_at AT TIME ZONE $2, 'YYYY-MM-DD') d FROM imports WHERE org_id=$1 ORDER BY committed_at DESC LIMIT 1`, [ORG, zone]))[0].d.split("-").map(Number);
   ok("§6 the second preview asks: 'You imported this file on … (45 gifts). Import again anyway?'",
      !!ib && new RegExp(`^You imported this file on ${mon[today[1] - 1]} ${today[2]}, \\d{1,2}:\\d\\d [AP]M \\(45 gifts\\)\\. Gifts already here are skipped\\. Import again anyway\\?$`).test(ib.text) && again.body.ready === false, { ib, ready: again.body.ready });

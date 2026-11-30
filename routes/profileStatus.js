@@ -10,13 +10,13 @@
 // fact and highlight opens the rows it came from. Nothing is stored: the tags
 // are computed from the gifts every time (donorStatus.js).
 const express = require("express");
-const DS = require("../donorStatus");
+const DS = require("../server/donors/donorStatus");
 const FS = require("../figureSources");
 const money = require("../money");
 const drift = require("../shared/numbers/drift");
 const RHY = require("../shared/numbers/rhythm");   // STATUS-1: the one rhythm
 const E = require("../server/insights/engagement");
-const DT = require("../donorTags");
+const DT = require("../server/donors/donorTags");
 const refusedLine = n => (n === 1 ? "One row from your import couldn't be read." : `${n} rows from your import couldn't be read.`);
 
 const routers = { r0: express.Router() };
@@ -268,7 +268,7 @@ app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
                        FROM volunteer_shifts WHERE org_id=? AND person_id=? AND ${require("../shared/numbers/served").SERVED(null, today)}`, [orgId, d.id]);
   const pMe = query(`SELECT role FROM users WHERE id = ? AND org_id = ?`, [req.user.userId, orgId]);
   const pTags = query(`SELECT tags FROM donors WHERE id = ? AND org_id = ?`, [d.id, orgId]);
-  const pMeeting = require("../meetingEffects").meetingSetFor(orgId, [d.id]);
+  const pMeeting = require("../server/donors/meetingEffects").meetingSetFor(orgId, [d.id]);
   const pCanSee = require("../server/wealth/prospect").canSee(req.user.userId, req.user.orgId);
   const src = k => ({ key: k, params: { donor: d.id } });
   const pPair = Promise.all(["donor-lifetime", "donor-last-gift"].map(async key => {

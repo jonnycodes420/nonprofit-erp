@@ -86,7 +86,7 @@ async function main() {
   // ── §1 one fiscal year ──────────────────────────────────────────────────
   {
     const FY = require("../shared/numbers/fiscalYear");
-    const orgTime = require("../orgTime");
+    const orgTime = require("../shared/numbers/orgTime");
     const FP = await import("../shared/fiscalPeriod.js");
     const at = new Date("2027-07-01T03:30:00Z");   // 11:30 PM Eastern, 30 June 2027
     const fy = FY.fiscalYear(NY, 0, at), endYear = orgTime.orgReportYear(NY, "fiscal", at);

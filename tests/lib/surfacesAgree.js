@@ -77,7 +77,7 @@
 "use strict";
 const zlib = require("zlib");
 const H = require("../helpers");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const { computeKey, isCreditType } = require("../keys/truthKey");
 const { orgRows } = require("../keys/fromDb");
 const { testNow } = require("../clock");

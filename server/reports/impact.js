@@ -13,7 +13,7 @@ const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // SCALE-2: org-wide figures are stored per org and served until something changes.
 const OS = require("../../orgSummary");
-const lapseRule = require("../../lapseRule");   // FIX-49: the one lapse rule
+const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
 
 const routers = {
   r1: express.Router(),

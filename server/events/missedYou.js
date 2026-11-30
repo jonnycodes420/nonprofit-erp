@@ -25,7 +25,7 @@
 "use strict";
 const { query, run } = require("../db/query");
 const { newId } = require("../shared/newId");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 
 const KEY = eventId => `event_missed:${eventId}`;
 // Registered but not Attended. `a` is event_attendees.

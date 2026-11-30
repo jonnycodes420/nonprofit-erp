@@ -16,7 +16,7 @@
 // "Not open yet" is a different fact (the org can't take a card yet: Stripe),
 // owned by server/give/takesGifts.js. A page is never both: ended wins, because
 // a closed page has nothing to open.
-const orgTime = require("../../orgTime");
+const orgTime = require("./orgTime");
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 

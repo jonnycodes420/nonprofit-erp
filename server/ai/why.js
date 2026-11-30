@@ -15,7 +15,7 @@
 // whyShape.templateSentence, or the model's, checked number by number.
 
 const { query } = require("../../db");
-const orgTime = require("../../orgTime");
+const orgTime = require("../../shared/numbers/orgTime");
 const AW = require("./appealWhy");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-4: one home for every giving number
 

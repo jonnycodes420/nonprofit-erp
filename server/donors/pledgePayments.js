@@ -119,7 +119,7 @@ async function trashWith(client, pledgeId, orgId) {
 
 // The "Pledge deleted" line, written after the delete commits.
 async function deletedLine({ orgId, donorId, amount, pledgeId, who }) {
-  const TL = require("../../timelineLine");
+  const TL = require("./timelineLine");
   return TL.timelineLine({ orgId, donorId, note: `Pledge deleted: ${TL.lineMoney(amount)}.`, actorId: who.id, actorName: who.name,
     metadata: { via: "pledge", pledge_deleted: pledgeId } });
 }

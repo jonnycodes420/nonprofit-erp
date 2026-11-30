@@ -9,7 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const auditMw = require("../../middleware/auditTrail");
-const DTAGS = require("../../donorTags");   // FIX-33: internal flags never reach a screen as tags
+const DTAGS = require("./donorTags");   // FIX-33: internal flags never reach a screen as tags
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { sql } = require("../db/sql");   // REDTEAM-2: SQL text only from the code
 
@@ -345,7 +345,7 @@ app.post("/donors/bulk-delete", requireAuth, requireAdmin, wrap(async (req, res)
   const who = actor(req);
   // INTEGRITY-2: through the one door out, so their links go with them (personTrash.trashPeople).
   const why = req.body.importId ? { kind: "undo_moved_too", importId: String(req.body.importId) } : { kind: "bulk_delete" };
-  const gone = await require("../../personTrash").trashPeople(req.user.orgId, trashIds, who, { why, voidReceipts });
+  const gone = await require("./personTrash").trashPeople(req.user.orgId, trashIds, who, { why, voidReceipts });
   const changes = gone.length, undoIds = gone.map(g => g.undoId);
   require("../../routes/dataHealth").recheckSoon(req.user.orgId, "delete");   // FIX-59: Data health is current
   if (req.audit && skippedWithGifts) req.audit.label(`Moved ${changes} ${changes === 1 ? "person" : "people"} to trash; left ${skippedWithGifts} with gifts.`);
@@ -593,7 +593,7 @@ app.post("/deleted-records/restore-people", requireAuth, wrap(async (req, res) =
   await withTransaction(async client => {
     if (!waiting.length) return;
     // HARDEN-2: one door back for a person; it closes every open deletion record of theirs.
-    await require("../../personTrash").bringPeopleBack(orgId, waiting.map(t => t.record_id), { client });
+    await require("./personTrash").bringPeopleBack(orgId, waiting.map(t => t.record_id), { client });
     await runTx(client, "UPDATE deleted_records SET restored_at = NOW() WHERE org_id = ? AND id = ANY(?) AND restored_at IS NULL", [orgId, waiting.map(t => t.id)]);
   });
   if (req.audit) req.audit.entity("donor", waiting.length === 1 ? waiting[0].record_id : null);
@@ -611,7 +611,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
   if (t.table_name === "donors") {
     // HARDEN-2: one door back for a person; it closes every open deletion record of theirs.
     await withTransaction(async client => {
-      await require("../../personTrash").bringPeopleBack(req.user.orgId, [t.record_id], { client });
+      await require("./personTrash").bringPeopleBack(req.user.orgId, [t.record_id], { client });
       await runTx(client, "UPDATE deleted_records SET restored_at = NOW() WHERE id = ? AND restored_at IS NULL", [t.id]);
     });
     const [d] = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [t.record_id, req.user.orgId]);
@@ -636,7 +636,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
   }
   const [row] = await query(sql`SELECT * FROM ${sql.id(t.table_name, RESTORABLE)} WHERE id = ${t.record_id} AND org_id = ${req.user.orgId}`);
   // FRESH-5: what Undo put back on a person goes through the one after-change step, as its delete did (trash.js).
-  if (row && row.donor_id) await require("../../afterChange").afterChange(req.user.orgId, [row.donor_id], { door: t.table_name === "pledges" ? "pledge" : "logged_touch", recalc: false })
+  if (row && row.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [row.donor_id], { door: t.table_name === "pledges" ? "pledge" : "logged_touch", recalc: false })
     .catch(e => console.error(`[restore] after-change (${t.table_name}):`, e.message));
   // The audit row is about the record that came back, not the trash row.
   if (req.audit) {
@@ -690,7 +690,7 @@ app.get("/donors/:id/history", requireAuth, wrap(async (req, res) => {
 // row deliberately carries none of the erased details: the before/after the
 // trail would otherwise copy off the record is replaced with a marker.
 app.get("/donors/:id/export-data", requireAuth, requireAdmin, wrap(async (req, res) => {
-  const PD = require("../../personData");
+  const PD = require("./personData");
   const data = await PD.exportPerson(req.user.orgId, req.params.id);
   if (!data) return res.status(404).json({ error: "Not found" });
   res.setHeader("Content-Type", "application/json");
@@ -698,7 +698,7 @@ app.get("/donors/:id/export-data", requireAuth, requireAdmin, wrap(async (req, r
   res.send(JSON.stringify(data, null, 2));
 }));
 app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
-  const PD = require("../../personData");
+  const PD = require("./personData");
   if (req.body?.confirm !== "ERASE") return res.status(400).json({ error: "confirm_required", message: "Type ERASE to confirm. This cannot be undone." });
   req.audit.before({ erased: true }); req.audit.after({ erased: true });
   req.audit.entity("person", req.params.id, "A person (details erased)");

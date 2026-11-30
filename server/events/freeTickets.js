@@ -44,7 +44,7 @@ const isFree = l => !!l && l.kind === "ticket" && Math.round(Number(l.price) * 1
 // { attendee } or throws { status, message } (capacity, as the writer says it).
 async function registerFree(ctx, { e, level, name, email, qty, guests, dietary }) {
   const { query, run, registerForEvent } = ctx;
-  const PM = require("../../personMatch");
+  const PM = require("../shared/personMatch");
   const { newId } = require("../shared/newId");
   const who = { id: "system:event-registration", name: "The registration page" };
   let donorId = await PM.findPersonId(e.org_id, { email, name });   // WIRE-1 rule 1

@@ -22,8 +22,8 @@ const sameAddress = (a, b) => ["address", "city", "zip"].every(k => String(a[k] 
 
 // A person's photo URL (signed, as the profile's), or null for initials.
 function photoUrlFor(orgId) {
-  const { ASSET_ID_RE } = require("../../assetStore");
-  const PP = require("../../personPhoto");
+  const { ASSET_ID_RE } = require("../shared/assetStore");
+  const PP = require("./personPhoto");
   return id => id && ASSET_ID_RE.test(String(id)) ? PP.signPhotoUrl({ orgId, assetId: id }) : null;
 }
 

@@ -102,7 +102,7 @@ function mount(ctx) {
     const byName = await nameOf(req);
     const ids = await ST.acceptImport({ query, run }, req.user.orgId, r.id, { by: req.user.userId, byName, reason: onBehalf ? reason : null, onBehalf });
     // LIVE-1: after any write to a person, the one after-change step.
-    if (ids.length) await require("../../afterChange").afterChange(req.user.orgId, ids, { door: "csv_import" })
+    if (ids.length) await require("../effects/afterChange").afterChange(req.user.orgId, ids, { door: "csv_import" })
       .catch(e => console.error("[onboard] after-change on accept:", e.message));
     // MAIL-1's "first real donor file" and Data health run now, on live rows.
     await require("../../onboarded").stampOnboardedFromImport(query, req.user.orgId, r.id).catch(() => {});

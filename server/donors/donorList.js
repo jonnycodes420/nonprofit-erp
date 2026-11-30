@@ -20,9 +20,9 @@
 // The filter travels as JSON: {"join":"and"|"or","conditions":[{field,op,value}]}.
 "use strict";
 // TRUTH-3: the lifetime a Directory row shows (shared/numbers/lifetime.js), as a sort key.
-const LIFETIME_SORT = require("./shared/numbers/lifetime").LIFETIME("donors");
-const { query } = require("./db");
-const CF_SORT = require("./server/donors/cfSort");   // LIST-4
+const LIFETIME_SORT = require("../../shared/numbers/lifetime").LIFETIME("donors");
+const { query } = require("../../db");
+const CF_SORT = require("./cfSort");   // LIST-4
 
 const GROUPS = ["Contact", "Giving", "Pledges", "Events", "Volunteering", "Communication", "From your imports"];
 const DEFAULT_COLUMNS = ["name", "stage", "owner", "lifetime", "last_gift_date", "engagement", "generosity"];
@@ -96,7 +96,7 @@ const FIELDS = [
   F("household", "Household", "Contact", { filter: ops("yes", "no"), cell: "household",
     sentence: "The household this person belongs to, from the household record." }),
   F("stage", "Stage", "Contact", { format: "stage", sort: "stage", filter: SEL_OPS, cell: "stage" }),
-  F("owner", "Owner", "Contact", { format: "owner", sort: `lower(COALESCE(${require("./server/donors/ownerName").OWNER_NAME_SQL("donors")}, pending_assignee_name, ''))`, filter: SEL_OPS, cell: "owner" }),
+  F("owner", "Owner", "Contact", { format: "owner", sort: `lower(COALESCE(${require("./ownerName").OWNER_NAME_SQL("donors")}, pending_assignee_name, ''))`, filter: SEL_OPS, cell: "owner" }),
   F("tags", "Tags", "Contact", { format: "list", filter: SEL_OPS, cell: "tags" }),
   // LIST-6 item 3: the words in her notes, the About and the tags, on the server (server/donors/textMatch.js).
   F("text", "Notes or tags", "Contact", { col: false, filter: ops("contains"),
@@ -118,7 +118,7 @@ const FIELDS = [
   F("last_gift_amount", "Last gift amount", "Giving", { format: "money", sort: "last_gift_amount", filter: MONEY_OPS, cell: "last_gift_amount" }),
   F("first_gift_date", "First gift", "Giving", { format: "date", sort: "first_gift_date", filter: DATE_OPS, cell: "first_gift_date" }),
   // TRUTH-5: the count, its sort and its filter are giftCount.js's (gifts on file), never the stored rollup.
-  F("gift_count", "Number of gifts", "Giving", { format: "number", sort: require("./shared/numbers/giftCount").DONOR_GIFT_COUNT("donors"), filter: NUM_OPS, cell: "gift_count" }),
+  F("gift_count", "Number of gifts", "Giving", { format: "number", sort: require("../../shared/numbers/giftCount").DONOR_GIFT_COUNT("donors"), filter: NUM_OPS, cell: "gift_count" }),
   F("level", "Giving level", "Giving", { col: false, filter: SEL_OPS,
     options: [{ value: "general", label: "General" }, { value: "mid", label: "Mid" }, { value: "major", label: "Major" }] }),
   F("lapse", "Lapsed or lapsing", "Giving", { col: false, filter: SEL_OPS,
@@ -128,7 +128,7 @@ const FIELDS = [
     options: ["new", "current", "recaptured", "lapsed"].map(v => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })) }),
   // INSIGHTS-1: the donor ladder, computed from each giver's own giving (insights.js)
   F("rung", "Ladder rung", "Giving", { filter: SEL_OPS, cell: "rung",
-    options: ["new", "second", "retain", "upgrade", "major"].map(v => ({ value: v, label: require("./server/insights/insights").RUNG_LABEL[v] })),
+    options: ["new", "second", "retain", "upgrade", "major"].map(v => ({ value: v, label: require("../insights/insights").RUNG_LABEL[v] })),
     sentence: "Where this giver sits on the ladder, from their own giving: New, Second gift, Retain, Upgrade or Major. A household is one giver." }),
   F("ladder_status", "Ladder status", "Giving", { col: false, filter: SEL_OPS,
     options: [{ value: "steady", label: "Steady" }, { value: "slipping", label: "Slipping" }, { value: "up", label: "Moving up" }],
@@ -136,7 +136,7 @@ const FIELDS = [
   F("planned", "Planned-gift signals", "Giving", { col: false, filter: BOOL_OPS,
     sentence: "A gift of stock, an IRA or investment distribution, a donor-advised fund or foundation gift, a memorial or honor gift, or 5 or more years in a row." }),
   // FLOWS-2: one rule (shared/numbers/givesMonthly.js), and these are its words.
-  F("monthly", "Gives monthly", "Giving", { col: false, filter: BOOL_OPS, sentence: require("./shared/numbers/givesMonthly").SENTENCE }),
+  F("monthly", "Gives monthly", "Giving", { col: false, filter: BOOL_OPS, sentence: require("../../shared/numbers/givesMonthly").SENTENCE }),
   F("fund", "Gave to a fund", "Giving", { col: false, filter: SEL_OPS }),
   F("campaign", "Gave to a campaign", "Giving", { col: false, filter: SEL_OPS }),
   F("payment_method", "Paid by", "Giving", { col: false, filter: SEL_OPS }),
@@ -153,7 +153,7 @@ const FIELDS = [
   // WEALTH-1: the 1 to 5 score a person set by hand (shared/numbers/wealthScore.js). Only
   // for someone who may see it (server/wealth/access.js); blanks sort last both ways.
   F("wealth_score", "Wealth Score", "Giving", { format: "number", sort: "wealth_rating", wealth: true, cell: "wealth_score",
-    filter: ops("wEq", "ngte", "nlte", "unset"), sentence: require("./shared/numbers/wealthScore").SENTENCE }),
+    filter: ops("wEq", "ngte", "nlte", "unset"), sentence: require("../../shared/numbers/wealthScore").SENTENCE }),
   // Pledges
   // IMPORT-5: "Open pledge" is a column (what is still to come, the profile's
   // and Fundraising's number) and a filter (has one, or by how much)
@@ -240,7 +240,7 @@ async function fieldsFor(orgId) {
     query(`SELECT id, name FROM campaigns WHERE org_id = ? ORDER BY lower(name)`, [orgId]).catch(() => []),
     query(`SELECT DISTINCT payment_method AS m FROM gifts WHERE org_id = ? AND COALESCE(payment_method,'') <> '' ORDER BY 1 LIMIT 50`, [orgId]),
     query(`SELECT id, name, date::text AS date FROM events WHERE org_id = ? ORDER BY date DESC NULLS LAST, lower(name) LIMIT 300`, [orgId]).catch(() => []),
-    require("./server/donors/connections").filterChoices(query, orgId),   // CONNECT-1
+    require("./connections").filterChoices(query, orgId),   // CONNECT-1
   ]);
   const ev = events.map(e => ({ value: e.id, label: e.date ? `${e.name} (${String(e.date).slice(0, 10)})` : e.name }));
   const choices = {
@@ -333,15 +333,15 @@ const giftOf = a => `SELECT 1 FROM gifts ${a} WHERE ${a}.org_id = donors.org_id 
 
 // The SQL behind This year, pledge balance and hours, shared by a column and a filter.
 // NUMBERS-4: This year is money (shared/numbers/money.js): credit rows out, refunds off.
-const THIS_YEAR_SQL = `(SELECT COALESCE(SUM(gy.amount),0) FROM gifts gy WHERE gy.org_id = donors.org_id AND gy.donor_id = donors.id AND gy.date >= ? AND gy.date <= ? AND ${require("./shared/numbers/money").MONEY("gy")})`;
-const PLEDGE_BALANCE_SQL = `(SELECT COALESCE(SUM(GREATEST(px.amount - COALESCE(${require("./shared/numbers/pledges").PAID_OF("px")},0),0)),0)
+const THIS_YEAR_SQL = `(SELECT COALESCE(SUM(gy.amount),0) FROM gifts gy WHERE gy.org_id = donors.org_id AND gy.donor_id = donors.id AND gy.date >= ? AND gy.date <= ? AND ${require("../../shared/numbers/money").MONEY("gy")})`;
+const PLEDGE_BALANCE_SQL = `(SELECT COALESCE(SUM(GREATEST(px.amount - COALESCE(${require("../../shared/numbers/pledges").PAID_OF("px")},0),0)),0)
    FROM pledges px WHERE px.org_id = donors.org_id AND px.donor_id = donors.id AND px.status = 'open')`;
 
 async function yearWindow(orgId) {
   const DS = require("./donorStatus");
   const today = await DS.todayFor(orgId);
   const [vo] = await query(`SELECT timezone, vocabulary_json FROM orgs WHERE id = ?`, [orgId]);
-  const fyStart = require("./orgTime").orgFiscalYearStart(vo || {});
+  const fyStart = require("../../shared/numbers/orgTime").orgFiscalYearStart(vo || {});
   return { from: fyStart, to: today };
 }
 
@@ -391,7 +391,7 @@ async function compileOne(orgId, c, fields) {
     case "added": return dateCond("created_at", c.op, v);
     // LIST-2: the profile's own figure (shared/numbers/lifetime.js), not the
     // stored copy: a stale stored total let a $19,500 donor pass "at least $20,000".
-    case "lifetime": return moneyCond(require("./shared/numbers/lifetime").LIFETIME("donors"), c.op, v);
+    case "lifetime": return moneyCond(require("../../shared/numbers/lifetime").LIFETIME("donors"), c.op, v);
     case "last_gift_amount": return moneyCond("COALESCE(last_gift_amount,0)", c.op, v);
     case "this_year": {
       const r = moneyCond(THIS_YEAR_SQL, c.op, v);
@@ -414,7 +414,7 @@ async function compileOne(orgId, c, fields) {
       return null;
     }
     case "gift_count": {
-      const r = moneyCond(require("./shared/numbers/giftCount").DONOR_GIFT_COUNT("donors"), c.op === "gte" ? "gte" : "lte", v);
+      const r = moneyCond(require("../../shared/numbers/giftCount").DONOR_GIFT_COUNT("donors"), c.op === "gte" ? "gte" : "lte", v);
       return r;
     }
     case "level": return sel() ? { rules: { level: sel() } } : needSel();
@@ -423,13 +423,13 @@ async function compileOne(orgId, c, fields) {
     case "rung": case "ladder_status": case "planned": {
       // computed, not stored: the engine's answer for today, as a set of ids
       if (c.field !== "planned" && !sel()) return needSel();
-      const m = await require("./server/insights/insightsData").ladderMap(orgId, await require("./donorStatus").todayFor(orgId));
+      const m = await require("../insights/insightsData").ladderMap(orgId, await require("./donorStatus").todayFor(orgId));
       const keep = [...m.entries()].filter(([, u]) => c.field === "rung" ? u.rung === sel() : c.field === "ladder_status" ? u.status === sel() : !!u.planned === (c.op === "yes")).map(([id]) => id);
       return { sql: "donors.id = ANY(?::text[])", args: [keep] };
     }
     case "monthly": {
       // FLOWS-2: a monthly plan running, or a month-apart rhythm (shared/numbers/givesMonthly.js).
-      const ids = await require("./shared/numbers/givesMonthly").givesMonthlyIds(query, orgId, await require("./donorStatus").todayFor(orgId));
+      const ids = await require("../../shared/numbers/givesMonthly").givesMonthlyIds(query, orgId, await require("./donorStatus").todayFor(orgId));
       const r = bool(c.op, "donors.id = ANY(?::text[])");
       return r && { ...r, args: [ids] };
     }
@@ -446,7 +446,7 @@ async function compileOne(orgId, c, fields) {
     case "touch_titled": {
       // EDIT-2: the same title test the bulk Log a touch warns with (server/donors/touchBatch.js).
       if (!sel()) return bad("Type the touch's title.");
-      const had = require("./server/donors/touchBatch").HAD_TOUCH_SQL("donors");
+      const had = require("./touchBatch").HAD_TOUCH_SQL("donors");
       return { sql: c.op === "had_not" ? `NOT ${had}` : had, args: [sel()] };
     }
     case "event_registered": return sel() ? { rules: { registeredEvent: sel() } } : needSel();
@@ -462,7 +462,7 @@ async function compileOne(orgId, c, fields) {
     case "phone_unreachable": case "auto_email":
       return bool(c.op, `${f.key} IS TRUE`);
     case "introduced_by": case "guest_of": case "brought_in":
-      return require("./server/donors/connections").filterCond(f.key, c.op, v);
+      return require("./connections").filterCond(f.key, c.op, v);
     case "opted_out":
       return bool(c.op, "(do_not_contact IS TRUE OR do_not_solicit IS TRUE OR do_not_email IS TRUE OR do_not_mail IS TRUE OR do_not_call IS TRUE)");
     default: return bad(`Steward can't filter by "${c.field}".`);
@@ -498,7 +498,7 @@ async function compileWhere(orgId, raw, opts = {}) {
   if (p.error) return p;
   if (!p.where || !p.where.conditions.length) return { sql: null, args: [] };
   const fields = new Map((await fieldsFor(orgId)).map(f => [f.key, f]));
-  const GR = require("./server/groups/groups");
+  const GR = require("../groups/groups");
   const viaRules = async rules => {
     const r = await GR.buildDonorFilter(orgId, rules, { depth: opts.depth || 0 });
     if (r.badStatus || r.badRole) return bad(r.badFilter || "One of those choices isn't one Steward knows.");
@@ -549,11 +549,11 @@ async function cellsFor(orgId, rows, columns) {
   const put = (rowsBack, key, fn = r => r.v) => { for (const r of rowsBack) if (out.has(r.id)) out.get(r.id)[key] = fn(r); };
   if (want.has("this_year")) reads.push(yearWindow(orgId).then(w => query(
     `SELECT g.donor_id AS id, COALESCE(SUM(g.amount),0)::text AS v FROM gifts g
-      WHERE g.org_id = ? AND g.donor_id = ANY(?) AND g.date >= ? AND g.date <= ? AND ${require("./shared/numbers/money").MONEY("g")} GROUP BY g.donor_id`, [orgId, ids, w.from, w.to]))
+      WHERE g.org_id = ? AND g.donor_id = ANY(?) AND g.date >= ? AND g.date <= ? AND ${require("../../shared/numbers/money").MONEY("g")} GROUP BY g.donor_id`, [orgId, ids, w.from, w.to]))
     .then(r => { for (const id of ids) out.get(id).this_year = 0; put(r, "this_year", x => Number(x.v)); }));
   if (want.has("pledge_balance")) reads.push(query(
     `SELECT p.donor_id AS id, COALESCE(SUM(GREATEST(p.amount - COALESCE(pp.paid,0),0)),0)::text AS v
-       FROM pledges p LEFT JOIN ${require("./shared/numbers/pledges").PAID_BY_PLEDGE} pp
+       FROM pledges p LEFT JOIN ${require("../../shared/numbers/pledges").PAID_BY_PLEDGE} pp
          ON pp.pledge_id = p.id
       WHERE p.org_id = ? AND p.donor_id = ANY(?) AND p.status = 'open' GROUP BY p.donor_id`, [orgId, orgId, ids])
     .then(r => { for (const id of ids) out.get(id).pledge_balance = 0; put(r, "pledge_balance", x => Number(x.v)); }));
@@ -562,7 +562,7 @@ async function cellsFor(orgId, rows, columns) {
       WHERE org_id = ? AND donor_id = ANY(?) AND (lower(COALESCE(status,'')) = 'attended' OR checked_in_at IS NOT NULL) GROUP BY donor_id`, [orgId, ids])
     .then(r => { for (const id of ids) out.get(id).events_attended = 0; put(r, "events_attended"); }));
   if (want.has("volunteer_hours")) reads.push(query(
-    `SELECT person_id AS id, COALESCE(SUM(hours),0)::text AS v FROM volunteer_shifts WHERE org_id = ? AND person_id = ANY(?) AND ${require("./shared/numbers/served").SERVED_LIVE(null, "org_id")} GROUP BY person_id`, [orgId, ids])
+    `SELECT person_id AS id, COALESCE(SUM(hours),0)::text AS v FROM volunteer_shifts WHERE org_id = ? AND person_id = ANY(?) AND ${require("../../shared/numbers/served").SERVED_LIVE(null, "org_id")} GROUP BY person_id`, [orgId, ids])
     .then(r => { for (const id of ids) out.get(id).volunteer_hours = 0; put(r, "volunteer_hours", x => Number(x.v)); }));
   if (want.has("membership")) reads.push(query(
     `SELECT DISTINCT ON (m.donor_id) m.donor_id AS id, m.status, l.name AS level FROM memberships m
@@ -576,7 +576,7 @@ async function cellsFor(orgId, rows, columns) {
     `SELECT donor_id AS id, MAX(LEFT(date,10)) AS v FROM interactions
       WHERE org_id = ? AND donor_id = ANY(?) AND type IN ('call','meeting','email','stewardship') GROUP BY donor_id`, [orgId, ids])
     .then(r => put(r, "last_contact")));
-  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("./server/insights/insightsData").ladderMap(orgId, t)).then(m => {
+  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("../insights/insightsData").ladderMap(orgId, t)).then(m => {
     for (const id of ids) { const u = m.get(id); if (u) out.get(id).rung = `${u.rungLabel} · ${u.statusLabel}${u.planned ? " · Planned" : ""}`; }
   }).catch(() => {}));
   await Promise.all(reads);
@@ -588,7 +588,7 @@ async function cellsFor(orgId, rows, columns) {
       if (k === "room_to_give") cell.room_to_give = r.room ? r.room.label : null;
       else if (k === "owner") cell.owner = r.assigned_to_name || r.pending_assignee_name || null;
       else if (k === "tags") cell.tags = DTAGS.visibleTags(r.tags);
-      else if (k === "mailing_address") cell.mailing_address = require("./shared/mailingAddress").mailingAddress(r) || null;   // ASKS-1
+      else if (k === "mailing_address") cell.mailing_address = require("../../shared/mailingAddress").mailingAddress(r) || null;   // ASKS-1
       else if (k.startsWith("cf:")) {
         const cf = r.custom_fields && typeof r.custom_fields === "object" ? r.custom_fields : (() => { try { return JSON.parse(r.custom_fields || "{}"); } catch { return {}; } })();
         cell[k] = cf[k.slice(3)] ?? null;
@@ -596,7 +596,7 @@ async function cellsFor(orgId, rows, columns) {
         let x = r[ROW_CELL[k]];
         if (BOOL_COL[k]) x = x === true;
         else if (["lifetime", "last_gift_amount", "wealth_score"].includes(k)) x = x == null ? null : Number(x);
-        else if (["added", "last_gift_date", "first_gift_date"].includes(k)) x = x == null ? null : (x instanceof Date ? require("./orgTime").civilOf(x) : String(x)).slice(0, 10);
+        else if (["added", "last_gift_date", "first_gift_date"].includes(k)) x = x == null ? null : (x instanceof Date ? require("../../shared/numbers/orgTime").civilOf(x) : String(x)).slice(0, 10);
         cell[k] = x ?? null;
       }
     }

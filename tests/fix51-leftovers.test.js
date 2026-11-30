@@ -82,7 +82,7 @@ async function softCredit(tok, today) {
 }
 
 async function oneQuietRule(tok, today) {
-  const L = require("../lapseRule");
+  const L = require("../shared/numbers/lapseRule");
   const b = L.bounds(today);
   const ppl = {
     giving:  [`d_f51_giv_${SEED}`, "Gia Giving", addDays(today, -30)],
@@ -177,7 +177,7 @@ async function s3() {
   const CREO = "org_creo";
   const creoRow = "pa_" + crypto.randomBytes(12).toString("hex");
   try {
-    const AS = require("../assetStore");
+    const AS = require("../server/shared/assetStore");
     failPuts = 1;
     const put = await AS.putThemeAsset({ orgId: ORG, kind: "give_header", contentType: "image/png", buffer: crypto.randomBytes(80), isPublic: true });
     const [row] = await q(`SELECT storage, s3_fallback, data FROM portal_assets WHERE id=$1`, [put.id]);

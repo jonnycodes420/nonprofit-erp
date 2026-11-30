@@ -75,7 +75,7 @@ const giftId = async (donor, amount) => (await q(`SELECT id FROM gifts WHERE don
   ok("§1 ...with its source, the file", f.imported && f.imported.source === "bloomerang-export.csv", f.imported);
   // Every recompute: the one statement for the whole org, a gift added and
   // deleted, edited, refunded.
-  await q(require("../donorSummary").DONOR_SUMMARY_UPDATE(), [A.org]);
+  await q(require("../server/donors/donorSummary").DONOR_SUMMARY_UPDATE(), [A.org]);
   ok("§1 a whole-org recompute keeps $50,000", (await row(helen.id)).t === "50000.00", await row(helen.id));
   const tmp = await api("POST", `/donors/${helen.id}/gifts`, A.tok, { amount: 75, date: today });
   await api("DELETE", `/gifts/${tmp.body.id || await giftId(helen.id, 75)}`, A.tok);
@@ -132,7 +132,7 @@ const giftId = async (donor, amount) => (await q(`SELECT id FROM gifts WHERE don
   await refund(B, r0, 30000, 5000);
   // A credit row is not a gift (on someone who gave again anyway).
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,999,$4,'matching gift credit',${sys})`, [`g_${B.org}_cr`, B.org, people[3], fyStart]);
-  await q(require("../donorSummary").DONOR_SUMMARY_UPDATE(), [B.org]);
+  await q(require("../server/donors/donorSummary").DONOR_SUMMARY_UPDATE(), [B.org]);
   // Counted gifts this year: twelve of $300 and a -$50 refund: $3,550 over 12 gifts.
   const want = 295.83;
   const gs = await api("GET", `/reports/giving-summary?from=${fyStart}&to=${today}`, B.tok);
@@ -166,7 +166,7 @@ const giftId = async (donor, amount) => (await q(`SELECT id FROM gifts WHERE don
     const start = `${m >= sm ? y : y - 1}-${String(sm).padStart(2, "0")}-01`;
     // An August gift in this year (July start); for October, a September gift is LAST year.
     const inside = sm === 7 ? `${start.slice(0, 4)}-08-15` : start;
-    const outside = require("../orgTime").addDays(start, -1);
+    const outside = require("../shared/numbers/orgTime").addDays(start, -1);
     await api("POST", `/donors/${p}/gifts`, O.tok, { amount: 700, date: inside <= today ? inside : start });
     await api("POST", `/donors/${p}/gifts`, O.tok, { amount: 40, date: outside });
     const ms = (await api("GET", "/dashboard/my-stats", O.tok)).body || {};
