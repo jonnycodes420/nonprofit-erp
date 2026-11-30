@@ -18,6 +18,9 @@ const Q = require("./quotes");
 const O = require("../../onboard/order");
 const { noonIn } = require("../../../shared/numbers/orderFigures");
 
+// THE PLANTED DEFECT (ORDER2_PLANT on the server, TEST_MODE=1, tests only):
+//   monthly   a yearly quote is ordered with interval month (it bills the year's price every month) → order1 §7
+const PLANT = process.env.TEST_MODE === "1" ? process.env.ORDER2_PLANT || "" : "";
 const DAY = 86400000;
 const LEAD_MS = 3 * DAY;   // Stripe holds a trial_end only 48 hours out; the link stops three days before the start
 const QUOTE_OPENER = { id: "system:sales/quote-link", name: "Quote link (opened as an order)" };
@@ -52,11 +55,12 @@ async function canOrder(query, q) {
   return { ok: true, org, signer, says: whatSheSees(q.start_on) };
 }
 
-// The quote's terms as ORDER-1's order, through ORDER-1's own validation.
+// The quote's terms as ORDER-1's order, through ORDER-1's own validation. ORDER-2: a yearly quote
+// is a yearly order (price_cents is the year's), and carries the quote's term into the order's words.
 function orderFrom(q, signer) {
   const includes = (q.includes || []).join(". ");
   const v = O.validateOrder({
-    planName: q.plan_name, planDetail: includes ? `${includes}.` : "", interval: "month", price: q.price_cents / 100,
+    planName: q.plan_name, planDetail: includes ? `${includes}.` : "", interval: PLANT === "monthly" ? "month" : Q.intervalOf(q), price: q.price_cents / 100, term: q.term,
     setupFee: q.setup_fee_cents > 0 ? q.setup_fee_cents / 100 : "", startOn: q.start_on, listCents: Number(q.list_cents),
     note: (q.addons || []).length ? `Add-ons: ${q.addons.map(a => a.name).join(", ")}.` : "",
     signerName: signer.name, signerTitle: signer.title, signerEmail: signer.email, band: q.tier_id || "",
@@ -89,15 +93,18 @@ async function sendToSign(ctx, dealId, who, now = Date.now()) {
   const exp = await expiryFor(ctx.query, orgId, q.start_on, now);
   if (exp.error) return exp;
   // One open order per org: a new one retires the open ones (their links stop).
-  await ctx.run(`UPDATE start_links SET status = 'revoked' WHERE org_id = ? AND status = 'open'`, [orgId]);
-  const made = await require("../../onboard/orderRoutes").insertOrder({ orgId, order: v.order, dealId, who, expiresAt: exp.at });
+  const OR = require("../../onboard/orderRoutes");
+  const retired = await ctx.query(`UPDATE start_links SET status = 'revoked' WHERE org_id = ? AND status = 'open' RETURNING id, order_number`, [orgId]);
+  const made = await OR.insertOrder({ orgId, order: v.order, dealId, who, expiresAt: exp.at });
   if (!made.ok) return { error: "invalid", message: made.message };
+  await OR.markReplaced(retired.map(r => r.id), made.id);   // ORDER-2: her old link opens this one
   // The quote is sent: its own old link stops, and Today counts it as sent and not signed.
   await ctx.run(`UPDATE sales_quotes SET status = 'sent', start_link_id = ?, token_hash = ?, link_made_at = ?, expires_at = ?, org_name = COALESCE(org_name, ?),
                    steward_org_id = ?, updated_at = NOW(), updated_by = ?, updated_by_name = ? WHERE id = ?`,
     [made.id, Q.hash(made.token), new Date(now).toISOString(), exp.at, can.org.name, orgId, who.id, who.name, q.id]);
   return { ok: true, id: made.id, quoteId: q.id, orderNumber: made.number, token: made.token, path: `/start/${made.token}`, expiresAt: exp.at, to: can.signer.email,
-    says: `Order ${made.number}, made from quote version ${q.version}. ${can.says} Copy it now: Steward keeps only a fingerprint, so this link can't be shown again. Sending a new one turns this one off. Steward sends nothing; you send it.` };
+    replaced: retired.map(r => r.order_number).filter(Boolean),
+    says: `Order ${made.number}, made from quote version ${q.version}.${retired.some(r => r.order_number) ? ` It replaces ${retired.map(r => r.order_number).filter(Boolean).join(", ")}: her old link opens this one.` : ""} ${can.says} Copy it now: Steward keeps only a fingerprint, so this link can't be shown again. Sending a new one turns this one off. Steward sends nothing; you send it.` };
 }
 
 // ── Her old quote link → the order (a POST from her page) ───────────────────
@@ -111,7 +118,7 @@ async function openFromQuote(ctx, token, now = Date.now()) {
   if (pub.gone) return { error: "gone", state: pub.state, message: pub.message };
   if (pub.state !== "open") return { error: "gone", state: pub.state, message: "This quote is already signed." };
   const [q] = await ctx.query(`SELECT id, deal_id, version, plan_name, tier_id, addons, includes, list_cents, price_cents, start_on::text AS start_on, setup_fee_cents,
-                                       status, expires_at FROM sales_quotes WHERE token_hash = ?`, [Q.hash(token)]);
+                                       term, billing, status, expires_at FROM sales_quotes WHERE token_hash = ?`, [Q.hash(token)]);
   const can = await canOrder(ctx.query, q);
   if (!can.ok) return { error: "invalid", message: "This quote is signed on this page. Jonathan will help if anything looks wrong." };
   const orgId = can.org.steward_org_id;
@@ -120,8 +127,10 @@ async function openFromQuote(ctx, token, now = Date.now()) {
   const exp = await expiryFor(ctx.query, orgId, q.start_on, now);
   if (exp.error) return exp;
   const at = new Date(Math.min(new Date(exp.at).getTime(), new Date(q.expires_at).getTime())).toISOString();
-  await ctx.run(`UPDATE start_links SET status = 'revoked' WHERE org_id = ? AND status = 'open'`, [orgId]);
-  const made = await require("../../onboard/orderRoutes").insertOrder({ orgId, order: v.order, dealId: q.deal_id, who: QUOTE_OPENER, token, expiresAt: at });
+  const OR = require("../../onboard/orderRoutes");
+  const retired = await ctx.query(`UPDATE start_links SET status = 'revoked' WHERE org_id = ? AND status = 'open' RETURNING id`, [orgId]);
+  const made = await OR.insertOrder({ orgId, order: v.order, dealId: q.deal_id, who: QUOTE_OPENER, token, expiresAt: at });
+  if (made.ok) await OR.markReplaced(retired.map(r => r.id), made.id);
   if (!made.ok) { const again = await opened(); return again ? { ok: true, path: `/start/${token}` } : { error: "invalid", message: made.message }; }
   await ctx.run(`UPDATE sales_quotes SET start_link_id = ?, steward_org_id = ?, updated_at = NOW(), updated_by = ?, updated_by_name = ? WHERE id = ?`,
     [made.id, orgId, QUOTE_OPENER.id, QUOTE_OPENER.name, q.id]);

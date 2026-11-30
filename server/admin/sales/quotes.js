@@ -21,13 +21,17 @@
 const crypto = require("crypto");
 const { newId } = require("../../shared/newId");
 const PRICING = require("../../billing/pricing");
+const PRICING_SHARED = require("../../../shared/pricing.js");
 
 const PLANT = process.env.TEST_MODE === "1" ? process.env.SALES3_PLANT || "" : "";
 const DAY = 86400000;
 const LINK_DAYS = 30;
 const MIN_LEAD_DAYS = 3;   // Stripe refuses a trial_end under 48 hours out; a start that close can't be kept
 const DEFAULT_START = "2027-01-01";
-const TERMS = { month_to_month: "Month to month", twelve_months: "Twelve months, then month to month" };
+const TERMS = require("../../onboard/order").TERM_WORDS;
+// ORDER-2: a quote bills monthly or once a year. A yearly quote's price and list price are the year's.
+const BILLING = { monthly: "Monthly", yearly: "Yearly" };
+const intervalOf = q => (q && q.billing === "yearly" ? "year" : "month");
 const ACTOR = { id: "system:sales/quote-link", name: "Quote link" };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,64}$/;
@@ -77,17 +81,21 @@ async function plansOf(query) {
 }
 
 // ── Validate what Jonathan typed ────────────────────────────────────────────
-// b: { plan, addons: [key], price (dollars) | price_cents, reason, start_on, setup_fee, term }
+// b: { plan, addons: [key], price (dollars) | price_cents, reason, start_on, setup_fee, term, billing }
+// A yearly quote's list is the annual list (PRICING-2: ANNUAL_MONTHS × the monthly list). The form
+// prefills a yearly price of 12 × the monthly one; an empty price is the list, monthly or yearly.
 function validate(b, catalog, today) {
   const plan = catalog.plans.find(p => p.key === String(b.plan || ""));
   if (!plan) return { error: "invalid", field: "plan", message: `Pick a plan: ${catalog.plans.map(p => p.name).join(", ")}.` };
   const keys = [...new Set((Array.isArray(b.addons) ? b.addons : []).map(String))];
   const addons = keys.map(k => catalog.addons.find(a => a.key === k));
   if (addons.some(a => !a)) return { error: "invalid", field: "addons", message: "An add-on it names isn't in Sales settings." };
-  const listCents = plan.listCents + addons.reduce((n, a) => n + a.listCents, 0);
+  const billing = b.billing === "yearly" ? "yearly" : "monthly";
+  const monthlyList = plan.listCents + addons.reduce((n, a) => n + a.listCents, 0);
+  const listCents = billing === "yearly" ? monthlyList * PRICING_SHARED.ANNUAL_MONTHS : monthlyList;
   const price = b.price_cents != null ? Math.round(Number(b.price_cents)) : toCents(b.price);
   const priceCents = price == null ? listCents : price;
-  if (!Number.isFinite(priceCents) || priceCents < 0) return { error: "invalid", field: "price", message: "The monthly price is an amount, like 250." };
+  if (!Number.isFinite(priceCents) || priceCents < 0) return { error: "invalid", field: "price", message: billing === "yearly" ? "The yearly price is an amount, like 1788." : "The monthly price is an amount, like 250." };
   const reason = String(b.reason || "").replace(/\s+/g, " ").trim().slice(0, 300) || null;
   if (priceCents < listCents && !reason && PLANT !== "noreason")
     return { error: "invalid", field: "reason", message: `${usd(priceCents)} is below the list price of ${usd(listCents)}. Say why (for example "family pricing" or "beta").` };
@@ -98,7 +106,7 @@ function validate(b, catalog, today) {
   const setupCents = setup == null ? 0 : setup;
   if (!Number.isFinite(setupCents) || setupCents < 0) return { error: "invalid", field: "setup_fee", message: "The setup fee is an amount, or leave it empty." };
   const term = TERMS[b.term] ? b.term : "month_to_month";
-  return { ok: true, plan, addons, listCents, priceCents, reason: priceCents < listCents ? reason : null, startOn, setupCents, term };
+  return { ok: true, plan, addons, listCents, priceCents, reason: priceCents < listCents ? reason : null, startOn, setupCents, term, billing };
 }
 
 // ── What the page shows and the signer agrees to ────────────────────────────
@@ -136,7 +144,7 @@ function linkState(q, now) {
 }
 
 const COLS = `id, deal_id, start_link_id, version, plan_key, plan_name, tier_id, addons, includes, list_cents, price_cents, below_list_reason, start_on::text AS start_on,
-  setup_fee_cents, term, status, link_made_at, expires_at, steward_org_id, org_name, accepted_at, signer_name, signer_title, signer_email,
+  setup_fee_cents, term, billing, status, link_made_at, expires_at, steward_org_id, org_name, accepted_at, signer_name, signer_title, signer_email,
   agreement_version, text_sha256, card_saved_at, card_brand, card_last4, stripe_subscription_id, billing_scheduled_at, billing_starts_at, billing_error,
   created_at, created_by_name`;
 
@@ -169,10 +177,10 @@ async function save(ctx, dealId, b, who, now = Date.now()) {
   await ctx.run(`UPDATE sales_quotes SET status = 'superseded', updated_at = NOW(), updated_by = ?, updated_by_name = ? WHERE deal_id = ? AND status IN ('draft', 'sent')`, [who.id, who.name, dealId]);
   const id = newId("squ");
   await ctx.run(`INSERT INTO sales_quotes (id, deal_id, version, plan_key, plan_name, tier_id, addons, includes, list_cents, price_cents, below_list_reason,
-                   start_on, setup_fee_cents, term, status, created_by, created_by_name, updated_by, updated_by_name)
-                 VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)`,
+                   start_on, setup_fee_cents, term, billing, status, created_by, created_by_name, updated_by, updated_by_name)
+                 VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)`,
     [id, dealId, Number(n), v.plan.key, v.plan.name, v.plan.tier || null, JSON.stringify(v.addons.map(a => ({ key: a.key, name: a.name, listCents: a.listCents }))),
-     JSON.stringify([...v.plan.includes, ...v.addons.flatMap(a => a.includes)]), v.listCents, v.priceCents, v.reason, v.startOn, v.setupCents, v.term,
+     JSON.stringify([...v.plan.includes, ...v.addons.flatMap(a => a.includes)]), v.listCents, v.priceCents, v.reason, v.startOn, v.setupCents, v.term, v.billing,
      who.id, who.name, who.id, who.name]);
   return { ok: true, id, version: Number(n) };
 }
@@ -184,6 +192,8 @@ async function makeLink(ctx, quoteId, who, now = Date.now()) {
   if (q.status === "accepted" || q.status === "ordered") return { error: "invalid", message: "This quote is signed; its link has done its job." };
   if (q.status === "superseded") return { error: "invalid", message: "A newer version of this quote exists. Copy that one's link." };
   if (daysBetween(civil(now), q.start_on) < MIN_LEAD_DAYS) return { error: "invalid", message: "Billing would start too soon to hold the date. Save a new version with a later start." };
+  // ORDER-2: the old quote link bills monthly only, so a yearly quote is signed as an order (Send to sign).
+  if (q.billing === "yearly") return { error: "invalid", message: "A yearly quote is signed as an order: link the deal's organization to its Steward org, then Send to sign." };
   const org = await dealOrg(ctx.query, q.deal_id);
   const [deal] = await ctx.query(`SELECT name FROM sales_deals WHERE id = ?`, [q.deal_id]);
   const orgName = (org && org.name) || (deal && deal.name) || "your organization";
@@ -250,6 +260,7 @@ async function accept(ctx, token, b, reqInfo, billing, now = Date.now()) {
   if (name.length < 2) return { error: "invalid", field: "name", message: "Type your full name to sign." };
   if (!title) return { error: "invalid", field: "title", message: "Type your title." };
   if (b.agree !== true) return { error: "invalid", field: "agree", message: "Tick the box to agree." };
+  if (q.billing === "yearly") return { error: "gone", state: "expired", message: "This quote is signed as an order. Ask Jonathan for the order link." };
   if (String(b.sha256 || "") !== q.text_sha256) return { error: "changed", message: "This quote changed since you opened it. Reload the page, read it again and sign." };
   const email = (await dealContactEmail(ctx.query, q.deal_id)) || "";
   const org = await dealOrg(ctx.query, q.deal_id);
@@ -448,5 +459,5 @@ async function acceptedByDeal(query) {
   return new Map(rows.map(r => [r.deal_id, { priceCents: Number(r.price_cents), startOn: r.start_on }]));
 }
 
-module.exports = { PLANT, TERMS, DEFAULT_START, LINK_DAYS, defaultPlans, cleanPlans, plansOf, validate, renderText, linkState, forDeal, save, makeLink,
+module.exports = { PLANT, TERMS, BILLING, intervalOf, DEFAULT_START, LINK_DAYS, defaultPlans, cleanPlans, plansOf, validate, renderText, linkState, forDeal, save, makeLink,
   publicRead, accept, cardStart, cardSaved, scheduleBilling, todayFacts, todayLines, acceptedByDeal, usd, dayWords, hash };
