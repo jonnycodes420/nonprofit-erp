@@ -160,9 +160,27 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   const tokKey = `${orgId}|${email}`;
   const token = ctx.token || TOKENS.get(tokKey) || await H.login(email, ctx.password || "loadtest1234");
   if (!ctx.token) TOKENS.set(tokKey, token);
-  const get = (path) => H.api("GET", path, token).then(r => r.body);
-  const raw = (path) => fetch(H.BASE + path, { headers: { Authorization: "Bearer " + token } })
-    .then(async r => ({ status: r.status, buf: Buffer.from(await r.arrayBuffer()) }));
+  // main-fix: a read answered 503 "busy" (SCALE-6: the pool was full for 3 s, as it is on a CI runner
+  // while an import's after-work finishes) is read again, as the browser does (client/src/lib/busyRetry.js),
+  // up to twice, a second apart. A busy answer is the server saying "not now", never a disagreement.
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const isBusy = (status, body) => status === 503 && !!body && body.code === "busy";
+  const get = async (path) => {
+    for (let i = 0; ; i++) {
+      const r = await H.api("GET", path, token);
+      if (!isBusy(r.status, r.body) || i >= 2) return r.body;
+      await pause(1000);
+    }
+  };
+  const raw = async (path) => {
+    for (let i = 0; ; i++) {
+      const r = await fetch(H.BASE + path, { headers: { Authorization: "Bearer " + token } })
+        .then(async x => ({ status: x.status, buf: Buffer.from(await x.arrayBuffer()) }));
+      let body = null; if (r.status === 503) { try { body = JSON.parse(r.buf.toString("utf8")); } catch { body = null; } }
+      if (!isBusy(r.status, body) || i >= 2) return r;
+      await pause(1000);
+    }
+  };
   const diffs = [];
   const known = [];   // TRUTH-1: logged defects (tests/lib/knownDefects.js), exactly as predicted
   const facts = {};
