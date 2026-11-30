@@ -163,19 +163,19 @@ function checkSentence(chk) {
 }
 
 // HONEST-5 item 2 (the fleet: "nothing in 69 days" in the history beside "70 days" on the card). A check
-// STORES the day a source went quiet ("nothing since 2026-09-20"), never a count that is wrong tomorrow,
+// STORES the day a source went quiet ("nothing since Sep 20, 2026"), never a count that is wrong tomorrow,
 // and every READ says the live count from the org's own today, the same number the card says. Rows
 // written before this build stored "nothing in N days"; they are read back to their day (the check's
 // own day in the org's zone, less N) and said the same way, so no row needs repairing.
-const STORED_QUIET = /^nothing since (\d{4}-\d{2}-\d{2})$/;
+const STORED_QUIET = /^nothing since ([A-Z][a-z]{2} \d{1,2}, \d{4})$/;   // "nothing since Sep 20, 2026"
 const OLD_QUIET = /^nothing in (\d+) days?$/;
 function storedReasons(card, reasons) {
-  return reasons.map(r => OLD_QUIET.test(r) && card.lastGiftDate ? `nothing since ${String(card.lastGiftDate).slice(0, 10)}` : r);
+  return reasons.map(r => OLD_QUIET.test(r) && card.lastGiftDate ? `nothing since ${W.sinceWords(card.lastGiftDate)}` : r);
 }
 function liveReason(r, { checkedAt, tz, today }) {
   let last = null;
   const s = STORED_QUIET.exec(r), o = OLD_QUIET.exec(r);
-  if (s) last = s[1];
+  if (s) { const t = Date.parse(s[1] + " 12:00 UTC"); last = isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); }
   else if (o) last = W.lastDayFrom(Number(o[1]), OT.orgToday({ timezone: tz }, new Date(checkedAt)));
   if (!last || !today) return r;
   return `${W.quietReason(W.silentDaysOf(last, today))}, since ${W.sinceWords(last)}`;

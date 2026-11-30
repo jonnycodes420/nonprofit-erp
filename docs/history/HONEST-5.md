@@ -9,7 +9,7 @@ From Jarvis's fleet report of 28 to 29 Nov (Section 7 and the public pass) and M
   The client's example inbox said "Connected as …"; it now says it is a made-up inbox.
 - **One silence number.** The card counted days from the org's today (70), the check history showed the count frozen
   on the day the check ran (69), Home showed the sync stamp ("Last read 6 days ago") and the public page a mockup's
-  "none in 12 days". A check now stores the day the source went quiet (`nothing since 2026-09-20`); every read of
+  "none in 12 days". A check now stores the day the source went quiet ("nothing since Sep 20, 2026"); every read of
   the history (`recentChecks`) says the live count from the org's today with the day, and old rows ("nothing in N
   days") are read back to their day, so no row needs repairing. Home's rail shows the card's own proof line. The
   public mockup says it with `quietReason` and is labelled an example.

@@ -112,8 +112,8 @@ async function run({ ok, login, api, q }) {
   const live = await H.connectionsFor({ ...deps, orgTz: async () => TZ, orgToday: tz => OT.orgToday({ timezone: tz }, new Date(now)) }, ORG, { now: new Date(now), skipChecks: true });
   const gbLive = live.cards.find(c => c.id === "gs_h5_gb");
   ok("§2 a check stores the day the source went quiet, never a count that drifts",
-    JSON.stringify(CK.storedReasons(gbLive, gbLive.reasons)).includes(`"nothing since ${dayOff(40)}"`) && !CK.storedReasons(gbLive, gbLive.reasons).some(x => /^nothing in /.test(x)), gbLive.reasons);
-  ok("§2 a stored day reads back as the live count", CK.liveReason(`nothing since ${dayOff(40)}`, { checkedAt: new Date(now).toISOString(), tz: TZ, today }) === `nothing in 40 days, since ${W.sinceWords(dayOff(40))}`);
+    JSON.stringify(CK.storedReasons(gbLive, gbLive.reasons)).includes(`"nothing since ${W.sinceWords(dayOff(40))}"`) && !CK.storedReasons(gbLive, gbLive.reasons).some(x => /^nothing in /.test(x)), gbLive.reasons);
+  ok("§2 a stored day reads back as the live count", CK.liveReason(`nothing since ${W.sinceWords(dayOff(40))}`, { checkedAt: new Date(now).toISOString(), tz: TZ, today }) === `nothing in 40 days, since ${W.sinceWords(dayOff(40))}`);
   const home = await get(tok, "/home/cards");
   const hgb = (home.connections || []).find(c => c.id === "gs_h5_gb");
   ok("§2 Home's rail names the same 40 days, and its last line is the Connections page's",
