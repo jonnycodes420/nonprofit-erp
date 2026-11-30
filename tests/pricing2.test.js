@@ -47,6 +47,7 @@ const todayIn = tz => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "nu
 function monthsBack(ymd, n) {
   let [y, m, d] = ymd.split("-").map(Number);
   m -= n; while (m < 1) { m += 12; y -= 1; }
+  while (m > 12) { m -= 12; y += 1; }   // main-fix: a month ahead of a December day is next January, never month 13
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return `${y}-${String(m).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
 }
