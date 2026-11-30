@@ -49,7 +49,17 @@ one-cent plant in money.js (60, then 113 fields red). What it taught along the w
   and `/perf/` (a process's pool peak).
 - `GET /finance/funds-detail/rows` answers 500 on main and on every PR (`reading 'rows'` of
   undefined). For the next brief.
-- The codemod (kept outside the repo) missed three forms and the test or the checks caught each:
+- **Some scans read a folder whole and the root by name.** polish2-voice's en-GB scan and its
+  ISO-date scan read every file under `server/` but only some root files; a root module they never
+  read went red once it moved in, for wording it had always had. Each now skips a module moved
+  from the root that it did not read there (movedModules.json), so its scope is what it was.
+- **Main went red on Monday 30 Nov for two fixtures that slipped on the calendar** (sales1-crm §12,
+  a meeting two hours before 01:50 on a Monday; flows6 §5, yearly gifts counted in days that
+  straddled October and November). main-fix #607.
+- The codemod (kept outside the repo) missed these forms, and the test or the checks caught each:
   `createRequire(import.meta.url)("../x.js")` in `shared/mailboxLog.js`, an inline `require("./x")`
   in a spawned or inline script (`security.test.js`, `surfaces-agree.test.js`), and a later
-  segment of `path.join(ROOT, "shared", "pricing.js")` taken for a root path.
+  segment of `path.join(ROOT, "shared", "pricing.js")` taken for a root path, and a suite's own
+  require helper given bare names (`R("orgTime")` in tests/lib/reportsSpeed2Main.js).
+- With the stored answers on, one tree could serve an answer the other stored; the test runs every
+  pass with `ORG_SUMMARY_OFF=1`, so each tree computes every answer itself.
