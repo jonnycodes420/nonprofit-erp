@@ -45,7 +45,9 @@ const FILES = [["jp-gift-history-287.xlsx"], ["jp-dinner-gifts-106.xlsx", { even
 // LISTED volatile: the audit trail. An export is a GET that the audit write records
 // (FIX-11), so every pass adds rows to it; a screen that lists the trail reads
 // three different trails. Nothing else is left out by name.
-const LISTED = /^\/audit\/log|^\/finance\/audit-log| \/body\/tables\/fin_audit_log\//;
+// The same for the sessions each pass's own sign-in opens (the full export lists
+// them), and for /perf/: a process's pool and timing peaks, not an answer.
+const LISTED = /^\/audit\/log|^\/finance\/audit-log| \/body\/tables\/(fin_audit_log|user_sessions)\/|^\/perf\//;
 const ORG = "org_house1eq", EMAIL = "org_house1eq@test.local";
 const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
@@ -60,6 +62,11 @@ async function seed() {
   for (let pass = 0; pass < 5; pass++) {
     for (const t of all) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [ORG]).catch(() => {});
     if (await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).then(() => true).catch(() => false)) break;
+  }
+  // the stored answers and the change log are keyed by org_key, not org_id: a
+  // run starts from none, so a stored answer from an earlier run cannot answer this one
+  for (const t of (await q(`SELECT table_name AS t FROM information_schema.columns WHERE table_schema='public' AND column_name='org_key'`)).map(r => r.t)) {
+    await q(`DELETE FROM "${t}" WHERE org_key=$1`, [ORG]).catch(() => {});
   }
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,'Equivalence (test)','org-house1eq',1,'active','team')`, [ORG]);
   await mailTypesOn(ORG, "everyone", ["campaign"]);
