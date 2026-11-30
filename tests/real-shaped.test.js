@@ -1120,6 +1120,11 @@ async function ledgerOne() {
   const board = (await api("GET", "/pipeline?scope=all", tok)).body || {};
   ok("§L the board says Lapsed is not a stage and counts 2 in the pipeline, 1 Lapsed beside it",
     !!board.pipeline && board.pipeline.inPipeline === 2 && board.pipeline.lapsed === 1 && /Lapsed is not a stage/.test(board.pipeline.definition), JSON.stringify(board.pipeline));
+  // LEDGER-1 walk (staging, 29 Nov): her board is every board here, so the board says its count once, and the
+  // definition uses the board's own words for the fifth stage ("Ongoing care", never "Steward").
+  const mineB = (await api("GET", "/pipeline", tok)).body || {};
+  ok("§L her board is every board: the count is said once; the definition names Ongoing care",
+    !!mineB.pipeline && mineB.pipeline.all === null && /Solicit and Ongoing care\./.test(mineB.pipeline.definition), JSON.stringify(mineB.pipeline).slice(0, 300));
   await surfaces(ORG, { step: "§L the ledger's surfaces", token: tok, only: ["ledger1"] });
 }
 
