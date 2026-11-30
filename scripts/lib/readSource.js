@@ -259,6 +259,8 @@ function clientPieces(rel, src, isPart) {
 }
 
 function piecesOf(target) {
+  // HOUSE-1: a piece is read back before it is placed, so it matches its hash in splitOrder.json
+  const back = c => ({ ...c, text: readBack(c.text), ...(typeof c.stmt === "string" ? { stmt: readBack(c.stmt) } : {}) });
   const out = [];
   const crm = [];   // SPLIT-1: routes/crm.js and the modules it was split into
   for (const rel of FILES[target]) {
@@ -268,12 +270,12 @@ function piecesOf(target) {
       if (rel === "server.js") {
         const whole = SERVER_BOOT.length ? splitSource("server.js", ["server.js", ...SERVER_BOOT]) : src;
         const ast = parse(whole, false);
-        for (const c of tile(whole, ast.body, 0)) if (!isServerWiring(c.node)) out.push({ ...c, file: rel });
+        for (const c of tile(whole, ast.body, 0)) if (!isServerWiring(c.node)) out.push({ ...back(c), file: rel });
       } else {
         const p = modulePieces(rel, src);
         const group = rel === "routes/crm.js" || SPLIT1_PARTS.includes(rel);
         if (rel === "routes/crm.js") out.push(crm);   // its place in the list
-        if (p) for (const c of p) (group ? crm : out).push({ ...c, file: rel });
+        if (p) for (const c of p) (group ? crm : out).push({ ...back(c), file: rel });
       }
     } else {
       for (const c of clientPieces(rel, src, rel !== target)) out.push({ ...c, file: rel });
