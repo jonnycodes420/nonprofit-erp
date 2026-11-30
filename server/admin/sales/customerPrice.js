@@ -18,7 +18,7 @@
 //
 // Read-only: nothing here writes. Only server/admin/sales/ reads the sales_ tables.
 "use strict";
-const { usd } = require("../../../shared/numbers/orderFigures");
+const { usd, perMonthCents, perYearCents, priceWords } = require("../../../shared/numbers/orderFigures");
 const SIGNALS = require("../../onboard/signals");
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -29,8 +29,10 @@ const dayWords = d => { if (!d) return null; const [y, m, dd] = String(d).slice(
 // SALES-6: "Nov 25", the Eastern day of an instant, for the Price tile's short lines.
 const shortDay = ms => { if (!ms) return null; const [, m, dd] = civil(ms, "America/New_York").split("-").map(Number); return `${MONTHS[m - 1]} ${dd}`; };
 
-// ARR is the monthly price times twelve: here, and nowhere else.
-const arrOf = monthlyCents => Math.round(Number(monthlyCents || 0)) * 12;
+// ARR is the monthly price times twelve: here, and nowhere else. ORDER-2: a price billed once a year
+// is its own ARR, exactly (yearly ÷ 12 rounded, times 12, would drift by cents): pick() reads it from
+// the signed order's yearlyCents (orderFigures.perYearCents).
+const arrOf = monthlyCents => perYearCents(monthlyCents, "month");
 
 const SOURCE_WORDS = {
   stripe: "what Stripe bills now",
@@ -39,11 +41,11 @@ const SOURCE_WORDS = {
   agreed: "the price agreed on the Steward org",
   deal: "the deal's value",
 };
-const SENTENCE = "A customer's monthly price is what Stripe bills now if it is billing; else the signed order's or accepted quote's price; else the price agreed on the Steward org; else the deal's own value. ARR is that price times 12.";
+const SENTENCE = "A customer's monthly price is what Stripe bills now if it is billing; else the signed order's or accepted quote's price; else the price agreed on the Steward org; else the deal's own value. A price billed once a year counts as the year ÷ 12 a month, and its ARR is the year's price; otherwise ARR is the monthly price times 12.";
 
-// facts: { dealValueCents, stripeCents (> 0 only when billing), order: { priceCents, startOn, at } | null,
-//          quote: { priceCents, startOn, at } | null, agreedCents, firstChargeOn (the org's own day), closeDate, stewardOrgId,
-//          openQuote: { priceCents, sentAt, version } | null  (SALES-6: the newest quote sent and not signed) }
+// facts: { dealValueCents, stripeCents (> 0 only when billing), order: { priceCents (a month), startOn, at, yearlyCents? (ORDER-2: a yearly order's price) } | null,
+//          quote: { priceCents, startOn, at } | null, agreedCents, agreedYearlyCents? (ORDER-2: the agreed price is a yearly order's year), firstChargeOn (the org's own day), closeDate, stewardOrgId,
+//          openQuote: { priceCents (a month), sentAt, version, yearlyCents? } | null  (SALES-6: the newest quote sent and not signed) }
 // A signed order and an accepted quote are one step: whichever was signed last wins it.
 function pick(f) {
   const pos = c => (Number(c) > 0 ? Math.round(Number(c)) : null);
@@ -58,21 +60,27 @@ function pick(f) {
   else { cents = prices.deal; source = "deal"; }
   const billing = source === "stripe";
   const signed = source === "order" || source === "quote";
+  // ORDER-2: a yearly order is the pair "$1,788 a year ($149/mo)" and its ARR is the $1,788. Once Stripe bills it,
+  // Stripe's monthly figure is the same year ÷ 12, so the order's year is still the ARR.
+  const yearly = f.order && f.order.yearlyCents > 0 && (source === "order" || (billing && perMonthCents(f.order.yearlyCents, "year") === cents)) ? f.order.yearlyCents
+    : source === "agreed" && f.agreedYearlyCents > 0 && perMonthCents(f.agreedYearlyCents, "year") === cents ? f.agreedYearlyCents : null;
+  const words = yearly ? priceWords(yearly, "year") : `${usd(cents)}/mo`;
+  const arrCents = yearly || arrOf(cents);
   // When billing starts, for a customer who is not billing yet: the order's (or quote's) start, the org's first charge, the close date.
   const startsOn = billing ? null : (signed && f[source].startOn) || f.firstChargeOn || (f.closeDate ? String(f.closeDate).slice(0, 10) : null);
   // A deal with nothing agreed has no billing date to state (its close date is only a guess), so its sentence names none.
-  const says = `${usd(cents)}/mo, ${SOURCE_WORDS[source]}${billing || source === "deal" ? "" : startsOn ? `; Stripe starts billing ${dayWords(startsOn)}` : "; no first charge date yet"}`;
+  const says = `${words}, ${SOURCE_WORDS[source]}${billing || source === "deal" ? "" : startsOn ? `; Stripe starts billing ${dayWords(startsOn)}` : "; no first charge date yet"}`;
   // SALES-6 item 3: the Price tile tells the whole story. A signed price says when it was signed; an open
   // quote whose price differs from the one the tile leads with is named beside it, with the day it was sent.
   const signedOn = signed ? shortDay(f[source].at) : null;
   const oq = !billing && !signed && f.openQuote && pos(f.openQuote.priceCents) != null && pos(f.openQuote.priceCents) !== cents
-    ? { cents: pos(f.openQuote.priceCents), sentOn: shortDay(f.openQuote.sentAt), version: f.openQuote.version || null } : null;
-  const oqWords = oq ? `${usd(oq.cents)}/mo quote sent ${oq.sentOn}, not signed` : null;
-  const tile = signed ? { main: `${usd(cents)}/mo, signed ${signedOn}`, sub: startsOn ? `Stripe starts billing ${dayWords(startsOn)}` : "no first charge date yet" }
-    : oq ? { main: `${usd(cents)}/mo ${source === "deal" ? "deal value" : SOURCE_WORDS[source]}`, sub: oqWords }
-    : { main: `${usd(cents)}/mo`, sub: SOURCE_WORDS[source] };
+    ? { cents: pos(f.openQuote.priceCents), sentOn: shortDay(f.openQuote.sentAt), version: f.openQuote.version || null, yearlyCents: f.openQuote.yearlyCents || null } : null;
+  const oqWords = oq ? `${oq.yearlyCents ? priceWords(oq.yearlyCents, "year") : `${usd(oq.cents)}/mo`} quote sent ${oq.sentOn}, not signed` : null;
+  const tile = signed ? { main: `${words}, signed ${signedOn}`, sub: startsOn ? `Stripe starts billing ${dayWords(startsOn)}` : "no first charge date yet" }
+    : oq ? { main: `${words} ${source === "deal" ? "deal value" : SOURCE_WORDS[source]}`, sub: oqWords }
+    : { main: words, sub: SOURCE_WORDS[source] };
   const line = signed ? `signed ${signedOn}` : oqWords;
-  return { cents, arrCents: arrOf(cents), source, sourceWords: SOURCE_WORDS[source], billing, signed, startsOn, says, signedOn, openQuote: oq, tile, line,
+  return { cents, arrCents, yearlyCents: yearly, words, source, sourceWords: SOURCE_WORDS[source], billing, signed, startsOn, says, signedOn, openQuote: oq, tile, line,
     dealValueCents: prices.deal, dealDiffers: source !== "deal" && prices.deal !== cents, prices,
     stewardOrgId: f.stewardOrgId || null, sentence: SENTENCE };
 }
@@ -80,9 +88,9 @@ function pick(f) {
 // The record page's MRR row for a linked Steward org: "Not billing yet · $299/mo agreed, first charge Jan 1, 2027".
 function mrrRow(p) {
   if (!p) return null;
-  if (p.billing) return `${usd(p.cents)}/mo`;
+  if (p.billing) return p.words || `${usd(p.cents)}/mo`;
   if (p.source === "deal") return "Not billing yet";
-  return `Not billing yet · ${usd(p.cents)}/mo agreed${p.startsOn ? `, first charge ${dayWords(p.startsOn)}` : ""}`;
+  return `Not billing yet · ${p.words || `${usd(p.cents)}/mo`} agreed${p.startsOn ? `, first charge ${dayWords(p.startsOn)}` : ""}`;
 }
 
 // deals: rows with { id, value_cents, close_date, linked_org_ids?, org_id? }. Returns Map(dealId → pick()).
@@ -96,7 +104,7 @@ async function forDeals(query, deals) {
     safe(query(`SELECT DISTINCT ON (deal_id) deal_id, price_cents, start_on::text AS start_on, accepted_at FROM sales_quotes
                  WHERE status = 'accepted' AND deal_id = ANY(?) ORDER BY deal_id, accepted_at DESC NULLS LAST`, [dealIds])),
     // SALES-6: the newest quote sent (a link or an order made) and still open.
-    safe(query(`SELECT DISTINCT ON (deal_id) deal_id, version, price_cents, link_made_at FROM sales_quotes
+    safe(query(`SELECT DISTINCT ON (deal_id) deal_id, version, price_cents, billing, link_made_at FROM sales_quotes
                  WHERE status = 'sent' AND expires_at > NOW() AND deal_id = ANY(?) ORDER BY deal_id, version DESC`, [dealIds])),
   ]);
   const stewardOf = new Map(links.map(r => [r.id, r.steward_org_id]));
@@ -110,7 +118,7 @@ async function forDeals(query, deals) {
     stewardIds.length ? SIGNALS.readFacts(query, stewardIds) : {},
   ]);
   const orderOf = o => ({ at: o.signed_at ? new Date(o.signed_at).getTime() : 0,
-    priceCents: o.interval === "year" ? Math.round(Number(o.price_cents) / 12) : Number(o.price_cents),
+    priceCents: perMonthCents(o.price_cents, o.interval), ...(o.interval === "year" ? { yearlyCents: perYearCents(o.price_cents, "year") } : {}),
     startOn: o.first_charge_at ? civil(o.first_charge_at, o.timezone) : o.first_charge_on || null });
   for (const d of deals) {
     const sid = stewardFor(d);
@@ -120,8 +128,9 @@ async function forDeals(query, deals) {
     const q = quotes.find(x => x.deal_id === d.id);
     const quote = q ? { at: q.accepted_at ? new Date(q.accepted_at).getTime() : 0, priceCents: Number(q.price_cents), startOn: q.start_on } : null;
     const oq = openQuotes.find(x => x.deal_id === d.id);
-    const openQuote = oq ? { priceCents: Number(oq.price_cents), sentAt: oq.link_made_at ? new Date(oq.link_made_at).getTime() : null, version: oq.version } : null;
-    out.set(d.id, pick({ dealValueCents: d.value_cents, stripeCents: f ? f.mrrNowCents : 0, order: ord ? orderOf(ord) : null, quote, openQuote, agreedCents: f ? f.mrrAgreedCents : 0,
+    const oqYear = oq && oq.billing === "yearly" ? "year" : "month";
+    const openQuote = oq ? { priceCents: perMonthCents(oq.price_cents, oqYear), ...(oqYear === "year" ? { yearlyCents: perYearCents(oq.price_cents, "year") } : {}), sentAt: oq.link_made_at ? new Date(oq.link_made_at).getTime() : null, version: oq.version } : null;
+    out.set(d.id, pick({ dealValueCents: d.value_cents, stripeCents: f ? f.mrrNowCents : 0, order: ord ? orderOf(ord) : null, quote, openQuote, agreedCents: f ? f.mrrAgreedCents : 0, agreedYearlyCents: f ? f.mrrAgreedYearlyCents : null,
       firstChargeOn: f ? f.firstChargeOn : null, closeDate: d.close_date, stewardOrgId: sid }));
   }
   return out;
@@ -149,7 +158,7 @@ async function attach(query, rows) {
   for (const r of rows) {
     const p = m.get(r.id);
     if (!p) continue;
-    Object.assign(r, { price_cents: p.cents, arr_cents: p.arrCents, price_source: p.source, price_says: p.says, price_billing: p.billing,
+    Object.assign(r, { price_cents: p.cents, arr_cents: p.arrCents, price_words: p.words, price_yearly_cents: p.yearlyCents, price_source: p.source, price_says: p.says, price_billing: p.billing,
       price_signed: p.signed, billing_starts_on: p.startsOn, price_deal_differs: p.dealDiffers,
       price_line: p.line, price_tile: p.tile, price_open_quote: p.openQuote });
   }

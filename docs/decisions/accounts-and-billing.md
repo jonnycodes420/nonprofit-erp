@@ -445,6 +445,14 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - The Price tile is `customerPrice.pick().tile`: an open quote whose price differs from the lead price is named beside it ("$299/mo deal value · $149/mo quote sent Nov 25, not signed") with **Use $149 as the deal value** (one POST, Undo is the value PATCH); a signed price says "signed Nov 26". ARR follows the lead price. The board card's subline is `pick().line`.
 - With no sales mailbox connected, Last touch and Now say email can't count, with the link to Sales settings, where the mailbox is first. A mailbox keeps mail from 90 days before it was connected (`email.BACKFILL_DAYS`). A `/book` booking with a time is a meeting touch; a Calendly booking made on Calendly's own page never reaches Steward.
 
+## ORDER-2 · an order can bill once a year (2026-11-30)
+
+- A quote bills Monthly or Yearly (`sales_quotes.billing`). A yearly quote's `price_cents` and `list_cents` are the year's; its list is the annual list (ANNUAL_MONTHS × the monthly list). Send to sign makes a yearly order from it, with the quote's term. The SALES-3 quote link bills monthly only and refuses a yearly quote.
+- A price's monthly figure, yearly figure and words are `shared/numbers/orderFigures.js` `perMonthCents` / `perYearCents` / `priceWords` ("$1,788 a year ($149/mo)"), and nowhere else. A yearly price's ARR is the year exactly, never the rounded month × 12.
+- A yearly order's page says "$X a year, billed once on <day> · that's $Y a month", when it renews and the term; a monthly order's snapshot is as ORDER-1 made it.
+- Billing in her app and the first-charge reminder read the org's newest signed order (`priceFor` source `order`, after free-until and a negotiated rate; an order signed by an org already paying is left out).
+- An unsigned order that a new one replaces records `start_links.replaced_by`; her old link opens the newest order for the same org and signer, saying which it replaced. `tests/order1.test.js` §7.
+
 ## POLISH-14 · viewers don't export unless an admin turns it on (2026-11-27)
 
 - A new org starts with **Viewers can export** off (`orgs.viewer_exports_off` defaults to true, set in

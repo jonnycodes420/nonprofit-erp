@@ -88,7 +88,16 @@ async function priceOfOrgs(query, orgIds, { at = new Date() } = {}) {
   const R = require("../../shared/numbers/records");
   const { orgToday } = require("../../shared/numbers/orgTime");
   const [orgs, counts, terms] = await Promise.all([
-    query(`SELECT id, plan, timezone, billing_mrr_cents, custom_price_cents FROM orgs WHERE id = ANY(?)`, [ids]),
+    // ORDER-2: the org's newest signed order rides this same read (an org already paying when it signed
+    // keeps what Stripe bills: its order recorded the paper, not a price change).
+    query(`SELECT o.id, o.plan, o.timezone, o.billing_mrr_cents, o.custom_price_cents,
+                  ord.price_cents AS order_price_cents, ord.order_json->>'interval' AS order_interval, ord.order_json->>'setupFeeCents' AS order_setup_cents, ord.order_number
+             FROM orgs o
+             LEFT JOIN LATERAL (SELECT l.price_cents, l.order_json, l.order_number FROM start_links l
+                                 WHERE l.org_id = o.id AND l.order_json IS NOT NULL AND l.status IN ('signed', 'completed')
+                                   AND COALESCE(l.order_json->>'subscribed', 'false') <> 'true'
+                                 ORDER BY l.signed_at DESC NULLS LAST LIMIT 1) ord ON true
+            WHERE o.id = ANY(?)`, [ids]),
     R.countRecordsFor(query, ids),
     openTermsByOrg(query, ids),
   ]);
@@ -96,9 +105,18 @@ async function priceOfOrgs(query, orgIds, { at = new Date() } = {}) {
   for (const o of orgs) {
     const records = counts[o.id] || 0;
     out[o.id] = { records, terms: terms[o.id] || [],
-      price: P.priceFor({ org: o, records, terms: terms[o.id] || [], today: orgToday(o, at) }) };
+      price: P.priceFor({ org: o, records, terms: terms[o.id] || [], today: orgToday(o, at), order: orderOf(o) }) };
   }
   return out;
+}
+// The signed order as priceFor reads it: its figures from shared/numbers/orderFigures.js, nowhere else.
+function orderOf(o) {
+  if (!(Number(o.order_price_cents) > 0)) return null;
+  const F = require("../../shared/numbers/orderFigures");
+  const iv = o.order_interval === "year" ? "year" : "month";
+  return { interval: iv === "year" ? "yearly" : "monthly", monthlyCents: F.perMonthCents(o.order_price_cents, iv),
+    yearlyCents: F.perYearCents(o.order_price_cents, iv), words: F.priceWords(o.order_price_cents, iv), number: o.order_number || null,
+    setupCents: Number(o.order_setup_cents) || 0 };
 }
 const priceOfOrg = async (query, orgId, opts) => (await priceOfOrgs(query, [orgId], opts))[orgId] || null;
 

@@ -61,7 +61,7 @@ async function dealPrice(query, id) {
 // The Steward link panel's MRR and ARR rows: the deal's one price, with its sentence.
 function priceOnFacts(facts, p) {
   const P = require("./customerPrice");
-  Object.assign(facts, { mrrRow: P.mrrRow(p), arrCents: p.arrCents, priceSays: p.says, priceSentence: `${p.says}. ${P.SENTENCE}` });
+  Object.assign(facts, { mrrRow: P.mrrRow(p), arrCents: p.arrCents, yearlyCents: p.yearlyCents || null, priceSays: p.says, priceSentence: `${p.says}. ${P.SENTENCE}` });
 }
 
 async function settings(query) {

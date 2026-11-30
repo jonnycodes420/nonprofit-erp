@@ -14,6 +14,8 @@
 "use strict";
 const crypto = require("crypto");
 const { orderFigures, usd } = require("../../shared/numbers/orderFigures");
+// The term a quote names (SALES-3), in words. The quote and the order read them here.
+const TERM_WORDS = { month_to_month: "Month to month", twelve_months: "Twelve months, then month to month" };
 const PRICING = require("../billing/pricing");
 const TERMS = require("../../shared/terms.json");
 
@@ -27,11 +29,12 @@ const DEFAULTS = {
   planDetail: "Donors, gifts and receipts, letters, events, volunteers, Atlas, giving pages, integrations. Unlimited users.",
   setupDetail: "We move your donor file in, connect Stripe, QuickBooks and Outlook, and spend an hour with your team.",
 };
+const MONTH_TO_MONTH = "Month to month. No long contract.";
 // The short version of the terms, as the mockup has it. The full Terms are linked beside it.
 const SHORT_TERMS = [
   "Your donors' data is yours. Export all of it any time, and we delete it when you leave.",
   "Steward never emails your donors unless someone at your organization presses Send.",
-  "Month to month. No long contract.",
+  MONTH_TO_MONTH,
   "Setup fees aren't refunded once setup has started.",
 ];
 
@@ -78,6 +81,8 @@ function validateOrder(b = {}) {
   if (Number.isInteger(b.listCents) && b.listCents > 0) order.listCents = b.listCents;
   if (b.fromQuote && typeof b.fromQuote === "object") order.fromQuote = { id: clean(b.fromQuote.id, 64), version: Number(b.fromQuote.version) || 1 };
   if (b.agreementVersion) order.agreementVersion = clean(b.agreementVersion, 40);
+  // ORDER-2: the quote's term travels with a yearly order (a monthly order's page is unchanged).
+  if (interval === "year" && TERM_WORDS[b.term]) order.term = b.term;
   return { ok: true, order };
 }
 
@@ -105,13 +110,17 @@ function buildSnapshot({ order, orderNumber: number, version, orgName, preparedB
   const per = f.interval === "year" ? "year" : "month";
   const first = dateWords(f.firstChargeAt, tz);
   const dom = dayOfMonth(f.firstChargeAt, tz);
-  const then = f.interval === "year"
-    ? `Then ${usd(f.priceCents)} every year on ${monthDay(f.firstChargeAt, tz)}.`
+  const yearly = f.interval === "year";
+  const termWords = yearly && TERM_WORDS[order.term] ? TERM_WORDS[order.term] : null;
+  const then = yearly
+    ? `Then ${usd(f.priceCents)} every year on ${monthDay(f.firstChargeAt, tz)}, when it renews.${termWords ? ` Term: ${termWords}.` : ""}`
     : `Then ${usd(f.priceCents)} on the ${ordinal(dom)} of each month${dom > 28 ? " (the month's last day when it is shorter)" : ""}.`;
+  // ORDER-2: a yearly price says plainly when it is billed and what it comes to a month.
+  const billedOnce = yearly ? `${usd(f.yearlyCents)} a year, billed once on ${first} · that's ${usd(f.monthlyCents)} a month. ` : "";
   // SALES-6: below a list price the plan line says so, as the quote did.
   const list = order.listCents > f.priceCents ? ` List price ${usd(order.listCents)} / ${per}; this is the price agreed with Steward for ${orgName}.` : "";
   const lines = [
-    { key: "plan", label: order.planName, detail: `${order.planDetail}${list}`, cents: f.priceCents, amount: `${usd(f.priceCents)} / ${per}` },
+    { key: "plan", label: order.planName, detail: `${billedOnce}${order.planDetail}${list}`, cents: f.priceCents, amount: `${usd(f.priceCents)} / ${per}` },
     { key: "setup", label: "Hands-on setup", detail: order.setupDetail, cents: f.setupCents, amount: f.setupWaived ? "Waived" : usd(f.setupCents) },
     f.startOn
       ? { key: "free", label: `Until ${first}`, detail: `Starts the day you sign. Nothing is charged before ${first}; cancel any time before then and you pay nothing.`, cents: 0, amount: "$0" }
@@ -128,8 +137,11 @@ function buildSnapshot({ order, orderNumber: number, version, orgName, preparedB
     billingEmail: order.signerEmail,
     lines, total, note: order.note || null,
     figures: { priceCents: f.priceCents, interval: f.interval, setupCents: f.setupCents, freeDays: f.freeDays,
-      firstChargeAt: f.firstChargeAt.toISOString(), firstChargeOn: first, firstChargeCents: f.firstChargeCents, todayCents: 0 },
-    shortTerms: SHORT_TERMS,
+      firstChargeAt: f.firstChargeAt.toISOString(), firstChargeOn: first, firstChargeCents: f.firstChargeCents, todayCents: 0,
+      // ORDER-2: a yearly order carries its billing and both figures (a monthly order's figures are as they were).
+      ...(yearly ? { billing: f.billing, yearlyCents: f.yearlyCents, monthlyCents: f.monthlyCents } : {}) },
+    // A yearly order isn't month to month: its short terms name the quote's term instead.
+    shortTerms: yearly ? SHORT_TERMS.map(t => (t === MONTH_TO_MONTH ? `${termWords || TERM_WORDS.month_to_month}. Billed once a year.` : t)) : SHORT_TERMS,
     // SALES-6: an order made from a quote carries the customer agreement the quote did, without its
     // paper signature block (agreementBlock.js): the fields below it are the signature.
     ...(order.agreementVersion ? { agreement: agreementFor(order.agreementVersion) } : {}),
@@ -183,5 +195,5 @@ function updatedWords(at) {
   return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" })} at ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`;
 }
 
-module.exports = { DEFAULTS, DEFAULT_FREE_DAYS, SHORT_TERMS, TERMS_VERSION: TERMS.version, validateOrder, orderNumber,
+module.exports = { TERM_WORDS, DEFAULTS, DEFAULT_FREE_DAYS, SHORT_TERMS, TERMS_VERSION: TERMS.version, validateOrder, orderNumber,
   buildSnapshot, snapshotSha, shownSha, snapshotText, signedStamp, updatedWords, canonical, usd };
