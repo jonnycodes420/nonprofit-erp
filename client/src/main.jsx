@@ -324,6 +324,7 @@ function Root() {
           <Route path="/today"     element={<Navigate to="/dashboard" replace />} />
           {/* HONEST-5: /app went through "*" to "/"; with "*" a 404 now, it says where it goes itself. */}
           <Route path="/app"       element={<Navigate to="/dashboard" replace />} />
+          <Route path="/home"      element={<Navigate to="/dashboard" replace />} />   {/* Home's own name, as /today */}
           {/* NAV-1 §2 — the dashboards folded into Reports, so an old
               /dashboards bookmark lands on the board dashboard inside it.
               `?report=` is the one mechanism App.jsx already uses for a link
