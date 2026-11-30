@@ -125,7 +125,9 @@ app.put("/portfolio/officers/:userId/color", requireAuth, requireAdmin, requireC
 async function pipelineHead(PL, query, orgId, sc, isAdmin) {
   const mine = await PL.pipelineCounts(query, orgId, sc);
   const all = mine.scope === "all" || !isAdmin ? null : await PL.pipelineCounts(query, orgId, { scope: "all" });
-  return { ...mine, all: all ? { inPipeline: all.inPipeline, lapsed: all.lapsed, sentence: `Every fundraiser's board: ${all.sentence.replace(/^./, c => c.toLowerCase())}` } : null };
+  // LEDGER-1 walk: when her board IS every board (the same counts), the second sentence only repeats the first.
+  const same = all && all.inPipeline === mine.inPipeline && all.lapsed === mine.lapsed;
+  return { ...mine, all: all && !same ? { inPipeline: all.inPipeline, lapsed: all.lapsed, sentence: `Every fundraiser's board: ${all.sentence.replace(/^./, c => c.toLowerCase())}` } : null };
 }
 app.get("/pipeline", requireAuth, wrap(async (req, res) => {
   const { orgId, userId } = req.user;
