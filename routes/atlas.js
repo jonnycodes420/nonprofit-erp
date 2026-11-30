@@ -71,9 +71,11 @@ const CA = require("../server/atlas/campaignAsk");   // ATLAS-11 item 1: a campa
 
 const PROP = require("../server/atlas/proposal");   // SENDS-1: Atlas proposes, she saves
 const RQ = require("../server/atlas/resume");   // FLOWS-16: a question resumes whole; a follow-up finds the person talked about
+const IC = require("../server/atlas/inContext");   // ATLAS-14: the screen, the hard lines, a fix and its Approve
 function mount(ctx) {
 const { query, run, wrap, requireAuth, checkWriteAccess, actor, uuid, orgTz, agentGate, maybeStartJourneyFromServer } = ctx;
 require("./atlasMore").mount({ query, wrap, requireAuth, agentGate });   // ATLAS-3
+IC.mount({ app: routers.r0, query, run, wrap, requireAuth, checkWriteAccess, actor });   // ATLAS-14: Approve, Undo, Discard
 const app = routers.r0;
 const AT = () => import("../shared/atlas.js");
 const VM = () => import("../shared/voiceMemo.js");
@@ -238,6 +240,7 @@ async function requestOut(orgId, id) {
     lines, waiting, spoke: m.status === "needs_answers" ? (read.atlas && read.atlas.spoke) || "" : (read.atlas && read.atlas.spoke) || RS.spokeOver(AT_.spokeFor(lines, waiting), lines),   // ATLAS-8: never "found" over a can't   // MONEY-3: "Here's what I found." over an answer
     timings: read.atlas && read.atlas.timings, undoneAt: m.undone_at, follows: (read.atlas && read.atlas.follows) || null,   // ATLAS-3: the request this one followed
     proposal: read.atlas && read.atlas.proposal ? read.atlas.proposal : null,   // SENDS-1: what Save will write, or what it wrote
+    fixes: await IC.forRequest({ query }, orgId, id),   // ATLAS-14: each card, and what Approve or Undo did
     groupPlan: GA.publicPlan(read.atlas && read.atlas.groupPlan),   // ATLAS-7: the one confirm, and what Do it did
     readingOff: m.status === "needs_answers" ? null : RS.readingOffLine(m.ai, lines) };   // ATLAS-8 item 6: said first, over an answer given half-blind
 }
@@ -749,6 +752,16 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         break;
       }
       case "cant_know": await log({ kind: "answer", state: "done", line: st.line }); break;   // ATLAS-6: said plainly, never the question echoed
+      case "in_context": {   // ATLAS-14: a hard line, an answer about the screen, or a fix's card (Approve writes it)
+        if (st.refused) { await log({ kind: "refused", state: "refused", line: st.line }); break; }
+        if (st.fixId) await IC.attach({ run }, orgId, st.fixId, m.id);
+        for (const it of st.propose || []) {
+          if (it.kind === "draft" && signature == null) signature = await PROP.signatureFor(orgId, req.user.userId).catch(() => "");
+          propose.push({ pid: newId("pi"), ...it, ...(it.kind === "draft" ? { body: PROP.withSignature(it.body, signature) } : {}) });
+        }
+        await log({ kind: "answer", state: "done", line: st.line, ...(st.donorId ? person(st.donorId) : {}) });
+        break;
+      }
       case "group_plan": await log(await GA.propose({ req, query, run, asHer: (method, path, body) => asHer(req, method, path, body), memoId: m.id, step: st, today })); break;   // ATLAS-7
       case "top100": await log(await require("../server/majorGifts/top100Atlas").answer({ req, query, step: st, today, top100Rows: require("../server/majorGifts/top100").top100Rows })); break;   // TOP100-1
       case "about": {
@@ -902,7 +915,9 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const t0 = Date.now();
   req.atlasT0 = t0;
   const orgId = req.user.orgId;
-  const text = String((req.body && req.body.text) || "").replace(/\s+/g, " ").trim();
+  let text = String((req.body && req.body.text) || "").replace(/\s+/g, " ").trim();
+  // ATLAS-14 item 1: the record open on screen is the record "her" and "this donor" mean.
+  if (!req.body.donorId && req.body.screen && typeof req.body.screen.donorId === "string") req.body.donorId = req.body.screen.donorId;
   if (text.length < TEXT_MIN) return res.status(400).json({ error: "empty", sentence: "Tell me what happened, what to do, or what you want to know." });
   if (text.length > TEXT_MAX) return res.status(400).json({ error: "too_long", sentence: "That's too long for me. Say it in a few sentences." });
   PG.set(req, "Reading what you asked");
@@ -917,6 +932,9 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   ]);
   if (org && org.agent_paused_at) return res.status(503).json({ error: "paused", sentence: `${atlasName()} is paused for this organization, so I did nothing.` });
   const today = await atlasToday(orgId, tz);
+  // ATLAS-14: the hard lines, a question about the screen, and a fix, read in code before anything else.
+  const ic = await IC.read(req, text, req.body, { query, run, actor, today, org: (await query("SELECT vocabulary_json FROM orgs WHERE id=?", [orgId]))[0] || {} });
+  if (ic && ic.text) text = ic.text;
   let onPage = onPage0;
   if (!onPage && prior && prior.onPage) onPage = prior.onPage;
   const talkedAbout = RQ.personInConversation(prior);   // FLOWS-16 item 3
@@ -930,13 +948,14 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-7: a group ask ("every donor who gave over 1000 … in my top 100 … a journey") is read in code, never as one person.
   // ACCESS-4: a question about a page the asker can't open (billing, the Major Gifts page) is refused in one sentence.
   const pageNo = require("../server/auth/roleRules").atlasRefusal(text, req.user);
-  const group = pageNo ? null : await GA.read(text);
+  const inCtx = !pageNo && ic && ic.steps ? ic.steps : null;
+  const group = pageNo || inCtx ? null : await GA.read(text);
   // FLOWS-13 item 6 (W-1114-Atlas-23): what code answers for certain is known before any model is
   // asked. ATLAS-6's shapes (a setting, a thing not kept, a forecast, an amount) and a question that
   // names nothing Steward keeps (server/atlas/noSource.js) skip the model's read and the lookup loop.
   // ATLAS-8: "list them" after an answer, LYBUNT, Home's figures: rows a screen already holds.
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk).
-  const early = pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : group ? null : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
+  const early = pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : inCtx ? inCtx : group ? null : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
     || BA.read(text, await all.catch(() => [])) || await answeredInCode(orgId, text, { today, all }));
   const read = group ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: [group], code: true }
     : early ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: early, code: true }

@@ -111,4 +111,4 @@ export function viewerRefusal(method, path, { exportsOff = false } = {}) {
 }
 
 // Atlas: the kinds of step that only read. Everything else is refused for a viewer.
-export const ATLAS_READ_KINDS = new Set(["question", "find", "about", "prior_rows", "population", "population_call", "home_figure", "campaign_ask"]);   // ATLAS-8, ATLAS-9: rows already on a screen are reads
+export const ATLAS_READ_KINDS = new Set(["question", "find", "about", "prior_rows", "population", "population_call", "home_figure", "campaign_ask", "in_context"]);   // ATLAS-14: a viewer is answered about the screen; a fix becomes words, never a card   // ATLAS-8, ATLAS-9: rows already on a screen are reads
