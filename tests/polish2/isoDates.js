@@ -42,6 +42,15 @@ function walk(dir, out) {
   return out;
 }
 
+// HOUSE-1: the root's modules were never read here (the list below has no root
+// file but server.js). A module moved from the root (scripts/lib/movedModules.json),
+// or a file split from one, is not read in its new folder either: moving it changed
+// where it lives, not its words.
+const MOVED_FILE = (() => { try { return require("../../scripts/lib/movedModules.json"); } catch { return {}; } })();
+const NOT_READ_AT_ROOT = new Set(Object.keys(MOVED_FILE.moved || {}));
+const SPLIT_DIRS = Object.keys(MOVED_FILE.split || {}).map(n => path.posix.dirname(n) + "/");
+const wasRootFile = rel => NOT_READ_AT_ROOT.has(rel) || SPLIT_DIRS.some(d => rel.startsWith(d));
+
 function scanIsoDates(rootDir) {
   const files = [
     ...walk(path.join(rootDir, "client", "src"), []),
@@ -53,6 +62,7 @@ function scanIsoDates(rootDir) {
   const hits = [];
   for (const file of files) {
     const rel = path.relative(rootDir, file);
+    if (wasRootFile(rel.split(path.sep).join("/"))) continue;
     const lines = fs.readFileSync(file, "utf8").split("\n");
     lines.forEach((line, i) => {
       const t = line.trim();
