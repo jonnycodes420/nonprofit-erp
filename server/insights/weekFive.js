@@ -127,8 +127,14 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     const ids = [...new Set(live.flatMap(r => (r.move && r.move.ids) || [r.donor_id]))];
     const { gifts, talks, outcomes } = preview ? { gifts: new Map(), talks: [], outcomes: new Set() } : await evidence(orgId, ctx, ids);
     const open = [], done = [];
+    // LEDGER-1 item 4: the row keeps its place all week, but its words (what, say, ask, when) are read from
+    // today's deck when the same move is still in it, so a gift's amount, fund or date is never a copy
+    // stored on Monday. A move that has left the deck keeps the words it was stored with.
+    const today = new Map((ctx.ranked || []).map(c => [`${c.lead}|${c.m.kind}|${c.m.itemKey}`, c.m]));
     for (const r of live) {
-      const m = r.move || {};
+      const kept = r.move || {};
+      const now = today.get(`${r.donor_id}|${kept.kind}|${kept.itemKey}`);
+      const m = now ? { ...kept, what: now.what || "", say: now.say || null, ask: now.ask || null, when: now.when || null, whenFrom: now.whenFrom || null, why: now.why || null } : kept;
       const out = { id: r.id || null, donorId: r.donor_id, name: m.name, pill: m.pill, tab: m.tab, kind: m.kind, itemKey: m.itemKey, ids: m.ids,
         stakeCents: m.stakeCents, stakeWords: money(m.stakeCents), figure: m.figure, figureWords: figureWords(m.figure),
         what: m.what, say: m.say, ask: m.ask, when: m.when, whenFrom: m.whenFrom, calledOn: r.called_on || null };

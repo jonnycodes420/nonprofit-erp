@@ -49,7 +49,7 @@
     "server/imports/combined.js": 1,
     "server/imports/gifts.js": 1,
     "server/imports/routes.js": 6,
-    "server/majorGifts/routes.js": 10,
+    "server/majorGifts/routes.js": 9,
     "server/org/publicPages.js": 3,
     "server/outreach/helpers.js": 1,
     "server/outreach/journeys.js": 5,

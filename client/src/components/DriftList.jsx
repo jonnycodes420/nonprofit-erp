@@ -39,7 +39,8 @@ export function DriftList({ onSelectDonor, onBack }) {
         <p style={{ fontSize: 13.5, color: T.ink3, margin: "6px 0 10px", lineHeight: 1.5 }}>
           {c.high > 0 ? `${c.high} past their own pattern: ${fmtFull(d.atRiskAmount)} at risk, the sum of what they usually give. ` : ""}
           {c.medium > 0 ? `${countLabel(c.medium, "early sign")}: ${EARLY_SIGNS_MEANING}.` : ""}
-          {!c.anyDrifting ? "Nobody is past their own pattern. Steward watches every donor's own giving rhythm." : ""}
+          {!c.anyDrifting ? "Nobody on this list is past their own pattern. Steward watches every donor's own giving rhythm." : ""}
+          {d.handled && d.handled.sentence ? <span data-testid="drift-handled" style={{ display: "block" }}>{d.handled.sentence}</span> : null}
         </p>
         {high.length > 0 && <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{high.map(row)}</ul>}
         {early.length > 0 && <>
