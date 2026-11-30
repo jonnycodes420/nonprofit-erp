@@ -27,7 +27,10 @@ const quoteLimiter = rateLimit("salesQuoteLimiter", {
 function mount(app, { query, run, wrap, door, salesLimiter, whoOf, send, billing }) {
   const ctx = { query, run };
   const { withAmbientTransaction } = require("../../db/query");
-  const shape = q => ({ ...q, addons: q.addons || [], includes: q.includes || [], state: Q.linkState(q, Date.now()) });
+  // ORDER-2: each version's price in words, "$1,788 a year ($149/mo)" or "$149/mo" (orderFigures.priceWords).
+  const FIG = require("../../../shared/numbers/orderFigures");
+  const shape = q => ({ ...q, addons: q.addons || [], includes: q.includes || [], state: Q.linkState(q, Date.now()),
+    priceWords: FIG.priceWords(q.price_cents, Q.intervalOf(q)), listWords: FIG.priceWords(q.list_cents, Q.intervalOf(q)) });
   // Each route names its gates on its own line, so the route inventory (tenant-matrix) can read them.
 
   app.get("/ops/sales/deals/:id/quotes", salesLimiter, door, wrap(async (req, res) => {
@@ -35,9 +38,9 @@ function mount(app, { query, run, wrap, door, salesLimiter, whoOf, send, billing
     const orders = await SEND.ordersFor(query, quotes);
     const newest = quotes.find(x => x.status !== "superseded") || null;
     const can = newest ? await SEND.canOrder(query, newest) : { ok: false, message: "Save a quote first: the order is made from its terms." };
-    res.json({ ok: true, quotes: quotes.map(q => ({ ...shape(q), order: q.start_link_id ? orders.get(q.start_link_id) || null : null })), plans, terms: Q.TERMS, defaultStart: Q.DEFAULT_START,
+    res.json({ ok: true, quotes: quotes.map(q => ({ ...shape(q), order: q.start_link_id ? orders.get(q.start_link_id) || null : null })), plans, terms: Q.TERMS, billing: Q.BILLING, annualMonths: require("../../../shared/pricing.js").ANNUAL_MONTHS, defaultStart: Q.DEFAULT_START,
       send: { ok: can.ok, says: can.ok ? can.says : can.message },
-      sentences: { price: "The monthly price in the quote. Below the list price it needs a reason, kept with the quote and not shown to the customer.",
+      sentences: { price: "The price in the quote, monthly or for the year when it bills yearly (a yearly price is also shown a month: the year ÷ 12). Below the list price it needs a reason, kept with the quote and not shown to the customer.",
         value: "When a quote is accepted, the deal's value becomes its monthly price." } });
   }));
   app.post("/ops/sales/deals/:id/quotes", salesLimiter, door, wrap(async (req, res) => {

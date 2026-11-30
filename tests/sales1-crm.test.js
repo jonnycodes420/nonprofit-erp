@@ -544,6 +544,21 @@ function pdfText6(buf) {
   ok("§16 Send to sign makes the order from the quote's terms and hands back its link", send6.status === 201 && send6.body.path === `/start/${send6.body.token}`
     && sent6.body.order && sent6.body.order.snapshot.figures.priceCents === 14900 && sent6.body.order.snapshot.figures.firstChargeOn === dayWords6(start6, true)
     && (await q(`SELECT status FROM sales_quotes WHERE id = $1`, [B6.quoteId]))[0].status === "sent", send6.body);
+  // ORDER-2: a quote that bills once a year, sent and not signed: its order is yearly, the tile and the card lead with
+  // the pair, and ARR is the year exactly ($1,490.00, not $124.17 × 12). A yearly quote that differs from the lead price
+  // is named as its pair. RED on main: no Billing on a quote; the unsigned order's year read as "$1,490/mo agreed".
+  const v2 = await S(sup, "POST", `/deals/${B6.dealId}/quotes`, { plan: "bundle", billing: "yearly", price: "1490", reason: "beta", start_on: start6, term: "twelve_months" });
+  const send7 = await S(sup, "POST", `/deals/${B6.dealId}/send-to-sign`, {});
+  const head7 = (await S(sup, "GET", `/deals/${B6.dealId}/header`)).body.header || {};
+  const card7 = (await S(sup, "GET", `/list/deal?view=${view({})}`)).body.rows.find(r => r.id === B6.dealId) || {};
+  const [ord7] = send7.body.id ? await q(`SELECT order_json->>'interval' AS iv, price_cents FROM start_links WHERE id = $1`, [send7.body.id]) : [{}];
+  ok("§16 ORDER-2: a yearly quote sent makes a yearly order; the tile and the card read \"$1,490 a year ($124.17/mo)\" and ARR is $1,490.00",
+    v2.status === 201 && send7.status === 201 && ord7.iv === "year" && Number(ord7.price_cents) === 149000 && head7.priceTile && head7.priceTile.main === "$1,490 a year ($124.17/mo)"
+    && head7.priceWords === "$1,490 a year ($124.17/mo)" && head7.valueCents === 12417 && head7.arrCents === 149000 && head7.yearlyCents === 149000
+    && card7.price_words === head7.priceWords && card7.arr_cents === 149000, { tile: head7.priceTile, arr: head7.arrCents, card: card7.price_words, ord7 });
+  const oq7 = PRICE.pick({ dealValueCents: 29900, openQuote: { priceCents: 12417, yearlyCents: 149000, sentAt: testNow(), version: 2 } });
+  ok("§16 ORDER-2: a yearly quote that differs from the lead price is named as its pair beside it", oq7.tile.sub === `$1,490 a year ($124.17/mo) quote sent ${sentOn}, not signed`
+    && oq7.line === oq7.tile.sub && oq7.arrCents === 358800, oq7.tile);
   if (billingMock) billingMock.close();
   for (const o of [SIX_A, SIX_B]) await wipeOrg(o);
 

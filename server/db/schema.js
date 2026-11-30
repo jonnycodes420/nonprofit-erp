@@ -112,6 +112,7 @@ async function runSchemaInit(pool) {
   await require("./ddl/book1").run(pool);   // BOOK-1: the time picked on /book
   await require("./ddl/onboard5").run(pool);   // ONBOARD-5: the ten-step setup page
   await require("./ddl/order1").run(pool);   // ORDER-1: the order on the close link, and its signature
+  await require("./ddl/order2").run(pool);   // ORDER-2: a quote's billing (monthly or yearly), and the order that replaced an unsigned one
   await require("./ddl/polish11").run(pool);   // POLISH-11: a volunteer status change keeps its Undo window
 // SPLIT-2 db.js piece 49
 }

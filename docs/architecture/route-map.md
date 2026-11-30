@@ -44,9 +44,9 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /ops/numbers` | `server/admin/opsNumbersRoutes.js` | `server/admin/opsNumbers.js` card() |
 | `POST /ops/numbers/check-org` | `server/admin/opsNumbersRoutes.js` | `server/jobs/jobQueue.js` enqueue() |
 | `POST /ops/numbers/test-org` | `server/admin/opsNumbersRoutes.js` | the handler itself |
-| `GET /ops/pricing` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrgs(), termSentence()<br>`shared/numbers/records.js`<br>`shared/pricing.js` bandById(), bandPrice(), planDisplayName()<br>→ `shared/numbers/households.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js` |
-| `POST /ops/pricing/:orgId/terms` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrg(), readTerm(), setTerm(), termSentence()<br>→ `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
-| `POST /ops/pricing/terms/:id/end` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` endTerm(), priceOfOrg()<br>→ `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
+| `GET /ops/pricing` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrgs(), termSentence()<br>`shared/numbers/records.js`<br>`shared/pricing.js` bandById(), bandPrice(), planDisplayName()<br>→ `shared/numbers/households.js`, `shared/numbers/money.js`, `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
+| `POST /ops/pricing/:orgId/terms` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrg(), readTerm(), setTerm(), termSentence()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
+| `POST /ops/pricing/terms/:id/end` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` endTerm(), priceOfOrg()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
 | `POST /ops/pricing/terms/:id/stripe` | `server/admin/opsPricingRoutes.js` | `server/admin/quotePrice.js` ensureQuotePrices() |
 | `POST /ops/rollback` | `server/admin/shipRoutes.js` | the handler itself |
 | `POST /ops/sales/activities` | `server/admin/sales/routes.js` | `server/admin/sales/activities.js` create() |
@@ -75,7 +75,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /ops/sales/deals/:id/next-step` | `server/admin/sales/routesE.js` | `server/admin/sales/now.js` acceptNext() |
 | `GET /ops/sales/deals/:id/orders` | `server/admin/sales/routesH.js` | `server/onboard/order.js` signedStamp()<br>`server/onboard/startLink.js` linkState()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
 | `POST /ops/sales/deals/:id/partners` | `server/admin/sales/routesB.js` | `server/admin/sales/partners.js` attach()<br>→ `shared/numbers/partnerPayout.js` |
-| `GET /ops/sales/deals/:id/quotes` | `server/admin/sales/routesC.js` | `server/admin/sales/quotes.js` forDeal(), plansOf()<br>`server/admin/sales/sendToSign.js` canOrder(), ordersFor()<br>→ `shared/numbers/orderFigures.js` |
+| `GET /ops/sales/deals/:id/quotes` | `server/admin/sales/routesC.js` | `server/admin/sales/quotes.js` forDeal(), plansOf()<br>`server/admin/sales/sendToSign.js` canOrder(), ordersFor()<br>`shared/pricing.js` ANNUAL_MONTHS()<br>→ `shared/numbers/orderFigures.js` |
 | `POST /ops/sales/deals/:id/quotes` | `server/admin/sales/routesC.js` | `server/admin/sales/quotes.js` save() |
 | `POST /ops/sales/deals/:id/send-to-sign` | `server/admin/sales/routesC.js` | `server/admin/sales/sendToSign.js` sendToSign()<br>→ `shared/numbers/orderFigures.js` |
 | `POST /ops/sales/deals/:id/stage` | `server/admin/sales/routes.js` | `server/admin/sales/records.js` setStage() |
@@ -364,7 +364,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /billing/donor-band` | `routes/billing.js` | the handler itself |
 | `POST /billing/donor-band/dismiss` | `routes/billing.js` | the handler itself |
 | `GET /billing/invoices` | `server/billing/invoices.js` | the handler itself |
-| `GET /billing/status` | `routes/billing.js` | `server/admin/priceTerms.js` priceOfOrg()<br>`server/billing/closeLink.js` firstChargeSentence()<br>`shared/numbers/orgTime.js` civilOf()<br>→ `shared/numbers/records.js` |
+| `GET /billing/status` | `routes/billing.js` | `server/admin/priceTerms.js` priceOfOrg()<br>`server/billing/closeLink.js` firstChargeSentence()<br>`shared/numbers/orgTime.js` civilOf()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/records.js` |
 | `POST /billing/trial-reminders/run` | `routes/billing.js` | the handler itself |
 | `POST /lost-and-found/benchmark` | `routes/billing.js` | the handler itself |
 | `POST /lost-and-found/lead` | `routes/billing.js` | `server/admin/sales/inbound.js` after() |
@@ -1490,7 +1490,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /ops/onboarding/readouts` | `server/onboard/opsBoardRoutes.js` | `server/insights/insightsData.js` insightsFor()<br>`server/onboard/dayOne.js` readout()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/index.js`, `shared/numbers/ask.js`, `shared/numbers/onboardTotals.js`, `shared/numbers/pledges.js`, `shared/numbers/tags.js` |
 | `GET /ops/onboarding/stuck` | `server/onboard/opsConciergeRoutes.js` | `server/onboard/stuck.js` list() |
 | `GET /public/start/:token` | `server/onboard/startRoutes.js` | `server/onboard/orderRoutes.js` confirmation(), page(), signatureOf()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
-| `GET /public/start/:token/order.pdf` | `server/onboard/orderRoutes.js` | `server/onboard/startLink.js` linkState(), sha256()<br>→ `shared/numbers/orgTime.js` |
+| `GET /public/start/:token/order.pdf` | `server/onboard/orderRoutes.js` | `server/onboard/startLink.js` linkState()<br>→ `shared/numbers/orgTime.js` |
 | `POST /public/start/:token/sign` | `server/onboard/startRoutes.js` | `server/onboard/orderRoutes.js` confirmation(), page(), sign(), signatureOf()<br>`server/onboard/startComplete.js` stampPaperDone()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
 
 ## org

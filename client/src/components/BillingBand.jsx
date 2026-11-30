@@ -37,8 +37,10 @@ export function BillingBand({ billing, isAdmin }) {
     free_until: b.freeUntil ? `Free through ${displayDate(b.freeUntil)}, as agreed with Jonathan.` : "Free, as agreed with Jonathan.",
     quote: "The price Jonathan quoted for your size.",
     earlier: "Your earlier plan, as Stripe bills it. It stays until Jonathan sets your terms.",
+    order: b.orderNumber ? `The price in your signed order ${b.orderNumber}.` : "The price in your signed order.",
   };
   const priceValue = b.priceSource === "free_until" ? "Free"
+    : b.priceWords ? b.priceWords
     : b.priceUsd != null ? `${usd(b.priceUsd)}${per}`
     : b.quoteLine ? b.quoteLine
     : b.priceSource === "earlier" ? "Nothing billed" : null;
@@ -49,7 +51,7 @@ export function BillingBand({ billing, isAdmin }) {
         {cell("Band", b.band ? b.band.label : "Not set", null, "billing-band-label")}
         {priceValue && cell("Price", priceValue, b.quoteLine && b.priceUsd == null ? null : SOURCE[b.priceSource], "billing-price")}
         {b.intervalLabel && b.priceSource !== "free_until" && b.priceUsd != null && cell("Billed", b.intervalLabel,
-          b.interval === "yearly" ? "Once a year: ten months' price for twelve." : "Every month.", "billing-interval")}
+          b.interval === "yearly" ? (b.priceSource === "order" ? "Once a year, as your signed order says." : "Once a year: ten months' price for twelve.") : "Every month.", "billing-interval")}
         {cell("Records", Number(b.records).toLocaleString("en-US"), b.recordSentence, "billing-records")}
         {b.nextChargeAt && cell("Next charge", day(b.nextChargeAt), null, "billing-next-charge")}
         {b.setupFee && (b.setupFee.paid || b.setupFee.usd != null || b.setupFee.waived) && cell("Setup fee",

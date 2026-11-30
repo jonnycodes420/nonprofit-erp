@@ -9,6 +9,11 @@
 //     fee when there is one: the setup fee waits for the first charge, so
 //     nothing is charged the day she signs).
 // Money is integer cents throughout; words are made by usd() below.
+//
+// ORDER-2: a price billed once a year has a monthly figure (the year ÷ 12, rounded to the cent)
+// and a yearly one (the year's amount exactly, never the rounded month × 12). perMonthCents,
+// perYearCents and priceWords are the one place either is made, for the order, the quote, the
+// sales screens (customerPrice.js), Billing in her app and the reminder (shared/pricing.js).
 "use strict";
 
 const DAY_MS = 86400000;
@@ -30,6 +35,17 @@ function noonIn(day, tz) {
   } catch { return guess; }
 }
 
+const MONTHS_IN_YEAR = 12;
+const isYear = interval => interval === "year" || interval === "yearly";
+// What a price comes to a month: a yearly price ÷ 12 (to the cent); a monthly price as it is.
+const perMonthCents = (priceCents, interval) => (isYear(interval) ? Math.round(Number(priceCents || 0) / MONTHS_IN_YEAR) : Math.round(Number(priceCents || 0)));
+// What a price comes to a year: a yearly price exactly; a monthly price × 12. This is ARR.
+const perYearCents = (priceCents, interval) => (isYear(interval) ? Math.round(Number(priceCents || 0)) : Math.round(Number(priceCents || 0)) * MONTHS_IN_YEAR);
+// The pair every screen shows: "$1,788 a year ($149/mo)", or "$149/mo" for a monthly price.
+const priceWords = (priceCents, interval) => (isYear(interval)
+  ? `${usd(perYearCents(priceCents, interval))} a year (${usd(perMonthCents(priceCents, interval))}/mo)`
+  : `${usd(perMonthCents(priceCents, interval))}/mo`);
+
 // o: { priceCents, interval: "month"|"year", setupFeeCents (null|0 = waived), freeDays, startOn? }
 // signedAtMs: the instant she signs (or "now" for the page before she does). tz: the org's zone.
 function orderFigures(o, signedAtMs, tz) {
@@ -39,9 +55,13 @@ function orderFigures(o, signedAtMs, tz) {
   // A fixed day has no count of free days (it would change at midnight and stale the page's hash).
   const freeDays = fixed ? null : Math.round(Number(o.freeDays));
   const firstChargeAt = fixed ? noonIn(o.startOn, tz) : new Date(signedAtMs + freeDays * DAY_MS);
+  const interval = o.interval === "year" ? "year" : "month";
   return {
     priceCents,
-    interval: o.interval === "year" ? "year" : "month",
+    interval,
+    billing: interval === "year" ? "yearly" : "monthly",
+    monthlyCents: perMonthCents(priceCents, interval),
+    yearlyCents: perYearCents(priceCents, interval),
     setupCents,
     setupWaived: setupCents === 0,
     freeDays, startOn: fixed ? o.startOn : null,
@@ -51,4 +71,4 @@ function orderFigures(o, signedAtMs, tz) {
   };
 }
 
-module.exports = { orderFigures, usd, DAY_MS, noonIn };
+module.exports = { orderFigures, usd, DAY_MS, noonIn, perMonthCents, perYearCents, priceWords, MONTHS_IN_YEAR };

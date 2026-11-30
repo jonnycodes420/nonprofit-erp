@@ -93,6 +93,8 @@ function mount(app, { query, run, wrap, door, salesLimiter, whoOf, send }) {
       stage: d.stage_name, stageKind: d.stage_kind, probability: d.probability, org: d.primary_org_name, orgId: d.org_id,
       // SALES-5: the customer's one price (customerPrice.js, on the row the board reads too), its ARR and its sentence.
       valueCents: d.price_cents, arrCents: d.arr_cents, priceSays: d.price_says, priceSource: d.price_source, billing: d.price_billing,
+      // ORDER-2: the price as the pair ("$1,788 a year ($149/mo)") and, for a yearly price, the year it bills.
+      priceWords: d.price_words || null, yearlyCents: d.price_yearly_cents || null,
       dealValueCents: d.value_cents, dealDiffers: d.price_deal_differs,
       // SALES-6 item 3: what the tile leads with, the open quote beside it, and when a price was signed.
       priceTile: d.price_tile || null, openQuote: d.price_open_quote || null,
