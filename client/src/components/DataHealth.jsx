@@ -12,6 +12,7 @@ import { countLabel } from "../../../shared/countWords.js";
 import { displayOrgDate } from "../lib/orgDay";
 import { KeptHeads, keptSentence } from "./merge/KeptHeads";   // FLOWS-2
 import { SuggestionQueue } from "./dataHealth/SuggestionQueue";   // DATA-1: the queue of suggestions
+import { useAtlasScreen } from "../lib/atlasScreen";   // ATLAS-14: the duplicates on screen are the ones Atlas merges
 
 // DATA-1: the import a receipt's link opened Data health for (?dhImport=), taken once when the app loads,
 // before the Donors list rewrites the address, and handed to the first Data health that mounts.
@@ -200,6 +201,7 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
   const [total, setTotal] = useState(0);
   const [shown, setShown] = useState(PAGE);
   const [cmp, setCmp] = useState(null);
+  useAtlasScreen({ page: "health", pairs: (cmp ? [cmp] : (pairs || []).slice(0, shown)).map(p => ({ a: p.a, b: p.b })) }, [cmp, pairs, shown]);
   const [bulk, setBulk] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
