@@ -259,6 +259,8 @@ function clientPieces(rel, src, isPart) {
 }
 
 function piecesOf(target) {
+  // HOUSE-1: a piece is read back before it is placed, so it matches its hash in splitOrder.json
+  const back = c => ({ ...c, text: readBack(c.text), ...(typeof c.stmt === "string" ? { stmt: readBack(c.stmt) } : {}) });
   const out = [];
   const crm = [];   // SPLIT-1: routes/crm.js and the modules it was split into
   for (const rel of FILES[target]) {
@@ -268,12 +270,12 @@ function piecesOf(target) {
       if (rel === "server.js") {
         const whole = SERVER_BOOT.length ? splitSource("server.js", ["server.js", ...SERVER_BOOT]) : src;
         const ast = parse(whole, false);
-        for (const c of tile(whole, ast.body, 0)) if (!isServerWiring(c.node)) out.push({ ...c, file: rel });
+        for (const c of tile(whole, ast.body, 0)) if (!isServerWiring(c.node)) out.push({ ...back(c), file: rel });
       } else {
         const p = modulePieces(rel, src);
         const group = rel === "routes/crm.js" || SPLIT1_PARTS.includes(rel);
         if (rel === "routes/crm.js") out.push(crm);   // its place in the list
-        if (p) for (const c of p) (group ? crm : out).push({ ...c, file: rel });
+        if (p) for (const c of p) (group ? crm : out).push({ ...back(c), file: rel });
       }
     } else {
       for (const c of clientPieces(rel, src, rel !== target)) out.push({ ...c, file: rel });
@@ -322,15 +324,53 @@ function assemble(target) {
 }
 
 const cache = new Map();
+// HOUSE-1: the root's modules moved to server/<domain>/ (movedModules.json, new
+// path → the root path it had). A moved module's text is read back as it was
+// at the root, and so is every require() of one in a stitched file: a relative
+// require()/import() reads "./x" for the "../x/x" or "./server/x/x" it is now.
+// Only HOW a suite reads its source changed in HOUSE-1, never what it asserts.
+const MOVED = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, "movedModules.json"), "utf8")).moved || {}; } catch { return {}; } })();
+const NEW_OF = new Map(Object.entries(MOVED).map(([n, o]) => [o, n]));
+const OLD_BARE = new Map(Object.entries(MOVED).map(([n, o]) => [n.replace(/\.js$/, ""), o.replace(/\.js$/, "")]));
+// a spec that names a moved module, read back as the path it had then: from a
+// file at fromRel ("server.js" for a stitched text, whose specs read from the root)
+function readBack(text, fromRel = "server.js") {
+  if (!OLD_BARE.size) return text;
+  const dir = path.posix.dirname(fromRel);
+  return text.replace(/\b(require|import)\((\s*)(["'`])(\.\.?\/[^"'`]+?)\3/g, (m, kw, sp, q, spec) => {
+    const ext = /\.js$/.test(spec) ? ".js" : "";
+    const bare = path.posix.normalize(path.posix.join(dir, spec)).replace(/\.js$/, "");
+    if (!OLD_BARE.has(bare)) return m;
+    let r = path.posix.relative(dir, OLD_BARE.get(bare)) + ext;
+    if (!r.startsWith(".")) r = "./" + r;
+    return kw + "(" + sp + q + r + q;
+  });
+}
+// a moved module's own text, its relative specs read from the root as before
+function movedText(newRel) {
+  const dir = path.posix.dirname(newRel);
+  const src = fs.readFileSync(path.join(ROOT, newRel), "utf8");
+  return src.replace(/\b(require|import)\((\s*)(["'`])(\.\.?\/[^"'`]*)/g, (m, kw, sp, q, spec) => {
+    let r = path.posix.normalize(path.posix.join(dir, spec));
+    if (r.startsWith("..")) return m;
+    const ext = /\.js$/.test(r) ? ".js" : "", bare = r.replace(/\.js$/, "");
+    r = (OLD_BARE.get(bare) || bare) + ext;
+    return kw + "(" + sp + q + "./" + r;
+  });
+}
+
 function readSource(rel) {
-  const abs = path.isAbsolute(rel) ? rel : path.join(ROOT, rel);
-  const key = path.relative(ROOT, abs).split(path.sep).join("/");
-  if (!FILES[key] || FILES[key].length === 1) return fs.readFileSync(abs, "utf8");
-  if (key === "db.js") return dbSource();
+  const abs0 = path.isAbsolute(rel) ? rel : path.join(ROOT, rel);
+  const key0 = path.relative(ROOT, abs0).split(path.sep).join("/");
+  const key = NEW_OF.get(key0) || key0;
+  const abs = path.join(ROOT, key);
+  if (MOVED[key]) return movedText(key);
+  if (!FILES[key] || FILES[key].length === 1) return readBack(fs.readFileSync(abs, "utf8"), key);
+  if (key === "db.js") return readBack(dbSource());
   const stamp = FILES[key].map(f => { try { return fs.statSync(path.join(ROOT, f)).mtimeMs; } catch { return 0; } }).join();
   const hit = cache.get(key);
   if (hit && hit.stamp === stamp) return hit.text;
-  const text = assemble(key);
+  const text = readBack(assemble(key));
   cache.set(key, { stamp, text });
   return text;
 }
@@ -357,12 +397,14 @@ function moduleOrderOf(rel, src) {
 // server.js), not the stitched whole. A suite that read the raw file reads this.
 // For any other file, the file.
 function splitText(rel) {
-  if (rel === "db.js") return dbSource();
-  if (rel === "server.js" && SERVER_BOOT.length) return splitSource("server.js", ["server.js", ...SERVER_BOOT]);
-  return fs.readFileSync(path.join(ROOT, rel), "utf8");
+  if (rel === "db.js") return readBack(dbSource());
+  if (rel === "server.js" && SERVER_BOOT.length) return readBack(splitSource("server.js", ["server.js", ...SERVER_BOOT]));
+  const key = NEW_OF.get(rel) || rel;
+  if (MOVED[key]) return movedText(key);
+  return readBack(fs.readFileSync(path.join(ROOT, key), "utf8"), key);
 }
 // SPLIT-2: the files that hold another file's pieces; a suite that walks the
 // tree reads the whole file through splitText and skips these.
 const isSplitPiece = f => /^server\/boot\//.test(f) || /^server\/db\//.test(f);
 
-module.exports = { readSource, FILES, orderOf, moduleOrderOf, splitParts, splitText, isSplitPiece };
+module.exports = { readSource, FILES, orderOf, moduleOrderOf, splitParts, splitText, isSplitPiece, MOVED };

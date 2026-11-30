@@ -266,6 +266,17 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
 
 ## Where the rest goes
 
+- **The repo root.** New code goes in `server/<domain>/`, `shared/` or `client/`, **never the root**
+  (HOUSE-1). The root keeps only what must sit there: `server.js` (the entry), `worker.js` (the
+  worker's entry) and `db.js` (the SPLIT-2 shell), each named with its reason in
+  `docs/architecture/baseline/root-js.json`. `scripts/ci/root-ratchet.js` fails CI on any other new
+  root `.js`, and the baseline of files still waiting to move may only shrink. A module moved from the
+  root keeps its name in its domain's folder (`git mv`), its exports unchanged and no shim left behind;
+  `scripts/lib/movedModules.json` lists each move, so `readSource()` reads its text as it was.
+- **The route map.** `docs/architecture/route-map.md` names, for every API route and every screen,
+  the modules that compute its answer, and lists the screens that reach one figure through two
+  modules under **Two sources**. `node scripts/ci/route-map.js` writes it; CI's guards job fails when
+  the committed copy is stale, so a build that adds or moves a route regenerates it.
 - **Scripts.** Nothing new goes in the `scripts/` root.
   - `scripts/ops/`: what Jonathan runs by hand (drills, read-only SQL, prod checks, Stripe setup).
   - `scripts/ci/`: what CI, the battery, the hooks or a test runs.
@@ -346,6 +357,7 @@ each one matches:
 | `unwired-controls` | none (a hard rule, GUARD-1) | per client `.jsx` file, each opening tag read whole: a `<button>` with no `onClick` (or key, drag or pointer handler), no `type="submit"`, and not `disabled` with a `title` or `aria-describedby`; an `<a>` with no `href`. A tag that spreads props is not counted. `node scripts/ci/unwired-controls.js` lists them |
 | `disabled-no-reason` | per client file, the disabled buttons that don't say why | a `<button>` with `disabled` and no `title` or `aria-describedby`; one disabled only while its own work runs (`disabled={saving}`) is exempt, its label is the reason |
 | `big-images` | none (it is a hard rule, not a ratchet) | any committed image over 500 KB outside `client/src/assets/` and `assets/` |
+| `root-js` (`scripts/ci/root-ratchet.js`, HOUSE-1) | `root-js.json`: the allowed root files with their reasons, and the files still waiting to move | `git ls-files` with no `/`, ending `.js`; a file in neither list fails, and a file gone from the root must leave the list (`--update`, which never adds one) |
 
 A pattern match will miss things and catch some innocent lines. That is the trade: it is a
 ratchet, so a false positive that already exists is in the baseline, and a new one costs the
@@ -355,6 +367,11 @@ author a minute to reword or a reviewer a line to accept with `--update` and a r
 
 - **A PR that changes only `docs/**` or `*.md`** runs the guards job (lint and the arch-check)
   and not the battery. The `test` job is skipped and reads as skipped, not as passed.
+- **A move-only build** runs on a branch named `split-*`. There `scripts/ci/route-diff.js --strict`
+  must find no change in any route, and `tests/house1-equivalence.test.js` (HOUSE-1) must find every
+  answer the same: the real-shaped org is read by main's tree and by the PR's (every GET route it can
+  fill, every figure source the answers name and every source in the registry), and any field that
+  differs, beyond the volatile ones it lists, fails the battery.
 - **Main's skipped test job is deliberate.** On a push to main, `tree-check` skips the battery
   when the exact tree (`git rev-parse HEAD^{tree}`) already passed on its PR. A squash of a green
   PR is that tree, so testing it again buys nothing; a merge that resolved a conflict is a new
