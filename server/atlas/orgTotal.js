@@ -100,7 +100,7 @@ async function run(st, { query, orgId }) {
   const s = await spanOf(st.period, { org: o, today });
   if (s.cant) return { line: s.cant };
   const source = { key: "gifts", params: { from: s.from, to: s.to } };
-  const f = await require("../../figureSources").figureValue(orgId, source, {});
+  const f = await require("../figures").figureValue(orgId, source, {});
   const cents = f.cents != null ? Number(f.cents) : Math.round(Number(f.value || 0) * 100);
   const n = Number(f.totalRows) || 0;
   const usd = c => require("../money/money").formatCentsPlain(Math.round(c));

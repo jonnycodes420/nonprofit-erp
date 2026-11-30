@@ -210,7 +210,7 @@ app.get("/groups/:id", requireAuth, wrap(async (req, res) => {
   const [org, cuts, m] = await Promise.all([orgOf(orgId), DS.cutsFor(orgId), GR.memberSql(orgId, g)]);
   const today = orgTime.orgToday(org);   // ORG_TZ_SEAM_OK
   const fy = orgTime.orgPeriodBounds(org, "fiscal_year", 0);
-  const FS = require("../figureSources");
+  const FS = require("../server/figures");
   const gp = { group: g.id };
   const figures = [
     { label: "People", kind: "count", source: { key: "group-members", params: gp } },

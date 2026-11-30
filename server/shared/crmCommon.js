@@ -130,7 +130,7 @@ async function orgStewardStart(orgId) {
 // the drill-through pages, so a figure and its rows cannot disagree. Every
 // figure leaves here carrying that `source`, and a blank carries the sentence
 // that says what is missing and when it will appear.
-const figureSources = require("../../figureSources");
+const figureSources = require("../figures");
 // FIX-19: every user id that comes from the request is checked against the org here.
 const OU = require("../auth/orgUsers");
 // PARITY-1: giving level, lifecycle, retained and closeness, defined once.

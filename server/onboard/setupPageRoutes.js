@@ -29,7 +29,7 @@ const DATA = require("./setupData");
 
 // "You're set"'s people in and lifetime giving open their rows through this source. It joins
 // figureSources.js's SOURCES here, at boot, because that file is at its size cap (ARCH-1).
-Object.assign(require("../../figureSources").SOURCES, require("./setupSources")());
+Object.assign(require("../figures").SOURCES, require("./setupSources")());
 
 function mount(app, ctx) {
   const { query, run, wrap, requireAuth, requireAdmin, checkWriteAccess, actor } = ctx;

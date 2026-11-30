@@ -21,7 +21,7 @@ const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits
 async function ackBacklogReport(orgId, opts = {}) {
   const crm = require("../../routes/crm");
   const DS = require("../donors/donorStatus");
-  const figureSources = require("../../figureSources");
+  const figureSources = require("../figures");
   const DD = await import("../../shared/displayDate.js");
   const [since, today] = await Promise.all([crm.reportHooks.thanksSince(orgId), DS.todayFor(orgId)]);
   let from = DAY.test(String(opts.from || "")) ? opts.from : since;

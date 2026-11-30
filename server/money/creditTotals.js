@@ -8,7 +8,7 @@
 // it is "with soft credit". Its own file so scripts/ci/check-numbers.js can check
 // it (server.js cannot be required without booting).
 "use strict";
-const figureSources = require("../../figureSources");
+const figureSources = require("../figures");
 
 async function donorCreditTotals(orgId, donorId) {
   const [h, s] = await Promise.all([

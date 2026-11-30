@@ -17,7 +17,7 @@ const usd = cents => require("../money/money").formatCentsPlain(Math.round(Numbe
 async function moreRows(prior, { query, orgId }) {
   if (!prior) return null;
   if (prior.type === "figure" && prior.sources && prior.sources.raised) {
-    const rows = await require("../../figureSources").allRows(orgId, prior.sources.raised, {}).catch(() => null);
+    const rows = await require("../figures").allRows(orgId, prior.sources.raised, {}).catch(() => null);
     if (!rows) return null;
     const by = new Map();
     for (const r of rows) {

@@ -133,7 +133,7 @@ async function pageData(orgId, widgets = []) {
       label: `${dayLabel(s.date)}, ${VS.timeRangeWords(s.start_time, s.end_time)}`,
       needed, filled, waitlisted, full, roles: mine };
   });
-  const FS = require("../../figureSources");
+  const FS = require("../figures");
   const GRP = require("../groups/groups");
   const year = today.slice(0, 4);
   const hoursSource = { key: "volunteer-hours", params: { from: `${year}-01-01`, to: today } };

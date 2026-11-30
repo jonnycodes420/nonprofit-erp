@@ -30,7 +30,9 @@ const sha = t => crypto.createHash("sha1").update(t).digest("hex").slice(0, 12);
 // A function's source, with a relative require()/import() read as the file's
 // own name: a handler moved to server/<domain>/ reads "../../x" for the "../x"
 // it had, or "../../routes/x" for "./x", and that is the same file.
-const fnSrc = fn => String(fn).replace(/\b(require|import)\((\s*)(["'`])(\.\.?\/[^"'`]*)/g, (m, kw, sp, q, spec) => kw + "(" + sp + q + spec.split("/").pop());
+// HOUSE-1: a module split into a folder reads as the file it was ("../figures" is figureSources).
+const SPLIT_AS = (() => { try { return Object.fromEntries(Object.entries(require("../lib/movedModules.json").split || {}).map(([n, o]) => [n.replace(/\/index\.js$/, "").split("/").pop(), o.replace(/\.js$/, "")])); } catch { return {}; } })();
+const fnSrc = fn => String(fn).replace(/\b(require|import)\((\s*)(["'`])(\.\.?\/[^"'`]*)/g, (m, kw, sp, q, spec) => kw + "(" + sp + q + (SPLIT_AS[spec.split("/").pop()] || spec.split("/").pop()));
 
 // ── the walk ────────────────────────────────────────────────────────────────
 function layerName(fn) {

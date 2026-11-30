@@ -19,7 +19,7 @@
 // and the drawer each one opens (figure(), unchanged) still agree to the cent.
 "use strict";
 const { query } = require("../../db");
-const FS = require("../../figureSources");
+const FS = require("../figures");
 const money = require("../money/money");
 
 const NOTHING = "There is nothing yet to measure this against, so there is no percentage to show.";

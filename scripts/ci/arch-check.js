@@ -76,7 +76,7 @@ const NUMBER_COPY = new RegExp([
 //   money-math   SQL SUM( over a money column, and client .reduce( over amounts
 //   gift-counts  SQL COUNT( over gifts, giving or stages (gift rows, total_giving, gift_count,
 //                last_gift_date, stage, opportunities)
-const isLedgerLayer = f => isNumberHome(f) || f === "figureSources.js" || /^server\/.+Sources\.js$/.test(f) || f === "shared/giftFooting.js";
+const isLedgerLayer = f => isNumberHome(f) || f.startsWith("server/figures/") || /^server\/.+Sources\.js$/.test(f) || f === "shared/giftFooting.js";
 const isLedgerScoped = f => isAppCode(f) && !isLedgerLayer(f) && !/^client\/(dist|public)\//.test(f) && !/(^|\/)marketing\//.test(f);
 const MONEY_COL = String.raw`(amount|total_giving|target_amount|gift_amount|\w*_cents|raised|imported_total|price)`;
 const SQL_MONEY_SUM = new RegExp(String.raw`SUM\s*\(\s*(COALESCE\s*\(\s*)?(ROUND\s*\(\s*)?[\w.]*${MONEY_COL}`, "i");

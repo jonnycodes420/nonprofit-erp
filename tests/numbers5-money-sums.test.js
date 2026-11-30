@@ -26,7 +26,7 @@
 "use strict";
 const bcrypt = require("bcryptjs");
 const { ok, summary, q, closeDb, login, api } = require("./helpers");
-const FS = require("../figureSources");
+const FS = require("../server/figures");
 const { civilYear } = require("./clock");
 
 const ORG = "org_n5sums";

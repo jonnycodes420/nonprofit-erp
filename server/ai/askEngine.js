@@ -287,7 +287,7 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
   // covers: the answer cites it, says where it came from, and keeps it beside
   // Steward's number (it is never added into the value above).
   if (plan.metric === "raised") {
-    const FS = require("../../figureSources");
+    const FS = require("../figures");
     out.oldSystem = [];
     for (const [per, n] of [[cur, rows.length], ...(out.comparePeriod ? [[out.comparePeriod, null]] : [])]) {
       const none = n === 0 || (n === null && !(Number(out.compare && out.compare.value) > 0));
@@ -359,7 +359,7 @@ function wordCtx(ctx) { return { ...ctx, ruleWords: r => wordsOfRules(r, ctx) };
 
 // A metric another screen already shows: its own figure source, once.
 async function runSourceMetric(orgId, plan, ctx, out, m, deps = {}) {
-  const FS = require("../../figureSources");
+  const FS = require("../figures");
   const C = await catMod();
   let source;
   if (plan.metric === "retention_rate") source = { key: "retention", params: {} };

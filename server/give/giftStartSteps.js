@@ -41,7 +41,7 @@ function stepTitle(r) {
 
 // One pass, for one org or every org. Returns what it did, for the log and the tests.
 async function sweep(orgId = null) {
-  const GS = require("../../figureSources");
+  const GS = require("../figures");
   const orgs = orgId ? [{ id: orgId }]
     : await query(`SELECT DISTINCT org_id AS id FROM gift_starts WHERE started_at >= NOW() - INTERVAL '${LOOK_BACK}'`);
   let opened = 0, closed = 0;

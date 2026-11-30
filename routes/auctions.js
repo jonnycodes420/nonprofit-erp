@@ -38,7 +38,7 @@
 const express = require("express");
 const AC = require("../server/events/auctionCore");
 const PIC = require("../server/shared/pictures");
-const figureSources = require("../figureSources");
+const figureSources = require("../server/figures");
 const orgTime = require("../shared/numbers/orgTime");
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

@@ -18,7 +18,7 @@
 // here sends anything to anybody.
 "use strict";
 const express = require("express");
-const figureSources = require("../figureSources");
+const figureSources = require("../server/figures");
 const money = require("../server/money/money");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

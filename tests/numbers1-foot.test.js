@@ -371,7 +371,7 @@ async function shrink(seq, today) {
     const fr = await api("GET", "/fundraising/campaigns", m.tok);
     const row = (fr.body || []).find(c => c.id === `c_${m.org}`) || {};
     ok("§2 GivingTuesday's raised stays $0 with a gift dated before it on it", fr.status === 200 && row.raised === 0 && row.donorCount === 0, row);
-    const drawer = await require("../figureSources").figureValue(m.org, { key: "goal-raised", params: { campaign: `c_${m.org}` } }, {});
+    const drawer = await require("../server/figures").figureValue(m.org, { key: "goal-raised", params: { campaign: `c_${m.org}` } }, {});
     ok("§2 ...and its drawer opens no gift", (drawer.cents || 0) === 0 && !drawer.totalRows, drawer);
     const chk = await checkOrg(m.org, { screens: NUM.screens });
     ok("§2 the checker agrees, and counts the one gift attributed outside the dates", chk.problems.length === 0 && chk.giftsOutsideCampaignDates === 1, chk);

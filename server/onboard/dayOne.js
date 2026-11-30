@@ -55,7 +55,7 @@ const SQL = {
             JOIN users u ON u.id = i.created_by AND u.org_id = i.org_id
            WHERE i.org_id = ? AND i.type = ANY(?::text[]) AND i.created_at >= (SELECT o.data_in_at FROM orgs o WHERE o.id = i.org_id)${p.kind === "call" ? " AND i.type = 'call'" : p.kind === "note" ? " AND i.type <> 'call'" : ""}`,
     // A conversation (figureSources' CONVERSATION_TYPES), never a gift's own timeline row.
-    args: [orgId, require("../../figureSources").CONVERSATION_TYPES], order: "date DESC NULLS LAST, id" }),
+    args: [orgId, require("../figures").CONVERSATION_TYPES], order: "date DESC NULLS LAST, id" }),
 };
 
 async function readout({ query }, org, today, { insightsFor } = {}) {
@@ -70,7 +70,7 @@ async function readout({ query }, org, today, { insightsFor } = {}) {
     thanks: { key: "thanks-marked", params: { from: day, to: today } },
   };
   // Each count is the figure engine's own (figureSources.figureValue), so it foots to the rows it opens.
-  const FS = require("../../figureSources");
+  const FS = require("../figures");
   const [cV, nV, tV] = await Promise.all([FS.figureValue(org.id, sources.calls), FS.figureValue(org.id, sources.notes), FS.figureValue(org.id, sources.thanks)]);
   const calls = Number(cV.value) || 0, notes = Number(nV.value) || 0, thanks = Number(tV.value) || 0;
   const people = gave.map(r => ({ id: r.donor_id, name: r.name, cents: Number(r.cents), gifts: r.gifts, last: r.last }));

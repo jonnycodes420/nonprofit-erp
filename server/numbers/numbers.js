@@ -17,7 +17,7 @@
 //     window keeps its attribution on the row and counts toward nothing.
 //   · campaignWindowRefusal: the sentence a write gets when it tries to credit
 //     a campaign with a gift dated outside the window.
-const FS = require("../../figureSources");
+const FS = require("../figures");
 const orgTime = require("../../shared/numbers/orgTime");
 const money = require("../money/money");
 const { query } = require("../../db");

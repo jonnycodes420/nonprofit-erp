@@ -58,7 +58,7 @@ const ROOTS = ["client/src", "routes", "server", "shared", "server.js",   // SPL
   // Email and PDF builders that live at the root.
   "server/mail/emailCompose.js", "server/insights/readout.js", "server/grants/grantDocs.js", "server/finance/depositsFile.js", "server/memberships/memberCard.js",
   "server/ai/why.js", "server/ai/appealWhy.js", "server/wealth/prospectBrief.js", "server/donors/timelineLine.js", "server/groups/groups.js",
-  "server/home/callsToMake.js", "server/insights/engagement.js", "figureSources.js", "server/reports/oldReports.js", "server/imports/importThanks.js"];
+  "server/home/callsToMake.js", "server/insights/engagement.js", "server/figures/donors.js", "server/figures/engine.js", "server/figures/events.js", "server/figures/gifts.js", "server/figures/grants.js", "server/figures/index.js", "server/figures/mail.js", "server/figures/majorGifts.js", "server/figures/pledges.js", "server/figures/recurring.js", "server/figures/registry.js", "server/figures/reports.js", "server/reports/oldReports.js", "server/imports/importThanks.js"];
 
 // HOUSE-1: a root module this scan did not read at the root is not read in its
 // new folder either (scripts/lib/movedModules.json). Moving it changed where it

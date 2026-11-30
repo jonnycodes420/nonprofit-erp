@@ -12,7 +12,7 @@
 "use strict";
 
 async function hoursFor(orgId, personIds, year) {
-  const GS = require("../../figureSources");
+  const GS = require("../figures");
   let hundredths = 0;
   for (const id of personIds) {
     const f = await GS.figureValue(orgId, { key: "volunteer-hours", params: { from: `${year}-01-01`, to: `${year}-12-31`, donor: id } });
