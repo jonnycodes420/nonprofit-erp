@@ -72,7 +72,7 @@ const serverMs = st => ["roles", "filter", "page", "rows"].reduce((n, k) => n + 
 
   // ── §1 SAME ANSWERS ───────────────────────────────────────────────────────
   console.log("\n§1 every view says what main's statements say");
-  const GR = require("../groups.js");
+  const GR = require("../server/groups/groups.js");
   const GC = require("../shared/numbers/giftCount");
   const LT = require("../shared/numbers/lifetime");
   const PM = require("../server/donors/personMatch");

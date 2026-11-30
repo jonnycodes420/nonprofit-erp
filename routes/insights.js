@@ -22,8 +22,8 @@
 // asOf is the org's own today.
 "use strict";
 const express = require("express");
-const I = require("../insights");
-const D = require("../insightsData");
+const I = require("../server/insights/insights");
+const D = require("../server/insights/insightsData");
 const NMONEY = require("../shared/numbers/money");   // NUMBERS-5
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

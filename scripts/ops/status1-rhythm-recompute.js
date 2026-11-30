@@ -25,7 +25,7 @@
 // A remote DATABASE_URL also needs --i-know-this-is-prod (scripts/lib/prodGuard).
 "use strict";
 const { Pool } = require("pg");
-const drift = require("../../drift");
+const drift = require("../../shared/numbers/drift");
 
 async function main() {
   const { writerDbUrl } = require("../lib/prodGuard");

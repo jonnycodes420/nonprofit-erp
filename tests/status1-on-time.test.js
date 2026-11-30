@@ -24,9 +24,9 @@ const { ok, summary, login, api, q, closeDb, civilToday, drainQueue } = require(
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const RHY = require("../shared/numbers/rhythm");
 const lapseRule = require("../lapseRule");
-const drift = require("../drift");
+const drift = require("../shared/numbers/drift");
 const orgTime = require("../orgTime");
-const engagement = require("../engagement");
+const engagement = require("../server/insights/engagement");
 
 const PASSWORD = "loadtest1234";
 const ORG = "org_status1_ontime";

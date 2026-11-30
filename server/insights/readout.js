@@ -13,11 +13,11 @@
 // GAVE_AFTER_DAYS, "What changed" says so, and never says the action caused it.
 "use strict";
 
-const orgTime = require("./orgTime");
+const orgTime = require("../../orgTime");
 
 const ACTOR = { id: "system:readout", name: "Steward (what this told us)" };
 const RECENT_DAYS = 90;          // a gift line is about gifts from the last 90 days
-const lapseRule = require("./lapseRule");   // FIX-49: "lapsed" is the one rule, as everywhere in Steward
+const lapseRule = require("../../lapseRule");   // FIX-49: "lapsed" is the one rule, as everywhere in Steward
 const MONTHLY_GAP_DAYS = 45;     // a monthly gift missing for more than 45 days has stopped
 const STOPPED_LOOKBACK_DAYS = 120;
 const GAVE_AFTER_DAYS = 60;
@@ -47,7 +47,7 @@ const KIND_NAMES = {
 
 let deps = null;
 function configure(d) { deps = d; }
-function q(sql, args) { return (deps && deps.query ? deps.query : require("./db").query)(sql, args); }
+function q(sql, args) { return (deps && deps.query ? deps.query : require("../../db").query)(sql, args); }
 
 const cents = v => Math.round((Number(v) || 0) * 100);
 const dollars = c => "$" + (Math.round(c) / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -280,7 +280,7 @@ async function writeReadout(orgId, { sourceKind, sourceId, sourceName, giftIds =
   const lines = computeLines({ gifts: giftRows, newIds, names, today, medianCents, crossings: crossings || [],
                                lateIds: becameLate || [], stoppedRows, sourceKind, firstImport });
   const title = readoutTitle(sourceKind, sourceName, today, firstImport);
-  const id = "ro_" + require("./db").uuid().replace(/-/g, "").slice(0, 14);
+  const id = "ro_" + require("../../db").uuid().replace(/-/g, "").slice(0, 14);
   await q(
     `INSERT INTO readouts (id, org_id, source_kind, source_id, title, headline, lines, for_date, is_example, created_by, created_by_name)
      VALUES (?,?,?,?,?,?,?::jsonb,?,?,?,?)`,
@@ -331,7 +331,7 @@ async function shapeReadout(orgId, row, { demoted } = {}) {
   // A thank-you is drafted only for a gift from the last HISTORY_DAYS days
   // (FIX-36): a line whose gifts are all older has no thank-you to draft, so
   // it offers no button rather than one that does nothing.
-  const HG = require("./historyGifts");
+  const HG = require("../../historyGifts");
   const draftable = l => (l.rows || []).some(r => r.giftId && r.date && !HG.isOldHistory(r.date, row.for_date));
   const shown = lines.filter(l => l.count > 0 && !gone.has(l.kind)).map(l => ({
     kind: l.kind, count: l.count, cents: l.cents || 0, sentence: l.sentence, why: l.why,

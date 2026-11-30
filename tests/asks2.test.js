@@ -61,7 +61,7 @@ const query = (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () =>
     known && known.rising && known.askCents > 3600000 && known.askCents <= cap && known.askCents === SA.naturalAskCents(known.askCents), known);
   ok("§1 …and the sentence's working is that ask", working(known) && Number(working(known)[1].replace(/,/g, "")) * 100 === known.askCents, known && known.sentence);
   ok("§1 Room to give unknown: held at the natural $36,000, and the sentence says so", held && held.held && held.askCents === 3600000 && working(held) && /Room to give is not yet known/.test(held.sentence), held);
-  const prof = await require("../engagement").suggestedAsk(query, ORG, tess);
+  const prof = await require("../server/insights/engagement").suggestedAsk(query, ORG, tess);
   const profKnown = (await ASK.roomKnown(query, ORG, [tess])).has(tess);
   ok("§1 the profile reads the same function (and the same Room to give) as Home and Insights", prof && prof.askCents === ASK.askFor(rows, { roomKnown: profKnown }).askCents && prof.askCents <= cap, { prof, profKnown });
   let worst = 0;

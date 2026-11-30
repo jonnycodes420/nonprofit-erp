@@ -17,7 +17,7 @@
 const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 3: the one door to a model (asks the org's AI switch on every call).
-const { anthropicFor, AI_OFF_MESSAGE, recordAiFallback } = require("../aiClient");
+const { anthropicFor, AI_OFF_MESSAGE, recordAiFallback } = require("../server/ai/aiClient");
 const DRAFT_KEYS = require("../shared/numbers/draftRender");   // TRUTH-3: drafts store figure keys
 const TH_RULE = require("../shared/numbers/thanks");   // THANKS-1: thanked is the thank-you, never the receipt
 
@@ -254,7 +254,7 @@ function agentPlanFailed(where, e) {
 }
 async function agentFindPeople(orgId, text, today, { client = null } = {}) {
   const SM = await import("../shared/showMe.js");
-  const GR = require("../groups");
+  const GR = require("../server/groups/groups");
   // AI-FIX: "Steward, find donors…" is addressed to Steward; the name is not the ask.
   const said = agentUnaddressed(text);
   const FIND_LEAD = /^\s*(please\s+)?(find|show( me)?|list|pull up|look up|who are|who(?: has| have|'s| is)|which (?:people|donors|members|funders|supporters|of (?:my|our) \w+)(?: has| have| are| is)?|who)\b\s*(me\s+)?(all\s+)?(the\s+)?/i;
@@ -298,7 +298,7 @@ async function agentFindPeople(orgId, text, today, { client = null } = {}) {
   if (!chk.ok) {
     // ASK-4: words the donor list's filters cannot express ("came to the gala
     // and volunteered over ten hours") go to the query layer, people only.
-    try { const q = await require("../askQuery").peopleForWords(orgId, who, client, AGENT_MODEL); if (q) return q; }
+    try { const q = await require("../server/ai/askQuery").peopleForWords(orgId, who, client, AGENT_MODEL); if (q) return q; }
     catch (e) { if (!(e && e.code === "ai_off")) throw agentPlanFailed("query layer", e); }
     return null;
   }
@@ -441,7 +441,7 @@ async function agentWrite(ctx, { tool, table, entityId, before, after, cites }) 
 // not a guarded one. tests/build97-agent.test.js asserts this table and
 // shared/agentShape.js agree in both directions.
 // AGENT-2: the screens' own routes (agentCall.js), and a route's refusal as a reason.
-const AC = require("../agentCall");
+const AC = require("../server/ai/agentCall");
 const TLa = require("../timelineLine");   // WIRE-1-ADDENDUM: an approved draft lands on the timeline
 const SENDS_OFF = require("../server/outreach/sendsOff");   // SENDS-1: an empty or triggerless sequence can't be Active
 function refusal(r) {
@@ -1073,7 +1073,7 @@ async function agentObjects(orgId, ids, today) {
   const money = v => A3money(Math.round(Number(v || 0) * 100));
   // THREAD-3: monthly plans and documents, read only. A plan's next charge is
   // Stripe's date (current_period_end) or none, never a guessed one.
-  const LIVE_PLANS = require("../groups").ACTIVE_RECURRING_STATUSES.concat(["paused"]);
+  const LIVE_PLANS = require("../server/groups/groups").ACTIVE_RECURRING_STATUSES.concat(["paused"]);
   const [grants, members, pledges, campaignGifts, pageGifts, pages, wins, plans, docs] = await Promise.all([
     safe(query(`SELECT g.id, g.funder_donor_id AS donor_id, g.funder, g.program, g.status, g.amount_awarded, g.amount_requested, g.amount,
                        g.report_due, g.deadline,

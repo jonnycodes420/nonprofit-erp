@@ -10,8 +10,8 @@
 // and gives no amount. Only a person with no move falls back to engagement.suggestedAsk,
 // which also keeps the monthly ask ("ask about monthly giving") it alone sizes.
 "use strict";
-const I = require("../../insights");
-const D = require("../../insightsData");
+const I = require("./insights");
+const D = require("./insightsData");
 
 // The move's ask in engagement.suggestedAsk's shape, so every screen can show either.
 function askOfMove(move) {

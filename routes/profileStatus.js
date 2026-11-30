@@ -13,9 +13,9 @@ const express = require("express");
 const DS = require("../donorStatus");
 const FS = require("../figureSources");
 const money = require("../money");
-const drift = require("../drift");
+const drift = require("../shared/numbers/drift");
 const RHY = require("../shared/numbers/rhythm");   // STATUS-1: the one rhythm
-const E = require("../engagement");
+const E = require("../server/insights/engagement");
 const DT = require("../donorTags");
 const refusedLine = n => (n === 1 ? "One row from your import couldn't be read." : `${n} rows from your import couldn't be read.`);
 
@@ -229,7 +229,7 @@ async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = fa
   else if (giftCount === 1) { step = "ask for a second gift"; why = "They have given once."; }
   else { step = "get to know them"; why = "They have not given yet."; }
   // PROSPECT-1 — screening results move the ask only for a viewer who may see them.
-  const P = require("../prospect");
+  const P = require("../server/wealth/prospect");
   // WIRE-1 addendum: the ask beside "ask about monthly giving" is a MONTHLY
   // amount sized from their own year, and says "a month"; every other ask is
   // one gift. Same function, one rule (engagement.suggestedAsk).
@@ -269,7 +269,7 @@ app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
   const pMe = query(`SELECT role FROM users WHERE id = ? AND org_id = ?`, [req.user.userId, orgId]);
   const pTags = query(`SELECT tags FROM donors WHERE id = ? AND org_id = ?`, [d.id, orgId]);
   const pMeeting = require("../meetingEffects").meetingSetFor(orgId, [d.id]);
-  const pCanSee = require("../prospect").canSee(req.user.userId, req.user.orgId);
+  const pCanSee = require("../server/wealth/prospect").canSee(req.user.userId, req.user.orgId);
   const src = k => ({ key: k, params: { donor: d.id } });
   const pPair = Promise.all(["donor-lifetime", "donor-last-gift"].map(async key => {
     const f = await FS.figure(orgId, src(key), {}, { pageSize: 1 });

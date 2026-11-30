@@ -10,7 +10,7 @@
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 3: the one door to a model (asks the org's AI switch on every call).
-const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../../aiClient");
+const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../ai/aiClient");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 const EG = require("../events/eventGifts");   // GIFTS-1: a gift's event, by id or by its exact name
 const lapseRule = require("../../lapseRule");   // FIX-49: the one lapse rule

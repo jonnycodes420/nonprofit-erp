@@ -172,7 +172,7 @@ const SITES = [
   ["routes/finance.js", /\$\{TODAY\(/g, 9, "Finance's undeposited, unfunded, report-due and unthanked windows"],
   ["routes/surveys.js", /orgTodaySql/g, 2, "a survey's audience look-back"],
   ["routes/volunteerScheduling.js", /orgTodaySql/g, 2, "a volunteer's hours this year"],
-  ["groups.js", /orgTodaySql/g, 1, "a group's no-shows"],
+  ["server/groups/groups.js", /orgTodaySql/g, 1, "a group's no-shows"],
   ["server.js", /orgTodaySql\(orgTime\.orgTzSql\("gifts\.org_id"\)\)\} - INTERVAL '24 months'/g, 2, "the suggested amounts' 24 months"],
   ["db.js", /orgTodaySql\("g\.org_tz"\)/g, 1, "the grant heads-up trigger"],
   ["server/tasks/routes.js", /inOrgDays\("x\.fin"/g, 1, "the done count's thirty days"],

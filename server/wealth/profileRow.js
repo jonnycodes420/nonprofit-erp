@@ -11,7 +11,7 @@ const WA = require("./access");
 
 // Steward's suggestion, from Room to give's own facts; shown, never stored.
 async function suggestionFor(orgId, donorId) {
-  const P = require("../../prospect");
+  const P = require("./prospect");
   const facts = (await P.loadFacts(orgId, [donorId])).get(donorId);
   return facts ? WS.suggest(facts) : null;
 }

@@ -21,7 +21,7 @@
 // A donor with one gift has no usual time to be past. They are counted and
 // named as not judged, never guessed into a group.
 
-import drift from "../drift.js";
+import drift from "./numbers/drift.js";
 import { groupDonors, money } from "./lostAndFound.js";
 
 const { assessDrift, rhythmOf, median } = drift;

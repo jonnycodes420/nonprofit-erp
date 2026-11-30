@@ -18,8 +18,8 @@
 // source "query", which runs the same compiled conditions.
 //
 // House style for the words: no colons, no em dashes.
-const { query } = require("./db");
-const orgTime = require("./orgTime");
+const { query } = require("../../db");
+const orgTime = require("../../orgTime");
 
 const T = { text: "text", money: "money", number: "number", date: "date", bool: "bool" };
 const f = (sql, type, label, extra = {}) => ({ sql, type, label, ...extra });
@@ -63,7 +63,7 @@ const ENTITIES = {
       LEFT JOIN fin_funds fu ON fu.id = g.fund_id AND fu.org_id = g.org_id
       LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id`,
     // NUMBERS-4: a gift is a gift (shared/numbers/money.js GIFT): a credit row is not one.
-    org: "g.org_id = ?", base: `d.deleted_at IS NULL AND ${require("./shared/numbers/money").GIFT("g")}`,
+    org: "g.org_id = ?", base: `d.deleted_at IS NULL AND ${require("../../shared/numbers/money").GIFT("g")}`,
     person: "g.donor_id", amount: "g.amount",
     row: { id: "g.id", name: "d.name", date: "LEFT(g.date,10)", amount: "g.amount", detail: "COALESCE(NULLIF(c.name,''), NULLIF(g.campaign,''), fu.name, '')" },
     fields: {
@@ -73,7 +73,7 @@ const ENTITIES = {
       event: f("COALESCE(ev.name,'')", T.text, "event", { values: "event" }),
       payment_method: f("COALESCE(g.payment_method,'')", T.text, "payment method", { values: "payment_method" }),
       type: f("COALESCE(g.type,'')", T.text, "gift type", { values: "gift_type" }),
-      thanked: f(require("./shared/numbers/thanks").THANKED("g"), T.bool, "thanked"),   // THANKS-1
+      thanked: f(require("../../shared/numbers/thanks").THANKED("g"), T.bool, "thanked"),   // THANKS-1
       recurring: f("(g.recurring_subscription_id IS NOT NULL)", T.bool, "part of a recurring gift"),
       tribute: f("(COALESCE(g.tribute_type,'') <> '')", T.bool, "given in tribute"),
       donor: f("d.name", T.text, "giver"), donor_city: f("d.city", T.text, "giver's city"), donor_state: f("d.state", T.text, "giver's state"),
@@ -215,7 +215,7 @@ const ENTITIES = {
   households: {
     label: "household", plural: "households",
     // NUMBERS-4: a household with at least one person in it (shared/numbers/households.js).
-    from: "households h", org: "h.org_id = ?", base: `COALESCE(h.is_sample, false) = false AND EXISTS (SELECT 1 FROM donors hd WHERE hd.household_id = h.id AND hd.org_id = h.org_id AND ${require("./shared/numbers/households").PERSON("hd")})`, person: null, amount: null,
+    from: "households h", org: "h.org_id = ?", base: `COALESCE(h.is_sample, false) = false AND EXISTS (SELECT 1 FROM donors hd WHERE hd.household_id = h.id AND hd.org_id = h.org_id AND ${require("../../shared/numbers/households").PERSON("hd")})`, person: null, amount: null,
     row: { id: "h.id", name: "h.name", date: "h.created_at::date::text", amount: "NULL::numeric", detail: "''" },
     fields: { name: f("h.name", T.text, "name"), added_on: f("h.created_at::date::text", T.date, "date added") },
   },

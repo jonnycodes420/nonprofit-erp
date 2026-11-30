@@ -28,7 +28,7 @@ const { query, run, uuid, requireAuth, requireCrm, checkWriteAccess, wrap, actor
 // The Donors list's own filter, as GET /donors runs it (archived people off
 // the list unless ?archived=1 asks for only them).
 const buildListFilter = async req => {
-  const GR = require("../groups");
+  const GR = require("../server/groups/groups");
   const q = req.query || {};
   const visible = require("../server/auth/portfolio").visibleSql(req);   // ACCESS-2: their people only
   if (String(q.archived || "") === "1") return GR.buildDonorFilter(req.user.orgId, q, { visible }).then(f => (f.whereSql ? { ...f, whereSql: `${f.whereSql} AND archived_at IS NOT NULL` } : f));
@@ -64,7 +64,7 @@ app.get("/donors/list-setup", requireAuth, requireCrm, wrap(async (req, res) => 
     query(`SELECT EXISTS (SELECT 1 FROM donors WHERE org_id = ? AND deleted_at IS NULL AND latitude IS NOT NULL) AS on`, [orgId]),
   ]);
   // Room to give is a column only for someone who may see the word.
-  const mayRoom = await require("../prospect").canSee(userId, orgId);
+  const mayRoom = await require("../server/wealth/prospect").canSee(userId, orgId);
   const mayWealth = await require("../server/wealth/access").maySee(userId, orgId);   // WEALTH-1
   const shown = fields.filter(f => (!f.majorGifts || mayRoom) && (!f.wealth || mayWealth));
   const known = new Set(shown.filter(f => f.col).map(f => f.key));

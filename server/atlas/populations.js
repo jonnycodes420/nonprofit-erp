@@ -66,7 +66,7 @@ async function populationAnswer(key, { get, query, orgId, calendar = false, year
     const st = r.body.figures && r.body.figures.atStake;
     atStakeCents = st && st.cents != null ? Number(st.cents) : st && st.value != null ? Math.round(Number(st.value) * 100) : null;
   } else {
-    const GR = require("../../groups");
+    const GR = require("../groups/groups");
     const df = await GR.buildDonorFilter(orgId, P.rules);
     // ATLAS-9: lifetime by the profile's rule (lifetime.js) and the last gift by lastGift.js, never the stored rollups.
     const rows = df.badRole || df.badStatus ? [] : await query(
@@ -140,7 +140,7 @@ function countDefinition(ask) {
 async function populationCallAnswer(key, { query, orgId }) {
   const P = populationOf(key);
   if (!P || !P.rules) return null;
-  const GR = require("../../groups");
+  const GR = require("../groups/groups");
   const df = await GR.buildDonorFilter(orgId, P.rules);
   if (df.badRole || df.badStatus || df.badFilter) return { line: `I couldn't read ${P.word} just now. ${P.definition}` };
   const LIFE = require("../../shared/numbers/lifetime").LIFETIME("donors");

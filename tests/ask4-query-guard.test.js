@@ -19,7 +19,7 @@
 // everybody), or splice a value into the SQL (§3). Proven able to fail:
 // removing `E.org` from whereFor's parts turned §1 red with org B's rows counted.
 const { ok, summary, q, closeDb } = require("./helpers");
-const AQ = require("../askQuery");
+const AQ = require("../server/ai/askQuery");
 const { civilDay } = require("./clock");
 
 const A = "org_ask4a", B = "org_ask4b";

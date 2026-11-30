@@ -13,15 +13,15 @@
 // campaign progress) is that screen's figure source, computed once.
 //
 // Read only. Org-scoped on every query. Nothing here writes.
-const { query } = require("./db");
-const money = require("./money");
-const GR = require("./groups");
-const DS = require("./donorStatus");
-const orgTime = require("./orgTime");
-const NUM = require("./shared/numbers");
+const { query } = require("../../db");
+const money = require("../../money");
+const GR = require("../groups/groups");
+const DS = require("../../donorStatus");
+const orgTime = require("../../orgTime");
+const NUM = require("../../shared/numbers");
 
 let _cat = null;
-const catMod = async () => (_cat = _cat || await import("./shared/askCatalog.js"));
+const catMod = async () => (_cat = _cat || await import("../../shared/askCatalog.js"));
 
 const cents = v => money.toCents(String(v ?? "0")) ?? 0;
 const dollars = c => money.toDollars(c);
@@ -79,7 +79,7 @@ async function giftSet(orgId, plan, span) {
 // The rows a donor-level metric counts, from the shared filter: the same
 // rules the Donors list, a Group and the Volunteers screen read.
 const DONOR_METRIC_RULES = {
-  lapsed_count: require("./shared/numbers/populations").population("lapsed").rules,   // ATLAS-12 item 1: DEFINE-1's rule, never a copy
+  lapsed_count: require("../../shared/numbers/populations").population("lapsed").rules,   // ATLAS-12 item 1: DEFINE-1's rule, never a copy
   recurring_donors: { monthly: "1", notDeceased: "1" },
   volunteer_count: { role: "volunteer", volStatus: "active" },   // FIX-31, VOL-3: the Active volunteers, the Volunteers tile's number
   donor_list: { role: "donor" },             // LIST-1: the Donors list, with the question's own rules
@@ -278,7 +278,7 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
     // SWEEP-4: what was pledged there, beside what came in, from the function
     // the event page reads (numbers.eventsRaised). Ask said the dinner "brought
     // in $45,340" while its page said $124,290 raised.
-    const [m] = await require("./numbers").eventsRaised(orgId, { ids: [plan.filters.event] });
+    const [m] = await require("../../numbers").eventsRaised(orgId, { ids: [plan.filters.event] });
     if (m && m.pledgedCents > 0) out.alsoFig = { label: `${out.eventName || "The event"}, pledged`, value: m.pledgedCents / 100, cents: m.pledgedCents,
       kind: "money", definition: m.definitions && m.definitions.pledged, source: m.sources && m.sources.pledged };
   }
@@ -287,7 +287,7 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
   // covers: the answer cites it, says where it came from, and keeps it beside
   // Steward's number (it is never added into the value above).
   if (plan.metric === "raised") {
-    const FS = require("./figureSources");
+    const FS = require("../../figureSources");
     out.oldSystem = [];
     for (const [per, n] of [[cur, rows.length], ...(out.comparePeriod ? [[out.comparePeriod, null]] : [])]) {
       const none = n === 0 || (n === null && !(Number(out.compare && out.compare.value) > 0));
@@ -359,7 +359,7 @@ function wordCtx(ctx) { return { ...ctx, ruleWords: r => wordsOfRules(r, ctx) };
 
 // A metric another screen already shows: its own figure source, once.
 async function runSourceMetric(orgId, plan, ctx, out, m, deps = {}) {
-  const FS = require("./figureSources");
+  const FS = require("../../figureSources");
   const C = await catMod();
   let source;
   if (plan.metric === "retention_rate") source = { key: "retention", params: {} };

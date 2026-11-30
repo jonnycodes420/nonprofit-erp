@@ -986,7 +986,7 @@ app.delete("/users/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
 // user input into ORDER BY.
 // PARITY-1 Part D · the sorts and score columns moved to groups.js with the
 // filter itself, so a Group rule and the list are one function.
-const { DONOR_SORTS, DONOR_SCORE_COLS } = require("../../groups");
+const { DONOR_SORTS, DONOR_SCORE_COLS } = require("../groups/groups");
 
 // ── Tax Receipting & Year-End Giving Statements ─────────────────────────────
 // US-only v1 (IRC §170(f)(8), IRS Pub 1771) — see CLAUDE.md "Tax receipting"

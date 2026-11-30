@@ -174,7 +174,7 @@ async function orgCounts() {
     const sent = JSON.parse(captured[captured.length - 1] || "{}");
     const tool = (sent.tools || [])[0] || {};
     const fields = ((((tool.input_schema || {}).properties || {}).filters || {}).items || { properties: { field: {} } }).properties.field.enum || [];
-    const GR = require("../groups");
+    const GR = require("../server/groups/groups");
     ok("§2 the model's form holds only donor list filters", fields.length > 0 && fields.every(k => GR.RULE_KEYS.includes(k)) && tool.input_schema.additionalProperties === false, fields.join(","));
     ok("§2 AI on: answered from the model's spec", a2.answered === true && a2.specSource === "ai", JSON.stringify(a2).slice(0, 300));
     ok("§2 AI on: exactly the hand-built rows", JSON.stringify(ids(a2.rows || [])) === JSON.stringify(ids(hand)) && a2.count === hand.length, JSON.stringify(ids(a2.rows || [])));

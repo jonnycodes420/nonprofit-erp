@@ -14,13 +14,13 @@
 // The sentence is written elsewhere (routes/why.js): the template from
 // whyShape.templateSentence, or the model's, checked number by number.
 
-const { query } = require("./db");
-const orgTime = require("./orgTime");
+const { query } = require("../../db");
+const orgTime = require("../../orgTime");
 const AW = require("./appealWhy");
-const NUMBERS = require("./shared/numbers");   // NUMBERS-4: one home for every giving number
+const NUMBERS = require("../../shared/numbers");   // NUMBERS-4: one home for every giving number
 
 let HN = null;
-const homeNote = async () => (HN = HN || await import("./shared/homeNote.js"));
+const homeNote = async () => (HN = HN || await import("../../shared/homeNote.js"));
 
 const toC = v => Math.round(Number(v || 0) * 100);
 const sumRows = rows => rows.reduce((s, r) => s + toC(r.amount), 0);
@@ -254,7 +254,7 @@ async function call(orgId, { user } = {}, deps = {}) {
   const orgFloor = await orgCallFloorCents(orgId);
   const floor = Math.max(orgFloor, toC(p75 && p75.v));
   for (const g of await query(`SELECT id, donor_id, amount, LEFT(date,10) AS date FROM gifts
-     WHERE org_id = ? AND import_id IS NULL AND NOT ${require("./shared/numbers/thanks").THANKED("gifts")} AND amount * 100 >= ?
+     WHERE org_id = ? AND import_id IS NULL AND NOT ${require("../../shared/numbers/thanks").THANKED("gifts")} AND amount * 100 >= ?
        AND LEFT(date,10) >= ? AND LEFT(date,10) <= ?`, [orgId, floor, orgTime.addDays(t, -BIG_GIFT_DAYS), t]))
     push("thank", g.donor_id, toC(g.amount), g.date, `Gave ${fmt(toC(g.amount))} ${ago(g.date)} and hasn't been thanked yet.`);
   // An open ask past its expected date.
@@ -427,7 +427,7 @@ async function stopped(orgId, { donor } = {}) {
   if (!d) return null;
   const t = await today(orgId);
   const H = await homeNote();
-  const gifts = await query(`SELECT id, LEFT(date,10) AS date, amount, ${require("./shared/numbers/thanks").THANKED("g")} AS thanked FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("./shared/numbers/giftCount").KEPT("g")} ORDER BY g.date DESC NULLS LAST, g.id`, [orgId, d.id]);
+  const gifts = await query(`SELECT id, LEFT(date,10) AS date, amount, ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../../shared/numbers/giftCount").KEPT("g")} ORDER BY g.date DESC NULLS LAST, g.id`, [orgId, d.id]);
   const subject = { donor: { id: d.id, name: d.name } };
   if (!gifts.length) return { ...subject, facts: { name: d.name, lastGift: null }, reasons: [], who: [], step: null, cantSee: null };
   const last = gifts[0];
@@ -564,7 +564,7 @@ async function second(orgId) {
   const t = await today(orgId);
   const since = orgTime.addDays(t, -90);
   const rows = await query(`SELECT d.id, d.name, MIN(LEFT(g.date,10)) AS first, SUM(g.amount)::text AS s, COUNT(*)::int AS n,
-       BOOL_OR(${require("./shared/numbers/thanks").THANKED("g")}) AS thanked
+       BOOL_OR(${require("../../shared/numbers/thanks").THANKED("g")}) AS thanked
      FROM donors d JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id AND ${NUMBERS.money.GIFT("g")}
      WHERE d.org_id = ? AND d.deleted_at IS NULL AND COALESCE(d.deceased,false) = false AND COALESCE(d.do_not_contact,false) = false
        AND COALESCE(d.kind,'') NOT IN ('organisation','anonymous')
@@ -618,7 +618,7 @@ async function knowsBest(orgId, people, q = query) {
 }
 
 async function more(orgId) {
-  const P = require("./prospect");
+  const P = require("../wealth/prospect");
   const RT = await P.rtg();
   const people = await query(`SELECT d.id, d.name, d.assigned_to, COALESCE(s.engagement, 0) AS engagement
      FROM donors d LEFT JOIN donor_scores s ON s.org_id = d.org_id AND s.donor_id = d.id
@@ -631,7 +631,7 @@ async function more(orgId) {
     .sort((x, y) => y.a.rank - x.a.rank || Number(y.engagement) - Number(x.engagement) || roomAbove(y.a) - roomAbove(x.a) || x.name.localeCompare(y.name));
   const knowsMap = await knowsBest(orgId, all);
   const knows = p => knowsMap.get(p.id) || null;
-  const E = require("./engagement");
+  const E = require("../insights/engagement");
   const top = all.slice(0, 5);
   const asks = new Map();
   for (const p of top) asks.set(p.id, await E.suggestedAsk(query, orgId, p.id, { screening: p.a.screening }).catch(() => null));
@@ -688,7 +688,7 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
   const H = await homeNote();
   const subject = { donor: { id: d.id, name: d.name } };
   const [gifts, contact, steps, events, hours, subs] = await Promise.all([
-    query(`SELECT g.id, LEFT(g.date,10) AS date, g.amount, ${require("./shared/numbers/thanks").THANKED("g")} AS thanked, g.campaign_id, COALESCE(c.name, g.campaign, '') AS campaign
+    query(`SELECT g.id, LEFT(g.date,10) AS date, g.amount, ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked, g.campaign_id, COALESCE(c.name, g.campaign, '') AS campaign
              FROM gifts g LEFT JOIN campaigns c ON c.id = g.campaign_id AND c.org_id = g.org_id
             WHERE g.org_id = ? AND g.donor_id = ? AND ${NUMBERS.money.GIFT("g")} ORDER BY ${NUMBERS.lastGift.LAST_GIFT_ORDER}`, [orgId, d.id]),
     query(`SELECT id, type, LEFT(date,10) AS date, logged_by_name FROM interactions WHERE org_id = ? AND donor_id = ?
@@ -760,7 +760,7 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
   if (hours.length) reasons.push(reason("hours", `Volunteered ${Math.round(hoursAll * 10) / 10} hours`, hours.map(h => row(h.id, "shift", d.id, name, h.date, null, `${Number(h.hours)} hours${h.role ? `, ${h.role}` : ""}`)), {
     measure: "count", phrase: `volunteered ${Math.round(hoursAll * 10) / 10} hours`, definition: "Each volunteer shift on their record." }));
   // Room to give, for staff allowed to see it.
-  const P = require("./prospect");
+  const P = require("../wealth/prospect");
   const maySee = user ? await P.canSee(user) : false;
   let room = null;
   if (maySee) {
@@ -770,7 +770,7 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
         measure: "count", phrase: `${room.word} room to give`, definition: "What their own file (and a screening file, for those who may see it) shows about room to give more." }));
   }
   // The suggested ask from their own gifts (the profile's own figure).
-  const E = require("./engagement");
+  const E = require("../insights/engagement");
   let ask = null;
   try {
     const screens = maySee ? await P.latestScreening(orgId, [d.id]) : new Map();

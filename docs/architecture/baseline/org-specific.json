@@ -2,7 +2,6 @@
   "check": "org-specific",
   "what": "app code naming one org (an org id or slug in code; tests, scripts and fixtures excepted)",
   "counts": {
-    "aiClient.js": 1,
     "assetStore.js": 1,
     "client/src/components/BrandKit.jsx": 2,
     "client/src/lib/orgBinding.js": 2,
@@ -27,6 +26,7 @@
     "sampleData.js": 1,
     "sendGate.js": 1,
     "sendGateMigration.js": 1,
+    "server/ai/aiClient.js": 1,
     "server/boot/helpers-3.js": 1,
     "server/boot/helpers-4.js": 1,
     "server/boot/helpers-7.js": 1,

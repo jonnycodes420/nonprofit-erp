@@ -112,7 +112,7 @@ const crypto = require("crypto");
 __share({ crypto });
 // SPLIT-2 server.js piece 14
 // FIX-12 Part 3: every model call goes through aiClient.js, which asks the org's AI switch first.
-const { aiGate, anthropicFor, AiOffError, recordAiFallback } = require("../../aiClient");
+const { aiGate, anthropicFor, AiOffError, recordAiFallback } = require("../ai/aiClient");
 // SPLIT-2 end
 __share({ aiGate, anthropicFor, AiOffError, recordAiFallback });
 // SPLIT-2 server.js piece 15
@@ -400,7 +400,7 @@ const figureSources = require("../../figureSources");
 __share({ figureSources });
 // SPLIT-2 server.js piece 55
 // PARITY-1 Part D: Groups (saved lists, static or by rule).
-const GR = require("../../groups");
+const GR = require("../groups/groups");
 // SPLIT-2 end
 __share({ GR });
 // SPLIT-2 server.js piece 56
@@ -423,7 +423,7 @@ __share({ orgToday, orgIsOverdue, orgDaysOverdue, orgPeriodBounds, orgFiscalYear
 // the home list, the headline dollars, the funnel row, every badge — reads
 // computeDriftForDonors() below, which is the only caller. drift.js never
 // reads a clock; `today` goes in through the org-timezone seam.
-const driftEngine = require("../../drift");
+const driftEngine = require("../../shared/numbers/drift");
 // SPLIT-2 end
 __share({ driftEngine });
 // SPLIT-2 server.js piece 60

@@ -136,7 +136,7 @@ const OU = require("../../orgUsers");
 // PARITY-1: giving level, lifecycle, retained and closeness, defined once.
 const DS = require("../../donorStatus");
 // PARITY-1 Part D: Groups (saved lists, static or by rule).
-const GR = require("../../groups");
+const GR = require("../groups/groups");
 
 // The money in a sentence: whole dollars when there are no cents.
 function sentenceMoney(v) {

@@ -88,7 +88,7 @@ function mount(app, ctx) {
   app.get("/onboarding/kickoff", requireAuth, wrap(async (req, res) => {
     const orgId = req.user.orgId;
     const asOf = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
-    const got = await require("../../insightsData").insightsFor(orgId, asOf);
+    const got = await require("../insights/insightsData").insightsFor(orgId, asOf);
     if (got.preparing || !got.result || !got.result.deck) return res.json({ preparing: true, people: [] });
     const deck = got.result.deck;
     const picks = require("./firstSession").movesInHomeOrder(deck, 5);   // ONBOARD-3: one picker, Home's order

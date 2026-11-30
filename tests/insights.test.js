@@ -65,7 +65,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
-const { numbersOk } = require("../insights");
+const { numbersOk } = require("../server/insights/insights");
 
 const XLSX = require(path.join(__dirname, "..", "client", "node_modules", "xlsx"));
 const FX = path.join(__dirname, "fixtures", "import", "real-shaped");
@@ -574,7 +574,7 @@ async function main() {
   // a gift today, "The last gift was today", not "Nothing for 0 weeks".
   // Red on main: "1 weeks apart", "0 weeks apart", "Nothing for 0 weeks".
   {
-    const D = require("../drift");
+    const D = require("../shared/numbers/drift");
     const said = (a, b, today) => D.assessDrift([{ date: a, amount: 100 }, { date: b, amount: 50 }], today).reason || "";
     const BAD = /\b(0 (day|week|month|year)s?|1 (days|weeks|months|years))\b/;
     const four = said("2025-01-01", "2025-01-05", "2026-10-01");

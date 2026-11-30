@@ -11,17 +11,17 @@
 // routes/crm.js so it can be called with a plain params object: the list, the
 // export and every dynamic Group run the same code. A list and a group built
 // on the same rule cannot disagree.
-const { query, querySetwise } = require("./db");
-const DS = require("./donorStatus");
-const orgTime = require("./orgTime");   // CLOCK-1: "has passed" is the org's today
+const { query, querySetwise } = require("../../db");
+const DS = require("../../donorStatus");
+const orgTime = require("../../orgTime");   // CLOCK-1: "has passed" is the org's today
 
 let _pt = null;
-async function personTypeMod() { return _pt || (_pt = await import("./shared/personType.js")); }
+async function personTypeMod() { return _pt || (_pt = await import("../../shared/personType.js")); }
 let _ps = null;
-async function proposalShapeMod() { return _ps || (_ps = await import("./shared/proposalShape.js")); }
+async function proposalShapeMod() { return _ps || (_ps = await import("../../shared/proposalShape.js")); }
 
 const PEOPLE_ROLES = ["donor", "volunteer", "staff_board"];
-const { IS_DONOR } = require("./shared/numbers/isDonor");   // FLOWS-18: who is a donor, one rule
+const { IS_DONOR } = require("../../shared/numbers/isDonor");   // FLOWS-18: who is a donor, one rule
 // WIRE-1 · THE ONE LIST OF RECURRING STATES THAT COUNT AS RUNNING. A plan in
 // any of these is still giving: the Group rules (monthly, recurring) and the
 // journey audience "gives on a recurring plan" (routes/crm.js) read this, so
@@ -36,7 +36,7 @@ const MEMBER_STATUSES = { current: ["active", "grace"], active: ["active"], grac
 const ANY_IDS = ["attendedEvent", "registeredEvent", "gavePage", "auctionBidder", "inJourney"];
 
 const DONOR_SORTS = {
-  total_giving:   `${require("./shared/numbers/lifetime").LIFETIME("donors")} DESC`,   // TRUTH-3: the amount the row shows
+  total_giving:   `${require("../../shared/numbers/lifetime").LIFETIME("donors")} DESC`,   // TRUTH-3: the amount the row shows
   name:           "lower(name) ASC",
   last_gift_date: "last_gift_date DESC NULLS LAST",
   created_at:     "created_at DESC",
@@ -63,7 +63,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   // INTEGRITY-1: the Directory is Everyone (shared/numbers/everyone.js);
   // THREAD-3: an archived person is off the lists (the Donors list, a Group's
   // members) and still counts wherever money is counted.
-  const EV = require("./shared/numbers/everyone").EVERYONE("donors");
+  const EV = require("../../shared/numbers/everyone").EVERYONE("donors");
   const where = ["org_id = ?", opts.hideArchived ? EV : "deleted_at IS NULL AND erased_at IS NULL"];
   const params = [orgId];
   // ACCESS-2: a portfolio user's list is their people (server/auth/portfolio.js
@@ -92,7 +92,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
       ? " OR regexp_replace(COALESCE(phone,''), '\\D', '', 'g') LIKE ? OR regexp_replace(COALESCE(mobile,''), '\\D', '', 'g') LIKE ?" : "";
     // LIST-2: the one person rule (server/donors/personMatch.js): household and
     // linked organization names too, case and accents folded.
-    const pm = require("./server/donors/personMatch").personMatchSql(require("./server/donors/personMatch").foldedPattern(search));
+    const pm = require("../donors/personMatch").personMatchSql(require("../donors/personMatch").foldedPattern(search));
     where.push(`(${pm.sql}${phone})`);
     params.push(...pm.args);
     if (phone) params.push("%" + digits + "%", "%" + digits + "%");
@@ -128,7 +128,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   }
   // LIST-6: notes, About or tags contain the words (server/donors/textMatch.js).
   if (q.text !== undefined && String(q.text).trim()) {
-    const t = require("./server/donors/textMatch").textCond(q.text);
+    const t = require("../donors/textMatch").textCond(q.text);
     where.push(t.sql); params.push(...t.args);
   }
   if (q.closeness) {
@@ -137,8 +137,8 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     where.push(c.sql); params.push(...c.args);
   }
   // TRUTH-4: "given" is a counted gift (giftCount.js: hard credit above $0), the starters' rule too.
-  if (q.given === "never") where.push(`NOT EXISTS (SELECT 1 FROM gifts gv WHERE gv.org_id = donors.org_id AND gv.donor_id = donors.id AND ${require("./shared/numbers/giftCount").COUNTED("gv")})`);
-  else if (q.given === "ever") where.push(`EXISTS (SELECT 1 FROM gifts gv WHERE gv.org_id = donors.org_id AND gv.donor_id = donors.id AND ${require("./shared/numbers/giftCount").COUNTED("gv")})`);
+  if (q.given === "never") where.push(`NOT EXISTS (SELECT 1 FROM gifts gv WHERE gv.org_id = donors.org_id AND gv.donor_id = donors.id AND ${require("../../shared/numbers/giftCount").COUNTED("gv")})`);
+  else if (q.given === "ever") where.push(`EXISTS (SELECT 1 FROM gifts gv WHERE gv.org_id = donors.org_id AND gv.donor_id = donors.id AND ${require("../../shared/numbers/giftCount").COUNTED("gv")})`);
   // ── PARITY-3 Part 3 · THE VOLUNTEER FILTERS ──────────────────────────────
   // The Volunteers screen's filters are rules here, so the screen, its export
   // and a Group saved from it are the same rows. Each is an EXISTS or a sum
@@ -153,7 +153,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   }
   // VOL-3 item 1: Active, Paused or Former (no record is Active).
   if (q.volStatus) {
-    const VST = require("./shared/numbers/volunteerStatus");
+    const VST = require("../../shared/numbers/volunteerStatus");
     if (!VST.STATUSES.includes(String(q.volStatus))) return { badStatus: true };
     where.push(`${VST.STATUS_SQL("donors")} = ?`);
     params.push(String(q.volStatus));
@@ -162,7 +162,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     // ACTIVE: a logged hour in the last twelve months, or a place on a shift
     // still to come. The Volunteers screen's first count is this rule.
     const yearAgo = new Date(Date.UTC(+today.slice(0, 4) - 1, +today.slice(5, 7) - 1, +today.slice(8, 10))).toISOString().slice(0, 10);
-    where.push(`(EXISTS (SELECT 1 FROM volunteer_shifts vx WHERE vx.org_id = donors.org_id AND vx.person_id = donors.id AND vx.date > ? AND ${require("./shared/numbers/served").SERVED("vx", today)})
+    where.push(`(EXISTS (SELECT 1 FROM volunteer_shifts vx WHERE vx.org_id = donors.org_id AND vx.person_id = donors.id AND vx.date > ? AND ${require("../../shared/numbers/served").SERVED("vx", today)})
              OR EXISTS (SELECT 1 FROM volunteer_signups sx JOIN volunteer_slots lx ON lx.id = sx.slot_id AND lx.cancelled_at IS NULL
                          WHERE sx.org_id = donors.org_id AND sx.person_id = donors.id AND sx.status = 'confirmed' AND lx.date >= ?))`);
     params.push(yearAgo, today);
@@ -186,7 +186,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   }
   if (q.volHoursMin !== undefined || q.volHoursMax !== undefined) {
     const sum = `(SELECT COALESCE(SUM(vx.hours), 0) FROM volunteer_shifts vx WHERE vx.org_id = donors.org_id AND vx.person_id = donors.id
-                   AND vx.date >= ? AND vx.date <= ? AND ${require("./shared/numbers/served").SERVED_LIVE("vx", "donors.org_id")})`;
+                   AND vx.date >= ? AND vx.date <= ? AND ${require("../../shared/numbers/served").SERVED_LIVE("vx", "donors.org_id")})`;
     const range = [dateOr(q.volHoursFrom, "1900-01-01"), dateOr(q.volHoursTo, "2999-12-31")];
     if (q.volHoursMin !== undefined) { const n = Number(q.volHoursMin); if (!Number.isFinite(n)) return { badStatus: true }; where.push(`${sum} >= ?`); params.push(...range, n); }
     if (q.volHoursMax !== undefined) { const n = Number(q.volHoursMax); if (!Number.isFinite(n)) return { badStatus: true }; where.push(`${sum} < ?`); params.push(...range, n); }
@@ -201,7 +201,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   if (q.firstGiftFrom) {
     // NUMBERS-4: the first gift is the one rule (shared/numbers/firstGift.js):
     // the old system's first gift counts, a credit row does not.
-    where.push(`${require("./shared/numbers/firstGift").FIRST_DATE("donors")} >= ?`);
+    where.push(`${require("../../shared/numbers/firstGift").FIRST_DATE("donors")} >= ?`);
     params.push(dateOr(q.firstGiftFrom, "2999-12-31"));
   }
   // PARITY-4 Part 3 · SHOW ME. Five rules so a plain question ("donors who
@@ -217,14 +217,14 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     // FLOWS-2: the one "gives monthly" rule (shared/numbers/givesMonthly.js),
     // the Donors filter's too: a monthly plan still running, or gifts on 6 or
     // more days in the last 12 months about a month apart.
-    const GM = require("./shared/numbers/givesMonthly");
+    const GM = require("../../shared/numbers/givesMonthly");
     where.push("donors.id = ANY(?::text[])");
-    params.push(await GM.givesMonthlyIds(query, orgId, await require("./donorStatus").todayFor(orgId)));
+    params.push(await GM.givesMonthlyIds(query, orgId, await require("../../donorStatus").todayFor(orgId)));
   }
   if (q.city) { where.push("lower(trim(COALESCE(city,''))) = lower(trim(?))"); params.push(String(q.city)); }
   // AI-FIX: a state, by postal code; a record may hold "NC" or "North Carolina".
   if (q.state) {
-    const US = await import("./shared/usStates.js");
+    const US = await import("../../shared/usStates.js");
     const code = String(q.state).toUpperCase();
     where.push("(upper(trim(COALESCE(state,''))) = ? OR lower(trim(COALESCE(state,''))) = lower(?))");
     params.push(code, US.US_STATES[code] || code);
@@ -266,7 +266,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   }
   // LIST-1: the list's own filter, any field, joined by and or or (donorList.js).
   if (q.where) {
-    const c = await require("./donorList").compileWhere(orgId, q.where, { depth: (opts.depth || 0) + 1 });
+    const c = await require("../../donorList").compileWhere(orgId, q.where, { depth: (opts.depth || 0) + 1 });
     if (c.error) return { badStatus: true, badFilter: c.error };
     if ((opts.depth || 0) >= 3) return { badStatus: true, badFilter: "A filter inside a group inside a filter is as deep as it goes." };
     if (c.sql) { where.push(c.sql); params.push(...c.args); }
@@ -291,14 +291,14 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     if (q.gaveEvent) { scope.push("go.event_id = ?"); sargs.push(String(q.gaveEvent)); }
     if (q.gaveFrom || q.gaveTo) { scope.push("LEFT(go.date,10) >= ? AND LEFT(go.date,10) <= ?"); sargs.push(dateOr(q.gaveFrom, "1900-01-01"), dateOr(q.gaveTo, "2999-12-31")); }
     // NUMBERS-4: gifts (shared/numbers/money.js GIFT): a credit row is not one.
-    where.push(`(SELECT COALESCE(SUM(go.amount), 0) FROM gifts go WHERE go.org_id = donors.org_id AND go.donor_id = donors.id AND ${require("./shared/numbers/money").GIFT("go")}${scope.length ? " AND " + scope.join(" AND ") : ""}) > ?`);
+    where.push(`(SELECT COALESCE(SUM(go.amount), 0) FROM gifts go WHERE go.org_id = donors.org_id AND go.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("go")}${scope.length ? " AND " + scope.join(" AND ") : ""}) > ?`);
     params.push(...sargs, n);
   }
   if (q.giftOver !== undefined) {
     // ATLAS-7: one gift, by itself, of more than this many dollars (a gift as money.js GIFT counts one).
     const n = Number(q.giftOver);
     if (!Number.isFinite(n) || n < 0) return { badStatus: true };
-    where.push(`EXISTS (SELECT 1 FROM gifts g1 WHERE g1.org_id = donors.org_id AND g1.donor_id = donors.id AND ${require("./shared/numbers/money").GIFT("g1")} AND g1.amount > ?)`);
+    where.push(`EXISTS (SELECT 1 FROM gifts g1 WHERE g1.org_id = donors.org_id AND g1.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("g1")} AND g1.amount > ?)`);
     params.push(n);
   }
   if (q.volQual) {
@@ -359,7 +359,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     const n = Number(q.unthankedOver);
     if (!Number.isFinite(n) || n < 0) return { badStatus: true };
     where.push(`EXISTS (SELECT 1 FROM gifts gu WHERE gu.org_id = donors.org_id AND gu.donor_id = donors.id AND gu.amount > ? AND gu.refunded_in_full IS NOT TRUE
-                         AND NOT ${require("./shared/numbers/thanks").THANKED("gu")} AND gu.disputed_at IS NULL)`);
+                         AND NOT ${require("../../shared/numbers/thanks").THANKED("gu")} AND gu.disputed_at IS NULL)`);
     params.push(n);
   }
   if (q.noAsk === "1") {
@@ -379,7 +379,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   // number Reports, Home or Ask shows for the same question. "This year" is the
   // fiscal year Reports and Ask default to (reportHooks.yearWindows).
   if (q.bunt || q.firstGiftThisYear === "1" || q.gaveMore === "1") {
-    const RH = require("./routes/crm").reportHooks;
+    const RH = require("../../routes/crm").reportHooks;
     const { cur, prior } = await RH.yearWindows(orgId);
     if (q.bunt) {
       if (!["lybunt", "sybunt"].includes(String(q.bunt))) return { badStatus: true };
@@ -390,7 +390,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
       // list without anyone who gave last year (Reports' SYBUNT minus LYBUNT).
       if (q.bunt === "sybunt") {
         // TRUTH-2: "gave last year" is a gift (shared/numbers/money GIFT), as in bunt.js
-        where.push(`NOT EXISTS (SELECT 1 FROM gifts gy WHERE gy.org_id = donors.org_id AND gy.donor_id = donors.id AND ${require("./shared/numbers/money").GIFT("gy")} AND gy.date >= ? AND gy.date <= ?)`);
+        where.push(`NOT EXISTS (SELECT 1 FROM gifts gy WHERE gy.org_id = donors.org_id AND gy.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("gy")} AND gy.date >= ? AND gy.date <= ?)`);
         params.push(prior.from, prior.to);
       }
     }
@@ -402,7 +402,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     }
     if (q.gaveMore === "1") {
       // NUMBERS-4: money (shared/numbers/money.js): credit rows out, refunds off.
-      const sum = `(SELECT COALESCE(SUM(gm.amount),0) FROM gifts gm WHERE gm.org_id = donors.org_id AND gm.donor_id = donors.id AND gm.date >= ? AND gm.date <= ? AND ${require("./shared/numbers/money").MONEY("gm")})`;
+      const sum = `(SELECT COALESCE(SUM(gm.amount),0) FROM gifts gm WHERE gm.org_id = donors.org_id AND gm.donor_id = donors.id AND gm.date >= ? AND gm.date <= ? AND ${require("../../shared/numbers/money").MONEY("gm")})`;
       where.push(`${sum} > 0 AND ${sum} > ${sum}`);
       params.push(prior.from, prior.to, cur.from, cur.to, prior.from, prior.to);
     }
@@ -417,10 +417,10 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   }
   // Home's "gifts not yet thanked": from the day she started with Steward.
   if (q.awaitingThanks === "1") {
-    const since = await require("./routes/crm").reportHooks.thanksSince(orgId);
+    const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);
     where.push(`EXISTS (SELECT 1 FROM gifts gt WHERE gt.org_id = donors.org_id AND gt.donor_id = donors.id AND gt.date >= ?
-                         AND COALESCE(gt.is_sample,false) = false AND ${require("./shared/numbers/thanks").AWAITING("gt")}
-                         AND ${require("./shared/numbers/scheduled").DUE("gt")})`);   // IMPORT-11: a gift dated after today waits for no thanks until its day
+                         AND COALESCE(gt.is_sample,false) = false AND ${require("../../shared/numbers/thanks").AWAITING("gt")}
+                         AND ${require("../../shared/numbers/scheduled").DUE("gt")})`);   // IMPORT-11: a gift dated after today waits for no thanks until its day
     params.push(since);
   }
   // No history yet: nothing on the timeline at all, logged, synced or imported.
@@ -489,7 +489,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   // A grant report due in the next N days: an open report milestone, or the
   // grant's own report date when it has no milestones.
   if (q.grantReportDue) {
-    const until = require("./orgTime").addDays(today, Number(q.grantReportDue));
+    const until = require("../../orgTime").addDays(today, Number(q.grantReportDue));
     where.push(`EXISTS (SELECT 1 FROM grants gr WHERE gr.org_id = donors.org_id AND gr.funder_donor_id = donors.id
                   AND (EXISTS (SELECT 1 FROM grant_milestones gm WHERE gm.org_id = gr.org_id AND gm.grant_id = gr.id
                                 AND gm.kind LIKE 'report%' AND gm.completed_at IS NULL AND COALESCE(gm.state,'') NOT IN ('done','cancelled')
@@ -549,18 +549,18 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   // LIST-1: a column header sorts by that column, either way.
   // LIST-2: Name with no direction is last name, then first, A to Z.
   // LIST-4: a custom field column sorts by its value (server/donors/cfSort.js), the key checked against this org's fields.
-  const CFS = require("./server/donors/cfSort");
+  const CFS = require("../donors/cfSort");
   const cfs = CFS.isCfSort(q.sort) ? await CFS.cfSortSql(orgId, q.sort, String(q.dir || "asc")) : null;
   if (cfs && cfs.error) return { badStatus: true, badFilter: cfs.error };
-  let orderBy = (cfs && cfs.orderBy) || (q.dir && require("./donorList").sortSql(String(q.sort || ""), String(q.dir)))
-    || (q.sort === "name" ? require("./donorList").sortSql("name", "asc") : null)
+  let orderBy = (cfs && cfs.orderBy) || (q.dir && require("../../donorList").sortSql(String(q.sort || ""), String(q.dir)))
+    || (q.sort === "name" ? require("../../donorList").sortSql("name", "asc") : null)
     || (DONOR_SORTS[q.sort] || DONOR_SORTS.total_giving) + ", id";
   // The closeness word rides on every row as a column (selectCols), its
   // arguments ahead of the WHERE's.
   // FIX-60: pledge_hold says a pledge keeps them off Lapsed (lapseRule.js),
   // so the list's Lapsed filter on the client reads the same rule.
-  const ph = require("./shared/numbers/lapse").holdSql("donors.id", today);
-  const re = require("./shared/numbers/lapse").reengageSql("donors", today);   // POLISH-4
+  const ph = require("../../shared/numbers/lapse").holdSql("donors.id", today);
+  const re = require("../../shared/numbers/lapse").reengageSql("donors", today);   // POLISH-4
   let selectCols = `${DONOR_SCORE_COLS}, ${cl.sql} AS closeness, ${ph.sql} AS pledge_hold, ${re.sql} AS reengage`;
   const selectArgs = [...cl.args, ...ph.args, ...re.args];
   // FIX-22 · Room to give, sorted on the server across the whole list: the
@@ -648,7 +648,7 @@ function normalizeRules(raw) {
     rules[k] = String(v).trim().slice(0, 120);
   }
   if (rules.where) {
-    const p = require("./donorList").parseWhere(rules.where);
+    const p = require("../../donorList").parseWhere(rules.where);
     if (p.error) errors.push(p.error);
     else if (!p.where || !p.where.conditions.length) delete rules.where;
     else rules.where = JSON.stringify(p.where);
@@ -734,7 +734,7 @@ function rulesSentence(rules = {}) {
   if (rules.zip) parts.push(/\*$/.test(rules.zip) ? `in a zip starting ${rules.zip.slice(0, -1)}` : `in ${rules.zip.split(/[,\s]+/).join(" or ")}`);
   if (rules.zipMiles) parts.push(`within ${rules.zipMiles.split(":")[1]} miles of ${rules.zipMiles.split(":")[0]}`);
   if (rules.attendedNoGift) parts.push("who came to one event and have not given since");
-  if (rules.where) parts.push(`where ${require("./donorList").whereSentence(rules.where)}`);
+  if (rules.where) parts.push(`where ${require("../../donorList").whereSentence(rules.where)}`);
   if (rules.state) parts.push(`in ${rules.state}`);
   if (rules.noContactSince) parts.push(`with no contact logged since ${rules.noContactSince}`);
   if (rules.gaveEvent) parts.push("who gave to one event");
@@ -777,7 +777,7 @@ function rulesSentence(rules = {}) {
   if (rules.volQual) parts.push(`with ${rules.volQual.replace(/_/g, " ")}`);
   if (rules.volAnswer) parts.push("who gave one answer on their application");
   if (rules.volAvail) parts.push(`free on ${rules.volAvail}`);
-  if (rules.report) return `Everyone on the report ${require("./server/reports/reportPeople").ruleLabel(rules.report)}, as it reads now. Worked out fresh every time it is read.`;
+  if (rules.report) return `Everyone on the report ${require("../reports/reportPeople").ruleLabel(rules.report)}, as it reads now. Worked out fresh every time it is read.`;
   return parts.length ? `Everyone on file: ${parts.join(", ")}. Worked out fresh every time it is read.` : "";
 }
 
@@ -794,7 +794,7 @@ function shapeGroup(r) {
     sentence: r.kind === "dynamic" ? rulesSentence(rules) : "People added to this group by hand. They stay until someone takes them out.",
     createdByName: r.created_by_name || "", createdAt: r.created_at,
     // TIDY-1: made by Atlas's Open list, and what keeps it past 30 days.
-    fromAtlas: require("./server/groups/atlasExpiry").isFromAtlas(r), pinned: !!r.pinned_at, renamed: !!r.renamed_at,
+    fromAtlas: require("./atlasExpiry").isFromAtlas(r), pinned: !!r.pinned_at, renamed: !!r.renamed_at,
     // FLOWS-8: a hand-kept group frozen from a list report, and the day (server/groups/reportSource.js)
     sourceReport: r.source_report || null, sourceAt: r.source_at || null,
   };
@@ -827,7 +827,7 @@ async function memberSql(orgId, group, depth = 0) {
   if (group.kind !== "dynamic") return NOBODY;
   // REPORTS-6: kept in step with a report, so its members are the report's people now.
   if (group.rules && group.rules.report) {
-    const ids = await require("./server/reports/reportPeople").idsForRule(orgId, group.rules.report);
+    const ids = await require("../reports/reportPeople").idsForRule(orgId, group.rules.report);
     return { sql: `SELECT donors.id FROM donors WHERE donors.org_id = ? AND donors.deleted_at IS NULL AND donors.archived_at IS NULL AND donors.id = ANY(?::text[])`, args: [orgId, ids] };
   }
   const f = await buildDonorFilter(orgId, group.rules || {}, { depth, hideArchived: true });
@@ -881,7 +881,7 @@ function starterGroup(st, { withAll = false } = {}) {
 // INSIGHTS-2: the counts come from one pass over the org
 // (server/groups/starterCounts.js), the same rules as each starter's group.
 async function starterList(orgId, groups = []) {
-  const counts = await require("./server/groups/starterCounts").starterCounts(orgId, STARTERS);
+  const counts = await require("./starterCounts").starterCounts(orgId, STARTERS);
   const all = STARTERS.map((st) => {
     const count = counts[st.key].count;
     const leftOut = st.asking ? Math.max(0, counts[st.key].all - count) : 0;
@@ -893,7 +893,7 @@ async function starterList(orgId, groups = []) {
   const shown = all.filter(s => s.count > 0);
   // COUNTS-1: the SYBUNT starter carries the SYBUNT report's count and why they differ.
   const syb = shown.find(s => s.key === "sybunt");
-  if (syb) syb.report = await require("./server/groups/starterReport").sybuntReportLine(orgId);
+  if (syb) syb.report = await require("./starterReport").sybuntReportLine(orgId);
   return { starters: shown, hidden: all.length - shown.length };
 }
 const starterByKey = key => STARTERS.find(st => st.key === key) || null;
@@ -1002,10 +1002,10 @@ async function directoryRoles(orgId, q, build) {
   // too, and a name Home shows must never be one the Donors search cannot find.
   if (role === "auto" && String(q.search || "").trim()) role = "";
   // FLAKE-5: Guest of, Introduced by and Brought people in search Everyone too (connections.namesConnection).
-  if (role === "auto" && require("./server/donors/connections").namesConnection(q.where)) role = "";
+  if (role === "auto" && require("../donors/connections").namesConnection(q.where)) role = "";
   // the org's own donors, not this search's: the view she opens on does not hop as she types
   const auto = role === "auto"
-    ? query(`SELECT COUNT(*) AS c FROM donors WHERE org_id=? AND ${require("./shared/numbers/everyone").EVERYONE("donors")} AND ${IS_DONOR("")}`, [orgId])   // POLISH-13: Everyone's one rule
+    ? query(`SELECT COUNT(*) AS c FROM donors WHERE org_id=? AND ${require("../../shared/numbers/everyone").EVERYONE("donors")} AND ${IS_DONOR("")}`, [orgId])   // POLISH-13: Everyone's one rule
     : null;
   const [c, a] = await Promise.all([counted, auto]);
   if (c) roleCounts = { everyone: c.everyone, donors: c.donors, contacts: c.everyone - c.donors };

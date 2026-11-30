@@ -23,7 +23,7 @@
 // Standard scratch stack (tests/README.md).
 const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, q, closeDb } = require("./helpers");
-const DH = require("../dataHealth");
+const DH = require("../server/dataHealth/dataHealth");
 const { testNow } = require("./clock");
 
 const ORGS = ["org_clean1x", "org_clean1y"];

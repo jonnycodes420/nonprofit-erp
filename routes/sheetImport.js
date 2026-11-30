@@ -15,7 +15,7 @@
 // A second import of the same file adds nothing: every gift and pledge carries
 // a key made from its own row.
 "use strict";
-const { giftTypeOf } = require("../insights");   // INSIGHTS-1: a gift type from the file's words
+const { giftTypeOf } = require("../server/insights/insights");   // INSIGHTS-1: a gift type from the file's words
 const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

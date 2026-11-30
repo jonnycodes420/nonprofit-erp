@@ -10,7 +10,7 @@
 //
 // Only for admins and staff with the major gifts permission, like the list.
 "use strict";
-const P = require("../../prospect");
+const P = require("../wealth/prospect");
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // "Feb 8", with the year when it is not this year ("Nov 8, 2027").

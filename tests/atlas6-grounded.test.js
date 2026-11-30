@@ -250,7 +250,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok("§7 each phrasing answers with the registry's count, the population's name and its sentence; an ambiguous one answers both, each named", !e2eBad.length, e2eBad);
 
   // The call list (item 3): only that population's askable people, top by lifetime; the total foots to the rows.
-  const GRP = require("../groups");
+  const GRP = require("../server/groups/groups");
   const lapsedIds = async () => { const df = await GRP.buildDonorFilter(F9.ORG, REG.population("lapsed").rules); return new Set((await DB.query(`SELECT id FROM donors WHERE ${df.whereSql}`, df.params)).map(r => r.id)); };
   const lap = await lapsedIds();
   for (const text of ["Who should I call to win back lapsed donors?", "Which lapsed donors should I call?"]) {

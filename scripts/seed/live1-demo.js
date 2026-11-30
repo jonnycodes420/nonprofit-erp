@@ -14,7 +14,7 @@
 "use strict";
 
 const orgTime = require("../../orgTime");
-const RO = require("../../readout");
+const RO = require("../../server/insights/readout");
 
 const SEED_ACTOR = ["system:seed-demo", "The demonstration file"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

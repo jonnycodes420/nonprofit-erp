@@ -24,7 +24,7 @@
 "use strict";
 
 const { uuid } = require("./db");
-const drift = require("./drift");
+const drift = require("./shared/numbers/drift");
 const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const ACTOR = { id: "system:after-change", name: "Steward (after a change)" };
@@ -184,7 +184,7 @@ async function afterChangeNow(orgId, donorIds, { door, history = false, fire = n
     await require("./server/insights/store").schedule(orgId);
     // RECONCILE-1: a door that writes gifts re-checks the org's old reports
     // against Steward, once, a moment later ("Checked Oct 14, 2026").
-    if (GIFT_DOORS.has(door)) require("./reconcile").scheduleRecheck(orgId);
+    if (GIFT_DOORS.has(door)) require("./server/reports/reconcile").scheduleRecheck(orgId);
     // POLISH-3: a gift (or receipt) Atlas was waiting to record, now written
     // through any door, stops asking for its tap.
     if (!history) await require("./routes/atlas").settleForDonors(orgId, ids).catch(e => console.error("[after-change] atlas settle:", e.message));

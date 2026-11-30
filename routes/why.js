@@ -14,12 +14,12 @@
 // HELP-1's question_log: the question text only (never a donor's data, never
 // the answer), with whether Steward could answer it. Super-admin reads the
 // unanswered ones grouped by topic; that list is the roadmap.
-const { recordAiFallback } = require("../aiClient");   // AGENT-3: no silent fallbacks
+const { recordAiFallback } = require("../server/ai/aiClient");   // AGENT-3: no silent fallbacks
 const express = require("express");
-const WHY = require("../why");
-const AW = require("../appealWhy");
-const P = require("../prospect");
-const GR = require("../groups");
+const WHY = require("../server/ai/why");
+const AW = require("../server/ai/appealWhy");
+const P = require("../server/wealth/prospect");
+const GR = require("../server/groups/groups");
 const FS = require("../figureSources");
 const lapseRule = require("../lapseRule");   // FIX-51: the one lapse rule
 const NUMBERS = require("../shared/numbers");   // NUMBERS-4: one home for every giving number
@@ -247,7 +247,7 @@ async function showMe(req, res, typed, preset = null) {
   const asking = !!(spec.withAsk || chk.rules.noAsk);
   let asks = new Map(), room = new Map(), maySee = false;
   if (asking && rows.length) {
-    const E = require("../engagement");
+    const E = require("../server/insights/engagement");
     maySee = await P.canSee(req.user.userId, req.user.orgId);
     const ids = rows.map(r => r.id);
     const screens = maySee ? await P.latestScreening(orgId, ids) : new Map();
@@ -378,8 +378,8 @@ app.post("/why/ask", whyAskLimiter, requireAuth, wrap(whyAskHandler));
 // logged. Nothing is written but the question log.
 let ACm = null;
 const askCat = async () => (ACm = ACm || await import("../shared/askCatalog.js"));
-const AE = require("../askEngine");
-const AQ = require("../askQuery");
+const AE = require("../server/ai/askEngine");
+const AQ = require("../server/ai/askQuery");
 // DEPLOY-1: the Ask modules are loaded before the process says it is ready.
 require("../bootGate").need("ask", Promise.all([askCat(), shape(), showMod(), guide()]));
 
@@ -764,7 +764,7 @@ async function personTalked(req, res, { donor, typed }) {
 async function peopleAsks(req, res, { typed, list, n }) {
   const orgId = req.user.orgId;
   const G = await guide();
-  const E = require("../engagement");
+  const E = require("../server/insights/engagement");
   const ids = list.slice(0, Math.min(n, 20)).map(p => String(p.id));
   const rows = await query(`SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL`, [orgId, ids]);
   const byId = new Map(rows.map(r => [r.id, r]));
@@ -882,7 +882,7 @@ async function readoutAnswer(orgId, typed) {
   const rows = (mi >= 0 || thisMonth)
     ? await query(`SELECT * FROM readouts WHERE org_id=? AND removed_at IS NULL AND for_date >= ? AND for_date <= ? ORDER BY created_at DESC`, [orgId, from, to])
     : await query(`SELECT * FROM readouts WHERE org_id=? AND removed_at IS NULL ORDER BY created_at DESC LIMIT 1`, [orgId]);
-  const RO = require("../readout");
+  const RO = require("../server/insights/readout");
   const monthWord = RO_MONTHS[mo - 1].charAt(0).toUpperCase() + RO_MONTHS[mo - 1].slice(1);
   const lineFig = (r, l) => ({ value: l.count, kind: "count", label: l.sentence, definition: l.why,
                                source: { key: "readout-line", params: { readout: r.id, kind: l.kind } } });

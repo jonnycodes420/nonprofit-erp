@@ -219,7 +219,7 @@ app.get("/volunteer-hub/people/search", requireAuth, wrap(async (req, res) => {
 // one function the Agent calls too. The same person, never a second one.
 async function makeVolunteerAnswer(req, res, personId) {
   // AGENT-2: the Agent's call (agentCall.js, verified for this person) says so on the record.
-  const byAgent = !!require("../agentCall").verify(req.headers["x-steward-agent"], req.user.userId);
+  const byAgent = !!require("../server/ai/agentCall").verify(req.headers["x-steward-agent"], req.user.userId);
   const r = await makeVolunteer(req.user.orgId, personId, { ...(req.body || {}), via: byAgent ? "agent" : undefined }, actor(req));
   if (r.error === "not_found") return res.status(404).json({ error: "not_found", message: r.message });
   if (r.error) return res.status(400).json({ error: r.error, message: r.message });
@@ -779,7 +779,7 @@ app.get("/volunteer-hub/roster", requireAuth, wrap(async (req, res) => {
 // the same rows. Giving is a column and a filter for staff; a volunteer
 // coordinator gets neither, and a giving filter from one is refused here,
 // because the role is the boundary and the screen is only a courtesy.
-const GR = require("../groups");
+const GR = require("../server/groups/groups");
 const GIVING_RULES = ["given", "gaveFrom", "gaveTo", "level", "lifecycle", "retained"];
 const LIST_RULES = ["search", "volStatus", "volActive", "volOpp", "volShiftFrom", "volShiftTo", "volHoursMin", "volHoursMax", "volHoursFrom", "volHoursTo",
   "volQual", "volAnswer", "volAvail", ...GIVING_RULES];

@@ -1,4 +1,23 @@
 {
  "note": "HOUSE-1: the root modules moved to server/<domain>/, new path → the root path it had. readSource() reads a moved module, and every require() of one in a stitched file, back as it was at the root, so a suite that asserts on source text keeps reading the text it was written against. Each move PR adds its lines.",
- "moved": {}
+ "moved": {
+  "server/ai/agentCall.js": "agentCall.js",
+  "server/ai/aiClient.js": "aiClient.js",
+  "server/ai/appealWhy.js": "appealWhy.js",
+  "server/ai/askEngine.js": "askEngine.js",
+  "server/ai/askQuery.js": "askQuery.js",
+  "server/ai/why.js": "why.js",
+  "server/dataHealth/dataHealth.js": "dataHealth.js",
+  "server/groups/groups.js": "groups.js",
+  "server/home/callsToMake.js": "callsToMake.js",
+  "server/insights/engagement.js": "engagement.js",
+  "server/insights/insights.js": "insights.js",
+  "server/insights/insightsData.js": "insightsData.js",
+  "server/insights/readout.js": "readout.js",
+  "server/reports/oldReports.js": "oldReports.js",
+  "server/reports/reconcile.js": "reconcile.js",
+  "server/wealth/prospect.js": "prospect.js",
+  "server/wealth/prospectBrief.js": "prospectBrief.js",
+  "shared/numbers/drift.js": "drift.js"
+ }
 }

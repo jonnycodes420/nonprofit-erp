@@ -23,7 +23,7 @@
 "use strict";
 
 const crypto = require("crypto");
-const O = require("../../oldReports");
+const O = require("../../server/reports/oldReports");
 
 const SHEET = "sht_b72demo_dpfund24";
 const BATCH = "orb_b72demo_old";
@@ -114,7 +114,7 @@ async function seedReconcile1(q, ORG) {
   // The check, stored the way the server stores it.
   let said = "not checked (no DATABASE_URL for reconcile.js)";
   if (process.env.DATABASE_URL) {
-    const R = require("../../reconcile");
+    const R = require("../../server/reports/reconcile");
     const res = await R.checkSheet(ORG, SHEET);
     const keys = res.causes.map(c => c.key);
     const missing = res.causes.find(c => c.key === "missing_people");

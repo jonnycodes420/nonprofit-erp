@@ -10,7 +10,7 @@
 // It is saved to the person's files (donor_materials, major gifts staff only)
 // and never sent.
 "use strict";
-const { query } = require("./db");
+const { query } = require("../../db");
 const P = require("./prospect");
 
 const toC = v => Math.round(Number(v || 0) * 100);
@@ -25,7 +25,7 @@ async function build(orgId, donorId) {
   // old system's total and refunds off, the count the profile shows, the
   // first and last gift by the one rule, the largest gift a gift (never a
   // credit row). It summed every row above zero, credits in and refunds ignored.
-  const N = require("./shared/numbers");
+  const N = require("../../shared/numbers");
   const [g] = await query(`SELECT COALESCE(d.gift_count, 0)::int AS n, ${N.lifetime.LIFETIME("d")}::text AS s,
       ${N.firstGift.FIRST_DATE("d")} AS first, LEFT(${N.lastGift.LAST_DATE("d")}, 10) AS last,
       (SELECT MAX(lg.amount) FROM gifts lg WHERE lg.org_id = d.org_id AND lg.donor_id = d.id AND ${N.money.GIFT("lg")})::text AS largest

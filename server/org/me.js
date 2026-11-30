@@ -198,7 +198,7 @@ app.get("/me", requireAuth, wrap(async (req, res) => {
   if (!users.length || !orgs.length) return res.status(404).json({ error: "Not found" });
   const u = users[0];
   res.json({
-    user: { id: u.id, email: u.email, name: u.name, role: req.user.support ? "admin" : req.user.role, canMajorGifts: await require("../../prospect").canSee(u.id, req.user.orgId),   // PROSPECT-1
+    user: { id: u.id, email: u.email, name: u.name, role: req.user.support ? "admin" : req.user.role, canMajorGifts: await require("../wealth/prospect").canSee(u.id, req.user.orgId),   // PROSPECT-1
       // ACCESS-2: who they see here, and the cabinet's two switches (the app hides what's closed to them).
       portfolio: require("../auth/portfolio").isScoped(req.user), canExport: !(req.user.portfolio && req.user.portfolio.canExport === false),
       canWealthScores: await require("../wealth/access").maySee(u.id, req.user.orgId) },   // WEALTH-1

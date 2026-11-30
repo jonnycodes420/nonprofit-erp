@@ -165,7 +165,7 @@ app.get("/donors/export/csv", requireAuth, wrap(async (req, res) => {
   if (String(req.query.includeScreening || "") === "1") {
     const [me] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
     if (!me || me.role !== "admin") return res.status(403).json({ error: "Only an admin can include screening results in an export." });
-    const PR = require("../../prospect"), RT = await PR.rtg();
+    const PR = require("../wealth/prospect"), RT = await PR.rtg();
     const sc = await PR.latestScreening(req.user.orgId, donors.map(d => d.id));
     const s = d => sc.get(d.id) || {};
     columns.push(["Screening provider", d => s(d).provider || ""], ["Screening date", d => s(d).screenedOn || ""],
@@ -515,7 +515,7 @@ app.post("/donors/merge", requireAuth, checkWriteAccess, wrap(async (req, res) =
   const rows = await query("SELECT * FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL", [orgId, [primaryId, secondaryId]]);
   const primary = rows.find(d => d.id === primaryId), secondary = rows.find(d => d.id === secondaryId);
   if (!primary || !secondary) return res.status(404).json({ error: "Donor not found" });
-  const DH = require("../../dataHealth");
+  const DH = require("../dataHealth/dataHealth");
   const blank = v => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
   const choices = Object.fromEntries(DH.MERGE_FIELDS.map(([f]) => [f, blank(primary[f]) && !blank(secondary[f]) ? "other" : "kept"]));
   const addrBlank = blank(primary.address) && blank(primary.city) && blank(primary.zip);

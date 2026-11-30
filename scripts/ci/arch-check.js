@@ -26,6 +26,11 @@ const { execFileSync } = require("child_process");
 
 const args = process.argv.slice(2);
 const flag = n => { const i = args.indexOf("--" + n); return i >= 0 ? args[i + 1] : null; };
+// HOUSE-1: shared/numbers/ is the home of numbers, and the checks below exempt it.
+// drift.js, orgTime.js and lapseRule.js moved in only because the browser bundles
+// them (it converts CommonJS there); they keep every check they had at the root.
+const NOT_A_NUMBER_HOME = new Set(["shared/numbers/drift.js", "shared/numbers/orgTime.js", "shared/numbers/lapseRule.js"]);
+const isNumberHome = f => f.startsWith("shared/numbers/") && !NOT_A_NUMBER_HOME.has(f);
 const ROOT = path.resolve(flag("root") || path.join(__dirname, "..", ".."));
 const BASE_DIR = path.join(ROOT, "docs", "architecture", "baseline");
 const INIT = args.includes("--init");              // ARCH-1 only: write the first baselines
@@ -51,7 +56,7 @@ const GIFT_SQL = /SUM\s*\([^)]*amount|\b(g|gifts|gi|g2)\.date\s*(>=|<=|<|>|BETWE
 // routes/; docs/architecture/money-sums.md lists and classes them). The home,
 // shared/numbers/, is exempt: it is where the rule lives.
 const isServerCode = f => /\.(js|cjs|mjs)$/.test(f) && !/^(client|tests|scripts|docs|audit|node_modules)\//.test(f)
-  && !/(^|\/)node_modules\//.test(f) && !f.startsWith("shared/numbers/");
+  && !/(^|\/)node_modules\//.test(f) && !isNumberHome(f);
 
 // NUMBERS-4 · A SECOND RULE FOR A DONOR LABEL. The shapes a copy of one of
 // shared/numbers' rules takes, so a new copy goes red here: a "major" or "top
@@ -71,7 +76,7 @@ const NUMBER_COPY = new RegExp([
 //   money-math   SQL SUM( over a money column, and client .reduce( over amounts
 //   gift-counts  SQL COUNT( over gifts, giving or stages (gift rows, total_giving, gift_count,
 //                last_gift_date, stage, opportunities)
-const isLedgerLayer = f => f.startsWith("shared/numbers/") || f === "figureSources.js" || /^server\/.+Sources\.js$/.test(f) || f === "shared/giftFooting.js";
+const isLedgerLayer = f => isNumberHome(f) || f === "figureSources.js" || /^server\/.+Sources\.js$/.test(f) || f === "shared/giftFooting.js";
 const isLedgerScoped = f => isAppCode(f) && !isLedgerLayer(f) && !/^client\/(dist|public)\//.test(f) && !/(^|\/)marketing\//.test(f);
 const MONEY_COL = String.raw`(amount|total_giving|target_amount|gift_amount|\w*_cents|raised|imported_total|price)`;
 const SQL_MONEY_SUM = new RegExp(String.raw`SUM\s*\(\s*(COALESCE\s*\(\s*)?(ROUND\s*\(\s*)?[\w.]*${MONEY_COL}`, "i");
@@ -228,7 +233,7 @@ const CHECKS = {
   },
   "number-copies": {
     what: "a second rule for a donor label (major, top tenth, lapsed, first gift) outside shared/numbers/",
-    measure: files => Object.fromEntries(files.filter(f => isAppCode(f) && !f.startsWith("shared/numbers/")).map(f => [f, countLines(f, NUMBER_COPY)]).filter(([, n]) => n > 0)),
+    measure: files => Object.fromEntries(files.filter(f => isAppCode(f) && !isNumberHome(f)).map(f => [f, countLines(f, NUMBER_COPY)]).filter(([, n]) => n > 0)),
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} line(s) with a donor label's own rule (baseline ${base || 0}); call shared/numbers/ (tags.js, lapse.js, firstGift.js)` : null,
   },
   "fiscal-year": {
@@ -272,7 +277,7 @@ const CHECKS = {
   "rhythm-copies": {
     what: "a second rhythm (an expected next gift or an on-time test) outside shared/numbers/rhythm.js (a hard rule)",
     hard: true,
-    measure: files => Object.fromEntries(files.filter(f => isAppCode(f) && !f.startsWith("shared/numbers/")).map(f => [f, countLines(f, RHYTHM_COPY)]).filter(([, n]) => n > 0)),
+    measure: files => Object.fromEntries(files.filter(f => isAppCode(f) && !isNumberHome(f)).map(f => [f, countLines(f, RHYTHM_COPY)]).filter(([, n]) => n > 0)),
     worse: (key, now) => `${key}: ${now} line(s) working out a rhythm of its own; read rhythmFor from shared/numbers/rhythm.js`,
   },
   // SCORES-1: zero in the build that made it, so a hard rule.

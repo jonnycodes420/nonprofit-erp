@@ -20,7 +20,7 @@
 // Audio never reaches this file: the browser hands the page text.
 "use strict";
 const express = require("express");
-const { anthropicFor, recordAiFallback } = require("../aiClient");
+const { anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
 const orgTime = require("../orgTime");
 const ItemRefs = require("../itemRefs");   // THREAD-2: every name in a result is a link
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex

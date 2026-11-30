@@ -191,7 +191,7 @@ async function makeOrg(id, slug, name, users) {
   // ── §4 A saved filter becomes a group with the same members ──
   const where = JSON.stringify({ join: "and", conditions: [{ field: "zip", op: "starts", value: "405" }, { field: "event_attended", op: "is", value: ev }] });
   const grp = await api("POST", "/groups", ta, { name: "Came to Finding Joy, 405", kind: "dynamic", rules: { role: "donor", where } });
-  const GR = require("../groups");
+  const GR = require("../server/groups/groups");
   const g = grp.status === 201 ? await GR.groupById(ORG, grp.body.id) : null;
   const members = g ? await GR.memberIds(ORG, g) : [];
   const fromList = await list(JSON.parse(where).conditions);

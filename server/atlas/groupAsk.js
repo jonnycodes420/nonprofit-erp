@@ -28,7 +28,7 @@
 "use strict";
 const SM = () => import("../../shared/showMe.js");
 const GO = require("../../shared/numbers/gaveOver");
-const P = require("../../prospect");
+const P = require("../wealth/prospect");
 const { newId } = require("../shared/newId");
 
 const MAX_PEOPLE = 2000;          // the journey apply's own limit

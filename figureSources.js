@@ -177,7 +177,7 @@ const T = {
     let o = null;
     try { o = JSON.parse(String(v)); } catch { o = null; }
     if (!o || typeof o !== "object" || Array.isArray(o) || String(v).length > 6000) throw new FigureParamError(`${k} is not a question Steward knows.`);
-    const chk = require("./askQuery").validateQuery(o);
+    const chk = require("./server/ai/askQuery").validateQuery(o);
     if (!chk.ok) throw new FigureParamError(`${k} is not a question Steward knows.`);
     return chk.plan;
   },
@@ -187,7 +187,7 @@ const T = {
     let o = null;
     try { o = JSON.parse(String(v)); } catch { o = null; }
     if (!o || typeof o !== "object" || Array.isArray(o)) throw new FigureParamError(`${k} is not a rule Steward knows.`);
-    const n = require("./groups").normalizeRules(o);
+    const n = require("./server/groups/groups").normalizeRules(o);
     if (!n.ok || Object.keys(o).some(x => n.rules[x] === undefined)) throw new FigureParamError(`${k} is not a rule Steward knows.`);
     return n.rules;
   },
@@ -495,7 +495,7 @@ const SOURCES = {
       let where = giftsWhere(p, args);
       // PARITY-1 Part D — the board pack's group filter: members only.
       if (p.group) {
-        const GR = require("./groups");
+        const GR = require("./server/groups/groups");
         const m = await GR.memberSql(orgId, await GR.groupById(orgId, p.group));
         where += ` AND g.donor_id IN (${m.sql})`; args.push(...m.args);
       }
@@ -982,7 +982,7 @@ const SOURCES = {
     sentence: p => `Every touch counted under this part in the last 24 months, with the points it earned. A touch in the last 90 days counts in full; older ones fade to nothing at 24 months.`,
     js: async (orgId, p) => {
       const [o] = await query(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
-      const E = require("./engagement");
+      const E = require("./server/insights/engagement");
       return E.partRows(query, orgId, p.donor, require("./orgTime").orgToday(o || {}), "engagement", p.part);
     },
   },
@@ -999,7 +999,7 @@ const SOURCES = {
     }[p.part] || "The gifts this part counted."),
     js: async (orgId, p) => {
       const [o] = await query(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
-      const E = require("./engagement");
+      const E = require("./server/insights/engagement");
       return E.partRows(query, orgId, p.donor, require("./orgTime").orgToday(o || {}), "generosity", p.part);
     },
   },
@@ -1266,7 +1266,7 @@ const SOURCES = {
       avgLast: "Every gift to the campaign it is compared with; the average is their total divided by how many there are, to the dollar.",
     }[p.part] || "The rows behind this number."),
     js: async (orgId, p) => {
-      const out = await require("./appealWhy").parts(orgId, p.campaign, p.compare || null);
+      const out = await require("./server/ai/appealWhy").parts(orgId, p.campaign, p.compare || null);
       return (out && Array.isArray(out[p.part])) ? out[p.part] : [];
     },
   },
@@ -1290,7 +1290,7 @@ const SOURCES = {
       person: "The records on this person's file behind this reason.",
     }[p.q] || "The rows behind this reason."),
     js: async (orgId, p, deps) => {
-      const a = await require("./why").answer(orgId, p.q, { campaign: p.campaign, donor: p.donor, user: p.user, intent: p.intent }, deps || {});
+      const a = await require("./server/ai/why").answer(orgId, p.q, { campaign: p.campaign, donor: p.donor, user: p.user, intent: p.intent }, deps || {});
       const r = a && (a.reasons || []).find(x => x.key === p.part);
       return r ? r.rows : [];
     },
@@ -1627,10 +1627,10 @@ const SOURCES = {
     label: "Calls to make",
     measure: () => "count",
     params: { today: "date:required", floor: "word:required" },
-    sentence: p => require("./callsToMake").sentence(Number(p.floor)),
+    sentence: p => require("./server/home/callsToMake").sentence(Number(p.floor)),
     sql: (orgId, p) => {
       if (!/^\d{1,9}$/.test(p.floor)) throw new FigureParamError("floor must be a whole number of cents.");
-      return require("./callsToMake").callsSql(orgId, p.today, Number(p.floor));
+      return require("./server/home/callsToMake").callsSql(orgId, p.today, Number(p.floor));
     },
   },
   // PARITY-1 Part C · RETENTION OVER ANY TWO WINDOWS. Of the people who gave
@@ -1686,7 +1686,7 @@ const SOURCES = {
     params: { group: "id:required" },
     sentence: () => "Everyone in this group right now. For a group by rule, that is everyone the rule finds today. The amount on each row is what they have given in total.",
     sql: async (orgId, p) => {
-      const GR = require("./groups");
+      const GR = require("./server/groups/groups");
       const m = await GR.memberSql(orgId, await GR.groupById(orgId, p.group));
       return {
         sql: `SELECT d.id, 'donor' AS type, d.id AS donor_id, d.name, d.last_gift_date AS date,
@@ -1706,7 +1706,7 @@ const SOURCES = {
     params: { rules: "rules:required" },
     sentence: () => "Everyone on file these filters find today, the same rows the Donors list shows for them. The amount on each row is what they have given in total.",
     sql: async (orgId, p) => {
-      const GR = require("./groups");
+      const GR = require("./server/groups/groups");
       const f = await GR.buildDonorFilter(orgId, p.rules);
       if (f.badRole || f.badStatus) throw new FigureParamError("rules is not a rule Steward knows.");
       return {
@@ -1728,7 +1728,7 @@ const SOURCES = {
     params: { group: "id:required" },
     sentence: () => "The people in this group with no gift on their record, refunds aside. The amount on each row is the volunteer hours they have given.",
     sql: async (orgId, p) => {
-      const GR = require("./groups");
+      const GR = require("./server/groups/groups");
       const m = await GR.memberSql(orgId, await GR.groupById(orgId, p.group));
       return {
         sql: `SELECT d.id, 'donor' AS type, d.id AS donor_id, d.name,
@@ -1757,7 +1757,7 @@ const SOURCES = {
     },
     sql: async (orgId, p) => {
       if (p.kind && !["total", "count", "average"].includes(p.kind)) throw new FigureParamError("kind is total, count or average.");
-      const GR = require("./groups");
+      const GR = require("./server/groups/groups");
       const m = await GR.memberSql(orgId, await GR.groupById(orgId, p.group));
       const args = [orgId, ...m.args];
       let w = "";
@@ -2637,7 +2637,7 @@ const SOURCES = {
     sentence: p => (p.plan.measure.fn === "count_people" ? "Each person behind this answer, once, with their total."
       : ["min", "max"].includes(p.plan.measure.fn) ? "The one record this answer names."
       : "Each record behind this answer, under the same conditions Steward counted."),
-    js: async (orgId, p) => require("./askQuery").figureRows(orgId, p.plan, p.cell),
+    js: async (orgId, p) => require("./server/ai/askQuery").figureRows(orgId, p.plan, p.cell),
   },
   // ── ASK-2 · EVERY NUMBER IN AN ANSWER OPENS ITS ROWS ──────────────────────
   // An answer's figure is one cell of a plan (askEngine.js): "cur" the period,
@@ -2668,7 +2668,7 @@ const SOURCES = {
       recurring_donors: "Each person with a monthly gift running today.",
       volunteer_count: "Everyone whose record carries the Volunteer role, including anyone added today.",
     }[p.plan.metric] || "The rows behind this answer.")),
-    js: async (orgId, p) => require("./askEngine").cellRows(orgId, p.plan, p.cell),
+    js: async (orgId, p) => require("./server/ai/askEngine").cellRows(orgId, p.plan, p.cell),
   },
   "ask-change": {
     label: "The change",

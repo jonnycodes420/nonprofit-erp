@@ -38,7 +38,7 @@ function mount(app, { query, run, wrap, opsOnly, opsLimiter }) {
     const out = [];
     for (const o of orgs) {
       const today = require("../../orgTime").orgToday(o);
-      const r = await DAY1.readout({ query }, o, today, { insightsFor: require("../../insightsData").insightsFor });
+      const r = await DAY1.readout({ query }, o, today, { insightsFor: require("../insights/insightsData").insightsFor });
       out.push({ orgId: o.id, name: o.name, due: r.days >= DAY1.READOUT_DAYS, ...r });
     }
     res.json({ readouts: out, sentence: "Each org's day-30 readout, the one its Home shows from day 30. Steward never emails it; ask for the testimonial yourself." });

@@ -16,10 +16,10 @@
 // count (figureSources.js "calls-to-make"), so the list and the number agree.
 // Reading it writes nothing.
 
-const { query } = require("./db");
-const orgTime = require("./orgTime");
-const { FIRST_DATE } = require("./shared/numbers/firstGift");
-const WHY = require("./why");
+const { query } = require("../../db");
+const orgTime = require("../../orgTime");
+const { FIRST_DATE } = require("../../shared/numbers/firstGift");
+const WHY = require("../ai/why");
 
 const FIRST_TIME_DAYS = 7;
 const SNOOZE_DAYS = 7;

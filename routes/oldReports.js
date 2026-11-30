@@ -19,8 +19,8 @@
 "use strict";
 const express = require("express");
 const F = require("../interactionFiles");
-const O = require("../oldReports");
-const R = require("../reconcile");
+const O = require("../server/reports/oldReports");
+const R = require("../server/reports/reconcile");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };

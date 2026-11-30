@@ -20,7 +20,7 @@ const MAX_PINS = 12;
 
 function mount(ctx) {
   const { query, run, requireAuth, requireCrm, wrap, actor, orgToday, orgTz, buildDonorListFilter } = ctx;
-  const GR = require("../../groups");
+  const GR = require("../groups/groups");
   const LQ = () => import("../../shared/listQuery.js");
   // The total GET /donors gives for these filters (server/donors/routes.js: the role counts, else a COUNT
   // over the same filter), so a tab's count is the list it opens. Null when the filter can't run.

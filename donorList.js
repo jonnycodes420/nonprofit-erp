@@ -128,7 +128,7 @@ const FIELDS = [
     options: ["new", "current", "recaptured", "lapsed"].map(v => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })) }),
   // INSIGHTS-1: the donor ladder, computed from each giver's own giving (insights.js)
   F("rung", "Ladder rung", "Giving", { filter: SEL_OPS, cell: "rung",
-    options: ["new", "second", "retain", "upgrade", "major"].map(v => ({ value: v, label: require("./insights").RUNG_LABEL[v] })),
+    options: ["new", "second", "retain", "upgrade", "major"].map(v => ({ value: v, label: require("./server/insights/insights").RUNG_LABEL[v] })),
     sentence: "Where this giver sits on the ladder, from their own giving: New, Second gift, Retain, Upgrade or Major. A household is one giver." }),
   F("ladder_status", "Ladder status", "Giving", { col: false, filter: SEL_OPS,
     options: [{ value: "steady", label: "Steady" }, { value: "slipping", label: "Slipping" }, { value: "up", label: "Moving up" }],
@@ -423,7 +423,7 @@ async function compileOne(orgId, c, fields) {
     case "rung": case "ladder_status": case "planned": {
       // computed, not stored: the engine's answer for today, as a set of ids
       if (c.field !== "planned" && !sel()) return needSel();
-      const m = await require("./insightsData").ladderMap(orgId, await require("./donorStatus").todayFor(orgId));
+      const m = await require("./server/insights/insightsData").ladderMap(orgId, await require("./donorStatus").todayFor(orgId));
       const keep = [...m.entries()].filter(([, u]) => c.field === "rung" ? u.rung === sel() : c.field === "ladder_status" ? u.status === sel() : !!u.planned === (c.op === "yes")).map(([id]) => id);
       return { sql: "donors.id = ANY(?::text[])", args: [keep] };
     }
@@ -498,7 +498,7 @@ async function compileWhere(orgId, raw, opts = {}) {
   if (p.error) return p;
   if (!p.where || !p.where.conditions.length) return { sql: null, args: [] };
   const fields = new Map((await fieldsFor(orgId)).map(f => [f.key, f]));
-  const GR = require("./groups");
+  const GR = require("./server/groups/groups");
   const viaRules = async rules => {
     const r = await GR.buildDonorFilter(orgId, rules, { depth: opts.depth || 0 });
     if (r.badStatus || r.badRole) return bad(r.badFilter || "One of those choices isn't one Steward knows.");
@@ -576,7 +576,7 @@ async function cellsFor(orgId, rows, columns) {
     `SELECT donor_id AS id, MAX(LEFT(date,10)) AS v FROM interactions
       WHERE org_id = ? AND donor_id = ANY(?) AND type IN ('call','meeting','email','stewardship') GROUP BY donor_id`, [orgId, ids])
     .then(r => put(r, "last_contact")));
-  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("./insightsData").ladderMap(orgId, t)).then(m => {
+  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("./server/insights/insightsData").ladderMap(orgId, t)).then(m => {
     for (const id of ids) { const u = m.get(id); if (u) out.get(id).rung = `${u.rungLabel} · ${u.statusLabel}${u.planned ? " · Planned" : ""}`; }
   }).catch(() => {}));
   await Promise.all(reads);
