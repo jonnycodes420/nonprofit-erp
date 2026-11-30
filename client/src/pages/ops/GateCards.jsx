@@ -7,6 +7,7 @@
 // with Jarvis's verdict and each <BRIEF>-F<n> check: verified, partly, failed or not walked yet.
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../api";
+import { useChanged } from "../../lib/changes";
 
 const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
 const card = { background: WHITE, borderRadius: 10, padding: "18px 20px", marginBottom: 18, border: "1px solid rgba(15,26,18,0.08)" };
@@ -58,11 +59,13 @@ export function InvariantsCard() {
   const load = useCallback(() => apiFetch("/ops/invariants").then(d => { setData(d); setError(null); })
     .catch(e => setError(e && e.status === 404 ? "This card is for Steward's super-admins." : "The invariant changes could not be read. Try again in a minute.")), []);
   useEffect(() => { load(); const t = setInterval(load, 120000); return () => clearInterval(t); }, [load]);
+  // A decision, made here or in another tab, is announced through api.js as "invariant": every open card re-reads.
+  useChanged(["invariant"], load);
   const onDecide = async (pr, decision) => {
     setBusy(true); setResult(null);
     try { const r = await apiFetch("/ops/invariants/decide", { method: "POST", body: JSON.stringify({ pr: pr.number, sha: pr.sha, decision }) }); setResult(r.message); }
     catch (e) { setResult((e && e.body && e.body.message) || (e && e.message) || "That did not go through."); }
-    finally { setBusy(false); load(); }
+    finally { setBusy(false); }
   };
   return <InvariantsView data={data} error={error} busy={busy} onDecide={onDecide} result={result} />;
 }

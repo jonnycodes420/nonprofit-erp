@@ -78,9 +78,6 @@ export const WRITE_TO_READ = [
 // fails CI on a write in client/src that announces nothing (lib/changes.js kindsOfWrite
 // answers "other") unless it is named here, with why no figure on any screen shows it.
 export const NO_SCREEN_READS = [
-  // GATE-1: Approve or Decline on /ops → Invariant changes sets a commit status on GitHub; it shows only on that
-  // card, which re-reads itself after the press.
-  { method: "POST", re: /^\/ops\/invariants\/decide$/, why: "a decision on a sentence shows only on /ops → Invariant changes, which re-reads itself" },
   // PRICING-2: a price term and a quote's Stripe prices show only on /ops → Pricing, which re-reads itself after each
   // press; the org's Settings → Billing reads the price fresh each time it opens.
   { method: "POST", re: /^\/ops\/pricing\/[^/]+\/terms$/, why: "a term shows on /ops → Pricing, which re-reads itself; Billing reads the price when it opens" },
