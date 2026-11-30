@@ -109,7 +109,7 @@ for (const [f, s] of SRC) {
       if (!b) continue;
       if (b.fn) add(b.mod, b.fn);
       else {
-        const calls = [...body.matchAll(new RegExp("\\b" + w.replace(/\$/g, "\\$") + "\\.([\\w$]+)\\s*\\(", "g"))].map(x => x[1]);
+        const calls = [...body.matchAll(new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\.([\\w$]+)\\s*\\(", "g"))].map(x => x[1]);
         if (!calls.length) add(b.mod, null); else for (const c of calls) add(b.mod, c);
       }
     }
@@ -147,7 +147,7 @@ for (const sc of screens) {
 two.sort((a, b) => a.screen.localeCompare(b.screen) || a.key.localeCompare(b.key));
 
 // ── the page ────────────────────────────────────────────────────────────────
-const cell = s => String(s).replace(/\|/g, "\\|");
+const cell = s => String(s).replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
 const reachText = r => [...r.reach.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([m, fns]) => "`" + m + "`" + (fns.size ? " " + [...fns].sort().map(x => x + "()").join(", ") : "")).join("<br>")
   + (r.math.size ? (r.reach.size ? "<br>" : "") + "→ " + [...r.math].sort().map(m => "`" + m + "`").join(", ") : "");
 const out = [];
