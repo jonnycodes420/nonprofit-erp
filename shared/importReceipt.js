@@ -34,6 +34,11 @@ export function receiptOf(u, { already = new Set() } = {}) {
   const counted = Object.values(parts).reduce((a, b) => a + b, 0);
   const written = counted - parts.aside - parts.already;
   const balanced = file === counted && !t.conflicts.length && !t.missing.length;
+  return { file, written, parts, cents, balanced, conflicts: t.conflicts, missing: t.missing, sentence: receiptSentence(file, parts, balanced) };
+}
+// The receipt's one line from its parts. ATLAS-14: a set-aside row fixed later (server/imports/setAsideFix.js)
+// moves one row from set aside to gifts, and the line is said again from the same words.
+export function receiptSentence(file, parts, balanced) {
   const words = [
     [parts.gift, n(parts.gift, "gift", "gifts")],
     [parts.pledge_payment, n(parts.pledge_payment, "pledge payment", "pledge payments")],
@@ -44,8 +49,5 @@ export function receiptOf(u, { already = new Set() } = {}) {
     [parts.already, `${parts.already.toLocaleString("en-US")} already here`],
     [parts.aside, `${parts.aside.toLocaleString("en-US")} set aside`],
   ].filter(([k]) => k).map(([, w]) => w);
-  return {
-    file, written, parts, cents, balanced, conflicts: t.conflicts, missing: t.missing,
-    sentence: `${n(file, "row", "rows")} in the file = ${words.join(" + ") || "nothing"} ${balanced ? "✓" : "✗"}`,
-  };
+  return `${n(file, "row", "rows")} in the file = ${words.join(" + ") || "nothing"} ${balanced ? "✓" : "✗"}`;
 }

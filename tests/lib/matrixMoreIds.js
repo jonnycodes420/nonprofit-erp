@@ -94,6 +94,9 @@ async function seed(q, o, tag) {
     read: {}, cards: [{ id: "card1", state: "done", kind: "note", line: `${mark} card` }], run_ids: [] });
   await ins(q, "atlas_actions", { id: `aact_${o}`, org_id: o, request_id: `vm_${o}`, card_id: "card1", kind: "note", state: "done",
     line: `${mark} action`, donor_id: d, undoable: false, actor_id: "system:test", actor_name: "test" });
+  // ATLAS-14 — one card Atlas proposed and nobody approved: org A approving, undoing or discarding it gets nothing.
+  await ins(q, "atlas_fixes", { id: `afx_${o}`, org_id: o, request_id: `vm_${o}`, kind: "move_gift", card: { title: `${mark} fix`, rows: [] },
+    plan: [{ method: "PUT", path: `/gifts/g_${o}`, body: {} }], undo: [], state: "proposed" });
   // PRIVACY — a client mark and an email removal, each with nothing to put back.
   await ins(q, "client_marks", { id: `cmk_${o}`, org_id: o, source: "manual", donor_ids: [] });
   await ins(q, "client_email_removals", { id: `cer_${o}`, org_id: o, donor_id: d, count: 0, rows: [] });
@@ -165,6 +168,7 @@ function resolve(p, n, B) {
     [/^\/setup\/runs\/:id\/files\//, { fileId: `sf_${B}` }],
     [/^\/voice\/memos\//, { id: `vm_${B}`, cardId: "card1" }],
     [/^\/atlas\/actions\//, { id: `aact_${B}` }],
+    [/^\/atlas\/fixes\//, { id: `afx_${B}` }],   // ATLAS-14: a card Atlas proposed
     [/^\/atlas\/:id/, { id: `vm_${B}` }],
     [/^\/privacy\/marks\//, { id: `cmk_${B}` }],
     [/^\/privacy\/removals\//, { id: `cer_${B}` }],

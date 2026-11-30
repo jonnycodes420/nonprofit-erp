@@ -20,6 +20,7 @@ import { CallScriptModal, ImpactSummaryModal, ExportDoneModal, openJourneyPicker
 import { MergedFromBanner } from "./MergedFromBanner";   // HOUSEHOLD-1 item 5
 import { useDonorSince } from "./donorSince";   // PROFILE-4
 import { track } from "../../lib/analyticsDoor";   // ANALYTICS-1
+import { useAtlasScreen } from "../../lib/atlasScreen";   // ATLAS-14: the record open is the one "this donor" means
 
 // MENU-1 — More's menu. Its max height is the room between the button and the
 // screen's edge (or the phone's tab bar), less 12 px, and it scrolls inside; with more room above than
@@ -92,6 +93,7 @@ function MoreMenu({groups,onPick,onClose}){
 }
 
 function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPickerOpen,aiErr,aiMap,briefOpen,canMajorGifts,convoOpen,copyDraftEmail,donor,downloadImpactSummary,dpMoreOpen,dpThread,draftCopied,editingInt,exportPersonData,filingLookupOpen,getAI,headName,headTags,impactPdfLoading,isAdmin,isReadOnly,isTeam,isVolunteer,loadDpThread,loadGiftsFull,loadRel,loadingKey,lockMajor,makeVolOpen,noteOpen,onAddTask,onClose,onDelete,onEdit,onIntEdited,onInteractionAdded,onNavigate,openForNextMove,org,photoUrl,planOpen,prospectBriefOpen,sendYourPageLink,setBriefOpen,setConvoOpen,setDpMoreOpen,setDpTab,setEditingInt,setEraseMsg,setEraseOpen,setEraseWord,setFilingLookupOpen,setLocalInts,setMadeVol,setMakeVolOpen,setNoteOpen,setPhotoUrl,setPlanOpen,setProspectBriefOpen,setPublicFiling,setShowGiftModal,setSuggestOpen,setVideoThanksOpen,setVolOpen,setWhyStopOpen,suggestOpen,videoThanksOpen,volOpen,whyStopOpen,yourPageMsg,setAddPledgeOpen,noGifts}){
+  useAtlasScreen({donorId:donor&&donor.id},[donor&&donor.id]);
   // FRESH-6 item 2: a note or conversation just saved is on the record at once, from the save's answer, before
   // the profile's re-read lands; that re-read then replaces it with the same row. (It was skipped while the
   // record's list had not been read locally yet, so a first note waited for the next read.)

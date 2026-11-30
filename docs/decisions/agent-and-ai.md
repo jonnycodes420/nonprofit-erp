@@ -355,3 +355,30 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   section is the template's. A stored Atlas line is cut after a whole sentence (`cutWhole`), never mid-word.
 - The brief's Next step is `nextMoveOf(…, { withStep: true }).step`, the profile rail's first open item. No other read.
 - A question in the Ask box that names the Top 100 while it is off gets the panel's off line (`routes/why.js`).
+
+## ATLAS-14 · Atlas in context: it sees the screen, proposes the fix, does it on Approve (2026-11-30)
+
+- **Every page tells Atlas what it shows.** The dialog sends `screen` with each question (`client/src/lib/atlasScreen.js`
+  `readScreen`): what the page registered with `useAtlasScreen` (the record open, the list's rows and picked rows, the
+  duplicates on Data health, the import receipt open) and every `<Figure>` drawn (its source, params and cents, read off
+  the page). The server holds it to its shape (`server/atlas/inContext/screen.js clean`) and never trusts a value in it:
+  each figure is asked again of its own source through `GET /figures/:source/rows` as the person, and a stale screen
+  figure is said beside the live one. A new page that shows a record, a list or a receipt registers it the same way.
+- **A fix is a card, then the write.** `server/atlas/inContext/fixes.js` works out the change in code and returns the
+  card (every row before and after, the totals that follow) and the plan. `atlas_fixes` stores both; nothing runs before
+  `POST /atlas/fixes/:id/approve`, which claims the row in one UPDATE. Each call in a plan is a route a person's click
+  uses, called as the person with the signed agent header (`via: "atlas"`), so the audit row is `agent:approved_by:<user>`,
+  named "Atlas", with a summary that starts `system:atlas`. Undo runs the stored undo calls the same way.
+- **The five fixes and their routes:** a gift's fund or campaign (`PUT /gifts/:id`); a deposit matched to the cent
+  (`POST /finance/deposits/record`, Undo `POST /finance/imported-deposited/undo`); a recurring gift that missed (SENDS-1's
+  proposal: a draft and a task, saved by Save, never sent); set-aside import rows (`POST /imports/:id/set-aside/fix`,
+  `/unfix`); duplicates on screen (`POST /data-health/merge`, Undo `/data-health/merges/:id/undo`). A sixth fix adds its
+  route to `hardLines.js ROUTES` or Approve refuses it.
+- **The hard lines** (`server/atlas/inContext/hardLines.js`): no send, no charge or refund or Stripe change, no mail block
+  edit, no other org's data. Each is refused in one sentence before anything is read, and `allowedCall` holds every
+  Approve and Undo to the five fixes' routes whatever the stored plan says.
+- **Who gets a card.** A viewer gets the words, never a card. A portfolio user gets cards only for people they can open,
+  and none for a deposit or an import (they read the whole org). The officer never gets a major-gifts figure explained.
+- **AI off changes nothing here.** The facts, the card and the write come from code; the sentences are templates.
+- **One home for "Not yet on a deposit".** `server/finance/notYetDeposited.js` is Finance's set, the deposit match's
+  candidates and the record route's check.

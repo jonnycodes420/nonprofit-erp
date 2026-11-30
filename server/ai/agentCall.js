@@ -23,9 +23,11 @@ const MAX_AGE_MS = 10 * 60 * 1000;
 const b64 = s => Buffer.from(s).toString("base64url");
 const mac = body => crypto.createHmac("sha256", SECRET()).update("steward-agent." + body).digest("base64url");
 
-function sign({ userId, instructionId, reason }) {
+// ATLAS-14: `via` names the helper that proposed the plan ("atlas"), so the audit row says
+// "Atlas" and system:atlas beside the person who approved it.
+function sign({ userId, instructionId, reason, via }) {
   const body = b64(JSON.stringify({ u: String(userId || ""), i: String(instructionId || ""),
-    r: String(reason || "").slice(0, 240), t: Date.now() }));
+    r: String(reason || "").slice(0, 240), t: Date.now(), ...(via ? { v: String(via).slice(0, 20) } : {}) }));
   return `${body}.${mac(body)}`;
 }
 function verify(header, userId) {
@@ -36,7 +38,7 @@ function verify(header, userId) {
   let p; try { p = JSON.parse(Buffer.from(body, "base64url").toString()); } catch { return null; }
   if (!p || Date.now() - Number(p.t) > MAX_AGE_MS) return null;
   if (userId && p.u !== String(userId)) return null;
-  return { userId: p.u, instructionId: p.i, reason: p.r };
+  return { userId: p.u, instructionId: p.i, reason: p.r, via: p.v || null };
 }
 
 // One call to one of Steward's own routes, as the person, marked as the Agent.
@@ -47,7 +49,7 @@ async function call(ctx, method, path, body) {
   const r = await fetch(`http://127.0.0.1:${port}${path}`, {
     method,
     headers: { "content-type": "application/json", authorization: ctx.auth,
-      "x-steward-agent": sign({ userId: ctx.userId, instructionId: ctx.instructionId, reason: ctx.instructionText }) },
+      "x-steward-agent": sign({ userId: ctx.userId, instructionId: ctx.instructionId, reason: ctx.instructionText, via: ctx.via }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   let out = null;

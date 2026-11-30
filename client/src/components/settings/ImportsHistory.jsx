@@ -12,11 +12,17 @@ import { ImportReceiptExtras } from "./ImportReceiptExtras";   // DATA-1 items 2
 import { displayOrgDate, displayOrgDateShort } from "../../lib/orgDay";
 import { orgTodayCivil } from "../../lib/orgToday";   // POLISH-14 item 2: the org's day, with the year only when it isn't this year
 import { windowWords } from "../../../../shared/importUndo.js";   // POLISH-15 item 5: the window's length, from its one place
+import { useAtlasScreen } from "../../lib/atlasScreen";   // ATLAS-14: the receipt open is the import Atlas fixes
+import { useChanged } from "../../lib/changes";
+import { openAtlas } from "../TellStewardOpen";
 
 export function ImportsHistory(){
   const [rows,setRows]=useState(null);
   const [err,setErr]=useState("");
   const [open,setOpen]=useState(null);
+  useAtlasScreen(open&&open.id?{page:"import",importId:open.id}:{},[open&&open.id]);
+  // ATLAS-14: a fix Atlas made to this import (its set-aside rows) shows on the open receipt at once.
+  useChanged(["import","gift"],()=>{ if(open&&open.id&&!open.loading) apiFetch("/imports/"+open.id).then(r=>{ if(r&&r.import) setOpen(o=>o&&o.id===r.import.id?r.import:o); }).catch(()=>{}); });
   const [moveReportId,setMoveReportId]=useState(null);   // TRANS-1 Part 3
   const [showArchived,setShowArchived]=useState(false);   // POLISH-9
   // POLISH-9: Archive takes an import from before the checks off the main rows; the list answers at once.
@@ -135,6 +141,9 @@ export function ImportsHistory(){
               {open.footing&&!open.peopleSentence&&<div data-testid="import-receipt-footing" style={{fontSize:12.5,color:open.footing.balanced?T.ink3:T.terra700,marginBottom:12}}>
                 <div data-testid="import-receipt-footing-rows">{open.footing.rowsSentence}</div>
                 <div data-testid="import-receipt-footing-dollars" style={{fontWeight:700}}>{open.footing.dollarsSentence}</div>
+                {/* ATLAS-14: Atlas proposes a fix for each set-aside row it can read again; nothing is written before Approve */}
+                {open.footing.rows&&open.footing.rows.setAside>0&&!open.reversedAt&&<button type="button" data-testid="import-receipt-ask-atlas" onClick={()=>openAtlas(null,{text:"Fix the set-aside rows",send:true})}
+                  style={{background:"none",border:"none",padding:0,marginTop:4,font:"inherit",color:T.greenDk,textDecoration:"underline",cursor:"pointer"}}>Ask Atlas which set-aside rows it can fix</button>}
               </div>}
               {open.sheetRows&&open.sheetRows.sheets.length ? <div data-testid="import-receipt-balance" style={{fontSize:12.5,color:T.ink3,marginBottom:12}}>
                 {open.sheetRows.sheets.map(x=><div key={x.sheet} data-testid="import-receipt-sheet">{String(x.sentence||"").replace(/ [✓✗]$/,"")}</div>)}
