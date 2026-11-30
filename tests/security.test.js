@@ -166,7 +166,7 @@ async function fixtures() {
 
   console.log("\n§5 · no server off this machine starts without a real signing secret");
   {
-    const boot = env => spawnSync(process.execPath, ["-e", "require('./auth'); process.exit(0)"], {
+    const boot = env => spawnSync(process.execPath, ["-e", "require('./server/auth/auth'); process.exit(0)"], {
       cwd: path.join(__dirname, ".."), timeout: 20000, encoding: "utf8",
       env: { PATH: process.env.PATH, DATABASE_URL: "postgresql://app:pw@db.secure1.invalid:5432/steward", ...env },
     });

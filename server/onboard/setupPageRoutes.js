@@ -73,7 +73,7 @@ function mount(app, ctx) {
     const [o] = await query(`SELECT website FROM orgs WHERE id = ?`, [req.user.orgId]);
     const url = String((req.body || {}).url || (o && o.website) || "").trim();
     if (!url) return res.json({ colors: [], sentence: "No website on file, so these are Steward's colors." });
-    const site = await require("../../setupSite").readSite(url).catch(() => ({ ok: false }));
+    const site = await require("./setupSite").readSite(url).catch(() => ({ ok: false }));
     const f = (site && site.facts) || {};
     const hex = v => (/^#[0-9a-f]{6}$/i.test(String(v || "")) ? String(v).toLowerCase() : null);
     const colors = [...new Set([hex((f.brandPrimary || {}).value), hex((f.brandAccent || {}).value)].filter(Boolean))];

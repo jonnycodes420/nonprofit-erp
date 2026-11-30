@@ -13,7 +13,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ok, summary } = require("./helpers");
-const { DONATION_WEBHOOK_EVENTS, BILLING_WEBHOOK_EVENTS, webhookEventDiff } = require("../stripeEvents");
+const { DONATION_WEBHOOK_EVENTS, BILLING_WEBHOOK_EVENTS, webhookEventDiff } = require("../server/billing/stripeEvents");
 const { readSource } = require("../scripts/lib/readSource");
 
 const src = readSource("server.js");

@@ -35,12 +35,12 @@
 // run found mid-step after a restart resumes from the first unfinished step.
 "use strict";
 
-const { query, run, uuid } = require("./db");
-const NM = require("./shared/numbers/money");   // NUMBERS-5: what her imports brought in is money
-const AC = require("./server/ai/agentCall");
+const { query, run, uuid } = require("../../db");
+const NM = require("../../shared/numbers/money");   // NUMBERS-5: what her imports brought in is money
+const AC = require("../ai/agentCall");
 const site = require("./setupSite");
-const SF = require("./server/shared/safeFetch");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const SF = require("../shared/safeFetch");
+const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const ACTOR = { id: "system:setup", name: "Steward (setup)" };
 // FIX-55: no import step and no funds step. A spreadsheet is imported from the
@@ -69,7 +69,7 @@ const plural = (n, one, many) => `${Number(n).toLocaleString("en-US")} ${n === 1
 const dollars = c => "$" + (Math.round(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const j = v => (typeof v === "string" ? JSON.parse(v) : v);
 
-async function filesMod() { return import("./shared/setupFiles.js"); }
+async function filesMod() { return import("../../shared/setupFiles.js"); }
 
 // ── SCHEMA ──────────────────────────────────────────────────────────────────
 async function ensureSchema(pool) {
@@ -130,7 +130,7 @@ async function storedFiles(orgId, runId) {
 // sheet the reader's way; a run stored before FIX-55 (records) becomes a grid
 // of its columns.
 async function filesFor(orgId, runId) {
-  const R = await import("./shared/sheetRead.js");
+  const R = await import("../../shared/sheetRead.js");
   return (await storedFiles(orgId, runId)).map(f => {
     const b = j(f.body) || {};
     let sheets = Array.isArray(b.sheets) ? b.sheets : null;
@@ -181,7 +181,7 @@ async function readerSaw(call, f) {
 // donors or board report), whose amounts are not gifts.
 const LIST_KINDS = ["lybunt", "retention", "top_donors", "board_report", "grant_report"];
 function oldReportIn(F, p) {
-  const O = require("./server/reports/oldReports");
+  const O = require("../reports/oldReports");
   const text = String(p.text || "");
   const t = O.parseCsv(text);
   if (!t.headers.length || !t.rows.length) return null;
@@ -240,7 +240,7 @@ async function planFiles(orgId, runId, call) {
   const files = [];
   // IMPORT-5: a pair from one system (Salesforce Contacts + Donations) is one
   // line and one import, read together, people linked by their ID
-  const R = await import("./shared/sheetRead.js");
+  const R = await import("../../shared/sheetRead.js");
   for (const g of R.pairExportFiles(sorted.sheets)) {
     const f = g.files.length === 1 ? g.files[0] : { id: g.ids.join("+"), name: g.name, sheets: g.sheets, suggestedDate: g.files.map(x => x.suggestedDate).filter(Boolean).sort().pop() || null,
       hasBytes: g.files.every(x => x.hasBytes) };
@@ -510,7 +510,7 @@ const STEPS = {
       const yr = Number(String(ctx.today).slice(0, 4));
       // NUMBERS-4: their last gift and lifetime are the one rule
       // (shared/numbers): a refund or a credit row is never the last gift.
-      const N = require("./shared/numbers");
+      const N = require("../../shared/numbers");
       const more = await query(`SELECT x.id, x.name, x.last, x.cents FROM (
           SELECT d.id, d.name, LEFT(${N.lastGift.LAST_DATE("d")}, 10) AS last, ROUND(${N.lifetime.LIFETIME("d")} * 100)::bigint AS cents
             FROM donors d
@@ -732,7 +732,7 @@ async function undoAll(orgId, runId, call) {
           // INTEGRITY-3: to the trash, never deleted outright (an import undo destroys nobody)
           const left = (await query(`SELECT d.id FROM donors d WHERE d.org_id=? AND d.created_import_id=? AND d.deleted_at IS NULL
                                        AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=d.id)`, [orgId, w.entity_id])).map(d => d.id);
-          await require("./server/donors/personTrash").trashPeople(orgId, left, { id: call.userId || "system:setup-undo", name: call.userName || "Steward (setup)" },
+          await require("../donors/personTrash").trashPeople(orgId, left, { id: call.userId || "system:setup-undo", name: call.userName || "Steward (setup)" },
             { why: { kind: "import_undo", importId: w.entity_id }, extra: { __importUndo: w.entity_id, __created: true } })
             .catch(e => kept.push({ table: "donors", id: w.entity_id, why: e.code || e.message }));
         }

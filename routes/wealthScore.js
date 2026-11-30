@@ -19,7 +19,7 @@
 const express = require("express");
 const WS = require("../shared/numbers/wealthScore");
 const WA = require("../server/wealth/access");
-const { rateLimit } = require("../rateLimitStore");   // SCALE-1: shared by every replica
+const { rateLimit } = require("../server/auth/rateLimitStore");   // SCALE-1: shared by every replica
 
 const routers = { r0: express.Router() };
 const BULK_CAP = 25000;

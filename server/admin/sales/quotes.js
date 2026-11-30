@@ -20,7 +20,7 @@
 "use strict";
 const crypto = require("crypto");
 const { newId } = require("../../shared/newId");
-const PRICING = require("../../../pricing");
+const PRICING = require("../../billing/pricing");
 
 const PLANT = process.env.TEST_MODE === "1" ? process.env.SALES3_PLANT || "" : "";
 const DAY = 86400000;
@@ -187,7 +187,7 @@ async function makeLink(ctx, quoteId, who, now = Date.now()) {
   const org = await dealOrg(ctx.query, q.deal_id);
   const [deal] = await ctx.query(`SELECT name FROM sales_deals WHERE id = ?`, [q.deal_id]);
   const orgName = (org && org.name) || (deal && deal.name) || "your organization";
-  const agreement = require("../../../customerAgreement").agreement();
+  const agreement = require("../../billing/customerAgreement").agreement();
   if (!agreement.ok) return { error: "invalid", message: agreement.message };
   const text = renderText({ ...q, addons: q.addons || [], includes: q.includes || [] }, orgName, agreement);
   const token = crypto.randomBytes(32).toString("base64url");

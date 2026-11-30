@@ -40,6 +40,7 @@
     "server/majorGifts/routes.js": 5,
     "server/money/recordGifts.js": 2,
     "server/onboard/sampleData.js": 2,
+    "server/onboard/setup.js": 2,
     "server/onboard/setupData.js": 3,
     "server/onboard/staging.js": 1,
     "server/org/publicPages.js": 1,
@@ -54,7 +55,6 @@
     "server/reports/reconcile.js": 1,
     "server/shared/givingPagePayload.js": 2,
     "server/tasks/routes.js": 1,
-    "server/wealth/prospect.js": 1,
-    "setup.js": 2
+    "server/wealth/prospect.js": 1
   }
 }

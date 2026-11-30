@@ -345,7 +345,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
   if (!org) return refuse("not_found", "Steward has no such organisation.", 404);
   const conn = await connection(orgId);
   if (!conn) return refuse("not_connected", "Xero is not connected. Connect it from this card, and nothing is sent until you press Sync.");
-  if (require("../../orgKind").isDemoOrg(org))
+  if (require("../orgs/orgKind").isDemoOrg(org))
     return refuse("demo", "This is the demonstration file. It sends nothing to Xero.");
   if (!conn.credentials_sealed && process.env.TEST_MODE !== "1")
     return refuse("not_signed_in", "Xero is not signed in yet. Connect it from this card, then press Sync.");

@@ -144,7 +144,7 @@ async function walkGet(path, tok, dropped) {
 
   // ── §2 · the volunteer coordinator ─────────────────────────────────────
   console.log("\n§2 · a coordinator reaches volunteers and hours, and no giving");
-  const { coordinatorMayReach } = require("../auth");
+  const { coordinatorMayReach } = require("../server/auth/auth");
   const fill = p => p.replace(/:donorId|:personId/g, `d_${A}`).replace(/:id\b/g, `d_${A}`).replace(/:[A-Za-z_]+\??/g, "x");
   const leaks = [], open = [], errors = [];
   let walked = 0;

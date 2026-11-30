@@ -15,8 +15,8 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const PRICING = require("../../pricing");
-const { formatChargeDate } = require("../../closeLink");
+const PRICING = require("../billing/pricing");
+const { formatChargeDate } = require("../billing/closeLink");
 const { DEFAULT_TZ, civilOf } = require("../../shared/numbers/orgTime");
 
 const TEMPLATE_PATH = path.join(__dirname, "..", "..", "legal", "start-agreement.md");

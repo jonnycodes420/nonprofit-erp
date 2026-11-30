@@ -14,7 +14,7 @@
 //   GET    /ops/sales/deals/:id/booking   the answers she gave, the partner and market, the file
 //   GET    /ops/sales/bookings/:id/file   the file she sent (a download)
 "use strict";
-const { rateLimit } = require("../../../rateLimitStore");
+const { rateLimit } = require("../../auth/rateLimitStore");
 const BOOK = require("./booking");
 const TIMES = require("./calendlyTimes");
 

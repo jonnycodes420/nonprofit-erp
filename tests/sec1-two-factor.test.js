@@ -13,7 +13,7 @@
 // Standard scratch stack (tests/README.md).
 
 const bcrypt = require("bcryptjs");
-const TOTP = require("../totp");
+const TOTP = require("../server/auth/totp");
 const { ok, summary, login, api, q, closeDb, BASE } = require("./helpers");
 const { testNow } = require("./clock");
 

@@ -19,7 +19,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { DONATION_WEBHOOK_EVENTS, BILLING_WEBHOOK_EVENTS, webhookEventDiff } = require("../../stripeEvents");
+const { DONATION_WEBHOOK_EVENTS, BILLING_WEBHOOK_EVENTS, webhookEventDiff } = require("../../server/billing/stripeEvents");
 
 const PROD = process.argv.includes("--i-know-this-is-prod");
 const MANIFESTS = [

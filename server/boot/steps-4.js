@@ -732,10 +732,10 @@ require("../../routes/billing").mount({
   // GTM-1a — the pricing catalogue, the amount/cadence helpers for a plan that
   // may be yearly, and the click-through agreement.
   PRICING,
-  planAmountUsd: require("../../closeLink").planAmountUsd,
-  planInterval: require("../../closeLink").planInterval,
-  SELLABLE_CLOSE_PLANS: require("../../closeLink").SELLABLE_CLOSE_PLANS,
-  customerAgreement: require("../../customerAgreement"),
+  planAmountUsd: require("../billing/closeLink").planAmountUsd,
+  planInterval: require("../billing/closeLink").planInterval,
+  SELLABLE_CLOSE_PLANS: require("../billing/closeLink").SELLABLE_CLOSE_PLANS,
+  customerAgreement: require("../billing/customerAgreement"),
   checkRecordBand, countRecords, checkAllRecordBands, applyAgreedBandMoves, processRecordBands,
 });
 // SPLIT-2 end
@@ -872,7 +872,7 @@ require("../../routes/mailTypes").mount({ query, run, uuid, requireAuth, require
   brandEmailHeaderHtml, donorFacingOrgName });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 776
-require("../../routes/search").mount({ query, requireAuth, wrap, VOLUNTEER_COORDINATOR: require("../../auth").VOLUNTEER_COORDINATOR });
+require("../../routes/search").mount({ query, requireAuth, wrap, VOLUNTEER_COORDINATOR: require("../auth/auth").VOLUNTEER_COORDINATOR });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 777
 require("../../routes/historyImport").mount({ query, run, runTx, withTransaction, requireAuth, checkWriteAccess, wrap, uuid,
@@ -933,7 +933,7 @@ require("../shared/pictures").mount({ query, run, requireAuth, checkWriteAccess,
 // SPLIT-2 server.js piece 790
 require("../../routes/removal").mount({
   actor, checkWriteAccess, query, queryTx, requireAuth, run, runTx, uuid, withTransaction, wrap,
-  itemStates: require("../../auctionCore").itemStates,
+  itemStates: require("../events/auctionCore").itemStates,
 });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 791

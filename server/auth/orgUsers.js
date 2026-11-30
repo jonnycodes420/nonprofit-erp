@@ -10,7 +10,7 @@
 // A read filter (GET ?assignedTo=) passes { allowInactive: true }: looking at a
 // former officer's old portfolio is fine, being handed new work is not.
 
-const { query } = require("./db");
+const { query } = require("../../db");
 
 const REFUSED = "That person is not an active user in your organisation.";
 

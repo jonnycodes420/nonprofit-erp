@@ -99,7 +99,7 @@ const compression = require("compression");
 __share({ compression });
 // SPLIT-2 server.js piece 11
 // SCALE-1: every limiter counts in Postgres, shared by every web replica (rateLimitStore.js).
-const { rateLimit, ipKeyGenerator } = require("../../rateLimitStore");
+const { rateLimit, ipKeyGenerator } = require("../auth/rateLimitStore");
 // SPLIT-2 end
 __share({ rateLimit, ipKeyGenerator });
 // SPLIT-2 server.js piece 12
@@ -280,15 +280,15 @@ const sourceAdapters = require("../../sources/index.js");
 // SPLIT-2 end
 __share({ sourceAdapters });
 // SPLIT-2 server.js piece 29
-const { signToken, tokenUserId, requireAuth, requireSuperAdmin: requireSuperAdminJwt } = require("../../auth");
+const { signToken, tokenUserId, requireAuth, requireSuperAdmin: requireSuperAdminJwt } = require("../auth/auth");
 // SPLIT-2 end
 __share({ signToken, tokenUserId, requireAuth, requireSuperAdminJwt });
 // SPLIT-2 server.js piece 30
-const { sessionCache } = require("../../sessionCache");
+const { sessionCache } = require("../auth/sessionCache");
 // SPLIT-2 end
 __share({ sessionCache });
 // SPLIT-2 server.js piece 31
-const { normalizeAccent, normalizeTint } = require("../../branding");
+const { normalizeAccent, normalizeTint } = require("../org/branding");
 // SPLIT-2 end
 __share({ normalizeAccent, normalizeTint });
 // SPLIT-2 server.js piece 32
@@ -308,7 +308,7 @@ const { Webhook: SvixWebhook } = require("svix");
 // SPLIT-2 end
 __share({ SvixWebhook });
 // SPLIT-2 server.js piece 36
-const { donationStripeKey, billingStripeKey, billingStripeMode, billingConfigError, otherBillingMode } = require("../../stripeKeys");
+const { donationStripeKey, billingStripeKey, billingStripeMode, billingConfigError, otherBillingMode } = require("../billing/stripeKeys");
 // SPLIT-2 end
 __share({ donationStripeKey, billingStripeKey, billingStripeMode, billingConfigError, otherBillingMode });
 // SPLIT-2 server.js piece 37
@@ -316,7 +316,7 @@ const { CANONICAL_APP_URL, resolvePublicAppUrl, publicAppUrl } = require("../sha
 // SPLIT-2 end
 __share({ CANONICAL_APP_URL, resolvePublicAppUrl, publicAppUrl });
 // SPLIT-2 server.js piece 38
-const { DONATION_WEBHOOK_EVENTS, BILLING_WEBHOOK_EVENTS, webhookEventDiff } = require("../../stripeEvents");
+const { DONATION_WEBHOOK_EVENTS, BILLING_WEBHOOK_EVENTS, webhookEventDiff } = require("../billing/stripeEvents");
 // SPLIT-2 end
 __share({ DONATION_WEBHOOK_EVENTS, BILLING_WEBHOOK_EVENTS, webhookEventDiff });
 // SPLIT-2 server.js piece 39
@@ -465,16 +465,16 @@ const { imageSize } = require("image-size");
 // SPLIT-2 end
 __share({ imageSize });
 // SPLIT-2 server.js piece 69
-const { computeTrialEnd, computeReminderAt, isReminderDue, TRIAL_DAYS, REMINDER_LEAD_DAYS } = require("../../trialEnd");
+const { computeTrialEnd, computeReminderAt, isReminderDue, TRIAL_DAYS, REMINDER_LEAD_DAYS } = require("../billing/trialEnd");
 // SPLIT-2 end
 __share({ computeTrialEnd, computeReminderAt, isReminderDue, TRIAL_DAYS, REMINDER_LEAD_DAYS });
 // SPLIT-2 server.js piece 70
-const PRICING = require("../../pricing");  // GTM-1b: the band a count falls in
+const PRICING = require("../billing/pricing");  // GTM-1b: the band a count falls in
 // SPLIT-2 end
 __share({ PRICING });
 // SPLIT-2 server.js piece 71
 const { CLOSE_PLANS, closePlan, validateCloseLink, validateOrgClose, checkoutSessionParams,
-        firstChargeSentence, formatChargeDate, usd: usdWhole, planAmountUsd } = require("../../closeLink");
+        firstChargeSentence, formatChargeDate, usd: usdWhole, planAmountUsd } = require("../billing/closeLink");
 // SPLIT-2 end
 __share({ CLOSE_PLANS, closePlan, validateCloseLink, validateOrgClose, checkoutSessionParams, firstChargeSentence, formatChargeDate, usdWhole, planAmountUsd });
 // SPLIT-2 server.js piece 72
@@ -970,7 +970,7 @@ app.use(require("../../routes/webhooks").routers.r0);
 // Plan values + Stripe-price → plan mapping. Extracted to a pure module so the
 // portal-switch case (price changes, metadata.plan goes stale) is unit-testable
 // without a live server — see billingPlans.js.
-const { BILLING_PLAN_VALUES, planFromSubscription } = require("../../billingPlans");
+const { BILLING_PLAN_VALUES, planFromSubscription } = require("../billing/billingPlans");
 // SPLIT-2 end
 __share({ BILLING_PLAN_VALUES, planFromSubscription });
 // SPLIT-2 server.js piece 127

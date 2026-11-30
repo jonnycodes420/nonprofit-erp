@@ -14,7 +14,7 @@
 "use strict";
 const crypto = require("crypto");
 const { orderFigures, usd } = require("../../shared/numbers/orderFigures");
-const PRICING = require("../../pricing");
+const PRICING = require("../billing/pricing");
 const TERMS = require("../../shared/terms.json");
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -136,7 +136,7 @@ function buildSnapshot({ order, orderNumber: number, version, orgName, preparedB
   };
 }
 function agreementFor(version) {
-  const a = require("../../customerAgreement").agreement();
+  const a = require("../billing/customerAgreement").agreement();
   return { version: a.ok ? a.version : version, text: a.ok ? require("./agreementBlock").bodyOf(a.text).body : "" };
 }
 

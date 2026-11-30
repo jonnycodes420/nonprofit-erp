@@ -26,7 +26,7 @@ const {
   uniquePeerFundraiserSlug, uuid, wrap,
 } = ctx;
 // PARITY-2 Part 1: the one list of an org's public doors (the give hub).
-const { waysToGive } = require("../../waysToGive");
+const { waysToGive } = require("../give/waysToGive");
 let app = routers.r1;
 
 // ── Public org slug list (diagnostic) ─────────────────────────────────────
@@ -126,7 +126,7 @@ app.get("/org/:orgSlug/event/:eventId/public", wrap(async (req, res) => {
 // it writes nothing: the page counts its own view with POST /forms/:id/event.
 // A quote without its volunteer's permission never leaves the server.
 app.get("/org/:orgSlug/volunteer-page/:pageSlug/public", donateLimiter, wrap(async (req, res) => {
-  const VP = require("../../volunteerPage");
+  const VP = require("../volunteers/volunteerPage");
   const [org] = await query(`SELECT o.id, o.name, o.org_slug, ${GIVE_THEME_COLS} FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.org_slug = ?`,
     [req.params.orgSlug]);
   if (!org) return res.status(404).json({ error: "not_found", message: "This page could not be found." });
@@ -149,7 +149,7 @@ app.get("/org/:orgSlug/volunteer-page/:pageSlug/public", donateLimiter, wrap(asy
 // bar that shows it. A GET: it writes nothing.
 app.get("/org/:orgSlug/membership-page/:pageSlug/public", donateLimiter, wrap(async (req, res) => {
   await MB_READY;
-  const MP = require("../../membershipPage");
+  const MP = require("../memberships/membershipPage");
   const [org] = await query(`SELECT o.id, o.name, o.org_slug, ${GIVE_THEME_COLS} FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.org_slug = ?`,
     [req.params.orgSlug]);
   if (!org) return res.status(404).json({ error: "not_found", message: "This page could not be found." });

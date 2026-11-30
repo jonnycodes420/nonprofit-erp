@@ -32,7 +32,7 @@ async function placeAuctionItems({ query, run, newId, randomHex }, orgId, { even
   const out = { placed: 0, made: 0, matched: 0, auctionId: null, auctionMade: false, eventId: eventId || null };
   if (!written.length) return out;
   if (!eventId) { out.notPlaced = written.length; return out; }
-  const AC = require("../../auctionCore");
+  const AC = require("./auctionCore");
   const [ev] = await query("SELECT id, name, LEFT(date::text, 10) AS day FROM events WHERE id=? AND org_id=?", [eventId, orgId]);
   if (!ev) { out.notPlaced = written.length; return out; }
   let [auc] = await query(`SELECT id FROM auctions WHERE org_id=? AND event_id=? ORDER BY (status='active') DESC, created_at DESC LIMIT 1`, [orgId, eventId]);
@@ -83,7 +83,7 @@ async function placeAuctionItems({ query, run, newId, randomHex }, orgId, { even
 // IMPORT-10 item 7: the winner and the winning bid of each placed purchase.
 async function recordWinners({ query, run, newId }, orgId, auctionId, { importId, who, placedItems }) {
   if (!placedItems.length) return 0;
-  const AC = require("../../auctionCore");
+  const AC = require("./auctionCore");
   const donors = new Map((await query(`SELECT g.id AS gift_id, d.id, d.name, d.email, d.phone FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                                         WHERE g.org_id=? AND g.id = ANY(?::text[])`, [orgId, placedItems.map(p => p.giftId)])).map(r => [r.gift_id, r]));
   const bidded = new Set((await query(`SELECT DISTINCT item_id FROM auction_bids WHERE org_id=? AND item_id = ANY(?::text[])`, [orgId, placedItems.map(p => p.itemId)])).map(r => r.item_id));

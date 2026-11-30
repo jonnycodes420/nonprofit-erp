@@ -1,7 +1,7 @@
 const jwt = require("jsonwebtoken");
-const { query } = require("./db");
+const { query } = require("../../db");
 const { sessionCache } = require("./sessionCache");
-const SC = require("./server/auth/sessionCookie");
+const SC = require("./sessionCookie");
 
 // SECURE-1 · THE SIGNING SECRET IS CHECKED BEFORE THE SERVER STARTS.
 // It signs every session, unsubscribe, file and pass link. It used to be
@@ -92,12 +92,12 @@ async function sessionOrgOf(req) {
   // ACCESS-1: a session switched into another org is in that org.
   let orgId = String(info.org_id);
   if (p.orgId && String(p.orgId) !== String(info.org_id)) {
-    const m = await require("./server/auth/access").membershipFor(p.userId, p.orgId).catch(() => null);
+    const m = await require("./access").membershipFor(p.userId, p.orgId).catch(() => null);
     if (!m) return null;
     orgId = String(m.org_id);
   }
   // FRESH-3 item 4: the same person's tab keeps the org it was opened in (server/auth/tabOrg.js).
-  const tab = await require("./server/auth/tabOrg").tabOrgFor(req, p, info, orgId).catch(() => null);
+  const tab = await require("./tabOrg").tabOrgFor(req, p, info, orgId).catch(() => null);
   return tab ? String(tab.orgId) : orgId;
 }
 
@@ -198,12 +198,12 @@ async function requireAuth(req, res, next) {
     // a removed membership ends that org's session on its next request.
     let orgId = info.org_id, role = info.role;
     if (payload.orgId && String(payload.orgId) !== String(info.org_id)) {
-      const m = await require("./server/auth/access").membershipFor(payload.userId, payload.orgId);
+      const m = await require("./access").membershipFor(payload.userId, payload.orgId);
       if (!m) return res.status(401).json({ error: "membership_ended", message: "You're no longer a member of that organization. Sign in again." });
       orgId = m.org_id; role = m.role;
     }
     // FRESH-3 item 4: a tab keeps the org it was opened in (server/auth/tabOrg.js).
-    const tab = await require("./server/auth/tabOrg").tabOrgFor(req, payload, info, orgId);
+    const tab = await require("./tabOrg").tabOrgFor(req, payload, info, orgId);
     if (tab) { orgId = tab.orgId; role = tab.role; }
     // FIX-57: her name as set, so what she does is signed with it, not her email.
     req.user = { ...payload, role, orgId, name: String(info.name || "").trim() || null };
@@ -246,7 +246,7 @@ async function requireAuth(req, res, next) {
     // against its declaration (server/auth/portfolioRoutes.js) and every
     // person it names; outside the portfolio is a 404 (server/auth/portfolio.js).
     if (req.user.role !== "admin") {
-      const PF = require("./server/auth/portfolio");
+      const PF = require("./portfolio");
       req.user.portfolio = await PF.accessFor(payload.userId, orgId);
       // ACCESS-2B: the app keeps its own copy of the flag in step, so it never
       // asks a portfolio user's closed routes (client/src/lib/portfolioRoutes.js).
@@ -263,7 +263,7 @@ async function requireAuth(req, res, next) {
     // A viewer changes nothing. Decided here, by method, so a write route added
     // tomorrow is refused tomorrow (shared/viewOnly.js holds the rule).
     if (req.user.role === "viewer") {
-      const refusal = await require("./server/auth/access").viewerRefusalFor(req);
+      const refusal = await require("./access").viewerRefusalFor(req);
       if (refusal) {
         if (req.audit) req.audit.skip("view_only");
         return res.status(refusal.status).json(refusal.body);
@@ -275,7 +275,7 @@ async function requireAuth(req, res, next) {
     // the route that matched (server/auth/roleRules.js), so a new route is under
     // the rule the day it is added.
     {
-      const RR = require("./server/auth/roleRules");
+      const RR = require("./roleRules");
       req.user.majorGifts = req.user.role === "admin" || !!(req.user.portfolio && req.user.portfolio.canMajorGifts);
       const refusal = RR.refusalFor(req);
       if (refusal) {

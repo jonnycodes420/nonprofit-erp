@@ -35,7 +35,7 @@ async function login(email, password = "loadtest1234") {
   const key = String(email).toLowerCase();
   let j = await post({ email, password });
   if (j.mfaSetupRequired && j.token) {
-    const TOTP = require("../totp");
+    const TOTP = require("../server/auth/totp");
     const st = await post({ __path: "setup", payload: {} }, j.token);
     const code = TOTP.hotp(st.secret, Math.floor(testNow() / 30000));
     const en = await post({ __path: "enable", payload: { code } }, j.token);

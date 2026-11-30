@@ -14,8 +14,8 @@
 // Reading it writes nothing. The sign-up itself is in
 // routes/volunteerScheduling.js, beside VOL-1's one sign-up path.
 
-const { query } = require("./db");
-const orgTime = require("./shared/numbers/orgTime");
+const { query } = require("../../db");
+const orgTime = require("../../shared/numbers/orgTime");
 
 const KIND = "volunteer";
 // The SQL that means "a page that takes gifts". Every read of giving_pages
@@ -92,7 +92,7 @@ async function orgTodayFor(orgId) {
 async function pageData(orgId, widgets = []) {
   const today = await orgTodayFor(orgId);
   const until = orgTime.addDays(today, SHIFT_DAYS);
-  const VS = await import("./shared/volunteerShifts.js");
+  const VS = await import("../../shared/volunteerShifts.js");
   const [opps, slots] = await Promise.all([
     query(`SELECT id, name, description, location, commitment, skills, requires_waiver, requires_background_check
              FROM volunteer_opportunities WHERE org_id = ? AND archived_at IS NULL AND is_public = TRUE ORDER BY name, id`, [orgId]),
@@ -133,8 +133,8 @@ async function pageData(orgId, widgets = []) {
       label: `${dayLabel(s.date)}, ${VS.timeRangeWords(s.start_time, s.end_time)}`,
       needed, filled, waitlisted, full, roles: mine };
   });
-  const FS = require("./figureSources");
-  const GRP = require("./server/groups/groups");
+  const FS = require("../../figureSources");
+  const GRP = require("../groups/groups");
   const year = today.slice(0, 4);
   const hoursSource = { key: "volunteer-hours", params: { from: `${year}-01-01`, to: today } };
   const f = await GRP.buildDonorFilter(orgId, { role: "volunteer" });

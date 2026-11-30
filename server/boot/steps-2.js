@@ -880,7 +880,7 @@ app.use(require("../../routes/billing").routers.r1);
 // SPLIT-2 server.js piece 301
 
 // ── BUILD-98 (switch) Part 8 — TWO-STEP SIGN-IN: THE ROUTES ─────────────────
-const TOTP = require("../../totp");
+const TOTP = require("../auth/totp");
 // SPLIT-2 end
 __share({ TOTP });
 // SPLIT-2 server.js piece 303
@@ -965,7 +965,7 @@ __share({ FISCAL_READY });
 
 // ── BUILD-100 (grants) Part 3 — THE FILES A GRANT CARRIES ──────────────────
 // grantDocs.js holds the types, the byte checks and the signed door.
-const grantDocs = require("../../grantDocs.js");
+const grantDocs = require("../grants/grantDocs.js");
 // SPLIT-2 end
 __share({ grantDocs });
 // SPLIT-2 server.js piece 333

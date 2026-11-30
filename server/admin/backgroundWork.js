@@ -9,7 +9,7 @@
 // names it.
 "use strict";
 const LIVE = require("../orgs/liveOrgs");
-const { rateLimit } = require("../../rateLimitStore");   // shared by every replica
+const { rateLimit } = require("../auth/rateLimitStore");   // shared by every replica
 // A super admin flips this a few times a day; the cap is /ops's own.
 const limiter = rateLimit("bgworkLimiter", {
   windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false,

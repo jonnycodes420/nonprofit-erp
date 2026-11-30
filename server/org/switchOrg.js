@@ -25,7 +25,7 @@ const REASON_MIN = 8;
 function mount(ctx) {
   const { query, run, requireAuth, requireAdmin, wrap, signToken } = ctx;
   const app = routers.r1;
-  const TF = require("../../twoFactor");
+  const TF = require("../auth/twoFactor");
 
   app.get("/me/orgs", requireAuth, wrap(async (req, res) => {
     const rows = await A.orgsFor(req.user.userId);
@@ -85,10 +85,10 @@ function mount(ctx) {
 
     // A super-admin who isn't a member: a read-only support session (FIX-57).
     if (org.support_access_off === true) {
-      const S = require("../../supportAccess");
+      const S = require("../auth/supportAccess");
       return res.status(403).json({ error: "support_access_off", message: S.SUPPORT_OFF });
     }
-    const S = require("../../supportAccess");
+    const S = require("../auth/supportAccess");
     const name = S.supportName(me.name, me.email);
     const sid = require("../shared/newId").newId("sup");
     const now = new Date();
@@ -101,7 +101,7 @@ function mount(ctx) {
     req.audit.actor({ kind: "support", id: "support:" + me.id, name });
     req.audit.action("viewed your account");
     req.audit.summary(sentence, reason ? { reason } : {});
-    const token = require("../../auth").signSupportToken({ userId: me.id, orgId: org.id, email: me.email, role: "admin", isSuperAdmin: true, supportSid: sid });
+    const token = require("../auth/auth").signSupportToken({ userId: me.id, orgId: org.id, email: me.email, role: "admin", isSuperAdmin: true, supportSid: sid });
     const [full] = await query("SELECT * FROM orgs WHERE id = ?", [org.id]);
     res.json({ token, user: { id: me.id, email: me.email, name: me.name || name, role: "admin", isSuperAdmin: false,
       support: { id: sid, name, writable: false, orgName: org.name, expiresAt: expires } }, org: full, sentence });

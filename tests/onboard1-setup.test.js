@@ -237,7 +237,7 @@ const n = async (sql) => Number((await q(sql, [ORG]))[0].n);
   // ── §6b the logo address comes from their page, so it gets the page's wall
   {
     process.env.SETUP_SITE_ALLOW_LOCAL = "0";
-    const SETUP = require("../setup");
+    const SETUP = require("../server/onboard/setup");
     const blocked = await SETUP.fetchLogo(`http://localhost:${SITE}/logo.png`);
     const meta = await SETUP.fetchLogo("http://169.254.169.254/latest/logo.png");
     process.env.SETUP_SITE_ALLOW_LOCAL = "1";

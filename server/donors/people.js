@@ -142,7 +142,7 @@ app.get("/donors/:id/fund-affinity", requireAuth, wrap(async (req, res) => {
 
 // The same data for the editor's live preview, before anything is published.
 app.get("/giving-pages/:id/volunteer-data", requireAuth, wrap(async (req, res) => {
-  const VP = require("../../volunteerPage");
+  const VP = require("../volunteers/volunteerPage");
   const [page] = await query("SELECT id, draft FROM giving_pages WHERE id = ? AND org_id = ? AND page_kind = ?", [req.params.id, req.user.orgId, VP.KIND]);
   if (!page) return res.status(404).json({ error: "not_found" });
   res.json(await VP.pageData(req.user.orgId, page.draft || []));
@@ -151,7 +151,7 @@ app.get("/giving-pages/:id/volunteer-data", requireAuth, wrap(async (req, res) =
 // PAGES-1: a membership page's goal bar in the editor's preview, counted as
 // the public page counts it. The levels come from the public read.
 app.get("/giving-pages/:id/membership-data", requireAuth, requireAdmin, wrap(async (req, res) => {
-  const MP = require("../../membershipPage");
+  const MP = require("../memberships/membershipPage");
   const [page] = await query("SELECT id FROM giving_pages WHERE id = ? AND org_id = ? AND page_kind = ?", [req.params.id, req.user.orgId, MP.KIND]);
   if (!page) return res.status(404).json({ error: "not_found" });
   res.json({ members: { count: await MP.memberCount(req.user.orgId), sentence: MP.MEMBER_SENTENCE } });
@@ -180,7 +180,7 @@ app.get("/giving-pages/:id/page/preview", requireAuth, requireAdmin, wrap(async 
     // preview takes the drafted form by the same rule: an unchanged form stays
     // the page's original one-step form here too.
     if (d.form) {
-      const GPE = require("../../givingPageEdit");
+      const GPE = require("../give/givingPageEdit");
       const F = await formConfigMod();
       const fundIds = (await query("SELECT id FROM fin_funds WHERE org_id = ?", [req.user.orgId])).map(f => String(f.id));
       // GIFTS-3 item 4: a form she set (formSet) is drawn even when it equals the defaults.

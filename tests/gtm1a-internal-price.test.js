@@ -23,8 +23,8 @@
 
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
-const PRICING = require("../pricing");
-const { CLOSE_PLANS, SELLABLE_CLOSE_PLANS, validateCloseLink, validateOrgClose } = require("../closeLink");
+const PRICING = require("../server/billing/pricing");
+const { CLOSE_PLANS, SELLABLE_CLOSE_PLANS, validateCloseLink, validateOrgClose } = require("../server/billing/closeLink");
 const { readSource } = require("../scripts/lib/readSource");
 
 const ORG = "org_gtm1adollar";

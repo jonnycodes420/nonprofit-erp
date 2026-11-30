@@ -500,7 +500,7 @@ app.get("/data-health", requireAuth, wrap(async (req, res) => {
   const c = await healthCounts(req.user.orgId);
   const [last] = await query("SELECT trigger, created_at FROM data_health_runs WHERE org_id=? ORDER BY created_at DESC LIMIT 1", [req.user.orgId]);
   const [org] = await query("SELECT id, org_kind FROM orgs WHERE id=?", [req.user.orgId]);
-  res.json({ counts: publicCounts(c), examples: healthExamples(c), lastRun: last || null, demo: require("../twoFactor").isDemoOrg(org),
+  res.json({ counts: publicCounts(c), examples: healthExamples(c), lastRun: last || null, demo: require("../server/auth/twoFactor").isDemoOrg(org),
     ncoaNote: "Steward does not run the change-of-address check itself yet. The file it prepares works with any USPS-licensed NCOA provider." });
 }));
 app.post("/data-health/run", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -1333,7 +1333,7 @@ app.get("/data-health/ncoa/file", requireAuth, wrap(async (req, res) => {
   const people = await query(`SELECT id, name, kind, address, address2, city, state, zip, country, deceased, address_unmailable, deleted_at
                                 FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL ORDER BY name`, [req.user.orgId]);
   const rows = people.filter(DH.mailable);
-  if (await require("../exportGuard").largeExportRefused(req, res, rows.length)) return;   // SECURE-2 item 8
+  if (await require("../server/auth/exportGuard").largeExportRefused(req, res, rows.length)) return;   // SECURE-2 item 8
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="address-update-file-${new Date().toISOString().slice(0, 10)}.csv"`);
   res.setHeader("X-Row-Count", String(rows.length));

@@ -207,7 +207,7 @@ function mount(ctx) {
     if (refuse(res, r)) return;
     if (r.empty || !r.set.letters.length) return res.status(409).json({ error: "no_letters", skipped: r.set ? r.set.skipped : [],
       message: r.empty ? (r.what.kind === "group" ? "None of your mail-only donors gave in that range." : `Nobody gave to ${r.what.name} in that range.`) : "None of these letters can be printed yet. The reason is beside each name." });
-    if (await require("../../exportGuard").largeExportRefused(req, res, r.set.letters.length)) return;   // SECURE-2 item 8
+    if (await require("../auth/exportGuard").largeExportRefused(req, res, r.set.letters.length)) return;   // SECURE-2 item 8
     const ACK = await ACK_READY;
     const opts = { dateLine: ACK.formatLetterDate(r.today), signature: r.set.signer.image };
     const file = kind === "pdf" ? await renderLettersPdf(r.set.org, r.set.letters, opts) : await renderLettersDocx(r.set.org, r.set.letters, opts);

@@ -3,7 +3,7 @@
 // SPLIT-1: moved from routes/crm.js's module scope, unchanged. Two domains
 // open a private file (grant documents, conversation attachments), and they
 // share this one limiter, as they did when both lived in one file.
-const { rateLimit } = require("../../rateLimitStore");   // SCALE-1: shared by every replica
+const { rateLimit } = require("../auth/rateLimitStore");   // SCALE-1: shared by every replica
 // FIX-20 Part 0: the private file doors (conversation attachments, grant
 // documents). Signed-in staff open a handful at a time; this is per IP.
 const fileLimiter = rateLimit("fileLimiter", {

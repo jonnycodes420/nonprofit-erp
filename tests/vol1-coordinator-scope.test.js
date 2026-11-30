@@ -19,7 +19,7 @@
 //   BASE=http://localhost:5601 node tests/vol1-coordinator-scope.test.js
 
 const assert = require("assert");
-const { coordinatorMayReach, VOLUNTEER_COORDINATOR } = require("../auth");
+const { coordinatorMayReach, VOLUNTEER_COORDINATOR } = require("../server/auth/auth");
 
 const BASE = process.env.BASE || "http://localhost:5601";
 let pass = 0, fail = 0;
@@ -90,7 +90,7 @@ const ok = (name, cond, extra) => {
   // not in up to seven days, which is what a role baked into the token
   // would mean. requireAuth already overlays the live role for exactly this
   // reason; the gate must sit AFTER that overlay and read `req.user.role`.
-  const authSrc = require("fs").readFileSync(require("path").join(__dirname, "..", "auth.js"), "utf8");
+  const authSrc = require("fs").readFileSync(require("path").join(__dirname, "..", "server", "auth", "auth.js"), "utf8");
   // ACCESS-1: the live role is the home row's or the membership's (`role`), set on this line.
   const overlayAt = authSrc.indexOf("req.user = { ...payload, role, orgId,");
   const gateAt = authSrc.indexOf("if (req.user.role === VOLUNTEER_COORDINATOR)");

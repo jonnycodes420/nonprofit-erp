@@ -22,7 +22,7 @@
 
 const express = require("express");
 const cors = require("cors");
-const { rateLimit } = require("../rateLimitStore");   // SCALE-1: shared by every replica
+const { rateLimit } = require("../server/auth/rateLimitStore");   // SCALE-1: shared by every replica
 const { Resend } = require("resend");
 const { query, uuid } = require("../db");
 

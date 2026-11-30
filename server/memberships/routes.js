@@ -137,7 +137,7 @@ app.get("/donors/:id/memberships", requireAuth, wrap(async (req, res) => {
 // ../memberCard.js, because the member downloads the same card from their own
 // page and two renderers is how the staff copy and the member's copy end up
 // disagreeing about one membership.
-const { renderMemberCardPdf } = require("../../memberCard");
+const { renderMemberCardPdf } = require("./memberCard");
 
 app.get("/memberships/:id/card.pdf", requireAuth, wrap(async (req, res) => {
   const [m] = await query(

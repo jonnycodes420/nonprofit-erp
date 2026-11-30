@@ -26,8 +26,8 @@ const http = require("http");
 const bcrypt = require("bcryptjs");
 const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY || "sk_test_dummy");
 const { BASE, ok, summary, login, api, q, closeDb, SINK_PORT, BILLING_MOCK_PORT } = require("./helpers");
-const { CLOSE_PLANS, LEGACY_CLOSE_PLANS, TIER_CLOSE_PLANS, closePlan, validateCloseLink, checkoutSessionParams, checkoutNotice } = require("../closeLink");
-const { computeTrialEnd } = require("../trialEnd");
+const { CLOSE_PLANS, LEGACY_CLOSE_PLANS, TIER_CLOSE_PLANS, closePlan, validateCloseLink, checkoutSessionParams, checkoutNotice } = require("../server/billing/closeLink");
+const { computeTrialEnd } = require("../server/billing/trialEnd");
 const { testNow } = require("./clock");
 
 const SECRET = process.env.STRIPE_BILLING_WEBHOOK_SECRET || process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
@@ -61,7 +61,7 @@ let PRICES = {
   // FIX-32: the battery now sets STRIPE_PRICE_T1000_MONTHLY (golden journey J11).
   price_test_t1000m:   { unit_amount: 19900, currency: "usd", recurring: { interval: "month", interval_count: 1 } },
   // PRICING-1: the record bands the battery configures (tests/shard.sh), each at its own amount.
-  ...Object.fromEntries(require("../pricing").TIERS.flatMap(t => [
+  ...Object.fromEntries(require("../server/billing/pricing").TIERS.flatMap(t => [
     [`price_test_${t.id}m`, { unit_amount: t.monthlyUsd * 100, currency: "usd", recurring: { interval: "month", interval_count: 1 } }],
     [`price_test_${t.id}y`, { unit_amount: t.yearlyUsd * 100, currency: "usd", recurring: { interval: "year", interval_count: 1 } }],
   ])),

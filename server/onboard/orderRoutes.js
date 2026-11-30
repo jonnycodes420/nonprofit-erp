@@ -192,7 +192,7 @@ async function create(req, res, org, whoName, { subscribed = false } = {}) {
     orgName: org.name, contactName: v.order.signerName, contactEmail: v.order.signerEmail,
     priceUsd: v.order.priceCents / 100, interval: v.order.interval, expiresAt: row.expires_at,
     deal: deal ? { id: deal.id, name: deal.name } : null, snapshot: snap,
-    sentence: `Order ${number}. Single use, and it expires ${require("../../closeLink").formatChargeDate(row.expires_at, await orgTzName(org.id))}. Nothing is charged when she signs.${deal ? ` The deal "${deal.name}" moves to Signed when she signs.` : " No deal in Sales is linked to this org, so no deal moves."}`,
+    sentence: `Order ${number}. Single use, and it expires ${require("../billing/closeLink").formatChargeDate(row.expires_at, await orgTzName(org.id))}. Nothing is charged when she signs.${deal ? ` The deal "${deal.name}" moves to Signed when she signs.` : " No deal in Sales is linked to this org, so no deal moves."}`,
   });
 }
 

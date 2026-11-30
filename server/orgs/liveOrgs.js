@@ -13,7 +13,7 @@
 // it as `id = ANY(?)` (liveOrgFilter below). What deliberately touches every
 // org (billing, deletion, retention) does not use this: see the SCALE-5 report.
 "use strict";
-const ORG_KIND = require("../../orgKind");
+const ORG_KIND = require("./orgKind");
 
 const TTL_MS = () => Math.max(0, Number(process.env.LIVE_ORGS_TTL_MS ?? 60 * 1000));
 let cache = null;   // { at, ids }

@@ -35,7 +35,7 @@ const { testNow } = require("./clock");
 const ROOT = path.join(__dirname, "..");
 const P = "org_scale5";
 const A = `${P}old`, B = `${P}new`, X = `${P}arch`, F = `${P}fix`;
-const ORG_KIND = require("../orgKind");
+const ORG_KIND = require("../server/orgs/orgKind");
 const SMART = require("../server/smartMoves");
 const MARKS = require("../server/smartMoves/marks");
 const LIVE = require("../server/orgs/liveOrgs");

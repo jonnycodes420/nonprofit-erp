@@ -126,7 +126,7 @@ function gmailToMessage(full) {
  * grant-document cap is listed with its size and never downloaded.
  */
 async function fetchMailboxAttachments(providerKey, token, m) {
-  const MAX = require("../../grantDocs").DOC_MAX_BYTES;
+  const MAX = require("../grants/grantDocs").DOC_MAX_BYTES;
   const auth = { headers: { Authorization: "Bearer " + token } };
   if (providerKey === "google") {
     const out = [];
@@ -683,7 +683,7 @@ async function applyGiftAsMembershipRenewal({ orgId, donorId, giftId, amount, ac
 // Idempotent: the thread is remembered on the item, and an item whose winner
 // already holds an open step waits for the next pass. Sends nothing.
 async function processAuctionUnpaid(onlyOrgId = null) {
-  const AC = require("../../auctionCore");
+  const AC = require("../events/auctionCore");
   const out = { auctions: 0, opened: 0, waiting: 0, orgs: [] };
   const auctions = await query(
     `SELECT a.id, a.org_id, a.title, a.closes_at FROM auctions a

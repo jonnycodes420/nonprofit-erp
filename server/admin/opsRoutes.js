@@ -20,7 +20,7 @@ const IMPORTS = require("./opsImports");
 const SOURCES = require("./opsSources");
 const STATUS = require("../../scripts/ci/status");
 
-const { rateLimit } = require("../../rateLimitStore");   // shared by every replica
+const { rateLimit } = require("../auth/rateLimitStore");   // shared by every replica
 
 const routers = { r0: express.Router() };
 // The page reads once and then every two minutes; this is per IP, before the door.
@@ -32,7 +32,7 @@ const STALE_MS = 15 * 60 * 1000;
 
 function mount(ctx) {
   const { query, run, wrap, healthBody, buildSha } = ctx;
-  const { requireAuth404 } = require("../../auth");
+  const { requireAuth404 } = require("../auth/auth");
   const app = routers.r0;
 
   // The door: a signed-in session (requireAuth404 answers 404 for none, a bad
@@ -44,7 +44,7 @@ function mount(ctx) {
   // "Reload the page" message; everyone else still gets the plain 404.
   const liveSuperAdmin = async req => {
     if (process.env.TEST_MODE === "1" && process.env.SALES2_PLANT === "door404") return false;   // the planted defect (tests only)
-    const uid = require("../../auth").tokenHolderLoose(req);
+    const uid = require("../auth/auth").tokenHolderLoose(req);
     if (!uid) return false;
     const rows = await query("SELECT is_super_admin, deactivated_at FROM users WHERE id = ?", [uid]);
     return rows.length === 1 && rows[0].is_super_admin === true && !rows[0].deactivated_at;

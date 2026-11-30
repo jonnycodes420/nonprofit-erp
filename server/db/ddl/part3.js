@@ -776,7 +776,7 @@ async function run3(pool) {
     )`);
 
   // ── ONBOARD-1 · SET UP STEWARD FOR ME (schema lives beside its module) ────
-  await require("../../../setup").ensureSchema(pool);
+  await require("../../onboard/setup").ensureSchema(pool);
 
   // ── CAPTURE-1 · NOBODY TYPES A GIFT ──────────────────────────────────────
   // A check photo, a pledge form, a DAF letter: each becomes ONE card waiting

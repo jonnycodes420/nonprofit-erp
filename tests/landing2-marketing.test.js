@@ -588,7 +588,7 @@ const SERVED_TEXT = { "shared/helpArticles.js": fs.readFileSync(path.join(ROOT, 
       const AVOID = [/money left on the table/i, /\bleads?\b(?!\s+(?:gifts?|donors?|times?)\b)/i, /\bconversions?\b/i, /\bchurn/i,
         /\brecovered\b/i, /\bwon back\b/i, /revenue leakage/i, /\bAI-powered\b/i];
       const TECHNICAL = /^\/(security|subprocessors|dpa|your-data|status|legal\/)/;
-      const PRICING_TIERS = require("../pricing").TIERS;   // PRICING-2: shared/pricing.js, the one price file
+      const PRICING_TIERS = require("../server/billing/pricing").TIERS;   // PRICING-2: shared/pricing.js, the one price file
       const prices = [...PRICING_TIERS.flatMap(t => [t.monthlyUsd, t.yearlyUsd])].map(n => "$" + n.toLocaleString("en-US"));
       const priceRe = new RegExp("(" + prices.map(p => p.replace(/[$,]/g, m => "\\" + m)).join("|") + ")(?![\\d,])");
       const hit = { dash: [], avoid: [], users: [], price: [], blocks: [], tier: [], size: [], line: [] };

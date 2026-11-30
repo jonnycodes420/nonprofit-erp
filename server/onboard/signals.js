@@ -8,7 +8,7 @@
 // reached", never as an error.
 "use strict";
 
-const ORG_KIND = require("../../orgKind");
+const ORG_KIND = require("../orgs/orgKind");
 
 const MISSING = new Set(["42P01", "42703"]);   // undefined table, undefined column
 const safe = p => p.catch(e => { if (e && MISSING.has(e.code)) return []; throw e; });

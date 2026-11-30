@@ -53,7 +53,7 @@ function priceMock() {
     res.setHeader("Content-Type", "application/json");
     const pm = req.url.match(/^\/v1\/prices\/price_test_r(\d+)([mys])/);
     if (req.method === "GET" && pm) {
-      const t = require("../pricing").tierById("r" + pm[1]);
+      const t = require("../server/billing/pricing").tierById("r" + pm[1]);
       const usd = pm[2] === "m" ? t.monthlyUsd : pm[2] === "y" ? t.yearlyUsd : t.setupUsd;
       return res.end(JSON.stringify({ id: req.url.split("/")[3], object: "price", unit_amount: usd * 100, currency: "usd",
         ...(pm[2] === "s" ? { recurring: null } : { recurring: { interval: pm[2] === "y" ? "year" : "month", interval_count: 1 } }) }));

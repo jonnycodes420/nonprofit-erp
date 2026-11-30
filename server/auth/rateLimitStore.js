@@ -16,7 +16,7 @@
 // A store error never locks anybody out: the request passes, and the error
 // is logged (passOnStoreError).
 const erl = require("express-rate-limit");
-const { query, run } = require("./db");
+const { query, run } = require("../../db");
 
 class PgStore {
   constructor(prefix) { this.prefix = prefix; this.localKeys = false; }

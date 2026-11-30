@@ -18,8 +18,8 @@
 //     PARITY-2 Part 4), not archived.
 // Every query is scoped by org_id. Nothing here names a donor or a sum.
 
-const { query } = require("./db");
-const { orgToday } = require("./shared/numbers/orgTime");
+const { query } = require("../../db");
+const { orgToday } = require("../../shared/numbers/orgTime");
 
 const MAX_PAGES = 6;
 const MAX_EVENTS = 6;

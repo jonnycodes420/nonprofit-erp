@@ -10,7 +10,7 @@
 // The GitHub token (OPS_GITHUB_TOKEN, read-only) is only ever a request header.
 "use strict";
 const zlib = require("zlib");
-const ORG_KIND = require("../../orgKind");
+const ORG_KIND = require("../orgs/orgKind");
 const STATUS = require("../../scripts/ci/status");   // the same checks as npm run status
 
 const REPO = () => process.env.OPS_GITHUB_REPO || "jonnycodes420/nonprofit-erp";

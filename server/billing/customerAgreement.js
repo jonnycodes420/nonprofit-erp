@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const DOC_PATH = path.join(__dirname, "legal", "customer-agreement.md");
+const DOC_PATH = path.join(__dirname, "..", "..", "legal", "customer-agreement.md");
 
 // Bump this WITH the document, in the same commit.
 const VERSION = "2026-10-21";

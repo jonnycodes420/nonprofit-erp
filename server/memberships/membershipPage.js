@@ -15,7 +15,7 @@
 // and the public page leaves out until somebody writes over it (WALKB-1).
 // So a template looks finished with nothing but the org's logo and colors.
 
-const { query } = require("./db");
+const { query } = require("../../db");
 
 const KIND = "membership";
 
