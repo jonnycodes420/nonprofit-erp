@@ -136,6 +136,7 @@ function resolveActor(req, desc) {
   // for THIS user, or ignored).
   if (req.auditAgent && req.user && req.user.userId) {
     const by = req.auditApproverName || req.user.email || req.user.userId;
+    if (req.auditAgent.via === "atlas") return { kind: "agent", id: "agent:approved_by:" + req.user.userId, name: "Atlas" };   // ATLAS-14
     return { kind: "agent", id: "agent:approved_by:" + req.user.userId, name: `Agent, approved by ${by}` };
   }
   if (desc && desc.agentApproved && req.user && req.user.userId) {
@@ -259,7 +260,7 @@ async function personScrub(fields) {
   const f = { ...fields };
   const personRow = PERSON_ENTITY_RE.test(String(f.entityType || ""));
   if (f.actorKind === "user") f.actorName = null;
-  else if (f.actorKind === "agent") f.actorName = "Agent";                       // id carries the approver
+  else if (f.actorKind === "agent") f.actorName = f.actorName === "Atlas" ? "Atlas" : "Agent";   // id carries the approver; ATLAS-14 keeps "Atlas"
   else if (f.actorKind === "donor") f.actorName = "A donor, through the portal";
   else if (f.actorKind === "anonymous" && f.actorName && /@/.test(f.actorName)) {
     // A failed sign-in names the address typed. It is somebody's address, so
@@ -660,7 +661,8 @@ function auditTrail(opts = {}) {
           // isCreate keeps `after`; isDelete keeps `before`. Both are the
           // record, redacted, because for those two actions the record IS the
           // change and there is no other copy of it in the log.
-          summary: bulk ? bulk.text : (req.auditAgent && req.auditAgent.reason ? `On the instruction "${req.auditAgent.reason}"` : null),
+          summary: bulk ? (req.auditAgent && req.auditAgent.via === "atlas" ? `system:atlas, approved by the person: ${bulk.text}` : bulk.text) : (req.auditAgent && req.auditAgent.via === "atlas" ? `system:atlas, approved by the person: "${req.auditAgent.reason}"`   // ATLAS-14
+            : req.auditAgent && req.auditAgent.reason ? `On the instruction "${req.auditAgent.reason}"` : null),
           recordCount: extra.recordCount,
           method, path: req.originalUrl || req.path, status, ip: extra.noIp ? null : req.ip,
         });

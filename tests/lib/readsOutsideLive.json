@@ -167,7 +167,6 @@
   "components/settings/GivingPagesManager.jsx",
   "components/settings/GivingSourcesManager.jsx",
   "components/settings/ImpactUpdatesManager.jsx",
-  "components/settings/ImportsHistory.jsx",
   "components/settings/InboundEmailCard.jsx",
   "components/settings/IssuedReceipts.jsx",
   "components/settings/MatchingEmployersCard.jsx",

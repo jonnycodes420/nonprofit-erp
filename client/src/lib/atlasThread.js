@@ -16,8 +16,9 @@ export function continueThread(thread, request) {
 export const followsIdOf = thread => (Array.isArray(thread) && thread.length ? thread[thread.length - 1].id : null);
 
 // What the next ask sends: her words, and which request it follows.
-export function askBody(text, { source = "typed", donorId, thread, progressKey } = {}) {
+// ATLAS-14: and what the page behind shows (lib/atlasScreen.js readScreen), so "this" means what is on screen.
+export function askBody(text, { source = "typed", donorId, thread, progressKey, screen } = {}) {
   const followsId = followsIdOf(thread);
-  return { text, source, ...(donorId ? { donorId } : {}), ...(followsId ? { followsId } : {}), ...(progressKey ? { progressKey } : {}) };
+  return { text, source, ...(donorId ? { donorId } : {}), ...(followsId ? { followsId } : {}), ...(progressKey ? { progressKey } : {}), ...(screen ? { screen } : {}) };
 }
 export const newProgressKey = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);

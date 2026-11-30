@@ -45,11 +45,14 @@ export const ATLAS_RULES = [
   { key: "drafts_only", line: "I draft emails and letters. I never send one without your yes." },
   { key: "money_waits", line: "A gift, pledge or receipt waits for your tap. I never record money on my own." },
   { key: "no_recurring", line: "I never change a recurring gift. That stays on the donor's profile, for you." },
-  { key: "no_merge", line: "I never merge two people. I can put them in Data health for you to decide." },
+  { key: "no_merge", line: "I never merge two people on my own. When Data health shows you a likely duplicate, I show the merge field by field and make it only when you approve." },   // ATLAS-14
   { key: "held_back", line: "A health, family or money detail about someone is held back until you say to keep it." },
   { key: "clients", line: "When privacy mode is on, I write nothing about a client." },
   { key: "do_not_contact", line: "I do nothing for someone marked deceased or do not contact." },
   { key: "facts", line: "Every name, amount and date I use comes from Steward's records or your words." },
+  // ATLAS-14: a fix on the page you're on is a card first; Approve runs it through the same route your own click does.
+  { key: "approve", line: "When I see something to fix on the page you're on, I show every row I'd change, before and after, and change nothing until you press Approve. Undo puts it back." },
+  { key: "hard_lines", line: "I never send an email or letter, never charge, refund or change anything in Stripe, never edit the mail block, and never touch another organization's records." },
 ];
 
 // ── THE MODEL'S READ ───────────────────────────────────────────────────────

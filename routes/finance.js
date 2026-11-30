@@ -134,8 +134,7 @@ const FIN_FIGURES = [
 const ON_NO_DEPOSIT = NUM.deposited.NOT_DEPOSITED("g");
 // The gifts that came in as money somebody banked, in the last ninety days,
 // and are on no deposit: the "Not yet on a deposit" set.
-const BANKED_UNDEPOSITED = `${NUM.deposited.BANKED("g")} AND ${NUM.money.MONEY("g")}
-          AND g.date >= (${TODAY("g.org_id")} - ${NUM.deposited.UNDEPOSITED_DAYS})::text AND ${ON_NO_DEPOSIT}`;
+const BANKED_UNDEPOSITED = require("../server/finance/notYetDeposited").SQL("g");   // ATLAS-14: one home, Atlas's deposit match reads it too
 
 // The month, as the ORG's civil month. A gift recorded at 9pm Eastern on the
 // 31st belongs to that month, not to the next one in UTC.
@@ -402,6 +401,7 @@ async function importedUndeposited(orgId, importId = null) {
 // day they were given. `deposit_ref` is left empty on purpose: QuickBooks'
 // deposit mode groups gifts by it (qboSync.js), and a shared marker there
 // would post one made-up deposit holding all of them.
+require("../server/finance/recordDeposit").mount({ app, wrap, requireAuth, checkWriteAccess, actor, orgToday, orgTz });   // ATLAS-14: one deposit, its gifts marked
 app.post("/finance/imported-deposited", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, who = actor(req);
   const importId = req.body && req.body.importId ? String(req.body.importId) : null;
