@@ -31,9 +31,9 @@ export function driftEmptyState({ driftData, driftHighRows, driftRows }) {
       head:"No donors to evaluate yet.",
       body:"Steward watches every donor's own giving pattern here. Once donors and their gift history are in, anyone quietly past their pattern surfaces on this list, if you just imported and this still reads zero donors, the import didn't land.",
     };
-    if(driftData.counts.driftingHigh>0&&driftRows.length===0)return{
+    if((driftData.counts.handled||0)>0&&driftData.counts.driftingHigh===0&&driftRows.length===0)return{
       head:"Everyone drifting has been contacted.",
-      body:`All ${countWords(driftData.counts.driftingHigh,"drifting donor")} had outreach logged in the last 30 days, they stay off this list while the conversation is fresh, and come back if no gift follows.`,
+      body:`All ${countWords(driftData.counts.handled,"drifting donor")} had outreach logged in the last 30 days, they stay off this list while the conversation is fresh, and come back if no gift follows.`,
     };
     // FIX-10 Part A — THE SENTENCE A CUSTOMER BELIEVED. This read "No donors
     // drifting." on a file with five donors drifting at medium confidence.
@@ -72,6 +72,7 @@ export function driftSection({ cPad, cardWrap, driftAllData, driftBusy, driftDat
               {driftData.counts.driftingHigh>0
                 ?`${fmtFull(driftData.atRiskAmount)} at risk, the sum of what these donors usually give · ${countLabel(driftData.counts.driftingHigh, "donor")} past their own pattern`
                 :"watching every donor's own giving pattern"}
+              {driftData.handled&&driftData.handled.sentence && <span data-testid="drift-handled"> · {driftData.handled.sentence}</span>}
               {driftData.importCaveat && <span style={{color:T.gold700}}> · {driftData.importCaveat}</span>}
               {/* POLISH-1 Part 6: when the count moved overnight with nothing
                   new, the line says who crossed and who left. */}

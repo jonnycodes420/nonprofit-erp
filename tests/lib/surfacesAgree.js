@@ -63,6 +63,7 @@
 //             How it is going vs the rows, against entries of people on file),
 //             define1 (DEFINE-1, tests/lib/define1Checks.js: populations, endedPace)
 //             import14 (IMPORT-14 item 5, tests/lib/import14Checks.js: thankHeadline, mergeLifetime)
+//             ledger1 (LEDGER-1 item 6, tests/lib/ledger1Checks.js: pipeline, driftHead, yearEnd, draftText, paged)
 //   merge     IMPORT-14: { keptId, lifetime } from POST /data-health/merge, read right after it: the
 //             dialog's Lifetime against the kept person's profile
 //   only      [names]: run just these checks (FLOWS-11)
@@ -1369,6 +1370,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   if (!skipSet.has("reports6")) await require("./reports6Checks").reports6Checks({ get, raw, agree, skip });
   // ── IMPORT-14 item 5 · Home's "N thank-yous ready" = its count = its drafts, each for a gift that has come in;
   //    a merge's "Lifetime giving is now" = the profile's (ctx.merge, tests/lib/import14Checks.js) ──
+  // ── LEDGER-1 · the pipeline (Home, board, profile), Drift's heading, the Year-end card, draft text and paged lists (tests/lib/ledger1Checks.js) ──
+  if (!skip.has("ledger1")) await require("./ledger1Checks").ledger1Checks({ orgId, get, q, agree, diffs, skip: skipSet, key, today: orgTime.orgToday(org || {}, new Date(testNow())) });
   if (!skipSet.has("import14")) await require("./import14Checks").import14Checks({ orgId, get, q, agree, diffs, skip: skipSet, merge: ctx.merge, today: orgTime.orgToday(org || {}, new Date(testNow())) });
 
   // TRUTH-1: a disagreement logged in docs/defects.md (tests/lib/knownDefects.js),

@@ -365,6 +365,8 @@ const PROD_READONLY = [
   "truth6-zero-receipts",
   // ATLAS-10: lists drafts waiting for review that claim a video, a call or a visit the record can't show; SELECTs only, never edits a draft.
   "atlas10-draft-claims",
+  // LEDGER-1: lists unsent thank-you drafts whose stored words name a gift's old amount or date; SELECTs only, never edits.
+  "ledger1-stale-gift-text",
   // ATLAS-10: lists gifts and ledger rows of exactly one cent, with who wrote them; SELECTs only.
   "atlas10-penny-rows",
   // MAIL-1: what each org's mail would do, in a READ ONLY transaction, counts and org names only.

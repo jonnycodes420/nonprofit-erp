@@ -1,0 +1,65 @@
+// shared/numbers/giftText.js · LEDGER-1 item 4. TEXT THAT NAMES A GIFT READS THE GIFT ROW WHEN SHOWN.
+//
+// The fleet (29 Nov): "Flavia's thank-you draft thanks her for $2,608; her gift was $2,686.20", and
+// one $15,000 gift named three ways (Gala Reserve; April 2026, General Operating; Sep 26, 2026). A
+// thank-you draft is written once, when the gift is recorded, and stored. An edit to the gift (its
+// amount, its date, its fund) never reached the words. TRUTH-3 (draftRender.js) already re-reads a
+// person's TOTALS at render; this does the same for the GIFT a draft is about: every open, list and
+// send restates the gift clause the draft was written with ("your gift of $X on <day> to <fund>",
+// "your gifts of $A and $B", "making it $X") from the gift rows as they are now.
+//
+// Pure. `g` is { cents: [each gift's cents, in order], date: "YYYY-MM-DD" | null, fund: name | null,
+// general: true when the gift went to the org's general fund }.
+"use strict";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const usd = c => {
+  const n = (Number(c) || 0) / 100;
+  return "$" + n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+};
+const listWords = cents => {
+  const w = cents.map(usd);
+  return w.length <= 1 ? (w[0] || "") : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`;
+};
+const longDay = d => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ""));
+  return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : null;
+};
+
+const AMT = String.raw`\$\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\$\d+(?:\.\d{1,2})?`;
+const LIST = `(?:${AMT})(?:(?:, | and )(?:${AMT}))*`;
+const DAY = String.raw` on (?:${MONTHS.join("|")}) \d{1,2}, \d{4}`;
+const GENERAL = ", which will go where it's needed most";
+// "gift of $X[ on <day>][ to <fund>|, which will go where it's needed most]" up to the sentence's end
+const CLAUSE = new RegExp(`(\\bgifts? of )(${LIST})((?:${DAY})?)((?: to [^.\\n]+?|${GENERAL.replace(/[.']/g, m => "\\" + m)})?)(?=\\.)`, "g");
+const MAKING = new RegExp(`(\\bmaking it )(${AMT})`, "g");
+
+function restateGift(text, g) {
+  if (text == null || !g || !Array.isArray(g.cents) || !g.cents.length) return text;
+  const amount = g.cents.length > 1 ? listWords(g.cents) : usd(g.cents[0]);
+  const day = longDay(g.date);
+  const fundPart = old => {
+    if (!old) return old;
+    if (g.general) return GENERAL;
+    if (g.fund) return ` to ${g.fund}`;
+    return old;
+  };
+  return String(text)
+    .replace(CLAUSE, (m, lead, _amt, oldDay, oldFund) => `${lead}${amount}${oldDay && day ? ` on ${day}` : oldDay}${fundPart(oldFund)}`)
+    .replace(MAKING, (m, lead) => `${lead}${amount}`);
+}
+
+// The figures a stored text names for a gift that are not the gift's own (the dry run, the truth
+// check): [] when every gift figure in the clause is the row's.
+function staleFigures(text, g) {
+  if (text == null || !g || !Array.isArray(g.cents) || !g.cents.length) return [];
+  const want = new Set(g.cents.map(usd));
+  const out = [];
+  for (const m of String(text).matchAll(CLAUSE)) for (const a of m[2].split(/, | and /)) if (!want.has(a)) out.push(a);
+  for (const m of String(text).matchAll(MAKING)) if (g.cents.length === 1 && !want.has(m[2])) out.push(m[2]);
+  const day = longDay(g.date);
+  for (const m of String(text).matchAll(CLAUSE)) if (m[3] && day && m[3] !== ` on ${day}`) out.push(m[3].trim());
+  return out;
+}
+
+module.exports = { restateGift, staleFigures, usd, longDay };

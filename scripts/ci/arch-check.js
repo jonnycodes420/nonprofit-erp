@@ -65,6 +65,20 @@ const NUMBER_COPY = new RegExp([
   String.raw`MIN\s*\(\s*LEFT\s*\(\s*\w+\.date\s*,\s*10\s*\)\s*\)\s*FROM\s+gifts`,
 ].join("|"), "i");
 
+// LEDGER-1 · THE LEDGER LAYER. Every money figure and count a person sees is computed in
+// shared/numbers/ and the figure sources it names (figureSources.js, server/**/*Sources.js), with
+// shared/giftFooting.js for net and fee. Outside it, two shapes count and may only go down:
+//   money-math   SQL SUM( over a money column, and client .reduce( over amounts
+//   gift-counts  SQL COUNT( over gifts, giving or stages (gift rows, total_giving, gift_count,
+//                last_gift_date, stage, opportunities)
+const isLedgerLayer = f => f.startsWith("shared/numbers/") || f === "figureSources.js" || /^server\/.+Sources\.js$/.test(f) || f === "shared/giftFooting.js";
+const isLedgerScoped = f => isAppCode(f) && !isLedgerLayer(f) && !/^client\/(dist|public)\//.test(f) && !/(^|\/)marketing\//.test(f);
+const MONEY_COL = String.raw`(amount|total_giving|target_amount|gift_amount|\w*_cents|raised|imported_total|price)`;
+const SQL_MONEY_SUM = new RegExp(String.raw`SUM\s*\(\s*(COALESCE\s*\(\s*)?(ROUND\s*\(\s*)?[\w.]*${MONEY_COL}`, "i");
+const JS_MONEY_REDUCE = new RegExp(String.raw`\.reduce\s*\([^;]*\b\w*\.(amount|cents|\w*Cents|totalGiving|total_giving|askAmount|raised|value)\b`);
+const MONEY_MATH = l => SQL_MONEY_SUM.test(l) || JS_MONEY_REDUCE.test(l);
+const GIFT_COUNT = l => /\bCOUNT\s*\(/i.test(l) && /\b(FROM\s+gifts|JOIN\s+gifts|gift_count|total_giving|last_gift_date|suggested_stage|\w\.stage\b|FROM\s+opportunities)\b/i.test(l);
+
 // A hand-rolled fiscal-year boundary: a month compared with the start month, a
 // date string built from the start month, or one of the known copies by name.
 const SM = String.raw`(sm|startMonth|fiscalStartMonth|fyStartMonth|fsm|fyMonth)`;
@@ -173,6 +187,19 @@ const CHECKS = {
     what: "lines in server code (outside shared/numbers/) that sum an amount or window a gift's date",
     measure: files => Object.fromEntries(files.filter(isServerCode).map(f => [f, countLines(f, GIFT_SQL)]).filter(([, n]) => n > 0)),
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} gift-SQL lines (baseline ${base || 0}); call the service or figure source` : null,
+  },
+  // LEDGER-1: money math and gift counts outside the ledger layer (docs/architecture/ARCHITECTURE.md
+  // "The ledger layer"). A new SUM over a money column, client reduce over amounts, or COUNT over
+  // gifts or stages outside shared/numbers/ and the figure sources goes red.
+  "money-math": {
+    what: "money math outside the ledger layer (SQL SUM over a money column, client reduce over amounts)",
+    measure: files => Object.fromEntries(files.filter(isLedgerScoped).map(f => [f, read(f).split("\n").filter(MONEY_MATH).length]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} money-math line(s) (baseline ${base || 0}); read the figure from shared/numbers/ or a figure source` : null,
+  },
+  "gift-counts": {
+    what: "counts of gifts, givers or stages outside the ledger layer (SQL COUNT over gifts, giving or stages)",
+    measure: files => Object.fromEntries(files.filter(isLedgerScoped).map(f => [f, read(f).split("\n").filter(GIFT_COUNT).length]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} gift/stage count line(s) (baseline ${base || 0}); count in shared/numbers/ (pipeline.js, giftCount.js, donorCount.js) or a figure source` : null,
   },
   "number-copies": {
     what: "a second rule for a donor label (major, top tenth, lapsed, first gift) outside shared/numbers/",

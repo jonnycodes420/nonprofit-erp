@@ -162,7 +162,9 @@ function ResultTable({ out, onOpen, listId = null }) {
     <div data-testid="rb-result">
       {/* FLOWS-5 (W-1110-Fundraising-14): a list report offers Save as a group every time it is drawn. */}
       {ids.length > 0 && <div style={{ marginBottom: 8 }}><SaveAsGroup name={listGroupName(listId)} donorIds={ids} testid="report-save-group" /></div>}
-      <ReportTable cols={outColumns(out)} rows={rows} personOf={r => r._pid || null} onOpen={onOpen} />
+      {/* LEDGER-1 item 5: a paged report's foot adds only the page above it, so it says so; the whole range's total is the head's. */}
+      <ReportTable cols={outColumns(out)} rows={rows} personOf={r => r._pid || null} onOpen={onOpen}
+        footLabel={out.paging && out.paging.pages > 1 ? `This page only (gifts ${((out.paging.page - 1) * out.paging.pageSize + 1).toLocaleString("en-US")} to ${((out.paging.page - 1) * out.paging.pageSize + rows.length).toLocaleString("en-US")} of ${out.totals.count.toLocaleString("en-US")})` : "Total"} />
       <div style={{ fontSize: 12, color: T.ink3, marginTop: 8 }}>
         {out.paging ? `Gifts ${((out.paging.page - 1) * out.paging.pageSize + 1).toLocaleString("en-US")} to ${((out.paging.page - 1) * out.paging.pageSize + rows.length).toLocaleString("en-US")} of ${out.totals.count.toLocaleString("en-US")}, oldest first` : `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "row" : "rows"}`}
         {out.capped ? ` · the first ${out.rows.length} are shown here; the file has all ${out.totals.count.toLocaleString("en-US")}` : ""}

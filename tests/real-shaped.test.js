@@ -206,6 +206,7 @@ async function n10Fund() {
 async function main() {
   // TRASH-1: REAL_SHAPED_ONLY=T runs §T alone (a quick local loop); CI runs everything.
   if (process.env.REAL_SHAPED_ONLY === "T") { await trashMoney(); await closeDb(); summary(); return; }
+  if (process.env.REAL_SHAPED_ONLY === "L") { await ledgerOne(); await closeDb(); summary(); return; }
   // IMPORT-11: REAL_SHAPED_ONLY=I11 runs §I11 alone (tests/lib/import11Checks.js); CI runs everything.
   const i11 = () => require("./lib/import11Checks").import11({ ok, api, q, freshOrg, importJob, surfaces, XLSX, drainQueue });
   if (process.env.REAL_SHAPED_ONLY === "I11") { await i11(); await closeDb(); summary(); return; }
@@ -690,6 +691,7 @@ async function main() {
   await i13();   // IMPORT-13: the gauntlet
   await i14();   // IMPORT-14: round 2
   await t1();   // TYPES-1: the fleet's typed file
+  await ledgerOne();   // LEDGER-1: one pipeline, Drift's heading, draft text, paged lists
 
   await closeDb();
   summary();
@@ -1062,6 +1064,63 @@ async function trashMoney() {
   const again = await one(`SELECT (SELECT COUNT(*) FROM grants WHERE id=$1)::int AS g, (SELECT COUNT(*) FROM grant_interactions WHERE grant_id=$1)::int AS notes`, [grantId]);
   ok("§T Undo brings the grant back with its note", und.status === 200 && again.g === 1 && again.notes === 1, JSON.stringify([und.status, again]));
   await surfaces(ORG, { step: "§T after the grant's delete and undo", token: tok });
+}
+
+// ── §L LEDGER-1 · every figure computed once ───────────────────────────────
+// HOW IT GOES RED ON MAIN (tests/lib/ledger1Checks.js through the truth check): Home's Major gifts
+// card counted a person's placed stage only, so an assigned person whose stage is only suggested
+// was on the board and not on Home (the fleet's 836 vs 718); Drift's heading counted a person
+// reached in the last 30 days that its rows leave out (43 vs 40, $26,185 vs $22,185); a thank-you
+// draft kept the amount it was written with after the gift was edited ($2,608 vs $2,686.20).
+async function ledgerOne() {
+  const ORG = "org_ledger1real";
+  const tok = await freshOrg(ORG, "Ledger one (test)");
+  const clock = require("./clock");
+  const today = clock.civilDay();
+  await q(`UPDATE orgs SET nav_layout=$2 WHERE id=$1`, [ORG, JSON.stringify([{ id: "majorgifts", visible: true }])]);
+  const me = "u_" + ORG;
+  const person = async (name, extra = {}) => {
+    const d = (await api("POST", "/donors", tok, { name, email: `${name.toLowerCase().replace(/[^a-z]+/g, ".")}@ledger1.test` })).body || {};
+    // a new person lands as a Prospect on the board of whoever added them; each here says its own
+    const sets = Object.entries({ stage: null, suggested_stage: null, assigned_to: null, assigned_to_name: null, ...extra });
+    if (sets.length) await q(`UPDATE donors SET ${sets.map(([k], i) => `${k}=$${i + 3}`).join(", ")} WHERE id=$1 AND org_id=$2`, [d.id, ORG, ...sets.map(([, v]) => v)]);
+    return d;
+  };
+  const gift = (id, amount, date) => api("POST", `/donors/${id}/gifts`, tok, { amount: String(amount), date, type: "cash" });
+  // The pipeline: placed, suggested only, lapsed on a board, and staged but nobody's.
+  const placed = await person("Odessa Fairweather", { assigned_to: me, assigned_to_name: "Allie Test", stage: "cultivate" });
+  const suggested = await person("Linus Pembright", { assigned_to: me, assigned_to_name: "Allie Test", suggested_stage: "qualify" });
+  await person("Merrit Calloway", { assigned_to: me, assigned_to_name: "Allie Test", stage: "lapsed" });
+  await person("Quill Danforth", { stage: "prospect" });
+  await gift(placed.id, 1320, clock.dayOffset(-40));
+  await gift(suggested.id, 19869, clock.dayOffset(-50));
+  await api("POST", `/donors/${placed.id}/opportunities`, tok, { name: "Spring ask", targetAmount: 10000 });
+  // Drift: two people who gave every quarter for three years and then stopped eight months ago;
+  // one of them was called this week (off the list, and so off its heading).
+  const drifters = [await person("Tamsin Orrell"), await person("Bastian Velloway")];
+  for (const d of drifters) for (let m = 44; m >= 8; m -= 3) await gift(d.id, 250, clock.dayOffset(-Math.round(m * 30.4)));
+  const called = await api("POST", `/drift/${drifters[0].id}/done`, tok, { note: "Called, left a message", type: "call" });
+  ok("§L a call is logged against one drifting person", called.status === 200 || called.status === 201, JSON.stringify([called.status, called.body]).slice(0, 200));
+  // A gift with its thank-you draft, then the gift is corrected.
+  const g = await gift((await person("Flavia Quenneville")).id, 2608, today);
+  const gid = (g.body && (g.body.gift || g.body).id);
+  const fix = await api("PUT", `/gifts/${gid}`, tok, { amount: "2686.20" });
+  ok("§L a $2,608 gift is corrected to $2,686.20", g.status === 201 && fix.status === 200, JSON.stringify([g.status, fix.status, fix.body]).slice(0, 200));
+  const draft = ((await api("GET", "/thank-yous", tok)).body.drafts || []).find(x => x.giftId === gid);
+  ok("§L the gift's thank-you draft thanks her for $2,686.20, the gift as it is now", !!draft && /\$2,686\.20/.test(draft.body) && !/\$2,608\b/.test(draft.body), draft && draft.body);
+  // Two gifts on one day share one draft (ONE-MOVE-1); the second one is corrected. Main rewrote a draft
+  // only when its first gift was edited, so the draft kept "$1,000 and $25".
+  const two = await person("Corwin Ashgrove");
+  const a1 = await gift(two.id, 1000, today), a2 = await gift(two.id, 25, today);
+  const a2id = a2.body && (a2.body.gift || a2.body).id;
+  const fix2 = await api("PUT", `/gifts/${a2id}`, tok, { amount: "30" });
+  const d2 = ((await api("GET", "/thank-yous", tok)).body.drafts || []).find(x => x.donorId === two.id);
+  ok("§L one day's two gifts, the second corrected from $25 to $30: the draft names $1,000 and $30",
+    a1.status === 201 && fix2.status === 200 && !!d2 && /\$1,000 and \$30\b/.test(d2.body) && !/\$25\b/.test(d2.body), d2 && d2.body);
+  const board = (await api("GET", "/pipeline?scope=all", tok)).body || {};
+  ok("§L the board says Lapsed is not a stage and counts 2 in the pipeline, 1 Lapsed beside it",
+    !!board.pipeline && board.pipeline.inPipeline === 2 && board.pipeline.lapsed === 1 && /Lapsed is not a stage/.test(board.pipeline.definition), JSON.stringify(board.pipeline));
+  await surfaces(ORG, { step: "§L the ledger's surfaces", token: tok, only: ["ledger1"] });
 }
 
 main().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });
