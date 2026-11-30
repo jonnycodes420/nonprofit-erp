@@ -1,0 +1,2236 @@
+{
+ "version": 1,
+ "about": "Every fleet FAIL ID and what became of it (GATE-1 item 5). server/admin/gate/fleetLedger.js says what each status means; scripts/ci/invariants-check.js holds it.",
+ "ids": [
+  {
+   "id": "W-1107-Atlas-01",
+   "status": "untested",
+   "build": "TRUTH-3",
+   "why": "fixed by TRUTH-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Atlas gave the right totals with the wrong gift counts.",
+   "evidence": ".claude/reports/TRUTH-3.md:13"
+  },
+  {
+   "id": "W-1107-Atlas-05",
+   "status": "untested",
+   "build": "SENDS-1",
+   "why": "fixed by SENDS-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Atlas logged a call and a Jan 5 reminder without asking, though its own footer promises \"I send nothing without your yes\".",
+   "evidence": ".claude/reports/SENDS-1.md:15"
+  },
+  {
+   "id": "W-1107-Atlas-06",
+   "status": "untested",
+   "build": "SENDS-1",
+   "why": "fixed by SENDS-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "it created the follow-up twice.",
+   "evidence": ".claude/reports/SENDS-1.md:16"
+  },
+  {
+   "id": "W-1107-Atlas-07",
+   "status": "untested",
+   "build": "ATLAS-5",
+   "why": "fixed by ATLAS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a question it can't answer gets oddly quoted fragments instead of plain words.",
+   "evidence": ".claude/reports/ATLAS-5.md:17"
+  },
+  {
+   "id": "W-1107-Atlas-10",
+   "status": "untested",
+   "build": "POLISH-6",
+   "why": "fixed by POLISH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"1 touch over 1 weeks.\"",
+   "evidence": ".claude/reports/POLISH-6.md:20"
+  },
+  {
+   "id": "W-1107-Atlas-16",
+   "status": "unreachable",
+   "build": "DEMO-TIDY-1",
+   "why": "demo data only (CREO); fixed by ops script Jonathan runs",
+   "words": "a \"Maya Reyes\" signer who doesn't exist",
+   "evidence": ".claude/reports/DEMO-TIDY-1.md:13"
+  },
+  {
+   "id": "W-1107-Atlas-17",
+   "status": "unreachable",
+   "build": "DEMO-TIDY-1",
+   "why": "demo data (CREO placeholder EIN); code half (receipts list) done in TRUTH-3",
+   "words": "a placeholder EIN",
+   "evidence": ".claude/reports/DEMO-TIDY-1.md:12"
+  },
+  {
+   "id": "W-1107-Atlas-19",
+   "status": "untested",
+   "build": "POLISH-6",
+   "why": "fixed by POLISH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"Not sent:pledge reminders\" is missing a space.",
+   "evidence": ".claude/reports/POLISH-6.md:22"
+  },
+  {
+   "id": "W-1107-Atlas-20",
+   "status": "untested",
+   "build": "TRUTH-3",
+   "why": "fixed by TRUTH-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"Walter\" merged several different people.",
+   "evidence": ".claude/reports/TRUTH-3.md:14"
+  },
+  {
+   "id": "W-1107-Atlas-22",
+   "status": "untested",
+   "build": "TRUTH-3",
+   "why": "fixed by TRUTH-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"how much did Marlowe and Renee give together\" answered \"$0 in 0 gifts\". It should be $41,432.",
+   "evidence": ".claude/reports/TRUTH-3.md:12"
+  },
+  {
+   "id": "W-1107-Atlas-23",
+   "status": "unreachable",
+   "build": "ATLAS-5",
+   "why": "latency needs the live model (local server has no model to time)",
+   "words": "answers take 20 to 50 seconds.",
+   "evidence": ".claude/reports/ATLAS-5.md:18"
+  },
+  {
+   "id": "W-1107-Atlas-26",
+   "status": "untested",
+   "build": "POLISH-7",
+   "why": "fixed by POLISH-7 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "audit log entries are cut off mid-JSON (\"segment from …\") and render \"1records\".",
+   "evidence": ".claude/reports/POLISH-7.md:18"
+  },
+  {
+   "id": "W-1107-Atlas-27",
+   "status": "untested",
+   "build": "INTEGRITY-1",
+   "why": "fixed by INTEGRITY-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "two identical pending invites exist from before WALKB-2's duplicate guard.",
+   "evidence": ".claude/reports/INTEGRITY-1.md:13"
+  },
+  {
+   "id": "W-1107-Donors-04",
+   "status": "untested",
+   "build": "SENDS-1",
+   "why": "fixed by SENDS-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Done on a Home move did nothing, twice.",
+   "evidence": ".claude/reports/SENDS-1.md:22"
+  },
+  {
+   "id": "W-1107-Donors-11",
+   "status": "untested",
+   "build": "INTEGRITY-1",
+   "why": "fixed by INTEGRITY-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the owner filter contradicts the row",
+   "evidence": ".claude/reports/INTEGRITY-1.md:9"
+  },
+  {
+   "id": "W-1107-Donors-12",
+   "status": "unknown",
+   "evidence": ".claude/reports/LEAD-IMPORT-1.md:29"
+  },
+  {
+   "id": "W-1107-Donors-13",
+   "status": "wontfix",
+   "build": "INTEGRITY-1",
+   "why": "not a code defect",
+   "words": "\"Gives monthly\" doesn't filter",
+   "evidence": ".claude/reports/INTEGRITY-1.md:10"
+  },
+  {
+   "id": "W-1107-Donors-19",
+   "status": "unreachable",
+   "build": "DEMO-TIDY-1",
+   "why": "demo data only (CREO QA residue)",
+   "words": "QA residue on Marlowe, plus QA saved views and journey labels",
+   "evidence": ".claude/reports/DEMO-TIDY-1.md:11"
+  },
+  {
+   "id": "W-1107-Donors-21",
+   "status": "untested",
+   "build": "TRUTH-6",
+   "why": "fixed by TRUTH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the headline says 503 gifts, the Reports monthly table says 502, and Finance's monthly counts sum to 505",
+   "evidence": ".claude/reports/TRUTH-6.md:24"
+  },
+  {
+   "id": "W-1107-Donors-22",
+   "status": "untested",
+   "build": "POLISH-7",
+   "why": "fixed by POLISH-7 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Louisa is tagged Current through the household, but her tooltip says \"no gift in the last year\".",
+   "evidence": ".claude/reports/POLISH-7.md:17"
+  },
+  {
+   "id": "W-1107-Donors-26",
+   "status": "untested",
+   "build": "POLISH-6",
+   "why": "fixed by POLISH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Brief me still ends a sentence on \"as\" (\"logged by Mike Henderson as (from a conversation)\") or stops after \"cannot.\".",
+   "evidence": ".claude/reports/POLISH-6.md:18"
+  },
+  {
+   "id": "W-1107-Donors-31",
+   "status": "untested",
+   "build": "POLISH-8",
+   "why": "fixed by POLISH-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the Files header counts conversation attachments.",
+   "evidence": ".claude/reports/POLISH-8.md:29"
+  },
+  {
+   "id": "W-1107-Donors-32",
+   "status": "untested",
+   "build": "SENDS-1",
+   "why": "fixed by SENDS-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "each owner change wrote two \"Reassigned\" records.",
+   "evidence": ".claude/reports/SENDS-1.md:21"
+  },
+  {
+   "id": "W-1107-Donors-36",
+   "status": "untested",
+   "build": "SENDS-1",
+   "why": "fixed by SENDS-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"Skip the next step\" still completed the existing follow-up.",
+   "evidence": ".claude/reports/SENDS-1.md:18"
+  },
+  {
+   "id": "W-1107-Donors-44",
+   "status": "untested",
+   "build": "STALE-2",
+   "why": "fixed by STALE-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Merge-with and Household Link searches lag one query behind.",
+   "evidence": ".claude/reports/STALE-2.md:26"
+  },
+  {
+   "id": "W-1107-Donors-49",
+   "status": "untested",
+   "build": "STALE-2",
+   "why": "fixed by STALE-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the Household dialog shows no linked people while the profile does.",
+   "evidence": ".claude/reports/STALE-2.md:27"
+  },
+  {
+   "id": "W-1107-Finance-01",
+   "status": "open",
+   "words": "a person's panel once showed org-wide fund totals ($131,900 and so on) as theirs, until a reload.",
+   "evidence": ".claude/reports/PLEDGES-2.md:22"
+  },
+  {
+   "id": "W-1107-Finance-02",
+   "status": "untested",
+   "build": "POLISH-6",
+   "why": "fixed by POLISH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "same-day gifts appear in no clear order.",
+   "evidence": ".claude/reports/POLISH-6.md:23"
+  },
+  {
+   "id": "W-1107-Finance-04",
+   "status": "untested",
+   "build": "POLISH-9",
+   "why": "fixed by POLISH-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the first view after a save shows the old number for 1 to 2 seconds",
+   "evidence": ".claude/reports/POLISH-9.md:21"
+  },
+  {
+   "id": "W-1107-Finance-17",
+   "status": "untested",
+   "build": "INTEGRITY-2",
+   "why": "fixed by INTEGRITY-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the 1,000-row undo left Hugo Kovac behind (\"had activity since\") and needed an extra \"Remove them too\" click.",
+   "evidence": ".claude/reports/INTEGRITY-2.md:10"
+  },
+  {
+   "id": "W-1107-Finance-18",
+   "status": "untested",
+   "build": "PLEDGES-2",
+   "why": "fixed by PLEDGES-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "deleting a pledge left its \"Pledged\" timeline row and its collect-pledge move.",
+   "evidence": ".claude/reports/PLEDGES-2.md:19"
+  },
+  {
+   "id": "W-1107-Finance-19",
+   "status": "untested",
+   "build": "POLISH-6",
+   "why": "fixed by POLISH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "typing an 8-digit date garbled the year (72026), and cancelling kept the garbled draft.",
+   "evidence": ".claude/reports/POLISH-6.md:24"
+  },
+  {
+   "id": "W-1107-Finance-20",
+   "status": "untested",
+   "build": "TRUTH-5",
+   "why": "fixed by TRUTH-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Lavinia's sidebar shows no installment schedule, and her two $300 payments map to no installment.",
+   "evidence": ".claude/reports/TRUTH-5.md:27"
+  },
+  {
+   "id": "W-1107-Finance-23",
+   "status": "unreachable",
+   "build": "DEMO-TIDY-1",
+   "why": "demo data only; admin path for offline plans added in PLEDGES-2",
+   "words": "no active recurring donor",
+   "evidence": ".claude/reports/DEMO-TIDY-1.md:15"
+  },
+  {
+   "id": "W-1107-Finance-24",
+   "status": "untested",
+   "build": "MONEY-4",
+   "why": "fixed by MONEY-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a staff-recorded offline monthly plan never appears in Recurring giving, which lists card subscriptions only.",
+   "evidence": ".claude/reports/MONEY-4.md:15"
+  },
+  {
+   "id": "W-1107-Finance-25",
+   "status": "untested",
+   "build": "PLEDGES-3",
+   "why": "fixed by PLEDGES-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "$150 against a $100 installment is accepted silently, and the schedule still says the next installment is $100 when only $50 is open.",
+   "evidence": ".claude/reports/PLEDGES-3.md:13"
+  },
+  {
+   "id": "W-1107-Finance-3",
+   "status": "unknown",
+   "evidence": ".claude/reports/LEAD-IMPORT-1.md:92"
+  },
+  {
+   "id": "W-1107-Finance-30",
+   "status": "untested",
+   "build": "PLEDGES-2",
+   "why": "fixed by PLEDGES-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Write off applied on a single click.",
+   "evidence": ".claude/reports/PLEDGES-2.md:20"
+  },
+  {
+   "id": "W-1107-Finance-31",
+   "status": "untested",
+   "build": "MONEY-4",
+   "why": "fixed by MONEY-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Wexford is Awarded $120,000 with \"payments not set up\", and Received and % Funded both read \"No payments set up\".",
+   "evidence": ".claude/reports/MONEY-4.md:11"
+  },
+  {
+   "id": "W-1107-Finance-33",
+   "status": "unreachable",
+   "build": "DEMO-TIDY-1",
+   "why": "demo data only",
+   "words": "no grant with a report due",
+   "evidence": ".claude/reports/DEMO-TIDY-1.md:16"
+  },
+  {
+   "id": "W-1107-Finance-35",
+   "status": "untested",
+   "build": "INTEGRITY-3",
+   "why": "fixed by INTEGRITY-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Fiona Callahan ($35,000) went to the trash in an import undo she wasn't part of",
+   "evidence": ".claude/reports/INTEGRITY-3.md:38"
+  },
+  {
+   "id": "W-1107-Finance-39",
+   "status": "untested",
+   "build": "TRUTH-6",
+   "why": "fixed by TRUTH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Finance shows \"Waiting to post $1.7M / 4,383 gifts\", \"Posted $148k\" and \"FY revenue $368k\" against Fundraising's FY $224,991, with no stated basis.",
+   "evidence": ".claude/reports/TRUTH-6.md:31"
+  },
+  {
+   "id": "W-1107-Finance-40",
+   "status": "open",
+   "words": "pages slow during a big import",
+   "evidence": ".claude/reports/POLISH-6.md:26"
+  },
+  {
+   "id": "W-1107-Finance-42",
+   "status": "open",
+   "words": "Fundraising and the giving reports need 5 to 10 seconds to finish loading.",
+   "evidence": ".claude/reports/POLISH-9.md:22"
+  },
+  {
+   "id": "W-1107-Fundraising-03",
+   "status": "untested",
+   "build": "INTEGRITY-1",
+   "why": "fixed by INTEGRITY-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the Board meetings table lists \"Jonathan\" and \"Jonathan Atkinson\" as two staff.",
+   "evidence": ".claude/reports/INTEGRITY-1.md:14"
+  },
+  {
+   "id": "W-1107-Fundraising-05",
+   "status": "untested",
+   "build": "POLISH-9",
+   "why": "fixed by POLISH-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "one period, four names (\"FY 2026-27\", \"Giving this year\", \"Same point last year\", \"This fiscal year\").",
+   "evidence": ".claude/reports/POLISH-9.md:15"
+  },
+  {
+   "id": "W-1107-Fundraising-06",
+   "status": "open",
+   "words": "LYBUNT lists both \"Prudence Ashford\" and \"Henry and Prudence Ashford\" at $491 / $814",
+   "evidence": ".claude/reports/TRUTH-5.md:41"
+  },
+  {
+   "id": "W-1107-Fundraising-07",
+   "status": "untested",
+   "build": "POLISH-6",
+   "why": "fixed by POLISH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the Giving summary has no custom range.",
+   "evidence": ".claude/reports/POLISH-6.md:25"
+  },
+  {
+   "id": "W-1107-Fundraising-09",
+   "status": "untested",
+   "build": "DEMO-TIDY-1",
+   "why": "fixed by DEMO-TIDY-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "near-duplicate funds",
+   "evidence": ".claude/reports/DEMO-TIDY-1.md:14"
+  },
+  {
+   "id": "W-1107-Fundraising-11",
+   "status": "untested",
+   "build": "TRUTH-4",
+   "why": "fixed by TRUTH-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the Top 50 header says $643,654 but its rows total $636,354.",
+   "evidence": ".claude/reports/TRUTH-4.md:24"
+  },
+  {
+   "id": "W-1107-Fundraising-14",
+   "status": "untested",
+   "build": "REPAIR-1",
+   "why": "fixed by REPAIR-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Marlowe has two \"Say thank you\" tasks for one gift.",
+   "evidence": ".claude/reports/REPAIR-1.md:29"
+  },
+  {
+   "id": "W-1107-Fundraising-15",
+   "status": "untested",
+   "build": "INTEGRITY-1",
+   "why": "fixed by INTEGRITY-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "one email address sits on two different people.",
+   "evidence": ".claude/reports/INTEGRITY-1.md:12"
+  },
+  {
+   "id": "W-1107-Fundraising-16",
+   "status": "untested",
+   "build": "POLISH-8",
+   "why": "fixed by POLISH-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Campaigns still counts GALA under \"Sent 1\".",
+   "evidence": ".claude/reports/POLISH-8.md:31"
+  },
+  {
+   "id": "W-1107-Fundraising-17",
+   "status": "untested",
+   "build": "POLISH-9",
+   "why": "fixed by POLISH-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the campaign preview still can't find a non-donor contact (Jonathan A), and the General appeal still says \"people who have given before\"",
+   "evidence": ".claude/reports/POLISH-9.md:19"
+  },
+  {
+   "id": "W-1107-Fundraising-19",
+   "status": "untested",
+   "build": "TRUTH-3",
+   "why": "fixed by TRUTH-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "drafts with wrong money",
+   "evidence": ".claude/reports/TRUTH-3.md:11"
+  },
+  {
+   "id": "W-1107-Fundraising-20",
+   "status": "untested",
+   "build": "POLISH-9",
+   "why": "fixed by POLISH-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the banner says \"Jonathan turned email on Nov 3\" while the switch says \"Mike Henderson, Nov 6\".",
+   "evidence": ".claude/reports/POLISH-9.md:20"
+  },
+  {
+   "id": "W-1107-Fundraising-21",
+   "status": "untested",
+   "build": "REPAIR-1",
+   "why": "fixed by REPAIR-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "two CREO sequences are Active with empty bodies, and one has the trigger \"Lapsed 12+ months\" on a Milestone sequence.",
+   "evidence": ".claude/reports/REPAIR-1.md:28"
+  },
+  {
+   "id": "W-1107-Fundraising-23",
+   "status": "untested",
+   "build": "TRUTH-3",
+   "why": "fixed by TRUTH-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the Re-engage plan ranks people by a criterion it doesn't state.",
+   "evidence": ".claude/reports/TRUTH-3.md:21"
+  },
+  {
+   "id": "W-1107-Fundraising-27",
+   "status": "untested",
+   "build": "SENDS-1",
+   "why": "fixed by SENDS-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a birthday journey preview used the join date instead of the birthday.",
+   "evidence": ".claude/reports/SENDS-1.md:24"
+  },
+  {
+   "id": "W-1107-Fundraising-28",
+   "status": "untested",
+   "build": "FLOWS-3",
+   "why": "fixed by FLOWS-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Add to a journey still starts people in Draft and Paused journeys (\"Paused: they still start\")",
+   "evidence": ".claude/reports/FLOWS-3.md:13"
+  },
+  {
+   "id": "W-1107-Fundraising-29",
+   "status": "open",
+   "words": "batch Undo removed the enrollments but left their step tasks, and Calendar offers no delete.",
+   "evidence": ".claude/reports/SENDS-1.md:23"
+  },
+  {
+   "id": "W-1107-Fundraising-34",
+   "status": "unreachable",
+   "build": "TRUTH-3",
+   "why": "needs a real Stripe Checkout page",
+   "words": "at Stripe's payment step the donor sees the platform account's name instead of the org's.",
+   "evidence": ".claude/reports/TRUTH-3.md:24"
+  },
+  {
+   "id": "W-1107-Prod-04",
+   "status": "open",
+   "words": "Everyone is 1,218 against a baseline of 1,217, and nobody can say which record is the extra one.",
+   "evidence": ".claude/reports/INTEGRITY-2.md:9"
+  },
+  {
+   "id": "W-1107-Volunteers-01",
+   "status": "untested",
+   "build": "STALE-2",
+   "why": "fixed by STALE-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Invited, Attendees and Came stayed at 0 after guests were added and marked attended",
+   "evidence": ".claude/reports/STALE-2.md:11"
+  },
+  {
+   "id": "W-1107-Volunteers-08",
+   "status": "untested",
+   "build": "STALE-2",
+   "why": "fixed by STALE-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the hours header and Recent shifts after logging",
+   "evidence": ".claude/reports/STALE-2.md:12"
+  },
+  {
+   "id": "W-1107-Volunteers-09",
+   "status": "untested",
+   "build": "STALE-2",
+   "why": "fixed by STALE-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "an overlapping shift was allowed with no warning at sign-up.",
+   "evidence": ".claude/reports/STALE-2.md:19"
+  },
+  {
+   "id": "W-1107-Volunteers-12",
+   "status": "untested",
+   "build": "STALE-2",
+   "why": "fixed by STALE-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a logged shift can't be edited.",
+   "evidence": ".claude/reports/STALE-2.md:21"
+  },
+  {
+   "id": "W-1107-Volunteers-13",
+   "status": "open",
+   "words": "a volunteer with no shifts shows blank hours and shifts instead of \"0 hours, 0 shifts\".",
+   "evidence": ".claude/reports/POLISH-7.md:19"
+  },
+  {
+   "id": "W-1107-Volunteers-14",
+   "status": "untested",
+   "build": "FLOWS-5",
+   "why": "fixed by FLOWS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the Calendar lists the same \"Send personal thank-you\" twice for one $1 gift, while the person's Tasks tab says no tasks.",
+   "evidence": ".claude/reports/FLOWS-5.md:21"
+  },
+  {
+   "id": "W-1107-Volunteers-15",
+   "status": "open",
+   "words": "a snoozed task stays under Today, and the Done count moves with nothing finished.",
+   "evidence": ".claude/reports/LAG-1.md:32"
+  },
+  {
+   "id": "W-1107-Volunteers-18",
+   "status": "untested",
+   "build": "LAG-1",
+   "why": "fixed by LAG-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/LAG-1.md:34"
+  },
+  {
+   "id": "W-1107-Volunteers-21",
+   "status": "untested",
+   "build": "REPAIR-1",
+   "why": "fixed by REPAIR-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Wendell's profile still says he came to QA A4 Gala Test after he was marked Declined.",
+   "evidence": ".claude/reports/REPAIR-1.md:30"
+  },
+  {
+   "id": "W-1107-Volunteers-23",
+   "status": "untested",
+   "build": "STALE-2",
+   "why": "fixed by STALE-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a third guest was added to a capacity-2 event with no warning.",
+   "evidence": ".claude/reports/STALE-2.md:18"
+  },
+  {
+   "id": "W-1107-Volunteers-24",
+   "status": "untested",
+   "build": "FLOWS-3",
+   "why": "fixed by FLOWS-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "two scheduled Nov 4 shifts show on the Schedule but not on the volunteer's profile, which says \"1 shift, Coming up: Nothing\".",
+   "evidence": ".claude/reports/FLOWS-3.md:17"
+  },
+  {
+   "id": "W-1107-Volunteers-25",
+   "status": "untested",
+   "build": "STALE-2",
+   "why": "fixed by STALE-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a stray \"Cancelled.\" line is left on the page.",
+   "evidence": ".claude/reports/STALE-2.md:24"
+  },
+  {
+   "id": "W-1107-Volunteers-33",
+   "status": "open",
+   "words": "a deleted group keeps its card until a re-read.",
+   "evidence": ".claude/reports/LAG-1.md:31"
+  },
+  {
+   "id": "W-1108-Atlas-01",
+   "status": "untested",
+   "build": "ATLAS-5",
+   "why": "fixed by ATLAS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the textbox opens pre-filled with a made-up note (\"Undine came to the Harbor Run and gave $10,000…\"), so pressing Send would act on invented text",
+   "evidence": ".claude/reports/ATLAS-5.md:12"
+  },
+  {
+   "id": "W-1108-Atlas-02",
+   "status": "untested",
+   "build": "ATLAS-5",
+   "why": "fixed by ATLAS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the same note is listed twice in an answer",
+   "evidence": ".claude/reports/ATLAS-5.md:15"
+  },
+  {
+   "id": "W-1108-Atlas-03",
+   "status": "untested",
+   "build": "ATLAS-5",
+   "why": "fixed by ATLAS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a trailing label (\"QA A5\") is treated as a second question, and the saved note loses it",
+   "evidence": ".claude/reports/ATLAS-5.md:16"
+  },
+  {
+   "id": "W-1108-Atlas-08",
+   "status": "untested",
+   "build": "ATLAS-5",
+   "why": "fixed by ATLAS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the \"What Atlas did\" panel won't close: Escape does nothing, there's no close control, and clicking the header does nothing (08X: \"3 waiting for you\" can't be dismissed)",
+   "evidence": ".claude/reports/ATLAS-5.md:13-14"
+  },
+  {
+   "id": "W-1108-Atlas-11",
+   "status": "untested",
+   "build": "POLISH-9",
+   "why": "fixed by POLISH-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the draft journey \"New donor, first year\" says \"7 touches over 7 months\", while the template says 12",
+   "evidence": ".claude/reports/POLISH-9.md:17"
+  },
+  {
+   "id": "W-1108-Atlas-14",
+   "status": "untested",
+   "build": "POLISH-7",
+   "why": "fixed by POLISH-7 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the Brand Identity preview says \"Your Organization\" and shows no logo after one is saved",
+   "evidence": ".claude/reports/POLISH-7.md:23"
+  },
+  {
+   "id": "W-1108-Atlas-20",
+   "status": "untested",
+   "build": "ATLAS-5",
+   "why": "fixed by ATLAS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "on Sun Nov 8, \"Remind me next Tuesday\" resolved to Tue Nov 17, when it should be Nov 10",
+   "evidence": ".claude/reports/ATLAS-5.md:11"
+  },
+  {
+   "id": "W-1108-Donors-02",
+   "status": "untested",
+   "build": "POLISH-8",
+   "why": "fixed by POLISH-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Home's Keep count fell 312 to 302 after one draft, and Planned drifted across reloads",
+   "evidence": ".claude/reports/POLISH-8.md:33 (also LAG-1.md:33)"
+  },
+  {
+   "id": "W-1108-Donors-24",
+   "status": "untested",
+   "build": "FLOWS-3",
+   "why": "fixed by FLOWS-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"Gives about twice a year. Next gift expected Aug 15, 2027\", 11 months after the last gift",
+   "evidence": ".claude/reports/FLOWS-3.md:14"
+  },
+  {
+   "id": "W-1108-Donors-45",
+   "status": "untested",
+   "build": "INTEGRITY-2",
+   "why": "fixed by INTEGRITY-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "deleting a donor left \"Owner: QA A1 Marlowe Dup - $0\" on two households",
+   "evidence": ".claude/reports/INTEGRITY-2.md:11"
+  },
+  {
+   "id": "W-1108-Finance-06",
+   "status": "open",
+   "words": "a $100 gift edited to $150 left the profile header at $100 until a reload. After three Delete confirmations the gift stayed until about 2 minutes later",
+   "evidence": ".claude/reports/LAG-1.md:30 (edit half OPEN not reproduced; delete half fixed L2)"
+  },
+  {
+   "id": "W-1108-Finance-09",
+   "status": "untested",
+   "build": "PLEDGES-3",
+   "why": "fixed by PLEDGES-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "an issued receipt keeps its amount after the gift changes, with no sign of it",
+   "evidence": ".claude/reports/PLEDGES-3.md:15"
+  },
+  {
+   "id": "W-1108-Finance-14",
+   "status": "untested",
+   "build": "POLISH-7",
+   "why": "fixed by POLISH-7 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the import shows three identical \"Faye Kovac\" buttons with nothing to tell them apart",
+   "evidence": ".claude/reports/POLISH-7.md:24"
+  },
+  {
+   "id": "W-1108-Finance-21",
+   "status": "untested",
+   "build": "POLISH-7",
+   "why": "fixed by POLISH-7 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a foundation's next-move note opens \"Hi Ruth\", greeting the contact instead of the foundation",
+   "evidence": ".claude/reports/POLISH-7.md:21"
+  },
+  {
+   "id": "W-1108-Finance-3",
+   "status": "unknown",
+   "evidence": ".claude/reports/LEAD-IMPORT-1.md:92 (mis-numbered; the board item is W-1107-Finance-3)"
+  },
+  {
+   "id": "W-1108-Finance-38",
+   "status": "untested",
+   "build": "TRUTH-4",
+   "why": "fixed by TRUTH-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a fund's table attributes a split gift wholly to its primary fund, while the drill-down splits it, so they're $40 apart in opposite directions",
+   "evidence": ".claude/reports/TRUTH-4.md:26"
+  },
+  {
+   "id": "W-1108-Finance-48",
+   "status": "untested",
+   "build": "POLISH-7",
+   "why": "fixed by POLISH-7 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a write-off shows the toast \"Deleted the write-off.\"",
+   "evidence": ".claude/reports/POLISH-7.md:20"
+  },
+  {
+   "id": "W-1108-Finance-50",
+   "status": "untested",
+   "build": "INTEGRITY-2",
+   "why": "fixed by INTEGRITY-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Delete donor deletes straight away, with no confirmation",
+   "evidence": ".claude/reports/INTEGRITY-2.md:12"
+  },
+  {
+   "id": "W-1108-Fundraising-07",
+   "status": "untested",
+   "build": "TRUTH-5",
+   "why": "fixed by TRUTH-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "LYBUNT still folds Louisa Eastbrook into Marlowe Charitable Trust's row ($3,846 against the profile's $2,659)",
+   "evidence": ".claude/reports/TRUTH-5.md:20 (first pass TRUTH-4.md:25)"
+  },
+  {
+   "id": "W-1108-Fundraising-15",
+   "status": "untested",
+   "build": "TRUTH-5",
+   "why": "fixed by TRUTH-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"Lapsed\" names two populations: Fundraising's 307 (which is LYBUNT) and Re-engage's 236",
+   "evidence": ".claude/reports/TRUTH-5.md:25 (first pass TRUTH-4.md:27)"
+  },
+  {
+   "id": "W-1108-Fundraising-25",
+   "status": "untested",
+   "build": "TRUTH-4",
+   "why": "fixed by TRUTH-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Communications says \"Everyone with email 1,221\" and Donors says Everyone 1,218",
+   "evidence": ".claude/reports/TRUTH-4.md:28"
+  },
+  {
+   "id": "W-1108-Volunteers-03",
+   "status": "untested",
+   "build": "FLOWS-3",
+   "why": "fixed by FLOWS-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "after a $100 gift to General Operating, the next-move note says \"for Endowment\"",
+   "evidence": ".claude/reports/FLOWS-3.md:15"
+  },
+  {
+   "id": "W-1108-Volunteers-10",
+   "status": "untested",
+   "build": "FLOWS-3",
+   "why": "fixed by FLOWS-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Calendar says \"Clashes with the shift…\" while Schedule says 0 conflicts",
+   "evidence": ".claude/reports/FLOWS-3.md:20"
+  },
+  {
+   "id": "W-1108-Volunteers-17",
+   "status": "untested",
+   "build": "INTEGRITY-2",
+   "why": "fixed by INTEGRITY-2 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "deleting a meeting leaves its notes, its Done tasks and the \"How did it go\" prompt behind",
+   "evidence": ".claude/reports/INTEGRITY-2.md:13"
+  },
+  {
+   "id": "W-1108-Volunteers-18",
+   "status": "untested",
+   "build": "LAG-1",
+   "why": "fixed by LAG-1 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a meeting dragged to a new day leaves its task title and due date on the old day",
+   "evidence": ".claude/reports/LAG-1.md:34 (report row labels it W-1107-Volunteers-18X)"
+  },
+  {
+   "id": "W-1108-Volunteers-19",
+   "status": "untested",
+   "build": "FLOWS-3",
+   "why": "fixed by FLOWS-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "after saving a meeting, it says \"Renee Castillo was not invited\" while she's on it",
+   "evidence": ".claude/reports/FLOWS-3.md:23"
+  },
+  {
+   "id": "W-1108-Volunteers-20",
+   "status": "untested",
+   "build": "FLOWS-3",
+   "why": "fixed by FLOWS-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a guest who has never given is added to an event but exists nowhere else: search can't find them and Everyone doesn't change",
+   "evidence": ".claude/reports/FLOWS-3.md:18"
+  },
+  {
+   "id": "W-1108-Volunteers-23",
+   "status": "untested",
+   "build": "FLOWS-3",
+   "why": "fixed by FLOWS-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "cancelling an over-capacity add leaves the person checked",
+   "evidence": ".claude/reports/FLOWS-3.md:22"
+  },
+  {
+   "id": "W-1108-Volunteers-26",
+   "status": "untested",
+   "build": "FLOWS-3",
+   "why": "fixed by FLOWS-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "an hours filter set to Nov 8 to Nov 8 returns 0, and the note says Jan 1 to Nov 8",
+   "evidence": ".claude/reports/FLOWS-3.md:21"
+  },
+  {
+   "id": "W-1108-Volunteers-31",
+   "status": "untested",
+   "build": "TRUTH-4",
+   "why": "fixed by TRUTH-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the group starter \"Volunteers who have never given\" says 6, but the same rule built by hand gives 5",
+   "evidence": ".claude/reports/TRUTH-4.md:29"
+  },
+  {
+   "id": "W-1108-Volunteers-34",
+   "status": "untested",
+   "build": "FLOWS-3",
+   "why": "fixed by FLOWS-3 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a group with 0 people still offers \"Email this group\"",
+   "evidence": ".claude/reports/FLOWS-3.md:19"
+  },
+  {
+   "id": "W-1109-Atlas-01",
+   "status": "untested",
+   "build": "TRUTH-5",
+   "why": "fixed by TRUTH-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"Who gave last December but not this year?\" shows each person's LIFETIME total as if it were their December amount",
+   "evidence": ".claude/reports/TRUTH-5.md:19 (date-range half ATLAS-6.md:9)"
+  },
+  {
+   "id": "W-1109-Atlas-02",
+   "status": "untested",
+   "build": "FLOWS-4",
+   "why": "fixed by FLOWS-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Renee's Notes banner says \"hasn't given yet\", though she has given $36,750",
+   "evidence": ".claude/reports/FLOWS-4.md:17"
+  },
+  {
+   "id": "W-1109-Atlas-11",
+   "status": "untested",
+   "build": "FLOWS-4",
+   "why": "fixed by FLOWS-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "after giving levels change and change back, Wendell's tag stays \"Mid-level\"",
+   "evidence": ".claude/reports/FLOWS-4.md:16"
+  },
+  {
+   "id": "W-1109-Atlas-13",
+   "status": "untested",
+   "build": "POLISH-9",
+   "why": "fixed by POLISH-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "an old Sep 30 import receipt reads \"40 in the file, 0 = 0, does not reconcile\", with nothing staff can do about it",
+   "evidence": ".claude/reports/POLISH-9.md:18 (first pass MONEY-4.md:17)"
+  },
+  {
+   "id": "W-1109-Donors-02",
+   "status": "untested",
+   "build": "POLISH-8",
+   "why": "fixed by POLISH-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Home says \"Good evening, Mike\" at 1:01 AM",
+   "evidence": ".claude/reports/POLISH-8.md:28"
+  },
+  {
+   "id": "W-1109-Donors-05",
+   "status": "untested",
+   "build": "FLOWS-5",
+   "why": "fixed by FLOWS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the snooze form leaking onto the next card",
+   "evidence": ".claude/reports/FLOWS-6.md:20 (re-check: fixed by FLOWS-5)"
+  },
+  {
+   "id": "W-1109-Donors-06",
+   "status": "open",
+   "words": "\"13 people with a next step\" on Home does nothing when clicked",
+   "evidence": ".claude/reports/POLISH-8.md:23"
+  },
+  {
+   "id": "W-1109-Donors-18",
+   "status": "untested",
+   "build": "FLOWS-6",
+   "why": "fixed by FLOWS-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the Re-engage tab count stays 331 while the filtered list says \"No lapsed donors\"",
+   "evidence": ".claude/reports/FLOWS-6.md:16 (URL-filter half FLOWS-4.md:14)"
+  },
+  {
+   "id": "W-1109-Donors-41",
+   "status": "untested",
+   "build": "FLOWS-6",
+   "why": "fixed by FLOWS-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Plan a follow-up missing while a step is open",
+   "evidence": ".claude/reports/FLOWS-6.md:21"
+  },
+  {
+   "id": "W-1109-Donors-42",
+   "status": "untested",
+   "build": "POLISH-8",
+   "why": "fixed by POLISH-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "completed tasks have no Delete anywhere",
+   "evidence": ".claude/reports/POLISH-8.md:25"
+  },
+  {
+   "id": "W-1109-Donors-44",
+   "status": "untested",
+   "build": "FLOWS-4",
+   "why": "fixed by FLOWS-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "starting a merge from record B and picking A keeps A",
+   "evidence": ".claude/reports/FLOWS-4.md:15"
+  },
+  {
+   "id": "W-1109-Donors-49",
+   "status": "untested",
+   "build": "POLISH-8",
+   "why": "fixed by POLISH-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"+ Link someone\" in the Household dialog does nothing",
+   "evidence": ".claude/reports/POLISH-8.md:24"
+  },
+  {
+   "id": "W-1109-Finance-15",
+   "status": "untested",
+   "build": "TRUTH-6",
+   "why": "fixed by TRUTH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the 1,000-row import is short exactly the 76 future-dated rows, so the file never foots",
+   "evidence": ".claude/reports/TRUTH-6.md:27 (footing MONEY-4.md:16)"
+  },
+  {
+   "id": "W-1109-Finance-27",
+   "status": "untested",
+   "build": "MONEY-4",
+   "why": "fixed by MONEY-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "there's no way to record a refund anywhere",
+   "evidence": ".claude/reports/MONEY-4.md:14"
+  },
+  {
+   "id": "W-1109-Finance-33",
+   "status": "untested",
+   "build": "MONEY-4",
+   "why": "fixed by MONEY-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "its header says \"Received $35,000, award not recorded. Record the award\", Awarded says \"Not set\", and Received says \"No payments set up\"",
+   "evidence": ".claude/reports/MONEY-4.md:12"
+  },
+  {
+   "id": "W-1109-Finance-35",
+   "status": "untested",
+   "build": "TRUTH-5",
+   "why": "fixed by TRUTH-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the Directory says Robert and Lisa Atkinson have 6 gifts, and their Giving tab shows 5",
+   "evidence": ".claude/reports/TRUTH-5.md:23"
+  },
+  {
+   "id": "W-1109-Finance-37",
+   "status": "untested",
+   "build": "TRUTH-5",
+   "why": "fixed by TRUTH-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Marlowe's profile lists \"Through Marlowe Charitable Trust\" with each linked person's whole lifetime (summing to $105,503)",
+   "evidence": ".claude/reports/TRUTH-5.md:22"
+  },
+  {
+   "id": "W-1109-Fundraising-03",
+   "status": "open",
+   "words": "the Board's \"Giving by designation\" panel cuts amounts off (\"$30,3…\")",
+   "evidence": ".claude/reports/POLISH-9.md:16 (name-truncation half fixed POLISH-8.md:27)"
+  },
+  {
+   "id": "W-1109-Fundraising-07",
+   "status": "untested",
+   "build": "TRUTH-5",
+   "why": "fixed by TRUTH-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Fundraising Overview has no period switch, so Last FY can't be compared",
+   "evidence": ".claude/reports/TRUTH-5.md:26"
+  },
+  {
+   "id": "W-1109-Fundraising-16",
+   "status": "untested",
+   "build": "POLISH-8",
+   "why": "fixed by POLISH-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"General appeal\" appears twice as a draft, twice as a template, and twice in the Reports filter, with nothing to tell them apart",
+   "evidence": ".claude/reports/POLISH-8.md:30"
+  },
+  {
+   "id": "W-1109-Fundraising-24",
+   "status": "untested",
+   "build": "FLOWS-4",
+   "why": "fixed by FLOWS-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a journey starting Dec 1 labels a step \"Day 2\" but dates it Dec 3",
+   "evidence": ".claude/reports/FLOWS-4.md:13"
+  },
+  {
+   "id": "W-1109-Fundraising-35",
+   "status": "untested",
+   "build": "MONEY-4",
+   "why": "fixed by MONEY-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the public form's footer shows EIN 84-2917365, and the Year-end 2026 editor shows 82-4331907",
+   "evidence": ".claude/reports/MONEY-4.md:13"
+  },
+  {
+   "id": "W-1109-Volunteers-01",
+   "status": "untested",
+   "build": "FLOWS-4",
+   "why": "fixed by FLOWS-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the \"Missed you at QA A4 Gala\" draft went to Renee, who attended and gave, instead of Jonathan A, who didn't come",
+   "evidence": ".claude/reports/FLOWS-4.md:19"
+  },
+  {
+   "id": "W-1109-Volunteers-06",
+   "status": "untested",
+   "build": "FLOWS-4",
+   "why": "fixed by FLOWS-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "an archived event still shows on Calendar and in guests' Coming up",
+   "evidence": ".claude/reports/FLOWS-4.md:20"
+  },
+  {
+   "id": "W-1109-Volunteers-18",
+   "status": "untested",
+   "build": "FLOWS-4",
+   "why": "fixed by FLOWS-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "one drag of a meeting wrote two identical \"Meeting moved\" notes",
+   "evidence": ".claude/reports/FLOWS-4.md:21 (single-drag case OPEN, FLOWS-4.md:41)"
+  },
+  {
+   "id": "W-1109-Volunteers-26",
+   "status": "open",
+   "words": "a custom hours range applies the *previous* end date (Nov 1 to Nov 9 still counts a Nov 10 shift, and the tooltip says to Nov 30)",
+   "evidence": ".claude/reports/FLOWS-5.md:14 (OPEN, race not reproduced; double-count half fixed FLOWS-4.md:18)"
+  },
+  {
+   "id": "W-1109-Volunteers-27",
+   "status": "untested",
+   "build": "FLOWS-4",
+   "why": "fixed by FLOWS-4 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "global search for \"Jonathan A\" and Enter opened Jonathan Atkinson. The exact match was third",
+   "evidence": ".claude/reports/FLOWS-4.md:12"
+  },
+  {
+   "id": "W-1110-Atlas-02",
+   "status": "untested",
+   "build": "ATLAS-6",
+   "why": "fixed by ATLAS-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Atlas said Renee made a $2,500 gift in March 2025. There was no such gift: the $2,500 gift was May 31, 2026",
+   "evidence": ".claude/reports/ATLAS-6.md:10"
+  },
+  {
+   "id": "W-1110-Atlas-07",
+   "status": "untested",
+   "build": "ATLAS-6",
+   "why": "fixed by ATLAS-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"I don't have Renee Castillo's favorite color, and how much will she give next year.\" (07X: \"Who is the executive director?\" got \"I couldn't find…\")",
+   "evidence": ".claude/reports/ATLAS-6.md:11-12"
+  },
+  {
+   "id": "W-1110-Donors-03",
+   "status": "untested",
+   "build": "FLOWS-6",
+   "why": "fixed by FLOWS-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Home's move button label varies (\"Draft the note\", \"Add to calls\") with no hint why",
+   "evidence": ".claude/reports/FLOWS-6.md:19"
+  },
+  {
+   "id": "W-1110-Donors-23",
+   "status": "untested",
+   "build": "FLOWS-6",
+   "why": "fixed by FLOWS-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the Tasks tab shows a checkmark on open tasks as well as done ones, and several future tasks are labeled Done",
+   "evidence": ".claude/reports/FLOWS-6.md:15"
+  },
+  {
+   "id": "W-1110-Donors-33",
+   "status": "untested",
+   "build": "FLOWS-6",
+   "why": "fixed by FLOWS-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "after linking a person to a foundation, the tag says Current while Giving rhythm says \"Due now, Late\"",
+   "evidence": ".claude/reports/FLOWS-6.md:17"
+  },
+  {
+   "id": "W-1110-Donors-35",
+   "status": "untested",
+   "build": "FLOWS-6",
+   "why": "fixed by FLOWS-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "logging one call with a follow-up created two identical \"Follow up Nov 20\" tasks, one open and one already Done",
+   "evidence": ".claude/reports/FLOWS-6.md:13"
+  },
+  {
+   "id": "W-1110-Donors-36",
+   "status": "untested",
+   "build": "FLOWS-6",
+   "why": "fixed by FLOWS-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "logging a call with the Next step left empty created a stray Coming up entry, \"From your note: Call, Nov 10\", with no date and no Mark done",
+   "evidence": ".claude/reports/FLOWS-6.md:14"
+  },
+  {
+   "id": "W-1110-Donors-44",
+   "status": "untested",
+   "build": "FLOWS-6",
+   "why": "fixed by FLOWS-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the merge compare shows raw ids (user_jonathan, user_admin) for Assigned to",
+   "evidence": ".claude/reports/FLOWS-6.md:18"
+  },
+  {
+   "id": "W-1110-Finance-25",
+   "status": "untested",
+   "build": "TRUTH-6",
+   "why": "fixed by TRUTH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a hand-entered future-dated gift counts in Lifetime and shows as Last gift, while an import sets the same kind of gift aside entirely",
+   "evidence": ".claude/reports/TRUTH-6.md:26"
+  },
+  {
+   "id": "W-1110-Fundraising-02",
+   "status": "untested",
+   "build": "POLISH-9",
+   "why": "fixed by POLISH-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Stripe Checkout tells a real donor \"Donation to CREO Arts **(Demo)** Studio Scholarships\"",
+   "evidence": ".claude/reports/POLISH-9.md:14"
+  },
+  {
+   "id": "W-1110-Fundraising-06",
+   "status": "untested",
+   "build": "TRUTH-6",
+   "why": "fixed by TRUTH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "switching Fundraising to Last FY changes gift totals but leaves goals and pledges on this year",
+   "evidence": ".claude/reports/TRUTH-6.md:30"
+  },
+  {
+   "id": "W-1110-Fundraising-14",
+   "status": "open",
+   "words": "\"Save as group\" on LYBUNT, SYBUNT and Lost shows on first load and is then gone on every later load",
+   "evidence": ".claude/reports/FLOWS-5.md:20 (fleet's shape not reproduced; Save as a group now drawn on every load)"
+  },
+  {
+   "id": "W-1110-Fundraising-16",
+   "status": "untested",
+   "build": "TRUTH-6",
+   "why": "fixed by TRUTH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a campaign to the \"All donors\" group says \"0 can get this email\" while the group has 1,217 people",
+   "evidence": ".claude/reports/TRUTH-6.md:29"
+  },
+  {
+   "id": "W-1110-Fundraising-19",
+   "status": "untested",
+   "build": "TRUTH-6",
+   "why": "fixed by TRUTH-6 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the \"Thank you: first gift\" draft quotes each donor's latest gift as their first",
+   "evidence": ".claude/reports/TRUTH-6.md:28"
+  },
+  {
+   "id": "W-1110-Volunteers-04",
+   "status": "untested",
+   "build": "FLOWS-5",
+   "why": "fixed by FLOWS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"Events this year\" labels past and archived events as upcoming",
+   "evidence": ".claude/reports/FLOWS-5.md:19"
+  },
+  {
+   "id": "W-1110-Volunteers-06",
+   "status": "untested",
+   "build": "FLOWS-5",
+   "why": "fixed by FLOWS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a meeting cancelled before it happened counts as held in Reports",
+   "evidence": ".claude/reports/FLOWS-5.md:15"
+  },
+  {
+   "id": "W-1110-Volunteers-07",
+   "status": "untested",
+   "build": "FLOWS-5",
+   "why": "fixed by FLOWS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the same shift opens two different dialogs depending on where you opened it",
+   "evidence": ".claude/reports/FLOWS-5.md:18"
+  },
+  {
+   "id": "W-1110-Volunteers-08",
+   "status": "untested",
+   "build": "FLOWS-5",
+   "why": "fixed by FLOWS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "draft (cancelled) shifts show as upcoming in Opportunities and on the Schedule, and Delete draft does nothing",
+   "evidence": ".claude/reports/FLOWS-5.md:16"
+  },
+  {
+   "id": "W-1110-Volunteers-09",
+   "status": "untested",
+   "build": "FLOWS-5",
+   "why": "fixed by FLOWS-5 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "typing 11:00 into a shift time gives 9:11 AM",
+   "evidence": ".claude/reports/FLOWS-5.md:17"
+  },
+  {
+   "id": "W-1112-Fundraising-04",
+   "status": "untested",
+   "build": "FLOWS-7",
+   "why": "fixed by FLOWS-7 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-7.md:11"
+  },
+  {
+   "id": "W-1112-Fundraising-05",
+   "status": "untested",
+   "build": "FLOWS-9",
+   "why": "fixed by FLOWS-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-9.md:29"
+  },
+  {
+   "id": "W-1112-Fundraising-11",
+   "status": "untested",
+   "build": "FLOWS-8",
+   "why": "fixed by FLOWS-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-8.md:43"
+  },
+  {
+   "id": "W-1112-Fundraising-16",
+   "status": "untested",
+   "build": "FLOWS-7",
+   "why": "fixed by FLOWS-7 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-7.md:14"
+  },
+  {
+   "id": "W-1112-Fundraising-19",
+   "status": "untested",
+   "build": "FLOWS-9",
+   "why": "fixed by FLOWS-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "That video is not here. The link may be incomplete.",
+   "evidence": ".claude/reports/FLOWS-9.md:28"
+  },
+  {
+   "id": "W-1112-Fundraising-21",
+   "status": "untested",
+   "build": "FLOWS-8",
+   "why": "fixed by FLOWS-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "None made here yet. Your earlier sequence is below.",
+   "evidence": ".claude/reports/FLOWS-8.md:44"
+  },
+  {
+   "id": "W-1112-Fundraising-35",
+   "status": "untested",
+   "build": "FLOWS-10",
+   "why": "fixed by FLOWS-10 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Not open yet / Please check back soon",
+   "evidence": ".claude/reports/FLOWS-8.md:42; .claude/reports/FLOWS-10.md:19 (35X alt; staging Harborlight row waits on flows10-demo-alts.js)"
+  },
+  {
+   "id": "W-1112-Volunteers-01",
+   "status": "open",
+   "words": "after a $100 to $150 gift edit, By year, What they support, the FY sidebar, Lifetime, and Suggested Ask still showed $100 until reload",
+   "evidence": ".claude/reports/FRESH-5.md:27 (OPEN parts); .claude/reports/SCALE-6.md:66; still ranked nightly per _briefs/FRESH-5.md:3"
+  },
+  {
+   "id": "W-1112-Volunteers-03",
+   "status": "untested",
+   "build": "FLOWS-7",
+   "why": "fixed by FLOWS-7 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-7.md:16"
+  },
+  {
+   "id": "W-1112-Volunteers-17",
+   "status": "untested",
+   "build": "FLOWS-10",
+   "why": "fixed by FLOWS-10 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-10.md:9; .claude/reports/FLOWS-8.md:39"
+  },
+  {
+   "id": "W-1112-Volunteers-19",
+   "status": "untested",
+   "build": "FLOWS-9",
+   "why": "fixed by FLOWS-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "8 waiting on you",
+   "evidence": ".claude/reports/FLOWS-9.md:27"
+  },
+  {
+   "id": "W-1112-Volunteers-20",
+   "status": "untested",
+   "build": "FLOWS-10",
+   "why": "fixed by FLOWS-10 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Nobody on file matches",
+   "evidence": ".claude/reports/FLOWS-10.md:48"
+  },
+  {
+   "id": "W-1112-Volunteers-21",
+   "status": "untested",
+   "build": "FLOWS-8",
+   "why": "fixed by FLOWS-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-8.md:40"
+  },
+  {
+   "id": "W-1112-Volunteers-31",
+   "status": "untested",
+   "build": "FLOWS-7",
+   "why": "fixed by FLOWS-7 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-7.md:17"
+  },
+  {
+   "id": "W-1112-Volunteers-34",
+   "status": "untested",
+   "build": "FLOWS-8",
+   "why": "fixed by FLOWS-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-8.md:45"
+  },
+  {
+   "id": "W-1113-Donors-06",
+   "status": "open",
+   "words": "21 people with a next step",
+   "evidence": ".claude/reports/FLOWS-10.md:16 (See all fixed; Today numbers OPEN, not reproduced)"
+  },
+  {
+   "id": "W-1113-Donors-18",
+   "status": "untested",
+   "build": "FLOWS-13",
+   "why": "fixed by FLOWS-13 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "No lapsed donors / Nobody on file has gone a year without giving",
+   "evidence": ".claude/reports/FLOWS-13.md:53"
+  },
+  {
+   "id": "W-1113-Donors-19",
+   "status": "untested",
+   "build": "FLOWS-10",
+   "why": "fixed by FLOWS-10 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Addresses to tidy 17 (1 can't be read and are listed",
+   "evidence": ".claude/reports/FLOWS-10.md:50"
+  },
+  {
+   "id": "W-1113-Donors-20",
+   "status": "untested",
+   "build": "FLOWS-10",
+   "why": "fixed by FLOWS-10 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-10.md:45"
+  },
+  {
+   "id": "W-1113-Donors-26",
+   "status": "untested",
+   "build": "FLOWS-18",
+   "why": "fixed by FLOWS-18 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Draft an email is still generic: \"Dear Margaret, Thank you for your gift of $15,000 on September 14, 2026. It made a real difference here.\"",
+   "evidence": ".claude/reports/FLOWS-18.md:37 (local only, not re-checked on staging); earlier FLOWS-10, FLOWS-12"
+  },
+  {
+   "id": "W-1113-Donors-49",
+   "status": "untested",
+   "build": "FLOWS-10",
+   "why": "fixed by FLOWS-10 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-10.md:49"
+  },
+  {
+   "id": "W-1113-Finance-27",
+   "status": "untested",
+   "build": "FLOWS-11",
+   "why": "fixed by FLOWS-11 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "On QA A3 Refund One after a full $25 refund, header, By year, and Gift History show 0 gifts, yet Average gift says \"of 1 gift\"",
+   "evidence": ".claude/reports/FLOWS-11.md:51; .claude/reports/FLOWS-9.md:30"
+  },
+  {
+   "id": "W-1113-Fundraising-01",
+   "status": "untested",
+   "build": "FLOWS-11",
+   "why": "fixed by FLOWS-11 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "FY dialog 653 rows against 649 gifts, CY dialog 1,601 rows against 1,597 gifts",
+   "evidence": ".claude/reports/FLOWS-11.md:50"
+  },
+  {
+   "id": "W-1113-Fundraising-29",
+   "status": "untested",
+   "build": "FLOWS-10",
+   "why": "fixed by FLOWS-10 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-10.md:12 (local only)"
+  },
+  {
+   "id": "W-1113-Fundraising-36",
+   "status": "untested",
+   "build": "FLOWS-9",
+   "why": "fixed by FLOWS-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-9.md:31"
+  },
+  {
+   "id": "W-1113-Volunteers-06",
+   "status": "untested",
+   "build": "FLOWS-9",
+   "why": "fixed by FLOWS-9 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-9.md:32"
+  },
+  {
+   "id": "W-1113-Volunteers-13",
+   "status": "untested",
+   "build": "FLOWS-10",
+   "why": "fixed by FLOWS-10 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-10.md:14 (local only)"
+  },
+  {
+   "id": "W-1113-Volunteers-18",
+   "status": "untested",
+   "build": "FLOWS-10",
+   "why": "fixed by FLOWS-10 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "evidence": ".claude/reports/FLOWS-10.md:17"
+  },
+  {
+   "id": "W-1114-Atlas-15",
+   "status": "untested",
+   "build": "FLOWS-13",
+   "why": "fixed by FLOWS-13 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Brand Identity preview header showed name only",
+   "evidence": ".claude/reports/FLOWS-13.md:55"
+  },
+  {
+   "id": "W-1114-Atlas-23",
+   "status": "untested",
+   "build": "FLOWS-13",
+   "why": "fixed by FLOWS-13 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "answered after the minute boundary, over 20 seconds",
+   "evidence": ".claude/reports/FLOWS-13.md:14 (local only)"
+  },
+  {
+   "id": "W-1114-Finance-04",
+   "status": "untested",
+   "build": "FLOWS-11",
+   "why": "fixed by FLOWS-11 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Each profile kept \"Call to say thank you Due Nov 16\" after the gift was deleted",
+   "evidence": ".claude/reports/FLOWS-11.md:14 (local only)"
+  },
+  {
+   "id": "W-1114-Finance-05",
+   "status": "untested",
+   "build": "FLOWS-11",
+   "why": "fixed by FLOWS-11 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "A $200 gift split $120 General Operating plus $80 Scholarship Fund shows in Transactions as a single plus $200 General Operating line",
+   "evidence": ".claude/reports/FLOWS-11.md:12"
+  },
+  {
+   "id": "W-1114-Finance-26",
+   "status": "untested",
+   "build": "FLOWS-11",
+   "why": "fixed by FLOWS-11 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Entering $100,000 there produced Lifetime $100,000 with Gift History $0, FY none, and Last gift none.",
+   "evidence": ".claude/reports/FLOWS-11.md:13"
+  },
+  {
+   "id": "W-1114-Finance-29",
+   "status": "untested",
+   "build": "FLOWS-12",
+   "why": "fixed by FLOWS-12 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "The combined $100 appears on neither statement.",
+   "evidence": ".claude/reports/FLOWS-11.md:11 (household statement); .claude/reports/FLOWS-12.md:10,26 (29X erased in picker)"
+  },
+  {
+   "id": "W-1114-Fundraising-07",
+   "status": "untested",
+   "build": "FLOWS-13",
+   "why": "fixed by FLOWS-13 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "The first \"Show these days\" click navigated to the custom URL but still showed FY figures",
+   "evidence": ".claude/reports/FLOWS-13.md:52"
+  },
+  {
+   "id": "W-1114-Fundraising-17",
+   "status": "untested",
+   "build": "FLOWS-15",
+   "why": "fixed by FLOWS-15 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "If you are able to give once more before December 31",
+   "evidence": ".claude/reports/FLOWS-15.md:31; first fix .claude/reports/FLOWS-12.md:6"
+  },
+  {
+   "id": "W-1114-Fundraising-19",
+   "status": "untested",
+   "build": "FLOWS-12",
+   "why": "fixed by FLOWS-12 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "No navigation, no toast, and no new draft",
+   "evidence": ".claude/reports/FLOWS-12.md:11 (not clicked on staging)"
+  },
+  {
+   "id": "W-1114-Fundraising-28",
+   "status": "untested",
+   "build": "FLOWS-12",
+   "why": "fixed by FLOWS-12 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "The preview for three donors quoted Oct 31, 2027 for all three, while Margaret Chen's own step is due Oct 29, 2027.",
+   "evidence": ".claude/reports/FLOWS-12.md:9"
+  },
+  {
+   "id": "W-1114-Fundraising-34",
+   "status": "untested",
+   "build": "FLOWS-13",
+   "why": "fixed by FLOWS-13 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "buys a week of art supplies for 10 kids",
+   "evidence": ".claude/reports/FLOWS-13.md:54"
+  },
+  {
+   "id": "W-1114-Fundraising-35",
+   "status": "untested",
+   "build": "FLOWS-12",
+   "why": "fixed by FLOWS-12 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Raised $11,579.22 but Gifts 0",
+   "evidence": ".claude/reports/FLOWS-12.md:25"
+  },
+  {
+   "id": "W-1115-Donors-06",
+   "status": "untested",
+   "build": "FLOWS-14",
+   "why": "fixed by FLOWS-14 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "81 donors and $58,606.00 are in neither portfolio",
+   "evidence": ".claude/reports/FLOWS-14.md:13"
+  },
+  {
+   "id": "W-1115-Finance-02",
+   "status": "untested",
+   "build": "FLOWS-14",
+   "why": "fixed by FLOWS-14 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "both show \"Needs you / Not yet\" for thank-you",
+   "evidence": ".claude/reports/FLOWS-14.md:12"
+  },
+  {
+   "id": "W-1115-Finance-07",
+   "status": "open",
+   "words": "The orphaned minus $25 refund row on Silas Inglewood is still there with no way to remove it in the app",
+   "evidence": ".claude/reports/FLOWS-14.md:8 (code fixed; OPEN until staging repair runs)"
+  },
+  {
+   "id": "W-1115-Finance-34",
+   "status": "untested",
+   "build": "FLOWS-14",
+   "why": "fixed by FLOWS-14 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Ask $250: largest gift $250, last 3 averaged $150",
+   "evidence": ".claude/reports/FLOWS-14.md:10"
+  },
+  {
+   "id": "W-1115-Fundraising-32",
+   "status": "untested",
+   "build": "FLOWS-19",
+   "why": "fixed by FLOWS-19 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "all 4 rows cite \"step 2, Mail a birthday card\" although the journey has only 1 step",
+   "evidence": ".claude/reports/FLOWS-19.md:45"
+  },
+  {
+   "id": "W-1116-Atlas-01",
+   "status": "untested",
+   "build": "FLOWS-15",
+   "why": "fixed by FLOWS-15 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Atlas answered \"$6,523 in 1 person\"",
+   "evidence": ".claude/reports/FLOWS-15.md:8,33 (not re-checked on staging)"
+  },
+  {
+   "id": "W-1116-Atlas-02",
+   "status": "untested",
+   "build": "FLOWS-16",
+   "why": "fixed by FLOWS-16 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "after choosing \"Prudence and Henry Galbraith\" Atlas answered with the lifetime total",
+   "evidence": ".claude/reports/FLOWS-16.md:14 (not re-checked on staging)"
+  },
+  {
+   "id": "W-1116-Atlas-16",
+   "status": "untested",
+   "build": "FLOWS-16",
+   "why": "fixed by FLOWS-16 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "The Organization tab thank-you preview addresses \"Dear Jordan\"",
+   "evidence": ".claude/reports/FLOWS-16.md:16"
+  },
+  {
+   "id": "W-1116-Atlas-20",
+   "status": "untested",
+   "build": "FLOWS-16",
+   "why": "fixed by FLOWS-16 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "\"Nothing was changed. Saved.\" together with \"Saved 0 things.\"",
+   "evidence": ".claude/reports/FLOWS-16.md:13 (not re-checked on staging)"
+  },
+  {
+   "id": "W-1116-Atlas-24",
+   "status": "untested",
+   "build": "FLOWS-15",
+   "why": "fixed by FLOWS-15 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Records 1,122 ... but the Donors tab says 1,184 donors: 1,122 plus 66 is 1,188.",
+   "evidence": ".claude/reports/FLOWS-15.md:29"
+  },
+  {
+   "id": "W-1116-Atlas-30",
+   "status": "unknown",
+   "words": "\"Take gifts on your giving pages: On\" ... while the same expanded panel offers \"Set up Stripe to accept online donations\"",
+   "evidence": ".claude/reports/FLOWS-15.md:30 (pass), then re-filed as Stripe \"Connected\" header, not re-judged: _briefs/FLOWS-19.md:40"
+  },
+  {
+   "id": "W-1116-Finance-28",
+   "status": "untested",
+   "build": "FLOWS-15",
+   "why": "fixed by FLOWS-15 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "The gift form calls it \"Scholarship Fund (restricted)\" ... the donor profile \"What they support\" calls it \"Scholarship\".",
+   "evidence": ".claude/reports/FLOWS-15.md:32"
+  },
+  {
+   "id": "W-1116-Fundraising-04",
+   "status": "untested",
+   "build": "FLOWS-15",
+   "why": "fixed by FLOWS-15 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "$314,327 to go, 45 days left: about $44,904 a week to finish on time.",
+   "evidence": ".claude/reports/FLOWS-15.md:28"
+  },
+  {
+   "id": "W-1116-Fundraising-07",
+   "status": "untested",
+   "build": "FLOWS-14",
+   "why": "fixed by FLOWS-14 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "This FY shows $1,249.14 where $805,672.28 over 645 gifts is $1,249.10",
+   "evidence": ".claude/reports/FLOWS-14.md:9"
+  },
+  {
+   "id": "W-1116-Fundraising-15",
+   "status": "untested",
+   "build": "FLOWS-18",
+   "why": "fixed by FLOWS-18 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Thank you for your gift of {{gift_amount}} to Harborlight Youth Collective",
+   "evidence": ".claude/reports/FLOWS-18.md:33; first fix .claude/reports/FLOWS-14.md:11"
+  },
+  {
+   "id": "W-1116-Fundraising-34",
+   "status": "untested",
+   "build": "FLOWS-16",
+   "why": "fixed by FLOWS-16 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Confirming Publish with no pending changes ... produced a pink banner",
+   "evidence": ".claude/reports/FLOWS-16.md:16"
+  },
+  {
+   "id": "W-1116-Volunteers-16",
+   "status": "open",
+   "words": "At 02:25 the Calendar listed 9 meetings for Nov 16 to 21",
+   "evidence": ".claude/reports/FLOWS-16.md:11 (not data loss; listing not reproducible, OPEN)"
+  },
+  {
+   "id": "W-1116-Volunteers-35",
+   "status": "unknown",
+   "words": "Groups first load was still showing \"Loading the list of groups...\" after a 10 second cooldown.",
+   "evidence": ".claude/reports/FLOWS-16.md:12 (pass), then deferred as first-load lag needing its own build: _briefs/FLOWS-18.md:45"
+  },
+  {
+   "id": "W-1117-Atlas-01",
+   "status": "open",
+   "words": "the public page says \"Ended on Dec 31, 2026\" and \"Not open yet\"",
+   "evidence": ".claude/reports/FLOWS-18.md:32 (OPEN for the exact quote)"
+  },
+  {
+   "id": "W-1117-Atlas-03",
+   "status": "unknown",
+   "evidence": "_briefs/FLOWS-18.md:45 (deferred)"
+  },
+  {
+   "id": "W-1117-Donors-04",
+   "status": "unknown",
+   "evidence": "_briefs/FLOWS-19.md:40 (not re-judged)"
+  },
+  {
+   "id": "W-1117-Donors-05",
+   "status": "unknown",
+   "evidence": "_briefs/FLOWS-18.md:45 (deferred)"
+  },
+  {
+   "id": "W-1117-Fundraising-01",
+   "status": "untested",
+   "build": "FLOWS-18",
+   "why": "fixed by FLOWS-18 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "a $55,000 gap that is exactly Meridian Foundation's gift",
+   "evidence": ".claude/reports/FLOWS-18.md:34"
+  },
+  {
+   "id": "W-1117-Fundraising-05",
+   "status": "unknown",
+   "evidence": "_briefs/FLOWS-18.md:45 (deferred)"
+  },
+  {
+   "id": "W-1117-Volunteers-19",
+   "status": "open",
+   "words": "We send a note to you, your morning email, each morning at 8am ET",
+   "evidence": ".claude/reports/FLOWS-18.md:36 (fixed sentence; OPEN for the exact quote)"
+  },
+  {
+   "id": "W-1117-Volunteers-30",
+   "status": "untested",
+   "build": "FLOWS-18",
+   "why": "fixed by FLOWS-18 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Spring Paddle on first load labeled Noor Delacroix ($150, 1 gift) as \"Dockside Paddlers\"",
+   "evidence": ".claude/reports/FLOWS-18.md:35"
+  },
+  {
+   "id": "W-1118-Donors-09",
+   "status": "wontfix",
+   "build": null,
+   "why": "Not a defect: Meridian Foundation moved to Donors by FLOWS-18's rule; fleet re-baselined (Donors 1,185 · Contacts 47). Harborlight only.",
+   "note": "Not a build per brief",
+   "evidence": ".claude/reports/FLOWS-19.md:15"
+  },
+  {
+   "id": "W-1118-Donors-T6",
+   "status": "untested",
+   "build": "FLOWS-19",
+   "why": "fixed by FLOWS-19 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Re-engage is 283 (Lapsed 124 plus Lost 159), up from 282 on 2026-11-16, so the lapsed count is not the same as yesterday's walk",
+   "note": "Day-one re-check showed only the fallback line",
+   "evidence": ".claude/reports/FLOWS-19.md:46"
+  },
+  {
+   "id": "W-1118-Finance-24",
+   "status": "untested",
+   "build": "FLOWS-19",
+   "why": "fixed by FLOWS-19 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "the plan does not show in Recurring at all: the Canceled filter shows only Rosamund Pellwether, and searching Recurring for \"QA A3 Target\" with All statuses returns no rows",
+   "note": "Staging re-check partial (needs a write); proven locally and in flows19 §2",
+   "evidence": ".claude/reports/FLOWS-19.md:43"
+  },
+  {
+   "id": "W-1118-Fundraising-T1",
+   "status": "untested",
+   "build": "FLOWS-19",
+   "why": "fixed by FLOWS-19 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "The New-campaign Thank-you starter list card reads \"Hello Silas, Thank you for your gift of $25...\" ... the $25 was a refunded gift",
+   "note": "Same ID string as W-1128-Fundraising-T1 is a different failure; no test file for W-1118-Fundraising-T1",
+   "evidence": ".claude/reports/FLOWS-19.md:42"
+  },
+  {
+   "id": "W-1119-Atlas-13",
+   "status": "untested",
+   "build": "POLISH-15",
+   "why": "fixed by POLISH-15 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "No undo window stated anywhere.",
+   "note": "Also passed in POLISH-11 (#5) and POLISH-13 (#5); fleet repeated twice",
+   "evidence": ".claude/reports/POLISH-15.md:57"
+  },
+  {
+   "id": "W-1119-Donors-T8",
+   "status": "untested",
+   "build": "FLOWS-20",
+   "why": "fixed by FLOWS-20 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "On the empty title leg the Add filter button stays disabled, typing then clearing leaves it disabled with no message, Enter does nothing, and no \"Type the touch's title.\" text appears anywhere.",
+   "evidence": ".claude/reports/FLOWS-20.md:46"
+  },
+  {
+   "id": "W-1120-Donors-16",
+   "status": "untested",
+   "build": "FLOWS-20",
+   "why": "fixed by FLOWS-20 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "re-selecting it reported \"it already had that value\" and did nothing",
+   "evidence": ".claude/reports/FLOWS-20.md:45"
+  },
+  {
+   "id": "W-1120-Donors-T11",
+   "status": "untested",
+   "build": "FLOWS-20",
+   "why": "fixed by FLOWS-20 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Ticking the \"Call about the spring visit\" checkbox on the profile Tasks tab, and the sheet's Mark done, both open the generic Log a touch dialog instead",
+   "evidence": ".claude/reports/FLOWS-20.md:40"
+  },
+  {
+   "id": "W-1120-Donors-T20",
+   "status": "untested",
+   "build": "FLOWS-20",
+   "why": "fixed by FLOWS-20 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Recent changes does not record the bulk touch at all",
+   "evidence": ".claude/reports/FLOWS-20.md:41"
+  },
+  {
+   "id": "W-1120-Fundraising-13",
+   "status": "untested",
+   "build": "FLOWS-20",
+   "why": "fixed by FLOWS-20 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "her Giving tab shows \"By year could not be read: Donor not found\" and \"Could not load fund data.\"",
+   "note": "Fixed with #485/#487 (tab org)",
+   "evidence": ".claude/reports/FLOWS-20.md:43"
+  },
+  {
+   "id": "W-1120-Fundraising-32",
+   "status": "untested",
+   "build": "FLOWS-20",
+   "why": "fixed by FLOWS-20 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "The journey list header reads \"15 entered, 9 in it, 5 exited, 1 completed\", while the editor's stats panel reads Entered 6, Exited 1, Completed 1, In it now 4",
+   "evidence": ".claude/reports/FLOWS-20.md:42"
+  },
+  {
+   "id": "W-1121-Atlas-03",
+   "status": "untested",
+   "build": "ATLAS-12",
+   "why": "fixed by ATLAS-12 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Atlas briefs still read as labeled chips, not a brief, the staging [donor] brief returns a can't-answer line, and a brief does not say 'No conversation logged' when none exists.",
+   "evidence": ".claude/reports/ATLAS-12.md:49"
+  },
+  {
+   "id": "W-1121-Atlas-10",
+   "status": "open",
+   "words": "Settings Brand kit and My profile still take about 10 seconds on a skeleton spinner.",
+   "note": "POLISH-11 #6 passed the skeleton; POLISH-13 #3/#4 OPEN",
+   "evidence": ".claude/reports/POLISH-13.md:13"
+  },
+  {
+   "id": "W-1122-Finance-F7",
+   "status": "fixed",
+   "build": "NUMBERS-10",
+   "test": "tests/fleet/W-1122-Finance-F7.test.js",
+   "words": "The General Operating card reads $5,936,090.34 in 3,483 gifts not on the books yet; its dialog reads 654 transactions, $720,749 net",
+   "note": "NUMBERS-8 and -9 partial first",
+   "evidence": ".claude/reports/NUMBERS-10.md:29"
+  },
+  {
+   "id": "W-1124-Donors-T2",
+   "status": "untested",
+   "build": "NUMBERS-8",
+   "why": "fixed by NUMBERS-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "The Fundraising LYBUNT chip for This FY says 465 people (464 households); clicking it opens Reports LYBUNT with 464 household rows.",
+   "evidence": ".claude/reports/NUMBERS-8.md:41"
+  },
+  {
+   "id": "W-1124-Donors-T4",
+   "status": "untested",
+   "build": "POLISH-11",
+   "why": "fixed by POLISH-11 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Logging a Call touch with a new next step did not show 'This closes the next step' with Keep it open and Close it choices. The new step replaced it by default.",
+   "evidence": ".claude/reports/POLISH-11.md:33"
+  },
+  {
+   "id": "W-1124-Donors-T6",
+   "status": "untested",
+   "build": "POLISH-11",
+   "why": "fixed by POLISH-11 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Save as new showed 'No token provided'... Delete this view also did nothing",
+   "note": "Not reproduced at 2accc61; silent path closed; staging re-check PASS",
+   "evidence": ".claude/reports/POLISH-11.md:36"
+  },
+  {
+   "id": "W-1125-Atlas-05",
+   "status": "untested",
+   "build": "ATLAS-12",
+   "why": "fixed by ATLAS-12 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "'I called Renee Castillo today. She said she will give $5,000 in January. Remind me Jan 5' got 'I can't predict future giving'",
+   "evidence": ".claude/reports/ATLAS-12.md:47"
+  },
+  {
+   "id": "W-1125-Atlas-T3",
+   "status": "untested",
+   "build": "ATLAS-12",
+   "why": "fixed by ATLAS-12 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Atlas gives different counts for the same question by phrasing, with no definition warning: lapsed 200 vs 343, LYBUNT 251 calendar vs 309 in Reports",
+   "note": "Also ATLAS-10 item 7; ATLAS-13 extended",
+   "evidence": ".claude/reports/ATLAS-12.md:44"
+  },
+  {
+   "id": "W-1125-Atlas-T5",
+   "status": "untested",
+   "build": "ATLAS-12",
+   "why": "fixed by ATLAS-12 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Atlas cannot answer 'How much is left on the goal?' or a named-campaign follow-up, while Home shows $136,500 of $180,000 with $43,500 left in one line.",
+   "note": "ATLAS-13 #6b extended (#597)",
+   "evidence": ".claude/reports/ATLAS-12.md:46"
+  },
+  {
+   "id": "W-1125-Finance-37",
+   "status": "fixed",
+   "build": "NUMBERS-10",
+   "test": "tests/fleet/W-1125-Finance-37.test.js",
+   "words": "Tidewater Community Foundation shows $25,000, but the linked person, Granville Thistlewood, has no Gives through section at all.",
+   "evidence": ".claude/reports/NUMBERS-10.md:31"
+  },
+  {
+   "id": "W-1125-Finance-T1",
+   "status": "untested",
+   "build": "POLISH-11",
+   "why": "fixed by POLISH-11 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "The line 'No campaign called Spring. Create it?' never appeared because the pre-existing draft 'Spring mwtwyt8w' partially matches.",
+   "evidence": ".claude/reports/POLISH-11.md:35"
+  },
+  {
+   "id": "W-1125-Finance-T7",
+   "status": "fixed",
+   "build": "POLISH-14",
+   "test": "tests/fleet/W-1125-Finance-T7.test.js",
+   "words": "Report builder, Gifts, Thanked = No shows 123 rows totaling $93,836.91, while Home reads 'Gifts not yet thanked: 7 ($32,000) in the last 30 days'.",
+   "note": "CLOSED-BY POLISH-14 (7c28403); NUMBERS-8/9 partial",
+   "evidence": ".claude/reports/NUMBERS-10.md:30"
+  },
+  {
+   "id": "W-1125-Fundraising-02",
+   "status": "untested",
+   "build": "NUMBERS-8",
+   "why": "fixed by NUMBERS-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Clicking the Raised total ($893,849.91) and clicking 740 gifts both open a dialog headed 'Gifts this fiscal year...' with the body 'No token provided' and no gift rows.",
+   "note": "Not reproduced on a fresh session",
+   "evidence": ".claude/reports/NUMBERS-8.md:40"
+  },
+  {
+   "id": "W-1125-Fundraising-17",
+   "status": "untested",
+   "build": "NUMBERS-8",
+   "why": "fixed by NUMBERS-8 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "As Ana Ruiz, who has never given, the Thank you major gift preview reads 'Thank you for your gift of your gift.'",
+   "evidence": ".claude/reports/NUMBERS-8.md:43"
+  },
+  {
+   "id": "W-1125-Volunteers-T2",
+   "status": "untested",
+   "build": "POLISH-11",
+   "why": "fixed by POLISH-11 before fleet IDs became tests (GUARD-1, 29 Nov); not backfilled",
+   "words": "Mark as former... showed an Undo banner... after navigating to Volunteers to verify the count, the Undo banner was gone.",
+   "evidence": ".claude/reports/POLISH-11.md:34"
+  },
+  {
+   "id": "W-1126-Atlas-01",
+   "status": "fixed",
+   "build": "ATLAS-12",
+   "test": "tests/fleet/W-1126-Atlas-01.test.js",
+   "words": "'How much did Atkinson give?' silently merges two different Atkinson givers into $54,807 with no disambiguation.",
+   "note": "Same ID also used for 'Reports show [a donor] lifetime $31,700 while his profile and Atlas say $27,600' (NUMBERS-9 #4, fixed in code, OPEN on staging: .claude/reports/NUMBERS-9.md:41). Prod AI-on shape not reproduced.",
+   "evidence": ".claude/reports/ATLAS-12.md:45"
+  },
+  {
+   "id": "W-1126-Atlas-02",
+   "status": "untested",
+   "build": "ATLAS-12",
+   "why": "fixed by ATLAS-12; reachable at the API, not backfilled in GATE-1",
+   "words": "'stopped monthly' found only 1 canceled gift while Home Drifting shows monthly donors Atlas does not list.",
+   "evidence": ".claude/reports/ATLAS-12.md:48"
+  },
+  {
+   "id": "W-1126-Atlas-03",
+   "status": "fixed",
+   "build": "HONEST-2",
+   "test": "tests/fleet/W-1126-Atlas-03.test.js",
+   "words": "Settings Atlas points to an AI switch in Your Data that does not exist there... blank giving-level values save silently with no error while very long values give an Internal server error.",
+   "evidence": ".claude/reports/HONEST-2.md:52"
+  },
+  {
+   "id": "W-1126-Donors-09",
+   "status": "fixed",
+   "build": "POLISH-13",
+   "test": "tests/fleet/W-1126-Donors-09.test.js",
+   "words": "Everyone and Contacts flicker between 1,232 and 1,233 and 113 and 114 in the same session",
+   "note": "1b in-session flicker not reproduced, OPEN for the fleet",
+   "evidence": ".claude/reports/POLISH-13.md:32"
+  },
+  {
+   "id": "W-1126-Donors-T3",
+   "status": "untested",
+   "build": "NUMBERS-9",
+   "why": "fixed by NUMBERS-9; reachable at the API, not backfilled in GATE-1",
+   "words": "A printed letter understates a multi-gift donor's deductible by $100: [donor] gave $600, list deductible $410, but his letter says deductible $310",
+   "note": "Staging re-check OPEN (no screen records FMV): .claude/reports/NUMBERS-9.md:39",
+   "evidence": ".claude/reports/NUMBERS-9.md:13"
+  },
+  {
+   "id": "W-1126-Finance-01",
+   "status": "fixed",
+   "build": "NUMBERS-9",
+   "test": "tests/fleet/W-1126-Finance-01.test.js",
+   "words": "Directory shows Last gift $50 gross while Lifetime is $35 net after a $15 refund.",
+   "evidence": ".claude/reports/NUMBERS-9.md:40"
+  },
+  {
+   "id": "W-1126-Finance-02",
+   "status": "fixed",
+   "build": "FRESH-3",
+   "test": "tests/fleet/W-1126-Finance-02.test.js",
+   "note": "words are the brief's paraphrase; 5b fixed in #555",
+   "evidence": ".claude/reports/FRESH-3.md:17"
+  },
+  {
+   "id": "W-1126-Finance-03",
+   "status": "fixed",
+   "build": "POLISH-13",
+   "test": "tests/fleet/W-1126-Finance-03.test.js",
+   "words": "Deleting a donor's only gift leaves the 'Call to say thank you' next step and note in place",
+   "note": "2b 'What they support reads General Operating $125,000 instead of Gala Reserve' OPEN, not reproduced (.claude/reports/POLISH-13.md:12); W-1127-Finance-03 (repeat) has a test",
+   "evidence": ".claude/reports/POLISH-13.md:33"
+  },
+  {
+   "id": "W-1126-Fundraising-01",
+   "status": "fixed",
+   "build": "FRESH-3",
+   "test": "tests/fleet/W-1126-Fundraising-01.test.js",
+   "words": "The Campaigns list says 'No campaigns yet' while Overview lists 5 active goal campaigns",
+   "note": "Not reproduced in 20 min; empty state tightened; staging re-check FIXED",
+   "evidence": ".claude/reports/FRESH-3.md:23"
+  },
+  {
+   "id": "W-1126-Fundraising-02",
+   "status": "fixed",
+   "build": "HONEST-2",
+   "test": "tests/fleet/W-1126-Fundraising-02.test.js",
+   "words": "One-time suggested amounts read 25, 50, 999, 250, 500 out of order",
+   "note": "HONEST-2 5a passed (HONEST-2.md:53); 5b Write with AI signed-out and 5c Steps skipped OPEN, not reproduced (HONEST-2.md:20-21)",
+   "evidence": ".claude/reports/POLISH-15.md:18"
+  },
+  {
+   "id": "W-1126-Fundraising-03",
+   "status": "untested",
+   "build": "HONEST-2",
+   "why": "fixed by HONEST-2; reachable at the API, not backfilled in GATE-1",
+   "words": "The Atlas thank-you draft for [donor] copies the 'QA A1 About:' prefix verbatim into a donor email and names no person.",
+   "note": "Not walkable on staging (AI off); honest2 §6",
+   "evidence": ".claude/reports/HONEST-2.md:22"
+  },
+  {
+   "id": "W-1126-Integrations-01",
+   "status": "untested",
+   "build": "HONEST-3",
+   "why": "fixed by HONEST-3; reachable at the API, not backfilled in GATE-1",
+   "words": "Connection badges claim Connected or Working while the panels say nothing flowing, no sign-in held, 0 receipts ever sent with 273 gifts and $261,998.91 waiting",
+   "note": "HONEST-2 #1 first; HONEST-4 #3 extended",
+   "evidence": ".claude/reports/HONEST-3.md:32"
+  },
+  {
+   "id": "W-1126-Integrations-02",
+   "status": "untested",
+   "build": "HONEST-3",
+   "why": "fixed by HONEST-3; reachable at the API, not backfilled in GATE-1",
+   "words": "the 'A connection stops working' email checkbox is unchecked and staff email is off org-wide, so the alert still reaches nobody by email.",
+   "evidence": ".claude/reports/HONEST-3.md:33"
+  },
+  {
+   "id": "W-1126-Integrations-03",
+   "status": "untested",
+   "build": "HONEST-4",
+   "why": "fixed by HONEST-4; reachable at the API, not backfilled in GATE-1",
+   "words": "only 2 slots in the next 30 days ... nothing in December 2026 or January 2027",
+   "note": "Same ID used for 'Choose a plan loops' (HONEST-2 #3, PASS .claude/reports/HONEST-2.md:51). Three-weeks path needs Calendly (prod token)",
+   "evidence": ".claude/reports/HONEST-4.md:43"
+  },
+  {
+   "id": "W-1126-Integrations-04",
+   "status": "untested",
+   "build": "HONEST-3",
+   "why": "fixed by HONEST-3; reachable at the API, not backfilled in GATE-1",
+   "words": "Harborlight giving and Harbor Run event pages still say Opens soon with no amounts, mission, EIN, name, date, or location.",
+   "evidence": ".claude/reports/HONEST-3.md:37"
+  },
+  {
+   "id": "W-1126-Integrations-05",
+   "status": "fixed",
+   "build": "HONEST-3",
+   "test": "tests/fleet/W-1126-Integrations-05.test.js",
+   "words": "Square still says 1 item is not classified while its review shows all 6 classified ... PayPal history keeps no counts ... Public pages still list file-only and unavailable tools as connections.",
+   "note": "3a fixed locally only; 3b/3c OPEN until a second check exists (HONEST-3.md:34-35); HONEST-4 #7 also cites -05 for /book",
+   "evidence": ".claude/reports/HONEST-3.md:36"
+  },
+  {
+   "id": "W-1126-Settings-01",
+   "status": "open",
+   "words": "An uploaded logo renders as a solid green square... a revoked invite row stays visible with greyed buttons... the Major Gifts tab copy ends mid-sentence.",
+   "note": "Revoked invite and Major Gifts copy fixed (HONEST-2 4d/4e); logo OPEN not reproduced in HONEST-2 and again in POLISH-15 6a",
+   "evidence": ".claude/reports/HONEST-2.md:16"
+  },
+  {
+   "id": "W-1126-Volunteers-01",
+   "status": "untested",
+   "build": "FRESH-4",
+   "why": "fixed by FRESH-4; reachable at the API, not backfilled in GATE-1",
+   "words": "Schedule conflicts stays 0 in both weeks while shift cards show conflict tags for overlapping shifts, and Mark as former creates no Recent changes entry.",
+   "note": "FRESH-4 4c added the empty-hours ask (.claude/reports/FRESH-4.md:14)",
+   "evidence": ".claude/reports/FRESH-3.md:23"
+  },
+  {
+   "id": "W-1126-Volunteers-02",
+   "status": "fixed",
+   "build": "FRESH-3",
+   "test": "tests/fleet/W-1126-Volunteers-02.test.js",
+   "note": "words are the brief's paraphrase; OPEN on staging (walk org's page unpublished), fixed in code",
+   "evidence": ".claude/reports/FRESH-3.md:15"
+  },
+  {
+   "id": "W-1127-Atlas-02",
+   "status": "fixed",
+   "build": "ATLAS-13",
+   "test": "tests/fleet/W-1127-Atlas-02.test.js",
+   "words": "prod Atlas still can't say Top 100 is off or where to turn it on",
+   "evidence": ".claude/reports/ATLAS-13.md:72"
+  },
+  {
+   "id": "W-1127-Finance-01",
+   "status": "fixed",
+   "build": "NUMBERS-11",
+   "test": "tests/fleet/W-1127-Finance-01.test.js",
+   "words": "A next-move draft merges two same-day gifts ($1,000 plus $25) into 'Your gift of $1,025' as if one gift",
+   "note": "NUMBERS-10 #4 draft fixed, header OPEN",
+   "evidence": ".claude/reports/NUMBERS-11.md:55"
+  },
+  {
+   "id": "W-1127-Finance-02",
+   "status": "fixed",
+   "build": "NUMBERS-10",
+   "test": "tests/fleet/W-1127-Finance-02.test.js",
+   "words": "a director footing the file to the import still gets a different total without the scheduled-gift explanation in the headline.",
+   "evidence": ".claude/reports/NUMBERS-10.md:34"
+  },
+  {
+   "id": "W-1127-Finance-03",
+   "status": "fixed",
+   "build": "NUMBERS-10",
+   "test": "tests/fleet/W-1127-Finance-03.test.js",
+   "words": "Delete on a written-off $1,200 pledge opens a dialog promising removal, confirms with no feedback, and the pledge is still there after reload",
+   "evidence": ".claude/reports/NUMBERS-10.md:34"
+  },
+  {
+   "id": "W-1127-Fundraising-02",
+   "status": "untested",
+   "build": "POLISH-15",
+   "why": "fixed by POLISH-15; browser-only (a client control or drag), not backfilled in GATE-1: the next brief that touches it adds the test",
+   "words": "Grip drag to move a block failed twice with no feedback, hover between blocks shows no plus, toolbar Undo after direct typing is disabled",
+   "note": "2c leave-without-saving: fleet's exact failure not reproduced",
+   "evidence": ".claude/reports/POLISH-15.md:51"
+  },
+  {
+   "id": "W-1127-Integrations-05",
+   "status": "untested",
+   "build": "HONEST-3",
+   "why": "fixed by HONEST-3; browser-only (a client control or drag), not backfilled in GATE-1: the next brief that touches it adds the test",
+   "words": "The book-a-call calendar iframe sat on 'Loading available times...' for more than 30 seconds before loading",
+   "evidence": ".claude/reports/HONEST-3.md:39"
+  },
+  {
+   "id": "W-1127-Public-01",
+   "status": "fixed",
+   "build": "HONEST-3",
+   "test": "tests/fleet/W-1127-Public-01.test.js",
+   "words": "/volunteer/harborlight returns Not found on production",
+   "evidence": ".claude/reports/HONEST-3.md:38"
+  },
+  {
+   "id": "W-1127-Settings-01",
+   "status": "untested",
+   "build": "POLISH-15",
+   "why": "fixed by POLISH-15; reachable at the API, not backfilled in GATE-1",
+   "words": "the 'What Atlas did' panel has no Undo control in the panel itself",
+   "note": "Brief also groups '1 campaigns mapped' and the Rufus sidebar Next step (6b/6c fixed, click check only)",
+   "evidence": ".claude/reports/POLISH-15.md:56"
+  },
+  {
+   "id": "W-1127-Settings-02",
+   "status": "untested",
+   "build": "POLISH-15",
+   "why": "fixed by POLISH-15; browser-only (a client control or drag), not backfilled in GATE-1: the next brief that touches it adds the test",
+   "words": "Timezone options are all disabled with no reason, Setup Step 5 Continue stays disabled after the step is marked done with no explanation",
+   "note": "4b Step 5 Continue / $10,000 preset OPEN, not found (POLISH-15.md:22)",
+   "evidence": ".claude/reports/POLISH-15.md:55"
+  },
+  {
+   "id": "W-1127-Settings-03",
+   "status": "open",
+   "words": "An uploaded logo still renders as a solid green square indistinguishable from the prior one",
+   "note": "Atlas repeats, Top 100-off and Statement imports parts fixed (POLISH-15 5c-5e); the logo (repeat of W-1126-Settings-01) OPEN, not found",
+   "evidence": ".claude/reports/POLISH-15.md:31"
+  },
+  {
+   "id": "W-1127-Volunteers-01",
+   "status": "fixed",
+   "build": "NUMBERS-10",
+   "test": "tests/fleet/W-1127-Volunteers-01.test.js",
+   "words": "The event showed 'First-time givers 1' for a person whose first gift earlier the same day was not at that event.",
+   "evidence": ".claude/reports/NUMBERS-10.md:33"
+  },
+  {
+   "id": "W-1127-Volunteers-02",
+   "status": "untested",
+   "build": "POLISH-15",
+   "why": "fixed by POLISH-15; browser-only (a client control or drag), not backfilled in GATE-1: the next brief that touches it adds the test",
+   "words": "Clicking an hour option in the Meeting time picker closes the whole dialog without saving, and a quick calendar drag gives no feedback",
+   "evidence": ".claude/reports/POLISH-15.md:52"
+  },
+  {
+   "id": "W-1128-Atlas-02",
+   "status": "fixed",
+   "build": "ATLAS-13",
+   "test": "tests/fleet/W-1128-Atlas-02.test.js",
+   "words": "a January 2026 list included someone whose last gift was Apr 5, 2026",
+   "evidence": ".claude/reports/ATLAS-13.md:71"
+  },
+  {
+   "id": "W-1128-Atlas-T6",
+   "status": "fixed",
+   "build": "ATLAS-13",
+   "test": "tests/fleet/W-1128-Atlas-T6.test.js",
+   "words": "'List them' looks only at the immediately preceding answer ... and cannot refer back to an earlier list in the same conversation",
+   "evidence": ".claude/reports/ATLAS-13.md:68"
+  },
+  {
+   "id": "W-1128-Donors-01",
+   "status": "fixed",
+   "build": "NUMBERS-11",
+   "test": "tests/fleet/W-1128-Donors-01.test.js",
+   "words": "Epsilon's thank-you banner thanks a $100 gift on Oct 27, 2026 while his sidebar Next step names a $100 gift on Sep 27, 2025.",
+   "evidence": ".claude/reports/NUMBERS-11.md:57"
+  },
+  {
+   "id": "W-1128-Finance-01",
+   "status": "fixed",
+   "build": "NUMBERS-11",
+   "test": "tests/fleet/W-1128-Finance-01.test.js",
+   "words": "Finance Posted plus Waiting plus History gift counts sum to 5,157 against an expected 5,190 after imports, 33 gifts short",
+   "evidence": ".claude/reports/NUMBERS-11.md:56"
+  },
+  {
+   "id": "W-1128-Finance-02",
+   "status": "fixed",
+   "build": "NUMBERS-11",
+   "test": "tests/fleet/W-1128-Finance-02.test.js",
+   "words": "The Annual report says 45 donors for stagewalk FY2026-27 while Year over year says 46 donors for the same year",
+   "note": "Written as 'W-1128-Finance-01 and -02' in the brief, so the regex sees only -01",
+   "evidence": ".claude/reports/NUMBERS-11.md:56"
+  },
+  {
+   "id": "W-1128-Finance-03",
+   "status": "untested",
+   "build": "NUMBERS-11",
+   "why": "fixed by NUMBERS-11; browser-only (a client control or drag), not backfilled in GATE-1: the next brief that touches it adds the test",
+   "words": "Recording a refund with an empty Reason fails silently ... a new grant's Ask default of 50,000 was not saved, with board and detail showing $0",
+   "evidence": ".claude/reports/NUMBERS-11.md:58"
+  },
+  {
+   "id": "W-1128-Fundraising-T1",
+   "status": "fixed",
+   "build": "NUMBERS-11",
+   "test": "tests/fleet/W-1128-Fundraising-T1.test.js",
+   "words": "Mark sent removes the row at once with no toast and no Undo in either org.",
+   "evidence": ".claude/reports/NUMBERS-11.md:49"
+  },
+  {
+   "id": "W-1128-Integrations-N4",
+   "status": "untested",
+   "build": "HONEST-4",
+   "why": "fixed by HONEST-4; reachable at the API, not backfilled in GATE-1",
+   "words": "Stripe gift sync Working at 100 percent",
+   "evidence": ".claude/reports/HONEST-4.md:36"
+  },
+  {
+   "id": "W-1128-Settings-01",
+   "status": "fixed",
+   "build": "NUMBERS-11",
+   "test": "tests/fleet/W-1128-Settings-01.test.js",
+   "words": "Giving tab 55 gifts, profile 'gave 51 times this fiscal year', Room to give 'gave $325 once in 2026 and usually gives $11'",
+   "evidence": ".claude/reports/NUMBERS-11.md:57"
+  },
+  {
+   "id": "W-1128-Volunteers-02",
+   "status": "untested",
+   "build": "NUMBERS-11",
+   "why": "fixed by NUMBERS-11; browser-only (a client control or drag), not backfilled in GATE-1: the next brief that touches it adds the test",
+   "words": "A New Event form with a name typed was silently discarded by the browser Back button.",
+   "evidence": ".claude/reports/NUMBERS-11.md:62"
+  }
+ ]
+}

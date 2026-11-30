@@ -1,5 +1,6 @@
 // fleet: "card $720,749 from 654 transactions vs dialog on-books $745,561.13, transactions in $745,479, difference $82.13. Tonight the $82.13 is named as card fees donors covered on 4 gifts whose ledger rows foot exactly."
 // fixed by: NUMBERS-10
+// inputs: Finance → a fund card, then its dialog, then Transactions filtered to the fund (a covered card fee among the gifts) (made-up data in the test's own org)
 //
 // One fund: a plain $300 gift, a $26.06 card gift whose donor covered $1.06 (posted at the charge, as recordGift
 // does), a $51.81 gift whose $1.81 fee row was posted before the fee (the old seed's way), $40 of income and a $120

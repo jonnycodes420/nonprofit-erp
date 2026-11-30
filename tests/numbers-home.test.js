@@ -1,4 +1,5 @@
 // NUMBERS-3 · ONE HOME FOR EVERY GIVING NUMBER: shared/numbers/, by hand.
+// guards: INV-1 (docs/INVARIANTS.md)
 //
 // Each module against rows worked out by hand below, never against the app's
 // own SQL (ARCHITECTURE.md, Tests). Fast: no browser and no HTTP; the SQL

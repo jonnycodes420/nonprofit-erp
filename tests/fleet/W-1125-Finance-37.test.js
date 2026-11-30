@@ -1,5 +1,6 @@
 // fleet: "Tidewater Community Foundation shows Lifetime $25,000, but Granville Thistlewood shows no giving totals and no Gives through amount, and his sidebar says Tidewater's gifts are its own."
 // fixed by: NUMBERS-10
+// inputs: a foundation profile and the profile of the person linked to it as its program officer (made-up data in the test's own org)
 //
 // A foundation gives $25,000 in four gifts; a person is linked to it as its program officer (the fleet's link). His
 // Gives through reads the foundation at $25,000 as soft credit, the rail never says the foundation's gifts are its own,

@@ -1,5 +1,6 @@
 // fleet: "The Annual report says 45 donors for stagewalk FY2026-27 while Year over year says 46 donors for the same year, and fund names still appear in two spellings."
 // fixed by: NUMBERS-11
+// inputs: Reports → Annual report and Year over year for one fiscal year; the fund list with two spellings of one fund (made-up data in the test's own org)
 //
 // This year one person gave $100 and one gave $75 that was refunded in full. The Annual report and Year over year both
 // say 1 donor (one donor-count rule; a gift refunded in full makes nobody a donor). Two funds, "Scholarship Fund" and

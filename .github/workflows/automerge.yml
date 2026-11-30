@@ -24,22 +24,31 @@
 # own settings choose squash, so no method flag is passed),
 # and the queue tests it on top of the PRs ahead of it before it lands. Without
 # the queue rule it is exactly the old squash auto-merge.
+#
+# GATE-1 item 3 · A PR THAT CHANGES A SENTENCE IN docs/INVARIANTS.md WAITS FOR JONATHAN. While its
+# `invariants/approved` status is not success (invariants.yml sets it pending; only /ops's Approve
+# sets success), auto-merge is not turned on, and is turned off if a push adds the change. When
+# /ops approves, the `status` event below turns it on for that PR.
 name: Automerge
 
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
     branches: [main]
+  status:
 
 permissions:
   contents: read
+  pull-requests: read
+  statuses: read     # GATE-1: invariants/approved
 
 jobs:
   enable:
     # Only PRs from this repo (a fork's PR never gets the secret), never a draft,
     # never one labelled `no-automerge`.
     if: >-
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.draft == false
       && !contains(github.event.pull_request.labels.*.name, 'no-automerge')
     runs-on: ubuntu-24.04
@@ -65,6 +74,19 @@ jobs:
             echo "main has no required status check, so auto-merge would merge before CI; merge by hand"
             exit 0
           fi
+          # GATE-1: a change to a sentence waits for Jonathan's Approve on /ops.
+          PR_NUMBER="${PR_URL##*/}"
+          HEAD_SHA=$(GH_TOKEN="$READ_TOKEN" gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .head.sha)
+          BASE_SHA=$(GH_TOKEN="$READ_TOKEN" gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .base.sha)
+          touched=$(GH_TOKEN="$READ_TOKEN" gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename' | grep -cx 'docs/INVARIANTS.md' || true)
+          if [ "$touched" != "0" ] && GH_TOKEN="$READ_TOKEN" gh api "repos/$REPO/contents/docs/INVARIANTS.md?ref=$BASE_SHA" --silent 2>/dev/null; then
+            approved=$(GH_TOKEN="$READ_TOKEN" gh api "repos/$REPO/commits/$HEAD_SHA/status" --jq '[.statuses[] | select(.context == "invariants/approved")][0].state // ""')
+            if [ "$approved" != "success" ]; then
+              gh pr merge --disable-auto "$PR_URL" >/dev/null 2>&1 || true
+              echo "this PR changes docs/INVARIANTS.md: auto-merge waits for Jonathan's Approve on /ops (invariants/approved is ${approved:-not set})"
+              exit 0
+            fi
+          fi
           queue=$(GH_TOKEN="$READ_TOKEN" gh api "repos/$REPO/rules/branches/main" \
             --jq '[.[] | select(.type == "merge_queue")] | length')
           if [ "${queue:-0}" != "0" ]; then
@@ -73,3 +95,23 @@ jobs:
           else
             gh pr merge --auto --squash --delete-branch "$PR_URL"
           fi
+
+  # GATE-1 item 3 · Jonathan approved a sentence change on /ops: invariants/approved turned success
+  # on a PR's head, so that PR's auto-merge is turned on now (it waits for `test` as always).
+  approved:
+    if: github.event_name == 'status' && github.event.context == 'invariants/approved' && github.event.state == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Turn on auto-merge for the approved PR
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN }}
+          READ_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.sha }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "AUTOMERGE_TOKEN not set; merge by hand"; exit 0; fi
+          for url in $(GH_TOKEN="$READ_TOKEN" gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[] | select(.state == "open" and .draft == false and .head.sha == "'"$SHA"'" and ([.labels[].name] | index("no-automerge") | not)) | .html_url'); do
+            echo "invariants/approved on ${SHA:0:7}: turning auto-merge on for $url"
+            gh pr merge --auto --squash --delete-branch "$url"
+          done

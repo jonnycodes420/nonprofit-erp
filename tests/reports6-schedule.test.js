@@ -1,4 +1,5 @@
 // tests/reports6-schedule.test.js · REPORTS-6 item 1. A SCHEDULED REPORT GOES ONLY WHERE IT WAS SENT.
+// guards: INV-14 (docs/INVARIANTS.md)
 //
 // The one new test of the build, and it guards donor data and email: a report
 // leaves the building as a PDF, to people with no Steward login. So:

@@ -34,6 +34,11 @@ export function PreviewView({ p, onConfirm, onCancel, busy }) {
       {i.words ? <div style={{ fontSize: 13, marginTop: 2 }}>{i.words}</div> : null}
       {i.evidence ? <div style={{ fontSize: 12, opacity: 0.7, marginTop: 2, overflowWrap: "anywhere" }}>evidence {i.evidence}</div> : null}
     </div>)}
+    {(p.gate || []).length > 0 && <div data-testid="import-gate" style={{ marginTop: 10 }}>
+      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Build verdicts (GATE-1), shown under Fleet verdicts as soon as you confirm</div>
+      {p.gate.map(g => <div key={(g.id || g.build) + g.verdict} style={row}><span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12 }}>{g.id || `${g.build} verdict`}</span>{" "}
+        <b style={{ fontSize: 12 }}>{g.verdict}</b>{g.words ? <span style={{ fontSize: 13 }}> · {g.words}</span> : null}</div>)}
+    </div>}
     {p.unread.length > 0 && <div data-testid="import-unread" style={{ marginTop: 10, background: CREAM, borderRadius: 6, padding: "8px 10px" }}>
       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{countLabel(p.unread.length, "line")} not read</div>
       {p.unread.map(u => <div key={u.line} style={{ fontSize: 12, margin: "2px 0" }}>Line {u.line}: {u.text} <span style={{ opacity: 0.7 }}>({u.why})</span></div>)}

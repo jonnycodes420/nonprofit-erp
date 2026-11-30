@@ -1,4 +1,5 @@
 // tests/fix52-import-undo.test.js: FIX-52. IMPORT UNDO, HONEST RECEIPTS, NO
+// guards: INV-6 (docs/INVARIANTS.md)
 // TIMEOUTS. The build's one new test (it guards donor data: an import that
 // went wrong must come back out, whole).
 //

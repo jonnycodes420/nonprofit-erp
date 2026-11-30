@@ -1,4 +1,5 @@
 // BUILD-21 Part 3 — "every gift stamps fin_transactions exactly once".
+// guards: INV-4 (docs/INVARIANTS.md)
 // Local scratch server + Postgres (tests/README.md recipe). No external creds.
 //
 // The bug: logging a gift from a donor profile created TWO ledger rows — one
