@@ -99,8 +99,9 @@ const PROBE = () => {
   dc.listsPeople = el => { const box = el && el.closest('section, [role=tabpanel], [role=dialog], .home-card, article, [data-testid]:not(button):not(a)');
     return !!(box && box !== document.body && box.querySelector('a[href^="/donors/"]')); };
   dc.people = () => [...new Set([...document.querySelectorAll('.app-content a[href^="/donors/"]')].filter(shown).map(el => el.getAttribute("href").split(/[?#]/)[0]))];
-  dc.rowTexts = () => [...new Set([...document.querySelectorAll('.app-content li, .app-content tr, .app-content [role=row], .app-content [data-testid$="-row"]')]
-    .filter(shown).map(el => (el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 120)).filter(Boolean))];
+  // and when the list isn't people, the page's lines of text (a deposit or a timeline entry is often a plain div)
+  dc.rowTexts = () => { const m = document.querySelector(".app-content") || document.body;
+    return [...new Set((m.innerText || "").split("\n").map(t => t.replace(/\s+/g, " ").trim()).filter(Boolean))]; };
   dc.oneChoice = () => [...document.querySelectorAll(".app-content select")].filter(el => shown(el) && !el.disabled && el.options.length <= 1)
     .map(el => (el.getAttribute("aria-label") || el.getAttribute("data-testid") || (el.options[0] && el.options[0].text) || "a menu").slice(0, 60));
   dc.noRecord = () => [...document.querySelectorAll("a[href]")].filter(el => shown(el) && /\/(undefined|null|NaN)(?=[/?#]|$)/.test(el.getAttribute("href") || ""))
@@ -109,8 +110,8 @@ const PROBE = () => {
 };
 // TRUST-3 item 6 · the rules the fleet's six got past, each with its case:
 //   · "12 are coming up · Show them" re-rendered the same capped list: any change to the page counted. A control that
-//     names a number and says Show them, Show all or Show N more must put at least half that many people (or rows) on
-//     screen that were not there before (or navigate, or open a dialog). Main's Show them redrew the same people in another layout.
+//     names a number and says Show them, Show all or Show N more must put at least half that many (at most 10) people
+//     (or, for a list that isn't people, lines) on screen that were not there before (or navigate, or open a dialog). Main's Show them redrew the same people in another layout.
 //   · Recent gifts' links were real links (counted without a click) to /donors/undefined. A real link that names no
 //     record (…/undefined, …/null) is dead.
 //   · "Tag: any" was a <select>, never in the list of controls. A menu on screen with one choice or none is dead.
@@ -137,7 +138,7 @@ async function clickAndWatch(page, scope, key, { onDialogBox, want = 0 } = {}) {
   const byPeople = before.listsPeople && before.people.length > 0, had = new Set(byPeople ? before.people : before.rows);
   // Some of the N may already be on screen elsewhere (Home's five, First thing), so it asks for most of them: at least
   // half. The fleet's Show them brought none.
-  const need = Math.max(1, Math.ceil(want / 2));
+  const need = Math.max(1, Math.min(10, Math.ceil(want / 2)));   // and at most 10: a long list may draw a page at a time
   const handle = await page.evaluateHandle(([s, k]) => window.__dc.find(s, k), [scope || null, key]);
   const el = handle.asElement();
   let clicked = false;
