@@ -4,6 +4,7 @@
 // each other's functions at CALL time only (ESM live bindings), never at
 // module-evaluation time. tests/import-workbook-v3 + custom-fields pin both
 // load orders.
+import { kindOfWords } from "./importRowKind.js";
 import { membershipColumns } from "./membershipImport.js";
 import { parseExclusionValue } from "./customFieldShape.js";
 import { tokenizeText, containsTokenRun, eitherContainsTokenRun } from "./textMatch.js";
@@ -2077,20 +2078,9 @@ export function classifyGiftStage(raw) {
   return { kind: "not_received", label: `a stage Steward does not know: "${String(raw).trim()}"`, known: false };
 }
 
-const GIFT_TYPE_CASH = new Set(["", "cash", "check", "credit card", "cc", "ach", "online", "venmo", "stock", "recurring", "grant", "eft", "wire", "paypal", "card"]);
-export function classifyGiftType(raw) {
-  const t = String(raw ?? "").trim().toLowerCase();
-  if (GIFT_TYPE_CASH.has(t)) return { kind: "gift" };
-  if (t === "bequest") return { kind: "gift", neverSolicit: true };
-  if (t === "matching gift" || t === "matching" || t === "corporate match") return { kind: "gift", matching: true };
-  if (t === "pledge") return { kind: "pledge" };
-  if (t === "pledge payment" || t === "pledge installment") return { kind: "pledge_payment" };
-  if (t === "soft credit" || t === "soft-credit" || t === "softcredit") return { kind: "soft_credit" };
-  if (t === "in-kind" || t === "in kind" || t === "inkind" || t === "gik") return { kind: "in_kind" };
-  if (t === "refund") return { kind: "refund" };
-  if (t === "reversal") return { kind: "reversal" };
-  return { kind: "unrecognized" };
-}
+// TYPES-1: the one word rule for a row's kind, shared with the one reader and Gift history
+// ("soft_credit" and "pledge_payment" were money received here; shared/importRowKind.js).
+export function classifyGiftType(raw) { return kindOfWords(raw); }
 
 // Notes-borne attribution: the person a corporate match or DAF grant belongs
 // to. "Match for Jane Smith" · "MG: Smith, Jane" · "recommended by X" ·

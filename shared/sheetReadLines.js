@@ -7,6 +7,8 @@
 // these and re-exports countLines.
 import { countLabel as plural } from "./countWords.js";
 import { pledgeMoneyWords } from "./pledgeWords.js";
+import { noteFlagsOf } from "./importGiftRules.js";
+import { receiptOf } from "./importReceipt.js";   // TYPES-1: a note that says deceased is offered like do not contact
 
 const s = v => (v == null ? "" : String(v)).replace(/\s+/g, " ").trim();
 const fmt$ = c => (c < 0 ? "-$" : "$") + (Math.abs(Math.round(c)) / 100).toLocaleString("en-US", { minimumFractionDigits: (c % 100) ? 2 : 0, maximumFractionDigits: 2 });
@@ -48,8 +50,8 @@ export function countLines(u) {
     const pledgeRows = new Set(onSheets(u.pledges || []).map(g => `${g.sheet}:${g.line}`)).size;
     const asideOn = onSheets(L.setAside || []).length;
     const otherRows = rows - giftRows - pledgeRows - asideOn;
-    if (rows && (rows !== gifts || nPledges || asideOn)) out.push({ kind: "giftRows", sentence: `${plural(rows, "row")} on the gift ${giftSheets.length === 1 ? "sheet" : "sheets"} = ${plural(giftRows, "gift")}`
-      + (pledgeRows ? ` + ${plural(pledgeRows, "pledge")}` : "") + ` + ${N(asideOn)} set aside` + (otherRows > 0 ? ` + ${plural(otherRows, "row")} read as people or notes` : "") });
+    // TYPES-1: the one receipt's line (shared/importReceipt.js), never a count of its own: a refund or a soft credit was "a row read as people or notes"
+    if (rows && (rows !== gifts || nPledges || asideOn || otherRows)) out.push({ kind: "giftRows", sentence: receiptOf(u).sentence.replace(/ [✓✗]$/, "") });
   }
   const depQ = (u.questions || []).find(q => q.id === "giftsDeposited");
   if (depQ && depQ.count !== gifts) out.push({ kind: "deposit", sentence: `The deposit question asks about ${plural(depQ.count, "gift")} of the ${N(gifts)}: ${N(gifts - depQ.count)} ${gifts - depQ.count === 1 ? "is" : "are"} not asked about` });
@@ -266,7 +268,9 @@ export function notePreferences(person, cells, sheet, line) {
   for (const c of cells) {
     if (!NOTE_ROLES.has(c.role)) continue;
     const v = c.value;
-    if (!(v && v.length > 3 && PREF_SAYS_RE.test(v) && PREF_ABOUT_RE.test(v))) continue;
+    // TYPES-1: "Deceased 2024" and "Passed away March 2025" read like no preference wording, so they were never offered;
+    // a note whose words are one of the flags (deceased, do not contact, mail, email) is listed too, and sets nothing until she says
+    if (!(v && v.length > 3 && ((PREF_SAYS_RE.test(v) && PREF_ABOUT_RE.test(v)) || noteFlagsOf(v).length))) continue;
     person.prefNotes = person.prefNotes || [];
     if (!person.prefNotes.some(x => x.value === v)) person.prefNotes.push({ header: c.header, value: v.slice(0, 200), sheet, line });
   }

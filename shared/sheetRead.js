@@ -38,6 +38,7 @@ import { applySheetKinds, linkGiftSheetsById, joinSentence, sheetsSetAside } fro
 import { rowChecks, rowCheckLists } from "./importRowChecks.js";   // IMPORT-11: the cap, copies, far outside, future-dated
 import * as GR from "./importGiftRules.js";
 import { typeSaysPledge, typeSaysPayment, linkTypePayments, softCreditPeople } from "./importTypeWords.js";   // IMPORT-14: a plain file's pledges and soft credits   // IMPORT-13: one gift per ID, unreadable dates, total lines, email-only rows
+import { saysSoftCredit } from "./importRowKind.js";   // TYPES-1: one rule for a row's kind
 import { GIFT_EXTRA_HEADER_ROLES, GIFT_EXTRA_ROLE_LABELS, SOFT_CREDIT_STATUS, softCreditRow, takeGiftExtras, settleGiftExtras } from "./giftExtras.js";   // IMPORT-12
 import { RESTRICTION_CODES, MAILING_REMOVE_RE, SHARED_PHONE_MAX, countLines,
   demotePeopleSheetAmounts, mergedLinesOf, partnersAndHouseholds, spouseQuestion, choiceLines, amountChecks, importButtonSentence,
@@ -439,7 +440,7 @@ export function gridFromText(text) {
     if (q) {
       if (ch === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; }
       else cell += ch;
-    } else if (ch === '"' && cell === "") q = true;
+    } else if (ch === '"' && cell.trim() === "") { q = true; cell = ""; }   // TYPES-1: `, "Ortiz, Ben"` is one quoted cell, not two
     else if (ch === best) { row.push(cell); cell = ""; }
     else if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && t[i + 1] === "\n") i++;
@@ -454,7 +455,7 @@ function splitLine(line, d) {
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
     if (q) { if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
-    else if (ch === '"' && cur === "") q = true;
+    else if (ch === '"' && cur.trim() === "") { q = true; cur = ""; }
     else if (ch === d) { out.push(cur); cur = ""; }
     else cur += ch;
   }
@@ -554,7 +555,8 @@ function tablesInBlock(sheetName, rows, c0, notes) {
       // a NEW header after a gap of 2+ blank rows starts another stacked table
       const gap = body.length >= 2 && body.slice(-2).every(b => b.blank);
       if (gap && headerScore(r) >= 6 && cells.join("|") !== header.join("|")) break;
-      body.push({ line: j + 1, cells, raw: r.slice(0, width) });
+      const own = r.length - [...r].reverse().findIndex(x => !isBlank(x));   // TYPES-1: a row wider or narrower than its header reads shifted
+      body.push({ line: j + 1, cells, raw: r.slice(0, width), ...(own !== width && (own > width || r.length < width) ? { width: Math.min(own, r.length) } : {}) });
     }
     // columns with no header and no data are not columns
     const used = header.map((h, c) => !!h || body.some(b => b.cells && !isBlank(b.cells[c])));
@@ -611,8 +613,10 @@ function labelsOnly(table, c) {
 function contentFits(role, p) {
   if (!p.count) return true;
   switch (role) {
-    case "amount": case "pledgeTotal": return p.money >= 0.8;
-    case "date": return p.date >= 0.8 || p.dateLoose >= 0.8;
+    case "amount": return p.money >= 0.5;
+    case "pledgeTotal": return p.money >= 0.8;
+    // TYPES-1: mostly dates (or mostly money) is enough; the cells that don't read are set aside by name, row by row (IMPORT-13)
+    case "date": return p.date >= 0.5 || p.dateLoose >= 0.5;
     case "email": return p.email >= 0.6;
     case "phone": return p.phone >= 0.6 || p.money < 0.5;
     case "zip": return p.zip >= 0.6 || p.money < 0.5;
@@ -648,7 +652,7 @@ export function mapColumns(table, opts = {}) {
     // a header with "total" and years over a money column is a multi-year total
     if (!role && /\b(\d|three|two|five)\s*(yr|year)s?\b.*total|total.*\b(\d|three)\s*(yr|year)/i.test(h)) role = "pledgeTotal";
     if (!role && /\bamount\b|\bgift\b.*\$|donation/i.test(h) && p.money >= 0.8) role = "amount";
-    if (!role && DATE_HDR_WORD.test(h) && p.date >= 0.8) role = "date";
+    if (!role && DATE_HDR_WORD.test(h) && contentFits("date", p)) role = "date";   // TYPES-1
     if (!role && /\bname\b/.test(h) && !/\b(user|campaign|fund|event|opportunity|appeal|page|file|company|employer|team|product|item)\b/.test(h) && p.money < 0.5) role = "name";
     if (!role && /\be-?mail\b/.test(h) && p.email >= 0.6) role = "email";
     if (role === "status" && p.yesno >= 0.8 && p.status < 0.6) role = "paid";
@@ -715,7 +719,8 @@ export function applyOverrides(cols, overrides = {}) {
     const col = next.find(c => String(c.index) === String(k) || c.header === k);
     if (!col || !byKey(k)) continue;
     if (!ROLE_LABELS[role]) { refused.push({ header: col.header, role, reason: "not a place Steward can put a column" }); continue; }
-    if (!["ignore", "note", "giftNote", "category", "keep", "logistics"].includes(role) && !contentFits(role, col.profile)) {
+    const herDate = role === "date" && (col.profile.date > 0 || col.profile.dateLoose > 0);   // TYPES-1: her Date given stands; unreadable rows are set aside
+    if (!herDate && !["ignore", "note", "giftNote", "category", "keep", "logistics"].includes(role) && !contentFits(role, col.profile)) {
       refused.push({ header: col.header, role, reason: `This column has no ${role === "amount" || role === "pledgeTotal" ? "amounts" : role === "date" ? "dates" : ROLE_LABELS[role].toLowerCase()} Steward can read: ${(col.profile.sample || []).slice(0, 3).map(v => `'${v}'`).join(", ")}…` });   // IMPORT-14: said on the column, never a silent revert
       continue;
     }
@@ -1062,6 +1067,12 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         c.reason = `the header "${c.header}" on a list of gifts: an event or appeal is the gift's campaign, any other label stays on the gift as its category`;
         continue;
       }
+      // TYPES-1: a column of dates on a list of gifts with no date yet is the gift's date, never its note
+      if (!roleOf(t, "date") && p.count && (p.date >= 0.5 || p.dateLoose >= 0.5)) {
+        c.role = "date"; c.disposition = "mapped"; c.by = "contents";
+        c.reason = `${Math.round(Math.max(p.date, p.dateLoose) * 100)}% of its cells read as dates: the date each gift was given`;
+        continue;
+      }
       if (variesWithinPerson(t, c)) {
         c.role = "giftNote"; c.disposition = "mapped"; c.by = "rule";
         c.reason = "it differs between one person's gifts, so it is kept on each gift's note";
@@ -1221,7 +1232,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const extId = s(get(b, "externalId"));
       if (!s(who.name) && email) {   // IMPORT-13: only an email asks once; set aside by default
         const amtV = amtCol ? moneyOf(cellOf(t, b, amtCol)) : null, row = { sheet: t.sheet, line: b.line, email, cents: amtV != null ? cents(amtV) : null };
-        if (!byEmail.has(email) && answers.emailOnly !== "name") { aside.push({ ...row, who: email, reason: GR.EMAIL_ONLY_REASON(email), emailOnly: email }); continue; }
+        if (!byEmail.has(email) && answers.emailOnly !== "name") { aside.push({ ...row, who: email, reason: GR.EMAIL_ONLY_REASON(email, b.width != null ? { cells: b.width, header: t.header.length } : null), emailOnly: email }); continue; }
         if (!byEmail.has(email)) emailOnlyUsed.push(row);
         who.kind = "person"; who.name = email; who.people = [{ name: "" }];
       }
@@ -1408,10 +1419,10 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const status = statusCol && statusCol.values && statusCol.values[statusWord] ? statusCol.values[statusWord] : statusWord;
       const type = s(get(b, "type"));
       if (!isRefund && type && TYPE_ASIDE.test(type) && !TYPE_GIFT.test(type)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `a ${type.toLowerCase()}, not a gift`, cents: cents(amt) }); continue; }
-      // IMPORT-12: a soft-credit row is recognition on the person thanked, never money
-      if (status === SOFT_CREDIT_STATUS) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate })); continue; }
+      // IMPORT-12, TYPES-1: a soft-credit row (Status, Type or Method, however spelled) is recognition, never money
+      if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method"))) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate })); continue; }
       if (!isRefund && status && STATUS_ASIDE.has(status)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `marked "${s(get(b, "status"))}" in your file`, cents: cents(amt) }); continue; }
-      const rk = isRefund || status === SOFT_CREDIT_STATUS ? { mark: {} } : rowCk.check({ t, b, cents: cents(amt), rowKey: `${t.sheet}:${b.line}`, hasId: !!(s(get(b, "giftId")) || s(get(b, "externalId"))) });   // IMPORT-11, IMPORT-13
+      const rk = isRefund ? { mark: {} } : rowCk.check({ t, b, cents: cents(amt), rowKey: `${t.sheet}:${b.line}`, hasId: !!(s(get(b, "giftId")) || s(get(b, "externalId"))) });   // IMPORT-11, IMPORT-13
       if (rk.aside) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), ...rk.aside }); continue; }
       const ownId = role("giftId") && GR.isGiftIdHeader(role("giftId").header) ? get(b, "giftId") : null;   // a check number is not the gift
       const rep = !isRefund && idOnce.check({ giftId: ownId, sheet: t.sheet, line: b.line, cents: cents(amt), date: s(get(b, "date")), who: pkey, fund: s(get(b, "fund")) });   // IMPORT-13: a gift ID is one gift
@@ -1806,7 +1817,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       contacts: peopleList.filter(p => p.roles.includes("contact")).length,
       gifts: gifts.length, giftCents, undatedGifts: gifts.filter(g => !g.date).length, undatedGiftCents: gifts.filter(g => !g.date).reduce((a, g) => a + g.cents, 0),
       pledges: pledges.length, pledgeCents, pledgeOpenCents, pledgeThisYearCents: pledgeThisYear, pledgeDueThisYearCents: pledgeDueThisYear, pledgeYears, pledgeUndatedCents,
-      paidInstallmentCents: paidInstallments, rowCents, aside: aside.length, asideCents, monthly: flags.length,
+      paidInstallmentCents: paidInstallments, rowCents, aside: aside.length + totals.length + totalChecks.length, asideCents, monthly: flags.length,
       invited: att.filter(p => p.attendance.invited).reduce((a, p) => a + members(p), 0),
       rsvp: att.filter(p => p.attendance.rsvp === true).reduce((a, p) => a + members(p), 0),
       attended: att.filter(p => p.attendance.attended).reduce((a, p) => a + members(p), 0),
