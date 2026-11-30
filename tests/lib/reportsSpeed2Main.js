@@ -18,7 +18,7 @@ const { FIRST_ON_FILE_AGG, EARLIER, IMPORTED_FIRST } = R("shared/numbers/firstGi
 const { COUNTED } = R("shared/numbers/giftCount");
 const { NOT_CREDIT } = R("server/money/creditTypes");
 const SCHED_DUE = R("shared/numbers/scheduled").DUE;
-const figureSources = R("figureSources");
+const figureSources = R("server/figures");
 const { yearsSpan, samePoint, changeWords } = R("shared/numbers/byYear");
 // server/boot/helpers-4.js reportYearBounds, verbatim (it is shared through the boot, not exported).
 function reportYearBounds(year, yearMode, startMonth = 7) {

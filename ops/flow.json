@@ -27,7 +27,7 @@
     { "id": "receipts", "stage": 6, "title": "Receipts", "says": "A receipt per gift and the year-end statement, from the org's legal entity.",
       "modules": ["server/donors/receiptEmail.js", "shared/legalEntity.js"], "jobs": [], "area": "receipts" },
     { "id": "reports", "stage": 6, "title": "Reports and Finance", "says": "Every figure opens its rows, footing to the cent; deposits and month close.",
-      "modules": ["server/reports/routes.js", "routes/finance.js", "figureSources.js"], "jobs": [], "area": "finance" }
+      "modules": ["server/reports/routes.js", "routes/finance.js", "server/figures/index.js"], "jobs": [], "area": "finance" }
   ],
   "edges": [
     ["import", "people"], ["addGift", "people"], ["givingPage", "people"],

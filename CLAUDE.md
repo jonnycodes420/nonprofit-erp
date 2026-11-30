@@ -61,7 +61,7 @@ Every future build is checked against this (WHY-1, `docs/decisions/why.md`).
 - **Every number has a sentence.** A number on a screen, report or PDF comes with the one
   sentence that defines it. When two surfaces show the same number, it's computed once.
 - **Every number opens.** A figure is a `<Figure>` with a `source`, and clicking it shows the rows
-  behind it, footing to the cent (`figureSources.js`). See `docs/decisions/home-and-reports.md`.
+  behind it, footing to the cent (`server/figures/`). See `docs/decisions/home-and-reports.md`.
 - **A GET never changes state.** Every link in an email must survive GET and HEAD with zero
   writes. A change of state takes a POST from a page the person sees.
 - **The donor profile always has the right rail, on a contrasting ground to the main column. No build removes it.** A redesign may move what is IN the rail; it may not delete the rail (`tests/hotfix1-profile.test.js` at 1440).

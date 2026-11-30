@@ -192,7 +192,7 @@ async function run(st, { query, orgId, get }) {
       link: { tab: "fundraising" } };
   }
   // A campaign or appeal with no goal: what it has raised (the goal-raised source, which opens its gifts).
-  const f = await require("../../figureSources").figureValue(orgId, { key: "goal-raised", params: { campaign: st.id } }, {}).catch(() => null);
+  const f = await require("../figures").figureValue(orgId, { key: "goal-raised", params: { campaign: st.id } }, {}).catch(() => null);
   const cents = f && f.value != null ? Math.round(Number(f.value) * 100) : null;
   return { line: cents == null ? `I couldn't read ${st.name}'s figures just now. Fundraising has it.`
     : `${st.name} has raised ${dollars(cents)}. It has no goal set, so there's no percent or pace to give.`,

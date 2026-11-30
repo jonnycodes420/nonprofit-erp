@@ -293,7 +293,7 @@ const at = iso => new Date(iso);
   for (const [who, row, amt] of [[FT, 1, 125], [FT, 2, 500], [FT2, 7, 100], [FT2, 3, 100]])
     await q(`INSERT INTO gifts (id,org_id,donor_id,date,amount,import_row,created_at,created_by,created_by_name) VALUES ($1,$2,$3,'2024-03-09',$4,$5,'2026-11-01T09:00:00Z',${sys})`,
       [`g_${ORG}_f${row}${who === FT ? "a" : "b"}`, ORG, who, amt, row]);
-  const FS = require("../figureSources");
+  const FS = require("../server/figures");
   const f1 = await FS.figureValue(ORG, { key: "donor-first-gift", params: { donor: FT } }, {});
   ok("§17 $125 and $500 on one first day from one import: the first gift is the $500, every time", f1 && f1.cents === 50000, f1);
   const [firstRow] = await query(`SELECT g.id FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? ORDER BY ${N.firstGift.FIRST_GIFT_ORDER} LIMIT 1`, [ORG, FT2]);

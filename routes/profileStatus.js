@@ -11,7 +11,7 @@
 // are computed from the gifts every time (donorStatus.js).
 const express = require("express");
 const DS = require("../server/donors/donorStatus");
-const FS = require("../figureSources");
+const FS = require("../server/figures");
 const money = require("../server/money/money");
 const drift = require("../shared/numbers/drift");
 const RHY = require("../shared/numbers/rhythm");   // STATUS-1: the one rhythm

@@ -25,7 +25,7 @@
 "use strict";
 
 const { query, run } = require("../../db");
-const FS = require("../../figureSources");
+const FS = require("../figures");
 const NM = require("../../shared/numbers/money");   // NUMBERS-5: Steward's side is money (credit rows out)
 const O = require("./oldReports");
 

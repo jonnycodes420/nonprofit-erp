@@ -5,7 +5,5 @@
   "worker.js": "the worker entry: npm run worker, Railway worker service",
   "db.js": "the SPLIT-2 shell: readSource(\"db.js\") stitches it from server/db/, the split-shells ratchet holds it, and 231 files require it; moving it buys no structure"
  },
- "files": [
-  "figureSources.js"
- ]
+ "files": []
 }

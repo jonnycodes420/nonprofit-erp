@@ -395,7 +395,7 @@ const DRAFT_CHECK = require("../mail/draftCheck");   // FIX-27 Part 7: a draft c
 __share({ DRAFT_CHECK });
 // SPLIT-2 server.js piece 54
 // FIX-2 A — the one definition of every figure that opens (the rows behind it).
-const figureSources = require("../../figureSources");
+const figureSources = require("../figures");
 // SPLIT-2 end
 __share({ figureSources });
 // SPLIT-2 server.js piece 55

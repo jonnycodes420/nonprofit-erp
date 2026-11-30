@@ -1,5 +1,5 @@
 {
- "note": "HOUSE-1: the root modules moved to server/<domain>/, new path → the root path it had. readSource() reads a moved module, and every require() of one in a stitched file, back as it was at the root, so a suite that asserts on source text keeps reading the text it was written against. Each move PR adds its lines.",
+ "note": "HOUSE-1: the root modules moved to server/<domain>/, new path \u2192 the root path it had. readSource() reads a moved module, and every require() of one in a stitched file, back as it was at the root, so a suite that asserts on source text keeps reading the text it was written against. Each move PR adds its lines. split: a module split into a folder, its index \u2192 the file it was.",
  "moved": {
   "server/ai/agentCall.js": "agentCall.js",
   "server/ai/aiClient.js": "aiClient.js",
@@ -120,5 +120,8 @@
   "shared/numbers/drift.js": "drift.js",
   "shared/numbers/lapseRule.js": "lapseRule.js",
   "shared/numbers/orgTime.js": "orgTime.js"
+ },
+ "split": {
+  "server/figures/index.js": "figureSources.js"
  }
 }

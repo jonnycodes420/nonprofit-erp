@@ -101,10 +101,10 @@ const giftId = async (donor, amount) => (await q(`SELECT id FROM gifts WHERE don
   ok("§2 the gift history imports", [200, 201].includes(hist.status), hist.body);
   f = await figs(A, helen.id);
   ok("§2 Lifetime is $50,750: the Dec 2024 gift is inside the $50,000, the Apr 2025 one is added", f.lifetime.value === 50750 && (await row(helen.id)).t === "50750.00", [f.lifetime, await row(helen.id)]);
-  const drawer = await require("../figureSources").figure(A.org, { key: "donor-lifetime", params: { donor: helen.id } }, {}, { pageSize: 50 });
+  const drawer = await require("../server/figures").figure(A.org, { key: "donor-lifetime", params: { donor: helen.id } }, {}, { pageSize: 50 });
   ok("§2 the Lifetime drawer foots: the imported row plus the gifts after it", drawer.rows.some(r => r.type === "imported_total" && r.amount === 50000)
     && !drawer.rows.some(r => String(r.date).slice(0, 10) === "2024-12-01"), drawer.rows.map(r => [r.type, r.date, r.amount]));
-  const foot = await require("../figureSources").footCheck(A.org, { key: "donor-lifetime", params: { donor: helen.id } }, {});
+  const foot = await require("../server/figures").footCheck(A.org, { key: "donor-lifetime", params: { donor: helen.id } }, {});
   ok("§2 ...to the cent", foot && foot.foots, foot);
   // A merge folds two imported totals into one Lifetime: both added up.
   const imp2 = await api("POST", "/donors/import", A.tok, { sourceName: "old-crm.xlsx",
@@ -136,7 +136,7 @@ const giftId = async (donor, amount) => (await q(`SELECT id FROM gifts WHERE don
   // Counted gifts this year: twelve of $300 and a -$50 refund: $3,550 over 12 gifts.
   const want = 295.83;
   const gs = await api("GET", `/reports/giving-summary?from=${fyStart}&to=${today}`, B.tok);
-  const FS = require("../figureSources");
+  const FS = require("../server/figures");
   const ask = require("../server/ai/askEngine");
   const askAvg = await ask.computeGiftMetric(B.org, "average_gift", await ask.giftSet(B.org, { metric: "average_gift", filters: {} }, { from: fyStart, to: today }), { from: fyStart, to: today });
   const annual = await api("GET", `/reports/annual?year=${Number(fyStart.slice(0, 4)) + 1}`, B.tok);

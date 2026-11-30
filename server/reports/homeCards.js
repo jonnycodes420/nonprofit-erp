@@ -61,7 +61,7 @@ async function thankYous(query, orgId, today) {
 }
 
 async function recentGifts(query, orgId, today) {
-  const FS = require("../../figureSources");
+  const FS = require("../figures");
   const source = { key: "gifts", params: { from: addDays(today, -6), to: today } };
   const f = await FS.figure(orgId, source, {}, { page: 1, pageSize: 50 });
   const gifts = ((f && f.rows) || []).filter(r => Number(r.amount) > 0);

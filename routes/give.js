@@ -1280,7 +1280,7 @@ app.get("/giving-pages", requireAuth, wrap(async (req, res) => {
   // `page-raised`, a linked campaign's through `goal-raised` (the campaign's
   // one definition, grants awarded toward it included). The list shows the
   // sources' values, so the number and its rows are one computation.
-  const FS = require("../figureSources");
+  const FS = require("../server/figures");
   const [orgRow] = await query("SELECT org_slug FROM orgs WHERE id=?", [req.user.orgId]);
   for (const r of rows) {
     // VOL-PAGE-1: a volunteer page shows its views, sign-ups and shifts
@@ -3419,7 +3419,7 @@ app.post("/give/:orgSlug/started", donateLimiter, wrap(async (req, res) => {
 }));
 
 // ── The staff side ─────────────────────────────────────────────────────────
-const GS = () => require("../figureSources");
+const GS = () => require("../server/figures");
 // JOURNEYS-5: an unfinished gift becomes a step on the person's Thread after a day (hourly sweep).
 const GSS = require("../server/give/giftStartSteps");
 app.post("/gift-starts/sweep", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
@@ -4844,7 +4844,7 @@ app.get("/recurring/recovery", requireAuth, wrap(async (req, res) => {
 
   // PARITY-4 Part 1 · cards the bank updated by itself this year: one source
   // (figureSources cards-auto-updated) for the count and the money a month.
-  const FSrc = require("../figureSources");
+  const FSrc = require("../server/figures");
   const auSince = { since: yearStart };
   const [auCount, auMonthly] = await Promise.all([
     FSrc.figureValue(orgId, { key: "cards-auto-updated", params: { ...auSince, measure: "count" } }),

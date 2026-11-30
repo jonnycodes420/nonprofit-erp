@@ -622,7 +622,7 @@ const mailboxMod = () => import("../shared/mailboxLog.js");
 // disagree with the drawer behind them).
 const calendarMod = () => import("../shared/calendarLog.js");
 const meetingNoteMod = () => import("../shared/meetingNote.js");
-const figureSources = require("../figureSources");
+const figureSources = require("../server/figures");
 
 // The signed state, the env lookup and the mailbox address are shared with the
 // sales mailbox (SALES-1): server/shared/oauthFlow.js.

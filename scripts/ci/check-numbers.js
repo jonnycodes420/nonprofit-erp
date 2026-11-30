@@ -22,7 +22,7 @@
 const path = require("path");
 process.chdir(path.join(__dirname, "..", ".."));
 const { query } = require("../../db");
-const FS = require("../../figureSources");
+const FS = require("../../server/figures");
 const NUM = require("../../server/numbers/numbers");
 const money = require("../../server/money/money");
 const { isGift: isGiftRow } = require("../../shared/numbers/money");

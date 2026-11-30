@@ -167,7 +167,7 @@ async function makeOrg(id, slug, name, users) {
   ok("§2 a tag added to all matching is a filter that finds exactly them", tag.status === 200 && tag.body.tagged === 5 && same(tagged.ids, ids.body.ids), JSON.stringify(tag.body));
 
   // ── §3 The numbers are the profile's ──
-  const FS = require("../figureSources");
+  const FS = require("../server/figures");
   const orgTime = require("../shared/numbers/orgTime");
   const [vo] = await q(`SELECT timezone, vocabulary_json FROM orgs WHERE id=$1`, [ORG]);
   const fyStart = orgTime.orgFiscalYearStart(vo || {});
