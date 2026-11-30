@@ -52,6 +52,10 @@ run(async () => {
            SELECT 'g_w1130b01_' || g, $1, 'd_w1130b01_' || g, 10, (CURRENT_DATE - 30)::text, 'one-time', 'system:fleet', 'Fleet test' FROM generate_series(1, 10010) g`, [ORG]);
   const quote = await plan("a quote above 10,000 records");
   ok("above 10,000 records the price is a quote", quote.priceSource === "quote" && !!quote.quoteLine, { src: quote.priceSource, records: quote.records });
+  // The made-up 10,010 were written straight to the tables (no stored totals): taken away again, so the battery's
+  // after-run check of stored totals reads nothing this file left half-written.
+  await q(`DELETE FROM gifts WHERE org_id = $1 AND id LIKE 'g_w1130b01_%'`, [ORG]);
+  await q(`DELETE FROM donors WHERE org_id = $1 AND id LIKE 'd_w1130b01_%'`, [ORG]);
 
   // 3. Staff: the plan line rides every page, and the rest of Billing is refused (ACCESS-4), never blank.
   await q(`INSERT INTO users (id, org_id, email, password_hash, name, role) VALUES ('u_w1130b01_staff', $1, 'staff.w1130b01@fleet.test', $2, 'Odile Staffwell', 'staff')`, [ORG, bcrypt.hashSync(PASSWORD, 4)]);
