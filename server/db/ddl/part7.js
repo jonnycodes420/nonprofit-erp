@@ -680,7 +680,7 @@ async function run7(pool) {
   // The migration and the trigger that keeps is_demo_org a copy of Kind live in
   // orgDemoMigration.js. It runs with schema init, is idempotent, and logs its counts.
   {
-    const changed = await require("../../../orgDemoMigration").matchDemoFlagToKind(pool);
+    const changed = await require("../../orgs/orgDemoMigration").matchDemoFlagToKind(pool);
     console.log(`[fix50] demo flag matched to Kind: ${changed.kindsSet} unset Kind(s) set to Demo, ${changed.flagsChanged} is_demo_org flag(s) changed`);
   }
   // SEND-GATE-1 (27 Oct): automatic donor mail only to people the org turned

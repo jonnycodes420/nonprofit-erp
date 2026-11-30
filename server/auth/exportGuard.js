@@ -7,7 +7,7 @@
 // takes the file, or switches the setting on. Every export, allowed or not,
 // is already in the audit log (middleware/auditTrail.js).
 "use strict";
-const { query } = require("./db");
+const { query } = require("../../db");
 
 const LARGE_EXPORT = 1000;
 const LARGE_EXPORT_SENTENCE = "Exports of more than 1,000 people need an admin's OK. Ask an admin, or an admin can allow it in Settings.";

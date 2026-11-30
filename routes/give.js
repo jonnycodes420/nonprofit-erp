@@ -18,12 +18,12 @@ const { storedCentsOr0 } = require("../server/money/money");   // IMPORT-11: a s
 const express = require("express");
 const NUMBERS = require("../shared/numbers");   // NUMBERS-3: one core, many faces (the portal's numbers are the profile's)
 const ItemRefs = require("../server/donors/itemRefs");   // THREAD-2: names in staff email are links
-const AC = require("../auctionCore");   // PARITY-2 Part 4: the one definition of a winner
-const { requireAuth404 } = require("../auth");      // FIX-20 Part 0: the file doors
+const AC = require("../server/events/auctionCore");   // PARITY-2 Part 4: the one definition of a winner
+const { requireAuth404 } = require("../server/auth/auth");      // FIX-20 Part 0: the file doors
 const { getAssetMeta, ASSET_CSP } = require("../server/shared/assetStore");
-const VP = require("../volunteerPage");   // VOL-PAGE-1: a volunteer page is a giving_pages row of kind volunteer
-const MP = require("../membershipPage");  // PAGES-1: so is a membership page, of kind membership
-const GPE = require("../givingPageEdit");  // GIVE-EDIT-1: a page's own fields, drafted and published in the one editor
+const VP = require("../server/volunteers/volunteerPage");   // VOL-PAGE-1: a volunteer page is a giving_pages row of kind volunteer
+const MP = require("../server/memberships/membershipPage");  // PAGES-1: so is a membership page, of kind membership
+const GPE = require("../server/give/givingPageEdit");  // GIVE-EDIT-1: a page's own fields, drafted and published in the one editor
 const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../server/money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const SEND_PLAN = require("../server/mail/sendPlan");   // SENDS-2: more than one person needs the list she saw
@@ -3511,7 +3511,7 @@ app.post("/gift-starts/:id/send", requireAuth, requireAdmin, checkWriteAccess, w
   if (!subject || !body) return res.status(400).json({ error: "Write a subject and a message first." });
   const decision = await donorMailDecision("gift_unfinished", r.email, orgId);
   if (!decision.send) return res.status(409).json({ error: "mail_refused", reason: decision.reason,
-    sentence: decision.reason === "demo_org" || (decision.reason === "org_emails_disabled" && require("../orgKind").isDemoOrg((await query("SELECT org_kind FROM orgs WHERE id=?", [orgId]))[0]))
+    sentence: decision.reason === "demo_org" || (decision.reason === "org_emails_disabled" && require("../server/orgs/orgKind").isDemoOrg((await query("SELECT org_kind FROM orgs WHERE id=?", [orgId]))[0]))
       ? "This is a demonstration organization, so Steward emails nobody. On a real account this note would go to them now."
       : decision.reason === "org_emails_disabled" ? "Email is turned off for your organization, so nothing was sent. An admin can turn it on in Settings."
       : decision.reason === "not_onboarded" ? "Nothing was sent. Email turns on once your donor file is in."
@@ -7760,7 +7760,7 @@ app.post("/network/signup", requireFlag(NETWORK_SIGNUP_ENABLED), networkSignupLi
 
   // Same staff JWT the normal login mints — the org admin proceeds to Stripe
   // Connect onboarding from Settings; the listing stays gated regardless.
-  const { token } = await require("../twoFactor").issueSession({ id: userId, org_id: orgId, email: em, role: "admin" }, req, signToken);
+  const { token } = await require("../server/auth/twoFactor").issueSession({ id: userId, org_id: orgId, email: em, role: "admin" }, req, signToken);
   res.status(201).json({
     token,
     user: { id: userId, email: em, role: "admin", orgId },

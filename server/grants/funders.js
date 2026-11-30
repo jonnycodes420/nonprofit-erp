@@ -9,7 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const express = require("express");
-const { requireAuth404 } = require("../../auth");   // FIX-20 Part 0: the file doors
+const { requireAuth404 } = require("../auth/auth");   // FIX-20 Part 0: the file doors
 const { fileLimiter } = require("../shared/fileLimiter");   // one limiter, shared by the two file doors
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const FL = require("./funderLink");   // GRANTS-FIX: the one resolver of a grant's funder

@@ -369,7 +369,7 @@ app.post("/acknowledgments/letters/pdf", requireAuth, wrap(async (req, res) => {
   if (set.notFound === true) return res.status(404).json({ error: "Template not found" });
   if (!set.letters.length) return res.status(409).json({ error: "no_letters", skipped: set.skipped,
     message: "None of these gifts can be printed yet. The reason is beside each name." });
-  if (await require("../../exportGuard").largeExportRefused(req, res, set.letters.length)) return;   // SECURE-2 item 8
+  if (await require("../auth/exportGuard").largeExportRefused(req, res, set.letters.length)) return;   // SECURE-2 item 8
   const pdf = await renderLettersPdf(set.org, set.letters, { dateLine: ACK.formatLetterDate(today), signature: set.signer.image });
   res.setHeader("Content-Type", "application/pdf");
   if (req.audit) req.audit.rows(set.letters.length);   // SECURE-2 item 8: one letter per person
@@ -387,7 +387,7 @@ app.post("/acknowledgments/labels/pdf", requireAuth, wrap(async (req, res) => {
   if (set.error) return res.status(400).json({ error: set.error });
   const addresses = set.letters.map(l => l.address);
   if (!addresses.length) return res.status(409).json({ error: "no_addresses", skipped: set.skipped });
-  if (await require("../../exportGuard").largeExportRefused(req, res, addresses.length)) return;   // SECURE-2 item 8
+  if (await require("../auth/exportGuard").largeExportRefused(req, res, addresses.length)) return;   // SECURE-2 item 8
   const pdf = await renderLabelsPdf(addresses);
   res.setHeader("Content-Type", "application/pdf");
   if (req.audit) req.audit.rows(addresses.length);   // SECURE-2 item 8

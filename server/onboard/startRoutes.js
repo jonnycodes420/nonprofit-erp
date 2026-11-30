@@ -22,7 +22,7 @@
 const express = require("express");
 const { newId } = require("../shared/newId");
 const SL = require("./startLink");
-const PRICING = require("../../pricing");
+const PRICING = require("../billing/pricing");
 const ORDER = require("./orderRoutes");   // ORDER-1
 
 const routers = { r1: express.Router() };
@@ -85,7 +85,7 @@ function mount(ctx) {
       orgName: org.name, contactName: v.contactName, contactEmail: v.contactEmail,
       priceUsd: v.price.cents / 100, priceBasis: v.price.basis, chargeMode: v.chargeMode,
       firstChargeOn: v.firstChargeOn, expiresAt: row.expires_at,
-      sentence: `Single use, and it expires ${require("../../closeLink").formatChargeDate(row.expires_at, await orgTzName(org.id))}. Nothing is charged when she signs.`,
+      sentence: `Single use, and it expires ${require("../billing/closeLink").formatChargeDate(row.expires_at, await orgTzName(org.id))}. Nothing is charged when she signs.`,
     });
   }));
 
@@ -117,7 +117,7 @@ function mount(ctx) {
     const now = link.signed_at ? new Date(link.signed_at).getTime() : Date.now();
     const doc = SL.renderAgreement({
       orgName: org.name, priceCents: link.price_cents, priceBasis: link.price_basis, band: tier && tier.band,
-      link, agreementVersion: require("../../customerAgreement").VERSION, now, tz,
+      link, agreementVersion: require("../billing/customerAgreement").VERSION, now, tz,
     });
     return { org, tz, doc };
   }
@@ -284,7 +284,7 @@ function mount(ctx) {
       id: s.id, signerName: s.signer_name, signerTitle: s.signer_title, signerEmail: s.signer_email,
       signedAt: s.signed_at, version: s.agreement_version, sha256: s.text_sha256, text: s.rendered_text,
       priceUsd: s.price_cents / 100, firstChargeAt: s.first_charge_at,
-      firstChargeDate: require("../../closeLink").formatChargeDate(s.first_charge_at, tz),
+      firstChargeDate: require("../billing/closeLink").formatChargeDate(s.first_charge_at, tz),
     } });
   }));
   app.get("/billing/agreement/pdf", requireAuth, requireAdmin, wrap(async (req, res) => {

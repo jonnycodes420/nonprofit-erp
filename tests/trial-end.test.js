@@ -13,7 +13,7 @@
 const {
   computeTrialEnd, computeReminderAt, isReminderDue,
   TRIAL_DAYS, THIRTY_DAYS_MS, REMINDER_LEAD_DAYS,
-} = require("../trialEnd");
+} = require("../server/billing/trialEnd");
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => {
@@ -28,8 +28,8 @@ ok("the trial is 30 days", TRIAL_DAYS === 30, TRIAL_DAYS);
 ok("…and THIRTY_DAYS_MS is exactly that in milliseconds", THIRTY_DAYS_MS === 30 * DAY, THIRTY_DAYS_MS);
 ok("the reminder leads by 7 days", REMINDER_LEAD_DAYS === 7, REMINDER_LEAD_DAYS);
 ok("the module exports no free-through date any more",
-   !("FREE_THROUGH_MS" in require("../trialEnd")) && !("FREE_THROUGH_ISO" in require("../trialEnd")),
-   Object.keys(require("../trialEnd")));
+   !("FREE_THROUGH_MS" in require("../server/billing/trialEnd")) && !("FREE_THROUGH_ISO" in require("../server/billing/trialEnd")),
+   Object.keys(require("../server/billing/trialEnd")));
 
 console.log("\n— §2 · thirty days, from any signing moment, with no special cases —");
 // Each of these signing moments used to produce a DIFFERENT answer (2026 →

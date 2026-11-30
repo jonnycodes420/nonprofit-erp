@@ -18,8 +18,8 @@ const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-4 5 — the price→plan lookup, so the reconcile below names the plan the
 // live subscription is actually on rather than trusting a stale column.
-const { planFromSubscription } = require("../billingPlans");
-const ORG_KIND = require("../orgKind");
+const { planFromSubscription } = require("../server/billing/billingPlans");
+const ORG_KIND = require("../server/orgs/orgKind");
 const orgTime = require("../shared/numbers/orgTime");   // CLOCK-1: Steward's own months
 
 const routers = {
@@ -59,7 +59,7 @@ async function invalidateUserSessions(userId) {
   await run("UPDATE users SET sessions_valid_after = NOW() WHERE id = ?", [userId]);
   sessionCache.evict(userId);
   // SEC-1 — and the rows, so the session list says what is true.
-  await require("../twoFactor").revokeSessions("user_id=?", [userId], "system:sessions-invalidated").catch(() => {});
+  await require("../server/auth/twoFactor").revokeSessions("user_id=?", [userId], "system:sessions-invalidated").catch(() => {});
 }
 
 // ── Notification retry (ops/test hook — BUILD-45 / F-2) ────────────────────
@@ -131,7 +131,7 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
   // `mfa_required` and no token. The code can be the authenticator's, an
   // emailed one, or a recovery code. Five wrong codes lock code entry for
   // fifteen minutes. A browser she chose to trust skips the code for 30 days.
-  const TF = require("../twoFactor");
+  const TF = require("../server/auth/twoFactor");
   const say = (verb, extra = {}) => {
     req.audit.org(user.org_id);
     req.audit.actor({ kind: "user", id: user.id, name: user.name || user.email });
@@ -207,7 +207,7 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
 
 // SEC-1 — signing out ends THIS session on the server, not only in the browser.
 app.post("/auth/logout", requireAuth, wrap(async (req, res) => {
-  if (req.user.sid) await require("../twoFactor").revokeSessions("id=? AND user_id=?", [req.user.sid, req.user.userId], req.user.userId);
+  if (req.user.sid) await require("../server/auth/twoFactor").revokeSessions("id=? AND user_id=?", [req.user.sid, req.user.userId], req.user.userId);
   req.audit.action("signed out");
   // SECURE-3: and the browser's session cookie goes with it.
   require("../server/auth/sessionCookie").clearSessionCookies(res, { supportOnly: req.sessionViaCookie === "support" });
@@ -222,7 +222,7 @@ app.post("/auth/logout", requireAuth, wrap(async (req, res) => {
 // use them, so to anyone else they are not there (404, like any unknown path).
 const legacyRegisterGate = (req, res, next) => {
   if (process.env.TEST_MODE === "1") return next();
-  const { requireAuth404 } = require("../auth");
+  const { requireAuth404 } = require("../server/auth/auth");
   return requireAuth404(req, res, (err) => {
     if (err) return next(err);
     if (!req.user || !req.user.isSuperAdmin || req.user.support) {
@@ -274,7 +274,7 @@ app.post("/auth/register", registerLimiter, legacyRegisterGate, wrap(async (req,
   // BUILD-36 A1: new org → instant_gift_thanks ON by default.
   await provisionNewOrgWorkflows(orgId).catch(e => console.error("[org] provision workflows:", e.message));
 
-  const { token } = await require("../twoFactor").issueSession({ id: userId, org_id: orgId, email: normalizedEmail, role: "admin" }, req, signToken);
+  const { token } = await require("../server/auth/twoFactor").issueSession({ id: userId, org_id: orgId, email: normalizedEmail, role: "admin" }, req, signToken);
   res.status(201).json({
     token,
     user: { id: userId, email: normalizedEmail, name: name || email, role: "admin" },
@@ -299,7 +299,7 @@ app.post("/auth/forgot-password", passwordResetLimiter, wrap(async (req, res) =>
   const id = newId("prt");
   await run(
     `INSERT INTO password_reset_tokens (id, user_id, token, expires_at) VALUES (?, ?, ?, NOW() + INTERVAL '1 hour')`,
-    [id, user.id, require("../auth").resetTokenHash(token)]
+    [id, user.id, require("../server/auth/auth").resetTokenHash(token)]
   );
 
   const frontendUrl = publicAppUrl();
@@ -368,8 +368,8 @@ app.post("/auth/reset-password", passwordResetLimiter, wrap(async (req, res) => 
   if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
 
   const rows = await query(
-    `SELECT * FROM password_reset_tokens WHERE ${require("../auth").RESET_TOKEN_MATCH} AND used = false AND expires_at > NOW()`,
-    require("../auth").resetTokenArgs(token)
+    `SELECT * FROM password_reset_tokens WHERE ${require("../server/auth/auth").RESET_TOKEN_MATCH} AND used = false AND expires_at > NOW()`,
+    require("../server/auth/auth").resetTokenArgs(token)
   );
   if (!rows.length) return res.status(400).json({ error: "Invalid or expired reset link" });
 
@@ -506,7 +506,7 @@ app.post("/auth/register-org", registerLimiter, legacyRegisterGate, wrap(async (
   // ON, ED & assigned officer). Existing orgs are never re-created, so untouched.
   await provisionNewOrgWorkflows(orgId).catch(e => console.error("[org] provision workflows:", e.message));
 
-  const { token } = await require("../twoFactor").issueSession({ id: userId, org_id: orgId, email: normalizedEmail, role: "admin" }, req, signToken);
+  const { token } = await require("../server/auth/twoFactor").issueSession({ id: userId, org_id: orgId, email: normalizedEmail, role: "admin" }, req, signToken);
   res.status(201).json({
     token,
     user: { id: userId, email: normalizedEmail, name: userName, role: "admin" },
@@ -671,7 +671,7 @@ app.post("/auth/invite/accept", wrap(async (req, res) => {
 
   const orgs = await query("SELECT * FROM orgs WHERE id = ?", [invite.org_id]);
   const org = orgs[0];
-  const { token: jwtToken } = await require("../twoFactor").issueSession({ id: userId, org_id: invite.org_id, email: invite.email, role: invite.role }, req, signToken);
+  const { token: jwtToken } = await require("../server/auth/twoFactor").issueSession({ id: userId, org_id: invite.org_id, email: invite.email, role: invite.role }, req, signToken);
   res.status(201).json({
     token: jwtToken,
     user: { id: userId, email: invite.email, name, role: invite.role, portfolio: await require("../server/auth/portfolio").flagFor(userId, invite.org_id) },
@@ -1500,7 +1500,7 @@ app.post("/public/checkout-signin", registerLimiter, wrap(async (req, res) => {
   req.audit.actor({ kind: "user", id: user.id, name: user.name || user.email });
   req.audit.entity("user", user.id, user.email);
   req.audit.action("signed in after Checkout");
-  const { token } = await require("../twoFactor").issueSession(user, req, signToken);
+  const { token } = await require("../server/auth/twoFactor").issueSession(user, req, signToken);
   res.json({
     token,
     user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin: false, mfaEnabled: false },
@@ -1533,7 +1533,7 @@ app.post("/public/checkout-signin/email", passwordResetLimiter, wrap(async (req,
 async function sendSigninLinkEmail(user) {
   const token = crypto.randomBytes(32).toString("hex");
   await run(`INSERT INTO password_reset_tokens (id, user_id, token, expires_at) VALUES (?, ?, ?, NOW() + INTERVAL '1 hour')`,
-    [newId("prt"), user.id, require("../auth").resetTokenHash(token)]);
+    [newId("prt"), user.id, require("../server/auth/auth").resetTokenHash(token)]);
   const link = `${publicAppUrl()}/reset-password?token=${token}`;
   if (!process.env.RESEND_API_KEY) {
     console.error(`[checkout-signin] MAIL IS NOT CONFIGURED (RESEND_API_KEY unset): the sign-in link for ${user.email} was NOT sent.`);

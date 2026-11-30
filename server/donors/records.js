@@ -134,7 +134,7 @@ app.get("/donors/export/csv", requireAuth, wrap(async (req, res) => {
   // HOUSEHOLD-1 item 4: both people of a household, the Household and Addressee columns, each person's own preferences.
   const HX = await require("./householdExport").shape(query, req.user.orgId, listed, req.query || {});
   const donors = HX.rows;
-  if (await require("../../exportGuard").largeExportRefused(req, res, donors.length)) return;   // SECURE-2 item 8
+  if (await require("../auth/exportGuard").largeExportRefused(req, res, donors.length)) return;   // SECURE-2 item 8
   
   // BUILD-78 6.1 — every non-archived donor custom field is its own column,
   // headed with the CURRENT label, rendered per the type table.

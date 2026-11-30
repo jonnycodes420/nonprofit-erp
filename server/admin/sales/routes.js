@@ -25,7 +25,7 @@
 //   POST   /ops/sales/orgs/:id/steward        { stewardOrgId | null }   GET /ops/sales/steward-orgs?q=
 "use strict";
 const { newId } = require("../../shared/newId");
-const { rateLimit } = require("../../../rateLimitStore");
+const { rateLimit } = require("../../auth/rateLimitStore");
 const M = require("./model");
 const REC = require("./records");
 const LINKS = require("./links");
@@ -75,7 +75,7 @@ async function settings(query) {
 function mount(app, { query, run, wrap, opsOnly, billing }) {
   const ctx = { query, run };
   // THE PLANTED DEFECT (SALES1_PLANT=door, tests only): any signed-in person passes. §0 goes red.
-  const door = REC.PLANT === "door" ? (req, res, next) => require("../../../auth").requireAuth404(req, res, next) : opsOnly;
+  const door = REC.PLANT === "door" ? (req, res, next) => require("../../auth/auth").requireAuth404(req, res, next) : opsOnly;
   // Each route names its gates on its own line, so the route inventory (tenant-matrix) can read them.
 
   app.get("/ops/sales/meta", salesLimiter, door, wrap(async (req, res) => {

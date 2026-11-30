@@ -2436,7 +2436,7 @@ async function shiftValues(orgId, slotId) {
 
 app.post("/org/:orgSlug/volunteer-page/:pageSlug/signup", donateLimiter, wrap(async (req, res) => {
   await READY;
-  const VP = require("../volunteerPage");
+  const VP = require("../server/volunteers/volunteerPage");
   const [page] = await query(
     `SELECT gp.id, gp.org_id, gp.title, gp.published FROM giving_pages gp JOIN orgs o ON o.id = gp.org_id
       WHERE o.org_slug=? AND gp.slug=? AND gp.page_kind=? AND gp.status='active' AND gp.published IS NOT NULL`,

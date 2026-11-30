@@ -61,7 +61,7 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   const needsQbo = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "quickbooks" && c.connected);
   const qbo = needsQbo ? await qboFacts(deps.query, orgId) : null;
   const [org] = await deps.query("SELECT org_kind, qbo_auto_sync FROM orgs WHERE id=?", [orgId]);
-  const demo = require("../../orgKind").isDemoOrg(org);   // HONEST-2 item 1: a demo's connections are examples
+  const demo = require("../orgs/orgKind").isDemoOrg(org);   // HONEST-2 item 1: a demo's connections are examples
   const checks = skipChecks ? {} : await CK.recentChecks(deps.query, orgId);
   // HONEST-4 item 1: each card's proof (its last real activity, what moved in 30 days), from its own rows.
   const PF = require("./proof");

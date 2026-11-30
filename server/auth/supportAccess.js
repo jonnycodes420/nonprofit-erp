@@ -17,7 +17,7 @@
 //     next request, and the super-admin console says "Support access is off".
 //   - It lives two hours at most, and the live row decides: ended, expired,
 //     switched off, or the user no longer a super-admin, and it is dead.
-const { query } = require("./db");
+const { query } = require("../../db");
 
 const SUPPORT_HOURS = 2;
 const SUPPORT_READ_ONLY = "This is a read-only support session. Choose Allow changes in the support banner, and confirm, to make a change. Each change is logged in this organization's Activity.";

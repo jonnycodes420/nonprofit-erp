@@ -15,7 +15,7 @@
 //   GET    /public/referral/:token                     the partner's name
 //   POST   /public/referral/:token                     the form (rate-limited, honeypot "website")
 "use strict";
-const { rateLimit } = require("../../../rateLimitStore");
+const { rateLimit } = require("../../auth/rateLimitStore");
 const CAD = require("./cadences");
 const REF = require("./referrals");
 const SB = require("./scoreboard");

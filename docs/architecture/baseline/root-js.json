@@ -6,34 +6,6 @@
   "db.js": "the SPLIT-2 shell: readSource(\"db.js\") stitches it from server/db/, the split-shells ratchet holds it, and 231 files require it; moving it buys no structure"
  },
  "files": [
-  "apiCheck.js",
-  "auctionCore.js",
-  "auth.js",
-  "billingPlans.js",
-  "branding.js",
-  "closeLink.js",
-  "customerAgreement.js",
-  "exportGuard.js",
-  "figureSources.js",
-  "givingPageEdit.js",
-  "grantDocs.js",
-  "memberCard.js",
-  "membershipPage.js",
-  "orgDemoMigration.js",
-  "orgKind.js",
-  "orgUsers.js",
-  "pricing.js",
-  "rateLimitStore.js",
-  "sessionCache.js",
-  "setup.js",
-  "setupSite.js",
-  "stripeEvents.js",
-  "stripeKeys.js",
-  "supportAccess.js",
-  "totp.js",
-  "trialEnd.js",
-  "twoFactor.js",
-  "volunteerPage.js",
-  "waysToGive.js"
+  "figureSources.js"
  ]
 }

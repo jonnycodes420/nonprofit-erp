@@ -36,7 +36,7 @@
 "use strict";
 
 const express = require("express");
-const AC = require("../auctionCore");
+const AC = require("../server/events/auctionCore");
 const PIC = require("../server/shared/pictures");
 const figureSources = require("../figureSources");
 const orgTime = require("../shared/numbers/orgTime");

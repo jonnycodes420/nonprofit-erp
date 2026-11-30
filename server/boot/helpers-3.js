@@ -331,7 +331,7 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
       [org.id, gift.campaign_id || "", gift.campaign || ""]);
     if (c) snapshot.campaignNote = { name: c.name, description: c.donor_description };
   }
-  if (require("../../twoFactor").isDemoOrg(org)) snapshot.demo = true;   // WHY-1 Part 8
+  if (require("../auth/twoFactor").isDemoOrg(org)) snapshot.demo = true;   // WHY-1 Part 8
 
   const pdfBuffer = await renderReceiptPdf(snapshot);
   const id = newId("rcpt");

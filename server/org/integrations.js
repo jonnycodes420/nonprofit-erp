@@ -33,7 +33,7 @@ const apiScopesMod = () => import("../../shared/apiScopes.js");
 // rateLimitStore.js), because a count in this process's memory is a count per
 // replica, and a second replica would double every key's allowance.
 async function apiRateHit(keyId, perMinute) {
-  const r = await require("../../rateLimitStore").hit("apiKey", keyId, 60000);
+  const r = await require("../auth/rateLimitStore").hit("apiKey", keyId, 60000);
   if (r.totalHits > perMinute) return { ok: false, retryAfter: Math.max(1, Math.ceil((r.resetTime.getTime() - Date.now()) / 1000)) };
   return { ok: true };
 }

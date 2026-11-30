@@ -90,18 +90,18 @@ function proofOf(card, { demo = false, act = null, tz } = {}) {
 async function platformActivity(query) {
   const [s] = await query(
     `SELECT MAX(g.created_at) AS at FROM gifts g JOIN orgs o ON o.id = g.org_id
-      WHERE NOT ${require("../../orgKind").demoOrgSql("o")} AND o.archived_at IS NULL AND o.stripe_account_id IS NOT NULL
+      WHERE NOT ${require("../orgs/orgKind").demoOrgSql("o")} AND o.archived_at IS NULL AND o.stripe_account_id IS NOT NULL
         AND g.giving_source_id IS NULL AND g.stripe_payment_id IS NOT NULL AND COALESCE(g.is_sample, false) = false`);
   const [held] = await query(
-    `SELECT COUNT(*)::int AS n FROM orgs o WHERE o.stripe_account_id IS NOT NULL AND o.archived_at IS NULL AND NOT ${require("../../orgKind").demoOrgSql("o")}`);
+    `SELECT COUNT(*)::int AS n FROM orgs o WHERE o.stripe_account_id IS NOT NULL AND o.archived_at IS NULL AND NOT ${require("../orgs/orgKind").demoOrgSql("o")}`);
   const [src] = await query(
     `SELECT MAX(g.created_at) AS at FROM gifts g JOIN giving_sources gs ON gs.id = g.giving_source_id AND gs.org_id = g.org_id
        JOIN orgs o ON o.id = g.org_id
-      WHERE NOT ${require("../../orgKind").demoOrgSql("o")} AND o.archived_at IS NULL AND gs.status <> 'disconnected'
+      WHERE NOT ${require("../orgs/orgKind").demoOrgSql("o")} AND o.archived_at IS NULL AND gs.status <> 'disconnected'
         AND gs.credentials_sealed IS NOT NULL AND COALESCE(g.is_sample, false) = false`);
   const [srcHeld] = await query(
     `SELECT COUNT(*)::int AS n FROM giving_sources gs JOIN orgs o ON o.id = gs.org_id
-      WHERE gs.status <> 'disconnected' AND gs.credentials_sealed IS NOT NULL AND o.archived_at IS NULL AND NOT ${require("../../orgKind").demoOrgSql("o")}`);
+      WHERE gs.status <> 'disconnected' AND gs.credentials_sealed IS NOT NULL AND o.archived_at IS NULL AND NOT ${require("../orgs/orgKind").demoOrgSql("o")}`);
   return { stripe: { held: Number(held && held.n) || 0, at: s && s.at ? new Date(s.at).toISOString() : null },
            sources: { held: Number(srcHeld && srcHeld.n) || 0, at: src && src.at ? new Date(src.at).toISOString() : null } };
 }

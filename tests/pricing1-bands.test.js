@@ -34,8 +34,8 @@ const http = require("http");
 const bcrypt = require("bcryptjs");
 const stripe = require("stripe")("sk_test_dummy");
 const { BASE, ok, summary, login, api, q, closeDb, BILLING_MOCK_PORT } = require("./helpers");
-const PRICING = require("../pricing");
-const { computeTrialEnd } = require("../trialEnd");
+const PRICING = require("../server/billing/pricing");
+const { computeTrialEnd } = require("../server/billing/trialEnd");
 const { testNow, dayOffset } = require("./clock");
 
 const SECRET = process.env.STRIPE_BILLING_WEBHOOK_SECRET || process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";

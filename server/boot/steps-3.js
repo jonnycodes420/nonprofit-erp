@@ -766,7 +766,7 @@ __share({ PLAN_LIMITS });
 // conversation and thirty days' notice, never a door that shuts. GTM-1b 1 is
 // the notice.
 // PRICING-1: the record bands, and the GTM-1a t-bands an org may still be on.
-for (const p of require("../../closeLink").CLOSE_PLANS.filter(c => c.tierId)) {
+for (const p of require("../billing/closeLink").CLOSE_PLANS.filter(c => c.tierId)) {
   const tier = PRICING.tierForPlanValue(p.tierId);
   PLAN_LIMITS[p.id] = { seats: SEATS_UNLIMITED, records: tier ? tier.maxRecords : 999999999, extraSeatPrice: null };
 }
@@ -784,7 +784,7 @@ for (const p of PRICING.EARLIER_PLANS) if (!PLAN_LIMITS[p.plan] && p.plan.includ
 // Core/Team/founding bands are kept SOFT for launch — informational only, never
 // a hard 403. Legacy seed/growth/impact keep their existing hard enforcement so
 // no pre-cutover org's behavior changes.
-const TIER_PLAN_IDS = require("../../closeLink").CLOSE_PLANS.filter(c => c.tierId).map(p => p.id);
+const TIER_PLAN_IDS = require("../billing/closeLink").CLOSE_PLANS.filter(c => c.tierId).map(p => p.id);
 // SPLIT-2 end
 __share({ TIER_PLAN_IDS });
 // SPLIT-2 server.js piece 613
@@ -832,7 +832,7 @@ __share({ mailboxSyncHealth });
 // SPLIT-2 server.js piece 622
 // FIX-34 · ONE RUN PER CONNECTION AT A TIME, and a 429 is honoured. The lock
 // is a Postgres advisory lock, so it also holds across two instances.
-const APIC = require("../../apiCheck");
+const APIC = require("../org/apiCheck");
 // SPLIT-2 end
 __share({ APIC });
 // SPLIT-2 server.js piece 623

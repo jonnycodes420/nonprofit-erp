@@ -15,7 +15,7 @@
 //   POST   /public/quote/:token/card/confirm        { sessionId } back from Checkout (the webhook does the same)
 //   POST   /public/quote/:token/order               SALES-6: "Open your order", the quote's terms as an order under this token
 "use strict";
-const { rateLimit } = require("../../../rateLimitStore");
+const { rateLimit } = require("../../auth/rateLimitStore");
 const Q = require("./quotes");
 const SEND = require("./sendToSign");   // SALES-6
 

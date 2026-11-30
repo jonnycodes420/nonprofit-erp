@@ -8,7 +8,7 @@
     { "id": "addGift", "stage": 0, "title": "Add gift", "says": "A person records a gift by hand on a profile or a deposit.",
       "modules": ["server/donors/gifts.js"], "jobs": [], "area": "gifts" },
     { "id": "givingPage", "stage": 0, "title": "Giving page", "says": "A donor gives on the public page; Stripe Connect confirms it and the webhook records it.",
-      "modules": ["routes/give.js", "stripeEvents.js"], "jobs": [], "area": "giving" },
+      "modules": ["routes/give.js", "server/billing/stripeEvents.js"], "jobs": [], "area": "giving" },
     { "id": "people", "stage": 1, "title": "People and gifts", "says": "recordGift writes the gift (the one gift path); the after-change step updates the person and writes the event to the outbox.",
       "modules": ["server/boot/helpers-1.js", "server/effects/afterChange.js", "server/donors/donorSummary.js", "server/shared/outbox.js"], "jobs": ["handler:afterChange"], "area": "profile" },
     { "id": "numbers", "stage": 2, "title": "shared/numbers", "says": "One home per number: money, lifetime, last gift, lapse, the fiscal year. Every screen reads these.",

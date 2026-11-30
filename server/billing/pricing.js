@@ -9,8 +9,8 @@
 // the second source, and the app showed "Team $499" from a third
 // (closeLink.js's legacy list), which PRICING-2 also removed.
 "use strict";
-const P = require("./shared/pricing.js");
-const RECORDS = require("./shared/numbers/records");
+const P = require("../../shared/pricing.js");
+const RECORDS = require("../../shared/numbers/records");
 
 // A band in the shape PRICING-1's callers read. `yearlyUsd` is computed
 // (ten months for twelve), never written down.

@@ -16,10 +16,10 @@
 //     against this file, one folder down (readSource reads it back as "./x").
 // Tests read this file through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
-const AC = require("../auctionCore");
-const ORG_KIND = require("../orgKind");   // ADMIN-CLEAN: real subscription amounts
+const AC = require("../server/events/auctionCore");
+const ORG_KIND = require("../server/orgs/orgKind");   // ADMIN-CLEAN: real subscription amounts
 const TL = require("../server/donors/timelineLine");   // WIRE-1 rule 2: every act lands on the timeline   // PARITY-2 Part 4: who won, and the split
-const { rateLimit } = require("../rateLimitStore");   // SCALE-1: shared by every replica
+const { rateLimit } = require("../server/auth/rateLimitStore");   // SCALE-1: shared by every replica
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { sql } = require("../server/db/sql");   // REDTEAM-2: SQL text only from the code
 
@@ -2558,7 +2558,7 @@ async function sendCloseWelcomeEmail({ userId, email, orgName, plan, trialEndsAt
   const token = crypto.randomBytes(32).toString("hex");
   await run(
     `INSERT INTO password_reset_tokens (id, user_id, token, expires_at) VALUES (?, ?, ?, NOW() + INTERVAL '7 days')`,
-    [newId("prt"), userId, require("../auth").resetTokenHash(token)]
+    [newId("prt"), userId, require("../server/auth/auth").resetTokenHash(token)]
   );
   const link = `${publicAppUrl()}/reset-password?token=${token}`;
   // GTM-1a — a yearly plan charges the YEARLY figure, and this is the

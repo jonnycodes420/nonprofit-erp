@@ -14,7 +14,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../ai/aiClient");
 // PARITY-1 Part B — a file on a conversation or a note (types, bytes, signed door).
 const IXF = require("./interactionFiles");
-const { requireAuth404 } = require("../../auth");   // FIX-20 Part 0: the file doors
+const { requireAuth404 } = require("../auth/auth");   // FIX-20 Part 0: the file doors
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only here
 const { fileLimiter } = require("../shared/fileLimiter");   // one limiter, shared by the two file doors
 

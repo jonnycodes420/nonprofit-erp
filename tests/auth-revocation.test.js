@@ -16,7 +16,7 @@
 // earns a suite rather than a comment.
 //
 // WHAT IT PINS, and why it cannot rot the same way:
-//   1. Every 401 `auth.js` can return is actually reachable and typed.
+//   1. Every 401 `server/auth/auth.js` can return is actually reachable and typed.
 //   2. A revoked session really is refused, end to end, against a live server.
 //   3. The client no longer decides by code at all: any 401 on a request that
 //      carried a token clears the session. A SEVENTH code tomorrow is handled
@@ -37,7 +37,7 @@ const read = p => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
   console.log("FIX-AUTH — a revoked session is refused, and the client acts on it\n");
 
   // ── §1 · every 401 the server can answer with ───────────────────────────
-  const authSrc = read("auth.js");
+  const authSrc = read("server/auth/auth.js");
   const codes = [...authSrc.matchAll(/status\(401\)\.json\(\{\s*error:\s*"([a-z_]+)"/g)].map(m => m[1]);
   console.log("— §1 · the codes requireAuth can return —");
   ok("requireAuth answers 401 with a TYPED code, never a bare message", codes.length >= 6, codes);

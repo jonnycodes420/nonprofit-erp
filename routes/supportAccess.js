@@ -12,14 +12,14 @@
 // writes (req.audit.*), and the open is filed in the ORG's Activity.
 "use strict";
 const express = require("express");
-const S = require("../supportAccess");
+const S = require("../server/auth/supportAccess");
 
 const routers = { r0: express.Router() };
 
 function mount(ctx) {
 const { query, run, wrap, requireAuth, requireAdmin, requireSuperAdmin, uuid } = ctx;
 const app = routers.r0;
-const { signSupportToken } = require("../auth");
+const { signSupportToken } = require("../server/auth/auth");
 
 app.post("/admin/orgs/:id/support/open", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
   const [org] = await query("SELECT * FROM orgs WHERE id=?", [req.params.id]);

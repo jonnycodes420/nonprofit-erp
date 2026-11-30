@@ -669,7 +669,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
     `SELECT * FROM bookkeeping_connections WHERE org_id=? AND vendor=? AND status <> 'disconnected'`, [orgId, VENDOR]);
   if (!conn) return refuse("not_connected", "QuickBooks is not connected. Connect it from this card, and nothing is sent until you press Sync.");
   const map = readMapping(conn);
-  if (require("../../orgKind").isDemoOrg(org) || map.demo)
+  if (require("../orgs/orgKind").isDemoOrg(org) || map.demo)
     return refuse("demo", "This is the demonstration file's example connection. It shows what would be sent, and sends nothing.");
   if (!conn.credentials_sealed && process.env.TEST_MODE !== "1")
     return refuse("not_signed_in", "QuickBooks is not signed in yet. Connect it from this card, then press Sync.");

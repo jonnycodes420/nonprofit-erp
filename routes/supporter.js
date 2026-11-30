@@ -55,7 +55,7 @@ const READY = Promise.all([
   import("../shared/passCode.js").then(m => { PASS = m; }),
 ]);
 
-const { renderMemberCardPdf } = require("../memberCard");
+const { renderMemberCardPdf } = require("../server/memberships/memberCard");
 
 let app = routers.r0;
 

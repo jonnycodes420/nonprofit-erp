@@ -25,7 +25,7 @@ const PLANT = process.env.TEST_MODE === "1" ? String(process.env.FLOWS10_PLANT |
 // ("In the demo, connecting is turned off…"): nothing saved, nothing moved, and the words were
 // about a mailbox. FLOWS-8 checked it in org_stagewalk, which has no calendar, so it passed there.
 // Now booking, moving and cancelling in a demo org happen in Steward only, and say so.
-const { isDemoOrg } = require("../../orgKind");
+const { isDemoOrg } = require("../orgs/orgKind");
 async function keptInSteward(query, orgId) {
   if (PLANT === "demomeeting") return false;
   const [o] = await query(`SELECT id, org_kind FROM orgs WHERE id=?`, [orgId]);

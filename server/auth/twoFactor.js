@@ -19,8 +19,8 @@
 //   · A password reset never turns two-factor off (nothing here is called by it).
 "use strict";
 const crypto = require("crypto");
-const { query, run } = require("./db");
-const { isBlockedAddress } = require("./server/mail/mailBlock");
+const { query, run } = require("../../db");
+const { isBlockedAddress } = require("../mail/mailBlock");
 
 const LOCK_AFTER = 5;
 const LOCK_MINUTES = 15;
@@ -34,7 +34,7 @@ const DEMO_SENTENCE = "Two-factor is turned off for the shared demo login. In yo
 
 const sha = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 // FIX-50: the one rule (an org is a demo only if its Kind is Demo).
-const isDemoOrg = require("./orgKind").isDemoOrg;
+const isDemoOrg = require("../orgs/orgKind").isDemoOrg;
 
 // ── WHAT A SESSION SAYS ABOUT ITSELF ───────────────────────────────────────
 // The first three parts of an IPv4 address, or the first three groups of an

@@ -132,8 +132,8 @@ async function state(staffToken, superToken) {
     const { Pool } = require("pg");
     const pool = new Pool({ connectionString: process.env.DATABASE_URL });
     try {
-      mig = await require("../orgDemoMigration").matchDemoFlagToKind(pool);
-      const again = await require("../orgDemoMigration").matchDemoFlagToKind(pool);
+      mig = await require("../server/orgs/orgDemoMigration").matchDemoFlagToKind(pool);
+      const again = await require("../server/orgs/orgDemoMigration").matchDemoFlagToKind(pool);
       ok("§5 a second run changes nothing", again.flagsChanged === 0 && again.kindsSet === 0, JSON.stringify(again));
     } finally { await pool.end(); }
   } catch (e) { mig = { error: e.message }; }

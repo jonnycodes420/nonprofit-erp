@@ -254,7 +254,7 @@ app.post("/org/users/:id/mfa/reset", requireAuth, requireAdmin, wrap(async (req,
   await run(`DELETE FROM mfa_recovery_codes WHERE user_id=?`, [t.id]);
   await run(`DELETE FROM mfa_trusted_browsers WHERE user_id=?`, [t.id]);
   await TF.revokeSessions("user_id=?", [t.id], req.user.userId);
-  require("../../sessionCache").sessionCache.evict(t.id);
+  require("../auth/sessionCache").sessionCache.evict(t.id);
   const when = new Date().toUTCString();
   const mailed = await TF.mailUser(t, resend, "Your Steward two-factor was reset",
     `${me?.name || me?.email || "An owner"} reset two-factor on your Steward account on ${when}. You will be asked to set it up again the next time you sign in. If you did not expect this, reply to your team's owner.`);
@@ -269,7 +269,7 @@ app.post("/org/users/:id/sign-out-everywhere", requireAuth, requireAdmin, wrap(a
   const [t] = await query(`SELECT id, name, email FROM users WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!t) return res.status(404).json({ error: "That person is not on your team." });
   await run(`UPDATE users SET sessions_valid_after=NOW() WHERE id=?`, [t.id]);
-  require("../../sessionCache").sessionCache.evict(t.id);
+  require("../auth/sessionCache").sessionCache.evict(t.id);
   const n = await TF.revokeSessions("user_id=?", [t.id], req.user.userId);
   req.audit.action("signed a teammate out everywhere"); req.audit.entity("user", t.id, t.email);
   res.json({ ok: true, ended: n, sentence: `${t.name || t.email} is signed out of every browser.` });
@@ -292,13 +292,13 @@ app.get("/org", requireAuth, wrap(async (req, res) => {
   // key). A screen whose feature needs a service that is not set up hides it.
   // MOPUP-3: how many moves Home's deck holds, so a phone sizes its stand-in before the deck lands.
   const deckMoves = await require("../insights/deckMoves").forOrg(org.id);
-  res.json({ ...org, deckMoves, demo: require("../../orgKind").isDemoOrg(org), accessState: getOrgAccessState(org),
+  res.json({ ...org, deckMoves, demo: require("../orgs/orgKind").isDemoOrg(org), accessState: getOrgAccessState(org),
     capabilities: {
       geocoding: geocode.geocodingConfigured(),
       // aiClient.aiGate's rule without the budget: a key, and the org's switch.
       ai: !!process.env.ANTHROPIC_API_KEY && org.ai_enabled !== false,
       // server.js builds the donation Stripe client from this one key.
-      stripe: !!require("../../stripeKeys").donationStripeKey(),
+      stripe: !!require("../billing/stripeKeys").donationStripeKey(),
     } });
 }));
 
@@ -470,7 +470,7 @@ app.get("/org/setup-status", requireAuth, OS.cached("setup-status"), wrap(async 
     // INT-BUILD-1 Part 0 — CONNECT YOUR INBOX, and it is the VIEWER'S step:
     // a mailbox is one person's, so it ticks for whoever connected their own.
     // A demo org counts it done, because its example connection is the point.
-    { key: "inbox", done: require("../../orgKind").isDemoOrg(org)
+    { key: "inbox", done: require("../orgs/orgKind").isDemoOrg(org)
         || (await query(`SELECT 1 FROM mailbox_connections WHERE user_id=? AND org_id=? AND status <> 'disconnected' LIMIT 1`,
                         [req.user.userId, orgId]).catch(() => [])).length > 0 },
     // BUILD-83 Part 5.3 — MOVE YOUR MONTHLY DONORS, after the first
@@ -968,7 +968,7 @@ app.delete("/users/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   // revocation clock requireAuth checks; worst-case lag is the session-cache
   // TTL, same as a password reset).
   await run("UPDATE users SET deactivated_at=NOW(), sessions_valid_after=NOW() WHERE id=? AND org_id=?", [target.id, orgId]);
-  await require("../../twoFactor").revokeSessions("user_id=?", [target.id], req.user.userId).catch(() => {});   // SEC-1
+  await require("../auth/twoFactor").revokeSessions("user_id=?", [target.id], req.user.userId).catch(() => {});   // SEC-1
   req.audit.action("removed from the team"); req.audit.after({ removed: true });
   // Release operational attachments — assignment is portfolio/board membership
   // (BUILD-30), and a removed officer's donors go back to the Directory

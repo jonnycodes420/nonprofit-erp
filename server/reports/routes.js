@@ -87,7 +87,7 @@ const { csvCell } = require("../shared/csvCell");   // REDTEAM-1: one guard, tab
 app.get("/figures/:source/export.csv", requireAuth, wrap(async (req, res) => {
   const rows = await figureRowsFor(req, res);
   if (!rows) return;
-  if (await require("../../exportGuard").largeExportRefused(req, res, rows.length)) return;   // SECURE-2 item 8
+  if (await require("../auth/exportGuard").largeExportRefused(req, res, rows.length)) return;   // SECURE-2 item 8
   const lines = [["Name", "Date", "Amount", "Detail", "Kind"].join(",")];
   for (const r of rows) lines.push([r.name, r.date || "", r.amount === null || r.amount === undefined ? "" : Number(r.amount).toFixed(2), r.detail || "", r.type || ""].map(csvCell).join(","));
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
@@ -305,7 +305,7 @@ app.get("/reports/:key", LANE.middleware, requireAuth, OS.cached("report", { per
     }
     const asked = key === "deposits" || key === "non-cash" || key === "bookkeeper" ? { flavour } : {};
     const { headers, rows } = reportToCsv(key, data, asked);
-    if (await require("../../exportGuard").largeExportRefused(req, res, rows.length)) return;   // SECURE-2 item 8
+    if (await require("../auth/exportGuard").largeExportRefused(req, res, rows.length)) return;   // SECURE-2 item 8
     const suffix = key === "retention" ? p.yearMode
       : key === "top-donors" && p.scope === "lifetime" ? "lifetime"
       : ["lybunt", "sybunt", "annual", "three-year"].includes(key) ? `${p.yearMode === "fiscal" ? "fy" : "cy"}${p.year}`

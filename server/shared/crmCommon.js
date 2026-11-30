@@ -97,7 +97,7 @@ function portfolioMembership(o) {
 // Every route below is the signed-in person's own, except the three marked
 // OWNER, which take an admin and a teammate in the same organisation. Every
 // one is audited by the trail above every router; the verbs are named here.
-const TF = require("../../twoFactor");
+const TF = require("../auth/twoFactor");
 const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
 
 // THE ORG'S STEWARD START DATE — 0.6's answer depends on it. A thank-you is not
@@ -132,7 +132,7 @@ async function orgStewardStart(orgId) {
 // that says what is missing and when it will appear.
 const figureSources = require("../../figureSources");
 // FIX-19: every user id that comes from the request is checked against the org here.
-const OU = require("../../orgUsers");
+const OU = require("../auth/orgUsers");
 // PARITY-1: giving level, lifecycle, retained and closeness, defined once.
 const DS = require("../donors/donorStatus");
 // PARITY-1 Part D: Groups (saved lists, static or by rule).

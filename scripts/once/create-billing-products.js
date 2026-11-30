@@ -28,7 +28,7 @@
 // Go-live (only after the full test-mode flow is green):
 //   STRIPE_BILLING_SECRET_KEY=sk_live_… node scripts/once/create-billing-products.js --live
 
-const { billingStripeKey } = require("../../stripeKeys");
+const { billingStripeKey } = require("../../server/billing/stripeKeys");
 const key = billingStripeKey();
 if (!key) { console.error("Set STRIPE_BILLING_SECRET_KEY (or STRIPE_SECRET_KEY) — use a sk_test_… key first."); process.exit(1); }
 const isLive = key.startsWith("sk_live");

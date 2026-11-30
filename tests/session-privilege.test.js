@@ -128,7 +128,7 @@ async function cleanup(orgId) {
     const prt = await q("SELECT token FROM password_reset_tokens WHERE user_id=$1 AND used=false ORDER BY expires_at DESC LIMIT 1", [a.userId]);
     ok("reset token issued, stored as a hash", prt.length === 1 && /^h1:[0-9a-f]{64}$/.test(prt[0].token));
     const known = require("crypto").randomBytes(32).toString("hex");
-    await q("UPDATE password_reset_tokens SET token=$1 WHERE user_id=$2 AND used=false", [require("../auth").resetTokenHash(known), a.userId]);
+    await q("UPDATE password_reset_tokens SET token=$1 WHERE user_id=$2 AND used=false", [require("../server/auth/auth").resetTokenHash(known), a.userId]);
     const rr = await api("POST", "/auth/reset-password", null, { token: known, password: "newprobe1234" });
     ok("password reset succeeds", rr.status === 200, rr.body);
     ok("(fails pre-fix) session #1 dies after the reset", (await api("GET", "/donors", t1)).status === 401);

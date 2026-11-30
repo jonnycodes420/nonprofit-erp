@@ -64,7 +64,7 @@ function orgBound() {
       if (!page || EXEMPT_PATHS.has(req.path)) return next();
       const read = req.method === "GET" || req.method === "HEAD";
       if (read && READ_EXEMPT.test(req.path)) return next();
-      const sessionOrg = await require("../auth").sessionOrgOf(req);
+      const sessionOrg = await require("../server/auth/auth").sessionOrgOf(req);
       if (!sessionOrg) return next();
       const refusal = await orgChangedRefusal(page, sessionOrg);
       if (!refusal) return next();

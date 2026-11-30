@@ -26,7 +26,7 @@
 // Locally: DATABASE_URL=postgresql://steward@localhost:5544/<db> node scripts/ci/admin-clean.js
 
 const crypto = require("crypto");
-const ORG_KIND = require("../../orgKind");
+const ORG_KIND = require("../../server/orgs/orgKind");
 
 const ACTOR = { id: "system:scripts/ci/admin-clean", name: "Admin clean-up", kind: "system" };
 

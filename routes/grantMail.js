@@ -31,7 +31,7 @@
 "use strict";
 const express = require("express");
 const crypto = require("crypto");
-const grantDocs = require("../grantDocs");
+const grantDocs = require("../server/grants/grantDocs");
 const SEALED_MAIL = require("../server/mail/sealedMail");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

@@ -167,7 +167,7 @@ app.post("/me/sessions/sign-out-others", requireAuth, wrap(async (req, res) => {
   const u = await meRow(req.user.userId);
   const n = await TF.revokeSessions("user_id=? AND id <> ?", [u.id, req.user.sid || ""], u.id);
   await run(`UPDATE users SET sessions_valid_after=NOW() - INTERVAL '2 seconds' WHERE id=?`, [u.id]);
-  require("../../sessionCache").sessionCache.evict(u.id);
+  require("../auth/sessionCache").sessionCache.evict(u.id);
   let token = null;
   if (req.user.sid) { token = signToken({ userId: u.id, orgId: req.user.orgId || u.org_id, email: u.email, role: req.user.role || u.role, isSuperAdmin: !!u.is_super_admin, sid: req.user.sid }); }
   else token = (await TF.issueSession(u, req, signToken)).token;
@@ -185,7 +185,7 @@ app.post("/me/password", requireAuth, wrap(async (req, res) => {
   await run(`UPDATE users SET password_hash=? WHERE id=?`, [bcrypt.hashSync(next, 12), u.id]);
   const n = await TF.revokeSessions("user_id=? AND id <> ?", [u.id, req.user.sid || ""], u.id);
   await run(`UPDATE users SET sessions_valid_after=NOW() - INTERVAL '2 seconds' WHERE id=?`, [u.id]);
-  require("../../sessionCache").sessionCache.evict(u.id);
+  require("../auth/sessionCache").sessionCache.evict(u.id);
   const token = req.user.sid ? signToken({ userId: u.id, orgId: req.user.orgId || u.org_id, email: u.email, role: req.user.role || u.role, isSuperAdmin: !!u.is_super_admin, sid: req.user.sid })
     : (await TF.issueSession(u, req, signToken)).token;
   req.audit.action("password changed"); req.audit.entity("user", u.id, u.email);

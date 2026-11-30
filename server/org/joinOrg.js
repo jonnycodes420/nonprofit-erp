@@ -16,7 +16,7 @@ async function signedInAs(req, res) {
   await new Promise((resolve, reject) => {
     const status = res.status.bind(res);
     res.status = code => { res.status = status; resolve(); return status(code); };
-    require("../../auth").requireAuth(req, res, err => { res.status = status; if (err) return reject(err); answered = false; resolve(); });
+    require("../auth/auth").requireAuth(req, res, err => { res.status = status; if (err) return reject(err); answered = false; resolve(); });
   });
   return answered ? null : req.user;
 }
@@ -48,7 +48,7 @@ async function joinWithInvite({ query, run, invite, user, req, res, signToken })
   }
   const [org] = await query("SELECT * FROM orgs WHERE id = ?", [invite.org_id]);
   const role = invite.role || "staff";
-  const { token } = await require("../../twoFactor").issueSession(
+  const { token } = await require("../auth/twoFactor").issueSession(
     { id: user.id, org_id: invite.org_id, email: user.email, role, is_super_admin: user.is_super_admin === true }, req, signToken);
   return { status: 201, body: { token, user: { id: user.id, email: user.email, name: user.name, role, portfolio: await require("../auth/portfolio").flagFor(user.id, invite.org_id) }, org: { ...org, onboarding_complete: org.onboarding_complete ?? 1 } } };
 }
@@ -75,7 +75,7 @@ async function removeMembership({ query, run, orgId, userId, by }) {
   const done = await query(
     `UPDATE org_memberships SET revoked_at = NOW() WHERE org_id = ? AND user_id = ? AND revoked_at IS NULL RETURNING role`, [orgId, userId]);
   if (!done.length) return null;
-  await require("../../twoFactor").revokeSessions("user_id=? AND org_id=?", [userId, orgId], by).catch(() => {});
+  await require("../auth/twoFactor").revokeSessions("user_id=? AND org_id=?", [userId, orgId], by).catch(() => {});
   await run("UPDATE donors SET assigned_to=NULL, assigned_to_name=NULL WHERE org_id=? AND assigned_to=?", [orgId, userId]);
   return done[0];
 }

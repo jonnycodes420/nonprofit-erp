@@ -45,7 +45,7 @@ const inOrgDays = (col, a, from, to) => orgTime.orgDayWindowSql(col, orgTime.org
 const orgDayOf = (col, a) => `TO_CHAR(${col} AT TIME ZONE ${orgTime.orgTzSql(`${a}.org_id`)}, 'YYYY-MM-DD')`;
 const money = require("./server/money/money");
 const meetings = require("./server/donors/meetings");   // FIX-14 Part 1 — meetings with a person, defined once
-const auctionCore = require("./auctionCore");   // PARITY-2 Part 4: the one winner ordering
+const auctionCore = require("./server/events/auctionCore");   // PARITY-2 Part 4: the one winner ordering
 // EVENTS-3: an event's guest predicates and its lists by party live in shared/numbers/events.js.
 const EVF = require("./shared/numbers/events");
 const NMONEY = require("./shared/numbers/money");   // NUMBERS-5: money in a total, and its sums

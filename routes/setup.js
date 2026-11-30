@@ -15,7 +15,7 @@
 //   GET  /admin/setup-times           minutes from Start to ready, per org
 "use strict";
 const express = require("express");
-const S = require("../setup");
+const S = require("../server/onboard/setup");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };

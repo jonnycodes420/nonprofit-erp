@@ -18,7 +18,7 @@ const NOT_PUBLISHED = "This page isn't published yet";
 
 async function isDemo(query, orgId) {
   const [o] = await query("SELECT id, org_kind FROM orgs WHERE id=?", [orgId]);
-  return require("../../orgKind").isDemoOrg(o || null);
+  return require("../orgs/orgKind").isDemoOrg(o || null);
 }
 
 module.exports = { EXAMPLE, EXAMPLE_EVENT, NOT_PUBLISHED, isDemo };
