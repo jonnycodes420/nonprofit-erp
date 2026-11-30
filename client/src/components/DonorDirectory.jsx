@@ -726,6 +726,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
           <option value="">Sort: total given</option>
           <option value="last_gift_date">Sort: last gift</option>
           <option value="name">Sort: name</option>
+          <option value="last_name">Sort: last name</option>
           <option value="engagement">Sort: engagement</option>
           {canMajorGifts&&<option value="generosity">Sort: giving strength</option>}
           {canMajorGifts&&<option value="room_to_give">Sort: room to give</option>}
@@ -795,7 +796,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
       </div>
 
       {/* LIST-1: filter by anything, as chips; the server runs it. */}
-      {listSetup&&setWhere&&<FilterBuilder setup={setup} where={where} setWhere={setWhere} error={filterError} total={serverTotal} onClearAll={onClearFilters} anyFilter={anyFilter}/>}
+      {listSetup&&setWhere&&<FilterBuilder setup={setup} where={where} setWhere={setWhere} error={filterError} total={units&&units.unitCounts?units.unitCounts.people:serverTotal} onClearAll={onClearFilters} anyFilter={anyFilter}/>}
       {editingCols&&<ColumnEditor setup={setup} layout={lay} onClose={()=>setEditingCols(false)}
         onSave={cols=>persistLayout({columns:cols})} onReset={resetLayout} onSaveOrg={saveOrgLayout}/>}
 

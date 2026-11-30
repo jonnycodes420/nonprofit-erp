@@ -24,6 +24,7 @@
 // re-check replaces. It never creates a gift, a person or a fund.
 "use strict";
 
+const ATTACH = require("../../shared/numbers/attach");   // TRUST-3 item 7: a figure's source is built in one place
 const { query, run } = require("../../db");
 const FS = require("../figures");
 const NM = require("../../shared/numbers/money");   // NUMBERS-5: Steward's side is money (credit rows out)
@@ -208,7 +209,7 @@ async function checkSheet(orgId, sheetId) {
       // TOTAL RAISED
       if (inP.length) {
         reportTotal = inP.reduce((s, t) => s + toCents(t.amount), 0);
-        const src = { key: "gifts", params: P };
+        const src = ATTACH.gifts(P);
         const f = await val(orgId, src);
         stewardTotal = f.cents;
         // The imports that brought Steward's gifts for the period, to open.
@@ -222,7 +223,7 @@ async function checkSheet(orgId, sheetId) {
         // GIFT COUNT, when every line of the report gives one
         if (inP.every(t => t.gift_count !== null && t.gift_count !== undefined)) {
           const rep = inP.reduce((s, t) => s + Number(t.gift_count), 0);
-          const cs = { key: "gifts", params: { ...P, measure: "count" } };
+          const cs = ATTACH.gifts({ ...P, measure: "count" });
           const g = await val(orgId, cs);
           lines.push(line({ key: "gifts", label: `Gifts, ${pl}`, kind: "count", reportCents: rep, stewardCents: g.value, steward: g.value, source: cs }));
         }
@@ -249,7 +250,7 @@ async function checkSheet(orgId, sheetId) {
               note: "Steward has no fund or campaign by this name.", action: { kind: "map_fund", label: x.label } });
             continue;
           }
-          const src = { key: "gifts", params: { ...P, ...(r.fund ? { fund: r.fund } : { campaign: r.campaign }) } };
+          const src = ATTACH.gifts({ ...P, ...(r.fund ? { fund: r.fund } : { campaign: r.campaign }) });
           const f = await val(orgId, src);
           lines.push(line({ key: "fund:" + nameKey(x.label), label: x.label, kind: "money", reportCents: x.cents, stewardCents: f.cents, steward: f.value, source: src,
             note: r.mapped ? `Mapped to your fund ${r.name}.` : (nameKey(r.name) === nameKey(x.label) ? null : `Steward's ${r.name}.`) }));
@@ -323,8 +324,8 @@ async function checkPeople(orgId, sheet, kind, P, people, unmapped) {
     if (p.cents === st) { res.same++; continue; }
     res.differing.push({ name: p.stewardName || p.name, email: p.email, donorId: p.donorId, reportCents: p.cents, stewardCents: st, mappedCents: inFunds,
       onlyByFund: inFunds === st,
-      records: p.donorIds.map(id => ({ donorId: id, cents: by.get(id) || 0, source: { key: "gifts", params: { ...span, donor: id } } })),
-      source: { key: "gifts", params: { ...span, donor: p.donorId } }, rows: p.rows });
+      records: p.donorIds.map(id => ({ donorId: id, cents: by.get(id) || 0, source: ATTACH.gifts({ ...span, donor: id }) })),
+      source: ATTACH.gifts({ ...span, donor: p.donorId }), rows: p.rows });
   }
   res.differing.sort((a, b) => Math.abs(b.reportCents - b.stewardCents) - Math.abs(a.reportCents - a.stewardCents));
   return res;
@@ -405,7 +406,7 @@ async function whyDiffer(orgId, { P, pl, reportTotal, stewardTotal, people, unma
                                     ${NM.MONEY_SUM("g", "g.amount < 0")}::text AS refunds
                                FROM gifts g WHERE org_id=? AND date >= ? AND date <= ?`, [orgId, P.from, P.to]);
     const credit = toCents(m.credit), refunds = toCents(m.refunds);
-    if (credit && -left === credit) { explained += left; causes.push({ key: "matching", cents: credit, source: { key: "gifts", params: { ...P } },
+    if (credit && -left === credit) { explained += left; causes.push({ key: "matching", cents: credit, source: ATTACH.gifts({ ...P }),
       sentence: `Steward counts ${money(credit)} of matching gifts in ${pl}; the report leaves them out.` }); }
     else if (refunds && left === -refunds) { explained += left; causes.push({ key: "refund", cents: -refunds,
       sentence: `Steward subtracts ${money(-refunds)} of refunds in ${pl}; the report does not.` }); }
@@ -437,7 +438,7 @@ async function whyDiffer(orgId, { P, pl, reportTotal, stewardTotal, people, unma
       ? `Steward can't tell why for the other ${money(Math.abs(rest))}; these are the rows on each side.`
       : "Steward can't tell why; these are the rows on each side.",
     report: { key: "historical-totals", params: { from: "1900-01-01", to: "2999-12-31", sheet: sheet.id } }, reportCents: reportTotal,
-    steward: { key: "gifts", params: P }, stewardCents: stewardTotal });
+    steward: ATTACH.gifts(P), stewardCents: stewardTotal });
   else if (causes.length > 1) causes.push({ key: "all_explained", cents: 0, sentence: `Together these account for all ${money(Math.abs(D))}.` });
   return causes;
 }
@@ -471,7 +472,7 @@ async function checkList(orgId, sheet, kind, per, people) {
       : kind === "retention" && !toCents(g.cur) ? `Steward has no gift from them in ${y}.`
       : !sybunt && !toCents(g.prev) ? `Steward has no gift from them in ${y - 1}.`
       : sybunt && !toCents(g.before) ? `Steward has no gift from them before ${y}.` : "Steward can't tell why.";
-    reasons.push({ name: p.stewardName || p.name, email: p.email, donorId: p.donorId, why, source: { key: "gifts", params: { from: prev.from, to: cur.to, donor: p.donorId } } });
+    reasons.push({ name: p.stewardName || p.name, email: p.email, donorId: p.donorId, why, source: ATTACH.gifts({ from: prev.from, to: cur.to, donor: p.donorId }) });
   }
   const f = await FS.figureValue(orgId, src);
   const lines = [

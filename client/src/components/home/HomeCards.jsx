@@ -46,11 +46,13 @@ function Head({ title, link, onLink }) {
 export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePlanned }) {
   const mj = cards && cards.major;
   if (!mj && !planned) return null;
-  const toMg = () => onNavigate && onNavigate("majorgifts");
+  // TRUST-3 item 2: the card counts every fundraiser's board, so it says so on its face and opens the board on All
+  // portfolios (the board itself defaults to My portfolio: that was the whole of 836 vs 718).
+  const toMg = () => onNavigate && onNavigate("majorgifts", { scope: "all" });
   return (
     <div className="home-pair" data-testid="home-major-planned">
       {mj && <section className="home-card" data-testid="home-major">
-        <Head title="Major gifts" link="Open the pipeline" onLink={toMg} />
+        <Head title={<>Major gifts <span data-testid="home-major-scope" style={{ fontSize: 13, fontWeight: 500, color: T.ink2 }}>· All portfolios</span></>} link="Open the pipeline" onLink={toMg} />
         <div style={{ display: "flex", gap: 28, flexWrap: "wrap", marginTop: 12 }}>
           <div><button type="button" style={{ ...NAME, ...BIG, fontWeight: 400 }} onClick={toMg} title={mj.open.definition || undefined} data-testid="home-major-open" data-cents={mj.open.cents}>{money(mj.open.cents)}</button>
             <div style={DEF}>{mj.open.cents > 0 ? `in open asks${mj.open.people ? ` across ${plural(mj.open.people, "person", "people")}` : ""}` : "in open asks"}</div></div>

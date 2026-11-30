@@ -77,6 +77,7 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
   };
   const field = k => ((setup && setup.fields) || []).find(f => f.key === k);
   const optionsOf = k => { const f = field(k); return (f && f.filter && f.filter.options) || []; };
+  const tagChoices = optionsOf("tags").filter(o => shownTags([o.value]).length);
   const giving = (() => { const c = condOf("this_year"); return !c ? "" : c.op === "gte" ? "gave" : c.op === "lte" ? "not" : "other"; })();
   const lastGift = (() => {
     const c = condOf("last_gift_date");
@@ -135,10 +136,11 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
           <option value="2y">Last gift over 2 years ago</option>
           <option value="never">No gift yet</option>
         </select>
-        <select aria-label="Tag" data-testid="chip-tag" disabled={orJoin} value={tagNow} onChange={e => setCond("tags", e.target.value ? { field: "tags", op: "is", value: e.target.value } : null)} style={chipSel(!!tagNow)}>
+        {/* TRUST-3 item 6 (fleet: "Tag filter has only 'Tag: any'"): with no tag on anyone there is nothing to pick, so it says so. */}
+        {tagChoices.length || tagNow ? <select aria-label="Tag" data-testid="chip-tag" disabled={orJoin} value={tagNow} onChange={e => setCond("tags", e.target.value ? { field: "tags", op: "is", value: e.target.value } : null)} style={chipSel(!!tagNow)}>
           <option value="">Tag: any</option>
-          {optionsOf("tags").filter(o => shownTags([o.value]).length).map(o => <option key={o.value} value={o.value}>Tag: {o.label}</option>)}
-        </select>
+          {tagChoices.map(o => <option key={o.value} value={o.value}>Tag: {o.label}</option>)}
+        </select> : <span data-testid="chip-tag-none" title="Add a tag on someone's profile and it becomes a choice here." style={{ fontSize: 12.5, color: T.ink3 }}>No tags yet</span>}
         {orJoin && <span style={{ fontSize: 12, color: T.ink3 }}>Your filters match any one condition; set them to match all to use these.</span>}
       </div>
     </div>

@@ -16,7 +16,7 @@ async function home7Checks({ orgId, get, q, agree, skip }) {
   const cents = v => Math.round(Number(v || 0) * 100);
   const ty = await get("/thank-yous").catch(() => null);
   const rep = await get("/saved-reports/std:ack-backlog/run").catch(() => null);
-  if (cards.thankYous) agree("home7 thank-yous: gifts waiting", [["Home's Thank-yous tab and rail", cards.thankYous.n],
+  if (cards.thankYous) agree("home7 thank-yous: gifts waiting", [["Home's rail (gifts waiting; the tab counts drafts ready, TRUST-3)", cards.thankYous.n],
     ["the thank-you card", ty && ty.backlog ? ty.backlog.n : undefined], ["the Acknowledgment backlog", rep && rep.figures ? Number(rep.figures.count.value) : undefined]], String);
   const ye = cards.yearEnd;
   if (ye) {

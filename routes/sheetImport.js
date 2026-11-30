@@ -574,15 +574,13 @@ async function buildUnderstanding(req, body, opts = {}) {
     const L = u.rowLedger || (u.rowLedger = { setAside: [] });
     const listed = new Set((L.setAside || []).map(x => `${x.sheet}:${x.line}`));
     for (const a of u.aside) if (/matches someone you deleted/.test(a.reason) && !listed.has(`${a.sheet}:${a.line}`)) { L.setAside.push(a); listed.add(`${a.sheet}:${a.line}`); }
-    const depQ = u.questions.find(q => q.id === "giftsDeposited");
-    if (depQ) {
-      depQ.count = u.gifts.length; depQ.cents = u.gifts.reduce((n, g) => n + (g.cents || 0), 0);
-      depQ.text = depQ.text.replace(/[\d,]+ gifts?/, `${u.gifts.length.toLocaleString("en-US")} ${u.gifts.length === 1 ? "gift" : "gifts"}`);
-    }
   }
   // IMPORT-13: what the org already holds (a gift ID resent, twins, a refund's gift) decides what this file adds
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
   await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, answers: body.answers || {} });
+  // TRUST-3 item 5: the deposit question asks about the gifts that will be written, read after every step that
+  // holds gifts back (someone deleted, a gift Steward already has), and is not asked when none are left.
+  require("../shared/importDepositQuestion.js").syncDepositQuestion(u);
   u.countLines = Rm.countLines(u);
   u.undoSentence = await undoPreviewOf(orgId);   // IMPORT-13: the preview's undo date, in the org's zone
   const nDel = new Set(deletedMatches.map(x => x.id)).size;

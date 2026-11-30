@@ -14,6 +14,7 @@
 //     before; a relative require()/import() reads "../x" because it resolves
 //     against this file, one folder down (readSource reads it back as "./x").
 // Tests read this file through readSource("server.js") (scripts/lib/readSource.js).
+const ATTACH = require("../shared/numbers/attach");   // TRUST-3 item 7: a figure's source is built in one place
 const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 7b: the after-meeting chips reach the model only through here.
@@ -512,7 +513,7 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
       const who = byFund.get(f.id) || [];
       return {
         id: f.id, name: f.name, restricted, description: f.description || null, isDefault: f.id === defaultId,
-        received: { cents: b.receivedCents, amount: toDollars(b.receivedCents), count: b.receivedCount, source: { key: "gifts", params: { from: fyFrom, to: today, fund: f.id } } },
+        received: { cents: b.receivedCents, amount: toDollars(b.receivedCents), count: b.receivedCount, source: ATTACH.gifts({ from: fyFrom, to: today, fund: f.id }) },
         waiting: { cents: b.gifts.waiting.cents, amount: toDollars(b.gifts.waiting.cents), count: b.gifts.waiting.n, source: { key: "ledger-status", params: { status: "waiting", fund: f.id } } },
         balanceCents: balance, balance: toDollars(balance), balanceWords: NUM.fundCard.balanceWords(b), transactions: b.rows,
         inCents: b.inCents, feesInCents: b.feesInCents, feeWords: NUM.fundCard.feeWords(b),   // NUMBERS-10 item 1: covered fees in, or the fee line
@@ -529,7 +530,7 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
       };
     }),
     fiscalYearFrom: fyFrom, defaultFundId: defaultId,
-    noFund: books.noFund.n || books.noFund.cents ? { count: books.noFund.n, cents: books.noFund.cents, amount: toDollars(books.noFund.cents), source: { key: "gifts", params: { from: fyFrom, to: today, fund: "none" } },
+    noFund: books.noFund.n || books.noFund.cents ? { count: books.noFund.n, cents: books.noFund.cents, amount: toDollars(books.noFund.cents), source: ATTACH.gifts({ from: fyFrom, to: today, fund: "none" }),
       sentence: `${books.noFund.n} ${books.noFund.n === 1 ? "gift" : "gifts"} this fiscal year (${money.formatCentsPlain(books.noFund.cents)}) ${books.noFund.n === 1 ? "names" : "name"} no fund. Reports shows them as Unrestricted (no fund); when they post, they post to the default fund.` } : null,
     definitions: {
       received: NUM.fundBooks.SENTENCES.received,

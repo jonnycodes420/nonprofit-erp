@@ -7,6 +7,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
+const ATTACH = require("../../shared/numbers/attach");   // TRUST-3 item 7: a figure's source is built in one place
 const SCHED_DUE = require("../../shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
 const express = require("express");
 const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
@@ -350,7 +351,7 @@ app.get("/goals/active", requireAuth, wrap(async (req, res) => {
   let lastYear = null;
   if (goal.goal_type === "total_raised") {
     const back = d => `${Number(String(d).slice(0, 4)) - 1}${String(d).slice(4, 10)}`;
-    const ly = { key: "gifts", params: { from: back(goal.period_start), to: back(goal.period_end) } };
+    const ly = ATTACH.gifts({ from: back(goal.period_start), to: back(goal.period_end) });
     const f = await figureSources.figureValue(req.user.orgId, ly);
     if (f.value > 0) lastYear = { value: f.value, source: ly, label: "The same stretch last year", imported: false };
     else {
@@ -727,7 +728,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-5"
       end: cur.end,
       // FLOWS-2: the gifts behind Raised, the `gifts` figure source over the
       // span Raised was summed over (to today), so the tile opens those rows.
-      source: { key: "gifts", params: { from: cur.start, to: today < cur.end ? today : cur.end } },
+      source: ATTACH.gifts({ from: cur.start, to: today < cur.end ? today : cur.end }),
     },
     // FIX-10 Part B — the last twelve months, and whether this org has any
     // giving at all. `emptyYearWithHistory` is the single condition the client

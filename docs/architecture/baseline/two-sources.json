@@ -1,0 +1,4 @@
+{
+  "what": "The route map's Two sources rows allowed (scripts/ci/route-map.js --check). The list only shrinks: a row not here fails CI, and a row that is gone must be taken off. TRUST-3 took it from 8 to 0 (Jonathan, 30 Nov).",
+  "rows": []
+}

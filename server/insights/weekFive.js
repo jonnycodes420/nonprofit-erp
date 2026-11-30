@@ -46,21 +46,33 @@ function weekStartOf(day) {
 
 // Every move on the deck, one per person, ranked (pure). `units` are the stored answer's units
 // (for l12Cents); `owned` the ids she owns.
-function rankMoves(deck, units = [], owned = new Set()) {
+// TRUST-3 item 3 (fleet: "Ledger Recheck One occupied ranks 1, 2 and 3 at $2,686 each"): the five picks PEOPLE.
+// `personOf` maps a record id to the person it is (records sharing an email are one person: an import that made four
+// copies of one donor is one slot, not four). A person with several moves gets one slot, the first in deck order,
+// and the other moves' reasons ride inside it (`also`).
+function rankMoves(deck, units = [], owned = new Set(), personOf = new Map()) {
   const byId = new Map();
   for (const u of units || []) for (const id of u.ids || []) byId.set(id, u);
-  const seen = new Set(), out = [];
+  const seen = new Map(), out = [];
+  const who = id => personOf.get(id) || id;
   let n = 0;
   for (const t of (deck && deck.tabs) || []) {
     for (const m of t.moves || []) {
       const lead = m.lead || (m.ids || [])[0];
-      if (!lead || seen.has(lead)) continue;
-      seen.add(lead);
+      if (!lead) continue;
+      const key = who(lead);
+      if (seen.has(key)) {
+        const slot = seen.get(key);
+        if (m.what && m.what !== slot.m.what && !slot.also.includes(m.what)) slot.also.push(m.what);
+        continue;
+      }
       const askCents = m.kind === "major_slipping" && m.ask && Number(m.ask.cents) > 0 ? Number(m.ask.cents) : null;
       const u = byId.get(lead);
       const stakeCents = askCents != null ? askCents : Math.max(0, Number(u && u.l12Cents) || 0);
-      out.push({ lead, m, stakeCents, figure: askCents != null ? "ask" : "year", planned: t.key === "planned" || m.kind === "planned",
-        owned: (m.ids || [lead]).some(id => owned.has(id)), n: n++ });
+      const slot = { lead, m, stakeCents, figure: askCents != null ? "ask" : "year", planned: t.key === "planned" || m.kind === "planned",
+        owned: (m.ids || [lead]).some(id => owned.has(id)), n: n++, also: [] };
+      seen.set(key, slot);
+      out.push(slot);
     }
   }
   out.sort((a, b) => (a.planned - b.planned) || (b.owned - a.owned) || (b.stakeCents - a.stakeCents) || (a.n - b.n));
@@ -72,6 +84,7 @@ const snapshot = (c, tabKey) => ({
   id: c.m.id, kind: c.m.kind, itemKey: c.m.itemKey, tab: tabKey || c.m.tab, ids: c.m.ids || [c.lead], name: c.m.name, pill: pillOf(c.m),
   stakeCents: c.stakeCents, figure: c.figure, what: c.m.what || "", say: c.m.say || null, ask: c.m.ask || null,
   when: c.m.when || null, whenFrom: c.m.whenFrom || null, why: c.m.why || null,
+  also: (c.also || []).slice(0, 4),   // TRUST-3: this person's other reasons, inside their one slot
 });
 
 const money = cents => "$" + Math.round((Number(cents) || 0) / 100).toLocaleString("en-US");
@@ -94,10 +107,17 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   const stored = (orgId, userId, weekOf) => query(`SELECT id, donor_id, rank, move, state, outcome, called_on::text AS called_on FROM home_week_five
       WHERE org_id=? AND user_id=? AND week_of=? ORDER BY rank, created_at`, [orgId, userId, weekOf]);
 
+  // TRUST-3 item 3: record id → the person it is. Records that share an email are one person; one read for the deck.
+  async function personOf(orgId, deck) {
+    const ids = [...new Set(((deck && deck.tabs) || []).flatMap(t => (t.moves || []).map(m => m.lead || (m.ids || [])[0])).filter(Boolean))];
+    if (!ids.length) return new Map();
+    const rows = await query(`SELECT id, lower(trim(email)) AS e FROM donors WHERE org_id=? AND id = ANY(?) AND COALESCE(trim(email),'') <> ''`, [orgId, ids]);
+    return new Map(rows.map(r => [r.id, "email:" + r.e]));
+  }
   async function context(req) {
     const d = await deckFor(req);
     if (d.preparing) return { ...d, ranked: [] };
-    const ranked = rankMoves(d.deck, d.units, await own(req.user.orgId, req.user.userId));
+    const ranked = rankMoves(d.deck, d.units, await own(req.user.orgId, req.user.userId), await personOf(req.user.orgId, d.deck));
     return { ...d, ranked, weekOf: weekStartOf(d.asOf) };
   }
 
@@ -130,14 +150,22 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     // LEDGER-1 item 4: the row keeps its place all week, but its words (what, say, ask, when) are read from
     // today's deck when the same move is still in it, so a gift's amount, fund or date is never a copy
     // stored on Monday. A move that has left the deck keeps the words it was stored with.
-    const today = new Map((ctx.ranked || []).map(c => [`${c.lead}|${c.m.kind}|${c.m.itemKey}`, c.m]));
+    const today = new Map((ctx.ranked || []).map(c => [`${c.lead}|${c.m.kind}|${c.m.itemKey}`, c]));
+    // TRUST-3 item 3: rows stored before the five picked people (one person on several records, a row each) are
+    // read as one slot: the first in rank keeps it, and the others' reasons are listed inside it.
+    const pOf = await personOf(orgId, { tabs: [{ moves: live.map(r => ({ lead: r.donor_id })) }] });
+    const slotOf = new Map();
     for (const r of live) {
       const kept = r.move || {};
-      const now = today.get(`${r.donor_id}|${kept.kind}|${kept.itemKey}`);
+      const c = today.get(`${r.donor_id}|${kept.kind}|${kept.itemKey}`), now = c && c.m;
       const m = now ? { ...kept, what: now.what || "", say: now.say || null, ask: now.ask || null, when: now.when || null, whenFrom: now.whenFrom || null, why: now.why || null } : kept;
+      const pk = pOf.get(r.donor_id) || r.donor_id, first = slotOf.get(pk);
+      if (first) { if (m.what && m.what !== first.what && !first.also.includes(m.what)) first.also.push(m.what); continue; }
       const out = { id: r.id || null, donorId: r.donor_id, name: m.name, pill: m.pill, tab: m.tab, kind: m.kind, itemKey: m.itemKey, ids: m.ids,
         stakeCents: m.stakeCents, stakeWords: money(m.stakeCents), figure: m.figure, figureWords: figureWords(m.figure),
-        what: m.what, say: m.say, ask: m.ask, when: m.when, whenFrom: m.whenFrom, calledOn: r.called_on || null };
+        what: m.what, say: m.say, ask: m.ask, when: m.when, whenFrom: m.whenFrom, calledOn: r.called_on || null,
+        also: [...((c && c.also) || kept.also || [])] };
+      slotOf.set(pk, out);
       const by = preview ? null : doneBy(r, { gifts, talks, outcomes });
       if (by) done.push({ ...out, outcome: by.words }); else open.push(out);
     }

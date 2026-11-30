@@ -1372,6 +1372,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   //    a merge's "Lifetime giving is now" = the profile's (ctx.merge, tests/lib/import14Checks.js) ──
   // ── LEDGER-1 · the pipeline (Home, board, profile), Drift's heading, the Year-end card, draft text and paged lists (tests/lib/ledger1Checks.js) ──
   if (!skip.has("ledger1")) await require("./ledger1Checks").ledger1Checks({ orgId, get, q, agree, diffs, skip: skipSet, key, today: orgTime.orgToday(org || {}, new Date(testNow())) });
+  // ── TRUST-3 item 2 · a count is the count of the list it opens: Thank-yous, Recent gifts, Ask the volunteers, owners, Gave this year (tests/lib/trust3Checks.js) ──
+  if (!skip.has("trust3")) await require("./trust3Checks").trust3Checks({ orgId, get, q, agree, diffs, skip: skipSet, today: orgTime.orgToday(org || {}, new Date(testNow())) });
   if (!skipSet.has("import14")) await require("./import14Checks").import14Checks({ orgId, get, q, agree, diffs, skip: skipSet, merge: ctx.merge, today: orgTime.orgToday(org || {}, new Date(testNow())) });
 
   // TRUTH-1: a disagreement logged in docs/defects.md (tests/lib/knownDefects.js),

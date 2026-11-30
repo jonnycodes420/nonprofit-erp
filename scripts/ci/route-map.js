@@ -74,7 +74,10 @@ for (const pass of [f => /^server\/boot\/|^server\.js$/.test(f), () => true]) {
   for (const [f, b] of bindings) if (pass(f)) for (const [k, v] of b) if (!CTX.has(k)) CTX.set(k, v);
 }
 const requiresOf = new Map([...SRC].map(([f, s]) => [f, [...s.matchAll(/\brequire\(\s*["'](\.\.?\/[^"']+)["']\s*\)/g)].map(m => resolve(f, m[1])).filter(Boolean)]));
-const figureKeysOf = new Map([...SRC].map(([f, s]) => [f, new Set([...s.matchAll(/\bsource:\s*\{\s*key:\s*["']([a-z0-9][a-z0-9-]*)["']/g)].map(m => m[1]))]));
+// TRUST-3 item 7: shared/numbers/attach.js is where a figure's source is built once (its builders write `key: "…"`),
+// so it attaches every key it builds, and a module that calls it attaches none of its own.
+const ATTACH = "shared/numbers/attach.js";
+const figureKeysOf = new Map([...SRC].map(([f, s]) => [f, new Set([...s.matchAll(f === ATTACH ? /\bkey:\s*["']([a-z0-9][a-z0-9-]*)["']/g : /\bsource:\s*\{\s*key:\s*["']([a-z0-9][a-z0-9-]*)["']/g)].map(m => m[1]))]));
 
 // The registration's own text: from app.get( to its closing paren, past strings,
 // template literals and comments (a rough scanner; a miss only widens a row).
@@ -159,8 +162,9 @@ out.push("# The route map (HOUSE-1)", "",
   "Plumbing (the pool, sign-in, middleware, boot wiring) is left out.", "",
   `${routes.length} routes · ${screens.length} screens · ${two.length} Two sources rows`, "",
   "## Two sources", "",
-  "A screen that reaches the same figure source key through more than one module. Listed, not fixed:",
-  "LEDGER-1 or a later build makes each one a single source.", "");
+  "A screen that reaches the same figure source key through more than one module. A ratchet since TRUST-3:",
+  "`docs/architecture/baseline/two-sources.json` holds the rows allowed, CI fails a row not on it, and the list only",
+  "shrinks. A figure's source is built once, in `shared/numbers/attach.js`.", "");
 if (two.length) { out.push("| Screen | Figure source | Modules that attach it |", "|---|---|---|"); for (const t of two) out.push(`| \`${t.screen}\` | \`${t.key}\` | ${t.mods.map(m => "`" + m + "`").join("<br>")} |`); }
 else out.push("None.");
 out.push("");
@@ -173,6 +177,32 @@ out.push("", "## Screens", "", "| Screen | Routes it calls |", "|---|---|");
 for (const sc of screens.sort((a, b) => a.file.localeCompare(b.file))) out.push(`| \`${sc.file}\` | ${sc.routes.map(r => "`" + r.method + " " + cell(r.path) + "`").sort().join(", ")} |`);
 const text = out.join("\n") + "\n";
 
+// TRUST-3 item 7 · THE TWO SOURCES RATCHET (Jonathan, 30 Nov). The baseline is the rows allowed; its count only
+// goes down. A row not on it (a screen that now reaches a figure through a second module) fails CI, and so does a
+// baseline that still lists a row that is gone, so the next build writes the lower count down.
+const BASELINE = "docs/architecture/baseline/two-sources.json";
+const rowId = t => `${t.screen} · ${t.key} · ${t.mods.join(" + ")}`;
+function twoSourcesRatchet(rows, allowed) {
+  const ids = rows.map(rowId), allow = new Set(allowed);
+  const added = ids.filter(x => !allow.has(x)), gone = allowed.filter(x => !ids.includes(x));
+  return { added, gone, ok: !added.length && !gone.length };
+}
+if (process.argv.includes("--ratchet-only") || process.argv.includes("--check")) {
+  const allowed = fs.existsSync(path.join(ROOT, BASELINE)) ? JSON.parse(read(BASELINE)).rows || [] : null;
+  if (!allowed) { console.error(`route-map: ${BASELINE} is missing.`); process.exit(1); }
+  const r = twoSourcesRatchet(two, allowed);
+  if (r.added.length) {
+    console.error(`route-map: ${r.added.length} new Two sources ${r.added.length === 1 ? "row" : "rows"} (the baseline allows ${allowed.length}). A screen reaches one figure through two modules; build its source once in shared/numbers/attach.js:`);
+    for (const x of r.added) console.error("  + " + x);
+    process.exit(1);
+  }
+  if (r.gone.length) {
+    console.error(`route-map: the Two sources list went down by ${r.gone.length}. Take ${r.gone.length === 1 ? "it" : "them"} off ${BASELINE}, so the count stays down:`);
+    for (const x of r.gone) console.error("  - " + x);
+    process.exit(1);
+  }
+  if (process.argv.includes("--ratchet-only")) { console.log(`route-map: Two sources ${two.length}, at the baseline (${allowed.length})`); process.exit(0); }
+}
 if (process.argv.includes("--check")) {
   const have = fs.existsSync(path.join(ROOT, OUT)) ? read(OUT) : "";
   if (have !== text) {

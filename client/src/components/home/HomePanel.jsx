@@ -44,7 +44,7 @@ export function HomePanel({ threadNode, userId, today, threads, threadOpen, fini
   const pick = k => { setTab(k); try { localStorage.setItem(tabKey(userId), k); } catch { /* private mode */ } };
   useEffect(() => { const on = e => pick(e.detail); window.addEventListener("steward:home-tab", on); return () => window.removeEventListener("steward:home-tab", on); }, []);
   const ty = cards && cards.thankYous, rg = cards && cards.recentGifts;
-  const counts = { thread: threadOpen, thanks: ty ? ty.n : null, gifts: rg ? rg.gifts : null, drift: drift ? drift.count : null };
+  const counts = { thread: threadOpen, thanks: ty ? (ty.ready != null ? ty.ready : ty.n) : null, gifts: rg ? rg.gifts : null, drift: drift ? drift.count : null };
   const who = (id, name) => <DonorLink id={id} onOpen={() => openProfile(id)} className="attn-donor-name" style={NAME}>{name}</DonorLink>;
 
   const body = () => {
@@ -78,8 +78,9 @@ export function HomePanel({ threadNode, userId, today, threads, threadOpen, fini
         <div key={g.id} style={LI}><span style={{ flex: 1, minWidth: 0 }}>{who(g.donorId, g.name)} <span style={{ color: T.ink2 }}>· {displayDateShort(g.date, new Date())}{g.fund ? ` · ${g.fund}` : ""}</span></span>
           <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{money(g.cents)}</span></div>
       ))}
-      {ty.n > 0 && <div style={{ paddingTop: 12, fontSize: 13.5 }}>
-        <Figure variant="inline" value={ty.n} label="Gifts waiting to be thanked" definition={ty.definition} source={ty.source} figureKey="home-thanks-tab" why={false} /> {ty.n === 1 ? "gift waits" : "gifts wait"} in all.</div>}
+      {/* TRUST-3 item 2: the tab's count is the drafts ready, the list below. Gifts with no draft yet are this line, and open. */}
+      {ty.undrafted > 0 && <div data-testid="home-thanks-undrafted" style={{ paddingTop: 12, fontSize: 13.5 }}>
+        <Figure variant="inline" value={ty.undrafted} label="Gifts waiting with no draft yet" definition="Gifts waiting to be thanked that have no thank-you draft ready yet. They are not in the list of drafts." source={ty.undraftedSource} figureKey="home-thanks-undrafted" why={false} /> {ty.undrafted === 1 ? "gift waits" : "gifts wait"} with no draft ready yet, so {ty.undrafted === 1 ? "it is" : "they are"} not in this list.</div>}
       {thankYouDrafts}
     </> : null;
     if (tab === "gifts") return rg ? <>

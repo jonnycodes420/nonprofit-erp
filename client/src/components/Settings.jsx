@@ -84,7 +84,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
   const visibleTabs=SETTINGS_TABS.filter(t=>(!t.portalTierOnly||isPortalTier)&&(!t.adminOnly||isAdmin)&&(!t.viewerHidden||userRole!==VIEWER)).map(t=>t.id==="trash"?{...t,label:trashLabel(trashN)}:t);   // ACCESS-1: a viewer has no Team or Connections
   const wantSection=SECTION_ALIAS[initialSection]?.section||initialSection;
   const wantFocus=initialFocus||SECTION_ALIAS[initialSection]?.focus||null;
-  const [section,setSection]=useState(visibleTabs.some(t=>t.id===wantSection)?wantSection:"org");
+  const [section,setSection]=useState(visibleTabs.some(t=>t.id===wantSection)||wantSection==="billing"?wantSection:"org");   // TRUST-3: Billing, for someone it isn't for, says so
   // FIX-14 Part 5: the section on screen is in the address bar, replaced
   // (a section switch is not a step Back should undo). A URL that already
   // names this section keeps its #focus card.
@@ -255,7 +255,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
   useEffect(()=>{
     apiFetch("/org/team").then(setTeam).catch(()=>{});
     apiFetch("/stripe/status").then(setStripe).catch(()=>{});
-    apiFetch("/billing/status").then(setBilling).catch(()=>{});
+    apiFetch("/billing/status").then(setBilling).catch(()=>setBilling(false));   // TRUST-3 item 1: a failed read says so
     apiFetch("/impact").then(setImpact).catch(()=>{});
     if(!auth?.org?.org_slug){
       apiFetch("/org").then(r=>{ if(r.org_slug) setOrgSlug(r.org_slug); }).catch(()=>{});
@@ -1023,6 +1023,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       </>}
       {/* HONEST-2 item 3 (W-1126-Integrations-03): Billing is its own section. "Choose a plan" sent her to
           the public pricing page and back to Organization; every plan link in the app comes here now. */}
+      {section==="billing"&&!isAdmin&&<div data-testid="settings-billing-admins" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px",fontSize:14,color:T.ink}}>Billing is open to your organization's admins.</div>}
       {section==="billing"&&isAdmin&&<>
       <div data-testid="settings-billing" hidden={userRole===VIEWER} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
         <SectionLabel>Billing</SectionLabel>
@@ -1190,7 +1191,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
               );})()}
           </div>
         ) : (
-          <div style={{fontSize:13,color:T.ink3}}>Loading billing information…</div>
+          <div data-testid="billing-unread" style={{fontSize:13,color:T.ink3}}>{billing===false?"Your plan could not be read just now. Reload the page to try again.":"Loading billing information…"}</div>
         )}
       </div>
       <BillingInvoices isAdmin={isAdmin}/>

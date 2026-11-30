@@ -942,6 +942,12 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // Home and "Cannot access 'ys' before initialization" in a minified bundle,
   // not a lint error. A const is declared above every line that reads it.
   const [threadAllOpen,setThreadAllOpen]=useState(false);
+  // TRUST-3 item 6 (fleet: "Thread '12 are coming up, Show them' only scrolls and changes nothing"): the Thread's read
+  // stops at a morning (QUEUE_CAP, 12 rows), so when overdue and today fill it the rows coming up were never in the
+  // list and Show them redrew the same twelve. Show them reads the whole list, so the rows it names are on screen.
+  useEffect(()=>{ if(!threadAllOpen)return; let alive=true;
+    apiFetch(`/threads?scope=${threadScope}&cap=200`).then(r=>{if(alive&&r&&Array.isArray(r.list))setThreadsData(r);}).catch(()=>{});
+    return()=>{alive=false;}; },[threadAllOpen,threadScope]);   // eslint-disable-line react-hooks/exhaustive-deps
   // FIX-34 — one row per donor; "2 more for Christopher" opens the rest IN the row.
   const [moreOpen,setMoreOpen]=useState(null);
   // FIX-34 — Done on a TASK row (a meeting's prep, "How did it go?") finishes
