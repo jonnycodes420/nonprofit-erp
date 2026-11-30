@@ -220,7 +220,7 @@ const orgDay = instant => new Date(instant).toLocaleDateString("en-CA", { timeZo
   const relC = await api("GET", `/donors/${C}/relationship`, dana.token);
   ok("§1 Last email: the profile's email thread shows both messages", (relC.body.emailThreads || []).some(t => /lunch next week/i.test(t.subject) && t.count >= 2), JSON.stringify((relC.body.emailThreads || []).map(t => [t.subject, t.count])));
   const today = orgDay(testNow());
-  const ENG = require("../engagement"); const DB = require("../db");
+  const ENG = require("../server/insights/engagement"); const DB = require("../db");
   const touchC = await ENG.touchRows(DB.query, ORG, today, C);
   ok("§1 engagement counts Christine's email as a reply", touchC.some(t => t.part === "replies"), JSON.stringify(touchC.map(t => t.part)));
   ok("§4 the stranger's mail stored nothing anywhere (subject absent)", (await anywhere("biopsy")) === 0 && (await anywhere(STRANGER)) === 0);

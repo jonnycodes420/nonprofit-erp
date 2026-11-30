@@ -37,7 +37,7 @@ async function main() {
     return out;
   };
   const files = [...walk(path.join(ROOT, "client", "src")), ...walk(path.join(ROOT, "server")), ...walk(path.join(ROOT, "routes")),
-    path.join(ROOT, "groups.js"), path.join(ROOT, "shared", "audiences.js")];
+    path.join(ROOT, "server/groups/groups.js"), path.join(ROOT, "shared", "audiences.js")];
 
   // 1 · every id named is a registry id
   const NAMED = [

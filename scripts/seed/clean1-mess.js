@@ -10,7 +10,7 @@
 // seed checks itself through the same dataHealth.js the page reads, and stops
 // if the mess is not what this header says it is.
 "use strict";
-const DH = require("../../dataHealth");
+const DH = require("../../server/dataHealth/dataHealth");
 
 const P = "d_c1_";
 // [id, name, email, phone, street, city, state, zip, extra]

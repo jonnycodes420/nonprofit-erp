@@ -195,7 +195,7 @@ async function personAnswer({ query, orgId, donorId, today, more = false }) {   
 
 // The profile's Giving rhythm phrase ("about every month", "every December"): drift.js over their gifts, as the rail reads it.
 async function rhythmWords(query, orgId, donorId, today) {
-  const DR = require("../../drift");
+  const DR = require("../../shared/numbers/drift");
   const day0 = today || new Date().toISOString().slice(0, 10);
   const gs = await query(`SELECT LEFT(g.date,10) AS date, g.amount::text AS amount FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) <= ? AND ${require("../../shared/numbers/money").MONEY("g")}`, [orgId, donorId, day0]);
   const a = DR.assessDrift(gs.map(g => ({ date: g.date, amount: Number(g.amount) })), day0);

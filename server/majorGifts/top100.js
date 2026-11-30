@@ -31,7 +31,7 @@
 "use strict";
 const { storedCentsOr0 } = require("../../money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const express = require("express");
-const P = require("../../prospect");
+const P = require("../wealth/prospect");
 const { newId } = require("../shared/newId");
 const { csvCell } = require("../shared/csvCell");
 const HH = require("./top100Households");   // HOUSEHOLD-1: a household holds a place

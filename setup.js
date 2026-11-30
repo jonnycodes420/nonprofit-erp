@@ -37,7 +37,7 @@
 
 const { query, run, uuid } = require("./db");
 const NM = require("./shared/numbers/money");   // NUMBERS-5: what her imports brought in is money
-const AC = require("./agentCall");
+const AC = require("./server/ai/agentCall");
 const site = require("./setupSite");
 const SF = require("./safeFetch");
 const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -181,7 +181,7 @@ async function readerSaw(call, f) {
 // donors or board report), whose amounts are not gifts.
 const LIST_KINDS = ["lybunt", "retention", "top_donors", "board_report", "grant_report"];
 function oldReportIn(F, p) {
-  const O = require("./oldReports");
+  const O = require("./server/reports/oldReports");
   const text = String(p.text || "");
   const t = O.parseCsv(text);
   if (!t.headers.length || !t.rows.length) return null;

@@ -224,7 +224,7 @@ const mock = http.createServer((req, res) => {
     && list.answer.people.map(p => p.name).sort().join() === "Elsbeth Crane,Linwood Foundation,Marguerite Okonkwo", list.answer && list.answer.people);
   const when = await ask("When did Linwood Foundation last give?");
   const lastDay = civilPlusDays(-40);
-  const dayWords = require(path.join(ROOT, "askQuery.js")).dayWords;
+  const dayWords = require(path.join(ROOT, "server/ai/askQuery.js")).dayWords;
   ok("§3 date: \"When did Linwood Foundation last give?\" says the date, never a number or a list of people",
     (when.line || "").includes(dayWords ? dayWords(lastDay) : lastDay) && !(when.answer && when.answer.type === "list"), { line: when.line, answer: when.answer, want: lastDay });
   let AU = null; try { AU = require(path.join(ROOT, "shared/numbers/answerUnit.js")); } catch { /* not on this build */ }

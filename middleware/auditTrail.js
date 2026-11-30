@@ -562,7 +562,7 @@ function auditTrail(opts = {}) {
         }
         // AGENT-2: the Agent's signed header, for the signed-in person only.
         if (req.headers["x-steward-agent"] && req.user && req.user.userId) {
-          const ag = require("../agentCall").verify(req.headers["x-steward-agent"], req.user.userId);
+          const ag = require("../server/ai/agentCall").verify(req.headers["x-steward-agent"], req.user.userId);
           if (ag) req.auditAgent = ag;
         }
         // The approver's NAME, read once and only where the row will carry it.

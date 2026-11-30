@@ -47,8 +47,8 @@ function count(schema) {
 
 (async () => {
   process.env.DATABASE_URL = process.env.DATABASE_URL || "postgres://localhost:1/none";   // groups.js loads db.js; nothing connects
-  const GR = require("../groups");
-  const AQ = require("../askQuery");
+  const GR = require("../server/groups/groups");
+  const AQ = require("../server/ai/askQuery");
   const imp = f => import(path.join(ROOT, f));
   const [SM, C, N, B, CQ, O, A] = await Promise.all(["shared/showMe.js", "shared/askCatalog.js", "shared/meetingNote.js",
     "shared/briefShape.js", "shared/chequeRead.js", "shared/grantOutline.js", "shared/agentShape.js"].map(imp));
@@ -101,7 +101,7 @@ function count(schema) {
 
   // §3 THE INVENTORY IS WHOLE. Each file's input_schema count is what the
   // list above covers; a new one fails here until it is added.
-  const EXPECTED = { "askQuery.js": 1, "shared/meetingNote.js": 2, "shared/askCatalog.js": 1, "shared/showMe.js": 1,
+  const EXPECTED = { "server/ai/askQuery.js": 1, "shared/meetingNote.js": 2, "shared/askCatalog.js": 1, "shared/showMe.js": 1,
     "server/donors/interactions.js": 1, "server/grants/routes.js": 1, "server/imports/gifts.js": 1,   // SPLIT-1: crm.js's three moved with their routes
     "routes/agent.js": 3, "scripts/ops/build95-cheque-drill.js": 1, "capture.js": 2,   // FIX-45: the fund pick   // AGENT-3: the batched plan call is PLAN_SCHEMA again
     "shared/voiceMemo.js": 1, "routes/voice.js": 2, "shared/voiceTalk.js": 1,   // VOICE-3: the log/do/ask sort, defined in shared and sent by the route (meeting mode's two went with it)

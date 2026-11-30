@@ -8,7 +8,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 // FIX-12 Part 3: the one door to a model (asks the org's AI switch on every call).
-const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../../aiClient");
+const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../ai/aiClient");
 
 function mount(ctx) {
 const {
@@ -129,7 +129,7 @@ async function buildDonorListFilter(req) {
   // ACCESS-2: their people only, for a portfolio user (and "" for everyone else).
   const visible = require("../auth/portfolio").visibleSql(req);
   if (q.sort === "room_to_give") {
-    const PR = require("../../prospect");
+    const PR = require("../wealth/prospect");
     if (await PR.canSee(req.user.userId, req.user.orgId)) {
       const all = await PR.roomToGive(req.user.orgId);
       const roomRanks = [];

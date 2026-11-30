@@ -131,7 +131,7 @@ const { DIST } = require("./lib/dist");
 
   // ── §6 audiences ─────────────────────────────────────────────────────────
   const grpAud = (await api("POST", "/campaigns/segment-preview", tok, { segment: { mode: "audience", audienceId: ids.group } })).body || {};
-  const GR = require("../groups");
+  const GR = require("../server/groups/groups");
   const grpN = (await GR.memberIds(f.org, await GR.groupById(f.org, ids.group))).length;
   const leftOut = (grpAud.audience && grpAud.audience.groups || []).reduce((n, g) => n + g.count, 0);
   ok("§6 a group campaign counts the group's members, and every one who can't get it is in a named reason", grpAud.audience && grpAud.audience.total === grpN && grpAud.audience.sendable + leftOut === grpN && (grpAud.audience.groups || []).some(g => g.reason === "no_email"), { line: grpAud.audience && grpAud.audience.line, members: grpN });

@@ -219,7 +219,7 @@ const day = s => Math.round(Date.parse(String(s).slice(0, 10) + "T00:00:00Z") / 
   // ── §3 EVENT NO-SHOWS AS AN AUDIENCE ──────────────────────────────────────
   const grp = await api("POST", "/groups", tok, { name: "J4 Gala no-shows", kind: "dynamic", rules: { eventGuest: "no_show" } });
   ok("§3 a group by rule from event no-shows is made", grp.status === 201, JSON.stringify(grp.body).slice(0, 200));
-  const GR = require("../groups");
+  const GR = require("../server/groups/groups");
   const members = grp.body && grp.body.id ? (await GR.memberIds(ORG, await GR.groupById(ORG, grp.body.id))).sort() : [];
   ok("§3 it holds the marked no-show and the registrant never checked in, not the person who came",
      JSON.stringify(members) === JSON.stringify([P("noshow"), P("unchecked")].sort()), JSON.stringify(members));

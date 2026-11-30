@@ -1646,7 +1646,7 @@ app.get("/volunteer-hub/schedule", requireAuth, wrap(async (req, res) => {
 // (the problems below), from the same functions those screens call.
 app.get("/volunteer-hub/counts", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const GRP = require("../groups");
+  const GRP = require("../server/groups/groups");
   // FIX-31: the first number is everyone on the roster, the newest included.
   // "Active" (an hour in twelve months) read 0 the day someone joined, above a
   // list that showed them. Served lately is the line under it, not the tile.

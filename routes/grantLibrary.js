@@ -31,7 +31,7 @@
 "use strict";
 const express = require("express");
 const money = require("../money");
-const { aiGate, anthropicFor, recordAiFallback } = require("../aiClient");
+const { aiGate, anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
 
 const routers = { r0: express.Router() };
 

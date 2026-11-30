@@ -19,8 +19,8 @@
 // which answers 403 with AI_OFF_MESSAGE (code "ai_off") instead of a 500.
 
 const Anthropic = require("@anthropic-ai/sdk");
-const { query } = require("./db");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { query } = require("../../db");
+const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const AI_OFF_MESSAGE = "AI is turned off for your organization";
 

@@ -25,7 +25,7 @@
 // line and all. A row with anything attached (a receipt, a payment, a pledge,
 // an open thank-you) is changed from the gift itself.
 "use strict";
-const I = require("../../insights");
+const I = require("./insights");
 const M = require("../../money");
 const { query, run, withTransaction, withAdvisoryLock, queryTx, runTx } = require("../../db");
 const { SOFT_CREDIT_RESIZE } = require("../../donorSummary");

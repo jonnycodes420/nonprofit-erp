@@ -24,9 +24,9 @@
 // re-check replaces. It never creates a gift, a person or a fund.
 "use strict";
 
-const { query, run } = require("./db");
-const FS = require("./figureSources");
-const NM = require("./shared/numbers/money");   // NUMBERS-5: Steward's side is money (credit rows out)
+const { query, run } = require("../../db");
+const FS = require("../../figureSources");
+const NM = require("../../shared/numbers/money");   // NUMBERS-5: Steward's side is money (credit rows out)
 const O = require("./oldReports");
 
 const ACTOR = { id: "system:reconcile", name: "Steward (checking an old report)" };
@@ -462,7 +462,7 @@ async function checkList(orgId, sheet, kind, per, people) {
   const reasons = [];
   for (const p of onlyReport) {
     if (!p.donorId) { reasons.push({ name: p.name, email: p.email, missing: true, why: "Not in Steward at all.", action: { kind: "add_person" } }); continue; }
-    const SPAN = require("./shared/numbers/givingBetween").SPAN_SUM("g");
+    const SPAN = require("../../shared/numbers/givingBetween").SPAN_SUM("g");
     const [g] = await query(`SELECT ${SPAN}::text AS cur, ${SPAN}::text AS prev,
                                     ${NM.MONEY_SUM("g", "g.date < ?")}::text AS before
                                FROM gifts g WHERE org_id=? AND donor_id=?`, [cur.from, cur.to, prev.from, prev.to, cur.from, orgId, p.donorId]);

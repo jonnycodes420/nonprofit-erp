@@ -146,7 +146,7 @@ async function writeImportReadoutOnce(orgId, runId) {
   const giftIds = await query(`SELECT id, donor_id FROM gifts WHERE org_id=? AND import_id=?`, [orgId, runId]);
   const made = (await query(`SELECT id FROM donors WHERE org_id=? AND created_import_id=?`, [orgId, runId])).map(r => r.id);
   if (!giftIds.length) return null;
-  return require("../../readout").writeReadout(orgId, {
+  return require("../insights/readout").writeReadout(orgId, {
     sourceKind: "import", sourceId: runId, sourceName: imp.name,
     giftIds: giftIds.map(g => g.id), donorIds: [...new Set([...giftIds.map(g => g.donor_id), ...made])],
     stamp: `csv_import:${runId}`, today: orgToday(await orgTz(orgId)),   // ORG_TZ_SEAM_OK

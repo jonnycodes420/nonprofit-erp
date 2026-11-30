@@ -349,7 +349,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   for (const t of r.tasks) results.push({ kind: "task", id: t.id, title: t.title, due: t.due || null, donorId: t.donor_id || null, donorName: t.donor_name || "" });
   for (const s of r.reports) results.push({ kind: "report", id: s.id, title: s.name });
   for (const s of r.dashboards) results.push({ kind: "dashboard", id: s.id, title: s.name });
-  const OR = require("../oldReports");
+  const OR = require("../server/reports/oldReports");
   for (const s of r.boardFiles) results.push({ kind: "boardFile", id: s.id, title: s.title || s.file_name, fileName: s.file_name || "", period: s.period_label || "",
     kindLabel: s.kind === "old_report" ? `Past report · ${(OR.KINDS[s.report_kind] || OR.KINDS.other).label}` : "Past board report",
     system: s.source_system ? ((OR.SYSTEMS[s.source_system] || {}).label || null) : null });

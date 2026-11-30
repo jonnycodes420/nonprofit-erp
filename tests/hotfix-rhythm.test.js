@@ -28,7 +28,7 @@ const { ok, summary, q, BASE, browserLegOrSkip } = require("./helpers");
 const { pinBrowserClock } = require("./lib/browserClock");
 const { civilDay } = require("./clock");
 const FX = require("./lib/dupFixture");
-const DH = require("../dataHealth");
+const DH = require("../server/dataHealth/dataHealth");
 
 const APP = process.env.APP_URL || "http://localhost:4173";
 const ORG = { id: "org_rhythmfx", slug: "rhythmfx", name: "Kestrel Lantern Arts Collective", tier: "medium", n: 4, donors: 6200, gifts: 9000, interactions: 1000, tasks: 60, subs: 10, users: 1 };

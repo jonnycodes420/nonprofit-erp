@@ -400,7 +400,7 @@ async function main() {
   // is wrong — refuse to seed rather than silently un-drift. This runs on
   // EVERY target including production, where tests/demo-shape.test.js never
   // does; the suite is the committed guard, this is the last line.
-  const driftEngine = require("../../drift");
+  const driftEngine = require("../../shared/numbers/drift");
   const fixtureErrors = [];
   DRIFTED.forEach(([name, amt, pattern], i) => {
     const a = driftEngine.assessDrift(driftedGiftDates(pattern, i).map(date => ({ date, amount: amt })), TODAY);
@@ -3358,7 +3358,7 @@ async function main() {
   // comparison shows the old system's 2024 total beside them, labelled.
   {
     const crypto = require("crypto"), fs = require("fs"), path = require("path");
-    const O = require("../../oldReports");
+    const O = require("../../server/reports/oldReports");
     const dir = path.join(__dirname, "..", "..", "docs", "reports-5", "samples");
     const sha = b => crypto.createHash("sha256").update(b).digest("hex");
     const BATCH = "orb_b72demo_old";
@@ -3720,7 +3720,7 @@ async function main() {
   // seed just wrote, by the same function the server runs nightly. It takes
   // `?` placeholders; this adapter numbers them for this client.
   {
-    const E = require("../../engagement");
+    const E = require("../../server/insights/engagement");
     const qq = (sql, args = []) => { let n = 0; return q(sql.replace(/\?/g, () => `$${++n}`), args); };
     // CI-2: planned from no statistics, the scoring's meetings query ran for
     // 25 minutes on five fresh shard databases seeding at once (autovacuum had

@@ -17,7 +17,7 @@
 // keeps ("pair"), so the two never disagree.
 "use strict";
 
-const DH = require("../../dataHealth");
+const DH = require("./dataHealth");
 
 const KINDS = ["duplicate", "name_case", "email_bounced", "address_no_zip", "gifts_no_address"];
 // The dismissal table's kind for each, and the words for the page's filter.

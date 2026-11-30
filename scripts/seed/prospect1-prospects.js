@@ -116,7 +116,7 @@ async function seedProspect1(q, ORG, { TODAY, gen = GEN, sch = SCH, who = ["u_b7
 
 // After the scores exist: the words must be the ones this file promises.
 async function checkProspect1(q, ORG) {
-  const PR = require("../../prospect");
+  const PR = require("../../server/wealth/prospect");
   const ids = PEOPLE.map(p => P + p[0]);
   const qq = (sql, args = []) => { let n = 0; return q(sql.replace(/\?/g, () => `$${++n}`), args); };
   const room = await PR.roomToGive(ORG, ids, qq);
@@ -129,7 +129,7 @@ async function checkProspect1(q, ORG) {
 // knowsBest: who logged most of their conversations, else their owner). The
 // demo stops if fewer than nine in ten of the people it lists have a name.
 async function checkKnowsBest(q, ORG) {
-  const PR = require("../../prospect"), WHY = require("../../why");
+  const PR = require("../../server/wealth/prospect"), WHY = require("../../server/ai/why");
   const qq = (sql, args = []) => { let n = 0; return q(sql.replace(/\?/g, () => `$${++n}`), args); };
   const room = await PR.roomToGive(ORG, null, qq);
   const listed = [...room].filter(([, a]) => a.word !== "unknown").map(([id]) => id);

@@ -16,15 +16,15 @@
 // without recomputing. SCORES-1: a change rescores the people it touched; the
 // full pass rescores the org; both write only the rows that changed.
 
-const { meetingsSql } = require("./meetings");
-const driftEngine = require("./drift");
-const RHYTHM = require("./shared/numbers/rhythm");   // STATUS-1: the one rhythm
+const { meetingsSql } = require("../../meetings");
+const driftEngine = require("../../shared/numbers/drift");
+const RHYTHM = require("../../shared/numbers/rhythm");   // STATUS-1: the one rhythm
 
 let W = null;
-async function weights() { if (!W) W = await import("./shared/engagementWeights.js"); return W; }
+async function weights() { if (!W) W = await import("../../shared/engagementWeights.js"); return W; }
 
 const DAY = 86400000;
-const civil = d => (d == null ? null : String(d instanceof Date ? require("./orgTime").civilOf(d) : d).slice(0, 10));
+const civil = d => (d == null ? null : String(d instanceof Date ? require("../../orgTime").civilOf(d) : d).slice(0, 10));
 function ageDays(today, date) {
   const a = Date.parse(today + "T00:00:00Z"), b = Date.parse(civil(date) + "T00:00:00Z");
   return Number.isFinite(a) && Number.isFinite(b) ? Math.round((a - b) / DAY) : Infinity;
@@ -186,7 +186,7 @@ async function givingRows(q, orgId, donorId = null) {
   const gifts = (await q(
     `SELECT g.id, g.donor_id, LEFT(g.date, 10) AS date, g.amount::text AS amount FROM gifts g
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date IS NOT NULL AND g.date <> '' AND ${require("./shared/numbers/money").MONEY("g")}${dF}`, [orgId, ...dA]))
+      WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date IS NOT NULL AND g.date <> '' AND ${require("../../shared/numbers/money").MONEY("g")}${dF}`, [orgId, ...dA]))
     .map(r => ({ id: String(r.id), donor_id: r.donor_id, date: civil(r.date), cents: cents(r.amount) }));
   const subs = (await q(
     `SELECT s.id, s.donor_id, s.amount::text AS amount, s.interval, s.created_at FROM recurring_subscriptions s
@@ -320,12 +320,12 @@ function onTimeThrough(gifts, today) {
 // and the two disagreed. Both now read this, from the gifts as they are now.
 async function closenessNow(q, orgId, donorId, today, bandKey) {
   const w = await weights();
-  const DS = require("./donorStatus");
+  const DS = require("../../donorStatus");
   const { gifts } = await givingRows(q, orgId, donorId);
   // FIX-60: a person held by a pledge (lapseRule.js pledgeHold) is on track,
   // the same as donorStatus.closenessSql says for lists.
-  const LR = require("./lapseRule");
-  const held = LR.pledgeHold(await require("./shared/numbers/lapse").pledgesFor(q, orgId, donorId, today), today) === "hold";   // past due is not on track
+  const LR = require("../../lapseRule");
+  const held = LR.pledgeHold(await require("../../shared/numbers/lapse").pledgesFor(q, orgId, donorId, today), today) === "hold";   // past due is not on track
   // MONEY-3 · ONE ANSWER TO "ON TRACK". On track is the stored on-time date
   // (lapse.js ON_TIME_THROUGH), the one the Lapsing tag, the Directory's
   // filters, Home's counts and Re-engage read; the gifts say late or lapsed
@@ -335,7 +335,7 @@ async function closenessNow(q, orgId, donorId, today, bandKey) {
   // (importRecent) wrote her rhythm (surfaces-agree, FLAKE-1: 2 runs in 10).
   // The after-change step rewrites the date after every change to the person.
   const live = patternOf(gifts.filter(g => g.date && g.date <= today), today);
-  const [st] = await q(`SELECT ${require("./shared/numbers/lapse").ON_TIME_THROUGH("d.id")} AS through FROM donors d WHERE d.id = ? AND d.org_id = ?`, [donorId, orgId]);
+  const [st] = await q(`SELECT ${require("../../shared/numbers/lapse").ON_TIME_THROUGH("d.id")} AS through FROM donors d WHERE d.id = ? AND d.org_id = ?`, [donorId, orgId]);
   const storedOnTime = !!(st && st.through && String(st.through).slice(0, 10) >= today);
   const pattern = held || storedOnTime ? "on_track" : live === "on_track" ? "late" : live;
   const [fs] = await q(`SELECT ${DS.firstSeenSql("d.")} AS first FROM donors d WHERE d.id = ? AND d.org_id = ?`, [donorId, orgId]);
@@ -576,7 +576,7 @@ async function partRows(q, orgId, donorId, today, score, part) {
 async function suggestedAsk(q, orgId, donorId, opts = {}) {
   // NUMBERS-4: the one rule's gifts and inputs (shared/numbers/ask.js): a
   // refund or a credit row never sets "largest".
-  const ASK = require("./shared/numbers/ask");
+  const ASK = require("../../shared/numbers/ask");
   // PEOPLE-1: nobody is asked for a gift once they are marked deceased.
   const [dead] = await q(`SELECT 1 FROM donors WHERE id = ? AND org_id = ? AND deceased IS TRUE`, [donorId, orgId]);
   if (dead) return null;
@@ -586,7 +586,7 @@ async function suggestedAsk(q, orgId, donorId, opts = {}) {
   const SA = await ASK.ready;
   if (opts.monthly) {
     const [{ timezone } = {}] = await q(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
-    const today = require("./orgTime").orgToday({ timezone });
+    const today = require("../../orgTime").orgToday({ timezone });
     const a = driftEngine.assessDrift(rows.filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.date || "")).map(r => ({ date: r.date, amount: Number(r.amount) })), today);
     if (a.cadenceDays > 0 && a.usualGift > 0) {
       const m = SA.monthlyAskCents({ usualGiftCents: cents(a.usualGift), giftsPerYear: 365 / a.cadenceDays,
@@ -606,13 +606,13 @@ async function suggestedAsk(q, orgId, donorId, opts = {}) {
                                LEFT(imported_first_gift_date::text, 10) AS first_date, LEFT(imported_last_gift_date::text, 10) AS last_date
                           FROM donors WHERE id = ? AND org_id = ? AND imported_import_id IS NOT NULL`, [donorId, orgId]);
   if (st && Number(st.cents) > 0) {
-    own = require("./shared/numbers/statedAsk").withStated(own,
+    own = require("../../shared/numbers/statedAsk").withStated(own,
       { cents: Number(st.cents), count: Number(st.count) || 0, lastCents: Number(st.last_cents) || 0, firstDate: st.first_date, lastDate: st.last_date },
       c => SA.naturalAskCents(c));
   }
   const s = opts.screening;
   if (!own || !s || s.capacityLowCents == null) return own;
-  const RT = await import("./shared/roomToGive.js");
+  const RT = await import("../../shared/roomToGive.js");
   const range = RT.rangeText(s.capacityLowCents, s.capacityHighCents);
   // ASKS-2: the screening's step is the same step (stepUpCents), never above
   // 1.5 times the anchor (their largest gift or the average of their last three).

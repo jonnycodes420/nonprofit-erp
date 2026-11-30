@@ -308,7 +308,7 @@ const at = iso => new Date(iso);
   const known = await N.ask.roomKnown(query, ORG, [RS]);
   const rsRows = await query(N.ask.GIFTS_SQL, [ORG, RS]);
   const card = N.ask.askFor(rsRows, { roomKnown: known.has(RS) });
-  const prof = await require("../engagement").suggestedAsk(query, ORG, RS);
+  const prof = await require("../server/insights/engagement").suggestedAsk(query, ORG, RS);
   ok("§18 rising, Room to give not known: the card and the profile both hold at $300", !known.has(RS) && card && prof && card.held && card.askCents === 30000 && prof.askCents === 30000, { card, prof });
   ok("§18 once Room to give is known, the step up is the same rung", N.ask.askFor(rsRows, { roomKnown: true }).askCents > 30000);
 

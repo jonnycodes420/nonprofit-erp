@@ -13,7 +13,7 @@
 // off, the template is the answer. Nothing is written or sent: it is a read.
 "use strict";
 const express = require("express");
-const { anthropicFor, recordAiFallback } = require("../aiClient");
+const { anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
 const money = require("../money");
 
 const routers = { r0: express.Router() };

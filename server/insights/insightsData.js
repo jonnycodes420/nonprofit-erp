@@ -10,7 +10,7 @@
 // its answer with the fingerprint it was built from); insightsFor and
 // ladderMap read the stored answer and never compute.
 "use strict";
-const { query } = require("./db");
+const { query } = require("../../db");
 const insights = require("./insights");
 
 async function rowsFor(orgId) {
@@ -44,7 +44,7 @@ async function rowsFor(orgId) {
     query(`SELECT p.id, p.donor_id, p.amount, p.due_date::text AS due_date, p.status, p.frequency, p.installment_count, p.notes, p.gift_type,
                   LEAST(to_char(p.created_at, 'YYYY-MM-DD'), NULLIF(LEFT(p.due_date::text, 10), ''),
                         (SELECT MIN(NULLIF(LEFT(pi.due_date::text, 10), '')) FROM pledge_installments pi WHERE pi.pledge_id = p.id AND pi.org_id = p.org_id)) AS made_on,
-                  COALESCE(${require("./shared/numbers/pledges").PAID_OF("p")}, 0) AS paid
+                  COALESCE(${require("../../shared/numbers/pledges").PAID_OF("p")}, 0) AS paid
              FROM pledges p WHERE p.org_id=? AND COALESCE(p.is_shell,false)=false`, [orgId]),
     query(`SELECT pledge_id, seq, due_date::text AS due_date, amount, paid_gift_id FROM pledge_installments WHERE org_id=? ORDER BY pledge_id, seq`, [orgId]),
     query(`SELECT name FROM programs WHERE org_id=?`, [orgId]).catch(() => []),
@@ -59,7 +59,7 @@ async function rowsFor(orgId) {
   for (const i of installments) (inst.get(i.pledge_id) || inst.set(i.pledge_id, []).get(i.pledge_id)).push(i);
   return {
     // NUMBERS-4: the ladder's major line is the org's Giving levels cut (shared/numbers/tags.js).
-    org: { name: org[0] && org[0].name, cuts: require("./shared/numbers/tags").cutsOf(org[0]), fiscalStartMonth: org[0] ? require("./orgTime").orgFiscalStartMonth(org[0]) : 7 },
+    org: { name: org[0] && org[0].name, cuts: require("../../shared/numbers/tags").cutsOf(org[0]), fiscalStartMonth: org[0] ? require("../../orgTime").orgFiscalStartMonth(org[0]) : 7 },
     people, households, gifts,
     pledges: pledges.map(p => ({ ...p, installments: inst.get(p.id) || [] })),
     // PLEDGES-2: a fund is named from the fund a gift is booked to, never from its memo
@@ -77,7 +77,7 @@ async function rowsFor(orgId) {
 // (their own last three rising, or in a household, whose unit's might): the
 // cards hold a rising unit at its level until it is, as the profile does.
 async function roomKnownFor(orgId, rows) {
-  const ASK = require("./shared/numbers/ask");
+  const ASK = require("../../shared/numbers/ask");
   await ASK.ready;
   const own = new Map();
   for (const g of rows.gifts) if (g.date) (own.get(g.donor_id) || own.set(g.donor_id, []).get(g.donor_id)).push(g);
@@ -123,7 +123,7 @@ async function computeFor(orgId, asOf) {
 // preparing }). TEST_MODE reads wait for the queued build, so a suite reads
 // what it just wrote; a production read never waits.
 async function insightsFor(orgId, asOf, { explicitDay = false } = {}) {
-  const STORE = require("./server/insights/store");
+  const STORE = require("./store");
   const wait = String(process.env.TEST_MODE || "") === "1" ? STORE.TEST_WAIT_MS() : 0;
   return STORE.read(orgId, asOf, { waitMs: wait, explicitDay });
 }

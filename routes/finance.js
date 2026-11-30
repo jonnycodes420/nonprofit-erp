@@ -17,7 +17,7 @@
 const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 7b: the after-meeting chips reach the model only through here.
-const { anthropicFor, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../aiClient");
+const { anthropicFor, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../server/ai/aiClient");
 const SM = require("../server/tasks/stewardMeetings");   // FLOWS-1: a meeting with no calendar connected
 const meetingsSrc = require("../meetings");   // FIX-14 Part 1 — meetings with a person, defined once
 const NUM = require("../shared/numbers");   // NUMBERS-3 — one home for every giving number

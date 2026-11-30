@@ -115,7 +115,7 @@ module.exports = async function run() {
   ok("§6 the lapsing journey starts for someone 9 months past their last gift", plans.lapsing.includes(P.lapsingNow) && !plans.lapsing.includes(P.giving), plans.lapsing);
 
   // ── Drift and Lost & Found ──────────────────────────────────────────────
-  const drift = require("../../drift");
+  const drift = require("../../shared/numbers/drift");
   const giftsOf = async id => (await q(`SELECT date, amount::float AS amount FROM gifts WHERE donor_id=$1`, [id])).map(g => ({ date: String(g.date).slice(0, 10), amount: g.amount }));
   ok("§6 Drift calls the lapsed lapsed", drift.assessDrift(await giftsOf(P.lapsedNow), today).state === "lapsed");
   ok("§6 Drift does not call a monthly giver three months quiet lapsed (it used 2.5 times their gap)", drift.assessDrift(await giftsOf(P.monthly), today).state === "drifting",

@@ -4,10 +4,6 @@
   "counts": {
     "donorMatch.js": 2,
     "donorSummary.js": 2,
-    "groups.js": 1,
-    "insightsData.js": 1,
-    "prospect.js": 1,
-    "reconcile.js": 1,
     "recordGifts.js": 2,
     "removal.js": 4,
     "routes/dataHealth.js": 1,
@@ -35,6 +31,7 @@
     "server/donors/trashList.js": 1,
     "server/events/eventRemoval.js": 1,
     "server/finance/fundMerge.js": 1,
+    "server/groups/groups.js": 1,
     "server/imports/combined.js": 1,
     "server/imports/gifts.js": 2,
     "server/imports/knownGifts.js": 1,
@@ -42,6 +39,7 @@
     "server/imports/routes.js": 2,
     "server/imports/undo.js": 1,
     "server/imports/undoPeople.js": 2,
+    "server/insights/insightsData.js": 1,
     "server/majorGifts/routes.js": 5,
     "server/onboard/setupData.js": 3,
     "server/onboard/staging.js": 1,
@@ -53,8 +51,10 @@
     "server/reports/dashboard.js": 5,
     "server/reports/fundraising.js": 4,
     "server/reports/handlers.js": 10,
+    "server/reports/reconcile.js": 1,
     "server/shared/givingPagePayload.js": 2,
     "server/tasks/routes.js": 1,
+    "server/wealth/prospect.js": 1,
     "setup.js": 2
   }
 }

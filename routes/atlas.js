@@ -23,7 +23,7 @@
 // with its steps, a pick answers its question, and the run picks up every step.
 "use strict";
 const express = require("express");
-const { anthropicFor, recordAiFallback } = require("../aiClient");
+const { anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
 const DM = require("../donorMatch");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const AN = require("../server/atlas/answers");   // ATLAS-3: lists, people, an unrecorded gift, a link

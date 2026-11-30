@@ -19,7 +19,7 @@
 
 const parseAddress = require("parse-address");
 // HOTFIX-RHYTHM: only a real, personal email or phone matches two people.
-const RV = require("./server/dataHealth/realValues");
+const RV = require("./realValues");
 
 // ── Names ──────────────────────────────────────────────────────────────────
 const NICKNAMES = [
@@ -480,7 +480,7 @@ const mailable = d => !d.deceased && !d.address_unmailable && !d.deleted_at && !
   && !!String(d.city || "").trim() && !!String(d.state || "").trim() && !!String(d.zip || "").trim()
   && ["", "US", "USA", "UNITED STATES"].includes(String(d.country || "US").trim().toUpperCase());
 
-function csvCell(v) { return require("./server/shared/csvCell").csvCell(v); }   // REDTEAM-1: one guard, tab and CR too
+function csvCell(v) { return require("../shared/csvCell").csvCell(v); }   // REDTEAM-1: one guard, tab and CR too
 function ncoaExportCsv(rows) {
   const lines = [NCOA_EXPORT_COLUMNS.join(",")];
   for (const d of rows) {

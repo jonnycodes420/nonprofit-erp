@@ -303,7 +303,7 @@ if (!backgroundTicksDisabled()) {
 // engagement.js computes; server/donors/handlers/scores.js is when (SCORES-1:
 // the people a change touched, folded per org; the full pass every six hours
 // and once after an import). Off the request path.
-const engagementMod = require("../../engagement");
+const engagementMod = require("../insights/engagement");
 // SPLIT-2 end
 __share({ engagementMod });
 // SPLIT-2 server.js piece 191

@@ -137,7 +137,7 @@ const giftId = async (donor, amount) => (await q(`SELECT id FROM gifts WHERE don
   const want = 295.83;
   const gs = await api("GET", `/reports/giving-summary?from=${fyStart}&to=${today}`, B.tok);
   const FS = require("../figureSources");
-  const ask = require("../askEngine");
+  const ask = require("../server/ai/askEngine");
   const askAvg = await ask.computeGiftMetric(B.org, "average_gift", await ask.giftSet(B.org, { metric: "average_gift", filters: {} }, { from: fyStart, to: today }), { from: fyStart, to: today });
   const annual = await api("GET", `/reports/annual?year=${Number(fyStart.slice(0, 4)) + 1}`, B.tok);
   const glance = await NUM.donorGlance(require("../db").query, B.org, people[0]);

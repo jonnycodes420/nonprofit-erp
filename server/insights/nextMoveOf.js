@@ -6,8 +6,8 @@
 // nextMoveFor), never for someone marked deceased, and never a pledge collection for a pledge
 // that is no longer open (PLEDGES-2).
 "use strict";
-const I = require("../../insights");
-const D = require("../../insightsData");
+const I = require("./insights");
+const D = require("./insightsData");
 
 // { preparing, result, move, after, unit } for `donorId` as of `asOf` (YYYY-MM-DD). `opts` go to insightsFor.
 async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {

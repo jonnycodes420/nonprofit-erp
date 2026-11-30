@@ -134,7 +134,7 @@ async function pageData(orgId, widgets = []) {
       needed, filled, waitlisted, full, roles: mine };
   });
   const FS = require("./figureSources");
-  const GRP = require("./groups");
+  const GRP = require("./server/groups/groups");
   const year = today.slice(0, 4);
   const hoursSource = { key: "volunteer-hours", params: { from: `${year}-01-01`, to: today } };
   const f = await GRP.buildDonorFilter(orgId, { role: "volunteer" });

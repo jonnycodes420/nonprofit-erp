@@ -19,7 +19,7 @@
 // code (server/insights/reviewDecide.js); the totals and the after-change step
 // run once for everyone the group touched. Nothing sends.
 "use strict";
-const I = require("../../insights");
+const I = require("./insights");
 const { query, run } = require("../../db");
 const { newId } = require("../shared/newId");
 const DECIDE = require("./reviewDecide");

@@ -10,12 +10,12 @@
 // WHO SEES ANY OF IT: admins, and staff an admin gave the major gifts
 // permission. `canSee` reads the LIVE row on every request, never the JWT.
 "use strict";
-const { query } = require("./db");
-const orgTime = require("./orgTime");
+const { query } = require("../../db");
+const orgTime = require("../../orgTime");
 
 let R = null, IS = null;
-const rtg = async () => (R = R || await import("./shared/roomToGive.js"));
-const importShape = async () => (IS = IS || await import("./shared/importShape.js"));
+const rtg = async () => (R = R || await import("../../shared/roomToGive.js"));
+const importShape = async () => (IS = IS || await import("../../shared/importShape.js"));
 
 const toC = v => Math.round(Number(v || 0) * 100);
 
@@ -27,7 +27,7 @@ async function canSee(userId, orgId) {
   // ACCESS-1: in an org that isn't her home, the membership's role decides
   // (the major-gifts tick is per home org, so only an admin sees it there).
   if (orgId && String(orgId) !== String(u.org_id)) {
-    return (await require("./server/auth/access").liveRoleIn(userId, orgId)) === "admin";
+    return (await require("../auth/access").liveRoleIn(userId, orgId)) === "admin";
   }
   return u.role === "admin" || !!u.can_major_gifts;
 }
@@ -80,7 +80,7 @@ async function loadFacts(orgId, donorIds = null, q = query) {
     q(`SELECT donor_id, amount::text AS amount, interval FROM recurring_subscriptions
              WHERE org_id = ? AND status IN ('active','past_due','recovering','recovered')${only}`, a),
     q(`SELECT donor_id, COUNT(DISTINCT event_id)::int AS n FROM event_attendees WHERE org_id = ? AND donor_id IS NOT NULL${only} GROUP BY donor_id`, a),
-    q(`SELECT person_id AS donor_id, COALESCE(SUM(hours), 0)::text AS h FROM volunteer_shifts WHERE org_id = ?${donorIds ? " AND person_id = ANY(?)" : ""} AND ${require("./shared/numbers/served").SERVED(null, t)} GROUP BY person_id`, a),
+    q(`SELECT person_id AS donor_id, COALESCE(SUM(hours), 0)::text AS h FROM volunteer_shifts WHERE org_id = ?${donorIds ? " AND person_id = ANY(?)" : ""} AND ${require("../../shared/numbers/served").SERVED(null, t)} GROUP BY person_id`, a),
     latestScreening(orgId, donorIds, q),
   ]);
   const facts = new Map();
@@ -105,7 +105,7 @@ async function loadFacts(orgId, donorIds = null, q = query) {
   for (const h of hours) get(h.donor_id).hours = Number(h.h);
   for (const [id, s] of screening) get(id).screening = s;
   // NUMBERS-11 item 4: "usually gives" is the profile's Average gift (shared/numbers/giftCount.js), one number on one page
-  const avg = await require("./shared/numbers/giftCount").averageCentsByPerson(q, orgId, [...facts.keys()]);
+  const avg = await require("../../shared/numbers/giftCount").averageCentsByPerson(q, orgId, [...facts.keys()]);
   for (const [id, f] of facts) f.averageCents = avg.has(id) ? avg.get(id) : null;
   return facts;
 }
@@ -137,7 +137,7 @@ function splitName(name) {
   if (parts.length < 2) return [parts[0] || "", ""];
   return [parts.slice(0, -1).join(" "), parts[parts.length - 1]];
 }
-const { csvCell } = require("./server/shared/csvCell");   // REDTEAM-1: the formula guard, shared
+const { csvCell } = require("../shared/csvCell");   // REDTEAM-1: the formula guard, shared
 function fileCsv(rows) {
   const lines = [FILE_FIELDS.join(",")];
   for (const r of rows) {

@@ -184,7 +184,7 @@ async function syncSource(orgId, sourceId, { today = null, adapter = null, actor
         fire: (did, gid) => maybeStartJourneyFromServer(orgId, did, "joined_group", { groupId: gid }) });
       const runId = await recordSourceRun(orgId, source, summary, { actorId, actorName, day });
       if (newGiftIds.length) {
-        await require("../../readout").writeReadout(orgId, {
+        await require("../insights/readout").writeReadout(orgId, {
           sourceKind: "giving_source", sourceId: runId || sourceId, sourceName: source.display_name || source.provider,
           giftIds: newGiftIds, donorIds: [...touchedDonors], crossings: ac.crossings, becameLate: ac.becameLate, today: day,
         }).catch(e => console.error("[readout] giving source:", e.message));

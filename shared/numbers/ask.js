@@ -63,7 +63,7 @@ function rising(rows) {
 // (id -> the latest screening) only for a viewer who may see it, as the profile.
 async function roomKnown(q, orgId, ids, screenings = new Map()) {
   if (!ids || !ids.length) return new Set();
-  const P = require("../../prospect");
+  const P = require("../../server/wealth/prospect");
   const RT = await import("../roomToGive.js");
   const facts = await P.loadFacts(orgId, ids, q);
   return new Set(ids.filter(id => { const f = facts.get(id); return !!f && RT.assess({ ...f, screening: screenings.get(id) || null }).word !== "unknown"; }));

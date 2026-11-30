@@ -254,7 +254,7 @@ async function timed(tok, text, label) {
     await SM.seedOrg(BIG, bcrypt.hashSync("loadtest1234", 8));
     await SM.pool.query("ANALYZE donors; ANALYZE gifts");
   }
-  const GR = require("../groups.js"), LP = require("../server/donors/listPage");
+  const GR = require("../server/groups/groups.js"), LP = require("../server/donors/listPage");
   const num = sql => { let i = 0; return sql.replace(/\?/g, () => "$" + (++i)); };
   const seqOnGifts = node => ((/Seq Scan/.test(node["Node Type"]) && node["Relation Name"] === "gifts") ? 1 : 0)
     + (node.Plans || []).reduce((n, c) => n + seqOnGifts(c), 0);

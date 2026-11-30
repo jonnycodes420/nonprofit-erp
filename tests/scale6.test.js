@@ -230,7 +230,7 @@ async function section3() {
   await seed();
   const { query } = require("../db");
   const DS = require("../donorStatus");
-  const GR = require("../groups");
+  const GR = require("../server/groups/groups");
   const LP = require("../server/donors/listPage");
   const PC = require("../server/donors/peopleCounts");
   const today = await DS.todayFor(ORG), cuts = await DS.cutsFor(ORG);

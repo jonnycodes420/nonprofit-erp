@@ -27,7 +27,7 @@ const NUMBERS = require("../shared/numbers");
 const GP = require("../server/mail/giftPreview");   // NUMBERS-8 item 6: no gift, no thank-you for one   // NUMBERS-3: a merge field's last gift is the profile's
 const express = require("express");
 const { publicAppUrl } = require("../publicUrl");
-const { aiGate, anthropicFor, recordAiFallback } = require("../aiClient");
+const { aiGate, anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
 const mailPolicy = require("../mailPolicy");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

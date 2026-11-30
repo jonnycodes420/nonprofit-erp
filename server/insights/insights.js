@@ -26,7 +26,7 @@
 // lifetime and gift counts, never toward a time window, and a giver whose
 // gifts include an undated one is never called slipping on time.
 "use strict";
-const CT = require("./creditTypes");
+const CT = require("../../creditTypes");
 
 const RUNGS = ["new", "second", "retain", "upgrade", "major"];
 const RUNG_LABEL = { new: "New", second: "Second gift", retain: "Retain", upgrade: "Upgrade", major: "Major", planned: "Planned" };
@@ -41,16 +41,16 @@ const RUNG_SENTENCE = {
 const STATUS_LABEL = { steady: "Steady", slipping: "Slipping", up: "Moving up" };
 // Cards rank by rung first, in this order, then by dollars at stake.
 const RANK_ORDER = ["retain", "second", "upgrade", "major", "planned"];
-const TAGS = require("./shared/numbers/tags");   // NUMBERS-4: one major rule
-const RHY = require("./shared/numbers/rhythm");   // STATUS-1: the one rhythm
-const LIFE = require("./shared/numbers/lifetime");   // MOPUP-2: what counts after a stated total
+const TAGS = require("../../shared/numbers/tags");   // NUMBERS-4: one major rule
+const RHY = require("../../shared/numbers/rhythm");   // STATUS-1: the one rhythm
+const LIFE = require("../../shared/numbers/lifetime");   // MOPUP-2: what counts after a stated total
 const SECOND_BEST_DAYS = 90, SECOND_MAX_DAYS = 365;
 const OUTCOME_DAYS = 60;
 const LAPSING_MAX_DAYS = 548;   // 18 months
 
 // ── dates (civil YYYY-MM-DD strings) ───────────────────────────────────────
 // a stored day is its own day: a Date from the driver goes through the civil helper
-const ymd = d => (d ? String(d instanceof Date ? require("./orgTime").civilOf(d) : d).slice(0, 10) : null);
+const ymd = d => (d ? String(d instanceof Date ? require("../../orgTime").civilOf(d) : d).slice(0, 10) : null);
 const dayNum = s => Math.floor(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000);
 const fromDay = n => new Date(n * 86400000).toISOString().slice(0, 10);
 const addDays = (s, k) => fromDay(dayNum(s) + k);
@@ -85,11 +85,11 @@ function naturalCents(c) {
 // rule, over the giving unit's gifts, as the profile's Suggested ask is over
 // the person's. A sponsorship renewal (the level's price) and a pledge (as
 // promised) are not suggested asks and keep their own amounts.
-const ASK = require("./shared/numbers/ask");
-const STATED = require("./shared/numbers/statedAsk");   // MOPUP-3: an imported history is the ask's base
-const PLEDGES = require("./shared/numbers/pledges");   // MONEY-3: a pledge's still to come
-const NOTGIFT = require("./shared/numbers/notGiftGroups");   // ASKS-2: rows that may not be gifts, in groups
-const TASKS = require("./server/insights/taskSpread");   // ASKS-2: a card's tasks, from today, never a day gone
+const ASK = require("../../shared/numbers/ask");
+const STATED = require("../../shared/numbers/statedAsk");   // MOPUP-3: an imported history is the ask's base
+const PLEDGES = require("../../shared/numbers/pledges");   // MONEY-3: a pledge's still to come
+const NOTGIFT = require("../../shared/numbers/notGiftGroups");   // ASKS-2: rows that may not be gifts, in groups
+const TASKS = require("./taskSpread");   // ASKS-2: a card's tasks, from today, never a day gone
 function oneAsk(x) {
   // NUMBERS-5: a rising unit steps up only when Room to give is known for one of its people (the profile's rule).
   const own = ASK.askFor((x.dated || []).map(g => ({ date: g.date, amount_cents: g.amount_cents })), { roomKnown: x.roomKnown });
@@ -507,7 +507,7 @@ function computeInsights(input) {
   const stats = orgStats(U, gifts, asOf, dataEnd, reviewed, lastDated);
   // SWEEP-1: the org's fiscal year began on fyStart (orgTime's month, default July).
   // NUMBERS-3: the boundary is shared/numbers/fiscalYear.js's.
-  const { cyFrom: fyStart, cyTo: fyEnd } = require("./shared/numbers/fiscalYear").thisAndLast(asOf, Number(input.org && input.org.fiscalStartMonth) || 7);
+  const { cyFrom: fyStart, cyTo: fyEnd } = require("../../shared/numbers/fiscalYear").thisAndLast(asOf, Number(input.org && input.org.fiscalStartMonth) || 7);
   const ctx = { asOf, dataEnd, thisYear, fyStart, fyEnd, line, coverage, stats, importName, reviewed, outcomes: indexOutcomes(input.outcomes, asOf), linksDismissed: input.linksDismissed || new Set() };
   const cards = [];
   for (const make of LIBRARY) {
@@ -655,7 +655,7 @@ const whoFor = (x, rung) => (rung === "major" ? "The director" : x.owner || "You
 // "Mr & Mrs. Dunwell". greeting.js is an ES module; insightsData awaits
 // `ready` before it runs the engine.
 let GREET = null;
-const ready = Promise.all([import("./shared/greeting.js"), import("./shared/smartAmounts.js"), ASK.ready]).then(([g, a]) => { GREET = g; SA = a; });
+const ready = Promise.all([import("../../shared/greeting.js"), import("../../shared/smartAmounts.js"), ASK.ready]).then(([g, a]) => { GREET = g; SA = a; });
 const hello = x => {
   const u = x.unit || { people: [] };
   const solo = u.people.length === 1 ? u.people[0] : null;
@@ -1092,7 +1092,7 @@ const MOVE_ACTION = {
   visit: { label: "Book a visit", taskKind: "meeting" }, brief: { label: "Build a briefing", taskKind: "meeting" },
   coffee: { label: "Invite to coffee", taskKind: "meeting" }, collect: { label: "Collect", taskKind: "call" },
 };
-const ACTION_WHY = require("./server/insights/actionWhy");   // FLOWS-6
+const ACTION_WHY = require("./actionWhy");   // FLOWS-6
 const DECK_CAP = 150;
 // FIX-59 · GROW LEADS WITH SECOND GIFTS. A contacts import put 112 people who
 // never gave beside the 85 first-time donors who need a second gift, and the

@@ -30,7 +30,7 @@ const MAX_PEOPLE = 2000;   // more people than this in one wait is a full pass
 async function recomputePeople(orgId, donorIds) {
   const [o] = await query("SELECT id, timezone FROM orgs WHERE id=?", [orgId]);
   if (!o) return null;
-  return require("../../../engagement").recomputePeopleScores(query, orgId, require("../../../orgTime").orgToday(o), donorIds);
+  return require("../../insights/engagement").recomputePeopleScores(query, orgId, require("../../../orgTime").orgToday(o), donorIds);
 }
 
 JQ.handle("handler:scores", async (p) => {

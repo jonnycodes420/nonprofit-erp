@@ -102,7 +102,7 @@ function mount(app, ctx) {
   app.get("/onboard/first-session", requireAuth, wrap(async (req, res) => {
     const orgId = req.user.orgId;
     if (!(await FS.active(query, orgId))) return res.json({ show: false });
-    const out = await FS.read({ query, run }, await orgRow(orgId), await today(orgId), require("../../insightsData").insightsFor);
+    const out = await FS.read({ query, run }, await orgRow(orgId), await today(orgId), require("../insights/insightsData").insightsFor);
     if (PLANT() === "ranking") out.people.sort((a, b) => String(a.name).localeCompare(String(b.name)));
     res.json(out);
   }));
@@ -121,7 +121,7 @@ function mount(app, ctx) {
   //   (the same readout per org on /ops: opsBoardRoutes.js GET /ops/onboarding/readouts)
   //   GET  /notes/this-week            the printable list (stores and sends nothing)
   const DAY1 = require("./dayOne");
-  const insightsFor = (...a) => require("../../insightsData").insightsFor(...a);
+  const insightsFor = (...a) => require("../insights/insightsData").insightsFor(...a);
   app.get("/onboard/readout", requireAuth, wrap(async (req, res) => {
     const org = await orgRow(req.user.orgId);
     const [has] = await query(`SELECT 1 AS y FROM onboard_snapshots WHERE org_id = ? LIMIT 1`, [org.id]);

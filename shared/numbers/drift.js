@@ -15,15 +15,15 @@
 // funnel row and every badge read the assessment produced here. A badge that
 // disagrees with the list is worse than no badge.
 
-const orgTime = require("./orgTime");
+const orgTime = require("../../orgTime");
 // FIX-49 decision 6: Drift's "lapsed" is the one lapse rule (no gift in the
 // last 12 months after giving before). Drift still judges "drifting" by the
 // person's own rhythm; it no longer has a lapse line of its own.
-const lapseRule = require("./lapseRule");
+const lapseRule = require("../../lapseRule");
 // STATUS-1: the cadence, the season, the expected next gift and whether it has
 // passed are shared/numbers/rhythm.js's, once. Drift judges how FAR past it a
 // person is; it no longer works out when they were due.
-const RHY = require("./shared/numbers/rhythm");
+const RHY = require("./rhythm");
 
 // All thresholds in ONE place. Each is overridable via a DRIFT_<NAME> env var
 // — that seam exists for tuning without a code change AND for the

@@ -17,7 +17,7 @@
 // IP (req.audit.withoutIp). It is never put on a timeline.
 const express = require("express");
 const SL = require("../surveyLinks");
-const GR = require("../groups");   // PARITY-1 Part D: a survey can be for a Group
+const GR = require("../server/groups/groups");   // PARITY-1 Part D: a survey can be for a Group
 const orgTime = require("../orgTime");   // CLOCK-1: a look-back counts the org's days
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

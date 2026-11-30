@@ -16,7 +16,7 @@
 // Every number on the page is a figure with a source (figureSources.js
 // group-members and group-gifts), so each one opens rows that foot to it.
 const express = require("express");
-const GR = require("../groups");
+const GR = require("../server/groups/groups");
 const { querySetwise } = require("../db");
 const DS = require("../donorStatus");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex

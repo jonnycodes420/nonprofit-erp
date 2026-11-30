@@ -7,7 +7,7 @@
 // and every row it opens is computed from `campaignGifts` below, so a number
 // cannot disagree with its rows.
 
-const { query } = require("./db");
+const { query } = require("../../db");
 
 const cents = v => Math.round(Number(v || 0) * 100);
 

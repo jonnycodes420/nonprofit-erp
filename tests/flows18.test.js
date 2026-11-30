@@ -114,7 +114,7 @@ const addDays = require("../orgTime").addDays;
     const A = require("../shared/numbers/anniversary");
     ok("§1 DEFINE-1 a Mar 1 first gift's anniversary is Mar 1 to Mar 4, never Feb 27 or Mar 29",
       A.anniversaryDue("2023-03-01", "2026-03-01").key === "anniversary_year_3" && A.anniversaryDue("2023-03-01", "2026-02-27") === null && A.anniversaryDue("2023-03-01", "2026-03-29") === null, null);
-    const DR = require("../drift");
+    const DR = require("../shared/numbers/drift");
     ok("§1 DEFINE-1 one rhythm phrase: a 75-day gap is the same words on the rail and under About",
       DR.rhythmPhrase && DR.rhythmPhrase({ cadenceDays: 75 }) === "about every three months" && /drift\.rhythmPhrase\(a\)/.test(read("routes/profileStatus.js")) && /DR\.rhythmPhrase\(aR\)/.test(read("server/donors/routes.js")), null);
     const RF = require("../shared/numbers/refunds");

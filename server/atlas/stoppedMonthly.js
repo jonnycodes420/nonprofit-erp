@@ -70,7 +70,7 @@ async function stoppedMonthly({ get, query, orgId, today, orgDay }) {
     const ids = home.map(h => h.id).filter(id => !who.has(id));
     const monthly = new Set(ids.filter(id => byDonor.has(id)));
     if (ids.length) {
-      const DR = require("../../drift");
+      const DR = require("../../shared/numbers/drift");
       const gifts = await query(`SELECT g.donor_id, LEFT(g.date, 10) AS date, g.amount::text AS amount FROM gifts g
                                   WHERE g.org_id = ? AND g.donor_id = ANY(?) AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date, 10) <= ? AND ${require("../../shared/numbers/money").MONEY("g")}`, [orgId, ids, today]);
       const per = new Map();

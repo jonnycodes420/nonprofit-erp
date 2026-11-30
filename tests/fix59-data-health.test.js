@@ -66,7 +66,7 @@ const pairOf = (list, a, b) => list.find(p => (p.a === P(a) && p.b === P(b)) || 
 const snap = async ids => JSON.stringify((await q(`SELECT to_jsonb(d.*) - 'updated_at' AS j FROM donors d WHERE org_id=$1 AND id = ANY($2) ORDER BY id`, [ORG, ids])).map(r => r.j));
 
 function growOrder() {
-  const I = require("../insights");
+  const I = require("../server/insights/insights");
   const item = (key, cents) => ({ key, name: key, lead: key, ids: [key], cents, facts: [], how: {} });
   const cards = [
     { kind: "upgraded", title: "Moving up", words: { why: "" }, items: [item("up1", 900000), item("up2", 400000)] },

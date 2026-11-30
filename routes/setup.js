@@ -199,7 +199,7 @@ app.post("/setup/invites/:id/send", requireAuth, requireAdmin, checkWriteAccess,
   // Claim it first, so two clicks send one invitation.
   const claimed = await query(`UPDATE setup_invites SET status='sending' WHERE id=? AND org_id=? AND status='prepared' RETURNING id`, [i.id, orgId]);
   if (!claimed.length) return res.status(409).json({ error: "already_sent" });
-  const r = await require("../agentCall").call(await callOf(req), "POST", "/auth/invite", { email: i.email, role: i.role });
+  const r = await require("../server/ai/agentCall").call(await callOf(req), "POST", "/auth/invite", { email: i.email, role: i.role });
   if (r.status >= 400) {
     await run(`UPDATE setup_invites SET status='prepared' WHERE id=? AND org_id=?`, [i.id, orgId]);
     return res.status(r.status).json(r.body || { error: "invite_failed" });

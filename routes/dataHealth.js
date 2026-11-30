@@ -45,7 +45,7 @@
 // neither, so a table added next month cannot be silently left behind.
 "use strict";
 const express = require("express");
-const DH = require("../dataHealth");
+const DH = require("../server/dataHealth/dataHealth");
 const NMONEY = require("../shared/numbers/money");   // NUMBERS-5
 const MOVES = require("../server/donors/mergeMoves");   // SPEED-2: the merge's moves, set-based
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex

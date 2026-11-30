@@ -65,7 +65,7 @@ function mount(app, ctx) {
   app.get("/onboarding/setup/call", requireAuth, wrap(async (req, res) => {
     const DS = require("../../donorStatus");
     const today = await DS.todayFor(req.user.orgId);
-    res.json(await DATA.call(query, req.user.orgId, today, (...a) => require("../../insightsData").insightsFor(...a)));
+    res.json(await DATA.call(query, req.user.orgId, today, (...a) => require("../insights/insightsData").insightsFor(...a)));
   }));
 
   // Her website's colors, to prefill Make it yours. A read of a public page; nothing is stored.

@@ -70,7 +70,7 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
     if (!req.query.dir) orderBy = `(${PM.FOLD("donors.name")} LIKE ? ESCAPE '\\') DESC, ${orderBy}`;
   }
   const orderArgs = searchQ && !req.query.dir ? [require("./personMatch").foldedPattern(searchQ)] : [];
-  const PRm = require("../../prospect");
+  const PRm = require("../wealth/prospect");
   const roomWord = a => (a ? { word: a.word, label: a.label, rank: a.rank } : { word: "unknown", label: "Not yet known", rank: 0 });
   const mayRoom = await PRm.canSee(req.user.userId, req.user.orgId);
   let roomMap = null;
@@ -559,7 +559,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   // same rule (drift.rhythmOf).
   let rhythm = null;
   const r = rhy[0];
-  const DR = require("../../drift");
+  const DR = require("../../shared/numbers/drift");
   const gsR = await query(`SELECT LEFT(g.date,10) AS date, g.amount::text AS amount FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) <= ? AND ${require("../../shared/numbers/money").MONEY("g")}`, [orgId, id, today]);
   const aR = DR.assessDrift(gsR.map(g => ({ date: g.date, amount: Number(g.amount) })), today);
   const name = aR && aR.basis ? DR.rhythmOf(aR) : (r ? r.rhythm : "none");

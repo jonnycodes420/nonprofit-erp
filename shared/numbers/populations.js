@@ -17,7 +17,7 @@
 const W = require("../populationWords.js");
 
 const groupCount = rules => async ({ query, orgId }) => {
-  const df = await require("../../groups").buildDonorFilter(orgId, rules);
+  const df = await require("../../server/groups/groups").buildDonorFilter(orgId, rules);
   if (df.badRole || df.badStatus || df.badFilter) throw new Error(`population rules refused: ${JSON.stringify(rules)}`);
   const [r] = await query(`SELECT COUNT(*)::int AS n FROM donors WHERE ${df.whereSql}`, df.params);
   return Number(r.n) || 0;
@@ -67,7 +67,7 @@ const describe = (id, n) => {
 };
 // The population a group's rules ARE, or null: a Group saved from a registry rule shows that name.
 const byRules = rules => {
-  const norm = r => JSON.stringify(require("../../groups").normalizeRules(r || {}).rules);
+  const norm = r => JSON.stringify(require("../../server/groups/groups").normalizeRules(r || {}).rules);
   const k = norm(rules);
   const hit = Object.values(REGISTRY).find(p => p.rules && norm(p.rules) === k);
   return hit ? hit.id : null;

@@ -60,7 +60,7 @@ function ensure() {
 
 // The org's Insights inputs as one string (insightsData.fingerprint): any
 // write to a gift, pledge, person or an Insights decision changes it.
-const fingerprint = (orgId) => require("../../insightsData").fingerprint(orgId);
+const fingerprint = (orgId) => require("./insightsData").fingerprint(orgId);
 
 async function orgTodayOf(orgId) {
   const [o] = await query("SELECT id, timezone FROM orgs WHERE id=?", [orgId]);
@@ -75,7 +75,7 @@ async function build(orgId, asOf = null) {
   if (!day) return null;
   const t0 = Date.now();
   const key = await fingerprint(orgId);
-  const result = await require("../../insightsData").computeFor(orgId, day);
+  const result = await require("./insightsData").computeFor(orgId, day);
   const body = JSON.stringify(result);
   const ms = Date.now() - t0;
   // MOPUP-3: the deck's move count beside the body, for Home's first paint on a phone (deckMoves.js).

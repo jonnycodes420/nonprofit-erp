@@ -22,7 +22,7 @@
 // audit write. Nothing here reaches a donor: an action makes a task or a
 // draft, and a draft waits for her.
 const express = require("express");
-const RO = require("../readout");
+const RO = require("../server/insights/readout");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };

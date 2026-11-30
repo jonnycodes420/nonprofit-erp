@@ -450,7 +450,7 @@ app = routers.r1;
 // /donors/:id/threads: it opens a step, it sends nothing.
 app.get("/campaigns/:id/how-did-it-do", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const AW = require("../../appealWhy");
+  const AW = require("../ai/appealWhy");
   const c = await AW.campaignRow(orgId, req.params.id);
   if (!c) return res.status(404).json({ error: "Not found" });
   const { compare, how, candidates } = await AW.comparableFor(orgId, c);

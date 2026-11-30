@@ -19,7 +19,7 @@
 // sends anything to anybody.
 "use strict";
 const express = require("express");
-const P = require("../prospect");
+const P = require("../server/wealth/prospect");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };
@@ -62,7 +62,7 @@ async function chosen(req) {
   const orgId = req.user.orgId;
   const b = req.body || {};
   if (b.groupId) {
-    const G = require("../groups");
+    const G = require("../server/groups/groups");
     const g = await G.groupById(orgId, String(b.groupId));
     if (!g) return null;
     return G.memberIds(orgId, g);
@@ -204,7 +204,7 @@ app.post("/donors/:id/prospect-brief", requireAuth, checkWriteAccess, mg, wrap(a
   const orgId = req.user.orgId;
   const d = await donorRow(orgId, req.params.id);
   if (!d) return res.status(404).json({ error: "Donor not found" });
-  const B = require("../prospectBrief");
+  const B = require("../server/wealth/prospectBrief");
   const brief = await B.build(orgId, d.id);
   const who = await actor(req);
   const id = newId("mat");

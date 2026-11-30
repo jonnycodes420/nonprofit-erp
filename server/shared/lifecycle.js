@@ -97,7 +97,7 @@ function poolReady({ log = console, sleep = (ms) => new Promise(r => setTimeout(
 // need, not the database alone.
 function bootNeeds({ testMode }) {
   poolReady();
-  bootGate.need("ai", require("../../aiClient").warm());
+  bootGate.need("ai", require("../ai/aiClient").warm());
   const slow = Number(process.env.STEWARD_TEST_SLOW_BOOT_MS);
   if (testMode() && slow > 0) bootGate.need("test-slow-step", new Promise(r => setTimeout(r, slow)));
 }

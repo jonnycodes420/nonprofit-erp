@@ -595,7 +595,7 @@ async function saveRun({ orgId, runId, picks = {}, who, today, deps }) {
   const AFTER = require("./afterChange");
   const ac = await AFTER.afterChangeNow(orgId, [...touched], { door: "qbo_read", history: true, runTag: importId });
   if (newGiftIds.length) {
-    await require("./readout").writeReadout(orgId, { sourceKind: "qbo", sourceId: importId, sourceName: "QuickBooks",
+    await require("./server/insights/readout").writeReadout(orgId, { sourceKind: "qbo", sourceId: importId, sourceName: "QuickBooks",
       giftIds: newGiftIds, donorIds: [...touched], crossings: ac.crossings, becameLate: ac.becameLate, today })
       .catch(e => console.error("[readout] qbo:", e.message));
   }

@@ -101,7 +101,7 @@ app.get("/donors/:id/scores", requireAuth, wrap(async (req, res) => {
     // PROSPECT-1 — screening results move the ask only for someone who may see them.
     // ONE-MOVE-1: the ask is the person's one move's (Home's); engagement's only when there is no move
     suggestedAsk: (await require("../insights/personAsk").askFor(query, orgId, d.id, orgToday(await orgTz(orgId)), async () => engagementMod.suggestedAsk(query, orgId, d.id,   // ORG_TZ_SEAM_OK
-      (await require("../../prospect").canSee(req.user.userId, req.user.orgId)) ? { screening: (await require("../../prospect").latestScreening(orgId, [d.id])).get(d.id) || null } : {}))).ask,
+      (await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId)) ? { screening: (await require("../wealth/prospect").latestScreening(orgId, [d.id])).get(d.id) || null } : {}))).ask,
   });
 }));
 
