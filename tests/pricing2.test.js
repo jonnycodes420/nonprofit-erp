@@ -44,9 +44,10 @@ const SUPER = "p2-super@t.local";
 // The org's civil today, in its own zone, on the run's clock.
 const todayIn = tz => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(testNow()));
 // 24 months back on the calendar; a day that month lacks is its last day (Postgres's rule).
+// main-fix (30 Nov): forward too. monthsBack(today, -1) on a December day gave "2026-13-01" (the route 500s on it).
 function monthsBack(ymd, n) {
   let [y, m, d] = ymd.split("-").map(Number);
-  m -= n; while (m < 1) { m += 12; y -= 1; }
+  m -= n; while (m < 1) { m += 12; y -= 1; } while (m > 12) { m -= 12; y += 1; }
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return `${y}-${String(m).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
 }
