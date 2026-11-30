@@ -41,6 +41,7 @@ import { useTop100On } from "../lib/top100On";   // POLISH-12
 import { filteredEmptySentence } from "../../../shared/filteredEmpty.js";   // FLOWS-13 item 4: an empty filtered list names its filters
 import { useCanExport } from "../lib/exportAccess";   // ACCESS-3: no Export CSV for the Campaign cabinet
 import { HouseholdListRow, unitCountWords } from "./donors/HouseholdListRow";   // HOUSEHOLD-1 item 2
+import { useAtlasScreen } from "../lib/atlasScreen";   // ATLAS-14: "these 12" are the rows on screen or the ones picked
 
 // NUMBERS-9 item 3 (W-1126-Finance-01): a last gift is shown as it is now, the gift less its refund,
 // and the refund is named ("$35 · $50 less a $15 refund"), the words of shared/numbers/lastGift.js.
@@ -551,6 +552,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
     ?[{__unit:u},...(openUnits.has(u.householdId)?u.memberIds.map(id=>byId.get(id)).filter(Boolean):[])]
     :byId.get(u.donorId)?[byId.get(u.donorId)]:[]);})():filtered;
   const allChecked=filtered.length>0&&filtered.every(d=>selIds.has(d.id));
+  useAtlasScreen({list:{ids:filtered.slice(0,500).map(d=>d.id),selectedIds:[...selIds].slice(0,500),total:filtered.length}},[filtered,selIds]);
   const someChecked=!allChecked&&filtered.some(d=>selIds.has(d.id));
 
   function toggleAll(){
