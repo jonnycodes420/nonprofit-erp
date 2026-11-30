@@ -10,7 +10,7 @@
 const TL = require("../donors/timelineLine");
 const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
-const emailCompose = require("../../emailCompose");
+const emailCompose = require("../mail/emailCompose");
 // RACE-1 — one journey writer per person at a time, and a TEST_MODE hold.
 const { withPersonLock } = require("./personLock");
 const raceHold = require("./raceHold");

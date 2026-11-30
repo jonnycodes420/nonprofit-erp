@@ -97,7 +97,7 @@ async function person(org, id, name) {
   const JS = await import(path.join(__dirname, "..", "shared/journeyShape.js"));
   ok("one same-day touch is \"1 touch over 1 week\"", /^1 touch over 1 week\./.test(JS.touchesSentence([{ offsetDays: 0 }])), JS.touchesSentence([{ offsetDays: 0 }]));
   ok("the journey builder says its span through countWords (no \"1 weeks\")", !/plural\(Math\.round\(maxOffset \/ 7\)/.test(src("client/src/components/JourneyBuilder.jsx")));
-  const A = require("../auditTrail");
+  const A = require("../server/shared/auditTrail");
   const row = (action, entity_type, extra = {}) => A.describeAuditRow({ action, entity_type, before: null, after: null, changes: {}, ...extra });
   // a timeline entry of type "event" deleted ("Deleted a event" on main) and a logged email
   const evDel = row("deleted", "interaction", { before: { type: "event", date: TODAY } });

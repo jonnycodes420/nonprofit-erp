@@ -26,7 +26,7 @@
 //     by default per org, and the demo org never sends at all.
 //   · An hour milestone writes a DRAFT for the coordinator. It does not thank
 //     anybody. The line that is never crossed.
-const SL = require("../surveyLinks");   // SURVEY-1: the volunteer follow-up link
+const SL = require("../server/mail/surveyLinks");   // SURVEY-1: the volunteer follow-up link
 const orgTime = require("../shared/numbers/orgTime");   // CAL-1: weekly repeat of a shift (civil days)
 const express = require("express");
 const PM = require("../server/shared/personMatch");   // WIRE-1 rule 1: one record per person
@@ -1119,7 +1119,7 @@ app.post("/volunteer-hub/magic-link", requireAuth, checkWriteAccess, wrap(async 
       to: p.email,
       _stewardOrgId: orgId, _stewardKind: "volunteer_link",
       // SEND-GATE-1: a person on staff pressed Send for this one link.
-      _stewardConfirm: await require("../sendGate").recordStaffConfirm({ orgId, to: p.email, what: "Volunteer page link", by: actor(req) }),
+      _stewardConfirm: await require("../server/mail/sendGate").recordStaffConfirm({ orgId, to: p.email, what: "Volunteer page link", by: actor(req) }),
       subject: `Your volunteer page · ${brand.displayName}`,
       html: `<p>Here is your volunteer page. It shows the shifts you are signed up for, and you can cancel or log hours from it.</p>
              <p><a href="${url}">Open my volunteer page</a></p>

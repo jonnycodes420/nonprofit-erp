@@ -345,7 +345,7 @@ async function finish(req, m, ids, read) {
 // CLIENT-SAFE-1: the sentence when any person the memo is about is a client.
 async function clientRefusal(orgId, ids) {
   if (!ids || !ids.length) return null;
-  const p = await require("../clientSafe").privacyFor(orgId);
+  const p = await require("../server/shared/clientSafe").privacyFor(orgId);
   const hit = p.on ? ids.find(id => p.clientIds.has(id)) : null;
   if (!hit) return null;
   const [d] = await query("SELECT name FROM donors WHERE id=? AND org_id=?", [hit, orgId]);

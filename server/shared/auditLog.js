@@ -9,7 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 // FIX-11 Part 1 — the audit log's own vocabulary (the sentence a row reads as).
 // The WRITING of a row happens in middleware/auditTrail.js and nowhere else.
-const auditTrailMod = require("../../auditTrail");
+const auditTrailMod = require("./auditTrail");
 const auditMw = require("../../middleware/auditTrail");
 
 function mount(ctx) {

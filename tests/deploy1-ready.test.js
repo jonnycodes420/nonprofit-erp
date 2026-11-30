@@ -192,7 +192,7 @@ const probeRuns = async (key) => (await q(`SELECT detail FROM tick_log WHERE nam
   ok("§3 exactly once", await probeRuns(k3) === 1, await probeRuns(k3));
 
   // ── §4 · a stale running job with its key enqueued again behind it ─────
-  const JQ = require("../jobQueue");
+  const JQ = require("../server/jobs/jobQueue");
   const k4 = KEY("twin");
   const dead4 = await plant({ id: `job_d1q_${RUN}_stale`, key: k4, status: "running", heartbeatAgo: "20 minutes", runAfterAgo: "20 minutes", attempts: 1 });
   const twin4 = await plant({ id: `job_d1q_${RUN}_twin`, key: k4, payload: {} });

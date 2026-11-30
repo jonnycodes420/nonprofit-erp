@@ -8,11 +8,11 @@
 // conversations logged with them, and the organisation's events. A draft for
 // a whole segment has no person, so it may claim nothing personal at all.
 // Read only; org-scoped like every read.
-const { query } = require("./db");
-const { publicAppUrl } = require("./publicUrl");
+const { query } = require("../../db");
+const { publicAppUrl } = require("../shared/publicUrl");
 
 let _g = null;
-const guardMod = async () => (_g = _g || await import("./shared/suggestionGuard.js"));
+const guardMod = async () => (_g = _g || await import("../../shared/suggestionGuard.js"));
 
 async function draftRecord(orgId, donorId = null) {
   const [org] = await query("SELECT name FROM orgs WHERE id = ?", [orgId]);
@@ -26,7 +26,7 @@ async function draftRecord(orgId, donorId = null) {
   // TRUTH-2: the figures a draft is checked against are the live ones
   // (shared/numbers/draftFigures.js), so a stale stored total is "not one of
   // their amounts" instead of the amount that grounds the claim.
-  const F = await require("./shared/numbers/draftFigures").draftFigures(query, orgId, donorId);
+  const F = await require("../../shared/numbers/draftFigures").draftFigures(query, orgId, donorId);
   if (F) Object.assign(donor, { total_giving: F.lifetime, gift_count: F.giftCount,
     last_gift_amount: F.lastGift ? F.lastGift.amount : null, last_gift_date: F.lastGift ? F.lastGift.date : null });
   const [gifts, video, meetings] = await Promise.all([

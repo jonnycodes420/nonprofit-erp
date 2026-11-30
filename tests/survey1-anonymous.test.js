@@ -20,7 +20,7 @@
 const { ok, summary, BASE, q, closeDb } = require("./helpers");
 // The suite signs links with the same secret the test server runs with.
 process.env.JWT_SECRET = process.env.JWT_SECRET || "local-test-secret";
-const SL = require("../surveyLinks");
+const SL = require("../server/mail/surveyLinks");
 
 const ORG = "org_svy1t", SLUG = "svy1t";
 const DONOR = "d_svy1t", NAME = "Ottoline Brackenbury", EMAIL = "ottoline.brackenbury@example.org";

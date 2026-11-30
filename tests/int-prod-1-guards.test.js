@@ -30,7 +30,7 @@ process.env.PORTAL_ASSETS_S3_URL_STYLE = "path";
 const crypto = require("crypto");
 const { BASE, ok, summary, q, closeDb } = require("./helpers");
 const assetStore = require("../server/shared/assetStore");
-const { guardFailures, computeGuardsOk } = require("../guards");
+const { guardFailures, computeGuardsOk } = require("../server/shared/guards");
 const { testNow } = require("./clock");
 
 const ORG = "org_intprod1g";

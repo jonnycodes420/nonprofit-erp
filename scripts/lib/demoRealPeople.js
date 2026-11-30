@@ -23,7 +23,7 @@
 // return rows.
 "use strict";
 
-const { BLOCKED_ADDRESSES, bareAddress } = require("../../mailBlock");
+const { BLOCKED_ADDRESSES, bareAddress } = require("../../server/mail/mailBlock");
 
 const FOUNDER_NAMES = ["Jonathan Atkinson"];
 const FOUNDER_EMAILS = ["jonathan@stewardapp.dev", "jonathan.atkinson@asbury.edu"];

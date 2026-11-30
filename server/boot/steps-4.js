@@ -603,7 +603,7 @@ const httpServer = app.listen(PORT, () => {
   // on the first boot that has this code (idempotent; one replica does it).
   // Not on a test boot (ticks off): suites turn recipes on by hand and fire them.
   // FIX-51: four seconds after the migrations, never after listen alone.
-  if (!backgroundTicksDisabled()) bootGate.afterMigrations(() => require("../../workflowsToJourneys").convertWorkflows().catch(e => console.error("[workflows-to-journeys]", e.message)), 4000);
+  if (!backgroundTicksDisabled()) bootGate.afterMigrations(() => require("../mail/workflowsToJourneys").convertWorkflows().catch(e => console.error("[workflows-to-journeys]", e.message)), 4000);
   if (backgroundTicksDisabled()) {
     console.log("[boot] background ticks DISABLED (DISABLE_BACKGROUND_TICKS=1 — test boot)");
   }
@@ -632,7 +632,7 @@ const httpServer = app.listen(PORT, () => {
 __share({ httpServer });
 // SPLIT-2 server.js piece 739
 // DEPLOY-1: SIGTERM drains (server/shared/lifecycle.js).
-require("../shared/lifecycle").install(httpServer, { jobs: require("../../jobQueue") });
+require("../shared/lifecycle").install(httpServer, { jobs: require("../jobs/jobQueue") });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 740
 
@@ -977,7 +977,7 @@ require("../../routes/agent").mount({
 // SPLIT-2 end
 // SPLIT-2 server.js piece 795
 // VOICE-1: Tell Steward plans and undoes through the Agent's engine, so it mounts after it.
-require("../../clientSafe").configure({ query, run, uuid, aiGate, anthropicFor, recordAiFallback });
+require("../shared/clientSafe").configure({ query, run, uuid, aiGate, anthropicFor, recordAiFallback });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 796
 require("../../routes/clientSafe").mount({ query, run, wrap, requireAuth, requireAdmin, requireSuperAdmin, checkWriteAccess, actor, uuid, aiGate });
@@ -1083,7 +1083,7 @@ require("../../routes/crm").mount({
 // timer; the worker lanes still run, because an import's recent gifts are
 // queued work, not a tick. STEWARD_PROCESS=web runs no lanes at all.
 DB_READY.then(() => {
-  const JQ = require("../../jobQueue");
+  const JQ = require("../jobs/jobQueue");
   JQ.start({ scheduler: !backgroundTicksDisabled(), build: BUILD_SHA });
   const refresh = () => require("../perf/holders").as("tick queue health", () => JQ.refreshHealth()).catch(() => {});   // SCALE-4: named on the card
   setTimeout(refresh, 5000).unref();

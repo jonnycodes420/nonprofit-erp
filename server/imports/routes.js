@@ -702,7 +702,7 @@ app.post("/imports", requireAuth, checkWriteAccess, wrap(async (req, res) => {
      act.id, actorName, JSON.stringify(summary), migrationSource, thanksSaved]);
   const [row] = await query("SELECT * FROM imports WHERE id=? AND org_id=?", [id, orgId]);
   // MAIL-1: her first real donor file is what turns Steward's mail on for the org.
-  await require("../../onboarded").stampOnboardedFromImport(query, orgId, id)
+  await require("../mail/onboarded").stampOnboardedFromImport(query, orgId, id)
     .catch(e => console.error("[mail-1] onboarded stamp:", e.message));
   require("../../routes/dataHealth").afterImport(orgId, id);   // CLEAN-1: Data health runs after every import
   // LIVE-1 · "WHAT THIS TOLD US". Written from the rows this run wrote (its

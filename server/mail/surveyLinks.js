@@ -7,7 +7,7 @@
 // survey ignores it entirely: nothing about the person who opened it is read
 // or kept.
 const crypto = require("crypto");
-const { publicAppUrl } = require("./publicUrl");
+const { publicAppUrl } = require("../shared/publicUrl");
 
 const secret = () => process.env.SURVEY_LINK_SECRET || process.env.JWT_SECRET || "survey-link-dev-secret";
 const sig = (surveyId, donorId) => crypto.createHmac("sha256", secret()).update(`survey:${surveyId}:${donorId}`).digest("base64url").slice(0, 24);

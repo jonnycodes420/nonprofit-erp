@@ -906,7 +906,7 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
                 AND NOT EXISTS (SELECT 1 FROM mail_skips k WHERE k.org_id = $1 AND k.type_key = 'campaign' AND k.until > NOW() AND k.donor_id = ANY(e.ids))
                 AND COALESCE((SELECT t.is_on AND (t.audience IS DISTINCT FROM 'chosen' OR e.always_) FROM org_mail_types t WHERE t.org_id = $1 AND t.type_key = 'campaign'), false) AS reach
            FROM donors d JOIN e ON e.e = LOWER(d.email) WHERE d.id = ANY($2::text[])`, [orgId, ids]);
-      const { isBlockedAddress } = require("../../mailBlock");
+      const { isBlockedAddress } = require("../../server/mail/mailBlock");
       const truth = per.filter(r => r.reach && !isBlockedAddress(r.email)).length;
       const pv = await H.api("POST", "/campaigns/segment-preview", token, { segment: { mode: "manual", donorIds: ids } }).then(r => r.body).catch(() => null);
       const shown = pv && pv.audience ? pv.audience.wouldReach : undefined;

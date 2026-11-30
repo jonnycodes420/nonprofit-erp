@@ -170,7 +170,7 @@ async function resumeRecentWork() {
   const jobs = await query(`SELECT import_id, org_id FROM import_recent_jobs WHERE status='running'`).catch(() => []);
   for (const j of jobs) kickRecentWork(j.org_id, j.import_id);
 }
-require("../../bootGate").afterMigrations(() => { resumeRecentWork().catch(e => console.error("[import-recent] resume:", e.message)); }, 8000, { unref: true });   // FIX-51
+require("../jobs/bootGate").afterMigrations(() => { resumeRecentWork().catch(e => console.error("[import-recent] resume:", e.message)); }, 8000, { unref: true });   // FIX-51
 return {  };
 }
 

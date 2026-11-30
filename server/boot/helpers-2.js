@@ -860,9 +860,9 @@ function healthBody() {
     // round of per-org syncs: how long it took and its slowest org, by id only.
     // Cached (refreshed every 15s), so /health stays a synchronous read.
     // DEPLOY-1: queue.oldestWaiting and queue.level; `worker` is the newest worker's heartbeat.
-    queue: require("../../jobQueue").healthNow().queue,
-    tick: require("../../jobQueue").healthNow().tick,
-    worker: require("../../jobQueue").healthNow().worker || null,
+    queue: require("../jobs/jobQueue").healthNow().queue,
+    tick: require("../jobs/jobQueue").healthNow().tick,
+    worker: require("../jobs/jobQueue").healthNow().worker || null,
     // POOL-1: this process's connections, from pg's own counters (server/shared/pools.js).
     pool: require("../../db").poolStats(),
   };

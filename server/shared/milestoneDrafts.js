@@ -7,7 +7,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
-const SEND_GATE = require("../../sendGate");   // SEND-GATE-1: a staff click is the confirm for one message
+const SEND_GATE = require("../mail/sendGate");   // SEND-GATE-1: a staff click is the confirm for one message
 const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
 const FIGURE_CHECK = require("../drafts/figureCheck");   // TRUTH-2
 const DRAFT_RENDERER = require("../drafts/render");   // TRUTH-3: every send re-renders

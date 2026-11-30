@@ -9,7 +9,7 @@ function plant(app, { testMode, requireAuth, wrap, query, run, newId }) {
   // shares the suite's database and runs lanes, and with this handler it raced
   // the suite's worker for the probes (FIX-58, red at 12:02 AM).
   if (testMode() && process.env.STEWARD_TEST_PROBE === "1") {
-    require("../../jobQueue").handle("testProbe", async (p, job) => {
+    require("../jobs/jobQueue").handle("testProbe", async (p, job) => {
       const t0 = new Date();
       if (p.sleepMs) await new Promise(r => setTimeout(r, p.sleepMs));
       await run(`INSERT INTO tick_log (id, name, started_at, finished_at, ok, detail) VALUES (?,?,?,NOW(),?,?)`,

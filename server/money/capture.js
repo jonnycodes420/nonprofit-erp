@@ -494,7 +494,7 @@ async function cardsFromFile(orgId, buffer, fileName, from, batchId = null) {
       if (typeof v !== "string" || !v) return [k, v];
       const h = C.holdHealth(v); held += h.held; return [k, h.text];
     })));
-    if (held) await require("../../clientSafe").recordHold(orgId, { donorIds: from.senderDonorId ? [from.senderDonorId] : [], source: "capture", actorId: from.actorId });
+    if (held) await require("../shared/clientSafe").recordHold(orgId, { donorIds: from.senderDonorId ? [from.senderDonorId] : [], source: "capture", actorId: from.actorId });
   }
   const items = r.ai === "read" ? r.items.filter(i => i.kind !== "deposit_slip" && !(email && i.kind === "other")) : [];
   const slip = r.ai === "read" ? r.items.find(i => i.kind === "deposit_slip") : null;
@@ -532,7 +532,7 @@ async function cardsFromFile(orgId, buffer, fileName, from, batchId = null) {
 async function fromMailboxMessage(orgId, { donorIds, direction, attachmentCount, provider, messageId, receivedAt, actorId, actorName, loadAttachments }) {
   if (direction !== "inbound" || !Array.isArray(donorIds) || donorIds.length !== 1 || !attachmentCount) return { cards: 0 };
   // CLIENT-SAFE-1: an attachment from a person marked as a client is never a card.
-  const privacy = await require("../../clientSafe").privacyFor(orgId);
+  const privacy = await require("../shared/clientSafe").privacyFor(orgId);
   if (privacy.on && privacy.clientIds.has(donorIds[0])) return { cards: 0 };
   const done = await D.query("SELECT 1 FROM capture_items WHERE org_id=? AND source_ref LIKE ? LIMIT 1", [orgId, `${provider}:${messageId}:%`]);
   if (done.length) return { cards: 0 };

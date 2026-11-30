@@ -20,10 +20,10 @@
 // middleware from req.audit, never by this file.
 "use strict";
 const express = require("express");
-const TYPES = require("../mailTypes");
-const SEND_GATE = require("../sendGate");
+const TYPES = require("../server/mail/mailTypes");
+const SEND_GATE = require("../server/mail/sendGate");
 const SENDS_OFF = require("../server/outreach/sendsOff");   // SENDS-1: one master switch
-const GOING = require("../goingOut");
+const GOING = require("../server/mail/goingOut");
 const ORG_TIME = require("../shared/numbers/orgTime");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

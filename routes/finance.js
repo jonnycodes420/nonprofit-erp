@@ -768,7 +768,7 @@ app.get("/oauth/:provider/callback", wrap(async (req, res) => {
   const O = await oauthMod();
   const key = String(req.params.provider || "");
   if (!O.isProvider(key)) return res.status(404).json({ error: "unknown_provider" });
-  res.redirect(302, require("../publicUrl").oauthLandingUrl(key, req.query));
+  res.redirect(302, require("../server/shared/publicUrl").oauthLandingUrl(key, req.query));
 }));
 
 // COMPLETE. The app sends the code and the state back here, signed in.
@@ -887,7 +887,7 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
     let reading = false;
     if (made) {
       await run(`UPDATE mailbox_connections SET read_progress=0 WHERE id=?`, [made.id]);
-      reading = !!(await require("../jobQueue").enqueue({ name: "mailboxFirstRead", orgId: req.user.orgId,
+      reading = !!(await require("../server/jobs/jobQueue").enqueue({ name: "mailboxFirstRead", orgId: req.user.orgId,
         key: "mailboxFirstRead:" + made.id, payload: { connectionId: made.id }, priority: 2 }).catch(e => {
           console.error("[mailbox] first read not queued:", e.message); return null; }));
       if (!reading) await run(`UPDATE mailbox_connections SET read_progress=NULL WHERE id=? AND NOT EXISTS
@@ -1249,7 +1249,7 @@ async function mailboxHealth(conn) {
   // PUSH-1 · INSTANT UPDATES, per connection: on (with when the last notice
   // came), or paused and why, with the cadence the tick is using. Absent when
   // the server has no instant updates set up, because then nothing changed.
-  const MP = require("../mailboxPush");
+  const MP = require("../server/mail/mailboxPush");
   const pushRows = await query(`SELECT * FROM mailbox_push WHERE connection_id=?`, [conn.id]).catch(() => []);
   const pMail = MP.pushState(conn, pushRows, "mail"), pCal = MP.pushState(conn, pushRows, "calendar");
   const parts = [pMail, pCal].filter(p => p.configured);
@@ -1262,7 +1262,7 @@ async function mailboxHealth(conn) {
     pollEveryMinutes: pAll.on ? MP.SAFETY_POLL_MS / 60e3 : MP.FALLBACK_POLL_MS / 60e3 } : null;
   // SCALE-2 · the first read's progress, only while its job is still waiting
   // or running (a read whose process died never leaves a line stuck at 40%).
-  const reading = conn.read_progress != null && await require("../jobQueue").keyBusy("mailboxFirstRead:" + conn.id).catch(() => false)
+  const reading = conn.read_progress != null && await require("../server/jobs/jobQueue").keyBusy("mailboxFirstRead:" + conn.id).catch(() => false)
     ? { pct: Math.max(0, Math.min(99, Number(conn.read_progress) || 0)) } : null;
   const banner = !stale ? null : mailOk
     ? `Steward hasn't read your ${label} since ${clock(mailOk, tz)}. Reconnect`
@@ -1532,7 +1532,7 @@ const eventOut = (c, extra = {}) => ({
 // A calendar meeting counts until it ends; a meeting logged by hand counts
 // when it is dated ahead (one dated today was most likely written after it).
 async function beforeMeeting(orgId, donorId) {
-  const priv = await require("../clientSafe").privacyFor(orgId);
+  const priv = await require("../server/shared/clientSafe").privacyFor(orgId);
   if (priv.on && priv.clientIds.has(donorId)) return null;   // CLIENT-SAFE-1: never briefed
   const { today } = await meetingTz(orgId);
   const tomorrow = orgTime.addDays(today, 1);

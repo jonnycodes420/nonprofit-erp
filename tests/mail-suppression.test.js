@@ -544,7 +544,7 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
   // the digest still reaches the admin.
   console.log("\n§11 FIX-48: the three mail switches");
   {
-    const MP = require("../mailPolicy");
+    const MP = require("../server/mail/mailPolicy");
     const sentTo = addr => to(addr).length;
     // Weeks §9 never sent, so a digest that does not arrive was refused, not deduplicated.
     const mondayAgo = weeks => (() => { const d = new Date(civilDay() + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) - 7 * weeks); return d.toISOString().slice(0, 10); })();

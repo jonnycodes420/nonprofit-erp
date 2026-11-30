@@ -17,7 +17,7 @@
 // runs them on every other org. Steps 6 and 7 change what an org chose, so they run
 // only in the demo tidy.
 "use strict";
-const mailPolicy = require("../../../mailPolicy");
+const mailPolicy = require("../../../server/mail/mailPolicy");
 const { sequenceActivationProblem } = require("../../../server/outreach/sendsOff");
 const { THANK_TYPES } = require("../../../server/shared/thankYouOnce");
 const { VIAS, NOTE, ORPHANS_WHERE } = require("../../../server/events/attendanceLines");

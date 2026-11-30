@@ -1566,7 +1566,7 @@ function adminUnlessEmailTemplate(req, res, next) {
   return requireAdmin(req, res, next);
 }
 app.post("/campaigns/from-template", requireAuth, adminUnlessEmailTemplate, checkWriteAccess, wrap(async (req, res) => {
-  if (req.body && req.body.templateId) return require("../emailCompose").campaignFromTemplate(req, res, { run, uuid, actor });
+  if (req.body && req.body.templateId) return require("../server/mail/emailCompose").campaignFromTemplate(req, res, { run, uuid, actor });
   const CP = await campaignPageMod();
   const orgId = req.user.orgId;
   const today = orgToday(await orgTz(orgId));                    // ORG_TZ_SEAM_OK
@@ -3525,7 +3525,7 @@ app.post("/gift-starts/:id/send", requireAuth, requireAdmin, checkWriteAccess, w
       + await require("./email").unsubscribeEmailFooterHtml(r.email, orgId, "campaign");
     try {
       // SEND-GATE-1: she wrote it and pressed Send; that press is the confirm for this one note.
-      const confirm = await require("../sendGate").recordStaffConfirm({ orgId, to: r.email, what: subject, by: me });
+      const confirm = await require("../server/mail/sendGate").recordStaffConfirm({ orgId, to: r.email, what: subject, by: me });
       const { error } = await resend.emails.send({ ...(await donorSendOpts(orgId, r.email, "campaign")), to: r.email, subject, html, _stewardConfirm: confirm,
         _stewardKind: "gift_unfinished" });   // SEND-GATE-2: named for what it is
       if (error) throw new Error(error.message);
@@ -5056,7 +5056,7 @@ app.post("/recurring/:donorId/resend", requireAuth, wrap(async (req, res) => {
   // W-4: dunning is transactional — the marketing suppression list no longer
   // blocks a staff resend. dunning_sent is logged ONLY on real delivery.
   // SEND-GATE-1: she pressed Resend; that press is the confirm for this one notice.
-  const confirm = await require("../sendGate").recordStaffConfirm({ orgId, to: donor.email, what: "Failed-payment notice", by: actor(req) });
+  const confirm = await require("../server/mail/sendGate").recordStaffConfirm({ orgId, to: donor.email, what: "Failed-payment notice", by: actor(req) });
   const result = await sendDunningEmail(orgRows[0], donor, rs, { _stewardConfirm: confirm });
   if (result.refused) return res.status(400).json({ error: `Cannot send, ${result.refused === "deceased" ? "this donor is marked deceased" : result.refused}.` });
   if (!result.sent) return res.status(502).json({ sent: false, error: "The email provider rejected the send, nothing was recorded as sent. Try again shortly." });
@@ -7708,7 +7708,7 @@ app.post("/network/signup", requireFlag(NETWORK_SIGNUP_ENABLED), networkSignupLi
   if (req.body?.consent !== true) return res.status(400).json({ error: "consent_required", message: "Please agree to the Terms and Privacy Policy." });
   // SECURE-1: the website is shown to the super admin as a link, so it is a
   // web address or nothing (webAddress.js); "javascript:…" is refused here.
-  const site = require("../webAddress").webAddress(website);
+  const site = require("../server/shared/webAddress").webAddress(website);
   if (site === null) return res.status(400).json({ error: "bad_website", message: "The website should be a web address, like yourorg.org." });
   const existingUser = await query(`SELECT id FROM users WHERE email = ?`, [em]);
   if (existingUser.length) return res.status(409).json({ error: "email_in_use", message: "That email already has a Steward login." });

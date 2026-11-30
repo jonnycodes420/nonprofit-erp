@@ -10,7 +10,7 @@
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
-const emailCompose = require("../../emailCompose");
+const emailCompose = require("../mail/emailCompose");
 const DRAFT_RENDER = require("../../shared/numbers/draftRender");   // TRUTH-3: drafts store figure keys
 
 const routers = {

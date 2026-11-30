@@ -15,7 +15,7 @@
 // the change arrived), and further notices for the same connection in the
 // meantime fold into that one retry.
 const express = require("express");
-const MP = require("../mailboxPush");
+const MP = require("../server/mail/mailboxPush");
 
 const RETRY_MS = Number(process.env.PUSH_RETRY_MS || 4000);
 const RETRY_TIMES = 8;

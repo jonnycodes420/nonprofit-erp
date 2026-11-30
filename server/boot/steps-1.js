@@ -28,7 +28,7 @@ require("dotenv").config();
 // SPLIT-2 server.js piece 2
 // SECURE-2 item 1: every log line and every Sentry event goes through one
 // redactor (redact.js) — no donor or staff details, tokens, cookies or bodies.
-require("../../redact").install();
+require("../shared/redact").install();
 // SPLIT-2 end
 // SPLIT-2 server.js piece 3
 const Sentry = require("@sentry/node");
@@ -44,7 +44,7 @@ if (process.env.SENTRY_DSN) {
     dsn: process.env.SENTRY_DSN,
     environment: process.env.NODE_ENV || "production",
     tracesSampleRate: 0.1,
-    ...require("../../redact").sentryOptions(),
+    ...require("../shared/redact").sentryOptions(),
   });
 }
 // SPLIT-2 end
@@ -121,7 +121,7 @@ const { Resend } = require("resend");
 __share({ Resend });
 // SPLIT-2 server.js piece 16
 // 2026-09-24 — addresses Steward must never email, from any org (mailBlock.js).
-const { blockedRecipientIn, isBlockedAddress } = require("../../mailBlock");
+const { blockedRecipientIn, isBlockedAddress } = require("../mail/mailBlock");
 // SPLIT-2 end
 __share({ blockedRecipientIn, isBlockedAddress });
 // SPLIT-2 server.js piece 17
@@ -152,15 +152,15 @@ const _rawResend = new Resend(process.env.RESEND_API_KEY);
 // SPLIT-2 end
 __share({ _rawResend });
 // SPLIT-2 server.js piece 18
-const mailPolicy = require("../../mailPolicy");   // MAIL-1: the one mail policy, by family of mail
+const mailPolicy = require("../mail/mailPolicy");   // MAIL-1: the one mail policy, by family of mail
 // SPLIT-2 end
 __share({ mailPolicy });
 // SPLIT-2 server.js piece 19
-const mailRefusal = require("../../mailRefusal"); // FIX-48: a refused send is failed once, never retried
+const mailRefusal = require("../mail/mailRefusal"); // FIX-48: a refused send is failed once, never retried
 // SPLIT-2 end
 __share({ mailRefusal });
 // SPLIT-2 server.js piece 20
-const SEND_GATE = require("../../sendGate");      // SEND-GATE-1: the one gate for mail to a donor
+const SEND_GATE = require("../mail/sendGate");      // SEND-GATE-1: the one gate for mail to a donor
 // SPLIT-2 end
 __share({ SEND_GATE });
 // SPLIT-2 server.js piece 21
@@ -312,7 +312,7 @@ const { donationStripeKey, billingStripeKey, billingStripeMode, billingConfigErr
 // SPLIT-2 end
 __share({ donationStripeKey, billingStripeKey, billingStripeMode, billingConfigError, otherBillingMode });
 // SPLIT-2 server.js piece 37
-const { CANONICAL_APP_URL, resolvePublicAppUrl, publicAppUrl } = require("../../publicUrl");
+const { CANONICAL_APP_URL, resolvePublicAppUrl, publicAppUrl } = require("../shared/publicUrl");
 // SPLIT-2 end
 __share({ CANONICAL_APP_URL, resolvePublicAppUrl, publicAppUrl });
 // SPLIT-2 server.js piece 38
@@ -330,11 +330,11 @@ const personPhoto = require("../donors/personPhoto");
 // SPLIT-2 end
 __share({ personPhoto });
 // SPLIT-2 server.js piece 41
-const { safeFetch } = require("../../safeFetch");
+const { safeFetch } = require("../shared/safeFetch");
 // SPLIT-2 end
 __share({ safeFetch });
 // SPLIT-2 server.js piece 42
-const { computeGuardsOk, guardFailures } = require("../../guards");
+const { computeGuardsOk, guardFailures } = require("../shared/guards");
 // SPLIT-2 end
 __share({ computeGuardsOk, guardFailures });
 // SPLIT-2 server.js piece 43
@@ -345,7 +345,7 @@ const sampleDataMod = require("../onboard/sampleData");
 // SPLIT-2 end
 __share({ sampleDataMod });
 // SPLIT-2 server.js piece 44
-const { PRODUCT_ID } = require("../../product");
+const { PRODUCT_ID } = require("../shared/product");
 // SPLIT-2 end
 __share({ PRODUCT_ID });
 // SPLIT-2 server.js piece 45
@@ -390,7 +390,7 @@ const money = require("../money/money");
 // SPLIT-2 end
 __share({ money });
 // SPLIT-2 server.js piece 53
-const DRAFT_CHECK = require("../../draftCheck");   // FIX-27 Part 7: a draft claims only what the record holds
+const DRAFT_CHECK = require("../mail/draftCheck");   // FIX-27 Part 7: a draft claims only what the record holds
 // SPLIT-2 end
 __share({ DRAFT_CHECK });
 // SPLIT-2 server.js piece 54
@@ -1214,7 +1214,7 @@ __share({ dbReady });
 // seam every job passes through, now awaits this before running.
 // FIX-51: the promise lives in bootGate.js, so a boot job in any module waits
 // for it (bootGate.afterMigrations) rather than a bare timer.
-const bootGate = require("../../bootGate");
+const bootGate = require("../jobs/bootGate");
 // SPLIT-2 end
 __share({ bootGate });
 // SPLIT-2 server.js piece 157

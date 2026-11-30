@@ -26,7 +26,7 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
-const { PRODUCT_ID } = require("../../product");
+const { PRODUCT_ID } = require("../../server/shared/product");
 
 const CONFIRM_FLAG = "--i-know-this-is-prod";
 const STAGING_FLAG = "--staging";   // STAGE-1

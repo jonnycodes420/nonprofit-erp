@@ -24,7 +24,7 @@ const READY = new Promise(resolve => { markReady = resolve; });
 // boot job is fire-and-forget, and its own .catch says what went wrong.
 // SCALE-4: `name` puts the tick's database connections down to "tick <name>"
 // on the Capacity card's "Who held the database" (server/perf/holders.js).
-const named = (fn, name) => (name ? () => require("./server/perf/holders").as(`tick ${name}`, fn) : fn);
+const named = (fn, name) => (name ? () => require("../perf/holders").as(`tick ${name}`, fn) : fn);
 function afterMigrations(fn, ms = 0, { unref = false, name = null } = {}) {
   READY.then(() => { const t = setTimeout(named(fn, name), ms); if (unref && t.unref) t.unref(); });
 }

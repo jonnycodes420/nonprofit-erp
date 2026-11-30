@@ -687,7 +687,7 @@ async function run7(pool) {
   // it on for (sendGateMigration.js). The deploy change runs once and logs
   // every org it touched, with counts, and Creo's separately.
   {
-    const SG = require("../../../sendGateMigration");
+    const SG = require("../../mail/sendGateMigration");
     await SG.sendGateSchema(pool);
     const ch = await SG.sendGateDeployChange(pool);
     if (ch.ran) {
@@ -702,7 +702,7 @@ async function run7(pool) {
   // MAIL-1 · backfill onboarded by the same definition, never by guess
   // (onboarded.js). Here, not beside the onboarded_* columns, because its demo
   // test reads org_kind (FIX-51).
-  await require("../../../onboarded").backfillOnboarded(query)
+  await require("../../mail/onboarded").backfillOnboarded(query)
     .catch(e => console.error("[mail-1] onboarded backfill:", e.message));
   // The monthly amount of the org's live Stripe subscription, in cents, as the
   // billing webhook last read it. MRR is this, never a plan's list price.

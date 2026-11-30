@@ -34,7 +34,7 @@
 // UNWATCHED): it is derived from rows that are.
 "use strict";
 const { query, run } = require("../../db");
-const JQ = require("../../jobQueue");
+const JQ = require("../jobs/jobQueue");
 
 const BUILD_DEBOUNCE_MS = () => Number(process.env.INSIGHTS_BUILD_DEBOUNCE_MS ?? 1500);
 const TEST_WAIT_MS = () => Number(process.env.INSIGHTS_TEST_WAIT_MS ?? 30000);

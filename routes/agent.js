@@ -107,7 +107,7 @@ app.post("/ai/draft-email", requireAuth, checkWriteAccess, wrap(async (req, res)
   const W = require("../server/ai/whyNot");
   if (!g.ok) return res.json({ ...tpl, source: "template", aiOff: true, whyNot: W.whyNot(g.reason, { isAdmin: W.isAdminReq(req) }), reasons: [g.reason === "ai_disabled" ? "AI is turned off for your organization." : "Drafting is not available right now."] });
   const [org] = await query("SELECT name, mission FROM orgs WHERE id=?", [req.user.orgId]);
-  const DC = require("../draftCheck");
+  const DC = require("../server/mail/draftCheck");
   const prompt = purpose === "campaign"
     ? `Write a donor email for ${org.name}.\nMission: ${org.mission || "serving our community"}\nSegment: ${JSON.stringify(b.segment || {}).slice(0, 600)}\nSubject hint: ${b.subjectHint || "(generate a compelling one)"}\n\nUse these merge tags: {{first_name}}, {{org_name}}, {{gift_amount}}, {{total_giving}}\n\nFormat: first line "Subject: [subject line]", blank line, then the email body as HTML <p> tags.`
     : `Write a fundraising email for ${org.name} (mission: ${org.mission || "serving our community"}).\nContext: ${String(b.context || "").slice(0, 300)}.\nThis is step ${Number(b.step) || 1} of a ${Number(b.steps) || 1}-step sequence.\n${b.subjectHint ? `Subject: ${String(b.subjectHint).slice(0, 200)}` : "Also generate a subject line: put it on the first line as 'Subject: ...' then the body."}\nUse {{donor_name}} to address them personally. Use {{org_name}} for the org name. Keep it under 150 words. Plain text only, no HTML.`;
@@ -1526,7 +1526,7 @@ async function agentBuildPlan(orgId, instructionText, { authorization, scope = n
   // logged conversations are read once for everyone a step drafts for.
   const draftFor = [...new Set((Array.isArray(raw.steps) ? raw.steps : []).filter(x => x && x.body && x.donorId).map(x => String(x.donorId)))];
   const SG = await import("../shared/suggestionGuard.js");
-  const { publicAppUrl } = require("../publicUrl");
+  const { publicAppUrl } = require("../server/shared/publicUrl");
   const [dVideos, dMeets, dEvents] = draftFor.length ? await Promise.all([
     query(`SELECT DISTINCT ON (donor_id) donor_id, token FROM video_thanks WHERE org_id = ? AND donor_id = ANY(?::text[]) AND asset_id IS NOT NULL ORDER BY donor_id, created_at DESC`, [orgId, draftFor]),
     query(`SELECT donor_id, date, type FROM interactions WHERE org_id = ? AND donor_id = ANY(?::text[]) AND type IN ('meeting','call','visit','event')`, [orgId, draftFor]),
@@ -1918,7 +1918,7 @@ app.post("/help/feedback", wrap(async (req, res) => {
 // ASK A PERSON. The ticket carries the screen and browser, never donor data.
 async function mailSupport(to, subject, text) {
   if (!process.env.RESEND_API_KEY) { console.warn("[help] RESEND_API_KEY not set; not sent:", subject); return false; }
-  const { isBlockedAddress } = require("../mailBlock");
+  const { isBlockedAddress } = require("../server/mail/mailBlock");
   if (isBlockedAddress(to)) return false;
   // FIX-15 Part 3: a refusal comes back as { error }, not a throw. (And the
   // SDK's field is `replyTo`; `reply_to` was silently dropped.)
@@ -2782,7 +2782,7 @@ app.get("/agent/drafts", requireAuth, wrap(async (req, res) => {
 // template's text, with this person's fields in it, and the draft remembers
 // the template. Still a draft she sends herself; Undo is /restore.
 app.post("/agent/drafts/:id/from-template", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const emailCompose = require("../emailCompose");
+  const emailCompose = require("../server/mail/emailCompose");
   const orgId = req.user.orgId;
   const [d] = await query("SELECT * FROM agent_drafts WHERE id=? AND org_id=? AND status='pending'", [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Not found" });
@@ -2799,7 +2799,7 @@ app.post("/agent/drafts/:id/from-template", requireAuth, checkWriteAccess, wrap(
 }));
 
 app.post("/agent/drafts/:id/restore", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const emailCompose = require("../emailCompose");
+  const emailCompose = require("../server/mail/emailCompose");
   const { subject, body, templateId } = req.body || {};
   if (!body) return res.status(400).json({ error: "body required" });
   const tid = templateId ? ((await emailCompose.templateFor(req.user.orgId, templateId)) || {}).id || null : null;
@@ -3393,9 +3393,9 @@ app.put("/workflows/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
   const { enabled, config } = req.body;
   // FIX-49 · a recipe with a journey equivalent is a journey now. Turning one
   // on makes (or joins) that journey and leaves the recipe off.
-  if (enabled === true && require("../workflowsToJourneys").CONVERTIBLE.includes(rows[0].recipe_key)) {
+  if (enabled === true && require("../server/mail/workflowsToJourneys").CONVERTIBLE.includes(rows[0].recipe_key)) {
     await run("UPDATE workflows SET enabled=true, updated_at=NOW() WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
-    const [conv] = await require("../workflowsToJourneys").convertWorkflows(req.user.orgId);
+    const [conv] = await require("../server/mail/workflowsToJourneys").convertWorkflows(req.user.orgId);
     const [w] = await query("SELECT * FROM workflows WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
     return res.json({ ...w, conditions: asJson(w.conditions, []), actions: asJson(w.actions, []), config: asJson(w.config, {}),
       journeyId: conv ? conv.journey_id : asJson(w.config, {}).became_journey || null,

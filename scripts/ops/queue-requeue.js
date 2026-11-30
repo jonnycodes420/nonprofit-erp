@@ -78,7 +78,7 @@ const WORDS = { requeue: "back to waiting", close: "closed into the run already 
 
 async function main() {
   const { query, run } = require("../../db");
-  const JQ = require("../../jobQueue");
+  const JQ = require("../../server/jobs/jobQueue");
   const { worker, actions } = await plan(query);
   console.log(`queue-requeue · ${apply ? "APPLY" : "dry run (nothing is written; --apply to write)"}${ORG ? ` · org ${ORG} only` : ""}`);
   console.log(worker

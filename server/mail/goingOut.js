@@ -15,7 +15,7 @@
 // links depend on what donors do, so they are not counted before they happen.
 "use strict";
 const TYPES = require("./mailTypes");
-const orgTime = require("./shared/numbers/orgTime");   // CLOCK-1: a sent-on window counts the org's days
+const orgTime = require("../../shared/numbers/orgTime");   // CLOCK-1: a sent-on window counts the org's days
 
 const DAY = 86400000;
 const PLEDGE_SCHEDULE_DAYS = [0, 3, 7, 14];   // server.js PLEDGE_REMINDER_SCHEDULE_DAYS
@@ -51,7 +51,7 @@ async function plannedEmails(ctx, orgId, days) {
       `SELECT j.donor_id, d.name, j.send_on, j.subject FROM journey_sends j JOIN donors d ON d.id = j.donor_id AND d.org_id = j.org_id
         WHERE j.org_id = ? AND j.status IN ('scheduled','failed') AND j.attempts < 3 AND j.send_on <= ?
           AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE
-          AND NOT EXISTS (SELECT 1 FROM cultivation_templates t WHERE t.id = j.template_id AND t.org_id = j.org_id AND ${require("./server/shared/journeyPaused").PAUSED("t")})`, [orgId, lastDay]).catch(() => [])) {
+          AND NOT EXISTS (SELECT 1 FROM cultivation_templates t WHERE t.id = j.template_id AND t.org_id = j.org_id AND ${require("../shared/journeyPaused").PAUSED("t")})`, [orgId, lastDay]).catch(() => [])) {
       const day = r.send_on < today ? today : r.send_on;
       if (journeySkip) {
         const [donor] = await query(`SELECT * FROM donors WHERE id = ? AND org_id = ?`, [r.donor_id, orgId]);

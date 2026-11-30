@@ -9,7 +9,7 @@
 "use strict";
 const { normalPhone } = require("./phoneNormal");
 let CC = null;
-const cc = async () => CC || (CC = await import("./shared/contactCheck.js"));
+const cc = async () => CC || (CC = await import("../../shared/contactCheck.js"));
 
 // fields: { email: ["email", "email2"], phone: ["phone"] }. Returns
 // { error, field } or { values } with the normalised phones (emails trimmed).

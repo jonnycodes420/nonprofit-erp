@@ -37,7 +37,7 @@ function mount(app, { query, run, wrap, opsOnly, opsLimiter }) {
     const orgId = String((req.body || {}).orgId || "");
     const [o] = await query(`SELECT id, name FROM orgs WHERE id = ?`, [orgId]);
     if (!o) return res.status(404).json({ error: "not_found", message: "No such org." });
-    await require("../../jobQueue").enqueue({ name: "numberCheckOrg", key: `numberCheckOrg:${orgId}`, payload: { orgId } });
+    await require("../jobs/jobQueue").enqueue({ name: "numberCheckOrg", key: `numberCheckOrg:${orgId}`, payload: { orgId } });
     if (req.audit) { req.audit.entity("org", orgId, o.name); req.audit.label(`Asked for the number check of ${o.name} on /ops (counts only)`); }
     res.json({ ok: true, orgId, sentence: `Checking ${o.name} now, on the worker. Its count shows here when it finishes; a 25,000-person org takes a few minutes.` });
   }));

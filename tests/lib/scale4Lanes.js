@@ -5,7 +5,7 @@
 // Each run writes its start and end into its own row (payload), so the suite
 // reads when each job started and how many long jobs ran at once.
 "use strict";
-const JQ = require("../../jobQueue");
+const JQ = require("../../server/jobs/jobQueue");
 const { run } = require("../../db");
 
 const stamp = (id, k) => run(`UPDATE job_queue SET payload = COALESCE(payload, '{}'::jsonb) || jsonb_build_object(?::text, (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint) WHERE id = ?`, [k, id]);

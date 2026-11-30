@@ -82,7 +82,7 @@ async function recentGifts(query, orgId, today) {
 }
 
 async function major(req, query, orgId, today) {
-  const r = await require("../../inProcess").get("/major-gifts/dashboard", { headers: req.headers, remoteAddress: req.socket && req.socket.remoteAddress });
+  const r = await require("../shared/inProcess").get("/major-gifts/dashboard", { headers: req.headers, remoteAddress: req.socket && req.socket.remoteAddress });
   if (r.status !== 200) return null;
   const mg = JSON.parse(r.body);
   // LEDGER-1 item 2: the pipeline is shared/numbers/pipeline.js, the one count the board reads too
@@ -123,7 +123,7 @@ async function yearEnd(req, query, orgId, today) {
   const [now, then] = await Promise.all([GB.givingBetween(query, orgId, { from: s.from, to: s.to, today }), GB.givingBetween(query, orgId, { from: s.lastFrom, to: s.lastTo, today })]);
   let goal = null;
   try {
-    const r = await require("../../inProcess").get("/home/annual-goal", { headers: req.headers, remoteAddress: req.socket && req.socket.remoteAddress });
+    const r = await require("../shared/inProcess").get("/home/annual-goal", { headers: req.headers, remoteAddress: req.socket && req.socket.remoteAddress });
     const g = r.status === 200 ? ((JSON.parse(r.body).running || []).find(x => /year[\s-]?end/i.test(x.name || "") && x.goalCents > 0)) : null;
     if (g) {
       // LEDGER-1 item 3: the goal's own raised, against its own goal, labelled; the card's big figure is

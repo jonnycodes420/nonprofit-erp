@@ -28,7 +28,7 @@ async function wordsChecks({ ok }) {
      && /triggerLabel\(id\)/.test(read("client/src/components/Communications.jsx")), [W.triggerLabel("first_gift"), W.triggerLabel("lapsed")]);
   const note = "(Was the Workflows recipe of the same kind.)";
   ok("§4 no build's note in user copy: the journeys made from Workflows recipes don't say where they came from, and a stored one is cut on read",
-     !read("workflowsToJourneys.js").includes(note)
+     !read("server/mail/workflowsToJourneys.js").includes(note)
      && W.withoutInternalNotes(`A card did not go through. Help them fix it. ${note}`) === "A card did not go through. Help them fix it."
      && read("server/outreach/journeys.js").includes("withoutInternalNotes(t.description"));
   const fundSplit = require("../shared/numbers/fundSplit.js");   // eslint-disable-line

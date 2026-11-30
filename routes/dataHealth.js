@@ -454,7 +454,7 @@ async function runDataHealth(orgId, { trigger, importId = null, actorId = "syste
 // import and never fails it: a health count is a read.
 function afterImport(orgId, importId) {
   // MAIL-1: any import path, present or future, can be the first donor file.
-  require("../onboarded").stampOnboardedFromImport(query, orgId, importId)
+  require("../server/mail/onboarded").stampOnboardedFromImport(query, orgId, importId)
     .catch(e => console.error("[mail-1] onboarded stamp:", e.message));
   // ONBOARD-3: a new org's first donor file makes "Does this match your old system?" due.
   require("../server/onboard/totals").markDue(query, orgId, importId)
@@ -492,7 +492,7 @@ async function runDataHealthNightly() {
 }
 if (!backgroundTicksDisabled()) {
   // SCALE-1: a queue job (jobQueue.js), so one replica runs it, not each.
-  require("../jobQueue").define("runDataHealthNightly", { everyMs: 24 * 60 * 60 * 1000, firstMs: 15 * 60 * 1000, long: true,   // SCALE-4: long
+  require("../server/jobs/jobQueue").define("runDataHealthNightly", { everyMs: 24 * 60 * 60 * 1000, firstMs: 15 * 60 * 1000, long: true,   // SCALE-4: long
     run: () => recordTick("runDataHealthNightly", runDataHealthNightly) });
 }
 

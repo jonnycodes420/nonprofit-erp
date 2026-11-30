@@ -488,7 +488,7 @@ async function saveAnswer(orgId, memoId, actionId, answer) {
 async function execute(req, m, steps, { today, ai, prior = null }) {
   const orgId = req.user.orgId;
   // SPEED-3: what execute needs before its first step is read at once, not in turn.
-  const [AT_, V, AN4, clientSafe, CS, nameRows] = await Promise.all([AT(), VM(), import("../shared/atlasNote.js"), require("../clientSafe").privacyFor(orgId),
+  const [AT_, V, AN4, clientSafe, CS, nameRows] = await Promise.all([AT(), VM(), import("../shared/atlasNote.js"), require("../server/shared/clientSafe").privacyFor(orgId),
     import("../shared/clientSafe.js"), query("SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?::text[])",
       [orgId, [...new Set(steps.flatMap(s => [s.donorId, s.otherId]).filter(Boolean))]])]);
   { // ATLAS-4: a labelled line kept in a conversation's note ("Notes: …") is not a step of its own.

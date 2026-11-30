@@ -7,7 +7,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 "use strict";
 const express = require("express");
-const JQ = require("../../jobQueue");
+const JQ = require("../jobs/jobQueue");
 
 const routers = {
   r1: express.Router(),

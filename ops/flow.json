@@ -22,7 +22,7 @@
     { "id": "reengage", "stage": 4, "title": "Re-engage", "says": "Who is drifting or lapsed, and the step that would bring them back.",
       "modules": ["shared/numbers/drift.js", "server/insights/driftPeople.js"], "jobs": ["refreshStoredDrift"], "area": "donors" },
     { "id": "journeys", "stage": 5, "title": "Journeys and emails", "says": "Drafts and journeys. A person wrote every word and turned it on; each send is theirs.",
-      "modules": ["server/outreach/handlers/journeys.js", "server/outreach/handlers/thankYouDraft.js", "server/outreach/autoSend.js", "mailBlock.js"],
+      "modules": ["server/outreach/handlers/journeys.js", "server/outreach/handlers/thankYouDraft.js", "server/outreach/autoSend.js", "server/mail/mailBlock.js"],
       "jobs": ["handler:journeys", "handler:thankYouDraft", "processJourneyAutoSends", "runJourneySweep"], "area": "campaigns" },
     { "id": "receipts", "stage": 6, "title": "Receipts", "says": "A receipt per gift and the year-end statement, from the org's legal entity.",
       "modules": ["server/donors/receiptEmail.js", "shared/legalEntity.js"], "jobs": [], "area": "receipts" },

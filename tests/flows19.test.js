@@ -71,7 +71,7 @@ const addDays = require("../shared/numbers/orgTime").addDays;
   await mailTypesOn(ORG, "everyone");   // so the editor's audience has a first recipient, as Harborlight's does
   const seg = (await api("POST", "/campaigns/segment-preview", tok, { segment: { mode: "everyone" } })).body || {};
   const asSilas = await require("../server/outreach/testAsPerson").personFields(require("../db").query, ORG, silas);
-  const ec = await require("../emailCompose").personFields({ orgId: ORG, orgName: "", base: "", orgSlug: "" }, { id: silas, name: "Silas Penhallow" });
+  const ec = await require("../server/mail/emailCompose").personFields({ orgId: ORG, orgName: "", base: "", orgSlug: "" }, { id: silas, name: "Silas Penhallow" });
   ok("§1 one fill: the card, the editor's preview person and the test-as-person read the send's own $5,801",
     seg.first && seg.first.id === silas && seg.first.giftAmount === "$5,801" && asSilas && asSilas.fields.last_gift_amount === "$5,801" && ec.last_gift_amount === "$5,801",
     { segFirst: seg.first, test: asSilas && asSilas.fields, send: ec.last_gift_amount });

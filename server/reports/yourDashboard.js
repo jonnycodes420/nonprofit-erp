@@ -11,7 +11,7 @@
 // stored answer is never served, because the route's own rule decides.
 "use strict";
 const express = require("express");
-const inProcess = require("../../inProcess");
+const inProcess = require("../shared/inProcess");
 
 const routers = { r1: express.Router() };
 const DEFAULT_KEYS = ["giving", "retention", "lybunt", "sybunt", "first-time", "recurring", "by-fund", "by-month", "ack-backlog"];

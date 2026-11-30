@@ -211,7 +211,7 @@ async function shape(org) {
   ok("§5 off again: out of liveOrgIds, and silent", offR.status === 200 && !(await LIVE.liveOrgIds(query, { fresh: true })).includes(T) && !s2.includes(`mbx_${T}`), { body: offR.body, s2 });
 
   // ── §4 the queue's own bookkeeping ─────────────────────────────────────
-  const JQ = require("../jobQueue");
+  const JQ = require("../server/jobs/jobQueue");
   const { countRoundTrips } = require("../server/db/query");
   JQ.handle("scale5:claimed", async () => {});
   await q(`INSERT INTO job_queue (id, name, org_id, key, status, run_after, created_by, created_by_name)

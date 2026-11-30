@@ -24,7 +24,7 @@ const express = require("express");
 const R = require("./scheduleRules");
 const { renderReportPdf, pdfFilename } = require("./reportPdf");
 const { newId } = require("../shared/newId");
-const { orgMailDecision } = require("../../mailPolicy");
+const { orgMailDecision } = require("../mail/mailPolicy");
 
 const routers = { r1: express.Router() };
 const SYSTEM = { id: "system:report-schedules", name: "Scheduled reports" };

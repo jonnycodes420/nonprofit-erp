@@ -18,7 +18,7 @@
 //   POST /admin/orgs/:id/privacy          super-admin: change it, as Steward support
 "use strict";
 const express = require("express");
-const CSV = require("../clientSafe");
+const CSV = require("../server/shared/clientSafe");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };

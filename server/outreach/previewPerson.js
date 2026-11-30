@@ -17,7 +17,7 @@
 //   newestGiver(query, orgId)            the person whose last REAL gift is newest
 //   previewPerson(query, orgId, donor)   { id, name, firstName, giftAmount, totalGiving }
 "use strict";
-const emailCompose = require("../../emailCompose");
+const emailCompose = require("../mail/emailCompose");
 const { GIFT } = require("../../shared/numbers/money");
 const { LAST_GIFT_ORDER } = require("../../shared/numbers/lastGift");
 

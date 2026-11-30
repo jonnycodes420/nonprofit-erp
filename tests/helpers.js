@@ -253,7 +253,7 @@ const settleNegative = () => new Promise(r => setTimeout(r, NEGATIVE_MAIL_WAIT_M
 // SEND-GATE-2: every email type starts off for every org. A suite that needs
 // automatic mail to go turns the types on for its fixture org, for chosen
 // donors (its people are set to Always include, the old switch on).
-const ALL_MAIL_TYPES = require("../mailTypes").TYPES.map(t => t.key);
+const ALL_MAIL_TYPES = require("../server/mail/mailTypes").TYPES.map(t => t.key);
 async function mailTypesOn(orgId, audience = "chosen", keys = ALL_MAIL_TYPES) {
   await q(`INSERT INTO org_mail_types (org_id, type_key, is_on, audience, set_at, set_by_name, created_by, created_by_name)
            SELECT $1, k, true, $2, NOW(), 'test fixture', 'system:test', 'test' FROM unnest($3::text[]) k

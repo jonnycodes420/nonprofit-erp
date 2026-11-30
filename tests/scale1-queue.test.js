@@ -137,7 +137,7 @@ const settled = (keys) => waitFor(async () => {
   ok("§3 after exactly five tries", dead && dead.attempts === 5, `attempts=${dead && dead.attempts}`);
   ok("§3 its error is kept", dead && /probe told to fail/.test(dead.last_error || ""));
   ok("§3 it ran five times, no more", (await runs()).filter(r => r.key === "scale1q:fail").length === 5);
-  const JQ = require("../jobQueue");
+  const JQ = require("../server/jobs/jobQueue");
   const listed = await JQ.deadJobs(500);
   ok("§3 the Admin console's list shows it with its org", listed.some(j => j.id === dead.id && j.org_id === ORG_B));
   await q(`UPDATE job_queue SET payload = '{}'::jsonb WHERE id = $1`, [dead.id]);   // what an operator fixed
@@ -209,7 +209,7 @@ const settled = (keys) => waitFor(async () => {
   // never ran at all. The answer lives in one process's memory, so it must run
   // in THAT process: on its own timer, never through the queue. This process
   // starts no lanes, as a web process starts none.
-  const Q = require("../jobQueue");
+  const Q = require("../server/jobs/jobQueue");
   const probes = ["testBootProbe", "testSlotProbe"];
   await q(`DELETE FROM job_queue WHERE name = ANY($1::text[])`, [probes]);
   await q(`DELETE FROM job_schedule WHERE name = ANY($1::text[])`, [probes]);

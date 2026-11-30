@@ -148,7 +148,7 @@ function mount(ctx) {
 
   // The worker's job: refresh the cached snapshot every five minutes. Queued,
   // so it runs on the worker (or the one process locally), never in a request.
-  require("../../jobQueue").define("opsBoardRefresh", { everyMs: 5 * 60 * 1000, firstMs: 45000,
+  require("../jobs/jobQueue").define("opsBoardRefresh", { everyMs: 5 * 60 * 1000, firstMs: 45000,
     run: () => SOURCES.refreshSnapshot({ query, run, buildSha }) });
 }
 

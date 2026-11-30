@@ -3009,7 +3009,7 @@ app.post("/inbound-email", requireFlag(INBOUND_EMAIL_ENABLED), wrap(async (req, 
   const userRows = await query("SELECT email FROM users WHERE org_id = ?", [org.id]);
   // CLIENT-SAFE-1: a message with somebody marked as a client on it is
   // dropped whole, before anything of it is read into a row.
-  const CSV = require("../clientSafe");
+  const CSV = require("../server/shared/clientSafe");
   const privacy = await CSV.privacyFor(org.id);
   if (privacy.on && IE.recipientAddresses(payload).some(a => privacy.clientEmails.has(String(a || "").trim().toLowerCase()))) {
     await recordInboundDrop(org.id, "client");

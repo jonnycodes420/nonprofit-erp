@@ -7,7 +7,7 @@
 // for the wire, and only a provider failure is a 502 (still with words).
 "use strict";
 
-const mailPolicy = require("../../mailPolicy");
+const mailPolicy = require("./mailPolicy");
 
 // The gate's answer for a test from this org, before sending: null when it may go.
 function refusalBefore(org) {

@@ -56,7 +56,7 @@ const WORDS = new RegExp(
 // The places a person reads.
 const ROOTS = ["client/src", "routes", "server", "shared", "server.js",   // SPLIT-1: server/ "scripts/ci/seed-demo.js",
   // Email and PDF builders that live at the root.
-  "emailCompose.js", "server/insights/readout.js", "grantDocs.js", "server/finance/depositsFile.js", "memberCard.js",
+  "server/mail/emailCompose.js", "server/insights/readout.js", "grantDocs.js", "server/finance/depositsFile.js", "memberCard.js",
   "server/ai/why.js", "server/ai/appealWhy.js", "server/wealth/prospectBrief.js", "server/donors/timelineLine.js", "server/groups/groups.js",
   "server/home/callsToMake.js", "server/insights/engagement.js", "figureSources.js", "server/reports/oldReports.js", "server/imports/importThanks.js"];
 

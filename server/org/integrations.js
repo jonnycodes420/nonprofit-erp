@@ -750,7 +750,7 @@ app.put("/gifts/:id/custom-fields", requireAuth, checkWriteAccess, wrap(async (r
 // provider. The token exchange replays the same redirect_uri that was stored
 // when the flow started, so the value Google sees never disagrees with itself.
 app.get("/gmail/callback", wrap(async (req, res) => {
-  res.redirect(302, require("../../publicUrl").oauthLandingUrl("google", req.query));
+  res.redirect(302, require("../shared/publicUrl").oauthLandingUrl("google", req.query));
 }));
 
 app.get("/gmail/status", requireAuth, wrap(async (req, res) => {

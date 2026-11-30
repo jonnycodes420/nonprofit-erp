@@ -11,8 +11,8 @@ const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-11 Part 1 — the audit log's own vocabulary (the sentence a row reads as).
 // The WRITING of a row happens in middleware/auditTrail.js and nowhere else.
-const auditTrailMod = require("../../auditTrail");
-const SEND_GATE = require("../../sendGate");   // SEND-GATE-1: a staff click is the confirm for one message
+const auditTrailMod = require("../shared/auditTrail");
+const SEND_GATE = require("../mail/sendGate");   // SEND-GATE-1: a staff click is the confirm for one message
 const TL = require("./timelineLine");
 const NUM = require("../money/campaignMatch");
 const RCE = require("./receiptEmail");   // FLOWS-1: a receipt or statement emailed only on its own click

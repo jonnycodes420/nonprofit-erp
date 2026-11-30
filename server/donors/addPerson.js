@@ -17,7 +17,7 @@ async function addPerson(ctx, req, b) {
   const { OU, PT_READY, actor, checkPlanLimit, keepImportedTotals, markDonorsForGeocoding, query, run } = ctx;
   const PT = await PT_READY;
   // SECURE-2 item 3: a real email (with a "did you mean" hint) and a phone in one format.
-  { const cv = await require("../../contactInputs").checkContact(b, { email: ["email", "email2"], phone: ["phone"] });
+  { const cv = await require("../shared/contactInputs").checkContact(b, { email: ["email", "email2"], phone: ["phone"] });
     if (cv.error) return { status: 400, body: { error: cv.error, message: cv.error, field: cv.field } };
     Object.assign(b, cv.values); }
   const { email, phone, status, stage, tags, notes, lastAmount, personTypes } = b;

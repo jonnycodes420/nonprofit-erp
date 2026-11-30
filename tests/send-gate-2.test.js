@@ -34,7 +34,7 @@ const http = require("http");
 const bcrypt = require("bcryptjs");
 const stripe = require("stripe")("sk_test_dummy");
 const { BASE, ok, summary, login, api, q, closeDb, SINK_PORT, civilToday, mailTypesOn } = require("./helpers");
-const TYPES = require("../mailTypes");
+const TYPES = require("../server/mail/mailTypes");
 
 const ROOT = path.join(__dirname, "..");
 const ORG = "org_sendgate2", ACCT = "acct_sendgate2";
@@ -97,7 +97,7 @@ function staticChecks() {
   const { splitText, isSplitPiece } = require("../scripts/lib/readSource");
   files = files.filter(f => !isSplitPiece(f));
   const src = Object.fromEntries(files.map(f => [f, strip(splitText(f))]));
-  const mailPolicy = require("../mailPolicy");
+  const mailPolicy = require("../server/mail/mailPolicy");
   const used = new Map();   // kind -> first place
   const note = (k, where) => { if (mailPolicy.categoryOf(k) === "donor" && !used.has(k)) used.set(k, where); };
   // Consumer-account mail (the giving network), sent with no org: not org donor mail.

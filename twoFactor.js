@@ -20,7 +20,7 @@
 "use strict";
 const crypto = require("crypto");
 const { query, run } = require("./db");
-const { isBlockedAddress } = require("./mailBlock");
+const { isBlockedAddress } = require("./server/mail/mailBlock");
 
 const LOCK_AFTER = 5;
 const LOCK_MINUTES = 15;

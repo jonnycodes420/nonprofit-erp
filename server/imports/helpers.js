@@ -125,7 +125,7 @@ async function queueRecentWork(txq, orgId, runId, gifts, { actorId, actorName, t
 // A chunk that arrives while the run's job is working leaves one waiting row
 // behind it, which is how its gifts are picked up: the job never runs twice
 // at once for the same run, and never forgets the work that came in late.
-const JQ = require("../../jobQueue");
+const JQ = require("../jobs/jobQueue");
 function kickRecentWork(orgId, runId) {
   return JQ.enqueue({ name: "importRecent", orgId, key: "importRecent:" + runId, payload: { orgId, runId }, priority: 3 })
     .catch(e => console.error("[import-recent] enqueue:", runId, e.message));

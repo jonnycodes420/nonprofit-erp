@@ -100,7 +100,7 @@ __share({ AUDIENCE_REASON_ORDER });
 // use the identical path — before that job existed, a scheduled campaign
 // sat in status='scheduled' forever and never sent.
 // EMAIL-1: the seam that renders a template for one person (emailCompose.js).
-const emailCompose = require("../../emailCompose");
+const emailCompose = require("../mail/emailCompose");
 // SPLIT-2 end
 __share({ emailCompose });
 // SPLIT-2 server.js piece 437
@@ -600,11 +600,11 @@ if (!backgroundTicksDisabled()) {
   // than ASSET_RETENTION_DAYS ago (never a referenced one; every destruction
   // logged in asset_purge_log). 6-hour cadence like checkTrialExpiry.
   // SCALE-1: the purge writes, so it is a queue job and runs once, not per replica.
-  require("../../jobQueue").define("purgeExpiredAssets", { everyMs: 6 * 60 * 60 * 1000, firstMs: 90000, run: () => purgeExpiredAssets() });
+  require("../jobs/jobQueue").define("purgeExpiredAssets", { everyMs: 6 * 60 * 60 * 1000, firstMs: 90000, run: () => purgeExpiredAssets() });
   // FIX-51 · an upload whose S3 put failed every try goes to the bucket on
   // the next pass (assetStore.moveFallbackAssetsToS3; never org_creo). A queue
   // job, so one replica does it, and only after the migrations.
-  require("../../jobQueue").define("moveFallbackAssets", { everyMs: 30 * 60 * 1000, firstMs: 60000, run: () => require("../shared/assetStore").moveFallbackAssetsToS3() });
+  require("../jobs/jobQueue").define("moveFallbackAssets", { everyMs: 30 * 60 * 1000, firstMs: 60000, run: () => require("../shared/assetStore").moveFallbackAssetsToS3() });
 } else {
   // Ticks off (test boot): populate the /health counters once at load — a
   // read-only count, no mail/state side effects — so the fields aren't stale.
@@ -836,11 +836,11 @@ const APIC = require("../../apiCheck");
 // SPLIT-2 end
 __share({ APIC });
 // SPLIT-2 server.js piece 623
-const MBF = require("../../mailboxFetch");
+const MBF = require("../mail/mailboxFetch");
 // SPLIT-2 end
 __share({ MBF });
 // SPLIT-2 server.js piece 624
-const CLIENT_SAFE = require("../../clientSafe");
+const CLIENT_SAFE = require("../shared/clientSafe");
 // SPLIT-2 end
 __share({ CLIENT_SAFE });
 // SPLIT-2 server.js piece 625

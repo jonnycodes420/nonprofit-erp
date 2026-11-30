@@ -90,7 +90,7 @@ async function run({ ok, login, api, q, BASE }) {
     CK.badgeOf({ connected: true, kind: "source" }, { reasons: [], checks: [{ at: new Date(now - 24 * HOUR - 60000).toISOString(), ok: true }], now }).state === "attention"
     && CK.badgeOf({ connected: true, kind: "source" }, { reasons: [], checks: [{ at: new Date(now - 23 * HOUR).toISOString(), ok: true }], now }).state === "connected");
   ok("§2 the daily check is scheduled for every org holding a connection",
-    /every\("runConnectionChecks", 60 \* 60 \* 1000/.test(read("routes/jobs.js")) && /runConnectionChecks:/.test(read("jobAudit.js")));
+    /every\("runConnectionChecks", 60 \* 60 \* 1000/.test(read("routes/jobs.js")) && /runConnectionChecks:/.test(read("server/jobs/jobAudit.js")));
 
   // ── §3 · nobody hears, and the screen says so ──────────────────────────────
   const AR = require(path.join(ROOT, "server", "connections", "alertReach.js"));
