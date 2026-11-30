@@ -17,6 +17,7 @@
 // Pure: the card (routes/give.js → server/connections/cards.js built it) and a few facts in,
 // one object out. No DB, no clock, no JSX. The client shows `flow`; it never recomputes it.
 "use strict";
+const W = require("../../shared/connectionWords.js");   // HONEST-5: the one set of connection words
 
 const STATES = {
   working: { label: "Working", definition: "Something came through it recently. The line says what and when." },
@@ -54,11 +55,10 @@ function usualWords(rhythm, noun = "gift") {
 // HONEST-4 item 6: a sentence that is STORED (a task's title) names the day it went quiet, never a
 // count of days, which would be wrong tomorrow: Givebutter read 69 days on Settings, 68 on Home and 67
 // on the task written two days before. Live surfaces count from the org's own today; stored ones say since.
-const sinceWords = d => { const t = new Date(String(d).slice(0, 10) + "T12:00:00Z");
-  return isNaN(t) ? "" : t.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }); };
+// HONEST-5 item 2: the words are shared/connectionWords.js quietWords, the one quiet sentence the card,
+// Home, the task and the public page all say; the count is its silentDaysOf, in the org's own today.
 function quietSentence({ label, silentDays, rhythm, noun = "gift", lastDate = null, stored = false }) {
-  if (stored && lastDate) return `${label} hasn't sent a ${noun} since ${sinceWords(lastDate)}. ${usualWords(rhythm, noun)}`.trim();
-  return `${label} hasn't sent a ${noun} in ${silentDays} days. ${usualWords(rhythm, noun)}`.trim();
+  return `${W.quietWords({ label, days: silentDays, noun, lastDate, stored })} ${usualWords(rhythm, noun)}`.trim();
 }
 
 const step = (label, to) => ({ label, to });
@@ -72,8 +72,9 @@ const out = (state, sentence, extra = {}) => ({ state, label: STATES[state].labe
 function flowOf(card, facts = {}) {
   const f = flowOfReal(card, facts);
   if (!facts.demo || !card.connected || card.kind === "statements") return f;
-  return { ...f, example: true, label: EXAMPLE.label, definition: EXAMPLE.definition,
-    sentence: `${EXAMPLE.sentence} ${f.sentence || ""}`.trim() };
+  // HONEST-5 item 1: the example's story, after "Example data:", with no "Connected" left in it.
+  return { ...f, example: true, label: W.EXAMPLE_LABEL, definition: EXAMPLE.definition,
+    sentence: W.exampleWords(f.sentence, { demo: true }), head: f.head ? W.exampleWords(f.head, { demo: true }) : f.head };
 }
 function flowOfReal(card, facts = {}) {
   const { today = null } = facts;

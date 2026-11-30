@@ -3,6 +3,12 @@
 Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follow-ups, goals, report definitions, custom reports or board reports.
 
 ## Rules
+
+- **A connection's words are one module** (HONEST-5, `shared/connectionWords.js`). "Silent for N days" is
+  `silentDaysOf` from the org's own today; a stored line names the day, never a count. An example connection says
+  "Example data" and never "Connected" (`exampleWords`). The Connections header puts every card in exactly one
+  bucket (`bucketOf`), and Home's rail shows the card's own proof line. A new surface that names a connection's
+  state reads these, never words of its own.
 - **One next move and one ask per person, on every screen (ONE-MOVE-1).** `insights.js nextMoveFor` leads with the move
   Home's deck leads with (the largest, a Planned signal last, then the earlier card). The profile's Next move, the Giving
   tab's Next line and suggested ask, and /threads rows read that move's ask (`server/insights/personAsk.js`);

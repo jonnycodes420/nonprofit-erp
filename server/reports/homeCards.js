@@ -148,7 +148,10 @@ async function connections(deps, orgId) {
   const body = await require("../connections/honest").connectionsFor(deps, orgId);
   return (body.cards || []).filter(c => c.connected).map(c => {
     const at = c.lastSyncedAt || (c.checks && c.checks[0] && c.checks[0].at) || null;
-    return { id: c.id, label: c.label, state: c.badge ? c.badge.state : null, words: c.badge ? c.badge.words : null, reason: c.badge ? c.badge.reason : null, at };
+    // HONEST-5 item 2: the rail's last-read line is the card's own proof line ("Last gift read Nov 26,
+    // 2:14 PM", or "Example data: …"), the words the Connections page shows, never a sync stamp of its own.
+    return { id: c.id, label: c.label, state: c.badge ? c.badge.state : null, words: c.badge ? c.badge.words : null, reason: c.badge ? c.badge.reason : null, at,
+      last: c.word ? c.word.last : null, bucket: c.word ? c.word.bucket : null };
   });
 }
 

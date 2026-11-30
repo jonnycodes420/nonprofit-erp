@@ -28,8 +28,8 @@ const LINES = {
   bcc: "Copy a Steward address on any email to log it to the person it names.",
   api: "Scoped keys for your own tools.",
   webhooks: "Steward posts to an address you choose when something happens.",
-  // HONEST-4 item 5: Zapier is one line, as Zapier. What its app triggers and does, never the apps it reaches.
-  zapier: "Connect to 6,000+ apps. Starts a Zap on New gift, New person or Stage changed; can Create person, Record gift or Add note. Uses an API key.",
+  // HONEST-5 item 4: Zapier's one true line (shared/connectionWords.js ZAPIER), the help article's and the card's.
+  zapier: require("../../shared/connectionWords.js").ZAPIER.line,
   bookkeeperFile: "A monthly gift file that foots to the cent. Nothing to connect.",
   statements: "A bank statement, a spreadsheet or any export, mapped once and remembered.",
   donorbox: "Its gift export comes in as a file.",
@@ -74,7 +74,7 @@ async function publicConnections() {
 
 const GROUP_WORDS = {
   connects: { title: "Connects", sentence: "Connect it yourself from Settings today, or with us on your setup call." },
-  build: { title: "Build your own", sentence: "Zapier, API keys and webhooks, for tools Steward does not connect to itself." },
+  build: { title: "Build your own", sentence: "API keys and webhooks for tools Steward does not connect to itself, and Zapier through an API key." },
   files: { title: "Import from a file", sentence: "Not a connection: its export comes in as a file, and Steward reads the file." },
   notYet: { title: "Not available yet", sentence: "Steward can't connect to these yet. Tell us you need one and we'll say when it's ready." },
 };
