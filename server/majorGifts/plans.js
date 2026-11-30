@@ -7,13 +7,13 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
-const { storedCentsOr0 } = require("../../money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-11 Part 1 — the audit log's own vocabulary (the sentence a row reads as).
 // The WRITING of a row happens in middleware/auditTrail.js and nowhere else.
 const auditTrailMod = require("../../auditTrail");
-const PW = require("../../pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
+const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 
 const routers = {
   r1: express.Router(),

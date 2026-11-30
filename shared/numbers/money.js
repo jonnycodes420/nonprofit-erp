@@ -11,8 +11,8 @@
 // A deleted person's gifts count toward nothing (LIVE), and nor do their ledger
 // rows (LEDGER_LIVE, TRASH-1).
 "use strict";
-const { NOT_CREDIT, isCredit } = require("../../creditTypes");
-const M = require("../../money");
+const { NOT_CREDIT, isCredit } = require("../../server/money/creditTypes");
+const M = require("../../server/money/money");
 
 // SQL: gift row `g` is money in a total.
 // TRUTH-6: a scheduled gift (dated after today, scheduled.js) is money on its

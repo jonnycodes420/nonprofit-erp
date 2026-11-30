@@ -3386,7 +3386,7 @@ app.get("/bookkeeping/:id/agreement", requireAuth, wrap(async (req, res) => {
 // Every route answers only for the caller's org and takes no row id in its
 // path: there is one live QuickBooks connection per org, and gift ids in a
 // body are filtered by org inside the engine's own query.
-const qboSyncMod = () => require("../qboSync");
+const qboSyncMod = () => require("../server/qbo/qboSync");
 async function qboConnection(orgId) {
   const [c] = await query(
     `SELECT * FROM bookkeeping_connections WHERE org_id=? AND vendor='quickbooks' AND status <> 'disconnected'`, [orgId]);
@@ -3700,7 +3700,7 @@ sharedProcessQboAutoSync = async function processQboAutoSync(onlyOrgId = null) {
 // recordGift; Undo takes the whole read back. No route takes a row id in its
 // path: a run id travels in the body or the query, and every query is scoped
 // to the caller's org.
-const qboReadMod = () => require("../qboRead");
+const qboReadMod = () => require("../server/qbo/qboRead");
 const qboReadWho = req => actor(req);
 async function qboReadGate(req, res) {
   const QS = qboSyncMod();
@@ -3805,7 +3805,7 @@ async function qboReadRunView(orgId, runId) {
     refunds: [...of("refund"), ...of("refund_unmatched"), ...of("removed")].slice(0, 200),
     already: of("already_read").length,
     leftOut: sum.leftOutSentence || null,
-    historyNote: require("../historyGifts").HISTORY_NOTE,   // FIX-36
+    historyNote: require("../server/money/historyGifts").HISTORY_NOTE,   // FIX-36
   };
 }
 app.get("/qbo/read/run", requireAuth, wrap(async (req, res) => {
@@ -3894,7 +3894,7 @@ app.post("/qbo/auto-sync/run", requireAuth, requireAdmin, checkWriteAccess, wrap
 // cannot be turned on while any fund is unmapped.
 //
 // One live Xero connection per org, so no route takes a row id in its path.
-const xeroSyncMod = () => require("../xeroSync");
+const xeroSyncMod = () => require("../server/finance/xeroSync");
 const xeroTokenFor = orgId => (conn, force) => accessTokenFor(orgId, conn, "xero", { force });
 const xeroCtx = (orgId, c) => ({ orgId, tenantId: String(c.realm_id || ""),
   token: c.credentials_sealed ? force => accessTokenFor(orgId, c, "xero", { force }) : null });
@@ -4097,7 +4097,7 @@ app.post("/bookkeeping/:id/disconnect", requireAuth, requireAdmin, checkWriteAcc
 // receipt / bank transaction. Marked as documented-not-walked, the same
 // honesty the import presets carry: neither has been run through a real
 // QuickBooks import, and the day one is, this comment changes.
-const BOOKKEEPER_FLAVOURS = require("../bookkeeper").BOOKKEEPER_FLAVOURS;
+const BOOKKEEPER_FLAVOURS = require("../server/finance/bookkeeper").BOOKKEEPER_FLAVOURS;
 
 app.get("/finance/bookkeeper-flavours", requireAuth, wrap(async (req, res) => {
   res.json({

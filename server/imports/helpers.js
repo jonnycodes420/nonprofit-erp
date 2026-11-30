@@ -89,7 +89,7 @@ function normalizeName(raw) {
 // it, once (readout_claimed).
 const RECENT_WORK_ACTOR = { id: "system:import-recent-gifts", name: "Steward (your import's recent gifts)" };
 const recentJobs = new Map();   // import id → { promise, cancelled }
-const IT = require("../../importThanks");
+const IT = require("./importThanks");
 // SCALE-1: "an import request is running for this org" is a row, not a Map,
 // because the job may run in the worker while the request runs in a web
 // replica. A row older than ten minutes is a request whose process died.

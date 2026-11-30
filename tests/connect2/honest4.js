@@ -147,8 +147,8 @@ async function run({ ok, login, api, q }) {
   const [after] = await q(`SELECT sync_paused_at, sync_fail_streak FROM bookkeeping_connections WHERE id='bk_h4_qbo'`);
   ok("§3 a person's Try again clears it", person.ok === true && person.resumed === true && after.sync_paused_at === null && after.sync_fail_streak === 0, after);
   ok("§3 the engine checks the pause before it sends and counts each try after (qboSync.syncGifts)",
-    /PAUSE\.beforeRun\(\{ query, run \}, conn, who\)/.test(require("fs").readFileSync(path.join(ROOT, "qboSync.js"), "utf8"))
-    && /PAUSE\.afterRun\(\{ run \}, conn, \{ results, threw \}\)/.test(require("fs").readFileSync(path.join(ROOT, "qboSync.js"), "utf8")));
+    /PAUSE\.beforeRun\(\{ query, run \}, conn, who\)/.test(require("fs").readFileSync(path.join(ROOT, "server/qbo/qboSync.js"), "utf8"))
+    && /PAUSE\.afterRun\(\{ run \}, conn, \{ results, threw \}\)/.test(require("fs").readFileSync(path.join(ROOT, "server/qbo/qboSync.js"), "utf8")));
 
   // ── §4 · the card updater shows its work ───────────────────────────────────
   await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status,card_brand,card_last4)

@@ -298,7 +298,7 @@ const at = iso => new Date(iso);
   ok("§17 $125 and $500 on one first day from one import: the first gift is the $500, every time", f1 && f1.cents === 50000, f1);
   const [firstRow] = await query(`SELECT g.id FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? ORDER BY ${N.firstGift.FIRST_GIFT_ORDER} LIMIT 1`, [ORG, FT2]);
   ok("§17 two of the same amount: the one higher up the file", firstRow && firstRow.id === `g_${ORG}_f3b`, firstRow);
-  const chk = await require("../scripts/ci/check-numbers").checkOrg(ORG, { screens: require("../numbers").screens });
+  const chk = await require("../scripts/ci/check-numbers").checkOrg(ORG, { screens: require("../server/numbers/numbers").screens });
   const firstProbs = (chk.problems || []).filter(p => p.rule === "donor-first-largest-last").flatMap(p => p.examples).filter(x => [FT, FT2].includes(x.donor));
   ok("§17 the checker's key agrees", Array.isArray(chk.problems) && firstProbs.length === 0, firstProbs);
 

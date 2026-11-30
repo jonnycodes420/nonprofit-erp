@@ -832,7 +832,7 @@ require("../../routes/oldReports").mount(GRANTS1_CTX);
 // SPLIT-2 end
 // SPLIT-2 server.js piece 766
 // CAPTURE-1: the cards in To confirm, and the one tap that records a gift.
-require("../../capture").configure({ query, run, aiGate, anthropicFor, recordAiFallback, putThemeAsset,
+require("../money/capture").configure({ query, run, aiGate, anthropicFor, recordAiFallback, putThemeAsset,
   afterChange: (...a) => AFTER.afterChange(...a) });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 767
@@ -880,7 +880,7 @@ require("../../routes/historyImport").mount({ query, run, runTx, withTransaction
 // SPLIT-2 end
 // SPLIT-2 server.js piece 778
 require("../../routes/sheetImport").mount({ query, run, requireAuth, checkWriteAccess, wrap, uuid, actor, recordGift, recalcPledgePayment,
-  withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, orgToday, orgTz, recalcDonorSummary, getOrgAccessState, recordGifts: list => require("../../recordGifts").recordGifts(list, { query, run, ensureOrgLedger, onPledgeSettled, applyGiftAsMembershipRenewal, orgToday, orgTz, GIFT_METHOD_UNKNOWN }) });   // IMPORT-7: recordGift's batch form
+  withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, orgToday, orgTz, recalcDonorSummary, getOrgAccessState, recordGifts: list => require("../money/recordGifts").recordGifts(list, { query, run, ensureOrgLedger, onPledgeSettled, applyGiftAsMembershipRenewal, orgToday, orgTz, GIFT_METHOD_UNKNOWN }) });   // IMPORT-7: recordGift's batch form
 // SPLIT-2 end
 // SPLIT-2 server.js piece 779
 require("../../routes/groups").mount({

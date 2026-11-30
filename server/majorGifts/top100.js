@@ -29,7 +29,7 @@
 //
 // Nothing here sends anything. Every write is recorded by the one audit write.
 "use strict";
-const { storedCentsOr0 } = require("../../money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const express = require("express");
 const P = require("../wealth/prospect");
 const { newId } = require("../shared/newId");

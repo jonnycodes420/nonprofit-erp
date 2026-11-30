@@ -256,7 +256,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
       // writes bookkeeping_deposits: this card read "0 deposits sent, $0,
       // never" beside "1 sent to QuickBooks". It reads the sync's own count
       // now, the same one the sync panel shows.
-      const QSm = key === "quickbooks" && b && qboFlag && qboFlag.qbo_sync_enabled === true ? require("../../qboSync") : null;
+      const QSm = key === "quickbooks" && b && qboFlag && qboFlag.qbo_sync_enabled === true ? require("../qbo/qboSync") : null;
       const qMap = QSm ? QSm.readMapping(b) : null;
       if (QSm) {
         const q = await QSm.sentSummary(orgId, since30);
@@ -264,7 +264,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
         lastSent = q.lastAt || null;
       }
       // CONNECT-2: Xero counts what its own sync sent, the same count its panel shows.
-      const XSm = key === "xero" && b ? require("../../xeroSync") : null;
+      const XSm = key === "xero" && b ? require("../finance/xeroSync") : null;
       if (XSm) {
         const x = await XSm.sentSummary(orgId, b.realm_id);
         const [m30] = await query(

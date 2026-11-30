@@ -14,10 +14,10 @@
 // the About note first and in full. WHY-1: with AI off, the same answer shows
 // in template sentences. Nothing here calls a model.
 "use strict";
-const { storedCentsOr0 } = require("../../money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const BF = require("./briefFast");
 const BC = require("./briefComplete");
-const money = require("../../money");
+const money = require("../money/money");
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const longDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : ""; };

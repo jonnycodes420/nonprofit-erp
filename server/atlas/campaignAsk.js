@@ -130,7 +130,7 @@ async function namedThings(query, orgId) {
 }
 
 const join = names => (names.length <= 1 ? names.join("") : names.length === 2 ? `${names[0]} or ${names[1]}` : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`);
-const dollars = c => require("../../money").formatCentsPlain(Math.round(Number(c) || 0));
+const dollars = c => require("../money/money").formatCentsPlain(Math.round(Number(c) || 0));
 
 // The step her words make, or null. Reads names only (no figures): figures come in run().
 async function read(text, { query, orgId }) {
@@ -145,7 +145,7 @@ async function read(text, { query, orgId }) {
   // Atlas asked which. Running is Home's rule, read from the same portfolio /home/annual-goal draws: a top-level
   // goal whose dates hold today (lifecycle "active"), whatever its status.
   if (left && hits.length > 1) {
-    const N = require("../../numbers");
+    const N = require("../numbers/numbers");
     const pf = N.screens.fundraisingPortfolio ? await N.screens.fundraisingPortfolio(orgId).catch(() => null) : null;
     const runningIds = new Set(((pf && pf.goals) || []).filter(g => g.isTopLevel && g.lifecycle === "active").map(g => g.id));
     const live = hits.filter(h => h.kind === "campaign" && runningIds.has(h.id));
@@ -179,7 +179,7 @@ async function run(st, { query, orgId, get }) {
       answer: { type: "figure", topic: "campaign", parts: [{ label: "Received this fiscal year", cents: f.received.cents }, { label: "Balance", cents: f.balanceCents }] } };
   }
   // A campaign: Home's own card when it has a goal, the same portfolio /home/annual-goal reads.
-  const N = require("../../numbers");
+  const N = require("../numbers/numbers");
   const portfolio = N.screens.fundraisingPortfolio ? await N.screens.fundraisingPortfolio(orgId) : null;
   const g = ((portfolio && portfolio.goals) || []).find(x => x.id === st.id);
   if (g && N.screens.goalCard) {

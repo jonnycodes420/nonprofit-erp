@@ -14,7 +14,7 @@
 //     before; a relative require()/import() reads "../x" because it resolves
 //     against this file, one folder down (readSource reads it back as "./x").
 // Tests read this file through readSource("server.js") (scripts/lib/readSource.js).
-const { storedCentsOr0 } = require("../money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const { storedCentsOr0 } = require("../server/money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const express = require("express");
 const NUMBERS = require("../shared/numbers");   // NUMBERS-3: one core, many faces (the portal's numbers are the profile's)
 const ItemRefs = require("../server/donors/itemRefs");   // THREAD-2: names in staff email are links
@@ -24,7 +24,7 @@ const { getAssetMeta, ASSET_CSP } = require("../server/shared/assetStore");
 const VP = require("../volunteerPage");   // VOL-PAGE-1: a volunteer page is a giving_pages row of kind volunteer
 const MP = require("../membershipPage");  // PAGES-1: so is a membership page, of kind membership
 const GPE = require("../givingPageEdit");  // GIVE-EDIT-1: a page's own fields, drafted and published in the one editor
-const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
+const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../server/money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const SEND_PLAN = require("../server/mail/sendPlan");   // SENDS-2: more than one person needs the list she saw
 

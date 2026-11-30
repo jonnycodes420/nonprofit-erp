@@ -26,7 +26,7 @@
 // an open thank-you) is changed from the gift itself.
 "use strict";
 const I = require("./insights");
-const M = require("../../money");
+const M = require("../money/money");
 const { query, run, withTransaction, withAdvisoryLock, queryTx, runTx } = require("../../db");
 const { SOFT_CREDIT_RESIZE } = require("../donors/donorSummary");
 const { newId } = require("../shared/newId");

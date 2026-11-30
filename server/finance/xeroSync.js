@@ -29,9 +29,9 @@
 "use strict";
 
 const crypto = require("crypto");
-const { query, run, uuid } = require("./db");
+const { query, run, uuid } = require("../../db");
 const { NON_CASH_TYPES } = require("./depositsFile");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const VENDOR = "xero";
 const NO_FUND = "__none";
@@ -173,7 +173,7 @@ async function undatedWaiting(orgId) {
         AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN (${NON_CASH_SQL})`, [orgId]);
   const n = Number(r && r.n) || 0, cents = Number(r && r.cents) || 0;
   return { count: n, cents,
-    sentence: n ? `${n === 1 ? "1 gift" : `${n.toLocaleString("en-US")} gifts`} (${require("./money").formatCents(cents)}) ${n === 1 ? UNDATED_REASON : UNDATED_REASON.replace(/^has/, "have")}` : null };
+    sentence: n ? `${n === 1 ? "1 gift" : `${n.toLocaleString("en-US")} gifts`} (${require("../money/money").formatCents(cents)}) ${n === 1 ? UNDATED_REASON : UNDATED_REASON.replace(/^has/, "have")}` : null };
 }
 
 // ── TALKING TO XERO ───────────────────────────────────────────────────────
@@ -250,7 +250,7 @@ function buildBankTransaction(g, landing, map, { donorNames = false } = {}) {
     Type: "RECEIVE",
     Contact: { Name: donor || GENERIC_CONTACT },
     BankAccount: map.bankAccount.id ? { AccountID: map.bankAccount.id } : { Code: map.bankAccount.code },
-    Date: String(g.date instanceof Date ? require("./shared/numbers/orgTime").civilOf(g.date) : g.date).slice(0, 10),
+    Date: String(g.date instanceof Date ? require("../../shared/numbers/orgTime").civilOf(g.date) : g.date).slice(0, 10),
     Reference: String(g.id).slice(0, 255),
     LineAmountTypes: "NoTax",
     LineItems: lines,
@@ -345,7 +345,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
   if (!org) return refuse("not_found", "Steward has no such organisation.", 404);
   const conn = await connection(orgId);
   if (!conn) return refuse("not_connected", "Xero is not connected. Connect it from this card, and nothing is sent until you press Sync.");
-  if (require("./orgKind").isDemoOrg(org))
+  if (require("../../orgKind").isDemoOrg(org))
     return refuse("demo", "This is the demonstration file. It sends nothing to Xero.");
   if (!conn.credentials_sealed && process.env.TEST_MODE !== "1")
     return refuse("not_signed_in", "Xero is not signed in yet. Connect it from this card, then press Sync.");

@@ -5,7 +5,7 @@
 // the rows foot to the figure. A year's own total is byYear.orgByYear's, never here.
 "use strict";
 const { MONEY } = require("./money");
-const { IS_CREDIT } = require("../../creditTypes");
+const { IS_CREDIT } = require("../../server/money/creditTypes");
 const { PLEDGE_MADE } = require("./lapse");
 const { PAID_OF } = require("./pledges");
 

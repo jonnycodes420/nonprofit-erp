@@ -135,7 +135,7 @@ app.get("/insights", requireAuth, wrap(async (req, res) => {
   cards = cards.slice(0, first ? 7 : 20);
   // HOME-3: the first look says what each recent event raised, the way she
   // says it (received + pledged), from the one function Reports and the event page read.
-  const events = first ? await require("../numbers").eventsRaised(req.user.orgId, { withMoney: true, limit: 3 }) : undefined;
+  const events = first ? await require("../server/numbers/numbers").eventsRaised(req.user.orgId, { withMoney: true, limit: 3 }) : undefined;
   // FLOWS-6: a deck stored before its moves carried a why gets one on the read (actionWhy.fillWhy).
   let deck = first ? undefined : require("../server/insights/actionWhy").fillWhy(await deckWithDrift(req, r.deck, asOf));
   // PERF-2: Home's first read of the deck carries what its first card draws:

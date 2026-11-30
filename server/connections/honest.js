@@ -17,7 +17,7 @@ async function qboFacts(query, orgId) {
     `SELECT * FROM bookkeeping_connections WHERE org_id=? AND vendor='quickbooks' AND status <> 'disconnected'`, [orgId]);
   const [o] = await query("SELECT qbo_sync_enabled, qbo_auto_sync FROM orgs WHERE id=?", [orgId]);
   if (!c || !o || o.qbo_sync_enabled !== true) return null;
-  const QS = require("../../qboSync");
+  const QS = require("../qbo/qboSync");
   const map = QS.readMapping(c);
   const since = QS.startDateOf(c, map);
   const q = QS.pendingRowsSql(orgId, since);

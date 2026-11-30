@@ -2,7 +2,6 @@
   "check": "gift-counts",
   "what": "counts of gifts, givers or stages outside the ledger layer (SQL COUNT over gifts, giving or stages)",
   "counts": {
-    "recordGifts.js": 2,
     "routes/dataHealth.js": 1,
     "routes/finance.js": 4,
     "routes/give.js": 7,
@@ -39,6 +38,7 @@
     "server/imports/undoPeople.js": 2,
     "server/insights/insightsData.js": 1,
     "server/majorGifts/routes.js": 5,
+    "server/money/recordGifts.js": 2,
     "server/onboard/sampleData.js": 2,
     "server/onboard/setupData.js": 3,
     "server/onboard/staging.js": 1,

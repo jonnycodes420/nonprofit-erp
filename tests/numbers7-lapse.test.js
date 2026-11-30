@@ -40,7 +40,7 @@
 const { ok, summary, q, closeDb } = require("./helpers");
 const lapseRule = require("../shared/numbers/lapseRule");
 const orgTime = require("../shared/numbers/orgTime");
-const { isCredit } = require("../creditTypes");
+const { isCredit } = require("../server/money/creditTypes");
 
 const SEED = Number(process.env.NUMBERS7_SEED || 70707);
 const PER_ORG = Number(process.env.NUMBERS7_PER_ORG || 2600);

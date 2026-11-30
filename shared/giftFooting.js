@@ -38,7 +38,7 @@
 //
 // Pure: integer cents in, integer cents out. No DB, no clock, no rounding
 // decisions of its own — every input is already a whole number of cents
-// (`money.js` is the seam that made it one).
+// (`server/money/money.js` is the seam that made it one).
 
 // The three answers to "who told us what the processor took". Anything else,
 // including NULL, means nobody has.

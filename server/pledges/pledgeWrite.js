@@ -24,11 +24,11 @@
 // Writes only rows that carry their actor (created_by is required). It never
 // writes an audit row: the route's audit middleware records the request.
 "use strict";
-const { query, run, uuid } = require("./db");
-const money = require("./money");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { query, run, uuid } = require("../../db");
+const money = require("../money/money");
+const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
-const depositMod = () => import("./shared/depositSheet.js");
+const depositMod = () => import("../../shared/depositSheet.js");
 const ISO = /^\d{4}-\d{2}-\d{2}/;
 const day = v => (v && ISO.test(String(v)) ? String(v).slice(0, 10) : null);
 
@@ -164,7 +164,7 @@ async function writePledges(items, opts = {}) {
     const byOrg = new Map();
     prepared.forEach((pr, i) => { if (out[i].created) (byOrg.get(pr.it.orgId) || byOrg.set(pr.it.orgId, new Set()).get(pr.it.orgId)).add(pr.it.donorId); });
     for (const [orgId, ids] of byOrg)
-      require("./server/effects/afterChange").afterChangeSoon(orgId, [...ids], { door: opts.door || "pledge", history: !!opts.history, recalc: false });
+      require("../effects/afterChange").afterChangeSoon(orgId, [...ids], { door: opts.door || "pledge", history: !!opts.history, recalc: false });
   }
   return out;
 }

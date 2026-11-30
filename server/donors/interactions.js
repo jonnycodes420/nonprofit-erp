@@ -7,7 +7,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
-const { storedCentsOr0 } = require("../../money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 3: the one door to a model (asks the org's AI switch on every call).
@@ -197,7 +197,7 @@ async function briefRowsFor(orgId, donorId) {
   const quote = (ref, kind, text) => { const t = String(text || "").trim(); if (t) quotes.set(ref, [...(quotes.get(ref) || []), { kind, text: t }]); };
   // FLOWS-12 item 2: the same rows, kept whole, for the brief Steward writes itself when AI is off (briefTemplate.js).
   const facts = { gifts: [], pledges: [], household: null, softCredits: [], proposals: [], conversations: [], plan: null };
-  const money = require("../../money");
+  const money = require("../money/money");
   const givingWord = t("giver_singular") || "donor";
 
   lines.push(`person:${donor.id} · ${donor.name}${donor.kind === "organisation" ? " (an organization)" : ""}, `
@@ -356,7 +356,7 @@ app.post("/donors/:id/brief", requireAuth, requireCrm, checkWriteAccess, wrap(as
   const BC = require("./briefComplete");   // ATLAS-4: no sentence ends on a colon; quotes are the record's, in full
   const fp = BF.fingerprint(ctx.lines);
   const write = BF.wantsStream(req) ? BF.startStream(res) : null;
-  if (write) write({ type: "start", donorName: ctx.donor.name, opening: BF.openingLines(ctx, require("../../money"), toCents) });
+  if (write) write({ type: "start", donorName: ctx.donor.name, opening: BF.openingLines(ctx, require("../money/money"), toCents) });
   const finish = (status, out) => { if (write) { write(status < 300 ? { type: "brief", brief: out } : { type: "error", ...out }); return res.end(); } return res.status(status).json(out); };
   if (!(req.query && req.query.fresh === "1")) {
     const hit = await BF.cachedBrief(query, orgId, ctx.donor.id, fp);

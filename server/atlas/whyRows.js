@@ -23,7 +23,7 @@ const { claims, factsOf } = require("./grounded");
 const { endOnName } = require("../../shared/endOnName.js");   // POLISH-12: "Start with <a name ending in Inc.>" takes one period
 
 const SHOWN = 25;   // a why answer has five; an appeal's breakdown may have more
-const usd = cents => require("../../money").formatCentsPlain(Math.round(Number(cents) || 0));
+const usd = cents => require("../money/money").formatCentsPlain(Math.round(Number(cents) || 0));
 const spell = n => ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || String(n);
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 

@@ -16,7 +16,7 @@
 "use strict";
 
 const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const usd = cents => require("../../money").formatCentsPlain(Math.round(Number(cents) || 0));
+const usd = cents => require("../money/money").formatCentsPlain(Math.round(Number(cents) || 0));
 const cents = v => Math.round((Number(v) || 0) * 100);
 const isDay = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
 const dayWords = d => (isDay(d) ? `${MON[Number(d.slice(5, 7)) - 1].slice(0, 3)} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}` : "");

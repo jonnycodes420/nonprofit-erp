@@ -22,7 +22,7 @@
 //     checks one on demand from the Numbers card (numberCheckOrg). The digest
 //     line keeps its shape: a test org's count is its latest check's.
 // The counts per org are exactly what checkOrg says, as before.
-const { query, run, withTryAdvisoryLock } = require("./db");
+const { query, run, withTryAdvisoryLock } = require("../../db");
 
 const PAUSE_MS = () => Math.max(0, Number(process.env.NUMBER_CHECK_PAUSE_MS ?? 2000));
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -38,8 +38,8 @@ function ensureTable() {
 
 // One org, on one connection: its counts, written to today's row.
 async function checkOne(id, { screens, sample, ranOn }) {
-  const { checkOrg, countLine } = require("./scripts/ci/check-numbers");
-  const { withPinnedClient } = require("./server/db/query");
+  const { checkOrg, countLine } = require("../../scripts/ci/check-numbers");
+  const { withPinnedClient } = require("../db/query");
   return withPinnedClient(async () => {
     let r, line, n, byRule = {};
     try {
@@ -83,7 +83,7 @@ async function runAll(opts = {}) {
     split.push({ isTest: is_test, problems: n });
   }
   // NUMBERS-6: "real orgs: 30 problems in 3 orgs; test orgs: 1,247", real orgs' lines first.
-  const head = `[numbers] ${ranOn}: ${orgs.length} orgs checked, ${problems} problem${problems === 1 ? "" : "s"} · ${require("./server/admin/opsNumbers").splitLine(split)}`;
+  const head = `[numbers] ${ranOn}: ${orgs.length} orgs checked, ${problems} problem${problems === 1 ? "" : "s"} · ${require("../admin/opsNumbers").splitLine(split)}`;
   // One line for the digest; the org lines with problems follow it.
   const shown = [...lines.filter(l => !l.isTest), ...lines.filter(l => l.isTest).map(l => ({ ...l, line: `(test) ${l.line}` }))]
     .map(l => l.line).filter(l => !/: 0 problems$/.test(l));
@@ -102,7 +102,7 @@ async function nightlyTick(screens, now = new Date()) {
   return withTryAdvisoryLock("numbers-nightly", async () => {
     const [again] = await query(done, [today]);
     // SCALE-5: the night checks live orgs only (server/orgs/liveOrgs.js).
-    return again ? null : runAll({ screens, ranOn: today, skipTest: true, orgIds: await require("./server/orgs/liveOrgs").liveOrgIds(query) });
+    return again ? null : runAll({ screens, ranOn: today, skipTest: true, orgIds: await require("../orgs/liveOrgs").liveOrgIds(query) });
   });
 }
 

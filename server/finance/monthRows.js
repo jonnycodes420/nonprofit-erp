@@ -5,7 +5,7 @@
 // a refund, a gift refunded in full, a credit, a $0 record or a scheduled gift.
 "use strict";
 const NUM = require("../../shared/numbers");
-const money = require("../../money");
+const money = require("../money/money");
 
 function monthRows(m, rows) {
   const total = rows.filter(r => NUM.money.isMoney(r)).reduce((a, r) => a + Math.round(Number(r.amount) * 100), 0);

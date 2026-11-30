@@ -12,7 +12,7 @@
 "use strict";
 
 const SHOWN = 10;
-const usd = cents => require("../../money").formatCentsPlain(Math.round(Number(cents) || 0));
+const usd = cents => require("../money/money").formatCentsPlain(Math.round(Number(cents) || 0));
 
 async function moreRows(prior, { query, orgId }) {
   if (!prior) return null;

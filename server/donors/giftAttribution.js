@@ -55,7 +55,7 @@ async function checkAttribution(query, orgId, b) {
 // sticky ones arrive filled in, the screen having carried them down). Checked
 // before anything is written, like the line's event.
 async function lineAttribution(query, orgId, lines, depositDate) {
-  const NUM = require("../../campaignMatch");
+  const NUM = require("../money/campaignMatch");
   const byLine = new Map();
   for (const l of (Array.isArray(lines) ? lines : [])) {
     if (!l) continue;

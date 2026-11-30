@@ -66,8 +66,8 @@ function count(schema) {
     { name: "outline (grant report)", strict: true, schema: O.OUTLINE_SCHEMA },
     { name: "plan (Agent)", strict: true, schema: A.PLAN_SCHEMA },
     { name: "drafts (Agent, ten at a time)", strict: true, schema: A.DRAFTS_SCHEMA },
-    { name: "record_items (CAPTURE-1 To confirm)", strict: true, schema: require("../capture").READ_SCHEMA },
-    { name: "pick_fund (FIX-45 To confirm, a memo's fund)", strict: true, schema: require("../capture").FUND_PICK_SCHEMA },
+    { name: "record_items (CAPTURE-1 To confirm)", strict: true, schema: require("../server/money/capture").READ_SCHEMA },
+    { name: "pick_fund (FIX-45 To confirm, a memo's fund)", strict: true, schema: require("../server/money/capture").FUND_PICK_SCHEMA },
     { name: "memo_actions (VOICE-1 Tell Steward)", strict: true, schema: (await imp("shared/voiceMemo.js")).MEMO_TOOL.input_schema },
     { name: "talk_intent (VOICE-3 log, do or ask)", strict: true, schema: (await imp("shared/voiceTalk.js")).INTENT_TOOL.input_schema },
     { name: "health_details (CLIENT-SAFE-1)", strict: true, schema: (await imp("shared/clientSafe.js")).HEALTH_TOOL.input_schema },
@@ -103,7 +103,7 @@ function count(schema) {
   // list above covers; a new one fails here until it is added.
   const EXPECTED = { "server/ai/askQuery.js": 1, "shared/meetingNote.js": 2, "shared/askCatalog.js": 1, "shared/showMe.js": 1,
     "server/donors/interactions.js": 1, "server/grants/routes.js": 1, "server/imports/gifts.js": 1,   // SPLIT-1: crm.js's three moved with their routes
-    "routes/agent.js": 3, "scripts/ops/build95-cheque-drill.js": 1, "capture.js": 2,   // FIX-45: the fund pick   // AGENT-3: the batched plan call is PLAN_SCHEMA again
+    "routes/agent.js": 3, "scripts/ops/build95-cheque-drill.js": 1, "server/money/capture.js": 2,   // FIX-45: the fund pick   // AGENT-3: the batched plan call is PLAN_SCHEMA again
     "shared/voiceMemo.js": 1, "routes/voice.js": 2, "shared/voiceTalk.js": 1,   // VOICE-3: the log/do/ask sort, defined in shared and sent by the route (meeting mode's two went with it)
     "shared/clientSafe.js": 1, "clientSafe.js": 1,
     "shared/sheetRead.js": 1, "routes/sheetImport.js": 1,

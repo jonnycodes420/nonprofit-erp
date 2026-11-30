@@ -38,7 +38,7 @@ const SENTENCES = {
 //   trash      its person is in Trash
 //   scheduled  dated after today (scheduled.js), its person not in Trash
 //   refunded   refunded in full and due, its person not in Trash (money.js GIFT's refund rule)
-const { NOT_CREDIT } = require("../../creditTypes");
+const { NOT_CREDIT } = require("../../server/money/creditTypes");
 const { SCHEDULED } = require("./scheduled");
 const ON_FILE = (g = "g") => `(${NOT_CREDIT(g)} AND ${g}.amount > 0)`;
 const OUTSIDE = {

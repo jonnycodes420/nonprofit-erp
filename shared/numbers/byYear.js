@@ -24,7 +24,7 @@ const FY = require("./fiscalYear");
 const { MONEY, GIFT, LIVE } = require("./money");
 const { AFTER_IMPORT, LIFETIME } = require("./lifetime");
 const { FIRST_DATE, FIRST_ON_FILE_AGG, EARLIER, IMPORTED_FIRST } = require("./firstGift");
-const { IS_CREDIT, NOT_CREDIT } = require("../../creditTypes");
+const { IS_CREDIT, NOT_CREDIT } = require("../../server/money/creditTypes");
 const { COUNTED } = require("./giftCount");   // TRUTH-3: one rule for counting a gift
 const { GIVER_ROW } = require("./donorCount");   // NUMBERS-11 item 3: a gift refunded in full makes nobody a donor, as the Annual report counts
 

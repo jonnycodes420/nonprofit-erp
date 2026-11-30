@@ -22,10 +22,10 @@
 "use strict";
 
 const crypto = require("crypto");
-const personPhoto = require("./server/donors/personPhoto");
-const { matchPerson } = require("./server/shared/personMatch");
-const DM = require("./server/donors/donorMatch");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const personPhoto = require("../donors/personPhoto");
+const { matchPerson } = require("../shared/personMatch");
+const DM = require("../donors/donorMatch");
+const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 let D = null;                        // server.js hands its helpers over at boot
 function configure(deps) { D = deps; }
@@ -114,7 +114,7 @@ const READ_PROMPT = [
 async function readDocument(orgId, { buffer, contentType }) {
   const gate = await D.aiGate(orgId);
   if (!gate.ok) return { ai: "off", reason: gate.reason, items: [] };
-  const cr = await import("./shared/chequeRead.js");
+  const cr = await import("../../shared/chequeRead.js");
   const data = buffer.toString("base64");
   const block = contentType === PDF
     ? { type: "document", source: { type: "base64", media_type: PDF, data } }
@@ -182,8 +182,8 @@ const lc = s => String(s || "").trim().toLowerCase();
 const cents$ = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 async function amountFor(item) {
-  const cr = await import("./shared/chequeRead.js");
-  const { normalizeMoney } = await import("./shared/importShape.js");
+  const cr = await import("../../shared/chequeRead.js");
+  const { normalizeMoney } = await import("../../shared/importShape.js");
   const toC = s => { const m = normalizeMoney(String(s || "")); return m.value == null ? null : Math.round(m.value * 100); };
   if (item.kind === "check" || item.kind === "deposit_slip") {
     const rec = cr.reconcileAmount(cr.chequeDigitsToCents(item.amountDigits, toC), cr.writtenAmountToCents(item.amountWords));
@@ -280,7 +280,7 @@ async function pledgeFor(orgId, donorId, memo) {
 async function defaultFund(orgId) {
   // READ ONLY: a proposal never heals a ledger or creates a fund (POLISH-2).
   // LEDGER-3: the org's one default fund (shared/numbers/defaultFund.js).
-  return require("./shared/numbers/defaultFund").defaultFund(D.query, orgId);
+  return require("../../shared/numbers/defaultFund").defaultFund(D.query, orgId);
 }
 
 // The memo line or the letter's designation, against the org's funds, in four
@@ -356,7 +356,7 @@ async function fundFor(orgId, item) {
       const f = funds.find(x => x.id === learned.fund_id);
       if (f) return { id: f.id, name: f.name, unsure: false, why: `"${learned.phrase}" went to ${f.name} last time` };
     }
-    const tm = await import("./shared/textMatch.js");
+    const tm = await import("../../shared/textMatch.js");
     const hits = funds.filter(f => [f.name, f.public_name].filter(Boolean).some(n => tm.eitherContainsTokenRun(text, n)));
     if (hits.length === 1) return { id: hits[0].id, name: hits[0].name, unsure: false, why: `the ${item.kind === "check" ? "memo" : "letter"} names it` };
     const [org] = await D.query("SELECT name FROM orgs WHERE id=?", [orgId]);
@@ -437,7 +437,7 @@ async function cardFromItem(orgId, item, ai) {
   }
   if (kind === "matching_gift") extra.matches = await originalGiftFor(orgId, read);
   if (kind === "check" && read.payee) {
-    const mis = (await import("./shared/chequeRead.js")).payeeMismatch(read.payee, await orgNamesFor(orgId));
+    const mis = (await import("../../shared/chequeRead.js")).payeeMismatch(read.payee, await orgNamesFor(orgId));
     if (mis) extra.payee = { ...mis, mismatch: true };
   }
   if (MONEY_KINDS.includes(kind) && kind !== "pledge" && read.memo) {
@@ -488,13 +488,13 @@ async function cardsFromFile(orgId, buffer, fileName, from, batchId = null) {
   // CLIENT-SAFE-1: in privacy mode a health sentence in what was read off an
   // emailed attachment is replaced before the card is written.
   if (from.healthScreen && r.ai === "read") {
-    const C = await import("./shared/clientSafe.js");
+    const C = await import("../../shared/clientSafe.js");
     let held = 0;
     r.items = r.items.map(it => Object.fromEntries(Object.entries(it).map(([k, v]) => {
       if (typeof v !== "string" || !v) return [k, v];
       const h = C.holdHealth(v); held += h.held; return [k, h.text];
     })));
-    if (held) await require("./clientSafe").recordHold(orgId, { donorIds: from.senderDonorId ? [from.senderDonorId] : [], source: "capture", actorId: from.actorId });
+    if (held) await require("../../clientSafe").recordHold(orgId, { donorIds: from.senderDonorId ? [from.senderDonorId] : [], source: "capture", actorId: from.actorId });
   }
   const items = r.ai === "read" ? r.items.filter(i => i.kind !== "deposit_slip" && !(email && i.kind === "other")) : [];
   const slip = r.ai === "read" ? r.items.find(i => i.kind === "deposit_slip") : null;
@@ -532,7 +532,7 @@ async function cardsFromFile(orgId, buffer, fileName, from, batchId = null) {
 async function fromMailboxMessage(orgId, { donorIds, direction, attachmentCount, provider, messageId, receivedAt, actorId, actorName, loadAttachments }) {
   if (direction !== "inbound" || !Array.isArray(donorIds) || donorIds.length !== 1 || !attachmentCount) return { cards: 0 };
   // CLIENT-SAFE-1: an attachment from a person marked as a client is never a card.
-  const privacy = await require("./clientSafe").privacyFor(orgId);
+  const privacy = await require("../../clientSafe").privacyFor(orgId);
   if (privacy.on && privacy.clientIds.has(donorIds[0])) return { cards: 0 };
   const done = await D.query("SELECT 1 FROM capture_items WHERE org_id=? AND source_ref LIKE ? LIMIT 1", [orgId, `${provider}:${messageId}:%`]);
   if (done.length) return { cards: 0 };

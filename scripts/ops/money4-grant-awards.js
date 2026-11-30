@@ -67,7 +67,7 @@ function appWriters() {
   const app = require("../../server.js");
   const { query } = require("../../db");
   APP = { query, recordGift: app.locals.recordGift, recalcPledgePayment: app.locals.recalcPledgePayment,
-          writePledge: require("../../pledgeWrite").writePledge, afterChange: require("../../server/effects/afterChange").afterChange,
+          writePledge: require("../../server/pledges/pledgeWrite").writePledge, afterChange: require("../../server/effects/afterChange").afterChange,
           firstPayment: require("../../server/grants/awardFirstPayment").typedReceivedToFirstPayment };
   return APP;
 }

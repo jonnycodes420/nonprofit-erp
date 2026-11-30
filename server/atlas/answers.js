@@ -22,10 +22,10 @@
 
 const MAX_IDS = 5000;          // a group of more than this is a filter, not a list
 const SHOWN = 10;              // names in the dialog; Open list has all of them
-const usd = cents => require("../../money").formatCentsPlain(cents || 0);
+const usd = cents => require("../money/money").formatCentsPlain(cents || 0);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = d => { const s = String(d || "").slice(0, 10); const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : ""; };
-const { toCents: moneyCents } = require("../../money");
+const { toCents: moneyCents } = require("../money/money");
 const { endOnName } = require("../../shared/endOnName.js");   // POLISH-12
 const toCents = v => moneyCents(v) || 0;
 

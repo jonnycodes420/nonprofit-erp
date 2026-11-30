@@ -25,7 +25,7 @@ async function home7Checks({ orgId, get, q, agree, skip }) {
     const [r] = await q(`SELECT COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS c FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                           WHERE g.org_id = $1 AND d.deleted_at IS NULL AND g.date >= $2 AND g.date <= $3
                             AND LOWER(TRIM(COALESCE(g.type, ''))) <> ALL($4::text[])
-                            AND (g.scheduled_on IS NULL OR g.scheduled_on::text <= $3)`, [orgId, ye.from, ye.to, require("../../creditTypes").CREDIT_TYPES]).catch(() => [{ c: null }]);
+                            AND (g.scheduled_on IS NULL OR g.scheduled_on::text <= $3)`, [orgId, ye.from, ye.to, require("../../server/money/creditTypes").CREDIT_TYPES]).catch(() => [{ c: null }]);
     agree(`home7 year-end so far (${ye.from} to ${ye.to})`, [["Home's rail", ye.cents], ["the Giving figure for the same dates", f && f.value != null ? cents(f.value) : undefined],
       ["the gifts, summed by hand", r && r.c != null ? Number(r.c) : undefined]], money);
   }

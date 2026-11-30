@@ -119,7 +119,7 @@ const addDays = require("../shared/numbers/orgTime").addDays;
       DR.rhythmPhrase && DR.rhythmPhrase({ cadenceDays: 75 }) === "about every three months" && /drift\.rhythmPhrase\(a\)/.test(read("routes/profileStatus.js")) && /DR\.rhythmPhrase\(aR\)/.test(read("server/donors/routes.js")), null);
     const RF = require("../shared/numbers/refunds");
     ok("§1 DEFINE-1 refunds are said as money returned or gifts refunded, from refunds.js",
-      RF.refundWords && RF.refundWords({ cents: 12000, gifts: 1 }) === "$120 returned on 1 gift refunded" && /GIFTS_AFFECTED/.test(read("numbers.js")) && /RF\.returnedWords/.test(read("server/reports/giftRows.js")), null);
+      RF.refundWords && RF.refundWords({ cents: 12000, gifts: 1 }) === "$120 returned on 1 gift refunded" && /GIFTS_AFFECTED/.test(read("server/numbers/numbers.js")) && /RF\.returnedWords/.test(read("server/reports/giftRows.js")), null);
   }
   const src = ["server/reports/helpers.js", "server/shared/givingPagePayload.js", "server/boot/helpers-8.js", "shared/campaignPage.js", "server/outreach/routes.js", "routes/give.js"];
   const own = src.filter(f => /Math\.(ceil|round)\(\(\s*(new Date|Date\.parse)\([^)]*(end|campaign_end_date)/i.test(read(f)) || !/endsOn/.test(read(f)));

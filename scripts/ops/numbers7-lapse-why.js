@@ -24,7 +24,7 @@ const lapseRule = require("../../shared/numbers/lapseRule");
 const L = require("../../shared/numbers/lapse");
 const orgTime = require("../../shared/numbers/orgTime");
 const { isGift } = require("../../shared/numbers/money");
-const { isCredit } = require("../../creditTypes");
+const { isCredit } = require("../../server/money/creditTypes");
 
 const SHAPES = {
   refund: "the check counted a gift refunded in full as their last gift (the tags did not)",

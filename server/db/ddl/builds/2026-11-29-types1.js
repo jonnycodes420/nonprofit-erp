@@ -33,7 +33,7 @@
 //
 // `pool` is part7's DDL session (schema.js ddlSession): a short lock_timeout
 // and a retry, so a CREATE TRIGGER never queues in front of reads.
-const { CREDIT_TYPES } = require("../../../../creditTypes");
+const { CREDIT_TYPES } = require("../../../money/creditTypes");
 
 const CREDIT_LIST = CREDIT_TYPES.map(t => `'${t}'`).join(", ");
 

@@ -14,9 +14,9 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 const auditTrailMod = require("../../auditTrail");
 const SEND_GATE = require("../../sendGate");   // SEND-GATE-1: a staff click is the confirm for one message
 const TL = require("./timelineLine");
-const NUM = require("../../campaignMatch");
+const NUM = require("../money/campaignMatch");
 const RCE = require("./receiptEmail");   // FLOWS-1: a receipt or statement emailed only on its own click
-const PW = require("../../pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
+const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 const EG = require("../events/eventGifts");   // GIFTS-1: the event a gift was given at
 const GFL = require("./giftFundLines");   // GIFTS-2: a gift split across funds
 
@@ -977,7 +977,7 @@ async function issueYearEndStatementNow(org, donor, year, { send = true, by = SY
 
   // COMMS-2 — the money is statementTotals.js's, in cents: deductible never
   // above what was given (a partial refund), a lost dispute off the statement.
-  const ST = require("../../statementTotals").statementLines(gifts, { year: true });
+  const ST = require("../receipts/statementTotals").statementLines(gifts, { year: true });
   const lineItems = ST.lines.map(l => ({
     date: l.date ? orgTime.formatCivil(l.date) : "", // civil date formatted from its own Y/M/D — never round-tripped through new Date()
     amount: toDollars(l.amountCents),

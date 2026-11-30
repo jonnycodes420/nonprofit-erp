@@ -15,11 +15,11 @@
 let GIFT_METHOD_NAME = v => v;
 import("../../shared/giftMethods.js").then(m => { GIFT_METHOD_NAME = m.methodValue; }).catch(() => {});
 const SCHED_DUE = require("../../shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
-const DEP = require("../../depositsFile");
-const BK = require("../../bookkeeper");
+const DEP = require("../finance/depositsFile");
+const BK = require("../finance/bookkeeper");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 const { splitGiftRows, giftCountOf } = require("./splitGiftRows");   // MOPUP-2: a split gift is a row per fund line
-const { NOT_CREDIT } = require("../../creditTypes");   // FIX-49: soft and matching credits are not money
+const { NOT_CREDIT } = require("../money/creditTypes");   // FIX-49: soft and matching credits are not money
 
 function mount(ctx) {
 const {
@@ -223,7 +223,7 @@ async function reportGivingSummary(orgId, p) {
   });
   // HOME-3: the events dated in the period, each with what it raised the way
   // she says it (received + pledged), beside the gifts received above.
-  const pEvents = require("../../numbers").eventsRaised(orgId, { from: p.from, to: p.to, withMoney: true });
+  const pEvents = require("../numbers/numbers").eventsRaised(orgId, { from: p.from, to: p.to, withMoney: true });
   const [monthly, comparison, importedThisPeriod, [priorTotals], figures, events] =
     await Promise.all([pMonthly, pComparison, pImported, pPrior, pFigures, pEvents]);
   const fv = k => figures[k].value;
@@ -851,7 +851,7 @@ async function reportBookkeeper(orgId, p) {
   const issue = (key, label, rows2, fix, noun = "gift") => rows2.length
     ? { key, label, noun, count: giftCountOf(rows2), cents: rows2.reduce((s, r) => s + r.cents, 0),
         amount: bkDollars(rows2.reduce((s, r) => s + r.cents, 0)),
-        display: require("../../money").formatCents(rows2.reduce((s, r) => s + r.cents, 0)),
+        display: require("../money/money").formatCents(rows2.reduce((s, r) => s + r.cents, 0)),
         giftIds: [...new Set(rows2.map(r => r.giftId))].slice(0, 2000), fix }
     : null;
   const issues = [

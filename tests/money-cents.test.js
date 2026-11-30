@@ -26,7 +26,7 @@ const http = require("http");
 const Stripe = require("stripe");
 const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, login, api, q, closeDb, STRIPE_MOCK_PORT } = require("./helpers");
-const money = require("../money");
+const money = require("../server/money/money");
 
 const ORG = "org_b73cents", ACCT = "acct_b73cents";
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";

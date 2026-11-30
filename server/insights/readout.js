@@ -331,7 +331,7 @@ async function shapeReadout(orgId, row, { demoted } = {}) {
   // A thank-you is drafted only for a gift from the last HISTORY_DAYS days
   // (FIX-36): a line whose gifts are all older has no thank-you to draft, so
   // it offers no button rather than one that does nothing.
-  const HG = require("../../historyGifts");
+  const HG = require("../money/historyGifts");
   const draftable = l => (l.rows || []).some(r => r.giftId && r.date && !HG.isOldHistory(r.date, row.for_date));
   const shown = lines.filter(l => l.count > 0 && !gone.has(l.kind)).map(l => ({
     kind: l.kind, count: l.count, cents: l.cents || 0, sentence: l.sentence, why: l.why,

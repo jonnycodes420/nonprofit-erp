@@ -2,7 +2,7 @@
 // turns a card into a gift. See capture.js for the read and the rules.
 "use strict";
 const express = require("express");
-const K = require("../capture");
+const K = require("../server/money/capture");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };
@@ -10,7 +10,7 @@ const routers = { r0: express.Router() };
 function mount(ctx) {
 const { query, run, wrap, requireAuth, checkWriteAccess, actor, recordGift, openGiftThread, openThreadTx,
   withTransaction, orgTz, orgToday, giftHooks, checkGiftExtras } = ctx;
-const PW = require("../pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
+const PW = require("../server/pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 const app = routers.r0;
 
 async function whoOf(req) {

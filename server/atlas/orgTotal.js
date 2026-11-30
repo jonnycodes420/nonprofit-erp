@@ -103,7 +103,7 @@ async function run(st, { query, orgId }) {
   const f = await require("../../figureSources").figureValue(orgId, source, {});
   const cents = f.cents != null ? Number(f.cents) : Math.round(Number(f.value || 0) * 100);
   const n = Number(f.totalRows) || 0;
-  const usd = c => require("../../money").formatCentsPlain(Math.round(c));
+  const usd = c => require("../money/money").formatCentsPlain(Math.round(c));
   const line = cents || n
     ? `You raised ${usd(cents)} ${s.words}. Every gift dated in those days counts, leaving out soft and matching credits (recognition, never money); the figure opens the gifts behind it.`
     : `Nothing was raised ${s.words}: no gift is dated in those days.`;

@@ -42,9 +42,9 @@
 "use strict";
 
 const crypto = require("crypto");
-const { query, run, uuid } = require("./db");
-const { NON_CASH_TYPES } = require("./depositsFile");
-const { newId } = require("./server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { query, run, uuid } = require("../../db");
+const { NON_CASH_TYPES } = require("../finance/depositsFile");
+const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const VENDOR = "quickbooks";
 // Intuit retired every minor version below 75 in 2025; 75 is the floor.
@@ -61,9 +61,9 @@ const LIVE_REALM_SQL = `(SELECT COALESCE(bc.realm_id, '') FROM bookkeeping_conne
 // deposit_ref names one, else the run or the day it reached the bank. A gift
 // she marked deposited is never "waiting for its payout". Credit rows are not
 // money and are never sent (shared/numbers/money.js).
-const NUMBERS = require("./shared/numbers");
-const GP = require("./server/qbo/giftParts");   // MOPUP-3: a split gift is sent as its fund lines
-const orgTime = require("./shared/numbers/orgTime");   // CLOCK-1: "sent since a day" counts from the org's midnight
+const NUMBERS = require("../../shared/numbers");
+const GP = require("./giftParts");   // MOPUP-3: a split gift is sent as its fund lines
+const orgTime = require("../../shared/numbers/orgTime");   // CLOCK-1: "sent since a day" counts from the org's midnight
 const NON_CASH_SQL = [...NON_CASH_TYPES].map(t => `'${String(t).replace(/'/g, "''")}'`).join(",");
 
 // ── WHERE INTUIT IS ───────────────────────────────────────────────────────
@@ -247,7 +247,7 @@ async function undatedWaiting(orgId) {
         AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN (${NON_CASH_SQL})`, [orgId]);
   const n = Number(r && r.n) || 0, cents = Number(r && r.cents) || 0;
   return { count: n, cents,
-    sentence: n ? `${n === 1 ? "1 gift" : `${n.toLocaleString("en-US")} gifts`} (${require("./money").formatCents(cents)}) ${n === 1 ? UNDATED_REASON : UNDATED_REASON.replace(/^has/, "have")}` : null };
+    sentence: n ? `${n === 1 ? "1 gift" : `${n.toLocaleString("en-US")} gifts`} (${require("../money/money").formatCents(cents)}) ${n === 1 ? UNDATED_REASON : UNDATED_REASON.replace(/^has/, "have")}` : null };
 }
 
 // ── TALKING TO QUICKBOOKS ─────────────────────────────────────────────────
@@ -669,7 +669,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
     `SELECT * FROM bookkeeping_connections WHERE org_id=? AND vendor=? AND status <> 'disconnected'`, [orgId, VENDOR]);
   if (!conn) return refuse("not_connected", "QuickBooks is not connected. Connect it from this card, and nothing is sent until you press Sync.");
   const map = readMapping(conn);
-  if (require("./orgKind").isDemoOrg(org) || map.demo)
+  if (require("../../orgKind").isDemoOrg(org) || map.demo)
     return refuse("demo", "This is the demonstration file's example connection. It shows what would be sent, and sends nothing.");
   if (!conn.credentials_sealed && process.env.TEST_MODE !== "1")
     return refuse("not_signed_in", "QuickBooks is not signed in yet. Connect it from this card, then press Sync.");
@@ -688,7 +688,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
       WHERE id=? AND org_id=? AND (sync_lock_until IS NULL OR sync_lock_until < NOW()) RETURNING id`, [conn.id, orgId]);
   if (!lease.length) return refuse("busy", "A sync is already running for this organisation. Steward did not start a second one; look again in a minute.");
   // HONEST-4 item 2: three failed tries in a row pause the hourly auto-sync; a person's press clears it.
-  const PAUSE = require("./server/finance/qboPause");
+  const PAUSE = require("../finance/qboPause");
   const gate = await PAUSE.beforeRun({ query, run }, conn, who);
   if (!gate.ok) {
     await run(`UPDATE bookkeeping_connections SET sync_lock_until=NULL WHERE id=? AND org_id=?`, [conn.id, orgId]);

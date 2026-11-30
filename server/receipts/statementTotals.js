@@ -14,8 +14,8 @@
 //   · a gift the org LOST a dispute over was taken back, so it is not on the
 //     statement; a sample gift is not real and is never on one.
 // Every sum is integer cents, converted once, by money.js.
-const { toCents, toDollars } = require("./money");
-const { giftDeductibleCents } = require("./shared/numbers/deductible");
+const { toCents, toDollars } = require("../money/money");
+const { giftDeductibleCents } = require("../../shared/numbers/deductible");
 
 const cents = v => toCents(String(v ?? "0")) ?? 0;
 

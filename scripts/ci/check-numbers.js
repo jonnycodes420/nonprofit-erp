@@ -23,14 +23,14 @@ const path = require("path");
 process.chdir(path.join(__dirname, "..", ".."));
 const { query } = require("../../db");
 const FS = require("../../figureSources");
-const NUM = require("../../numbers");
-const money = require("../../money");
+const NUM = require("../../server/numbers/numbers");
+const money = require("../../server/money/money");
 const { isGift: isGiftRow } = require("../../shared/numbers/money");
 const orgTime = require("../../shared/numbers/orgTime");
-const { statementLines } = require("../../statementTotals");
+const { statementLines } = require("../../server/receipts/statementTotals");
 const DS = require("../../server/donors/donorStatus");
 const lapseRule = require("../../shared/numbers/lapseRule");
-const CT = require("../../creditTotals");   // FIX-51: the census lines' two figures
+const CT = require("../../server/money/creditTotals");   // FIX-51: the census lines' two figures
 
 const CREDIT = new Set(FS.BOOKKEEPER_EXCLUDED_TYPES);
 const c = v => money.toCents(String(v ?? "0")) ?? 0;

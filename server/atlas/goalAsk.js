@@ -18,7 +18,7 @@
 //               goal or campaign: asked as "How is the Gala doing?".
 "use strict";
 
-const usd = c => require("../../money").formatCentsPlain(Math.round(Number(c) || 0));
+const usd = c => require("../money/money").formatCentsPlain(Math.round(Number(c) || 0));
 const GOAL = "(?:the |our |this year's )?(?:annual )?(?:goal|target)";
 const SHAPES = [
   new RegExp(`^how much (?:is |'s )?(?:still )?(?:left|to go|remaining)(?: (?:on|to|for|until|till|toward|towards) ${GOAL})?$`),

@@ -33,17 +33,17 @@
 const SCHED_DUE = require("./shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
 
 const { query, querySetwise } = require("./db");
-const { CAMPAIGN_GIFT_MATCH } = require("./campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
+const { CAMPAIGN_GIFT_MATCH } = require("./server/money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { LAST_GIFT_ORDER } = require("./server/donors/donorSummary");
 const LG9 = require("./shared/numbers/lastGift");   // NUMBERS-9 item 3: the last gift net of its refund
-const { CREDIT_TYPES, NOT_CREDIT, IS_CREDIT } = require("./creditTypes");   // FIX-49: credits are not money
+const { CREDIT_TYPES, NOT_CREDIT, IS_CREDIT } = require("./server/money/creditTypes");   // FIX-49: credits are not money
 const orgTime = require("./shared/numbers/orgTime");
 // ARCH-1: an instant tested against the org's civil days, and the org day it
 // falls on, through the one seam (orgTime.orgDayWindowSql); never `?::date`,
 // which cuts at the database's midnight.
 const inOrgDays = (col, a, from, to) => orgTime.orgDayWindowSql(col, orgTime.orgTzSql(`${a}.org_id`), from, to);
 const orgDayOf = (col, a) => `TO_CHAR(${col} AT TIME ZONE ${orgTime.orgTzSql(`${a}.org_id`)}, 'YYYY-MM-DD')`;
-const money = require("./money");
+const money = require("./server/money/money");
 const meetings = require("./server/donors/meetings");   // FIX-14 Part 1 — meetings with a person, defined once
 const auctionCore = require("./auctionCore");   // PARITY-2 Part 4: the one winner ordering
 // EVENTS-3: an event's guest predicates and its lists by party live in shared/numbers/events.js.
@@ -1536,7 +1536,7 @@ const SOURCES = {
     params: { since: "date:required" },
     sentence: (p, dd) => `Every gift dated on or after ${dd(p.since)} that has not been sent to QuickBooks or skipped. Real money only: never a sample, a refund, stock or in-kind.`,
     sql: (orgId, p) => {
-      const w = require("./qboSync").pendingWhere(orgId, p.since);
+      const w = require("./server/qbo/qboSync").pendingWhere(orgId, p.since);
       return {
         sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
                      COALESCE(f.name, 'Unrestricted') AS detail
@@ -1603,8 +1603,8 @@ const SOURCES = {
     measure: () => "mean",
     amountKind: "days",   // each row's amount is its days, never dollars
     params: {},
-    sentence: () => require("./capture").CLOCK_SENTENCE,
-    sql: (orgId) => require("./capture").clockSql(orgId),
+    sentence: () => require("./server/money/capture").CLOCK_SENTENCE,
+    sql: (orgId) => require("./server/money/capture").clockSql(orgId),
   },
   "one-gift": {
     label: "The gift",

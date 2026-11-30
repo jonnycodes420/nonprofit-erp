@@ -12,7 +12,7 @@
 //   above the gift. A refund row (amount at or below $0) comes off as it is.
 //   Across gifts it is that, summed, in integer cents.
 "use strict";
-const M = require("../../money");
+const M = require("../../server/money/money");
 
 const cents = v => (v == null || v === "" ? null : (M.toCents(String(v)) ?? Math.round(Number(v) * 100)));
 

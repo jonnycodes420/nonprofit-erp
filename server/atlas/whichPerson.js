@@ -11,7 +11,7 @@
 
 const ALL = "__all";   // the option id that means every person the name matched
 const WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
-const usd = c => require("../../money").formatCentsPlain(Math.round(Number(c) || 0));
+const usd = c => require("../money/money").formatCentsPlain(Math.round(Number(c) || 0));
 const listed = xs => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 // The question for a giving answer. `options` from personOptions (id, name, lifetimeCents, detail); `more` how many past the shown.

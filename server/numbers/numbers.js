@@ -17,13 +17,13 @@
 //     window keeps its attribution on the row and counts toward nothing.
 //   · campaignWindowRefusal: the sentence a write gets when it tries to credit
 //     a campaign with a gift dated outside the window.
-const FS = require("./figureSources");
-const orgTime = require("./shared/numbers/orgTime");
-const money = require("./money");
-const { query } = require("./db");
-const EVF = require("./shared/numbers/events");   // EVENTS-3: an event's guests, by party
+const FS = require("../../figureSources");
+const orgTime = require("../../shared/numbers/orgTime");
+const money = require("../money/money");
+const { query } = require("../../db");
+const EVF = require("../../shared/numbers/events");   // EVENTS-3: an event's guests, by party
 
-const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, inWindow, campaignWindowRefusal } = require("./campaignMatch");
+const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, inWindow, campaignWindowRefusal } = require("../money/campaignMatch");
 
 // First, Largest and Average for one person: each is the figure source its
 // drawer opens, so the tile and the rows are one computation. The average also
@@ -43,11 +43,11 @@ async function donorGlance(query, orgId, donorId) {
         cents: count ? f.cents : null, date: f.rows[0] ? f.rows[0].date : null, count }];
     })),
     query(
-      `SELECT ${require("./shared/numbers/refunds").GIFTS_AFFECTED("g")} AS refunds,
-              ${require("./shared/numbers/refunds").RETURNED_CENTS("g")}::text AS refunded_cents,   -- DEFINE-1: refunds.js, gifts affected and money returned
+      `SELECT ${require("../../shared/numbers/refunds").GIFTS_AFFECTED("g")} AS refunds,
+              ${require("../../shared/numbers/refunds").RETURNED_CENTS("g")}::text AS refunded_cents,   -- DEFINE-1: refunds.js, gifts affected and money returned
               COALESCE(SUM(g.amount), 0)::text AS itemized
          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-        WHERE g.org_id = ? AND g.donor_id = ? AND d.deleted_at IS NULL AND ${require("./shared/numbers/money").MONEY("g")}`, [orgId, donorId]),   // NUMBERS-4: money only
+        WHERE g.org_id = ? AND g.donor_id = ? AND d.deleted_at IS NULL AND ${require("../../shared/numbers/money").MONEY("g")}`, [orgId, donorId]),   // NUMBERS-4: money only
     FS.figureValue(orgId, src("donor-lifetime"), {}),
   ]);
   // NUMBERS-2: the imported total, its source and the last day it covers.
@@ -59,7 +59,7 @@ async function donorGlance(query, orgId, donorId) {
   Object.assign(out.average, {
     refunds: r.refunds,   // DEFINE-1: gifts affected (refunds.js GIFTS_AFFECTED), not refund rows
     refundCents: Number(r.refunded_cents) || 0,
-    refundWords: r.refunds > 0 ? require("./shared/numbers/refunds").refundWords({ cents: Number(r.refunded_cents) || 0, gifts: r.refunds }) : null,
+    refundWords: r.refunds > 0 ? require("../../shared/numbers/refunds").refundWords({ cents: Number(r.refunded_cents) || 0, gifts: r.refunds }) : null,
     importedCents: imp ? (money.toCents(imp.t) ?? 0) : 0,
   });
   // IMPORT-4: gifts with no date count in Lifetime and the average and in no
@@ -67,7 +67,7 @@ async function donorGlance(query, orgId, donorId) {
   const [ud] = await query(
     `SELECT COUNT(*)::int AS n, COALESCE(SUM(g.amount), 0)::text AS t
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND g.donor_id = ? AND d.deleted_at IS NULL AND g.date IS NULL AND ${require("./shared/numbers/money").MONEY("g")}`, [orgId, donorId]);   // NUMBERS-4: money only
+      WHERE g.org_id = ? AND g.donor_id = ? AND d.deleted_at IS NULL AND g.date IS NULL AND ${require("../../shared/numbers/money").MONEY("g")}`, [orgId, donorId]);   // NUMBERS-4: money only
   out.undated = ud && ud.n ? { count: ud.n, cents: money.toCents(ud.t) ?? 0, source: src("donor-undated-gifts"), words: undatedWords(ud.n) } : null;
   out.imported = imp ? { cents: money.toCents(imp.t) ?? 0, through: imp.imported_through, source: imp.imported_source || "your old system",
                          on: imp.imported_on || null, words: importedWords(imp) } : null;
@@ -279,7 +279,7 @@ async function eventStory(orgId, eventId) {
   // the one sentence that shows the figures add up, in parties
   const n = v => Number(v || 0).toLocaleString("en-US");
   // FEEL-1: said the way a person says it ("1 came, and nobody gave yet."), shared/giftWords.js
-  out.addsUp = require("./shared/giftWords.js").eventStoryText(out);
+  out.addsUp = require("../../shared/giftWords.js").eventStoryText(out);
   // FIX-59: the list's own sentence: who was asked, and what they answered
   // EVENTS-3: a clause whose count is 0 is left out ("203 declined", never ", 0 didn't reply")
   const said = parts => { const p = parts.filter(Boolean); return p.length > 1 ? `${p.slice(0, -1).join(", ")} and ${p[p.length - 1]}` : p.join(""); };

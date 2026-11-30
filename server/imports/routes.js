@@ -8,8 +8,8 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
-const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../../campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
-const PW = require("../../pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
+const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
+const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -164,8 +164,8 @@ app.post("/donors/import", requireAuth, wrap(async (req, res) => {
         // a gift-less file takes, which is exactly the file whose stages are
         // pure guesswork) was still writing them into `stage` as decisions.
         d._stageExplicit ? (d.stage || null) : null,
-        toDollars(require("../../money").inputCentsOr0(d.total, "total")),   // BUILD-73: cents preserved, was Math.round
-        toDollars(require("../../money").inputCentsOr0(d.lastAmount, "lastAmount")),   // BUILD-73: cents preserved, was Math.round
+        toDollars(require("../money/money").inputCentsOr0(d.total, "total")),   // BUILD-73: cents preserved, was Math.round
+        toDollars(require("../money/money").inputCentsOr0(d.lastAmount, "lastAmount")),   // BUILD-73: cents preserved, was Math.round
         d.lastGift || null,
         parseInt(d.gifts) || (d.total ? 1 : 0),
         JSON.stringify(Array.isArray(d.tags) ? d.tags : []),

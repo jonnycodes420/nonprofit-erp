@@ -7,7 +7,7 @@
 // refreshes every module's copy.
 // eslint-disable-next-line no-var, no-global-assign
 var __dirname = require("path").join(__dirname, "..", "..");   // server.js's folder, as the moved code expects
-const { storedCentsOr0 } = require("../../money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const __boot = require("./share");
 const __share = __boot.share;
 let AFTER, DB_READY, DONOR_ACCOUNTS_ENABLED, DONOR_MAIL_ADDR, RECOVERY_RATE_WINDOW_DAYS, RECOVERY_SECRET, RECURRING_CHANGE_KINDS, SEND_GATE, SYS_AUTO, VOL_DAYS, VOL_DAYS_READY, allocateReceiptNumber, applyReceiptTokens, crypto, dbReady, displayNameCase, donorMailDecision, getThemeAsset, money, newId, opsAlert, orgTime, orgToday, orgTz, portalCardTheme, publicAppUrl, query, queryTx, run, runTx, sendReceiptEmail, smartAmountsMod, sweepMissedRecurring, syncSource, testMode, toCents, toDollars, unsubscribeHeaders, withTransaction;
@@ -266,7 +266,7 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
 
   // COMMS-2 — the one rule (statementTotals.js): never more deductible than was
   // given, so a partial refund cannot leave a receipt claiming the old figure.
-  const _line = require("../../statementTotals").statementLines([{ ...gift, is_sample: false, dispute_status: null }]).lines[0];
+  const _line = require("../receipts/statementTotals").statementLines([{ ...gift, is_sample: false, dispute_status: null }]).lines[0];
   const deductibleAmount = toDollars(_line.deductibleCents);
   const receiptNumber = reissueAs || await allocateReceiptNumber(org.id);   // RECEIPTS-1: a reissue keeps its number, with a suffix
   // BUILD-64: the receipt's brand surface (band color + logo) comes from the
