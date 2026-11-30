@@ -95,6 +95,9 @@ const PROBE = () => {
   // nothing to choose, and panels a Clear left open.
   // the rows on screen by their words: a "Show N" must bring N rows whose words were not on screen before
   // the people on screen (their profile links): a list of people that names N must show N people it did not show before
+  // whether the list a control belongs to lists people: the nearest card, section or panel around it links a profile
+  dc.listsPeople = el => { const box = el && el.closest('section, [role=tabpanel], [role=dialog], .home-card, article, [data-testid]:not(button):not(a)');
+    return !!(box && box !== document.body && box.querySelector('a[href^="/donors/"]')); };
   dc.people = () => [...new Set([...document.querySelectorAll('.app-content a[href^="/donors/"]')].filter(shown).map(el => el.getAttribute("href").split(/[?#]/)[0]))];
   dc.rowTexts = () => [...new Set([...document.querySelectorAll('.app-content li, .app-content tr, .app-content [role=row], .app-content [data-testid$="-row"]')]
     .filter(shown).map(el => (el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 120)).filter(Boolean))];
@@ -127,9 +130,11 @@ async function clickAndWatch(page, scope, key, { onDialogBox, want = 0 } = {}) {
   const onDownload = d => { events.push("download"); d.cancel().catch(() => {}); };
   const onPopup = p => { events.push("new tab"); p.close().catch(() => {}); };
   page.on("request", onReq); page.on("dialog", onDlg); page.on("filechooser", onChooser); page.on("download", onDownload); ctx.on("page", onPopup);
-  const before = await page.evaluate(() => ({ url: location.href, muts: window.__dc.muts, dialogs: window.__dc.dialogs(), rows: window.__dc.rowTexts(), people: window.__dc.people() }));
-  // People when the screen lists people (a row redrawn in another layout is not a new row), else the rows' words.
-  const byPeople = before.people.length > 0, had = new Set(byPeople ? before.people : before.rows);
+  const before = await page.evaluate(([sc, k]) => ({ url: location.href, muts: window.__dc.muts, dialogs: window.__dc.dialogs(), rows: window.__dc.rowTexts(), people: window.__dc.people(),
+    listsPeople: window.__dc.listsPeople(window.__dc.find(sc, k)) }), [scope || null, key]);
+  // People when the control's own list links people (a row redrawn in another layout is not a new row: main's Show
+  // them redrew the same people), else the rows' words (deposits, a timeline, a portal's people).
+  const byPeople = before.listsPeople && before.people.length > 0, had = new Set(byPeople ? before.people : before.rows);
   // Some of the N may already be on screen elsewhere (Home's five, First thing), so it asks for most of them: at least
   // half. The fleet's Show them brought none.
   const need = Math.max(1, Math.ceil(want / 2));
