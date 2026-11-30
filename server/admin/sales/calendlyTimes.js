@@ -122,7 +122,11 @@ async function week(monday, now) {
 // { source: "calendly", tz, days, page, more } or { source: "unavailable", reason, link }.
 async function times(now = new Date(), { page = 0 } = {}) {
   const { BOOKING_URL } = await import("../../../shared/bookingLink.js");
-  if (!TOKEN()) return { source: "unavailable", reason: "no_token", link: BOOKING_URL };
+  // HONEST-5 item 5: with no token there are no times to read, and trying again changes nothing, so the
+  // page says so plainly (no Retry): "Times aren't connected on staging." Staging and production both
+  // ran without CALENDLY_API_TOKEN on 30 Nov; docs/needs-jonathan/HONEST-5.md has the line to add it.
+  if (!TOKEN()) return { source: "unavailable", reason: "no_token", retry: false, link: BOOKING_URL,
+    words: require("../../shared/stagingEnv").isStaging() ? "Times aren't connected on staging." : "Times aren't connected yet." };
   const p = Math.max(0, Math.min(MAX_PAGES - 1, Number(page) || 0));
   const days = nextWeekdays(now, PAGE_DAYS, p * PAGE_DAYS);
   const mondays = [...new Set(days.map(mondayOf))];
@@ -133,7 +137,7 @@ async function times(now = new Date(), { page = 0 } = {}) {
     return { source: "calendly", tz: TZ, tzWords: "All times Eastern · Google Meet", page: p, more: p < MAX_PAGES - 1,
       days: days.map(d => ({ date: d, ...dayLabel(d), slots: byDay.get(d).map(({ date, ...x }) => x) })) };
   } catch (e) {
-    return { source: "unavailable", reason: "unavailable", status: e.status || null, link: BOOKING_URL };
+    return { source: "unavailable", reason: "unavailable", status: e.status || null, retry: true, words: "Times didn't load.", link: BOOKING_URL };
   }
 }
 

@@ -25,6 +25,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ZAPIER as ZAPIER_TRUTH } from "../shared/connectionWords.js";   // HONEST-5 item 4: one answer about Zapier
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const rel = p => path.join(ROOT, p);
@@ -123,22 +124,29 @@ const WAITING_WHY = {
   // FIX-47: Intuit approved the app on 7 Oct 2026 and the production keys are
   // set. What still holds it back is Steward's own per-organization switch.
   "QuickBooks Online": "Intuit has approved Steward's QuickBooks app. Steward turns it on one organization at a time for now: ask us and we will turn it on for yours. Until it is on for yours, QuickBooks cannot be connected, and the bookkeeper file in Settings, Connections works without it.",
-  "Zapier": "The Zapier app is built and waiting on Zapier's review before it is listed.",
+  // HONEST-5 item 4: one answer about Zapier, the sentence the in-app card and the public page say.
+  "Zapier": ZAPIER_TRUTH.sentence,
   "Constant Contact": "The sign-in is built, and it is waiting on Constant Contact's keys.",
   "Forward-to-log email": "It is built and waiting on a final check that a forwarded email lands on the right person.",
 };
+// HONEST-5 item 4: the site's hand-typed table (CONNECTIONS) went with HONEST-2, and this builder
+// crashed reading it, so the committed index froze with Zapier "waiting on Zapier's review". The rows
+// are now the public list's own (server/connections/publicList.js, the list the site shows), plus the
+// provider registry's file-only sources. A row this builder can't confirm from code (an OAuth app's
+// keys live only on the server) keeps its WAITING_WHY line.
 export async function connectionTruth() {
-  const { CONNECTIONS } = await import(rel("client/src/marketing/data/connections.js"));
+  const { createRequire } = await import("node:module");
+  const req = createRequire(import.meta.url);
+  const { LINES } = req(rel("server/connections/publicList.js"));
   const { PROVIDERS } = await import(rel("shared/givingSources.js"));
-  const O = await import(rel("shared/oauth.js"));
-  const built = name => {
-    const n = name.toLowerCase();
-    return Object.values(PROVIDERS).some(p => n.includes(p.label.toLowerCase()))
-      || O.PROVIDER_KEYS.some(k => n.replace(/\s+/g, "").includes(k) || (k === "intuit" && n.includes("quickbooks")));
-  };
-  const rows = CONNECTIONS.map(([name, what, label]) => {
-    const status = label === "Live" ? "works" : (WAITING_WHY[name] || built(name)) ? "waiting" : "not built";
-    return { name, what: plain(what), status, why: status === "waiting" ? (WAITING_WHY[name] || "It is built and not yet offered to customers.") : null };
+  const named = [["Stripe", LINES.stripe], ["PayPal", LINES.paypal], ["Givebutter", LINES.givebutter], ["Zeffy", LINES.zeffy],
+    ["Square", LINES.square], ["QuickBooks Online", LINES.intuit], ["Xero", LINES.xero], ["Mailchimp", LINES.mailchimp],
+    ["Constant Contact", LINES.constantcontact], ["Gmail and Outlook", LINES.inbox], ["BCC address", LINES.bcc],
+    ["Bookkeeper file", LINES.bookkeeperFile], ["Open API", LINES.api], ["Webhooks", LINES.webhooks], ["Zapier", ""],
+    ["Spreadsheets and statements", LINES.statements, true], ["Donorbox", LINES.donorbox, true]];
+  const rows = named.map(([name, what, file]) => {
+    const status = WAITING_WHY[name] ? "waiting" : "works";
+    return { name, what: plain(what), status, why: status === "waiting" ? WAITING_WHY[name] : null, file: !!file };
   });
   for (const p of Object.values(PROVIDERS)) {
     if (rows.some(r => r.name.toLowerCase().includes(p.label.toLowerCase()))) continue;
@@ -148,7 +156,7 @@ export async function connectionTruth() {
 }
 const STATUS_WORD = { works: "works today", waiting: "is not available yet", "not built": "is not built" };
 // A waiting connection that some organizations already have says so.
-const STATUS_FOR = { "QuickBooks Online": "is not open to every organization yet" };
+const STATUS_FOR = { "QuickBooks Online": "is not open to every organization yet", "Zapier": "is " + ZAPIER_TRUTH.status };
 // FIX-47: what a not-built connection's card in Settings, Connections really
 // offers. A row's own line ("Gifts and recurring plans pulled in") says what it
 // WOULD do once built; printed beside "is not built" it read as a working card.

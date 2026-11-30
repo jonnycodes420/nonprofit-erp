@@ -98,15 +98,6 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
 
 // ── THE RAIL ───────────────────────────────────────────────────────────────
 const timeOf = at => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-function ago(at) {
-  if (!at) return null;
-  const mins = Math.round((Date.now() - new Date(at).getTime()) / 60000);
-  if (mins < 60) return mins <= 1 ? "a minute ago" : `${mins} minutes ago`;
-  const h = Math.round(mins / 60);
-  if (h < 24) return h === 1 ? "an hour ago" : `${h} hours ago`;
-  const d = Math.round(h / 24);
-  return d === 1 ? "yesterday" : `${d} days ago`;
-}
 
 export function RailCards({ cards, owners, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {
   if (!cards) return null;
@@ -155,9 +146,10 @@ export function RailCards({ cards, owners, OwnersCard, onNavigate, openProfile, 
       {cn.map(c => {
         const att = c.state === "attention";
         return (
+          // HONEST-5 item 2: the line is the card's own proof line from the server, the Connections page's words.
           <div key={c.id} data-testid="home-connection" data-state={c.state || ""} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", fontSize: 13.5, borderTop: "1px solid " + T.bg2, ...(att ? { borderLeft: "3px solid " + T.gold, paddingLeft: 8 } : {}) }}>
             <span style={{ fontWeight: 600, color: T.ink }}>{c.label}</span>
-            <span style={{ color: att ? T.ink : T.ink3, textAlign: "right" }}>{att ? <button type="button" style={{ ...LNK, fontSize: 13 }} onClick={() => onNavigate && onNavigate("settings", { section: "connections" })}>{c.words}</button> : c.at ? `Last read ${ago(c.at)}` : c.words}</span>
+            <span style={{ color: att ? T.ink : T.ink3, textAlign: "right" }}>{att ? <button type="button" style={{ ...LNK, fontSize: 13 }} onClick={() => onNavigate && onNavigate("settings", { section: "connections" })}>{c.words}</button> : c.last || c.words}</span>
           </div>
         );
       })}

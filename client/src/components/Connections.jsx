@@ -28,6 +28,7 @@ import { CreditCard, HandCoins, Smartphone, FileSpreadsheet, Mail, AtSign, Send,
 import { PrivacyLine, usePrivacy } from "./PrivacyPanel";
 import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
 import { FLOW_WORD, bucketOf, isBrass, FlowSentence, FileRow, UnavailableLine } from "./connections/flowParts";   // HONEST-1
+import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL } from "../../../shared/connectionWords.js";   // HONEST-5: one bucket per card
 import { useStatementUpload, lastFileLine } from "./connections/statementUpload";   // POLISH-15 item 5
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3 };
@@ -1161,7 +1162,9 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       icon: c.kind === "own_stripe" ? "stripe" : c.kind === "source" || c.kind === "statements" ? key : c.kind,
       name: c.label, line: c.subtitle, status, badge: status === "attention" ? { state: "attention", label: "Needs attention", reason: null } : c.badge,
       reason: reason || (c.kind === "statements" ? lastFileLine(c) : "") || (isFile && c.flow && c.connected ? c.flow.sentence : ""),
-      synced: sinceWord(c.lastSyncedAt || c.lastSentAt || c.lastGiftDate), button, proof: c.proof || null });
+      synced: sinceWord(c.lastSyncedAt || c.lastSentAt || c.lastGiftDate), button, proof: c.proof || null,
+      // HONEST-5 item 3: the server's one word for the card decides its bucket in the header.
+      bucket: status === "attention" ? "needs_you" : c.word ? c.word.bucket : null });
   }
   // DONORBOX HAS NO ADAPTER (LANDING-3). It is listed because people ask for
   // it, and it says what is true: its export comes in as a statement.
@@ -1181,7 +1184,8 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     const inboxBadge = badges.find(b => b.state === "attention") || badges[0] || null;
     cards.push({ key: "inbox", section: "inbox", icon: "inbox", name: "Gmail and Outlook",
       line: "Emails and meetings with people on file land on their timeline. Each person connects their own.",
-      badge: inboxBadge, status: inboxBadge && inboxBadge.state === "example" ? "example" : inboxBadge && inboxBadge.state === "attention" ? "attention" : st, reason: broken ? broken.lastError : st === "connected" ? `Connected as ${conn.map(p => p.address).filter(Boolean).join(", ")}.` : "",
+      badge: inboxBadge, status: inboxBadge && inboxBadge.state === "example" ? "example" : inboxBadge && inboxBadge.state === "attention" ? "attention" : st, reason: broken ? broken.lastError : inboxBadge && inboxBadge.state === "example" ? `${EXAMPLE_LABEL}: a made-up inbox (${conn.map(p => p.address).filter(Boolean).join(", ")}).`   // HONEST-5 item 1
+        : st === "connected" ? `Connected as ${conn.map(p => p.address).filter(Boolean).join(", ")}.` : "",
       synced: sinceWord(last), note: privacy && privacy.on ? <PrivacyLine data={privacy} /> : null,
       button: { kind: st === "attention" ? "fix" : st === "connected" ? "manage" : "connect", label: st === "attention" ? "Fix" : st === "connected" ? "Manage" : "Connect",
         opens: true, onClick: () => toggle("inbox"),
@@ -1232,28 +1236,29 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
         opens: true, onClick: () => toggle("webhooks"), detail: hookDetail } });
     const zap = eps.filter(e => /zapier\.com/i.test(e.url || ""));
     cards.push({ key: "zapier", section: "api", icon: "zapier", name: "Zapier",
-      // HONEST-4 item 5: Zapier as Zapier: what its app triggers and does, never each app it reaches.
-      line: "Zapier: connect to 6,000+ apps. Starts a Zap on New gift, New person or Stage changed; can Create person, Record gift or Add note.",
+      // HONEST-5 item 4: Zapier's one true line (shared/connectionWords.js), the help article's and the public page's.
+      line: ZAPIER.line,
       status: zap.length ? "connected" : "not_connected",
       reason: zap.length ? `${zap.length} ${zap.length === 1 ? "Zap is" : "Zaps are"} listening.` : "",
       button: { kind: zap.length ? "manage" : "connect", label: zap.length ? "Manage" : "Connect", opens: true, onClick: () => toggle("zapier"),
         detail: () => (
           <div data-testid="zapier-detail" style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px", fontSize: 13, color: T.ink, lineHeight: 1.6 }}>
+            <p style={{ margin: "0 0 8px" }}>{ZAPIER.sentence}</p>
             <ol style={{ margin: 0, paddingLeft: 20 }}>
-              <li>Make an API key on the API keys card, named for the Zap.</li>
-              <li>In Zapier, choose Steward as the app and paste the key when it asks.</li>
-              <li>Each Zap that listens for a gift shows up here and under Webhooks.</li>
+              {ZAPIER.steps.map(x => <li key={x}>{x}</li>)}
             </ol>
-            <div style={{ marginTop: 8 }}><a href="/connections#api" style={{ color: T.ink, fontWeight: 700 }}>About the Steward API</a></div>
+            <div style={{ marginTop: 8 }}><a href="/connections#api" style={{ color: T.ink, fontWeight: 700 }}>About API keys and webhooks</a></div>
           </div>) } });
   }
 
   // ── The summary line ───────────────────────────────────────────────────
-  // HONEST-1: three buckets, each counted from the same status the cards show.
-  const nConn = cards.filter(c => bucketOf(c.status) === "working").length;
-  const nWait = cards.filter(c => bucketOf(c.status) === "waiting").length;
-  const nAtt = cards.filter(c => bucketOf(c.status) === "needs_you").length;
-  const shown = filter ? cards.filter(c => bucketOf(c.status) === filter) : cards;
+  // HONEST-5 item 3: every card in exactly one bucket, from its one status (shared/connectionWords.js):
+  // working, needs you (stopped, silent or waiting), examples, file tools, not connected. Each number
+  // filters to its own cards, and the line under it says what each word means.
+  const bucketOfCard = c => c.bucket || wordBucket({ badgeState: c.badge ? c.badge.state : null, status: c.status,
+    file: c.section === "files" || c.key === "bookkeeper-file" });
+  const counts = Object.fromEntries(BUCKETS.map(b => [b, cards.filter(c => bucketOfCard(c) === b).length]));
+  const shown = filter ? cards.filter(c => bucketOfCard(c) === filter) : cards;
   const order = c => { const i = GIVING_ORDER.indexOf(c.key); return i < 0 ? 99 : i; };
   const sumBtn = (on) => ({ background: "none", border: "none", padding: 0, font: "inherit", fontWeight: 700, cursor: "pointer",
     textDecoration: "underline", textUnderlineOffset: 3, color: on ? T.gold700 : T.ink });
@@ -1263,15 +1268,16 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       <style>{PAGE_CSS}</style>
       {stmt.node}
       <div data-testid="connections-summary" style={{ fontSize: 15, color: T.ink, lineHeight: 1.6 }}>
-        <button type="button" data-testid="summary-connected" aria-pressed={filter === "working"} style={sumBtn(false)}
-          onClick={() => setFilter(f => f === "working" ? "" : "working")}>{nConn} working</button>
-        {", "}
-        {nWait > 0 && <><button type="button" data-testid="summary-waiting" aria-pressed={filter === "waiting"} style={sumBtn(false)}
-          onClick={() => setFilter(f => f === "waiting" ? "" : "waiting")}>{nWait} connected but not flowing yet</button>{", "}</>}
-        <button type="button" data-testid="summary-attention" aria-pressed={filter === "needs_you"} style={sumBtn(nAtt > 0)}
-          onClick={() => setFilter(f => f === "needs_you" ? "" : "needs_you")}>{nAtt} {nAtt === 1 ? "needs" : "need"} you</button>
-        .
+        {BUCKETS.filter(b => b === "working" || b === "needs_you" || counts[b]).map((b, i, all) => (
+          <span key={b}>
+            <button type="button" data-testid={"summary-" + b} data-count={counts[b]} aria-pressed={filter === b} title={BUCKET_WORDS[b].definition}
+              style={sumBtn(b === "needs_you" && counts[b] > 0)} onClick={() => setFilter(f => f === b ? "" : b)}>
+              {counts[b]} {counts[b] === 1 ? BUCKET_WORDS[b].one : BUCKET_WORDS[b].many}</button>{i < all.length - 1 ? ", " : "."}
+          </span>))}
         {filter && <button type="button" onClick={() => setFilter("")} style={{ ...sumBtn(false), fontWeight: 600, color: T.ink3, marginLeft: 12 }}>Show every connection</button>}
+        <div data-testid="connections-summary-defs" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55, marginTop: 4, maxWidth: 760 }}>
+          {BUCKETS.filter(b => b === "working" || b === "needs_you" || counts[b]).map(b => <span key={b}><b style={{ color: T.ink }}>{BUCKET_WORDS[b].many[0].toUpperCase() + BUCKET_WORDS[b].many.slice(1)}</b>: {BUCKET_WORDS[b].definition} </span>)}
+        </div>
       </div>
       {msg && <div role="status" style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
 

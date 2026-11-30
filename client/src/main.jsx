@@ -74,6 +74,7 @@ const ForgotPasswordPage = React.lazy(() => import("./pages/ForgotPasswordPage")
 const ResetPasswordPage  = React.lazy(() => import("./pages/ResetPasswordPage"));
 const SignedUpPage       = React.lazy(() => import("./pages/SignedUpPage"));
 const TermsPage          = React.lazy(() => import("./pages/TermsPage"));
+const NotFoundPage       = React.lazy(() => import("./pages/NotFoundPage"));   // HONEST-5 item 6
 const PrivacyPage        = React.lazy(() => import("./pages/PrivacyPage"));
 // PERF-3: Vercel's page-view and Speed Insights beacons add their scripts a few
 // seconds after the page has loaded. Drawn with the app, their two requests
@@ -210,6 +211,10 @@ function RequireOnboarded({ children }) {
   return children;
 }
 
+function NotFound() {
+  const { auth } = useAuth();
+  return <NotFoundPage signedIn={!!auth} />;
+}
 function PublicOnly({ children }) {
   const { auth } = useAuth();
   if (auth) {
@@ -317,6 +322,8 @@ function Root() {
               Checkout; the step-by-step /welcome is one link away. */}
           <Route path="/setup"     element={<RequireAuth><SetupPage /></RequireAuth>} />
           <Route path="/today"     element={<Navigate to="/dashboard" replace />} />
+          {/* HONEST-5: /app went through "*" to "/"; with "*" a 404 now, it says where it goes itself. */}
+          <Route path="/app"       element={<Navigate to="/dashboard" replace />} />
           {/* NAV-1 §2 — the dashboards folded into Reports, so an old
               /dashboards bookmark lands on the board dashboard inside it.
               `?report=` is the one mechanism App.jsx already uses for a link
@@ -400,7 +407,8 @@ function Root() {
           {/* HONEST-1: the draft is not the policy in effect; vercel.json redirects it at the edge too. */}
           <Route path="/legal/privacy"    element={<Navigate to="/privacy" replace />} />
           <Route path="/legal/terms"      element={<Navigate to="/terms" replace />} />   {/* HONEST-2 item 2 */}
-          <Route path="*"                 element={<Navigate to="/" replace />} />
+          {/* HONEST-5 item 6: an unknown address is a real 404 with a way home, never a silent redirect. */}
+          <Route path="*"                 element={<NotFound />} />
         </Routes>
         </React.Suspense>
         </Sentry.ErrorBoundary>

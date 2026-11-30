@@ -194,7 +194,7 @@ function Header() {
 const FOOTER = [
   ["Solutions", [["/platform", "Platform overview"], ["/crm", "Steward CRM"], ["/volunteer", "Steward Volunteer"], ["/agent", "Steward Agent"], ["/connections", "Connections"], ["/features", "All features"], [HOW_IT_WORKS_HREF, "How it works"]]],
   ["Learn", [["/why", "The case for retention"], ["/articles", "Articles"], ["/guides", "Guides"], ["/templates", "Templates"], ["/research", "Research"], ["/tools", "Free tools"], ["/partners", "Partners"], ["/faq", "FAQ"]]],
-  ["Customer resources", [["/login", "Log in"], ["/help", "Help center"], ["/help#ask", "? Ask a question"], [OPEN_API_HREF, "API documentation"], ["/whats-new", "What's new"], ["/move", "Moving to Steward"]]],
+  ["Customer resources", [["/login", "Log in"], ["/help", "Help center"], ["/help#ask", "? Ask a question"], [OPEN_API_HREF, "API keys and webhooks"], ["/whats-new", "What's new"], ["/move", "Moving to Steward"]]],
   ["Company", [["/about", "About us"], ["/leadership", "Leadership"], ["/security", "Security and trust"], ["/for", "Who it's for"], ["/partners", "Partner with us"], ["/contact", "Contact"]]],
   ["Featured guides", [["/guides/first-year-retention", "The first-year retention plan"], ["/guides/major-donor-visits", "Major donor visits for small shops"], ["/articles/state-of-retention", "The state of donor retention"]]],
 ];
@@ -207,7 +207,8 @@ function Footer() {
           {FOOTER.map(([h, links]) => <div key={h}><h5>{h}</h5>{links.map(([href, t]) => <A href={href} key={t}>{t}</A>)}</div>)}
         </div>
         <div className="legal">
-          <span>{copyrightLine()} · {LEGAL_ENTITY_ADDRESS.city}, {LEGAL_ENTITY_STATE}</span>
+          {/* HONEST-5 item 6: one text node. As three ("Wilmore<!-- -->, <!-- -->Kentucky") a reader that trims each node said "Wilmore,Kentucky". */}
+          <span>{`${copyrightLine()} · ${LEGAL_ENTITY_ADDRESS.city}, ${LEGAL_ENTITY_STATE}`}</span>
           <span><A href="/security">Security</A> / <A href="/terms">Terms</A> / <A href="/privacy">Privacy</A> / <A href="/legal/accessibility">Accessibility</A></span>
         </div>
       </div>

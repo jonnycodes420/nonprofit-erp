@@ -31,9 +31,13 @@ const FINE = "You'll get a calendar invite and a reminder. Nothing else.";
 const bookWords = (day, slot) => `Book ${day.dow}, ${day.mon} ${day.day} at ${slot.time} ${slot.ampm}`;
 // HONEST-4 item 7: when the times can't be read, the page says so at once, with the calendar's link.
 export const TIMES_FAILED = "Times didn't load.";
-function TimesFailed({ href }) {
-  return <p className="bk-none" role="status" data-book-failed>{TIMES_FAILED}{" "}
-    <a href={href} target="_blank" rel="noreferrer" data-book-failed-link>{DIRECT_WORDS}</a>. {EMAIL_LINE}</p>;
+// HONEST-5 item 5: the page says WHY there are no times, in the server's words. When nothing is
+// connected ("Times aren't connected on staging.") a retry can't help, so there is none; when a read
+// failed or was slow, Retry asks again, every time, and the calendar's link is always beside it.
+function TimesFailed({ href, words, onRetry }) {
+  return <p className="bk-none" role="status" data-book-failed data-book-reason={onRetry ? "failed" : "not-connected"}>{words || TIMES_FAILED}{" "}
+    {onRetry && <><button type="button" className="bk-link" data-book-retry onClick={onRetry}>Retry</button>{" or "}</>}
+    <a href={href} target="_blank" rel="noreferrer" data-book-failed-link>{onRetry ? DIRECT_WORDS.charAt(0).toLowerCase() + DIRECT_WORDS.slice(1) : DIRECT_WORDS}</a>. {EMAIL_LINE}</p>;
 }
 
 function Founder() {
@@ -60,15 +64,17 @@ function Card({ code }) {
 
   // HONEST-4 item 7: three weeks a page; "Later dates" asks for the next. No answer in 5 s, or no
   // times to read, and the card says "Times didn't load" with the calendar's link: never a spinner.
+  const [tries, setTries] = useState(0);   // HONEST-5 item 5: each Retry asks again
+  const retry = () => { setT(null); setTries(n => n + 1); };
   useEffect(() => {
     let alive = true;
-    const failed = { source: "unavailable", link: BOOKING_URL };
+    const failed = { source: "unavailable", retry: true, link: BOOKING_URL };
     setT(x => (x && x.source === "calendly" ? { ...x, loading: true } : x));
     fetch(API + "/public/book/times?page=" + page).then(r => (r.ok ? r.json() : failed)).catch(() => failed)
       .then(j => { if (!alive) return; setT(j); setSlot(null); const first = (j.days || []).findIndex(d => d.slots.length); setDayI(first < 0 ? 0 : first); });
     const slow = setTimeout(() => { if (alive) setT(x => (x && !x.loading ? x : failed)); }, SLOW_MS);
     return () => { alive = false; clearTimeout(slow); };
-  }, [page]);
+  }, [page, tries]);
 
   const live = !!t && t.source === "calendly";
   const day = live ? t.days[dayI] : null;
@@ -108,7 +114,7 @@ function Card({ code }) {
   if (state === "link") return <div className="bk-card" data-book-card data-book-state="link">
     <h2 className="bk-h2">Thanks. Now pick a time</h2>
     <div className="bk-sub">All times Eastern · Google Meet</div>
-    <TimesFailed href={(t && t.link) || BOOKING_URL} />
+    <TimesFailed href={(t && t.link) || BOOKING_URL} words={t && t.words} />
     <p className="bk-fine">{FINE}</p>
   </div>;
 
@@ -125,7 +131,7 @@ function Card({ code }) {
       <label htmlFor="book-system" className="bk-f">Using today<select id="book-system" name="currentSystem" value={f.currentSystem} onChange={set("currentSystem")}>{USING.map(u => <option key={u}>{u}</option>)}</select></label>
     </div>
     <label htmlFor="book-website" aria-hidden="true" style={{ position: "absolute", left: -10000, width: 1, height: 1, overflow: "hidden" }}>Website<input id="book-website" tabIndex={-1} autoComplete="off" name="website" value={f.website} onChange={set("website")} /></label>
-    {t && t.source !== "calendly" && <TimesFailed href={t.link || BOOKING_URL} />}
+    {t && t.source !== "calendly" && <TimesFailed href={t.link || BOOKING_URL} words={t.words} onRetry={t.retry === false ? null : retry} />}
     {live && <>
       <div className="bk-days" role="radiogroup" aria-label="Day" data-book-page-n={t.page || 0}>
         {t.days.map((d, i) => <button type="button" key={d.date} role="radio" aria-checked={i === dayI} data-book-day={d.date} data-open={d.slots.length}

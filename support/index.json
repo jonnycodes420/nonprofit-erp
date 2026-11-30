@@ -6,7 +6,7 @@
   "faq": 16,
   "feature": 40,
   "messaging": 4,
-  "connection": 19
+  "connection": 20
  },
  "passages": [
   {
@@ -499,7 +499,7 @@
    "link": "/help/fundraising",
    "route": "/app/fundraising",
    "screen": "fundraising",
-   "text": "Start a giving page with \"New giving page\" under Giving pages & forms. Each page has \"Edit in editor\", \"Open page\", \"Copy link\" and \"QR and embed\". Nothing changes for donors until you publish.\n\"Propose a recurring gift\" under Recurring emails the donor a proposal. Nothing changes until they accept, and the link lasts 14 days.\nWhen a bank reissues a card, Stripe can update the saved card by itself, and Steward notes it on the donor's timeline and counts it on Recurring under \"Cards updated automatically\". Whether a card is updated depends on the card network and on your organization's own Stripe account; a card that is not updated still goes to failed-card recovery.\nEvery plan includes the Pipeline. Moving a card asks what happened.\nProposals are started from a person's record with \"+ New proposal\". Plans never send anything.\n\"Mark as sent\" under Acknowledgments records the gifts as thanked by letter. It does not send anything."
+   "text": "Start a giving page with \"New giving page\" under Giving pages & forms. Each page has \"Edit in editor\", \"Open page\", \"Copy link\" and \"QR and embed\". Nothing changes for donors until you publish.\n\"Propose a recurring gift\" under Recurring emails the donor a proposal. Nothing changes until they accept, and the link lasts 14 days.\nWhen a bank reissues a card, Stripe can update the saved card by itself, and Steward notes it on the donor's timeline and counts it on Recurring under \"Cards updated automatically\". Whether a card is updated depends on the card network and on your organization's own Stripe account; a card that is not updated still goes to failed-card recovery.\nThe Pipeline is part of Steward. Moving a card asks what happened.\nProposals are started from a person's record with \"+ New proposal\". Plans never send anything.\n\"Mark as sent\" under Acknowledgments records the gifts as thanked by letter. It does not send anything."
   },
   {
    "id": "help:events:0",
@@ -709,7 +709,7 @@
    "link": "/help/finance",
    "route": "/app/finance",
    "screen": "finance",
-   "text": "Every plan includes Finance. It starts hidden for volunteer coordinators, who can show it again by customizing their sidebar."
+   "text": "Finance is part of Steward. It starts hidden for volunteer coordinators, who can show it again by customizing their sidebar."
   },
   {
    "id": "help:finance:2",
@@ -1029,7 +1029,7 @@
    "link": "/help/settings-organisation-team",
    "route": "/app/settings?section=org",
    "screen": "settings:org",
-   "text": "You cannot remove yourself. Every plan lets you add as many people as you need."
+   "text": "You cannot remove yourself. Your plan sets how many people can sign in; Settings, Billing shows it."
   },
   {
    "id": "help:settings-connections:0",
@@ -3327,7 +3327,7 @@
    "link": "/faq",
    "route": null,
    "screen": null,
-   "text": "As many as you like, on every plan."
+   "text": "Your plan sets the number of seats. We go through it with you on the call."
   },
   {
    "id": "faq:7",
@@ -3427,7 +3427,7 @@
    "link": "/faq",
    "route": null,
    "screen": null,
-   "text": "Pricing depends on the size of your donor file and comes with hands-on setup. Everything is included, with your whole team and no platform fee. We'll walk you through it on a call."
+   "text": "Pricing depends on the size of your donor file and comes with hands-on setup, with no platform fee on gifts. We'll walk you through it on a call."
   },
   {
    "id": "feature:drift:0",
@@ -3817,7 +3817,7 @@
    "link": "/features/finance",
    "route": null,
    "screen": null,
-   "text": "A gift file your bookkeeper trusts.\nStripe payouts matched to their gifts, fees shown, and a monthly gift file for your bookkeeper that foots to the cent.\nGifts flow in: From Stripe and your other giving tools.\nPayouts matched: Every payout checked against its gifts, fees included.\nHand off the file: A clean monthly file for your bookkeeper, by fund.\nIncluded: Stripe payouts matched, Fees shown per gift, Gifts by fund, Monthly bookkeeper file, Xero, connected from Settings, QuickBooks direct, coming."
+   "text": "A gift file your bookkeeper trusts.\nStripe payouts matched to their gifts, fees shown, and a monthly gift file for your bookkeeper that foots to the cent.\nGifts flow in: From Stripe and your other giving tools.\nPayouts matched: Every payout checked against its gifts, fees included.\nHand off the file: A clean monthly file for your bookkeeper, by fund.\nIncluded: Stripe payouts matched, Fees shown per gift, Gifts by fund, Monthly bookkeeper file."
   },
   {
    "id": "feature:receipts:0",
@@ -3881,61 +3881,6 @@
    "text": "Stripe works today. Gifts and payouts flow in; every payout matched to its gifts. Connect it in Settings, Connections."
   },
   {
-   "id": "connection:spreadsheets-and-csv",
-   "source": "connection",
-   "title": "Connections",
-   "heading": "Spreadsheets and CSV",
-   "link": "/connections",
-   "route": "/app/settings?section=connections",
-   "screen": null,
-   "status": "works",
-   "text": "Spreadsheets and CSV works today. Any export, mapped once and remembered. Connect it in Settings, Connections."
-  },
-  {
-   "id": "connection:bookkeeper-file",
-   "source": "connection",
-   "title": "Connections",
-   "heading": "Bookkeeper file",
-   "link": "/connections",
-   "route": "/app/settings?section=connections",
-   "screen": null,
-   "status": "works",
-   "text": "Bookkeeper file works today. A monthly gift file that foots to the cent. Connect it in Settings, Connections."
-  },
-  {
-   "id": "connection:open-api",
-   "source": "connection",
-   "title": "Connections",
-   "heading": "Open API",
-   "link": "/connections",
-   "route": "/app/settings?section=connections",
-   "screen": null,
-   "status": "works",
-   "text": "Open API works today. Scoped keys and webhooks for your own tools. Connect it in Settings, Connections."
-  },
-  {
-   "id": "connection:mailchimp",
-   "source": "connection",
-   "title": "Connections",
-   "heading": "Mailchimp",
-   "link": "/connections",
-   "route": "/app/settings?section=connections",
-   "screen": null,
-   "status": "works",
-   "text": "Mailchimp works today. Audiences and tags kept in step with Steward. Connect it in Settings, Connections."
-  },
-  {
-   "id": "connection:gmail-and-outlook",
-   "source": "connection",
-   "title": "Connections",
-   "heading": "Gmail and Outlook",
-   "link": "/connections",
-   "route": "/app/settings?section=connections",
-   "screen": null,
-   "status": "works",
-   "text": "Gmail and Outlook works today. Emails with donors land on their profile. Google shows a one-time unverified-app screen until our verification is finished. Connect it in Settings, Connections."
-  },
-  {
    "id": "connection:paypal",
    "source": "connection",
    "title": "Connections",
@@ -3958,6 +3903,17 @@
    "text": "Givebutter works today. Campaign gifts pulled in. Connect it in Settings, Connections."
   },
   {
+   "id": "connection:zeffy",
+   "source": "connection",
+   "title": "Connections",
+   "heading": "Zeffy",
+   "link": "/connections",
+   "route": "/app/settings?section=connections",
+   "screen": null,
+   "status": "works",
+   "text": "Zeffy works today. Gifts come in and are watched for gaps. Connect it in Settings, Connections."
+  },
+  {
    "id": "connection:square",
    "source": "connection",
    "title": "Connections",
@@ -3969,28 +3925,6 @@
    "text": "Square works today. Sales and donations read in. Connect it in Settings, Connections."
   },
   {
-   "id": "connection:xero",
-   "source": "connection",
-   "title": "Connections",
-   "heading": "Xero",
-   "link": "/connections",
-   "route": null,
-   "screen": null,
-   "status": "waiting",
-   "text": "Xero is not available yet. Each gift sent to your books as one bank transaction when you press Sync. Being verified with a first organization. It is built and being checked with a first organization before it is offered to everyone."
-  },
-  {
-   "id": "connection:donorbox",
-   "source": "connection",
-   "title": "Connections",
-   "heading": "Donorbox",
-   "link": "/connections",
-   "route": null,
-   "screen": null,
-   "status": "not built",
-   "text": "Donorbox is not built. Once built: gifts and recurring plans pulled in. Settings, Connections has a Donorbox card in the Giving section, but it does not connect to Donorbox: its only button is \"Import a file\", for Donorbox's gift export as a statement file. Nothing comes in from Donorbox on its own."
-  },
-  {
    "id": "connection:quickbooks-online",
    "source": "connection",
    "title": "Connections",
@@ -3999,18 +3933,29 @@
    "route": null,
    "screen": null,
    "status": "waiting",
-   "text": "QuickBooks Online is not open to every organization yet. Direct connection. Intuit has approved Steward's QuickBooks app. Steward turns it on one organization at a time for now: ask us and we will turn it on for yours. Until it is on for yours, QuickBooks cannot be connected, and the bookkeeper file in Settings, Connections works without it."
+   "text": "QuickBooks Online is not open to every organization yet. Each gift sent to your books, fund by fund. Intuit has approved Steward's QuickBooks app. Steward turns it on one organization at a time for now: ask us and we will turn it on for yours. Until it is on for yours, QuickBooks cannot be connected, and the bookkeeper file in Settings, Connections works without it."
   },
   {
-   "id": "connection:zapier",
+   "id": "connection:xero",
    "source": "connection",
    "title": "Connections",
-   "heading": "Zapier",
+   "heading": "Xero",
    "link": "/connections",
    "route": null,
    "screen": null,
    "status": "waiting",
-   "text": "Zapier is not available yet. Connect hundreds of other tools. The Zapier app is built and waiting on Zapier's review before it is listed."
+   "text": "Xero is not available yet. Each gift sent to your books as one bank transaction. It is built and being checked with a first organization before it is offered to everyone."
+  },
+  {
+   "id": "connection:mailchimp",
+   "source": "connection",
+   "title": "Connections",
+   "heading": "Mailchimp",
+   "link": "/connections",
+   "route": "/app/settings?section=connections",
+   "screen": null,
+   "status": "works",
+   "text": "Mailchimp works today. Your audience read in, and campaigns read back. Connect it in Settings, Connections."
   },
   {
    "id": "connection:constant-contact",
@@ -4021,29 +3966,95 @@
    "route": null,
    "screen": null,
    "status": "waiting",
-   "text": "Constant Contact is not available yet. List sync. The sign-in is built, and it is waiting on Constant Contact's keys."
+   "text": "Constant Contact is not available yet. Your list read in, and campaigns read back. The sign-in is built, and it is waiting on Constant Contact's keys."
   },
   {
-   "id": "connection:forward-to-log-email",
+   "id": "connection:gmail-and-outlook",
    "source": "connection",
    "title": "Connections",
-   "heading": "Forward-to-log email",
-   "link": "/connections",
-   "route": null,
-   "screen": null,
-   "status": "waiting",
-   "text": "Forward-to-log email is not available yet. Copy a Steward address on any email to log it. It is built and waiting on a final check that a forwarded email lands on the right person."
-  },
-  {
-   "id": "connection:zeffy",
-   "source": "connection",
-   "title": "Connections",
-   "heading": "Zeffy",
+   "heading": "Gmail and Outlook",
    "link": "/connections",
    "route": "/app/settings?section=connections",
    "screen": null,
    "status": "works",
-   "text": "Zeffy works today. In Zeffy, an admin opens Settings, then Integrations, chooses API, and copies the key. Connect it in Settings, Connections."
+   "text": "Gmail and Outlook works today. Emails and meetings with people on file land on their timeline. Connect it in Settings, Connections."
+  },
+  {
+   "id": "connection:bcc-address",
+   "source": "connection",
+   "title": "Connections",
+   "heading": "BCC address",
+   "link": "/connections",
+   "route": "/app/settings?section=connections",
+   "screen": null,
+   "status": "works",
+   "text": "BCC address works today. Copy a Steward address on any email to log it to the person it names. Connect it in Settings, Connections."
+  },
+  {
+   "id": "connection:bookkeeper-file",
+   "source": "connection",
+   "title": "Connections",
+   "heading": "Bookkeeper file",
+   "link": "/connections",
+   "route": "/app/settings?section=connections",
+   "screen": null,
+   "status": "works",
+   "text": "Bookkeeper file works today. A monthly gift file that foots to the cent. Nothing to connect. Connect it in Settings, Connections."
+  },
+  {
+   "id": "connection:open-api",
+   "source": "connection",
+   "title": "Connections",
+   "heading": "Open API",
+   "link": "/connections",
+   "route": "/app/settings?section=connections",
+   "screen": null,
+   "status": "works",
+   "text": "Open API works today. Scoped keys for your own tools. Connect it in Settings, Connections."
+  },
+  {
+   "id": "connection:webhooks",
+   "source": "connection",
+   "title": "Connections",
+   "heading": "Webhooks",
+   "link": "/connections",
+   "route": "/app/settings?section=connections",
+   "screen": null,
+   "status": "works",
+   "text": "Webhooks works today. Steward posts to an address you choose when something happens. Connect it in Settings, Connections."
+  },
+  {
+   "id": "connection:zapier",
+   "source": "connection",
+   "title": "Connections",
+   "heading": "Zapier",
+   "link": "/connections",
+   "route": null,
+   "screen": null,
+   "status": "waiting",
+   "text": "Zapier is not listed in Zapier's app directory yet. Steward's Zapier app is built but not yet listed in Zapier's app directory, so searching Zapier for Steward finds nothing today. Until it is listed, an API key connects Steward to Zapier through Zapier's own Webhooks by Zapier step, or to any tool of your own."
+  },
+  {
+   "id": "connection:spreadsheets-and-statements",
+   "source": "connection",
+   "title": "Connections",
+   "heading": "Spreadsheets and statements",
+   "link": "/connections",
+   "route": "/app/settings?section=connections",
+   "screen": null,
+   "status": "works",
+   "text": "Spreadsheets and statements works today. A bank statement, a spreadsheet or any export, mapped once and remembered. There is no live connection to read: you drop in its export or statement in Settings, Connections."
+  },
+  {
+   "id": "connection:donorbox",
+   "source": "connection",
+   "title": "Connections",
+   "heading": "Donorbox",
+   "link": "/connections",
+   "route": "/app/settings?section=connections",
+   "screen": null,
+   "status": "works",
+   "text": "Donorbox works today. Its gift export comes in as a file. There is no live connection to read: you drop in its export or statement in Settings, Connections."
   },
   {
    "id": "connection:cash-app",
