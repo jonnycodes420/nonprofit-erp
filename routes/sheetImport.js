@@ -1409,6 +1409,7 @@ app.get("/sheet-import/jobs", requireAuth, wrap(async (req, res) => {
   res.json({ jobs });
 }));
 
+require("../server/imports/setAsideFix").mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, recordGift, orgToday: ctx.orgToday, orgTz: ctx.orgTz });   // ATLAS-14: set-aside rows fixed
 // IMPORT-4 · "Use the event date for these 106 gifts": one click dates every
 // gift this run brought in with no date, and the event too when the file never
 // gave its day. Optional, never required; once dated they count in This year,

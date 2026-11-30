@@ -39,6 +39,8 @@ import { openCheckSnap } from "./CheckSnap";   // CHECK-2
 import { MicGlyph } from "./TellStewardOpen";   // SWEEP-6
 import AtlasAnswer from "./atlas/AtlasAnswer";
 import GroupPlanCard from "./atlas/GroupPlanCard";   // ATLAS-7: one confirm for a group, then Do it
+import FixCard from "./atlas/FixCard";   // ATLAS-14: every row it would write, then Approve
+import { readScreen } from "../lib/atlasScreen";   // ATLAS-14: what the page behind shows
 import ProposalCard from "./atlas/ProposalCard";   // SENDS-1: nothing is written until Save   // ATLAS-3: a list is a list, a person is what we know
 import { continueThread, askBody, newProgressKey } from "../lib/atlasThread";   // ATLAS-3: Tell me more keeps the thread
 import { LIMITED_HEADER } from "../../../shared/atlasReading.js";   // ATLAS-11 item 5: one steady line in the header
@@ -211,7 +213,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
     setPending({ text: words, lines: previewLines(words) });
     setRequest(null); setAnswers({}); setBusy(true); setErr("");
     try {
-      const r = await apiFetch("/atlas", { method: "POST", body: JSON.stringify(askBody(words, { source, donorId: donor ? donor.id : undefined, thread: threadNow, progressKey: watch() })) });
+      const r = await apiFetch("/atlas", { method: "POST", body: JSON.stringify(askBody(words, { source, donorId: donor ? donor.id : undefined, thread: threadNow, progressKey: watch(), screen: readScreen() })) });
       setRequest(r.request);
       track("tell_steward_used", { input: source, on_profile: !!donor, follow_up: !!threadNow, outcome: (r.request && r.request.status) || "none" });   // ANALYTICS-1: never the words
       if (r.request && r.request.status === "done") told({ memoId: r.request.id });   // the page behind shows it at once
@@ -249,6 +251,14 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
     setBusy(false);
   }
   // SENDS-1: Save writes what the card lists, with her edits, once.
+  // ATLAS-14: Approve, Undo or Discard one card; the page behind re-reads what it touched.
+  async function fixAct(id, verb) {
+    setBusy(true); setErr("");
+    const put = f => f && setRequest(cur => (cur ? { ...cur, fixes: (cur.fixes || []).map(x => (x.id === f.id ? f : x)) } : cur));
+    try { const r = await apiFetch(`/atlas/fixes/${encodeURIComponent(id)}/${verb}`, { method: "POST", body: "{}" }); put(r.fix); told({ memoId: request && request.id }); }
+    catch (e) { put(e && e.fix); setErr(said(e)); }
+    setBusy(false);
+  }
   async function save(proposalId, items) {
     setBusy(true); setErr("");
     try {
@@ -279,7 +289,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
 
   return (
     <Modal onClose={onClose} title={name} subtitle={limited ? <span data-testid="atlas-limited">{offHeader || LIMITED_HEADER}</span> : sub} width={560} align={phone ? "top" : "center"} ariaLabel={name}>
-      <div data-testid="tell-steward-sheet" data-atlas="panel" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div data-testid="tell-steward-sheet" data-atlas="panel" data-atlas-dialog="1" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {err && <div role="alert" style={{ background: T.cream || "#F0EDE6", color: T.ink, borderRadius: 10, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.45 }}>{err}</div>}
         {micTip && !request && <div data-testid="tell-mic-tip" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.45 }}>{SAFARI_MIC_TIP}</div>}
 
@@ -372,6 +382,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
             <button data-testid="atlas-do-all-button" disabled={busy} onClick={() => act(`/atlas/${request.id}/all`)} style={btn(true)}>Do all of this</button>
           </div>}
           <GroupPlanCard request={request} busy={busy} onGo={go} onDo={() => act(`/atlas/${request.id}/group`)} onDiscard={id => act(`/atlas/actions/${id}/dismiss`)} />
+          {(request.fixes || []).map(f => <FixCard key={f.id} fix={f} busy={busy} onApprove={id => fixAct(id, "approve")} onUndo={id => fixAct(id, "undo")} onDiscard={id => fixAct(id, "discard")} />)}
           <ProposalCard key={(request.proposal && request.proposal.id) || "none"} request={request} busy={busy} onSave={save} onDiscard={() => act(`/atlas/${request.id}/discard`)} />
           <ul data-testid="atlas-lines" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" }}>
             {lines.map(l => <li key={l.id} data-testid="atlas-line" data-kind={l.kind} data-state={l.state}
