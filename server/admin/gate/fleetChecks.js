@@ -23,7 +23,8 @@
 //        own PASS verdict; with no verdict either, it is not done (nothing the fleet can verify).
 "use strict";
 
-const CHECK_ID = brief => new RegExp(`(?:^|[^A-Za-z0-9-])(${brief.replace(/[-]/g, "\\-")}-F(\\d+))\\b`);
+const escapeRe = s => String(s).replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+const CHECK_ID = brief => new RegExp(`(?:^|[^A-Za-z0-9-])(${escapeRe(brief)}-F(\\d+))\\b`);
 const ANY_ID = /\b([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-F(\d+))\b/g;
 const VERDICT = /\b(PASS|PARTLY|FAIL|SKIP)(?:ED|PED)?\b/;
 const BUILD_VERDICT = /\b([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+[A-Z]?)\b(?!-F\d)[^|\n]*?\bverdict\b[^A-Za-z]*?(?:is\s+)?\b(PASS|PARTLY|FAIL)\b/i;
