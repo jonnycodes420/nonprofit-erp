@@ -14,10 +14,16 @@
 //      saw, the setup fee waits for the subscription's first invoice, and no request that
 //      moves money today is made; the deal moves to Card on file;
 //   §6 item 5: the dry-run list of paid or closed orgs with no signed order, and Send.
+//   §7 ORDER-2: a quote that bills once a year becomes a yearly order: Checkout's inline price is
+//      interval year at the exact yearly amount, trial_end is noon on the start day in the org's own
+//      zone, nothing moves money before it, "Make a new link" replaces the open order (her old link
+//      opens the new one), and the deal header, the Steward account panel, Billing in her app and
+//      the day-minus-7 reminder all say the same pair, "$1,788 a year ($149/mo)", with ARR the $1,788.
 //
 // THE PLANTED DEFECTS (server env ORDER1_PLANT, TEST_MODE=1):
 //   stale        → §4 goes red (a stale page's signature is taken)
 //   chargeearly  → §5 goes red (Checkout has no trial_end)
+//   ORDER2_PLANT=monthly → §7 goes red (a yearly quote is ordered with interval month)
 const http = require("http");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
@@ -29,7 +35,7 @@ const TERMS = require("../shared/terms.json");
 const SECRET = "whsec_localtest";
 const stripe = require("stripe")("sk_test_dummy");
 const PASS = "loadtest1234";
-const ORG_A = "org_ord1_alder", ORG_B = "org_ord1_birch", ORG_C = "org_ord1_cedar", ORG_D = "org_ord1_dogwood";
+const ORG_A = "org_ord1_alder", ORG_B = "org_ord1_birch", ORG_C = "org_ord1_cedar", ORG_D = "org_ord1_dogwood", ORG_E = "org_ord1_elm";
 const SUPER = "ord1-super@example.org", STAFF = "ord1-staff@example.org";
 const PIPE = "spl_ord1";
 const DAY = 86400000;
@@ -120,6 +126,8 @@ async function mkSales() {
   await q(`DELETE FROM sales_links WHERE a_id LIKE 'sde_ord1_%'`);
   await q(`DELETE FROM sales_deals WHERE id LIKE 'sde_ord1_%'`);
   await q(`DELETE FROM sales_orgs WHERE id LIKE 'sor_ord1_%'`);
+  await q(`DELETE FROM sales_quotes WHERE deal_id LIKE 'sde_ord1_%'`);
+  await q(`DELETE FROM sales_contacts WHERE id LIKE 'sco_ord1_%'`);
   await q(`DELETE FROM sales_stages WHERE pipeline_id=$1`, [PIPE]);
   await q(`DELETE FROM sales_pipelines WHERE id=$1`, [PIPE]);
   await q(`INSERT INTO sales_pipelines (id,name,position,created_by,created_by_name) VALUES ($1,'Order one',9,$2,$3)`, [PIPE, ...SYS]);
@@ -128,7 +136,7 @@ async function mkSales() {
     await q(`INSERT INTO sales_stages (id,pipeline_id,name,position,probability,kind,onboarding,created_by,created_by_name) VALUES ($1,$2,$3,$4,50,$5,$6,$7,$8)`,
       [`sst_ord1_${i}`, PIPE, names[i][0], i, names[i][1], names[i][2], ...SYS]);
   }
-  for (const [org, n] of [[ORG_A, "a"], [ORG_C, "c"]]) {
+  for (const [org, n] of [[ORG_A, "a"], [ORG_C, "c"], [ORG_E, "e"]]) {
     await q(`INSERT INTO sales_orgs (id,name,steward_org_id,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5)`, [`sor_ord1_${n}`, `Sales ${n}`, org, ...SYS]);
     await q(`INSERT INTO sales_deals (id,name,pipeline_id,stage_id,created_by,created_by_name) VALUES ($1,$2,$3,'sst_ord1_2',$4,$5)`, [`sde_ord1_${n}`, `Deal ${n}`, PIPE, ...SYS]);
     await q(`INSERT INTO sales_links (id,a_type,a_id,b_type,b_id,is_primary,created_by,created_by_name) VALUES ($1,'deal',$2,'org',$3,true,$4,$5)`,
@@ -146,13 +154,15 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   const mock = await startBillingMock();
   const sink = await startSink();
   if (!sink) { console.error(`could not bind the mail sink on :${SINK_PORT}`); process.exit(1); }
-  for (const o of [ORG_A, ORG_B, ORG_C, ORG_D]) await wipe(o);
+  for (const o of [ORG_A, ORG_B, ORG_C, ORG_D, ORG_E]) await wipe(o);
   await q(`DELETE FROM users WHERE email LIKE 'ord1-%@example.org'`);
   await mkOrg(ORG_A, "Alder Creek Riding"); await mkOrg(ORG_B, "Birchwood Pantry"); await mkOrg(ORG_C, "Cedar Hollow Arts"); await mkOrg(ORG_D, "Dogwood Literacy");
+  await mkOrg(ORG_E, "Elmstead Commons"); await q(`UPDATE orgs SET timezone='America/Chicago' WHERE id=$1`, [ORG_E]);   // §7: not New York
   await q(`UPDATE orgs SET stripe_subscription_id='sub_ord1_paid', subscription_status='active', plan='r500_monthly' WHERE id=$1`, [ORG_D]);
   await mkUser("u_ord1_super", ORG_A, SUPER, "admin", true);
   await mkUser("u_ord1_staff", ORG_A, STAFF, "staff");
   await mkUser("u_ord1_dadmin", ORG_D, "ord1-dogwood-admin@example.org", "admin");
+  await mkUser("u_ord1_eadmin", ORG_E, "ord1-elm-admin@example.org", "admin");
   await mkSales();
   const sup = await login(SUPER), staff = await login(STAFF);
 
@@ -181,6 +191,9 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     && sA.signer.name === "Marigold Petrakis" && sA.signer.title === "Development Director" && sA.billingEmail === ORDER_A.signerEmail
     && sA.orderNumber === made.body.orderNumber && sA.orgName === "Alder Creek Riding" && sA.termsVersion === TERMS.version, sA);
   ok("§1 the page carries the hash of exactly what it shows", pageA.body.order.sha256 === O.shownSha(sA));
+  ok("§7 a monthly order is unchanged by ORDER-2: no billing figures, no yearly words, month to month",
+    sA && !("billing" in sA.figures) && !("yearlyCents" in sA.figures) && !/billed once|a year/.test(JSON.stringify(sA.lines) + sA.total.detail)
+    && sA.shortTerms.includes("Month to month. No long contract."), sA && sA.figures);
   const [rowA0] = await q(`SELECT status, signed_at FROM start_links WHERE id=$1`, [made.body.id]);
   ok("§1 opening the page and making the order send nothing and sign nothing",
     rowA0.status === "open" && !rowA0.signed_at && sink.captured.length === mailBefore, { rowA0, mails: sink.captured.length - mailBefore });
@@ -325,6 +338,80 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   ok("§6 the paying org signs: no Checkout, no second subscription, the link is done", signD.status === 200 && signD.body.completed === true && !signD.body.checkoutUrl
     && seen.slice(from6).filter(r => r.method === "POST").length === 0
     && (await q(`SELECT status FROM start_links WHERE id=$1`, [madeD.body.id]))[0].status === "completed", signD.body);
+
+  // ── §7 · ORDER-2: A QUOTE THAT BILLS ONCE A YEAR ──────────────────────
+  // CKRH's shape: $149 × 12 = $1,788 for the year, from a quote, for an org in Chicago (not New York).
+  // HOW IT GOES RED: on main the quote has no Billing and Send to sign orders it monthly, so Checkout
+  // would bill $1,788 every month; ARR read $1,788 ÷ 12 × 12; Billing and the reminder read the band.
+  const ZONE = "America/Chicago";
+  const civilIn = (ms, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+  const startE = civilIn(require("./clock").testNow() + 40 * DAY, ZONE);
+  const noonE = require("../shared/numbers/orderFigures").noonIn(startE, ZONE).getTime();
+  const startWordsE = new Date(noonE).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: ZONE });
+  await q(`INSERT INTO sales_contacts (id,first_name,last_name,title,emails,created_by,created_by_name) VALUES ('sco_ord1_e','Wilhelmina','Fakename','Executive Director','["wilhelmina@elmstead.example"]'::jsonb,$1,$2)`, SYS);
+  await q(`INSERT INTO sales_links (id,a_type,a_id,b_type,b_id,is_primary,created_by,created_by_name) VALUES ('sli_ord1_ec','deal','sde_ord1_e','contact','sco_ord1_e',true,$1,$2)`, SYS);
+  const qData = await api("GET", `/ops/sales/deals/sde_ord1_e/quotes`, sup);
+  const planE = qData.body.plans.plans[0];
+  const savedE = await api("POST", `/ops/sales/deals/sde_ord1_e/quotes`, sup, { plan: planE.key, billing: "yearly", price: "1788", reason: "twelve months at the founding price",
+    start_on: startE, setup_fee: "300", term: "twelve_months" });
+  const vE = (await api("GET", `/ops/sales/deals/sde_ord1_e/quotes`, sup)).body.quotes[0];
+  ok("§7 the quote saves as Yearly: $1,788 for the year, shown as \"$1,788 a year ($149/mo)\", against the annual list", savedE.status === 201 && vE && vE.billing === "yearly"
+    && vE.price_cents === 178800 && vE.priceWords === "$1,788 a year ($149/mo)" && vE.list_cents === planE.listCents * qData.body.annualMonths && vE.term === "twelve_months", { saved: savedE.body, vE });
+  const sendE1 = await api("POST", `/ops/sales/deals/sde_ord1_e/send-to-sign`, sup, {});
+  const sendE2 = await api("POST", `/ops/sales/deals/sde_ord1_e/send-to-sign`, sup, {});   // "Make a new link"
+  const [oldE] = await q(`SELECT status, replaced_by FROM start_links WHERE id=$1`, [sendE1.body.id]);
+  ok("§7 \"Make a new link\" makes a new order number; the old unsigned one reads as replaced, pointing at the new one",
+    sendE1.status === 201 && sendE2.status === 201 && sendE2.body.orderNumber !== sendE1.body.orderNumber && oldE.status === "revoked" && oldE.replaced_by === sendE2.body.id
+    && (sendE2.body.replaced || []).includes(sendE1.body.orderNumber), { one: sendE1.body.orderNumber, two: sendE2.body.orderNumber, oldE });
+  const viaOld = await pub("GET", `/public/start/${sendE1.body.token}`);
+  const sE = viaOld.body.order && viaOld.body.order.snapshot;
+  ok("§7 her old link opens the new order, and says which one it replaced", viaOld.status === 200 && sE && sE.orderNumber === sendE2.body.orderNumber
+    && viaOld.body.replaces === sendE1.body.orderNumber, { status: viaOld.status, body: viaOld.body.replaces, n: sE && sE.orderNumber });
+  ok("§7 the order says it plainly: \"$1,788 a year, billed once on <day> · that's $149 a month\", when it renews and the term",
+    sE && sE.lines[0].detail.startsWith(`$1,788 a year, billed once on ${startWordsE} · that's $149 a month.`) && sE.lines[0].amount === "$1,788 / year"
+    && /Then \$1,788 every year on \w{3} \d{1,2}, when it renews\. Term: Twelve months, then month to month\./.test(sE.total.detail)
+    && sE.total.amount === "$2,088" && sE.shortTerms.includes("Twelve months, then month to month. Billed once a year."), sE && { plan: sE.lines[0], total: sE.total });
+  ok("§7 the snapshot carries billing: yearly and both figures, the first charge at noon on the start day in Chicago",
+    sE && sE.figures.billing === "yearly" && sE.figures.yearlyCents === 178800 && sE.figures.monthlyCents === 14900 && sE.figures.priceCents === 178800 && sE.figures.interval === "year"
+    && Date.parse(sE.figures.firstChargeAt) === noonE && new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric", hour12: false }).format(new Date(noonE)) === "12", sE && sE.figures);
+  const from7 = seen.length;
+  const signE = await pub("POST", `/public/start/${sendE1.body.token}/sign`, { name: "Wilhelmina Fakename", title: "Executive Director", agree: true, sha256: viaOld.body.order.sha256 });
+  const csE = seen.slice(from7).filter(r => r.url === "/v1/checkout/sessions").pop();
+  ok("§7 Checkout bills it yearly: an inline price of interval year at exactly 178800 cents, trial_end = noon on the start day in the org's zone",
+    signE.status === 200 && csE && csE.form.get("mode") === "subscription" && csE.form.get("line_items[0][price_data][recurring][interval]") === "year"
+    && csE.form.get("line_items[0][price_data][unit_amount]") === "178800" && csE.form.get("line_items[0][price_data][product]") === "prod_test_steward"
+    && Number(csE.form.get("subscription_data[trial_end]")) === Math.floor(noonE / 1000), csE && Object.fromEntries(csE.form));
+  const fromHook = seen.length;
+  await fireBilling("evt_ord1_e", "checkout.session.completed", { id: "cs_test_ord1_e", object: "checkout.session", mode: "subscription",
+    customer: `cus_${ORG_E}`, subscription: "sub_ord1_elm", metadata: { startLinkId: sendE2.body.id, orgId: ORG_E, plan: csE ? csE.form.get("metadata[plan]") : "" } });
+  const iiE = seen.slice(fromHook).filter(r => r.url === "/v1/invoiceitems");
+  ok("§7 nothing is charged before the start day: no request moves money, and the $300 setup fee rides the first real invoice",
+    moneyMoves(from7).length === 0 && iiE.length === 1 && iiE[0].form.get("amount") === "30000" && iiE[0].form.get("subscription") === "sub_ord1_elm"
+    && ![...(csE ? csE.form.keys() : [])].some(k => /add_invoice_items/.test(k)), { moves: moneyMoves(from7).map(r => r.url), ii: iiE.map(r => Object.fromEntries(r.form)) });
+  // Every surface: the same pair, the same monthly figure, ARR the yearly amount exactly.
+  const PAIR = "$1,788 a year ($149/mo)";
+  const head = (await api("GET", `/ops/sales/deals/sde_ord1_e/header`, sup)).body.header || {};
+  const rec = (await api("GET", `/ops/sales/rec/deal/sde_ord1_e`, sup)).body || {};
+  const eAdmin = await login("ord1-elm-admin@example.org");
+  const bill = (await api("GET", `/billing/status`, eAdmin)).body || {};
+  const [orgE] = await q(`SELECT trial_ends_at FROM orgs WHERE id=$1`, [ORG_E]);
+  const remind = await api("POST", `/billing/trial-reminders/run`, sup, { now: new Date(new Date(orgE.trial_ends_at).getTime() - 6 * DAY).toISOString(), dryRun: true });
+  const rem = ((remind.body || {}).sent || []).find(x => x.id === ORG_E) || {};
+  const chargeOn = require("../server/billing/closeLink").formatChargeDate(orgE.trial_ends_at, ZONE);
+  const surfaces = [
+    ["deal header", head.priceWords, head.valueCents, head.arrCents],
+    ["Price tile", head.priceTile && head.priceTile.main.replace(/, signed .*$/, ""), head.valueCents, head.arrCents],
+    ["Steward account panel", rec.steward && rec.steward.mrrRow && rec.steward.mrrRow.replace(/^Not billing yet · (.*) agreed.*$/, "$1"), rec.price && rec.price.cents, rec.steward && rec.steward.arrCents],
+    ["Billing in her app", bill.priceWords, Math.round(bill.monthlyPriceUsd * 100), Math.round(bill.annualPriceUsd * 100)],
+    ["day-minus-7 reminder", (String(rem.sentence || "").match(/^Your first charge is (.+), billed once on /) || [])[1], 14900, Math.round(rem.amount * 100)],
+  ];
+  const off = surfaces.filter(([, words, m, y]) => words !== PAIR || m !== 14900 || y !== 178800);
+  ok("§7 every surface says \"$1,788 a year ($149/mo)\": MRR is the year ÷ 12 ($149) and ARR is the $1,788 exactly", off.length === 0, off);
+  ok("§7 Billing and the reminder name the day it is billed, and Billing's setup fee is the order's $300 (not the band's), from the signed order",
+    bill.priceSource === "order" && bill.firstChargeSentence === `Your first charge is ${PAIR}, billed once on ${chargeOn}.` && rem.sentence === bill.firstChargeSentence
+    && bill.setupFee && bill.setupFee.usd === 300 && bill.setupFee.waived === false, { billing: bill.firstChargeSentence, reminder: rem.sentence, src: bill.priceSource, setup: bill.setupFee });
+  const drift = require("../server/admin/sales/customerPrice").pick({ dealValueCents: 0, order: { priceCents: 12417, yearlyCents: 149000, startOn: startE, at: 1 } });
+  ok("§7 a year that doesn't divide by 12 has no drift: $1,490 a year is $124.17/mo and ARR $1,490.00, not $1,490.04", drift.cents === 12417 && drift.arrCents === 149000 && drift.words === "$1,490 a year ($124.17/mo)", drift);
 
   mock.close(); sink.srv.close();
   await closeDb();

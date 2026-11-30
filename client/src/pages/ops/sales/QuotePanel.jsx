@@ -1,6 +1,7 @@
 // SALES-3 item 1-3 · the quote on a deal. Pick the plan and add-ons (Sales settings → Plans),
 // the monthly price (a reason below list), the day billing starts (Jan 1, 2027 by default), an
-// optional setup fee and the term. Each save is a new version. "Copy link" makes the private
+// optional setup fee, the term and (ORDER-2) the billing: Monthly, or Yearly (the year's price paid
+// once, prefilled with 12 × the monthly price typed, and editable). Each save is a new version. "Copy link" makes the private
 // page Jonathan sends himself; Steward sends nothing. Once a version is accepted, the signed
 // agreement is here as a PDF, and what billing did (or why it couldn't) is said in words.
 import { useCallback, useEffect, useState } from "react";
@@ -19,12 +20,25 @@ function QuoteForm({ data, last, onSaved, onCancel }) {
     plan: last ? last.plan_key : plans[0].key, addons: last ? last.addons.map(a => a.key) : [],
     price: last ? String(last.price_cents / 100) : "", reason: last ? last.below_list_reason || "" : "",
     start_on: last ? last.start_on : data.defaultStart, setup_fee: last && last.setup_fee_cents ? String(last.setup_fee_cents / 100) : "", term: last ? last.term : "month_to_month",
+    billing: last && last.billing === "yearly" ? "yearly" : "monthly",
   }));
   const [err, setErr] = useState(null);
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
   const plan = plans.find(p => p.key === f.plan) || plans[0];
-  const listCents = plan.listCents + addons.filter(a => f.addons.includes(a.key)).reduce((n, a) => n + a.listCents, 0);
-  const priceCents = f.price === "" ? listCents : Math.round(Number(String(f.price).replace(/[$,\s]/g, "")) * 100);
+  const monthlyList = plan.listCents + addons.filter(a => f.addons.includes(a.key)).reduce((n, a) => n + a.listCents, 0);
+  const yearly = f.billing === "yearly";
+  // A yearly quote's list is the annual list (PRICING-2's months for twelve, from the server).
+  const listCents = yearly ? monthlyList * data.annualMonths : monthlyList;
+  const centsOf = v => Math.round(Number(String(v).replace(/[$,\s]/g, "")) * 100);
+  const priceCents = f.price === "" ? listCents : centsOf(f.price);
+  // Switching to Yearly prefills 12 × the monthly price typed (or the monthly list); back to Monthly, the year ÷ 12.
+  const setBilling = b => setF(x => {
+    if (b === x.billing) return x;
+    const typed = x.price === "" ? null : centsOf(x.price);
+    const base = typed != null && Number.isFinite(typed) ? typed : b === "yearly" ? monthlyList : null;
+    const next = base == null ? "" : String((b === "yearly" ? base * 12 : Math.round(base / 12)) / 100);
+    return { ...x, billing: b, price: next };
+  });
   const below = Number.isFinite(priceCents) && priceCents < listCents;
   const save = async () => {
     setErr(null);
@@ -37,13 +51,16 @@ function QuoteForm({ data, last, onSaved, onCancel }) {
       {plans.map(p => <option key={p.key} value={p.key}>{p.name} · {usd(p.listCents)}/mo</option>)}</select>
     {addons.length ? <><span style={lab}>Add-ons</span>{addons.map(a => <label key={a.key} style={{ display: "block", fontSize: 13 }}>
       <input type="checkbox" checked={f.addons.includes(a.key)} onChange={e => set("addons", e.target.checked ? [...f.addons, a.key] : f.addons.filter(k => k !== a.key))} /> {a.name} · {usd(a.listCents)}/mo</label>)}</> : null}
-    <label style={lab} htmlFor="q-price">Monthly price ($) · list {usd(listCents)}</label>
+    <label style={lab} htmlFor="q-billing">Billing</label>
+    <select id="q-billing" value={f.billing} onChange={e => setBilling(e.target.value)} style={{ ...box, width: "100%" }} data-quote-billing-select="1">
+      {Object.entries(data.billing || { monthly: "Monthly", yearly: "Yearly" }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+    <label style={lab} htmlFor="q-price">{yearly ? "Yearly price ($)" : "Monthly price ($)"} · list {usd(listCents)}{yearly ? " a year" : ""}</label>
     <input id="q-price" value={f.price} onChange={e => set("price", e.target.value)} placeholder={String(listCents / 100)} inputMode="decimal" style={{ ...box, width: "100%" }} data-quote-price="1" />
     {below ? <><label style={lab} htmlFor="q-reason">Why below list (kept here, not shown to her)</label>
       <input id="q-reason" value={f.reason} onChange={e => set("reason", e.target.value)} placeholder="family pricing, beta" style={{ ...box, width: "100%" }} data-quote-reason="1" /></> : null}
     <label style={lab} htmlFor="q-start">Billing starts</label>
     <DateInput id="q-start" value={f.start_on} onChange={e => set("start_on", e.target.value)} style={{ ...box, width: "100%" }} aria-label="Billing starts" data-quote-start="1" />
-    <label style={lab} htmlFor="q-setup">Setup fee ($, optional, charged with the first monthly charge)</label>
+    <label style={lab} htmlFor="q-setup">Setup fee ($, optional, charged with the first {yearly ? "yearly" : "monthly"} charge)</label>
     <input id="q-setup" value={f.setup_fee} onChange={e => set("setup_fee", e.target.value)} placeholder="none" inputMode="decimal" style={{ ...box, width: "100%" }} data-quote-setup="1" />
     <label style={lab} htmlFor="q-term">Term</label>
     <select id="q-term" value={f.term} onChange={e => set("term", e.target.value)} style={{ ...box, width: "100%" }}>
@@ -61,8 +78,8 @@ function Version({ q, reload, send }) {
   const schedule = async () => { setErr(null); try { await apiFetch(`/ops/sales/quotes/${encodeURIComponent(q.id)}/schedule`, { method: "POST" }); reload(); } catch (e) { setErr(failureWords(e, "Not scheduled.")); } };
   const live = q.state === "draft" || q.state === "open" || q.state === "expired";
   return <div style={{ fontSize: 13, padding: "8px 0", borderTop: `1px solid ${CREAM}` }} data-quote-version={q.version} data-quote-state={q.state}>
-    <div><b>Version {q.version}</b> · {q.plan_name} · <b>{usd(q.price_cents)}/mo</b>{q.price_cents < q.list_cents ? <span style={{ opacity: 0.7 }}> (list {usd(q.list_cents)}: {q.below_list_reason})</span> : null}</div>
-    <div style={{ opacity: 0.75 }}>Starts {dayWords(q.start_on)}{q.setup_fee_cents ? ` · setup ${usd(q.setup_fee_cents)}` : ""} · {STATE[q.state]}{q.state === "open" ? `, link made ${whenWords(q.link_made_at)}` : ""}</div>
+    <div><b>Version {q.version}</b> · {q.plan_name} · <b data-quote-price-words={q.version}>{q.priceWords || `${usd(q.price_cents)}/mo`}</b>{q.price_cents < q.list_cents ? <span style={{ opacity: 0.7 }}> (list {q.billing === "yearly" ? `${usd(q.list_cents)} a year` : usd(q.list_cents)}: {q.below_list_reason})</span> : null}</div>
+    <div style={{ opacity: 0.75 }}>{q.billing === "yearly" ? "Billed once a year from" : "Starts"} {dayWords(q.start_on)}{q.setup_fee_cents ? ` · setup ${usd(q.setup_fee_cents)}` : ""} · {STATE[q.state]}{q.state === "open" ? `, link made ${whenWords(q.link_made_at)}` : ""}</div>
     {q.state === "accepted" ? <div style={{ marginTop: 4 }} data-quote-accepted="1">
       Signed by <b>{q.signer_name}</b>, {q.signer_title}, {whenWords(q.accepted_at)}.{" "}
       <button type="button" style={{ ...link, fontSize: 12.5 }} onClick={() => downloadCsv(`/ops/sales/quotes/${encodeURIComponent(q.id)}/pdf`, `steward-quote-v${q.version}-signed.pdf`).catch(e => setErr(e.message))} data-quote-pdf="1">Signed agreement (PDF)</button>

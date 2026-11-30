@@ -876,7 +876,7 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
   const price = priced.price, records = priced.records;
   const chargeUsd = price.chargeUsd;
   const firstChargeSentenceText = isTrial && trialEndsAt && chargeUsd != null && price.source !== "free_until"
-    ? firstChargeSentence({ monthlyUsd: chargeUsd, firstChargeAt: trialEndsAt, tz })
+    ? firstChargeSentence({ monthlyUsd: chargeUsd, firstChargeAt: trialEndsAt, tz, priceWords: price.source === "order" && price.interval === "yearly" ? price.priceWords : null })
     : null;
 
   const [[seatRow], [recordRow]] = await Promise.all([
@@ -898,6 +898,8 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
     intervalLabel: PRICING.INTERVALS[interval],
     priceSource: price.source,
     priceUsd: price.chargeUsd,
+    // ORDER-2: a yearly signed order's pair, "$1,788 a year ($149/mo)", and the order it comes from.
+    priceWords: price.source === "order" && price.interval === "yearly" ? price.priceWords : null, orderNumber: price.orderNumber || null,
     monthlyPriceUsd: price.monthlyUsd,
     annualPriceUsd: price.annualUsd,
     quoteLine: price.quote ? PRICING.QUOTE.line : null,

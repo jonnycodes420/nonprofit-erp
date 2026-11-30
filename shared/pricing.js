@@ -146,13 +146,18 @@ export function priceEnvFor(bandId, interval) {
 //            [{ kind: "rate"|"setup_waived"|"free_until"|"quote", monthly_cents,
 //               annual_cents, until_on, reason }]
 //   today:   "YYYY-MM-DD", the org's civil today (a free_until ends on its day)
+//   order:   ORDER-2: the org's signed order, its figures already made by
+//            shared/numbers/orderFigures.js (server/admin/priceTerms.js reads
+//            it): { interval: "monthly"|"yearly", monthlyCents, yearlyCents,
+//            words, number, setupCents }. What she signed is what she is told she pays.
 // Returns { source, band, interval, monthlyUsd, annualUsd, chargeUsd, setupUsd,
 //           setupWaived, freeUntil, quote, nextBand, toNextBand, sentence }.
 //
 // Order: free_until beats everything while it runs; a negotiated rate beats
-// the band; a quote org has no computed price, only what Jonathan set; an
+// the band; a signed order (ORDER-2) beats a price agreed before PRICING-2 and
+// the band, and carries its own interval (a yearly order's year is exact); a quote org has no computed price, only what Jonathan set; an
 // earlier plan pays what Stripe bills; otherwise the band of its records.
-export function priceFor({ org = {}, records = 0, terms = [], today = null } = {}) {
+export function priceFor({ org = {}, records = 0, terms = [], today = null, order = null } = {}) {
   const fits = bandForRecords(records);
   const onPlan = bandOfPlan(org.plan);
   const interval = (onPlan && onPlan.interval) || (/_yearly$/.test(String(org.plan || "")) ? "yearly" : "monthly");
@@ -179,6 +184,14 @@ export function priceFor({ org = {}, records = 0, terms = [], today = null } = {
   if (free && (!today || !free.until_on || String(free.until_on).slice(0, 10) >= today))
     return { ...set("free_until", 0, 0), freeUntil: free.until_on ? String(free.until_on).slice(0, 10) : null };
   if (rate) return set("rate", rate.monthly_cents, rate.annual_cents);
+  if (order && Number(order.monthlyCents) > 0) {
+    const yearly = order.interval === "yearly";
+    // Its setup fee is the order's too (Waived when it has none), never the band's.
+    const setupCents = Math.max(0, Math.round(Number(order.setupCents) || 0));
+    return { ...base, source: "order", interval: yearly ? "yearly" : "monthly", setupUsd: setupCents / 100, setupWaived: setupCents === 0, monthlyUsd: order.monthlyCents / 100,
+      annualUsd: order.yearlyCents / 100, chargeUsd: (yearly ? order.yearlyCents : order.monthlyCents) / 100,
+      priceWords: order.words || null, orderNumber: order.number || null };
+  }
   // A price agreed before PRICING-2 (the super-admin custom price, a signed
   // quote): a negotiated rate that has no reason row yet.
   if (org.custom_price_cents != null) return set("rate", Number(org.custom_price_cents), null);
