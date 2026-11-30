@@ -1,5 +1,6 @@
 // fleet: a January 2026 list included someone whose last gift was Apr 5, 2026 (Atlas, "Who gave in January 2026?")
 // fixed by: ATLAS-13
+// inputs: Atlas prompt: "Who gave in January 2026?" (made-up data in the test's own org)
 //
 // One person gave $40 and $35 in January and $500 in April; another gave $60 in January only. "Who gave in January
 // <year>?" lists both, each with their money IN January ("$75 in January <year>"), never the April gift as their last.

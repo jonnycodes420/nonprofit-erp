@@ -1,4 +1,5 @@
 // NUMBERS-1 · EVERY NUMBER ADDS UP, AFTER EVERY CHANGE.
+// guards: INV-2 (docs/INVARIANTS.md)
 //
 // Jonathan added a $25,000 gift to Margaret Chen (21 Oct): Average stayed at
 // "$14,423.08 of 13 gifts", Largest at $15,000, and the gift counted toward

@@ -1,4 +1,5 @@
 // tests/real-shaped.test.js: HARDEN-1. THE REAL-SHAPED FILES GO IN WHOLE AND
+// guards: INV-5 (docs/INVARIANTS.md)
 // COME BACK OUT WHOLE. Guards donor data and money: a real customer's two files
 // (a gift history and a contacts list) were imported on prod and exposed six
 // ways the reader lost or bent what they said. The fixtures were scrubbed from

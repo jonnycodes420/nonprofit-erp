@@ -1,5 +1,6 @@
 // fleet: "a director footing the file to the import still gets a different total without the scheduled-gift explanation in the headline."
 // fixed by: NUMBERS-10
+// inputs: an import file with gifts dated ahead (scheduled) and a row over the cap; the preview headline and the receipt (made-up data in the test's own org)
 //
 // A small CSV: six gifts dated in the past, two dated ahead (scheduled gifts), and one row over the $100,000,000 cap
 // (set aside). The preview and the import's receipt carry one headline that foots the file in rows and dollars and

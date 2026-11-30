@@ -3,7 +3,11 @@
 //   GET  /ops/ship       what is on staging and not on prod, each build's staging
 //                        walk, Muse's latest staging walk, the last ship, and
 //                        whether Ship and Roll back may be pressed (and why not)
-//   POST /ops/ship       { sha }  dispatches ship.yml for exactly staging's commit
+//   POST /ops/ship       { sha }  dispatches ship.yml for exactly staging's commit.
+//                        GATE-1: while a waiting build has fleet checks not verified
+//                        (or none), it answers 409 `unverified` with the list and ships
+//                        only with { sha, unverifiedOk: true }, his second click;
+//                        prod_ships.unverified records what went out unverified.
 //   POST /ops/rollback   { sha }  dispatches ship.yml for the previous prod commit
 //
 // Behind the same door as GET /ops: 404 to anyone who is not a live
@@ -17,6 +21,7 @@
 const crypto = require("crypto");
 const SHIP = require("./shipSources");
 const BOARD = require("./board");
+const VERIFY = require("./gate/verification");
 
 function museWalk() {
   try {
@@ -35,9 +40,20 @@ function mount(app, { query, run, wrap, opsOnly, opsLimiter, buildSha }) {
     if (t.unref) t.unref();
   }
 
+  // GATE-1 item 4: each build waiting to ship, against its own fleet checks (docs/fleet/<BRIEF>.md
+  // at staging's commit, verdicts from the walks imported on /ops). Never holds a ship: it lists.
+  const verificationOf = async card => {
+    const builds = (card.pending || []).map(p => p.build).filter(Boolean);
+    const ref = (card.staging && card.staging.web) || "main";
+    try {
+      const rows = await VERIFY.readBuilds({ query, builds, ref });
+      return { ok: true, builds: rows, unverified: VERIFY.unverifiedOf(rows) };
+    } catch (e) { return { ok: false, error: "The fleet's verification could not be read.", builds: [], unverified: [] }; }
+  };
+
   app.get("/ops/ship", opsLimiter, opsOnly, wrap(async (req, res) => {
     const card = await SHIP.readCard({ run, query, prodSha: prodSha() });
-    res.json({ ...card, muse: museWalk() });
+    res.json({ ...card, muse: museWalk(), verification: await verificationOf(card) });
   }));
 
   const press = mode => wrap(async (req, res) => {
@@ -49,17 +65,27 @@ function mount(app, { query, run, wrap, opsOnly, opsLimiter, buildSha }) {
     if (!ok) return res.status(409).json({ error: "not_now", message: mode === "ship" ? card.shipReason : card.rollbackReason });
     if (want !== target) return res.status(409).json({ error: "moved", message: "What is on staging changed since this page loaded. Read the card again before shipping." });
     const builds = mode === "ship" ? card.pending.map(p => p.build || p.title).filter(Boolean) : [];
+    // GATE-1 item 4: shipping what the fleet has not verified takes one more, named, click.
+    let unverified = [];
+    if (mode === "ship") {
+      const v = await verificationOf(card);
+      unverified = v.ok ? v.unverified : [{ build: null, id: null, state: "unknown", text: v.error }];
+      if (unverified.length && req.body.unverifiedOk !== true)
+        return res.status(409).json({ error: "unverified", unverified,
+          message: `${unverified.length === 1 ? "One item is" : `${unverified.length} items are`} not verified by the fleet yet. Confirm that you are shipping ${unverified.length === 1 ? "it" : "them"} unverified.` });
+    }
+    const unverifiedLine = unverified.map(u => u.id || `${u.build || "?"} (${u.state})`).join(", ").slice(0, 2000) || null;
     try { await SHIP.dispatchShip({ sha: want, mode, reason: "", by: req.user.name || req.user.email }); }
     catch (e) { return res.status(502).json({ error: "dispatch_failed", message: e instanceof SHIP.SourceError ? e.message : "GitHub did not start the ship." }); }
     const id = "shp_" + crypto.randomBytes(10).toString("hex");
     await SHIP.ensureTables(run);
-    await run(`INSERT INTO prod_ships (id, mode, sha, from_sha, builds, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [id, mode, want, card.prodSha, builds.join(", ") || null, req.user.userId, String(req.user.name || req.user.email || "super-admin").slice(0, 120)]);
+    await run(`INSERT INTO prod_ships (id, mode, sha, from_sha, builds, unverified, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, mode, want, card.prodSha, builds.join(", ") || null, unverifiedLine, req.user.userId, String(req.user.name || req.user.email || "super-admin").slice(0, 120)]);
     if (req.audit) {
       req.audit.entity("prod_ship", id, `${mode} ${want.slice(0, 7)}`);
-      req.audit.label(mode === "ship" ? `Shipped ${want} to customers${builds.length ? `: ${builds.join(", ")}` : ""}` : `Rolled prod back to ${want} from ${card.prodSha || "unknown"}`);
+      req.audit.label(mode === "ship" ? `Shipped ${want} to customers${builds.length ? `: ${builds.join(", ")}` : ""}${unverifiedLine ? ` (shipped unverified: ${unverifiedLine})` : ""}`.slice(0, 1000) : `Rolled prod back to ${want} from ${card.prodSha || "unknown"}`);
     }
-    res.status(202).json({ id, mode, sha: want, builds, message: mode === "ship"
+    res.status(202).json({ id, mode, sha: want, builds, unverified, message: mode === "ship"
       ? `Shipping ${want.slice(0, 7)}. The card shows the deploy and the prod smoke as they run.`
       : `Rolling prod back to ${want.slice(0, 7)}. The card shows the deploy and the prod smoke as they run.` });
   });

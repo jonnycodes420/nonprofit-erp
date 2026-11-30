@@ -1,5 +1,6 @@
 // fleet: "Home 118 gifts, $88,336.91 waiting since Apr 22, 2025, while Reports Acknowledgment backlog shows 846 rows, $294,777.41 back to Oct 2024."
 // fixed by: POLISH-14 (one window; NUMBERS-10 added "Older than the window")
+// inputs: Home → Gifts not yet thanked; Reports → Acknowledgment backlog on its default range (made-up data in the test's own org)
 //
 // Unthanked gifts inside the thank-you window and two long before it. Home's "Gifts not yet thanked", the thank-you
 // card's backlog and Reports' Acknowledgment backlog (on its default range) are one count and one total over one

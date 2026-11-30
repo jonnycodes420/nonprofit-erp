@@ -1,4 +1,5 @@
 // BUILD-72 Part 3 — PLEDGE PAYMENT MATH.
+// guards: INV-3 (docs/INVARIANTS.md)
 //
 // Part 0 verdict on F-5 was DIFFERENT FROM DESCRIBED: partial payments were
 // already correct (BUILD-45 derived `paid` from linked gifts), but three of the

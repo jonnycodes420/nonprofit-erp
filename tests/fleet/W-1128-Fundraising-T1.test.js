@@ -1,5 +1,6 @@
 // fleet: "Home offers Copy, Mark sent, and Skip, and Mark sent removes the row at once with no toast and no Undo in either org. Area 2 marked the Halvorsen $7,500 gift Thanked during this check and could not reverse it."
 // fixed by: NUMBERS-11
+// inputs: Home → Thank-yous: Copy, Mark sent, Skip, then the toast's Undo (made-up data in the test's own org)
 //
 // The fleet's clicks, at the API that Home's Thank-yous tab calls: a gift waits as a thank-you draft; Mark sent takes
 // it out and its Undo (/unsent) puts it back; Skip takes it out and its Undo (/unskip, new in NUMBERS-11, a 404 before)

@@ -1,4 +1,5 @@
 // tests/send-gate.test.js · SEND-GATE-1. A DONOR GETS AUTOMATIC EMAIL ONLY IF
+// guards: INV-12 (docs/INVARIANTS.md)
 // THE ORG TURNED IT ON FOR THEM.
 //
 //   §1 the static guard: the mail provider is reached only through the gate.

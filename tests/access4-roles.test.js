@@ -1,4 +1,5 @@
 // tests/access4-roles.test.js · ACCESS-4. STAFF SEES WHAT THE TEAM TABLE SAYS, AND NOTHING MORE.
+// guards: INV-8 (docs/INVARIANTS.md)
 //
 // Boots server.js in-process (as tenant-matrix and access1-roles do) so every
 // probe list is generated from the LIVE router: a route added tomorrow is

@@ -3,6 +3,15 @@
 Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a deploy, or the local scratch stack.
 
 ## Rules
+- **Every sentence in `docs/INVARIANTS.md` is guarded, and a guard says which (GATE-1).** A test that
+  guards a sentence has `// guards: INV-<n>` in its opening comment, and the sentence lists it under
+  "Guarded by". `scripts/ci/invariants-check.js` (guards job) fails either side missing. A new sentence
+  takes a `Retest:` night (the one with the fewest). Editing the list waits for Jonathan's Approve on
+  /ops (`invariants/approved`); a build never sets that status.
+- **Every fleet FAIL ID has a line in `docs/fleet/ids.json` (GATE-1).** Fixed means
+  `tests/fleet/<ID>.test.js` exists and opens with `// fleet: "…"`, `// inputs: …` and
+  `// fixed by: <BRIEF>`; no test can reach it means `unreachable` with why. `untested` is only for the
+  IDs fixed before fleet tests existed (W-1101 to W-1128). The same check holds it.
 - **The browser legs run in CI.** The `test` job installs Playwright + Chromium (pinned to the
   version `~/steward-qa` runs, cached on that version) and sets `REQUIRE_BROWSER=1`, under which
   `helpers.browserLegOrSkip` turns "Playwright not found" or "client/dist not built" from a quiet

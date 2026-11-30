@@ -1,0 +1,60 @@
+# CI-PIN-2404 (2026-11-13): runners are pinned to ubuntu-24.04, not ubuntu-latest.
+# GATE-1 item 3 · A SENTENCE CHANGES ONLY WHEN JONATHAN APPROVES IT.
+#
+# On every PR to main this sets the commit status `invariants/approved` on the PR's head:
+#   · the PR edits docs/INVARIANTS.md (and main already has the list): PENDING, "Waiting for
+#     Jonathan on /ops". Only /ops's Approve (server/admin/gate/gateRoutes.js, Jonathan's own
+#     account) turns it to success, and Decline to failure. A new push is a new commit, so it
+#     waits for a new decision.
+#   · it does not: SUCCESS, "No sentence changed".
+# This workflow never sets success on a PR that edits the list, and no build sets the status by
+# hand. Automerge (automerge.yml) does not turn auto-merge on while the status is pending, and
+# turns it on when /ops approves (the `status` event). With `invariants/approved` required on main
+# (docs/needs-jonathan/GATE-1.md) a hand merge waits for it too.
+#
+# The first list (main has no docs/INVARIANTS.md yet) is GATE-1's draft: Jonathan approves it in
+# docs/needs-jonathan/GATE-1.md, so that PR is not held here.
+name: Invariants
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  status:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Set invariants/approved on the PR's head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          touched=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename' | grep -cx 'docs/INVARIANTS.md' || true)
+          had=0
+          if gh api "repos/$REPO/contents/docs/INVARIANTS.md?ref=$BASE_SHA" --silent 2>/dev/null; then had=1; fi
+          # A decision already made on this exact commit (from /ops) is never overwritten here.
+          current=$(gh api "repos/$REPO/commits/$HEAD_SHA/status" --jq '[.statuses[] | select(.context == "invariants/approved")][0].state // ""')
+          if [ "$touched" != "0" ] && [ "$had" = "1" ]; then
+            if [ "$current" = "success" ] || [ "$current" = "failure" ]; then
+              echo "invariants/approved on ${HEAD_SHA:0:7} is already $current (decided on /ops); left as it is"; exit 0
+            fi
+            state=pending; line="Waiting for Jonathan on /ops (Invariant changes)"
+          elif [ "$touched" != "0" ]; then
+            state=success; line="The first list: Jonathan approves it in docs/needs-jonathan/GATE-1.md"
+          else
+            state=success; line="No sentence changed"
+          fi
+          gh api "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context="invariants/approved" -f description="$line" -f target_url="$RUN_URL" >/dev/null
+          echo "invariants/approved on ${HEAD_SHA:0:7}: $state · $line"

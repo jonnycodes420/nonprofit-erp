@@ -1,6 +1,7 @@
 // fleet: "Tidewater's Next move in Harborlight still says 'Your gift of $15,000' for two $7,500 gifts ... a person with 2 to 6 gifts still shows Next move 'First gift, no second yet' while the same page says gave twice, 3 times, or 5 times."
 // fleet (27 Nov, first night): "A next-move draft merges two same-day gifts ($1,000 plus $25) into 'Your gift of $1,025' as if one gift"
 // fixed by: NUMBERS-11 (the move; the draft in NUMBERS-10)
+// inputs: a person's Next move and thank-you draft after two gifts on one day ($7,500 and $7,500; // fixed by: NUMBERS-11 (the move; the draft in NUMBERS-10),000 and $25) (made-up data in the test's own org)
 //
 // The fleet's shapes, made up, in an org of this file's own:
 //   · Tidemark gave $5,000 two years running, then two $7,500 gifts on one day: its next move names "$7,500 and

@@ -1,4 +1,5 @@
 // tests/fleet.test.js · GUARD-1 item 3. A BUG THE FLEET FOUND NEVER COMES BACK.
+// guards: INV-20 (docs/INVARIANTS.md)
 //
 // Every FAIL the fleet (Muse's nightly walk) reports and a build fixes becomes a file in
 // tests/fleet/, named for its fleet ID: tests/fleet/W-1128-Fundraising-T1.test.js. Each file

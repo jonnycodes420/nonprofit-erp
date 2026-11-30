@@ -1,4 +1,5 @@
 // THREAD-2a — NO JOURNEY STEP EVER SENDS ANYTHING TO A DONOR.
+// guards: INV-12 (docs/INVARIANTS.md)
 //
 // THE ONE TEST THIS BUILD ADDS, and it guards the line that is never crossed:
 // agents read, draft and propose; a human signs anything that reaches a donor.

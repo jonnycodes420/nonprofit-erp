@@ -53,7 +53,15 @@ fs.writeFileSync(path.join(bin, "gh"), `#!/bin/bash
 printf '%s|TOKEN=%s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" "$GH_TOKEN" >> "$GH_LOG"
 jqf=""; prev=""
 for a in "$@"; do [ "$prev" = "--jq" ] && jqf="$a"; prev="$a"; done
+# GATE-1: the api answers by path (the rules, a PR, its files, a file's contents, a commit's status).
+[ -n "$FILES_JSON" ] || FILES_JSON='[]'
+[ -n "$STATUS_JSON" ] || STATUS_JSON='{"statuses":[]}'
+[ -n "$PR_JSON" ] || PR_JSON='{"head":{"sha":"h1"},"base":{"sha":"b1"}}'
 case "$1 $2" in
+  "api repos/"*"/pulls/"*"/files"*) printf '%s' "$FILES_JSON" | jq -r "$jqf" ;;
+  "api repos/"*"/contents/"*)       exit "\${CONTENTS_EXIT:-1}" ;;
+  "api repos/"*"/commits/"*"/status"*) printf '%s' "$STATUS_JSON" | jq -r "$jqf" ;;
+  "api repos/"*"/pulls/"*)          printf '%s' "$PR_JSON" | jq -r "$jqf" ;;
   "api "*)            printf '%s' "$RULES_JSON" | jq -r "$jqf" ;;
   "pr list")          printf '%s' "$PRS_JSON" | jq -r "$jqf" ;;
   "pr update-branch") for f in $FAIL_PRS; do [ "$3" = "$f" ] && exit 1; done; exit 0 ;;
@@ -117,6 +125,26 @@ const RULE_QUEUE = JSON.stringify([{ type: "required_status_checks", parameters:
 r = runStep(stepA.run, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", PR_URL, RULES_JSON: RULE_QUEUE });
 const qmerge = r.calls.filter(c => c.startsWith("pr merge"));
 ok(r.code === 0 && qmerge.length === 1 && qmerge[0] === `pr merge --auto ${PR_URL}|TOKEN=pat-fake`, "merge queue required: gh pr merge --auto joins the queue (no --squash, no --delete-branch)");
+
+// GATE-1: a PR that changes a sentence in docs/INVARIANTS.md (which main already has) waits for
+// invariants/approved: auto-merge is turned off, not on, until /ops's Approve sets success.
+const INVF = JSON.stringify([{ filename: "docs/INVARIANTS.md" }, { filename: "server/x.js" }]);
+r = runStep(stepA.run, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", PR_URL, RULES_JSON: RULE_ON, FILES_JSON: INVF, CONTENTS_EXIT: "0" });
+let gm = r.calls.filter(c => c.startsWith("pr merge"));
+ok(r.code === 0 && gm.length === 1 && gm[0].startsWith(`pr merge --disable-auto ${PR_URL}`) && /waits for Jonathan's Approve/.test(r.out),
+  "GATE-1: a PR changing a sentence, not approved: auto-merge is turned off, never on");
+r = runStep(stepA.run, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", PR_URL, RULES_JSON: RULE_ON, FILES_JSON: INVF, CONTENTS_EXIT: "0",
+  STATUS_JSON: JSON.stringify({ statuses: [{ context: "invariants/approved", state: "pending" }] }) });
+ok(r.code === 0 && !r.calls.some(c => c.startsWith("pr merge --auto")), "GATE-1: …and while invariants/approved is pending");
+r = runStep(stepA.run, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", PR_URL, RULES_JSON: RULE_ON, FILES_JSON: INVF, CONTENTS_EXIT: "0",
+  STATUS_JSON: JSON.stringify({ statuses: [{ context: "invariants/approved", state: "success" }] }) });
+gm = r.calls.filter(c => c.startsWith("pr merge"));
+ok(r.code === 0 && gm.length === 1 && gm[0] === `pr merge --auto --squash --delete-branch ${PR_URL}|TOKEN=pat-fake`, "GATE-1: approved on /ops: auto-merge is turned on");
+r = runStep(stepA.run, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", PR_URL, RULES_JSON: RULE_ON, FILES_JSON: INVF, CONTENTS_EXIT: "1" });
+ok(r.code === 0 && r.calls.some(c => c.startsWith("pr merge --auto --squash")), "GATE-1: the first list (main has no docs/INVARIANTS.md yet) is not held here");
+const app = A.jobs.approved;
+ok(!!app && /github\.event\.context == 'invariants\/approved'/.test(app.if) && /github\.event\.state == 'success'/.test(app.if) && A.on.status !== undefined,
+  "GATE-1: a success on invariants/approved (the status event) turns auto-merge on for that PR");
 
 // ── §4 ──────────────────────────────────────────────────────────────────────
 console.log("§4 keep-current.yml: push to main, one at a time");
