@@ -44,6 +44,9 @@ async function main() {
     JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: process.env.RESEND_API_KEY || "re_dummy_local",
     RESEND_BASE_URL: "http://127.0.0.1:9", STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || "sk_test_dummy",
     STRIPE_API_BASE: "http://127.0.0.1:9", STRIPE_BILLING_API_BASE: "http://127.0.0.1:9", ANTHROPIC_API_KEY: "",
+    // the stored answers off: each tree computes every answer with its own code. With
+    // them on, one tree could serve an answer the other stored, and a difference would hide.
+    ORG_SUMMARY_OFF: "1",
   });
   if (/localhost|127\.0\.0\.1/.test(url)) process.env.DB_SSL = "disable";
   process.chdir(ROOT);

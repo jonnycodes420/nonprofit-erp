@@ -8,7 +8,8 @@
 // One org is built from the real-shaped files (tests/real-shaped.test.js's
 // gift history, dinner and contacts files, fake names) through the running
 // server ($BASE). Then the SAME database is read three times, each by a tree
-// booted in its own process with background work off (tests/lib/equivalenceSnap.js):
+// booted in its own process with background work and the stored answers off
+// (tests/lib/equivalenceSnap.js), so each tree computes every answer itself:
 //   H0  this tree, a warm-up that takes the writes a first read still makes;
 //   H1  this tree: every GET route it can fill from the org's rows, every
 //       figure source an answer named ({ key, params }), every source in the
