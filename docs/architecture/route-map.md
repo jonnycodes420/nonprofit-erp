@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1859 routes · 279 screens · 8 Two sources rows
+1862 routes · 279 screens · 8 Two sources rows
 
 ## Two sources
 
@@ -33,9 +33,12 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /ops` | `server/admin/opsRoutes.js` | `server/admin/board.js` readBoard(), summarize()<br>`server/admin/opsImports.js` deriveBoard(), morning(), readImports()<br>`server/admin/opsMap.js` mergeBoard()<br>`server/admin/opsMapRoutes.js` readChecks()<br>`server/admin/opsSources.js` readSnapshot()<br>`server/connections/asks.js` readAsks()<br>`server/perf/capacity.js` read()<br>`server/perf/pageTiming.js` summary() |
 | `POST /ops/checks` | `server/admin/opsMapRoutes.js` | `server/admin/opsMap.js` itemsFromChecks(), lettersOf(), norm(), readMap() |
 | `GET /ops/checks/:id/shot` | `server/admin/opsMapRoutes.js` | the handler itself |
+| `GET /ops/fleet-verdicts` | `server/admin/gate/gateRoutes.js` | `server/admin/gate/verification.js` recentBuilds()<br>`server/admin/shipSources.js` |
 | `GET /ops/flow` | `server/admin/opsJourneyRoutes.js` | `server/admin/opsFlow.js` buildFlow(), readFlow() |
 | `POST /ops/imports` | `server/admin/opsImportRoutes.js` | `server/admin/opsImports.js` ensureTable() |
 | `POST /ops/imports/preview` | `server/admin/opsImportRoutes.js` | the handler itself |
+| `GET /ops/invariants` | `server/admin/gate/gateRoutes.js` | `server/admin/shipSources.js` REPO(), gh() |
+| `POST /ops/invariants/decide` | `server/admin/gate/gateRoutes.js` | `server/admin/shipSources.js` REPO(), gh() |
 | `GET /ops/journey` | `server/admin/opsJourneyRoutes.js` | `server/admin/opsJourney.js` journeyOf(), readFacts()<br>`server/admin/opsMap.js` demoHref()<br>`server/admin/opsSources.js` customerOrgs() |
 | `GET /ops/map` | `server/admin/opsMapRoutes.js` | `server/admin/opsImports.js` currentBoard()<br>`server/admin/opsMap.js` buildMap(), readMap() |
 | `GET /ops/numbers` | `server/admin/opsNumbersRoutes.js` | `server/admin/opsNumbers.js` card() |
