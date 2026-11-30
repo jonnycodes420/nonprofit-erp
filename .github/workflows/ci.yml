@@ -1125,7 +1125,7 @@ jobs:
     env:
       STAGING_API_URL: ${{ vars.STAGING_API_URL }}
       STAGING_APP_URL: ${{ vars.STAGING_APP_URL || 'https://staging.stewardapp.dev' }}
-      STAGING_WALK_EMAIL: walker@walk.staging.invalid
+      STAGING_WALK_EMAIL: ci-walker@walk.staging.invalid   # CI's own walk account (staging-seed.js CI_WALK_EMAIL); walker@ is the fleet's
       PLAYWRIGHT_DIR: ${{ github.workspace }}/.playwright
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
       PW_DEB_CACHE: ${{ github.workspace }}/.playwright-debs

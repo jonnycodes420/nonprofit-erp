@@ -25,6 +25,11 @@
 //
 // Run it (no secret is copied anywhere; Railway injects the variables):
 //   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging
+// The walk org has TWO accounts with the one STAGING_WALK_PASSWORD: walker@ (the fleet, Jarvis) and
+// ci-walker@ (CI's staging-walk job). The API's rate limit is per user, so each keeps its own allowance
+// (main-fix, 30 Nov: the shared account ran out mid-walk three times). Add only the CI account, without
+// rebuilding anything:
+//   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --ci-walker-only
 // Locally, against a scratch server booted with STEWARD_ENV=staging:
 //   BASE=http://localhost:5601 DATABASE_URL=… STAGING_WALK_PASSWORD=… node scripts/ops/staging-seed.js --staging
 "use strict";
@@ -41,6 +46,7 @@ const DEMO = "org_b72demo", WALK = "org_stagewalk", FIX = "org_stagefixtures", C
 // seed-demo.js also makes two small demo orgs of made-up people (onboarding and privacy mode).
 const KNOWN_ORGS = new Set([DEMO, WALK, FIX, CREO, "org_riverbend_demo", "org_meadowbrook_demo"]);
 const WALK_EMAIL = "walker@walk.staging.invalid";
+const CI_WALK_EMAIL = "ci-walker@walk.staging.invalid";   // CI's staging-walk signs in as this one (.github/workflows/ci.yml)
 const FIX_EMAIL = "fixtures@walk.staging.invalid";
 const FX = path.join(ROOT, "tests", "fixtures", "import", "real-shaped");
 const FIXTURE_FILES = ["jp-gift-history-287.xlsx", "jp-dinner-gifts-106.xlsx", "jp-contacts-656.xlsx"];
@@ -92,6 +98,21 @@ async function main() {
   if (health.env !== "staging") { console.error(`REFUSED: ${BASE}/health says env "${health.env}". Only staging is rebuilt.`); process.exit(1); }
   const client = new Client({ connectionString: DB, ssl: /localhost|127\.0\.0\.1/.test(DB) ? false : { rejectUnauthorized: false } });
   await client.connect();
+  // CI's own walk account in the walk org: the same password, its own rate-limit allowance. Idempotent.
+  const ensureCiWalker = async q => {
+    await q(`DELETE FROM users WHERE lower(email) = lower($1) AND org_id <> $2`, [CI_WALK_EMAIL, WALK]);
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'CI Walk Account','admin')
+             ON CONFLICT (id) DO UPDATE SET org_id=EXCLUDED.org_id, email=EXCLUDED.email, password_hash=EXCLUDED.password_hash, role='admin', deactivated_at=NULL`,
+      ["u_" + WALK + "_ci", WALK, CI_WALK_EMAIL, bcrypt.hashSync(PASSWORD, 10)]);
+  };
+  if (argv.includes("--ci-walker-only")) {
+    const qq = (sql, p = []) => client.query(sql, p).then(r => r.rows);
+    if (!(await qq(`SELECT 1 FROM orgs WHERE id=$1`, [WALK])).length) { console.error(`REFUSED: ${WALK} does not exist; run the whole seed first.`); process.exit(1); }
+    await ensureCiWalker(qq);
+    await client.end();
+    console.log(`[staging] ${WALK}: the CI walk account ${CI_WALK_EMAIL} is in place (nothing else changed).`);
+    return;
+  }
   const q = (sql, p = []) => client.query(sql, p).then(r => r.rows);
   const [{ current_database: dbName }] = await q("SELECT current_database()");
   if (dbName !== health.database) { console.error(`REFUSED: ${BASE} serves database "${health.database}" but this connection is to "${dbName}".`); process.exit(1); }
@@ -121,6 +142,7 @@ async function main() {
 
   // 2. the walk org: people through the app's own routes, each gift through recordGift
   const wt = await freshOrg(WALK, "Staging walk (made-up people)", WALK_EMAIL, "Walk Account");
+  await ensureCiWalker(q);
   for (const [i, name] of WALK_PEOPLE.entries()) {
     const d = await api("POST", "/donors", wt, { name, email: `${name.toLowerCase().replace(/[^a-z]+/g, ".")}@walk.staging.invalid` });
     const id = d.body && (d.body.id || (d.body.donor && d.body.donor.id));
@@ -130,7 +152,7 @@ async function main() {
   }
   // NAV-2: the walk org keeps all four entries that start off a new org's rail, so the fleet walks what it walked
   await require("../../server/org/navTurnOn").turnOn(q, WALK, require("../../server/org/navTurnOn").NAV2_OFF);
-  console.log(`[staging] ${WALK}: ${WALK_PEOPLE.length} people, one gift each, and the walk account ${WALK_EMAIL}`);
+  console.log(`[staging] ${WALK}: ${WALK_PEOPLE.length} people, one gift each, and the walk accounts ${WALK_EMAIL} and ${CI_WALK_EMAIL}`);
 
   // 3. the real-shaped fixtures, imported the way a person imports them
   const XLSX = require(path.join(ROOT, "client", "node_modules", "xlsx"));
@@ -160,7 +182,7 @@ async function main() {
   const customerNames = String(env.STAGING_REAL_NAMES || "").split(",").map(s => s.trim()).filter(Boolean);
   const hits = scanNames(people, { creoNames, customerNames, strayOrgs, fiction: bootSeedFiction() });
   for (const org of [DEMO, WALK, FIX]) {
-    const seeded = org === DEMO ? require("../ci/seed-demo").SEEDED_USER_EMAILS : [org === WALK ? WALK_EMAIL : FIX_EMAIL];
+    const seeded = org === DEMO ? require("../ci/seed-demo").SEEDED_USER_EMAILS : (org === WALK ? [WALK_EMAIL, CI_WALK_EMAIL] : [FIX_EMAIL]);
     for (const h of await findRealPeople(q, org, { seededUserEmails: seeded })) hits.push({ org_id: org, name: h.name, reason: h.reason });
   }
 
@@ -186,4 +208,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(`[staging] ${e.message}`); process.exit(1); });
-module.exports = { scanNames, bootSeedFiction, WALK_PEOPLE, KNOWN_ORGS, WALK_EMAIL, FIXTURE_FILES };
+module.exports = { scanNames, bootSeedFiction, WALK_PEOPLE, KNOWN_ORGS, WALK_EMAIL, CI_WALK_EMAIL, FIXTURE_FILES };
