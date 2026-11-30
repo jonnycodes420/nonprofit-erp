@@ -10,7 +10,7 @@
 "use strict";
 const path = require("path");
 const R = p => require(path.join(__dirname, "../..", p));
-const orgTime = R("orgTime");
+const orgTime = R("shared/numbers/orgTime");
 const FY = R("shared/numbers/fiscalYear");
 const NUMBERS = R("shared/numbers");
 const { MONEY, GIFT, LIVE } = R("shared/numbers/money");
