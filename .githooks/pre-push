@@ -75,6 +75,17 @@ if [ -f scripts/ci/arch-check.js ] && ! node scripts/ci/arch-check.js; then
   exit 1
 fi
 
+# HOUSE-1 · no new .js at the repo root, and the route map is fresh.
+echo "[pre-push] root-ratchet, route-map"
+if [ -f scripts/ci/root-ratchet.js ] && ! node scripts/ci/root-ratchet.js; then
+  echo "[pre-push] BLOCKED: a new .js file at the repo root (docs/architecture/ARCHITECTURE.md)."
+  exit 1
+fi
+if [ -f scripts/ci/route-map.js ] && ! node scripts/ci/route-map.js --check; then
+  echo "[pre-push] BLOCKED: docs/architecture/route-map.md is stale: node scripts/ci/route-map.js"
+  exit 1
+fi
+
 zero=0000000000000000000000000000000000000000
 mode=""
 reason=""

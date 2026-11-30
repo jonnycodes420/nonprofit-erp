@@ -1,0 +1,4 @@
+{
+ "note": "HOUSE-1: the root modules moved to server/<domain>/, new path → the root path it had. readSource() reads a moved module, and every require() of one in a stitched file, back as it was at the root, so a suite that asserts on source text keeps reading the text it was written against. Each move PR adds its lines.",
+ "moved": {}
+}

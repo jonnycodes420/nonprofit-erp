@@ -188,6 +188,16 @@ jobs:
       - name: Architecture ratchet
         run: node scripts/ci/arch-check.js
 
+      # HOUSE-1 · the root stops growing: a new .js at the repo root fails, and
+      # the baseline of files still waiting to move only shrinks.
+      - name: Root ratchet
+        run: node scripts/ci/root-ratchet.js
+
+      # HOUSE-1 · the route map (docs/architecture/route-map.md) is regenerated
+      # from the source and must match the committed copy.
+      - name: Route map is fresh
+        run: node scripts/ci/route-map.js --check
+
       # HARDEN-1 · the daily error digest's parser, against a fixture log. No
       # server, no database: a parser that stops grouping by type and route
       # fails here, not on the morning the digest is wrong.

@@ -21,3 +21,6 @@ docs/**/*.txt
 audit/route-inventory.json
 audit/suite-timings.json
 vercel.staging.json
+
+# HOUSE-1: a runtime file (scripts/ci/local-preview.js), never committed
+.preview.pid
