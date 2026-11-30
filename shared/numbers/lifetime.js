@@ -39,4 +39,7 @@ function afterImport(gift, person) {
 }
 const sinceImportCents = (gifts, personOf) => (gifts || []).filter(g => afterImport(g, personOf(g))).reduce((n, g) => n + (Number(g.amount_cents) || 0), 0);
 
-module.exports = { LIFETIME, AFTER_IMPORT, lifetimeCents, afterImport, sinceImportCents };
+// ATLAS-14: "how much have these 12 given": each person's stored Lifetime (the Donors list's column), added.
+const addedLifetimeCents = rows => (rows || []).reduce((n, r) => n + (Number(r.cents) || 0), 0);
+
+module.exports = { LIFETIME, AFTER_IMPORT, lifetimeCents, afterImport, sinceImportCents, addedLifetimeCents };
