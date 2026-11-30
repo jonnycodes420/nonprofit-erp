@@ -265,9 +265,15 @@ async function reset(org) {
   const names = await rowNames();
   // The expected order from the fixture's own last names, collated by Postgres
   // (CI's collation is not the scratch database's C, and not JavaScript's).
+  // TRUST-3 item 6 (fleet: "Donors name sort is not alphabetical by displayed name"): Name sorts A to Z by the name as
+  // shown; LIST-2's last name, then first, is its own sort, Sort: last name (sort=last_name).
+  const shownKey = nm => { const p = byName.get(nm) || { name: nm }; return String(p.name).toLowerCase(); };
+  const sortedShown = (await q(`SELECT n FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(n, k, o) ORDER BY k, o`, [names, names.map(shownKey)])).map(r => r.n);
+  ok("§3 Name sorts A to Z by the name as shown", names.length > 50 && JSON.stringify(names) === JSON.stringify(sortedShown), names.slice(0, 6));
   const key = nm => { const p = byName.get(nm) || { last: nm, name: nm }; return (p.org ? p.name : `${p.last} ${p.name}`).toLowerCase(); };
-  const sortedNames = (await q(`SELECT n FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(n, k, o) ORDER BY k, o`, [names, names.map(key)])).map(r => r.n);
-  ok("§3 Name sorts by last name, then first", names.length > 50 && JSON.stringify(names) === JSON.stringify(sortedNames), names.slice(0, 6));
+  const lastRows = ((await api("GET", `/donors?role=&limit=100&offset=0&sort=last_name`, tok)).body.donors || []).map(d => d.name).filter(n => byName.has(n));
+  const sortedNames = (await q(`SELECT n FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(n, k, o) ORDER BY k, o`, [lastRows, lastRows.map(key)])).map(r => r.n);
+  ok("§3 Sort: last name sorts by last name, then first", lastRows.length > 50 && JSON.stringify(lastRows) === JSON.stringify(sortedNames), lastRows.slice(0, 6));
   const p1 = await api("GET", `/donors?role=donor&limit=50&offset=0&sort=name&dir=asc`, tok), p2 = await api("GET", `/donors?role=donor&limit=50&offset=50&sort=name&dir=asc`, tok);
   const both = [...(p1.body.donors || []), ...(p2.body.donors || [])].map(d => d.id);
   ok("§3 paging keeps the order: page two continues page one, no one twice", new Set(both).size === 100);
