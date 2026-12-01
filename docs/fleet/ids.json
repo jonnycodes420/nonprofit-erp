@@ -2231,6 +2231,14 @@
    "why": "fixed by NUMBERS-11; browser-only (a client control or drag), not backfilled in GATE-1: the next brief that touches it adds the test",
    "words": "A New Event form with a name typed was silently discarded by the browser Back button.",
    "evidence": ".claude/reports/NUMBERS-11.md:62"
+  },
+  {
+   "id": "W-1130-Atlas-01",
+   "status": "fixed",
+   "build": "MONEY-1",
+   "test": "tests/fleet/W-1130-Atlas-01.test.js",
+   "words": "the shared amount reader reads '$6,345.50' as $6,345",
+   "evidence": ".claude/reports/MONEY-1.md"
   }
  ]
 }
