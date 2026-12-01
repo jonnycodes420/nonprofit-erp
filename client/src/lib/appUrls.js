@@ -9,7 +9,7 @@
 // This module is the one place a path is built AND read, so the two cannot
 // drift. JSX-free, so the sidebar, App and any list can import it.
 
-import { FR_PART_TABS } from "./tabRegistry.js";
+import { FR_PART_TABS, ADDRESS_ALIASES, knownTabId } from "./tabRegistry.js";
 
 // opts key  <->  query key, for the tabs whose intent is a single value.
 const QUERY_KEYS = [
@@ -156,14 +156,18 @@ export function parseAppUrl(pathname, search, hash) {
   if (eventPath) return { tab: "events", opts: { eventId: decodeURIComponent(eventPath[1]) }, legacy: true };
   // TRUST-3 item 1: /app/billing (and /app/plan) are the addresses people type for Billing, which is a
   // Settings section, not a tab. As a tab they drew the rail and nothing else, for every role.
-  const settingsPath = path.match(/^\/app\/(billing|plan)$/);
-  if (settingsPath) return { tab: "settings", opts: { section: "billing" }, legacy: true };
+  // NUMBERS-13 item 6: /app/connections, /app/data-health and /app/datahealth are the same kind of
+  // address (tabRegistry ADDRESS_ALIASES), and a word that names no screen lands on Home, never blank.
   const tabMatch = path.match(/^\/app\/([^/]+)$/);
   if (tabMatch) {
+    const word = decodeURIComponent(tabMatch[1]);
+    const alias = Object.prototype.hasOwnProperty.call(ADDRESS_ALIASES, word) ? ADDRESS_ALIASES[word] : null;
+    if (alias) return { tab: alias.tab, opts: { ...alias.opts, ...(anchor ? { focus: anchor } : {}) }, legacy: true };
+    if (!knownTabId(word)) return { tab: "dashboard", opts: {}, legacy: true };
     const opts = {};
     for (const [k, q] of QUERY_KEYS) if (qs.get(q) != null) opts[k] = qs.get(q);
     if (anchor && opts.focus == null) opts.focus = anchor;
-    return { tab: decodeURIComponent(tabMatch[1]), opts };
+    return { tab: word, opts };
   }
   if (path === "/dashboard") {
     if (qs.get("report")) return { tab: "reports", opts: { savedReport: qs.get("report") }, legacy: true };

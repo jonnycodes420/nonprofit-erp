@@ -144,6 +144,19 @@ const orgDay = (n = 0) => {
   const tally = {}; for (const t of all.body) if (t.view !== "done") tally[t.view] = (tally[t.view] || 0) + 1;
   ok("§6 the counts are the list, counted", ["today", "upcoming", "overdue", "later", "nodate"].every(k => (tally[k] || 0) === c2[k]), { tally, c2 });
 
+  // ── §7 NUMBERS-13 item 3 · THE THREAD'S OVERDUE HEADER IS ITS OVERDUE TOTAL ─────────────────
+  // The fleet read "Overdue 12" above a true 14. A person whose row leads with a step ahead (EDIT-2: ahead wins)
+  // but who carries one two days late is counted overdue by the Thread's own stat; the band header counted them
+  // in Coming up. Rufus has both. Red on main: his row's band is "ahead" and the header is one short of the stat.
+  await api("POST", "/tasks", T, { title: "Send Rufus the photos", donorId: "d_t2_rc", due: orgDay(-2) });
+  await api("POST", "/tasks", T, { title: "Ask Rufus about the spring visit", donorId: "d_t2_rc", due: orgDay(3) });
+  const t7 = (await api("GET", "/threads?scope=mine&cap=200", T)).body || {};
+  const ru = (t7.list || []).find(x => x.donorId === "d_t2_rc");
+  const ob = ((t7.bands || []).find(b => b.key === "overdue") || { count: 0 }).count;
+  ok("§7 a person carrying an overdue step sits in Overdue, and the Overdue header is the Thread's overdue total",
+    !!ru && (ru.moreSteps || []).some(m => m.overdue) && ru.band === "overdue" && ob === t7.stat.overdue && ob === (t7.list || []).filter(x => x.band === "overdue").length,
+    { band: ru && ru.band, header: ob, stat: t7.stat && t7.stat.overdue });
+
   await reset();
   await closeDb();
   summary();

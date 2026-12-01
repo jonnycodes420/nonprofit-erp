@@ -139,7 +139,7 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
       fig({ key: "giving-difference", params: cmp }),
       put("donorCount", { key: "givers", params: yr }),
       put("retentionRate", { key: "retention", params: {} }),
-      put("recurringActive", { key: "recurring", params: { status: "giving" } }),
+      put("recurringActive", { key: "recurring", params: { status: "running" } }),   // NUMBERS-13 item 2: the one headline
       put("recurringStopped", { key: "recurring", params: { endedSince: qtr.start } }),
       put("recurringRecovered", { key: "recurring", params: { recoveredSince: qtr.start } }),
       (async () => {
@@ -386,7 +386,7 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
     const statuses = await query(`SELECT DISTINCT status FROM recurring_subscriptions WHERE org_id=?`, [orgId]);
     const month = orgTime.orgPeriodBounds(org, "month", 0);
     const [givers, mrr] = await Promise.all([
-      fig({ key: "recurring", params: { status: "giving" } }),
+      fig({ key: "recurring", params: { status: "running" } }),   // NUMBERS-13 item 2: the Recurring page's count and month
       put("mrr", { key: "recurring-monthly", params: {} }),
       put("mrrTrend", { key: "recurring-change", params: { since: month.start } }),
       put("failuresCaught", { key: "recovery-events", params: { type: "payment_failed", since: qtr.start } }),
@@ -397,16 +397,19 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
       put("sourceRecurring", { key: "source-recurring", params: {} }),
       put("sourceRecurringUnconfirmed", { key: "source-recurring", params: { unconfirmed: true } }),
       (async () => {
-        values.byStatus = (await Promise.all(statuses.map(async r => {
+        values.byStatus = (await Promise.all([...statuses.map(r => ({ status: r.status, label: recurringStatusWord(r.status) })),
+            { status: "offline", label: "Offline, recorded by staff" }].map(async r => {
           const v = await fig({ key: "recurring", params: { status: r.status } });
-          return { label: recurringStatusWord(r.status), kind: "count", value: v.value, source: v.source };
-        }))).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
+          return { label: r.label, kind: "count", value: v.value, source: v.source };
+        }))).filter(b => b.value > 0 || b.label !== "Offline, recorded by staff").sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
       })(),
     ]);
+    const head = await require("../../shared/numbers/recurringPlans").recurringHeadline(query, orgId, orgTime.orgToday(org));   // ORG_TZ_SEAM_OK
+    const paused = head.paused ? ` ${head.paused} paused ${head.paused === 1 ? "plan is" : "plans are"} not counted.` : "";
     answer = givers.value > 0
-      ? { parts: [answerFig("monthlyGivers", givers), { text: givers.value === 1 ? " monthly gift brings in " : " monthly gifts bring in " },
-                  answerFig("mrr", mrr), { text: " a month." }] }
-      : { parts: [{ text: "No monthly gifts are charging yet, so there is no monthly base to read." }] };
+      ? { parts: [answerFig("monthlyGivers", givers), { text: givers.value === 1 ? " recurring plan running brings in " : " recurring plans running bring in " },
+                  answerFig("mrr", mrr), { text: " a month." + paused }] }
+      : { parts: [{ text: "No recurring plan is running, so there is no monthly base to read." + paused }] };
   }
 
   // EVERY number leaves here WITH its definition and its source. One string,

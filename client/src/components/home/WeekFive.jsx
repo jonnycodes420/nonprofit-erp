@@ -14,6 +14,7 @@ import { apiFetch, apiWriteQuiet, takeParked } from "../../api";
 import { orgTodayCivil } from "../../lib/orgToday";
 import { T } from "../shared";
 import { DonorLink } from "../RecordLink";
+import { offerUndo } from "../EditHistory";   // NUMBERS-13 item 4: Done and Not now can be taken back
 
 const SERIF = "'DM Serif Display', Georgia, serif";
 const B1 = { background: T.greenDk, color: T.white, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "10px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit", minHeight: 44 };
@@ -67,10 +68,20 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
   const cur = open.find(r => r.id === openId) || open[0] || null;
   const openRow = r => { setOpenId(r.id); setMsg(null); };
   const person = id => onNavigate && onNavigate("donors", { selectDonorId: id });
+  // NUMBERS-13 item 4: Reopen puts a Done, Not now or Doesn't fit back (POST /home/five/:id/reopen), then the five is read again.
+  const reopen = async id => {
+    const y = await apiFetch(`/home/five/${encodeURIComponent(id)}/reopen`, { method: "POST", body: "{}" });
+    take(await apiFetch("/home/five")); setOpenId(id); setMsg({ text: y && y.sentence });
+    return y;
+  };
   const act = async (path, body, said) => {
     if (busy || !cur || !cur.id) return;
+    const id = cur.id;
     setBusy(true); setMsg(null);
-    try { const d = await apiFetch(`/home/five/${encodeURIComponent(cur.id)}/${path}`, { method: "POST", body: JSON.stringify(body || {}) }); take(d); setOpenId(null); if (said) setMsg({ text: said }); }
+    try {
+      const d = await apiFetch(`/home/five/${encodeURIComponent(id)}/${path}`, { method: "POST", body: JSON.stringify(body || {}) }); take(d); setOpenId(null); if (said) setMsg({ text: said });
+      offerUndo({ message: said || (d && d.undo && d.undo.sentence) || "Done.", undoAction: () => reopen(id) }, "move");   // the standard Undo toast
+    }
     catch (e) { setMsg({ text: e.message || "That didn't work. Nothing was changed.", err: true }); }
     finally { setBusy(false); }
   };
@@ -168,6 +179,8 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
             {done.map(r => (
               <div key={r.donorId} style={{ fontSize: 14, color: T.ink, lineHeight: 1.7 }}>
                 <span aria-hidden style={{ color: T.greenDk }}>✓ </span><DonorLink id={r.donorId} onOpen={() => person(r.donorId)} className="attn-donor-name" style={{ ...NAME, fontWeight: 600, textDecoration: "none" }}>{r.name}</DonorLink> · {r.outcome}
+                {r.id && r.state === "done" && !isReadOnly && <> <button type="button" data-testid="five-reopen" style={{ ...LNK, fontWeight: 600, fontSize: 13 }} disabled={busy}
+                  onClick={() => { setBusy(true); reopen(r.id).catch(e => setMsg({ text: e.message || "That didn't reopen.", err: true })).finally(() => setBusy(false)); }}>Reopen</button></>}
               </div>
             ))}
           </div>

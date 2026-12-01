@@ -1,0 +1,172 @@
+// tests/lib/numbers13Walk.js · NUMBERS-13's legs of tests/smoke-walk.test.js, kept here so the walk stays inside its size.
+// Each runs in the walk's browser against the walk's server; each org is the leg's own.
+"use strict";
+
+// NUMBERS-13 item 1 · THE TRANSACTIONS TOTALS ROW IS ITS ROWS, ADDED. The fleet added the rows it could see to
+// +$58,540.70 under a totals row of +$58,415.70: each refund row drew "+-$15" while the total took it off. In an org
+// of its own: a gift, a $15 refund of it (the real refund route), money logged by hand and an expense. The rows that
+// read "+" must add to the totals row's "+" line, and each refund must read "−". Red on main (the refund reads "+").
+async function transactionsFootOnScreen(browser, { api, ok, APP }) {
+  const bcrypt = require("bcryptjs");
+  const { q } = require("../helpers");
+  const org = "org_n13_ledgerfoot";
+  const tables = (await q(`SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.table_name);
+  for (let pass = 0; pass < 5; pass++) {
+    for (const t of tables) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [org]).catch(() => {});
+    if (await q(`DELETE FROM orgs WHERE id=$1`, [org]).then(() => true).catch(() => false)) break;
+  }
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,'Ledger Foot Walk','n13-ledgerfoot',1,'active','team','America/New_York')`, [org]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Tamsin Ledgerly','admin')`, ["u_" + org, org, `${org}@test.local`, bcrypt.hashSync("loadtest1234", 4)]);
+  const auth = (await api("POST", "/auth/login", null, { email: `${org}@test.local`, password: "loadtest1234" })).body;
+  const tok = auth.token;
+  const day = require("../clock").civilDay();
+  const d = await api("POST", "/donors", tok, { name: "Orrin Quayleford", email: "orrin.quayleford@walk.invalid" });
+  const donorId = d.body.id || (d.body.donor && d.body.donor.id);
+  const g = await api("POST", `/donors/${donorId}/gifts`, tok, { type: "one-time", amount: 120, date: day, paymentMethod: "Check" });
+  const giftId = (g.body.gift && g.body.gift.id) || g.body.id;
+  const rf = await api("POST", `/gifts/${giftId}/refund`, tok, { amount: 15, reason: "Asked for part back" });
+  await api("POST", "/finance/transactions", tok, { date: day, description: "Bake sale cash", amount: 40, type: "income" });
+  await api("POST", "/finance/transactions", tok, { date: day, description: "Lamp oil", amount: 12.5, type: "expense" });
+  ok("ledger foot: the refund went through the refund route", rf.status < 300, rf.body);
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+  await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+    [tok, JSON.stringify(auth.user), JSON.stringify(auth.org)]);
+  const page = await ctx.newPage();
+  await page.goto(`${APP}/app/finance?subtab=transactions`, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.waitForFunction(() => [...document.querySelectorAll("table")].some(t => /Totals/.test(t.innerText) && t.querySelectorAll("tbody tr").length >= 4), null, { timeout: 15000 }).catch(() => {});
+  const r = await page.evaluate(() => {
+    const table = [...document.querySelectorAll("table")].find(t => /Totals/.test(t.innerText));
+    if (!table) return null;
+    const dollars = x => Math.round(parseFloat(String(x).replace(/[^0-9.]/g, "")) * 100) || 0;
+    const rows = [...table.querySelectorAll("tbody tr")].map(tr => ((tr.querySelectorAll("td")[1] || {}).innerText || "").trim().split("\n")[0]);
+    const plus = rows.filter(a => a.startsWith("+")).reduce((s, a) => s + dollars(a), 0);
+    const footPlus = ((table.querySelector("tfoot td:nth-child(2)") || {}).innerText || "").split("\n").find(l => l.trim().startsWith("+")) || "";
+    return { rows, plus, footPlus: dollars(footPlus), refundReads: rows.filter(a => /15$/.test(a)) };
+  });
+  ok("ledger foot: Transactions shows its rows and a totals row", r && r.rows.length >= 4, r);
+  ok("ledger foot: the rows that read \"+\" add to the totals row's \"+\" line, to the cent", r && r.plus === r.footPlus && r.plus === 16000, r);
+  ok("ledger foot: the $15 refund reads \"−$15\", not \"+-$15\"", r && r.refundReads.length === 1 && r.refundReads[0].startsWith("−"), r && r.refundReads);
+  await ctx.close();
+}
+
+// NUMBERS-13 items 3 and 4 · HOME'S TODAY IS TASKS' TODAY; SEE ALL OPENS THE THREAD; DONE CAN BE UNDONE.
+// The fleet: Home's Today said "Nothing due today" over Tasks' Today 6 and Overdue 67; "See all 21" swapped the right
+// rail into another list that left out the Thread's first person; Done on the five had no Undo anywhere. In an org of
+// its own: tasks due today and late, people the five can pick. Red on main: the Today card has no task counts, See all
+// opens no full list, and Done shows no Undo toast.
+async function homeTodayThreadAndUndo(browser, { api, ok, APP }) {
+  const bcrypt = require("bcryptjs");
+  const { q } = require("../helpers");
+  const org = "org_n13_home";
+  const tables = (await q(`SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.table_name);
+  for (let pass = 0; pass < 5; pass++) {
+    for (const t of tables) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [org]).catch(() => {});
+    if (await q(`DELETE FROM orgs WHERE id=$1`, [org]).then(() => true).catch(() => false)) break;
+  }
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,'Home Truth Walk','n13-home',1,'active','team','America/New_York')`, [org]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Wren Holloway','admin')`, ["u_" + org, org, `${org}@test.local`, bcrypt.hashSync("loadtest1234", 4)]);
+  const auth = (await api("POST", "/auth/login", null, { email: `${org}@test.local`, password: "loadtest1234" })).body;
+  const tok = auth.token;
+  const { dayOffset } = require("../clock");
+  const names = ["Odile Marchbanks", "Tobiah Fennimore", "Saoirse Quillfeather", "Bram Holloway-Pike", "Ines Corrowdale", "Jasper Whitlock", "Maren Ashcombe", "Cyprian Vale"];
+  const ids = [];
+  for (const [i, name] of names.entries()) {
+    const d = await api("POST", "/donors", tok, { name, email: `${name.split(" ")[0].toLowerCase()}@walk.invalid` });
+    const id = d.body.id || (d.body.donor && d.body.donor.id); ids.push(id);
+    for (const back of [-700, -330]) await api("POST", `/donors/${id}/gifts`, tok, { type: "one-time", amount: 100 + 25 * i, date: dayOffset(back - i), paymentMethod: "Check" });
+  }
+  for (const [k, due] of [[0, 0], [1, 0], [2, -3], [3, -5], [4, -1]]) await api("POST", "/tasks", tok, { title: `Call ${names[k]}`, donorId: ids[k], due: dayOffset(due) });
+  const counts = (await api("GET", "/tasks/counts?scope=mine", tok)).body;
+  const thread = (await api("GET", "/threads?scope=mine&cap=200", tok)).body;
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+  await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+    [tok, JSON.stringify(auth.user), JSON.stringify(auth.org)]);
+  const page = await ctx.newPage();
+  await page.goto(`${APP}/app/dashboard`, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.waitForSelector('[data-testid="home-today"]', { timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(800);
+  const today = await page.evaluate(() => { const el = document.querySelector('[data-testid="home-today-tasks"]'); const none = document.querySelector('[data-testid="home-today-none"]');
+    return { today: el ? Number(el.dataset.today) : null, overdue: el ? Number(el.dataset.overdue) : null, none: !!none, text: (document.querySelector('[data-testid="home-today"]') || {}).innerText || "" }; });
+  ok("Home: the Today card's tasks are Tasks' Today and Overdue (GET /tasks/counts), never \"Nothing due today\" over them",
+    counts.today === 2 && counts.overdue === 3 && today.today === counts.today && today.overdue === counts.overdue && !today.none, { counts, today });
+  // See all: the Thread's full list, from its first row, each band header its total.
+  await page.waitForSelector('[data-testid="panel-thread-all"]', { timeout: 15000 }).catch(() => {});
+  const seeAll = page.locator('[data-testid="panel-thread-all"]').first();
+  if (await seeAll.count()) {
+    await seeAll.click();
+    await page.waitForSelector('[data-testid="home-thread-all"]', { timeout: 10000 }).catch(() => {});
+    const all = await page.evaluate(() => {
+      const ul = document.querySelector('[data-testid="home-thread-all"]');
+      if (!ul) return null;
+      return { first: ((ul.querySelector(".attn-donor-name") || {}).innerText || "").trim(), heads: [...ul.querySelectorAll(".attn-band")].map(b => [b.dataset.band, Number(b.dataset.count)]), rail: !!document.querySelector('.home-rail [data-testid="rail-list"]') };
+    });
+    const bands = Object.fromEntries((thread.bands || []).map(b => [b.key, b.count]));
+    ok("Home: See all opens the Thread's full list, starting with its first person", !!all && all.first === ((thread.list || [])[0] || {}).donorName, { all, first: ((thread.list || [])[0] || {}).donorName });
+    ok("Home: each band header in the full list is the band's total, and Overdue is the Thread's overdue count", !!all && all.heads.length > 0 && all.heads.every(([k, n]) => bands[k] === n)
+      && (bands.overdue || 0) === thread.stat.overdue, { heads: all && all.heads, bands, stat: thread.stat });
+  } else ok("Home: the Thread offers See all", false, "no panel-thread-all");
+  // Done on the five, then the toast's Undo: the person is back.
+  await page.goto(`${APP}/app/dashboard`, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.waitForSelector('[data-testid="five-row"], [data-testid="five-done"]', { timeout: 30000 }).catch(() => {});
+  const startBtn = page.locator('[data-testid="five-start"]');
+  if (await startBtn.count()) { await startBtn.first().click().catch(() => {}); await page.waitForTimeout(800); }
+  const openRow = page.locator('[data-testid="five-open-row"]').first();
+  if (await openRow.count()) { await openRow.click(); await page.waitForTimeout(300); }
+  const doneBtn = page.locator('[data-testid="five-done"]').first();
+  if (await doneBtn.count()) {
+    const before = ((await api("GET", "/home/five", tok)).body.open || []).map(r => r.donorId);
+    await doneBtn.click();
+    const toast = await page.waitForSelector('[data-testid="undo-toast-undo"]', { timeout: 8000 }).catch(() => null);
+    ok("Home: Done on the five offers the standard Undo", !!toast);
+    if (toast) {
+      await toast.click();
+      await page.waitForTimeout(1500);
+      const after = ((await api("GET", "/home/five", tok)).body.open || []).map(r => r.donorId);
+      ok("Home: Undo puts the person back in the five", before.length > 0 && before.every(id => after.includes(id)), { before, after });
+    }
+  } else ok("Home: the five has a person to mark done", false, "no five-done button");
+  await ctx.close();
+}
+
+// NUMBERS-13 item 6 · EVERY ADDRESS, TYPED. The nav walk clicks; a person also types or pastes /app/connections, and
+// that drew the rail and a blank main area. Every /app/* address the registry knows (tabRegistry APP_ADDRESSES: each
+// tab, each routed id, each alias) is loaded directly, signed in as an admin of an org of its own, and must draw.
+// It goes red when an address parses to a tab nothing renders (plant: main's appUrls.js, where /app/<word> is always a tab).
+async function everyAddressTyped(browser, { api, ok, APP, path, ROOT }) {
+  const bcrypt = require("bcryptjs");
+  const { q } = require("../helpers");
+  const org = "org_n13_addr";
+  await q(`DELETE FROM users WHERE org_id=$1`, [org]).catch(() => {});
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,'Address Walk','n13-addr',1,'active','team','America/New_York') ON CONFLICT (id) DO NOTHING`, [org]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Perrin Addleby','admin')`, ["u_" + org, org, `${org}@test.local`, bcrypt.hashSync("loadtest1234", 4)]);
+  const auth = (await api("POST", "/auth/login", null, { email: `${org}@test.local`, password: "loadtest1234" })).body;
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+  await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+    [auth.token, JSON.stringify(auth.user), JSON.stringify(auth.org)]);
+  const page = await ctx.newPage();
+  const { APP_ADDRESSES } = await import(path.join(ROOT, "client/src/lib/tabRegistry.js"));
+  for (const addr of [...APP_ADDRESSES, "/app/no-such-place"]) {
+    await page.goto(APP + addr, { waitUntil: "domcontentloaded", timeout: 45000 });
+    await page.waitForFunction(() => {
+      const m = document.querySelector(".app-content") || document.querySelector("main") || document.body;
+      return (m.innerText || "").trim().length > 0 && m.querySelectorAll("*").length > 8;
+    }, null, { timeout: 8000 }).catch(() => {});
+    const st = await page.evaluate(() => {
+      const m = document.querySelector(".app-content") || document.querySelector("main") || document.body;
+      return { text: (m.innerText || "").trim().length, nodes: m.querySelectorAll("*").length,
+        boundary: /Something went wrong|An error occurred in this part/i.test(m.innerText || ""), at: location.pathname + location.search };
+    });
+    ok(`${addr} typed in the address bar — draws a screen (${st.at})`, st.text > 0 && st.nodes > 8 && !st.boundary, st);
+  }
+  await ctx.close();
+}
+
+// The walk's one call (after the nav walk, in its signed-in page) and SMOKE_LEG's names for the two browser legs.
+async function run(browser, deps) {
+  await everyAddressTyped(browser, deps);
+  await transactionsFootOnScreen(browser, deps);
+  await homeTodayThreadAndUndo(browser, deps);
+}
+const legs = deps => ({ everyAddressTyped: b => everyAddressTyped(b, deps), numbers13: b => run(b, deps), transactionsFootOnScreen: b => transactionsFootOnScreen(b, deps), homeTodayThreadAndUndo: b => homeTodayThreadAndUndo(b, deps) });
+
+module.exports = { transactionsFootOnScreen, homeTodayThreadAndUndo, everyAddressTyped, run, legs };

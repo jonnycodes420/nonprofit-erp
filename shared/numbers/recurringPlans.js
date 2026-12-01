@@ -1,0 +1,105 @@
+// shared/numbers/recurringPlans.js · NUMBERS-13 item 2. HOW MANY RECURRING PLANS, AND HOW MUCH A MONTH.
+//
+// Five surfaces answered it five ways (the fleet's walk org: page 1 sustainer and $20, the Monthly givers
+// report 0, the dashboard tile 0 and $0, the Recurring dashboard $0, the Groups starter 2 people, neither of
+// them the sustainer). The card plans were read three ways and the offline plans (MONEY-4) by one surface.
+// One answer now:
+//
+//   A plan is RUNNING when it is a card plan that is charging (active, recovered) or past due (past_due,
+//   recovering), or an offline plan recorded by staff that is active and not past its end date on the org's
+//   day, and its person is on file (households.PERSON: not deleted, not sample, not erased).
+//   How much a month: each running plan's amount as a monthly equivalent (a yearly card plan / 12; an offline
+//   plan weekly x 52 / 12, quarterly / 3, annually / 12: offlineMrr.js), added in cents.
+//   Paused card plans are not running, and every surface that leaves them out says so.
+//
+// PLANS(today) is the plans as one table, each row with where it stands; the Monthly givers report reads it
+// as its entity, so its rows are the plans the headline counts. recurringHeadline() is the count, the money,
+// the parts and the sentence; the Recurring page, the dashboard tile and the Recurring dashboard read it, and
+// the Groups starter's people are the people with a running monthly plan (givesMonthly.js).
+"use strict";
+const { MONTHLY_OF, OFFLINE_ACTIVE } = require("./offlineMrr");
+const { PERSON } = require("./households");
+
+const CHARGING = ["active", "recovered"];
+const PAST_DUE = ["past_due", "recovering"];
+const q = a => a.map(s => `'${s}'`).join(",");
+const EVERY = { weekly: "week", monthly: "month", quarterly: "quarter", annually: "year" };
+
+// The org's own day as SQL, for a reader with no `?` to bind it (the report builder's FROM).
+const ORG_DAY_SQL = (orgCol) => `(now() AT TIME ZONE COALESCE((SELECT o.timezone FROM orgs o WHERE o.id = ${orgCol}), 'America/New_York'))::date::text`;
+
+// Every plan, card and offline, as one table: id, org_id, donor_id, source, amount, every, monthly (dollars,
+// rounded to the cent), standing ('charging' | 'past due' | 'offline' | 'paused' | 'ended'), running,
+// status (the plan's own word, as saved reports filter on it), failure_count, created_at.
+// `today` is SQL for the org's day: "?" to bind it, or omitted for ORG_DAY_SQL.
+function PLANS(today) {
+  const offDay = today || ORG_DAY_SQL("pl.org_id");
+  const offRunning = OFFLINE_ACTIVE("pl").replace("?", offDay);
+  return `(
+    SELECT rs.id, rs.org_id, rs.donor_id, 'card'::text AS source, rs.amount::numeric AS amount,
+           COALESCE(NULLIF(rs.interval, ''), 'month')::text AS every,   -- the plan's own interval: a quarterly card plan is not monthly (FLOWS-2)
+           ROUND(CASE WHEN rs.interval = 'year' THEN rs.amount / 12.0 ELSE rs.amount END, 2) AS monthly,
+           (CASE WHEN rs.status IN (${q(CHARGING)}) THEN 'charging' WHEN rs.status IN (${q(PAST_DUE)}) THEN 'past due'
+                 WHEN rs.status = 'paused' THEN 'paused' ELSE 'ended' END)::text AS standing,
+           (rs.status IN (${q([...CHARGING, ...PAST_DUE])})) AS running,
+           rs.status::text AS status, COALESCE(rs.failure_count, 0) AS failure_count, rs.created_at
+      FROM recurring_subscriptions rs
+    UNION ALL
+    SELECT pl.id, pl.org_id, pl.donor_id, 'offline'::text, pl.amount::numeric,
+           (CASE pl.frequency ${Object.entries(EVERY).map(([k, v]) => `WHEN '${k}' THEN '${v}'`).join(" ")} ELSE pl.frequency END)::text,
+           ROUND(${MONTHLY_OF("pl")}, 2),
+           (CASE WHEN ${offRunning} THEN 'offline' ELSE 'ended' END)::text,
+           (${offRunning}),
+           pl.status::text, 0, pl.created_at
+      FROM offline_recurring_plans pl
+  )`;
+}
+
+const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+const plansWord = n => `${n} ${n === 1 ? "plan" : "plans"}`;
+
+// The headline for one org on its day (YYYY-MM-DD). Amounts in cents.
+async function recurringHeadline(query, orgId, today) {
+  const [r] = await query(
+    `SELECT COUNT(*) FILTER (WHERE p.running)::int AS plans,
+            COALESCE(SUM(ROUND(p.monthly * 100)) FILTER (WHERE p.running), 0)::bigint AS monthly_c,
+            COUNT(DISTINCT p.donor_id) FILTER (WHERE p.running)::int AS people,
+            COUNT(*) FILTER (WHERE p.standing = 'charging')::int AS charging,
+            COUNT(*) FILTER (WHERE p.standing = 'past due')::int AS past_due,
+            COUNT(*) FILTER (WHERE p.standing = 'offline')::int AS offline,
+            COUNT(*) FILTER (WHERE p.standing = 'paused')::int AS paused,
+            COALESCE(SUM(ROUND(p.monthly * 100)) FILTER (WHERE p.running AND p.source = 'card'), 0)::bigint AS card_c,
+            COALESCE(SUM(ROUND(p.monthly * 100)) FILTER (WHERE p.standing = 'charging'), 0)::bigint AS charging_c,
+            COALESCE(SUM(ROUND(p.monthly * 100)) FILTER (WHERE p.standing = 'offline'), 0)::bigint AS offline_c
+       FROM ${PLANS("?")} p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
+      WHERE p.org_id = ? AND ${PERSON("d")}`, [today, today, orgId]);
+  const n = k => Number((r || {})[k] || 0);
+  const h = {
+    plans: n("plans"), monthlyCents: n("monthly_c"), people: n("people"),
+    charging: n("charging"), pastDue: n("past_due"), offline: n("offline"), paused: n("paused"),
+    cardMonthlyCents: n("card_c"), chargingMonthlyCents: n("charging_c"), offlineMonthlyCents: n("offline_c"),
+  };
+  h.definition = "A recurring plan is running when its card is charging or past due, or it is an offline plan recorded by staff "
+    + "that is active and not past its end date. A month is each plan's amount as a monthly equivalent (a yearly plan over 12).";
+  const offPlans = `${h.offline} offline ${h.offline === 1 ? "plan" : "plans"} recorded by staff`;
+  const card = h.charging + h.pastDue, cardParts = h.pastDue ? ` (${h.charging} charging, ${h.pastDue} past due)` : "";
+  const lead = `${plansWord(h.plans)} running, ${usd(h.monthlyCents)} a month`;
+  h.sentence = !h.plans ? "No recurring plan is running."
+    : !h.offline ? `${lead} by card${cardParts}.`
+    : !card ? `${lead}, all from ${offPlans}.`
+    : `${lead}: ${usd(h.cardMonthlyCents)} by card${cardParts}, ${usd(h.offlineMonthlyCents)} from ${offPlans}.`;
+  if (h.paused) h.sentence += ` ${plansWord(h.paused)} paused, not counted.`;
+  return h;
+}
+
+// What a narrower count leaves out, in words ("2 past due and 1 offline not counted"). `counts` names the
+// standings a surface does count ("charging"); the rest of the running plans are named as left out.
+function leftOut(h, counts) {
+  const parts = [];
+  if (!counts.includes("past due") && h.pastDue) parts.push(`${h.pastDue} past due`);
+  if (!counts.includes("offline") && h.offline) parts.push(`${h.offline} offline`);
+  if (h.paused) parts.push(`${h.paused} paused`);
+  return parts.length ? parts.join(", ") + " not counted" : "";
+}
+
+module.exports = { PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL };

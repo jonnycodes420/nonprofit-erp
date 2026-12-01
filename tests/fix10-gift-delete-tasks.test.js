@@ -125,12 +125,13 @@ const STAMP = "fix10gdt";
     own.every(t => !dayJson.includes(t.title)), own.map(t => t.title));
 
   // 3. THANKS-1 item 3: a removed gift is a change to the record, not something that happened
-  // with the donor. Nothing on the timeline; Recent changes says what was cancelled, with Undo.
+  // with the donor. NUMBERS-13 item 5: one timeline line, as a pledge delete leaves; Recent changes says what was cancelled, with Undo.
   const prof = await api("GET", `/donors/${donorId}`, tok);
   const notes = (prof.body?.interactions || []).map(i => String(i.note || ""));
   const rc = ((await api("GET", "/recent-changes", tok)).body?.rows || []).filter(r => r.kind === "effect_gift_delete");
-  ok('nothing on the timeline; Recent changes reads "Its thank-you was cancelled." with Undo',
-    !notes.some(n => n.startsWith("Gift removed")) && rc.some(r => /Its thank-you was cancelled\./.test(r.sentence) && r.undo), { notes: notes.slice(0, 5), rc });
+  // NUMBERS-13 item 5: and one timeline line says the gift went, with its thank-you (giftThanks.js cancelLine).
+  ok('one line on the timeline; Recent changes reads "Its thank-you was cancelled." with Undo',
+    !notes.some(n => n.startsWith("Gift removed")) && notes.filter(n => /^Thank-you cancelled: /.test(n)).length === 1 && rc.some(r => /Its thank-you was cancelled\./.test(r.sentence) && r.undo), { notes: notes.slice(0, 5), rc });
 
   summary();
 })().catch(e => { console.error(e); process.exit(1); });

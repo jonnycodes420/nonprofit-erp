@@ -102,7 +102,9 @@ function doneBy(row, { gifts, talks, outcomes }) {
   return null;
 }
 
-function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, deckFor }) {
+function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, deckFor, asOfFor }) {
+  // NUMBERS-13 item 4: Reopen on the five and on the moves browser (server/insights/reopenMoves.js).
+  require("./reopenMoves").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, weekStartOf, asOfFor });
   const own = async (orgId, userId) => new Set((await query(`SELECT id FROM donors WHERE org_id=? AND assigned_to=? AND deleted_at IS NULL`, [orgId, userId])).map(r => r.id));
   const stored = (orgId, userId, weekOf) => query(`SELECT id, donor_id, rank, move, state, outcome, called_on::text AS called_on FROM home_week_five
       WHERE org_id=? AND user_id=? AND week_of=? ORDER BY rank, created_at`, [orgId, userId, weekOf]);
@@ -163,7 +165,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
       if (first) { if (m.what && m.what !== first.what && !first.also.includes(m.what)) first.also.push(m.what); continue; }
       const out = { id: r.id || null, donorId: r.donor_id, name: m.name, pill: m.pill, tab: m.tab, kind: m.kind, itemKey: m.itemKey, ids: m.ids,
         stakeCents: m.stakeCents, stakeWords: money(m.stakeCents), figure: m.figure, figureWords: figureWords(m.figure),
-        what: m.what, say: m.say, ask: m.ask, when: m.when, whenFrom: m.whenFrom, calledOn: r.called_on || null,
+        what: m.what, say: m.say, ask: m.ask, when: m.when, whenFrom: m.whenFrom, calledOn: r.called_on || null, state: r.state || "open",   // NUMBERS-13: a stored Done can be reopened
         also: [...((c && c.also) || kept.also || [])] };
       slotOf.set(pk, out);
       const by = preview ? null : doneBy(r, { gifts, talks, outcomes });
@@ -236,10 +238,11 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     await run(`UPDATE home_week_five SET state=?, state_at=NOW() WHERE id=? AND org_id=? AND state='open'`, [why, r.id, req.user.orgId]);
     if (why === "not_fit" && r.move && r.move.kind && r.move.itemKey) {
       // Doesn't fit is the deck's Doesn't fit: the move leaves the deck too (insight_outcomes, as POST /insights/outcome writes it).
-      const a = actor(req);
+      const a = actor(req), oid = newId("io");
       await run(`INSERT INTO insight_outcomes (id, org_id, kind, item_key, donor_ids, state, until, reason, created_by, created_by_name) VALUES (?,?,?,?,?,'dismissed',NULL,?,?,?)`,
-        [newId("io"), req.user.orgId, String(r.move.kind).slice(0, 40), String(r.move.itemKey).slice(0, 300), r.move.ids || [r.donor_id],
+        [oid, req.user.orgId, String(r.move.kind).slice(0, 40), String(r.move.itemKey).slice(0, 300), r.move.ids || [r.donor_id],
          req.body && req.body.reason ? String(req.body.reason).slice(0, 500) : "Doesn't fit (this week's five)", a.id, a.name]);
+      await run(`UPDATE home_week_five SET outcome_id=? WHERE id=? AND org_id=?`, [oid, r.id, req.user.orgId]);   // NUMBERS-13 item 4: Reopen removes this row
     }
     // The next in rank comes in: someone not yet in this week's list, in any state.
     const rows = await stored(req.user.orgId, req.user.userId, ctx.weekOf);
@@ -247,7 +250,10 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     // One out, one in: the next in rank not yet in this week's list and not already done this week.
     const [next] = await fresh(req.user.orgId, ctx, ctx.ranked.filter(c => !inWeek.has(c.lead)), 1);
     if (next) await insert(req, ctx, [next], Math.max(0, ...rows.map(x => x.rank)) + 1);
-    res.json(await view(req, ctx, await stored(req.user.orgId, req.user.userId, ctx.weekOf)));
+    // NUMBERS-13 item 4: who came in for her ('' when nobody did), so Reopen takes exactly them back out.
+    await run(`UPDATE home_week_five SET replaced_by=COALESCE((SELECT n.id FROM home_week_five n WHERE n.org_id=? AND n.user_id=? AND n.week_of=?::date AND n.donor_id=?), '')
+                WHERE id=? AND org_id=?`, [req.user.orgId, req.user.userId, ctx.weekOf, next ? next.lead : "", r.id, req.user.orgId]);
+    res.json({ ...(await view(req, ctx, await stored(req.user.orgId, req.user.userId, ctx.weekOf))), undo: { id: r.id, sentence: why === "not_fit" ? "Set aside: doesn't fit." : "Set aside for this week." } });
   }));
 
   app.post("/home/five/:id/done", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -255,12 +261,13 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     if (!r) return res.status(404).json({ error: "not_found", sentence: "That person is not in your five this week." });
     await run(`UPDATE home_week_five SET state='done', state_at=NOW(), outcome=COALESCE(outcome, 'marked done') WHERE id=? AND org_id=?`, [r.id, req.user.orgId]);
     if (r.move && r.move.kind && r.move.itemKey) {
-      const a = actor(req);
+      const a = actor(req), oid = newId("io");
       await run(`INSERT INTO insight_outcomes (id, org_id, kind, item_key, donor_ids, state, until, reason, created_by, created_by_name) VALUES (?,?,?,?,?,'done',NULL,NULL,?,?)`,
-        [newId("io"), req.user.orgId, String(r.move.kind).slice(0, 40), String(r.move.itemKey).slice(0, 300), r.move.ids || [r.donor_id], a.id, a.name]);
+        [oid, req.user.orgId, String(r.move.kind).slice(0, 40), String(r.move.itemKey).slice(0, 300), r.move.ids || [r.donor_id], a.id, a.name]);
+      await run(`UPDATE home_week_five SET outcome_id=? WHERE id=? AND org_id=?`, [oid, r.id, req.user.orgId]);   // NUMBERS-13 item 4
     }
     const ctx = await context(req);
-    res.json(await view(req, ctx, await stored(req.user.orgId, req.user.userId, ctx.weekOf)));
+    res.json({ ...(await view(req, ctx, await stored(req.user.orgId, req.user.userId, ctx.weekOf))), undo: { id: r.id, sentence: "Marked done." } });
   }));
 
   app.post("/home/five/:id/called", requireAuth, checkWriteAccess, wrap(async (req, res) => {

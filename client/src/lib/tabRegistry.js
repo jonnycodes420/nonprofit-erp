@@ -128,7 +128,24 @@ const CRM_HIDDEN_TABS=new Set(["portal"]);
 // lib/fundraisingSections.js.
 const FR_PART_TABS={auctions:"auctions",p2p:"p2p",memberships:"members"};
 
-export { FR_PART_TABS, TABS, BOTTOM_TABS, MORE_TABS, PORTAL_TIER_TABS, CRM_HIDDEN_TABS };
+// NUMBERS-13 item 6: THE WORDS PEOPLE TYPE FOR A PLACE THAT IS NOT A TAB. /app/connections drew the
+// rail and a blank main area, because any /app/<word> became a tab named <word> and only the ids above
+// render. Each word here opens the screen it names; a word that is neither a tab nor here goes Home.
+const ADDRESS_ALIASES={
+  connections:{tab:"settings",opts:{section:"connections"}},
+  "data-health":{tab:"donors",opts:{view:"health"}},
+  datahealth:{tab:"donors",opts:{view:"health"}},
+  billing:{tab:"settings",opts:{section:"billing"}},   // TRUST-3 item 1
+  plan:{tab:"settings",opts:{section:"billing"}},
+};
+// Ids navigateTo turns into a tab of its own (App.jsx): the Pipeline, Dashboards, the Agent page.
+const ROUTED_IDS=["pipeline","board","agent","workflows"];
+// Every id an /app/<id> address may carry and still open a screen.
+const knownTabId=t=>TABS.some(x=>x.id===t)||!!FR_PART_TABS[t]||ROUTED_IDS.includes(t);
+// Every /app/* address, for the smoke walk's direct loads and the route map (each one must render).
+const APP_ADDRESSES=[...new Set([...TABS.map(x=>x.id),...ROUTED_IDS,...Object.keys(ADDRESS_ALIASES)])].map(id=>"/app/"+id);
+
+export { FR_PART_TABS, TABS, BOTTOM_TABS, MORE_TABS, PORTAL_TIER_TABS, CRM_HIDDEN_TABS, ADDRESS_ALIASES, APP_ADDRESSES, knownTabId };
 
 // AGENT-5 — THE AGENT PAGE IS GONE. Atlas lives over every page, so the old
 // Agent and Workflows addresses (a bookmark, an email, an older card) land on

@@ -137,7 +137,7 @@ async function seed() {
   const setup = await api("GET", "/donors/list-setup", tok);
   const fields = (setup.body && setup.body.fields) || [];
   const mf = fields.find(f => f.key === "monthly");
-  ok("§3 the filter's tooltip is the one rule", !!mf && /monthly recurring gift/.test(mf.sentence || "") && /6 or more days/.test(mf.sentence || "") && /about a month apart/.test(mf.sentence || ""), mf);
+  ok("§3 the filter's tooltip is the one rule", !!mf && /monthly recurring plan/.test(mf.sentence || "") && /6 or more days/.test(mf.sentence || "") && /about a month apart/.test(mf.sentence || ""), mf);
   const groupRule = await api("POST", "/groups/preview", tok, { kind: "dynamic", rules: { monthly: "1" } });
   if (groupRule.status === 200 && Array.isArray(groupRule.body.donors || groupRule.body.people)) {
     const ids = (groupRule.body.donors || groupRule.body.people).map(d => d.id || d.donor_id);
@@ -216,12 +216,13 @@ async function seed() {
     const btn = page.locator('[data-testid="panel-thread-all"]');   // HOME-7: the Thread tab's See all
     const label = (await btn.innerText()).trim();
     await btn.click();
-    await page.waitForFunction(() => { const l = document.querySelector('[data-testid="rail-list"]'); return l && Number(l.getAttribute("data-rows")) >= 13; }, null, { timeout: 15000 }).catch(() => {});
-    const rows = Number(await page.locator('[data-testid="rail-list"]').getAttribute("data-rows").catch(() => 0));
-    const rail = await page.locator(".home-rail").innerText();
-    // SENDS-1: Home names what it counts, "people to follow up", never read as the Tasks badge.
-    ok("§1 \"See all 13 in the Thread\" opens a list of 13 under \"People with a next step · 13\"", label === "See all 13 in the Thread" && rows === 13 && /People with a next step · 13/.test(rail), { label, rows, rail: rail.slice(0, 80) });
-    await page.locator(".home-rail .home-rail-row").first().click();
+    // NUMBERS-13 item 3: See all opens the Thread's own full list on Home (it swapped the right rail into a list that
+    // left out the Thread's first person), so the 13 it counts are the 13 rows of home-thread-all.
+    await page.waitForFunction(() => { const l = document.querySelector('[data-testid="home-thread-all"]'); return l && Number(l.getAttribute("data-rows")) >= 13; }, null, { timeout: 15000 }).catch(() => {});
+    const rows = Number(await page.locator('[data-testid="home-thread-all"]').getAttribute("data-rows").catch(() => 0));
+    const shown = await page.locator('[data-testid="home-thread-all"] .attn-donor-name').count();
+    ok("§1 \"See all 13 in the Thread\" opens the Thread's full list of 13", label === "See all 13 in the Thread" && rows === 13 && shown === 13, { label, rows, shown });
+    await page.locator('[data-testid="home-thread-all"] .attn-donor-name').first().click();
     await page.waitForURL(/\/donors\//, { timeout: 15000 }).catch(() => {});
     ok("§1 a name in that list opens the person", /\/donors\/d_fl2_t/.test(page.url()), page.url());
   });

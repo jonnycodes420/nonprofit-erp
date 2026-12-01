@@ -90,10 +90,10 @@ const leg = k => !ONLY.length || ONLY.includes(k);
       const b = page.locator('[data-testid="panel-thread-all"]');   // HOME-7: the Thread tab's See all
       const label = await b.innerText({ timeout: 30000 });
       await b.click();
-      // the list reads past the Thread's first 12 ("Reading the rest…"); it settles on every one it counts
-      await page.waitForFunction(() => (document.querySelector('[data-testid="rail-list"]') || {}).getAttribute && document.querySelector('[data-testid="rail-list"]').getAttribute("data-rows") === "13", null, { timeout: 8000 }).catch(() => {});
-      const rows = await page.locator('[data-testid="rail-list"]').getAttribute("data-rows", { timeout: 8000 }).catch(() => null);
-      const names = await page.locator('[data-testid="rail-list"]').innerText({ timeout: 3000 }).catch(() => "");
+      // NUMBERS-13 item 3: the Thread's own full list opens on Home, reading past its first 12, and settles on every one it counts
+      await page.waitForFunction(() => (document.querySelector('[data-testid="home-thread-all"]') || {}).getAttribute && document.querySelector('[data-testid="home-thread-all"]').getAttribute("data-rows") === "13", null, { timeout: 8000 }).catch(() => {});
+      const rows = await page.locator('[data-testid="home-thread-all"]').getAttribute("data-rows", { timeout: 8000 }).catch(() => null);
+      const names = await page.locator('[data-testid="home-thread-all"]').innerText({ timeout: 3000 }).catch(() => "");
       ok("§2 (browser) \"See all 13 in the Thread\" opens the 13 it counts", /^See all 13 in the Thread$/.test(label.trim()) && rows === "13" && /Ines Calloway/.test(names), { label, rows, names: names.slice(0, 120) });
     });
 
