@@ -25,8 +25,10 @@ was reproduced on staging as the walker in org_stagewalk (build ff6354a), with H
   sets such a line aside when read (`scripts/ops/honest6-misread-atlas-readonly.js` counts what remains). Connections
   bucketed file rows by their sign-in word. Home and the pipeline summed "won this year" two ways
   (`shared/numbers/pipeline.js` `closedThisYear` now, one sentence for none).
-- **The profile rail** names the gifts the Next banner names. Home's five, Recent gifts and Today amounts as figures wait for
-  NUMBERS-13's markers.
+- **The profile rail** names the gifts the Next banner names. NUMBERS-13 merged mid-build, so its three KNOWN plain amounts
+  on Home are figures now (`server/insights/fiveStake.js`: the open ask, else the last 12 months to today, the household's
+  when there is one; a Recent gift opens `one-gift`; Today's "Gave $X" opens the person's fiscal year), and fix40's guard
+  reads all of Home.
 - **Dates and half-typed forms.** "Nov 30" on Dec 1 was next year (and "Feb 30" an impossible date): the nearest such day
   now, the past one within 30 days. The gift form's Back was not reproduced; NUMBERS-11's known edge (any write cleared every
   form's typing) is closed, so only a form's own save clears it.

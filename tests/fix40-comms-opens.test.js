@@ -120,11 +120,8 @@ async function fixture() {
 // Jonathan, 1 Dec 2026: the next brief, not NUMBERS-13. Printed as KNOWN every run; remove the line when it opens.
 // The same guard, reading Home for the first time, found two more of the same kind, on Home before NUMBERS-13; they
 // go to the same next brief.
-const KNOWN_PLAIN = [
-  ['[data-testid="five-stake"]', "NUMBERS-13 finding: This week's five's stake opens no rows (next brief)"],
-  ['[data-testid="home-gift-row"]', "NUMBERS-13 finding: Home's Recent gifts amounts open no rows (next brief)"],
-  ['[data-testid="home-today"]', "NUMBERS-13 finding: a meeting's \"Gave $X this year\" on Home's Today opens no rows (next brief)"],
-];
+// HONEST-6 item 5: the three NUMBERS-13 found on Home open their rows now; the guard reads all of Home.
+const KNOWN_PLAIN = [];
 async function plainOnPage(page, names) {
   const known = await page.evaluate(sels => sels.filter(([sel]) => document.querySelector(sel)).map(([, why]) => why), KNOWN_PLAIN).catch(() => []);
   for (const why of known) console.log("  KNOWN " + why);

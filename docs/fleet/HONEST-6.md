@@ -52,5 +52,7 @@ Insights' This week's five (names now carry a city when two records share a name
 Connections' summary filter; any dialog form's "Leave without saving?" after a save (a save now clears only its own form);
 Atlas dates for "in <month>"-style phrases are unchanged, only a month with a day moved.
 
-**Not in this build:** Home's five's stake, Recent gifts amounts and Today's "Gave $X this year" as figures that open
-their rows (item 5's second half) wait for NUMBERS-13 (#629), which adds the markers they replace.
+15. **(Read only.)** Home: click a stake on This week's five ("$15,000 a year of giving"): a drawer lists the gifts (or the
+    open ask) and foots to the number; where Insights ranked by a different figure, the drawer's sentence says so. Click an
+    amount in Recent gifts: that one gift. On a day with a meeting, Today's "Gave $X this year": that person's gifts this
+    fiscal year, footing to $X.

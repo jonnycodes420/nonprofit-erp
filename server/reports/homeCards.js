@@ -167,7 +167,9 @@ async function todayMeetings(query, orgId, userId, org, today) {
   ]) : [[], new Map()];
   const nm = new Map(names.map(r => [r.id, r.name]));
   return rows.map(r => {
-    const people = (r.person_ids || []).filter(id => nm.has(id)).map(id => ({ id, name: nm.get(id), cents: (given.get(id) || {}).cents || 0 }));
+    // HONEST-6 item 5: "Gave $X this year" opens its gifts (the fiscal year to date, the figure's own span).
+    const people = (r.person_ids || []).filter(id => nm.has(id)).map(id => ({ id, name: nm.get(id), cents: (given.get(id) || {}).cents || 0,
+      source: { key: "gifts", params: { donor: id, from: fy.from, to: fy.to } } }));
     return { id: r.id, title: r.title, startsAt: r.starts_at, people };
   }).filter(m => m.people.length || m.title);
 }

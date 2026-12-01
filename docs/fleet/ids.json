@@ -2479,10 +2479,10 @@
   },
   {
    "id": "W-1201-Home-11",
-   "status": "open",
+   "status": "fixed",
    "build": "HONEST-6",
-   "why": "Waits on NUMBERS-13 (#629), which adds the five's stake and the KNOWN markers; done in a follow-up once it merges.",
-   "words": "each row's stake on This week's five, Recent gifts amounts and a meeting's 'Gave $X this year' on Today are plain text that open no rows (NUMBERS-13 fix40 KNOWN markers)"
+   "test": "tests/fleet/W-1201-Home-11.test.js",
+   "words": "each row's stake on This week's five, the amounts in Recent gifts, and a meeting's 'Gave $X this year' on the Today card are plain text that open no rows (NUMBERS-13 fix40 KNOWN markers)"
   }
  ]
 }
