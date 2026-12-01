@@ -36,7 +36,9 @@ const STATUS_META = {
   pending: { label: "Pending donor action", color: T.gold700, bg: T.gold100, border: T.gold300 },
   paused: { label: "Paused", color: T.ink3, bg: T.bg2, border: T.bg3 },
   active: { label: "Active", color: T.greenDk, bg: T.green100, border: T.green200 },
-  behind: { label: "Behind", color: T.gold700, bg: T.gold100, border: T.gold300 },   // MONEY-4: an offline plan whose payment is late
+  // NUMBERS-13 item 2: an offline plan 7+ days late is Past due (the same word and filter as a failed card); inside
+  // the 7 days it is Waiting, and its sentence (the pill's title) says a person has that long to record the gift.
+  waiting: { label: "Waiting on a gift", color: T.gold700, bg: T.gold100, border: T.gold300 },
   canceled: { label: "Canceled", color: T.ink3, bg: T.bg2, border: T.bg3 },
 };
 
@@ -707,7 +709,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
 
   const subs = roster?.subs || [];
   const invitations = roster?.invitations || [];
-  const atRisk = subs.filter(s => s.displayStatus === "past_due");
+  const atRisk = subs.filter(s => s.displayStatus === "past_due" && s.source !== "offline");   // a card to fix; an offline plan is a gift to record
 
   const filtered = useMemo(() => {
     let rows = subs;
@@ -716,7 +718,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
       const q = search.trim().toLowerCase();
       rows = rows.filter(s => (s.donorName || "").toLowerCase().includes(q) || (s.donorEmail || "").toLowerCase().includes(q));
     }
-    const STATUS_ORDER = { past_due: 0, behind: 1, pending: 1, paused: 2, active: 3, canceled: 4 };
+    const STATUS_ORDER = { past_due: 0, waiting: 1, pending: 1, paused: 2, active: 3, canceled: 4 };
     const cmp = {
       status: (a, b) => (STATUS_ORDER[a.displayStatus] ?? 9) - (STATUS_ORDER[b.displayStatus] ?? 9),
       donor: (a, b) => (a.donorName || "").localeCompare(b.donorName || ""),
@@ -784,11 +786,13 @@ export function RecurringView({ onNavigate, isReadOnly }) {
         <select style={{ ...inputStyle, width: "auto" }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Filter by status">
           <option value="all">All statuses</option>
           <option value="past_due">Past due</option>
+          <option value="waiting">Waiting on a gift</option>
           <option value="active">Active</option>
           <option value="paused">Paused</option>
           <option value="pending">Pending donor action</option>
           <option value="canceled">Canceled</option>
         </select>
+        <span data-testid="rec-past-due-def" style={{ fontSize: 11.5, color: T.ink3, maxWidth: 360 }}>Past due: a card that failed, or an offline payment more than 7 days past its date. Waiting: an offline payment inside those 7 days, not yet recorded.</span>
         <span style={{ marginLeft: "auto" }}>
           <button onClick={() => setModal({ type: "propose", sub: null })} disabled={isReadOnly} title={roTip}
             style={{ ...primaryBtnStyle, opacity: isReadOnly ? 0.5 : 1, cursor: isReadOnly ? "not-allowed" : "pointer" }}>

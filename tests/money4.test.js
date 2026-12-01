@@ -229,7 +229,7 @@ async function fire(evt) {
   ok("§3 both offline plans are listed, each with its Source", pl1.status === 201 && pl2.status === 201 && offl.length === 2 && offl.every(s => s.sourceLabel === "Recorded by staff · offline"), roster);
   const movement = (await api("GET", "/recurring/movement", tok)).body || {};
   ok("§3 MRR includes them: $250 + $60 × 52 / 12 = $510, labeled", movement.mrr === 510 && movement.mrrOffline === 510 && movement.mrrCard === 0
-    && movement.mrrWords === "$510 a month, all from 2 offline plans recorded by staff.", movement);
+    && movement.mrrWords === "2 plans running, $510 a month, all from 2 offline plans recorded by staff.", movement);
 
   // ── §4 · ONE EIN ───────────────────────────────────────────────────────
   console.log("\n— §4 · the EIN —");
@@ -368,7 +368,7 @@ async function fire(evt) {
     await page.locator('[data-testid="rec-source"]').first().waitFor({ timeout: 12000 }).catch(() => {});
     const mw = await txt('[data-testid="rec-mrr-words"]');
     const src = await page.locator('[data-testid="rec-source"]').allInnerTexts().catch(() => []);
-    ok("§6 Recurring giving lists the offline plans with their Source, and MRR says so", src.filter(s => s.includes("Offline")).length === 2 && mw === "$510 a month, all from 2 offline plans recorded by staff.", { src, mw });
+    ok("§6 Recurring giving lists the offline plans with their Source, and MRR says so", src.filter(s => s.includes("Offline")).length === 2 && mw === "2 plans running, $510 a month, all from 2 offline plans recorded by staff.", { src, mw });
     await page.goto(`${APP}/portal/${SLUG}`, { waitUntil: "networkidle" });
     const body6 = (await page.locator("body").innerText()).replace(/\s+/g, " ");
     ok("§6 the portal footer shows the one EIN", body6.includes("Tax ID (EIN): 82-4331907") && !body6.includes("84-2917365"), body6.slice(-300));

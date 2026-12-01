@@ -1000,7 +1000,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
         // pads 13px past its 3px marker, so the band does too, or the word
         // OVERDUE starts thirteen pixels left of every face it labels. (A JSX
         // comment here is inside a function CALL, not inside JSX.)
-        <li key={"band-"+t.band} className="attn-band" style={{padding:"22px 0 8px 13px",borderLeft:"3px solid transparent"}}>
+        <li key={"band-"+t.band} className="attn-band" data-band={t.band} data-count={(threadsData?.bands||[]).find(x=>x.key===t.band)?.count||0} style={{padding:"22px 0 8px 13px",borderLeft:"3px solid transparent"}}>
           <span style={{fontSize:11,fontWeight:700,color:b.color}}>{b.label}</span>
           <span style={{fontSize:11,color:T.ink3,marginLeft:8}}>{(threadsData?.bands||[]).find(x=>x.key===t.band)?.count||0}</span>
         </li>);
@@ -1285,7 +1285,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
     if(surface==="home"&&!editMode&&railReads.cards) return (
       <div data-testid="home-rail" data-ready="1" style={{display:"flex",flexDirection:"column",gap:12}}>
         {setupWhere==="rail"&&<SetupRailCard status={setupStatus} onNavigate={onNavigate} isAdmin={isAdmin} onSetCardState={setSetupCardState}/>}
-        {HW.homeRailMain({ railReads, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly })}
+        {HW.homeRailMain({ railReads, taskCounts, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly })}
         <HomeMailLine onNavigate={onNavigate}/>
       </div>
     );
@@ -1400,7 +1400,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
       // so the stack renders straight into it.
       // HOME-7: Home's work is the five (in the header), the panel and the cards; the old stack stays the board's.
       if(holdUnderDeck) return null;
-      return surface==="home"&&!editMode&&!scopedHome?HW.homeWork({ threadSection, setPlanFor, auth, today:railReads.cards&&railReads.cards.today||null, threadList, threadStat, threadsData, finishRow, setRailView, railReads, weekData, thankYouSection, onNavigate, openProfile, isReadOnly }):cardsBlock;
+      return surface==="home"&&!editMode&&!scopedHome?HW.homeWork({ threadSection, setPlanFor, auth, today:railReads.cards&&railReads.cards.today||null, threadList, threadStat, threadsData, finishRow, setRailView, setThreadAllOpen, railReads, weekData, thankYouSection, onNavigate, openProfile, isReadOnly }):cardsBlock;
       })()}
       </div>{/* /home-shell-main */}
       {surface==="home"&&todayRail}

@@ -56,7 +56,9 @@ const TAB = {
 };
 const STD = {
   "first-time": { std: "first-time", title: "First-time givers", description: "People whose very first gift came this fiscal year.", countLabel: "First-time givers this year" },
-  recurring: { std: "monthly-givers", title: "Recurring health", description: "Every monthly plan, its amount and whether its card is working.", countLabel: "Monthly plans" },
+  // NUMBERS-13 item 2: the report it opens is the running plans (shared/numbers/recurringPlans.js), so this tile's two
+  // figures are the Recurring page's count and month. It says "running", and that paused plans are not in it.
+  recurring: { std: "monthly-givers", title: "Recurring health", description: "Every running recurring plan, card and offline, and what it brings in a month. Paused and ended plans are not counted.", countLabel: "Running plans", sums: 1 },
   "by-month": { std: "by-month", title: "Gifts by month", description: "Each month this year beside the same month last year.", noCount: true },
   "ack-backlog": { std: "ack-backlog", title: "Thank-you backlog", description: "Gifts nobody has thanked yet.",
     pick: d => [fig(d.figures && d.figures.count, "Gifts waiting for a thank-you", "count"), fig(d.figures && d.figures.total, "What they add up to", "money")] },
@@ -102,7 +104,7 @@ function mount(ctx) {
       // A report with no figure of its own: its row count and its totals, exactly as its foot reads.
       const tot = body.totals || { count: (body.rows || []).length, sums: [] };
       const figures = t.noCount ? [] : [{ label: t.countLabel || "Rows on the report", kind: "count", value: tot.count, opensReport: true }];
-      for (const s of (tot.sums || []).slice(0, 2)) figures.push({ label: s.label, kind: "money", value: s.cents / 100, opensReport: true });
+      for (const s of (tot.sums || []).slice(0, t.sums || 2)) figures.push({ label: s.label, kind: "money", value: s.cents / 100, opensReport: true });
       return { ...c, figures };
     } catch (e) {
       return { ...c, figures: [], error: e.status === 403 ? "You do not have access to this report." : e.message };

@@ -24,6 +24,7 @@ import { orgTodayCivil, orgTodayPlus } from "../lib/orgToday";   // MOPUP-1: pre
 // group's result is on screen, so Home's first look carries none of it (perf-app).
 const ReviewGroups = lazy(() => import("./ReviewGroups"));
 const GroupUndoBarLazy = lazy(() => import("./ReviewGroups").then(m => ({ default: m.GroupUndoBar })));
+const HandledMoves = lazy(() => import("./home/HandledMoves"));   // NUMBERS-13 item 4: the moves browser's Reopen
 let groupDecided = false;   // a group was decided this session: keep its Undo bar after the card goes
 const GroupUndoBar = ({ cards, ...p }) => (groupDecided || (cards || []).some(c => c.kind === "review"))
   ? <Suspense fallback={null}><GroupUndoBarLazy {...p} /></Suspense> : null;
@@ -693,6 +694,7 @@ export function HomeMoves({ onNavigate, isReadOnly, noDonors = false, sample = f
       {/* HOME-6: the drifting people as a list (home/DriftList.jsx); its count is the chip's, so the chip gives way to it */}
       {!noDonors && driftPeople && <DriftList drift={deck.drift} onNavigate={onNavigate} onShowAll={rest} loadingAll={full && deck.partial} />}
       {!noDonors && <MoveChips deck={deck} anyMoves={anyMoves} setPanel={setPanel} onDrift={driftPeople ? null : drift} />}
+      {!noDonors && <Suspense fallback={null}><HandledMoves isReadOnly={isReadOnly} onNavigate={onNavigate} onReopened={() => { load(); setGone(new Set()); }} /></Suspense>}
       {panel && (
         // FLOWS-10 item 8 (W-1113-Donors-06): its own overlay sat at z-index 60, under the top bar, so
         // Close was covered at every height, and Escape only worked with focus inside. The shared Modal

@@ -12,6 +12,9 @@
 //     so that write leaves it stale until a reload.
 // Data only: nothing in the app imports this file.
 export const SURFACES = [
+  // NUMBERS-13 item 4: the moves browser's "Marked done or set aside this week" (the five's own rows are home_week_five,
+  // silent: its POSTs answer with the list; the deck's outcomes announce "insights").
+  { name: "home.handled", file: "components/home/HandledMoves.jsx", read: "Moves browser: the moves marked done or set aside this week, each with Reopen", shows: ["insight_outcomes"] },
   // DATA-1: the suggestion queue, the donors list's tab counts, a field's history, an import's suggestion count
   { name: "data-health.suggestions", file: "components/dataHealth/SuggestionQueue.jsx", read: "Data health: the suggestions, their count and each kind's", shows: ["donors", "gifts"] },
   { name: "donors.tab-counts", file: "components/donors/PinnedTabs.jsx", read: "Donors: each pinned tab's count", shows: ["donors", "gifts"] },

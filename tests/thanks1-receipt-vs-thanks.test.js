@@ -10,7 +10,7 @@
 //    AWAITING rule (Home's "gifts not yet thanked" filter) and the Report builder's "Thanked" column
 //    agree on every gift. The Thanked box on the edit form un-ticked on a receipted gift keeps the
 //    receipt's mark.
-// §3 Deleting a gift adds nothing to the donor's timeline and one Recent changes line (with Undo, and
+// §3 Deleting a gift leaves one timeline line (NUMBERS-13 item 5) and one Recent changes line (with Undo, and
 //    the audit row says the same); Undo puts the gift, its totals and its thank-you task back, the
 //    surfaces agree, and a second Undo is refused. A gift with a live receipt is refused with whether
 //    that receipt was sent.
@@ -102,8 +102,12 @@ const timeline = async donor => (await one(`SELECT COUNT(*)::int AS n FROM inter
   const del = await api("DELETE", `/gifts/${g3}`, tok);
   const tl1 = await timeline(SOL);
   const tot1 = await one(`SELECT total_giving::float AS t, gift_count AS n FROM donors WHERE id=$1`, [SOL]);
-  ok("§3 the delete adds nothing to the timeline", del.status === 200 && tl1 <= tl0
-    && !(await one(`SELECT 1 AS x FROM interactions WHERE org_id=$1 AND donor_id=$2 AND note LIKE 'Gift removed%'`, [ORG, SOL])).x, { del: del.body, tl0, tl1 });
+  // NUMBERS-13 item 5 (over THANKS-1's "nothing on the timeline"): ONE line says so, as a pledge delete does. The gift's
+  // own line goes and the delete's line comes, so the count is level; this gift had a thank-you, so the line says that too.
+  const delLines = async gid => (await q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2 AND metadata->>'removed_gift_id' = $3`, [ORG, SOL, gid])).map(r => r.note);
+  const dl3 = await delLines(g3);
+  ok("§3 the delete leaves one line on the timeline, naming the $25 gift (main: none, the gift simply vanished)", del.status === 200 && tl1 === tl0
+    && dl3.length === 1 && /^Thank-you cancelled: the \$25 gift of [A-Z][a-z]{2} \d{1,2}, \d{4} was removed/.test(dl3[0]), { del: del.body, tl0, tl1, dl3 });
   // POLISH-13 item 2 (W-1126-Finance-03): what the gift MADE goes with it: its own timeline line, its
   // thank-you task and the next step it opened (main: the gift's timeline line stayed, pointing at nothing).
   const made = await one(`SELECT (SELECT COUNT(*)::int FROM interactions WHERE org_id=$1 AND gift_id=$2) AS line,
@@ -127,6 +131,16 @@ const timeline = async donor => (await one(`SELECT COUNT(*)::int AS n FROM inter
   const again = await api("POST", `/gifts/${g3}/restore`, tok, {});
   ok("§3 the line leaves Recent changes and a second Undo is refused", again.status === 409
     && !(await recent(tok)).some(r => r.kind === "effect_gift_delete"), { again: again.status });
+  ok("§3 Undo takes the delete's timeline line away", (await delLines(g3)).length === 0, await delLines(g3));
+  // §3c NUMBERS-13 item 5: a gift with no thank-you to cancel (the fleet's case) still leaves its one line, and Undo takes it.
+  const g40 = (await one(`SELECT id FROM gifts WHERE org_id=$1 AND donor_id=$2 AND amount=40`, [ORG, SOL])).id;
+  await q(`UPDATE tasks SET voided_at=NOW(), voided_reason='test' WHERE org_id=$1 AND source_gift_id=$2 AND voided_at IS NULL`, [ORG, g40]);
+  await q(`UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='test' WHERE org_id=$1 AND opening_gift_id=$2 AND closed_at IS NULL`, [ORG, g40]);
+  const d40 = await api("DELETE", `/gifts/${g40}`, tok);
+  const dl40 = await delLines(g40);
+  ok("§3c deleting a gift with no thank-you leaves one \"Gift deleted: $40 of …\" line", d40.status === 200 && dl40.length === 1 && /^Gift deleted: \$40 of [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/.test(dl40[0]), { d40: d40.status, dl40 });
+  const u40 = await api("POST", `/gifts/${g40}/restore`, tok, {});
+  ok("§3c Undo puts the $40 gift back and takes its line away", u40.status === 200 && (await delLines(g40)).length === 0, { u40: u40.status });
   const g4 = await gift(tok, SOL, { amount: 30 });
   await api("POST", `/gifts/${g4}/receipt`, tok, { send: false });
   const d4 = await api("DELETE", `/gifts/${g4}`, tok);

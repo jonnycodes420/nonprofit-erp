@@ -179,6 +179,10 @@ export const BANDS = [
 ];
 
 export function bandFor(thread, today) {
+  // NUMBERS-13 item 3: a person whose row leads with a later step (EDIT-2) but who carries an overdue one is
+  // Overdue, the rule the Thread's own overdue count (stat.overdue) uses, so the header is that total
+  // (the fleet read "Overdue 12" above a true 14).
+  if ((thread.moreSteps || []).some(m => m && m.overdue)) return "overdue";
   const due = String(thread.dueDate || thread.due_date || "");
   if (!due || !today) return "ahead";
   if (due < today) return "overdue";

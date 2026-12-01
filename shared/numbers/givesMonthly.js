@@ -20,10 +20,9 @@ const { median } = require("./rhythm");
 const { MONEY } = require("./money");
 const orgTime = require("./orgTime");
 
-const RUNNING = ["active", "past_due", "recovering", "recovered"];   // groups.js ACTIVE_RECURRING_STATUSES
 const MIN_DAYS = 6, GAP_MIN = 21, GAP_MAX = 45;
 
-const SENTENCE = "Gives monthly: a monthly recurring gift that is still running, or gifts on 6 or more days in the last 12 months that came about a month apart (the usual gap between them is 3 to 6 weeks).";
+const SENTENCE = "Gives monthly: a monthly recurring plan that is still running, by card or recorded by staff, or gifts on 6 or more days in the last 12 months that came about a month apart (the usual gap between them is 3 to 6 weeks).";
 
 // The usual gap, in days, between the sorted giving days given.
 function usualGap(days) {
@@ -37,9 +36,11 @@ const isMonthlyRhythm = days => { const u = usualGap(days); return u.days >= MIN
 // Every person in the org who gives monthly, as of `today` (the org's civil day).
 async function givesMonthlyIds(query, orgId, today) {
   const from = orgTime.addDays(today, -364);
+  // NUMBERS-13 item 2: a running monthly plan is the headline's (recurringPlans.js), so a plan recorded by staff
+  // counts: the walk org's one sustainer was on the Recurring page and not in this group.
   const plans = await query(
-    `SELECT DISTINCT donor_id FROM recurring_subscriptions
-      WHERE org_id = ? AND interval = 'month' AND status = ANY(?::text[]) AND donor_id IS NOT NULL`, [orgId, RUNNING]);
+    `SELECT DISTINCT p.donor_id FROM ${require("./recurringPlans").PLANS("?")} p
+      WHERE p.org_id = ? AND p.running AND p.every = 'month' AND p.donor_id IS NOT NULL`, [today, today, orgId]);
   const rows = await query(
     `SELECT g.donor_id, array_agg(DISTINCT LEFT(g.date, 10)) AS days
        FROM gifts g

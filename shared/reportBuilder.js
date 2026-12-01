@@ -31,6 +31,8 @@ import numbersMoney from "./numbers/money.js";
 import numbersPledges from "./numbers/pledges.js";
 import numbersServed from "./numbers/served.js";   // RULES-1: hours count once served
 import numbersThanks from "./numbers/thanks.js";   // THANKS-1: the one thank-you rule
+import numbersRecurring from "./numbers/recurringPlans.js";   // NUMBERS-13 item 2: the plans the headline counts
+import numbersHouseholds from "./numbers/households.js";
 import { MAILING_ADDRESS_SQL } from "./mailingAddress.js";   // ASKS-1: the street and the whole mailing address
 
 export const ENTITIES = {
@@ -128,16 +130,22 @@ export const ENTITIES = {
       is_match:  { label: "Expected employer match", sql: "COALESCE(p.is_match,false)", type: "bool" },
     },
   },
+  // NUMBERS-13 item 2: every plan, card and offline (shared/numbers/recurringPlans.js PLANS), on the people the
+  // headline counts; "A month" is each plan's monthly equivalent and "Running" is the headline's rule.
   recurring: {
     label: "Monthly and recurring gifts",
-    from: "recurring_subscriptions rs JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id",
-    base: ["d.deleted_at IS NULL"],
+    from: `${numbersRecurring.PLANS()} rs JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id`,
+    base: [numbersHouseholds.PERSON("d")],
     orgCol: "rs.org_id",
     person: "d.id",   // FIX-2 B: the person a row opens (never a column, never in a file)
     fields: {
       donor:         { label: "Donor", sql: "d.name", type: "text" },
+      monthly:       { label: "A month", sql: "rs.monthly", type: "money", sum: true },
       amount:        { label: "Amount", sql: "rs.amount", type: "money", sum: true },
-      interval:      { label: "Every", sql: "rs.interval", type: "text" },
+      interval:      { label: "Every", sql: "rs.every", type: "text" },
+      standing:      { label: "Where it stands", sql: "rs.standing", type: "text" },
+      source:        { label: "Card or offline", sql: "rs.source", type: "text" },
+      running:       { label: "Running", sql: "rs.running", type: "bool" },
       status:        { label: "Status", sql: "rs.status", type: "text" },
       failure_count: { label: "Times the card failed", sql: "COALESCE(rs.failure_count,0)", type: "number" },
       started:       { label: "Started", sql: "to_char(rs.created_at,'YYYY-MM-DD')", type: "date" },
@@ -401,7 +409,7 @@ export const STANDARD_REPORTS = [
     def: { entity: "gifts", columns: [], groupBy: "fund", filter: { op: "and", rules: [{ field: "date", cmp: "on_or_after", value: "{{fyStart}}" }] } } },
   { key: "top-50", name: "Top 50 lifetime", question: "Who has given the most, ever?", kind: "handler", handler: "top-donors", params: { scope: "lifetime", limit: 50 } },
   { key: "monthly-givers", name: "Monthly givers and status", question: "Who gives every month, and is their card working?", kind: "builder",
-    def: { entity: "recurring", columns: ["donor", "amount", "interval", "status", "failure_count", "started"], sort: { field: "amount", dir: "desc" } } },
+    def: { entity: "recurring", columns: ["donor", "monthly", "interval", "standing", "source", "failure_count", "started"], filter: { op: "and", rules: [{ field: "running", cmp: "eq", value: true }] }, sort: { field: "monthly", dir: "desc" } } },
   { key: "pledges-outstanding", name: "Pledges outstanding", question: "What has been promised and not yet arrived?", kind: "builder",
     def: { entity: "pledges", columns: ["donor", "amount", "paid", "remaining", "due_date", "is_match"], filter: { op: "and", rules: [{ field: "status", cmp: "eq", value: "open" }] }, sort: { field: "due_date", dir: "asc" } } },
   { key: "by-month", name: "Gifts by month vs last year", question: "How does each month this year compare with the same month last year?", kind: "handler", handler: "by-month-vs-last-year", params: { yearMode: "fiscal" } },

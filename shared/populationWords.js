@@ -27,7 +27,7 @@ export const POPULATIONS = Object.freeze({
   gave_this_year: P("gave_this_year", "Gave this year", "people",
     "Gave this year: everyone with at least one gift dated in this fiscal year."),
   monthly_givers: P("monthly_givers", "Monthly givers", "people",
-    "Monthly givers: a monthly recurring gift that is still running, or gifts on 6 or more days in the last 12 months that came about a month apart."),
+    "Monthly givers: a monthly recurring plan that is still running, by card or recorded by staff, or gifts on 6 or more days in the last 12 months that came about a month apart."),
   volunteers: P("volunteers", "Volunteers", "people",
     "Volunteers: everyone on the volunteer roster (the Volunteer role on their record), the same people the Volunteers screen lists."),
 

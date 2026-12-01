@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1871 routes · 279 screens · 0 Two sources rows
+1874 routes · 280 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1015,7 +1015,7 @@ None.
 | `POST /recurring/check-cards` | `routes/give.js` | the handler itself |
 | `GET /recurring/exceptions` | `routes/give.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` addDays(), daysBetween(), orgToday(), parseCivil()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /recurring/health` | `routes/give.js` | `shared/numbers/orgTime.js` |
-| `GET /recurring/movement` | `routes/give.js` | `server/donors/offlineRoster.js` mrrWithOffline()<br>`server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgDayWindowSql(), orgPeriodBounds(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/offlineMrr.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `GET /recurring/movement` | `routes/give.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/index.js`<br>`shared/numbers/orgTime.js` orgDayWindowSql(), orgPeriodBounds(), orgToday()<br>`shared/numbers/recurringPlans.js` recurringHeadline()<br>→ `server/figures/registry.js`, `shared/numbers/allGifts.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/offlineMrr.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
 | `POST /recurring/process-dunning` | `routes/give.js` | the handler itself |
 | `GET /recurring/proposal` | `routes/give.js` | the handler itself |
 | `POST /recurring/proposal/confirm` | `routes/give.js` | `server/money/money.js` storedCentsOr0(), toCents()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/amount.js` |
@@ -1242,12 +1242,15 @@ None.
 | `GET /home/five` | `server/insights/weekFive.js` | the handler itself |
 | `POST /home/five/:id/called` | `server/insights/weekFive.js` | the handler itself |
 | `POST /home/five/:id/done` | `server/insights/weekFive.js` | the handler itself |
+| `POST /home/five/:id/reopen` | `server/insights/reopenMoves.js` | the handler itself |
 | `POST /home/five/:id/skip` | `server/insights/weekFive.js` | the handler itself |
 | `POST /home/five/start` | `server/insights/weekFive.js` | the handler itself |
+| `GET /home/moves/handled` | `server/insights/reopenMoves.js` | the handler itself |
 | `GET /insights` | `routes/insights.js` | `server/insights/actionWhy.js` fillWhy()<br>`server/insights/insightsData.js` insightsFor()<br>`server/numbers/numbers.js` eventsRaised()<br>→ `server/figures/index.js`, `shared/numbers/ask.js`, `shared/numbers/events.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/tags.js` |
 | `GET /insights/donor/:id` | `routes/insights.js` | `server/insights/insights.js`<br>`server/insights/nextMoveOf.js` nextMoveOf()<br>`server/insights/reviewDecide.js` TYPE_LABEL()<br>→ `shared/numbers/ask.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/lifetime.js`, `shared/numbers/notGiftGroups.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/rhythm.js`, `shared/numbers/statedAsk.js`, `shared/numbers/tags.js` |
 | `POST /insights/link` | `routes/insights.js` | the handler itself |
 | `POST /insights/outcome` | `routes/insights.js` | the handler itself |
+| `POST /insights/outcome/:id/reopen` | `server/insights/reopenMoves.js` | the handler itself |
 | `POST /insights/review-group` | `server/insights/reviewGroup.js` | `server/effects/afterChange.js` afterChange()<br>`server/insights/insights.js` notAGift()<br>`server/insights/reviewDecide.js` attachedIds(), decide()<br>`shared/numbers/donorType.js` settleDonorRoles()<br>`shared/numbers/notGiftGroups.js` preview()<br>→ `shared/numbers/ask.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/everyone.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/rhythm.js`, `shared/numbers/statedAsk.js`, `shared/numbers/tags.js` |
 | `POST /insights/review-group/:batchId/undo` | `server/insights/reviewGroup.js` | `server/effects/afterChange.js` afterChange()<br>`server/insights/reviewDecide.js` undo()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js` |
 | `POST /insights/review-preview` | `server/insights/reviewGroup.js` | `server/insights/reviewDecide.js` attachedIds()<br>`shared/numbers/notGiftGroups.js` preview()<br>→ `shared/numbers/everyone.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js` |
@@ -1377,7 +1380,7 @@ None.
 | `PUT /media/:id` | `routes/media.js` | the handler itself |
 | `POST /media/:id/${verb}` | `routes/media.js` | the handler itself |
 | `POST /media/photos` | `routes/media.js` | `server/shared/assetStore.js` putThemeAsset() |
-| `POST /media/videos` | `routes/media.js` | `routes/give.js` parseVideoRef()<br>→ `server/figures/index.js`, `shared/numbers/endsOn.js`, `shared/numbers/index.js`, `shared/numbers/pageCard.js` |
+| `POST /media/videos` | `routes/media.js` | `routes/give.js` parseVideoRef()<br>→ `server/figures/index.js`, `shared/numbers/endsOn.js`, `shared/numbers/index.js`, `shared/numbers/pageCard.js`, `shared/numbers/recurringPlans.js` |
 
 ## memberships
 
@@ -2362,12 +2365,13 @@ None.
 | `client/src/components/HelpPanel.jsx` | `POST /help/feedback` |
 | `client/src/components/HistoryImport.jsx` | `DELETE /interactions/:id/attachments`, `POST /history-import/commit`, `POST /history-import/preview`, `POST /imports/:id/reverse`, `POST /interactions/:id/attachments` |
 | `client/src/components/home/driftSection.jsx` | `POST /drift/:donorId/done` |
+| `client/src/components/home/HandledMoves.jsx` | `GET /home/moves/handled` |
 | `client/src/components/home/homeLower.jsx` | `GET /org/vocabulary`, `PUT /org/vocabulary` |
 | `client/src/components/home/homeParts.jsx` | `GET /ask/pins`, `POST /ask/pins` |
 | `client/src/components/home/PortfolioCard.jsx` | `GET /home/portfolio` |
 | `client/src/components/home/threadRows.jsx` | `POST /threads/:id/done` |
 | `client/src/components/home/threadSection.jsx` | `POST /data-health/notice/:id/dismiss`, `POST /gift-starts/notice/seen` |
-| `client/src/components/home/WeekFive.jsx` | `GET /home/five`, `GET /tasks`, `POST /home/five/:id/called`, `POST /home/five/start`, `POST /tasks` |
+| `client/src/components/home/WeekFive.jsx` | `GET /home/five`, `GET /tasks`, `POST /home/five/:id/called`, `POST /home/five/:id/reopen`, `POST /home/five/start`, `POST /tasks` |
 | `client/src/components/HomeRail.jsx` | `GET /home/annual-goal`, `GET /home/calls`, `GET /home/cards`, `GET /home/owners`, `GET /thank-yous/clock`, `POST /home/owners/assign`, `POST /home/owners/undo` |
 | `client/src/components/HomeSetup.jsx` | `POST /org/setup-confirm-no-gifts` |
 | `client/src/components/HowDidItDo.jsx` | `GET /campaigns/:id/how-did-it-do`, `PUT /campaigns/:id/compare` |

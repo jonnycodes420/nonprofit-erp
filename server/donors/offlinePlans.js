@@ -63,13 +63,17 @@ function planState(plan, payments, today) {
   for (let k = 0; k < 1000; k++) { const d = nthDate(plan, k); if (d > cutoff || (end && d > end)) break; due++; }
   const missed = cancelled ? 0 : Math.max(0, due - paid);
   const behind = missed > 0;
+  // NUMBERS-13 item 2: a plan past its next date is not "On track". Inside the grace it is Waiting, and its
+  // sentence says why it is not yet Past due: a person has GRACE_DAYS to record an offline gift.
+  const waiting = !cancelled && !behind && !!next && next < today;
   const $ = v => "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(Number(v)) ? 0 : 2, maximumFractionDigits: 2 });
   const sentence = cancelled ? "Cancelled. No more payments are expected."
     : !next ? "Complete: every payment through its end date is recorded."
-    : behind ? `Behind: ${missed === 1 ? "a payment" : `${missed} payments`} expected by ${words(nthDate(plan, paid), today)} ${missed === 1 ? "has" : "have"} not been recorded (a payment is late after ${GRACE_DAYS} days).`
+    : waiting ? `Waiting: the ${$(plan.amount)} payment expected ${words(next, today)} is not recorded yet. An offline plan is past due ${GRACE_DAYS} days after its date, the time a person has to record the gift.`
+    : behind ? `Past due: ${missed === 1 ? "a payment" : `${missed} payments`} expected by ${words(nthDate(plan, paid), today)} ${missed === 1 ? "has" : "have"} not been recorded (a payment is late after ${GRACE_DAYS} days).`
     : `On track. Next payment of ${$(plan.amount)} expected ${words(next, today)}.`;
   return { nextExpected: cancelled ? null : next, behind, missed, paidCount: paid, sentence,
-           status: cancelled ? "cancelled" : !next ? "complete" : behind ? "behind" : "active" };
+           status: cancelled ? "cancelled" : !next ? "complete" : behind ? "behind" : waiting ? "waiting" : "active" };
 }
 
 function mount(ctx) {
