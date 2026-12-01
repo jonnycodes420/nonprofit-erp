@@ -93,6 +93,10 @@ async function build() {
            ('tpl_p8_2',$1,'General appeal','Will you help again?','[]'::jsonb,NOW() - interval '3 days',$2,$3)`, [ORG, ...WHO]);
 
   // §12 Year-end givers: Keep moves.
+  // A calendar fiscal year: under the default July year, from Jan to Jun last
+  // December's gift is already "given this fiscal year" (SWEEP-1) and there is
+  // no move, so the fixture held only from July to November.
+  await q(`UPDATE orgs SET vocabulary_json = (COALESCE(NULLIF(vocabulary_json, '')::jsonb, '{}'::jsonb) || '{"fiscal_year_start_month":1}'::jsonb)::text WHERE id = $1`, [ORG]);
   for (const [k, name] of [["ula", "Ula Brightwater"], ["vic", "Vic Tannahill"], ["wren", "Wren Osgood"]]) {
     await person(k, name);
     // year-end givers: each December, the last one last year (insights.js
