@@ -26,6 +26,7 @@
 //      cursor; the grant form shows no number it will not save; a half-filled New Event asks before Back,
 //      a rail link and closing the tab (red on main: no message by the field, focus on the button, a bare
 //      50000 placeholder, Back and links silent).
+//   §6a HONEST-6 item 6: a write nobody pressed for never clears a half-typed form (red on main: any write cleared it).
 // HOW IT GOES RED ON MAIN: "payments not set up" / "No payments set up", no
 // first payment, closed deadlines listed and counted (§1); no refund route (§2);
 // offline plans missing and MRR $0 (§3); footer 84-2917365 (§4); no footing (§5).
@@ -272,6 +273,33 @@ async function fire(evt) {
   ok("§5 a row that does not foot reads ✗ on the list AND on its receipt, never one of each", lr2.reconciled === false && rec2.reconciled === false && !!rec2.footing && rec2.footing.balanced === false
     && /✗$/.test(rec2.footing.rowsSentence) && lr2.footing && lr2.footing.balanced === false, { lr2: [lr2.reconciled, lr2.findings], rec2: [rec2.reconciled, rec2.footing && rec2.footing.rowsSentence] });
   await q(`UPDATE imports SET rows_set_aside = rows_set_aside - 1 WHERE id=$1`, [IMP]);
+
+  // ── §6a · HONEST-6 item 6: a write clears only the typing of the form whose press sent it ──
+  // fleet: "Browser Back on a gift form FAIL: the half filled form is discarded silently with no warning". NUMBERS-11's
+  // known edge: any write that landed cleared every form's typing, a background one included. The guard module runs here
+  // over a stand-in document (no browser): red on main, where formSaved() after a write nobody pressed for clears it.
+  {
+    const listeners = {};
+    const mkBox = () => ({ isConnected: true });
+    const el = (box, extra = {}) => ({ type: "text", closest: sel => (/modal-sheet-inner|data-form-guard/.test(sel) ? box : null), ...extra });
+    global.document = { addEventListener: (k, fn) => { (listeners[k] = listeners[k] || []).push(fn); } };
+    global.window = { addEventListener() {}, removeEventListener() {} };
+    const fire = (k, e) => (listeners[k] || []).forEach(fn => fn(e));
+    const DG = await import(require("url").pathToFileURL(path.join(__dirname, "..", "client", "src", "lib", "dirtyGuard.js")).href);
+    const gift = mkBox(), other = mkBox();
+    fire("input", { target: el(gift) });
+    ok("§6a typing an amount into Record a gift marks it unsaved", DG.isDirty() === true);
+    const bg = DG.writeStarted ? DG.writeStarted() : null;   // a write nobody pressed for (the bell, a page beacon, another panel)
+    DG.formSaved(bg);
+    ok("§6a a write nobody pressed for leaves the half-typed gift unsaved, so Back still asks", DG.isDirty() === true);
+    fire("click", { target: el(other) });
+    DG.formSaved(DG.writeStarted ? DG.writeStarted() : null);
+    ok("§6a another form's save leaves the gift's typing as it was", DG.isDirty() === true);
+    fire("click", { target: el(gift) });
+    DG.formSaved(DG.writeStarted ? DG.writeStarted() : null);
+    ok("§6a the gift's own Save clears it", DG.isDirty() === false);
+    delete global.document; delete global.window;
+  }
 
   // ── §6 · THE BROWSER (production build) ────────────────────────────────
   const why = (() => {

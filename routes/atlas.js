@@ -1172,6 +1172,10 @@ async function settledElsewhere(orgId, rows) {
     const c = cards.find(x => x.id === a.card_id);
     if (!c) continue;
     if (c.state !== "waiting") { out.set(a.id, { card: c, cardDecided: true }); continue; }
+    // HONEST-6 item 4: a line whose amount the pre-MONEY-1 reader cut short is set aside (server/atlas/misread.js).
+    const MR = require("../server/atlas/misread");
+    const now = MR.misreadCents(c, AT_.amountFromWords);
+    if (now) { out.set(a.id, { card: c, patch: { state: "discarded", by: "Misread amount" }, state: "discarded", line: MR.SET_ASIDE(AT_.usd, c.cents, now) }); continue; }
     if (c.kind === "money" && c.moneyKind === "gift") {
       const g = await giftFor(a, c);
       // The tap's own gift passes through the after-change step before its

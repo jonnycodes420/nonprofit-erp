@@ -747,20 +747,28 @@ const stripGiving = (req, people) => req.user.role !== COORD ? people
 
 app.get("/volunteer-hub/roster", requireAuth, wrap(async (req, res) => {
   const { people, year } = await rosterRows(req.user.orgId);
-  const total = people.reduce((a, p) => a + p.hundredthsThisYear, 0);
+  // HONEST-6 item 3 (fleet: "board pack says 35 volunteer hours in November vs the Volunteers page's 32 hours in all of
+  // 2026"). The page added up its roster's rows, the board pack read the hours source, and the 3 hours between them were
+  // a shift by a person who was later erased: on no roster, still served. The year's hours are now the source's
+  // (`volunteer-hours`, the board pack's), and hours by people not on the roster are said, not dropped.
+  const today = orgToday(await orgTz(req.user.orgId));               // ORG_TZ_SEAM_OK
+  const hoursSource = { key: "volunteer-hours", params: { from: `${year}-01-01`, to: today } };
+  const onRoster = people.reduce((a, p) => a + p.hundredthsThisYear, 0);
+  const total = Math.round(Number((await require("../server/figures").figureValue(req.user.orgId, hoursSource)).value || 0) * 100);
+  const offRoster = Math.max(0, total - onRoster);
   const givers = people.filter(p => p.alsoGives).length;
   // VOL-3 item 1: the roster counts Active volunteers, and says so.
   const active = people.filter(p => p.status === "active").length;
   const resting = people.length - active;
   const parts = [`${cap(spell(active))} active ${active === 1 ? "volunteer" : "volunteers"} on the roster${resting ? ` (${spell(resting)} paused or former not counted)` : ""}`];
-  if (total) parts.push(`${hoursWords(total)} given so far in ${year}`);
+  if (total) parts.push(`${hoursWords(total)} given so far in ${year}${offRoster ? ` (${hoursWords(offRoster)} of them by people not on the roster)` : ""}`);
   // "…and three of them also give" is a COUNT OF DONORS. It belongs on this
   // sentence for an admin and not on a coordinator's screen, where the whole
   // point of the role is that giving is not theirs to see. The walk caught
   // this: the rows were stripped and the summary of the rows was not.
   // POLISH-1: one volunteer is "who also gives", never "one of them".
   if (givers && req.user.role !== COORD) parts.push(people.length === 1 ? "who also gives" : `${spell(givers)} of them also ${givers === 1 ? "gives" : "give"}`);
-  res.json({ people: stripGiving(req, people), year, hundredthsThisYear: total,
+  res.json({ people: stripGiving(req, people), year, hundredthsThisYear: total, hundredthsOffRoster: offRoster, hoursSource,
     sentence: people.length ? parts.join(", ") + "."
       : "Nobody is marked as a volunteer yet. Tag someone Volunteer on their record, log a shift, import hours, or share the sign-up link, and they join the roster.",
     definitions: {

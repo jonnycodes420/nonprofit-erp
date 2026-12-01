@@ -80,7 +80,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const inside = rows.length - before;
   const beforeWords = before ? ` ${before.toLocaleString("en-US")} more ${before === 1 ? "draft is" : "drafts are"} for ${before === 1 ? "a gift" : "gifts"} dated before ${sinceWords}.` : "";
   const backlog = { ...bl, sinceWords, inside, before, source: { key: "unthanked", params: { since } }, definition: TB.SENTENCE,
-    sentence: bl.n !== inside || bl.drafted !== bl.n || before ? TB.backlogWords(bl, sinceWords) + beforeWords : null };
+    sentence: bl.n !== inside || bl.drafted !== bl.n || before ? TB.backlogWords(bl, sinceWords, inside) + beforeWords : null };
   // IMPORT-14 item 5: the headline's number is the backlog's own count of ready drafts, the call its detail
   // line and Reports read; the list above is that same set (READY), so the two cannot part.
   const ready = bl.ready;

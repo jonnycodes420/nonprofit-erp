@@ -67,7 +67,7 @@ export const ROUTES = [
   { path: "/status", page: "status", title: T("Steward status."), description: "Whether Steward is working right now, checked every minute, with 90 days of history counted from stored checks." },
   { path: "/subprocessors", page: "subprocessors", title: T("Who else touches your data."), description: "Every company that receives your organization's or your donors' information when you use Steward, what it gets and why." },
   { path: "/your-data", page: "yourData", title: T("Your data, and your donors' data."), description: "How to take everything with you, answer a donor who asks what you hold, and erase a donor who asks to be forgotten." },
-  { path: "/dpa", page: "dpa", title: T("Data processing agreement."), description: "The terms under which Steward processes your organization's data." },
+  { path: "/dpa", page: "dpa", title: T("Data processing agreement."), description: "Our data processing agreement, published once an attorney has reviewed it." },
   { path: "/about", page: "about", title: P("About Steward", 6), description: PILLAR[6].short + " Questions reach the founder, by email or on a call." },
   { path: "/partners", page: "partners", title: T("Bring Steward to the nonprofits you advise."), description: "Fundraising consultants, coaches and agencies refer and set up Steward for their clients. Partners earn a share of revenue and get a direct line to the founder." },
   { path: "/contact", page: "contact", title: T("Talk to a person."), description: "Questions about Steward, a move, pricing or a partnership. Email goes straight to the founder." },
@@ -91,11 +91,11 @@ export const ROUTES = [
   ...HELP_DOCS.map(a => ({ path: "/help/" + a.slug, page: "helpArticle", slug: a.slug, title: T(a.title), description: a.summary })),
   { path: "/whats-new", page: "whatsNew", title: T("What we shipped lately."), description: "Steward ships improvements every week. Here is the recent list, newest first." },
 
-  { path: "/tools", page: "tools", title: T("Free tools, no signup."), description: "Run them on your own numbers. Nothing you type leaves your browser." },
+  { path: "/tools", page: "tools", title: T("Free tools, no signup."), description: "Run them on your own numbers. Your file never leaves your browser. Only what you choose to send reaches us." },
   { path: "/tools/lost-and-found", page: "toolLostAndFound", title: "Steward · Lost & Found · The people who stood with you last year", description: "Drop in a giving export and Lost & Found shows who gave before and hasn't lately, and what they used to give. It runs entirely in your browser. Nothing is uploaded and nothing is stored." },
   { path: "/tools/retention", page: "toolRetention", title: "Steward · Donor retention rate calculator (Keep Rate)", description: "Work out your donor retention rate from two numbers, see it beside the national figure, and what a five-point lift would be worth. Free, in your browser." },
   { path: "/tools/lapsed-cost", page: "toolLapsed", title: "Steward · Lapsed donor cost calculator (Lapse Ledger)", description: "Put a dollar figure on the donors who quietly stopped: what they used to give each year, and what a round of calls could be worth. Free, in your browser." },
-  { path: "/tools/thermometer", page: "toolThermometer", title: "Steward · Fundraising thermometer (Goal Gauge)", description: "A free fundraising thermometer: type your campaign goal and what you have raised so far, and see how full the bar is. Nothing you type leaves your browser." },
+  { path: "/tools/thermometer", page: "toolThermometer", title: "Steward · Fundraising thermometer (Goal Gauge)", description: "A free fundraising thermometer: type your campaign goal and what you have raised so far, and see how full the bar is. Your file never leaves your browser. Only what you choose to send reaches us." },
   { path: "/tools/lybunt-sybunt", page: "toolLybunt", title: T("Find your LYBUNT and SYBUNT donors."), description: "Drop in a gifts CSV and see who gave last year but not this year, and who gave in an earlier year. Totals foot to your file. Nothing leaves your browser." },
   { path: "/tools/thank-you-letter", page: "toolThankYou", title: "Steward · Donor thank-you letter builder", description: "Pick the gift: a first gift, monthly, major, in memory or year-end. Fill in a few details and copy a warm, specific thank-you letter. Free, no signup." },
 

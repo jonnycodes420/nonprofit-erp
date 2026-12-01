@@ -289,6 +289,7 @@ export function InsightCard({ card, onNavigate, onChanged, isReadOnly, compact }
                   <DonorLink id={it.lead} onOpen={() => onNavigate && onNavigate("donors", { selectDonorId: it.lead })} style={LNK}>{it.name}</DonorLink>
                   <span style={{ color: T.ink3 }}> · {it.facts.map(f => `${f[0]} ${f[1]}`).join(" · ")}</span>
                   {it.how && it.how.ask && <div style={{ color: T.ink }}>{it.how.ask.words}{it.how.when ? ` ${it.how.when.words}.` : ""}</div>}
+                  {it.sameName && <div data-testid="insight-same-name" style={{ color: T.ink3, fontSize: 12.5 }}>{it.sameName}</div>}
                 </li>
               ))}
             </ul>
@@ -767,8 +768,10 @@ export function WhatWorked() {
 // Not now and Doesn't fit, and the ask on the right. No field labels and no
 // rung chips: the profile's one tag set is the header's. With no move it is
 // one quiet line, so the timeline moves up.
-export function ProfileNextMove({ donorId, firstName, isReadOnly, onDraft, aiOn, quietNone = false }) {
+export function ProfileNextMove({ donorId, firstName, isReadOnly, onDraft, aiOn, quietNone = false, onAfter = null }) {
   const [d, setD] = useState(undefined);
+  // HONEST-6 item 5: the rail's thank-you step names the gifts this line names (useProfileRail.jsx).
+  useEffect(() => { if (onAfter) onAfter(d && !(d.move && d.move.item) ? d.after || null : null); }, [d]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [copied, setCopied] = useState(false);
   const load = () => apiFetch(`/insights/donor/${encodeURIComponent(donorId)}`).then(setD).catch(() => setD(null));
   useEffect(() => { if (donorId) { setD(undefined); load(); } }, [donorId]);

@@ -211,6 +211,21 @@ function monthDay(mi, d, today) {
   const year = mi + 1 < mo || (mi + 1 === mo && d <= td) ? y + 1 : y;
   return civil(year, mi + 1, d);
 }
+// HONEST-6 item 6 (fleet: "plain words date parser read 'Nov 30' as Nov 30 2027"). A month and a day
+// with no year mean the nearest such day: today when it is today, the one in the last RECENT_PAST_DAYS
+// when there is one (a task "due Nov 30" typed on Dec 1 is a day overdue, not a year off), else the
+// next one ahead. A day past the month's end is its last day (Feb 30 is Feb 28 or 29).
+export const RECENT_PAST_DAYS = 30;
+function nearestMonthDay(mi, d, today) {
+  const [y] = ymd(today);
+  const on = yy => civil(yy, mi + 1, Math.min(d, new Date(Date.UTC(yy, mi + 1, 0)).getUTCDate()));
+  const all = [on(y - 1), on(y), on(y + 1)];
+  const past = all.filter(x => x < today).pop();
+  const ahead = all.find(x => x >= today);
+  if (ahead === today) return { date: today };
+  if (past && (Date.parse(today + "T00:00:00Z") - Date.parse(past + "T00:00:00Z")) / 864e5 <= RECENT_PAST_DAYS) return { date: past, past: true };
+  return { date: ahead };
+}
 // when words -> { date, words } (the civil date, and how to say it), or null
 // when she named no time. "the new year" and "first week of January" are the
 // first working day on or after January 5: the week people are back.
@@ -230,12 +245,12 @@ export function whenFromWords(words, today) {
   if (m) { const n = NUM[m[1].replace(" of", "")] || Number(m[1]) || 1; return { date: workday(addDays(today, 30 * n)), said: m[0] }; }
   if (/\bnext week\b/.test(t)) return { date: addDays(today, ((1 - dow(today) + 7) % 7) || 7) };
   if (/\bnext month\b/.test(t)) { const [yy, mo] = ymd(today); return { date: workday(mo === 12 ? civil(yy + 1, 1, 1) : civil(yy, mo + 1, 1)) }; }
-  // "January 12", "Jan 12th", "12 January"
+  // "January 12", "Jan 12th", "12 January": the nearest such day (HONEST-6, nearestMonthDay above).
   const mon = "(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*";
   m = t.match(new RegExp(`\\b${mon} (\\d{1,2})(st|nd|rd|th)?\\b`)) || null;
-  if (m) { const mi = MONTHS.findIndex(x => x.startsWith(m[1].slice(0, 3))); return { date: monthDay(mi, Math.min(+m[2], 31), today) }; }
+  if (m) { const mi = MONTHS.findIndex(x => x.startsWith(m[1].slice(0, 3))); return nearestMonthDay(mi, +m[2], today); }
   m = t.match(new RegExp(`\\b(\\d{1,2})(st|nd|rd|th)? (of )?${mon}\\b`));
-  if (m) { const mi = MONTHS.findIndex(x => x.startsWith(m[4].slice(0, 3))); return { date: monthDay(mi, Math.min(+m[1], 31), today) }; }
+  if (m) { const mi = MONTHS.findIndex(x => x.startsWith(m[4].slice(0, 3))); return nearestMonthDay(mi, +m[1], today); }
   // "first week of January", "early January", "mid March", "end of February", "January"
   m = t.match(new RegExp(`\\b(first week of|early|beginning of|start of|mid|middle of|late|end of|the end of|last week of)? ?${mon}\\b`));
   if (m && !(m[2] === "may" && !/\b(in|by|early|mid|late|end of|start of)\s+may\b/.test(t))) {

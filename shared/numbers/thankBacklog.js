@@ -101,12 +101,16 @@ const SENTENCE = "Waiting to be thanked: every gift dated on or after the day yo
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const gifts = n => `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"}`;
 // "7 gifts ($32,000) are waiting to be thanked since Oct 27, 2026; 3 have no draft yet."
-function backlogWords(b, sinceWords) {
+// HONEST-6 item 2: with `drafts` (the drafts listed for those gifts), a list of fewer drafts than gifts says why:
+// "195 gifts … each is in one of the 97 drafts listed; a draft thanks a person for every gift they gave that day."
+function backlogWords(b, sinceWords, drafts = null) {
   if (!b || !b.n) return `No gift is waiting to be thanked since ${sinceWords}.`;
   const undrafted = b.n - b.drafted;
-  const tail = !undrafted ? (b.n === 1 ? "it has a draft ready" : "each has a draft ready")
+  const folded = drafts != null && drafts > 0 && drafts < b.drafted;
+  const inDrafts = folded ? `${drafts === 1 ? "in the one draft" : `in one of the ${drafts.toLocaleString("en-US")} drafts`} listed, since a draft thanks a person for every gift they gave that day` : null;
+  const tail = !undrafted ? (folded ? `${drafts === 1 ? (b.n === 2 ? "both are" : "all are") : "each is"} ${inDrafts}` : b.n === 1 ? "it has a draft ready" : "each has a draft ready")
     : undrafted === b.n ? (b.n === 1 ? "it has no draft yet" : "none has a draft yet")
-    : `${undrafted.toLocaleString("en-US")} ${undrafted === 1 ? "has" : "have"} no draft yet`;
+    : `${undrafted.toLocaleString("en-US")} ${undrafted === 1 ? "has" : "have"} no draft yet${folded ? `, and the other ${b.drafted.toLocaleString("en-US")} are ${inDrafts}` : ""}`;
   return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${tail}.`;
 }
 

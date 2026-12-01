@@ -15,6 +15,9 @@ import { displayDateShort } from "../../../../shared/displayDate.js";
 import { fmtWhole } from "../../lib/money";
 
 const TABS = [["thread", "The Thread"], ["thanks", "Thank-yous"], ["gifts", "Recent gifts"], ["drift", "Drift"]];
+// HONEST-6 item 2 (fleet: "Home tab 'Thank-yous 3' counts drafts only and is never labeled as such next to the rail 117"):
+// the Thank-yous tab counts drafts ready, the rail beside it counts gifts waiting; each count names what it counts.
+const COUNT_NOUN = { thanks: n => (n === 1 ? "draft ready" : "drafts ready") };
 const LI = { display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderTop: "1px solid " + T.bg2, fontSize: 14 };
 const NAME = { fontSize: 14, color: T.ink, fontWeight: 700, textDecoration: "none" };
 const LNK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" };
@@ -101,7 +104,7 @@ export function HomePanel({ threadNode, userId, today, threads, threadOpen, fini
         {TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} data-testid={"panel-tab-" + k} data-count={counts[k] ?? ""} onClick={() => pick(k)}
             style={{ font: "600 14px inherit", fontFamily: "inherit", background: "none", border: "none", borderBottom: "2px solid " + (tab === k ? T.greenDk : "transparent"), color: tab === k ? T.ink : T.ink2, padding: "14px 2px", cursor: "pointer", minHeight: 44, whiteSpace: "nowrap" }}>
-            {label}{counts[k] != null ? ` · ${Number(counts[k]).toLocaleString("en-US")}` : ""}</button>
+            {label}{counts[k] != null ? ` · ${Number(counts[k]).toLocaleString("en-US")}${COUNT_NOUN[k] ? " " + COUNT_NOUN[k](Number(counts[k])) : ""}` : ""}</button>
         ))}
       </div>
       <div role="tabpanel" data-testid={"panel-" + tab} style={{ paddingTop: 12 }}>{body()}</div>

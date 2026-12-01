@@ -76,4 +76,4 @@ export const CREW = [
 ];
 
 // The line that does not move, in the four words the engine enforces.
-export const CREW_NEVER = ["sends to a donor", "moves money", "changes a gift behind your back", "acts without a person's yes"];
+export const CREW_NEVER = ["sends to a donor", "moves money", "changes a gift behind your back", "sends, gives or receipts without a person's yes"];

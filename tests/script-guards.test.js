@@ -363,6 +363,8 @@ const PROD_READONLY = [
   "atlas5-old-rows",
   // FLOWS-5: lists open thank-you tasks that duplicate another for the same gift; SELECTs only, no --apply.
   "flows5-dup-thanks",
+  // HONEST-6: counts, by org, Atlas lines still waiting on an amount the pre-MONEY-1 reader cut short; READ ONLY, no --apply.
+  "honest6-misread-atlas-readonly",
   // FLOWS-6: lists Done follow-up twins and steps opened on a log with no next step; SELECTs only, no --apply.
   "flows6-log-twins",
   // FLOWS-8: lists pages still carrying the two old stock-photo alt sentences; SELECTs only, no --apply.
