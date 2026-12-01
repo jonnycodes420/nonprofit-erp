@@ -135,7 +135,10 @@ const snapshot = async () => JSON.stringify(await q(
   ok("Metrics says in one line how many it left out",
      /^Left out \d+ org/.test(m.body.left_out_sentence || "") && m.body.left_out_count === (m.body.rows?.left_out || []).length,
      m.body.left_out_sentence);
-  const month = new Date(testNow()).toISOString().slice(0, 7);
+  // main-fix: the month MRR by month calls "this month" is Steward's own calendar's (routes/billing.js monthKey,
+  // orgTime.DEFAULT_TZ), not UTC's: from 7 PM in New York on a month's last day, UTC is already in the next month.
+  const OT = require("../shared/numbers/orgTime");
+  const month = OT.orgToday({ timezone: OT.DEFAULT_TZ }, new Date(testNow())).slice(0, 7);
   const thisMonth = (m.body.by_month || []).find(r => r.month === month);
   ok("MRR by month counts the paid invoice this month", thisMonth && thisMonth.customers >= 1 && thisMonth.mrr_cents >= 12300, JSON.stringify(thisMonth));
   const dec = (m.body.by_month || []).find(r => r.month === "2026-12");
