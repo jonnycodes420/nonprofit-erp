@@ -95,8 +95,11 @@ async function build() {
   // §12 Year-end givers: Keep moves.
   for (const [k, name] of [["ula", "Ula Brightwater"], ["vic", "Vic Tannahill"], ["wren", "Wren Osgood"]]) {
     await person(k, name);
-    // year-end givers: each December, the last one last year (insights.js yearEnd)
-    const y = +today.slice(0, 4) - (today.slice(5, 7) === "12" ? 0 : 1);
+    // year-end givers: each December, the last one last year (insights.js
+    // yearEnd: a gift last December and none since Nov 1). Last year in
+    // December too: a "this December" gift is in the future on Dec 1-11, and
+    // after Nov 1 either way, so it took the move away.
+    const y = +today.slice(0, 4) - 1;
     for (const yr of [y - 1, y]) await gift(k, 250, `${yr}-12-12`);
   }
   return { tok, lg, today, ORG, D, ME, TASK, PASSWORD };
