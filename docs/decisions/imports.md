@@ -366,9 +366,8 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     (`refund_of`). An unmatched one is "a refund with no gift to match" by name, set aside.
   · **Only people become people.** A total line ("TOTAL CONTACTS: 3", no email, phone or address) is set aside on any
     sheet. A row with an email and no name asks once, "3 people have only an email. Use the email as their name, or set
-    them aside?", set aside by default (`answers.emailOnly = "name"`). "Mark them as the notes say" (IMPORT-8) is on the
-    one reader too (`answers.noteFlags = "apply"`), never ticked for her; a note's flag then rides the person's column
-    choices.
+    them aside?", set aside by default (`answers.emailOnly = "name"`). HONOR-1 replaced "Mark them as the notes say,
+    never ticked" on the one reader: see "What a file says about a person" below.
   · **On gifts joined by ID, the ID names the person**, so a row equal to the rows above it is a gift, never a "total row".
   · **A workbook's Pledges sheet keyed by name writes its pledges** (the name and email ride with the ID), through the
     one pledge writer. The workbook screen holds Import while any sheet's equation reads UNBALANCED, and a receipt whose
@@ -546,9 +545,10 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 
 ## IMPORT-8 · choices from columns, a gift once, an Undo that says who stayed (2026-11-04)
 
-- **A communication choice, deceased or do-not-contact flag comes only from a column that names it.** Free text never
-  sets or clears one: a note that reads like a preference is listed for review, and on the workbook screen applied only
-  when she ticks "Mark them as the notes say". A Mailing list column's own cell ("please remove me") is the column's word.
+- **A communication choice, deceased or do-not-contact flag comes only from a column that names it, or from her answer.**
+  Free text never sets one unseen and never clears one: a note that reads like a preference is listed for review; on the
+  one reader a note's deceased, do-not-contact, do-not-mail or do-not-email words are HONOR-1's ticked question (below),
+  and on the workbook screen applied only when she ticks "Mark them as the notes say". A Mailing list column's own cell ("please remove me") is the column's word.
 - **When a workbook has a gift sheet, an amount on the people sheet is a check, never a gift.** The preview says both
   sums and flags the people who differ. A people-only file keeps reading the amount as one gift, and says so.
 - **The workbook preview and the write match people by one rule** (`existingFor`, server/imports/combined.js): the old
@@ -628,3 +628,26 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - A note whose words say deceased ("Deceased 2024", "Passed away") is offered with do-not-contact's question; the
   default leaves it as it is.
 - An old-mapper "Pledge Payment" is stored as cash until import-semantics links its pledge, so no payment points at nothing.
+
+## What a file says about a person (HONOR-1)
+- **A flag a file carries is asked once per flag, ticked by default.** A Deceased, DNC, Do not mail or No email column, or a
+  note's plain words ("deceased", "passed away", "do not contact", "asked not to be contacted"), make one question per flag,
+  the way an unknown fund is asked: "3 people are marked deceased in this file. Mark them deceased in Steward?", its rows
+  listed (`shared/importPersonFlags.js`, `answers["personFlag:<flag>"] = "yes" | "no"`). Yes sets the flag, which the one
+  send gate (`donorMailDecision`) honors; on a person already here the import only adds it, never clears it. Her answers
+  are kept on the run (`summary_json.personFlags`). This replaces IMPORT-13's "never ticked for her".
+- **A soft-credit row finds its gift in Steward.** By the gift ID it names (a Gift ID or Parent Gift ID column), else the one
+  gift of that amount on that day from someone else; it lands as a soft credit, never money. One that finds no gift is set
+  aside as "No gift in Steward matches this soft credit: $500 on Mar 3, 2026, credited to …", and a person the file names
+  only on such rows is not created (`server/imports/softCreditsHeld.js`). Undo removes the credits it put on gifts that
+  were already here (`summary_json.giftExtras.heldSoftCreditIds`).
+- **A gift ID Steward has seen stays known.** `import_gift_ids` keeps every external gift ID an import writes (source, ID,
+  amount, date, the import, `undone_at`); Undo marks it undone and never deletes it. The same ID at another amount after an
+  undo is "changed since your last import" with the original amount and the undo said; the same amount lands again
+  (`server/imports/giftIdLedger.js`, read by `knownGifts.js`).
+- **A file that isn't people or gifts is refused in one sentence.** No column readable as a name, email, amount or date:
+  "This file doesn't have any columns Steward can read as people or gifts." No mapping question; the commit answers 422.
+- **A row with only an email is asked about**, whether the email is in the Email column, the Name column or alone on the
+  row; with no readable amount it is a person with no gift. Only a row wider than its header "reads shifted".
+- **The receipt foots to the file.** It starts from the file's own Amount column and names each part not counted: "File
+  total $4,310 · total row $2,155 not counted · 1 email-only row with no amount" (`server/imports/fileTotal.js`).

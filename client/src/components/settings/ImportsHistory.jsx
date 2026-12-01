@@ -140,6 +140,7 @@ export function ImportsHistory(){
               {/* MONEY-4: the receipt foots in rows AND dollars, from the same footing the Imports list's flag reads (server/imports/footing.js). */}
               {open.footing&&!open.peopleSentence&&<div data-testid="import-receipt-footing" style={{fontSize:12.5,color:open.footing.balanced?T.ink3:T.terra700,marginBottom:12}}>
                 <div data-testid="import-receipt-footing-rows">{open.footing.rowsSentence}</div>
+                {open.footing.fileTotalSentence&&<div data-testid="import-receipt-file-total">{open.footing.fileTotalSentence}</div>}
                 <div data-testid="import-receipt-footing-dollars" style={{fontWeight:700}}>{open.footing.dollarsSentence}</div>
                 {/* ATLAS-14: Atlas proposes a fix for each set-aside row it can read again; nothing is written before Approve */}
                 {open.footing.rows&&open.footing.rows.setAside>0&&!open.reversedAt&&<button type="button" data-testid="import-receipt-ask-atlas" onClick={()=>openAtlas(null,{text:"Fix the set-aside rows",send:true})}

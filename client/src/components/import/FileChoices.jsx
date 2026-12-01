@@ -1,4 +1,6 @@
 // IMPORT-13 · FOUR CHOICES A MESSY MIGRATION ASKS, EACH ONCE FOR THE FILE.
+// HONOR-1: and one per flag the file carries about people (deceased, do not contact, do not mail,
+// do not email), from a column or a note, ticked by default (shared/importPersonFlags.js).
 // Dates Steward couldn't read, people with only an email, gifts changed since
 // the last import, and notes that read like a flag. Each lists its rows; the
 // default is outlined (it stands unless she chooses), a choice is filled.
@@ -10,7 +12,7 @@ const usd = c => (c == null ? "" : (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).to
 const btn = (on, suggested) => ({ background: on ? T.greenDk : T.white, color: on ? T.white : T.ink, border: on ? "none" : suggested ? "1px dashed " + T.greenDk : "1px solid " + T.bg3,
   borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" });
 const rowWords = (q, r) => {
-  const where = `${r.sheet && r.sheet !== "Sheet1" ? `${r.sheet} ` : ""}row ${r.line}`;
+  const where = r.line != null ? `${r.sheet && r.sheet !== "Sheet1" ? `${r.sheet} ` : ""}row ${r.line}` : (r.sheet && r.sheet !== "Sheet1" ? r.sheet : "In the file");
   if (q.id === "unreadableDates") return `${where}: ${r.who || "someone"}, ${usd(r.cents)}, "${r.words}"`;
   if (q.id === "emailOnly") return `${where}: ${r.email}${r.cents != null ? `, ${usd(r.cents)}` : ""}`;
   if (q.id === "changedGifts") return `${where}: ${r.who}, ${r.sentence}`;
@@ -19,7 +21,7 @@ const rowWords = (q, r) => {
 };
 
 export function FileChoices({ questions = [], answers = {}, setAnswer, disabled }) {
-  const qs = questions.filter(q => FILE_CHOICE_IDS.includes(q.id));
+  const qs = questions.filter(q => FILE_CHOICE_IDS.includes(q.id) || q.kind === "personFlag");
   if (!qs.length) return null;
   return qs.map(q => {
     const chosen = answers[q.id];

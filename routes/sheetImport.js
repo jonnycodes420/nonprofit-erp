@@ -288,9 +288,10 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
 const ATT_CHUNK = 500;
 // IMPORT-5 (7d): why a phone or address is marked bad, in the note's own words
 const badWhy = (src, fileName) => `From your import of ${fileName || "a spreadsheet"}: "${String(src.value || "").slice(0, 120)}" (${src.header || "Notes"}, row ${src.line})`;
+const FLAG_COLUMNS = [["deceased", "deceased"], ["doNotContact", "do_not_contact"], ["doNotMail", "do_not_mail"], ["doNotCall", "do_not_call"], ["doNotEmail", "do_not_email"], ["optOut", "do_not_email"]];   // HONOR-1
 const COMM_WORDS = { optOut: "Opted out of email", doNotContact: "Do not contact", doNotMail: "Do not mail", doNotCall: "Do not call",
                      doNotEmail: "Do not email", deceased: "Marked deceased" };
-async function writeEngagement({ orgId, u, importId, eventId, personIds, who, summary, fileName, eventName }) {
+async function writeEngagement({ orgId, u, importId, eventId, personIds, who, summary, fileName, eventName, flagsHeld = new Set() }) {
   const today = ctx.orgToday(await ctx.orgTz(orgId).catch(() => null));
   // attendance, one row per person on the event
   if (eventId) {
@@ -364,7 +365,7 @@ async function writeEngagement({ orgId, u, importId, eventId, personIds, who, su
       if (!src) continue;
       const where = `${src.file}, ${src.sheet ? src.sheet + " sheet, " : ""}"${src.header}": ${String(src.value).slice(0, 120)}`
         + (eventName && /event|rsvp|guest|mailing|sign/i.test(`${src.sheet} ${src.header}`) ? ` (${eventName})` : "");
-      for (const id of ids) ix.push([newId("int"), orgId, id, "note", `${words}. From your import: ${where}.`, today, who.id, who.name, importId,
+      for (const id of ids.filter(d => !flagsHeld.has(`${d}|${k}`))) ix.push([newId("int"), orgId, id, "note", `${words}. From your import: ${where}.`, today, who.id, who.name, importId,
         JSON.stringify({ source: "sheet-import", kind: "preference", preference: k, header: src.header, value: src.value, file: src.file })]);
     }
     // IMPORT-5 (7a): an address Steward could not split for sure is kept whole, and the timeline says to check it
@@ -577,7 +578,8 @@ async function buildUnderstanding(req, body, opts = {}) {
   }
   // IMPORT-13: what the org already holds (a gift ID resent, twins, a refund's gift) decides what this file adds
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
-  await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, answers: body.answers || {} });
+  await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, answers: body.answers || {}, timeZone: (tz || {}).timezone });
+  await require("../server/imports/softCreditsHeld").placeHeldSoftCredits({ query }, { orgId, u, idOf });   // HONOR-1: a soft credit finds its gift in Steward
   // TRUST-3 item 5: the deposit question asks about the gifts that will be written, read after every step that
   // holds gifts back (someone deleted, a gift Steward already has), and is not asked when none are left.
   require("../shared/importDepositQuestion.js").syncDepositQuestion(u);
@@ -619,7 +621,8 @@ async function buildUnderstanding(req, body, opts = {}) {
   await require("../server/imports/fundsAsked").askNewFunds({ query }, { orgId, u, answers: body.answers || {} });
   u.ready = u.questions.filter(q => !q.optional).length === 0;
   const button = Rm.importButtonSentence(u, { matched: matchedPeople, waiting: waitingPeople });
-  if (!u.ready) button.text = `Answer ${u.questions.filter(q => !q.optional).length === 1 ? "1 question" : u.questions.filter(q => !q.optional).length + " questions"} first`;
+  if (u.refused) { u.ready = false; button.text = u.refused.sentence; }   // HONOR-1: not people or gifts, said in one sentence
+  else if (!u.ready) button.text = `Answer ${u.questions.filter(q => !q.optional).length === 1 ? "1 question" : u.questions.filter(q => !q.optional).length + " questions"} first`;
   return { u, matches, model, orgDonors, newPeople, matchedPeople, events, today, button };
 }
 
@@ -788,6 +791,7 @@ async function writePlan({ req, body, importId, who, report }) {
   const out = await buildUnderstanding(req, { ...body, useModel: false }, { restoreFor: { who, fileKey: fileFingerprint(body) } });   // IMPORT-14
   const { u, matches } = out;
   const Rm = await R();
+  if (u.refused) return { status: 422, body: { error: "not_people_or_gifts", message: u.refused.sentence, sentence: u.refused.sentence } };   // HONOR-1
   if (!u.ready) return { status: 409, body: { error: "questions_open", message: `${u.questions.length} ${u.questions.length === 1 ? "question needs" : "questions need"} an answer first.`, questions: u.questions } };
   if (!u.gifts.length && !u.pledges.length && !u.people.length) return { status: 400, body: { error: "nothing", message: "Nothing in this file is a person or a gift." } };
   // TYPES-1: every row is typed once before any writer sees it (shared/importRowKind.js); a row read as two types,
@@ -825,7 +829,7 @@ async function writePlan({ req, body, importId, who, report }) {
   }
 
   // people: matched, or created in batches; joint names become one household
-  const personId = new Map(), personIds = new Map(), touched = new Set(), matchedIds = new Set();
+  const personId = new Map(), personIds = new Map(), touched = new Set(), matchedIds = new Set(), flagsHeld = new Set();   // HONOR-1: "id|flag" already on before this file
   const newRows = [];
   for (const p of u.people) {
     const m = matches.get(p.key);
@@ -914,6 +918,7 @@ async function writePlan({ req, body, importId, who, report }) {
                                            phone_unreachable, phone_unreachable_reason, address_unmailable, address_unmailable_reason, address_unmailable_at
                                       FROM donors WHERE id=? AND org_id=?`, [id, orgId]);
       if (!before) continue;
+      for (const [k, col] of FLAG_COLUMNS) if (before[col]) flagsHeld.add(`${id}|${k}`);   // HONOR-1: a flag already on gets no second timeline line
       const first = id === ids[0];
       const types = Array.isArray(before.person_types) ? before.person_types : [];
       const addTypes = (p.personTypes || []).filter(t => t !== "other" && !types.includes(t));
@@ -956,7 +961,7 @@ async function writePlan({ req, body, importId, who, report }) {
   summary.restoredFromTrash = await require("../server/imports/restoredPeople").claimForImport(DB, orgId, [...matchedIds], importId, fileFingerprint(body), who.id);
   done = memberCount;
   await report("Writing attendance and notes", done, total, true);
-  await writeEngagement({ orgId, u, importId, eventId, personIds, who, summary, fileName: body.fileName || "your file", eventName: evName });
+  await writeEngagement({ orgId, u, importId, eventId, personIds, who, summary, fileName: body.fileName || "your file", eventName: evName, flagsHeld });
   // CONNECT-1: Introduced by and Guest of, matched to people already here, never a new person.
   summary.connections = await require("../server/imports/connectionsImport").linkFromFile({ query, orgId, people: u.people, personIds, importId, who, eventId });
 
@@ -1062,6 +1067,7 @@ async function writePlan({ req, body, importId, who, report }) {
     const n = Math.min(k + GIFT_BATCH, giftArgs.length);
     await report(`Writing gifts ${n.toLocaleString("en-US")} of ${giftArgs.length.toLocaleString("en-US")}`, memberCount + u.pledges.length + n, total, true);
   }
+  summary.giftIdsKept = await require("../server/imports/giftIdLedger").recordWritten(query, orgId, importId, who, u.knownShape ? u.knownShape.name || u.knownShape.system || "sheet" : "sheet");   // HONOR-1: every gift ID, kept past an undo
   // IMPORT-13: her "Update to the file's amount", the one gift edited, its before kept for Undo
   summary.giftUpdates = await require("../server/imports/knownGifts").applyGiftUpdates({ query }, { orgId, u });
   if (summary.giftUpdates.length) await require("../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [...new Set(summary.giftUpdates.map(x => x.donorId))]);
@@ -1137,6 +1143,8 @@ async function writePlan({ req, body, importId, who, report }) {
   const sch = await require("../shared/numbers/scheduled").scheduledOfImport(query, orgId, importId);
   summary.headline = HL.importHeadline(HL.headlineArgs(u, { already: dupLines, scheduled: sch, done: true }));   // TYPES-1: the receipt's parts
   summary.receipt = { file: receipt.file, written: receipt.written, parts: receipt.parts, cents: receipt.cents, balanced: receipt.balanced, sentence: receipt.sentence };
+  summary.personFlags = Object.fromEntries(u.questions.filter(x => x.kind === "personFlag").map(x => [x.flag, x.answer]));   // HONOR-1: her answers, kept (the repair script never overrides a "no")
+  summary.fileTotal = require("../server/imports/fileTotal").fileTotalOf(u, dollarsInCents);   // HONOR-1: from the file's own column total, every part named
   summary.totals = u.totals;
   summary.fileKey = fileFingerprint(body);   // IMPORT-10: the same file is known again (server/imports/importedBefore.js)
   summary.aside = u.aside.slice(0, 500);
@@ -1164,7 +1172,7 @@ async function writePlan({ req, body, importId, who, report }) {
   // IMPORT-13: the undo date, once, from the run's own commit time in the org's zone (the Imports list's one function)
   const undo = await undoOf(orgId, importId);
   return { status: 201, touched: [...touched], body: { importId, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
-    aside: u.aside.length, receipt: summary.receipt, sentence, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
+    aside: u.aside.length, receipt: summary.receipt, fileTotal: summary.fileTotal, sentence, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
     undatedGifts: summary.undatedGiftIds.length, attendees: summary.attendees, eventName: evName || null,
     eventDateKnown: !!evDate, optOuts: u.counts.optOuts, doNotContact: u.counts.doNotContact,
     columnAccount: u.columnAccount, button: summary.button, reconciled: true, giftLine: summary.giftLine,

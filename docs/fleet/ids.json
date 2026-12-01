@@ -2378,6 +2378,54 @@
    "words": "Recurring has five conflicting headline sets in the walk org (page MRR $20 and 1 sustainer; Monthly givers report 0; dashboard tile 0 plans and $0; Recurring dashboard $0; Groups monthly givers 2 people, neither of them the sustainer) and the same three unlabeled sets as prior nights in Harborlight (72 and $3,760; 73 and $3,785; 71 and $3,610).",
    "evidence": ".claude/reports/NUMBERS-13.md",
    "note": "Also: \"An offline plan whose next payment (Nov 27) is four days past is 'On track' everywhere ... the Past due filter returns zero rows for it.\""
+  },
+  {
+   "id": "W-1201-Imports-01",
+   "status": "fixed",
+   "build": "HONOR-1",
+   "test": "tests/fleet/W-1201-Imports-01.test.js",
+   "words": "Notes in an import file that a donor is deceased or do-not-contact are silently ignored: the deceased donor imports with 'Email them' available and no deceased flag, and the do-not-contact donor keeps automatic emails following settings.",
+   "evidence": ".claude/reports/HONOR-1.md"
+  },
+  {
+   "id": "W-1201-Imports-02",
+   "status": "fixed",
+   "build": "HONOR-1",
+   "test": "tests/fleet/W-1201-Imports-02.test.js",
+   "words": "a standalone soft credit row (a soft credit whose gift is not in the same file) is set aside and the person lands as a $0 contact with no soft credit, while a soft credit attached to a gift in the same file works.",
+   "evidence": ".claude/reports/HONOR-1.md"
+  },
+  {
+   "id": "W-1201-Imports-03",
+   "status": "fixed",
+   "build": "HONOR-1",
+   "test": "tests/fleet/W-1201-Imports-03.test.js",
+   "words": "the changed-amount duplicate check only covers live gifts, so after an import is undone, resending the same gift ID at $999 sails through with no flag. An undone import leaves no gift ID trace.",
+   "evidence": ".claude/reports/HONOR-1.md"
+  },
+  {
+   "id": "W-1201-Imports-04",
+   "status": "fixed",
+   "build": "HONOR-1",
+   "test": "tests/fleet/W-1201-Imports-04.test.js",
+   "words": "malformed text file stalls safely but is never refused in plain words",
+   "evidence": ".claude/reports/HONOR-1.md"
+  },
+  {
+   "id": "W-1201-Imports-05",
+   "status": "fixed",
+   "build": "HONOR-1",
+   "test": "tests/fleet/W-1201-Imports-05.test.js",
+   "words": "email-only row set aside for a column shift reason rather than asked about",
+   "evidence": ".claude/reports/HONOR-1.md"
+  },
+  {
+   "id": "W-1201-Imports-06",
+   "status": "fixed",
+   "build": "HONOR-1",
+   "test": "tests/fleet/W-1201-Imports-06.test.js",
+   "words": "receipt file totals exclude the total row and email row so they do not match the file's raw total.",
+   "evidence": ".claude/reports/HONOR-1.md"
   }
  ]
 }

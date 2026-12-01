@@ -25,6 +25,8 @@
 //      sold and Bidders agree with Raised; Undo takes the bids and bidders too.
 //   §8 people with no gift are not Donors: the combined import and the
 //      donor-only import store them as contacts, and the Directory counts so.
+//   §9 HONOR-1 item 5: the receipt foots to the file's raw column total, the total
+//      row and the email-only row named ("File total $490 · total row $245 not counted").
 //
 // (Include then leaves the bottom "Total" short by $75, so that row is listed in
 // its turn: the check is honest, never silent.)
@@ -194,6 +196,27 @@ async function freshOrg(id, name) {
        && JSON.stringify(types["Briar Nevergave"]) === '["other"]' && JSON.stringify(types["Juniper Listonly"]) === '["other"]', types);
     ok("§8 a row whose file states a total keeps the donor role", JSON.stringify(types["Cedar Statedtotal"]) === '["donor"]', types);
     ok("§8 the Directory counts Donors 2, Contacts 3", rc.everyone === 5 && rc.donors === 2 && rc.contacts === 3, rc);
+  }
+
+  // ── §9 HONOR-1 item 5 (W-1201-Imports-06): the receipt foots to the file's own column total, every part named.
+  // RED ON MAIN: the receipt read "File $245 = imported $245 + set aside $0" and nothing said the column is $490.
+  {
+    const O9 = "org_import10_honor1";
+    const t9 = await freshOrg(O9, "Import Ten Honor");
+    const file = "Name,Email,Amount,Date\nAda Quillwort,ada@i10honor.test,50,2026-11-02\nBo Rennickby,bo@i10honor.test,75,2026-11-03\nCy Ballardow,cy@i10honor.test,20,2026-11-04\nDee Fontainer,dee@i10honor.test,100,2026-11-05\nTotal,,245,\njo@i10honor.test,,2026-11-07";
+    const grid9 = file.split("\n").map(l => l.split(","));
+    const c = await api("POST", "/sheet-import/commit", t9, { fileName: "honor.csv", sheets: [{ name: "Sheet1", grid: grid9 }], answers: {}, importId: "imp_i10_honor1" });
+    const want = "File total $490 · total row $245 not counted · 1 email-only row with no amount";
+    ok("§9 the receipt starts from the file's own column total and names what it left out", c.status === 201 && c.body.fileTotal && c.body.fileTotal.sentence === want, JSON.stringify([c.status, c.body.fileTotal]));
+    const list = await api("GET", "/imports", t9);
+    const row = ((list.body && (list.body.imports || list.body)) || []).find(x => x.id === c.body.importId) || {};
+    const held = (await q(`SELECT COALESCE(SUM(amount),0)::numeric AS s FROM gifts WHERE org_id=$1`, [O9]))[0];
+    const ft = c.body.fileTotal || {};
+    ok("§9 the file, the receipt and the database agree: $490 = $245 imported + $245 total row; Steward holds $245",
+      ft.rawCents === 49000 && ft.countedCents === 24500 && ft.balanced === true && Math.round(Number(held.s) * 100) === 24500, JSON.stringify([ft, held]));
+    const one9 = await api("GET", `/imports/${encodeURIComponent(c.body.importId)}`, t9);
+    const f9 = (one9.body && (one9.body.footing || (one9.body.import && one9.body.import.footing))) || (row.footing || {});
+    ok("§9 the Imports receipt says the same line", f9.fileTotalSentence === want, JSON.stringify(f9).slice(0, 300));
   }
 
   clearTimeout(deadline);

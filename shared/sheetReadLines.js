@@ -259,6 +259,7 @@ export function importButtonSentence(u, extra = {}) {
   if (c.optOuts) parts.push(plural(c.optOuts, "opt-out"));
   if (c.doNotEmail) parts.push(`${c.doNotEmail.toLocaleString("en-US")} do not email`);
   if (c.doNotContact) parts.push(`${c.doNotContact.toLocaleString("en-US")} do not contact`);
+  if (c.deceased) parts.push(`${c.deceased.toLocaleString("en-US")} deceased`);   // HONOR-1: what the file says about a person is said on the button
   if (extra.matched) parts.push(`${extra.matched.toLocaleString("en-US")} already in Steward`);
   if (extra.waiting) parts.push(`${extra.waiting.toLocaleString("en-US")} waiting on your answer`);
   const importText = "Import " + parts.join(" · ");

@@ -109,7 +109,9 @@ function importFooting(row, summary) {
   const dollarsSentence = `File ${usd(inC)} = imported ${usd(importedC - schedC)}${schedC ? ` + scheduled ${usd(schedC)}` : ""} + set aside ${usd(asideC)}`
     + (dollars.asideBy.length ? ` (${dollars.asideBy.map(p => `${p.label} ${usd(p.cents)}`).join("; ")})` : "")
     + (errC ? ` + errored ${usd(errC)}` : "") + ` ${dollars.balanced ? "✓" : "✗"}`;
-  return { rows, dollars, stored, balanced, mark, rowsSentence, dollarsSentence };
+  // HONOR-1: the file's own column total, and what the receipt did not count ("File total $4,310 · total row $2,155 not counted")
+  const fileTotal = s.fileTotal && typeof s.fileTotal === "object" ? s.fileTotal : null;
+  return { rows, dollars, stored, balanced, mark, rowsSentence, dollarsSentence, fileTotal, fileTotalSentence: fileTotal ? fileTotal.sentence : null };
 }
 
 // The findings the receipt lists, from the same footing (so none = reconciled).

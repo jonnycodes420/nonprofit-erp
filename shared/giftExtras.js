@@ -78,7 +78,7 @@ export function extrasOf(get, has) {
 // its own person; a gift row carries its extras, and a refund row (or a gift
 // marked refunded) becomes a refund candidate. true: the row is used up.
 export function softCreditRow({ t, b, pkey, who, cents, get, normalizeDate }) {
-  return { sheet: t.sheet, line: b.line, personKey: pkey, who: who.name, cents, date: normalizeDate(get("date")).value || null, giftLink: get("giftLink").toLowerCase() || null };
+  return { sheet: t.sheet, line: b.line, personKey: pkey, who: who.name, cents, date: normalizeDate(get("date")).value || null, giftLink: (get("giftLink") || get("giftId")).toLowerCase() || null };   // HONOR-1: a Gift ID on a soft-credit row names the gift it credits
 }
 export function takeGiftExtras({ base, isRefund, get, has, refundCands, columnCredits, normalizeDate }) {
   const gx = extrasOf(get, has);
@@ -182,7 +182,9 @@ export function settleGiftExtras({ refundCands, columnCredits, rowCredits, gifts
   for (const c of settled.unmatched) aside.push({ sheet: c.sheet, line: c.line, who: c.who, cents: c.cents, reason: `a refund with no gift to match (${fmt$(c.cents)})`,
     refundUnmatched: true, personKey: c.personKey, date: c.date || null, rowId: c.rowId, ref: c.ref || "" });
   const soft = settleSoftCredits({ columnCredits, rowCredits }, gifts, people);
-  for (const c of soft.unplaced.filter(x => !x.giftRowId)) aside.push({ sheet: c.sheet, line: c.line, who: c.who, cents: 0, reason: `a soft credit (${fmt$(c.cents)}) for a gift this file does not have, so recognition with nothing to stand on` });
+  // HONOR-1: the server looks for its gift among the org's own (server/imports/softCreditsHeld.js), by ID, else date, amount and donor
+  for (const c of soft.unplaced.filter(x => !x.giftRowId)) aside.push({ sheet: c.sheet, line: c.line, who: c.who, cents: 0, reason: `a soft credit (${fmt$(c.cents)}) for a gift this file does not have, so recognition with nothing to stand on`,
+    softUnplaced: { personKey: c.personKey, cents: c.cents, date: c.date || null, giftLink: c.giftLink || null } });
   const byRow = new Map(gifts.map(g => [g.rowId, g]));
   for (const c of soft.unplaced.filter(x => x.giftRowId)) {
     const g = byRow.get(c.giftRowId);

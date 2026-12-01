@@ -635,7 +635,7 @@ const scheduledByRun = (orgId, ids) => require("../../shared/numbers/scheduled")
 function importFootingOf(row, summary) {
   const F = require("./footing");
   const f = F.importFooting(row, summary);
-  return { balanced: f.balanced, rowsSentence: f.rowsSentence, dollarsSentence: f.dollarsSentence, dollars: f.dollars, rows: f.rows };
+  return { balanced: f.balanced, rowsSentence: f.rowsSentence, dollarsSentence: f.dollarsSentence, dollars: f.dollars, rows: f.rows, fileTotalSentence: f.fileTotalSentence };   // HONOR-1
 }
 
 // FIX-11 Part 4 — `gift_file_with_donors` is a gift file imported against an
