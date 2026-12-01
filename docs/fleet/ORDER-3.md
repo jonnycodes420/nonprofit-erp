@@ -24,7 +24,10 @@ row). /health (`billing` now carries `missing` and `sentence`). The staging walk
    in…" line.
 5. **(Read only.)** Settings → Billing for an org on a band price (no order): Current Plan and Band name the same band.
 6. **(Read only.)** Check the staging walk's latest run on main: step 9 "an order" passed, and its last line, "cleanup:
-   the test subscription canceled, the test customer deleted, the walk org's billing back to the snapshot", passed too.
+   the Checkout expired, the test customer deleted, the order retired, the walk org's billing back to the snapshot",
+   passed too. The walk does not type a card on Stripe's page (Stripe challenges a robot browser there); a person can:
+   in org_stagewalk only, take an order to Stripe's page and use 4242 4242 4242 4242, any future date, any CVC. Stripe's
+   page should read "N days free · Then $X per year starting <the start day>". Needs a write.
 
 **What could have broken nearby:** the close link and the older start links (same Checkout code, same card-step
 failure page); /ops → Pricing's plan names (now from `planLine`); the day-minus-7 reminder and Billing's price (both

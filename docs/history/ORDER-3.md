@@ -46,3 +46,12 @@ step read "Internal server error", and Billing named two different bands two lin
 None carry a bad state: no row recorded the false "ok", and no order was charged wrongly. Orders signed before this
 build keep their signatures; an order whose card step failed before ORDER-3 has no `card_step_failed_at` and is not on
 the Stuck list (none known on staging). Nothing to repair.
+
+## The walk leg, after its first run on staging (1 Dec)
+The first walk on main (13a5953) took the order the whole way to Stripe: Send to sign made it, the signer signed with real
+clicks, Checkout opened, and cleanup put the walk org back. It failed typing the card: Stripe's hosted Checkout now puts the
+card form inside its Payment Element frame behind a Card accordion, and on Start trial it shows an hCaptcha challenge to an
+automated browser. The walk does not get around that. Step 9 now checks what Stripe holds for the card step instead: its page's
+own words ("Then $3,990.00 per year starting December 11, 2026"), and the Checkout Session read with the test key (a
+subscription, interval year, the quote's exact cents, $0 due today), plus the order's first charge day and Billing. Cleanup
+also expires the open Checkout. The webhook's completion and a card actually going in stay a person's check (docs/fleet/ORDER-3.md).
