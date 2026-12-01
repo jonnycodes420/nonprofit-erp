@@ -3931,14 +3931,7 @@ app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
   // database's date_trunc nor this process's local calendar.
   const tz = await orgTz(orgId);   // ORG_TZ_SEAM_OK
   const mo = orgTime.orgPeriodBounds(tz, "month", 0);
-  const [mrrRows, changeRows, cohortRows] = await Promise.all([
-    query(
-      `SELECT COALESCE(SUM(CASE WHEN interval='year' THEN amount/12 ELSE amount END),0) AS mrr,
-              COUNT(*) FILTER (WHERE status IN ('active','recovered'))::int AS healthy,
-              COUNT(*) FILTER (WHERE status IN ('past_due','recovering'))::int AS at_risk
-         FROM recurring_subscriptions
-        WHERE org_id = ? AND status IN ('active','recovered','past_due','recovering')`,
-      [orgId]),
+  const [changeRows, cohortRows] = await Promise.all([
     query(
       `SELECT kind, old_amount, new_amount, sub_interval FROM recurring_change_log
         WHERE org_id = ? AND ${orgTime.orgDayWindowSql("created_at", "?", "?", null)}`,
@@ -3988,10 +3981,14 @@ app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
             BETWEEN date_trunc('month', (now() AT TIME ZONE 'UTC')::date)::date
                 AND (date_trunc('month', (now() AT TIME ZONE 'UTC')::date) + interval '1 month')::date`, [orgId]);
 
-  res.json({   // MONEY-4: MRR includes the offline plans, labeled (server/donors/offlineRoster.js)
-    ...(await require("../server/donors/offlineRoster").mrrWithOffline(query, orgId, orgToday(tz), parseFloat(mrrRows[0]?.mrr) || 0)),   // ORG_TZ_SEAM_OK
-    healthyCount: mrrRows[0]?.healthy || 0,
-    atRiskCount: mrrRows[0]?.at_risk || 0,
+  // NUMBERS-13 item 2: the count and the month are the one headline (shared/numbers/recurringPlans.js), which
+  // the tile, the Recurring dashboard and the Monthly givers report read too. MONEY-4's offline plans are in it.
+  const head = await require("../shared/numbers/recurringPlans").recurringHeadline(query, orgId, orgToday(tz));   // ORG_TZ_SEAM_OK
+  res.json({
+    mrr: head.monthlyCents / 100, mrrCard: head.cardMonthlyCents / 100, mrrOffline: head.offlineMonthlyCents / 100,
+    offlineCount: head.offline, mrrWords: head.sentence, headline: head,
+    healthyCount: head.charging,
+    atRiskCount: head.pastDue,
     expiringCount: expSoon[0]?.n || 0,
     mrrExpiring: round2(parseFloat(expSoon[0]?.mrr) || 0),
     waterfall: { monthStart: mo.start, ...buckets, net },

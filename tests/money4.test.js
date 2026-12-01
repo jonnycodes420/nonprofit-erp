@@ -228,7 +228,7 @@ async function fire(evt) {
   ok("§3 both offline plans are listed, each with its Source", pl1.status === 201 && pl2.status === 201 && offl.length === 2 && offl.every(s => s.sourceLabel === "Recorded by staff · offline"), roster);
   const movement = (await api("GET", "/recurring/movement", tok)).body || {};
   ok("§3 MRR includes them: $250 + $60 × 52 / 12 = $510, labeled", movement.mrr === 510 && movement.mrrOffline === 510 && movement.mrrCard === 0
-    && movement.mrrWords === "$510 a month, all from 2 offline plans recorded by staff.", movement);
+    && movement.mrrWords === "2 plans running, $510 a month, all from 2 offline plans recorded by staff.", movement);
 
   // ── §4 · ONE EIN ───────────────────────────────────────────────────────
   console.log("\n— §4 · the EIN —");

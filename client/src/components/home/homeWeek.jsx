@@ -16,13 +16,17 @@ const openDeck = tab => {
   if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
 };
 
-export function homeWork({ threadSection, setPlanFor, auth, today, threadList, threadStat, threadsData, finishRow, setRailView, railReads, weekData, thankYouSection, onNavigate, openProfile, isReadOnly }) {
+export function homeWork({ threadSection, setPlanFor, auth, today, threadList, threadStat, threadsData, finishRow, setRailView, setThreadAllOpen, railReads, weekData, thankYouSection, onNavigate, openProfile, isReadOnly }) {
   const cards = railReads && railReads.cards;
   const drift = weekData ? weekData.drift : null;
+  // NUMBERS-13 item 3: "See all N in the Thread" opens the Thread's own full list, from its first row, with each
+  // band's true total (the fleet: it swapped the right rail into another list, which left out the first person).
   const seeThread = () => {
-    setRailView({ kind: "list", key: "open" });
-    const el = document.querySelector(".home-rail");
-    if (el && el.scrollIntoView && window.innerWidth < 1100) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (setThreadAllOpen) setThreadAllOpen(true); else setRailView({ kind: "list", key: "open" });
+    setTimeout(() => {
+      const el = document.querySelector('[data-testid="home-thread-all"]') || document.querySelector('[data-testid="home-week"]');
+      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
   };
   return (
     <div data-testid="home-week" style={{ display: "flex", flexDirection: "column", gap: "var(--h-4, 24px)" }}>
@@ -34,6 +38,6 @@ export function homeWork({ threadSection, setPlanFor, auth, today, threadList, t
   );
 }
 
-export function homeRailMain({ railReads, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {
-  return <RailCards cards={railReads.cards} owners={railReads.owners} OwnersCard={OwnersCard} onNavigate={onNavigate} openProfile={openProfile} isAdmin={isAdmin} isReadOnly={isReadOnly} />;
+export function homeRailMain({ railReads, taskCounts, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {
+  return <RailCards cards={railReads.cards} taskCounts={taskCounts} owners={railReads.owners} OwnersCard={OwnersCard} onNavigate={onNavigate} openProfile={openProfile} isAdmin={isAdmin} isReadOnly={isReadOnly} />;
 }

@@ -187,7 +187,7 @@ export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gs
                 </div>);
             })()}
             {threadList.length>0&&!homeCalm&&(
-              <ul style={{listStyle:"none",margin:0,padding:0}}>{threadRows}</ul>
+              <ul data-testid="home-thread-all" style={{listStyle:"none",margin:0,padding:0}}>{threadRows}</ul>
             )}
             {surface==="home"&&threadAllOpen&&threadList.length>0&&(
               <div style={{...cPad,paddingBottom:12}}>

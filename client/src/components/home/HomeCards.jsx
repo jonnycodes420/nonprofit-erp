@@ -101,13 +101,24 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
 // ── THE RAIL ───────────────────────────────────────────────────────────────
 const timeOf = at => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
-export function RailCards({ cards, owners, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {
+export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {
   if (!cards) return null;
   const { meetings = [], yearEnd: ye, thankYous: ty, retention: rt, connections: cn = [] } = cards;
+  // NUMBERS-13 item 3: the card's tasks are the Tasks page's Today and Overdue, the same read the sidebar's badge makes
+  // (GET /tasks/counts?scope=mine, shared/numbers/taskDue.js). It said "Nothing due today" over Tasks' Today 6, Overdue 67.
+  const tc = taskCounts && !taskCounts.failed ? taskCounts : null;
+  const dueToday = tc ? tc.today || 0 : 0, overdue = tc ? tc.overdue || 0 : 0;
+  const taskWord = n => `${n.toLocaleString("en-US")} ${n === 1 ? "task" : "tasks"}`;
   return <>
     <div data-testid="home-today" style={RAIL}>
       <div style={EYEBROW}>Today</div>
-      {!meetings.length ? <div data-testid="home-today-none" style={{ fontSize: 13.5, color: T.ink2 }}>Nothing due today.</div>
+      {(dueToday > 0 || overdue > 0) && <div data-testid="home-today-tasks" data-today={dueToday} data-overdue={overdue} style={{ fontSize: 13.5, color: T.ink, padding: "2px 0 6px" }}>
+        {dueToday > 0 && <button type="button" data-testid="home-today-due" style={{ ...LNK, fontSize: 13.5 }} onClick={() => onNavigate && onNavigate("tasks", { view: "today", scope: "mine" })}>{taskWord(dueToday)} due today</button>}
+        {dueToday > 0 && overdue > 0 && <span style={{ color: T.ink3 }}> · </span>}
+        {overdue > 0 && <button type="button" data-testid="home-today-overdue" style={{ ...LNK, fontSize: 13.5, color: T.gold700 || T.gold }} onClick={() => onNavigate && onNavigate("tasks", { view: "overdue", scope: "mine" })}>{overdue.toLocaleString("en-US")} overdue</button>}
+        <div style={{ fontSize: 12, color: T.ink3, marginTop: 2 }}>Your tasks, as Tasks counts them.</div>
+      </div>}
+      {!meetings.length ? (!(dueToday > 0 || overdue > 0) && <div data-testid="home-today-none" style={{ fontSize: 13.5, color: T.ink2 }}>{tc ? "Nothing due today." : "Your tasks did not load."}</div>)
         : meetings.map(m => (
           <div key={m.id} style={{ display: "flex", gap: 10, padding: "6px 0", fontSize: 13.5 }}>
             <span style={{ flex: "0 0 52px", color: T.ink2, fontVariantNumeric: "tabular-nums" }}>{m.startsAt ? timeOf(m.startsAt) : ""}</span>

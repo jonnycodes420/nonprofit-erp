@@ -79,8 +79,16 @@ function cancelWords(g, { tasks = 0, journeys = [], openSteps = [] } = {}) {
   }
   return `Thank-you cancelled: ${what}, so ${tasks === 1 ? "the thank-you task Steward made for it is" : `the ${tasks} tasks Steward made for it are`} cancelled.`;
 }
+// NUMBERS-13 item 5 (the brief's call, over THANKS-1's "nothing on the timeline"): every gift delete leaves ONE line,
+// as a pledge delete does ("Pledge deleted: $X."), so the delete dialog's promise and the timeline agree. When the
+// delete cancelled a thank-you, the line is NUMBERS-10's "Thank-you cancelled: …", which says the gift was removed.
+// The Undo (giftDeleteUndo.js restore) takes the line away again.
+function deletedWords(g) {
+  const day = dayWords(g.date);
+  return `Gift deleted: ${usd(require("../money/money").storedCentsOr0(g.amount))}${day ? ` of ${day}` : ""}.`;
+}
 async function cancelLine(client, { orgId, g, who, tasks, journeys, openSteps }) {
-  const note = g && g.donor_id ? cancelWords(g, { tasks, journeys, openSteps }) : null;
+  const note = g && g.donor_id ? (cancelWords(g, { tasks, journeys, openSteps }) || deletedWords(g)) : null;
   if (!note) return null;
   const [o] = await queryTx(client, "SELECT timezone FROM orgs WHERE id = ?", [orgId]);
   const day = require("../../shared/numbers/orgTime").orgToday({ timezone: o && o.timezone });   // ORG_TZ_SEAM_OK (the org's civil today)

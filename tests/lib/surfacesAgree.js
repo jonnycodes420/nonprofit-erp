@@ -66,6 +66,7 @@
 //             define1 (DEFINE-1, tests/lib/define1Checks.js: populations, endedPace)
 //             import14 (IMPORT-14 item 5, tests/lib/import14Checks.js: thankHeadline, mergeLifetime)
 //             ledger1 (LEDGER-1 item 6, tests/lib/ledger1Checks.js: pipeline, driftHead, yearEnd, draftText, paged)
+//             numbers13 (NUMBERS-13, tests/lib/numbers13Checks.js: ledgerFoot, recurring)
 //   merge     IMPORT-14: { keptId, lifetime } from POST /data-health/merge, read right after it: the
 //             dialog's Lifetime against the kept person's profile
 //   only      [names]: run just these checks (FLOWS-11)
@@ -1379,6 +1380,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   // ── ORDER-3 item 5 · Billing says one band: the signed order = Billing = /ops → Pricing (tests/lib/order3Checks.js) ──
   if (!skip.has("billingPlan")) await require("./order3Checks").order3Checks({ orgId, get, q, agree, diffs, skip, opsGet: ctx.opsGet || null });
   if (!skipSet.has("import14")) await require("./import14Checks").import14Checks({ orgId, get, q, agree, diffs, skip: skipSet, merge: ctx.merge, today: orgTime.orgToday(org || {}, new Date(testNow())) });
+  // ── NUMBERS-13 · the Transactions totals row, its rows and the month close; one recurring headline on five surfaces (tests/lib/numbers13Checks.js) ──
+  if (!skip.has("numbers13")) await require("./numbers13Checks").numbers13Checks({ orgId, get, q, agree, diffs, skip: skipSet, today: orgTime.orgToday(org || {}, new Date(testNow())) });
 
   // TRUTH-1: a disagreement logged in docs/defects.md (tests/lib/knownDefects.js),
   // at exactly the value its defect predicts, is still found and still printed,
