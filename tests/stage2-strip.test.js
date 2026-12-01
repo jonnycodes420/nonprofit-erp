@@ -118,6 +118,27 @@ async function look(page, url) {
       }
       fs.rmSync(out, { recursive: true, force: true });
     }
+
+    // main-fix · §4 Vercel's beacons only where Vercel serves them: a staging build draws none (its project has no Web
+    // Analytics, and the refused script failed the staging walk's no-console-error step); a prod build still does.
+    console.log("\n§4 · a staging build draws no Vercel beacons; a prod build does");
+    {
+      const out = fs.mkdtempSync(path.join(os.tmpdir(), "stage2-beacons-"));
+      const wanted = async envValue => {
+        const file = path.join(out, `b-${envValue || "prod"}.js`);
+        await esbuild.build({
+          stdin: { contents: `import { beaconsWanted } from ${JSON.stringify(path.join(ROOT, "client/src/lib/stagingStrip.js"))}; module.exports = beaconsWanted();`, resolveDir: ROOT, loader: "js" },
+          bundle: true, format: "cjs", platform: "node", outfile: file, logLevel: "silent",
+          define: { "import.meta.env.VITE_STEWARD_ENV": JSON.stringify(envValue) },
+        });
+        delete require.cache[file];
+        return require(file);
+      };
+      ok("§4 a staging build draws no Vercel beacons", (await wanted("staging")) === false);
+      ok("§4 a prod build still draws them", (await wanted("")) === true);
+      ok("§4 Home's late beacons ask first", /return on && beaconsWanted\(\) \? <React\.Suspense/.test(fs.readFileSync(path.join(ROOT, "client/src/main.jsx"), "utf8")));
+      fs.rmSync(out, { recursive: true, force: true });
+    }
   } finally { await browser.close(); }
   summary();
 })().catch(e => { console.error(e); process.exit(1); });

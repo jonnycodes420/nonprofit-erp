@@ -94,10 +94,10 @@ function LaterBeacons() {
     return () => { clearTimeout(t); window.removeEventListener("load", go); };
   }, []);
   React.useEffect(() => { if (on) startAnalytics(); }, [on]);   // ANALYTICS-1: PostHog's chunk, after the page has settled
-  return on ? <React.Suspense fallback={null}><VercelBeacons /></React.Suspense> : null;
+  return on && beaconsWanted() ? <React.Suspense fallback={null}><VercelBeacons /></React.Suspense> : null;   // main-fix: none on staging
 }
 import { inSupport, leaveSupport } from "./lib/supportSession";   // FIX-57
-import { installStagingStrip } from "./lib/stagingStrip";   // STAGE-2
+import { installStagingStrip, beaconsWanted } from "./lib/stagingStrip";   // STAGE-2; main-fix: no beacons on staging
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
 // see tests/fix2-c-hex.test.js for why a public surface does).
