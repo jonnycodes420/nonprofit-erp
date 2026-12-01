@@ -12,9 +12,10 @@
 // The cents today's reader takes from the card's words when the card's amount is that same reading with its cents
 // dropped; otherwise null. `read` is shared/atlas.js amountFromWords.
 function misreadCents(card, read) {
-  if (!card || card.kind !== "money" || !Number.isFinite(Number(card.cents)) || !card.quote) return null;
+  // A card's cents are stored as a whole number of cents (routes/atlas.js addCard), so they are compared as they are.
+  if (!card || card.kind !== "money" || !Number.isInteger(card.cents) || !card.quote) return null;
   const now = read(String(card.quote));
-  const was = Number(card.cents);
+  const was = card.cents;
   if (!now || now === was || now % 100 === 0) return null;
   return Math.floor(now / 100) * 100 === was ? now : null;
 }
