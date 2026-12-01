@@ -40,7 +40,10 @@ const { DIST } = require("./lib/dist");
   console.log("truth6-counts (TRUTH-6)");
   const f = await buildTruth6Org();
   const tok = f.token, ids = f.ids;
-  const month = f.today.slice(0, 7);
+  // The month the fixture's gifts are in (three days ago, or the FY's first
+  // day), with its $0 gift and full refund. Not today's month: on the 1st to
+  // the 3rd it holds none of them.
+  const month = f.inThisFy.slice(0, 7);
 
   // ── §1 one gift count ────────────────────────────────────────────────────
   const gs = (await api("GET", `/reports/giving-summary?from=${f.fy.from}&to=${f.today}`, tok)).body || {};
@@ -48,7 +51,7 @@ const { DIST } = require("./lib/dist");
   const repMonth = (gs.monthly || []).find(m => m.month === month) || {};
   const fin = (await api("GET", "/finance/overview", tok)).body || {};
   const finMonth = (fin.byMonth || []).find(m => m.month === month) || {};
-  const finInFy = (fin.byMonth || []).filter(m => m.month >= f.fy.from.slice(0, 7) && m.month <= month).reduce((n, m) => n + m.gifts, 0);
+  const finInFy = (fin.byMonth || []).filter(m => m.month >= f.fy.from.slice(0, 7) && m.month <= f.today.slice(0, 7)).reduce((n, m) => n + m.gifts, 0);
   ok("§1 Reports' header count is its monthly rows' sum (a gift refunded in full is not a gift)", gs.giftCount === mSum && mSum > 0, { header: gs.giftCount, rows: mSum });
   ok("§1 Finance's month counts what Reports' month counts, at the same dollars", finMonth.gifts === repMonth.gifts && Math.round(finMonth.cents) === Math.round(repMonth.total * 100), { finance: [finMonth.gifts, finMonth.cents], reports: [repMonth.gifts, repMonth.total] });
   ok("§1 …and Finance's months this FY sum to Reports' header", finInFy === gs.giftCount, { finInFy, header: gs.giftCount });

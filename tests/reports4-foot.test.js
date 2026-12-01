@@ -293,7 +293,10 @@ const same = (a, b) => a === b || (a !== null && b !== null && a !== undefined &
          cols.map(c => c.source && c.source.params));
       ok("§fix60 3-year: the change compares the same days", ty.body.figures?.growth?.source?.params?.prevTo === endOf(1), ty.body.figures?.growth?.source?.params);
       ok(`§fix60 3-year: the page names the span ("${sentence}")`, ty.body.span && ty.body.span.sentence === sentence && ty.body.span.cut === running, ty.body.span);
-      const [lastYearSameDays] = await q(`SELECT COALESCE(SUM(g.amount),0)::numeric AS s FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND d.deleted_at IS NULL AND g.date >= $2 AND g.date <= $3`,
+      // A matching or soft credit is not money (FIX-49): Fay's $5,000 matching
+      // credit, dated Dec 1 last year, is inside the window from Dec 1 on, and
+      // no column has ever counted it.
+      const [lastYearSameDays] = await q(`SELECT COALESCE(SUM(g.amount),0)::numeric AS s FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND d.deleted_at IS NULL AND g.date >= $2 AND g.date <= $3 AND LOWER(COALESCE(g.type,'')) !~ '(soft|match)'`,
         [ORG, `${Y - 1}-01-01`, endOf(1)]);
       ok(`§fix60 3-year: last year's column is the same days' gifts (${lastYearSameDays.s})`, same(cols[1] && cols[1].total, lastYearSameDays.s), { column: cols[1] && cols[1].total });
       const rowsY1 = Math.round((ty.body.rows || []).reduce((n, r) => n + Number(r.y1) * 100, 0));
