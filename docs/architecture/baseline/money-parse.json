@@ -143,7 +143,7 @@
     "server/db/seed.js": 1,
     "server/donors/connections.js": 1,
     "server/donors/donorStatus.js": 1,
-    "server/donors/gifts.js": 17,
+    "server/donors/gifts.js": 16,
     "server/donors/giftThanks.js": 1,
     "server/donors/helpers.js": 1,
     "server/donors/householdDetail.js": 1,
