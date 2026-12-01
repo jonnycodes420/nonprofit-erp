@@ -22,7 +22,7 @@ const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one :
 export const flagQuestionId = f => `personFlag:${f}`;
 
 // Each person's flags by where they came from, then the questions; the answers are applied to p.comms.
-export function personFlagQuestions(peopleList, answers = {}) {
+export function personFlagQuestions(peopleList, answers = {}, file = "your file") {
   const out = [];
   for (const f of PERSON_FLAGS) {
     const rows = [];
@@ -40,7 +40,8 @@ export function personFlagQuestions(peopleList, answers = {}) {
     const legacy = answers.noteFlags === "list" ? "no" : answers.noteFlags === "apply" ? "yes" : null;
     const yes = (r) => (said || (r.fromNote ? legacy : null) || "yes") === "yes";
     for (const r of rows) {
-      if (yes(r)) { if (!r.p.comms[f]) r.p.comms[f] = { header: `${r.header || "Notes"} (the note)`, fromNote: true }; }
+      // the timeline line says which note: "Marked deceased. From your import: donors.csv, Sheet1 sheet, "Notes (the note)": passed away"
+      if (yes(r)) { if (!r.p.comms[f]) r.p.comms[f] = { header: `${r.header || "Notes"} (the note)`, value: r.note, sheet: r.sheet, file, fromNote: true }; }
       else if (r.p.comms[f]) delete r.p.comms[f];
     }
     const n = new Set(rows.map(r => r.p)).size;

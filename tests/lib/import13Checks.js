@@ -207,6 +207,10 @@ async function import13({ ok, api, q, freshOrg, importJob, surfaces: surfaces0, 
   const keepOut = r => { const o = JSON.parse(r); return o.id === leah.id || o.donor_id === leah.id; };
   const trashed = ["donors", "interactions"].reduce((n, t) => n + (S1[t] || []).filter(keepOut).length, 0);
   for (const t of ["donors", "interactions"]) S1[t] = (S1[t] || []).filter(r => !keepOut(r));
+  // HONOR-1: the gift IDs the imports wrote are kept past their undo, by design, each marked undone; they are no figure
+  const kept = (S1.import_gift_ids || []).map(r => JSON.parse(r));
+  ok("§I13.8 every gift ID the undone imports wrote is still known, marked undone", kept.length > 0 && kept.every(r => r.undone_at), kept.filter(r => !r.undone_at).slice(0, 3));
+  delete S0.import_gift_ids; delete S1.import_gift_ids;
   const diff = snapDiff(S0, S1);
   ok("§I13.8 undo of everything is back to the exact baseline, with only Leah and her note in the trash", diff.length === 0 && trashed === 2, diff.join("; ").slice(0, 600) + ` trashed=${trashed}`);
   await surfaces(ORG, { token: tok, step: "§I13 after undo" });

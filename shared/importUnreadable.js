@@ -8,6 +8,8 @@
 // something there to point at.
 // Pure: the reader passes its tables and its own column profiler.
 export const NOT_PEOPLE_OR_GIFTS = "This file doesn't have any columns Steward can read as people or gifts.";
+export const EMAIL_CELL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i;   // a cell that is only an email address (sheetRead: a row with only an email)
+export { personFlagQuestions } from "./importPersonFlags.js";   // sheetRead's one HONOR-1 import line
 
 const HEADER_RE = /^(.*\b)?(name|first|last|surname|donor|constituent|contact|e-?mail|amount|gift|donation|total|paid|date|given|received)(\b.*)?$/i;
 const NAME_CELL_RE = /^[A-Z][a-z'’.-]+(\s+(&\s+)?[A-Z][A-Za-z'’.-]+){1,3}$/;

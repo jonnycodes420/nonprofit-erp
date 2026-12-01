@@ -288,9 +288,10 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
 const ATT_CHUNK = 500;
 // IMPORT-5 (7d): why a phone or address is marked bad, in the note's own words
 const badWhy = (src, fileName) => `From your import of ${fileName || "a spreadsheet"}: "${String(src.value || "").slice(0, 120)}" (${src.header || "Notes"}, row ${src.line})`;
+const FLAG_COLUMNS = [["deceased", "deceased"], ["doNotContact", "do_not_contact"], ["doNotMail", "do_not_mail"], ["doNotCall", "do_not_call"], ["doNotEmail", "do_not_email"], ["optOut", "do_not_email"]];   // HONOR-1
 const COMM_WORDS = { optOut: "Opted out of email", doNotContact: "Do not contact", doNotMail: "Do not mail", doNotCall: "Do not call",
                      doNotEmail: "Do not email", deceased: "Marked deceased" };
-async function writeEngagement({ orgId, u, importId, eventId, personIds, who, summary, fileName, eventName }) {
+async function writeEngagement({ orgId, u, importId, eventId, personIds, who, summary, fileName, eventName, flagsHeld = new Set() }) {
   const today = ctx.orgToday(await ctx.orgTz(orgId).catch(() => null));
   // attendance, one row per person on the event
   if (eventId) {
@@ -364,7 +365,7 @@ async function writeEngagement({ orgId, u, importId, eventId, personIds, who, su
       if (!src) continue;
       const where = `${src.file}, ${src.sheet ? src.sheet + " sheet, " : ""}"${src.header}": ${String(src.value).slice(0, 120)}`
         + (eventName && /event|rsvp|guest|mailing|sign/i.test(`${src.sheet} ${src.header}`) ? ` (${eventName})` : "");
-      for (const id of ids) ix.push([newId("int"), orgId, id, "note", `${words}. From your import: ${where}.`, today, who.id, who.name, importId,
+      for (const id of ids.filter(d => !flagsHeld.has(`${d}|${k}`))) ix.push([newId("int"), orgId, id, "note", `${words}. From your import: ${where}.`, today, who.id, who.name, importId,
         JSON.stringify({ source: "sheet-import", kind: "preference", preference: k, header: src.header, value: src.value, file: src.file })]);
     }
     // IMPORT-5 (7a): an address Steward could not split for sure is kept whole, and the timeline says to check it
@@ -828,7 +829,7 @@ async function writePlan({ req, body, importId, who, report }) {
   }
 
   // people: matched, or created in batches; joint names become one household
-  const personId = new Map(), personIds = new Map(), touched = new Set(), matchedIds = new Set();
+  const personId = new Map(), personIds = new Map(), touched = new Set(), matchedIds = new Set(), flagsHeld = new Set();   // HONOR-1: "id|flag" already on before this file
   const newRows = [];
   for (const p of u.people) {
     const m = matches.get(p.key);
@@ -917,6 +918,7 @@ async function writePlan({ req, body, importId, who, report }) {
                                            phone_unreachable, phone_unreachable_reason, address_unmailable, address_unmailable_reason, address_unmailable_at
                                       FROM donors WHERE id=? AND org_id=?`, [id, orgId]);
       if (!before) continue;
+      for (const [k, col] of FLAG_COLUMNS) if (before[col]) flagsHeld.add(`${id}|${k}`);   // HONOR-1: a flag already on gets no second timeline line
       const first = id === ids[0];
       const types = Array.isArray(before.person_types) ? before.person_types : [];
       const addTypes = (p.personTypes || []).filter(t => t !== "other" && !types.includes(t));
@@ -959,7 +961,7 @@ async function writePlan({ req, body, importId, who, report }) {
   summary.restoredFromTrash = await require("../server/imports/restoredPeople").claimForImport(DB, orgId, [...matchedIds], importId, fileFingerprint(body), who.id);
   done = memberCount;
   await report("Writing attendance and notes", done, total, true);
-  await writeEngagement({ orgId, u, importId, eventId, personIds, who, summary, fileName: body.fileName || "your file", eventName: evName });
+  await writeEngagement({ orgId, u, importId, eventId, personIds, who, summary, fileName: body.fileName || "your file", eventName: evName, flagsHeld });
   // CONNECT-1: Introduced by and Guest of, matched to people already here, never a new person.
   summary.connections = await require("../server/imports/connectionsImport").linkFromFile({ query, orgId, people: u.people, personIds, importId, who, eventId });
 
@@ -1141,6 +1143,7 @@ async function writePlan({ req, body, importId, who, report }) {
   const sch = await require("../shared/numbers/scheduled").scheduledOfImport(query, orgId, importId);
   summary.headline = HL.importHeadline(HL.headlineArgs(u, { already: dupLines, scheduled: sch, done: true }));   // TYPES-1: the receipt's parts
   summary.receipt = { file: receipt.file, written: receipt.written, parts: receipt.parts, cents: receipt.cents, balanced: receipt.balanced, sentence: receipt.sentence };
+  summary.personFlags = Object.fromEntries(u.questions.filter(x => x.kind === "personFlag").map(x => [x.flag, x.answer]));   // HONOR-1: her answers, kept (the repair script never overrides a "no")
   summary.fileTotal = require("../server/imports/fileTotal").fileTotalOf(u, dollarsInCents);   // HONOR-1: from the file's own column total, every part named
   summary.totals = u.totals;
   summary.fileKey = fileFingerprint(body);   // IMPORT-10: the same file is known again (server/imports/importedBefore.js)

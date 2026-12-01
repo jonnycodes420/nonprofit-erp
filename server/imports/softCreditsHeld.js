@@ -14,7 +14,7 @@
 //     (creditTypes.js). Undo removes the credits it put on gifts that were already here (summary_json.giftExtras.heldSoftCreditIds).
 "use strict";
 
-const toCents = v => Math.round(Number(v || 0) * 100);
+const toCents = v => require("../money/money").storedCentsOr0(v);
 const usd = c => "$" + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MONTHS[+m[2] - 1]} ${+m[3]}, ${m[1]}` : null; };

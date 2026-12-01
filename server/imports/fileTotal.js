@@ -15,9 +15,9 @@ function fileTotalOf(u, countedCents) {
   if (raw == null) return null;
   const rows = (u.totals || []).filter(t => t.role === "amount" && t.statedCents != null)
     .map(t => ({ sheet: t.sheet, line: t.line, label: t.subtotal ? "subtotal row" : "total row", cents: t.statedCents }));
-  const named = rows.reduce((n, r) => n + r.cents, 0);
+  let named = 0; for (const r of rows) named += r.cents;   // the total rows' own stated cents, as the reader read them
   const other = raw - countedCents - named;   // anything else the column holds that no part counts is still said
-  const emailOnly = Number(u.emailOnlyNoAmount) || 0;
+  const emailOnly = u.emailOnlyNoAmount > 0 ? u.emailOnlyNoAmount : 0;   // a count of rows, not money
   const parts = [`File total ${usd(raw)}`, ...rows.map(r => `${r.label} ${usd(r.cents)} not counted`)];
   if (other) parts.push(`${usd(other)} in other rows not counted`);
   if (emailOnly) parts.push(`${emailOnly.toLocaleString("en-US")} email-only ${emailOnly === 1 ? "row" : "rows"} with no amount`);
