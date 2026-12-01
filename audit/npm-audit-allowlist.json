@@ -24,6 +24,30 @@
       "package": "xlsx",
       "reason": "ReDoS in SheetJS - same client-side own-file exposure as GHSA-4r6h-8v6p-xvw6; worst case is the user's own tab stalling on their own crafted file.",
       "reviewBy": "2026-12-01"
+    },
+    {
+      "ghsa": "GHSA-x8j4-g9rr-8j87",
+      "package": "react-router",
+      "reason": "ReDoS in matchPath/matchRoutes trailing-slash handling (published 2026-12-01). No patched 6.x release (6.30.6, the last v6, is in range); the fix is react-router 7.18.7, a major upgrade that needs its own build. The client uses only BrowserRouter, Routes, Link, useNavigate and the hooks: no data router, loaders or SSR. Exposure: route matching runs on the person's own URL in their own browser, so the worst case is their own tab stalling on an address they typed.",
+      "reviewBy": "2026-12-15"
+    },
+    {
+      "ghsa": "GHSA-7m2v-44vx-v55w",
+      "package": "react-router",
+      "reason": "Open redirect via a tab character in redirect() paths. No patched 6.x release (6.30.6, the last v6, is in range); the fix is react-router 7.18.7, a major upgrade that needs its own build. The client uses only BrowserRouter, Routes, Link, useNavigate and the hooks: no data router, loaders or SSR. Unreachable: Steward never calls redirect() (no data router).",
+      "reviewBy": "2026-12-15"
+    },
+    {
+      "ghsa": "GHSA-wrjc-x8rr-h8h6",
+      "package": "react-router",
+      "reason": "Open redirect via a backslash in <Link>/useNavigate. No patched 6.x release (6.30.6, the last v6, is in range); the fix is react-router 7.18.7, a major upgrade that needs its own build. The client uses only BrowserRouter, Routes, Link, useNavigate and the hooks: no data router, loaders or SSR. Exposure: every Link and navigate target is a path the app builds; a ?next= from outside goes through appUrls.safeNext, which keeps only a same-origin path.",
+      "reviewBy": "2026-12-15"
+    },
+    {
+      "ghsa": "GHSA-337j-9hxr-rhxg",
+      "package": "react-router",
+      "reason": "Constructor injection via deserializeErrors() in SSR hydration. No patched 6.x release (6.30.6, the last v6, is in range); the fix is react-router 7.18.7, a major upgrade that needs its own build. The client uses only BrowserRouter, Routes, Link, useNavigate and the hooks: no data router, loaders or SSR. Unreachable: the client is a browser-only SPA with no server rendering or hydration data.",
+      "reviewBy": "2026-12-15"
     }
   ]
 }
