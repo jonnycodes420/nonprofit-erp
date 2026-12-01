@@ -69,9 +69,7 @@ function mount(ctx) {
     }
     if (row.start_link_id) { await run(`UPDATE start_links SET status = 'revoked' WHERE id = ?`, [row.start_link_id]); out.orderRetired = true; }
     if (row.deal_id) {
-      await run(`UPDATE sales_deals SET deleted_at = NOW() WHERE id = ? AND deleted_at IS NULL`, [row.deal_id]).catch(() => {});
-      await run(`UPDATE sales_orgs SET deleted_at = NOW() WHERE id IN (SELECT b_id FROM sales_links WHERE a_type = 'deal' AND a_id = ? AND b_type = 'org') AND deleted_at IS NULL`, [row.deal_id]).catch(() => {});
-      await run(`UPDATE sales_contacts SET deleted_at = NOW() WHERE id IN (SELECT b_id FROM sales_links WHERE a_type = 'deal' AND a_id = ? AND b_type = 'contact') AND deleted_at IS NULL`, [row.deal_id]).catch(() => {});
+      await require("../admin/sales/walkDeal").retire(run, row.deal_id);
     }
     await run(`UPDATE staging_walk_orders SET cleaned_at = NOW(), cleanup = ?::jsonb, subscription_id = COALESCE(subscription_id, ?), customer_id = COALESCE(customer_id, ?) WHERE id = ?`,
       [JSON.stringify(out), sub, cus, row.id]);
@@ -83,34 +81,20 @@ function mount(ctx) {
     // A run that never cleaned up (a red walk, a cancelled job) is undone first, so each run starts from the snapshot.
     for (const left of await query(`SELECT * FROM staging_walk_orders WHERE org_id = ? AND cleaned_at IS NULL ORDER BY created_at`, [orgId])) await cleanup(left);
     const snapshot = await snapshotOf(orgId);
-    const [stage] = await query(`SELECT s.id, s.pipeline_id FROM sales_stages s JOIN sales_pipelines p ON p.id = s.pipeline_id
-                                  WHERE COALESCE(s.kind, 'open') = 'open' ORDER BY p.position, s.position LIMIT 1`, []);
-    if (!stage) return res.status(409).json({ error: "no_pipeline", message: "Staging has no sales pipeline to make the walk's deal in. Open /ops → Sales once to make the default one." });
     const id = newId("swo"), tag = id.slice(-6);
     const [org] = await query(`SELECT name FROM orgs WHERE id = ?`, [orgId]);
-    const ids = { sor: newId("sor"), sco: newId("sco"), sde: newId("sde") };
-    await run(`INSERT INTO sales_orgs (id, name, steward_org_id, created_by, created_by_name) VALUES (?, ?, ?, ?, ?)`, [ids.sor, `${org.name} (walk ${tag})`, orgId, WHO.id, WHO.name]);
-    await run(`INSERT INTO sales_contacts (id, first_name, last_name, title, emails, created_by, created_by_name) VALUES (?, ?, ?, ?, ?::jsonb, ?, ?)`,
-      [ids.sco, SIGNER.first, SIGNER.last, SIGNER.title, JSON.stringify([`signer.${tag}@walk.staging.invalid`]), WHO.id, WHO.name]);
-    await run(`INSERT INTO sales_deals (id, name, pipeline_id, stage_id, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?)`,
-      [ids.sde, `Staging walk order ${tag}`, stage.pipeline_id, stage.id, WHO.id, WHO.name]);
-    await run(`INSERT INTO sales_links (id, a_type, a_id, b_type, b_id, is_primary, created_by, created_by_name) VALUES (?, 'deal', ?, 'org', ?, true, ?, ?), (?, 'deal', ?, 'contact', ?, true, ?, ?)`,
-      [newId("sli"), ids.sde, ids.sor, WHO.id, WHO.name, newId("sli"), ids.sde, ids.sco, WHO.id, WHO.name]);
     const tz = await orgTzName(orgId);
     const startOn = civilIn(Date.now() + LEAD_DAYS * 86400000, tz);
-    const Q = require("../admin/sales/quotes");
-    const plans = (await Q.plansOf(query)).plans || [];
-    const plan = plans.find(p => p.tier === "r2500") || plans[0];
-    if (!plan) return res.status(409).json({ error: "no_plan", message: "Sales settings have no plan to quote." });
-    const saved = await Q.save(ctx, ids.sde, { plan: plan.key, billing: "yearly", start_on: startOn, term: "month_to_month" }, WHO);
-    if (!saved.ok) return res.status(400).json({ ...saved, step: "quote" });
+    const deal = await require("../admin/sales/walkDeal").make(ctx, { orgId, orgName: org.name, tag, startOn, signer: SIGNER, who: WHO });
+    if (!deal.ok) { if (deal.dealId) await require("../admin/sales/walkDeal").retire(run, deal.dealId); return res.status(409).json(deal); }
+    const ids = { sde: deal.dealId };
     // The walk's own customer: her card goes on a test customer this run makes and the cleanup deletes.
     await run(`UPDATE orgs SET stripe_customer_id_test = NULL WHERE id = ?`, [orgId]);
     const sent = await require("../admin/sales/sendToSign").sendToSign(ctx, ids.sde, WHO);
     await run(`INSERT INTO staging_walk_orders (id, org_id, start_link_id, deal_id, order_number, snapshot, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?)`,
       [id, orgId, sent.ok ? sent.id : null, ids.sde, sent.ok ? sent.orderNumber : null, JSON.stringify(snapshot), req.user.userId, WHO.name]);
     if (!sent.ok) return res.status(409).json({ ...sent, id, step: "send_to_sign" });   // the readiness sentence, when billing isn't ready
-    const [q] = await query(`SELECT price_cents, plan_name FROM sales_quotes WHERE id = ?`, [saved.id]);
+    const q = { price_cents: deal.quoteCents, plan_name: deal.planName };
     if (req.audit) req.audit.summary = `Staging walk: order ${sent.orderNumber} made by Send to sign (yearly, ${q.price_cents} cents, starts ${startOn})`;
     res.status(201).json({ ok: true, id, orderNumber: sent.orderNumber, path: sent.path, quoteCents: q.price_cents, planName: q.plan_name, startOn, tz,
       signer: { name: `${SIGNER.first} ${SIGNER.last}`, title: SIGNER.title } });
