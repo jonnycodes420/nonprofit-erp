@@ -65,6 +65,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
+const { dayOffset } = require("./clock");
 const { numbersOk } = require("../server/insights/insights");
 
 const XLSX = require(path.join(__dirname, "..", "client", "node_modules", "xlsx"));
@@ -253,12 +254,26 @@ async function main() {
        && ((await api("GET", `/insights/donor/${it.lead}?asOf=${AS_OF}`, tok)).body.notGifts || []).some(x => x.giftId === it.giftId && x.cents === it.cents), "");
     await truth("after Not a gift");
     // Planted: the Finance line goes missing. The truth check's money-in check must see it.
-    if (Number(String(row0.date || "").slice(0, 4)) >= 2025) {
-      await q(`UPDATE fin_transactions SET source='planted' WHERE id=$1`, [no.body.finId]);
+    // Finance's money in is the twelve months to this one, and the file's rows
+    // have fixed dates, so the row she marked (in Dec 2025) left that window on
+    // 1 Dec 2026 and the plant changed nothing Finance shows. For the plant, the
+    // row and its Finance line are dated today, whatever day the battery runs,
+    // then put back exactly.
+    {
+      const here = dayOffset(0), finId = no.body.finId;
+      const [was] = await q(`SELECT t.date AS fin, r.row_data->>'date' AS rev FROM fin_transactions t, insight_reviews r WHERE t.id=$1 AND r.org_id=$2 AND r.gift_id=$3`, [finId, ORG, it.giftId]);
+      const dateTo = (fin, rev) => Promise.all([
+        q(`UPDATE fin_transactions SET date=$2 WHERE id=$1`, [finId, fin]),
+        q(`UPDATE insight_reviews SET row_data = jsonb_set(row_data, '{date}', to_jsonb($3::text)) WHERE org_id=$1 AND gift_id=$2`, [ORG, it.giftId, rev])]);
+      await dateTo(here, here);
+      let before = "";
+      try { await assertSurfacesAgree(ORG, { token: tok, step: "dated today, before the plant" }); } catch (e) { before = e.message; }
+      await q(`UPDATE fin_transactions SET source='planted' WHERE id=$1`, [finId]);
       let caught = false;
       try { await assertSurfacesAgree(ORG, { token: tok, step: "planted" }); } catch (e) { caught = /money in/.test(e.message); }
-      await q(`UPDATE fin_transactions SET source='not_a_gift' WHERE id=$1`, [no.body.finId]);
-      ok("§4 the truth check can fail: a Not a gift line missing from Finance's money in is caught", caught, "");
+      await q(`UPDATE fin_transactions SET source='not_a_gift' WHERE id=$1`, [finId]);
+      if (was) await dateTo(was.fin, was.rev);
+      ok("§4 the truth check can fail: a Not a gift line missing from Finance's money in is caught", !!was && !/money in/.test(before) && caught, { was, before: before.slice(0, 300) });
     }
     const undo = await api("POST", `/insights/review/${it.giftId}/undo`, tok);
     const row2 = await giftRow();

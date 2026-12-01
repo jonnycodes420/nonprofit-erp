@@ -93,10 +93,17 @@ async function build() {
            ('tpl_p8_2',$1,'General appeal','Will you help again?','[]'::jsonb,NOW() - interval '3 days',$2,$3)`, [ORG, ...WHO]);
 
   // §12 Year-end givers: Keep moves.
+  // A calendar fiscal year: under the default July year, from Jan to Jun last
+  // December's gift is already "given this fiscal year" (SWEEP-1) and there is
+  // no move, so the fixture held only from July to November.
+  await q(`UPDATE orgs SET vocabulary_json = (COALESCE(NULLIF(vocabulary_json, '')::jsonb, '{}'::jsonb) || '{"fiscal_year_start_month":1}'::jsonb)::text WHERE id = $1`, [ORG]);
   for (const [k, name] of [["ula", "Ula Brightwater"], ["vic", "Vic Tannahill"], ["wren", "Wren Osgood"]]) {
     await person(k, name);
-    // year-end givers: each December, the last one last year (insights.js yearEnd)
-    const y = +today.slice(0, 4) - (today.slice(5, 7) === "12" ? 0 : 1);
+    // year-end givers: each December, the last one last year (insights.js
+    // yearEnd: a gift last December and none since Nov 1). Last year in
+    // December too: a "this December" gift is in the future on Dec 1-11, and
+    // after Nov 1 either way, so it took the move away.
+    const y = +today.slice(0, 4) - 1;
     for (const yr of [y - 1, y]) await gift(k, 250, `${yr}-12-12`);
   }
   return { tok, lg, today, ORG, D, ME, TASK, PASSWORD };
