@@ -11,6 +11,7 @@
 // and 3 is the people credited. A refund or a credit row is not money given
 // (money.js MONEY); a deleted person is not listed.
 "use strict";
+const ATTACH = require("./attach");   // TRUST-3 item 7: a figure's source is built in one place
 const { MONEY } = require("./money");
 // What counts as an organization (NUMBERS-8).
 const ORG_SQL = o => `(LOWER(COALESCE(${o}.kind, '')) IN ('organisation', 'organization') OR jsonb_exists(COALESCE(${o}.person_types, '[]'::jsonb), 'organization'))`;   // jsonb_exists: a bare ? is a bind placeholder here
@@ -107,7 +108,7 @@ async function givesThroughOf(query, orgId, personId) {
       ORDER BY cents DESC, o.name`, [orgId, orgId, orgId, personId]);
   return rows.map(r => ({ id: r.through_id, name: r.name, cents: Number(r.cents) || 0, gifts: Number(r.gifts) || 0, how: r.how,
     howWords: howWordsOf(r.hows),
-    source: { key: "gives-through", params: { donor: personId, through: r.through_id } } }));
+    source: ATTACH.givesThrough(personId, r.through_id) }));
 }
 const GIVEN_THROUGH_SENTENCE = "Given through it: the part of this organization's own gifts credited to each person, softly: a soft credit on a gift, or every gift when the person is linked as Owner or as its program officer (gives through it). Each is the same figure that person's Gives through shows, and none is added to this organization's lifetime.";
 const GIVES_THROUGH_SENTENCE = "Gives through: the part of each organization's own gifts credited to this person, softly: a soft credit on a gift, or every gift when they are linked as its Owner or its program officer. It is the same figure the organization shows beside their name, and it is never added to their own lifetime.";

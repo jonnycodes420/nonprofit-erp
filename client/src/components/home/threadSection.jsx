@@ -2,6 +2,8 @@ import { T, activeMark } from "../shared";
 import { countLabel } from "../../../../shared/countWords";
 import { PinsIfAny, OneLineEmpty } from "./homeParts";
 import { apiFetch } from "../../api";
+// TRUST-3 item 2: "Ask the N volunteers" opens exactly those N (Volunteers → Reach → Gives and volunteers).
+const ASK_VOLUNTEERS={section:"reach",subtab:"crossover",focus:"volunteer_never_asked"};
 
 export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gsNotice, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setGsNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData }) {
   const planBtn=<button data-testid="home-plan-followup" onClick={()=>setPlanFor({donor:null})} disabled={isReadOnly}
@@ -23,7 +25,7 @@ export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gs
               here, where it reads as one of the board's standing ideas. */}
           {surface!=="home"&&crossover&&crossover.nextStep&&(
             <button data-testid="home-volunteer-crossover"
-              onClick={()=>onNavigate&&onNavigate("volunteers")}
+              onClick={()=>onNavigate&&onNavigate("volunteers",ASK_VOLUNTEERS)}
               style={{textAlign:"left",background:T.white,border:"1px solid "+T.bg2,borderLeft:"3px solid "+T.greenDk,
                       borderRadius:10,padding:"11px 14px",cursor:"pointer",fontFamily:"inherit"}}>
               <div style={{fontSize:13.5,fontWeight:700,color:T.ink}}>{crossover.nextStep.label}</div>
@@ -244,7 +246,7 @@ export function homeCrossoverCard({ crossover, onNavigate, surface }) {
   return (
   surface==="home"&&crossover&&crossover.nextStep ? (
     <button data-testid="home-volunteer-crossover"
-      onClick={()=>onNavigate&&onNavigate("volunteers")}
+      onClick={()=>onNavigate&&onNavigate("volunteers",ASK_VOLUNTEERS)}
       style={{textAlign:"left",width:"100%",background:T.white,border:"1px solid "+T.bg3,borderRadius:12,
               padding:"13px 16px",cursor:"pointer",fontFamily:"inherit",display:"flex",gap:12,
               alignItems:"center",flexWrap:"wrap",marginTop:8}}>

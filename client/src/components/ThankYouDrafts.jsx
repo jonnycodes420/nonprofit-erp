@@ -110,7 +110,9 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
       announce();
       offerUndo({ message: `Marked sent: the thank-you to ${displayName(d.donorName)}. Steward sent nothing.`, undoAction: async () => {
         const y = await apiFetch(`/thank-yous/${encodeURIComponent(d.id)}/unsent`, { method: "POST" });
-        unhide(d.id); announce();
+        // TRUST-3 item 4 (fleet: "Mark sent Undo: count stayed 163 and the row stayed missing until reload"): the list
+        // had re-read without the row after Mark sent, so unhiding found nothing. Undo re-reads, as Skip's Undo does.
+        unhide(d.id); reload(); announce();
         return y;
       } }, "thank-you");
     } catch (e) { unhide(d.id); setErr(errorMessage(e, "That could not be saved.")); }

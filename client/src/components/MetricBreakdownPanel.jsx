@@ -352,8 +352,8 @@ export default function MetricBreakdownPanel({ open, onClose, title, explanation
           ) : rows.map((r, i) => (
             <div
               key={r.id || r.donorId || i}
-              onClick={onSelectDonor && r.donorId ? rowClick(donorHref(r.donorId), () => onSelectDonor(r)) : onSelectDonor ? () => onSelectDonor(r) : undefined}
-              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 24px", borderBottom: "1px solid " + T.bg, cursor: onSelectDonor ? "pointer" : "default" }}
+              onClick={onSelectDonor && r.donorId ? rowClick(donorHref(r.donorId), () => onSelectDonor(r)) : undefined /* TRUST-3: a row with no person opens nothing, never the whole Donors list */}
+              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 24px", borderBottom: "1px solid " + T.bg, cursor: onSelectDonor && r.donorId ? "pointer" : "default" }}
             >
               <div style={{ minWidth: 0, display: "flex", alignItems: "baseline", gap: 8 }}>
                 <span style={{ fontSize: 10, fontWeight: 800, color: T.ink3 }}>#{i + 1}</span>

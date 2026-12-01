@@ -276,7 +276,10 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
 - **The route map.** `docs/architecture/route-map.md` names, for every API route and every screen,
   the modules that compute its answer, and lists the screens that reach one figure through two
   modules under **Two sources**. `node scripts/ci/route-map.js` writes it; CI's guards job fails when
-  the committed copy is stale, so a build that adds or moves a route regenerates it.
+  the committed copy is stale, so a build that adds or moves a route regenerates it. **Two sources is a
+  ratchet** (TRUST-3, Jonathan 30 Nov): `docs/architecture/baseline/two-sources.json` lists the rows allowed
+  (none since TRUST-3), a new row fails CI, and a row that goes away comes off the baseline. A figure's
+  source descriptor (`{ key, params }`) is built once, in `shared/numbers/attach.js`.
 - **Scripts.** Nothing new goes in the `scripts/` root.
   - `scripts/ops/`: what Jonathan runs by hand (drills, read-only SQL, prod checks, Stripe setup).
   - `scripts/ci/`: what CI, the battery, the hooks or a test runs.

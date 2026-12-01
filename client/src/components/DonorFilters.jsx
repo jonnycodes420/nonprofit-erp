@@ -154,7 +154,7 @@ export function FilterBuilder({ setup, where, setWhere, error, total, onClearAll
         </button>
         {conds.length > 0 && <span data-testid="filter-count" style={{ fontSize: 12, color: T.ink3 }}>{Number(total || 0).toLocaleString("en-US")} {total === 1 ? "person matches" : "people match"}</span>}
         {(conds.length > 0 || anyFilter) && <>
-          <button type="button" data-testid="dir-clear-filters" onClick={() => (onClearAll ? onClearAll() : setWhere({ join: "and", conditions: [] }))}
+          <button type="button" data-testid="dir-clear-filters" onClick={() => { reset(); if (onClearAll) onClearAll(); else setWhere({ join: "and", conditions: [] }); }}   /* TRUST-3 item 6: the panel closes with the filters */
             style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>Clear filters</button>
         </>}
         {open && (

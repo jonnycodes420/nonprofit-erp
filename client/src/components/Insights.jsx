@@ -793,7 +793,7 @@ export function ProfileNextMove({ donorId, firstName, isReadOnly, onDraft, aiOn,
     // ONE-MOVE-1 item 2: a household member's gift is named as theirs (the words are the server's, nextMoveOf.js)
     const hh = after && after.household;
     if (after && after.thank) return <div data-testid="dp-next-move-thank" style={{ padding: "2px 0" }}>
-      <div style={{ fontSize: 15, color: T.ink, fontWeight: 700 }}>{hh ? hh.line : `Next: thank ${firstName || "them"} for the ${after.amount} gift on ${after.day}.`}</div>
+      <div style={{ fontSize: 15, color: T.ink, fontWeight: 700 }}>{hh ? hh.line : `Next: thank ${firstName || "them"} for ${after.thankWords || `the ${after.amount} gift on ${after.day}`}.`}</div>
       {hh && <div data-testid="dp-next-move-household" style={{ fontSize: 12.5, color: T.ink3 }}>{hh.note}</div>}
       <div data-testid="dp-next-move-none-why" style={{ fontSize: 13, color: T.ink3, lineHeight: 1.5 }}>{after.why}</div></div>;
     return <div style={{ padding: "2px 0" }}><div data-testid="dp-next-move-none" style={{ fontSize: 14, color: T.ink3 }}>

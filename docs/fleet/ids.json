@@ -2231,6 +2231,70 @@
    "why": "fixed by NUMBERS-11; browser-only (a client control or drag), not backfilled in GATE-1: the next brief that touches it adds the test",
    "words": "A New Event form with a name typed was silently discarded by the browser Back button.",
    "evidence": ".claude/reports/NUMBERS-11.md:62"
+  },
+  {
+   "id": "W-1130-Billing-01",
+   "status": "fixed",
+   "build": "TRUST-3",
+   "test": "tests/fleet/W-1130-Billing-01.test.js",
+   "words": "Billing page renders BLANK for director and officer on staging Harborlight at /app/billing (sidebar and demo banner only, no content, no error, confirmed twice for officer).",
+   "evidence": ".claude/reports/TRUST-3.md"
+  },
+  {
+   "id": "W-1130-Donors-01",
+   "status": "fixed",
+   "build": "TRUST-3",
+   "test": "tests/fleet/W-1130-Donors-01.test.js",
+   "words": "Donors name sort is not alphabetical by displayed name.",
+   "evidence": ".claude/reports/TRUST-3.md"
+  },
+  {
+   "id": "W-1130-Donors-02",
+   "status": "open",
+   "build": "TRUST-3",
+   "words": "emptying the Donors search box does not clear the filter (URL keeps ?q=).",
+   "why": "not reproduced in nine ways on staging (TRUST-3 report lists them); smoke-walk now types and empties the box on every run",
+   "evidence": ".claude/reports/TRUST-3.md"
+  },
+  {
+   "id": "W-1130-Finance-01",
+   "status": "fixed",
+   "build": "TRUST-3",
+   "test": "tests/fleet/W-1130-Finance-01.test.js",
+   "words": "Include volunteer hours\" for year-end statements: findable where she'd look (the year-end statement screen), with per-donor figures in the dry run.",
+   "evidence": ".claude/reports/TRUST-3.md"
+  },
+  {
+   "id": "W-1130-Home-01",
+   "status": "fixed",
+   "build": "TRUST-3",
+   "test": "tests/fleet/W-1130-Home-01.test.js",
+   "words": "Thank-yous tab says 175 while the draft list is exactly 164 (11 gifts waiting with no draft ready)",
+   "evidence": ".claude/reports/TRUST-3.md"
+  },
+  {
+   "id": "W-1130-Home-02",
+   "status": "fixed",
+   "build": "TRUST-3",
+   "test": "tests/fleet/W-1130-Home-02.test.js",
+   "words": "Ledger Recheck One occupied ranks 1, 2 and 3 at $2,686 each.",
+   "evidence": ".claude/reports/TRUST-3.md"
+  },
+  {
+   "id": "W-1130-Home-03",
+   "status": "fixed",
+   "build": "TRUST-3",
+   "test": "tests/fleet/W-1130-Home-03.test.js",
+   "words": "Thank-you Mark sent Undo: count stayed 163 and the row stayed missing until reload",
+   "evidence": ".claude/reports/TRUST-3.md"
+  },
+  {
+   "id": "W-1130-Imports-01",
+   "status": "fixed",
+   "build": "TRUST-3",
+   "test": "tests/fleet/W-1130-Imports-01.test.js",
+   "words": "The deposit question asks about 1 gift of the 0: -1 are not asked about.",
+   "evidence": ".claude/reports/TRUST-3.md"
   }
  ]
 }

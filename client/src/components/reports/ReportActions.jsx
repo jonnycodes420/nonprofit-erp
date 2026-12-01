@@ -28,6 +28,13 @@ export function ReportActions({ spec }) {
   const [info, setInfo] = useState(null);
   const [open, setOpen] = useState(null);   // "menu" | "calls" | "group" | "mailing"
   const [ids, setIds] = useState(null);
+  // TRUST-3 item 4 (fleet, third night: "Add to a journey from Reports: no toast, count, or Undo"): the dialog closes
+  // with the report's menu, so the page says how many started and offers Undo, as every other report action does.
+  const journeyToast = b => {
+    if (!b || !b.batchId || b.status === "undone") return;
+    offerUndo({ message: b.sentence || `${b.started} started ${b.name}.`,
+      undoAction: b.canUndo && b.started > 0 ? () => apiFetch(`/journeys/batches/${encodeURIComponent(b.batchId)}/undo`, { method: "POST", body: "{}" }) : null }, "journey");
+  };
   useEffect(() => {
     if (!spec) return;
     let alive = true;
@@ -54,7 +61,7 @@ export function ReportActions({ spec }) {
             <button type="button" data-testid="ra-group" style={CHIP} onClick={() => setOpen("group")}>Make a group</button>
             <div style={{ ...CHIP, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <span>Add to a journey</span>
-              {ids ? <BulkAddToJourney ids={ids} onDone={() => setOpen(null)} /> : <span style={{ fontSize: 12, color: T.ink3 }}>Loading…</span>}
+              {ids ? <BulkAddToJourney ids={ids} onDone={b => { setOpen(null); journeyToast(b); }} /> : <span style={{ fontSize: 12, color: T.ink3 }}>Loading…</span>}
             </div>
             <button type="button" data-testid="ra-mailing" style={CHIP} onClick={() => setOpen("mailing")}>Start a mailing draft (nothing is sent)</button>
           </div>

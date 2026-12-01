@@ -41,8 +41,12 @@ async function afterMove(query, orgId, ids, selfId = null) {
   const stepped = rows.filter(r => r.awaiting === true && r.open_task === true);
   const pick = (last.awaiting === true && (stepped.find(r => r.donor_id === selfId) || stepped[0])) || last;
   // ONE-MOVE-1 item 2: whose gift it is, so another member of the household is never thanked for it by name
+  // TRUST-3 item 4 (fleet: "profile Next banner names only one gift for a two-gift donor"): every gift of the same
+  // giver still waiting for thanks is named, newest last, so a thank-you for two gifts says both.
+  const waiting = pick.awaiting === true ? rows.filter(r => r.awaiting === true && r.donor_id === pick.donor_id).reverse() : [];
   return words({ giftId: pick.id, giverId: pick.donor_id, giver: pick.giver || null, date: pick.date, cents: Number(pick.cents),
-    nth: pick === last ? rows.length : 0, awaiting: pick.awaiting === true });
+    nth: pick === last ? rows.length : 0, awaiting: pick.awaiting === true,
+    waitingGifts: waiting.map(r => ({ giftId: r.id, cents: Number(r.cents), date: r.date })) });
 }
 
 // The words, server-side so Home's first look carries no extra JavaScript (perf-app's budget).
@@ -55,7 +59,11 @@ function words(a) {
     ? (second ? "It is their second gift, so the first-gift move is finished, and it isn't thanked yet. A thank-you comes before any new ask."
               : "It isn't thanked yet. A thank-you comes before any new ask.")
     : `${second ? `Their second gift (${on}) finished the first-gift move, and it is thanked.` : `Their last gift (${on}) is thanked.`} Steward suggests the next step when their usual time to give passes or their giving grows.`;
-  return { ...a, thank: a.awaiting, amount, day, why };
+  const each = (a.waitingGifts || []).map(g => `the ${money(g.cents)} gift on ${dayWords(g.date)}`);
+  // "the $50 gift on Nov 1, 2026 and the $25 gift on Nov 20, 2026": the one the banner and the thank-you name
+  const thankWords = each.length > 1 ? `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]}` : `the ${amount} gift on ${day}`;
+  const whyMany = each.length > 1 ? `None of these ${each.length} gifts is thanked yet. A thank-you comes before any new ask.` : null;
+  return { ...a, thank: a.awaiting, amount, day, thankWords, why: whyMany || why };
 }
 
 module.exports = { afterMove };

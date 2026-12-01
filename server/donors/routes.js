@@ -7,6 +7,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
+const ATTACH = require("../../shared/numbers/attach");   // TRUST-3 item 7: a figure's source is built in one place
 const express = require("express");
 const DTAGS = require("./donorTags");   // FIX-33: internal flags never reach a screen as tags
 const ItemRefs = require("./itemRefs");   // THREAD-2: the things a sentence names
@@ -184,7 +185,8 @@ app.get("/donors/summaries", requireAuth, wrap(async (req, res) => {
   const _vis = require("../auth/portfolio").visibleSql(req);   // ACCESS-2: their people only
   // POLISH-13 item 1: the rows are Everyone (everyone.js), the very people X-Total-Count counts: never an erased shell or an archived row.
   const donors = await query(`SELECT id, name, email, phone, stage, status, total_giving, last_gift_date,
-                  last_gift_amount, ${require("../../shared/numbers/lastGift").LAST_GIFT_REFUNDED("donors")} AS last_gift_refunded, gift_count,   -- NUMBERS-9 item 3 assigned_to, assigned_to_name,
+                  last_gift_amount, ${require("../../shared/numbers/lastGift").LAST_GIFT_REFUNDED("donors")} AS last_gift_refunded, gift_count,   -- NUMBERS-9 item 3
+                  assigned_to, assigned_to_name,   -- TRUST-3 item 2: the comment above swallowed these, so the Team tab saw no owners
                   pending_assignee_invite_id, pending_assignee_name,
                   city, state, zip, country, address, kind, contact_name,
                   latitude, longitude, geocode_status,
@@ -614,7 +616,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   // VOLUNTEERING: the profile's own volunteer-hours source, lifetime.
   const h = vh[0] && Number(vh[0].h) || 0;
   const volunteering = h > 0 ? { hours: Math.round(h * 100) / 100, lastShift: vh[0].last || null,
-    source: { key: "volunteer-hours", params: { from: "1900-01-01", to: "2999-12-31", donor: id } } } : null;
+    source: ATTACH.volunteerHours(id, "lifetime") } : null;
 
   // CONNECTED: one card per place their gifts came from.
   const srcIds = [...new Set(origins.filter(o => o.origin === "source" && o.ref).map(o => o.ref))];

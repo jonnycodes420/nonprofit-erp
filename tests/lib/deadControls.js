@@ -37,7 +37,10 @@ const ASSET = /\.(js|mjs|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|map)(\?|$)|\/
 // region, its tag and its label, with an index among controls that share them.
 const PROBE = () => {
   if (window.__dc) return;
-  const dc = window.__dc = { muts: 0 };
+  const dc = window.__dc = { muts: 0, prints: 0 };
+  // A print opens the browser's print dialog, which headless Chromium never draws: counted as the click's answer, as
+  // the other native dialogs are (TRUST-3: "Print the brief" was judged once the cap stopped counting Show N controls).
+  window.print = () => { dc.prints++; };
   new MutationObserver(list => { for (const m of list) if (!(m.type === "attributes" && m.attributeName === "data-dc-key")) dc.muts++; })
     .observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });   // <head> takes style tags on its own
   const shown = el => {
@@ -91,9 +94,39 @@ const PROBE = () => {
     return hit ? hit.el : null;
   };
   dc.dialogs = () => [...document.querySelectorAll('[role=dialog],[aria-modal=true],[role=alertdialog]')].filter(shown).length;
+  // TRUST-3 item 6: what the four looser rules missed. Rows on screen (a "Show N" must reveal them), menus with
+  // nothing to choose, and panels a Clear left open.
+  // the rows on screen by their words: a "Show N" must bring N rows whose words were not on screen before
+  // the people on screen (their profile links): a list of people that names N must show N people it did not show before
+  // whether the list a control belongs to lists people: the nearest card, section or panel around it links a profile
+  dc.listsPeople = el => { const box = el && el.closest('section, [role=tabpanel], [role=dialog], .home-card, article, [data-testid]:not(button):not(a)');
+    return !!(box && box !== document.body && box.querySelector('a[href^="/donors/"]')); };
+  const hostOf = sc => (sc && document.querySelector(sc)) || document.querySelector(".app-content") || document.body;   // a dialog's own controls count in the dialog
+  dc.people = sc => [...new Set([...hostOf(sc).querySelectorAll('a[href^="/donors/"]')].filter(shown).map(el => el.getAttribute("href").split(/[?#]/)[0]))];
+  // and when the list isn't people, the page's lines of text (a deposit or a timeline entry is often a plain div)
+  dc.rowTexts = sc => { const m = hostOf(sc);
+    return [...new Set((m.innerText || "").split("\n").map(t => t.replace(/\s+/g, " ").trim()).filter(Boolean))]; };
+  dc.oneChoice = () => [...document.querySelectorAll(".app-content select")].filter(el => shown(el) && !el.disabled && el.options.length <= 1)
+    .map(el => (el.getAttribute("aria-label") || el.getAttribute("data-testid") || (el.options[0] && el.options[0].text) || "a menu").slice(0, 60));
+  dc.noRecord = () => [...document.querySelectorAll("a[href]")].filter(el => shown(el) && /\/(undefined|null|NaN)(?=[/?#]|$)/.test(el.getAttribute("href") || ""))
+    .map(el => `${label(el) || "a link"} (links to ${(el.getAttribute("href") || "").slice(0, 60)}: no record)`);
+  dc.expanded = () => [...document.querySelectorAll('.app-content [aria-expanded="true"]')].filter(shown).map(el => label(el));
 };
+// TRUST-3 item 6 · the rules the fleet's six got past, each with its case:
+//   · "12 are coming up · Show them" re-rendered the same capped list: any change to the page counted. A control that
+//     names a number and says Show them, Show all or Show N more must put at least half that many (at most 10) people
+//     (or, for a list that isn't people, lines) on screen that were not there before (or navigate, or open a dialog). Main's Show them redrew the same people in another layout.
+//   · Recent gifts' links were real links (counted without a click) to /donors/undefined. A real link that names no
+//     record (…/undefined, …/null) is dead.
+//   · "Tag: any" was a <select>, never in the list of controls. A menu on screen with one choice or none is dead.
+//   · "Clear filters" changed the page (the chips went), with More filters still open. A Clear that leaves a panel
+//     open (aria-expanded="true") is dead.
+const SHOW_N = { test: l => /\bshow (them|all|[\d,]+ more)\b/i.test(l) && !/^see\b/i.test(String(l).trim()) };   // "See all 39 · Show all 39 people" opens a list elsewhere   // "12 are coming up · Show them", "Show 7 more": rows on this screen (See all opens elsewhere)
+const NUMBER_OF = label => { const m = /(\d[\d,]*)/.exec(label); return m ? Number(m[1].replace(/,/g, "")) : 0; };
+const CLEAR = /^clear( all)?( the)? filters?$/i;
+const NO_RECORD = /\/(undefined|null|NaN)(?=[/?#]|$)/;
 
-async function clickAndWatch(page, scope, key, { onDialogBox } = {}) {
+async function clickAndWatch(page, scope, key, { onDialogBox, want = 0 } = {}) {
   const ctx = page.context();
   const events = [];
   const onReq = r => { if (!ASSET.test(r.url()) && !POLL.test(r.url())) events.push("request " + r.method() + " " + r.url().replace(/^https?:\/\/[^/]+/, "").slice(0, 80)); };
@@ -102,7 +135,14 @@ async function clickAndWatch(page, scope, key, { onDialogBox } = {}) {
   const onDownload = d => { events.push("download"); d.cancel().catch(() => {}); };
   const onPopup = p => { events.push("new tab"); p.close().catch(() => {}); };
   page.on("request", onReq); page.on("dialog", onDlg); page.on("filechooser", onChooser); page.on("download", onDownload); ctx.on("page", onPopup);
-  const before = await page.evaluate(() => ({ url: location.href, muts: window.__dc.muts, dialogs: window.__dc.dialogs() }));
+  const before = await page.evaluate(([sc, k]) => ({ url: location.href, muts: window.__dc.muts, prints: window.__dc.prints, dialogs: window.__dc.dialogs(), rows: window.__dc.rowTexts(sc), people: window.__dc.people(sc),
+    listsPeople: window.__dc.listsPeople(window.__dc.find(sc, k)) }), [scope || null, key]);
+  // People when the control's own list links people (a row redrawn in another layout is not a new row: main's Show
+  // them redrew the same people), else the rows' words (deposits, a timeline, a portal's people).
+  const byPeople = before.listsPeople && before.people.length > 0, had = new Set(byPeople ? before.people : before.rows);
+  // Some of the N may already be on screen elsewhere (Home's five, First thing), so it asks for most of them: at least
+  // half. The fleet's Show them brought none.
+  const need = Math.max(1, Math.min(10, Math.ceil(want / 2)));   // and at most 10: a long list may draw a page at a time
   const handle = await page.evaluateHandle(([s, k]) => window.__dc.find(s, k), [scope || null, key]);
   const el = handle.asElement();
   let clicked = false;
@@ -117,14 +157,23 @@ async function clickAndWatch(page, scope, key, { onDialogBox } = {}) {
   const t0 = performance.now();
   while (clicked && performance.now() - t0 < WAIT_MS) {
     await page.waitForTimeout(100);
-    after = await page.evaluate(() => ({ url: location.href, muts: window.__dc ? window.__dc.muts : 0, dialogs: window.__dc ? window.__dc.dialogs() : 0 })).catch(() => ({ url: "(navigated)", muts: 0, dialogs: 0 }));
-    if (events.length || after.url !== before.url || after.muts !== before.muts) break;
+    after = await page.evaluate(() => ({ url: location.href, muts: window.__dc ? window.__dc.muts : 0, prints: window.__dc ? window.__dc.prints : 0, dialogs: window.__dc ? window.__dc.dialogs() : 0 })).catch(() => ({ url: "(navigated)", muts: 0, prints: 0, dialogs: 0 }));
+    if (events.length || after.url !== before.url || after.muts !== before.muts || after.prints !== before.prints) break;
+  }
+  // A control that names N and says Show: wait for its rows (a read may bring them), up to the same two seconds.
+  let rowsAfter = null;
+  if (clicked && want && after.url === before.url && !(after.dialogs > before.dialogs)) {
+    const t1 = performance.now();
+    do { const now = await page.evaluate(([p, sc]) => window.__dc ? (p ? window.__dc.people(sc) : window.__dc.rowTexts(sc)) : [], [byPeople, scope || null]).catch(() => []); rowsAfter = now.filter(t => !had.has(t)).length; if (rowsAfter >= need) break; await page.waitForTimeout(150); }
+    while (performance.now() - t1 < WAIT_MS);
   }
   page.off("request", onReq); page.off("dialog", onDlg); page.off("filechooser", onChooser); page.off("download", onDownload); ctx.off("page", onPopup);
+  if (rowsAfter != null && rowsAfter < need) return { clicked, found: !!el, how: [], short: `named ${want} but showed ${rowsAfter} new`, navigated: false, url: before.url, openedDialog: false, requests: [] };
   const how = [];
   if (after.url !== before.url) how.push("navigated");
   if (after.dialogs > before.dialogs) how.push("opened a dialog");
   if (after.muts !== before.muts) how.push("changed the page");
+  if (after.prints > before.prints) how.push("opened the print dialog");
   how.push(...events);
   return { clicked, found: !!el, how, navigated: after.url !== before.url, url: before.url, openedDialog: after.dialogs > before.dialogs, requests: events.filter(e => e.startsWith("request")) };
 }
@@ -158,6 +207,12 @@ async function deadControls(page, { what = "", scope = null, skip = null, global
   await page.evaluate(PROBE);
   home = home || page.url();
   const res = { checked: 0, dead: [], acted: [], skipped: [], hrefs: 0 };
+  if (depth > 0) for (const m of await page.evaluate(() => window.__dc.oneChoice()).catch(() => [])) res.dead.push(`${what ? what + " · " : ""}${m} (a menu with nothing to choose)`);
+  // Every link on screen that names no record, swept after each click too (a tab reveals them; a person's name already
+  // judged elsewhere on the screen would hide them from the click-by-label pass).
+  const noRecordSeen = new Set();
+  const sweepLinks = async () => { for (const m of await page.evaluate(() => window.__dc ? window.__dc.noRecord() : []).catch(() => [])) if (!noRecordSeen.has(m)) { noRecordSeen.add(m); res.dead.push(`${what ? what + " · " : ""}${m}`); } };
+  await sweepLinks();
   const skipRe = skip ? new RegExp(skip, "i") : null;
   let n = 0, first = null;
   // The list is read again after every click, so a control a click reveals ("Show one at a time"
@@ -166,7 +221,10 @@ async function deadControls(page, { what = "", scope = null, skip = null, global
     const list = await page.evaluate(s => window.__dc.list(s), scope).catch(() => []);
     // A control whose words were already clicked here is not new (a count that changed, a second
     // "Open" re-keyed): only what a click revealed is.
-    const c = list.find(x => !done.has(x.key) && !done.has("label:" + x.region + "|" + x.label));
+    // TRUST-3: a control that names a count ("11 are coming up · Show them") is judged first and never cut by the cap:
+    // Home has more controls than the cap, and the fleet's Show them sat past it, unclicked.
+    const fresh = x => !done.has(x.key) && !done.has("label:" + x.region + "|" + x.label);
+    const c = list.find(x => fresh(x) && SHOW_N.test(x.label) && NUMBER_OF(x.label) > 0) || list.find(fresh);
     if (!c) break;
     if (!first) first = new Set(list.map(x => x.key));
     done.add(c.key); done.add("label:" + c.region + "|" + c.label);
@@ -174,29 +232,36 @@ async function deadControls(page, { what = "", scope = null, skip = null, global
     if (g && global.has(g) && (global.get(g) === "alive" || global.get(g) === what || global.get(g) === "dead")) continue;
     if (skipRe && skipRe.test(c.label)) { res.skipped.push(c.label); continue; }
     if (OUTWARD.test(c.label)) { res.skipped.push(c.label + " (sends, charges or signs out: never clicked)"); continue; }
+    if (c.realHref && NO_RECORD.test(c.href)) { res.checked++; res.dead.push(`${what ? what + " · " : ""}${c.label} (links to ${c.href.slice(0, 60)}: no record)`); continue; }
     if (c.realHref) { res.hrefs++; res.checked++; if (g) global.set(g, "alive"); continue; }
-    if (++n > max) { res.skipped.push(`past the cap of ${max} on this screen`); break; }
+    if (!(SHOW_N.test(c.label) && NUMBER_OF(c.label) > 0) && ++n > max) { res.skipped.push(`past the cap of ${max} on this screen`); break; }
     const destructive = c.destructive || DESTRUCTIVE.test(c.label);
     // A destructive control an earlier click revealed ("Remove it" under "Remove this journey?") is
     // that click's confirm: the earlier click was answered, and this one is never pressed.
     if (destructive && !first.has(c.key)) { res.skipped.push(c.label + " (a confirm's second step: never pressed)"); continue; }
     const t0 = performance.now();
-    let r = await clickAndWatch(page, scope, c.key);
+    const want = SHOW_N.test(c.label) ? NUMBER_OF(c.label) : 0;
+    let r = await clickAndWatch(page, scope, c.key, { want });
     if (r.found && !r.clicked && depth > 0) {   // something covered it: open the screen afresh, once
       await reopen(page, home, settle);
-      r = await clickAndWatch(page, scope, c.key);
+      r = await clickAndWatch(page, scope, c.key, { want });
+    }
+    if (r.found && r.clicked && r.how.length && CLEAR.test(c.label)) {
+      const open = await page.evaluate(() => window.__dc ? window.__dc.expanded() : []).catch(() => []);
+      if (open.length) r = { ...r, how: [], short: `left ${open.slice(0, 2).join(", ")} open` };
     }
     // Nothing: open the screen afresh and press it once more. A control left in an odd state by an
     // earlier click (a card already open) answers now; a dead one is dead twice.
-    if (r.found && r.clicked && !r.how.length && depth > 0) {
+    if (r.found && r.clicked && !r.how.length && !r.short && depth > 0) {
       await reopen(page, home, settle);
-      const again = await clickAndWatch(page, scope, c.key);
+      const again = await clickAndWatch(page, scope, c.key, { want });
       if (again.found && again.clicked) r = again;
     }
+    await sweepLinks();
     if (process.env.DC_DEBUG) console.log(`    dc ${String(Math.round(performance.now() - t0)).padStart(5)}ms ${c.key} → ${r.found ? (r.clicked ? r.how.join(", ") || "NOTHING" : "not clickable") : "gone"}`);
     if (!r.found || !r.clicked) continue;   // it went away with an earlier click (a menu closed)
     res.checked++;
-    const name = `${what ? what + " · " : ""}${c.label}`;
+    const name = `${what ? what + " · " : ""}${c.label}${r.short ? ` (${r.short})` : ""}`;
     if (!r.how.length) {
       if (g && !global.has(g)) global.set(g, what);   // first screen: one more chance elsewhere
       else { if (g) global.set(g, "dead"); res.dead.push(name); }

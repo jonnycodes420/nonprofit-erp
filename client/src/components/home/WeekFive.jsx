@@ -88,6 +88,11 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
     } catch (e) { setMsg({ text: e.message || "That didn't work. Nothing was changed.", err: true }); }
     finally { setBusy(false); }
   };
+  const copySay = (r, quiet) => {
+    const done = () => { if (!quiet) setMsg({ text: "The draft is copied. Nothing was sent." }); };
+    try { navigator.clipboard.writeText(r.say).then(done, () => setMsg({ text: "Your browser didn't allow copying. Select the words and copy them.", err: true })); }
+    catch { setMsg({ text: "Your browser didn't allow copying. Select the words and copy them.", err: true }); }
+  };
   const fig = r => <span style={{ whiteSpace: "nowrap" }}><b data-testid="five-stake" style={{ fontVariantNumeric: "tabular-nums", color: T.ink }}>{r.stakeWords}</b><span style={{ color: T.ink3, fontSize: 13 }}>{" " + r.figureWords}</span></span>;
 
   return (
@@ -124,6 +129,14 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
                 </div>
                 <p data-testid="five-why" style={{ margin: 0, fontSize: 15, lineHeight: 1.55, color: T.ink }}>{r.what}</p>
                 {r.say && <blockquote data-testid="five-draft" style={{ margin: 0, background: T.white, border: "1px solid " + T.bg2, borderRadius: 8, padding: "12px 14px", fontSize: 14.5, lineHeight: 1.55, fontStyle: "italic", color: T.ink }}>“{r.say}”</blockquote>}
+                {/* TRUST-3 item 3: a draft is never shown without a way to use it, preview or not. Copy puts its words on the
+                    clipboard; Write to them opens the person's email with the words copied, and she sends it there. */}
+                {r.say && <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+                  <button type="button" data-testid="five-draft-copy" style={LNK} onClick={() => copySay(r)}>Copy the draft</button>
+                  {!isReadOnly && <button type="button" data-testid="five-draft-write" style={LNK} onClick={() => { copySay(r, true); onNavigate && onNavigate("donors", { selectDonorId: r.donorId, openCompose: true }); }}>Write to them</button>}
+                </div>}
+                {(r.also || []).length > 0 && <div data-testid="five-also" style={{ fontSize: 13.5, color: T.ink2, lineHeight: 1.5 }}>
+                  Also this week: {r.also.join(" ")}</div>}
                 {r.calledOn && <div style={{ fontSize: 13, color: T.ink2 }}>On your calls for {shortDay(r.calledOn)}.</div>}
                 {!isReadOnly && !data.preview && (
                   <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>

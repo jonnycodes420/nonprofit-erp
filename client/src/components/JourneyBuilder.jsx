@@ -468,11 +468,12 @@ function TriggerFields({ data, value, onChange, onAskAmount, amountSuggestion, t
           </label>
           <label style={{ display: "block" }}>
             <span style={LBL}>Tag</span>
-            <select data-testid={tid + "-cond-tag"} value={aud.tag || ""} style={INP}
+            {/* TRUST-3 item 6: with no tag on anyone there is nothing to pick, so it says so (smoke-walk: a menu with one choice is dead) */}
+            {(data.tags || []).length || aud.tag ? <select data-testid={tid + "-cond-tag"} value={aud.tag || ""} style={INP}
               onChange={e => setAud("tag", e.target.value)}>
               <option value="">Any tag</option>
               {(data.tags || []).map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
+            </select> : <span data-testid={tid + "-cond-tag-none"} style={{ fontSize: 13, color: T.ink3 }}>No tags yet: anyone, whatever their tags.</span>}
           </label>
           <label style={{ display: "block" }}>
             <span style={LBL}>Largest gift at least</span>

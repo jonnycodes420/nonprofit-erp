@@ -1422,21 +1422,10 @@ app.get("/volunteer-hub/crossover", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [org] = await query("SELECT name FROM orgs WHERE id=?", [orgId]);
   const orgName = await donorFacingOrgName(orgId, (org && org.name) || "").catch(() => (org && org.name) || "your organization");
-  const V = `d.person_types @> '["volunteer"]'::jsonb`;
-  const [both] = await query(
-    `SELECT COUNT(*)::int c FROM donors d
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND ${V}
-        AND EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id)`, [orgId]);
-  // "Never been asked" is a fact Steward can check: no gift, and no logged
-  // conversation of a kind that is an ask. Not "no gift" alone, which would
-  // include everybody somebody has already asked and been turned down by.
-  const [never] = await query(
-    `SELECT COUNT(*)::int c FROM donors d
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND ${V}
-        AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id)
-        AND NOT EXISTS (SELECT 1 FROM interactions i
-                         WHERE i.donor_id=d.id AND i.org_id=d.org_id
-                           AND (i.type IN ('ask','solicitation') OR lower(coalesce(i.note,'')) LIKE '%asked%'))`, [orgId]);
+  // TRUST-3 item 2: one rule for the counts and the rows they open (shared/numbers/volunteerAsk.js): Active volunteers.
+  const XA = require("../shared/numbers/volunteerAsk");
+  const xc = await XA.crossoverCounts(query, orgId);
+  const both = { c: xc.gives_and_volunteers }, never = { c: xc.volunteer_never_asked };
   const figures = VS.crossoverSentences({
     bothCount: both.c, volunteerNeverAskedCount: never.c, orgName });
   res.json({ figures, bothCount: both.c, neverAskedCount: never.c,
@@ -1444,10 +1433,7 @@ app.get("/volunteer-hub/crossover", requireAuth, wrap(async (req, res) => {
       label: `Ask the ${never.c} ${never.c === 1 ? "volunteer" : "volunteers"} who have never been asked`,
       why: `They already say yes to ${orgName} with their time. Nobody has asked them for a gift.`,
     } : null,
-    definitions: {
-      bothCount: "People whose record carries the Volunteer role and has at least one gift on it.",
-      neverAskedCount: "People whose record carries the Volunteer role, has no gift, and has no logged conversation that was an ask.",
-    } });
+    definitions: { bothCount: XA.DEFINITIONS.gives_and_volunteers, neverAskedCount: XA.DEFINITIONS.volunteer_never_asked } });
 }));
 
 app.get("/volunteer-hub/crossover/rows", requireAuth, wrap(async (req, res) => {
@@ -1455,21 +1441,17 @@ app.get("/volunteer-hub/crossover/rows", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const which = String(req.query.which || "");
   const xToday = orgToday(await orgTz(orgId));                    // ORG_TZ_SEAM_OK — VOL-3: served hours only
-  const V = `d.person_types @> '["volunteer"]'::jsonb`;
+  const XA = require("../shared/numbers/volunteerAsk");   // TRUST-3: the same rule as the counts
   let sql;
   if (which === "gives_and_volunteers") {
     sql = `SELECT d.id, d.name, d.total_giving,
                   (SELECT COALESCE(SUM(round(vs.hours*100)),0) FROM volunteer_shifts vs WHERE vs.person_id=d.id AND vs.org_id=d.org_id AND ${SERVED_RULE.SERVED("vs", xToday)})::bigint AS h
-             FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND ${V}
-               AND EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id)
+             FROM donors d WHERE d.org_id=? AND ${XA.WHERE.gives_and_volunteers("d")}
              ORDER BY d.total_giving DESC NULLS LAST, d.name`;
   } else if (which === "volunteer_never_asked") {
     sql = `SELECT d.id, d.name, d.total_giving,
                   (SELECT COALESCE(SUM(round(vs.hours*100)),0) FROM volunteer_shifts vs WHERE vs.person_id=d.id AND vs.org_id=d.org_id AND ${SERVED_RULE.SERVED("vs", xToday)})::bigint AS h
-             FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND ${V}
-               AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id)
-               AND NOT EXISTS (SELECT 1 FROM interactions i WHERE i.donor_id=d.id AND i.org_id=d.org_id
-                                 AND (i.type IN ('ask','solicitation') OR lower(coalesce(i.note,'')) LIKE '%asked%'))
+             FROM donors d WHERE d.org_id=? AND ${XA.WHERE.volunteer_never_asked("d")}
              ORDER BY h DESC, d.name`;
   } else return res.status(400).json({ error: "unknown_rows" });
   const rows = await query(sql, [orgId]);
