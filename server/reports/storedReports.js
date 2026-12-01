@@ -88,6 +88,15 @@ function isStoredAsk(req, nowYear = new Date().getUTCFullYear()) {
 // The donors.people change row: one per org per statement, only for rows that
 // changed outside PEOPLE_EXCEPT (an insert or a delete always counts). Set-wise
 // from the transition tables, like SCALE-2's own trigger.
+//
+// MONEY-1 item 4: the UPDATE branch joins the old rows to the new ones, and it
+// runs through EXECUTE, so it is planned for each statement with that
+// statement's row counts. Written inline, PL/pgSQL planned it once per
+// database connection and kept that plan: on a connection whose first donors
+// update was one person (any profile edit), the join was a nested loop, and an
+// import Undo's 25,000-person UPDATE ran it 25,000 x 25,000 times (5,000
+// people: 0.9 s on a fresh connection, 72 s on one that had edited a person
+// first). GATE-1's shard sat in that UPDATE until its 360 s ran out.
 async function installPeopleTrigger(pool) {
   const except = PEOPLE_EXCEPT.map(c => `'${c}'`).join(",");
   await pool.query(`CREATE OR REPLACE FUNCTION steward_note_people_change() RETURNS TRIGGER AS $fn$
@@ -97,12 +106,13 @@ async function installPeopleTrigger(pool) {
       ELSIF TG_OP = 'DELETE' THEN
         INSERT INTO org_changes (org_key, tbl) SELECT DISTINCT org_id::text, 'donors.people' FROM old_rows WHERE org_id IS NOT NULL;
       ELSE
+        EXECUTE $q$
         INSERT INTO org_changes (org_key, tbl)
           SELECT DISTINCT o, 'donors.people' FROM (
             SELECT n.org_id::text AS o FROM new_rows n LEFT JOIN old_rows d ON d.id = n.id
              WHERE d.id IS NULL OR (to_jsonb(n) - ARRAY[${except}]) IS DISTINCT FROM (to_jsonb(d) - ARRAY[${except}])
             UNION SELECT d.org_id::text FROM old_rows d LEFT JOIN new_rows n ON n.id = d.id WHERE n.id IS NULL
-          ) x WHERE o IS NOT NULL;
+          ) x WHERE o IS NOT NULL$q$;
       END IF;
       RETURN NULL;
     END; $fn$ LANGUAGE plpgsql`);
