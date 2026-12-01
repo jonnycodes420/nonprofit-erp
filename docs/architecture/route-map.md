@@ -1486,7 +1486,7 @@ None.
 | `POST /public/start/:token/sign` | `server/onboard/startRoutes.js` | `server/onboard/cardStep.js` cleared(), failed()<br>`server/onboard/orderRoutes.js` confirmation(), page(), sign(), signatureOf()<br>`server/onboard/startComplete.js` stampPaperDone()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
 | `GET /staging/walk-order/:id` | `server/onboard/walkOrder.js` | the handler itself |
 | `POST /staging/walk-order/:id/cleanup` | `server/onboard/walkOrder.js` | the handler itself |
-| `POST /staging/walk-order/start` | `server/onboard/walkOrder.js` | `server/admin/sales/sendToSign.js` sendToSign()<br>→ `shared/numbers/orderFigures.js` |
+| `POST /staging/walk-order/start` | `server/onboard/walkOrder.js` | `server/admin/sales/sendToSign.js` sendToSign()<br>`server/admin/sales/walkDeal.js` make(), retire()<br>→ `shared/numbers/orderFigures.js` |
 
 ## org
 
