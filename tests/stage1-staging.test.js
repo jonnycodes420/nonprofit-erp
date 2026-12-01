@@ -211,6 +211,12 @@ function runs(cond, { staging, lane, vercel = "true" }) {
     { creoNames: [...creoNames, realOne], customerNames: ["Bramblewood Food Shelf"], strayOrgs: [{ id: "org_x", name: "A customer" }], fiction });
   ok("the scan catches real CREO data on staging, a person with that name, a customer name and a stray org", planted.length === 4, planted);
 
+  // main-fix (30 Nov): the API's rate limit is per user, so CI's walk signs in as its own account in the walk org.
+  const ciYml = fs.readFileSync(path.join(ROOT, ".github", "workflows", "ci.yml"), "utf8");
+  const ciEmail = (/STAGING_WALK_EMAIL:\s*(\S+)/.exec(ciYml) || [])[1];
+  ok("CI's staging walk signs in as its own account, which the seed makes, never the fleet's walker@",
+    !!SEED.CI_WALK_EMAIL && SEED.CI_WALK_EMAIL !== SEED.WALK_EMAIL && ciEmail === SEED.CI_WALK_EMAIL, { seed: SEED.CI_WALK_EMAIL, ci: ciEmail });
+
   console.log("\n§9 · the staging frontend never calls prod's API");
   const { stagingConfig } = require("../scripts/ci/vercel-staging-config");
   const cfg = stagingConfig(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"), "https://web-staging.up.railway.app");
