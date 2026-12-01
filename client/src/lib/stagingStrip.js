@@ -22,6 +22,14 @@ export const STRIP_TEXT = "Staging · not what customers see";
 const TITLE_PREFIX = "[Staging] ";
 const PROD_HOSTS = ["stewardapp.dev", "www.stewardapp.dev"];
 
+// main-fix: Vercel's page-view and speed beacons only where Vercel serves them. The staging project has no Web
+// Analytics, so /_vercel/insights/script.js answers with the app's HTML, the browser refuses it, and the staging walk's
+// "a profile opens" step (no console error) went red on every merge from d5b9805 on, depending on when the beacons
+// drew (three seconds after load). A staging build draws none; prod's deploy never sets the variable.
+export function beaconsWanted() {
+  return import.meta.env.VITE_STEWARD_ENV !== "staging";   // read as installStagingStrip reads it, so the build replaces it
+}
+
 function keepTitlePrefix() {
   const fix = () => { if (!document.title.startsWith(TITLE_PREFIX)) document.title = TITLE_PREFIX + document.title; };
   fix();
