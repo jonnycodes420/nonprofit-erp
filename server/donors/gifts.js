@@ -1108,6 +1108,7 @@ app.get("/receipts/preview", requireAuth, requireAdmin, wrap(async (req, res) =>
 // this deliberately each January (see CLAUDE.md "Tax receipting").
 app.post("/receipts/year-end-run", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const { year, dryRun } = req.body;
+  const includeHours = req.body.includeHours === true;   // TRUST-3 item 5: the run's own Include volunteer hours
   const taxYear = parseInt(year, 10);
   if (!taxYear) return res.status(400).json({ error: "year required" });
   const orgId = req.user.orgId;
@@ -1127,7 +1128,8 @@ app.post("/receipts/year-end-run", requireAuth, requireAdmin, checkWriteAccess, 
       `SELECT COUNT(*) AS count FROM gifts WHERE org_id=? AND (is_sample IS NOT TRUE) AND date >= ? AND date <= ?`,
       [orgId, `${taxYear}-01-01`, `${taxYear}-12-31`]
     );
-    return res.json({ dryRun: true, donorCount: donorRows.length, giftCount: parseInt(giftCountRows[0]?.count, 10) || 0, missingEmailCount });
+    const per = await require("../receipts/yearEndDryRun").dryRunRows(query, orgId, donorRows, taxYear, { includeHours, today: orgToday(await orgTz(orgId)) });   // ORG_TZ_SEAM_OK
+    return res.json({ dryRun: true, donorCount: donorRows.length, giftCount: parseInt(giftCountRows[0]?.count, 10) || 0, missingEmailCount, ...per });
   }
 
   // Real run: sequential with a small delay between sends so a large donor
@@ -1135,7 +1137,7 @@ app.post("/receipts/year-end-run", requireAuth, requireAdmin, checkWriteAccess, 
   let generated = 0, emailed = 0, skipped = 0;
   for (const donorRow of donorRows) {
     try {
-      const result = await issueYearEndStatement(org, donorRow, taxYear, { send: true, by: actor(req) });
+      const result = await issueYearEndStatement(org, donorRow, taxYear, { send: true, by: actor(req), includeHours });
       if (result.skipped) { skipped++; continue; }
       generated++;
       if (result.emailSent) emailed++;

@@ -54,7 +54,11 @@ export function countLines(u) {
     if (rows && (rows !== gifts || nPledges || asideOn || otherRows)) out.push({ kind: "giftRows", sentence: receiptOf(u).sentence.replace(/ [✓✗]$/, "") });
   }
   const depQ = (u.questions || []).find(q => q.id === "giftsDeposited");
-  if (depQ && depQ.count !== gifts) out.push({ kind: "deposit", sentence: `The deposit question asks about ${plural(depQ.count, "gift")} of the ${N(gifts)}: ${N(gifts - depQ.count)} ${gifts - depQ.count === 1 ? "is" : "are"} not asked about` });
+  // TRUST-3 item 5: a count is never negative. The question is re-counted after every step that holds gifts back
+  // (shared/importDepositQuestion.js), so it never asks about more than the plan; if it ever did, the line says so in words.
+  const unasked = depQ ? gifts - depQ.count : 0;
+  if (depQ && unasked > 0) out.push({ kind: "deposit", sentence: `The deposit question asks about ${plural(depQ.count, "gift")} of the ${N(gifts)}: ${plural(unasked, "gift")} ${unasked === 1 ? "is" : "are"} not asked about` });
+  else if (depQ && unasked < 0) out.push({ kind: "deposit", sentence: `The deposit question was counted before ${plural(-unasked, "gift")} ${unasked === -1 ? "was" : "were"} held back; it asks about the ${plural(gifts, "gift")} this import will write` });
   const listed = (L.setAside || []).length, asideRows = new Set((u.aside || []).map(a => `${a.sheet}:${a.line}`));
   const ofRows = (L.setAside || []).filter(x => asideRows.has(`${x.sheet}:${x.line}`)).length;
   const asideCount = (u.counts || {}).aside || 0;

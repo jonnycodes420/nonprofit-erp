@@ -32,6 +32,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
   const [previewLoading,setPreviewLoading]=useState(false);
 
   const [yearEndYear,setYearEndYear]=useState(String(new Date().getFullYear()-1));
+  const [yearEndHours,setYearEndHours]=useState(false);   // TRUST-3 item 5: Include volunteer hours, for the whole run
   const [dryRunResult,setDryRunResult]=useState(null);
   const [dryRunLoading,setDryRunLoading]=useState(false);
   const [runLoading,setRunLoading]=useState(false);
@@ -87,7 +88,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
   async function runDryRun(){
     setDryRunLoading(true); setDryRunResult(null); setRunResult(null); setRunErr("");
     try{
-      const r=await apiFetch("/receipts/year-end-run",{method:"POST",body:JSON.stringify({year:parseInt(yearEndYear,10),dryRun:true})});
+      const r=await apiFetch("/receipts/year-end-run",{method:"POST",body:JSON.stringify({year:parseInt(yearEndYear,10),dryRun:true,includeHours:yearEndHours})});
       setDryRunResult(r);
     }catch(e){ setRunErr(errorMessage(e, "Dry run failed.")); }
     setDryRunLoading(false);
@@ -97,7 +98,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
     if(!(await askConfirm({title:"Send year-end statements?",body:`Steward generates and emails a statement to every donor with a ${yearEndYear} gift. This sends real emails.`,yes:"Send statements"})))return;
     setRunLoading(true); setRunErr("");
     try{
-      const r=await apiFetch("/receipts/year-end-run",{method:"POST",body:JSON.stringify({year:parseInt(yearEndYear,10),dryRun:false})});
+      const r=await apiFetch("/receipts/year-end-run",{method:"POST",body:JSON.stringify({year:parseInt(yearEndYear,10),dryRun:false,includeHours:yearEndHours})});
       setRunResult(r);
       setDryRunResult(null);
     }catch(e){ setRunErr(errorMessage(e, "Year-end run failed.")); }
@@ -190,12 +191,25 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
               {dryRunLoading?"Checking…":"Dry run"}
             </button>
           </div>
+          <label data-testid="year-end-run-hours" style={{display:"flex",gap:8,alignItems:"center",fontSize:13,color:T.ink,marginBottom:12,cursor:"pointer"}}>
+            <input type="checkbox" checked={yearEndHours} onChange={e=>{setYearEndHours(e.target.checked);setDryRunResult(null);setRunResult(null);}} disabled={!form.receiptsEnabled}/>
+            Include volunteer hours: each statement says how many hours the person gave that year, under the tax lines. Never money.
+          </label>
           {!form.receiptsEnabled&&<div style={{fontSize:12,color:T.ink3}}>Enable tax receipts above first.</div>}
           {runErr&&<div style={{fontSize:12,color:T.terra700,background:T.terra100,borderRadius:8,padding:"8px 12px",marginBottom:10}}>{runErr}</div>}
           {dryRunResult&&(
             <div style={{background:T.bg,borderRadius:10,padding:"12px 16px",marginBottom:12,fontSize:13,color:T.ink}}>
               <strong>{dryRunResult.donorCount}</strong> {plural(dryRunResult.donorCount, "donor")} · <strong>{dryRunResult.giftCount}</strong> {plural(dryRunResult.giftCount, "gift")} in {yearEndYear}
               {dryRunResult.missingEmailCount>0&&<span style={{color:T.gold700}}> · {dryRunResult.missingEmailCount} donor{dryRunResult.missingEmailCount===1?" has":"s have"} no email on file (statement generated but not sent)</span>}
+              {dryRunResult.hoursSentence&&<div data-testid="year-end-dry-hours" style={{fontSize:12.5,color:T.ink2,marginTop:6,lineHeight:1.5}}>{dryRunResult.hoursSentence}</div>}
+              {(dryRunResult.rows||[]).length>0&&<div data-testid="year-end-dry-rows" style={{marginTop:10,maxHeight:260,overflowY:"auto",borderTop:"1px solid "+T.bg3}}>
+                {dryRunResult.rows.slice(0,200).map(r=>(
+                  <div key={r.donorId} data-testid="year-end-dry-row" style={{display:"flex",justifyContent:"space-between",gap:12,padding:"6px 0",borderBottom:"1px solid "+T.bg2,fontSize:12.5}}>
+                    <span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r.name}{!r.email&&<span style={{color:T.ink3}}> · no email</span>}</span>
+                    <span style={{whiteSpace:"nowrap",fontVariantNumeric:"tabular-nums"}}>${(r.givenCents/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}{r.hours!=null&&<span style={{color:T.ink2}}> · {r.hours.toLocaleString("en-US")} {r.hours===1?"hour":"hours"}</span>}</span>
+                  </div>))}
+                {dryRunResult.rows.length>200&&<div style={{fontSize:12,color:T.ink3,paddingTop:6}}>and {(dryRunResult.rows.length-200).toLocaleString("en-US")} more, each written the same way.</div>}
+              </div>}
               <div style={{marginTop:10}}>
                 <button onClick={generateAndSend} disabled={runLoading} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"9px 16px",color:T.white,fontSize:12,fontWeight:700,cursor:runLoading?"not-allowed":"pointer"}}>
                   {runLoading?"Generating & sending…":"Generate & send"}

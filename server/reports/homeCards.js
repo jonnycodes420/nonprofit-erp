@@ -54,6 +54,10 @@ async function thankYous(query, orgId, today) {
   const oldestDays = oldest ? Math.max(0, daysBetween(oldest, today)) : null;
   return {
     n: all.n, cents: all.cents, drafted: all.drafted, since, oldest, oldestDays,
+    // TRUST-3 item 2: the tab counts what it opens, the drafts ready (the list's own headline, backlog().ready);
+    // the gifts still waiting with no draft are their own line, and their figure opens exactly them.
+    ready: all.ready, undrafted: Math.max(0, all.n - all.drafted),
+    undraftedSource: { key: "unthanked", params: { since, undrafted: true } },
     source: { key: "unthanked", params: { since } }, definition: TB.SENTENCE,
     sentence: all.n ? `Gifts since ${require("../../shared/numbers/orgTime").formatCivil(since)} with no thank-you yet. The oldest is ${oldestDays === 0 ? "from today" : oldestDays === 1 ? "1 day" : `${oldestDays} days`}${oldestDays === 0 ? "" : " old"}.` : "Every gift has its thank-you.",
     rows: rows.slice(0, 50).map(r => ({ id: r.id, donorId: r.donor_id, name: r.name, date: civil(r.date), cents: Math.round(Number(r.amount) * 100), fund: r.fund || null })),
@@ -73,11 +77,14 @@ async function recentGifts(query, orgId, today) {
   const by = new Map(st.map(r => [r.id, r]));
   const rows = gifts.map(r => {
     const s = by.get(r.id) || {};
-    return { id: r.id, donorId: r.donor_id, name: r.name, date: civil(r.date), cents: Math.round(Number(r.amount) * 100), fund: r.detail || null,
+    // TRUST-3 item 6 (fleet: "Recent gifts gift links land on the unfiltered Donors list"): a figure's rows are shaped
+    // (server/figures/engine.js shapeRow: donorId, not donor_id), so every link here carried no person and opened Donors.
+    return { id: r.id, donorId: r.donorId || r.donor_id || null, name: r.name, date: civil(r.date), cents: Math.round(Number(r.amount) * 100), fund: r.detail || null,
       how: s.monthly ? "Monthly" : s.method ? String(s.method).replace(/^./, c => c.toUpperCase()) : null,
       status: s.waiting === false ? "Thanked" : s.receipted ? "Receipted" : "To thank" };
   }).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-  return { n: f ? (f.totalRows != null ? f.totalRows : rows.length) : 0, gifts: rows.length, cents: f ? Math.round(Number(f.value || 0) * 100) : 0, source,
+  // TRUST-3 item 2: `gifts` was rows.length, the page size (50), shown as the tab's count. It is the figure's own total now.
+  return { n: f ? (f.totalRows != null ? f.totalRows : rows.length) : 0, gifts: f ? (f.totalRows != null ? f.totalRows : rows.length) : 0, cents: f ? Math.round(Number(f.value || 0) * 100) : 0, source,
     definition: "Gifts recorded in the last 7 days, newest first.", rows };
 }
 

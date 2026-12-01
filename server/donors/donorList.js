@@ -612,11 +612,19 @@ const LAST_NAME_SQL = `CASE WHEN lower(COALESCE(kind,'')) IN ('organization','or
   ELSE lower(regexp_replace(trim(COALESCE(name,'')), '^.*\\s', '')) || ' ' || lower(trim(COALESCE(name,''))) END`;
 const NO_GIFT_LAST = { lifetime: `COALESCE(${LIFETIME_SORT},0) <= 0`, last_gift_date: "COALESCE(last_gift_date::text,'') = ''",
   last_gift_amount: "COALESCE(last_gift_amount,0) <= 0", first_gift_date: "COALESCE(first_gift_date::text,'') = ''", gift_count: "COALESCE(gift_count,0) <= 0" };
+// TRUST-3 item 6 (fleet: "Donors name sort is not alphabetical by displayed name"): Sort: name is the name as the
+// list shows it, A to Z. LIST-2's last-name order is its own choice, Sort: last name, and a name that reads as an
+// organization's (Inc., Co., Foundation: shared/displayName.js's words) sorts by its whole name there too.
+const ORGISH = `lower(COALESCE(name,'')) ~ '\\m(foundation|fund|trust|inc|llc|church|company|co|corp|corporation|association|society|council|bank|group|partners|university|school|college|ministries|institute|club|ymca|ywca)\\M'`;
+const SHOWN_NAME_SQL = "lower(trim(COALESCE(name,'')))";
+const LAST_NAME_ONLY_SQL = `CASE WHEN lower(COALESCE(kind,'')) IN ('organization','organisation','org') OR ${ORGISH} THEN lower(trim(COALESCE(name,'')))
+  ELSE lower(regexp_replace(trim(COALESCE(name,'')), '^.*\\s', '')) || ' ' || lower(trim(COALESCE(name,''))) END`;
 function sortSql(key, dir) {
+  const d = dir === "asc" ? "ASC" : "DESC";
+  if (key === "last_name") return `${LAST_NAME_ONLY_SQL} ${d}, id`;
   const f = BY_KEY.get(key === "total_giving" ? "lifetime" : key);
   if (!f || !f.sort) return null;
-  const d = dir === "asc" ? "ASC" : "DESC";
-  if (f.key === "name") return `${LAST_NAME_SQL} ${d}, id`;
+  if (f.key === "name") return `${SHOWN_NAME_SQL} ${d}, id`;
   if (NO_GIFT_LAST[f.key]) return `(${NO_GIFT_LAST[f.key]}) ASC, ${f.sort} ${d} NULLS LAST, id`;
   return `${f.sort} ${d} NULLS LAST, id`;
 }

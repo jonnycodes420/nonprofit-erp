@@ -68,7 +68,7 @@ function BulkJourneyModal({ ids: idsAtOpen, onClose, onDone }) {
     if (!batch || batch.status !== "running") return undefined;
     const t = setTimeout(() => {
       apiFetch(`/journeys/batches/${encodeURIComponent(batch.batchId)}`)
-        .then(r => { if (alive.current) { setBatch(r); if (r.status !== "running" && onDone) onDone(); } })
+        .then(r => { if (alive.current) { setBatch(r); if (r.status !== "running" && onDone) onDone(r); } })
         .catch(e => { if (alive.current) setErr(errorMessage(e, "Steward lost track of the batch. It is still running.")); });
     }, POLL_MS);
     return () => clearTimeout(t);
@@ -80,7 +80,7 @@ function BulkJourneyModal({ ids: idsAtOpen, onClose, onDone }) {
     try {
       const r = await apiFetch(`/journeys/${encodeURIComponent(pick)}/batch`, { method: "POST", body: JSON.stringify({ donorIds: ids }) });
       setBatch(r);
-      if (r.status !== "running" && onDone) onDone();
+      if (r.status !== "running" && onDone) onDone(r);   // TRUST-3 item 4: the batch goes with it, so a page that closes this dialog can say what happened
     } catch (e) { setErr((e && e.sentence) || errorMessage(e, "Nobody was started.")); }
     setBusy(false);
   };

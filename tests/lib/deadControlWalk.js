@@ -65,6 +65,9 @@ async function everyControlAnswers(browser, { auth, api, password, officer = nul
   const page = await pageFor(auth, { orgsSeen: [auth.org && auth.org.id, "org_another_seen"] });
   await screen(page, "Home", "/dashboard");
   for (const id of tabs) await screen(page, `tab ${id}`, `/app/${id}`);
+  // TRUST-3 item 6: the Donors list's two controls a click can't judge, the search box and the sort menu, each
+  // driven the way a person does and checked against what the screen then says. The pass never typed or picked.
+  await donorsListAnswers(page, { APP, ok });
   // The profile's header and rail are the same on every tab: clicked on the first, and each tab's own
   // controls on its own.
   const profileDone = new Set();
@@ -94,4 +97,43 @@ async function everyControlAnswers(browser, { auth, api, password, officer = nul
   console.log(`  · every-control pass: ${((performance.now() - t0) / 1000).toFixed(0)} s`);
 }
 
-module.exports = { everyControlAnswers };
+// The search box empties the filter (the address loses ?q=), and Sort: name lists the names A to Z as shown.
+async function donorsListAnswers(page, { APP, ok }) {
+  await page.goto(APP + "/donors", { waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => {});
+  const box = page.locator(".donors-search").first();
+  await box.waitFor({ timeout: 15000 }).catch(() => {});
+  if (!(await box.count().catch(() => 0))) { ok("the Donors list's search box is on screen", false); return; }
+  await box.click().catch(() => {}); await page.keyboard.type("an", { delay: 40 }); await page.waitForTimeout(900);
+  const typed = new URL(page.url()).searchParams.get("q");
+  await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace"); await page.waitForTimeout(1200);
+  const left = new URL(page.url()).searchParams.get("q");
+  ok("emptying the Donors search box clears the search (the address keeps no ?q=)", typed === "an" && !left, { typed, left });
+  // Clear filters with More filters open: the panel closes with the filters (the pass alone closes More filters first).
+  await page.goto(APP + "/donors?q=an", { waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => {});
+  const more = page.locator('[data-testid="dir-add-filter"]').first();
+  await more.waitFor({ timeout: 15000 }).catch(() => {});
+  if (await more.count().catch(() => 0)) {
+    await more.click().catch(() => {}); await page.waitForTimeout(400);
+    const opened = await more.getAttribute("aria-expanded").catch(() => null);
+    await page.locator('[data-testid="dir-clear-filters"]').first().click().catch(() => {}); await page.waitForTimeout(900);
+    const still = await more.getAttribute("aria-expanded").catch(() => null);
+    ok("Clear filters closes More filters", opened === "true" && still !== "true", { opened, still });
+  }
+  const sort = page.locator('[data-testid="dir-sort"]').first();
+  if (await sort.count().catch(() => 0)) {
+    await sort.selectOption("name").catch(() => {});
+    await page.waitForFunction(() => /[?&]sort=name\b/.test(location.search), null, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    // each person's link, once, in the order the list draws them (a row links its name twice: the avatar and the name)
+    const names = await page.evaluate(() => { const seen = new Set(), out = [];
+      for (const a of document.querySelectorAll('.app-content a[href^="/donors/"]')) { const h = a.getAttribute("href"), t = a.innerText.trim(); if (!t || seen.has(h)) continue; seen.add(h); out.push(t); }
+      return out; });
+    // A to Z as a reader means it (the database's order ignores spaces and punctuation at first): each name is at or
+    // after the one above it. Before TRUST-3 the order was by last word ("Fr3 Recheck" above "Thanks Walk" above "Ansel").
+    const C = new Intl.Collator("en", { sensitivity: "base", ignorePunctuation: true, numeric: false });
+    const outOfOrder = names.map((n, i) => (i && C.compare(names[i - 1], n) > 0 ? `${names[i - 1]} above ${n}` : null)).filter(Boolean);
+    ok(`Sort: name lists the names A to Z as they are shown (${names.length} rows)`, names.length > 1 && outOfOrder.length === 0, outOfOrder.slice(0, 4));
+  }
+}
+
+module.exports = { everyControlAnswers, donorsListAnswers };

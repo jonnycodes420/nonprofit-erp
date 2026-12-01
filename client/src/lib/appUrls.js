@@ -154,6 +154,10 @@ export function parseAppUrl(pathname, search, hash) {
   // the event (it fell through to Home). It canonicalises to /app/events?event=<id>.
   const eventPath = path.match(/^\/app\/events\/([^/]+)$/);
   if (eventPath) return { tab: "events", opts: { eventId: decodeURIComponent(eventPath[1]) }, legacy: true };
+  // TRUST-3 item 1: /app/billing (and /app/plan) are the addresses people type for Billing, which is a
+  // Settings section, not a tab. As a tab they drew the rail and nothing else, for every role.
+  const settingsPath = path.match(/^\/app\/(billing|plan)$/);
+  if (settingsPath) return { tab: "settings", opts: { section: "billing" }, legacy: true };
   const tabMatch = path.match(/^\/app\/([^/]+)$/);
   if (tabMatch) {
     const opts = {};

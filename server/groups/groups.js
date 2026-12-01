@@ -553,7 +553,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   const cfs = CFS.isCfSort(q.sort) ? await CFS.cfSortSql(orgId, q.sort, String(q.dir || "asc")) : null;
   if (cfs && cfs.error) return { badStatus: true, badFilter: cfs.error };
   let orderBy = (cfs && cfs.orderBy) || (q.dir && require("../donors/donorList").sortSql(String(q.sort || ""), String(q.dir)))
-    || (q.sort === "name" ? require("../donors/donorList").sortSql("name", "asc") : null)
+    || (q.sort === "name" || q.sort === "last_name" ? require("../donors/donorList").sortSql(q.sort, "asc") : null)   // TRUST-3
     || (DONOR_SORTS[q.sort] || DONOR_SORTS.total_giving) + ", id";
   // The closeness word rides on every row as a column (selectCols), its
   // arguments ahead of the WHERE's.

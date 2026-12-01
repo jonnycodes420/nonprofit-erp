@@ -141,8 +141,9 @@ function Definitions({ items }) {
 export function VolunteersHub({ isReadOnly, onNavigate, role }) {
   // FIX-15 Part 5: ?slot= and ?group= open Schedule on that shift or group,
   // so "Who is coming" and a group row work as real links in a new tab.
-  const [section, setSection] = useState(() => (urlParam("volunteers", "slot") || urlParam("volunteers", "group")) ? "schedule" : "people");
-  const [partOf, setPartOf] = useState(() => ({ people: "list", schedule: urlParam("volunteers", "group") ? "groups" : urlParam("volunteers", "slot") ? "opportunities" : "calendar", records: "shifts", reach: "signup" }));
+  // TRUST-3 item 2: Home's "Ask the N volunteers" opens Reach → Gives and volunteers on those N (?section=reach&subtab=crossover&focus=…).
+  const [section, setSection] = useState(() => (urlParam("volunteers", "slot") || urlParam("volunteers", "group")) ? "schedule" : urlParam("volunteers", "subtab") === "crossover" ? "reach" : "people");
+  const [partOf, setPartOf] = useState(() => ({ people: "list", schedule: urlParam("volunteers", "group") ? "groups" : urlParam("volunteers", "slot") ? "opportunities" : "calendar", records: "shifts", reach: urlParam("volunteers", "subtab") === "crossover" ? "crossover" : "signup" }));
   const [roster, setRoster] = useState(null);
   const [err, setErr] = useState("");
   const [open, setOpenRaw] = useState(null);   // the person whose panel is open
@@ -269,7 +270,7 @@ export function VolunteersHub({ isReadOnly, onNavigate, role }) {
       {part === "kiosk" && <KioskView key={kioskSlot} isReadOnly={isReadOnly} initialSlot={kioskSlot} />}
       {part === "credentials" && <CredentialsView isReadOnly={isReadOnly} onOpenRecord={openRecord} />}
       {part === "report" && <HoursReportView narrow={narrow} />}
-      {part === "crossover" && <CrossoverView onOpenRecord={openRecord} />}
+      {part === "crossover" && <CrossoverView onOpenRecord={openRecord} openKey={urlParam("volunteers", "focus")} />}
       {/* FIX-9 Part D.5 — the two actions go to the screens that already own
           them, with this person carried across, rather than growing a second
           hours form inside a drawer. */}
@@ -1416,9 +1417,14 @@ function HoursReportView({ narrow }) {
 // ── The crossover ──────────────────────────────────────────────────────────
 // The thing nobody else does: volunteers who give and givers who volunteer,
 // on one record.
-function CrossoverView({ onOpenRecord }) {
+function CrossoverView({ onOpenRecord, openKey }) {
   const [data, , err] = useLoad("/volunteer-hub/crossover");
   const [rows, setRows] = useState(null);
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {   // TRUST-3: opened from Home's "Ask the N volunteers", the N open at once
+    const f = !opened && openKey && data && (data.figures || []).find(x => x.key === openKey);
+    if (f) { setOpened(true); open(f); }
+  }, [data, openKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <div style={card}><div role="alert" style={{ fontSize: 13 }}>{err}</div></div>;
   if (!data) return <div style={{ fontSize: 13, color: T.ink3, padding: 20 }}>Loading…</div>;
   async function open(f) {

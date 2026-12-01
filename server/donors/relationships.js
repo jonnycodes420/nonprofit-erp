@@ -7,6 +7,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
+const ATTACH = require("../../shared/numbers/attach");   // TRUST-3 item 7: a figure's source is built in one place
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-11 Part 1 — the audit log's own vocabulary (the sentence a row reads as).
@@ -378,7 +379,7 @@ app.get("/donors/:id/relationships", requireAuth, wrap(async (req, res) => {
     const hid = new Set(await require("../auth/portfolio").hiddenOf(req.user, orgId, ids));
     const names = new Map((await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?)", [orgId, ids])).map(d => [d.id, d.name]));
     return ids.filter(id => !hid.has(id) && id !== donorId).map(id => ({ id, name: names.get(id) || "", cents: per.get(id),
-      source: { key: "gives-through", params: { donor: id, through: donorId } } })).sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name));
+      source: ATTACH.givesThrough(id, donorId) })).sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name));
   })();
   if (!rows.length) return res.json({ relationships: [], householdTotal: null, broughtIn, givesThrough, givesThroughDefinition, throughPeople, givenThroughDefinition: ST.GIVEN_THROUGH_SENTENCE });
 
@@ -598,17 +599,16 @@ app.get("/donors/:id/volunteer-hours", requireAuth, wrap(async (req, res) => {
   const [yr] = await query(`SELECT COALESCE(SUM(ROUND(hours*100)),0)::bigint AS h FROM volunteer_shifts WHERE org_id=? AND person_id=? AND date >= ? AND date <= ? AND ${require("../../shared/numbers/served").SERVED(null, today)}`,
     [orgId, d.id, today.slice(0, 4) + "-01-01", today]);
   const opps = await query(`SELECT id, name FROM volunteer_opportunities WHERE org_id=? AND archived_at IS NULL ORDER BY name`, [orgId]);
-  const lifeFrom = "1900-01-01", lifeTo = "2999-12-31";
   const first = sum.firstShift ? String(sum.firstShift).slice(0, 10) : null, last = sum.lastShift ? String(sum.lastShift).slice(0, 10) : null;
   const dd = iso => { const t = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10))); return t.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) + (iso.slice(0, 4) !== today.slice(0, 4) ? `, ${iso.slice(0, 4)}` : ""); };
   res.json({ ...sum,
     sentence: "Every shift logged for this person, by staff at check-in or by hand, by the volunteer from their link, or from an import.",
     thisYear: { hours: Number(yr.h || 0) / 100, label: `Hours in ${today.slice(0, 4)}`,
       sentence: `Every volunteer shift dated January 1 to today, ${today.slice(0, 4)}, added up.`,
-      source: { key: "volunteer-hours", params: { from: today.slice(0, 4) + "-01-01", to: today, donor: d.id } } },
+      source: ATTACH.volunteerHours(d.id, { from: today.slice(0, 4) + "-01-01", to: today }) },
     lifetime: { hours: sum.totalHours, label: "Hours in all",
       sentence: "Every volunteer shift logged for this person up to today, added up. A shift dated after today is not counted until its day.",   // ATLAS-10 item 4
-      source: { key: "volunteer-hours", params: { from: lifeFrom, to: lifeTo, donor: d.id } } },
+      source: ATTACH.volunteerHours(d.id, "lifetime") },
     glanceLine: sum.shiftCount ? `${sum.totalHours} ${sum.totalHours === 1 ? "hour" : "hours"} since ${first.slice(0, 4)}, last served ${dd(last)}` : null,
     opportunities: opps,
     upcoming: upcoming.map(u => ({ when: u.when, date: u.date, status: u.status })),

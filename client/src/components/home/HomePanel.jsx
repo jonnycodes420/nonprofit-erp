@@ -11,8 +11,8 @@ import { Breakdown } from "./homeParts";
 import { DonorLink } from "../RecordLink";
 import { T } from "../shared";
 import { Figure } from "../Figure";
-import { fmtWhole } from "../../lib/money";
 import { displayDateShort } from "../../../../shared/displayDate.js";
+import { fmtWhole } from "../../lib/money";
 
 const TABS = [["thread", "The Thread"], ["thanks", "Thank-yous"], ["gifts", "Recent gifts"], ["drift", "Drift"]];
 const LI = { display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderTop: "1px solid " + T.bg2, fontSize: 14 };
@@ -21,7 +21,6 @@ const LNK = { background: "none", border: "none", padding: 0, color: T.greenDk, 
 const DEF = { fontSize: 12.5, lineHeight: 1.45, color: T.ink3, margin: "2px 0 6px" };
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const dayOf = d => DAY[new Date(String(d).slice(0, 10) + "T12:00:00Z").getUTCDay()];
-const money = cents => fmtWhole((Number(cents) || 0) / 100);
 const tabKey = uid => `steward.homeTab.${uid || "me"}`;
 export const openHomeTab = k => {
   window.dispatchEvent(new CustomEvent("steward:home-tab", { detail: k }));
@@ -44,7 +43,7 @@ export function HomePanel({ threadNode, userId, today, threads, threadOpen, fini
   const pick = k => { setTab(k); try { localStorage.setItem(tabKey(userId), k); } catch { /* private mode */ } };
   useEffect(() => { const on = e => pick(e.detail); window.addEventListener("steward:home-tab", on); return () => window.removeEventListener("steward:home-tab", on); }, []);
   const ty = cards && cards.thankYous, rg = cards && cards.recentGifts;
-  const counts = { thread: threadOpen, thanks: ty ? ty.n : null, gifts: rg ? rg.gifts : null, drift: drift ? drift.count : null };
+  const counts = { thread: threadOpen, thanks: ty ? (ty.ready != null ? ty.ready : ty.n) : null, gifts: rg ? rg.gifts : null, drift: drift ? drift.count : null };
   const who = (id, name) => <DonorLink id={id} onOpen={() => openProfile(id)} className="attn-donor-name" style={NAME}>{name}</DonorLink>;
 
   const body = () => {
@@ -72,14 +71,13 @@ export function HomePanel({ threadNode, userId, today, threads, threadOpen, fini
         </div>
       </>;
     }
+    // TRUST-3 item 2: the tab lists what it counts, the thank-you drafts ready; the gifts waiting with no draft are one
+    // line above them, whose number opens those gifts (the rows of gifts that were here counted something else).
     if (tab === "thanks") return ty ? <>
-      <p style={DEF}>{ty.sentence}</p>
-      {(ty.rows || []).slice(0, 6).map(g => (
-        <div key={g.id} style={LI}><span style={{ flex: 1, minWidth: 0 }}>{who(g.donorId, g.name)} <span style={{ color: T.ink2 }}>· {displayDateShort(g.date, new Date())}{g.fund ? ` · ${g.fund}` : ""}</span></span>
-          <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{money(g.cents)}</span></div>
-      ))}
-      {ty.n > 0 && <div style={{ paddingTop: 12, fontSize: 13.5 }}>
-        <Figure variant="inline" value={ty.n} label="Gifts waiting to be thanked" definition={ty.definition} source={ty.source} figureKey="home-thanks-tab" why={false} /> {ty.n === 1 ? "gift waits" : "gifts wait"} in all.</div>}
+      <p style={DEF}>{ty.n ? "Thank-you drafts ready to send. The number on the tab counts them." : ty.sentence}</p>
+      {/* TRUST-3 item 2: the tab's count is the drafts ready, the list below. Gifts with no draft yet are this line, and open. */}
+      {ty.undrafted > 0 && <div data-testid="home-thanks-undrafted" style={{ paddingTop: 12, fontSize: 13.5 }}>
+        <Figure variant="inline" value={ty.undrafted} label="Gifts waiting with no draft yet" definition="Gifts waiting to be thanked that have no thank-you draft ready yet. They are not in the list of drafts." source={ty.undraftedSource} figureKey="home-thanks-undrafted" why={false} /> {ty.undrafted === 1 ? "gift waits" : "gifts wait"} with no draft ready yet, so {ty.undrafted === 1 ? "it is" : "they are"} not in this list.</div>}
       {thankYouDrafts}
     </> : null;
     if (tab === "gifts") return rg ? <>
