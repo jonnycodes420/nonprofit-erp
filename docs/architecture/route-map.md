@@ -431,7 +431,7 @@ None.
 | `GET /legal/dpa` | `server/boot/steps-2.js` | the handler itself |
 | `GET /legal/dpa.pdf` | `server/boot/steps-2.js` | the handler itself |
 | `GET /ready` | `server/boot/steps-2.js` | the handler itself |
-| `GET /status/summary` | `server/boot/steps-2.js` | the handler itself |
+| `GET /status/summary` | `server/boot/steps-2.js` | `server/admin/statusHeading.js` serviceGapSentence(), statusHeading() |
 
 ## dataHealth
 
