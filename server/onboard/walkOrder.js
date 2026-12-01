@@ -1,10 +1,12 @@
 // server/onboard/walkOrder.js · ORDER-3 item 6. THE STAGING WALK'S ORDER LEG, ITS SERVER HALF.
 //
-// Every merge, the staging walk (scripts/ci/staging-walk.js, step 9) takes an order the whole way,
-// in Stripe test mode, on its own org: a yearly quote, Send to sign, she signs (a made-up person,
-// real clicks), test card 4242, then the walk checks the test subscription is interval year at
-// the quote's exact cents, the trial ends on the start day, $0 is charged today, and Billing says
-// the same. This is the check that would have caught 30 Nov before a link went out.
+// Every merge, the staging walk (scripts/ci/staging-walk.js, step 9) takes an order to Stripe, in test
+// mode, on its own org: a yearly quote, Send to sign, she signs (a made-up person, real clicks), the
+// card step opens Stripe's Checkout, then the walk checks what Stripe holds: interval year at the
+// quote's exact cents, $0 due today, the first charge on the start day, and Billing says the same.
+// This is the check that would have caught 30 Nov before a link went out. Typing card 4242 on Stripe's
+// hosted page is not automated: Stripe challenges an automated browser there (hCaptcha, 1 Dec), and
+// the walk does not get around that. The facts route still reads a subscription when one exists.
 //
 //   POST /staging/walk-order/start          the quote and Send to sign (sendToSign.js, the same call
 //                                           Jonathan's button makes, readiness refusal included), after
@@ -61,6 +63,9 @@ function mount(ctx) {
     const sub = row.subscription_id || (now && now.stripe_subscription_id !== snap.stripe_subscription_id ? now.stripe_subscription_id : null);
     const cus = row.customer_id || (now && now.stripe_customer_id_test !== snap.stripe_customer_id_test ? now.stripe_customer_id_test : null);
     if (sub) { try { await billingStripe.subscriptions.cancel(sub); out.subscriptionCanceled = sub; } catch (e) { out.subscriptionCanceled = e.code === "resource_missing" ? sub : `failed: ${e.message}`; } }
+    // The run's Checkout Session, if she never finished it, is expired so nothing can complete it later.
+    const [lk] = row.start_link_id ? await query(`SELECT stripe_session_id FROM start_links WHERE id = ?`, [row.start_link_id]) : [];
+    if (lk && lk.stripe_session_id) { try { const cs = await billingStripe.checkout.sessions.retrieve(lk.stripe_session_id); if (cs.status === "open") { await billingStripe.checkout.sessions.expire(cs.id); out.sessionExpired = cs.id; } } catch (e) { out.sessionExpired = `failed: ${e.message}`; } }
     if (cus) { try { await billingStripe.customers.del(cus); out.customerDeleted = cus; } catch (e) { out.customerDeleted = e.code === "resource_missing" ? cus : `failed: ${e.message}`; } }
     const cols = Object.keys(snap).filter(c => BILLING_COLUMNS.includes(c));
     if (cols.length) {
@@ -103,10 +108,21 @@ function mount(ctx) {
   app.get("/staging/walk-order/:id", requireAuth, requireAdmin, door, wrap(async (req, res) => {
     const [row] = await query(`SELECT * FROM staging_walk_orders WHERE id = ? AND org_id = ?`, [req.params.id, req.user.orgId]);
     if (!row) return res.status(404).json({ error: "not_found" });
-    const [link] = await query(`SELECT status, signed_at, completed_at, card_step_error FROM start_links WHERE id = ?`, [row.start_link_id]);
+    const [link] = await query(`SELECT status, signed_at, completed_at, card_step_error, stripe_session_id, first_charge_at FROM start_links WHERE id = ?`, [row.start_link_id]);
     const [org] = await query(`SELECT plan, subscription_status, stripe_subscription_id, stripe_customer_id_test, trial_ends_at FROM orgs WHERE id = ?`, [row.org_id]);
     const tz = await orgTzName(row.org_id);
-    const out = { order: { number: row.order_number, status: link ? link.status : null, cardStepError: link ? link.card_step_error : null }, subscription: null };
+    const out = { order: { number: row.order_number, status: link ? link.status : null, cardStepError: link ? link.card_step_error : null,
+      firstChargeDay: link && link.first_charge_at ? civilIn(link.first_charge_at, tz) : null }, session: null, subscription: null };
+    // The card step's Checkout Session, as Stripe holds it: what she will be billed, and what is due today. Stripe's hosted
+    // page challenges an automated browser (hCaptcha), so the walk reads the session itself rather than typing a card there.
+    if (link && link.stripe_session_id) {
+      const cs = await billingStripe.checkout.sessions.retrieve(link.stripe_session_id, { expand: ["line_items"] });
+      const li = (cs.line_items && cs.line_items.data && cs.line_items.data[0]) || {};
+      const pr = li.price || {};
+      out.session = { mode: cs.mode, status: cs.status, interval: pr.recurring ? pr.recurring.interval : null,
+        unitAmount: Number.isInteger(pr.unit_amount) ? pr.unit_amount : null, quantity: li.quantity || 1,
+        dueToday: Number.isInteger(cs.amount_total) ? cs.amount_total : null, currency: cs.currency };
+    }
     const subId = org && org.stripe_subscription_id !== (row.snapshot || {}).stripe_subscription_id ? org.stripe_subscription_id : null;
     if (subId) {
       const s = await billingStripe.subscriptions.retrieve(subId, { expand: ["latest_invoice"] });
@@ -120,7 +136,6 @@ function mount(ctx) {
         trialEnd: s.trial_end ? new Date(s.trial_end * 1000).toISOString() : null, trialEndDay: s.trial_end ? civilIn(s.trial_end * 1000, tz) : null,
         // What today cost her: the first invoice's paid amount (Stripe's whole cents) and how many charges went through.
         paidToday: inv && Number.isInteger(inv.amount_paid) ? inv.amount_paid : 0, paidCharges: (charges.data || []).filter(c => c.paid && !c.refunded && c.amount > 0).length };
-      if (!row.subscription_id) await run(`UPDATE staging_walk_orders SET subscription_id = ?, customer_id = ? WHERE id = ?`, [s.id, cus, row.id]);
     }
     res.json(out);
   }));

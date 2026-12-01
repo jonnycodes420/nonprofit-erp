@@ -16,11 +16,12 @@
 //                      the people list carries no Giving strength, and Home draws for her clean.
 //                      Skipped, and said so, until STAGING_WALK_OFFICER_PASSWORD is set
 //   9. an order        ORDER-3: a yearly quote and Send to sign (POST /staging/walk-order/start), she signs
-//                      on the order page with real clicks (a made-up person), test card 4242 on Stripe's
-//                      Checkout, then: the test subscription is interval year at the quote's exact cents,
-//                      its trial ends on the start day, $0 is charged today, and Billing says the same.
-//                      Always cleaned up after (the subscription canceled, the test customer deleted, the
-//                      walk org's billing columns back to the snapshot), pass or fail
+//                      on the order page with real clicks (a made-up person), the card step opens Stripe's
+//                      Checkout, and Stripe holds: interval year at the quote's exact cents, $0 due today, the
+//                      first charge on the start day (its own page says so), and Billing says the same.
+//                      (Typing card 4242 on Stripe's page is not automated: it challenges a robot browser.)
+//                      Always cleaned up after (the Checkout expired, any subscription canceled, the test
+//                      customer deleted, the walk org's billing columns back to the snapshot), pass or fail
 //
 // It writes only to the walk org (made-up people, seeded by scripts/ops/staging-seed.js),
 // never to the demo org Muse walks. It REFUSES to walk anything whose /health
@@ -220,21 +221,12 @@ async function messyImport(token) {
   step("7 and its five people are gone", !left.length, `still on the list 30 s after Undo: ${left.join(", ")}`);
 }
 
-// ORDER-3 item 6 · the order leg. Stripe's hosted Checkout, filled the way a person fills it.
-async function fillCheckout(page, name) {
-  await page.waitForURL(/checkout\.stripe\.com/, { timeout: 45000 });
-  const fill = async (sel, v) => { const el = page.locator(sel).first(); if (await el.isVisible({ timeout: 4000 }).catch(() => false)) { await el.click(); await el.fill(""); await el.pressSequentially(v, { delay: 25 }); return true; } return false; };
-  await page.locator("#cardNumber").first().waitFor({ state: "visible", timeout: 30000 });
-  await fill("#email", "signer.walk@walk.staging.invalid");
-  await fill("#cardNumber", "4242424242424242");
-  await fill("#cardExpiry", "1234");
-  await fill("#cardCvc", "123");
-  await fill("#billingName", name);
-  const country = page.locator("#billingCountry").first();
-  if (await country.isVisible({ timeout: 1000 }).catch(() => false)) await country.selectOption("US").catch(() => {});
-  await fill("#billingPostalCode", "10001");
-  await page.locator("button[type=submit], .SubmitButton").first().click();
-}
+// ORDER-3 item 6 · the order leg. Stripe's hosted Checkout challenges an automated browser (hCaptcha), and the walk
+// does not get around that: it reads what Stripe holds for the card step instead (its page's own words and the
+// Checkout Session through the server), which is where 30 Nov's failure was.
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const stripeDay = d => `${MONTHS[+d.slice(5, 7) - 1]} ${+d.slice(8, 10)}, ${d.slice(0, 4)}`;   // "December 11, 2026", as Checkout writes it
+const usdCents = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 async function orderLeg(token, page) {
   if (!page) { step("9 an order: the browser is there to sign", false, "no browser"); return; }
@@ -255,31 +247,27 @@ async function orderLeg(token, page) {
     const left = await page.waitForURL(/checkout\.stripe\.com/, { timeout: 45000 }).then(() => true).catch(() => false);
     const said = left ? "" : await page.locator("[data-order-error], [data-order-card-error]").first().innerText({ timeout: 2000 }).catch(() => "");
     if (!step("9 she signs, and the card step opens Stripe's Checkout", left, said || `the page stayed at ${page.url().replace(APP, "")}`)) return;
-    await fillCheckout(page, o.signer.name);
-    const back = await page.waitForURL(u => String(u).startsWith(APP + o.path) && /done=1/.test(String(u)), { timeout: 90000 }).then(() => true).catch(() => false);
-    if (!step("9 test card 4242 goes in, and Checkout comes back to her order", back, `Checkout stayed at ${page.url().slice(0, 80)}`)) return;
-    let f = null;
-    for (let i = 0; i < 40 && !(f && f.subscription && f.order.status === "completed"); i++) {
-      const r = await call("GET", `/staging/walk-order/${encodeURIComponent(o.id)}`, token);
-      f = r.body; if (!(f && f.subscription && f.order && f.order.status === "completed")) await new Promise(r2 => setTimeout(r2, 2000));
-    }
-    const sub = f && f.subscription;
-    if (!step("9 Stripe's webhook completes the order and its test subscription exists", sub && f.order.status === "completed", `after 80 s: ${JSON.stringify(f).slice(0, 160)}`)) return;
-    step(`9 the subscription is interval year at the quote's exact cents (${o.quoteCents})`, sub.interval === "year" && sub.unitAmount === o.quoteCents && sub.quantity === 1,
-      `interval ${sub.interval}, ${sub.unitAmount} cents × ${sub.quantity}`);
-    step(`9 its trial ends on the start day (${o.startOn})`, sub.trialEndDay === o.startOn, `trial ends ${sub.trialEndDay}`);
-    step("9 $0 is charged today", sub.paidToday === 0 && sub.paidCharges === 0, `paid today ${sub.paidToday} cents, ${sub.paidCharges} charge(s) went through`);
+    await page.waitForTimeout(4000);
+    const stripeText = (await page.evaluate(() => document.body.innerText).catch(() => "")).replace(/\s+/g, " ");
+    const want = `Then ${usdCents(o.quoteCents)} per year starting ${stripeDay(o.startOn)}`;
+    step(`9 Stripe's Checkout says "${want}"`, stripeText.includes(want), `Stripe's page says: ${(stripeText.match(/Then [^.]*?\d{4}/) || [stripeText.slice(0, 120)])[0]}`);
+    const f = (await call("GET", `/staging/walk-order/${encodeURIComponent(o.id)}`, token)).body || {};
+    const cs = f.session;
+    if (!step("9 Stripe holds the card step's Checkout Session", cs && cs.mode === "subscription", `session: ${JSON.stringify(cs || f).slice(0, 150)}`)) return;
+    step(`9 the subscription it makes is interval year at the quote's exact cents (${o.quoteCents})`, cs.interval === "year" && cs.unitAmount === o.quoteCents && cs.quantity === 1 && cs.currency === "usd",
+      `interval ${cs.interval}, ${cs.unitAmount} ${cs.currency} × ${cs.quantity}`);
+    step("9 $0 is due today", cs.dueToday === 0, `due today: ${cs.dueToday} cents`);
+    step(`9 the first charge is the start day (${o.startOn})`, f.order && f.order.firstChargeDay === o.startOn, `the order's first charge: ${f.order && f.order.firstChargeDay}`);
     const b = (await call("GET", "/billing/status", token)).body || {};
     const billCents = b.priceUsd != null ? Math.round(Number(b.priceUsd) * 100) : null;
-    const nextDay = b.nextChargeAt ? new Intl.DateTimeFormat("en-CA", { timeZone: o.tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(b.nextChargeAt)) : null;
-    step("9 Billing says the same: the order's plan, once a year, the same cents, first charge on the start day",
-      b.interval === "yearly" && billCents === o.quoteCents && nextDay === o.startOn && b.planLine && b.planLine.name === o.planName && !b.nextBand,
-      `Billing: ${b.planLine && b.planLine.name}, ${b.interval}, ${billCents} cents, next charge ${nextDay}${b.nextBand ? `, and a band move: ${b.nextBand.sentence}` : ""}`);
+    step("9 Billing says the same: the order's plan, once a year, the same cents, no band move",
+      b.priceSource === "order" && b.interval === "yearly" && billCents === o.quoteCents && b.planLine && b.planLine.name === o.planName && !b.nextBand,
+      `Billing: ${b.planLine && b.planLine.name}, ${b.priceSource}, ${b.interval}, ${billCents} cents${b.nextBand ? `, and a band move: ${b.nextBand.sentence}` : ""}`);
   } catch (e) {
     step("9 the order leg ran to the end", false, e.message.slice(0, 160));
   } finally {
     const c = await call("POST", `/staging/walk-order/${encodeURIComponent(o.id)}/cleanup`, token).catch(e => ({ status: 0, body: { message: e.message } }));
-    step("9 cleanup: the test subscription canceled, the test customer deleted, the walk org's billing back to the snapshot",
+    step("9 cleanup: the Checkout expired, the test customer deleted, the order retired, the walk org's billing back to the snapshot",
       c.status === 200 && c.body && c.body.ok, `cleanup answered ${c.status} ${JSON.stringify(c.body).slice(0, 150)}`);
   }
 }
