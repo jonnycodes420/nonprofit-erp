@@ -21,3 +21,11 @@
   whole. `scripts/ops/money1-cents-repair.js` is a dry run unless `--apply`.
 - **Planted.** The suite compiles the reader with its cents dropped and checks §1 goes red on exactly the three
   cases that carry cents; against main's code 15 checks were red.
+- **The 900 s Undo was a kept plan, not other orgs' rows.** The donors.people statement trigger joins old rows to
+  new; PL/pgSQL planned that join once per connection and kept it. On a connection whose first donors update was
+  one person, the 25,034-person trash UPDATE ran it as a nested loop (5,000 people: 0.9 s fresh, 72 s after a
+  one-person edit). The UPDATE branch now runs through EXECUTE (planned per statement), and the Undo recomputes
+  kept totals 500 people a statement through the one writer, not one per person. perf-app's workbook leg asserts
+  the Undo is under 120 s; its deadline is unchanged.
+- **Two stalled main-fixes.** #621 closed (main had the same wrap fix, 1b5cc18); #617 merged main in (one
+  conflict in staging-seed.js, both accounts kept) with auto-merge on.
