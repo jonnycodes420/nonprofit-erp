@@ -24,7 +24,9 @@ export function giftDeleteDialog({ receipts = [], refunds = 0, pairButton = "" }
   if (rc) parts.push(rc);
   // THANKS-1 item 3: the delete is a Recent changes line with Undo (none when its refunds go too).
   // NUMBERS-10: a delete that cancels a thank-you Steward made for the gift writes one timeline line, and Undo takes it away.
-  if (!(refunds > 0)) parts.push("Recent changes keeps an Undo for 30 days. If Steward made a thank-you step or task for this gift, it is cancelled and one line on their timeline says so; Undo brings both back.");
+  // NUMBERS-13 item 5: every delete writes that one line (giftThanks.js cancelLine), as a pledge delete does.
+  parts.push("One line on their timeline says the gift was deleted. If Steward made a thank-you step or task for it, that is cancelled, and the same line says so.");
+  if (!(refunds > 0)) parts.push("Recent changes keeps an Undo for 30 days; Undo brings the gift back and takes the line away.");
   return {
     title: "Delete this gift?",
     body: parts.join("\n\n"),

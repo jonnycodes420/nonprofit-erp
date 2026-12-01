@@ -15,7 +15,7 @@
     "client/src/components/Donors.jsx": 1,
     "client/src/components/Events.jsx": 5,
     "client/src/components/events/EventTicketTypes.jsx": 1,
-    "client/src/components/Finance.jsx": 11,
+    "client/src/components/Finance.jsx": 8,
     "client/src/components/finance/TxnSplit.jsx": 2,
     "client/src/components/Fundraising.jsx": 5,
     "client/src/components/gifts/FundField.jsx": 2,

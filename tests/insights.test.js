@@ -631,6 +631,27 @@ async function main() {
     const done = await five(AS_OF, "POST", `/${encodeURIComponent(d.id)}/done`);
     ok("§11 Done moves the person to the done strip and never brings anyone in", !!done && done.open.length === 4 && done.done.some(r => r.donorId === d.donorId && /done/.test(r.outcome))
        && !people(done).includes(d.donorId) && people(done).every(id => people(after).includes(id)), done && { open: people(done), done: done.done.map(r => [r.name, r.outcome]) });
+    // NUMBERS-13 item 4 (fleet: "Done on This week's five offers no Undo anywhere"): Done and Not now each answer with
+    // what their Undo reopens, the moves browser lists both, and Reopen puts each back: the row open, the outcome the
+    // Done wrote gone, and the person Not now brought in out again. Red on main: there is no /reopen (404).
+    const outcomesOf = async id => Number((await q(`SELECT COUNT(*)::int AS n FROM insight_outcomes WHERE org_id=$1 AND $2 = ANY(donor_ids)`, [ORG, id]))[0].n);
+    const handled = (await api("GET", `/home/moves/handled?asOf=${AS_OF}`, tok)).body || {};
+    ok("§11 the moves browser lists this week's Done and Not now, each with Reopen", done.undo && done.undo.id === d.id && after.undo && after.undo.id === first.id
+       && ["done", "not_now"].every(st => (handled.rows || []).some(r => r.kind === "five" && r.state === st && /reopen$/.test(r.reopen))), { undo: [done.undo, after.undo], rows: handled.rows });
+    const o0 = await outcomesOf(d.donorId);
+    const re1 = await api("POST", `/home/five/${encodeURIComponent(d.id)}/reopen?asOf=${AS_OF}`, tok, { asOf: AS_OF });
+    const v1 = await five(AS_OF);
+    ok("§11 Reopen on a Done puts the person back in the five and takes the Done's outcome away", re1.status === 200 && people(v1).includes(d.donorId) && !(v1.done || []).some(r => r.donorId === d.donorId)
+       && o0 >= 1 && (await outcomesOf(d.donorId)) === o0 - 1, { status: re1.status, body: re1.body, open: people(v1), o0 });
+    const re2 = await api("POST", `/home/five/${encodeURIComponent(first.id)}/reopen?asOf=${AS_OF}`, tok, { asOf: AS_OF });
+    const v2 = await five(AS_OF);
+    ok("§11 Reopen on a Not now puts the person back, and the one who came in for them goes back out", re2.status === 200 && people(v2).includes(first.donorId) && (!sixth || !people(v2).includes(sixth.donorId))
+       && JSON.stringify([...people(v2)].sort()) === JSON.stringify([...people(pv)].sort()), { status: re2.status, body: re2.body, open: people(v2), was: people(pv) });
+    const re3 = await api("POST", `/home/five/${encodeURIComponent(first.id)}/reopen?asOf=${AS_OF}`, tok, { asOf: AS_OF });
+    ok("§11 a second Reopen says it is already open and changes nothing", re3.status === 409 && /already open/.test(re3.body.sentence || ""), re3.body);
+    // Put the five back as the steps below expect it (Not now on the first, Done on the next).
+    await five(AS_OF, "POST", `/${encodeURIComponent(first.id)}/skip`, { why: "not_now" });
+    await five(AS_OF, "POST", `/${encodeURIComponent(d.id)}/done`);
     const tok2 = await (async () => { const u = "u2_" + ORG; await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Second Test','admin') ON CONFLICT DO NOTHING`, [u, ORG, `${u}@test.local`, bcrypt.hashSync(PASSWORD, 4)]); return login(`${u}@test.local`, PASSWORD); })();
     const other = await api("GET", `/home/five?asOf=${AS_OF}`, tok2);
     ok("§11 the five are per user: a second person in the org gets a fresh five on first open", other.status === 200 && other.body.preview === true && other.body.open.length === 5, other.body && people(other.body));

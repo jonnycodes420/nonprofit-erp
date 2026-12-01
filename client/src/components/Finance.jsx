@@ -34,6 +34,7 @@ import LedgerFoot from "./finance/LedgerFoot";   // NUMBERS-11 item 3: the gifts
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { ConnectionLines, FlowWord } from "./connections/flowParts";   // HONEST-1, HONEST-2
 import { ledgerAmountProblem } from "../lib/amountCheck";   // INPUT-1
+import { lineView, ledgerTotals } from "../../../shared/numbers/ledgerTotals";   // NUMBERS-13 item 1: one rule for a line and the totals row
 
 // ── Constants ──────────────────────────────────────────────────────────────
 // POLISH-5: the empty ledger's second sentence, one text node with its first.
@@ -1270,6 +1271,8 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
               fiscal) and collapses empty months into a single line instead of a
               wall of $0 bars. */}
           <SectionLabel>Monthly Breakdown · {summary?.monthlyLabel || ""}</SectionLabel>
+          {/* NUMBERS-13 item 1: the fleet saw November's net move while the gifts bar did not. Both were live; they count different rows. */}
+          <div data-testid="fin-breakdown-def" style={{ fontSize:12, color:T.ink3, margin:"-4px 0 12px" }}>Each month's net is every ledger line: gifts and money logged by hand, less refunds and money out. The gifts-only figure is This month's "Money in, by month".</div>
           {(() => {
             const months = summary?.monthly || [];
             const active = months.filter(m => m.income !== 0 || m.expense !== 0);
@@ -1391,9 +1394,10 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                       return (
                       <tr key={t.id + ":" + (t.fund_id || "")} data-testid={v.line ? "txn-split-line" : undefined} style={{ borderTop:"1px solid "+T.bg3, background: i%2===0?T.white:T.ground }}>
                         <td style={{ padding:"10px 14px", color:T.ink3, whiteSpace:"nowrap" }}>{displayDate(t.date)}</td>
-                        <td style={{ padding:"10px 14px", fontWeight:700, color:t.type==="income"?IN:OUT, whiteSpace:"nowrap", textAlign:"right" }}>
-                          {t.type === "income" ? "+" : "−"}{fmtFull(parseFloat(t.amount))}
-                        </td>
+                        {(() => { const lv = lineView(t);   // NUMBERS-13 item 1: a refund reads "−$15", as the total counts it
+                          return <td data-testid="txn-amount" data-kind={lv.kind} style={{ padding:"10px 14px", fontWeight:700, color:lv.kind==="in"?IN:OUT, whiteSpace:"nowrap", textAlign:"right" }}>
+                            {lv.sign}{fmtFull(lv.cents / 100)}{lv.kind === "refund" && <span style={{ display:"block", fontSize:10, fontWeight:600, color:T.ink3 }}>refund</span>}
+                          </td>; })()}
                         <td style={{ padding: v.line ? "10px 14px 10px 32px" : "10px 14px" }}>
                           <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
                             <span style={{ fontWeight:600, color:T.ink }}>{v.line ? `Part to ${t.fund_name || "a fund"}` : t.description}</span>
@@ -1428,11 +1432,15 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                   <tfoot>
                     <tr style={{ borderTop:"2px solid "+T.bg3, background:T.bg2 }}>
                       <td style={{ padding:"10px 14px", fontSize:12, fontWeight:700, color:T.ink3 }}>Totals</td>
-                      <td style={{ padding:"10px 14px", textAlign:"right" }}>
-                        <div style={{ fontSize:12, color:IN, fontWeight:700 }}>+{fmtFull(sortedTxns.filter(t=>t.type==="income").reduce((s,t)=>s+parseFloat(t.amount),0))}</div>
-                        <div style={{ fontSize:12, color:OUT, fontWeight:700 }}>−{fmtFull(sortedTxns.filter(t=>t.type==="expense").reduce((s,t)=>s+parseFloat(t.amount),0))}</div>
-                      </td>
-                      <td colSpan={4}/>
+                      {(() => { const tot = ledgerTotals(sortedTxns);   // NUMBERS-13 item 1: the rows above, added (shared/numbers/ledgerTotals.js)
+                        return <>
+                          <td data-testid="txn-totals" data-in={tot.inCents} data-refunded={tot.refundedCents} data-out={tot.outCents} style={{ padding:"10px 14px", textAlign:"right" }}>
+                            <div style={{ fontSize:12, color:IN, fontWeight:700 }}>+{fmtFull(tot.inCents / 100)}</div>
+                            {tot.refundedCents > 0 && <div style={{ fontSize:12, color:OUT, fontWeight:700 }}>−{fmtFull(tot.refundedCents / 100)} refunded</div>}
+                            <div style={{ fontSize:12, color:OUT, fontWeight:700 }}>−{fmtFull(tot.outCents / 100)}</div>
+                          </td>
+                          <td colSpan={4} data-testid="txn-totals-sentence" style={{ padding:"10px 14px", fontSize:12, color:T.ink3 }}>{tot.sentence}</td>
+                        </>; })()}
                     </tr>
                     <FundFootRow fund={fundShown} txns={sortedTxns} year={txnYear}/>
                   </tfoot>
@@ -1789,6 +1797,7 @@ function FinOverview({ onNavigate, ledgerEmpty }) {
           look like a busy one. */}
       <Card>
         <SectionLabel>Money in, by month</SectionLabel>
+        <div data-testid="fin-bars-def" style={{ fontSize:12, color:T.ink3, marginTop:2 }}>Gifts received each month. Money logged by hand and money out are in Overview's Monthly Breakdown, so its net can differ.</div>
         <div data-testid="fin-bars" style={{ display:"flex", alignItems:"flex-end", gap:6, height:120, marginTop:8 }}>
           {d.byMonth.map(m => (
             <button key={m.month} data-testid={"fin-bar-" + m.month} onClick={() => openMonth(m)}

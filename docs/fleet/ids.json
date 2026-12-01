@@ -2327,6 +2327,57 @@
    "test": "tests/fleet/W-1130-Order-03.test.js",
    "words": "'Current Plan' says 501 to 2,500 records (and so does Checkout's product name). Two lines further down, 'Band' says Up to 500 records and suggests '435 more records would put you in 501 to 2,500 records, at $399 a month'.",
    "evidence": ".claude/reports/ORDER-3.md"
+  },
+  {
+   "id": "W-1201-Donors-01",
+   "status": "fixed",
+   "build": "NUMBERS-13",
+   "test": "tests/fleet/W-1201-Donors-01.test.js",
+   "words": "Deleting a gift leaves no line on the donor profile timeline, although the delete dialog promises 'one line on their timeline says so'. The gift card and row simply vanish. Pledge deletes do leave lines.",
+   "evidence": ".claude/reports/NUMBERS-13.md"
+  },
+  {
+   "id": "W-1201-Finance-01",
+   "status": "fixed",
+   "build": "NUMBERS-13",
+   "test": "tests/fleet/W-1201-Finance-01.test.js",
+   "words": "Finance Transactions 2026 totals row is a stale snapshot: +$58,415.70 shown while its own rows sum to +$58,540.70 (five Dec 1 Fenwick $25 gifts missing from the total). Six readings in Wave 7: it never recomputes on reload, filter change, or year switch; the 2025 totals row computes live and foots exactly, so the 2026 row is specifically stuck.",
+   "evidence": ".claude/reports/NUMBERS-13.md",
+   "note": "Also: \"the Finance Overview Monthly Breakdown November net changed between waves ($29,105.70 to $29,133.20) while the by-month bar still says $29,105.70.\""
+  },
+  {
+   "id": "W-1201-Home-01",
+   "status": "fixed",
+   "build": "NUMBERS-13",
+   "test": "tests/fleet/W-1201-Home-01.test.js",
+   "words": "Home Today rail says 'Nothing due today' in both orgs while Tasks shows Today 6 and Overdue 67 (walk) and Today 3 and Overdue 29 (Harborlight).",
+   "evidence": ".claude/reports/NUMBERS-13.md",
+   "note": "Also: \"Thread 'See all 21' expands the right rail instead of the Thread list and omits the Thread's first item (Ondine)\" · \"Thread section headers count visible items not totals (Overdue shows 12, true 14).\""
+  },
+  {
+   "id": "W-1201-Home-02",
+   "status": "fixed",
+   "build": "NUMBERS-13",
+   "test": "tests/fleet/W-1201-Home-02.test.js",
+   "words": "Done on This week's five offers no Undo anywhere (Home, profile, moves browser, audit log all checked in Wave 7). One misclick costs a director their top move for the week with no recovery.",
+   "evidence": ".claude/reports/NUMBERS-13.md"
+  },
+  {
+   "id": "W-1201-Nav-01",
+   "status": "fixed",
+   "build": "NUMBERS-13",
+   "test": "tests/fleet/W-1201-Nav-01.test.js",
+   "words": "Direct /app/connections renders a blank main area for the director (twice), and /app/data-health and /app/datahealth render blank for the walker (twice each). The same content works through Settings and the Donors toolbar.",
+   "evidence": ".claude/reports/NUMBERS-13.md"
+  },
+  {
+   "id": "W-1201-Recurring-01",
+   "status": "fixed",
+   "build": "NUMBERS-13",
+   "test": "tests/fleet/W-1201-Recurring-01.test.js",
+   "words": "Recurring has five conflicting headline sets in the walk org (page MRR $20 and 1 sustainer; Monthly givers report 0; dashboard tile 0 plans and $0; Recurring dashboard $0; Groups monthly givers 2 people, neither of them the sustainer) and the same three unlabeled sets as prior nights in Harborlight (72 and $3,760; 73 and $3,785; 71 and $3,610).",
+   "evidence": ".claude/reports/NUMBERS-13.md",
+   "note": "Also: \"An offline plan whose next payment (Nov 27) is four days past is 'On track' everywhere ... the Past due filter returns zero rows for it.\""
   }
  ]
 }

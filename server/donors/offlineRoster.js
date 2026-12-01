@@ -15,7 +15,9 @@ const { planState, LABEL } = require("./offlinePlans");
 const { OFFLINE_MRR_SQL, OFFLINE_ACTIVE, MONTHLY_OF } = require("../../shared/numbers/offlineMrr");
 const INTERVAL = { weekly: "week", monthly: "month", quarterly: "quarter", annually: "year" };
 // The roster's status for an offline plan: the same three words a card plan's row can carry.
-const OFFLINE_STATUS = st => st.status === "cancelled" ? "canceled" : st.status === "behind" ? "behind" : "active";
+// NUMBERS-13 item 2: a plan more than GRACE_DAYS past its date is Past due, the word and the filter a card's
+// failure has; inside the grace it is Waiting, with the sentence that says why.
+const OFFLINE_STATUS = st => st.status === "cancelled" ? "canceled" : st.status === "behind" ? "past_due" : st.status === "waiting" ? "waiting" : "active";
 
 async function offlineRosterRows(query, orgId, today) {
   const plans = await query(
@@ -60,16 +62,5 @@ async function withOffline(query, orgId, today, cardRows) {
   for (const r of rows) r.canceledOn = r.canceledAt ? require("../../shared/numbers/orgTime").orgToday({ timezone: o && o.timezone }, new Date(r.canceledAt)) : null;   // ORG_TZ_SEAM_OK
   return rows;
 }
-// MRR: the card plans' monthly sum (computed by the route) plus the offline plans', and the sentence that says so.
-async function mrrWithOffline(query, orgId, today, cardMrr) {
-  const r2 = v => Math.round(v * 100) / 100;
-  const [off] = await query(OFFLINE_MRR_SQL, [orgId, today]);
-  const mrrCard = r2(cardMrr), mrrOffline = r2(parseFloat(off && off.mrr) || 0), n = (off && off.n) || 0;
-  const $m = v => "$" + v.toLocaleString("en-US", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
-  const plans = n === 1 ? "one offline plan" : `${n} offline plans`;
-  return { mrr: r2(mrrCard + mrrOffline), mrrCard, mrrOffline, offlineCount: n,
-    mrrWords: mrrOffline > 0 ? (mrrCard > 0 ? `${$m(r2(mrrCard + mrrOffline))} a month: ${$m(mrrCard)} by card, ${$m(mrrOffline)} from ${plans} recorded by staff.`
-      : `${$m(mrrOffline)} a month, all from ${plans} recorded by staff.`) : null };
-}
-
-module.exports = { offlineRosterRows, withOffline, mrrWithOffline, OFFLINE_MRR_SQL, OFFLINE_ACTIVE, MONTHLY_OF };
+// NUMBERS-13 item 2: MRR with the offline plans is shared/numbers/recurringPlans.js recurringHeadline.
+module.exports = { offlineRosterRows, withOffline, OFFLINE_MRR_SQL, OFFLINE_ACTIVE, MONTHLY_OF };

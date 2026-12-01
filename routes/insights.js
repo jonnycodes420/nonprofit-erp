@@ -114,7 +114,7 @@ async function deckFor(req) {
   const deck = require("../server/insights/actionWhy").fillWhy(await deckWithDrift(req, got.result.deck, asOf));
   return { asOf, deck, units: got.result.units || [], stale: got.stale };
 }
-require("../server/insights/weekFive").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, deckFor });
+require("../server/insights/weekFive").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, deckFor, asOfFor });
 require("../server/reports/homeCards").mount(app, { query, wrap, requireAuth, orgTz, orgToday, orgTime: ctx.orgTime, computeRetentionRate: ctx.computeRetentionRate });   // HOME-7: Home's panel, cards and rail
 
 app.get("/insights", requireAuth, wrap(async (req, res) => {

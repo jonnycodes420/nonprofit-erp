@@ -7,6 +7,14 @@
 // outside the pieces only wire the files together.
 "use strict";
 const { inOrgDays, orgDayOf, money, MONTHLY, STATUS_WORD } = require("./engine");
+// NUMBERS-13 item 2: "running" and the month are the one headline's rule (shared/numbers/recurringPlans.js).
+const RP = require("../../shared/numbers/recurringPlans");
+const { PERSON } = require("../../shared/numbers/households");
+const PLAN_ROWS = (amount, where) => `SELECT p.id, (CASE WHEN p.source = 'offline' THEN 'offline_plan' ELSE 'subscription' END) AS type, p.donor_id, d.name,
+         TO_CHAR(p.created_at, 'YYYY-MM-DD') AS date, ${amount} AS amount,
+         (CASE p.every WHEN 'year' THEN 'Yearly' WHEN 'quarter' THEN 'Quarterly' WHEN 'week' THEN 'Weekly' ELSE 'Monthly' END) || ' · ' || (CASE WHEN p.source = 'offline' THEN 'offline, recorded by staff' ELSE p.standing END) AS detail
+    FROM ${RP.PLANS()} p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
+   WHERE p.org_id = ? AND ${PERSON("d")} AND ${where}`;
 // Each piece is [its place in the original order, its sources].
 module.exports = [
 [20, {
@@ -19,9 +27,13 @@ module.exports = [
     params: { status: "word", endedSince: "date", recoveredSince: "date" },
     sentence: (p, dd) => p.endedSince ? `Every monthly gift that ended on or after ${dd(p.endedSince)}.`
       : p.recoveredSince ? `Every monthly gift whose card failed and then charged again, on or after ${dd(p.recoveredSince)}.`
+      : p.status === "running" ? "Every recurring plan running today: a card charging or past due, or an offline plan recorded by staff. Paused and ended plans are not counted."
+      : p.status === "offline" ? "Every offline plan recorded by staff that is active today."
       : p.status === "giving" ? "Every monthly gift charging successfully today."
       : p.status ? "Every monthly gift in this state today." : "Every monthly gift on file.",
     sql: (orgId, p) => {
+      if (p.status === "running" || p.status === "offline")
+        return { sql: PLAN_ROWS("ROUND(p.amount, 2)", p.status === "running" ? "p.running" : "p.standing = 'offline'"), args: [orgId] };
       const args = [orgId];
       let w = "";
       if (p.status === "giving") w += " AND s.status IN ('active','recovered')";
@@ -42,12 +54,9 @@ module.exports = [
     label: "Monthly giving",
     measure: () => "sum",
     params: {},
-    sentence: () => "Every monthly gift charging successfully today, at what it brings in each month. A yearly gift counts as a twelfth of its amount.",
+    sentence: () => "Every recurring plan running today (a card charging or past due, or an offline plan recorded by staff), at what it brings in each month. A yearly plan counts as a twelfth of its amount. Paused plans are not counted.",
     sql: orgId => ({
-      sql: `SELECT s.id, 'subscription' AS type, s.donor_id, d.name, TO_CHAR(s.created_at, 'YYYY-MM-DD') AS date,
-                   ${MONTHLY} AS amount, CASE WHEN s.interval = 'year' THEN 'Yearly, counted monthly' ELSE 'Monthly' END AS detail
-              FROM recurring_subscriptions s LEFT JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id
-             WHERE s.org_id = ? AND s.status IN ('active','recovered')`,
+      sql: PLAN_ROWS("p.monthly", "p.running"),
       args: [orgId],
       order: "amount DESC, id",
     }),
