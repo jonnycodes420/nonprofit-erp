@@ -197,11 +197,9 @@ function proposeMapping(headers) {
 function parseMoney(s) {
   const m = String(s || "").replace(/,/g, "").match(/\$?\s*(\d+(?:\.\d+)?)\s*(k|m|mm|million|thousand)?\b/i);
   if (!m) return null;
-  let n = Number(m[1]);
   const u = (m[2] || "").toLowerCase();
-  if (u === "k" || u === "thousand") n *= 1e3;
-  if (u === "m" || u === "mm" || u === "million") n *= 1e6;
-  return Number.isFinite(n) ? Math.round(n * 100) : null;
+  const scale = u === "k" || u === "thousand" ? 1e3 : u === "m" || u === "mm" || u === "million" ? 1e6 : 1;
+  return require("../../shared/numbers/amount").scaledCents(m[1], scale);   // MONEY-1: exact cents
 }
 function parseRange(s) {
   const t = String(s || "").trim();

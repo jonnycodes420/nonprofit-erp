@@ -48,6 +48,7 @@
 // any real single gift and below the point where integer arithmetic in JS gets
 // interesting (Number.MAX_SAFE_INTEGER is ~9e15 cents).
 const MAX_CENTS = 100_000_000_00;
+const AMOUNT = require("../../shared/numbers/amount");   // MONEY-1: the one amount reader
 // IMPORT-11: the one sentence for a gift over it, on the gift form, the import
 // preview and the receipt alike (shared/importRowChecks.js keeps the same words).
 const OVER_CAP_WORDS = "over $100,000,000, the most one gift can be in Steward";
@@ -60,7 +61,7 @@ const OVER_CAP_WORDS = "over $100,000,000, the most one gift can be in Steward";
 // could not be read is not a $0.00 gift, and BUILD-72 Part 1's whole point is
 // that a row must never leave the pipeline without being recorded.
 //
-// Accepts: 33.33 · "33.33" · "$33.33" · "1,234.56" · " 33.33 " · 33 · "33"
+// Accepts: 33.33 · "33.33" · "$33.33" · "1,234.56" · " 33.33 " · 33 · "33" · "(1,200.00)" · "USD 75" · "75."
 function toCents(input) {
   if (input === null || input === undefined || input === "") return null;
   if (typeof input === "number") {
@@ -68,13 +69,10 @@ function toCents(input) {
     return clamp(roundHalfUp(input * 100));
   }
   if (typeof input !== "string") return null;
-  // Strip currency symbols, thousands separators and surrounding whitespace.
-  // A leading minus survives — refunds and adjustments are real.
-  const cleaned = input.trim().replace(/[$\s,]/g, "");
-  if (!/^-?\d*\.?\d+$/.test(cleaned)) return null;
-  const n = Number(cleaned);
-  if (!Number.isFinite(n)) return null;
-  return clamp(roundHalfUp(n * 100));
+  // MONEY-1: text is read by the one reader (shared/numbers/amount.js), in
+  // integer cents. It used to strip every comma, so "6345,50" became $634,550.
+  const r = AMOUNT.readAmount(input);
+  return r.cents == null ? null : clamp(r.cents);
 }
 
 // `n * 100` is the one place binary floating point can bite: 33.33 * 100 is

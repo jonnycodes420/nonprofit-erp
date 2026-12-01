@@ -196,7 +196,7 @@ export function matchInstallment(donorId, cents, installments = []) {
 export function buildDepositPlan({ rows = [], refused = [], donors = [], funds = [], installments = [],
                                    defaultFundId = null, slipTotal = null, depositDate = null,
                                    resolutions = {} } = {}) {
-  const c = v => { const m = normalizeMoney(v); return m.value == null ? null : Math.round(m.value * 100); };
+  const c = v => { const m = normalizeMoney(v); return m.cents == null ? null : m.cents; };   // MONEY-1: integer cents from the reader
   const lines = [];
 
   for (const r of refused) {

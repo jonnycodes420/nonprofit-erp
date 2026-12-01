@@ -1,6 +1,7 @@
 // shared/agentShape.js — BUILD-97 Part 3. THE AGENT YOU CAN TELL WHAT TO DO.
 import { clipAtWord } from "./askGuide.js";
 import { countLabel } from "./countWords.js";
+import AMOUNT_READER from "./numbers/amount.js";   // MONEY-1: the one amount reader
 //
 // BUILD-75 C.2 drew the line and it has not moved:
 //
@@ -808,22 +809,11 @@ const GIFT_NEWS = [
   /\b(a|an|another)\s+\$?[\d,.]+\s*(k|thousand|dollars?)?\s*(gift|donation|cheque|check)\s+from\b/,
 ];
 const SEGMENT = /\b(everyone|everybody|anyone|all|each|every|who gave|who have|who has|donors who|people who)\b/;
-const AMOUNT_RES = [
-  /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(k|thousand)?\b/i,
-  /\b(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(k|thousand)?\s*(dollars|bucks|usd)\b/i,
-];
+// MONEY-1: the one reader (shared/numbers/amount.js). The pattern here read
+// "$1.5k" as $1,000 (the cents were dropped whenever a k followed).
 export function parseAmountCents(text) {
-  const t = String(text || "");
-  for (const re of AMOUNT_RES) {
-    const m = t.match(re);
-    if (!m) continue;
-    let dollars = Number(m[1].replace(/,/g, ""));
-    const cents = m[2] ? Number(m[2].padEnd(2, "0")) : 0;
-    if (m[3]) dollars *= 1000;
-    const total = dollars * 100 + (m[3] ? 0 : cents);
-    if (Number.isFinite(total) && total > 0) return total;
-  }
-  return null;
+  const hit = AMOUNT_READER.amountInText(String(text || ""));
+  return hit && hit.cents > 0 ? hit.cents : null;
 }
 export function isGiftNews(text) {
   const t = String(text || "").toLowerCase();

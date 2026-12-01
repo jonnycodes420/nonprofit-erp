@@ -1,4 +1,4 @@
-import { YEAR_HDR_PAT, normalizeHeader, eitherContainsTokenRun, autoDetectTxMapping, normalizeMoney, normalizeDate } from "../../../../shared/importShape";
+import { YEAR_HDR_PAT, normalizeHeader, eitherContainsTokenRun, autoDetectTxMapping, normalizeMoney, moneyOptsFor, normalizeDate } from "../../../../shared/importShape";
 import { candidateLine } from "../../lib/candidateLine";   // POLISH-7: email, city and last gift for each candidate
 import { normalizeNameForDonorMatch, donorsFromUnmatchedGifts } from "../../../../shared/giftFileDonors.js";
 import { useState, useEffect, useMemo } from "react";
@@ -238,6 +238,9 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
     }
     const gifts = [];
     const refusedDates = [];
+    // MONEY-1: a column's amounts are read with its own convention (European only when the column's are).
+    const colMemo = new Map();
+    const colOpts = h => { if (!colMemo.has(h)) colMemo.set(h, moneyOptsFor(parsed.rows.map(r => r[h]))); return colMemo.get(h); };
     if (effectiveFormat === "wide") {
       if (!wideDonorNameCol && !wideDonorEmailCol) {
         setErr("Select at least one donor identifier column (name or email)."); return;
@@ -249,7 +252,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
         const rawEmail = wideDonorEmailCol ? String(row[wideDonorEmailCol] || "").trim() : "";
         if (!rawName && !rawEmail) continue;
         for (const yc of activeCols) {
-          const { value: amtVal } = normalizeMoney(row[yc.col]);
+          const { value: amtVal } = normalizeMoney(row[yc.col], colOpts(yc.col));
           const amt = round2(amtVal);
           if (amt <= 0) continue;
           const match = matchDonorForGift(rawName, rawEmail, donors);
@@ -263,7 +266,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
         const rawName  = txMap.donorName  ? String(row[txMap.donorName]  || "").trim() : "";
         const rawEmail = txMap.donorEmail ? String(row[txMap.donorEmail] || "").trim() : "";
         if (!rawName && !rawEmail) continue;
-        const { value: amtVal } = normalizeMoney(row[txMap.amount]);
+        const { value: amtVal } = normalizeMoney(row[txMap.amount], colOpts(txMap.amount));
         const amt = round2(amtVal);
         if (amt <= 0) continue;
         const rawDate = txMap.date ? row[txMap.date] : null;

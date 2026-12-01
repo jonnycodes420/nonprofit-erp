@@ -43,7 +43,8 @@ const usd = c => "$" + (Number(c) / 100).toLocaleString("en-US", { minimumFracti
 const dayWords = d => (d && DATE_RE.test(String(d).slice(0, 10)) ? `${MONTHS[Number(String(d).slice(5, 7)) - 1]} ${Number(String(d).slice(8, 10))}, ${String(d).slice(0, 4)}` : "");
 const civil = (t, tz = "America/New_York") => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
 const daysBetween = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / DAY);
-const toCents = v => { if (v === "" || v == null) return null; const n = Number(String(v).replace(/[$,\s]/g, "")); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
+const AMOUNT_READER = require("../../../shared/numbers/amount");   // MONEY-1: the one amount reader
+const toCents = v => { if (v === "" || v == null) return null; const c = AMOUNT_READER.centsOf(v); return c == null ? NaN : c; };   // MONEY-1: the one reader
 
 // ── The plans a quote can name (Sales settings → Plans) ─────────────────────
 function tierOr(id) { return PRICING.TIERS.find(t => t.id === id) || PRICING.TIERS.find(t => t.featured) || PRICING.TIERS[0]; }

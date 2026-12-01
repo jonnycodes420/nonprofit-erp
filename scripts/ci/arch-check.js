@@ -200,6 +200,12 @@ const planPriceLine = l => PRICE_KEY.test(l) || (PLAN_WORDS.test(l) && (planFigu
 const isCommentLine = l => /^\s*(\/\/|\*|\/\*|\{\s*\/\*)/.test(l);
 const countPlanPrices = f => read(f).split("\n").filter(l => !isCommentLine(l) && planPriceLine(l)).length;
 
+// MONEY-1: text into money goes through shared/numbers/amount.js. A parseFloat,
+// parseInt or Number( on a money field outside shared/numbers/ is a second reader.
+// Counted per file and only goes down (the stored-value reads that predate it are
+// in the baseline); a new one goes red.
+const MONEY_PARSE = /\b(parseFloat|parseInt|Number)\s*\(\s*(String\s*\(\s*)?[\w.?$[\]"'`]*?\b\w*(amount|amt|price|cents|dollars|total_giving|totalGiving|fee|money|fmv|raised)\w*\b/i;
+const countMoneyParse = f => read(f).split("\n").filter(l => !isCommentLine(l) && MONEY_PARSE.test(l.replace(/\/\/.*$/, ""))).length;
 const UNWIRED = require("./unwired-controls");   // GUARD-1
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|avif)$/i;
 const IMAGE_OK = f => f.startsWith("client/src/assets/") || f.startsWith("assets/");
@@ -318,6 +324,11 @@ const CHECKS = {
     what: "a disabled <button> with no title or aria-describedby saying why (in-flight disables excepted)",
     measure: files => Object.fromEntries(files.filter(UNWIRED.isClient).map(f => [f, UNWIRED.disabledNoReason(read(f))]).filter(([, n]) => n > 0)),
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} disabled button(s) that don't say why (baseline ${base || 0}); add a title naming what it waits for` : null,
+  },
+  "money-parse": {
+    what: "parseFloat, parseInt or Number( on a money field outside shared/numbers/ (read text with shared/numbers/amount.js)",
+    measure: files => Object.fromEntries(files.filter(f => isAppCode(f) && !f.startsWith("shared/numbers/") && !/^client\/(dist|public)\//.test(f)).map(f => [f, countMoneyParse(f)]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} money parse line(s) (baseline ${base || 0}); read an amount with shared/numbers/amount.js (readAmount, centsOf) and a stored one with server/money/money.js storedCents` : null,
   },
   "big-images": {
     what: `committed images over ${IMAGE_MAX / 1024} KB outside client/src/assets/ and assets/ (a hard rule)`,

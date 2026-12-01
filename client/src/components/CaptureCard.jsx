@@ -5,6 +5,7 @@
 // with several possible records shows the choices, an unsure fund is drawn in
 // brass, and an amount the two readings of a check do not agree on is blank.
 import { useState } from "react";
+import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
 import { T } from "./shared";
 import { apiFetch } from "../api";
 import { errorMessage } from "../lib/domainError";
@@ -27,11 +28,8 @@ const SKIP_REASONS = [
 const FREQUENCIES = [["one_time", "All at once"], ["monthly", "Monthly"], ["quarterly", "Quarterly"], ["annually", "Yearly"]];
 
 const money = c => "$" + (Number(c || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const toCents = s => {
-  const t = String(s ?? "").replace(/[$,\s]/g, "");
-  if (!t || !/^\d+(\.\d{0,2})?$/.test(t)) return null;
-  return Math.round(Number(t) * 100);
-};
+// MONEY-1: the one reader (shared/numbers/amount.js). A check is never negative.
+const toCents = s => { const c = AMOUNT_READER.centsOf(s); return c != null && c >= 0 ? c : null; };
 const centsToInput = c => (c == null ? "" : (Number(c) / 100).toFixed(2));
 // A check is dated the way people write: 10/14/2026, or October 9, 2026.
 // Month first (US checks); a date that cannot be read stays blank, never today.

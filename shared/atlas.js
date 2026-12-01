@@ -21,7 +21,8 @@
 // change and a restart, never a build.
 import AD from "./atlasDates.js";
 import { READING_OFF } from "./atlasReading.js";   // ATLAS-10 item 7   // ATLAS-5: dates in code, in the org's day
-import { aboutInstruction } from "./draftAbout.js";   // FLOWS-18: the About note opens the draft
+import { aboutInstruction } from "./draftAbout.js";
+import AMOUNT from "./numbers/amount.js";   // MONEY-1: the one amount reader   // FLOWS-18: the About note opens the draft
 
 export const ATLAS_DEFAULT_NAME = "Atlas";
 
@@ -172,15 +173,13 @@ const UNITS = { zero: 0, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5
   twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 const SCALE = { hundred: 100, thousand: 1000, grand: 1000, k: 1000, million: 1e6, m: 1e6 };
 // "$10,000", "10k", "five grand", "twenty-five thousand dollars", "$2.5 million" -> cents, or null.
+// MONEY-1: the digits are read by the one reader (shared/numbers/amount.js),
+// to the cent. This read "$6,345.50" as $6,345: its comma-grouped pattern had
+// no room for cents (ATLAS-14). Only the number words below are Atlas's own.
 export function amountFromWords(text) {
   const t = String(text || "").toLowerCase().replace(/[–—]/g, "-");
-  let m = t.match(/\$\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|thousand|grand|m|million)?\b/);
-  if (!m) m = t.match(/\b(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|thousand|grand|million)\b/);
-  if (!m) { const d = t.match(/\b(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s+(?:dollars|bucks)\b/); if (d) m = [d[0], d[1], ""]; }
-  if (m) {
-    const n = Number(m[1].replace(/,/g, "")) * (m[2] ? SCALE[m[2]] : 1);
-    return n > 0 ? Math.round(n * 100) : null;
-  }
+  const hit = AMOUNT.amountInText(t);
+  if (hit) return hit.cents > 0 ? hit.cents : null;
   // Number words: "five grand", "twenty five thousand dollars", "a thousand dollars".
   const w = t.match(/\b((?:(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|and)[\s-]+)+)(thousand|grand|million|dollars|bucks)\b/);
   if (!w) return null;

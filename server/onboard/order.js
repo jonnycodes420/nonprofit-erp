@@ -39,13 +39,12 @@ const SHORT_TERMS = [
 ];
 
 const clean = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
+const AMOUNT_READER = require("../../shared/numbers/amount");   // MONEY-1: the one amount reader
 const toCents = v => {
   if (v === "" || v == null) return null;
-  if (typeof v === "number") return Math.round(v * 100);
-  const s = String(v).replace(/[$,\s]/g, "");
-  if (/^waived$/i.test(s)) return 0;
-  const n = Number(s);
-  return Number.isFinite(n) ? Math.round(n * 100) : NaN;
+  if (/^\s*waived\s*$/i.test(String(v))) return 0;
+  const c = AMOUNT_READER.centsOf(v);   // MONEY-1: the one reader
+  return c == null ? NaN : c;
 };
 
 // What Jonathan typed → the order as stored (start_links.order_json), or an error.
