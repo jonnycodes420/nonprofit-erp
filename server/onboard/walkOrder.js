@@ -112,7 +112,7 @@ function mount(ctx) {
     if (!sent.ok) return res.status(409).json({ ...sent, id, step: "send_to_sign" });   // the readiness sentence, when billing isn't ready
     const [q] = await query(`SELECT price_cents, plan_name FROM sales_quotes WHERE id = ?`, [saved.id]);
     if (req.audit) req.audit.summary = `Staging walk: order ${sent.orderNumber} made by Send to sign (yearly, ${q.price_cents} cents, starts ${startOn})`;
-    res.status(201).json({ ok: true, id, orderNumber: sent.orderNumber, path: sent.path, quoteCents: Number(q.price_cents), planName: q.plan_name, startOn, tz,
+    res.status(201).json({ ok: true, id, orderNumber: sent.orderNumber, path: sent.path, quoteCents: q.price_cents, planName: q.plan_name, startOn, tz,
       signer: { name: `${SIGNER.first} ${SIGNER.last}`, title: SIGNER.title } });
   }));
 
@@ -132,9 +132,10 @@ function mount(ctx) {
       const charges = cus ? await billingStripe.charges.list({ customer: cus, limit: 20 }) : { data: [] };
       const inv = s.latest_invoice && typeof s.latest_invoice === "object" ? s.latest_invoice : null;
       out.subscription = { id: s.id, status: s.status, interval: price.recurring ? price.recurring.interval : price.interval || null,
-        unitAmount: price.unit_amount != null ? Number(price.unit_amount) : Number(price.amount), quantity: Number(item.quantity || 1),
+        unitAmount: Number.isInteger(price.unit_amount) ? price.unit_amount : Number.isInteger(price.amount) ? price.amount : null, quantity: item.quantity || 1,
         trialEnd: s.trial_end ? new Date(s.trial_end * 1000).toISOString() : null, trialEndDay: s.trial_end ? civilIn(s.trial_end * 1000, tz) : null,
-        paidToday: inv ? Number(inv.amount_paid || 0) : 0, charged: (charges.data || []).filter(c => c.paid && !c.refunded).reduce((n, c) => n + Number(c.amount || 0), 0) };
+        // What today cost her: the first invoice's paid amount (Stripe's whole cents) and how many charges went through.
+        paidToday: inv && Number.isInteger(inv.amount_paid) ? inv.amount_paid : 0, paidCharges: (charges.data || []).filter(c => c.paid && !c.refunded && c.amount > 0).length };
       if (!row.subscription_id) await run(`UPDATE staging_walk_orders SET subscription_id = ?, customer_id = ? WHERE id = ?`, [s.id, cus, row.id]);
     }
     res.json(out);

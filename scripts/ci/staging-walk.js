@@ -268,7 +268,7 @@ async function orderLeg(token, page) {
     step(`9 the subscription is interval year at the quote's exact cents (${o.quoteCents})`, sub.interval === "year" && sub.unitAmount === o.quoteCents && sub.quantity === 1,
       `interval ${sub.interval}, ${sub.unitAmount} cents × ${sub.quantity}`);
     step(`9 its trial ends on the start day (${o.startOn})`, sub.trialEndDay === o.startOn, `trial ends ${sub.trialEndDay}`);
-    step("9 $0 is charged today", sub.paidToday === 0 && sub.charged === 0, `paid today ${sub.paidToday} cents, charged ${sub.charged} cents`);
+    step("9 $0 is charged today", sub.paidToday === 0 && sub.paidCharges === 0, `paid today ${sub.paidToday} cents, ${sub.paidCharges} charge(s) went through`);
     const b = (await call("GET", "/billing/status", token)).body || {};
     const billCents = b.priceUsd != null ? Math.round(Number(b.priceUsd) * 100) : null;
     const nextDay = b.nextChargeAt ? new Intl.DateTimeFormat("en-CA", { timeZone: o.tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(b.nextChargeAt)) : null;

@@ -78,8 +78,9 @@ async function check({ stripe, env = process.env, now = Date.now() } = {}) {
           unreachable = true; break outer;
         }
         const iv = price && price.recurring ? price.recurring.interval : null;
-        const count = price && price.recurring ? Number(price.recurring.interval_count || 1) : 1;
-        const cents = price ? Number(price.unit_amount) : NaN;
+        // Stripe answers whole cents and a whole count; anything else is "no amount" (never parsed).
+        const count = price && price.recurring ? (price.recurring.interval_count || 1) : 1;
+        const cents = price && Number.isInteger(price.unit_amount) ? price.unit_amount : NaN;
         if (!price || price.active === false) add("inactive", `${w.env} is archived in Stripe`, { env: w.env, band: w.band.id });
         else if (String(price.currency || "usd").toLowerCase() !== "usd" || cents !== w.cents || iv !== w.interval || count !== 1)
           add("amount", `${w.env} is ${Number.isFinite(cents) ? usd(cents) : "no amount"}${per(iv)} in Stripe, and pricing.js says ${usd(w.cents)}${per(w.interval)}`, { env: w.env, band: w.band.id });
