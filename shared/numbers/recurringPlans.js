@@ -37,7 +37,7 @@ function PLANS(today) {
   const offRunning = OFFLINE_ACTIVE("pl").replace("?", offDay);
   return `(
     SELECT rs.id, rs.org_id, rs.donor_id, 'card'::text AS source, rs.amount::numeric AS amount,
-           CASE WHEN rs.interval = 'year' THEN 'year' ELSE 'month' END::text AS every,
+           COALESCE(NULLIF(rs.interval, ''), 'month')::text AS every,   -- the plan's own interval: a quarterly card plan is not monthly (FLOWS-2)
            ROUND(CASE WHEN rs.interval = 'year' THEN rs.amount / 12.0 ELSE rs.amount END, 2) AS monthly,
            (CASE WHEN rs.status IN (${q(CHARGING)}) THEN 'charging' WHEN rs.status IN (${q(PAST_DUE)}) THEN 'past due'
                  WHEN rs.status = 'paused' THEN 'paused' ELSE 'ended' END)::text AS standing,

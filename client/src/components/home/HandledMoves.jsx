@@ -7,15 +7,17 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { DonorLink } from "../RecordLink";
+import { useLive } from "../../lib/liveRead";
 
 const LNK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
 
-export default function HandledMoves({ isReadOnly, onNavigate, onReopened }) {
-  const [data, setData] = useState(null);
+export default function HandledMoves({ isReadOnly, onNavigate, onReopened, initial = null }) {
+  const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(null);
   const [msg, setMsg] = useState(null);
   const read = () => apiFetch("/home/moves/handled").then(setData).catch(() => setData({ rows: [], failed: true }));
-  useEffect(() => { read(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!initial) read(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("home.handled", ["insights", "task", "gift"], () => read());   // a move marked or reopened anywhere is read again
   if (!data || (!data.rows.length && !msg)) return null;
   const reopen = async r => {
     setBusy(r.id); setMsg(null);
