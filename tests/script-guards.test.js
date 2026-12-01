@@ -210,6 +210,9 @@ const GUARDED_WRITERS = [
   // checks "unknown" where no real connection was measured. Dry run by default; --apply writes through
   // writerDbUrl, one audit row per org. org_creo skipped.
   "honest4-repair",
+  // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
+  // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
+  "honor1-repair",
   // FLOWS-16: rewrites Atlas proposal lines that said "Saved 0 things." to "Nothing was saved.". Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo skipped.
   "flows16-saved-zero",
@@ -347,6 +350,8 @@ const PROD_READONLY = [
   "import14-funds-and-restores-readonly",
   // TYPES-1: counts, by org, rows stored before TYPES-1 that break its type rules, and sheet imports whose refunds were set aside; READ ONLY, no --apply.
   "types1-census-readonly",
+  // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
+  "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.
   "money1-cents-census-readonly",
   // FLOWS-4: counts stale "Missed you" drafts, tasks on archived events, hours and meeting notes saved twice; SELECTs only, no --apply.

@@ -20,6 +20,8 @@
 //   §3 a read-only org: the preview and the write refuse with the sentence.
 //   §5 couples: a middle initial, a double surname, a suffix or a title is one
 //      person; Data health proposes no couple from the people-shapes names.
+//   §6 HONOR-1 item 4: a file of nothing readable is refused in plain words, and an
+//      email-only row is asked about as a person with no gift (see honor1() below).
 //
 // HOW IT GOES RED ON MAIN: rowLedger does not exist and the name-only rows are
 // labels (§1: 13 of 20, 0 of 8 on the one-column file), "Mailing Zip" and
@@ -245,9 +247,37 @@ async function directory() {
   await q(`UPDATE orgs SET subscription_status='active' WHERE id=$1`, [ORG]);
 }
 
+// HONOR-1 item 4 (W-1201-Imports-04, -05). A file that isn't people or gifts is refused in one sentence, and a row
+// that only has an email (even in the Name column, even short a cell) is asked about as a person with no gift.
+// HOW IT GOES RED ON MAIN: the junk file gets the "nothing" mapping question and the commit answers 409
+// questions_open; "jo@…,,2026-11-17" is set aside as 'the amount "2026-11-17" is not a number' and never asked.
+async function honor1() {
+  const Rm = await reader();
+  const grid = t => t.trim().split("\n").map(l => l.split(","));
+  const junk = Rm.understand({ sheets: [{ name: "Sheet1", grid: grid("hello there this is not\na spreadsheet at all\njust some words") }], fileName: "notes.txt", today: TODAY });
+  ok("§6 a file with no column readable as people or gifts is refused in one sentence, no mapping question",
+    junk.refused && junk.refused.sentence === "This file doesn't have any columns Steward can read as people or gifts." && !junk.questions.some(x => x.id === "nothing"), JSON.stringify([junk.refused, junk.questions.map(x => x.id)]));
+  const named = Rm.understand({ sheets: [{ name: "Sheet1", grid: grid("Name,Email,Amount,Date\nAda Quillfeather,ada@six.invalid,50,2026-10-10\nBo Rennickson,bo@six.invalid,75,2026-10-11") }], fileName: "g.csv", today: TODAY });
+  ok("§6 a readable file is never refused", !named.refused && named.gifts.length === 2, named.refused);
+  const body = "Name,Email,Amount,Date\nAda Quillfeather,ada@six.invalid,50,2026-10-10\nBo Rennickson,bo@six.invalid,75,2026-10-11\nCy Ballardine,cy@six.invalid,20,2026-10-12\njo@six.invalid,,2026-10-17\n,lu@six.invalid,2026-10-17";
+  const e1 = Rm.understand({ sheets: [{ name: "Sheet1", grid: grid(body) }], fileName: "g.csv", today: TODAY });
+  const eq = e1.questions.find(x => x.id === "emailOnly");
+  ok("§6 both email-only rows are asked about (the email in the Name column too), never 'is not a number' or a column shift",
+    eq && eq.count === 2 && e1.aside.filter(a => a.emailOnly).length === 2 && !e1.aside.some(a => /not a number|shifted/.test(a.reason)), JSON.stringify([eq && eq.count, e1.aside.map(a => a.reason)]));
+  const e2 = Rm.understand({ sheets: [{ name: "Sheet1", grid: grid(body) }], fileName: "g.csv", today: TODAY, answers: { emailOnly: "name" } });
+  ok("§6 'Use the email as their name' makes each a person with no gift; the three gifts stand",
+    e2.gifts.length === 3 && ["jo@six.invalid", "lu@six.invalid"].every(e => e2.people.some(p => p.name === e && !p.roles.includes("donor"))) && e2.aside.length === 0,
+    JSON.stringify([e2.gifts.length, e2.people.map(p => [p.name, p.roles]), e2.aside]));
+  const ORG = "org_honor1_import6";
+  const tok = await freshOrg(ORG, "Honor One Six");
+  const c = await api("POST", "/sheet-import/commit", tok, { fileName: "notes.txt", sheets: [{ name: "Sheet1", grid: grid("hello there this is not\na spreadsheet at all") }], answers: {}, importId: "imp_honor1_six_junk" });
+  const wrote = await one("SELECT COUNT(*)::int AS n FROM imports WHERE org_id=$1", [ORG]);
+  ok("§6 the write refuses it with the same sentence, writing nothing", c.status === 422 && c.body.error === "not_people_or_gifts" && c.body.sentence === junk.refused.sentence && wrote.n === 0, JSON.stringify([c.status, c.body, wrote]));
+}
+
 (async () => {
   // each section runs on its own, so a red one never hides the next
-  for (const [name, fn] of [["§1", everyRow], ["§2", addressColumns], ["§5", couples], ["§0 §3 §5", directory]]) {
+  for (const [name, fn] of [["§1", everyRow], ["§2", addressColumns], ["§5", couples], ["§0 §3 §5", directory], ["§6", honor1]]) {
     try { await fn(); } catch (e) { ok(`${name} ran to the end`, false, e.stack); }
   }
   await closeDb();

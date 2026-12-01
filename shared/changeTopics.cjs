@@ -56,6 +56,8 @@ const SILENT = [
   /^request_keys$/,
   // ORDER-3: the staging walk's order runs (snapshot and cleanup); only the walk reads them, on staging.
   /^staging_walk_orders$/,
+  // HONOR-1: the gift IDs imports wrote, kept past an undo; only the import preview reads them, and it reads them itself.
+  /^import_gift_ids$/,
 ];
 
 // The topics a write to `table` reaches: [] for a silent table, ["other"] for

@@ -39,6 +39,7 @@ import { rowChecks, rowCheckLists } from "./importRowChecks.js";   // IMPORT-11:
 import * as GR from "./importGiftRules.js";
 import { typeSaysPledge, typeSaysPayment, linkTypePayments, softCreditPeople } from "./importTypeWords.js";   // IMPORT-14: a plain file's pledges and soft credits   // IMPORT-13: one gift per ID, unreadable dates, total lines, email-only rows
 import { saysSoftCredit } from "./importRowKind.js";   // TYPES-1: one rule for a row's kind
+import { hasReadableColumn, NOT_PEOPLE_OR_GIFTS, EMAIL_CELL_RE, personFlagQuestions } from "./importUnreadable.js";   // HONOR-1: a file that is not people or gifts, a lone email, a person's flags
 import { GIFT_EXTRA_HEADER_ROLES, GIFT_EXTRA_ROLE_LABELS, SOFT_CREDIT_STATUS, softCreditRow, takeGiftExtras, settleGiftExtras } from "./giftExtras.js";   // IMPORT-12
 import { RESTRICTION_CODES, MAILING_REMOVE_RE, SHARED_PHONE_MAX, countLines,
   demotePeopleSheetAmounts, mergedLinesOf, partnersAndHouseholds, spouseQuestion, choiceLines, amountChecks, importButtonSentence,
@@ -1146,7 +1147,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   // ("Ivy (send with Harlan's) Brooks", "**Gideon Pratt") is moved off it.
   const noteRows = [], namesCleaned = [];
   const merged = [];   // IMPORT-5 (7c): rows read into a person already on the list
-  const occ = new Map(), rowCk = rowChecks(answers), idOnce = GR.giftIdOnce(), emailOnlyUsed = [];
+  const occ = new Map(), rowCk = rowChecks(answers), idOnce = GR.giftIdOnce(), emailOnlyUsed = []; let amountColumnCents = 0;   // HONOR-1: the file's own Amount column, every row
   const sourceFile = s(fileName) || "your file";
   const personGiftCents = new Map();   // for "Gave at dinner" checks
   const keptHeaders = new Map();       // header → { header, sheet, count }
@@ -1171,7 +1172,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       if (b.blank || b.repeatHeader) continue;
       const cells = b.cells;
       const filled = cells.filter(c => !isBlank(c));
-      const nameText = nameCols.map(c => s(cells[c.index])).filter(Boolean).join(" ");
+      const nameText = nameCols.map(c => s(cells[c.index])).filter(Boolean).join(" "), ac = t.kind === "gifts" && moneyCols.find(m => m.role === "amount"), acV = ac ? moneyOf(cellOf(t, b, ac)) : null; if (acV != null) amountColumnCents += cents(acV);
       // FIX-59: a note typed as a row under its person ("2 Vegan") is that person's note, never a person
       {
         const noteText = nameRoleCols.map(c => s(cells[c.index])).filter(Boolean).join(" ");
@@ -1194,7 +1195,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       if (filled.length === 1 && !moneyCols.some(m => !isBlank(cells[m.index]))) {
         const lbl = filled[0];
         const aName = t.kind === "people" && nameCols.some(c => s(cells[c.index]) === lbl) && !SECTION_LABEL_RE.test(lbl) && !NOTE_LINE(lbl);
-        if (!aName && !NUMERIC_TOTAL_RE.test(lbl)) { notes.push({ sheet: t.sheet, line: b.line, text: lbl, label: true, ...(NOTE_LINE(lbl) ? { noteLine: true } : {}) }); continue; }
+        if (!aName && !NUMERIC_TOTAL_RE.test(lbl) && !EMAIL_CELL_RE.test(lbl)) { notes.push({ sheet: t.sheet, line: b.line, text: lbl, label: true, ...(NOTE_LINE(lbl) ? { noteLine: true } : {}) }); continue; }
       }
       const moneyHere = moneyCols.filter(m => moneyOf(cellOf(t, b, m)) != null);
       // IMPORT-10 (shared/totalRows.js): a total is a short label in a label's place, never a row
@@ -1230,11 +1231,12 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       let email = s(get(b, "email")).toLowerCase();
       if (email && placeholder.email.has(email)) email = "";
       const extId = s(get(b, "externalId"));
+      let emailNoGift = false; if (!EMAIL_CELL_RE.test(email) && EMAIL_CELL_RE.test(s(who.name)) && !placeholder.email.has(s(who.name).toLowerCase())) { email = s(who.name).toLowerCase(); who.name = ""; }   // HONOR-1: an email in the name column (or alone on the row) is a row with only an email, never a label
       if (!s(who.name) && email) {   // IMPORT-13: only an email asks once; set aside by default
         const amtV = amtCol ? moneyOf(cellOf(t, b, amtCol)) : null, row = { sheet: t.sheet, line: b.line, email, cents: amtV != null ? cents(amtV) : null };
-        if (!byEmail.has(email) && answers.emailOnly !== "name") { aside.push({ ...row, who: email, reason: GR.EMAIL_ONLY_REASON(email, b.width != null ? { cells: b.width, header: t.header.length } : null), emailOnly: email }); continue; }
+        if (!byEmail.has(email) && answers.emailOnly !== "name") { aside.push({ ...row, who: email, reason: GR.EMAIL_ONLY_REASON(email, b.width != null && b.width > t.header.length ? { cells: b.width, header: t.header.length } : null), emailOnly: email }); continue; }   // HONOR-1: only a row wider than its header reads shifted
         if (!byEmail.has(email)) emailOnlyUsed.push(row);
-        who.kind = "person"; who.name = email; who.people = [{ name: "" }];
+        who.kind = "person"; who.name = email; who.people = [{ name: "" }]; emailNoGift = amtV == null;   // HONOR-1: no amount is a person with no gift, never "is not a number"
       }
       const nameKey = who.kind + ":" + who.name.toLowerCase().replace(/[^a-z0-9& ]/g, "").replace(/\s+/g, " ");
       let pkey = null, linkedBy = null;
@@ -1397,7 +1399,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         lastPerson = person;
         return person;
       };
-      if (t.kind === "people") { ensure(); continue; }
+      if (t.kind === "people" || emailNoGift) { ensure(); continue; }
 
       // ── layer 3: money
       const amtRaw = get(b, "amount");
@@ -1681,7 +1683,8 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
                         suggestedEventName, suggestedDate: answers.suggestedDate || null, canUseEventDate: !!eventWanted });
   }
   // nothing readable at all is a question too, never "0 donors + 0 gift rows"
-  if (!usable.length) {
+  const refused = !usable.length && !hasReadableColumn(tables, profileColumn, { today }) ? { sentence: NOT_PEOPLE_OR_GIFTS } : null;   // HONOR-1: nothing readable as people or gifts is one sentence, no mapping screen
+  if (!usable.length && !refused) {
     questions.push({ id: "nothing", kind: "nothing", text: "Steward could not find names or amounts in this file. Which sheet holds your people or gifts, and which columns are the names and amounts?" });
   }
   // help on columns blocks the import; informational help does not
@@ -1734,8 +1737,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   const mergedLines = mergedLinesOf(merged);
   const { spouseLinks, householdGroups, householdLine } = partnersAndHouseholds(peopleList, answers);
   if (spouseLinks.length) questions.push(spouseQuestion(spouseLinks, answers));
-  const noteQ = GR.applyNoteFlags(peopleList, answers);   // IMPORT-13: "Mark them as the notes say", never ticked for her
-  if (noteQ) questions.push(noteQ);
+  questions.push(...personFlagQuestions(peopleList, answers, sourceFile));   // HONOR-1: a column's or a note's flag is asked, ticked by default
   const { commsLines, prefNotes, prefNotePeople } = choiceLines(peopleList);
   const persons = peopleList.reduce((a, p) => a + Math.max(1, p.people.length), 0);
   // IMPORT-6 · EVERY ROW ACCOUNTED FOR (shared/importRows.js)
@@ -1794,7 +1796,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       columns: t.cols.map(c => ({ index: c.index, header: c.header, role: c.role, roleLabel: c.role ? ROLE_LABELS[c.role] : null, by: c.by,
         reason: c.disposition === "skipped" ? c.skipReason : c.reason, disposition: c.disposition, links: !!c.links, sample: c.profile.sample })),
       refused: t.refused })),
-    people: peopleList, gifts, pledges, aside, refunds, softCredits: soft.credits, totals, flags, notes, questions, help, nearMisses, totalOfChecks, totalChecks, checkLine: checkHeadline(usable.reduce((a, t) => a + (t.readCount || 0), 0), totalChecks), peopleSheetGifts, merged, rowAccount, rowLedger, commsLines, prefNotes, mergedLines, countLines: null, householdGroups: [...householdGroups].map(([k, g]) => ({ key: k, ...g })), householdLine,
+    refused, amountColumnCents: giftTables.length ? amountColumnCents : null, emailOnlyNoAmount: [...aside.filter(a => a.emailOnly), ...emailOnlyUsed].filter(r => r.cents == null).length, people: peopleList, gifts, pledges, aside, refunds, softCredits: soft.credits, totals, flags, notes, questions, help, nearMisses, totalOfChecks, totalChecks, checkLine: checkHeadline(usable.reduce((a, t) => a + (t.readCount || 0), 0), totalChecks), peopleSheetGifts, merged, rowAccount, rowLedger, commsLines, prefNotes, mergedLines, countLines: null, householdGroups: [...householdGroups].map(([k, g]) => ({ key: k, ...g })), householdLine,
     nearDuplicates: nearDupes, noteRows, namesCleaned, giftsDeposited: answers.giftsDeposited === "no" ? "no" : "yes",
     addressExample: (() => { const p = peopleList.find(x => x.addressFrom); return p ? { from: p.addressFrom, address: p.address, address2: p.address2, city: p.city, state: p.state, zip: p.zip } : null; })(),
     columns: columnList, columnAccount, keptHeaders: [...keptHeaders.values()], notesSheets, figureChecks, sheetKindRefused,

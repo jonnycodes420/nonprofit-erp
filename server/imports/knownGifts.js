@@ -38,7 +38,7 @@ function moveAside(u, rows, why) {
   for (const g of rows) { const a = { sheet: g.sheet, line: g.line, who: g.who, cents: g.cents, ...why(g) }; u.aside.push(a); (L.setAside || (L.setAside = [])).push(a); }
 }
 
-async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {} }) {
+async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZone = null }) {
   const out = { changed: [], alreadyHere: 0, twinsHeld: 0, refundsMatched: 0 };
   const gifts = u.gifts.filter(g => g.kind === "gift");
   // ── 1. gift IDs the org already holds
@@ -59,21 +59,29 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {} }) {
     if (!samePerson) diffs.push("the file now gives it to someone else");
     changed.push({ g, h, was, samePerson, sentence: `${g.externalId} ${diffs.join("; ")}` });
   }
+  // HONOR-1: a gift ID no live gift holds, but an undone import wrote, is still known: another amount is asked about
+  const LEDGER = require("./giftIdLedger");
+  const gone = await LEDGER.undoneByExternalId(query, orgId, ids.filter(x => !byExt.has(x)), timeZone);
+  for (const g of gifts) {
+    const r = g.externalId && !byExt.has(String(g.externalId)) && gone.get(String(g.externalId));
+    if (r && r.cents !== g.cents) changed.push({ g, h: null, was: r.cents, samePerson: false, undone: true, sentence: LEDGER.undoneSentence(g.externalId, r, g.cents) });
+  }
   const update = answers.changedGifts === "update";
   u.giftUpdates = update ? changed.filter(x => x.samePerson).map(x => ({ giftId: x.h.id, donorId: x.h.donor_id, externalId: x.g.externalId, sheet: x.g.sheet, line: x.g.line,
     before: { cents: x.was, date: day(x.h.date) }, after: { cents: x.g.cents, date: day(x.g.date) } })) : [];
   // an update is the one gift edited, never a new one; a gift for someone else is always set aside
   const updated = new Set(update ? changed.filter(x => x.samePerson).map(x => x.g) : []);
   if (updated.size) { u.gifts = u.gifts.filter(g => !updated.has(g)); const c = u.counts || {}; c.gifts = Math.max(0, (c.gifts || 0) - updated.size); c.giftCents = Math.max(0, (c.giftCents || 0) - [...updated].reduce((n, g) => n + g.cents, 0)); }
-  const asideNow = changed.filter(x => !updated.has(x.g));
+  // HONOR-1: "Update to the file's amount" on a gift whose import was undone brings it in at the file's amount (there is no gift to edit)
+  const asideNow = changed.filter(x => !updated.has(x.g) && !(update && x.undone));
   moveAside(u, asideNow.map(x => x.g), g => {
     const x = changed.find(y => y.g === g);
-    return { reason: `changed since your last import: ${x.sentence}`, changed: { giftId: x.h.id, externalId: g.externalId, wasCents: x.was, fileCents: g.cents, wasDate: day(x.h.date), fileDate: day(g.date), samePerson: x.samePerson } };
+    return { reason: `changed since your last import: ${x.sentence}`, changed: { giftId: x.h ? x.h.id : null, undone: !!x.undone, externalId: g.externalId, wasCents: x.was, fileCents: g.cents, wasDate: x.h ? day(x.h.date) : null, fileDate: day(g.date), samePerson: x.samePerson } };
   });
   out.changed = changed.map(x => ({ sheet: x.g.sheet, line: x.g.line, who: x.g.who, externalId: x.g.externalId, wasCents: x.was, fileCents: x.g.cents, sentence: `${x.sentence}`,
-    updated: updated.has(x.g), samePerson: x.samePerson }));
+    updated: updated.has(x.g) || !!(update && x.undone), samePerson: x.samePerson, undone: !!x.undone }));
   if (changed.length) {
-    const canUpdate = changed.some(x => x.samePerson);
+    const canUpdate = changed.some(x => x.samePerson || x.undone);
     u.questions.push({ id: "changedGifts", kind: "changedGifts", optional: true, default: "aside", answer: update ? "update" : "aside", chosen: answers.changedGifts === "update" || answers.changedGifts === "aside",
       count: changed.length, rows: out.changed,
       text: `${plural(changed.length, "gift has", "gifts have")} changed since your last import: ${changed.slice(0, 3).map(x => x.sentence).join(". ")}${changed.length > 3 ? " …" : ""}.`,

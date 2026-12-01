@@ -43,11 +43,13 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
     out.refunds = ref.length; out.refundCents = ref.reduce((t, r) => t + r[2].cents, 0); out.refundedInFull = full.length;
   }
   // soft credits: recognition on the person thanked
-  const sc = [];
+  const sc = [], held = new Set();
   for (const c of u.softCredits || []) {
-    const giftId = giftIdByRow.get(c.giftRowId), donorId = personId.get(c.personKey);
-    if (giftId && donorId && c.cents > 0) sc.push([newId("gsc"), giftId, donorId, c.cents / 100]);
+    // HONOR-1: a soft-credit row whose gift was already in Steward credits that gift (server/imports/softCreditsHeld.js)
+    const giftId = c.existingGiftId || giftIdByRow.get(c.giftRowId), donorId = personId.get(c.personKey);
+    if (giftId && donorId && c.cents > 0) { const id = newId("gsc"); sc.push([id, giftId, donorId, c.cents / 100]); if (c.existingGiftId) held.add(id); }
   }
+  out.heldSoftCreditIds = [];   // Undo takes these away: the gifts they stand on were not this file's
   for (let k = 0; k < sc.length; k += 1000) {
     const b = sc.slice(k, k + 1000);
     const wrote = await query(`INSERT INTO gift_soft_credits (id, org_id, gift_id, donor_id, amount, role, created_by, created_by_name)
@@ -55,6 +57,7 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
         ON CONFLICT (gift_id, donor_id) DO NOTHING RETURNING id`,
       [orgId, who.id, who.name, b.map(x => x[0]), b.map(x => x[1]), b.map(x => x[2]), b.map(x => x[3])]);
     out.softCredits += wrote.length;
+    for (const w of wrote) if (held.has(w.id)) out.heldSoftCreditIds.push(w.id);
   }
   // tributes and anonymous
   const tr = [], an = [];
