@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1865 routes · 279 screens · 8 Two sources rows
+1868 routes · 279 screens · 8 Two sources rows
 
 ## Two sources
 
@@ -33,17 +33,20 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /ops` | `server/admin/opsRoutes.js` | `server/admin/board.js` readBoard(), summarize()<br>`server/admin/opsImports.js` deriveBoard(), morning(), readImports()<br>`server/admin/opsMap.js` mergeBoard()<br>`server/admin/opsMapRoutes.js` readChecks()<br>`server/admin/opsSources.js` readSnapshot()<br>`server/connections/asks.js` readAsks()<br>`server/perf/capacity.js` read()<br>`server/perf/pageTiming.js` summary() |
 | `POST /ops/checks` | `server/admin/opsMapRoutes.js` | `server/admin/opsMap.js` itemsFromChecks(), lettersOf(), norm(), readMap() |
 | `GET /ops/checks/:id/shot` | `server/admin/opsMapRoutes.js` | the handler itself |
+| `GET /ops/fleet-verdicts` | `server/admin/gate/gateRoutes.js` | `server/admin/gate/verification.js` recentBuilds()<br>`server/admin/shipSources.js` |
 | `GET /ops/flow` | `server/admin/opsJourneyRoutes.js` | `server/admin/opsFlow.js` buildFlow(), readFlow() |
 | `POST /ops/imports` | `server/admin/opsImportRoutes.js` | `server/admin/opsImports.js` ensureTable() |
 | `POST /ops/imports/preview` | `server/admin/opsImportRoutes.js` | the handler itself |
+| `GET /ops/invariants` | `server/admin/gate/gateRoutes.js` | `server/admin/shipSources.js` REPO(), gh() |
+| `POST /ops/invariants/decide` | `server/admin/gate/gateRoutes.js` | `server/admin/shipSources.js` REPO(), gh() |
 | `GET /ops/journey` | `server/admin/opsJourneyRoutes.js` | `server/admin/opsJourney.js` journeyOf(), readFacts()<br>`server/admin/opsMap.js` demoHref()<br>`server/admin/opsSources.js` customerOrgs() |
 | `GET /ops/map` | `server/admin/opsMapRoutes.js` | `server/admin/opsImports.js` currentBoard()<br>`server/admin/opsMap.js` buildMap(), readMap() |
 | `GET /ops/numbers` | `server/admin/opsNumbersRoutes.js` | `server/admin/opsNumbers.js` card() |
 | `POST /ops/numbers/check-org` | `server/admin/opsNumbersRoutes.js` | `server/jobs/jobQueue.js` enqueue() |
 | `POST /ops/numbers/test-org` | `server/admin/opsNumbersRoutes.js` | the handler itself |
-| `GET /ops/pricing` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrgs(), termSentence()<br>`shared/numbers/records.js`<br>`shared/pricing.js` bandById(), bandPrice(), planDisplayName()<br>→ `shared/numbers/households.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js` |
-| `POST /ops/pricing/:orgId/terms` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrg(), readTerm(), setTerm(), termSentence()<br>→ `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
-| `POST /ops/pricing/terms/:id/end` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` endTerm(), priceOfOrg()<br>→ `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
+| `GET /ops/pricing` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrgs(), termSentence()<br>`shared/numbers/records.js`<br>`shared/pricing.js` bandById(), bandPrice(), planDisplayName()<br>→ `shared/numbers/households.js`, `shared/numbers/money.js`, `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
+| `POST /ops/pricing/:orgId/terms` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrg(), readTerm(), setTerm(), termSentence()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
+| `POST /ops/pricing/terms/:id/end` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` endTerm(), priceOfOrg()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
 | `POST /ops/pricing/terms/:id/stripe` | `server/admin/opsPricingRoutes.js` | `server/admin/quotePrice.js` ensureQuotePrices() |
 | `POST /ops/rollback` | `server/admin/shipRoutes.js` | the handler itself |
 | `POST /ops/sales/activities` | `server/admin/sales/routes.js` | `server/admin/sales/activities.js` create() |
@@ -72,7 +75,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `POST /ops/sales/deals/:id/next-step` | `server/admin/sales/routesE.js` | `server/admin/sales/now.js` acceptNext() |
 | `GET /ops/sales/deals/:id/orders` | `server/admin/sales/routesH.js` | `server/onboard/order.js` signedStamp()<br>`server/onboard/startLink.js` linkState()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
 | `POST /ops/sales/deals/:id/partners` | `server/admin/sales/routesB.js` | `server/admin/sales/partners.js` attach()<br>→ `shared/numbers/partnerPayout.js` |
-| `GET /ops/sales/deals/:id/quotes` | `server/admin/sales/routesC.js` | `server/admin/sales/quotes.js` forDeal(), plansOf()<br>`server/admin/sales/sendToSign.js` canOrder(), ordersFor()<br>→ `shared/numbers/orderFigures.js` |
+| `GET /ops/sales/deals/:id/quotes` | `server/admin/sales/routesC.js` | `server/admin/sales/quotes.js` forDeal(), plansOf()<br>`server/admin/sales/sendToSign.js` canOrder(), ordersFor()<br>`shared/pricing.js` ANNUAL_MONTHS()<br>→ `shared/numbers/orderFigures.js` |
 | `POST /ops/sales/deals/:id/quotes` | `server/admin/sales/routesC.js` | `server/admin/sales/quotes.js` save() |
 | `POST /ops/sales/deals/:id/send-to-sign` | `server/admin/sales/routesC.js` | `server/admin/sales/sendToSign.js` sendToSign()<br>→ `shared/numbers/orderFigures.js` |
 | `POST /ops/sales/deals/:id/stage` | `server/admin/sales/routes.js` | `server/admin/sales/records.js` setStage() |
@@ -361,7 +364,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /billing/donor-band` | `routes/billing.js` | the handler itself |
 | `POST /billing/donor-band/dismiss` | `routes/billing.js` | the handler itself |
 | `GET /billing/invoices` | `server/billing/invoices.js` | the handler itself |
-| `GET /billing/status` | `routes/billing.js` | `server/admin/priceTerms.js` priceOfOrg()<br>`server/billing/closeLink.js` firstChargeSentence()<br>`shared/numbers/orgTime.js` civilOf()<br>→ `shared/numbers/records.js` |
+| `GET /billing/status` | `routes/billing.js` | `server/admin/priceTerms.js` priceOfOrg()<br>`server/billing/closeLink.js` firstChargeSentence()<br>`shared/numbers/orgTime.js` civilOf()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/records.js` |
 | `POST /billing/trial-reminders/run` | `routes/billing.js` | the handler itself |
 | `POST /lost-and-found/benchmark` | `routes/billing.js` | the handler itself |
 | `POST /lost-and-found/lead` | `routes/billing.js` | `server/admin/sales/inbound.js` after() |
@@ -828,7 +831,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `DELETE /finance/transactions/:id` | `routes/finance.js` | `routes/removal.js` removeThrough() |
 | `GET /financials` | `routes/finance.js` | the handler itself |
 | `POST /financials/month` | `routes/finance.js` | the handler itself |
-| `GET /mailbox` | `routes/finance.js` | `server/connections/checks.js` mailboxBadge()<br>`server/orgs/orgKind.js`<br>`server/shared/oauthFlow.js` oauthEnv() |
+| `GET /mailbox` | `routes/finance.js` | `server/connections/checks.js` mailboxBadge()<br>`server/orgs/orgKind.js`<br>`server/shared/oauthFlow.js` oauthEnv()<br>→ `shared/numbers/orgTime.js` |
 | `POST /mailbox/:provider/pause` | `routes/finance.js` | the handler itself |
 | `POST /mailbox/:provider/sync` | `routes/finance.js` | the handler itself |
 | `POST /mailbox/forget` | `routes/finance.js` | the handler itself |
@@ -1487,7 +1490,7 @@ LEDGER-1 or a later build makes each one a single source.
 | `GET /ops/onboarding/readouts` | `server/onboard/opsBoardRoutes.js` | `server/insights/insightsData.js` insightsFor()<br>`server/onboard/dayOne.js` readout()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/index.js`, `shared/numbers/ask.js`, `shared/numbers/onboardTotals.js`, `shared/numbers/pledges.js`, `shared/numbers/tags.js` |
 | `GET /ops/onboarding/stuck` | `server/onboard/opsConciergeRoutes.js` | `server/onboard/stuck.js` list() |
 | `GET /public/start/:token` | `server/onboard/startRoutes.js` | `server/onboard/orderRoutes.js` confirmation(), page(), signatureOf()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
-| `GET /public/start/:token/order.pdf` | `server/onboard/orderRoutes.js` | `server/onboard/startLink.js` linkState(), sha256()<br>→ `shared/numbers/orgTime.js` |
+| `GET /public/start/:token/order.pdf` | `server/onboard/orderRoutes.js` | `server/onboard/startLink.js` linkState()<br>→ `shared/numbers/orgTime.js` |
 | `POST /public/start/:token/sign` | `server/onboard/startRoutes.js` | `server/onboard/orderRoutes.js` confirmation(), page(), sign(), signatureOf()<br>`server/onboard/startComplete.js` stampPaperDone()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
 
 ## org

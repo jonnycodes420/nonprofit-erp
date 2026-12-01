@@ -19,6 +19,8 @@
 // The panel shows the last three runs with their counts.
 "use strict";
 
+const W = require("../../shared/connectionWords.js");   // HONEST-5 item 2: one silence count
+const OT = require("../../shared/numbers/orgTime.js");
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DUE_AFTER_MS = 23 * 60 * 60 * 1000;   // the job ticks hourly; an org is checked once a day
 const LOCK_TIMEOUT = "1s";
@@ -90,7 +92,7 @@ function reasonsOf(card, facts = {}) {
   if (card.credentialHeld === false) r.push("no sign-in held");
   if (card.oauthProvider && facts.oauthReady === false) r.push("connecting turned off");
   if (card.status === "broken") r.push("last check failed");
-  if (card.status === "quiet" && card.silentDays != null) r.push(`nothing in ${card.silentDays} days`);
+  if (card.status === "quiet" && card.silentDays != null) r.push(W.quietReason(card.silentDays));
   if (card.kind === "own_stripe" && card.takesGifts === false) r.push("giving pages off");
   if (card.kind === "bookkeeping" && card.provider === "quickbooks") {
     const q = facts.qbo;
@@ -127,7 +129,7 @@ function badgeOf(card, { reasons = [], checks = [], now = null, example = false 
   // connection quiet past its own rhythm can't say Connected whatever its last check read.
   if (example) return out("example");
   if (card.status === "quiet" && !reasons.some(r => /^nothing in /.test(r)))
-    reasons = [...reasons, card.silentDays != null ? `nothing in ${card.silentDays} days` : "quiet past its rhythm"];
+    reasons = [...reasons, card.silentDays != null ? W.quietReason(card.silentDays) : "quiet past its rhythm"];
   if (reasons.length) return out("attention", reasons.slice(0, 2).join(", "));
   const last = checks[0];
   if (!last) return out("attention", "not checked yet");
@@ -160,18 +162,41 @@ function checkSentence(chk) {
   return `${monDay(chk.at)} · ${parts.length ? parts.join(", ") + " · " : ""}${verdict}`;
 }
 
+// HONEST-5 item 2 (the fleet: "nothing in 69 days" in the history beside "70 days" on the card). A check
+// STORES the day a source went quiet ("nothing since Sep 20, 2026"), never a count that is wrong tomorrow,
+// and every READ says the live count from the org's own today, the same number the card says. Rows
+// written before this build stored "nothing in N days"; they are read back to their day (the check's
+// own day in the org's zone, less N) and said the same way, so no row needs repairing.
+const STORED_QUIET = /^nothing since ([A-Z][a-z]{2} \d{1,2}, \d{4})$/;   // "nothing since Sep 20, 2026"
+const OLD_QUIET = /^nothing in (\d+) days?$/;
+function storedReasons(card, reasons) {
+  return reasons.map(r => OLD_QUIET.test(r) && card.lastGiftDate ? `nothing since ${W.sinceWords(card.lastGiftDate)}` : r);
+}
+function liveReason(r, { checkedAt, tz, today }) {
+  let last = null;
+  const s = STORED_QUIET.exec(r), o = OLD_QUIET.exec(r);
+  if (s) { const t = Date.parse(s[1] + " 12:00 UTC"); last = isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); }
+  else if (o) last = W.lastDayFrom(Number(o[1]), OT.orgToday({ timezone: tz }, new Date(checkedAt)));
+  if (!last || !today) return r;
+  return `${W.quietReason(W.silentDaysOf(last, today))}, since ${W.sinceWords(last)}`;
+}
 // The newest three runs of every card in an org, newest first.
-async function recentChecks(query, orgId, per = 3) {
+async function recentChecks(query, orgId, per = 3, { now = null } = {}) {
   await ready();
   const rows = await query(
     `SELECT card_key, checked_at, ok, reasons, counts FROM (
        SELECT c.*, ROW_NUMBER() OVER (PARTITION BY card_key ORDER BY checked_at DESC, id DESC) AS rn
          FROM connection_checks c WHERE org_id = ?) x
       WHERE rn <= ? ORDER BY card_key, checked_at DESC`, [orgId, per]);
+  const [org] = rows.length ? await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]) : [null];
+  const tz = (org && org.timezone) || "America/New_York";
+  const today = OT.orgToday({ timezone: tz }, now ? new Date(now) : new Date());
   const by = {};
   for (const r of rows) {
-    const chk = { at: new Date(r.checked_at).toISOString(), ok: r.ok === true,
-      reasons: Array.isArray(r.reasons) ? r.reasons : [], counts: r.counts && typeof r.counts === "object" ? r.counts : {} };
+    const checkedAt = new Date(r.checked_at).toISOString();
+    const chk = { at: checkedAt, ok: r.ok === true,
+      reasons: (Array.isArray(r.reasons) ? r.reasons : []).map(x => liveReason(String(x), { checkedAt, tz, today })),
+      counts: r.counts && typeof r.counts === "object" ? r.counts : {} };
     chk.sentence = checkSentence(chk);
     (by[r.card_key] = by[r.card_key] || []).push(chk);
   }
@@ -217,7 +242,7 @@ async function checkOrg(deps, orgId, { now = new Date() } = {}) {
     await deps.run(
       `INSERT INTO connection_checks (org_id, card_key, checked_at, ok, reasons, counts, created_by, created_by_name)
        VALUES (?, ?, ?::timestamptz, ?, ?::jsonb, ?::jsonb, ?, ?)`,
-      [orgId, card.id, new Date(now).toISOString(), reasons.length === 0, JSON.stringify(reasons),
+      [orgId, card.id, new Date(now).toISOString(), reasons.length === 0, JSON.stringify(storedReasons(card, reasons)),
        JSON.stringify(countsOf(card, { qbo: card._qbo, week })), ACTOR.id, ACTOR.name]);
     n++;
   }
@@ -251,5 +276,5 @@ function mailboxBadge(p, { demo = false, row = null, now = null } = {}) {
     example: !!p.connected && (demo || !!p.example) });   // HONEST-4 item 3: the demo's mailbox is an example
 }
 
-module.exports = { ensureCheckTable, mailboxBadge, reasonsOf, badgeOf, countsOf, checkSentence, recentChecks, weekCounts,
+module.exports = { storedReasons, liveReason, ensureCheckTable, mailboxBadge, reasonsOf, badgeOf, countsOf, checkSentence, recentChecks, weekCounts,
   runChecks, checkOrg, LABEL, DEFINITION, DAY_MS, ACTOR, isFileCard };

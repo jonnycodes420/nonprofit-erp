@@ -129,7 +129,9 @@ function ensureTables(run) {
   if (!_tables) _tables = Promise.all([
     run(`CREATE TABLE IF NOT EXISTS deploy_history (id BIGSERIAL PRIMARY KEY, sha TEXT NOT NULL, booted_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`, []),
     run(`CREATE TABLE IF NOT EXISTS prod_ships (id TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK (mode IN ('ship','rollback')), sha TEXT NOT NULL,
-      from_sha TEXT, builds TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), created_by TEXT NOT NULL, created_by_name TEXT NOT NULL)`, []),
+      from_sha TEXT, builds TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), created_by TEXT NOT NULL, created_by_name TEXT NOT NULL)`, [])
+      // GATE-1 item 4: the fleet checks not verified yet that the press shipped anyway (he confirmed it).
+      .then(() => run(`ALTER TABLE prod_ships ADD COLUMN IF NOT EXISTS unverified TEXT`, [])),
   ]).catch(e => { _tables = null; throw e; });
   return _tables;
 }
@@ -188,4 +190,4 @@ async function readCard({ run, query, prodSha }) {
   return { prodSha, previousSha: previous, staging, pending: pending ? pending.rows : [], walk, inFlight, held: held && held.rows.length ? held : null, lastShip: ships[0] || null, errors, ...verdict };
 }
 
-module.exports = { readCard, decide, heldBuilds, HELD_CONTEXT, dispatchShip, noteBoot, previousSha, ensureTables, buildOf, SourceError, WALK_CONTEXT, SHA };
+module.exports = { readCard, decide, heldBuilds, HELD_CONTEXT, dispatchShip, noteBoot, previousSha, ensureTables, buildOf, SourceError, WALK_CONTEXT, SHA, gh, REPO };

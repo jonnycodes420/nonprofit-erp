@@ -1,4 +1,5 @@
 // BUILD-88a A.1 — ONE GIFT, ONE PATH. Run: node tests/build88a-one-gift.test.js
+// guards: INV-4 (docs/INVARIANTS.md)
 //
 // Before this part there were five places that wrote a gift row and they did
 // not agree about what a gift is. Two wrote no fund. Four wrote no payment

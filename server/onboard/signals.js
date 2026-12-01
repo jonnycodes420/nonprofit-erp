@@ -29,7 +29,7 @@ async function readFacts(query, orgIds) {
                   custom_price_cents, stripe_subscription_id, other_giving_sources, billing_card_last4,
                   (billing_card_last4 IS NOT NULL OR billing_card_saved_at IS NOT NULL) AS card_on_file
              FROM orgs WHERE id = ANY(?)`, ids),
-    safe(query(`SELECT DISTINCT ON (org_id) org_id, id, status, contact_name, contact_email, price_cents, first_charge_at, expires_at, signed_at, created_at
+    safe(query(`SELECT DISTINCT ON (org_id) org_id, id, status, contact_name, contact_email, price_cents, order_json->>'interval' AS interval, first_charge_at, expires_at, signed_at, created_at
                   FROM start_links WHERE org_id = ANY(?) ORDER BY org_id, created_at DESC`, ids)),
     safe(query(`SELECT DISTINCT ON (org_id) org_id, signer_name, signer_title, signer_email, signed_at
                   FROM start_signatures WHERE org_id = ANY(?) ORDER BY org_id, signed_at DESC`, ids)),
@@ -104,7 +104,9 @@ async function readFacts(query, orgIds) {
       // first charge date: the subscription's amount, else the agreed price.
       mrrNowCents: o.subscription_status === "active" ? ORG_KIND.orgMrrCents(o, "customer") : 0,
       mrrAgreedCents: Number(o.billing_mrr_cents) > 0 ? Number(o.billing_mrr_cents)
-        : o.custom_price_cents != null ? Number(o.custom_price_cents) : link ? Number(link.price_cents || 0) : 0,
+        : o.custom_price_cents != null ? Number(o.custom_price_cents) : link ? require("../../shared/numbers/orderFigures").perMonthCents(link.price_cents, link.interval) : 0,   // ORDER-2: a yearly order is its year ÷ 12
+      // ORDER-2: when the agreed price is a yearly order's, its year (the sales screens show the pair and take ARR from it).
+      mrrAgreedYearlyCents: !(Number(o.billing_mrr_cents) > 0) && o.custom_price_cents == null && link && link.interval === "year" ? Math.round(Number(link.price_cents)) : null,
       manual: { verbalYesOn: st.verbal_yes_on ? new Date(st.verbal_yes_on).toISOString().slice(0, 10) : null, waitingOn: st.waiting_on || null },
     };
   }

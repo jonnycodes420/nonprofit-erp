@@ -7,7 +7,12 @@
 //                      seed's own (SHAPE and DRIFTED in seed-demo.js).
 //   org_stagewalk      "Staging walk": twelve made-up people with a gift each,
 //                      and the walk account (scripts/ci/staging-walk.js writes here
-//                      after every merge, so Muse's org stays still)
+//                      after every merge, so Muse's org stays still). GATE-1: and a
+//                      second person, the officer (staff, without Major Gifts), whose
+//                      password is STAGING_WALK_OFFICER_PASSWORD, read the same way and
+//                      never printed; the walk runs its role checks as her. The fleet's
+//                      messy files (tests/fleet/fixtures/messy/) are checked to read
+//                      there without a question, so the walker can import and undo them
 //   org_stagefixtures  "Real-shaped fixtures": the scrubbed real-shaped files
 //                      (tests/fixtures/import/real-shaped/, every name made up)
 //                      imported the way a person imports them
@@ -47,6 +52,8 @@ const DEMO = "org_b72demo", WALK = "org_stagewalk", FIX = "org_stagefixtures", C
 const KNOWN_ORGS = new Set([DEMO, WALK, FIX, CREO, "org_riverbend_demo", "org_meadowbrook_demo"]);
 const WALK_EMAIL = "walker@walk.staging.invalid";
 const CI_WALK_EMAIL = "ci-walker@walk.staging.invalid";   // CI's staging-walk signs in as this one (.github/workflows/ci.yml)
+const OFFICER_EMAIL = "officer@walk.staging.invalid";   // GATE-1 item 7
+const MESSY = path.join(ROOT, "tests", "fleet", "fixtures", "messy");
 const FIX_EMAIL = "fixtures@walk.staging.invalid";
 const FX = path.join(ROOT, "tests", "fixtures", "import", "real-shaped");
 const FIXTURE_FILES = ["jp-gift-history-287.xlsx", "jp-dinner-gifts-106.xlsx", "jp-contacts-656.xlsx"];
@@ -154,6 +161,24 @@ async function main() {
   await require("../../server/org/navTurnOn").turnOn(q, WALK, require("../../server/org/navTurnOn").NAV2_OFF);
   console.log(`[staging] ${WALK}: ${WALK_PEOPLE.length} people, one gift each, and the walk accounts ${WALK_EMAIL} and ${CI_WALK_EMAIL}`);
 
+  // 2b. GATE-1 item 7: the officer, staff without Major Gifts, for the walk's role checks
+  const OFFICER_PASSWORD = env.STAGING_WALK_OFFICER_PASSWORD || "";
+  if (OFFICER_PASSWORD.length >= 12) {
+    await q(`DELETE FROM users WHERE lower(email) = lower($1)`, [OFFICER_EMAIL]);
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,can_major_gifts) VALUES ($1,$2,$3,$4,$5,'staff',false)`,
+      ["u_" + WALK + "_officer", WALK, OFFICER_EMAIL, bcrypt.hashSync(OFFICER_PASSWORD, 10), "Walk Officer"]);
+    const ol = await api("POST", "/auth/login", null, { email: OFFICER_EMAIL, password: OFFICER_PASSWORD });
+    if (ol.status !== 200 || !ol.body.user || ol.body.user.role !== "staff") throw new Error(`the officer could not sign in as staff (${ol.status})`);
+    console.log(`[staging] ${WALK}: the officer ${OFFICER_EMAIL}, staff without Major Gifts`);
+  } else console.log(`[staging] ${WALK}: no officer yet: STAGING_WALK_OFFICER_PASSWORD is not set (12 characters or more; docs/needs-jonathan/GATE-1.md)`);
+
+  // 2c. GATE-1 item 7: the fleet's messy files read in the walk org without a question (nothing is written)
+  for (const file of fs.readdirSync(MESSY).filter(f => f.endsWith(".csv")).sort()) {
+    const grid = require("../ci/staging-walk").csvGrid(fs.readFileSync(path.join(MESSY, file), "utf8"));
+    const u = await api("POST", "/sheet-import/understand", wt, { fileName: file, sheets: [{ name: file.replace(/\.csv$/, ""), grid }] });
+    console.log(`[staging] ${WALK}: tests/fleet/fixtures/messy/${file} ${u.status === 200 && u.body.ready === true ? "reads without a question" : `asks first (${u.status} ${JSON.stringify((u.body && u.body.questions) || u.body).slice(0, 120)})`}`);
+  }
+
   // 3. the real-shaped fixtures, imported the way a person imports them
   const XLSX = require(path.join(ROOT, "client", "node_modules", "xlsx"));
   const R = await import(path.join(ROOT, "shared", "sheetRead.js"));
@@ -182,7 +207,7 @@ async function main() {
   const customerNames = String(env.STAGING_REAL_NAMES || "").split(",").map(s => s.trim()).filter(Boolean);
   const hits = scanNames(people, { creoNames, customerNames, strayOrgs, fiction: bootSeedFiction() });
   for (const org of [DEMO, WALK, FIX]) {
-    const seeded = org === DEMO ? require("../ci/seed-demo").SEEDED_USER_EMAILS : (org === WALK ? [WALK_EMAIL, CI_WALK_EMAIL] : [FIX_EMAIL]);
+    const seeded = org === DEMO ? require("../ci/seed-demo").SEEDED_USER_EMAILS : org === WALK ? [WALK_EMAIL, CI_WALK_EMAIL, OFFICER_EMAIL] : [FIX_EMAIL];
     for (const h of await findRealPeople(q, org, { seededUserEmails: seeded })) hits.push({ org_id: org, name: h.name, reason: h.reason });
   }
 
@@ -208,4 +233,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(`[staging] ${e.message}`); process.exit(1); });
-module.exports = { scanNames, bootSeedFiction, WALK_PEOPLE, KNOWN_ORGS, WALK_EMAIL, CI_WALK_EMAIL, FIXTURE_FILES };
+module.exports = { scanNames, bootSeedFiction, WALK_PEOPLE, KNOWN_ORGS, WALK_EMAIL, CI_WALK_EMAIL, OFFICER_EMAIL, FIXTURE_FILES };

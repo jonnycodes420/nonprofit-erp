@@ -1,5 +1,6 @@
 // fleet: "Epsilon's thank-you banner thanks a $100 gift on Oct 27, 2026 while his sidebar Next step names a $100 gift on Sep 27, 2025."
 // fixed by: NUMBERS-11
+// inputs: a profile's thank-you banner and its rail's Next step, with two unthanked // fixed by: NUMBERS-1100 gifts a year apart (made-up data in the test's own org)
 //
 // Epsilon-shaped, made up: $100 a year ago, which opened the thank-you step, and $100 since, neither thanked. The
 // profile's thank-you line (/insights/donor's `after`) names the same gift as the rail's open thank-you step (the

@@ -168,6 +168,39 @@ async function insertOrder({ orgId, order, dealId, who, token = null, expiresAt 
   return { error: "order_number_busy", message: "Two orders took the same number at once. Press it again." };
 }
 
+// ORDER-2 · ORDER-1's replace rule, finished: the orders a new one retired point at it, so her old link
+// opens the new order (startRoutes.linkByToken follows replaced_by while the org and the signer are the
+// same). Only an order she has not signed is followed: a signed one keeps its own page.
+async function markReplaced(oldIds, newId) {
+  const ids = (oldIds || []).filter(id => id && id !== newId);
+  if (!ids.length) return;
+  await deps.run(`UPDATE start_links SET replaced_by = ? WHERE id = ANY(?) AND signed_at IS NULL`, [newId, ids]);
+  // An order that an earlier one already pointed at moves the chain along, so every old link reaches the newest.
+  await deps.run(`UPDATE start_links SET replaced_by = ? WHERE replaced_by = ANY(?) AND signed_at IS NULL`, [newId, ids]);
+}
+
+// The order her old link should open: follow replaced_by to the newest order for the same org and the
+// same signer's email. Null when there is none (the old link then says it was replaced).
+async function successorOf(link) {
+  let at = link, hops = 0;
+  while (at && at.replaced_by && hops++ < 10) {
+    const [next] = await deps.query(`SELECT * FROM start_links WHERE id = ?`, [at.replaced_by]);
+    if (!next || next.org_id !== link.org_id || String(next.contact_email || "").toLowerCase() !== String(link.contact_email || "").toLowerCase()) return null;
+    at = next;
+  }
+  return at && at !== link ? at : null;
+}
+
+// The order a start token opens: its own row, or (ORDER-2) the newest order that replaced it while it
+// was unsigned. The row it opens carries `replaces` (the old order's number) for her page to say so.
+async function linkForToken(token) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(String(token || ""))) return null;
+  const [link] = await deps.query(`SELECT * FROM start_links WHERE token_hash=?`, [require("./startLink").sha256("start:" + token)]);
+  if (!link || link.status !== "revoked" || !link.replaced_by || link.signed_at) return link || null;
+  const next = await successorOf(link);
+  return next ? { ...next, replaces: link.order_number || null } : link;
+}
+
 async function create(req, res, org, whoName, { subscribed = false } = {}) {
   const { query, run, publicAppUrl, orgTzName } = deps;
   const SL = require("./startLink");
@@ -178,11 +211,12 @@ async function create(req, res, org, whoName, { subscribed = false } = {}) {
     return res.status(409).json({ error: "start_link_open", existingLinkId: open[0].id,
       message: `${org.name} already has an open order. Edit it, send that one, or make a new one with "replace" to retire it.` });
   }
-  if (open.length) await run(`UPDATE start_links SET status='revoked' WHERE org_id=? AND status IN ('open','signed')`, [org.id]);
+  const retired = open.length ? await query(`UPDATE start_links SET status='revoked' WHERE org_id=? AND status IN ('open','signed') RETURNING id, status`, [org.id]) : [];
   if (subscribed) v.order.subscribed = true;   // signing records the order; Stripe billing is left as it is
   const deal = await DEAL.dealForOrg(query, org.id);
   const made = await insertOrder({ orgId: org.id, order: v.order, dealId: deal ? deal.id : null, who: { id: req.user.userId, name: whoName } });
   if (!made.ok) return res.status(409).json(made);
+  await markReplaced(retired.map(r => r.id), made.id);
   const { id, token, number } = made;
   const [row] = await query(`SELECT * FROM start_links WHERE id=?`, [id]);
   const snap = await snapshotFor(row, Date.now());
@@ -253,7 +287,7 @@ function mount(ctx) {
   }));
   app.get("/public/start/:token/order.pdf", limiter, wrap(async (req, res) => {
     if (!/^[A-Za-z0-9_-]{20,64}$/.test(String(req.params.token || ""))) return res.status(404).json({ error: "not_found" });
-    const [link] = await query(`SELECT * FROM start_links WHERE token_hash=?`, [SL.sha256("start:" + req.params.token)]);
+    const link = await linkForToken(req.params.token);
     const state = SL.linkState(link);
     if (!link || !link.order_json || state === "missing" || state === "revoked" || state === "expired") return res.status(404).json({ error: "not_found", message: "This order link can't be used." });
     await sendPdf(res, link);
@@ -287,4 +321,4 @@ function mount(ctx) {
   }));
 }
 
-module.exports = { routers, mount, page, sign, create, insertOrder, checkoutPieces, confirmation, signatureOf, snapshotFor, ACTOR, PLANT };
+module.exports = { routers, mount, page, sign, create, insertOrder, markReplaced, successorOf, linkForToken, checkoutPieces, confirmation, signatureOf, snapshotFor, ACTOR, PLANT };

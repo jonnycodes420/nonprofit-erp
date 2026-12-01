@@ -188,6 +188,12 @@ jobs:
       - name: Architecture ratchet
         run: node scripts/ci/arch-check.js
 
+      # GATE-1 · every sentence in docs/INVARIANTS.md has a guard that names it, no test names a
+      # sentence that isn't there, and every fleet ID marked fixed in docs/fleet/ids.json has its
+      # tests/fleet/<ID>.test.js. tests/gate1.test.js plants each defect. One second.
+      - name: Invariants and the fleet ledger
+        run: node scripts/ci/invariants-check.js
+
       # HOUSE-1 · the root stops growing: a new .js at the repo root fails, and
       # the baseline of files still waiting to move only shrinks.
       - name: Root ratchet
@@ -1158,6 +1164,8 @@ jobs:
         id: walk
         env:
           STAGING_WALK_PASSWORD: ${{ secrets.STAGING_WALK_PASSWORD }}
+          # GATE-1 item 7: the officer (staff, no Major Gifts); the walk skips her checks until it is set
+          STAGING_WALK_OFFICER_PASSWORD: ${{ secrets.STAGING_WALK_OFFICER_PASSWORD }}
         run: node scripts/ci/staging-walk.js --out walk.json
       - name: Write the walk's result on the commit
         if: always()

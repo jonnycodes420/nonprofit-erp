@@ -1,4 +1,5 @@
 // ACCESS-1 · the viewer role and the org switcher. Boots server.js in-process
+// guards: INV-15 (docs/INVARIANTS.md)
 // (like tenant-matrix) so the write-route list is generated from the LIVE
 // router: a write route added tomorrow is probed tomorrow.
 //

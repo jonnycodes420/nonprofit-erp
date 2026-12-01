@@ -1,4 +1,5 @@
 // tests/fix12-ai-switch.test.js — FIX-12 Part 3. THE ONE GUARD THIS PART EARNED.
+// guards: INV-18 (docs/INVARIANTS.md)
 //
 //     WITH AN ORG'S AI SWITCH OFF, NO ROUTE REACHES ANTHROPIC OR OPENAI.
 //

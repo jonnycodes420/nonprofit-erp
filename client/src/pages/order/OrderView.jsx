@@ -166,6 +166,8 @@ export default function OrderView({ token, data, setData, done }) {
           <p style={S.lead}>Prepared by {s.preparedBy} on {s.preparedOn}. Read it, sign it, and you're one step from getting set up.</p>
           {order.updatedOn ? <div role="status" style={{ ...S.card, borderColor: C.brass, borderWidth: 2 }} data-order-updated="1">
             <b>This order was updated on {order.updatedOn}.</b> Read it again and sign this version.</div> : null}
+          {data.replaces ? <div role="status" style={{ ...S.card, borderColor: C.brass, borderWidth: 2 }} data-order-replaces={data.replaces}>
+            <b>Order {data.replaces} was replaced by this one, {s.orderNumber}.</b> Read this order and sign it; the earlier one can't be signed.</div> : null}
           <Who s={s} />
           <Lines s={s} />
           <Terms s={s} pdfUrl={pdfUrl} />

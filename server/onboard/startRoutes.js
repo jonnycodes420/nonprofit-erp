@@ -35,11 +35,8 @@ function mount(ctx) {
   const limiter = registerLimiter || ((req, res, next) => next());
   const tokenHash = t => SL.sha256("start:" + String(t || ""));
 
-  async function linkByToken(token) {
-    if (!/^[A-Za-z0-9_-]{20,64}$/.test(String(token || ""))) return null;
-    const [l] = await query(`SELECT * FROM start_links WHERE token_hash=?`, [tokenHash(token)]);
-    return l || null;
-  }
+  // ORDER-2: an unsigned order that was replaced opens the order that replaced it (orderRoutes.linkForToken).
+  const linkByToken = token => ORDER.linkForToken(token);
   async function orgFor(id) {
     const [o] = await query(`SELECT id, name, plan, logo_data, custom_price_cents, custom_price_ends_on,
         stripe_subscription_id, subscription_status, paper_done_at, data_in_at, billing_card_last4, billing_card_brand,
@@ -135,7 +132,7 @@ function mount(ctx) {
       const [org] = await query(`SELECT name, logo_data FROM orgs WHERE id=?`, [link.org_id]);
       const sig = await ORDER.signatureOf(link.id);
       return res.json({ state, orgName: org.name, logo: org.logo_data || null, contactName: link.contact_name, contactEmail: link.contact_email,
-        expiresAt: link.expires_at, confirmation: sig ? ORDER.confirmation(sig) : null, ...(await ORDER.page(link, state)) });
+        expiresAt: link.expires_at, replaces: link.replaces || null, confirmation: sig ? ORDER.confirmation(sig) : null, ...(await ORDER.page(link, state)) });
     }
     const { org, tz, doc } = await pageFor(link);
     let confirmation = null;

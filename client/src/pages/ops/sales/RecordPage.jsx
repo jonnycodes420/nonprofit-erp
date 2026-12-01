@@ -94,7 +94,7 @@ function StewardBox({ s, orgId, reload, canLink }) {
     {row("People imported", s.peopleImported.toLocaleString("en-US"), s.sentences.people)}
     {row("Trial or beta ends", s.trialEndsOn ? dayWords(s.trialEndsOn) : "–", s.sentences.trial)}
     {row("MRR", s.mrrRow || (s.mrrNowCents == null ? "Not billing yet" : `${usd(s.mrrNowCents)}/mo`), s.priceSentence || s.sentences.mrr)}
-    {s.arrCents != null ? row("ARR", usd(s.arrCents), "The monthly price times 12.") : null}
+    {s.arrCents != null ? row("ARR", usd(s.arrCents), s.yearlyCents ? "The price billed once a year." : "The monthly price times 12.") : null}
     <p style={{ ...says, marginTop: 6 }}>Counts and dates only; no donor's name or gift is read here.</p>
     {canLink ? <button type="button" style={{ ...link, fontSize: 12 }} onClick={() => set(null)}>Unlink</button> : null}
   </div>;

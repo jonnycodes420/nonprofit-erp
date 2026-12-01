@@ -16,7 +16,8 @@ export default function MorningCard({ m }) {
   return <section style={card} data-testid="ops-morning">
     <h2 style={{ fontSize: 17, fontWeight: 700, margin: "0 0 4px" }}>This morning · {day(m.date)}</h2>
     <p style={{ fontSize: 13, opacity: 0.8, margin: "0 0 12px" }}>
-      {m.shape === "lead" ? "The QA fleet lead's summary" : "Muse's walk"} ({m.file}): {countLabel(m.fails, "fail")}.
+      {m.verdictsOnly ? <>Build verdicts ({m.file}): {m.gate.length ? m.gate.map(g => `${g.build} ${g.verdict}`).join(", ") : countLabel(m.gateChecks, "check")}. Fleet verdicts, below, shows each check.</>
+        : <>{m.shape === "lead" ? "The QA fleet lead's summary" : "Muse's walk"} ({m.file}): {countLabel(m.fails, "fail")}.</>}
       {" "}Verified since yesterday: <b data-testid="ops-morning-verified">{m.verifiedSinceYesterday}</b>, the items whose check passed on {day(m.yesterday)} or {day(m.date)}.</p>
     {m.shape === "lead" && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
       {Object.entries(m.tiers).map(([t, n]) => <div key={t} data-tier={t} style={{ background: n && Number(t) <= 2 ? BRASS : CREAM, color: INK, borderRadius: 8, padding: "6px 10px", minWidth: 120 }}>
@@ -29,6 +30,6 @@ export default function MorningCard({ m }) {
         {" "}{i.words}<span style={{ opacity: 0.75 }}>{i.seen ? ` · ${i.seen.toLowerCase()}` : ""} · {i.state}</span>
         {i.evidence ? <span style={{ opacity: 0.75 }}> · evidence {i.evidence}</span> : null}</li>)}
     </ol>}
-    {m.top.length === 0 && <p style={{ fontSize: 13, margin: 0, color: CREAM }}>No fails in that report.</p>}
+    {m.top.length === 0 && !m.verdictsOnly && <p style={{ fontSize: 13, margin: 0, color: CREAM }}>No fails in that report.</p>}
   </section>;
 }

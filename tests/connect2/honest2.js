@@ -92,7 +92,8 @@ async function run({ ok, login, api, q }) {
   const cards = (r.body && r.body.cards) || [];
   const gb = cards.find(c => c.provider === "givebutter" && c.connected);
   ok("§1 a demo org's connection says Example, connecting is off in the demo, never Connected or Working",
-    !!gb && gb.flow && gb.flow.label === "Example" && gb.flow.example === true && /^Example: connecting is off in the demo\./.test(gb.flow.sentence), gb && gb.flow);
+    // HONEST-5 item 1: one word for an example everywhere, the badge's "Example data".
+    !!gb && gb.flow && gb.flow.label === "Example data" && gb.flow.example === true && /^Example data: connecting is off in the demo\./.test(gb.flow.sentence), gb && gb.flow);
   const st = cards.find(c => c.kind === "statements");
   ok("§1 a statement import says when the last file came in (never \"brought in .\")",
     !!st && st.flow && /^The last file was brought in (today|yesterday|\d+ days ago)\.$/.test(st.flow.sentence) && st.flow.label !== "Example", st && st.flow);

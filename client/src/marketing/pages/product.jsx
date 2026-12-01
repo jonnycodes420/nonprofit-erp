@@ -1,6 +1,7 @@
 // LANDING-2 · the Platform menu: the platform overview, the three products,
 // Connections, Onboarding, and the features index plus its one template.
 import { useEffect, useState } from "react";
+import { quietReason } from "../../../../shared/connectionWords.js";   // HONEST-5 item 2: the app's own silence words
 import { API } from "../../api";
 import { Hero, Block, Ui, uiOf, Cards, FaqS, Incl, Steps, FinalCta, Related, featureCard , AgentCrew } from "../lib";
 import { FEAT, FEATURE_SLUGS, OPEN_API_HREF } from "../data/features";
@@ -114,7 +115,7 @@ export function Connections() {
       photo="desk-notes" />
     <section style={{ paddingTop: 0 }}><div className="wrap">
       <Block tint="cream" h="A quiet connection is a warning." p="If a tool that usually sends four gifts a week sends none for twelve days, Steward flags it on Home. Most lost gifts are a broken connection nobody noticed."
-        ui={<Ui t="Connections" k="link" rows={[["St", "Stripe", "142 gifts · $18,240 this month", "Working", "c"], ["Pp", "PayPal", "37 gifts · $2,915", "Working", "c"], ["Gb", "Givebutter", "Usually 4 a week · none in 12 days", "Needs you", "q"]]} />} />
+        ui={<Ui t="Connections · an example" k="link" rows={[["St", "Stripe", "142 gifts · $18,240 this month", "Connected", "c"], ["Pp", "PayPal", "37 gifts · $2,915", "Connected", "c"], ["Gb", "Givebutter", `Usually about 4 a week · ${quietReason(12)}`, "Needs attention", "q"]]} />} />
     </div></section>
     <section className="pricing"><div className="wrap">
       <div className="eyebrow">Every connection, honestly labeled</div>

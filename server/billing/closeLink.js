@@ -102,7 +102,9 @@ function formatChargeDate(at, tz = DEFAULT_TZ) {
 // THE SENTENCE. It appears on the Stripe Checkout page, in the seven-day
 // reminder, and in Settings → Billing, built HERE in all three places so those
 // three surfaces cannot drift into disagreeing about one number.
-function firstChargeSentence({ monthlyUsd, firstChargeAt, tz = DEFAULT_TZ }) {
+// ORDER-2: a price billed once a year passes its pair (orderFigures.priceWords, "$1,788 a year ($149/mo)").
+function firstChargeSentence({ monthlyUsd, firstChargeAt, tz = DEFAULT_TZ, priceWords = null }) {
+  if (priceWords) return `Your first charge is ${priceWords}, billed once on ${formatChargeDate(firstChargeAt, tz)}.`;
   return `Your first charge is ${usd(monthlyUsd)} on ${formatChargeDate(firstChargeAt, tz)}.`;
 }
 

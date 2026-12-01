@@ -1,4 +1,5 @@
 // tests/import-invariant.test.js · TYPES-1 item 5. EVERY IMPORT BALANCES, CHECKED BY THE MACHINE.
+// guards: INV-5 (docs/INVARIANTS.md)
 //
 // Guards money and donor data. A property test over generated files
 // (tests/fixtures/import/types1/gen.cjs, seeded so a failure names its seed and
