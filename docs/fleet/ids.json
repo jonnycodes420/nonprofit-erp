@@ -2303,6 +2303,30 @@
    "test": "tests/fleet/W-1130-Atlas-01.test.js",
    "words": "the shared amount reader reads '$6,345.50' as $6,345",
    "evidence": ".claude/reports/MONEY-1.md"
+  },
+  {
+   "id": "W-1130-Order-01",
+   "status": "fixed",
+   "build": "ORDER-3",
+   "test": "tests/fleet/W-1130-Order-01.test.js",
+   "words": "/health reported billing \"ok\" through both failures. That was true with the dead key and with the missing band prices, because the startup check only covers the price variables that exist.",
+   "evidence": ".claude/reports/ORDER-3.md"
+  },
+  {
+   "id": "W-1130-Order-02",
+   "status": "fixed",
+   "build": "ORDER-3",
+   "test": "tests/fleet/W-1130-Order-02.test.js",
+   "words": "The order link allows 5 requests per hour per IP, and loading the page counts. A few reloads plus a retry got a 429: 'try again in 46 minutes'.",
+   "evidence": ".claude/reports/ORDER-3.md"
+  },
+  {
+   "id": "W-1130-Order-03",
+   "status": "fixed",
+   "build": "ORDER-3",
+   "test": "tests/fleet/W-1130-Order-03.test.js",
+   "words": "'Current Plan' says 501 to 2,500 records (and so does Checkout's product name). Two lines further down, 'Band' says Up to 500 records and suggests '435 more records would put you in 501 to 2,500 records, at $399 a month'.",
+   "evidence": ".claude/reports/ORDER-3.md"
   }
  ]
 }
