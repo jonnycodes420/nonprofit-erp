@@ -81,11 +81,15 @@ const als = new AsyncLocalStorage();
     return emit.apply(this, arguments);
   }; }
 let PG_DELAY = 0, PG_COUNT = 0;
+const CONN_SETUP = /^\s*SET statement_timeout\b[^;]*(;\s*SELECT pg_backend_pid\(\) AS pid\s*)?$/i;
 { const pg = require("pg"); const real = pg.Client.prototype.query;
   pg.Client.prototype.query = function (...a) {
     const mine = als.getStore();
     if (!PG_DELAY || !mine || mine.done) return real.apply(this, a);
-    PG_COUNT++;
+    // main-fix: a connection the pool hands out fresh first sets its statement limit (requestLimits.js) and reads its pid
+    // (LOAD-1's cancel). That is taking a connection, not the gift's work, and whether a request gets a fresh one is the
+    // pool's chance: §9 read 44, 45 or 46 on the same code. Those two are delayed like any statement and never counted.
+    if (!CONN_SETUP.test(String((a[0] && a[0].text) || a[0] || ""))) PG_COUNT++;
     // The pool calls with a callback; a direct client call wants a promise.
     if (typeof a[a.length - 1] === "function") { setTimeout(() => real.apply(this, a), PG_DELAY); return undefined; }
     return new Promise(r => setTimeout(r, PG_DELAY)).then(() => real.apply(this, a));
