@@ -48,7 +48,8 @@ export function BillingBand({ billing, isAdmin }) {
     <div data-testid="billing-band" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <SignedAgreement isAdmin={isAdmin} />
       <div style={{ display: "flex", gap: 28, flexWrap: "wrap" }}>
-        {cell("Band", b.band ? b.band.label : "Not set", null, "billing-band-label")}
+        {/* ORDER-3: on a signed order or a quote there is no band line (planLine.band is null): her plan is the order's. */}
+        {(!b.planLine || b.planLine.band) && cell("Band", b.planLine ? b.planLine.band : b.band ? b.band.label : "Not set", null, "billing-band-label")}
         {priceValue && cell("Price", priceValue, b.quoteLine && b.priceUsd == null ? null : SOURCE[b.priceSource], "billing-price")}
         {b.intervalLabel && b.priceSource !== "free_until" && b.priceUsd != null && cell("Billed", b.intervalLabel,
           b.interval === "yearly" ? (b.priceSource === "order" ? "Once a year, as your signed order says." : "Once a year: ten months' price for twelve.") : "Every month.", "billing-interval")}

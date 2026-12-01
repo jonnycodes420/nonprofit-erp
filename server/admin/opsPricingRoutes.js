@@ -31,7 +31,8 @@ function mount(app, { query, run, wrap, opsOnly, opsLimiter, withTransaction, ru
       rows: orgs.map(o => {
         const p = prices[o.id] || { records: 0, terms: [], price: null };
         const next = o.tier_notice_band ? (P.bandById(o.tier_notice_band) || P.QUOTE) : null;
-        return { id: o.id, name: o.name, kind: o.kind || null, plan: o.plan, planName: P.planDisplayName(o.plan),
+        return { id: o.id, name: o.name, kind: o.kind || null, plan: o.plan, planName: P.planLine({ plan: o.plan, price: p.price }).name || P.planDisplayName(o.plan),
+          planLine: P.planLine({ plan: o.plan, price: p.price }),
           status: o.subscription_status, records: p.records, price: p.price,
           terms: p.terms.map(t => ({ ...t, label: T.KIND_WORDS[t.kind], sentence: T.termSentence(t) })),
           bandChange: next ? { to: next.id, label: next.label, at: o.tier_notice_effective_at, records: o.tier_notice_count,

@@ -14,6 +14,7 @@
 //                 a note
 //   concierge     a "Send it to us" file waiting more than one business day
 //                 (New York) without Load pressed
+//   card_step     ORDER-3: an order signed whose card step failed (start_links.card_step_failed_at)
 //
 // One row per org for the three org rules, the earliest step that is stuck
 // (no people, then no check, then no call); a concierge job is its own row.
@@ -49,6 +50,7 @@ function draft(rule, who, org) {
     no_people: [`Getting your people into Steward`, `${hi}Welcome to Steward. The next step is bringing your people in. You can upload your donor file, start from your Stripe or PayPal history, or send the file to me and I'll map it and load it for you. Would 20 minutes on a call this week help?`],
     no_check: [`Does Steward match your old system?`, `${hi}Your people are in. Before you rely on the numbers, open Home and check "Does this match your old system?" If anything looks off, reply and I'll go through it with you.`],
     no_call: [`Your first call from Steward`, `${hi}Home lists the people worth a call first, each with the reason. Pick one, make the call or write the note, and press Log a touch. If you'd like, we can do the first one together.`],
+    card_step: [`Your Steward order: the card step`, `${hi}Thank you for signing your Steward order. The card step didn't open when you tried, and that was on our side, not yours. Your signature is saved. Open the same link and press Try again, or reply and I'll send a fresh one.`],
     concierge: [`Your donor file`, `${hi}I have your donor file and I'm mapping it now. You'll see it on Home as "Ready for you to check" as soon as it's loaded, and nothing goes in until I press Load.`],
   };
   const [subject, body] = notes[rule];
@@ -116,11 +118,19 @@ async function list(query, now = Date.now()) {
     out.push(row("concierge", { key: `concierge:${j.id}`, jobId: j.id, orgId: j.org_id, name: j.org_name, since: j.created_at, who: A.get(j.org_id) || null,
       says: `${j.file_name} sent ${plural(days(now - t(j.created_at)), "day")} ago, ${j.mapped_at ? "mapped" : "not mapped yet"}, not loaded.` }));
   }
+  // 6 · ORDER-3 item 4: she signed, and the card step failed. Listed at once (no window): her page
+  // told her Jonathan would follow up today. It leaves the list when the card step works.
+  const cards = await safe(query(`SELECT s.id, s.org_id, s.order_number, s.contact_name, s.contact_email, s.card_step_failed_at, s.card_step_error, o.name AS org_name
+    FROM start_links s JOIN orgs o ON o.id = s.org_id
+    WHERE s.card_step_failed_at IS NOT NULL AND s.status = 'signed' ORDER BY s.card_step_failed_at LIMIT 200`, []));
+  for (const c of cards) out.push(row("card_step", { key: `card_step:${c.id}`, orgId: c.org_id, name: c.org_name, since: c.card_step_failed_at,
+    says: `${c.order_number ? `Order ${c.order_number} is` : "The start link is"} signed, and the card step failed: ${String(c.card_step_error || "no reason recorded").slice(0, 200)}. Her page said you'd follow up today.`,
+    who: { name: c.contact_name, email: c.contact_email } }));
   return out;
 }
 
-const TITLES = { booked: "Booked, no close link", no_people: "Signed, no people", no_check: "People in, not checked", no_call: "No call logged", concierge: "File waiting" };
+const TITLES = { booked: "Booked, no close link", no_people: "Signed, no people", no_check: "People in, not checked", no_call: "No call logged", concierge: "File waiting", card_step: "Signed, card step failed" };
 const SENTENCE = "Who is stuck, from timestamps already kept: a booking with no close link after 2 days; signed with no people after 48 hours; "
-  + "people in with no \"Looks right\" after 3 days; no call logged by day 7; a sent file not loaded after one business day. Each note is yours to send; Steward sends nothing.";
+  + "people in with no \"Looks right\" after 3 days; no call logged by day 7; a sent file not loaded after one business day; a signed order whose card step failed, at once. Each note is yours to send; Steward sends nothing.";
 
 module.exports = { list, oneBusinessDayAfter, draft, WINDOW, TITLES, SENTENCE };

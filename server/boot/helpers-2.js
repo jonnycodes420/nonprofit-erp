@@ -817,7 +817,10 @@ function healthBody() {
     // REDTEAM-2: is the database's certificate checked? "verified" (a CA is set),
     // "unverified" (encrypted, not checked), "off" (DB_SSL=disable). npm run status warns on unverified.
     dbTls: (() => { try { return require("../shared/dbTls").tlsMode(); } catch { return "misconfigured"; } })(),
-    billing: { mode: billingModeStatus.mode, ok: billingModeStatus.ok, checked: billingModeStatus.checked },
+    // ORDER-3: not ok names what is missing (variable names and one sentence, never a value).
+    billing: { mode: billingModeStatus.mode, ok: billingModeStatus.ok, checked: billingModeStatus.checked,
+      missing: billingModeStatus.missing || [], sentence: billingModeStatus.sentence || null, checkedAt: billingModeStatus.checkedAt || null,
+      auto: process.env.TEST_MODE !== "1" && process.env.DISABLE_BACKGROUND_TICKS !== "1" },
     publicUrl: { url: pu.url, fromEnv: pu.fromEnv },
     // BUILD-45 (F-2): non-secret count of internal notifications the email
     // provider rejected and that are pending retry (or exhausted). A non-zero

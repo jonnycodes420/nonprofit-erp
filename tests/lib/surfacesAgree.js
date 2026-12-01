@@ -57,6 +57,8 @@
 //             gifts, Top donors, LYBUNT, splits, at risk, people, the volunteer starter),
 //             flows11 (FLOWS-11, tests/lib/flows11Checks.js: giftDialog, refundedProfile,
 //             householdStatement, splitTransactions, beforeSteward, deletedThanks),
+//             billingPlan (ORDER-3, tests/lib/order3Checks.js: Billing's plan and band = the signed
+//             order = /ops → Pricing; pass ctx.opsGet, a super-admin's GET, to include /ops),
 //             flows14 (FLOWS-14, tests/lib/flows14Checks.js: orphanRefunds, averageFoots,
 //             askOwnGifts, lastGiftIsGift, thanksRule, portfolioFoots),
 //             flows20 (FLOWS-20, tests/lib/flows20Checks.js: journeyCounts, the list header vs
@@ -1374,6 +1376,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   if (!skip.has("ledger1")) await require("./ledger1Checks").ledger1Checks({ orgId, get, q, agree, diffs, skip: skipSet, key, today: orgTime.orgToday(org || {}, new Date(testNow())) });
   // ── TRUST-3 item 2 · a count is the count of the list it opens: Thank-yous, Recent gifts, Ask the volunteers, owners, Gave this year (tests/lib/trust3Checks.js) ──
   if (!skip.has("trust3")) await require("./trust3Checks").trust3Checks({ orgId, get, q, agree, diffs, skip: skipSet, today: orgTime.orgToday(org || {}, new Date(testNow())) });
+  // ── ORDER-3 item 5 · Billing says one band: the signed order = Billing = /ops → Pricing (tests/lib/order3Checks.js) ──
+  if (!skip.has("billingPlan")) await require("./order3Checks").order3Checks({ orgId, get, q, agree, diffs, skip, opsGet: ctx.opsGet || null });
   if (!skipSet.has("import14")) await require("./import14Checks").import14Checks({ orgId, get, q, agree, diffs, skip: skipSet, merge: ctx.merge, today: orgTime.orgToday(org || {}, new Date(testNow())) });
 
   // TRUTH-1: a disagreement logged in docs/defects.md (tests/lib/knownDefects.js),

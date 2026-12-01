@@ -15,6 +15,12 @@
 //                      server refuses her the pipeline (major_gifts_only) and the invoices (admin_only),
 //                      the people list carries no Giving strength, and Home draws for her clean.
 //                      Skipped, and said so, until STAGING_WALK_OFFICER_PASSWORD is set
+//   9. an order        ORDER-3: a yearly quote and Send to sign (POST /staging/walk-order/start), she signs
+//                      on the order page with real clicks (a made-up person), test card 4242 on Stripe's
+//                      Checkout, then: the test subscription is interval year at the quote's exact cents,
+//                      its trial ends on the start day, $0 is charged today, and Billing says the same.
+//                      Always cleaned up after (the subscription canceled, the test customer deleted, the
+//                      walk org's billing columns back to the snapshot), pass or fail
 //
 // It writes only to the walk org (made-up people, seeded by scripts/ops/staging-seed.js),
 // never to the demo org Muse walks. It REFUSES to walk anything whose /health
@@ -170,6 +176,9 @@ async function main() {
 
     // 7. GATE-1: one of the fleet's messy files, through the one reader, then its Undo
     await messyImport(token);
+
+    // 9. ORDER-3: an order, the whole way, in Stripe test mode
+    await orderLeg(token, page);
   } finally { if (browser) await browser.close().catch(() => {}); }
 
   // 8. GATE-1: the role checks, as the officer (staff without Major Gifts)
@@ -211,6 +220,70 @@ async function messyImport(token) {
   step("7 and its five people are gone", !left.length, `still on the list 30 s after Undo: ${left.join(", ")}`);
 }
 
+// ORDER-3 item 6 · the order leg. Stripe's hosted Checkout, filled the way a person fills it.
+async function fillCheckout(page, name) {
+  await page.waitForURL(/checkout\.stripe\.com/, { timeout: 45000 });
+  const fill = async (sel, v) => { const el = page.locator(sel).first(); if (await el.isVisible({ timeout: 4000 }).catch(() => false)) { await el.click(); await el.fill(""); await el.pressSequentially(v, { delay: 25 }); return true; } return false; };
+  await page.locator("#cardNumber").first().waitFor({ state: "visible", timeout: 30000 });
+  await fill("#email", "signer.walk@walk.staging.invalid");
+  await fill("#cardNumber", "4242424242424242");
+  await fill("#cardExpiry", "1234");
+  await fill("#cardCvc", "123");
+  await fill("#billingName", name);
+  const country = page.locator("#billingCountry").first();
+  if (await country.isVisible({ timeout: 1000 }).catch(() => false)) await country.selectOption("US").catch(() => {});
+  await fill("#billingPostalCode", "10001");
+  await page.locator("button[type=submit], .SubmitButton").first().click();
+}
+
+async function orderLeg(token, page) {
+  if (!page) { step("9 an order: the browser is there to sign", false, "no browser"); return; }
+  const start = await call("POST", "/staging/walk-order/start", token);
+  const o = start.body || {};
+  // Send to sign refuses with one sentence when billing can't take a card (ORDER-3 item 1): that sentence is the failure.
+  if (!step("9 an order: a yearly quote, and Send to sign makes its order", start.status === 201 && o.path,
+    `start answered ${start.status}: ${(o.message || JSON.stringify(o)).slice(0, 170)}`)) {
+    if (o.id) await call("POST", `/staging/walk-order/${encodeURIComponent(o.id)}/cleanup`, token).catch(() => {});
+    return;
+  }
+  try {
+    await page.goto(APP + o.path, { waitUntil: "networkidle", timeout: 60000 });
+    await page.locator("[data-order-input=name]").fill(o.signer.name);
+    await page.locator("[data-order-input=title]").fill(o.signer.title);
+    await page.locator("[data-order-input=agree]").check();
+    await page.locator("[data-order-submit]").click();
+    const left = await page.waitForURL(/checkout\.stripe\.com/, { timeout: 45000 }).then(() => true).catch(() => false);
+    const said = left ? "" : await page.locator("[data-order-error], [data-order-card-error]").first().innerText({ timeout: 2000 }).catch(() => "");
+    if (!step("9 she signs, and the card step opens Stripe's Checkout", left, said || `the page stayed at ${page.url().replace(APP, "")}`)) return;
+    await fillCheckout(page, o.signer.name);
+    const back = await page.waitForURL(u => String(u).startsWith(APP + o.path) && /done=1/.test(String(u)), { timeout: 90000 }).then(() => true).catch(() => false);
+    if (!step("9 test card 4242 goes in, and Checkout comes back to her order", back, `Checkout stayed at ${page.url().slice(0, 80)}`)) return;
+    let f = null;
+    for (let i = 0; i < 40 && !(f && f.subscription && f.order.status === "completed"); i++) {
+      const r = await call("GET", `/staging/walk-order/${encodeURIComponent(o.id)}`, token);
+      f = r.body; if (!(f && f.subscription && f.order && f.order.status === "completed")) await new Promise(r2 => setTimeout(r2, 2000));
+    }
+    const sub = f && f.subscription;
+    if (!step("9 Stripe's webhook completes the order and its test subscription exists", sub && f.order.status === "completed", `after 80 s: ${JSON.stringify(f).slice(0, 160)}`)) return;
+    step(`9 the subscription is interval year at the quote's exact cents (${o.quoteCents})`, sub.interval === "year" && sub.unitAmount === o.quoteCents && sub.quantity === 1,
+      `interval ${sub.interval}, ${sub.unitAmount} cents × ${sub.quantity}`);
+    step(`9 its trial ends on the start day (${o.startOn})`, sub.trialEndDay === o.startOn, `trial ends ${sub.trialEndDay}`);
+    step("9 $0 is charged today", sub.paidToday === 0 && sub.charged === 0, `paid today ${sub.paidToday} cents, charged ${sub.charged} cents`);
+    const b = (await call("GET", "/billing/status", token)).body || {};
+    const billCents = b.priceUsd != null ? Math.round(Number(b.priceUsd) * 100) : null;
+    const nextDay = b.nextChargeAt ? new Intl.DateTimeFormat("en-CA", { timeZone: o.tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(b.nextChargeAt)) : null;
+    step("9 Billing says the same: the order's plan, once a year, the same cents, first charge on the start day",
+      b.interval === "yearly" && billCents === o.quoteCents && nextDay === o.startOn && b.planLine && b.planLine.name === o.planName && !b.nextBand,
+      `Billing: ${b.planLine && b.planLine.name}, ${b.interval}, ${billCents} cents, next charge ${nextDay}${b.nextBand ? `, and a band move: ${b.nextBand.sentence}` : ""}`);
+  } catch (e) {
+    step("9 the order leg ran to the end", false, e.message.slice(0, 160));
+  } finally {
+    const c = await call("POST", `/staging/walk-order/${encodeURIComponent(o.id)}/cleanup`, token).catch(e => ({ status: 0, body: { message: e.message } }));
+    step("9 cleanup: the test subscription canceled, the test customer deleted, the walk org's billing back to the snapshot",
+      c.status === 200 && c.body && c.body.ok, `cleanup answered ${c.status} ${JSON.stringify(c.body).slice(0, 150)}`);
+  }
+}
+
 async function officerChecks(pw) {
   if (!OFFICER_PASSWORD) { skip("8 the officer's role checks", "STAGING_WALK_OFFICER_PASSWORD is not set (docs/needs-jonathan/GATE-1.md)"); return; }
   const login = await call("POST", "/auth/login", null, { email: OFFICER_EMAIL, password: OFFICER_PASSWORD });
@@ -247,7 +320,7 @@ async function officerChecks(pw) {
 function summaryLine(list) {
   const failed = list.filter(s => !s.ok);
   if (!list.length) return "The walk did not run.";
-  if (!failed.length) return `All ${list.length} checks passed: sign in, Home, a profile, a gift, imports and their undo, a report${skips.length ? `; skipped: ${skips.map(x => x.name.replace(/^\d+ /, "")).join(", ")}` : list.some(s => /^8 /.test(s.name)) ? ", the officer's roles" : ""}.`.slice(0, 140);
+  if (!failed.length) return `All ${list.length} checks passed: sign in, Home, a profile, a gift, imports and their undo, a report, an order${skips.length ? `; skipped: ${skips.map(x => x.name.replace(/^\d+ /, "")).join(", ")}` : list.some(s => /^8 /.test(s.name)) ? ", the officer's roles" : ""}.`.slice(0, 140);
   return `${failed.length} of ${list.length} failed. First: ${failed[0].name}: ${failed[0].why}`.slice(0, 140);
 }
 

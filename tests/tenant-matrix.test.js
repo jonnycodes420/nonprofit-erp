@@ -523,6 +523,7 @@ function bResolver(routePath, param) {
     events: `ev_${B}`, sequences: `sq_${B}`, programs: `prg_${B}`, households: `h_${B}`,
     "giving-pages": `gp_${B}`, pledges: `pl_${B}`, opportunities: `op_${B}`, "planned-gifts": `pgift_${B}`,
     "offline-plans": `orp_${B}`,   // PLEDGES-2: a recorded recurring plan
+    staging: `swo_${B}`,   // ORDER-3: a staging walk's order run (404 off staging, and only the walker's own org's run)
     receipts: `rc_${B}`, "milestone-drafts": `md_${B}`, "send-plans": `sp_${B}`,   // SENDS-2: org B's send list
     "note-reminders": `nr_${B}`,
     refunds: `g_${B}`, touches: `i_${B}`,   // UNDO-1: Undo a refund (a gift row) and Undo a touch (an interaction), org B's own

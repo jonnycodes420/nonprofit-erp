@@ -36,7 +36,7 @@ None.
 | `GET /ops/numbers` | `server/admin/opsNumbersRoutes.js` | `server/admin/opsNumbers.js` card() |
 | `POST /ops/numbers/check-org` | `server/admin/opsNumbersRoutes.js` | `server/jobs/jobQueue.js` enqueue() |
 | `POST /ops/numbers/test-org` | `server/admin/opsNumbersRoutes.js` | the handler itself |
-| `GET /ops/pricing` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrgs(), termSentence()<br>`shared/numbers/records.js`<br>`shared/pricing.js` bandById(), bandPrice(), planDisplayName()<br>→ `shared/numbers/households.js`, `shared/numbers/money.js`, `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
+| `GET /ops/pricing` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrgs(), termSentence()<br>`shared/numbers/records.js`<br>`shared/pricing.js` bandById(), bandPrice(), planDisplayName(), planLine()<br>→ `shared/numbers/households.js`, `shared/numbers/money.js`, `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
 | `POST /ops/pricing/:orgId/terms` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrg(), readTerm(), setTerm(), termSentence()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
 | `POST /ops/pricing/terms/:id/end` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` endTerm(), priceOfOrg()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
 | `POST /ops/pricing/terms/:id/stripe` | `server/admin/opsPricingRoutes.js` | `server/admin/quotePrice.js` ensureQuotePrices() |

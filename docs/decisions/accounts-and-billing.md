@@ -453,6 +453,14 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - Billing in her app and the first-charge reminder read the org's newest signed order (`priceFor` source `order`, after free-until and a negotiated rate; an order signed by an org already paying is left out).
 - An unsigned order that a new one replaces records `start_links.replaced_by`; her old link opens the newest order for the same org and signer, saying which it replaced. `tests/order1.test.js` §7.
 
+## ORDER-3 · a signer always reaches the card step (2026-12-01)
+- Billing readiness is every band's monthly, yearly and setup price, set, in Stripe, at pricing.js's amount, the band's product, and the right key for the place (live on prod, test on staging): `server/billing/readiness.js`, at boot and hourly. A miss is `/health` billing not ok with `missing` and one sentence, a line above Ship on /ops, and Send to sign refusing in that sentence. Stripe out of reach is unknown, never a refusal.
+- The band's Stripe product is found by its own name (`STRIPE_PRODUCT_<BAND>`, else the `steward_<band>_*` lookup keys, else metadata: `server/billing/bandProduct.js`), never through a price variable.
+- An order page load never counts toward a limit. The sign / card step is limited per order token (20 an hour), never per IP; its 429 says when, and that her signature is saved.
+- After she signs, the card step never answers a raw 500: one sentence, Try again, her signature kept; Jonathan gets the /ops Stuck row and an email (him only). `server/onboard/cardStep.js`.
+- Current Plan and Band come from one function (`shared/pricing.js planLine`). On a signed order the plan is the order's, with no Band line and no band move.
+- The staging walk takes an order end to end every merge (step 9), in Stripe test mode on the walk org, and always cleans up (`server/onboard/walkOrder.js`, `staging_walk_orders`).
+
 ## POLISH-14 · viewers don't export unless an admin turns it on (2026-11-27)
 
 - A new org starts with **Viewers can export** off (`orgs.viewer_exports_off` defaults to true, set in
