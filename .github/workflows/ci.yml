@@ -397,6 +397,10 @@ jobs:
       STRIPE_PRICE_R10000_MONTHLY: price_test_r10000m
       STRIPE_PRICE_R10000_YEARLY: price_test_r10000y
       STRIPE_PRICE_R10000_SETUP: price_test_r10000s
+      # ORDER-3 item 2: the band's product by its own name (the suites' billing mocks answer prod_test_steward)
+      STRIPE_PRODUCT_R500: prod_test_steward
+      STRIPE_PRODUCT_R2500: prod_test_steward
+      STRIPE_PRODUCT_R10000: prod_test_steward
       STRIPE_PRICE_R25000_MONTHLY: price_test_r25000m
       STRIPE_PRICE_R25000_YEARLY: price_test_r25000y
       STRIPE_PRICE_R25000_SETUP: price_test_r25000s

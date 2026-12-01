@@ -129,6 +129,12 @@ export default function OrderView({ token, data, setData, done }) {
       else { setData(d => ({ ...d, state: r.completed ? "completed" : "signed", confirmation: r.confirmation, order: { ...d.order, signed: r.signed } })); setBusy(false); window.scrollTo(0, 0); }
     } catch (e2) {
       if (e2 && e2.error === "order_changed" && e2.order) { setData(d => ({ ...d, order: e2.order })); setAgree(false); window.scrollTo(0, 0); }
+      // ORDER-3 items 3 and 4: she signed and the card step failed (or the order hit its hourly limit after
+      // signing). Her signature is saved: the page moves to the card step, says so, and offers Try again.
+      if (e2 && (e2.error === "card_step_failed" || (e2.error === "rate_limited" && e2.signed)) && (e2.signed || e2.state === "signed")) {
+        setData(d => ({ ...d, state: "signed", confirmation: e2.confirmation || d.confirmation, order: e2.signed && typeof e2.signed === "object" ? { ...d.order, signed: e2.signed } : d.order }));
+        window.scrollTo(0, 0);
+      }
       setErr((e2 && e2.message) || "That didn't go through. Try again.");
       setBusy(false);
     }
@@ -201,8 +207,8 @@ export default function OrderView({ token, data, setData, done }) {
           <div style={S.card}>
             <div style={S.label}>Card</div>
             <p style={{ margin: "10px 0 0" }}>Stripe's secure card page opens next. {s.total.label}: {s.total.amount}. Cancel any time before then in Settings and you pay nothing.</p>
-            <button type="button" onClick={card} disabled={busy} style={S.btn(busy)} data-order-card="1">{busy ? "Opening…" : "Save card and book setup"}</button>
-            {err ? <p role="alert" style={{ fontWeight: 600, marginTop: 10 }}>{err}</p> : null}
+            {err ? <p role="alert" style={{ fontWeight: 600, marginTop: 10 }} data-order-card-error="1">{err}</p> : null}
+            <button type="button" onClick={card} disabled={busy} style={S.btn(busy)} data-order-card="1">{busy ? "Opening…" : err ? "Try again" : "Save card and book setup"}</button>
           </div>
         </div> : null}
 

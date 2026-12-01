@@ -1037,8 +1037,9 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                     read "T5000 monthly" on the screen that answers "what am I
                     paying for". */}
                 <div style={{display:"flex",alignItems:"center",gap:8}}>
-                  <span data-testid="billing-plan-name" style={{fontSize:15,fontWeight:700,color:T.ink,textTransform:planDisplayName(billing.plan)?"none":"capitalize"}}>
-                    {planDisplayName(billing.plan)||billing.plan||"Trial"}
+                  {/* ORDER-3: the plan line is the server's (shared/pricing.js planLine), the same function as Band below. */}
+                  <span data-testid="billing-plan-name" style={{fontSize:15,fontWeight:700,color:T.ink,textTransform:(billing.planLine&&billing.planLine.name)||planDisplayName(billing.plan)?"none":"capitalize"}}>
+                    {(billing.planLine&&billing.planLine.name)||planDisplayName(billing.plan)||billing.plan||"Trial"}
                   </span>
                   {(()=>{const m=BILLING_STATUS_META[billing.subscriptionStatus]||BILLING_STATUS_META.trialing; return (
                   <span style={{fontSize:11,fontWeight:700,padding:"2px 8px",borderRadius:99,background:m.bg,color:m.color,border:"1px solid "+m.border}}>
@@ -1046,8 +1047,8 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                   </span>
                   );})()}
                 </div>
-                {planDisplayBand(billing.plan)&&(
-                  <div data-testid="billing-plan-band" style={{fontSize:12,color:T.ink3,marginTop:2}}>{planDisplayBand(billing.plan)}</div>
+                {((billing.planLine&&billing.planLine.cadence)||planDisplayBand(billing.plan))&&(
+                  <div data-testid="billing-plan-band" style={{fontSize:12,color:T.ink3,marginTop:2}}>{(billing.planLine&&billing.planLine.cadence)||planDisplayBand(billing.plan)}</div>
                 )}
               </div>
               {/* BUILD-90 90b — THE DATE, WHERE SHE LOOKS FOR IT. The same
@@ -1146,7 +1147,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
               // band was told to "Start a subscription".
               const isSubscriber=!!billing.plan&&billing.plan!=="trial"&&billing.plan!=="seed";
               const hasSub=!!billing.hasSubscription;
-              const planName=planDisplayName(billing.plan)||billing.plan;
+              const planName=(billing.planLine&&billing.planLine.name)||planDisplayName(billing.plan)||billing.plan;
               const planLabel=planName==="Earlier plan"?"an earlier plan":planName;   // PRICING-2: no old tier name
               return (
               <div style={{display:"flex",flexDirection:"column",gap:10}}>

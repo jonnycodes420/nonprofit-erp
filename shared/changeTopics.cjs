@@ -54,6 +54,8 @@ const SILENT = [
   /^(report_schedules|report_schedule_sends|report_schedule_unsubs|report_dashboard_tiles|report_action_batches)$/,
   // SAFE-EDIT-1: a create's request key (server/shared/requestKey.js); the row it names is heard through its own table.
   /^request_keys$/,
+  // ORDER-3: the staging walk's order runs (snapshot and cleanup); only the walk reads them, on staging.
+  /^staging_walk_orders$/,
 ];
 
 // The topics a write to `table` reaches: [] for a silent table, ["other"] for

@@ -30,9 +30,11 @@ const SIGNER_ACTOR = "system:onboard/start-link";
 
 function mount(ctx) {
   const { query, run, wrap, requireAuth, requireAdmin, requireSuperAdmin, billingStripe,
-          billingCustomerColumn, publicAppUrl, orgTzName, registerLimiter } = ctx;
+          billingCustomerColumn, publicAppUrl, orgTzName, opsAlert = null } = ctx;
   const app = routers.r1;
-  const limiter = registerLimiter || ((req, res, next) => next());
+  // ORDER-3 item 3: a page load never counts; the sign / card step is limited per order, 20 an hour.
+  const CARD = require("./cardStep");
+  const { cardLimiter, page: pageLimiter } = CARD.limiters({ query });
   const tokenHash = t => SL.sha256("start:" + String(t || ""));
 
   // ORDER-2: an unsigned order that was replaced opens the order that replaced it (orderRoutes.linkForToken).
@@ -119,7 +121,7 @@ function mount(ctx) {
     return { org, tz, doc };
   }
 
-  app.get("/public/start/:token", limiter, wrap(async (req, res) => {
+  app.get("/public/start/:token", pageLimiter, wrap(async (req, res) => {
     const link = await linkByToken(req.params.token);
     const state = SL.linkState(link);
     if (state === "missing") return res.status(404).json({ error: "not_found", message: "This start link does not exist. Ask Jonathan for a new one." });
@@ -150,7 +152,7 @@ function mount(ctx) {
   }));
 
   // ── She signs ────────────────────────────────────────────────────────────
-  app.post("/public/start/:token/sign", limiter, wrap(async (req, res) => {
+  app.post("/public/start/:token/sign", cardLimiter, wrap(async (req, res) => {
     const link = await linkByToken(req.params.token);
     const state = SL.linkState(link);
     if (state === "missing") return res.status(404).json({ error: "not_found" });
@@ -172,13 +174,21 @@ function mount(ctx) {
         const sig = await ORDER.signatureOf(link.id);
         return res.json({ ok: true, checkoutUrl: null, completed: true, confirmation: ORDER.confirmation(sig), signed: (await ORDER.page(fresh, "completed")).order.signed });
       }
-      if (!billingStripe) return res.status(503).json({ error: "billing_unavailable", message: "Signed. The card step is not available right now; Jonathan will send you a link." });
       const [org] = await query(`SELECT id, name, ${billingCustomerColumn()} AS billing_customer_id FROM orgs WHERE id=?`, [link.org_id]);
-      const tz = await orgTzName(link.org_id);
-      const session = await billingStripe.checkout.sessions.create(await checkoutParams({ link: fresh, org, token: req.params.token, tz }));
-      await run(`UPDATE start_links SET stripe_session_id=? WHERE id=?`, [session.id, link.id]);
       const sig = await ORDER.signatureOf(link.id);
-      return res.json({ ok: true, checkoutUrl: session.url, confirmation: ORDER.confirmation(sig), signed: (await ORDER.page(fresh, "signed")).order.signed });
+      const signedBody = { confirmation: ORDER.confirmation(sig), signed: (await ORDER.page(fresh, "signed")).order.signed };
+      // ORDER-3 item 4: past this line she has signed. Whatever fails, she reads one sentence and can try again.
+      let session;
+      try {
+        if (!billingStripe) throw Object.assign(new Error("Billing has no Stripe key on this server."), { code: "billing_unavailable" });
+        const tz = await orgTzName(link.org_id);
+        session = await billingStripe.checkout.sessions.create(await checkoutParams({ link: fresh, org, token: req.params.token, tz }));
+      } catch (err) {
+        return CARD.failed({ run, opsAlert, req, res, link: fresh, orgName: org && org.name, err, body: signedBody });
+      }
+      await run(`UPDATE start_links SET stripe_session_id=? WHERE id=?`, [session.id, link.id]);
+      await CARD.cleared(run, link.id);
+      return res.json({ ok: true, checkoutUrl: session.url, ...signedBody });
     }
     const { org, tz, doc } = await pageFor(link);
     if (state === "open") {
@@ -208,12 +218,17 @@ function mount(ctx) {
       if (req.audit) req.audit.summary = `${name} (${title}) signed the start agreement for ${org.name}`;
       link.status = "signed"; link.first_charge_at = doc.firstChargeAt;
     }
-    // The card step. Fresh each time she asks, until Stripe says it is done.
-    if (!billingStripe) return res.status(503).json({ error: "billing_unavailable", message: "Signed. The card step is not available right now; Jonathan will send you a link." });
+    // The card step. Fresh each time she asks, until Stripe says it is done. ORDER-3 item 4: never a raw 500.
     const [fresh] = await query(`SELECT * FROM start_links WHERE id=?`, [link.id]);
-    const session = await billingStripe.checkout.sessions.create(
-      await checkoutParams({ link: fresh, org, token: req.params.token, tz }));
+    let session;
+    try {
+      if (!billingStripe) throw Object.assign(new Error("Billing has no Stripe key on this server."), { code: "billing_unavailable" });
+      session = await billingStripe.checkout.sessions.create(await checkoutParams({ link: fresh, org, token: req.params.token, tz }));
+    } catch (err) {
+      return CARD.failed({ run, opsAlert, req, res, link: fresh, orgName: org && org.name, err });
+    }
     await run(`UPDATE start_links SET stripe_session_id=? WHERE id=?`, [session.id, link.id]);
+    await CARD.cleared(run, link.id);
     const [sig] = await query(`SELECT price_cents, first_charge_at FROM start_signatures WHERE start_link_id=?`, [link.id]);
     res.json({ ok: true, checkoutUrl: session.url,
       confirmation: SL.confirmationSentence({ priceCents: sig.price_cents, firstChargeAt: sig.first_charge_at, tz }) });
@@ -236,12 +251,11 @@ function mount(ctx) {
       return { ...base, mode: "setup", payment_method_types: ["card"], setup_intent_data: { metadata } };
     }
     const tier = PRICING.tierById(link.tier_id);
-    const priceId = tier && process.env[tier.envMonthly];
-    if (!priceId) throw Object.assign(new Error(`No Stripe price is configured for ${link.tier_id} (${tier && tier.envMonthly}).`), { status: 400 });
+    // ORDER-3 item 2: the band's product by its own id or lookup key, never through the monthly price's variable.
+    const product = async () => (await require("../billing/bandProduct").productFor(billingStripe, link.tier_id, { mode: require("../billing/stripeKeys").billingStripeMode() })).id;
     let lineItem;
     if (link.order_json) {   // ORDER-1: the typed price, per month or per year, on the band's own product
-      const p = await billingStripe.prices.retrieve(priceId);
-      const pieces = ORDER.checkoutPieces(link, typeof p.product === "string" ? p.product : p.product.id);
+      const pieces = ORDER.checkoutPieces(link, await product());
       const sig = await ORDER.signatureOf(link.id);
       const meta = { ...metadata, plan: pieces.plan };
       return {
@@ -251,12 +265,12 @@ function mount(ctx) {
       };
     }
     if (link.price_basis === "band") {
+      const priceId = tier && process.env[tier.envMonthly];   // a band link sells the band's own monthly price
+      if (!priceId) throw Object.assign(new Error(`No Stripe price is configured for ${link.tier_id} (${tier && tier.envMonthly}).`), { status: 400 });
       lineItem = { price: priceId, quantity: 1 };
     } else {
       // A custom amount, on the band's own product: no new product, no new price.
-      const p = await billingStripe.prices.retrieve(priceId);
-      lineItem = { quantity: 1, price_data: { currency: "usd", product: typeof p.product === "string" ? p.product : p.product.id,
-        unit_amount: link.price_cents, recurring: { interval: "month" } } };
+      lineItem = { quantity: 1, price_data: { currency: "usd", product: await product(), unit_amount: link.price_cents, recurring: { interval: "month" } } };
     }
     return {
       ...base, mode: "subscription", line_items: [lineItem], payment_method_collection: "always",

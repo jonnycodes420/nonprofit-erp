@@ -206,6 +206,9 @@ async function create(req, res, org, whoName, { subscribed = false } = {}) {
   const SL = require("./startLink");
   const v = O.validateOrder((req.body || {}).order || {});
   if (!v.ok) return res.status(400).json(v);
+  // ORDER-3 item 1: an order she can't finish is never made (an org already paying adds no card, so it may).
+  const notReady = !subscribed && require("../billing/readiness").refusal();
+  if (notReady) return res.status(409).json(notReady);
   const open = await query(`SELECT id FROM start_links WHERE org_id=? AND status IN ('open','signed') AND expires_at > NOW()`, [org.id]);
   if (open.length && !(req.body || {}).replace) {
     return res.status(409).json({ error: "start_link_open", existingLinkId: open[0].id,
@@ -232,9 +235,10 @@ async function create(req, res, org, whoName, { subscribed = false } = {}) {
 
 function mount(ctx) {
   deps = ctx;
-  const { query, run, wrap, requireAuth, requireSuperAdmin, resend, publicAppUrl, registerLimiter } = ctx;
+  const { query, run, wrap, requireAuth, requireSuperAdmin, resend, publicAppUrl } = ctx;
   const app = routers.r1;
-  const limiter = registerLimiter || ((req, res, next) => next());
+  // ORDER-3 item 3: downloading the order is a page load; it never counts toward a limit (the app-wide per-IP ceiling holds).
+  const limiter = require("./cardStep").limiters({ query }).page;
   const SL = require("./startLink");
 
   app.patch("/admin/start-links/:id/order", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
@@ -263,6 +267,8 @@ function mount(ctx) {
     const token = String((req.body || {}).token || "");
     if (SL.sha256("start:" + token) !== link.token_hash) return res.status(400).json({ error: "token_mismatch", message: "That link isn't this order's. Make the order again to get its link." });
     if (link.status !== "open" || new Date(link.expires_at).getTime() <= Date.now()) return res.status(409).json({ error: "not_open", message: `Order ${link.order_number} is not open to sign.` });
+    const notReady = !link.order_json.subscribed && require("../billing/readiness").refusal();   // ORDER-3 item 1
+    if (notReady) return res.status(409).json(notReady);
     const [org] = await query(`SELECT name FROM orgs WHERE id=?`, [link.org_id]);
     const mail = await require("./orderMail").requestSign(resend, { to: link.order_json.signerEmail, name: link.order_json.signerName, orgName: org ? org.name : "",
       orderNumber: link.order_number, url: `${publicAppUrl()}/start/${token}`, orgId: link.org_id, preparedBy: link.created_by_name });

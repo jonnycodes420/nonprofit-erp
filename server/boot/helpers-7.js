@@ -242,26 +242,11 @@ function billingCustomerColumn() {
 // SPLIT-2 server.js piece 586
 
 async function checkBillingPriceModes() {
-  const mode = billingStripeMode();
-  const configured = Object.entries(PLAN_PRICE_ENV)
-    .map(([plan, envName]) => ({ plan, envName, id: process.env[envName] }))
-    .filter(p => p.id);
-  const status = { mode, checked: false, ok: null, prices: [], checkedAt: new Date().toISOString() };
-  if (!billingStripe || !mode || !configured.length) { billingModeStatus = status; __share({ billingModeStatus }); return status; }
-  status.checked = true;
-  let anyMismatch = false;
-  for (const p of configured) {
-    try {
-      await billingStripe.prices.retrieve(p.id);
-      status.prices.push({ plan: p.plan, env: p.envName, ok: true });
-    } catch (err) {
-      const cls = billingConfigError(err);
-      const reason = cls ? cls.type : (err.code || err.type || "error");
-      if (cls) anyMismatch = true;               // resource_missing on the price = wrong mode / bad id
-      status.prices.push({ plan: p.plan, env: p.envName, ok: false, reason });
-    }
-  }
-  status.ok = !anyMismatch;
+  // ORDER-3 item 1: every band's three prices, their amounts, the product and the key
+  // (server/billing/readiness.js), not only the variables that happen to be set.
+  const r = await require("../billing/readiness").check({ stripe: billingStripe });
+  const status = { mode: r.mode, checked: r.checked, ok: r.ok, prices: r.problems, problems: r.problems, missing: r.missing,
+    sentence: r.sentence, ordersBlocked: r.ordersBlocked, unreachable: r.unreachable, checkedAt: r.checkedAt };
   billingModeStatus = status; __share({ billingModeStatus });
   return status;
 }
@@ -270,25 +255,13 @@ async function checkBillingPriceModes() {
 
 // Run the check once shortly after boot (non-blocking) and log loudly on a mismatch.
 function scheduleBillingModeCheck() {
-  if (!billingStripe) return;
-  setTimeout(() => {
-    checkBillingPriceModes().then(s => {
-      if (!s.checked) return;
-      if (s.ok) {
-        console.log(`[billing] mode check OK — billing key is ${String(s.mode).toUpperCase()}; all ${s.prices.length} configured price(s) resolve.`);
-      } else {
-        const bad = s.prices.filter(p => !p.ok).map(p => `${p.env} (${p.reason})`).join(", ");
-        console.error(
-          `[billing] ============================================================\n` +
-          `[billing] MODE MISMATCH: billing key is ${String(s.mode).toUpperCase()} but these ` +
-          `price ids do NOT resolve in that mode: ${bad}.\n` +
-          `[billing] Align STRIPE_BILLING_SECRET_KEY, the STRIPE_PRICE_* ids, the billing ` +
-          `webhook secret, and the Customer Portal config to the SAME Stripe mode, or upgrades will fail.\n` +
-          `[billing] ============================================================`
-        );
-      }
-    }).catch(e => console.error("[billing] mode check failed:", e && e.message));
-  }, 8000);
+  // ORDER-3: at boot and every hour after (readiness.schedule; never in a test run). A miss is loud.
+  const runOnce = () => checkBillingPriceModes().then(s => {
+    if (s.ok === true) console.log(`[billing] ready: ${s.sentence}`);
+    else if (s.ok === false) console.error(`[billing] ============================================================\n[billing] NOT READY: ${s.sentence}\n[billing] ============================================================`);
+    else console.warn(`[billing] ${s.sentence}`);
+  }).catch(e => console.error("[billing] readiness check failed:", e && e.message));
+  require("../billing/readiness").schedule(runOnce);
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 592

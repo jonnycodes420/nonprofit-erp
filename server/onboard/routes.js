@@ -8,12 +8,14 @@ const routers = { r1: express.Router() };
 routers.r1.use(require("./startRoutes").routers.r1);
 routers.r1.use(require("./orderRoutes").routers.r1);   // ORDER-1: the order on the close link
 routers.r1.use(require("./verifyRoutes").routers.r1);
+routers.r1.use(require("./walkOrder").routers.r1);   // ORDER-3 item 6: the staging walk's order leg (404 off staging)
 
 function mount(ctx) {
   require("./startComplete").configure(ctx);
   require("./startRoutes").mount(ctx);
   require("./orderRoutes").mount(ctx);
   require("./verifyRoutes").mount(ctx);
+  require("./walkOrder").mount(ctx);
 }
 
 module.exports = { routers, mount };

@@ -91,7 +91,8 @@ async function priceOfOrgs(query, orgIds, { at = new Date() } = {}) {
     // ORDER-2: the org's newest signed order rides this same read (an org already paying when it signed
     // keeps what Stripe bills: its order recorded the paper, not a price change).
     query(`SELECT o.id, o.plan, o.timezone, o.billing_mrr_cents, o.custom_price_cents,
-                  ord.price_cents AS order_price_cents, ord.order_json->>'interval' AS order_interval, ord.order_json->>'setupFeeCents' AS order_setup_cents, ord.order_number
+                  ord.price_cents AS order_price_cents, ord.order_json->>'interval' AS order_interval, ord.order_json->>'setupFeeCents' AS order_setup_cents, ord.order_number,
+                  ord.order_json->>'planName' AS order_plan_name
              FROM orgs o
              LEFT JOIN LATERAL (SELECT l.price_cents, l.order_json, l.order_number FROM start_links l
                                  WHERE l.org_id = o.id AND l.order_json IS NOT NULL AND l.status IN ('signed', 'completed')
@@ -116,7 +117,7 @@ function orderOf(o) {
   const iv = o.order_interval === "year" ? "year" : "month";
   return { interval: iv === "year" ? "yearly" : "monthly", monthlyCents: F.perMonthCents(o.order_price_cents, iv),
     yearlyCents: F.perYearCents(o.order_price_cents, iv), words: F.priceWords(o.order_price_cents, iv), number: o.order_number || null,
-    setupCents: Number(o.order_setup_cents) || 0 };
+    setupCents: Number(o.order_setup_cents) || 0, planName: o.order_plan_name || null };
 }
 const priceOfOrg = async (query, orgId, opts) => (await priceOfOrgs(query, [orgId], opts))[orgId] || null;
 

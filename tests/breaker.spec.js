@@ -926,7 +926,7 @@ async function main() {
   // call a case makes still goes red.
   for (let i = 0; i < 60; i++) {
     const h = await fetch(`${process.env.BASE || "http://localhost:5601"}/health`).then(r => r.json()).catch(() => ({}));
-    if (h.billing && h.billing.checked) break;
+    if (h.billing && (h.billing.checked || h.billing.auto === false)) break;   // ORDER-3: a test run checks only when asked
     await wait(250);
   }
   const bootChecks = mocks.billing.calls.filter(c => c.method === "GET" && /^\/v1\/prices\//.test(c.url));

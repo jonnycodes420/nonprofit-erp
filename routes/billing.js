@@ -889,7 +889,11 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
   const interval = price.interval;
   const nextBand = price.nextBand ? (PRICING.bandById(price.nextBand) || PRICING.QUOTE) : null;
   const noticeBand = org.tier_notice_band ? (PRICING.bandById(org.tier_notice_band) || PRICING.QUOTE) : null;
+  // ORDER-3: Current Plan and Band from one function (shared/pricing.js planLine): on a signed order the
+  // plan is the order's, with no band line and no band move.
+  const line = PRICING.planLine({ plan, price });
   const pricing1 = {
+    planLine: line,
     records,
     recordSentence: PRICING.RECORD_SENTENCE,
     band: price.band ? { id: price.band, label: price.bandLabel, quote: price.quote } : null,

@@ -53,7 +53,10 @@ function mount(app, { query, run, wrap, opsOnly, opsLimiter, buildSha }) {
 
   app.get("/ops/ship", opsLimiter, opsOnly, wrap(async (req, res) => {
     const card = await SHIP.readCard({ run, query, prodSha: prodSha() });
-    res.json({ ...card, muse: museWalk(), verification: await verificationOf(card) });
+    // ORDER-3 item 1: this server's billing readiness (the same object /health reads), for the line above Ship.
+    const b = require("../billing/readiness").current();
+    res.json({ ...card, muse: museWalk(), verification: await verificationOf(card),
+      billing: { ok: b.ok, checked: b.checked, sentence: b.sentence, missing: b.missing || [], ordersBlocked: !!b.ordersBlocked, checkedAt: b.checkedAt } });
   }));
 
   const press = mode => wrap(async (req, res) => {

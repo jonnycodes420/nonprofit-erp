@@ -79,6 +79,9 @@ async function expiryFor(query, orgId, startOn, now) {
 
 // ── Send to sign (the deal's one action, and the Quote panel's "Make a new link") ──
 async function sendToSign(ctx, dealId, who, now = Date.now()) {
+  // ORDER-3 item 1: no link goes out that can't reach the card step. The sentence names what is missing.
+  const notReady = require("../../billing/readiness").refusal();
+  if (notReady) return notReady;
   const quotes = await Q.forDeal(ctx.query, dealId);
   const q = quotes.find(x => x.status !== "superseded");
   if (!q) return { error: "invalid", message: "Save a quote first: the order is made from its terms." };

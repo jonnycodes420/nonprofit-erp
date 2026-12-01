@@ -81,6 +81,12 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
         {confirm === "ship" ? `Ship ${names.length || 1} to customers` : "Roll back"}</button>{" "}
       <button type="button" style={btn(false, false)} onClick={() => { setConfirm(null); setUnverifiedOk(false); }}>Cancel</button>
     </div> : null}
+    {data.billing && data.billing.ok === false ? <div data-testid="ship-billing" role="alert" style={{ borderLeft: `4px solid ${BRASS}`, background: CREAM, borderRadius: 8, padding: "10px 14px", margin: "0 0 12px" }}>
+      {/* ORDER-3 item 1: billing can't take a card. Brass, not red: red is only for a destructive confirm (CLAUDE.md). */}
+      <div style={{ fontWeight: 700, fontSize: 14, margin: "0 0 4px" }}>Billing is not ready{data.billing.ordersBlocked ? ": Send to sign is off" : ""}</div>
+      <p style={{ ...says, margin: 0, opacity: 0.9 }}>{data.billing.sentence}</p>
+      {data.billing.missing && data.billing.missing.length ? <p style={{ ...says, margin: "4px 0 0" }}>Set or fix: {data.billing.missing.join(", ")}. Then redeploy; /health checks again at boot and every hour.</p> : null}
+    </div> : null}
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
       <button type="button" data-testid="ship-button" disabled={!data.canShip || busy} title={data.shipReason || ""} style={btn(true, !data.canShip || busy)} onClick={() => setConfirm("ship")}>Ship to customers</button>
       <button type="button" data-testid="rollback-button" disabled={!data.canRollback || busy} title={data.rollbackReason || ""} style={btn(false, !data.canRollback || busy)} onClick={() => setConfirm("rollback")}>Roll back</button>

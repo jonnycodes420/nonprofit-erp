@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1868 routes · 279 screens · 0 Two sources rows
+1871 routes · 279 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -36,7 +36,7 @@ None.
 | `GET /ops/numbers` | `server/admin/opsNumbersRoutes.js` | `server/admin/opsNumbers.js` card() |
 | `POST /ops/numbers/check-org` | `server/admin/opsNumbersRoutes.js` | `server/jobs/jobQueue.js` enqueue() |
 | `POST /ops/numbers/test-org` | `server/admin/opsNumbersRoutes.js` | the handler itself |
-| `GET /ops/pricing` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrgs(), termSentence()<br>`shared/numbers/records.js`<br>`shared/pricing.js` bandById(), bandPrice(), planDisplayName()<br>→ `shared/numbers/households.js`, `shared/numbers/money.js`, `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
+| `GET /ops/pricing` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrgs(), termSentence()<br>`shared/numbers/records.js`<br>`shared/pricing.js` bandById(), bandPrice(), planDisplayName(), planLine()<br>→ `shared/numbers/households.js`, `shared/numbers/money.js`, `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
 | `POST /ops/pricing/:orgId/terms` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` priceOfOrg(), readTerm(), setTerm(), termSentence()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
 | `POST /ops/pricing/terms/:id/end` | `server/admin/opsPricingRoutes.js` | `server/admin/priceTerms.js` endTerm(), priceOfOrg()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js`, `shared/numbers/records.js` |
 | `POST /ops/pricing/terms/:id/stripe` | `server/admin/opsPricingRoutes.js` | `server/admin/quotePrice.js` ensureQuotePrices() |
@@ -154,7 +154,7 @@ None.
 | `POST /ops/sales/unlink` | `server/admin/sales/routes.js` | `server/admin/sales/links.js` unassociate() |
 | `POST /ops/sales/views` | `server/admin/sales/routes.js` | `server/admin/sales/model.js` clean() |
 | `DELETE /ops/sales/views/:id` | `server/admin/sales/routes.js` | the handler itself |
-| `GET /ops/ship` | `server/admin/shipRoutes.js` | `server/admin/shipSources.js` readCard() |
+| `GET /ops/ship` | `server/admin/shipRoutes.js` | `server/admin/shipSources.js` readCard()<br>`server/billing/readiness.js` current() |
 | `POST /ops/ship` | `server/admin/shipRoutes.js` | the handler itself |
 | `POST /public/book` | `server/admin/sales/routesG.js` | `server/admin/sales/booking.js` submit()<br>`server/admin/sales/calendlyTimes.js` book() |
 | `GET /public/book/partner/:code` | `server/admin/sales/routesG.js` | `server/admin/sales/booking.js` partnerByCode() |
@@ -1432,7 +1432,7 @@ None.
 | `POST /admin/orgs/:id/start-links` | `server/onboard/startRoutes.js` | `server/billing/closeLink.js` formatChargeDate()<br>`server/onboard/orderRoutes.js` create()<br>`server/onboard/startLink.js` newToken(), validateStartLink()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `PATCH /admin/start-links/:id/order` | `server/onboard/orderRoutes.js` | `server/onboard/order.js` validateOrder()<br>→ `shared/numbers/amount.js`, `shared/numbers/orderFigures.js` |
 | `GET /admin/start-links/:id/pdf` | `server/onboard/orderRoutes.js` | the handler itself |
-| `POST /admin/start-links/:id/send` | `server/onboard/orderRoutes.js` | `server/onboard/orderMail.js` requestSign()<br>`server/onboard/startLink.js` sha256()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
+| `POST /admin/start-links/:id/send` | `server/onboard/orderRoutes.js` | `server/billing/readiness.js` refusal()<br>`server/onboard/orderMail.js` requestSign()<br>`server/onboard/startLink.js` sha256()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `GET /billing/agreement` | `server/onboard/startRoutes.js` | `server/billing/closeLink.js` formatChargeDate()<br>→ `shared/numbers/orgTime.js` |
 | `GET /billing/agreement/pdf` | `server/onboard/startRoutes.js` | `server/onboard/agreementPdf.js` render() |
 | `POST /imports/:id/accept` | `server/onboard/verifyRoutes.js` | `routes/dataHealth.js` afterImport()<br>`server/effects/afterChange.js` afterChange()<br>`server/mail/onboarded.js` stampOnboardedFromImport()<br>`server/onboard/staging.js` acceptImport()<br>`server/onboard/totals.js` isDue(), markDue()<br>→ `shared/numbers/byYear.js`, `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/onboardTotals.js`, `shared/numbers/rhythm.js`, `shared/numbers/scheduled.js` |
@@ -1482,8 +1482,11 @@ None.
 | `GET /ops/onboarding/readouts` | `server/onboard/opsBoardRoutes.js` | `server/insights/insightsData.js` insightsFor()<br>`server/onboard/dayOne.js` readout()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/index.js`, `shared/numbers/ask.js`, `shared/numbers/onboardTotals.js`, `shared/numbers/pledges.js`, `shared/numbers/tags.js` |
 | `GET /ops/onboarding/stuck` | `server/onboard/opsConciergeRoutes.js` | `server/onboard/stuck.js` list() |
 | `GET /public/start/:token` | `server/onboard/startRoutes.js` | `server/onboard/orderRoutes.js` confirmation(), page(), signatureOf()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
-| `GET /public/start/:token/order.pdf` | `server/onboard/orderRoutes.js` | `server/onboard/startLink.js` linkState()<br>→ `shared/numbers/orgTime.js` |
-| `POST /public/start/:token/sign` | `server/onboard/startRoutes.js` | `server/onboard/orderRoutes.js` confirmation(), page(), sign(), signatureOf()<br>`server/onboard/startComplete.js` stampPaperDone()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
+| `GET /public/start/:token/order.pdf` | `server/onboard/orderRoutes.js` | `server/onboard/cardStep.js`<br>`server/onboard/startLink.js` linkState()<br>→ `shared/numbers/orgTime.js` |
+| `POST /public/start/:token/sign` | `server/onboard/startRoutes.js` | `server/onboard/cardStep.js` cleared(), failed()<br>`server/onboard/orderRoutes.js` confirmation(), page(), sign(), signatureOf()<br>`server/onboard/startComplete.js` stampPaperDone()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
+| `GET /staging/walk-order/:id` | `server/onboard/walkOrder.js` | the handler itself |
+| `POST /staging/walk-order/:id/cleanup` | `server/onboard/walkOrder.js` | the handler itself |
+| `POST /staging/walk-order/start` | `server/onboard/walkOrder.js` | `server/admin/sales/sendToSign.js` sendToSign()<br>`server/admin/sales/walkDeal.js` make(), retire()<br>→ `shared/numbers/orderFigures.js` |
 
 ## org
 

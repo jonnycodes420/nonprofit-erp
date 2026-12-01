@@ -24,13 +24,20 @@
 // months for twelve), so the annual figure is computed, never written down.
 // Each band names the env vars that carry its three Stripe price ids; the ids
 // themselves are Jonathan's to create (scripts/ops/stripe-live-prices.js).
+// ORDER-3: `envProduct` may carry the band's Stripe product id. It is optional:
+// without it the product is found by the band's own lookup keys
+// (steward_<band>_monthly …) or its metadata (server/billing/bandProduct.js),
+// so a yearly or custom-priced order never reads a monthly price variable.
 export const BANDS = Object.freeze([
   Object.freeze({ id: "r500",   maxRecords: 500,   monthlyUsd: 249, setupUsd: 250, label: "Up to 500 records",
-    envMonthly: "STRIPE_PRICE_R500_MONTHLY", envYearly: "STRIPE_PRICE_R500_YEARLY", envSetup: "STRIPE_PRICE_R500_SETUP" }),
+    envMonthly: "STRIPE_PRICE_R500_MONTHLY", envYearly: "STRIPE_PRICE_R500_YEARLY", envSetup: "STRIPE_PRICE_R500_SETUP",
+    envProduct: "STRIPE_PRODUCT_R500" }),
   Object.freeze({ id: "r2500",  maxRecords: 2500,  monthlyUsd: 399, setupUsd: 500, label: "501 to 2,500 records",
-    envMonthly: "STRIPE_PRICE_R2500_MONTHLY", envYearly: "STRIPE_PRICE_R2500_YEARLY", envSetup: "STRIPE_PRICE_R2500_SETUP" }),
+    envMonthly: "STRIPE_PRICE_R2500_MONTHLY", envYearly: "STRIPE_PRICE_R2500_YEARLY", envSetup: "STRIPE_PRICE_R2500_SETUP",
+    envProduct: "STRIPE_PRODUCT_R2500" }),
   Object.freeze({ id: "r10000", maxRecords: 10000, monthlyUsd: 529, setupUsd: 750, label: "2,501 to 10,000 records",
-    envMonthly: "STRIPE_PRICE_R10000_MONTHLY", envYearly: "STRIPE_PRICE_R10000_YEARLY", envSetup: "STRIPE_PRICE_R10000_SETUP" }),
+    envMonthly: "STRIPE_PRICE_R10000_MONTHLY", envYearly: "STRIPE_PRICE_R10000_YEARLY", envSetup: "STRIPE_PRICE_R10000_SETUP",
+    envProduct: "STRIPE_PRODUCT_R10000" }),
 ]);
 
 // Ten months for twelve.
@@ -188,9 +195,11 @@ export function priceFor({ org = {}, records = 0, terms = [], today = null, orde
     const yearly = order.interval === "yearly";
     // Its setup fee is the order's too (Waived when it has none), never the band's.
     const setupCents = Math.max(0, Math.round(Number(order.setupCents) || 0));
+    // ORDER-3: her plan is the order's, so no band move is suggested: the record count changes nothing she signed.
     return { ...base, source: "order", interval: yearly ? "yearly" : "monthly", setupUsd: setupCents / 100, setupWaived: setupCents === 0, monthlyUsd: order.monthlyCents / 100,
       annualUsd: order.yearlyCents / 100, chargeUsd: (yearly ? order.yearlyCents : order.monthlyCents) / 100,
-      priceWords: order.words || null, orderNumber: order.number || null };
+      priceWords: order.words || null, orderNumber: order.number || null, planName: order.planName || null,
+      nextBand: null, nextBandLabel: null, toNextBand: null };
   }
   // A price agreed before PRICING-2 (the super-admin custom price, a signed
   // quote): a negotiated rate that has no reason row yet.
@@ -202,4 +211,26 @@ export function priceFor({ org = {}, records = 0, terms = [], today = null, orde
   }
   if (!band) return set("none", null, null);
   return set("band", band.monthlyUsd * 100, annualUsd(band.monthlyUsd) * 100);
+}
+
+// ── ORDER-3 · THE PLAN LINE ────────────────────────────────────────────────
+// What Billing's "Current Plan" and its "Band" say, from the one price above,
+// so the two lines can never name two different bands (the fleet's 30 Nov
+// repro: "Current Plan" said 501 to 2,500 records while "Band" said Up to 500
+// records and suggested a move).
+//   On a signed order: the plan is the order's (its name, its cadence) and there is
+//     no band line and no band move: the price is what she signed.
+//   On a quote (over 10,000 records): the plan is the quote; no band move.
+//   On a band price: the plan line IS the band line, the band her records put her in,
+//     the band priceFor charged for.
+//   Anything else (the trial, an earlier plan, a rate, free until): the plan's own name,
+//     and the band her records fall in.
+// Returns { name, cadence, band, source }: `band` null means "show no band line".
+export function planLine({ plan = null, price = null } = {}) {
+  const p = price || {};
+  if (p.source === "order") return { name: p.planName || planDisplayName(plan) || "Your signed order", cadence: INTERVALS[p.interval] || null, band: null, source: "order" };
+  if (p.source === "quote") return { name: QUOTE.label, cadence: INTERVALS[p.interval] || null, band: null, source: "quote" };
+  if (p.source === "band" && bandOfPlan(plan) && p.bandLabel) return { name: p.bandLabel, cadence: INTERVALS[p.interval] || null, band: p.bandLabel, source: "band" };
+  // source "plan": the name is the plan's own (the trial, an earlier plan), so it is not compared with the band.
+  return { name: planDisplayName(plan), cadence: planDisplayBand(plan), band: p.bandLabel || null, source: "plan" };
 }
