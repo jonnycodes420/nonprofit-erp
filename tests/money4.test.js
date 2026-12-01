@@ -340,7 +340,7 @@ async function fire(evt) {
     await page.locator('[data-testid="rec-source"]').first().waitFor({ timeout: 12000 }).catch(() => {});
     const mw = await txt('[data-testid="rec-mrr-words"]');
     const src = await page.locator('[data-testid="rec-source"]').allInnerTexts().catch(() => []);
-    ok("§6 Recurring giving lists the offline plans with their Source, and MRR says so", src.filter(s => s.includes("Offline")).length === 2 && mw === "$510 a month, all from 2 offline plans recorded by staff.", { src, mw });
+    ok("§6 Recurring giving lists the offline plans with their Source, and MRR says so", src.filter(s => s.includes("Offline")).length === 2 && mw === "2 plans running, $510 a month, all from 2 offline plans recorded by staff.", { src, mw });
     await page.goto(`${APP}/portal/${SLUG}`, { waitUntil: "networkidle" });
     const body6 = (await page.locator("body").innerText()).replace(/\s+/g, " ");
     ok("§6 the portal footer shows the one EIN", body6.includes("Tax ID (EIN): 82-4331907") && !body6.includes("84-2917365"), body6.slice(-300));
