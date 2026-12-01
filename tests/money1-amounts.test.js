@@ -163,7 +163,7 @@ const same = (a, b) => JSON.stringify([...a].sort((x, y) => x - y)) === JSON.str
   ok("every gift lands to the cent: $6,345.50 · $6,345.50 · $6,345 · $0.99 · $75 · $75", same(usGot, usWant), usGot);
   const rec = a.end && (a.end.receipt || a.end.result || a.end);
   const recCents = rec && (rec.giftCents != null ? Number(rec.giftCents) : rec.dollars != null ? MONEY.toCents(String(rec.dollars)) : null);
-  ok("the receipt foots to the cent ($13,408.49)", recCents === usWant.reduce((s, c) => s + c, 0), JSON.stringify(rec).slice(0, 300));
+  ok("the receipt foots to the cent ($19,186.99)", recCents === usWant.reduce((s, c) => s + c, 0), JSON.stringify(rec).slice(0, 300));
   let agree = null;
   try { const { assertSurfacesAgree } = require("./lib/surfacesAgree"); await assertSurfacesAgree(ORG, { token: tok, label: "after the money1 import" }); agree = true; }
   catch (e) { agree = String(e && e.message || e).slice(0, 600); }
@@ -202,6 +202,26 @@ const same = (a, b) => JSON.stringify([...a].sort((x, y) => x - y)) === JSON.str
   const mrec = m.end && (m.end.receipt || m.end.result || m.end);
   ok("and the receipt says it was set aside", /set aside|not read|1\.234,56/i.test(JSON.stringify(mrec || {})), JSON.stringify(mrec).slice(0, 400));
   if (m.importId) await api("POST", `/imports/${encodeURIComponent(m.importId)}/reverse`, tok);
+
+  // ── §4b · rows stored before MONEY-1: the census finds them, the repair puts the cents back ──
+  console.log("\n§4b a gift stored as $6,345 whose note says $6,345.50: the census and the repair");
+  const old = await api("POST", `/donors/${pid}/gifts`, tok, { type: "one-time", amount: "6345", date: "2026-02-01", notes: "Cheque for $6,345.50 at the spring dinner" });
+  const oldId = old.body && (old.body.gift || old.body).id;
+  const { execFileSync } = require("child_process");
+  const sh = (file, args = []) => { try { return execFileSync(process.execPath, [path.join(__dirname, "..", "scripts", "ops", file), ...args], { env: process.env, encoding: "utf8" }); } catch (e) { return String(e.stdout || "") + String(e.stderr || e.message); } };
+  const census = sh("money1-cents-census-readonly.js");
+  ok("the census counts it by org, with no name: org_money1, 1 gift from its note", /org_money1\s+gifts 1 \(receipt 0, note 1, atlas 0/.test(census) && !/Wren|Halloway/.test(census), census.slice(0, 600));
+  const dry = sh("money1-cents-repair.js", ["--org=" + ORG]);
+  const afterDry = await q(`SELECT amount::text AS a FROM gifts WHERE org_id=$1 AND id=$2`, [ORG, oldId]);
+  ok("the repair's dry run lists it ($6,345.00 → $6,345.50) and writes nothing", /\$6,345\.00 → \$6,345\.50/.test(dry) && /Dry run, nothing written/.test(dry) && Number(afterDry[0].a) === 6345, [dry.slice(0, 400), afterDry]);
+  const app = sh("money1-cents-repair.js", ["--org=" + ORG, "--apply"]);
+  const [gNow] = await q(`SELECT amount::text AS a FROM gifts WHERE org_id=$1 AND id=$2`, [ORG, oldId]);
+  const [ftNow] = await q(`SELECT amount::text AS a FROM fin_transactions WHERE org_id=$1 AND gift_id=$2`, [ORG, oldId]);
+  const [dNow] = await q(`SELECT total_giving::text AS t FROM donors WHERE org_id=$1 AND id=$2`, [ORG, pid]);
+  const [audit] = await q(`SELECT summary FROM fin_audit_log WHERE org_id=$1 AND action='money1 cents repair'`, [ORG]);
+  ok("--apply puts the gift, its ledger row and her lifetime total back to the cent, with one audit row",
+    Number(gNow.a) === 6345.5 && (!ftNow || Number(ftNow.a) === 6345.5) && Number(dNow.t) === 12691 && !!audit, [app.slice(0, 400), gNow, ftNow, dNow, audit]);
+  ok("a second census finds nothing left in this org", !/org_money1/.test(sh("money1-cents-census-readonly.js")), null);
 
   // ── §5 · the planted defect ───────────────────────────────────────────────
   console.log("\n§5 the planted defect: drop the cents in the one reader");

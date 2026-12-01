@@ -78,6 +78,12 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   rather than being guessed. (BUILD-80, BUILD-84)
 - **Parse money through the one grammar.** `(1,000)` and a trailing minus are negatives. A constant formula
   (`=250*1`) is a number flagged as computed; any other formula is refused with its text. (BUILD-58, BUILD-80, BUILD-83)
+- **Every amount is read by one reader, in integer cents (MONEY-1).** `shared/numbers/amount.js` (`readAmount`,
+  `centsOf`, `amountInText`) is the grammar; `normalizeMoney`, `money.toCents` and every reader of a sentence call it.
+  A European `1.234,56` or `2000,00` is read only with `convention: "eu"`, which comes from the column's own amounts
+  (`moneyOptsFor` / `conventionOf`); anywhere else it is set aside with a reason. Anything readable two ways
+  (`1.234`, `6,345` in a European column) is set aside, never guessed. arch-check `money-parse` ratchets
+  `parseFloat`/`Number(`/`parseInt` on a money field outside `shared/numbers/`.
 - **Read payment statuses as stage words.** Paid or succeeded means received. Refunded, failed, pending,
   voided or chargeback is set aside by name. "Partially refunded" is deliberately unknown, so a person decides. (BUILD-98)
 - **Build the pre-write summary and the write from one source** (`buildWorkbookSubmission`). The receipt
