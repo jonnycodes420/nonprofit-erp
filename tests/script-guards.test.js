@@ -199,6 +199,9 @@ const GUARDED_WRITERS = [
   // LEDGER-3: gifts with no fund take the org's default fund; ledger rows take their gift's fund.
   // Dry run by default; --apply writes through writerDbUrl, one audit row per org. org_creo skipped.
   "ledger3-repair",
+  // MONEY-1: gifts stored as a whole dollar whose receipt, note or Atlas sentence shows the cents go back to the cent.
+  // Dry run by default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
+  "money1-cents-repair",
   // HONEST-3: notes on open quiet-connection tasks whether anyone is emailed; with --prefs, turns
   // connection alerts on for each org's first admin. Dry run by default; --apply writes through
   // writerDbUrl, one audit row per org. org_creo skipped.
@@ -344,6 +347,8 @@ const PROD_READONLY = [
   "import14-funds-and-restores-readonly",
   // TYPES-1: counts, by org, rows stored before TYPES-1 that break its type rules, and sheet imports whose refunds were set aside; READ ONLY, no --apply.
   "types1-census-readonly",
+  // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.
+  "money1-cents-census-readonly",
   // FLOWS-4: counts stale "Missed you" drafts, tasks on archived events, hours and meeting notes saved twice; SELECTs only, no --apply.
   "flows4-volunteer-rows",
   // FLOWS-3: counts people in Draft/Paused journeys and early dated first steps; SELECTs only, no --apply.

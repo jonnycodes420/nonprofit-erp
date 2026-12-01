@@ -95,7 +95,11 @@ export function localiseGrid(grid = [], answers = {}, sheet = "Sheet1") {
     for (let r = 0; r < grid.length; r++) { const v = grid[r] && grid[r][c]; if (typeof v === "string" && s(v)) cells.push({ r, shape: moneyShape(v) }); }
     if (cells.length < 2) continue;
     const shaped = cells.filter(x => x.shape);
-    if (shaped.length < Math.max(1, (cells.length - 1) * 0.8)) continue;   // the header row may be the one that isn't
+    // MONEY-1: a column is money when most of its cells are, or when every cell with a digit in it is: "TBD",
+    // "n/a" or "abc" beside European amounts don't make the column any less European (the one reader
+    // reads 1.234,56 only once this has said so).
+    const digits = cells.filter(x => /\d/.test(s(grid[x.r][c]))).length;
+    if (shaped.length < Math.max(1, (cells.length - 1) * 0.8) && !(shaped.length >= 2 && shaped.length >= digits * 0.8)) continue;   // the header row may be the one that isn't
     const eu = shaped.filter(x => x.shape.kind === "eu"), us = shaped.filter(x => x.shape.kind === "us");
     if (!eu.length) continue;
     let asEu = !us.length;

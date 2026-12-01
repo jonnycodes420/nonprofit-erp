@@ -133,11 +133,9 @@ async function moveGift(c) {
   };
 }
 
-// A deposit is to the cent: "$6,345.50" is 634550, never $6,345 (shared/atlas.js amountFromWords reads
-// "$6,345" and stops at the comma group). Whole words ("five grand") still go to amountFromWords.
+// A deposit is to the cent: "$6,345.50" is 634550. MONEY-1: amountFromWords reads through the one
+// reader (shared/numbers/amount.js) now, so the slip no longer needs a reader of its own.
 function centsOnSlip(text, AT) {
-  const m = /\$\s?((?:\d{1,3}(?:,\d{3})+|\d+))(?:\.(\d{1,2}))?\b/.exec(String(text || ""));
-  if (m) return Number(m[1].replace(/,/g, "")) * 100 + (m[2] ? Number(m[2].padEnd(2, "0")) : 0);
   return AT.amountFromWords(text);
 }
 

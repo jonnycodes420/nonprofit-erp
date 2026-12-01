@@ -38,7 +38,9 @@ export const DEFAULT_RENEWAL_DAYS = 30;
 export const DEFAULT_GRACE_DAYS = 30;
 export const MAX_BENEFITS = 20;
 
-const toCents = v => Math.round(Number(String(v ?? "").replace(/[$,\s]/g, "")) * 100);
+import AMOUNT_READER from "./numbers/amount.js";   // MONEY-1: the one amount reader
+// MONEY-1: the one reader. A blank is $0 (no price); a value it can't read is NaN, refused below.
+const toCents = v => { if (String(v ?? "").trim() === "") return 0; const c = AMOUNT_READER.centsOf(v); return c == null ? NaN : c; };
 
 export function validateLevel(raw) {
   const errors = [];

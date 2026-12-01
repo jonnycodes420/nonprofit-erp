@@ -32,6 +32,8 @@ function firstOf(obj, paths) {
   return undefined;
 }
 
+const AMOUNT_READER = require("../shared/numbers/amount");   // MONEY-1: the one amount reader
+
 // Money, in integer CENTS, or null when the value cannot be read as money.
 // NEVER a guess: a gift written at the wrong scale is worse than a gift
 // refused, because nothing downstream can tell it happened.
@@ -41,9 +43,9 @@ function firstOf(obj, paths) {
 function toCents(v, { unit = "major" } = {}) {
   if (v == null) return null;
   if (typeof v === "object") return toCents(v.amount ?? v.value ?? v.total, { unit });
+  if (unit !== "cents") return AMOUNT_READER.centsOf(v);   // MONEY-1: dollars are read by the one reader
   const n = Number(String(v).replace(/[$,\s]/g, ""));
-  if (!Number.isFinite(n)) return null;
-  return unit === "cents" ? Math.round(n) : Math.round(n * 100);
+  return Number.isFinite(n) ? Math.round(n) : null;
 }
 
 // A civil date from whatever the provider sends: an ISO string, or a unix

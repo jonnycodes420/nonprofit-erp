@@ -184,7 +184,7 @@ const cents$ = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDig
 async function amountFor(item) {
   const cr = await import("../../shared/chequeRead.js");
   const { normalizeMoney } = await import("../../shared/importShape.js");
-  const toC = s => { const m = normalizeMoney(String(s || "")); return m.value == null ? null : Math.round(m.value * 100); };
+  const toC = s => { const m = normalizeMoney(String(s || "")); return m.cents == null ? null : m.cents; };   // MONEY-1
   if (item.kind === "check" || item.kind === "deposit_slip") {
     const rec = cr.reconcileAmount(cr.chequeDigitsToCents(item.amountDigits, toC), cr.writtenAmountToCents(item.amountWords));
     if (item.kind === "deposit_slip" && rec.cents == null && rec.digits != null) return { cents: rec.digits, settled: true, sentence: null };

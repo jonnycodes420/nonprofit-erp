@@ -87,10 +87,14 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   if (cc.error) return res.status(cc.status).json({ error: cc.error, code: cc.code });
   const campaignId = cc.campaignId || null;
   const paymentMethodIn = G.paymentMethod || null;
-  { const neg = require("../money/negativeGift").giftAmountRefusal(String(amount == null ? "" : amount).replace(/[$,\s]/g, "")); if (neg) return res.status(400).json(neg); }   // INPUT-1: its own sentence
-  if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) {
-    return res.status(400).json({ error: "A positive amount is required" });
-  }
+  // MONEY-1: the guard reads the money seam, not Number(): "$6,345.50" typed on
+  // the form was refused as "A positive amount is required" (BUILD-88b fixed the
+  // same guard on pledges). A negative keeps its own sentence (INPUT-1).
+  { const neg = require("../money/negativeGift").giftAmountRefusal(money.toCents(amount)); if (neg) return res.status(400).json(neg); }
+  if (amount === undefined || amount === null || String(amount).trim() === "") return res.status(400).json({ error: "A positive amount is required" });
+  { let probe; try { probe = parseMoneyOrThrow(amount, "amount"); }
+    catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
+    if (probe <= 0) return res.status(400).json({ error: "A positive amount is required" }); }
   const propIn = RP1.propertyFields(req.body);   // RECEIPTS-1: an in-kind gift says what it was
   if (RP1.inKindMissingDescription(type, propIn, notes)) return res.status(400).json({ error: RP1.IN_KIND_NEEDS_DESCRIPTION, code: "property_description" });
 

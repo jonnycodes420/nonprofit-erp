@@ -14,7 +14,8 @@
 //
 // Pure: no DB, no network, no clock (today is passed in), no JSX.
 
-import { dueFromText, parseAmount } from "./meetingNote.js";
+import { dueFromText } from "./meetingNote.js";
+import AMOUNT_READER from "./numbers/amount.js";   // MONEY-1: the one amount reader
 
 // ── WHAT THE MODEL RETURNS ─────────────────────────────────────────────────
 // Strict tool: every field a string ("" when absent), every object closed, no
@@ -186,15 +187,11 @@ export function matchFund(phrase, funds = []) {
 }
 
 // ── AMOUNTS, FROM HER WORDS ────────────────────────────────────────────────
-const AMOUNT_RE = /\$\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|K|thousand|m|M|million)?\b/;
-const WORD_AMOUNT_RE = /\b(\d{1,3}(?:,\d{3})+|\d+)\s*(thousand|k)\s*(dollars)?\b|\b(\d{1,3}(?:,\d{3})+|\d+)\s+dollars\b/i;
+// MONEY-1: the one reader (shared/numbers/amount.js). AMOUNT_RE had no room for
+// cents after a comma group, so "$6,345.50" was heard as $6,345.
 export function amountCentsIn(text) {
-  const t = String(text || "");
-  let m = t.match(AMOUNT_RE);
-  if (m) { const a = parseAmount(m[1], m[2]); return a > 0 ? Math.round(a * 100) : null; }
-  m = t.match(WORD_AMOUNT_RE);
-  if (m) { const a = m[1] ? parseAmount(m[1], m[2]) : parseAmount(m[4], ""); return a > 0 ? Math.round(a * 100) : null; }
-  return null;
+  const hit = AMOUNT_READER.amountInText(String(text || ""));
+  return hit && hit.cents > 0 ? hit.cents : null;
 }
 export const cents$ = c => "$" + (Number(c) / 100).toLocaleString("en-US", { minimumFractionDigits: Number(c) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 

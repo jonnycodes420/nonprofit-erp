@@ -32,6 +32,7 @@ const ROOT = path.join(__dirname, "..", "..");
 const FIXTURE = path.join(ROOT, "tests", "fixtures", "build82", "steward-messy-25k-v3.xlsx");
 const ORG = "org_perf25k";
 const BUDGET_MS = 120000;   // the brief: the whole workbook in under 2 minutes locally
+const UNDO_LIMIT_MS = 120000;   // MONEY-1 item 4: its Undo in under 2 minutes, on CI too
 
 // The submission WorkbookImport.jsx builds, from the same shared builder.
 async function buildSubmission() {
@@ -145,6 +146,12 @@ async function workbookImportLeg({ ok, timed, q, login, base, importWorkSettled 
   ok("...and its one Undo takes the whole workbook back on the queue, answered at once and followed to done: no person, gift or pledge left",
     rec.status < 300 && back.status === 200 && back.via === "queue" && left.d === 0 && left.g === 0 && left.p === 0,
     { record: rec.status, undo: back.status, via: back.via, answeredMs: back.answeredMs, ms: back.ms, error: back.error, sentence: back.body && (back.body.sentence || back.body.message), left });
+  // MONEY-1 item 4: under 2 minutes on every shard, whatever else is in the database. GATE-1's
+  // shard 3 took 900 s (its undo's 25,000-person UPDATE ran the donors.people trigger's join as a
+  // nested loop, the plan its connection kept from a one-person edit); other shards 94 s and 141 s.
+  // The deadline above (waitMs) is unchanged; this is a hard limit on CI as well as locally.
+  ok(`...and the Undo of 25,000 people finishes in under ${UNDO_LIMIT_MS / 1000} s (${back.ms} ms; GATE-1: 900 s on one shard)`,
+    back.status === 200 && back.ms < UNDO_LIMIT_MS, { ms: back.ms, limit: UNDO_LIMIT_MS, last: (back.seen || []).slice(-1)[0] || null });
   timed(`...and in under ${BUDGET_MS / 1000} s (${ms} ms; PERF-2: over 15 minutes)`, { drew: !err, ms, budget: BUDGET_MS });
   await wipe();
 }

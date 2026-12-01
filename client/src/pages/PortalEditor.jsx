@@ -46,6 +46,7 @@ import WidgetOptions, { E, btnQuiet, inp, lbl } from "./PortalEditorBlockOptions
 import { pageVarsFor, PAGE_BUTTON_CSS } from "./VolunteerPage";   // PAGES-1: the same theme CSS as the public page
 import { draftForm } from "../lib/previewForm";   // GIFTS-3 item 4: the preview draws the draft's form
 import { impactPlaceholder, repeatedImpact } from "../../../shared/impactLines.js";   // FLOWS-13 item 5: each amount its own line
+import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
 
 // Part 3: Steward's photos, opened from the cover and from a photo block.
 const LazyStockPicker = lazy(() => retryImport(() => import("../components/StockPhotoPicker")));
@@ -1001,7 +1002,8 @@ function FieldError({ errors, prefix }) {
 // donor sees, smallest first. They are put in order when she leaves a box,
 // never while she types in one (a "1" on the way to "100" stays where it is),
 // and what is saved is that order too.
-const amountOf = (t, whole) => { const n = Number(String(t).replace(/[$,\s]/g, "")); return Number.isFinite(n) && n > 0 ? (whole ? Math.round(n) : Math.round(n * 100) / 100) : null; };
+// MONEY-1: the one reader. "whole" is the page's whole-dollar setting for its suggested amounts.
+const amountOf = (t, whole) => { const c = AMOUNT_READER.centsOf(t); return c != null && c > 0 ? (whole ? Math.round(c / 100) : c / 100) : null; };
 function AmountList({ valueDollars, onChange, min = 0, max = 8, whole = false, testid }) {
   const [text, setText] = useState(() => (valueDollars || []).map(String));
   const key = (valueDollars || []).join(",");

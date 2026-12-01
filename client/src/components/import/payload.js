@@ -1,4 +1,4 @@
-import { validateMappingChoice, stageAssignmentBasis, resolveDonorIdentity, NAMEABILITY_REASON, normalizeName, normalizeEmail, normalizeMoney, normalizeDate, parseBoolFlag, localCivilToday, buildTransactionRows, YEAR_HDR_PAT, autoDetectTxMapping, buildGiftItemsFromLedger, classifyColumns, linkGiftsToDonors } from "../../../../shared/importShape";
+import { validateMappingChoice, stageAssignmentBasis, resolveDonorIdentity, NAMEABILITY_REASON, normalizeName, normalizeEmail, normalizeMoney, moneyOptsFor, normalizeDate, parseBoolFlag, localCivilToday, buildTransactionRows, YEAR_HDR_PAT, autoDetectTxMapping, buildGiftItemsFromLedger, classifyColumns, linkGiftsToDonors } from "../../../../shared/importShape";
 import { normalizeStage, inferStage } from "../donorShared";
 import { typeSuggestionForTags, rowIsUnsubscribed } from "../../../../shared/mailchimpPreset.js";
 import { coerceCustomValue, parseBoolValue, parseExclusionValue } from "../../../../shared/customFieldShape";
@@ -9,6 +9,11 @@ import { guessField } from "./fields";
 
 // ── Module-level column auto-mapper ──────────────────────────────────────
 // Extracted from DonorImport so CombinedImport can reuse it.
+// MONEY-1: each column's amounts are read with that column's own convention
+// (European only when the column's other amounts are), read once per column.
+const columnMoneyOpts = parsed => { const memo = new Map(); return h => { if (h == null) return {}; if (!memo.has(h)) memo.set(h, moneyOptsFor(parsed.rows.map(r => r[h]))); return memo.get(h); }; };
+const headerFor = (mapping, field) => Object.keys(mapping || {}).find(h => mapping[h] === field);
+
 export function buildAutoMapping(headers, rows = []) {
   const guesses = headers.map(h => ({ h, g: guessField(h) }));
   const hasSingleName = guesses.some(x => x.g === "name");
@@ -45,6 +50,7 @@ export const round2Donor = n => Math.round((Number(n) || 0) * 100) / 100;
 
 export function buildDonorRows(parsed, mapping, rowLines, basis, people) {
   if (!parsed) return { ready:[], warned:[], skipped:[] };
+  const moneyOpts = columnMoneyOpts(parsed), totalOpts = moneyOpts(headerFor(mapping, "total")), lastOpts = moneyOpts(headerFor(mapping, "lastAmount"));
   // BUILD-84 P0-3 — a stage may only be inferred from an input this import
   // actually has. With no amount and no date mapped there is nothing to infer
   // from, and everyone lands in ONE stage rather than a fabricated split.
@@ -89,11 +95,11 @@ export function buildDonorRows(parsed, mapping, rowLines, basis, people) {
     }
     if (d.email !== undefined) { const {value,warn} = normalizeEmail(d.email); d.email=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
     if (d.phone) d.phone = String(d.phone).trim() || null;
-    if (d.total !== undefined && d.total !== "") { const {value,warn} = normalizeMoney(d.total); d.total=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
+    if (d.total !== undefined && d.total !== "") { const {value,warn} = normalizeMoney(d.total, totalOpts); d.total=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
     if (d.lastAmount !== undefined && d.lastAmount !== "") {
       const s = String(d.lastAmount||"");
       if (/^\d{4}[-/]\d{2}/.test(s)) { d.lastAmount=null; }
-      else { const {value,warn} = normalizeMoney(d.lastAmount); d.lastAmount=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
+      else { const {value,warn} = normalizeMoney(d.lastAmount, lastOpts); d.lastAmount=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
     }
     if (d.lastGift !== undefined && d.lastGift !== "") { const {value,warn} = normalizeDate(d.lastGift); d.lastGift=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
     if (d.gifts !== undefined && d.gifts !== "") d.gifts = parseInt(d.gifts) || null;
@@ -131,6 +137,7 @@ export function buildDonorRows(parsed, mapping, rowLines, basis, people) {
 // Used only by CombinedImport. Preserves rowIdx so gift attachments are exact.
 export function buildCombinedRows(parsed, donorMapping, yearCols, rowLines) {
   if (!parsed) return [];
+  const moneyOpts = columnMoneyOpts(parsed), totalOpts = moneyOpts(headerFor(donorMapping, "total")), lastOpts = moneyOpts(headerFor(donorMapping, "lastAmount"));
   const activeCols = yearCols.filter(yc => yc.enabled && yc.date);
   const results = [];
   parsed.rows.forEach((row, idx) => {
@@ -160,11 +167,11 @@ export function buildCombinedRows(parsed, donorMapping, yearCols, rowLines) {
     }
     if (d.email !== undefined) { const {value,warn} = normalizeEmail(d.email); d.email=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
     if (d.phone) d.phone = String(d.phone).trim() || null;
-    if (d.total !== undefined && d.total !== "") { const {value,warn} = normalizeMoney(d.total); d.total=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
+    if (d.total !== undefined && d.total !== "") { const {value,warn} = normalizeMoney(d.total, totalOpts); d.total=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
     if (d.lastAmount !== undefined && d.lastAmount !== "") {
       const s = String(d.lastAmount||"");
       if (/^\d{4}[-/]\d{2}/.test(s)) { d.lastAmount=null; }
-      else { const {value,warn} = normalizeMoney(d.lastAmount); d.lastAmount=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
+      else { const {value,warn} = normalizeMoney(d.lastAmount, lastOpts); d.lastAmount=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
     }
     if (d.lastGift !== undefined && d.lastGift !== "") { const {value,warn} = normalizeDate(d.lastGift); d.lastGift=value; if(warn) warnings.push(`${rowLabel}: ${warn}`); }
     if (d.gifts !== undefined && d.gifts !== "") d.gifts = parseInt(d.gifts) || null;
@@ -178,7 +185,7 @@ export function buildCombinedRows(parsed, donorMapping, yearCols, rowLines) {
     // The server re-infers from the recalculated gift rows on import too; doing
     // it here keeps the preview honest and matching what actually gets saved.
     const gifts = activeCols.map(yc => {
-      const {value:amtVal} = normalizeMoney(row[yc.col]);
+      const {value:amtVal} = normalizeMoney(row[yc.col], moneyOpts(yc.col));
       // FIX-11 Part 4 — THE THIRD ROUNDING SITE, found by widening the guard
       // that caught the other two. This is the year-column branch of the
       // RECOMMENDED "Import + History" path, so the import Steward pushes

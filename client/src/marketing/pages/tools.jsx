@@ -10,6 +10,7 @@ import { SRC, SRC_ALL } from "../data/research";
 import { PILLAR, GIFT_TERMS } from "../data/messaging";
 import { RETENTION_GAP } from "../../../../shared/sources.js";
 import { SkeletonCards } from "../../components/Skeleton";
+import AMOUNT_READER from "../../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
 
 // FIX-13 · the page runs the audit. It used to promise "run the free audit"
 // and "drop it in" with nothing to drop a file on: the working audit lived
@@ -236,18 +237,9 @@ export function ToolThermometer() {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad2 = n => (n < 10 ? "0" : "") + n;
 
+// MONEY-1: the one reader (shared/numbers/amount.js), in integer cents.
 export function parseCents(v) {
-  let s = String(v == null ? "" : v).trim();
-  if (!s) return null;
-  let neg = false;
-  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1).trim(); }
-  s = s.replace(/^(usd|us\$)\s*/i, "").replace(/[$\s,]/g, "");
-  if (s.startsWith("-")) { neg = !neg; s = s.slice(1).replace(/^\$/, ""); }
-  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(s)) return null;
-  const [w, f = ""] = s.split(".");
-  let cents = Number(w || "0") * 100 + Number((f + "00").slice(0, 2));
-  if (f.length > 2 && Number(f[2]) >= 5) cents += 1;
-  return neg ? -cents : cents;
+  return AMOUNT_READER.centsOf(v == null ? "" : String(v));
 }
 
 export function parseDay(v) {

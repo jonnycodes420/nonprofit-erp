@@ -352,8 +352,8 @@ export function amountCents(raw) {
   // normalizeMoney reports { value, warn, blank } — a refusal is a null value
   // with the reason beside it, and a refusal must never become a zero.
   const n = normalizeMoney(raw);
-  if (!n || n.value === null || n.value === undefined || Number.isNaN(Number(n.value))) return null;
-  return Math.round(Number(n.value) * 100);
+  if (!n || n.cents == null) return null;
+  return n.cents;   // MONEY-1: the reader's own integer cents
 }
 
 

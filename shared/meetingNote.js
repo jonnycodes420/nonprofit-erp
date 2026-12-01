@@ -13,14 +13,15 @@
 //
 // Pure: no DB, no network, no clock.
 
-const AMOUNT = String.raw`\$\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|K|thousand|m|M|million)?`;
+import AMOUNT_READER from "./numbers/amount.js";   // MONEY-1: the one amount reader
+// MONEY-1: a comma-grouped number keeps its cents ("$6,345.50"), read by the one reader.
+const AMOUNT = String.raw`\$\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(k|K|thousand|m|M|million)?`;
 
 export function parseAmount(num, unit) {
-  const n = Number(String(num).replace(/,/g, ""));
-  if (!Number.isFinite(n)) return null;
+  if (!/^[\d,]*\.?\d+$|^\d[\d,]*\.?$/.test(String(num))) return null;
   const u = String(unit || "").toLowerCase();
   const mult = u === "k" || u === "thousand" ? 1e3 : u === "m" || u === "million" ? 1e6 : 1;
-  return Math.round(n * mult * 100) / 100;
+  return AMOUNT_READER.scaledCents(num, mult) / 100;
 }
 
 const WORDS_TO_N = { two: 2, three: 3, four: 4, five: 5, six: 6, twelve: 12 };

@@ -10,9 +10,7 @@ export function moneyOf(v) {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
   let t = s(v);
   if (!t) return null;
-  // "1.5k", "2K"
-  const k = t.match(/^\$?\s*(\d+(?:\.\d+)?)\s*[kK]$/);
-  if (k) return Number(k[1]) * 1000;
+  // "1.5k", "2K": the one reader reads the k (MONEY-1), in cents.
   t = t.replace(/\s*(usd|dollars)$/i, "").replace(/^(in[- ]?kind|ik)[:\s]+/i, "");
   const m = normalizeMoney(t);
   return m.value == null ? null : m.value;

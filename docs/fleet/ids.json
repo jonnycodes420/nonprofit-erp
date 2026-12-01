@@ -2295,6 +2295,14 @@
    "test": "tests/fleet/W-1130-Imports-01.test.js",
    "words": "The deposit question asks about 1 gift of the 0: -1 are not asked about.",
    "evidence": ".claude/reports/TRUST-3.md"
+  },
+  {
+   "id": "W-1130-Atlas-01",
+   "status": "fixed",
+   "build": "MONEY-1",
+   "test": "tests/fleet/W-1130-Atlas-01.test.js",
+   "words": "the shared amount reader reads '$6,345.50' as $6,345",
+   "evidence": ".claude/reports/MONEY-1.md"
   }
  ]
 }

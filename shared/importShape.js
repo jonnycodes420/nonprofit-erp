@@ -11,6 +11,7 @@ import { tokenizeText, containsTokenRun, eitherContainsTokenRun } from "./textMa
 import { parseBirthday } from "./birthday.js";
 import { countLabel, plural } from "./countWords.js";
 import { decodeUtf16 } from "./localeCells.js";   // IMPORT-14: a UTF-16 file is read as UTF-16
+import AMOUNT from "./numbers/amount.js";   // MONEY-1: the one amount reader
 // Pure, JSX/React-free import-shape detection + transaction grouping — kept in a
 // lib (like client/src/lib/money.js) so the Node suite can unit-test it directly
 // (tests/import-shape.test.js dynamic-imports it). Donors.jsx imports these so
@@ -323,72 +324,15 @@ export function inferDateConvention(values = []) {
   return { slashCells, dayFirstEvidence, monthFirstEvidence, dayFirstExamples, monthFirstExamples, convention };
 }
 
+// MONEY-1 · THE IMPORT'S MONEY GRAMMAR IS THE ONE READER (shared/numbers/amount.js).
+// Kept as this shape ({ value: dollars, cents, warn, blank, convention }) for its
+// callers; the digits are read there, in integer cents, never here.
 export function normalizeMoney(val, opts = {}) {
-  if (val === null || val === undefined || val === "") return { value: null, warn: null, blank: true };
-  if (typeof val === "number" && !isNaN(val)) return { value: val, warn: null };
-  let s = String(val).replace(/[\t\u00A0 ]+$/, "").replace(/^[\t ]+/, "").trim();
-  // BUILD-77 Part 3 — deliberate blanks ("", "n/a", "TBD", "-") are a
-  // DIFFERENT disposition than an unparseable amount: skipped, not errored.
-  if (!s || /^(n\/a|na|tbd|-|—|unknown)$/i.test(s)) return { value: null, warn: null, blank: true };
-  const refuse = () => ({ value: null, warn: `couldn't parse amount '${String(val).trim()}'` });
-  if (s.startsWith("'")) s = s.slice(1).trim();                      // Excel forcing text
-  let sign = 1, negMarks = 0;
-  const paren = s.match(/^\((.*)\)$/);                               // accounting negative
-  if (paren) { s = paren[1].trim(); sign = -1; negMarks++; }
-  if (/^CR\s+/i.test(s)) { s = s.replace(/^CR\s+/i, ""); sign = -1; negMarks++; }  // credit
-  // BUILD-89S 89d — A LEADING PLUS IS A SIGN, NOT A TYPO. Venmo's statement
-  // writes an incoming amount as "+ $50.00" and an outgoing one as "- $20.00":
-  // the minus was read and the plus was REFUSED as unparseable, so every
-  // incoming line of a Venmo statement had no amount at all. Counted as a sign
-  // mark like the others, so "+-5" still refuses rather than quietly resolving
-  // to one of its two readings. Handled in BOTH places the minus is, because
-  // the sign can ride inside the currency symbol ("$+50.00").
-  if (s.startsWith("+")) { s = s.slice(1).trim(); if (negMarks++) return refuse(); }
-  if (s.startsWith("-")) { s = s.slice(1).trim(); if (negMarks++) return refuse(); sign = -1; }
-  s = s.replace(/^\$\s*/, "");
-  // BUILD-82 — "$-500.37": the sign can ride INSIDE the currency symbol.
-  if (s.startsWith("+")) { s = s.slice(1).trim(); if (negMarks++) return refuse(); }
-  if (s.startsWith("-")) { s = s.slice(1).trim(); if (negMarks++) return refuse(); sign = -1; }
-  // Currency-code prefixes: "USD 750.00" is how QuickBooks and half the
-  // legacy CRMs export money. 54 such rows ($154,849.63) vanished from a
-  // real file without a trace — the exact silent loss BUILD-77 Part 3 found.
-  s = s.replace(/^[A-Za-z]{3}\s+(?=[\d($])/, "");
-  // FIX-33: and the same code AFTER the number ("125.00 USD"): 617 rows of
-  // a real 4,275-row export were refused as unparseable for it. Only a known
-  // code after a space, so a stray word after a number still refuses.
-  s = s.replace(/(?<=[\d.)])\s+(USD|CAD|EUR|GBP|AUD|NZD|CHF|MXN)$/i, "");
-  s = s.replace(/\s+dollars?$/i, "").trim();
-  if (s.endsWith("-")) { s = s.slice(0, -1).trim(); if (negMarks++) return refuse(); sign = -1; }
-  let kMult = 1;
-  const km = s.match(/^(\d+(?:\.\d{1,2})?)[kK]$/);
-  if (km) { kMult = 1000; s = km[1]; }
-  if (!s) return refuse();
-
-  const eu = opts.convention === "eu";
-  let num = null, convention = null;
-  if (/^\d{1,3}(\.\d{3})+,\d{2}$/.test(s)) {                        // 1.250,00 — European
-    num = parseFloat(s.replace(/\./g, "").replace(",", "."));
-    convention = "comma-decimal";
-  } else if (/^\d{1,3}([\u00A0\u202F ]\d{3})+(,\d{2}|\.\d{1,2})?$/.test(s)) {  // 2 000,00 — space thousands
-    num = parseFloat(s.replace(/[\u00A0\u202F ]/g, "").replace(",", "."));
-    convention = "space-thousands";
-  } else if (/^\d+,\d{2}$/.test(s) && !/^\d{1,3},\d{3}$/.test(s)) { // 2000,00 — bare comma decimal
-    num = parseFloat(s.replace(",", "."));
-    convention = "comma-decimal";
-  } else if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(s)) {            // 1,000.00 — US grouped
-    if (eu && !s.includes(".")) { num = parseFloat(s.replace(",", ".")); convention = "comma-decimal"; }
-    else num = parseFloat(s.replace(/,/g, ""));
-  } else if (/^\d+(\.\d{1,2})?$/.test(s)) {                          // 1000 / 1000.5 — plain
-    num = parseFloat(s);
-  } else if (eu && /^\d{1,3}(\.\d{3})+$/.test(s)) {                  // 1.250 in an all-EU column
-    num = parseFloat(s.replace(/\./g, ""));
-    convention = "comma-decimal";
-  } else {
-    return refuse();
-  }
-  if (num == null || isNaN(num)) return refuse();
-  const out = { value: sign * kMult * num, warn: null };
-  if (convention) out.convention = convention;
+  const r = AMOUNT.readAmount(val, opts);
+  if (r.blank) return { value: null, warn: null, blank: true };
+  if (r.cents == null) return { value: null, warn: r.reason };
+  const out = { value: r.cents / 100, cents: r.cents, warn: null };
+  if (r.convention) out.convention = r.convention;
   return out;
 }
 
@@ -402,19 +346,12 @@ export function normalizeMoney(val, opts = {}) {
 // comma-decimal evidence is uncontradicted (no US-decimal cell) — that is the
 // only case where the ambiguous shapes (1.250 / 1,000) may be read European.
 export function inferAmountConvention(values = []) {
-  let commaDecimal = 0, spaceThousands = 0, usDecimal = 0, plain = 0;
-  for (const v of values) {
-    const s = String(v ?? "").trim();
-    if (!s || !/\d/.test(s)) continue;
-    if (/\d[\u00A0\u202F ]\d{3}/.test(s)) spaceThousands++;
-    else if (/\d{1,3}(\.\d{3})+,\d{2}/.test(s) || (/\d,\d{2}$/.test(s) && !/\d,\d{3}/.test(s))) commaDecimal++;
-    else if (/\.\d{1,2}$/.test(s)) usDecimal++;
-    else plain++;
-  }
-  return {
-    commaDecimal, spaceThousands, usDecimal, plain,
-    columnConvention: commaDecimal > 0 && usDecimal === 0 ? "eu" : "us",
-  };
+  return AMOUNT.conventionOf(values);
+}
+// MONEY-1: the options a column's cells are read with: European only when the
+// column's own amounts show it (shared/numbers/amount.js conventionOf).
+export function moneyOptsFor(values = []) {
+  return AMOUNT.conventionOf(values).columnConvention === "eu" ? { convention: "eu" } : {};
 }
 
 export function normalizeEmail(val) {
@@ -949,7 +886,8 @@ export function columnTypeEvidence(field, values = []) {
     return { ok: parsed / n >= 0.1, summary: `${fmtN(parsed)} of ${fmtN(n)} values parse as dates` };
   }
   if (field === "total" || field === "lastAmount") {
-    const parsed = vals.filter(v => { const r = normalizeMoney(v); return r.value != null && /\d/.test(v); }).length;
+    const vOpts = moneyOptsFor(vals);
+    const parsed = vals.filter(v => { const r = normalizeMoney(v, vOpts); return r.value != null && /\d/.test(v); }).length;
     return { ok: parsed / n >= 0.1, summary: `${fmtN(parsed)} of ${fmtN(n)} values parse as amounts` };
   }
   if (field === "gifts") {
@@ -1091,6 +1029,7 @@ export function buildGiftItemsFromLedger(rows = [], tx = {}, idCol = "") {
   // BUILD-80 Part 2 — the gift sheet's date column has a convention too.
   const ledgerDateConv = tx.date ? inferDateConvention(rows.map(r => r[tx.date])) : null;
   const ledgerDayFirst = !!(ledgerDateConv && ledgerDateConv.convention === "dmy");
+  const ledgerMoneyOpts = tx.amount ? moneyOptsFor(rows.map(r => r[tx.amount])) : {};
   const items = rows.map(row => {
     const rawEmail = tx.donorEmail ? String(row[tx.donorEmail] || "").trim() : "";
     const name = tx.donorName ? String(row[tx.donorName] || "").trim() : "";
@@ -1098,13 +1037,15 @@ export function buildGiftItemsFromLedger(rows = [], tx = {}, idCol = "") {
     let gift = null;
     if (tx.amount) {
       const rawAmount = row[tx.amount];
-      const { value: amtVal, warn } = normalizeMoney(rawAmount);
+      const { value: amtVal, warn } = normalizeMoney(rawAmount, ledgerMoneyOpts);
       if (amtVal == null) {
         if (String(rawAmount ?? "").trim() !== "") { report.unparsableAmountRows++; }
       } else if (amtVal < 0) {
         report.negativeRows++;
       } else {
-        const amt = Math.round(amtVal);
+        // MONEY-1: to the cent. This was Math.round(amtVal), so a workbook's gift
+        // sheet landed $6,345.50 as $6,346.
+        const amt = amtVal;
         if (amt > 0) {
           const { value: parsedDate } = normalizeDate(tx.date ? row[tx.date] : "", { dayFirst: ledgerDayFirst });
           // BUILD-79 Part 4 — no date defaults to today, on ANY path. A gift
@@ -2493,7 +2434,7 @@ export function buildTransactionRows(parsed, txMap, opts = {}) {
         else donorCf[c.key] = String(rawV).trim();
       }
       if (cfRefusal) {
-        const m0 = txMap.amount ? normalizeMoney(row[txMap.amount]) : { blank: true };
+        const m0 = txMap.amount ? normalizeMoney(row[txMap.amount], moneyOpts) : { blank: true };
         const dol = (!m0.blank && m0.value != null) ? m0.value : 0;
         record("errored", cfRefusal, dol, donor.name);
         fileDollars += dol;
@@ -3361,11 +3302,13 @@ export function classifyWorkbookSheets(sheets = []) {
       const others = giftSheets.filter(o => o !== s && !DECOY_NAME_RE.test(String(o.name || "")));
       if (others.length && nameHit) {
         // probe: sample this sheet's rows against the union of others' id+amount keys
+        const sheetOpts = new Map();   // MONEY-1: each sheet's convention, read once
         const keyOfRow = (sheet, row) => {
           const idHdr = sheet.headers.find(h => /constituent|donor|^id$/i.test(String(h))) || sheet.headers[0];
           const amtHdr = sheet.headers.find(h => AMOUNT_HDR_RE.test(String(h)));
           if (!idHdr || !amtHdr) return null;
-          const m = normalizeMoney(row[amtHdr]);
+          if (!sheetOpts.has(sheet)) sheetOpts.set(sheet, moneyOptsFor((sheet.rows || []).map(x => x[amtHdr])));
+          const m = normalizeMoney(row[amtHdr], sheetOpts.get(sheet));
           if (m.value == null) return null;
           return donorIdKey(row[idHdr]) + "|" + Math.round(m.value * 100);
         };
@@ -3381,7 +3324,8 @@ export function classifyWorkbookSheets(sheets = []) {
       // the dollars an override would add — the warning the spec requires
       const amtHdr = s.headers.find(h => AMOUNT_HDR_RE.test(String(h)));
       let dollars = 0;
-      if (amtHdr) for (const r of (s.rows || [])) { const m = normalizeMoney(r[amtHdr]); if (m.value != null && m.value > 0) dollars += m.value; }
+      const sOpts = amtHdr ? moneyOptsFor((s.rows || []).map(x => x[amtHdr])) : {};
+      if (amtHdr) for (const r of (s.rows || [])) { const m = normalizeMoney(r[amtHdr], sOpts); if (m.value != null && m.value > 0) dollars += m.value; }
       s.role = "decoy";
       s.decoyDollars = Math.round(dollars * 100) / 100;
       s.decoyDupRate = Math.round(dupRate * 100);

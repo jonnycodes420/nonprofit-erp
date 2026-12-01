@@ -15,7 +15,7 @@ const routers = {
 
 function mount(ctx) {
 const {
-  DEPOSIT_REVERSE_HOURS, UNDO_NOT_YOURS, actor, checkWriteAccess, mayUndoImport, query, recalcDonorSummary,
+  DEPOSIT_REVERSE_HOURS, UNDO_NOT_YOURS, actor, checkWriteAccess, mayUndoImport, query,
   recalcPledgePayment, recomputeScoresForOrg, requireAuth, run, withAdvisoryLock, wrap,
 } = ctx;
 const { cancelRecentWork, stopImportJourneys, WHOLE_IMPORT_SHAPES, SHAPE_REVERSE_HOURS } = ctx.importUndoParts;
@@ -399,10 +399,18 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const recompute = donorIds.filter(d => left.has(d) && !goneIds.has(d));
   // INTEGRITY-3: a person moved to the trash keeps their row, so their totals
   // are recomputed too (a Restore shows what is really theirs)
-  for (const d of donorIds.filter(x => left.has(x) && goneIds.has(x))) await recalcDonorSummary(d, orgId).catch(() => {});
-  for (let k = 0; k < recompute.length; k++) {
-    if (k % 250 === 0) await step("recomputing totals", k, recompute.length);
-    await recalcDonorSummary(recompute[k], orgId).catch(() => {});
+  // MONEY-1 item 4: through the one writer, 500 people a statement (donorSummary.js
+  // BATCH), not one statement per person: 25,000 people were 25,000 round trips
+  // and about 80 of the Undo's 105 s.
+  const TOTALS = require("../../shared/numbers/donorTotals");
+  const RECOMPUTE_PART = 500;
+  const trashed = donorIds.filter(x => left.has(x) && goneIds.has(x));
+  for (let k = 0; k < trashed.length; k += RECOMPUTE_PART) {
+    await TOTALS.recomputeStoredTotals(run, orgId, trashed.slice(k, k + RECOMPUTE_PART)).catch(() => {});
+  }
+  for (let k = 0; k < recompute.length; k += RECOMPUTE_PART) {
+    await step("recomputing totals", k, recompute.length);
+    await TOTALS.recomputeStoredTotals(run, orgId, recompute.slice(k, k + RECOMPUTE_PART)).catch(() => {});
   }
   for (const pid of pledgeIds) await recalcPledgePayment(pid, orgId).catch(() => {});
   await step("finishing");
