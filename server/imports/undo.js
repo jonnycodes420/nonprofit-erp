@@ -199,6 +199,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     [orgId, id]);
   // IMPORT-7: who to recompute is kept before anything goes, so a run that
   // picks this up later still recomputes the people whose gifts are gone
+  // HONOR-1: the gift IDs this import wrote are marked undone and kept, never removed with the gifts
+  if (!st.giftIdsMarked) { await require("./giftIdLedger").markUndone(query, orgId, id, who); await saveState(orgId, id, { removed, giftIdsMarked: true }); }
   const pledgeIds = [...new Set([...(st.pledgeIds || []), ...gifts.map(g => g.pledge_id).filter(Boolean)])];
   const donorIds = [...new Set([...(st.donorIds || []), ...gifts.map(g => g.donor_id)])];
   await keep({ donorIds, pledgeIds });
@@ -249,6 +251,9 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // Flags and tags are reverted only where this run turned them on and they
   // are still on: a flag somebody set by hand afterwards is not this run's.
   const sj = imp.summary_json ? (typeof imp.summary_json === "string" ? JSON.parse(imp.summary_json) : imp.summary_json) : {};
+  // HONOR-1: the soft credits this file put on gifts that were already here go; the gifts stay
+  const heldSc = (sj.giftExtras && sj.giftExtras.heldSoftCreditIds) || [];
+  if (heldSc.length) removed.softCredits = (await query("DELETE FROM gift_soft_credits WHERE org_id=? AND id = ANY(?::text[]) RETURNING id", [orgId, heldSc])).length;
   // IMPORT-13: a gift her "Update to the file's amount" edited takes its amount and date back
   if ((sj.giftUpdates || []).length) {
     removed.giftsRestored = await require("./knownGifts").undoGiftUpdates({ query }, orgId, sj.giftUpdates);

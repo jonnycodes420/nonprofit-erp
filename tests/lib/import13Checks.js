@@ -132,17 +132,20 @@ async function import13({ ok, api, q, freshOrg, importJob, surfaces: surfaces0, 
 
   // ── Pass 5 · the ugly file ─────────────────────────────────────────────────
   const u5 = await preview("pass5-ugly.csv");
-  const eq = (u5.questions || []).find(x => x.id === "emailOnly"), nq = (u5.questions || []).find(x => x.id === "noteFlags");
+  const eq = (u5.questions || []).find(x => x.id === "emailOnly");
+  const fq = f => (u5.questions || []).find(x => x.id === `personFlag:${f}`);   // HONOR-1: one question per flag, ticked by default
   ok("§I13.5 '3 people have only an email. Use the email as their name, or set them aside?', set aside by default",
     eq && eq.text === "3 people have only an email. Use the email as their name, or set them aside?" && eq.default === "aside" && (u5.aside || []).filter(a => a.emailOnly).length === 3, JSON.stringify(eq));
-  ok("§I13.5 the deceased and do-not-contact notes are offered ('Mark them as the notes say'), never ticked",
-    nq && nq.default === "list" && nq.answer === "list" && nq.rows.length === 2 && nq.options.some(o => o.label === "Mark them as the notes say")
-    && nq.rows.find(r => r.name === "Ottoline Brack").flags.includes("deceased") && nq.rows.find(r => r.name === "Percival Moon").flags.includes("doNotContact"), JSON.stringify(nq));
+  // HONOR-1 (replacing IMPORT-13's "never ticked"): a note's flag is asked once per flag, listed with its row, ticked by default
+  ok("§I13.5 the deceased and do-not-contact notes are asked, each listed with its row, ticked by default ('Mark them deceased in Steward?')",
+    fq("deceased") && fq("deceased").default === "yes" && fq("deceased").text === "1 person is marked deceased in this file. Mark them deceased in Steward?"
+    && fq("deceased").rows.some(r => r.name === "Ottoline Brack" && r.fromNote) && fq("doNotContact") && fq("doNotContact").rows.some(r => r.name === "Percival Moon" && r.fromNote),
+    JSON.stringify([fq("deceased"), fq("doNotContact")]));
   const p5 = await commit("pass5-ugly.csv"); runs.push(p5.importId);
   const l5 = await landed(p5.importId);
   const ott = await person("Ottoline Brack");
-  ok(`§I13.5 pass 5 lands ${KEY.pass5.gifts} gifts; no one is named by an email; Ottoline is not marked deceased by a note`,
-    l5.gifts === KEY.pass5.gifts && centsOf(l5.cents) === KEY.pass5.giftCents && !(await one(`SELECT id FROM donors WHERE org_id=$1 AND name LIKE '%@%'`, [ORG])) && ott && ott.deceased !== true,
+  ok(`§I13.5 pass 5 lands ${KEY.pass5.gifts} gifts; no one is named by an email; Ottoline is marked deceased as her note says (HONOR-1's default)`,
+    l5.gifts === KEY.pass5.gifts && centsOf(l5.cents) === KEY.pass5.giftCents && !(await one(`SELECT id FROM donors WHERE org_id=$1 AND name LIKE '%@%'`, [ORG])) && ott && ott.deceased === true,
     JSON.stringify([l5, ott]));
   await surfaces(ORG, { token: tok, step: "§I13 pass 5", importId: p5.importId });
 

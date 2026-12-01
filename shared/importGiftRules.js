@@ -119,31 +119,12 @@ export function receiptDiffHeadline(mismatches = [], fmtVal = (c, v) => String(v
   return `Not finished: what we showed you and what was written differ. ${mismatches.map(c => `${c.label}: we showed you ${fmtVal(c, c.shown)}, and ${fmtVal(c, c.written)} ${Number(c.written) === 1 ? "was" : "were"} written`).join(". ")}. Undo puts everything back.`;
 }
 
-// "Mark them as the notes say" on every path that lists such notes (item 5,
-// IMPORT-8's workbook rule). Free text never sets a flag on its own: each
-// note's flags are read and listed, and set only when she ticks the box
-// (answers.noteFlags = "apply"). The flag then rides the person's own column
-// choices (p.comms), so the write and Undo treat it as a column's word.
+// The flags a note's own words carry (HONOR-1: asked as one grouped question per flag, ticked by
+// default, in shared/importPersonFlags.js; IMPORT-13 listed them unticked and set nothing).
 const NOTE_FLAG_RES = [
   ["deceased", /\b(deceased|passed away|died)\b/i],
-  ["doNotContact", /\b(do not|don'?t|no)\s+contact\b/i],
+  ["doNotContact", /\b(do not|don'?t|no)\s+contact\b|\bnot to be contacted\b/i],
   ["doNotMail", /\b(no (more )?mail|stop (the )?mail|do not mail|don'?t mail)\b/i],
   ["doNotEmail", /\b(no (more )?e-?mails?|do not e-?mail|don'?t e-?mail|unsubscrib\w*)\b/i],
 ];
-export const NOTE_FLAG_WORDS = { deceased: "deceased", doNotContact: "do not contact", doNotMail: "do not mail", doNotEmail: "do not email" };
 export function noteFlagsOf(text) { return NOTE_FLAG_RES.filter(([, re]) => re.test(String(text || ""))).map(([k]) => k); }
-export function applyNoteFlags(peopleList, answers = {}) {
-  const apply = answers.noteFlags === "apply";
-  const rows = [];
-  for (const p of peopleList) for (const n of p.prefNotes || []) {
-    const flags = noteFlagsOf(n.value);
-    if (!flags.length) continue;
-    rows.push({ name: p.name, note: n.value, header: n.header, line: n.line, sheet: n.sheet, flags });
-    if (apply) for (const f of flags) if (!p.comms[f]) p.comms[f] = { header: `${n.header || "Notes"} (the note)`, fromNote: true };
-  }
-  if (!rows.length) return null;
-  return { id: "noteFlags", kind: "noteFlags", optional: true, default: "list", answer: apply ? "apply" : "list", chosen: answers.noteFlags === "apply" || answers.noteFlags === "list",
-    count: rows.length, rows: rows.slice(0, 50),
-    text: `${plural(rows.length, "note reads", "notes read")} like ${[...new Set(rows.flatMap(r => r.flags))].map(f => NOTE_FLAG_WORDS[f]).join(", ")}: ${rows.slice(0, 3).map(r => `${r.name} ("${r.note.slice(0, 60)}")`).join(", ")}${rows.length > 3 ? " …" : ""}. ${apply ? "You chose to mark them as the notes say." : "Nothing was changed."}`,
-    options: [{ key: "list", label: "Leave them as they are" }, { key: "apply", label: "Mark them as the notes say" }] };
-}

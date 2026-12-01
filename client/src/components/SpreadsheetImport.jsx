@@ -355,7 +355,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
   const giftsQ = eventGiftsQ || (typeof answers.useEventDate === "boolean" && answers.eventDate ? giftsAsked : null);
   const pledgeQ = pledgeDueQ || (answers.pledgeDue ? pledgeAsked : null);
   useEffect(() => { const q = u && u.questions.find(x => x.id === "date"); if (q && !dateAsked) setDateAsked(q); }, [u, dateAsked]);
-  const otherQs = u ? u.questions.filter(q => !["date", "event", "eventGifts", "pledgeDue", "nearDuplicates", "giftsDeposited", "spouseLinks", "auctionValue", "eventMatch", "importedBefore", ...FILE_CHOICE_IDS].includes(q.id) && q.kind !== "column" && q.kind !== "newFunds" && q.kind !== "deletedPerson" && q.kind !== "dateOrder" && q.kind !== "person") : [];
+  const otherQs = u ? u.questions.filter(q => !["date", "event", "eventGifts", "pledgeDue", "nearDuplicates", "giftsDeposited", "spouseLinks", "auctionValue", "eventMatch", "importedBefore", ...FILE_CHOICE_IDS].includes(q.id) && q.kind !== "column" && q.kind !== "personFlag" && q.kind !== "newFunds" && q.kind !== "deletedPerson" && q.kind !== "dateOrder" && q.kind !== "person") : [];
   const dateOrderQs = u ? u.questions.filter(q => q.kind === "dateOrder") : [];   // IMPORT-9
   // FIX-59: two defaulted questions, each answered once for the file
   const nearQ = u ? u.questions.find(q => q.id === "nearDuplicates") : null;
@@ -459,7 +459,15 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             <div style={{ fontSize: 13.5 }}>{failed.sentence || "Not imported. Nothing was written."}</div>
           </div>
         )}
-        {u && !result && !(job && job.status === "running") && (
+        {/* HONOR-1 item 4: a file with nothing readable as people or gifts is refused in one sentence, no mapping screen */}
+        {u && u.refused && !result && (
+          <div style={{ ...box, borderColor: T.gold500 }} data-testid="sheet-refused" role="alert">
+            <div style={h3}>Not imported</div>
+            <div style={{ fontSize: 13.5 }}>{u.refused.sentence}</div>
+            <div style={{ ...small, marginTop: 6 }}>Steward reads spreadsheets with names, emails, amounts or dates: an export from another system, a list of donors, a gift report.</div>
+          </div>
+        )}
+        {u && !u.refused && !result && !(job && job.status === "running") && (
           <>
             {rereading && (
               <div role="status" data-testid="sheet-rereading" style={{ ...small, color: T.ink, fontWeight: 700 }}>Updating the preview with your answer…</div>
@@ -921,6 +929,8 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               </div>
             )}
             {!undone && result.totalsSentence && result.totalsSentence.length > 0 && <div style={{ ...small, marginTop: 4 }}>{result.totalsSentence.join(" ")}</div>}
+            {/* HONOR-1 item 5: the receipt foots to the file's own column total, every part it did not count named */}
+            {!undone && result.fileTotal && result.fileTotal.sentence && <div data-testid="sheet-result-file-total" style={{ ...small, marginTop: 4, color: T.ink }}>{result.fileTotal.sentence}</div>}
             {/* POLISH-4: the receipt says what the preview said about rows read as one person */}
             {!undone && u && u.rowAccount && u.rowAccount.merged > 0 && (
               <div data-testid="sheet-result-merged" style={{ ...small, marginTop: 4 }}>
