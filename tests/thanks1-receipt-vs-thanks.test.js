@@ -179,6 +179,39 @@ const timeline = async donor => (await one(`SELECT COUNT(*)::int AS n FROM inter
   const both = await one(`SELECT acknowledgement_sent AS a, thanked_at FROM gifts WHERE id=$1`, [ids.both]);
   ok("§2 un-ticking Thanked on a receipted gift clears the thank-you and keeps the receipt's mark", ed.status === 200 && both.a === true && both.thanked_at === null, { ed: ed.status, both });
 
+  // ── §4 SAFE-2 item 3: a thank-you counts the gifts BEFORE the gift it thanks ──
+  // Fenwick's shape: a first $24,000 gift on Sep 15, 2016, then $500 gifts most years and four more
+  // $24,000 gifts, one of them in 2026. On main the first gift's draft said "That makes 16 gifts from
+  // you" (every gift on the record) and the rail said "Gave $24,000 five times in 2026" (every year's).
+  // Planted: giftsUpTo without `LEFT(o.date, 10) <= LEFT(t.date, 10)` → "the first gift is thanked
+  // as a first gift" red.
+  {
+    const FEN = await person("d_thanks1_fenwick", "Fenwick Oakhollow");
+    const dates = [["2016-09-15", 24000], ["2017-03-02", 500], ["2018-03-02", 500], ["2019-03-02", 500], ["2019-10-01", 24000],
+      ["2020-03-02", 500], ["2021-03-02", 500], ["2021-10-01", 24000], ["2022-03-02", 500], ["2023-03-02", 500],
+      ["2024-03-02", 500], ["2024-10-01", 24000], ["2025-03-02", 500], ["2026-03-02", 500], ["2026-10-01", 24000]];
+    const ids = [];
+    for (const [d, a] of dates) {
+      const id = "g_thanks1_fen_" + d.replace(/-/g, "");
+      await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'cash','check',$6,$7)`, [id, ORG, FEN, a, d, ...ACT]);
+      ids.push(id);
+    }
+    const first = ids[0], sixth = ids[7];   // 2016-09-15; 2021-10-01 has 7 gifts before it
+    for (const g of [first, sixth]) await q(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,voice) VALUES ($1,$2,$3,$4,'That makes 16 gifts from you, and giving again and again is its own kind of message.','default')`, ["ty_" + g, ORG, FEN, g]);
+    // The edit door rewrites an unsent draft from the gift as it stands (the real click: Save on the edit form).
+    for (const [g, d] of [[first, "2016-09-15"], [sixth, "2021-10-01"]]) await api("PUT", `/gifts/${g}`, tok, { amount: 24000, date: d, type: "cash", payment_method: "check" });
+    const body1 = (await one(`SELECT body FROM thank_you_drafts WHERE gift_id=$1`, [first])).body || "";
+    const body6 = (await one(`SELECT body FROM thank_you_drafts WHERE gift_id=$1`, [sixth])).body || "";
+    ok("§4 the first gift is thanked as a first gift, and names it", /Thank you for your first gift, \$24,000 on September 15, 2016/.test(body1) && !/That makes/.test(body1), body1);
+    ok("§4 a later gift counts only the gifts up to its own day (8)", /That makes 8 gifts from you/.test(body6) && /\$24,000 on October 1, 2021/.test(body6), body6);
+    const GC = require("../shared/numbers/giftCount");
+    const H = await GC.giftsUpTo((sql, a) => q(sql.replace(/\?/g, (() => { let i = 0; return () => "$" + (++i); })()), a), ORG, ids[14]);
+    ok("§4 giftsUpTo: the last gift has every other gift before it", H.before === 14 && String(H.lastDate).slice(0, 10) === "2026-03-02", H);
+    const rtg = (await api("GET", `/donors/${FEN}/room-to-give`, tok)).body || {};
+    const big = ((rtg.reasons || []).find(r => r.key === "bigGift") || {}).text || "";
+    ok("§4 the rail counts the $24,000 gifts in the year it names", /^Gave \$24,000 once in 2026, usually gives/.test(big), { big, reasons: rtg.reasons });
+  }
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });

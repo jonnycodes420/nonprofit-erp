@@ -605,11 +605,8 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   const [[org], fundRows, [hist], thisGiftRows] = await Promise.all([
     query("SELECT name, voice_samples FROM orgs WHERE id=?", [orgId]),
     fundId ? query("SELECT name, public_name FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]) : [],
-    query(
-      `SELECT COUNT(*)::int AS before,
-              MAX(date) FILTER (WHERE date IS NOT NULL) AS last_date
-         FROM gifts WHERE org_id=? AND donor_id=? AND id <> ? AND amount > 0`,
-      [orgId, donorId, giftId || ""]),
+    // SAFE-2 item 3: the gifts dated on or before this one, from the one function (shared/numbers/giftCount.js).
+    require("../../shared/numbers/giftCount").giftsUpTo(query, orgId, giftId).then(h => [h.before === null ? null : { before: h.before, last_date: h.lastDate }]),
     // ONE-MOVE-1: the same read finds the person's open draft for that day (no extra statement per gift)
     giftId ? query(`SELECT g.date, g.recurring_subscription_id, g.campaign, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also
                       FROM gifts g LEFT JOIN LATERAL (SELECT t.id, t.gift_id, t.also_gift_ids FROM thank_you_drafts t JOIN gifts tg ON tg.id = t.gift_id AND tg.org_id = t.org_id

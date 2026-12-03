@@ -157,10 +157,11 @@ export function thankYouDraft({
     middle = `Thank you for your gifts of ${amt}${day ? ` on ${day}` : ""}${to}. Each one is a real help, and we are grateful you thought of us.`;
   } else if (isRecurring === true) {
     // A monthly giver is thanked for the ARRANGEMENT, not for one charge.
-    middle = `Thank you for your monthly gift of ${amt}${to}. Giving every month is the steadiest kind of help there is, and we notice it.`;
+    // SAFE-2 item 3: every draft names the gift it thanks, by its amount and its day.
+    middle = `Thank you for your monthly gift of ${amtOn}${to}. Giving every month is the steadiest kind of help there is, and we notice it.`;
   } else if (isFirstGift === true) {
     middle = tier === "major" || tier === "large"
-      ? `Thank you for your first gift${generalFund ? "" : to}, and for making it ${amt}${generalFund ? to : ""}. Starting here means a great deal, and we would like you to see what it does.`
+      ? `Thank you for your first gift, ${amtOn}${to}. Starting here, and this generously, means a great deal, and we would like you to see what it does.`
       : `Thank you for your first gift of ${amtOn}${to}. It is the beginning of something, and we are glad you chose us to begin it with.`;
   } else if (months !== null && months >= 12) {
     // We know the gap because we were told it. Saying "welcome back" to

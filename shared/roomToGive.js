@@ -101,8 +101,11 @@ export function assess(facts) {
     const said = Number(f.averageCents) > 0 ? Number(f.averageCents) : usual;
     const largest = gifts.reduce((a, b) => (b.cents > a.cents || (b.cents === a.cents && b.date > a.date) ? b : a));
     if (usual > 0 && largest.cents >= BIG_GIFT_MULTIPLE * usual) {
-      const times = gifts.filter(g => g.cents === largest.cents).length;
-      add("bigGift", `Gave ${dollars(largest.cents)} ${times === 1 ? "once" : `${spell(times)} times`} in ${String(largest.date).slice(0, 4)}, usually gives ${dollars(said)}${Number(f.averageCents) > 0 ? " (their average gift)" : ""}`);
+      // SAFE-2 item 3: the count is of gifts of that amount IN the year it names, never every year's
+      // ("Gave $24,000 six times in 2026" when one was dated 2026).
+      const year = String(largest.date).slice(0, 4);
+      const times = gifts.filter(g => g.cents === largest.cents && String(g.date).slice(0, 4) === year).length;
+      add("bigGift", `Gave ${dollars(largest.cents)} ${times === 1 ? "once" : `${spell(times)} times`} in ${year}, usually gives ${dollars(said)}${Number(f.averageCents) > 0 ? " (their average gift)" : ""}`);
     }
   }
   let falling = false;
