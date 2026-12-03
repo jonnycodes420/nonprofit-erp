@@ -16,7 +16,8 @@ import { noteServerChanges, useChanged } from "../lib/changes";   // STALE-1
 // COMMS-1 item 4: the dismiss flow loads on the first × (Home's first look stays within perf-app's budget).
 const dismissDrafts = (...a) => import("./DraftDismiss").then(m => m.dismissDrafts(...a));
 import { linkTarget, followLink, useAtlasName } from "../lib/atlas";
-import { openTellSteward } from "./TellStewardOpen";   // ATLAS-5: Answer opens the question still asking
+import { openTellSteward } from "./TellStewardOpen";
+import { GiftConfirm } from "./atlas/GiftConfirm";   // ATLAS-15 item 2: Record asks first   // ATLAS-5: Answer opens the question still asking
 
 const TAP = { gift: "Record", pledge: "Record", receipt: "Send both", held_back: "Keep as a note" };
 const small = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
@@ -37,7 +38,7 @@ const letGoPath = n => (!n || !n.waits || draftOf(n) ? null : n.kind === "questi
   : n.kind === "mention" ? `/email-comment-mentions/${encodeURIComponent(n.mentionId)}/dismiss` : `/atlas/actions/${encodeURIComponent(n.id)}/dismiss`);   // BUILDER-3: a mention is let go too
 const DISMISS_SAYS = { proposal: "Discard this proposal (nothing is saved)", question: "Dismiss this question", held_back: "Discard this detail", mention: "Dismiss this mention" };
 
-function NoteLine({ n, onAct, onOpen, busy, onDismiss, onAnswer }) {
+function NoteLine({ n, onAct, onOpen, busy, onDismiss, onAnswer, onGift }) {
   return (
     <div data-testid="atlas-note" data-kind={n.kind} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13.5, color: T.ink, lineHeight: 1.45 }}>
       <span style={{ flex: "1 1 240px", minWidth: 0 }}>
@@ -49,12 +50,13 @@ function NoteLine({ n, onAct, onOpen, busy, onDismiss, onAnswer }) {
       {n.undoable && <button type="button" data-testid="atlas-note-undo" disabled={busy} onClick={() => onAct(`/atlas/actions/${n.id}/undo`)} style={small(false)}>Undo</button>}
       {/* POLISH-15 item 5: a saved proposal takes back everything it wrote, by Atlas's own "Undo all of it" path. */}
       {!n.undoable && n.undoAll && n.requestId && <button type="button" data-testid="atlas-note-undo-all" disabled={busy} onClick={() => onAct(`/atlas/${encodeURIComponent(n.requestId)}/undo`)} style={small(false)}>Undo all</button>}
-      {n.waits && TAP[n.kind] && <button type="button" data-testid="atlas-note-tap" disabled={busy} onClick={() => onAct(`/atlas/actions/${n.id}/yes`)} style={small(true)}>{TAP[n.kind]}</button>}
+      {n.waits && TAP[n.kind] && <button type="button" data-testid="atlas-note-tap" disabled={busy} onClick={() => (n.kind === "gift" && onGift ? onGift(n) : onAct(`/atlas/actions/${n.id}/yes`))} style={small(true)}>{TAP[n.kind]}</button>}
       {n.waits && n.kind === "question" && onAnswer && <button type="button" data-testid="atlas-note-answer" disabled={busy} onClick={() => onAnswer(n)} style={small(true)}>Answer</button>}
       {letGoPath(n) && <button type="button" data-testid="atlas-note-letgo" aria-label={DISMISS_SAYS[n.kind] || "Dismiss"} title={DISMISS_SAYS[n.kind] || "Dismiss"} disabled={busy} onClick={() => onAct(letGoPath(n))}
         style={{ ...small(false), minWidth: 30 }}>Dismiss</button>}
       {onDismiss && draftOf(n) && <button type="button" data-testid="atlas-note-dismiss" aria-label="Dismiss this draft" title="Dismiss this draft" disabled={busy} onClick={() => onDismiss([n])}
         style={{ ...small(false), width: 30, padding: 0, color: T.ink3, fontSize: 16, lineHeight: 1 }}>{"\u00d7"}</button>}
+      {n.alikeLine && <span data-testid="atlas-note-alike" style={{ flexBasis: "100%", fontSize: 12.5, color: T.ink3 }}>{n.alikeLine} Record shows both and lets you choose.</span>}
     </div>
   );
 }
@@ -63,6 +65,7 @@ export function AtlasNote({ place, id = null, onNavigate, style }) {
   const [notes, setNotes] = useState([]);
   const [fading, setFading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [gift, setGift] = useState(null);   // ATLAS-15: the suggestion being confirmed
   const timer = useRef(null);
   const load = () => apiFetch(`/atlas/notes?place=${encodeURIComponent(place)}${id ? `&id=${encodeURIComponent(id)}` : ""}`)
     .then(r => { setNotes(r.notes || []); setFading(false); }).catch(() => setNotes([]));
@@ -94,7 +97,8 @@ export function AtlasNote({ place, id = null, onNavigate, style }) {
   return (
     <div data-testid="atlas-notes" data-place={place} style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "3px solid " + T.greenDk, borderRadius: 10,
       padding: "10px 14px", display: "flex", flexDirection: "column", gap: 8, transition: "opacity 1.2s", opacity: fading && !shown.length ? 0 : 1, margin: "0 0 14px", ...style }}>
-      {(shown.length ? shown : notes).slice(0, 6).map(n => <NoteLine key={n.id} n={n} busy={busy} onAct={act} onOpen={open} onDismiss={dismiss} />)}
+      {(shown.length ? shown : notes).slice(0, 6).map(n => <NoteLine key={n.id} n={n} busy={busy} onAct={act} onOpen={open} onDismiss={dismiss} onGift={setGift} />)}
+      {gift && <GiftConfirm actionId={gift.id} onClose={() => setGift(null)} onDone={() => { told(); load(); }} />}
       {draftLines.length >= 2 && (
         <div><button type="button" data-testid="atlas-note-dismiss-all" disabled={busy} onClick={() => dismiss(draftLines)} style={small(false)}>Dismiss all {draftLines.length}</button></div>
       )}
@@ -115,6 +119,7 @@ export function AtlasBell({ onNavigate }) {
   const [data, setData] = useState({ waiting: 0, items: [] });
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [gift, setGift] = useState(null);   // ATLAS-15: the suggestion being confirmed
   const bellRef = useRef(null);
   const closeRef = useRef(null);
   const load = () => readBell().then(setData).catch(() => {});
@@ -158,10 +163,11 @@ export function AtlasBell({ onNavigate }) {
           {!data.items.length && <div style={{ fontSize: 13.5, color: T.ink3 }}>Nothing yet. Tell {name} what happened and it shows here.</div>}
           {data.items.map(it => (
             <div key={it.id} data-testid="atlas-bell-item" data-kind={it.kind} data-waits={it.waits ? "1" : "0"} style={{ padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>
-              <NoteLine n={it} busy={busy} onAct={act} onOpen={go} onAnswer={answer} />
+              <NoteLine n={it} busy={busy} onAct={act} onOpen={go} onAnswer={answer} onGift={setGift} />
               <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 2 }}>{new Date(it.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{it.state === "undone" || it.allUndone ? " · undone" : it.state === "discarded" ? " · discarded" : ""}{(it.undoable || it.undoAll) && it.undoUntil ? <span data-testid="atlas-bell-undo-until">{` · Undo available until ${new Date(it.undoUntil).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`}</span> : null}</div>
             </div>))}
         </div>}
+      {gift && <GiftConfirm actionId={gift.id} onClose={() => setGift(null)} onDone={() => { told(); load(); }} />}
     </div>
   );
 }
