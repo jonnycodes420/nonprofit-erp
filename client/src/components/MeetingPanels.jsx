@@ -40,6 +40,7 @@ import { countLabel, plural } from "../../../shared/countWords.js";
 import { DARK_BRASS, SERIF, btnPrimary, btnOutline, input, dayKey, relDay, meetingNoun } from "./MorningBrief";
 import { shownNote } from "../lib/internalLabels";
 import { giftTypeLabel } from "../../../shared/giftWords.js";   // FEEL-1
+import { tributeLine, honoreeLine } from "../../../shared/tributeWords.js";   // SAFE-2 item 2
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import TimeInput from "./inputs/TimeInput";   // POLISH-15 item 3
 import { TouchIcon } from "./touchIcons";   // TOUCH-1
@@ -230,7 +231,7 @@ export function touchOf(i) {
 // (Conversations, Emails, Tasks, Notes, Files) and the Overview's Lately list
 // are this one list filtered, and the tab row's counts are its lengths, so a
 // count and the tab it labels cannot disagree.
-export function buildTimelineItems({ rel, gifts = [], pledges = [], interactions = [], tasks = [], attachments = [], service = [] }) {
+export function buildTimelineItems({ rel, gifts = [], pledges = [], interactions = [], tasks = [], attachments = [], service = [], honored = [] }) {
   if (!rel) return { items: [], fileItems: [] };
   const byId = Object.fromEntries((interactions || []).map(i => [i.id, i]));
   const calendarMeetingIds = new Set((rel.past || []).map(e => e.id));
@@ -257,6 +258,8 @@ export function buildTimelineItems({ rel, gifts = [], pledges = [], interactions
   // PROFILE-3 · a pledge is on the timeline on the day it was made (the org's day, not UTC's): a pledger with no
   // gift yet read "Nothing here yet." beside an open $200 pledge.
   for (const p of pledges || []) if (p && p.id && !p.is_shell) items.push({ kind: "pledge", bucket: "gift", id: "p:" + p.id, date: p.created_at ? civilDayOf(new Date(p.created_at)) : String(p.due_date || "").slice(0, 10), undated: !(p.created_at || p.due_date), p });
+  // SAFE-2 item 2: on the honoree, each gift someone gave in their honor or memory.
+  for (const h of honored || []) if (h && h.id) items.push({ kind: "gift", bucket: "gift", id: "hg:" + h.id, date: String(h.date || "").slice(0, 10), undated: !h.date, g: { ...h, honoree: true } });
   // WIRE-1 · on an employer, the gifts it matched: the employee's gift, said as matched.
   for (const g of rel.matchedGifts || []) items.push({ kind: "gift", bucket: "gift", id: "mg:" + g.id, date: String(g.date || "").slice(0, 10), g: { ...g, matched: true } });
   // FIX-14 Part 3 — every other hand-logged touch (a call, a note, an ask, a
@@ -334,7 +337,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
   const byId = Object.fromEntries((interactions || []).map(i => [i.id, i]));
   const filesBy = {};
   for (const f of attachments || []) (filesBy[f.interactionId] = filesBy[f.interactionId] || []).push(f);
-  const { items, fileItems } = buildTimelineItems({ rel, gifts, pledges, interactions, tasks, attachments, service });
+  const { items, fileItems } = buildTimelineItems({ rel, gifts, pledges, interactions, tasks, attachments, service, honored: donor && donor.honored_by });
   const counts = { email: (rel.emailThreads || []).reduce((s, t) => s + t.count, 0), meeting: items.filter(i => i.kind === "meeting").length };
   // FIX-14 Part 3 — no emails, no meetings and no inbox: one quiet line, not two zeros.
   const quietInbox = !inboxConnected && !counts.email && !counts.meeting;
@@ -438,6 +441,11 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
         body = "Their gift names this organization as the employer that matches it.";
         return { title, body, meta, by, type };
       }
+      if (g.honoree) {   // SAFE-2 item 2: a gift given in this person's honor or memory, by someone else
+        title = honoreeLine(g.tribute_type, g.anonymous ? "Someone" : g.giver_name, fmtFull(g.amount_cents / 100));
+        body = "Their own giving does not include it.";
+        return { title, body, meta, by, type };
+      }
       title = `${fmtFull(Number(g.amount))}${g.fund_name ? ` to ${g.fund_name}` : ""}${g.payment_method && g.payment_method !== "Needs you" ? ` · ${g.payment_method}` : ""}`;
       // FLOWS-14 (W-1115-Finance-02X): a refund row has no thank-you state; a gift refunded in full needs none.
       const ts = thankState(g);
@@ -445,6 +453,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
         : ts.key === "refunded" ? `${ts.words}.`
         : (ts.key === "thanked" ? `Thanked${g.acknowledged_via ? ` by ${g.acknowledged_via}` : ""}${g.acknowledged_by_name ? `, ${g.acknowledged_by_name}` : ""}.` : `${ts.words}.`)
           + (receiptWords(g) ? ` ${receiptWords(g)}.` : "");   // THANKS-1: the receipt is its own fact
+      { const tw = tributeLine(g.tribute_type, g.tribute_name); if (tw) body = `${tw}. ${body}`; }   // SAFE-2 item 2
       by = g.created_by_name || "";
     }
     return { title, body, meta, by, type };

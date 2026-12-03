@@ -431,6 +431,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
   // (shared/numbers/giftHistoryHead.js); each row says whether it is in the count and the total, and why not.
   { const GH = require("../../shared/numbers/giftHistoryHead"); for (const g of d.gifts) Object.assign(g, GH.rowFlags(g));
     d.gift_history_head = GH.giftHistoryHead(d.gifts); }
+  d.honored_by = await require("./giftEdit").honoredBy(req.user.orgId, d.id);   // SAFE-2 item 2: gifts given in their honor or memory
   d.matching_gift = lookupMatchingGift(d.employer);
   // BUILD-76 — the donor record shows the drift reason inline; same
   // computation as the list and every badge.

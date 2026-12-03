@@ -246,6 +246,61 @@ const inList = (list, id) => (list || []).some(p => p.id === id || (p.members ||
     } finally { await browser.close(); }
   }
 
+  // ── §5 · SAFE-2 item 2: a tribute is kept, shown and removable ───────────
+  // Red on main: Tell opened empty on the edit, "Not a tribute gift" saved as a
+  // success while the stored tribute stayed, nothing said the tribute anywhere
+  // else, an edit wrote no timeline line, and a save that changed nothing wrote an
+  // audit row. Planted: drop settleTribute's `tribute === null` branch
+  // (server/donors/giftEdit.js) → "the tribute comes off" goes red.
+  console.log("\n§5 a tribute, kept and removed");
+  {
+    const giver = await person("rufus", "Rufus Tallgrass");
+    const honoree = await person("cornelius", "Cornelius Ambersmith");
+    const made = await api("POST", `/donors/${giver}/gifts`, tok, { amount: "60.00", date: "2026-11-28", payment_method: "Check",
+      tribute: { type: "honor", donorId: honoree, name: "Cornelius Ambersmith", notifyName: "the Ambersmith family", notifyEmail: null } });
+    const TG = made.body && made.body.gift && made.body.gift.id;
+    const x1 = (await api("GET", `/gifts/${TG}/extras`, tok)).body || {};
+    ok("§5 Tell is kept on a new gift", made.status === 201 && x1.tribute && x1.tribute.type === "honor" && x1.tributeNotice && x1.tributeNotice.notify_name === "the Ambersmith family", x1);
+    const gv = (await api("GET", `/donors/${giver}`, tok)).body || {};
+    const row = (gv.gifts || []).find(x => x.id === TG) || {};
+    ok("§5 the gift row carries the tribute", row.tribute_type === "honor" && row.tribute_name === "Cornelius Ambersmith", { t: row.tribute_type, n: row.tribute_name });
+    const hv = (await api("GET", `/donors/${honoree}`, tok)).body || {};
+    ok("§5 the honoree's profile has the gift given in their honor", (hv.honored_by || []).some(h => h.id === TG && h.giver_name === "Rufus Tallgrass" && h.amount_cents === 6000), hv.honored_by);
+    const TW = await import("../shared/tributeWords.js");
+    ok("§5 the words: In honor of Cornelius Ambersmith", TW.tributeLine(row.tribute_type, row.tribute_name) === "In honor of Cornelius Ambersmith");
+    const src = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+    ok("§5 the edit form opens with who to tell", /tribNotify:t&&tn\?tn\.notify_name/.test(src("client/src/components/profile/GivingTab.jsx")));
+    ok("§5 the edit sends a removed tribute as null", /was2\.tribute\?\{tribute:null\}/.test(src("client/src/components/profile/useProfileGiving.jsx")));
+    ok("§5 the gift row and the timeline say the tribute", /dp-gift-tribute/.test(src("client/src/components/profile/GivingTab.jsx")) && /tributeLine\(g\.tribute_type, g\.tribute_name\)/.test(src("client/src/components/MeetingPanels.jsx")));
+
+    const audits = async () => (await q(`SELECT COUNT(*)::int n FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE $2`, [ORG, `%${TG}%`]))[0].n;
+    const edits = async () => q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2 AND metadata->>'via' = 'gift_edit' ORDER BY created_at`, [ORG, giver]);
+    const settle = () => new Promise(r => setTimeout(r, 1200));   // the audit row is written after the answer
+    await settle();
+    const a0 = await audits();
+    const same = await api("PUT", `/gifts/${TG}`, tok, { amount: "60.00", date: "2026-11-28", payment_method: "Check" });
+    const sameX = await api("PUT", `/gifts/${TG}/extras`, tok, { softCredits: [], tribute: { type: "honor", donorId: honoree, name: "Cornelius Ambersmith", notifyName: "the Ambersmith family" } });
+    await settle();
+    ok("§5 a save that changes nothing writes no audit row and no timeline line", same.status === 200 && sameX.status === 200 && (await audits()) === a0 && (await edits()).length === 0,
+      { audits: [a0, await audits()], edits: await edits() });
+    const x2 = (await api("GET", `/gifts/${TG}/extras`, tok)).body || {};
+    ok("§5 Tell is still kept after an edit", x2.tributeNotice && x2.tributeNotice.notify_name === "the Ambersmith family", x2.tributeNotice);
+
+    const off = await api("PUT", `/gifts/${TG}/extras`, tok, { softCredits: [], tribute: null });
+    const [gt] = await q(`SELECT tribute_type, tribute_name FROM gifts WHERE id=$1`, [TG]);
+    const [{ n: notices }] = await q(`SELECT COUNT(*)::int n FROM tribute_notices WHERE gift_id=$1`, [TG]);
+    ok("§5 the tribute comes off through the edit", off.status === 200 && gt.tribute_type === null && gt.tribute_name === null && notices === 0, { off: off.body, gt, notices });
+    const hv2 = (await api("GET", `/donors/${honoree}`, tok)).body || {};
+    ok("§5 …and leaves the honoree's profile", !(hv2.honored_by || []).some(h => h.id === TG), hv2.honored_by);
+    const e1 = await edits();
+    ok("§5 the removal writes a Gift edited line", e1.length === 1 && /^Gift edited: the \$60 gift of .*Tribute removed \(it was in honor of Cornelius Ambersmith\)\.$/.test(e1[0].note), e1);
+    await settle();
+    ok("§5 …and one audit row", (await audits()) === a0 + 1, [a0, await audits()]);
+    await api("PUT", `/gifts/${TG}`, tok, { amount: "75.00", date: "2026-11-28", payment_method: "Check" });
+    const e2 = await edits();
+    ok("§5 an amount edit names what changed", e2.length === 2 && /^Gift edited: the \$75 gift of .*Amount changed\.$/.test(e2[1].note), e2.map(x => x.note));
+  }
+
   await reset();
   await closeDb();
   summary();
