@@ -12,8 +12,15 @@ const { dayOffset } = require("../clock");
 
 run(async () => {
   const tok = await freshOrg("org_fleet_w1201five", "Fleet Five Walk");
+  // main-fix (3 Dec): the five has to have people on ANY day. Gifts at -700 and -330 days made the newest gift
+  // 330 days old, so the deck read the data as stale (insights.js: dataEnd is the last gift when it is over
+  // 30 days old) and nobody was late; the only moves were year-end givers whose -330 gift fell in last
+  // December, which held from late November to Dec 1 only. Now: two gifts 200 days apart (no usual month,
+  // so the 274-day rule decides), the last one 300 days back (late, within 18 months), and one recent
+  // first gift from someone else so the data runs to today. Seven Lapsing moves and one Second gift, every day.
   const names = ["Halvard Pikeman", "Margit Chenoweth", "Rosalind Ferrar", "Augustin Lowe", "Delphine Oakes", "Cosimo Reyne", "Ilse Varga"];
-  for (const [i, n] of names.entries()) { const id = await person(tok, n); for (const back of [-700, -330]) await give(tok, id, { amount: 150 + 40 * i, date: dayOffset(back - i), paymentMethod: "Check" }); }
+  for (const [i, n] of names.entries()) { const id = await person(tok, n); for (const back of [-500, -300]) await give(tok, id, { amount: 150 + 40 * i, date: dayOffset(back - i), paymentMethod: "Check" }); }
+  await give(tok, await person(tok, "Wendeline Ashcombe"), { amount: 60, date: dayOffset(-5), paymentMethod: "Check" });
   let five = null;
   for (let k = 0; k < 30 && !(five && five.open && five.open.length); k++) { five = (await api("POST", "/home/five/start", tok, {})).body; if (five && five.preparing) { five = null; await wait(1000); } }
   ok("the five has people", five && five.open && five.open.length >= 2, five);

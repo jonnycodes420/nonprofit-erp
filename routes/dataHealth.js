@@ -861,6 +861,21 @@ app.get("/data-health/merges", requireAuth, wrap(async (req, res) => {
       ORDER BY created_at DESC LIMIT 100`, [req.user.orgId]);
   res.json({ merges: rows, undoDays: UNDO_DAYS });
 }));
+// NODE-36: a Top 100 place the merge set aside comes back at the rank it had,
+// and the places from that rank down move one lower (the end of the list, if
+// it is shorter now). Any reorder since the merge closes the list up to 1..N
+// (server/majorGifts/top100.js writeOrder), so the old rank is usually someone
+// else's, and the unique (list_id, rank) key, checked at COMMIT, failed the
+// whole Undo and the household split with a 500 (3 Dec). The list's row is
+// locked first, as every Top 100 write does.
+async function placeBackOnList(client, orgId, row) {
+  if (!row || !row.list_id) return row;
+  await queryTx(client, "SELECT id FROM portfolio_lists WHERE id=? AND org_id=? FOR UPDATE", [row.list_id, orgId]);
+  const [{ n }] = await queryTx(client, "SELECT COUNT(*)::int AS n FROM portfolio_members WHERE org_id=? AND list_id=?", [orgId, row.list_id]);
+  const rank = Math.min(Number(row.rank) || n + 1, n + 1);
+  await runTx(client, "UPDATE portfolio_members SET rank = rank + 1 WHERE org_id=? AND list_id=? AND rank >= ?", [orgId, row.list_id, rank]);
+  return { ...row, rank };
+}
 // HOUSEHOLD-1 item 5: the Undo's body, inside a caller's transaction, so
 // "Split them back into a household" undoes the merge and makes the household
 // in one step (server/donors/householdSplit.js). The route below is unchanged.
@@ -916,7 +931,8 @@ async function undoMergeIn(client, orgId, mergeId, me) {
           // REDTEAM-2: the table the merge record names (a MERGE_REFS table, or one an older
           // merge set aside), quoted as a name, so it can only ever be a table.
           const tbl = sql.ident(s.table);
-          await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(s.row)}::jsonb)`);
+          const row = s.table === "portfolio_members" ? await placeBackOnList(client, orgId, s.row) : s.row;
+          await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(row)}::jsonb)`);
           await client.query("RELEASE SAVEPOINT dh_aside");
           if (s.table === "gift_soft_credits" && s.row && s.row.gift_id) resized.add(s.row.gift_id);
         } catch (e) {
