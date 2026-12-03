@@ -209,6 +209,44 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
   const back = await api("GET", `/org/${SLUG}/public`, null);
   ok("§14 with payments connected the org-wide form is open", back.status === 200 && back.body.org, back.status);
 
+  // §15 SAFE-2 item 1 — a new giving page can't take a card until someone publishes
+  // it, and Publish waits for Stripe. Red on main: a new page was born 'active' and
+  // its public link drew a form saying "Secure payment through Stripe".
+  // Planted: NEW_PAGE_STATUS = "active" (server/give/pageLive.js) → §15 red.
+  {
+    const NOT_LIVE = "Finish Stripe setup in Connections first. Until then this page can't take a gift.";
+    const made = await api("POST", "/giving-pages", tok, { template: "yearend", title: "SAFE2 born a draft" });
+    ok("§15 a new giving page saves as a Draft", made.status === 201 && made.body.status === "draft", made.body && made.body.status);
+    const slug = made.body.slug, id = made.body.id;
+    const p1 = await pub(slug);
+    ok("§15 a Draft's public link says it isn't live yet, with no form", p1.status === 404 && p1.body.error === "This page isn't live yet." && !p1.body.givingPage && !p1.body.org, { status: p1.status, body: p1.body });
+    // Stripe can't take gifts: the link was made but Stripe said no (orgs.stripe_charges_enabled).
+    await q(`UPDATE orgs SET stripe_charges_enabled=false WHERE id=$1`, [ORG]);
+    try {
+      const r1 = await api("PUT", `/giving-pages/${id}`, tok, { status: "active" });
+      ok("§15 Publish is refused while Stripe can't take gifts, in one sentence", r1.status === 409 && r1.body.sentence === NOT_LIVE, { status: r1.status, body: r1.body });
+      const r2 = await api("POST", `/giving-pages/${id}/page/publish`, tok, {});
+      ok("§15 …and from the editor too", r2.status === 409 && r2.body.sentence === NOT_LIVE, { status: r2.status, body: r2.body });
+      const [st] = await q(`SELECT status FROM giving_pages WHERE id=$1`, [id]);
+      ok("§15 the page is still a Draft after both refusals", st.status === "draft", st.status);
+      const live = await pub("spring-paddle");
+      ok("§15 an existing live page is not changed", live.status === 200 && live.body.givingPage, live.status);
+      ok("§15 …but it never claims Stripe security when Stripe can't take the card", live.body.org && live.body.org.facts && live.body.org.facts.stripe === false, live.body.org && live.body.org.facts);
+    } finally { await q(`UPDATE orgs SET stripe_charges_enabled=NULL WHERE id=$1`, [ORG]); }
+    await q(`UPDATE orgs SET stripe_connected=false WHERE id=$1`, [ORG]);
+    try {
+      const r3 = await api("PUT", `/giving-pages/${id}`, tok, { status: "active" });
+      ok("§15 Publish is refused with Stripe not connected", r3.status === 409 && r3.body.sentence === NOT_LIVE, r3.status);
+    } finally { await q(`UPDATE orgs SET stripe_connected=true WHERE id=$1`, [ORG]); }
+    const r4 = await api("POST", `/giving-pages/${id}/page/publish`, tok, {});
+    const [st2] = await q(`SELECT status FROM giving_pages WHERE id=$1`, [id]);
+    ok("§15 with Stripe ready, Publish makes the page live", r4.status === 200 && st2.status === "active", { status: r4.status, page: st2.status, body: r4.body });
+    const p2 = await pub(slug);
+    ok("§15 …and its link draws the form", p2.status === 200 && p2.body.givingPage, p2.status);
+    const c = await api("GET", "/giving-pages", tok);
+    ok("§15 existing pages kept their status", (c.body || []).filter(x => ["gp_ge1plain", "gp_ge1built"].includes(x.id)).every(x => x.status === "active"), (c.body || []).map(x => [x.id, x.status]));
+  }
+
   // §12 — every card has the same four buttons (browser leg).
   const why = (() => {
     if (!fs.existsSync(path.join(DIST, "assets"))) return "client/dist not built";

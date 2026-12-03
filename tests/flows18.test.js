@@ -191,6 +191,9 @@ const addDays = require("../shared/numbers/orgTime").addDays;
   const p1 = await api("POST", "/giving-pages", tok, { title: "Spring Oar Relay", goalAmount: 15000, p2pEnabled: true });
   const p2 = await api("POST", "/giving-pages", tok, { title: "Autumn Lantern Walk", goalAmount: 5000 });
   const P1 = p1.body.id || (p1.body.page && p1.body.page.id), P2 = p2.body.id || (p2.body.page && p2.body.page.id);
+  // SAFE-2 item 1: a new page is a Draft until someone publishes it.
+  // This org has no Stripe, so Publish would be refused; the fixture makes them live pages directly.
+  for (const id of [P1, P2]) await q(`UPDATE giving_pages SET status='active' WHERE id=$1`, [id]);
   const tA = (await api("POST", `/giving-pages/${P1}/teams`, tok, { name: "Quayside Rowers" })).body.id;
   const tB = (await api("POST", `/giving-pages/${P2}/teams`, tok, { name: "Lamplighters" })).body.id;
   const fr = async (name, teamId) => (await api("POST", `/giving-pages/${P1}/fundraisers`, tok, { name, email: `${name.split(" ")[0].toLowerCase()}-${run}@flows18.invalid`, personalGoalAmount: 600, teamId })).body;

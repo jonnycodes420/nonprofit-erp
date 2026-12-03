@@ -24,6 +24,7 @@ const { getAssetMeta, ASSET_CSP } = require("../server/shared/assetStore");
 const VP = require("../server/volunteers/volunteerPage");   // VOL-PAGE-1: a volunteer page is a giving_pages row of kind volunteer
 const MP = require("../server/memberships/membershipPage");  // PAGES-1: so is a membership page, of kind membership
 const GPE = require("../server/give/givingPageEdit");  // GIVE-EDIT-1: a page's own fields, drafted and published in the one editor
+const PL = require("../server/give/pageLive");   // SAFE-2 item 1: born a Draft; Publish refuses while Stripe can't take a gift
 const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../server/money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const SEND_PLAN = require("../server/mail/sendPlan");   // SENDS-2: more than one person needs the list she saw
@@ -1389,8 +1390,9 @@ app.post("/giving-pages", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
   }
   await run(
     `INSERT INTO giving_pages (id, org_id, slug, title, goal_amount, story, image_url, fund_id, status, campaign_id, p2p_enabled, p2p_requires_approval, ends_on, created_by, created_by_name, form_config)
-     VALUES (?,?,?,?,?,?,?,?,'active',?,?,?,?::date,?,?,?)`,
-    [id, req.user.orgId, finalSlug, title.trim(), goalAmount ? parseFloat(goalAmount) : null, story || (tpl ? tpl.story : ""), imageUrl || "", fundId || null, campaignId || null, p2pEnabled === true, req.body.p2pRequiresApproval === true, endsOn, actor(req).id, actor(req).name, tplForm ? JSON.stringify(tplForm) : null]
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?::date,?,?,?)`,
+    // SAFE-2 item 1: a new giving page is born a Draft; Publish is its own step (server/give/pageLive.js).
+    [id, req.user.orgId, finalSlug, title.trim(), goalAmount ? parseFloat(goalAmount) : null, story || (tpl ? tpl.story : ""), imageUrl || "", fundId || null, PL.NEW_PAGE_STATUS, campaignId || null, p2pEnabled === true, req.body.p2pRequiresApproval === true, endsOn, actor(req).id, actor(req).name, tplForm ? JSON.stringify(tplForm) : null]
   );
   // EDITOR-1 · THERE IS ALWAYS A PHOTO. A new page with no photo of its own
   // starts with one of Steward's, matched to the org's mission, marked stock
@@ -1435,6 +1437,12 @@ app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(a
   if (req.body.endsOn !== undefined && req.body.endsOn !== null && req.body.endsOn !== "") {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.body.endsOn))) return res.status(400).json({ error: "The end date must be a date written 2026-05-31." });
     endsOnValue = String(req.body.endsOn);
+  }
+  // SAFE-2 item 1: making a giving page live (Draft or Archived to Active) is refused,
+  // in one sentence, while Stripe can't take a gift for the org.
+  if (status === "active" && existing.status !== "active" && (existing.page_kind || "give") === "give") {
+    const no = await PL.publishRefusal({ query, run, stripeChargesEnabled }, req.user.orgId);
+    if (no) return res.status(409).json(no);
   }
   let finalSlug = existing.slug;
   if (slug !== undefined) {
@@ -1615,8 +1623,9 @@ app.post("/campaigns/from-template", requireAuth, adminUnlessEmailTemplate, chec
        (id, org_id, slug, title, goal_amount, story, status, campaign_id, is_campaign_page,
         form_position, published, published_at, draft, draft_updated_at, created_by, created_by_name,
         form_config)
-     VALUES (?,?,?,?,?,?,'active',?,TRUE,'top',?::jsonb,NOW(),?::jsonb,NOW(),?,?,?::jsonb)`,
-    [pageId, orgId, slug, plan.page.title, goal, plan.page.story, campaignId,
+     VALUES (?,?,?,?,?,?,?,?,TRUE,'top',?::jsonb,NOW(),?::jsonb,NOW(),?,?,?::jsonb)`,
+    // SAFE-2 item 1: written and ready, but a Draft until someone presses Publish.
+    [pageId, orgId, slug, plan.page.title, goal, plan.page.story, PL.NEW_PAGE_STATUS, campaignId,
      JSON.stringify(widgets), JSON.stringify(widgets), actor(req).id, actor(req).name,
      JSON.stringify(plan.formConfig)]);
   // EDITOR-1 · THERE IS ALWAYS A PHOTO: the new page's cover is one of
@@ -2211,8 +2220,15 @@ app.post("/giving-pages/:id/page/publish", requireAuth, requireAdmin, checkWrite
   // GIVE-EDIT-1: a publish carries the blocks, the page's own fields, or both.
   const hasBlocks = Array.isArray(pg.draft) && pg.draft.length > 0;
   const ds = pg.draft_settings && typeof pg.draft_settings === "object" ? pg.draft_settings : null;
-  if (!hasBlocks && !ds) return res.status(400).json({ error: "nothing_to_publish", sentence: await require("../server/give/nothingToPublish").nothingToPublish(query, req.user.orgId, pg.id) });   // FLOWS-16 item 6
+  // SAFE-2 item 1: Publish on a Draft page makes it live, so it asks Stripe first.
+  const goesLive = pg.status === "draft" && (pg.page_kind || "give") === "give";
+  if (goesLive) {
+    const no = await PL.publishRefusal({ query, run, stripeChargesEnabled }, req.user.orgId);
+    if (no) return res.status(409).json(no);
+  }
+  if (!hasBlocks && !ds && !goesLive) return res.status(400).json({ error: "nothing_to_publish", sentence: await require("../server/give/nothingToPublish").nothingToPublish(query, req.user.orgId, pg.id) });   // FLOWS-16 item 6
   await ensureBaselineVersion(req.user.orgId, pg, GPE.snapshotOf(pg));
+  if (goesLive) await run(`UPDATE giving_pages SET status = 'active', updated_at = NOW() WHERE id = ? AND org_id = ? AND status = 'draft'`, [pg.id, req.user.orgId]);
   if (hasBlocks) {
     await run(`UPDATE giving_pages SET published = draft, published_at = NOW(), updated_at = NOW()
                WHERE id = ? AND org_id = ?`, [pg.id, req.user.orgId]);

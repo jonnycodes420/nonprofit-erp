@@ -12,8 +12,9 @@ const NOT_TAKING = "Connect Stripe to take gifts on this page. Until then its ad
 
 async function takesGiftsPayload({ query }, orgId, surface) {
   if (surface !== "give") return {};
-  const [o] = await query("SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?", [orgId]);
-  const yes = orgTakesGifts(o);
+  const [o] = await query("SELECT stripe_connected, stripe_account_id, stripe_charges_enabled FROM orgs WHERE id=?", [orgId]);
+  // SAFE-2 item 1: and Stripe has not said it can't charge (orgs.stripe_charges_enabled, server/give/pageLive.js).
+  const yes = orgTakesGifts(o) && o.stripe_charges_enabled !== false;
   return { takesGifts: yes, notTakingWhy: yes ? null : NOT_TAKING };
 }
 

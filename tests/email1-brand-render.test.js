@@ -69,6 +69,7 @@ async function sendAndWait(tok, id) {
   console.log("\n§1 one brand");
   await api("PUT", "/portal-settings", tok, { enabled: true, primaryColor: "#2A6F97", primary_color: "#2A6F97" });
   const gp = await api("POST", "/giving-pages", tok, { title: "Brand page" });
+  if (gp.body && gp.body.id) await api("PUT", `/giving-pages/${gp.body.id}`, tok, { status: "active" });   // SAFE-2 item 1: a new page is a Draft until someone publishes it.
   const tplRes = await api("POST", "/email-templates", tok, { starterKey: "thank_you" });
   const tpl = { status: tplRes.status, body: tplRes.body.template || tplRes.body };
   ok("§1 a giving page and an email template exist", gp.status === 201 && (tpl.status === 201 || tpl.status === 200) && tpl.body.id, [gp.status, tpl.status, tpl.body]);
