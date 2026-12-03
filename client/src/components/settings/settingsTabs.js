@@ -51,7 +51,7 @@ export const SETTINGS_TABS=[
   // COMMS-2 — colours, signature, address and tax language for every template.
   {id:"brandkit",label:"Brand kit"},
   // BUILD-87 Part 1 — every import run, newest first, with the receipt it
-  // showed when it committed. Read only: this build does not undo an import.
+  // showed when it committed, and Undo on each receipt for 30 days (FIX-52; SAFE-2 item 6).
   {id:"imports",label:"Imports"},
   // FLOWS-4 (W-1107-Finance-35): the people you deleted, with Restore and Empty
   // trash, in a place of its own (it was at the foot of Imports). Admins only,

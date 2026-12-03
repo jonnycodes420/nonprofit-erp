@@ -647,7 +647,7 @@ export const HELP_ARTICLES = [
     sections: [
       { h: `What you see`, p: [
         `A table of every import, newest first: its name, date, who ran it, rows in, gifts created and dollars in. Open a row to see the receipt it showed when it finished. If an import does not add up, the row says "Does not reconcile" so you can open it and see why.`,
-        `This page is a record. It does not undo an import, and there is no import button here. To import, go to Donors and use "↑ Import & tools ▾". See Import donors.`,
+        `Every receipt here has Undo for 30 days after the import: open the import and press Undo to take out everything it added. There is no import button here. To import, go to Donors and use "↑ Import & tools ▾". See Import donors.`,
       ]},
       { h: `Add photos`, steps: [
         `Under "Add photos", click "Choose a folder".`,
@@ -854,7 +854,7 @@ export const HELP_ARTICLES = [
         `Read the result. Duplicates are matched to existing people, and each merge has "Undo". Click "Done".`,
       ]},
       { h: `Afterwards`, p: [
-        `Every import is listed in Settings, under Imports, with what it added and whether it adds up. That page is a record and does not undo an import.`,
+        `Every import is listed in Settings, under Imports, with what it added and whether it adds up. Every receipt there has Undo for 30 days after the import.`,
         `To add gifts for people already on file, use "Add giving history" from the same menu. "Merge duplicates" is there too.`,
       ]},
     ],
