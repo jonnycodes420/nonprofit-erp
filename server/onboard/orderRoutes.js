@@ -22,6 +22,9 @@ const ACTOR = "system:onboard/order";
 // THE PLANTED DEFECTS (ORDER1_PLANT on the server, TEST_MODE=1, tests only):
 //   stale        a signature is taken against an order that changed since she opened it  → order1 §4
 //   chargeearly  the card step's subscription has no trial_end (it bills today)            → order1 §5
+//   agreepinned  an order shows the Agreement version it was made with, as main did        → agree1 §3
+//   agreestuck   signing re-builds the order on the old Agreement version, so an order opened
+//                before a version bump can never sign (the reload never matches)           → agree1 §3
 const PLANT = process.env.TEST_MODE === "1" ? process.env.ORDER1_PLANT || "" : "";
 
 let deps = null;
@@ -35,8 +38,10 @@ async function snapshotFor(link, at) {
   const { query, orgTzName } = deps;
   const [org] = await query(`SELECT name FROM orgs WHERE id=?`, [link.org_id]);
   const tz = await orgTzName(link.org_id);
-  return O.buildSnapshot({ order: link.order_json, orderNumber: link.order_number, version: link.order_version,
+  const s = O.buildSnapshot({ order: link.order_json, orderNumber: link.order_number, version: link.order_version,
     orgName: org ? org.name : "", preparedBy: link.created_by_name, preparedAt: link.created_at, tz, at });
+  if (PLANT === "agreepinned" && s.agreement) s.agreement = { version: link.order_json.agreementVersion, text: s.agreement.text };
+  return s;
 }
 async function signatureOf(linkId) {
   const [s] = await deps.query(`SELECT * FROM order_signatures WHERE start_link_id=?`, [linkId]);
@@ -72,6 +77,7 @@ async function sign(req, link, b) {
   if (b.agree !== true) return { status: 400, body: { error: "agree_required", message: "Tick the box to say you're authorized and you agree." } };
   const now = Date.now();
   const shown = await snapshotFor(link, now);
+  if (PLANT === "agreestuck" && shown.agreement) shown.agreement = { ...shown.agreement, version: link.order_json.agreementVersion };
   const sha = O.shownSha(shown);
   if (String(b.sha256 || "") !== sha && PLANT !== "stale") {
     const updated = Number(link.order_version) > 1 && link.order_updated_at;
@@ -101,7 +107,7 @@ async function sign(req, link, b) {
   await run(`INSERT INTO start_signatures (id, org_id, start_link_id, signer_name, signer_title, signer_email, signed_at, ip, user_agent,
                agreement_version, text_sha256, rendered_text, price_cents, first_charge_at, created_by, created_by_name)
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [sigId, link.org_id, link.id, name, title, email, signedAt, ipOf(req), uaOf(req), `order ${link.order_number} v${Number(link.order_version) || 1} · terms ${O.TERMS_VERSION}`,
+    [sigId, link.org_id, link.id, name, title, email, signedAt, ipOf(req), uaOf(req), `order ${link.order_number} v${Number(link.order_version) || 1} · terms ${O.TERMS_VERSION}${snapshot.agreement ? ` · agreement ${snapshot.agreement.version}` : ""}`,
      O.snapshotSha(snapshot), text, snapshot.figures.priceCents, firstChargeAt.toISOString(), ACTOR, name]);
   if (req.audit) req.audit.summary = `${name} (${title}) signed order ${link.order_number} for ${snapshot.orgName}`;
 

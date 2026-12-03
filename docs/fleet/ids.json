@@ -2426,6 +2426,22 @@
    "test": "tests/fleet/W-1201-Imports-06.test.js",
    "words": "receipt file totals exclude the total row and email row so they do not match the file's raw total.",
    "evidence": ".claude/reports/HONOR-1.md"
+  },
+  {
+   "id": "W-1202-Billing-01",
+   "status": "fixed",
+   "build": "AGREE-1",
+   "test": "tests/fleet/W-1202-Billing-01.test.js",
+   "words": "Billing embeds the Customer Agreement (version 2026-10-21) with $199/$299/$449/$649 band rows, while Billing's own next band sentences quote $399 and $529.",
+   "evidence": ".claude/reports/AGREE-1.md"
+  },
+  {
+   "id": "W-1202-Order-01",
+   "status": "fixed",
+   "build": "AGREE-1",
+   "test": "tests/fleet/W-1202-Order-01.test.js",
+   "words": "the Agreement and /terms say the first charge is thirty days after signing; the walk's signed order SW-2026-0008 (signed Dec 1) sets its first charge at Dec 11.",
+   "evidence": ".claude/reports/AGREE-1.md"
   }
  ]
 }
