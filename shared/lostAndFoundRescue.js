@@ -22,6 +22,7 @@
 // named as not judged, never guessed into a group.
 
 import drift from "./numbers/drift.js";
+import lapseRule from "./numbers/lapseRule.js";   // SAFE-2 item 4: the one lapse rule, the in-app list's
 import { groupDonors, money } from "./lostAndFound.js";
 
 const { assessDrift, rhythmOf, median } = drift;
@@ -79,7 +80,10 @@ export function rescuePlan(gifts, { today }) {
 
   for (const d of donors) {
     const a = assessDrift(d.gifts.map(g => ({ date: g.date, amount: g.cents / 100 })), today);
-    if (a.state === "not_eligible") { notJudged.push(d); continue; }
+    // SAFE-2 item 4: one gift has no usual time to be past, but it can still be past the lapse line
+    // (gave before, nothing in the last 12 months), and then they are Probably gone, the in-app rule.
+    const singleLapsed = a.state === "not_eligible" && lapseRule.isLapsed(d.last.date, today);
+    if (a.state === "not_eligible" && !singleLapsed) { notJudged.push(d); continue; }
     // A RECURRING GIFT is one the file marks recurring, or a steady monthly
     // rhythm (nobody writes a cheque on the 5th of every month by hand). A
     // quarterly rhythm with no mark is a habit, judged by Drift like any other.
@@ -87,17 +91,18 @@ export function rescuePlan(gifts, { today }) {
     const stoppedRecurring = recurring && (a.state === "drifting" || a.state === "lapsed")
       && a.daysSinceLast <= RECURRING_STOP_DAYS;
     let key = null;
-    if (stoppedRecurring) key = "month";
+    if (singleLapsed) key = "gone";
+    else if (stoppedRecurring) key = "month";
     else if (a.state === "drifting") key = a.overdueRatio <= FURTHER_PAST ? "week" : "month";
     else if (a.state === "lapsed") key = "gone";
     if (!key) continue;
     const yearCents = lastYearCents(d);
     groups[key].push({
       name: d.name || d.email, email: d.email || null,
-      fact: factLine(d, a, today, stoppedRecurring),
+      fact: singleLapsed ? `One gift, ${money(d.last.cents)} in ${monthOf(d.last.date)} ${yearOf(d.last.date)}. Nothing since.` : factLine(d, a, today, stoppedRecurring),
       yearCents, amount: money(yearCents),
       lastGift: d.last.date, gifts: d.gifts.length,
-      why: stoppedRecurring ? "recurring_stopped" : a.state,
+      why: singleLapsed ? "lapsed" : stoppedRecurring ? "recurring_stopped" : a.state,
     });
   }
   for (const k of Object.keys(groups)) {
@@ -131,11 +136,11 @@ export function rescuePlan(gifts, { today }) {
     groups: out,
     atRiskCents, atRisk: money(atRiskCents), atRiskCount,
     atRiskSentence: atRiskCount
-      ? `${atRiskCount} ${plural(atRiskCount, "donor who", "donors who")} gave ${money(atRiskCents)} in their last year of giving ${plural(atRiskCount, "is", "are")} past their own usual time.`
+      ? `${atRiskCount} ${plural(atRiskCount, "donor who", "donors who")} gave ${money(atRiskCents)} in their last year of giving ${plural(atRiskCount, "is", "are")} past their own usual time or the lapse line.`
       : "Nobody on this file is past their own usual time.",
     notJudged: notJudged.length,
     notJudgedSentence: notJudged.length
-      ? `${notJudged.length} ${plural(notJudged.length, "donor has", "donors have")} one gift on file, so there is no usual time to be past. They are not in these groups.`
+      ? `${notJudged.length} ${plural(notJudged.length, "donor has", "donors have")} one gift on file in the last 12 months, so there is no usual time to be past yet. They are not in these groups.`
       : "",
   };
 }
