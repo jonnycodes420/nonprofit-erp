@@ -2426,6 +2426,54 @@
    "test": "tests/fleet/W-1201-Imports-06.test.js",
    "words": "receipt file totals exclude the total row and email row so they do not match the file's raw total.",
    "evidence": ".claude/reports/HONOR-1.md"
+  },
+  {
+   "id": "W-1203-Fundraising-S1",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Fundraising-S1.test.js",
+   "words": "a new giving page saved Active and its public link took a card while Stripe was not set up",
+   "evidence": ".claude/reports/SAFE-2.md:8"
+  },
+  {
+   "id": "W-1203-Donors-S2",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Donors-S2.test.js",
+   "words": "six restore attempts on the tribute closed as success while \"In honor of Cornelius Ambersmith\" stayed",
+   "evidence": ".claude/reports/SAFE-2.md:9"
+  },
+  {
+   "id": "W-1203-Donors-S3",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Donors-S3.test.js",
+   "words": "Fenwick's first $24,000 gift (Sep 15, 2016) said \"That makes 6 gifts from you.\"",
+   "evidence": ".claude/reports/SAFE-2.md:10"
+  },
+  {
+   "id": "W-1203-Public-S4",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Public-S4.test.js",
+   "words": "three single gift donors, $1,650, all lapsed over 12 months, returned \"$0 at risk\"",
+   "evidence": ".claude/reports/SAFE-2.md:11"
+  },
+  {
+   "id": "W-1203-Imports-S5",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Imports-S5.test.js",
+   "words": "there is no Pledges option, so the $777 pledge row in the workbook landed as a gift",
+   "evidence": ".claude/reports/SAFE-2.md:12"
+  },
+  {
+   "id": "W-1203-Imports-S6",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Imports-S6.test.js",
+   "words": "the receipt PDF says People added 0 and People already here 0, and its check page reports \"Steward 0\"",
+   "evidence": ".claude/reports/SAFE-2.md:13"
   }
  ]
 }
