@@ -18,7 +18,9 @@
 //       year footing to Lifetime, the shared address
 //   §5  logging a touch from the household logs it on both people, one Undo
 //   §6  a merge from 10 days ago splits back into two people in one household
-//       with every gift where it was; a merge past 30 days says it can't
+//       with every gift where it was; a merge past 30 days says it can't; a
+//       Top 100 place the merge set aside comes back at its rank even after
+//       the list closed up (NODE-36)
 //   §7  the truth check (assertSurfacesAgree) with a household row on the list
 //   §8  SAFE-EDIT-1 (Duet m15): when every member is in the trash the household
 //       goes with them (not listed with 0 members), and Restore brings it back
@@ -212,6 +214,35 @@ const rowsSum = r => ((r && r.body && r.body.rows) || []).reduce((n, x) => n + c
   const [oldM] = await q(`SELECT id FROM donor_merges WHERE org_id=$1 AND kept_id=$2`, [ORG, p1]);
   const refused = await api("POST", `/donors/${p1}/split-to-household`, t, { mergeId: oldM.id });
   ok("§6 and pressing it anyway changes nothing (409)", refused.status === 409, JSON.stringify(refused.body));
+
+  // NODE-36 (3 Dec, a pilot customer's split answered 500): both people were on
+  // the Top 100, so the merge set the second one's place aside, and a reorder
+  // since closed the list up, so that place's old rank is someone else's now.
+  // The Undo put it back at the old rank and the unique (list_id, rank) key,
+  // checked at COMMIT, failed the whole split. Now it goes back at its rank and
+  // the places from there move down one.
+  { const k = await person(t, "Cornelius Ashdown", "c.ash@hh1.test", "555-0301");
+    const m = await person(t, "Clementine Ashdown", "clem.ash@hh1.test", "555-0302");
+    const z = await person(t, "Zebedee Fairweather", "zeb.f@hh1.test");
+    for (const id of [k, m, z]) await api("POST", "/top100/members", t, { donorIds: [id] });
+    const rankOf = async id => { const [x] = await q(`SELECT rank FROM portfolio_members WHERE org_id=$1 AND donor_id=$2`, [ORG, id]); return x ? Number(x.rank) : null; };
+    const listed = () => q(`SELECT COALESCE(household_id, donor_id) AS k, rank FROM portfolio_members WHERE org_id=$1 ORDER BY rank`, [ORG]);
+    const oneToN = rows => rows.map(x => Number(x.rank)).join() === rows.map((_, i) => i + 1).join();
+    const mRank = await rankOf(m);
+    const mg2 = await api("POST", "/donors/merge", t, { primaryId: k, secondaryId: m });
+    const [m2] = await q(`SELECT id, set_aside FROM donor_merges WHERE org_id=$1 AND kept_id=$2 ORDER BY created_at DESC LIMIT 1`, [ORG, k]);
+    ok("§6 NODE-36 setup: the merge set the second person's Top 100 place aside", mg2.status === 200 && !!mRank && m2 && (m2.set_aside || []).some(s => s.table === "portfolio_members"),
+      JSON.stringify({ s: mg2.status, mRank, aside: m2 && (m2.set_aside || []).map(s => s.table) }));
+    const mv = await api("POST", `/top100/members/${z}/rank`, t, { rank: 1 });
+    const before = await listed();
+    ok("§6 NODE-36 setup: a reorder closed the list up, so that place's old rank is someone else's now", mv.status === 200 && oneToN(before) && before.some(x => Number(x.rank) === mRank), JSON.stringify(before));
+    const sp2 = await api("POST", `/donors/${k}/split-to-household`, t, { mergeId: m2.id });
+    ok("§6 NODE-36: the split works (it answered 500 on the rank key)", sp2.status === 200, JSON.stringify({ s: sp2.status, b: sp2.body }));
+    const after = await listed();
+    ok("§6 NODE-36: the second person is back at the rank they had, the rest keep their order a place lower, and each rank is held once",
+      await rankOf(m) === mRank && oneToN(after) && after.length === before.length + 1 && after.filter(x => x.k !== m).map(x => x.k).join() === before.map(x => x.k).join(),
+      JSON.stringify({ mRank, after }));
+  }
 
   // ── §8 SAFE-EDIT-1 · the household goes with its last member ────────────────
   { const a = await person(t, "Isolde Marchbanks", "isolde.m@hh1.test"), b = await person(t, "Leopold Marchbanks", "leo.m@hh1.test");
