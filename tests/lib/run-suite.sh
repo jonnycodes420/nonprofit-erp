@@ -9,6 +9,13 @@
 #   · fails the second time  → red, as before
 # Never retried: tenant-matrix, security, any suite tagged @no-retry, and
 # anything at all when SHARD_RETRY=0 (the Repeat workflow counts every red).
+# A suite tagged @retry-reseeds-demo writes to the demo org (smoke-walk's
+# every-control leg clicks, and its clicks save), so its second run would read
+# the first run's leftovers, not the demo as seeded. Before that suite's retry
+# the demo is seeded again (scripts/ci/seed-demo.js drops and rebuilds it, and
+# the shard's suites run one at a time, so nothing else is reading it). A seed
+# that fails is said, and the retry still runs. RETRY_RESEED_CMD overrides the
+# command (tests/flake4-retry.test.js uses it).
 #
 # Sets: SUITE_RC SUITE_TRIES SUITE_FLAKY SUITE_FIRST_LAST SUITE_NO_RETRY
 RUN_SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,6 +34,13 @@ run_suite() {
   SUITE_FIRST_LAST=$(tail -1 "$log" | tr -d '\r' | cut -c1-300)
   cp "$log" "${log%.log}.try1.log" 2>/dev/null || true
   echo "  retry [${SHARD_N:-?}] $name failed once ($SUITE_FIRST_LAST); running it again"
+  if grep -q '@retry-reseeds-demo' "$file" 2>/dev/null; then
+    if bash -c "${RETRY_RESEED_CMD:-node \"$RUN_SUITE_DIR/../../scripts/ci/seed-demo.js\"}" >"${log%.log}.reseed.log" 2>&1; then
+      echo "  retry [${SHARD_N:-?}] $name: the demo seeded again first (it writes to the demo)"
+    else
+      echo "  retry [${SHARD_N:-?}] $name: seeding the demo again FAILED (see ${log%.log}.reseed.log); retrying on the demo as it is"
+    fi
+  fi
   SUITE_TRIES=2
   node "$file" >"$log" 2>&1
   SUITE_RC=$?

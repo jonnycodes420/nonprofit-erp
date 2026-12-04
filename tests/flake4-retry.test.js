@@ -8,6 +8,10 @@
 //   §2 a suite that fails twice comes out green, or is run a third time
 //   §3 a suite tagged @no-retry, tenant-matrix, security, or any suite under
 //      SHARD_RETRY=0 (the Repeat workflow) gets a second run
+//   §3b a suite tagged @retry-reseeds-demo is retried on the demo as seeded
+//      (smoke-walk, AGREE-1: its retry read its own first run's clicks and
+//      failed five checks the first run had passed); an untagged one is not
+//      reseeded, and a seed that fails is said
 //   §4 the nightly counts a suite flaky in fewer than 3 runs, counts one run
 //      twice, or counts a run older than 7 days
 //   §5 the shard does not run its suites through run_suite, the `test` gate
@@ -90,6 +94,18 @@ function runSuite(name, fixture, env = {}) {
   const { mayRetry } = require("./lib/retryPolicy");
   ok(mayRetry("lag1", "// a browser suite").retry && !mayRetry("x", "// @no-retry: guards money").retry, "the policy: an ordinary suite may retry, a tagged one may not");
   ok(/@no-retry/.test(fs.readFileSync(__filename, "utf8").split("\n")[1]), "this suite is itself @no-retry");
+
+  // §3b a suite that writes to the demo is retried on the demo as seeded
+  const reseed = 'rm -f "$FLAKE4_STATE/demo-dirty"; touch "$FLAKE4_STATE/reseeded"';
+  const d = runSuite("fixture-demo", "reseeds-demo.js", { RETRY_RESEED_CMD: reseed });
+  ok(d.rc === 0 && d.runs === 2 && fs.existsSync(path.join(d.state, "reseeded")) && /the demo seeded again first/.test(d.out),
+    `a suite tagged @retry-reseeds-demo is retried on the demo seeded again (rc ${d.rc}, runs ${d.runs})`);
+  const d0 = runSuite("fixture-flaky", "fails-then-passes.js", { RETRY_RESEED_CMD: reseed });
+  ok(d0.rc === 0 && !fs.existsSync(path.join(d0.state, "reseeded")), "…an untagged suite's retry seeds nothing");
+  const dx = runSuite("fixture-demo", "reseeds-demo.js", { RETRY_RESEED_CMD: "exit 1" });
+  ok(dx.rc === 1 && dx.runs === 2 && /seeding the demo again FAILED/.test(dx.out), "…and a seed that fails is said, and the retry reads the demo as it is (red)");
+  ok(/@retry-reseeds-demo/.test(fs.readFileSync(path.join(ROOT, "tests", "smoke-walk.test.js"), "utf8").split("\n").slice(0, 5).join("\n")),
+    "smoke-walk is tagged @retry-reseeds-demo in its header");
 
   // §4 the nightly: 3+ runs in 7 days
   const { tally } = require("../scripts/ci/flaky-week");
