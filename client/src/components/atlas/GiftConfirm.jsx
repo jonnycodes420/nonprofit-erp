@@ -10,6 +10,8 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { Modal, T } from "../shared";
 import { offerUndo } from "../EditHistory";
+import DateInput from "../inputs/DateInput";
+import { useLiveRead } from "../../lib/liveRead";
 
 const field = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, fontFamily: "inherit", color: T.ink, background: T.white };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
@@ -17,16 +19,17 @@ const btn = primary => ({ background: primary ? T.greenDk : T.white, color: prim
 const said = e => (e && (e.sentence || (e.body && e.body.sentence) || e.message)) || "That didn't go through.";
 
 export function GiftConfirm({ actionId, onClose, onDone }) {
-  const [s, setS] = useState(null);
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    apiFetch(`/atlas/actions/${encodeURIComponent(actionId)}/confirm`)
-      .then(r => { setS(r.sheet); setAmount(r.sheet.amount); setDate(r.sheet.date); })
-      .catch(e => setErr(said(e)));
-  }, [actionId]);
+  const [kept, setKept] = useState(null);   // "They're two gifts" empties the look-alikes until the next read
+  // The step re-reads when a gift changes anywhere: the same gift recorded meanwhile says so here, before Confirm.
+  const read = useLiveRead("atlas.gift-confirm", ["gift", "person"], () => apiFetch(`/atlas/actions/${encodeURIComponent(actionId)}/confirm`), [actionId]);
+  const sheet = read.data && read.data.sheet;
+  const s = sheet ? (kept ? { ...sheet, alike: [] } : sheet) : null;
+  useEffect(() => { if (sheet && !amount) { setAmount(sheet.amount); setDate(sheet.date); } }, [sheet]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const loadErr = read.error ? said(read.error) : "";
   const post = (path, body) => apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
   async function confirm() {
     setBusy(true); setErr("");
@@ -43,7 +46,7 @@ export function GiftConfirm({ actionId, onClose, onDone }) {
   }
   async function keepBoth() {
     setBusy(true); setErr("");
-    try { for (const t of (s && s.alike) || []) await post(`/atlas/actions/${encodeURIComponent(t.id)}/separate`); setS(x => ({ ...x, alike: [] })); }
+    try { for (const t of (s && s.alike) || []) await post(`/atlas/actions/${encodeURIComponent(t.id)}/separate`); setKept(true); }
     catch (e) { setErr(said(e)); }
     setBusy(false);
   }
@@ -55,11 +58,11 @@ export function GiftConfirm({ actionId, onClose, onDone }) {
   );
   return (
     <Modal onClose={onClose} zIndex={700} title="Record this gift?" subtitle="Check each part. Nothing is recorded until you confirm." ariaLabel="Confirm the gift">
-      {!s && !err && <div style={{ fontSize: 13.5, color: T.ink3 }}>Reading the suggestion…</div>}
+      {!s && !err && !loadErr && <div style={{ fontSize: 13.5, color: T.ink3 }}>Reading the suggestion…</div>}
       {s && (
         <div data-testid="gift-confirm" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {row("Amount", <input data-testid="gift-confirm-amount" aria-label="Amount" value={amount} onChange={e => setAmount(e.target.value)} style={field} />)}
-          {row("Date", <input data-testid="gift-confirm-date" aria-label="Date" type="date" value={date} max={s.date} onChange={e => setDate(e.target.value)} style={field} />)}
+          {row("Date", <DateInput data-testid="gift-confirm-date" aria-label="Date" value={date} max={s.date} onChange={e => setDate(e.target.value)} style={field} />)}
           {row("From", s.donor ? s.donor.name : "Nobody on file", "gift-confirm-donor")}
           {row("Fund", s.fund ? s.fund.name : "Unrestricted", "gift-confirm-fund")}
           {row("Came from", <i>{s.sourceWords}</i>, "gift-confirm-source")}
@@ -73,7 +76,7 @@ export function GiftConfirm({ actionId, onClose, onDone }) {
           )}
         </div>
       )}
-      {err && <div role="alert" style={{ marginTop: 10, fontSize: 13.5, color: T.ink }}>{err}</div>}
+      {(err || loadErr) && <div role="alert" style={{ marginTop: 10, fontSize: 13.5, color: T.ink }}>{err || loadErr}</div>}
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
         <button type="button" data-testid="gift-confirm-cancel" onClick={onClose} disabled={busy} style={btn(false)}>Cancel</button>
         <button type="button" data-testid="gift-confirm-yes" onClick={confirm} disabled={busy || !s} title={!s ? "Waits until the suggestion has been read" : undefined} style={btn(true)}>Confirm and record</button>
