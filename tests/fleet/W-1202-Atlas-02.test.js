@@ -9,6 +9,7 @@ const { ok, api } = require("../helpers");
 const { freshOrg, person, give, run } = require("./lib/org");
 const { askAtlas } = require("./lib/atlas");
 
+const { civilDay } = require("../clock");
 const ORG = "org_fleet_w1202a02";
 const first = s => { const m = /([\d,]+)/.exec(String(s || "")); return m ? Number(m[1].replace(/,/g, "")) : null; };
 
@@ -17,8 +18,8 @@ run(async () => {
   const d1 = await person(tok, "Esme Calloway", { personTypes: ["donor"] });
   const d2 = await person(tok, "Jasper Wilde", { personTypes: ["donor"] });
   await person(tok, "Marta Contact", { personTypes: ["contact"] });
-  const g = await give(tok, d1, { amount: 120, date: new Date().toISOString().slice(0, 10) });
-  await give(tok, d2, { amount: 80.5, date: new Date().toISOString().slice(0, 10) });
+  const g = await give(tok, d1, { amount: 120, date: civilDay() });
+  await give(tok, d2, { amount: 80.5, date: civilDay() });
   await api("POST", `/gifts/${g}/refund`, tok, { amount: 120, reason: "Returned (test)" });
   const rc = (await api("GET", "/donors?roleCounts=1&limit=1", tok)).body.roleCounts;
   const say = async t => (((await askAtlas(tok, t)).lines || [])[0] || {}).line || "";

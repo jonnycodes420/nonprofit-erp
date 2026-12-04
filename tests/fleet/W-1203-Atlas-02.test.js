@@ -14,8 +14,7 @@ const ORG = "org_fleet_w1203a02";
 run(async () => {
   const tok = await freshOrg(ORG, "Fleet W-1203-Atlas-02 (test)");
   const id = await person(tok, "Wilhelmina Gaunt");
-  const d = new Date(); d.setUTCDate(d.getUTCDate() - 2);
-  await api("POST", "/tasks", tok, { title: "Call Wilhelmina about the visit", due: d.toISOString().slice(0, 10), donorId: id, type: "call" });
+  await api("POST", "/tasks", tok, { title: "Call Wilhelmina about the visit", due: require("../clock").dayOffset(-2), donorId: id, type: "call" });
   const w0 = (await q(`SELECT (SELECT COUNT(*) FROM tasks WHERE org_id=$1)+(SELECT COUNT(*) FROM gifts WHERE org_id=$1) n`, [ORG]))[0].n;
   const r = await askAtlas(tok, "What should I do today?");
   const l = (r.lines || [])[0] || {};

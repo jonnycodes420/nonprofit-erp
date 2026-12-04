@@ -13,7 +13,7 @@ const ORG = "org_fleet_w1202a03";
 
 run(async () => {
   const tok = await freshOrg(ORG, "Fleet W-1202-Atlas-03 (test)");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = require("../clock").civilDay();
   const a = await person(tok, "Hollis Brandt"), c = await person(tok, "Cornelius Ashby");
   await give(tok, a, { amount: 200, date: today });
   await give(tok, a, { amount: 293.32, date: today });

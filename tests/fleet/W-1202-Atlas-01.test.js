@@ -10,7 +10,8 @@ const { freshOrg, person, run } = require("./lib/org");
 const { askAtlas } = require("./lib/atlas");
 
 const ORG = "org_fleet_w1202a01";
-const day = n => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const { dayOffset } = require("../clock");
+const day = n => dayOffset(n);
 
 run(async () => {
   const tok = await freshOrg(ORG, "Fleet W-1202-Atlas-01 (test)");
