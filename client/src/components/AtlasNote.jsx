@@ -8,7 +8,7 @@
 // AtlasBell is the header's bell: everything newest first, each line opening
 // its place, and a count of only what waits on a person. Both read one table,
 // atlas_actions (routes/atlas.js).
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
 import { T } from "./shared";
 import { useStewardTold, told } from "../lib/stewardTold";
@@ -17,7 +17,9 @@ import { noteServerChanges, useChanged } from "../lib/changes";   // STALE-1
 const dismissDrafts = (...a) => import("./DraftDismiss").then(m => m.dismissDrafts(...a));
 import { linkTarget, followLink, useAtlasName } from "../lib/atlas";
 import { openTellSteward } from "./TellStewardOpen";
-import { GiftConfirm } from "./atlas/GiftConfirm";   // ATLAS-15 item 2: Record asks first   // ATLAS-5: Answer opens the question still asking
+import { retryImport } from "../lib/lazyRetry";
+// ATLAS-15 item 2: Record asks first. Loaded only when Record is pressed, so Home's first look stays in its budget.
+const GiftConfirm = lazy(() => retryImport(() => import("./atlas/GiftConfirm")).then(m => ({ default: m.GiftConfirm })));   // ATLAS-5: Answer opens the question still asking
 
 const TAP = { gift: "Record", pledge: "Record", receipt: "Send both", held_back: "Keep as a note" };
 const small = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
@@ -98,7 +100,7 @@ export function AtlasNote({ place, id = null, onNavigate, style }) {
     <div data-testid="atlas-notes" data-place={place} style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "3px solid " + T.greenDk, borderRadius: 10,
       padding: "10px 14px", display: "flex", flexDirection: "column", gap: 8, transition: "opacity 1.2s", opacity: fading && !shown.length ? 0 : 1, margin: "0 0 14px", ...style }}>
       {(shown.length ? shown : notes).slice(0, 6).map(n => <NoteLine key={n.id} n={n} busy={busy} onAct={act} onOpen={open} onDismiss={dismiss} onGift={setGift} />)}
-      {gift && <GiftConfirm actionId={gift.id} onClose={() => setGift(null)} onDone={() => { told(); load(); }} />}
+      {gift && <Suspense fallback={null}><GiftConfirm actionId={gift.id} onClose={() => setGift(null)} onDone={() => { told(); load(); }} /></Suspense>}
       {draftLines.length >= 2 && (
         <div><button type="button" data-testid="atlas-note-dismiss-all" disabled={busy} onClick={() => dismiss(draftLines)} style={small(false)}>Dismiss all {draftLines.length}</button></div>
       )}
@@ -167,7 +169,7 @@ export function AtlasBell({ onNavigate }) {
               <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 2 }}>{new Date(it.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{it.state === "undone" || it.allUndone ? " · undone" : it.state === "discarded" ? " · discarded" : ""}{(it.undoable || it.undoAll) && it.undoUntil ? <span data-testid="atlas-bell-undo-until">{` · Undo available until ${new Date(it.undoUntil).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`}</span> : null}</div>
             </div>))}
         </div>}
-      {gift && <GiftConfirm actionId={gift.id} onClose={() => setGift(null)} onDone={() => { told(); load(); }} />}
+      {gift && <Suspense fallback={null}><GiftConfirm actionId={gift.id} onClose={() => setGift(null)} onDone={() => { told(); load(); }} /></Suspense>}
     </div>
   );
 }
