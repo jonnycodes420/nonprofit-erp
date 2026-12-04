@@ -1,4 +1,4 @@
-// smoke-walk — CHORE-2. EVERY SCREEN, OPENED, AT LEAST ONCE.
+// smoke-walk — CHORE-2. EVERY SCREEN, OPENED, AT LEAST ONCE. @retry-reseeds-demo: its last leg saves on the demo.
 // guards: INV-11 (docs/INVARIANTS.md)
 //
 // The 238 suites retired in CHORE-2 (docs/tests-retired.md) included nearly
