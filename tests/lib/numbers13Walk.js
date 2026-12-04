@@ -73,8 +73,14 @@ async function homeTodayThreadAndUndo(browser, { api, ok, APP }) {
   for (const [i, name] of names.entries()) {
     const d = await api("POST", "/donors", tok, { name, email: `${name.split(" ")[0].toLowerCase()}@walk.invalid` });
     const id = d.body.id || (d.body.donor && d.body.donor.id); ids.push(id);
-    for (const back of [-700, -330]) await api("POST", `/donors/${id}/gifts`, tok, { type: "one-time", amount: 100 + 25 * i, date: dayOffset(back - i), paymentMethod: "Check" });
+    for (const back of [-500, -300]) await api("POST", `/donors/${id}/gifts`, tok, { type: "one-time", amount: 100 + 25 * i, date: dayOffset(back - i), paymentMethod: "Check" });
   }
+  // main-fix (4 Dec): the five has to have people on ANY day (the same fix #636 made to W-1201-Home-02). Gifts at
+  // -700 and -330 days made the newest gift 330 days old, so the deck read the data as stale (insights.js: dataEnd
+  // is the last gift when it is over 30 days old) and the five came back empty from Dec 3. Now two gifts 200 days
+  // apart, the last 300 days back (late, within 18 months), and one recent first gift so the data runs to today.
+  { const w = await api("POST", "/donors", tok, { name: "Wendeline Ashcombe", email: "wendeline@walk.invalid" });
+    await api("POST", `/donors/${w.body.id || (w.body.donor && w.body.donor.id)}/gifts`, tok, { type: "one-time", amount: 60, date: dayOffset(-5), paymentMethod: "Check" }); }
   for (const [k, due] of [[0, 0], [1, 0], [2, -3], [3, -5], [4, -1]]) await api("POST", "/tasks", tok, { title: `Call ${names[k]}`, donorId: ids[k], due: dayOffset(due) });
   const counts = (await api("GET", "/tasks/counts?scope=mine", tok)).body;
   const thread = (await api("GET", "/threads?scope=mine&cap=200", tok)).body;
