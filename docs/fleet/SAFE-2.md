@@ -37,7 +37,7 @@ W-1203-Imports-S6 (tests in `tests/fleet/`).
    The receipt shows "Brought back from the trash 3", the PDF says People added 0, People already here 0, People
    brought back from the trash 3, and its check page agrees (no "Steward 0", no "not explained"). Undo the second import.
 
-**What could have broken nearby:** Campaign "from template" pages (now born Draft too). Pages that were live before
+**What could have broken nearby:** Campaign "from template" pages (now born Draft too). A Draft's embed address (`/embed/<id>`) now says "This page isn't live yet." where it said "This form is closed.". Pages that were live before
 (unchanged; their form stops naming Stripe if Stripe says it can't take gifts). The volunteer page and the org form
 (not giving pages; unaffected). Soft credits and match on the gift edit (same save). Gift deletes (honoree line
 leaves). Home's "gifts not yet thanked" (drafts only reworded). The in-app Lost & Found list (its rule unchanged). CSV
