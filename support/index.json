@@ -1239,7 +1239,7 @@
    "link": "/help/settings-imports",
    "route": "/app/settings?section=imports",
    "screen": "settings:imports",
-   "text": "A table of every import, newest first: its name, date, who ran it, rows in, gifts created and dollars in. Open a row to see the receipt it showed when it finished. If an import does not add up, the row says \"Does not reconcile\" so you can open it and see why.\nThis page is a record. It does not undo an import, and there is no import button here. To import, go to Donors and use \"↑ Import & tools ▾\". See Import donors."
+   "text": "A table of every import, newest first: its name, date, who ran it, rows in, gifts created and dollars in. Open a row to see the receipt it showed when it finished. If an import does not add up, the row says \"Does not reconcile\" so you can open it and see why.\nEvery receipt here has Undo for 30 days after the import: open the import and press Undo to take out everything it added. There is no import button here. To import, go to Donors and use \"↑ Import & tools ▾\". See Import donors."
   },
   {
    "id": "help:settings-imports:2",
@@ -1619,7 +1619,7 @@
    "link": "/help/import-donors",
    "route": null,
    "screen": null,
-   "text": "Every import is listed in Settings, under Imports, with what it added and whether it adds up. That page is a record and does not undo an import.\nTo add gifts for people already on file, use \"Add giving history\" from the same menu. \"Merge duplicates\" is there too."
+   "text": "Every import is listed in Settings, under Imports, with what it added and whether it adds up. Every receipt there has Undo for 30 days after the import.\nTo add gifts for people already on file, use \"Add giving history\" from the same menu. \"Merge duplicates\" is there too."
   },
   {
    "id": "help:connect-stripe:0",
@@ -2454,7 +2454,7 @@
    "link": "/help/lost-and-found",
    "route": "/lost-and-found",
    "screen": "lostandfound",
-   "text": "At risk: what every donor past their own usual time gave in their last year of giving, across all three groups.\nRetention: the share of last year's donors who gave again.\nCall this week: just past their usual gap between gifts.\nCall this month: further past it, or a recurring gift that stopped within the last year.\nProbably gone: past the lapse line, shown so you know, not as a call list."
+   "text": "At risk: what every donor in the three groups gave in their last year of giving: past their own usual time, or past the lapse line.\nRetention: the share of last year's donors who gave again.\nCall this week: just past their usual gap between gifts.\nCall this month: further past it, or a recurring gift that stopped within the last year.\nProbably gone: lapsed, which means they gave before but not in the last 12 months. A donor with one gift on file counts too. It is the same rule Steward uses everywhere, shown so you know, not as a call list."
   },
   {
    "id": "helpdoc:lost-and-found:6",
@@ -2464,7 +2464,7 @@
    "link": "/help/lost-and-found",
    "route": "/lost-and-found",
    "screen": "lostandfound",
-   "text": "It looks backward once. It keeps nothing, and it does not put anyone into Steward. A donor with only one gift has no usual time to be past, so they are counted as not judged rather than guessed into a group. \"Start Steward with this file\" takes you to sign up; you bring the same file into Steward yourself.",
+   "text": "It looks backward once. It keeps nothing, and it does not put anyone into Steward. A donor whose one gift came in the last 12 months has no usual time to be past yet, so they are counted as not judged rather than guessed into a group. A donor whose one gift is older than that is lapsed, and is under \"Probably gone\". \"Start Steward with this file\" takes you to sign up; you bring the same file into Steward yourself.",
    "kind": "limits"
   },
   {

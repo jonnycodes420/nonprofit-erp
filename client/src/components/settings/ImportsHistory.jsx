@@ -129,6 +129,7 @@ export function ImportsHistory(){
             <div data-testid="import-receipt">
               <div style={{display:"flex",gap:24,flexWrap:"wrap",marginBottom:16}}>
                 <div><div style={{fontSize:10.5,fontWeight:700,color:T.ink3}}>{/* FIX-55: a contacts file adds people, not donors */}People added</div><div style={{fontSize:26,fontWeight:700,color:T.ink}}>{fmtCount(open.donorsCreated)}</div></div>
+                {open.peopleFromTrash>0&&<div data-testid="import-receipt-from-trash"><div style={{fontSize:10.5,fontWeight:700,color:T.ink3}}>{/* SAFE-2 item 6 */}Brought back from the trash</div><div style={{fontSize:26,fontWeight:700,color:T.ink}}>{fmtCount(open.peopleFromTrash)}</div></div>}
                 <div><div style={{fontSize:10.5,fontWeight:700,color:T.ink3}}>Gifts</div><div style={{fontSize:26,fontWeight:700,color:T.ink}}>{fmtCount(open.giftLine?open.giftLine.rows:open.giftsCreated)}</div></div>
                 <div><div style={{fontSize:10.5,fontWeight:700,color:T.ink3}}>Given</div><div style={{fontSize:26,fontWeight:700,color:T.ink}}>{fmtMoney(open.dollarsGiven??open.dollarsCreated)}</div></div>
                 {open.dollarsPledged>0&&<div><div style={{fontSize:10.5,fontWeight:700,color:T.ink3}}>Pledged</div><div style={{fontSize:26,fontWeight:700,color:T.ink}}>{fmtMoney(open.dollarsPledged)}</div></div>}

@@ -58,6 +58,8 @@ async function buildFlows8Org(run = require("crypto").randomBytes(4).toString("h
   const gp = await api("POST", "/giving-pages", tok, { title: "Winter lights", slug: `winter-lights-${run}` });
   const pageId = gp.body && gp.body.id;
   if (!pageId) throw new Error(`fixture page: ${gp.status} ${JSON.stringify(gp.body).slice(0, 160)}`);
+  // SAFE-2 item 1: a new page is a Draft until someone publishes it; this fixture is a page already live, with no Stripe.
+  await q(`UPDATE giving_pages SET status='active' WHERE id=$1 AND org_id=$2`, [pageId, ORG]);
 
   return { org: ORG, email: EMAIL, password: PASSWORD, token: tok, ids, eventId, attId, pageId, pageSlug: `winter-lights-${run}`, seqId };
 }

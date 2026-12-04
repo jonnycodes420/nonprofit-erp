@@ -332,17 +332,17 @@ export const HELP_DOCS = [
    {
     "h": "What the numbers mean",
     "p": [
-     "At risk: what every donor past their own usual time gave in their last year of giving, across all three groups.",
+     "At risk: what every donor in the three groups gave in their last year of giving: past their own usual time, or past the lapse line.",
      "Retention: the share of last year's donors who gave again.",
      "Call this week: just past their usual gap between gifts.",
      "Call this month: further past it, or a recurring gift that stopped within the last year.",
-     "Probably gone: past the lapse line, shown so you know, not as a call list."
+     "Probably gone: lapsed, which means they gave before but not in the last 12 months. A donor with one gift on file counts too. It is the same rule Steward uses everywhere, shown so you know, not as a call list."
     ]
    },
    {
     "h": "What Lost & Found doesn't do",
     "p": [
-     "It looks backward once. It keeps nothing, and it does not put anyone into Steward. A donor with only one gift has no usual time to be past, so they are counted as not judged rather than guessed into a group. \"Start Steward with this file\" takes you to sign up; you bring the same file into Steward yourself."
+     "It looks backward once. It keeps nothing, and it does not put anyone into Steward. A donor whose one gift came in the last 12 months has no usual time to be past yet, so they are counted as not judged rather than guessed into a group. A donor whose one gift is older than that is lapsed, and is under \"Probably gone\". \"Start Steward with this file\" takes you to sign up; you bring the same file into Steward yourself."
     ]
    }
   ]

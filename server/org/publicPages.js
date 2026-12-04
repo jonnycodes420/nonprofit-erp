@@ -41,12 +41,13 @@ app.get("/org/public-list", wrap(async (req, res) => {
 // org-wide Donation form build it here, so the page and the preview cannot be
 // handed two different shapes. The org's facts ride along for the trust panel.
 const NOB = require("../give/notOpenBrand");
+const PL = require("../give/pageLive");   // SAFE-2 item 1: a Draft page says it isn't live yet; Stripe claimed only when it can charge
 const EXP = require("../give/examplePage");   // HONEST-3 item 4: the demo's pages are whole examples   // FLOWS-13 item 2: a not-open page still draws its header
 const orgPageSql = where => `SELECT o.id, o.name, o.org_slug, o.mission, o.cover_fees_enabled, o.form_upsell_threshold_cents,
           o.form_upsell_monthly_cents,
           o.fee_rate_card_pct, o.fee_rate_card_flat_cents,
           o.fee_rate_ach_pct, o.fee_rate_ach_flat_cents, o.fee_rate_ach_cap_cents,
-          o.legal_name, o.ein, o.receipt_address, o.stripe_account_id, o.stripe_connected, o.receipts_enabled,
+          o.legal_name, o.ein, o.receipt_address, o.stripe_account_id, o.stripe_connected, o.stripe_charges_enabled, o.receipts_enabled,
           ${GIVE_THEME_COLS}
      FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE ${where}`;
 async function orgPagePublicPayload(org, orgSlug, { draftForm = null } = {}) {
@@ -68,7 +69,9 @@ async function orgPagePublicPayload(org, orgSlug, { draftForm = null } = {}) {
   return { org: { name: org.donor_facing_name, mission: org.mission, slug: orgSlug, coverFeesEnabled: org.cover_fees_enabled !== false, ...(await coverFeePayload(org)), givingAccount: !!gaEntry, theme, portalSignIn: org.portal_enabled === true, ways,
     // GIVE-3's trust panel, on the org's own page too (shared/givingPageDesign.js decides which lines show).
     facts: { orgName: org.donor_facing_name, legalName: org.legal_name || "", ein: (await import("../../shared/placeholderCopy.js")).publicEin(org.ein),
-             contactEmail: org.give_contact || "", address: org.receipt_address || "", stripe: !!org.stripe_account_id } }, funds };
+             contactEmail: org.give_contact || "", address: org.receipt_address || "",
+             // SAFE-2 item 1: Stripe is claimed only when Stripe can take the card (server/give/pageLive.js).
+             stripe: await PL.claimsStripeNow({ query, run, stripeChargesEnabled: ctx.stripeChargesEnabled }, org) } }, funds };
 }
 app.get("/org/:orgSlug/public", wrap(async (req, res) => {
   // BUILD-58 W-2 — the give page is a DONOR-FACING money surface: it shows
@@ -186,7 +189,7 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/public", wrap(async (req, res) => {
   if (!pageRows.length) {
     // POLISH-8: an unpublished page (back to Draft) says so; it is not "not found".
     const [draft] = await query(`SELECT id FROM giving_pages WHERE org_id = ? AND slug = ? AND status = 'draft' AND COALESCE(page_kind,'give') = 'give'`, [org.id, req.params.pageSlug]);
-    if (draft) return res.status(404).json({ notOpen: true, paused: true, orgName: org.name, ...(await NOB.notOpenBrandFull(query, org, giveThemePayload)), error: "This page isn't taking gifts right now." });
+    if (draft) return res.status(404).json({ notOpen: true, paused: true, orgName: org.name, ...(await NOB.notOpenBrandFull(query, org, giveThemePayload)), error: PL.DRAFT_PUBLIC_SENTENCE });   // SAFE-2 item 1
     return res.status(404).json({ error: "This giving page could not be found." });
   }
   // FUNDRAISING-2: a page is not open to the public until the org can take

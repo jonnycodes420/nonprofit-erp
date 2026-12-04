@@ -242,6 +242,9 @@ async function main() {
   // TYPES-1: REAL_SHAPED_ONLY=T1 runs §T1 alone (tests/lib/types1Checks.js, the fleet's typed file); CI runs everything.
   const t1 = () => require("./lib/types1Checks").types1({ ok, api, q, freshOrg, importJob, surfaces });
   if (process.env.REAL_SHAPED_ONLY === "T1") { await t1(); await closeDb(); summary(); return; }
+  // SAFE-2 item 6: REAL_SHAPED_ONLY=S6 runs §S6 alone (tests/lib/safe2ReceiptChecks.js); CI runs everything.
+  const s6 = () => require("./lib/safe2ReceiptChecks").safe2Receipt({ ok, api, q, freshOrg, importJob, surfaces, BASE });
+  if (process.env.REAL_SHAPED_ONLY === "S6") { await s6(); await closeDb(); summary(); return; }
   const ORG = "org_hs1real";
   const tok = await freshOrg(ORG, "Real-shaped (test)");
   const gSheets = await sheetsOf("jp-gift-history-287.xlsx");
@@ -692,6 +695,7 @@ async function main() {
   await i13();   // IMPORT-13: the gauntlet
   await i14();   // IMPORT-14: round 2
   await t1();   // TYPES-1: the fleet's typed file
+  await s6();   // SAFE-2 item 6: the receipt foots on the trash-restore path
   await ledgerOne();   // LEDGER-1: one pipeline, Drift's heading, draft text, paged lists
 
   await closeDb();

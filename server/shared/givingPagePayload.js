@@ -20,7 +20,7 @@ const {
 // editor's preview (GET /giving-pages/:id/page/preview) select the same rows
 // and build the same payload in givingPagePublicPayload, so the component
 // that draws them cannot be handed two different shapes.
-const gpOrgSql = where => `SELECT o.id, o.name, o.org_slug, o.legal_name, o.ein, o.receipt_address, o.stripe_account_id, o.stripe_connected, o.mission, o.cover_fees_enabled, o.form_upsell_threshold_cents,
+const gpOrgSql = where => `SELECT o.id, o.name, o.org_slug, o.legal_name, o.ein, o.receipt_address, o.stripe_account_id, o.stripe_connected, o.stripe_charges_enabled, o.mission, o.cover_fees_enabled, o.form_upsell_threshold_cents,
           o.form_upsell_monthly_cents,
           o.fee_rate_card_pct, o.fee_rate_card_flat_cents,
           o.fee_rate_ach_pct, o.fee_rate_ach_flat_cents, o.fee_rate_ach_cap_cents,
@@ -117,7 +117,9 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
       // GIVE-3: the org's own facts the trust panel and "other ways to give"
       // may state (shared/givingPageDesign.js decides which lines show).
       facts: { orgName: org.donor_facing_name, legalName: org.legal_name || "", ein: PH.publicEin(org.ein),
-               contactEmail: org.give_contact || "", address: org.receipt_address || "", stripe: !!org.stripe_account_id } },
+               contactEmail: org.give_contact || "", address: org.receipt_address || "",
+               // SAFE-2 item 1: Stripe is claimed only when Stripe can take the card (server/give/pageLive.js).
+               stripe: await require("../give/pageLive").claimsStripeNow({ query, run, stripeChargesEnabled: ctx.stripeChargesEnabled }, org) } },
     givingPage: {
       id: page.id, slug: page.slug, title: page.title, story: editing ? page.story : PH.storyWithoutHints(page.story), imageUrl: page.image_url,
       // FIX-41: the cover with its words and focal point (pictures.js).

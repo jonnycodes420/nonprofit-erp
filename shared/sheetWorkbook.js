@@ -8,11 +8,13 @@
 // column holds the people sheet's IDs is that list's gifts: each row is its
 // person's gift by ID. She can correct what each sheet is (answers.sheetKinds).
 "use strict";
+import { typeSaysPledge } from "./importTypeWords.js";
 
-// The kinds she may give a sheet.
+// The kinds she may give a sheet. SAFE-2 item 5: Pledges, a sheet of promises, never money received.
 export const SHEET_KINDS = [
   { key: "people", label: "People" },
   { key: "gifts", label: "Gifts" },
+  { key: "pledges", label: "Pledges" },
   { key: "skip", label: "Leave this sheet out" },
 ];
 
@@ -29,11 +31,25 @@ export function applySheetKinds(tables, answers, has) {
     if (!k || k === t.kind) continue;
     if (k === "skip") { t.kind = "other"; t.leftOut = true; continue; }
     if (k === "people") { t.kind = "people"; t.chosen = true; continue; }
-    if (k === "gifts") {
+    if (k === "gifts" || k === "pledges") {
       if (has(t, "amount")) { t.kind = "gifts"; t.chosen = true; } else refused.push({ sheet: t.sheet, reason: "it has no column of amounts" });
     }
   }
   return refused;
+}
+
+// SAFE-2 item 5 · A SHEET OF PLEDGES. After the sheets are read and joined: a sheet of
+// amounts is a sheet of pledges when she said so, or when its name says pledge, commitment
+// or promise, read by the same word rule as a CSV's Type column (shared/importTypeWords.js).
+// Every row on it is a promise unless the row itself says paid (a Paid or Status column).
+// Her "Gifts" on such a sheet wins. A known system's export keeps its own rules (t.shape).
+export function markPledgeSheets(tables, answers) {
+  const want = (answers && answers.sheetKinds) || {};
+  for (const t of tables) {
+    if (t.kind !== "gifts" || t.shape) { t.pledgeSheet = false; continue; }
+    const k = want[t.sheet];
+    t.pledgeSheet = k === "pledges" ? true : k === "gifts" ? false : typeSaysPledge(t.sheet);
+  }
 }
 
 // The ID that joins the sheets: the people tables' ID values. A table read as
