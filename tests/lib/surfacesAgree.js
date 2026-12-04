@@ -67,6 +67,8 @@
 //             import14 (IMPORT-14 item 5, tests/lib/import14Checks.js: thankHeadline, mergeLifetime)
 //             ledger1 (LEDGER-1 item 6, tests/lib/ledger1Checks.js: pipeline, driftHead, yearEnd, draftText, paged)
 //             numbers13 (NUMBERS-13, tests/lib/numbers13Checks.js: ledgerFoot, recurring)
+//             agreement (AGREE-1, tests/lib/agree1Checks.js: the Customer Agreement's table = pricing.js =
+//             Billing = /ops → Pricing = /ops Sales (ctx.dealId) = an open order's page (ctx.orderToken))
 //   merge     IMPORT-14: { keptId, lifetime } from POST /data-health/merge, read right after it: the
 //             dialog's Lifetime against the kept person's profile
 //   only      [names]: run just these checks (FLOWS-11)
@@ -1379,6 +1381,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   if (!skip.has("trust3")) await require("./trust3Checks").trust3Checks({ orgId, get, q, agree, diffs, skip: skipSet, today: orgTime.orgToday(org || {}, new Date(testNow())) });
   // ── ORDER-3 item 5 · Billing says one band: the signed order = Billing = /ops → Pricing (tests/lib/order3Checks.js) ──
   if (!skip.has("billingPlan")) await require("./order3Checks").order3Checks({ orgId, get, q, agree, diffs, skip, opsGet: ctx.opsGet || null });
+  // ── AGREE-1 item 2 · the Customer Agreement's table = pricing.js = Billing = /ops → Pricing = /ops Sales = an open order's page (tests/lib/agree1Checks.js) ──
+  if (!skip.has("agreement")) await require("./agree1Checks").agree1Checks({ get, agree, diffs, opsGet: ctx.opsGet || null, dealId: ctx.dealId || null, orderToken: ctx.orderToken || null });
   if (!skipSet.has("import14")) await require("./import14Checks").import14Checks({ orgId, get, q, agree, diffs, skip: skipSet, merge: ctx.merge, today: orgTime.orgToday(org || {}, new Date(testNow())) });
   // ── NUMBERS-13 · the Transactions totals row, its rows and the month close; one recurring headline on five surfaces (tests/lib/numbers13Checks.js) ──
   if (!skip.has("numbers13")) await require("./numbers13Checks").numbers13Checks({ orgId, get, q, agree, diffs, skip: skipSet, today: orgTime.orgToday(org || {}, new Date(testNow())) });

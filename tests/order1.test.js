@@ -191,6 +191,8 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     && sA.signer.name === "Marigold Petrakis" && sA.signer.title === "Development Director" && sA.billingEmail === ORDER_A.signerEmail
     && sA.orderNumber === made.body.orderNumber && sA.orgName === "Alder Creek Riding" && sA.termsVersion === TERMS.version, sA);
   ok("§1 the page carries the hash of exactly what it shows", pageA.body.order.sha256 === O.shownSha(sA));
+  // AGREE-1 item 4: only an order whose first charge isn't the thirty-day default says it set the date.
+  ok("§1 AGREE-1: a thirty-day order's first-charge line doesn't claim its own date", sA && !sA.total.detail.includes(O.OWN_DATE), sA && sA.total.detail);
   ok("§7 a monthly order is unchanged by ORDER-2: no billing figures, no yearly words, month to month",
     sA && !("billing" in sA.figures) && !("yearlyCents" in sA.figures) && !/billed once|a year/.test(JSON.stringify(sA.lines) + sA.total.detail)
     && sA.shortTerms.includes("Month to month. No long contract."), sA && sA.figures);
@@ -205,6 +207,8 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   ok("§1 yearly with a setup fee: $1,490 / year, setup $500, first 14 days, first charge $1,990",
     amC.plan[0] === "$1,490 / year" && amC.plan[1] === 149000 && amC.setup[0] === "$500" && amC.setup[1] === 50000 && sC.lines[2].label === "First 14 days"
     && amC.first[0] === "$1,990" && amC.first[1] === 199000 && /every year on/.test(sC.total.detail) && sC.note === null, amC);
+  ok("§1 AGREE-1: a 14-day order's first-charge line says the date is the order's, not the thirty-day default",
+    sC.total.detail.startsWith("This is your first-charge date. It's set by this order, not the thirty-day default. "), sC.total.detail);
 
   // ── §2 · NO BOX, NO NAME, NO SIGNATURE ─────────────────────────────────
   const sha = pageA.body.order.sha256;
@@ -371,6 +375,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     sE && sE.lines[0].detail.startsWith(`$1,788 a year, billed once on ${startWordsE} · that's $149 a month.`) && sE.lines[0].amount === "$1,788 / year"
     && /Then \$1,788 every year on \w{3} \d{1,2}, when it renews\. Term: Twelve months, then month to month\./.test(sE.total.detail)
     && sE.total.amount === "$2,088" && sE.shortTerms.includes("Twelve months, then month to month. Billed once a year."), sE && { plan: sE.lines[0], total: sE.total });
+  ok("§7 AGREE-1: an order whose first charge is its start day says so on the first-charge line", sE && sE.total.detail.startsWith(O.OWN_DATE), sE && sE.total.detail);
   ok("§7 the snapshot carries billing: yearly and both figures, the first charge at noon on the start day in Chicago",
     sE && sE.figures.billing === "yearly" && sE.figures.yearlyCents === 178800 && sE.figures.monthlyCents === 14900 && sE.figures.priceCents === 178800 && sE.figures.interval === "year"
     && Date.parse(sE.figures.firstChargeAt) === noonE && new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric", hour12: false }).format(new Date(noonE)) === "12", sE && sE.figures);
