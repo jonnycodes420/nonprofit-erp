@@ -606,12 +606,16 @@ app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wr
   if (card.kind === "money") {
     // HER yes, through the route a person's click calls, in her name.
     let r, made = {};
-    const amount = (card.cents / 100).toFixed(2);
+    // ATLAS-15 item 2: an Atlas suggestion's gift is written only with her confirm (server/atlas/giftConfirm.js):
+    // the amount and date she checked, never a bare yes. Do all leaves it waiting for its own confirm.
+    const confirm = card.moneyKind === "gift" && /^atlas/.test(String(m.source || "")) ? require("../server/atlas/giftConfirm").readConfirm(req.body, today) : null;
+    if (confirm && confirm.error) return res.status(409).json(confirm);
+    const amount = ((confirm ? confirm.cents : card.cents) / 100).toFixed(2);
     if (card.moneyKind === "gift") {
       // VOICE-4: through the SAME route the Add Gift form calls, as her, so
       // the gift is everything a hand-entered one is (one gift path, its
       // hooks, the thank-you draft, the header's figures) and nothing more.
-      const g = await asHer(req, "POST", `/donors/${card.donorId}/gifts`, { amount: Number(amount), date: today, type: "cash",
+      const g = await asHer(req, "POST", `/donors/${card.donorId}/gifts`, { amount: Number(amount), date: confirm ? confirm.date : today, type: "cash",
         notes: `From Tell Steward: "${String(card.quote).slice(0, 200)}"`,
         ...(card.fundId && (await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [card.fundId, orgId])).length ? { fund_id: card.fundId } : {}),
         idempotencyKey: `voice:${m.id}:${card.id}` });
@@ -636,7 +640,7 @@ app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wr
       }
     }
     const gift = made.gift; delete made.gift;
-    await setCard(orgId, m, card.id, { state: "saved", ...made, by: actor(req).name });
+    await setCard(orgId, m, card.id, { state: "saved", ...made, by: actor(req).name, ...(confirm ? { cents: confirm.cents, confirmedDate: confirm.date } : {}) });
     if (gift) await giftFollowOn(req, await memoRow(orgId, m.id), card, gift, today);
   } else if (card.kind === "thanks") {
     const r = await sendThanks(req, m, card);
@@ -694,7 +698,8 @@ app.post("/voice/memos/:id/all", requireAuth, checkWriteAccess, wrap(async (req,
   const failed = [];
   const tried = new Set();
   for (let i = 0; i < 12; i++) {
-    const card = (j(m.cards) || []).find(c => c.state === "waiting" && ALL_KINDS.includes(c.kind) && !tried.has(c.id));
+    const card = (j(m.cards) || []).find(c => c.state === "waiting" && ALL_KINDS.includes(c.kind) && !tried.has(c.id)
+      && !(c.kind === "money" && c.moneyKind === "gift" && /^atlas/.test(String(m.source || ""))));   // ATLAS-15: a gift waits for its own confirm
     if (!card) break;
     tried.add(card.id);
     const r = await asHer(req, "POST", `/voice/memos/${m.id}/cards/${card.id}/yes`, {});

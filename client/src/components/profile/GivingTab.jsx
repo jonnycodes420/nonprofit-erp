@@ -4,6 +4,7 @@ import { STAGES, STAGE_ACTION, Spin, T, activeMark, firstNameOf, fmtFull } from 
 import { Figure } from "../Figure";
 import { PROPOSAL_STAGE_LABEL, UndatedGiftDate, cap } from "./profileShared";
 import { displayDate, displayDateShort } from "../../../../shared/displayDate";
+import { tributeLine } from "../../../../shared/tributeWords.js";   // SAFE-2 item 2: the tribute on the gift row
 import { Highlights, NextLine } from "../ProfileStatus";
 import { SuggestedAskLine } from "../ScoreWhy";
 import { ProposalQuickActions, ProposalsPanel } from "../MajorGifts";
@@ -70,7 +71,9 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
     setGiftEditForm(formFromGift(g,{customFields:Object.fromEntries(giftCfDefs.map(d=>[d.key,giftCfEditStr(d,(g.custom_fields||{})[d.key])]))}));
     apiFetch(`/gifts/${g.id}/extras`).then(x=>{
       const sc=(x&&x.softCredits||[])[0],t=x&&x.tribute,m=x&&x.match;
+      const tn=x&&x.tributeNotice&&x.tributeNotice.status!=="sent"?x.tributeNotice:null;   // SAFE-2 item 2: who to tell opens with the gift
       const had={sc:sc?{id:sc.donorId,name:sc.name}:null,scAmount:sc&&sc.amount?String(sc.amount):"",tribType:t?t.type:"",trib:t?{id:t.donorId||null,name:t.name,nameOnly:!t.donorId}:null,
+        tribNotify:t&&tn?tn.notify_name||"":"",tribNotifyEmail:t&&tn?tn.notify_email||"":"",
         match:m&&m.employerId?{id:m.employerId,name:m.employerName||"The employer"}:null,matchAmount:m&&m.expected?String(m.expected):""};
       setGiftEditForm(p=>({...p,...had,extrasWas:had}));
     }).catch(()=>{});
@@ -396,6 +399,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               {/* FUNDRAISING-2: a gift for an event names it. */}
                               {g.event_name&&<div data-testid="dp-gift-event" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{g.event_name}</div>}
                               {(g.fund_lines||[]).length>1&&<div data-testid="dp-gift-fund-lines" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Split: {g.fund_lines.map(l=>`${fmtFull(Number(l.amount))} ${l.fundName||"a fund that is gone"}`).join(" · ")}</div>}
+                              {tributeLine(g.tribute_type,g.tribute_name)&&<div data-testid="dp-gift-tribute" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{tributeLine(g.tribute_type,g.tribute_name)}</div>}{/* SAFE-2 item 2 */}
                               {(g.softCreditTo||[]).length>0&&<div data-testid="dp-gift-softcredit" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Soft credit to {g.softCreditTo.map(x=>x.name).join(", ")} (recognition, not in their Lifetime)</div>}
                               {/* MONEY-4: a refunded gift says so beside its amount; a refund row names the gift it refunds. */}
                               {(()=>{const rc=-giftsFull.filter(x=>x.refund_of===g.id).reduce((n,x)=>n+Math.round(x.amount*100),0);return rc>0?<div data-testid="dp-gift-refunded" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{g.refunded_in_full?"Refunded in full":`Refunded ${fmtFull(rc/100)}, net ${fmtFull(Math.round(g.amount*100-rc)/100)}`}</div>:null;})()}

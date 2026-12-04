@@ -102,6 +102,7 @@ const { testNow, dayOffset } = require("./clock");
   const volPrimary = ((await read()).theme || {}).primary;
   // FUNDRAISING-2: a giving page is public only once payments are connected.
   await q(`UPDATE orgs SET stripe_connected=true, stripe_account_id='acct_volpage1_test' WHERE id=$1`, [orgId]);
+  if (gp.body && gp.body.id) await api("PUT", `/giving-pages/${gp.body.id}`, tok, { status: "active" });   // SAFE-2 item 1: a new page is a Draft until someone publishes it.
   const givePrimary = (((await api("GET", `/org/${slug}/giving-page/${gp.body.slug}/public`, null)).body.org || {}).theme || {}).primary;
   const html = (await api("POST", `/email-templates/${tpl.id}/preview`, tok, { device: "desktop" })).body.html || "";
   ok("§5 after ONE change: the volunteer page follows", /#7a3b69/i.test(volPrimary || ""), volPrimary);

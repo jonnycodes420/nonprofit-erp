@@ -89,7 +89,7 @@ export function useProfileActions({ donor, orgTeam, onReassign, setShowReassign,
   // counts and every list tab read this one list, with the tasks, files and
   // shifts read once beside it.
   const tlExtras=useTimelineExtras(donor.id, localInts??donor.interactions);
-  const tlCounts=useMemo(()=>timelineCounts(buildTimelineItems({rel,gifts:giftsFull,pledges,interactions:localInts??donor.interactions??[],...tlExtras})),
+  const tlCounts=useMemo(()=>timelineCounts(buildTimelineItems({rel,gifts:giftsFull,pledges,interactions:localInts??donor.interactions??[],honored:donor.honored_by,...tlExtras})),
     [rel,giftsFull,pledges,localInts,donor.interactions,tlExtras.tasks,tlExtras.attachments,tlExtras.service]);
   // PROFILE-1 (header) — the rail's facts in one read (GET /donors/:id/rail).
   // A card whose fact is missing is not drawn; a failed read draws one line.

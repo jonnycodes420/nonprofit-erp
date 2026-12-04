@@ -202,6 +202,9 @@ const GUARDED_WRITERS = [
   // MONEY-1: gifts stored as a whole dollar whose receipt, note or Atlas sentence shows the cents go back to the cent.
   // Dry run by default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "money1-cents-repair",
+  // SAFE-2: unsent thank-you drafts whose "That makes N gifts" counts later gifts get the right count (or lose the sentence).
+  // Dry run by default; --apply/--undo write through writerDbUrl, one audit row per org. org_creo and the demo skipped.
+  "safe2-thankyou-counts",
   // HONEST-3: notes on open quiet-connection tasks whether anyone is emailed; with --prefs, turns
   // connection alerts on for each org's first admin. Dry run by default; --apply writes through
   // writerDbUrl, one audit row per org. org_creo skipped.
@@ -382,6 +385,8 @@ const PROD_READONLY = [
   "ledger1-stale-gift-text",
   // ATLAS-10: lists gifts and ledger rows of exactly one cent, with who wrote them; SELECTs only.
   "atlas10-penny-rows",
+  // ATLAS-15: lists gifts recorded from an Atlas suggestion without the cents in her words; SELECTs only, ids and amounts.
+  "atlas15-dropped-cents",
   // MAIL-1: what each org's mail would do, in a READ ONLY transaction, counts and org names only.
   "mail-preflight",
   // NUMBERS-1: checks an org's numbers against its gifts; SELECTs only, counts-only with --counts.

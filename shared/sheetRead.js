@@ -34,7 +34,7 @@ import { moneyOf, looksMoney, hasCurrencyMark, serialToIso } from "./sheetCells.
 import { localiseGrid, currencyWord, EUROPEAN_HEADER_ROLES, CURRENCY_HEADER_RE } from "./localeCells.js";   // IMPORT-14: 1.234,56 and Montant
 import { SECTION_LABEL_RE, noteLine as NOTE_LINE, fixZip, rowLedger as ledgerOf } from "./importRows.js";
 import { readTotalRow, checkHeadline } from "./totalRows.js";
-import { applySheetKinds, linkGiftSheetsById, joinSentence, sheetsSetAside } from "./sheetWorkbook.js";   // IMPORT-11
+import { applySheetKinds, linkGiftSheetsById, joinSentence, sheetsSetAside, markPledgeSheets } from "./sheetWorkbook.js";   // IMPORT-11; SAFE-2 item 5
 import { rowChecks, rowCheckLists } from "./importRowChecks.js";   // IMPORT-11: the cap, copies, far outside, future-dated
 import * as GR from "./importGiftRules.js";
 import { typeSaysPledge, typeSaysPayment, linkTypePayments, softCreditPeople } from "./importTypeWords.js";   // IMPORT-14: a plain file's pledges and soft credits   // IMPORT-13: one gift per ID, unreadable dates, total lines, email-only rows
@@ -921,7 +921,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   const cellOf = (t, b, c) => (b.raw ? b.raw[c.index] : b.cells[c.index]);
   const sheetKindRefused = applySheetKinds(tables, answers, (t, r) => !!roleOf(t, r));   // IMPORT-11: her answer per sheet
   const isNamed = t => ["name", "first", "last", "lastFirst", "org", "email"].some(r => roleOf(t, r));
-  const join = linkGiftSheetsById(tables, { roleOf, dataRows, cellOf, isNamed });
+  const join = linkGiftSheetsById(tables, { roleOf, dataRows, cellOf, isNamed }); markPledgeSheets(tables, answers);   // SAFE-2 item 5: a Pledges sheet's rows are promises
   // IMPORT-8 · A GIFT IS COUNTED ONCE (shared/sheetReadLines.js)
   demotePeopleSheetAmounts(tables, { cellOf, dataRows });
   // HARDEN-1: does a column hold more than one value for one person's rows?
@@ -1455,7 +1455,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       if (!date && answers.useEventDate && eventDateAnswer) { date = eventDateAnswer; datedBy = "event"; }
       // paid or promised
       const rowKey = `${t.sheet}:${b.line}`;
-      const pledgeList = /\bpledge/i.test(hnorm(t.header[(role("amount") || {}).index] || ""));
+      const pledgeList = !!t.pledgeSheet || /\bpledge/i.test(hnorm(t.header[(role("amount") || {}).index] || ""));
       let paid = !pledgeList, paidSource = pledgeList ? "file" : "default";
       const paidCol = role("paid");
       const methodRaw = s(get(b, "method"));
@@ -1568,7 +1568,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
                        installments: [{ seq: 1, dueDate: singleDue(dueBase), cents: cents(amt), paid: false }],
                        dueDate: singleDue(dueBase), datedBy: ownDate ? datedBy : (dueBase ? answers.pledgeDue : "none"), why: paidSource === "you" ? "you said not yet paid" : /^pledge$/i.test(methodRaw) ? `Method "Pledge": a promise, not yet paid`
                          : typePledge && !paidCol && !(status && (STATUS_PAID.has(status) || STATUS_PLEDGE.has(status))) ? `${role("type").header || "Type"} "${type}": a promise, not yet paid`
-                         : pledgeList && !paidCol ? `"${t.header[role("amount").index]}": a promise, not yet paid` : `"${t.header[(paidCol || role("status") || {}).index] || "Status"}" says not yet paid` });
+                         : pledgeList && !paidCol ? (t.pledgeSheet ? `Sheet "${t.sheet}": a promise, not yet paid` : `"${t.header[role("amount").index]}": a promise, not yet paid`) : `"${t.header[(paidCol || role("status") || {}).index] || "Status"}" says not yet paid` });
         person.roles.add("pledger");
         continue;
       }
@@ -1791,7 +1791,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   }
   const result = {
     fileKind, ready, knownShape: knownShapeSentence(tables.filter(t => t.kind === "gifts" || t.kind === "people").map(t => t.shape)),
-    tables: tables.map(t => ({ key: t.key, sheet: t.sheet, headerLine: t.headerLine, kind: t.kind, titles: t.titles, isVolunteer: !!t.isVolunteer, linkedById: !!t.linkedById,
+    tables: tables.map(t => ({ key: t.key, sheet: t.sheet, headerLine: t.headerLine, kind: t.kind, titles: t.titles, isVolunteer: !!t.isVolunteer, linkedById: !!t.linkedById, pledgeSheet: !!t.pledgeSheet,
       rows: t.readCount != null ? t.readCount : dataRows(t).length,
       columns: t.cols.map(c => ({ index: c.index, header: c.header, role: c.role, roleLabel: c.role ? ROLE_LABELS[c.role] : null, by: c.by,
         reason: c.disposition === "skipped" ? c.skipReason : c.reason, disposition: c.disposition, links: !!c.links, sample: c.profile.sample })),

@@ -13,12 +13,14 @@
 //   §3 each shows a note on its own page (Events, Journeys, Communications,
 //      Gifts) and an item in the bell, whose count is only what waits;
 //   §4 Undo on the journey line takes her out of Major giving;
-//   §5 the tap records the gift through the Add Gift route;
+//   §5 the tap opens the confirm step (ATLAS-15: nothing written without it), and
+//      Confirm records the gift through the Add Gift route;
 //   §6 the guardrails: a merge, a recurring change and "send it now" are
 //      refused in one line each and the rest is done;
 //   §7 the Agent page is gone: no rail entry, and its old address lands on
 //      Home with Atlas open;
 //   §8 nothing was sent to anyone.
+//   §11 ATLAS-15: "What should I do today?" is answered with people and writes nothing;
 //   §9 POLISH-3: a gift already recorded elsewhere (the Add Gift form) stops
 //      the "tap to record" prompt everywhere: Home, the bell, its count, and
 //      its tap records nothing a second time.
@@ -197,7 +199,13 @@ async function reset() {
 
   // ── §5 THE TAP ───────────────────────────────────────────────────────────
   console.log("\n§5 the tap");
-  const y5 = await api("POST", `/atlas/actions/${giftLine && giftLine.id}/yes`, tok, {});
+  // ATLAS-15 item 2: a bare tap writes nothing; it answers with the confirm sheet (amount, date, person, fund, her words).
+  const bare5 = await api("POST", `/atlas/actions/${giftLine && giftLine.id}/yes`, tok, {});
+  const none5 = (await q(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND donor_id='d_a5_uf'`, [ORG]))[0].n;
+  const sh5 = bare5.body && bare5.body.sheet;
+  ok("§5 ATLAS-15: a tap without a confirm records nothing and shows the confirm step", bare5.status === 409 && none5 === 0 && !!sh5
+    && sh5.amount === "$10,000" && sh5.date === today && sh5.donor && sh5.donor.id === "d_a5_uf" && !!(sh5.fund && sh5.fund.name) && /10,000/.test(sh5.source || ""), { status: bare5.status, none5, sh5 });
+  const y5 = await api("POST", `/atlas/actions/${giftLine && giftLine.id}/yes`, tok, { confirm: { amount: sh5 ? sh5.amount : "$10,000", date: today } });
   const [g] = await q(`SELECT amount, idempotency_key FROM gifts WHERE org_id=$1 AND donor_id='d_a5_uf'`, [ORG]);
   ok("§5 one tap records the $10,000 through the Add Gift route", y5.status === 200 && !!g && Number(g.amount) === 10000 && /^voice:/.test(g.idempotency_key || ""), { y5: y5.body, g });
   const bell5 = (await api("GET", "/atlas/activity", tok)).body;
@@ -257,6 +265,16 @@ async function reset() {
   // ATLAS-7: "Done." only over an action that ran (§2's journey); a gift still waiting for its tap is not done.
   ok("§10 an action's header is \"Done.\"", /^Done\./.test((t2.body.request || {}).spoke || ""), (t2.body.request || {}).spoke);
   ok("§10 a request that only waits for a tap is never headed \"Done.\"", (t9.body.request || {}).spoke === "One thing waits for your tap.", (t9.body.request || {}).spoke);
+
+  // ── §11 ATLAS-15 ITEM 4: "WHAT SHOULD I DO TODAY?" ─────────────────────────
+  console.log("\n§11 what should I do today");
+  const n11 = async () => (await q(`SELECT (SELECT COUNT(*) FROM tasks WHERE org_id=$1)+(SELECT COUNT(*) FROM gifts WHERE org_id=$1)+(SELECT COUNT(*) FROM interactions WHERE org_id=$1) n`, [ORG]))[0].n;
+  const w11 = await n11();
+  const t11 = await atlasSaved(tok, { text: "What should I do today?" });
+  const l11 = ((t11.body.request && t11.body.request.lines) || [])[0] || {};
+  ok("§11 answered with people, each with a reason and a step, never refused", l11.kind === "answer" && !/can't answer/.test(l11.line || "")
+    && (((l11.answer || {}).people) || []).every(p => p.donorId && p.name && /\. .+\./.test(p.reason || "")), l11);
+  ok("§11 Atlas proposes and does nothing", (await n11()) === w11, null);
 
   ok("§8 nothing was sent to anyone", MAIL.length === 0, MAIL.map(m => m.to));
   mock.close(); sink.close();

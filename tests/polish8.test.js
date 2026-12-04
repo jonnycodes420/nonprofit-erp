@@ -144,8 +144,8 @@ const leg = k => !ONLY.length || ONLY.includes(k);
         await card.locator('[data-testid="page-draft"]').waitFor({ timeout: 8000 }).catch(() => {});
         const [p] = await q(`SELECT status FROM giving_pages WHERE id='gp_p8'`);
         const pub = await fetch(`${BASE}/org/org-polish8/giving-page/year-end-2026/public`).then(r => r.json().then(j => ({ s: r.status, j })));
-        ok("§5 (browser) Unpublish puts it back to Draft and its link says it isn't taking gifts",
-          p.status === "draft" && pub.s === 404 && pub.j.error === "This page isn't taking gifts right now." && (await card.locator('[data-testid="page-draft"]').count()) === 1, { status: p.status, pub });
+        ok("§5 (browser) Unpublish puts it back to Draft and its link says it isn't live yet",
+          p.status === "draft" && pub.s === 404 && pub.j.error === "This page isn't live yet."   /* SAFE-2 item 1 */ && (await card.locator('[data-testid="page-draft"]').count()) === 1, { status: p.status, pub });
       }
       await card.locator('[data-testid="row-more"]').click({ timeout: 8000 });
       await card.locator('[data-testid="row-remove"]').click({ timeout: 8000 });

@@ -20,6 +20,8 @@
 //   §I11.5 future-dated rows are listed with their dates; the Giving summary's
 //          sentence says the real date; a scheduled gift has no thank-you draft,
 //          no thank-you task, and refuses a refund until its date.
+//   §I11.6 (SAFE-2 item 5) a workbook's Pledges sheet lands as pledges: the picker offers
+//          Pledges, the sheet's name is read by the Type column's word rule, the $777 is a pledge.
 //
 // HOW IT GOES RED ON MAIN: the workbook reads "60 contacts" and no gifts; the
 // $1,000,000,000 row is written and the receipt reads "File $0"; the form says
@@ -187,6 +189,36 @@ async function import11({ ok, api, q, freshOrg, importJob, surfaces, XLSX, drain
     const yes = await api("PUT", `/gifts/${gid}`, tok3, { amount: "10000000", confirmFarOutside: true });
     const now = await one("SELECT amount::numeric AS a FROM gifts WHERE id=$1", [gid]);
     ok("§I11.3 \"Record it\" saves it", yes.status === 200 && centsOf(now.a) === 1_000_000_000, JSON.stringify([yes.status, now]));
+  }
+
+  // ── §I11.6 SAFE-2 item 5: a workbook's Pledges sheet lands as pledges ────────
+  // tests/fleet/fixtures/W-1203-Imports-S5/workbook-with-pledges.xlsx: Read Me, Donors, Gifts ($1,890) and
+  // Pledges ($777 + $300). Red on main: no Pledges kind, the sheet read as Gifts, the $777 landed as a gift.
+  // Planted: markPledgeSheets left out of sheetRead → "the Pledges sheet is read as pledges" red.
+  {
+    const ORG = "org_i11pledges";
+    const tok = await freshOrg(ORG, "Import 11 pledges (test)");
+    const FXP = path.join(__dirname, "..", "fleet", "fixtures", "W-1203-Imports-S5", "workbook-with-pledges.xlsx");
+    const sheets = R.gridsFromWorkbook(XLSX.read(fs.readFileSync(FXP), { type: "buffer", cellDates: true }), XLSX);
+    const body = { fileName: "workbook-with-pledges.xlsx", sheets };
+    const W = await import("../../shared/sheetWorkbook.js");
+    ok("§I11.6 the sheet picker offers Pledges", W.SHEET_KINDS.map(k => k.label).join("|") === "People|Gifts|Pledges|Leave this sheet out", W.SHEET_KINDS.map(k => k.label));
+    const u = (await api("POST", "/sheet-import/understand", tok, body)).body || {};
+    const c = u.counts || {}, pt = (u.tables || []).find(t => t.sheet === "Pledges") || {};
+    ok("§I11.6 the Pledges sheet is read as pledges: 4 gifts $1,890.00, 2 pledges $1,077.00",
+      pt.pledgeSheet === true && c.gifts === 4 && c.giftCents === 189000 && c.pledges === 2 && c.pledgeCents === 107700
+      && (u.pledges || []).every(p => p.why === 'Sheet "Pledges": a promise, not yet paid'), JSON.stringify([pt, c.gifts, c.giftCents, c.pledges, c.pledgeCents]));
+    const asGifts = ((await api("POST", "/sheet-import/understand", tok, { ...body, answers: { sheetKinds: { Pledges: "gifts" } } })).body || {}).counts || {};
+    ok("§I11.6 her answer wins: Pledges read as Gifts when she says so", asGifts.gifts === 6 && asGifts.pledges === 0, JSON.stringify([asGifts.gifts, asGifts.pledges]));
+    const asPledges = ((await api("POST", "/sheet-import/understand", tok, { ...body, answers: { sheetKinds: { Gifts: "pledges" } } })).body || {}).counts || {};
+    ok("§I11.6 …and any sheet of amounts can be called Pledges", asPledges.gifts === 0 && asPledges.pledges === 6, JSON.stringify([asPledges.gifts, asPledges.pledges]));
+    const imp = await importJob(tok, body);
+    const g = await one("SELECT COUNT(*)::int AS n, COALESCE(SUM(amount),0)::numeric AS s, COUNT(*) FILTER (WHERE amount = 777)::int AS n777 FROM gifts WHERE org_id=$1 AND import_id=$2", [ORG, imp.importId]);
+    const p = await one("SELECT COUNT(*)::int AS n, COALESCE(SUM(amount),0)::numeric AS s, COUNT(*) FILTER (WHERE amount = 777)::int AS n777 FROM pledges WHERE org_id=$1", [ORG]);
+    ok("§I11.6 the import writes the $777 as a pledge, never as received money",
+      imp.end && imp.end.status === "done" && g.n === 4 && centsOf(g.s) === 189000 && g.n777 === 0 && p.n === 2 && centsOf(p.s) === 107700 && p.n777 === 1,
+      JSON.stringify([imp.end && imp.end.status, g, p]));
+    await surfaces(ORG, { step: "§I11.6 after the pledges workbook", importId: imp.importId, token: tok });
   }
 }
 

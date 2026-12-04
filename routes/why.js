@@ -353,7 +353,11 @@ async function whyAskHandler(req, res) {
   // facts answer, never for her words, so it cannot stretch the facts to fit
   // a question they do not answer ("came to the gala AND volunteered").
   const answered = Sx.QUESTIONS.find(q => q.key === key).ask(a.campaign?.name || a.donor?.name);
-  const s = await writeSentence(orgId, answered, a, Sx);
+  // ATLAS-15 item 6: retention is the Reports figure with its definition, never a rate of the Why engine's own, and
+  // under 10 people in either year it is too small to call a trend (server/atlas/homeAsk.js, retentionAsk.js).
+  const rs = key === "retention" ? await require("../server/atlas/homeAsk").retentionSentence(req, query) : null;
+  if (rs && rs.small) for (const r of a.reasons || []) r.phrase = require("../server/atlas/homeAsk").dropRate(r.phrase);
+  const s = rs ? { sentence: rs.line, source: "template", template: rs.line, aiOff: false } : await writeSentence(orgId, answered, a, Sx);
   const today = orgToday(await orgTz(orgId));
   const step = a.step ? { ...a.step, due: orgTime.addDays(today, a.step.dueIn || 1),
     ...(a.step.fallback ? { fallback: { ...a.step.fallback, due: orgTime.addDays(today, a.step.fallback.dueIn || 1) } } : {}) } : null;
@@ -969,6 +973,11 @@ async function askHandler(req, res) {
   let raw = null, source = "template", restatement = null, person = null;
   const G = await guide();
   const canSeeMore = await P.canSee(req.user.userId, req.user.orgId);
+  // ATLAS-15 item 4: Home's first chip, "What should I do today?", answered as Atlas answers it (server/atlas/homeAsk.js).
+  if (typed && !body.person && !body.plan && !body.qplan) {
+    const t = await require("../server/atlas/homeAsk").todayAnswer(req, typed);
+    if (t) { await logQuestion(orgId, typed, "today", true); return res.json({ ...t, followUps: [] }); }
+  }
 
   // ASK-3: a question about one person, from the Why and What rail.
   if (body.person && typeof body.person === "object") {

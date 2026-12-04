@@ -19,6 +19,7 @@ const RCE = require("./receiptEmail");   // FLOWS-1: a receipt or statement emai
 const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 const EG = require("../events/eventGifts");   // GIFTS-1: the event a gift was given at
 const GFL = require("./giftFundLines");   // GIFTS-2: a gift split across funds
+const GE = require("./giftEdit");   // SAFE-2 item 2: "Gift edited", no audit row for a save that changed nothing, the tribute's removal
 
 const routers = {
   r0: express.Router(),
@@ -314,6 +315,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   const campaign = undefined;   // a campaign is chosen by id; one named in words is resolved (giftShape)
   const existing = await query("SELECT * FROM gifts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!existing.length) return res.status(404).json({ error: "Gift not found" });
+  const editedFrom = await GE.snapshot(req.user.orgId, req.params.id);   // SAFE-2 item 2: what it was, for "Gift edited"
   const cc = await GS.chosenCampaign(query, req.user.orgId, G);
   if (cc.error) return res.status(cc.status).json({ error: cc.error, code: cc.code });
   const campaignId = cc.campaignId;
@@ -452,6 +454,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // never touched). Then the one after-change step, as every gift door runs
   // it: this year, the household, the rhythm, groups and the stored Home figures.
   const after = rows[0] || {};
+  // SAFE-2 item 2: a "Gift edited" line naming what moved; a save that moved nothing leaves no audit row.
+  await GE.recordEdit(req, editedFrom, await GE.snapshot(req.user.orgId, req.params.id));
   const [draft] = await query(
     "SELECT id FROM thank_you_drafts WHERE org_id=? AND gift_id=? AND sent_at IS NULL AND skipped_at IS NULL", [req.user.orgId, req.params.id]);
   if (draft && queueThankYouDraft) {
@@ -1355,8 +1359,13 @@ app.put("/gifts/:id/extras", requireAuth, checkWriteAccess, wrap(async (req, res
   if (ck.errors) return res.status(400).json({ error: ck.errors.join("; ") });
   const extras = { ...ck.extras };
   if (!Array.isArray(req.body?.softCredits)) delete extras.softCredits;   // absent means "leave them"
+  // SAFE-2 item 2: `tribute: null` takes the tribute off; nobody to tell drops the unsent notice.
+  if (req.body && req.body.tribute === null) delete extras.tribute;
+  const before = await GE.snapshot(orgId, g.id);
   const result = await writeGiftExtras(orgId, g, extras, { actorId: actor(req).id, actorName: actor(req).name });
-  res.json({ ok: true, ...result });
+  await GE.settleTribute(orgId, g.id, req.body, extras);
+  const edit = await GE.recordEdit(req, before, await GE.snapshot(orgId, g.id));
+  res.json({ ok: true, ...result, ...(edit.changed ? {} : { unchanged: true }) });
 }));
 
 // ── Constituent designations (BUILD-14) ────────────────────────────────────

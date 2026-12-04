@@ -1,7 +1,7 @@
 // IMPORT-11 · WHAT EACH SHEET IS (shared/sheetWorkbook.js).
 // A workbook of several sheets says what Steward read each sheet as, names
 // every sheet it set aside and why, and lets her correct it: People, Gifts or
-// Leave this sheet out (answers.sheetKinds). Her answer re-reads the preview.
+// Pledges (SAFE-2) or Leave this sheet out (answers.sheetKinds). Her answer re-reads the preview.
 import { T } from "../shared";
 import { SHEET_KINDS } from "../../../../shared/sheetWorkbook.js";
 
@@ -19,7 +19,7 @@ export function SheetKinds({ u, answers, setAnswers, disabled }) {
   const kindOf = name => {
     if (chosen[name]) return chosen[name];
     const ts = tables.filter(t => t.sheet === name);
-    return ts.some(t => t.kind === "gifts") ? "gifts" : ts.some(t => t.kind === "people") ? "people" : "skip";
+    return ts.some(t => t.kind === "gifts" && t.pledgeSheet) ? "pledges" : ts.some(t => t.kind === "gifts") ? "gifts" : ts.some(t => t.kind === "people") ? "people" : "skip";
   };
   const pick = (name, k) => setAnswers(a => ({ ...a, sheetKinds: { ...(a.sheetKinds || {}), [name]: k } }));
   const hasTable = name => tables.some(t => t.sheet === name);
@@ -45,7 +45,7 @@ export function SheetKinds({ u, answers, setAnswers, disabled }) {
         );
       })}
       {(u.sheetKindRefused || []).map(r => (
-        <div key={r.sheet} style={{ ...small, color: T.gold700, marginTop: 4 }}>Sheet '{r.sheet}' cannot be gifts: {r.reason}.</div>
+        <div key={r.sheet} style={{ ...small, color: T.gold700, marginTop: 4 }}>Sheet '{r.sheet}' cannot be gifts or pledges: {r.reason}.</div>
       ))}
     </div>
   );

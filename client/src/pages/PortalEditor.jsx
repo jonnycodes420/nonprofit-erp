@@ -26,6 +26,7 @@ import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../
 import PhotoField from "../components/PhotoField";
 import { PortalBannerCrop, PORTAL_HEADER_RATIO, PORTAL_WIDGET_IMAGE_RATIO } from "../components/PortalBanner";
 import { errorMessage } from "../lib/domainError";
+import { NOT_LIVE_SENTENCE } from "../lib/pagePublish";   // SAFE-2 item 1
 import { askConfirm } from "../components/ConfirmDialog";
 import MediaPicker from "../components/MediaPicker";
 import { VolunteerProvider } from "../components/VolunteerBlocks";
@@ -483,6 +484,9 @@ export default function PortalEditor() {
     if (publishing) return;
     // FLOWS-8 (W-1112-Fundraising-35): publishing a page that can't take gifts says so first.
     const noGifts = meta && meta.takesGifts === false;
+    // SAFE-2 item 1: a Draft page goes live on Publish, so it waits for Stripe; no "Publish anyway".
+    const goesLive = !isVolunteer && !isOrgForm && meta && meta.status === "draft";
+    if (goesLive && noGifts) { setErr(NOT_LIVE_SENTENCE); return; }
     // FLOWS-13 item 5: the same impact line on several amounts is named before the page goes out.
     const rep = !isVolunteer && dsRef.current ? repeatedImpact(normalizeDesign(dsRef.current.design).impact, (dsRef.current.form || {}).amountsCents) : null;
     const repLine = rep ? `\n\n${rep.sentence}` : "";

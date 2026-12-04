@@ -52,6 +52,27 @@ async function averageCentsByPerson(query, orgId, ids) {
 
 // TRUTH-4 · THE WORDS FOR A $0 ROW. Listed in history with this label; a list
 // whose rows are counted leaves it out and says the line below instead.
+// SAFE-2 item 3 · THE GIFTS BEFORE ONE GIFT. A thank-you says "That makes 6 gifts
+// from you" from this, and only this: the person's counted gifts dated on or
+// before the thanked gift's own day, the thanked gift itself left out of `before`.
+// A gift given later is not one that came before it (Fenwick's FIRST $24,000 gift
+// read "That makes 6" because every later gift was counted). A gift with no date
+// has no "before": both answers are null and the letter says no number.
+async function giftsUpTo(query, orgId, giftId) {
+  if (!giftId) return { before: null, lastDate: null };
+  const [r] = await query(
+    `SELECT t.date IS NOT NULL AS dated,
+            COUNT(o.id)::int AS before,
+            MAX(o.date) AS last_date
+       FROM gifts t
+       LEFT JOIN gifts o ON o.org_id = t.org_id AND o.donor_id = t.donor_id AND o.id <> t.id
+                        AND o.date IS NOT NULL AND LEFT(o.date, 10) <= LEFT(t.date, 10) AND ${COUNTED("o")}
+      WHERE t.id = ? AND t.org_id = ?
+      GROUP BY t.id, t.date`, [giftId, orgId]);
+  if (!r || !r.dated) return { before: null, lastDate: null };
+  return { before: Number(r.before) || 0, lastDate: r.last_date || null };
+}
+
 const ZERO_LABEL = require("../giftWords.js").ZERO_GIFT_LABEL;
 const alsoOnFile = n => (n > 0 ? `Also on file: ${n} $0 ${n === 1 ? "record" : "records"}, not counted.` : "");
 const isZero = r => isMoney(r) && centsOfRow(r) === 0;
@@ -71,4 +92,4 @@ function zeroOnFileSql(where, args, byFund) {
 
 const SENTENCE = "A gift is a hard-credit gift above $0. A $0 or soft-credit record shows in history, labeled, but is never counted, averaged or receipted.";
 
-module.exports = { KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, averageCentsByPerson, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };
+module.exports = { giftsUpTo, KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, averageCentsByPerson, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };

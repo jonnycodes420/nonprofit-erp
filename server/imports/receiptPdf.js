@@ -27,8 +27,11 @@ function receiptFacts(imp, verify, tz) {
     { key: "rowsIn", label: people ? "Rows of people in the file" : "Rows in the file", value: count(people ? (imp.peopleRowsIn != null ? imp.peopleRowsIn : imp.donorsCreated + (imp.peopleMatched || 0)) : imp.rowsIn),
       sentence: "Every row the file held, counted once when it was read." },
     { key: "peopleAdded", label: "People added", value: count(imp.donorsCreated), sentence: "New records this file made." },
-    { key: "peopleMatched", label: "People already here", value: count(imp.peopleMatched != null ? imp.peopleMatched : imp.donorsMerged),
+    { key: "peopleMatched", label: "People already here", value: count(imp.peopleHere != null ? imp.peopleHere : imp.peopleMatched != null ? imp.peopleMatched : imp.donorsMerged),
       sentence: "Rows matched to someone already on file; their gifts went on that record." },
+    // SAFE-2 item 6: people this file brought back from the trash, on their own line (Undo sends them back)
+    ...(Number(imp.peopleFromTrash) > 0 ? [{ key: "peopleFromTrash", label: "People brought back from the trash", value: count(imp.peopleFromTrash),
+      sentence: "People this file matched in the trash and restored; their gifts went on those records, and Undo puts them back in the trash." }] : []),
     { key: "gifts", label: "Gifts", value: count(gifts), sentence: "Gift rows this file wrote." },
     { key: "given", label: "Given", value: money(given), sentence: imp.dollarsInWords && /refund/.test(imp.dollarsInWords) ? `The dollars of those gifts, ${imp.dollarsInWords}.` : "The dollars of those gifts." },
   ];

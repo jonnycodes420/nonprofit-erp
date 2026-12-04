@@ -1,0 +1,75 @@
+// server/give/pageLive.js · SAFE-2 item 1. A NEW GIVING PAGE CAN'T TAKE A CARD UNTIL SOMEONE PUBLISHES IT.
+//
+// A new giving page is born a Draft (status 'draft'). Publishing it (status 'active')
+// is its own step, and it is refused, in one sentence, while Stripe can't take a
+// gift for the org. "Can take a gift" is Stripe's own answer (charges_enabled),
+// asked at the moment of publishing: `orgs.stripe_connected` is set when the
+// onboarding LINK is made (routes/webhooks.js /stripe/connect), before anyone has
+// finished onboarding, so on its own it said yes to an unfinished setup.
+//
+// Stripe's answer is kept on the org (orgs.stripe_charges_enabled) each time it is
+// asked, so the public form can stop claiming "Secure payment through Stripe" for
+// an org Stripe has said no to, without asking Stripe on every page view.
+"use strict";
+const { orgTakesGifts } = require("./takesGifts");
+
+const NOT_LIVE_SENTENCE = "Finish Stripe setup in Connections first. Until then this page can't take a gift.";
+const DRAFT_PUBLIC_SENTENCE = "This page isn't live yet.";
+// The status a new giving page is born with. Existing pages are not changed.
+const NEW_PAGE_STATUS = "draft";
+
+// Ask Stripe, keep the answer. Returns true / false when Stripe answered, null when
+// it could not be asked (no key, unreachable): the caller then falls back to the flag.
+async function askStripe({ query, run, stripeChargesEnabled }, orgId, { timeoutMs = 8000 } = {}) {
+  const [o] = await query("SELECT stripe_connected, stripe_account_id FROM orgs WHERE id = ?", [orgId]);
+  if (!o || !o.stripe_account_id || typeof stripeChargesEnabled !== "function") return null;
+  const chk = await Promise.race([
+    stripeChargesEnabled(o.stripe_account_id).catch(() => ({ definitive: false })),
+    new Promise(r => setTimeout(() => r({ definitive: false }), timeoutMs)),
+  ]);
+  if (!chk || !chk.definitive) return null;
+  await run("UPDATE orgs SET stripe_charges_enabled = ?, stripe_charges_checked_at = NOW() WHERE id = ?", [chk.ok === true, orgId]);
+  return chk.ok === true;
+}
+
+// Whether the org can take a gift right now, asking Stripe first.
+async function canTakeGiftsNow(ctx, orgId) {
+  const [o] = await ctx.query("SELECT stripe_connected, stripe_account_id, stripe_charges_enabled FROM orgs WHERE id = ?", [orgId]);
+  if (!orgTakesGifts(o)) return false;
+  const asked = await askStripe(ctx, orgId);
+  if (asked !== null) return asked;
+  return o.stripe_charges_enabled !== false;   // Stripe unreachable: the last answer, else the link
+}
+
+// The public form's "Secure payment through Stripe" fact: connected, and Stripe has
+// not said no. Reads only the org row the page already loaded.
+const claimsStripe = org => orgTakesGifts(org) && org.stripe_charges_enabled !== false;
+
+// The refusal a publish answers with, or null when it may go ahead.
+async function publishRefusal(ctx, orgId) {
+  return (await canTakeGiftsNow(ctx, orgId)) ? null : { error: "stripe_not_ready", sentence: NOT_LIVE_SENTENCE, message: NOT_LIVE_SENTENCE };
+}
+
+module.exports = { NOT_LIVE_SENTENCE, DRAFT_PUBLIC_SENTENCE, NEW_PAGE_STATUS, askStripe, canTakeGiftsNow, claimsStripe, publishRefusal };
+
+// The same fact on a public read. A GET writes nothing (CLAUDE.md), so when the org
+// has a link but Stripe was never asked, Stripe is asked briefly and its answer is
+// kept in this process for ten minutes, not on the row. A page that was live before
+// SAFE-2 so stops claiming Stripe for an unfinished setup on its first view.
+const SEEN = new Map();   // orgId -> { ok, at }
+const SEEN_MS = 10 * 60 * 1000;
+async function claimsStripeNow(ctx, org) {
+  if (!orgTakesGifts(org)) return false;
+  if (org.stripe_charges_enabled === true || org.stripe_charges_enabled === false) return org.stripe_charges_enabled;
+  const hit = SEEN.get(org.id);
+  if (hit && Date.now() - hit.at < SEEN_MS) return hit.ok;
+  if (typeof ctx.stripeChargesEnabled !== "function") return true;
+  const chk = await Promise.race([
+    ctx.stripeChargesEnabled(org.stripe_account_id).catch(() => ({ definitive: false })),
+    new Promise(r => setTimeout(() => r({ definitive: false }), 3000)),
+  ]);
+  if (!chk || !chk.definitive) return true;   // Stripe unreachable: the link decides, as before
+  SEEN.set(org.id, { ok: chk.ok === true, at: Date.now() });
+  return chk.ok === true;
+}
+module.exports.claimsStripeNow = claimsStripeNow;

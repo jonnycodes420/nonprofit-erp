@@ -1,0 +1,9 @@
+{
+  "check": "atlas-counts",
+  "what": "SQL COUNT( in server/atlas/ (ATLAS-15: a count Atlas states reads the screen's own function, never a query of its own)",
+  "counts": {
+    "server/atlas/answers.js": 1,
+    "server/atlas/bellUndo.js": 1,
+    "server/atlas/groupAsk.js": 1
+  }
+}

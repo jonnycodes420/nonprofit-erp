@@ -1564,7 +1564,8 @@ export default function Donate({ preview = null }) {
         <div style={{ textAlign: "center", fontSize: 11, color: T.ink3, lineHeight: 1.6 }}>
           {th.footerText ? <>{th.footerText}<br /></> : null}
           {/* POLISH-4: said once; where the trust panel says Stripe, this line does not */}
-          <span className="give-stripe-line">Payments are processed securely by Stripe. {org.name} never stores your card details.</span>
+          {/* SAFE-2 item 1: only when Stripe can take the card (org.facts.stripe, server/give/pageLive.js) */}
+          {org.facts && org.facts.stripe && <span className="give-stripe-line">Payments are processed securely by Stripe. {org.name} never stores your card details.</span>}
           {th.poweredBy && <><br />Powered by Steward</>}
         </div>
       </form>

@@ -33,7 +33,7 @@ import { errorMessage } from "../lib/domainError";
 import { listenMode, errorStopsListening, NO_LISTEN_LINE, NO_LISTEN_PHONE_LINE, SAFARI_MIC_TIP, showMicTip } from "../../../shared/voiceTalk.js";
 import { previewLines } from "../../../shared/atlas.js";
 import { told } from "../lib/stewardTold";
-import { atlasStatus, atlasName, linkTarget, followLink } from "../lib/atlas";
+import { atlasStatus, atlasName, linkTarget, followLink, SUGGESTED_QUESTIONS } from "../lib/atlas";
 import { Camera } from "lucide-react";
 import { openCheckSnap } from "./CheckSnap";   // CHECK-2
 import { MicGlyph } from "./TellStewardOpen";   // SWEEP-6
@@ -41,6 +41,7 @@ import AtlasAnswer from "./atlas/AtlasAnswer";
 import GroupPlanCard from "./atlas/GroupPlanCard";   // ATLAS-7: one confirm for a group, then Do it
 import FixCard from "./atlas/FixCard";   // ATLAS-14: every row it would write, then Approve
 import { readScreen } from "../lib/atlasScreen";   // ATLAS-14: what the page behind shows
+import { GiftConfirm } from "./atlas/GiftConfirm";   // ATLAS-15 item 2: Record asks first
 import ProposalCard from "./atlas/ProposalCard";   // SENDS-1: nothing is written until Save   // ATLAS-3: a list is a list, a person is what we know
 import { continueThread, askBody, newProgressKey } from "../lib/atlasThread";   // ATLAS-3: Tell me more keeps the thread
 import { LIMITED_HEADER } from "../../../shared/atlasReading.js";   // ATLAS-11 item 5: one steady line in the header
@@ -94,6 +95,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
   const [text, setText] = useState(initialText || "");
   const [interim, setInterim] = useState("");
   const [busy, setBusy] = useState(false);
+  const [gift, setGift] = useState(null);   // ATLAS-15: the gift suggestion being confirmed
   const [err, setErr] = useState("");
   const [request, setRequest] = useState(null);   // the server's request: questions, lines, spoke
   const [pending, setPending] = useState(null);   // the spinners, before the server answers
@@ -355,6 +357,11 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
             {!speech && SR && <button onClick={() => setSpeech(true)} style={btn(false)}>Talk instead</button>}
             <button data-testid="tell-send" disabled={busy || !(text + interim).trim()} onClick={() => send()} style={{ ...btn(true), flex: phone ? 1 : "0 0 auto" }}>Send</button>
           </div>
+          {!listening && !(text + interim).trim() && <div data-testid="atlas-suggested" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={{ fontSize: 12.5, color: T.ink3 }}>Try asking:</span>
+            {SUGGESTED_QUESTIONS.map(q => <button key={q} type="button" data-testid="atlas-suggested-question" disabled={busy} onClick={() => send(q)}
+              style={{ ...btn(false), minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}>{q}</button>)}
+          </div>}
           <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>I keep no recording, only these words. I send nothing without your yes, and money waits for your tap.</div>
         </>}
 
@@ -398,7 +405,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
                 {l.undoable && <button type="button" data-testid="atlas-undo" disabled={busy} onClick={() => act(`/atlas/actions/${l.id}/undo`)} style={{ ...btn(false), minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}>Undo</button>}
                 {l.waits && l.kind === "draft" && <button type="button" data-testid="atlas-review" onClick={() => go(l.link)} style={{ ...btn(true), minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}>Review</button>}
                 {l.waits && TAP_LABEL[l.kind] && <>
-                  <button type="button" data-testid={`atlas-tap-${l.kind}`} disabled={busy} onClick={() => act(`/atlas/actions/${l.id}/yes`)} style={{ ...btn(true), minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}>{TAP_LABEL[l.kind]}</button>
+                  <button type="button" data-testid={`atlas-tap-${l.kind}`} disabled={busy} onClick={() => (l.kind === "gift" ? setGift(l) : act(`/atlas/actions/${l.id}/yes`))} style={{ ...btn(true), minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}>{TAP_LABEL[l.kind]}</button>
                   <button type="button" disabled={busy} onClick={() => act(`/atlas/actions/${l.id}/no`)} style={{ ...btn(false), minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}>{l.kind === "held_back" ? "Discard" : "Not now"}</button>
                 </>}
               </span>
@@ -419,6 +426,8 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
           </div>
         </section>}
       </div>
+      {gift && <GiftConfirm actionId={gift.id} onClose={() => setGift(null)}
+        onDone={() => { if (request) apiFetch(`/atlas/${encodeURIComponent(request.id)}`).then(r => { if (r && r.request) setRequest(r.request); }).catch(() => {}); told({ memoId: request && request.id }); }} />}
     </Modal>
   );
 }

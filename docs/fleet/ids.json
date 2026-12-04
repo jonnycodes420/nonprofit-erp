@@ -2442,6 +2442,102 @@
    "test": "tests/fleet/W-1202-Order-01.test.js",
    "words": "the Agreement and /terms say the first charge is thirty days after signing; the walk's signed order SW-2026-0008 (signed Dec 1) sets its first charge at Dec 11.",
    "evidence": ".claude/reports/AGREE-1.md"
+  },
+  {
+   "id": "W-1203-Fundraising-S1",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Fundraising-S1.test.js",
+   "words": "a new giving page saved Active and its public link took a card while Stripe was not set up",
+   "evidence": ".claude/reports/SAFE-2.md:8"
+  },
+  {
+   "id": "W-1203-Donors-S2",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Donors-S2.test.js",
+   "words": "six restore attempts on the tribute closed as success while \"In honor of Cornelius Ambersmith\" stayed",
+   "evidence": ".claude/reports/SAFE-2.md:9"
+  },
+  {
+   "id": "W-1203-Donors-S3",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Donors-S3.test.js",
+   "words": "Fenwick's first $24,000 gift (Sep 15, 2016) said \"That makes 6 gifts from you.\"",
+   "evidence": ".claude/reports/SAFE-2.md:10"
+  },
+  {
+   "id": "W-1203-Public-S4",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Public-S4.test.js",
+   "words": "three single gift donors, $1,650, all lapsed over 12 months, returned \"$0 at risk\"",
+   "evidence": ".claude/reports/SAFE-2.md:11"
+  },
+  {
+   "id": "W-1203-Imports-S5",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Imports-S5.test.js",
+   "words": "there is no Pledges option, so the $777 pledge row in the workbook landed as a gift",
+   "evidence": ".claude/reports/SAFE-2.md:12"
+  },
+  {
+   "id": "W-1203-Imports-S6",
+   "status": "fixed",
+   "build": "SAFE-2",
+   "test": "tests/fleet/W-1203-Imports-S6.test.js",
+   "words": "the receipt PDF says People added 0 and People already here 0, and its check page reports \"Steward 0\"",
+   "evidence": ".claude/reports/SAFE-2.md:13"
+  },
+  {
+   "id": "W-1202-Atlas-01",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1202-Atlas-01.test.js",
+   "words": "'How many tasks are overdue?' answered 108 against the Tasks page's 75, five sightings ... Atlas prints its filter ('not done, due date before December 3, 2026') so the user cannot see the disagreement.",
+   "evidence": ".claude/reports/ATLAS-15.md"
+  },
+  {
+   "id": "W-1202-Atlas-02",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1202-Atlas-02.test.js",
+   "words": "Headcounts: people 132 vs 130, donors 73 vs 72 ... fiscal year givers 57 vs 56 ... a contacts question answered with the people count (132 vs 58). Unthanked gifts 267 vs the queue's 198 / $26,360.70.",
+   "evidence": ".claude/reports/ATLAS-15.md"
+  },
+  {
+   "id": "W-1202-Atlas-03",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1202-Atlas-03.test.js",
+   "words": "Average gift $245.59 vs the true $246.66: Atlas divides FY giving by 230 rows instead of 229 gifts (the refund row is still counted as a gift in the divisor).",
+   "evidence": ".claude/reports/ATLAS-15.md"
+  },
+  {
+   "id": "W-1203-Atlas-01",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1203-Atlas-01.test.js",
+   "words": "One click on Record: no confirmation dialog, no amount confirmation ... It created a real $6,345 gift ... the gift's own note says 'Ottoline Fenwhistle gave $6,345.50 today' but the gift was recorded at exactly $6,345.00.",
+   "evidence": ".claude/reports/ATLAS-15.md"
+  },
+  {
+   "id": "W-1203-Atlas-02",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1203-Atlas-02.test.js",
+   "words": "'What should I do today?' refused as a category (task/action advice), twice.",
+   "evidence": ".claude/reports/ATLAS-15.md"
+  },
+  {
+   "id": "W-1203-Atlas-03",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1203-Atlas-03.test.js",
+   "words": "'Why did retention change this year?' is answered with invented figures: '60% this year against 13% a year ago' on a universe of 5 people, against the Home card's 5 of 16.",
+   "evidence": ".claude/reports/ATLAS-15.md"
   }
  ]
 }

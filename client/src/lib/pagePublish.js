@@ -13,19 +13,22 @@ const setStatus = (p, status) => apiFetch(`/giving-pages/${p.id}`, { method: "PU
 export const isDraftPage = p => !!p && p.status === "draft";
 
 // The items above Remove in the card's More menu.
-// FLOWS-8 (W-1112-Fundraising-35): Publish on a page that can't take gifts
-// (Stripe not connected) says so first, and goes ahead only on a yes.
+// FLOWS-8 (W-1112-Fundraising-35) said so first and went ahead on a yes. SAFE-2
+// item 1: it no longer goes ahead. A page goes live only once Stripe can take a gift.
+// The words are the server's (server/give/pageLive.js NOT_LIVE_SENTENCE).
+export const NOT_LIVE_SENTENCE = "Finish Stripe setup in Connections first. Until then this page can't take a gift.";
 export function publishItems(p, onChanged, { takesGifts = true } = {}) {
   if (!p || p.page_kind === "volunteer") return [];
   const flip = async (to, word) => {
+    const { askConfirm } = await import("../components/ConfirmDialog");
+    // SAFE-2 item 1: Publish is refused while Stripe can't take a gift (the server
+    // asks Stripe and says so in one sentence). Never "Publish anyway".
     if (to === "active" && takesGifts === false) {
-      const { askConfirm } = await import("../components/ConfirmDialog");
-      const yes = await askConfirm({ title: "This page can't take gifts yet",
-        body: "Connect Stripe to take gifts on this page. Until then its address shows donors a polite \"Not open yet\" page. Publish it anyway, so it is ready the moment Stripe is connected?",
-        yes: "Publish anyway" });
-      if (!yes) return;
+      await askConfirm({ title: "This page can't go live yet", body: NOT_LIVE_SENTENCE, yes: false, no: "OK" });
+      return;
     }
-    await setStatus(p, to);
+    try { await setStatus(p, to); }
+    catch (e) { await askConfirm({ title: "This page can't go live yet", body: (e && e.message) || NOT_LIVE_SENTENCE, yes: false, no: "OK" }); return; }
     onChanged && onChanged();
     offerUndo({ message: `${word} ${p.title}.`, undoAction: async () => { const r = await setStatus(p, p.status); onChanged && onChanged(); return r; } }, word);
   };
