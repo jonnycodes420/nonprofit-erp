@@ -71,7 +71,8 @@ const CA = require("../server/atlas/campaignAsk");   // ATLAS-11 item 1: a campa
 
 const PROP = require("../server/atlas/proposal");   // SENDS-1: Atlas proposes, she saves
 const RQ = require("../server/atlas/resume");   // FLOWS-16: a question resumes whole; a follow-up finds the person talked about
-const IC = require("../server/atlas/inContext");   // ATLAS-14: the screen, the hard lines, a fix and its Approve
+const IC = require("../server/atlas/inContext");
+const GC = require("../server/atlas/giftConfirm");   // ATLAS-15 item 2: a gift suggestion waits for her confirm, to the cent   // ATLAS-14: the screen, the hard lines, a fix and its Approve
 function mount(ctx) {
 const { query, run, wrap, requireAuth, checkWriteAccess, actor, uuid, orgTz, agentGate, maybeStartJourneyFromServer } = ctx;
 require("./atlasMore").mount({ query, wrap, requireAuth, agentGate });   // ATLAS-3
@@ -621,7 +622,8 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
       }
       case "gift":
       case "pledge": {
-        const cents = AT_.amountFromWords(st.amountWords || st.words);
+        // ATLAS-15 item 2: her own words hold the amount; the model's "$6,345" never drops the .50 she said.
+        const cents = GC.exactCents(AT_.amountFromWords(st.amountWords || st.words), st.words, m.text);
         if (!cents) { await log({ kind: "not_found", state: "refused", line: `I didn't catch the amount ${first(nm(id))} ${st.kind === "gift" ? "gave" : "pledged"}, so I left it for you.` }); break; }
         const c = await addCard(orgId, m.id, { id: cardId(), kind: "money", moneyKind: st.kind, cents, fundId: null, fundName: null, donorId: id, quote: st.words, state: "waiting",
           title: st.kind === "gift" ? `Record a ${AT_.usd(cents)} gift from ${first(nm(id))}?` : `Record a pledge of ${AT_.usd(cents)} from ${first(nm(id))}?` });
@@ -786,13 +788,13 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         if (o11.answer) await saveAnswer(orgId, m.id, aid11, o11.answer);
         break;
       }
-      case "prior_rows": case "population": case "population_call": case "home_figure": case "period_total": case "retention":   // ATLAS-8, ATLAS-9: rows already on a screen; ATLAS-13: the org's total
-        await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j });
+      case "prior_rows": case "population": case "population_call": case "home_figure": case "period_total": case "retention": case "screen_count": case "today_plan":   // ATLAS-15: a screen's own count; ATLAS-8, ATLAS-9: rows already on a screen; ATLAS-13: the org's total
+        await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role });
         break;
       case "question": {
         // ATLAS-12 item 1: a part of her question that names a population or Home's figure reads the registry, never Ask.
         const reg12 = RS.read(st.target || st.words, null);
-        if (reg12) { for (const s12 of reg12) await RS.run(s12, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j }); break; }
+        if (reg12) { for (const s12 of reg12) await RS.run(s12, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role }); break; }
         // ATLAS-5: something Steward does not keep is said plainly, at once, with no lookup.
         const ck = AT_.cantKnow(st.target || st.words);
         if (ck) { await log({ kind: "answer", state: "done", line: ck }); break; }
@@ -903,6 +905,8 @@ async function saveProposal(req, m, items) {
 
 // ── THE DOOR ────────────────────────────────────────────────────────────────
 require("../server/atlas/conversation").mount({ query, run, wrap, requireAuth, checkWriteAccess, requestOut, parse: j });   // ATLAS-11 item 4
+GC.mount(app, { query, run, wrap, requireAuth, checkWriteAccess, parse: j, actionRow: (o, id) => actionRow(o, id), today: o => atlasToday(o), settle: (o, a) => settleWaiting(o, [a]),   // ATLAS-15 item 2
+  setSeparate: (o, a) => run(`UPDATE voice_memos SET cards = (SELECT jsonb_agg(CASE WHEN c->>'id' = ? THEN c || '{"separate":true}'::jsonb ELSE c END) FROM jsonb_array_elements(cards) c) WHERE id=? AND org_id=?`, [a.card_id, a.request_id, o]) });
 app.get("/atlas/status", requireAuth, wrap(async (req, res) => {
   const AT_ = await AT();
   const gate = await agentGate(req.user.orgId);
@@ -935,6 +939,9 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-14: the hard lines, a question about the screen, and a fix, read in code before anything else.
   const ic = await IC.read(req, text, req.body, { query, run, actor, today, org: (await query("SELECT vocabulary_json FROM orgs WHERE id=?", [orgId]))[0] || {} });
   if (ic && ic.text) text = ic.text;
+  // ATLAS-15 item 5: "and in October?" is the question before it with the period changed, read the same way.
+  const fp = await require("../server/atlas/followPeriod").rewrite(text, prior, { query, orgId });
+  if (fp && fp.text) text = fp.text;
   let onPage = onPage0;
   if (!onPage && prior && prior.onPage) onPage = prior.onPage;
   const talkedAbout = RQ.personInConversation(prior);   // FLOWS-16 item 3
@@ -955,7 +962,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // names nothing Steward keeps (server/atlas/noSource.js) skip the model's read and the lookup loop.
   // ATLAS-8: "list them" after an answer, LYBUNT, Home's figures: rows a screen already holds.
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk).
-  const early = pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : inCtx ? inCtx : group ? null : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
+  const early = pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : fp && fp.ask ? [{ kind: "cant_know", line: fp.ask, words: text }] : inCtx ? inCtx : group ? null : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
     || BA.read(text, await all.catch(() => [])) || await answeredInCode(orgId, text, { today, all }));
   const read = group ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: [group], code: true }
     : early ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: early, code: true }
@@ -1241,7 +1248,14 @@ app.post("/atlas/actions/:id/yes", requireAuth, checkWriteAccess, wrap(async (re
   if (a.state === "waiting" && await settleWaiting(orgId, [a])) a = await actionRow(orgId, a.id);
   if (a.state !== "waiting" || !a.card_id) return res.status(409).json({ error: "not_waiting", sentence: a.state === "done" ? "This one is already done." : "This one isn't waiting for you." });
   if (a.kind === "draft") return res.status(400).json({ error: "open_the_draft", sentence: "Open the draft to read it and send it yourself." });
-  const r = await asHer(req, "POST", `/voice/memos/${a.request_id}/cards/${a.card_id}/yes`, {});
+  // ATLAS-15 item 2: a gift is written only after she confirms its amount, date and source (giftConfirm.js).
+  let confirm = null;
+  if (a.kind === "gift") {
+    const c = GC.readConfirm(req.body, await atlasToday(orgId));
+    if (c.error) return res.status(c.error === "confirm_first" ? 409 : 400).json({ ...c, sheet: await GC.sheet({ query, parse: j }, orgId, a, await atlasToday(orgId)) });
+    confirm = c;
+  }
+  const r = await asHer(req, "POST", `/voice/memos/${a.request_id}/cards/${a.card_id}/yes`, confirm ? { confirm: req.body.confirm } : {});   // her words, read again by the card route's same reader
   // The card may have been decided even when the answer is an error (the gift
   // was recorded and a follow-on failed): the line follows the card either way.
   await syncFromCards(orgId, a.request_id);
@@ -1353,14 +1367,19 @@ app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res)
 // The bell: everything, newest first; its count is only what waits on a person.
 app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const rows = await query(`SELECT * FROM atlas_actions WHERE org_id=? ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId]);
+  const recent = await query(`SELECT * FROM atlas_actions WHERE org_id=? ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId]);
   const waitingRows = await query(`SELECT * FROM atlas_actions WHERE org_id=? AND waits=true AND state='waiting'`, [orgId]);
+  // ATLAS-15 item 2: the count and the list are one set: every waiting line is listed, however old.
+  const seenIds = new Set(recent.map(r => r.id));
+  const rows = [...recent, ...waitingRows.filter(r => !seenIds.has(r.id))].sort((x, y) => new Date(y.created_at) - new Date(x.created_at) || String(y.id).localeCompare(String(x.id)));
   const [settled, asking, mentioned] = await Promise.all([settledElsewhere(orgId, waitingRows), WT.openQuestions(query, orgId, actor(req).id),
     require("../server/mail/emailTogether").openMentions(query, orgId, actor(req).id)]);   // ATLAS-5: her open questions wait too; BUILDER-3: and comments that @mention her
   // POLISH-15 item 5: each line's Undo only inside its window, and Undo all on a saved proposal (server/atlas/bellUndo.js).
-  const lines = await require("../server/atlas/bellUndo").withUndo(query, orgId, rows.map(r => actionOut(asSettled(r, settled.get(r.id)))), (await AS()).UNDO_DAYS);
+  const lines0 = await require("../server/atlas/bellUndo").withUndo(query, orgId, rows.map(r => actionOut(asSettled(r, settled.get(r.id)))), (await AS()).UNDO_DAYS);
+  // ATLAS-15 item 2: two suggestions of one gift show as one, and are counted once.
+  const { lines, folded } = await GC.foldLines({ query, parse: j }, orgId, waitingRows.filter(r => !settled.has(r.id)), lines0);
   const items = [...mentioned, ...asking.map(x => ({ ...x, by: atlasName() })), ...lines];
-  res.json({ name: atlasName(), waiting: waitingRows.length - settled.size + asking.length + mentioned.length, items,
+  res.json({ name: atlasName(), waiting: waitingRows.length - settled.size - folded + asking.length + mentioned.length, items,
     changes: await require("../server/shared/changeMarks").changeMarks(query, orgId) });
 }));
 // The notes on one page: what Atlas did there that nobody has seen yet, and
@@ -1384,7 +1403,8 @@ app.get("/atlas/notes", requireAuth, wrap(async (req, res) => {
   const shown = rows.map(r => asSettled(r, settled.get(r.id)))
     // Home lists only what waits; a page keeps a settled line it has not shown yet.
     .filter(r => (place === "home" ? r.waits === true && r.state === "waiting" : r.seen_at == null || (r.waits === true && r.state === "waiting")));
-  res.json({ name: atlasName(), notes: await require("../server/atlas/bellUndo").withUndo(query, orgId, shown.map(actionOut), (await AS()).UNDO_DAYS) });   // POLISH-15 item 5
+  const notes = await require("../server/atlas/bellUndo").withUndo(query, orgId, shown.map(actionOut), (await AS()).UNDO_DAYS);   // POLISH-15 item 5
+  res.json({ name: atlasName(), notes: (await GC.foldLines({ query, parse: j }, orgId, shown.filter(r => r.waits === true && r.state === "waiting"), notes)).lines });   // ATLAS-15: one gift, one suggestion
 }));
 app.post("/atlas/notes/seen", requireAuth, wrap(async (req, res) => {
   const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(String).slice(0, 50);

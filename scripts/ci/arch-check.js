@@ -207,6 +207,12 @@ const countPlanPrices = f => read(f).split("\n").filter(l => !isCommentLine(l) &
 const MONEY_PARSE = /\b(parseFloat|parseInt|Number)\s*\(\s*(String\s*\(\s*)?[\w.?$[\]"'`]*?\b\w*(amount|amt|price|cents|dollars|total_giving|totalGiving|fee|money|fmv|raised)\w*\b/i;
 const countMoneyParse = f => read(f).split("\n").filter(l => !isCommentLine(l) && MONEY_PARSE.test(l.replace(/\/\/.*$/, ""))).length;
 const UNWIRED = require("./unwired-controls");   // GUARD-1
+// ATLAS-15 item 1: a count Atlas states is the screen's own function (server/atlas/screenCount.js calls the route the
+// screen calls). A SQL COUNT( written in server/atlas/ is a second count of something a screen already counts, so the
+// lines that have one only go down.
+const isAtlasCode = f => /^server\/atlas\/.+\.js$/.test(f);
+const ATLAS_COUNT = /\bCOUNT\s*\(/i;
+const countAtlasCounts = f => read(f).split("\n").filter(l => !isCommentLine(l) && ATLAS_COUNT.test(l.replace(/\/\/.*$/, ""))).length;
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|avif)$/i;
 const IMAGE_OK = f => f.startsWith("client/src/assets/") || f.startsWith("assets/");
 
@@ -329,6 +335,11 @@ const CHECKS = {
     what: "parseFloat, parseInt or Number( on a money field outside shared/numbers/ (read text with shared/numbers/amount.js)",
     measure: files => Object.fromEntries(files.filter(f => isAppCode(f) && !f.startsWith("shared/numbers/") && !/^client\/(dist|public)\//.test(f)).map(f => [f, countMoneyParse(f)]).filter(([, n]) => n > 0)),
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} money parse line(s) (baseline ${base || 0}); read an amount with shared/numbers/amount.js (readAmount, centsOf) and a stored one with server/money/money.js storedCents` : null,
+  },
+  "atlas-counts": {
+    what: "SQL COUNT( in server/atlas/ (ATLAS-15: a count Atlas states reads the screen's own function, never a query of its own)",
+    measure: files => Object.fromEntries(files.filter(isAtlasCode).map(f => [f, countAtlasCounts(f)]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} count quer(ies) (baseline ${base || 0}); answer a count from the screen's own route or shared/numbers/ (server/atlas/screenCount.js)` : null,
   },
   "big-images": {
     what: `committed images over ${IMAGE_MAX / 1024} KB outside client/src/assets/ and assets/ (a hard rule)`,

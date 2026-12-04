@@ -67,7 +67,8 @@ async function giftSet(orgId, plan, span) {
             COALESCE(e.name, 'No event') AS event, COALESCE(NULLIF(g.payment_method, ''), 'Not recorded') AS payment_method,
             COALESCE(gs.display_name, 'Entered in Steward') AS source,
             COALESCE(NULLIF(trim(d.city), ''), 'No city') AS city, COALESCE(NULLIF(trim(d.state), ''), 'No state') AS state,
-            COALESCE(NULLIF(d.assigned_to_name, ''), 'No owner') AS owner, d.tags, g.type AS gift_type
+            COALESCE(NULLIF(d.assigned_to_name, ''), 'No owner') AS owner, d.tags, g.type AS gift_type,
+            (g.refunded_in_full IS TRUE) AS refunded_in_full   -- ATLAS-15 item 3: a gift refunded in full is not a gift
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        LEFT JOIN fin_funds fu ON fu.id = g.fund_id AND fu.org_id = g.org_id
        LEFT JOIN campaigns c ON c.id = g.campaign_id AND c.org_id = g.org_id
@@ -120,7 +121,9 @@ function byDonor(rows) {
   }).sort((a, b) => b.k - a.k || String(a.row.id).localeCompare(String(b.row.id))).map(e => e.row);
 }
 async function computeGiftMetric(orgId, metric, rows, span) {
-  const pos = rows.filter(r => cents(r.amount) > 0);
+  // ATLAS-15 item 3: a gift is counted by the one rule (giftCount.js isCounted): above $0 and not refunded
+  // in full. "Above $0" alone kept a gift refunded in full in the divisor while its refund came off the total.
+  const pos = rows.filter(NUM.giftCount.isCounted);
   switch (metric) {
     case "raised": case "event_revenue": {
       const c = rows.reduce((s, r) => s + cents(r.amount), 0);
@@ -132,7 +135,7 @@ async function computeGiftMetric(orgId, metric, rows, span) {
       // NUMBERS-2: the one average (figureSources AVERAGE_WORDS): a refund
       // comes off the total and is not a gift; credit rows are not gifts.
       const counted = rows;   // NUMBERS-3: the gift set holds money only
-      const n = counted.filter(r => cents(r.amount) > 0).length;
+      const n = NUM.giftCount.countOf(counted);   // ATLAS-15 item 3: the Reports average's divisor, never a row count
       const c = counted.reduce((s, r) => s + cents(r.amount), 0);
       const m = n ? Math.round(c / n) : 0;
       return { value: dollars(m), cents: m, measure: "per_gift", rows: counted.map(r => asRow(r)) };
@@ -303,7 +306,7 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
 // counts people (new donors are the new donors), else everyone who gave.
 async function whoRows(orgId, plan, rows, span) {
   if (["new_donor_count", "donor_count", "recaptured_count"].includes(plan.metric)) return (await computeGiftMetric(orgId, plan.metric, rows, span)).rows;
-  return byDonor(rows.filter(r => cents(r.amount) > 0));
+  return byDonor(rows.filter(NUM.giftCount.isCounted));
 }
 
 function changeOf(a, b) {
