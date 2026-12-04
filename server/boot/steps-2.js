@@ -682,8 +682,13 @@ app.get("/status/summary", wrap(async (req, res) => {
   const incidents = await query(`SELECT id, title, affected, state, created_at, resolved_at FROM status_incidents
                                   WHERE resolved_at IS NULL OR resolved_at > NOW() - INTERVAL '14 days' ORDER BY created_at DESC LIMIT 20`);
   for (const i of incidents) i.updates = await query(`SELECT body, state, created_at FROM status_incident_updates WHERE incident_id=? ORDER BY created_at DESC`, [i.id]);
+  // HONEST-6 item 1: the heading and each card's unchecked days, worded from the same stored checks the bars draw.
+  const SH = require("../admin/statusHeading");
+  const lastDay = new Date().toISOString().slice(0, 10);   // the bars are cut in UTC days
+  for (const s of services) s.gap = SH.serviceGapSentence(s, lastDay);
+  const open = incidents.filter(i => !i.resolved_at).length;
   res.set("Cache-Control", "no-store");
-  res.json({ services, incidents, open: incidents.filter(i => !i.resolved_at).length,
+  res.json({ services, incidents, open, heading: SH.statusHeading(services, open, lastDay), lastDay,
     sentence: "Each bar is one day. The percentage is the share of checks that found the service working, counted from the first stored check; a check with nothing to measure is left out rather than counted as up." });
 }));
 // SPLIT-2 end

@@ -1,8 +1,8 @@
 # Steward Customer Agreement
 
 **Steward Software LLC**, 101 W Main St Apt 3, Wilmore, KY 40390
-Version 2026-10-21. Effective for any organization that signs on or after
-21 October 2026. Earlier versions govern organizations that signed before
+Version 2026-12-03. Effective for any organization that signs on or after
+3 December 2026. Earlier versions govern organizations that signed before
 that date; which version an organization accepted, and when, is recorded in
 `terms_acceptances` with the sha256 of the exact text that was on the screen.
 
@@ -36,20 +36,21 @@ how many people from your organization use it. Steward takes no percentage of
 any gift and adds no tip prompt to any donation page.
 
 What you pay depends only on how many **records** you have. A record is a
-person or organization with at least one gift in Steward. Prospects,
-volunteers and contacts with no gift never count.
+person or organization with at least one gift in Steward in the last 24
+months. Prospects, volunteers and contacts with no gift in that time never
+count.
 
 | Records | Monthly | Yearly | One-time setup |
 | --- | --- | --- | --- |
-| Up to 500 | $199 | $1,990 | $250 |
-| Up to 2,500 | $299 | $2,990 | $500 |
-| Up to 10,000 | $449 | $4,490 | $1,000 |
-| Up to 25,000 | $649 | $6,490 | $1,500 |
-| Over 25,000 | Talk to us | Talk to us | Quoted |
+| Up to 500 | $249 | $2,490 | $250 |
+| Up to 2,500 | $399 | $3,990 | $500 |
+| Up to 10,000 | $529 | $5,290 | $750 |
+| Over 10,000 | Talk to us | Talk to us | Quoted |
 
 Paying yearly is ten times the monthly price, so two months are free. Prices
-are in US dollars and are charged in advance for the period you chose. It is
-month to month: there is no term and no minimum.
+are in US dollars and are charged in advance for the period you chose.
+Monthly plans are month to month, with no term and no minimum. A yearly plan
+is paid once a year, in advance, for the year ahead.
 
 **The setup fee.** The one-time setup fee for your band is charged when you
 sign up, together with the card going in. It pays for moving your data in and
@@ -70,7 +71,9 @@ version of this agreement, or on a custom price agreed with Steward, keep that
 price until the end date stated for it, and are never moved to a band price
 automatically.
 
-**The first subscription charge is thirty days after signing.** Signing is the
+**The first subscription charge is on the first-charge date shown on your
+order or checkout page. Unless your order names a different date, it is
+thirty days after signing.** Signing is the
 moment you complete checkout, the moment the card goes in. The setup fee is
 the only thing charged that day; your monthly or yearly price starts on the
 first charge date.
@@ -99,6 +102,10 @@ you keep full access until then, and you are not charged again. Payments
 already made, including the setup fee once setup has started, are not refunded
 except where the law requires it.
 
+On a yearly plan you may cancel at any time; it will not renew, you keep full
+access until the end of the year you paid for, and that year is not refunded
+except where the law requires it.
+
 **Failed payments.** If a charge fails, Steward retries and emails you. If it
 is unresolved after seven days the account may be suspended. Suspension is not
 deletion; see §3.
@@ -107,6 +114,10 @@ deletion; see §3.
 written notice to the address on the account. A change never applies to a
 month you have already paid for, and continuing to use the Service after the
 notice period is acceptance of the new price.
+
+**If you signed an order.** An order Steward prepares for you states your
+price, billing period, first-charge date and term. Where the order and this
+agreement differ on those, the order governs.
 
 ---
 

@@ -508,7 +508,8 @@ function computeInsights(input) {
   // SWEEP-1: the org's fiscal year began on fyStart (orgTime's month, default July).
   // NUMBERS-3: the boundary is shared/numbers/fiscalYear.js's.
   const { cyFrom: fyStart, cyTo: fyEnd } = require("../../shared/numbers/fiscalYear").thisAndLast(asOf, Number(input.org && input.org.fiscalStartMonth) || 7);
-  const ctx = { asOf, dataEnd, thisYear, fyStart, fyEnd, line, coverage, stats, importName, reviewed, outcomes: indexOutcomes(input.outcomes, asOf), linksDismissed: input.linksDismissed || new Set() };
+  const ctx = { asOf, dataEnd, thisYear, fyStart, fyEnd, line, coverage, stats, importName, reviewed, outcomes: indexOutcomes(input.outcomes, asOf), linksDismissed: input.linksDismissed || new Set(),
+    personById: new Map(people.map(p => [p.id, p])) };   // HONEST-6 item 4: what tells two same-named records apart
   const cards = [];
   for (const make of LIBRARY) {
     const c = make(U, ctx, { gifts, people, units, unitOf });
@@ -595,10 +596,32 @@ function orgStats(U, gifts, asOf, dataEnd, reviewed, lastDated) {
 // make() returns { kind, rung, title, items: [item], why, facts, does }.
 // An item is one giving unit: { key, name, ids, lead, facts:[[label,value]],
 // how: { who, when, channel, say, ask }, cents }.
+// HONEST-6 item 4 (fleet: "Lapsing donors dialog lists Osric Ravensmere twice ($1,500 and $1,200)"). Two records
+// with one name are two rows of a card, and read as one person listed twice. Each now carries what tells it apart
+// (its city, else its email) and says that another record has the same name, so a merge is one click away in
+// Data health rather than a guess.
+function sameNamesApart(items, personById) {
+  const byName = new Map();
+  for (const it of items) { const k = String(it.name || "").trim().toLowerCase(); if (k) byName.set(k, [...(byName.get(k) || []), it]); }
+  for (const group of byName.values()) {
+    // A card can list one record more than once (Review is a row per gift): only distinct records are "same name".
+    const leads = [...new Set(group.map(it => it.lead))];
+    if (leads.length < 2) continue;
+    const tag = lead => { const p = personById && personById.get(lead); return p ? String(p.city || p.email || "").trim() : ""; };
+    const tags = leads.map(tag);
+    const apart = new Set(tags.filter(Boolean)).size === leads.length;
+    group.forEach(it => {
+      const i = leads.indexOf(it.lead);
+      it.name = `${it.name} (${apart ? tags[i] : `record ${i + 1} of ${leads.length}`})`;
+      it.sameName = `${leads.length === 2 ? "Another record has" : `${leads.length - 1} other records have`} this name. If they are one person, merge them in Data health.`;
+    });
+  }
+}
 function finishCard(c, ctx) {
   // an item done, snoozed or dismissed stays off until its snooze runs out
   c.items = c.items.filter(it => !ctx.outcomes.has(`${c.kind}:${it.key}`));
   c.items.sort((a, b) => b.cents - a.cents);
+  sameNamesApart(c.items, ctx.personById);
   c.cents = c.items.reduce((n, it) => n + it.cents, 0);
   c.ids = [...new Set(c.items.flatMap(it => it.ids))];
   c.people = c.items.length;
@@ -1303,7 +1326,7 @@ function nextMoveFor(result, donorId) {
   return { kind: c.kind, title: c.title, rung: c.rung, rungLabel: c.rungLabel, why: c.words.why, item: it, words: { how: it.how ? howWords(it.how, it) : "" } };
 }
 
-module.exports = {
+module.exports = { sameNamesApart,
   RUNG_LABEL, RUNG_SENTENCE, STATUS_LABEL, RANK_ORDER, OUTCOME_DAYS, GIFT_TYPES, GIFT_TYPE_LABEL,
   computeInsights, ready, buildDeck, withDrift, withEventGuests, DECK_TABS, nextMoveFor, undatedNote, giftTypeOf, notAGift, readGift, rhythmOf, naturalCents, numbersIn, numbersOk, money, longDate,
 };

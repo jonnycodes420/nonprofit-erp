@@ -36,7 +36,7 @@ function GlossLine({ list }) {
 // browser; nothing on these pages sends anything anywhere.
 export function Tools() {
   return <>
-    <Hero eyebrow="Free tools" pillar={PILLAR[1]} crumbs={[["Resources", "/resources"], ["Free tools"]]} h="Free tools, <b>no signup.</b>" lede="Run them on your own numbers. Nothing you type leaves your browser." noCta />
+    <Hero eyebrow="Free tools" pillar={PILLAR[1]} crumbs={[["Resources", "/resources"], ["Free tools"]]} h="Free tools, <b>no signup.</b>" lede="Run them on your own numbers. Your file never leaves your browser. Only what you choose to send, like an email for the PDF, reaches us." noCta />
     <Cards list={[
       ["/tools/lost-and-found", "Lost & Found donor audit", "The people who stood with you last year, from your own giving export.", "drift"],
       ["/tools/lybunt-sybunt", "LYBUNT and SYBUNT finder", "Drop in a CSV of gifts and get both lists, ready to download.", "search"],

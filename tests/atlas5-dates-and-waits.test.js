@@ -136,6 +136,24 @@ function expected(phrase, today) {
     AD.dayWithWeekday(A.whenFromWords("next Tuesday", sunNight).date, sunNight) === "Tue, Nov 10", sunNight);
   ok("§1 and said on Saturday Nov 7 it is the same Tuesday", A.whenFromWords("next Tuesday", AD.todayIn("America/New_York", new Date("2026-11-08T02:00:00Z"))).date === "2026-11-10");
   ok("§1 \"we sat down\" names no day", A.whenFromWords("we sat down for coffee", "2026-11-08") === null);
+  // HONEST-6 item 6 (fleet: "plain words date parser read 'Nov 30' as Nov 30 2027"). A month and a day with no year
+  // mean the nearest such day; the past one when it is within the last 30 days. Each key worked out by hand.
+  const dec1 = AD.todayIn("America/New_York", new Date("2026-12-01T15:00:00Z"));   // Tue Dec 1 2026, 10 AM ET
+  const md = [
+    ["due Nov 30", dec1, "2026-11-30", "a day ago: overdue, not next year"],
+    ["call her 30 November", dec1, "2026-11-30", "day first"],
+    ["due Dec 1", dec1, "2026-12-01", "today is today"],
+    ["due Dec 5", dec1, "2026-12-05", "four days ahead"],
+    ["due Jan 5", dec1, "2027-01-05", "next month, across the year"],
+    ["due Nov 2", dec1, "2026-11-02", "29 days ago, still recent"],
+    ["due Oct 15", dec1, "2027-10-15", "47 days ago is too long ago: the next one"],
+    ["due Dec 28", "2027-01-03", "2026-12-28", "six days ago, across the year"],
+    ["due Feb 30", "2027-01-10", "2027-02-28", "a day past the month's end is its last day"],
+    ["due Nov 30", AD.todayIn("America/New_York", new Date("2026-12-01T03:00:00Z")), "2026-11-30", "10 PM Nov 30 in New York (Dec 1 in UTC) is today"],
+  ];
+  const mdMiss = md.filter(([w, t, want]) => (A.whenFromWords(w, t) || {}).date !== want).map(([w, t, want, why]) => ({ w, t, want, got: (A.whenFromWords(w, t) || {}).date, why }));
+  ok("§1 HONEST-6: a month and day with no year is the nearest such day, the past one within 30 days", mdMiss.length === 0, mdMiss);
+  ok("§1 HONEST-6: the recent past one says it is past", A.whenFromWords("due Nov 30", dec1).past === true && !A.whenFromWords("due Dec 5", dec1).past);
 
   await new Promise(r => mock.listen(MOCK, r));
   await new Promise(r => sink.listen(SINK, r));

@@ -30,6 +30,9 @@ const DEFAULTS = {
   setupDetail: "We move your donor file in, connect Stripe, QuickBooks and Outlook, and spend an hour with your team.",
 };
 const MONTH_TO_MONTH = "Month to month. No long contract.";
+// AGREE-1 item 4: an order whose first charge isn't the Agreement's thirty-day default says so on its
+// first-charge line, in its own words (the Agreement: "Unless your order names a different date").
+const OWN_DATE = "This is your first-charge date. It's set by this order, not the thirty-day default.";
 // The short version of the terms, as the mockup has it. The full Terms are linked beside it.
 const SHORT_TERMS = [
   "Your donors' data is yours. Export all of it any time, and we delete it when you leave.",
@@ -125,9 +128,10 @@ function buildSnapshot({ order, orderNumber: number, version, orgName, preparedB
       ? { key: "free", label: `Until ${first}`, detail: `Starts the day you sign. Nothing is charged before ${first}; cancel any time before then and you pay nothing.`, cents: 0, amount: "$0" }
       : { key: "free", label: `First ${f.freeDays} days`, detail: `Starts the day you sign. Cancel any time before ${first} and you pay nothing.`, cents: 0, amount: "$0" },
   ];
+  const ownDate = !!f.startOn || f.freeDays !== DEFAULT_FREE_DAYS;
   const total = {
     key: "first", label: `First charge, ${first}`, cents: f.firstChargeCents, amount: usd(f.firstChargeCents),
-    detail: `${f.setupWaived ? "" : `Your ${per === "year" ? "first year" : "first month"} and the ${usd(f.setupCents)} setup fee. `}${then} Cancel any time in two clicks from Settings.`,
+    detail: `${ownDate ? `${OWN_DATE} ` : ""}${f.setupWaived ? "" : `Your ${per === "year" ? "first year" : "first month"} and the ${usd(f.setupCents)} setup fee. `}${then} Cancel any time in two clicks from Settings.`,
   };
   return {
     orderNumber: number, version: Number(version) || 1, termsVersion: TERMS.version,
@@ -146,9 +150,14 @@ function buildSnapshot({ order, orderNumber: number, version, orgName, preparedB
     ...(order.agreementVersion ? { agreement: agreementFor(order.agreementVersion) } : {}),
   };
 }
+// AGREE-1 item 3: the Agreement as it is NOW, not as it was when the quote was made. An order opened
+// before a new version and signed after it shows, hashes and signs the new text (the page's stale
+// check reloads it once). `sha256` is the whole document's, the one /public/agreement serves and
+// terms_acceptances keeps, so the signed snapshot names exactly which version she agreed to.
 function agreementFor(version) {
   const a = require("../billing/customerAgreement").agreement();
-  return { version: a.ok ? a.version : version, text: a.ok ? require("./agreementBlock").bodyOf(a.text).body : "" };
+  return a.ok ? { version: a.version, sha256: a.sha256, text: require("./agreementBlock").bodyOf(a.text).body }
+    : { version, sha256: null, text: "" };
 }
 
 // The hash is of the snapshot with its keys in a fixed order, so the same order always
@@ -194,5 +203,5 @@ function updatedWords(at) {
   return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" })} at ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`;
 }
 
-module.exports = { TERM_WORDS, DEFAULTS, DEFAULT_FREE_DAYS, SHORT_TERMS, TERMS_VERSION: TERMS.version, validateOrder, orderNumber,
+module.exports = { OWN_DATE, agreementFor, TERM_WORDS, DEFAULTS, DEFAULT_FREE_DAYS, SHORT_TERMS, TERMS_VERSION: TERMS.version, validateOrder, orderNumber,
   buildSnapshot, snapshotSha, shownSha, snapshotText, signedStamp, updatedWords, canonical, usd };

@@ -8,7 +8,7 @@ import { handOver } from "./lib/justMade.js";   // FRESH-6 item 2
 import { portfolioBefore, portfolioAfter } from "./lib/portfolioRoutes.js";   // ACCESS-2B
 import { abortIfLeaving } from "./lib/leaving.js";   // FLAKE-3
 import { bodySentence } from "./lib/errorCodes.js";   // FLOWS-16 item 6
-import { formSaved } from "./lib/dirtyGuard";   // NUMBERS-11 item 6
+import { formSaved, writeStarted } from "./lib/dirtyGuard";   // NUMBERS-11 item 6; HONEST-6 item 6: only the form that sent it
 
 // GRANTS-1: one adapter for a legacy grant row, used by the first load and by
 // the Grants screen when it opens a grant created since (a planned renewal).
@@ -302,9 +302,10 @@ export async function apiFetch(path, options = {}) {
     const after = () => { writeGen++; kept.clear(); parked.clear(); handed.clear(); inFlight.clear(); forgetLists({ path, method, phase: "after" }); };
     const meta = {};   // LIVE-2: the server's X-Steward-Changed, read by apiFetchNow
     if (options.answer === "response") meta.raw = true;   // FRESH-5: apiWriteFile, a write whose answer is a file
+    const sentFrom = writeStarted();   // HONEST-6 item 6: the form whose press sent this write, if any
     return apiFetchNow(path, options, 0, meta).then(v => {
       after();
-      formSaved();   // NUMBERS-11 item 6: a write that landed is the form's save; its typing is no longer unsaved
+      formSaved(sentFrom);   // NUMBERS-11 item 6: a write that landed is its form's save; HONEST-6: only its own form's
       const w = kindsOfWrite(path, method, options.body, meta.changed);
       handOver(path, method, v);   // FRESH-6 item 2: a created row reaches the lists that show it at once
       announce(w);

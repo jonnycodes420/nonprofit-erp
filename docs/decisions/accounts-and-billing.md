@@ -132,6 +132,12 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   the subscription are created by the same webhook, with the same thirty days from signing, the
   same seven-day reminder and the same two-click cancel. There is no second org-creation path, and
   a signup that is never paid for leaves two rows and nothing else. (GTM-1a)
+- **The Agreement's prices are pricing.js's (AGREE-1).** `legal/customer-agreement.md` §2 is the one
+  place a price is written by hand (a contract is fixed per version). `tests/lib/agreementTable.js`
+  reads its table and record rule back against `shared/pricing.js` and `shared/numbers/records.js`;
+  `assertSurfacesAgree`'s `agreement` check holds it against Billing, /ops and an open order. A price
+  change is a new Agreement version in the same PR. An order shows the Agreement as it is now (version
+  and sha256 in its snapshot); an order opened before a bump reloads once, then signs on the new one.
 - **A click-through acceptance names a version AND a sha256.** `legal/customer-agreement.md` is
   served by `GET /public/agreement`; `customerAgreement.js` bumps `VERSION` with the document and
   `verifyVersion()` refuses a mismatch. Rows in `terms_acceptances` are append-only, carry the

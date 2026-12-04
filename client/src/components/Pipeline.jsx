@@ -293,8 +293,9 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
                       def={censusById("pipeline.open").sentence} testid="pipe-def-open" />
                 <Stat label="Weighted forecast" value={fmtFull(f.weighted)} sub="by stage" color={T.greenMid} empty={noOpen}
                       def={censusById("pipeline.weighted").sentence} testid="pipe-def-weighted" />
-                <Stat label="Closed this FY" value={fmtFull(f.wonThisPeriod)} sub={`${f.wonCount} won`} color={T.greenDk} empty={noWon}
-                      def={censusById("pipeline.closed").sentence} testid="pipe-def-closed" />
+                {/* HONEST-6 item 4: a real zero is $0 and the sentence Home's Major gifts card shows, never "Not set" */}
+                <Stat label="Closed this FY" value={fmtFull(f.wonThisPeriod)} sub={f.closedWords || `${f.wonCount} won`} color={T.greenDk}
+                      def={f.closedDefinition || censusById("pipeline.closed").sentence} testid="pipe-def-closed" />
               </div>
               {allEmpty && <div style={{ fontSize: 12, color: T.ink3, textAlign: "right", maxWidth: 360 }}>No asks recorded, the board tracks people, asks track money.</div>}
             </div>
