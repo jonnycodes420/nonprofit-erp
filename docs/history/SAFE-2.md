@@ -17,3 +17,12 @@ the in-app rule. (5) The workbook picker had no Pledges, and the Type column's w
 *created*, so a re-import that brought people back from the trash read "Steward 0": it now reads the run's created and
 restored people and its own gifts, and the receipt says "Brought back from the trash" on its own line. Tests extended,
 none new: giveedit1-pages §15, gifts1-money §5, thanks1 §4, real-shaped §I11.6 and §S6, six fleet files.
+
+## After merge: the staging re-check found item 2 blank on screen (SAFE-2b)
+
+The fleet's clicks on staging (build 0384546) showed the tribute stored right (type, name, linked honoree, Tell)
+but on neither person's screen. Three plumbing drops between the API and the page: the profile's gift mapper
+(`useProfilePipeline` `loadGiftsFull`) copied named fields and not `tribute_type`/`tribute_name`; `adaptDonor`
+(`client/src/api.js`) did not carry `honored_by`; and the Activity tab's "nothing logged yet" rule ignored it, so the
+honoree read "Start their story". gifts1-money §5's checks were green for the wrong reason: they proved the render
+code existed, not that data reached it. §5 now reads both lines in a browser.

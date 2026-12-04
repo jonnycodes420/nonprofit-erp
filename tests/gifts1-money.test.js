@@ -273,6 +273,30 @@ const inList = (list, id) => (list || []).some(p => p.id === id || (p.members ||
     ok("§5 the edit sends a removed tribute as null", /was2\.tribute\?\{tribute:null\}/.test(src("client/src/components/profile/useProfileGiving.jsx")));
     ok("§5 the gift row and the timeline say the tribute", /dp-gift-tribute/.test(src("client/src/components/profile/GivingTab.jsx")) && /tributeLine\(g\.tribute_type, g\.tribute_name\)/.test(src("client/src/components/MeetingPanels.jsx")));
 
+    // SAFE-2b: on screen, not only in the API. The staging re-check found the row and the honoree blank:
+    // the profile's gift mapper (useProfilePipeline loadGiftsFull) dropped tribute_type/tribute_name, and the
+    // honoree's Activity showed "Start their story" because nothingLogged ignored honored_by. Planted: drop
+    // tribute_type from loadGiftsFull → "the gift row says it" goes red.
+    if (!browserLegOrSkip(why, "(§5 browser leg)")) {
+      const lg = await api("POST", "/auth/login", null, { email: EMAIL, password: "loadtest1234" });
+      const { chromium } = require(PW);
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+        await page.addInitScript(([tk, u, o]) => {
+          localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o);
+        }, [lg.body.token, JSON.stringify(lg.body.user), JSON.stringify(lg.body.org)]);
+        await page.goto(`${APP}/donors/${giver}?tab=giving`, { waitUntil: "networkidle", timeout: 60000 });
+        await page.getByRole("tab", { name: /Giving/ }).first().click({ timeout: 10000 }).catch(() => {});
+        const rowLine = await page.locator(`#gift-${TG} [data-testid="dp-gift-tribute"]`).innerText({ timeout: 15000 }).catch(() => null);
+        ok("§5 on screen: the gift row says In honor of Cornelius Ambersmith", rowLine === "In honor of Cornelius Ambersmith", rowLine);
+        await page.goto(`${APP}/donors/${honoree}`, { waitUntil: "networkidle", timeout: 60000 });
+        const hl = await page.getByText(/Rufus Tallgrass gave \$60(\.00)? in their honor/).first().waitFor({ state: "visible", timeout: 20000 }).then(() => true, () => false);
+        ok("§5 on screen: the honoree's timeline says Rufus Tallgrass gave $60 in their honor", hl === true,
+          (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 600));
+      } finally { await browser.close(); }
+    }
+
     const audits = async () => (await q(`SELECT COUNT(*)::int n FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE $2`, [ORG, `%${TG}%`]))[0].n;
     const edits = async () => q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2 AND metadata->>'via' = 'gift_edit' ORDER BY created_at`, [ORG, giver]);
     const settle = () => new Promise(r => setTimeout(r, 1200));   // the audit row is written after the answer

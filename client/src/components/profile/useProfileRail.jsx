@@ -163,7 +163,8 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
   // task, file or meeting. The main column is one quiet start card, and the
   // "Nothing due" line and the empty timeline are not drawn.
   const nothingLogged=!!rel&&!giftLoading&&!giftReadErr&&gifts.length===0&&giftsFull.length===0&&pledges.length===0
-    &&Object.values(tlCounts).every(n=>!n)&&!(tasks||[]).length&&!(rel.upcoming||[]).length&&!rel.nextMeeting;
+    &&Object.values(tlCounts).every(n=>!n)&&!(tasks||[]).length&&!(rel.upcoming||[]).length&&!rel.nextMeeting
+    &&!((donor&&donor.honored_by)||[]).length;   // SAFE-2b: a gift given in their honor is on their timeline, so it isn't "Start their story"
   const nextMoveNode=<div className="dp2-nextmove"><ProfileNextMove donorId={donor.id} firstName={callName} isReadOnly={isReadOnly||!isTeam} quietNone={nothingLogged} onAfter={setAfterMove}
               aiOn={!!(org&&org.capabilities&&org.capabilities.ai)&&isTeam} onDraft={()=>{setSuggestOpen(true);getAI(donor,"nextmove",openForNextMove);}}/></div>;
   return { railNextNode, railPledgeNode, nothingLogged, nextMoveNode };
