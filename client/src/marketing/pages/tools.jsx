@@ -65,7 +65,8 @@ export function ToolLostAndFound() {
     <FaqS items={[
       ["Is my donor file uploaded?", "No. The file is read in your browser and the audit runs there. Two things can reach us, and only if you choose them: the name, email and organization you type to download the PDF, and, if you tick the box, four anonymous totals for the benchmark."],
       ["What file does it take?", "A CSV or Excel export (.csv, .xlsx or .xls) with one gift per row: who gave, when, and how much. Most donor systems and giving platforms can make one."],
-      ["What counts as slipping?", "Donors who gave in an earlier year and not this one, donors whose giving fell well below the year before, and monthly gifts that have missed three of their own months in a row."],
+      // SAFE-2 item 4: the same rule as the audit itself and the help article (shared/lostAndFoundRescue.js).
+      ["What counts as slipping?", "Donors past their own usual time between gifts, judged by their own rhythm, and monthly gifts that have stopped. Anyone who gave before but not in the last 12 months is lapsed and listed as Probably gone, even with one gift on file. That is the same rule Steward uses everywhere."],
       ["Do I need an account?", "No. The results are free and complete without one. The email form is only for the PDF copy."],
     ]} />
     <StatBand n={4} />
@@ -81,9 +82,19 @@ function useFields(init) {
   return [v, k => e => setV({ ...v, [k]: e.target.value })];
 }
 
+// SAFE-2 item 4: numbers that cannot make a rate get a plain sentence, never "-120.0%".
+export function retentionProblem(a, b, c) {
+  if (!(a > 0)) return "Enter how many donors gave last year, a number above 0.";
+  if (b < 0) return "Enter how many of them gave again, 0 or more.";
+  if (b > a) return "Gave again can't be more than last year's donors: they are counted from that same group.";
+  if (c < 0) return "Enter the average yearly gift, $0 or more.";
+  return null;
+}
 export function retentionMath(a, b, c) {
-  const r = a ? b / a * 100 : 0;
-  return { rate: r.toFixed(1) + "%", lift: usd(a * 0.05 * c), more: Math.round(a * 0.05) };
+  const problem = retentionProblem(a, b, c);
+  if (problem) return { problem, rate: null, lift: null, more: null };
+  const r = b / a * 100;
+  return { problem: null, rate: r.toFixed(1) + "%", lift: usd(a * 0.05 * c), more: Math.round(a * 0.05) };
 }
 export function lapsedMath(a, b, c) {
   return { lost: usd(a * b), back: usd(a * b * c / 100) };
@@ -139,8 +150,10 @@ export function ToolRetention() {
           <label>Average yearly gift ($)<input type="number" min="0" value={v.c} onChange={on("c")} /></label>
         </div>
         <div className="out" aria-live="polite">
-          <div className="big">{m.rate}</div><p>your retention, against 43.3% nationally in 2025</p>
-          <div className="big sm">{m.lift}</div><p>more each year from a five-point lift ({m.more} more donors giving again)</p>
+          {m.problem ? <p data-testid="keep-rate-problem">{m.problem}</p> : <>
+            <div className="big" data-testid="keep-rate">{m.rate}</div><p>your retention, against 43.3% nationally in 2025</p>
+            <div className="big sm">{m.lift}</div><p>more each year from a five-point lift ({m.more} more donors giving again)</p>
+          </>}
         </div>
       </div>
       <p className="srcnote">National figure: 43.3% overall retention in 2025, <A href={SRC.fep25[1]}>{SRC.fep25[0]}</A>.</p>

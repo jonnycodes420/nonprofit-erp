@@ -21,7 +21,8 @@
 "use strict";
 import { kindWords, saysSoftCredit } from "./importRowKind.js";
 
-const PLEDGE_RE = /\b(pledge|pledged|commitment|committed|promise|promised)\b/i;
+// SAFE-2 item 5: plurals too ("Pledges", "Commitments"), the way a workbook names its sheet of them.
+const PLEDGE_RE = /\b(pledges?|pledged|commitments?|committed|promises?|promised)\b/i;
 const PAYMENT_RE = /\b(payments?|pmts?|pymts?|paid|installments?|instalments?)\b/i;   // eKYROS writes "Pledge Pmt"
 
 // TYPES-1: read through the one word rule, so "pledge_payment" is a payment and "Pledge-Commitment" a pledge

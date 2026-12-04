@@ -861,18 +861,23 @@ async function recentGiftRuns(orgId, rows) {
 function peopleLine(r, summary) {
   const gifts = Number(r.gifts_created) || 0, rowsIn = Number(r.rows_in) || 0;
   const made = Number(r.donors_created) || 0;
-  const matched = summary.peopleMatched != null ? Number(summary.peopleMatched) || 0 : Number(r.donors_merged) || Number(summary.donorsMatched) || 0;
+  const matchedAll = summary.peopleMatched != null ? Number(summary.peopleMatched) || 0 : Number(r.donors_merged) || Number(summary.donorsMatched) || 0;
+  // SAFE-2 item 6: people brought back from the trash are matched by the reader, but they are their own line,
+  // never "already here" and never "added" (summary.restoredFromTrash, restoredPeople.js claimForImport).
+  const fromTrash = Math.min(matchedAll, (summary.restoredFromTrash || []).length), matched = matchedAll - fromTrash;
+  const counted = { peopleHere: matched, peopleFromTrash: fromTrash };
   // TYPES-1: rows_in is every row of the file now (people too), so a file of people is one whose receipt has no money rows
   const rc = summary.receipt && summary.receipt.parts ? summary.receipt.parts : null;
   const moneyRows = rc ? rc.gift + rc.pledge_payment + rc.refund + rc.pledge + rc.soft_credit + rc.already : rowsIn;
-  if (moneyRows || gifts || !(made + matched)) return { peopleRowsIn: null, peopleSentence: null };
+  if (moneyRows || gifts || !(made + matchedAll)) return { peopleRowsIn: null, peopleSentence: null, ...counted };
   const rowsP = summary.personRowsInFile != null ? Number(summary.personRowsInFile) || 0 : null;
-  const folded = rowsP != null ? Math.max(0, rowsP - made - matched) : 0;
+  const folded = rowsP != null ? Math.max(0, rowsP - made - matchedAll) : 0;
   const n = (k, w) => `${k.toLocaleString("en-US")} ${k === 1 ? w : w + "s"}`;
   const parts = [`${made.toLocaleString("en-US")} added`, `${matched.toLocaleString("en-US")} already here`];
+  if (fromTrash) parts.push(`${fromTrash.toLocaleString("en-US")} brought back from the trash`);
   if (folded) parts.push(`${n(folded, "row")} for someone named on another row`);
-  return { peopleRowsIn: rowsP, peopleMatched: matched,
-           peopleSentence: `${rowsP != null ? n(rowsP, "row") + " of people" : `${(made + matched).toLocaleString("en-US")} ${made + matched === 1 ? "person" : "people"}`} in the file = ${parts.join(" + ")}. No gifts in this file.` };
+  return { peopleRowsIn: rowsP, peopleMatched: matched, ...counted,
+           peopleSentence: `${rowsP != null ? n(rowsP, "row") + " of people" : `${(made + matchedAll).toLocaleString("en-US")} ${made + matchedAll === 1 ? "person" : "people"}`} in the file = ${parts.join(" + ")}. No gifts in this file.` };
 }
 
 // One run, with the receipt exactly as it was shown.

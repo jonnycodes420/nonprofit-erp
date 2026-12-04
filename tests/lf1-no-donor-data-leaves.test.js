@@ -154,16 +154,18 @@ global.Image = function () { calls.push({ how: "Image", args: [] }); };
     ok("§6 call this month: further past, or a recurring gift that stopped",
        names("month") === "Leopold Danvers, Wren Albury", names("month"));
     ok("§6 probably gone: lapsed, no gift in the last 12 months",
-       names("gone") === "Imogen Hale, Sabine Thorne, Bertram Quill, Cyrus Fenwick, Agnes Pyle, Rupert Gale", names("gone"));
-    ok("§6 the dollars per group are a year of giving: $1,000, $2,600, $13,000",
-       g("week").cents === 100000 && g("month").cents === 260000 && g("gone").cents === 1300000,
+       names("gone") === "Imogen Hale, Sabine Thorne, Silas Moor, Bertram Quill, Cyrus Fenwick, Agnes Pyle, Rupert Gale", names("gone"));
+    // SAFE-2 item 4: one rule for the public tool and the in-app list. Silas Moor's one gift is over 12 months
+    // old, so he is lapsed (Probably gone, $2,500); Pippa Lowe's one gift is recent, so she is still not judged.
+    ok("§6 the dollars per group are a year of giving: $1,000, $2,600, $15,500",
+       g("week").cents === 100000 && g("month").cents === 260000 && g("gone").cents === 1550000,
        [g("week").cents, g("month").cents, g("gone").cents]);
-    ok("§6 …and the overall figure foots to the three groups, $16,600 across 9 donors",
-       plan.atRiskCents === 1660000 && plan.atRiskCount === 9 && plan.atRisk === "$16,600", plan.atRisk);
+    ok("§6 …and the overall figure foots to the three groups, $19,100 across 10 donors",
+       plan.atRiskCents === 1910000 && plan.atRiskCount === 10 && plan.atRisk === "$19,100", plan.atRisk);
     ok("§6 each group opens exactly the donors it counts",
        plan.groups.every(x => x.count === x.rows.length && x.cents === x.rows.reduce((a, r) => a + r.yearCents, 0)));
-    ok("§6 one-gift donors are counted as not judged, never guessed into a group",
-       plan.notJudged === 2 && !["Pippa Lowe", "Silas Moor"].some(n => plan.groups.some(x => x.rows.some(r => r.name === n))),
+    ok("§6 a one-gift donor inside the last 12 months is not judged, never guessed into a group",
+       plan.notJudged === 1 && !["Pippa Lowe"].some(n => plan.groups.some(x => x.rows.some(r => r.name === n))),
        plan.notJudgedSentence);
     ok("§6 donors on time are in no group",
        !["Esme Carver", "Hugo Banks"].some(n => plan.groups.some(x => x.rows.some(r => r.name === n))));

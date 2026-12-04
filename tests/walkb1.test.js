@@ -70,6 +70,7 @@ const person = (id, name, f = {}) => q(
   const PH = await imp("shared", "placeholderCopy.js");
   const made = await api("POST", "/campaigns/from-template", tok, { template: "yearend" });
   ok("§1 the year-end template stands up its page", made.status === 201 && made.body.slug, made.body);
+  await api("PUT", `/giving-pages/${made.body.pageId}`, tok, { status: "active" });   // SAFE-2 item 1: a new page is a Draft until someone publishes it.
   const pub = await api("GET", `/org/${SLUG}/giving-page/${made.body.slug}/public`, null);
   ok("§1 the template's public page carries no hint", pub.status === 200 && !HINT.test(JSON.stringify(pub.body)), (JSON.stringify(pub.body).match(/.{40}Write two or three.{40}/) || [])[0]);
   ok("§1 …and keeps its own words", /last chance to give/.test(JSON.stringify(pub.body)));
