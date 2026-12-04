@@ -15,6 +15,8 @@ export function atlasStatus() {
 export const atlasName = () => known.name;
 
 // A line's link -> navigateTo(tab, opts). Every line opens where it happened.
+export { SUGGESTED_QUESTIONS } from "../../../shared/atlas.js";   // ATLAS-15 item 4
+
 export function linkTarget(link) {
   if (!link || !link.tab) return null;
   switch (link.tab) {
@@ -23,8 +25,10 @@ export function linkTarget(link) {
     case "journeys": return ["journeys", { journeyId: link.journeyId }];
     case "groups": return ["groups", link.groupId ? { groupId: link.groupId } : {}];
     // SENDS-3 item 4: Open list, the People list narrowed to one answer's people (nothing made).
-    case "people": return ["donors", { people: "everyone", fromAtlas: link.actionId }];
-    case "tasks": return ["tasks", {}];
+    case "people": return ["donors", { people: link.people || "everyone", ...(link.actionId ? { fromAtlas: link.actionId } : {}) }];
+    // ATLAS-15 item 1: a count opens the view it matches (Tasks' Overdue, a report for its year).
+    case "tasks": return ["tasks", link.view ? { view: link.view, ...(link.scope ? { scope: link.scope } : {}) } : {}];
+    case "reports": return ["reports", link.report ? { report: link.report, year: link.year, yearMode: link.yearMode } : {}];
     case "communications": return ["communications", { subtab: "milestones", highlightDraftId: link.draftId }];
     case "data-health": return ["donors", { view: "health" }];
     // TOP100-1: the list, and a person's plan of care with Atlas's proposal waiting on it.

@@ -2426,6 +2426,54 @@
    "test": "tests/fleet/W-1201-Imports-06.test.js",
    "words": "receipt file totals exclude the total row and email row so they do not match the file's raw total.",
    "evidence": ".claude/reports/HONOR-1.md"
+  },
+  {
+   "id": "W-1202-Atlas-01",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1202-Atlas-01.test.js",
+   "words": "'How many tasks are overdue?' answered 108 against the Tasks page's 75, five sightings ... Atlas prints its filter ('not done, due date before December 3, 2026') so the user cannot see the disagreement.",
+   "evidence": ".claude/reports/ATLAS-15.md"
+  },
+  {
+   "id": "W-1202-Atlas-02",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1202-Atlas-02.test.js",
+   "words": "Headcounts: people 132 vs 130, donors 73 vs 72 ... fiscal year givers 57 vs 56 ... a contacts question answered with the people count (132 vs 58). Unthanked gifts 267 vs the queue's 198 / $26,360.70.",
+   "evidence": ".claude/reports/ATLAS-15.md"
+  },
+  {
+   "id": "W-1202-Atlas-03",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1202-Atlas-03.test.js",
+   "words": "Average gift $245.59 vs the true $246.66: Atlas divides FY giving by 230 rows instead of 229 gifts (the refund row is still counted as a gift in the divisor).",
+   "evidence": ".claude/reports/ATLAS-15.md"
+  },
+  {
+   "id": "W-1203-Atlas-01",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1203-Atlas-01.test.js",
+   "words": "One click on Record: no confirmation dialog, no amount confirmation ... It created a real $6,345 gift ... the gift's own note says 'Ottoline Fenwhistle gave $6,345.50 today' but the gift was recorded at exactly $6,345.00.",
+   "evidence": ".claude/reports/ATLAS-15.md"
+  },
+  {
+   "id": "W-1203-Atlas-02",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1203-Atlas-02.test.js",
+   "words": "'What should I do today?' refused as a category (task/action advice), twice.",
+   "evidence": ".claude/reports/ATLAS-15.md"
+  },
+  {
+   "id": "W-1203-Atlas-03",
+   "status": "fixed",
+   "build": "ATLAS-15",
+   "test": "tests/fleet/W-1203-Atlas-03.test.js",
+   "words": "'Why did retention change this year?' is answered with invented figures: '60% this year against 13% a year ago' on a universe of 5 people, against the Home card's 5 of 16.",
+   "evidence": ".claude/reports/ATLAS-15.md"
   }
  ]
 }

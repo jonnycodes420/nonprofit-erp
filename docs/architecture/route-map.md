@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1874 routes · 280 screens · 0 Two sources rows
+1876 routes · 281 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -233,7 +233,7 @@ None.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `POST /atlas` | `routes/atlas.js` | `server/atlas/answers.js` priorContext()<br>`server/atlas/briefAsk.js` read()<br>`server/atlas/campaignAsk.js` read()<br>`server/atlas/givingTotal.js` parseGivingQuestion()<br>`server/atlas/grounded.js` questionSteps()<br>`server/atlas/groupAsk.js` read()<br>`server/atlas/inContext/index.js` read()<br>`server/atlas/progress.js` lap(), set()<br>`server/atlas/resume.js` donorIdsOf(), personInConversation()<br>`server/atlas/rowsSteps.js` read()<br>`server/auth/roleRules.js` atlasRefusal()<br>`server/figures/engine.js` orgTz()<br>→ `server/figures/index.js`, `server/figures/registry.js`, `server/numbers/numbers.js`, `shared/numbers/answerUnit.js`, `shared/numbers/drift.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundLines.js`, `shared/numbers/gaveOver.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `POST /atlas` | `routes/atlas.js` | `server/atlas/answers.js` priorContext()<br>`server/atlas/briefAsk.js` read()<br>`server/atlas/campaignAsk.js` read()<br>`server/atlas/followPeriod.js` rewrite()<br>`server/atlas/givingTotal.js` parseGivingQuestion()<br>`server/atlas/grounded.js` questionSteps()<br>`server/atlas/groupAsk.js` read()<br>`server/atlas/inContext/index.js` read()<br>`server/atlas/progress.js` lap(), set()<br>`server/atlas/resume.js` donorIdsOf(), personInConversation()<br>`server/atlas/rowsSteps.js` read()<br>`server/auth/roleRules.js` atlasRefusal()<br>`server/figures/engine.js` orgTz()<br>→ `server/figures/index.js`, `server/figures/registry.js`, `server/numbers/numbers.js`, `shared/numbers/answerUnit.js`, `shared/numbers/drift.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundLines.js`, `shared/numbers/gaveOver.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /atlas/:id` | `routes/atlas.js` | the handler itself |
 | `POST /atlas/:id/all` | `routes/atlas.js` | the handler itself |
 | `POST /atlas/:id/answer` | `routes/atlas.js` | `server/atlas/answers.js` priorContext()<br>`server/atlas/resume.js` personInConversation()<br>→ `shared/numbers/answerUnit.js`, `shared/numbers/drift.js`, `shared/numbers/firstGift.js`, `shared/numbers/giftCount.js`, `shared/numbers/lastGift.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/periodAmounts.js` |
@@ -242,19 +242,21 @@ None.
 | `POST /atlas/:id/group` | `routes/atlas.js` | `server/atlas/groupAsk.js` runPlan()<br>→ `shared/numbers/gaveOver.js` |
 | `POST /atlas/:id/save` | `routes/atlas.js` | `server/atlas/proposal.js` claimProposal(), mergeEdits() |
 | `POST /atlas/:id/undo` | `routes/atlas.js` | the handler itself |
+| `GET /atlas/actions/:id/confirm` | `server/atlas/giftConfirm.js` | the handler itself |
 | `POST /atlas/actions/:id/dismiss` | `routes/atlas.js` | `server/atlas/waiting.js` discardProposal() |
 | `POST /atlas/actions/:id/group` | `routes/atlas.js` | `server/atlas/answers.js` groupName()<br>→ `shared/numbers/answerUnit.js`, `shared/numbers/drift.js`, `shared/numbers/firstGift.js`, `shared/numbers/giftCount.js`, `shared/numbers/lastGift.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/periodAmounts.js` |
 | `GET /atlas/actions/:id/list` | `routes/atlas.js` | the handler itself |
 | `POST /atlas/actions/:id/no` | `routes/atlas.js` | the handler itself |
+| `POST /atlas/actions/:id/separate` | `server/atlas/giftConfirm.js` | the handler itself |
 | `POST /atlas/actions/:id/undo` | `routes/atlas.js` | the handler itself |
-| `POST /atlas/actions/:id/yes` | `routes/atlas.js` | the handler itself |
-| `GET /atlas/activity` | `routes/atlas.js` | `server/atlas/bellUndo.js` withUndo()<br>`server/atlas/waiting.js` openQuestions()<br>`server/mail/emailTogether.js` openMentions() |
+| `POST /atlas/actions/:id/yes` | `routes/atlas.js` | `server/atlas/giftConfirm.js` readConfirm(), sheet()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js` |
+| `GET /atlas/activity` | `routes/atlas.js` | `server/atlas/bellUndo.js` withUndo()<br>`server/atlas/giftConfirm.js` foldLines()<br>`server/atlas/waiting.js` openQuestions()<br>`server/mail/emailTogether.js` openMentions()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js` |
 | `GET /atlas/conversation` | `server/atlas/conversation.js` | the handler itself |
 | `POST /atlas/conversation/start-over` | `server/atlas/conversation.js` | the handler itself |
 | `POST /atlas/fixes/:id/approve` | `server/atlas/inContext/index.js` | `server/atlas/inContext/hardLines.js` |
 | `POST /atlas/fixes/:id/discard` | `server/atlas/inContext/index.js` | `server/atlas/inContext/hardLines.js` |
 | `POST /atlas/fixes/:id/undo` | `server/atlas/inContext/index.js` | `server/atlas/inContext/hardLines.js` |
-| `GET /atlas/notes` | `routes/atlas.js` | `server/atlas/bellUndo.js` withUndo() |
+| `GET /atlas/notes` | `routes/atlas.js` | `server/atlas/bellUndo.js` withUndo()<br>`server/atlas/giftConfirm.js` foldLines()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js` |
 | `POST /atlas/notes/seen` | `routes/atlas.js` | the handler itself |
 | `GET /atlas/progress/:key` | `routes/atlas.js` | `server/atlas/progress.js` getShared() |
 | `GET /atlas/status` | `routes/atlas.js` | `server/shared/stagingEnv.js` isStaging() |
@@ -2098,7 +2100,7 @@ None.
 | `GET /voice/memos/:id` | `routes/voice.js` | the handler itself |
 | `POST /voice/memos/:id/all` | `routes/voice.js` | the handler itself |
 | `POST /voice/memos/:id/cards/:cardId/no` | `routes/voice.js` | the handler itself |
-| `POST /voice/memos/:id/cards/:cardId/yes` | `routes/voice.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `POST /voice/memos/:id/cards/:cardId/yes` | `routes/voice.js` | `server/atlas/giftConfirm.js` readConfirm()<br>`server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/defaultFund.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /voice/memos/:id/people` | `routes/voice.js` | the handler itself |
 | `POST /voice/memos/:id/runs` | `routes/voice.js` | the handler itself |
 | `POST /voice/memos/:id/undo` | `routes/voice.js` | the handler itself |
@@ -2267,6 +2269,7 @@ None.
 | `client/src/components/ApiKeysPanel.jsx` | `DELETE /api-keys/:id`, `GET /api-keys/scopes`, `GET /api-keys`, `POST /api-keys` |
 | `client/src/components/AskPanel.jsx` | `DELETE /ask/pins/:id`, `GET /ask/pins`, `GET /ask/suggestions`, `GET /saved-dashboards`, `POST /ask/pins`, `POST /ask/save-to-dashboard`, `POST /ask`, `POST /donors/:id/threads`, `POST /saved-dashboards` |
 | `client/src/components/atlas/AtlasAnswer.jsx` | `POST /atlas/actions/:id/group` |
+| `client/src/components/atlas/GiftConfirm.jsx` | `GET /atlas/actions/:id/confirm` |
 | `client/src/components/AtlasNote.jsx` | `GET /atlas/:id`, `GET /atlas/activity`, `GET /atlas/notes`, `POST /atlas/notes/seen` |
 | `client/src/components/AtlasSettings.jsx` | `GET /agent/instructions`, `GET /atlas/:id`, `GET /atlas/status`, `POST /agent/instructions` |
 | `client/src/components/Auctions.jsx` | `DELETE /auction-items/:id`, `GET /auction-items/:id/winner-preview`, `GET /auctions/:id`, `GET /auctions`, `POST /auction-items/:id/in-kind`, `POST /auction-items/:id/winner`, `POST /auction-refund-flags/:id/resolve`, `POST /auctions/:id/closing-note`, `POST /auctions/:id/items`, `POST /auctions/:id/winner-emails`, `POST /auctions`, `POST /milestone-drafts/:id/send`, `PUT /auction-items/:id`, `PUT /auctions/:id` |

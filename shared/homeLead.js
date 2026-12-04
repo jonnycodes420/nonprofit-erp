@@ -213,10 +213,12 @@ export function doors(f) {
     : { why: null, what: { line: `${c.label} is ${money(diff)} ahead of last year at this point.`, question: (c.question && c.question.what) || "What is working this year?" } };
 }
 
+// ATLAS-15 item 4: "What should I do today?" is the question a director asks first, so it is the first one offered
+// (answered from This week's five and the Thread's Today, server/atlas/todayAsk.js; shared/atlas.js SUGGESTED_QUESTIONS).
 export function tries(f) {
-  if (f.season) return ["Who gave last December but not this one?", "How much is left on the year-end goal?", "Who should I call today?"];
+  if (f.season) return ["What should I do today?", "Who gave last December but not this one?", "How much is left on the year-end goal?"];
   // SWEEP-1: a question every org can ask (the Annual Fund was offered to orgs without one)
-  const t = ["Who should I call this week?", "How much have we raised this year?"];
+  const t = ["What should I do today?", "How much have we raised this year?"];
   const m = (f.meetings || []).find(x => x.person);
   if (m) t.push(`What did ${first(m.person.name)} give last year?`);
   else if ((f.gifts || [])[0]) t.push("Who hasn't been thanked yet?");
