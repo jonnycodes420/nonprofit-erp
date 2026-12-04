@@ -128,7 +128,7 @@ const lead = async (tok, iso) => {
     // yet confirmed can outrank a $2,500 call; the call is in the top three.
     const call = (d3.body.ranked || []).findIndex(x => x.key === "seasonCall:d_h2_wil");
     ok("§3 the first of them, Wilhelmina, is a call in the top three", call >= 0 && call <= 2, d3.body.ranked);
-    ok("§3 the October suggestions give way to the season's", (d3.body.tries || [])[0] === "Who gave last December but not this one?", d3.body.tries);
+    ok("§3 the October suggestions give way to the season's (after ATLAS-15's \"What should I do today?\", always first)", (d3.body.tries || [])[0] === "What should I do today?" && (d3.body.tries || [])[1] === "Who gave last December but not this one?", d3.body.tries);
 
     // §4 A day with nothing on it.
     const q4 = await lead(dir, at(QUIET, "09:00"));

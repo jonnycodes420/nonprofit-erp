@@ -24,6 +24,11 @@ import { READING_OFF } from "./atlasReading.js";   // ATLAS-10 item 7   // ATLAS
 import { aboutInstruction } from "./draftAbout.js";
 import AMOUNT from "./numbers/amount.js";   // MONEY-1: the one amount reader   // FLOWS-18: the About note opens the draft
 
+// ATLAS-15 item 4: the questions Atlas offers before anything is asked. The first is the one a director asks first,
+// answered from This week's five and the Thread's Today (server/atlas/todayAsk.js); the rest are counts answered
+// by their screens' own functions (server/atlas/screenCount.js). Each is a read: asking it writes nothing.
+export const SUGGESTED_QUESTIONS = ["What should I do today?", "How many tasks are overdue?", "How many gifts are waiting to be thanked?"];
+
 export const ATLAS_DEFAULT_NAME = "Atlas";
 
 // ── WHAT A STEP CAN BE ─────────────────────────────────────────────────────

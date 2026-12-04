@@ -382,3 +382,13 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **AI off changes nothing here.** The facts, the card and the write come from code; the sentences are templates.
 - **One home for "Not yet on a deposit".** `server/finance/notYetDeposited.js` is Finance's set, the deposit match's
   candidates and the record route's check.
+
+## ATLAS-15 · Atlas says the screen's number, and a gift waits for a confirm (2026-12-03)
+
+- A count Atlas states is read through the route the screen calls, as the person asking (`server/atlas/screenCount.js`),
+  and the answer names the screen and links to it. No `COUNT(` query is added to `server/atlas/` (arch-check
+  `atlas-counts`). A new count family adds its screen to `screenCount.js`.
+- An Atlas gift suggestion is written only with the person's confirm of its amount and date (`server/atlas/giftConfirm.js`);
+  the amount is her words read by `shared/numbers/amount.js`, never the model's. Do all never records a gift.
+- A rate Atlas or Home's Ask states is the Reports figure; under 10 people in either year it says the group is too small
+  to call a trend and gives the counts (`retentionAsk.js`, `homeAsk.js`).

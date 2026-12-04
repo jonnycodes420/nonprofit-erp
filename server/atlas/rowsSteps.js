@@ -12,12 +12,19 @@ const WR = require("./whyRows");
 const POP = require("./populations");
 const A = require("../shared/auditTrail");
 
-const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention"]);   // ATLAS-13 items 1 and 4: retention, period_total
+const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention", "screen_count", "today_plan"]);   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
 
 // The steps her words make, or null. `prior`: AN.priorContext's (the request before).
 function read(text, prior) {
   const fu = prior && prior.id ? WR.followUp(text) : null;
   if (fu) return [{ kind: "prior_rows", mode: fu, follows: prior.id, words: text }];
+  // ATLAS-15 item 1: a standalone count (tasks, people, donors, contacts, this fiscal year's givers, gifts
+  // waiting to be thanked, recurring plans) is the screen's own number, read in code (screenCount.js).
+  const sc = require("./screenCount").read(text);
+  if (sc) return [sc];
+  // ATLAS-15 item 4: "what should I do today?" is This week's five, then the Thread's Today (todayAsk.js).
+  const td = require("./todayAsk").read(text);
+  if (td) return [td];
   // ATLAS-13 item 4: "how much did we raise in 2026 / this fiscal year / since September 1", read before a campaign name.
   const total = require("./orgTotal").read(text);
   if (total) return [total];
@@ -33,9 +40,13 @@ function read(text, prior) {
 }
 
 // Runs one of KINDS. `log(a)` writes the line and returns its id; `save(id, answer)` keeps the answer.
-async function run(st, { log, save, get, query, orgId, parse }) {
+async function run(st, { log, save, get, query, orgId, parse, role }) {
   let out;
-  if (st.kind === "prior_rows") {
+  if (st.kind === "screen_count") {
+    out = await require("./screenCount").run(st, { get, role });
+  } else if (st.kind === "today_plan") {
+    out = await require("./todayAsk").run(st, { get });
+  } else if (st.kind === "prior_rows") {
     let prior = await WR.lastAnswer(query, orgId, st.follows, parse);
     // ATLAS-10 item 1: "Tell me more" after a person's brief shows more (every open item, more
     // conversations), never "that's everything" while the brief was holding lines back.

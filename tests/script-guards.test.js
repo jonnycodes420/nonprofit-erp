@@ -385,6 +385,8 @@ const PROD_READONLY = [
   "ledger1-stale-gift-text",
   // ATLAS-10: lists gifts and ledger rows of exactly one cent, with who wrote them; SELECTs only.
   "atlas10-penny-rows",
+  // ATLAS-15: lists gifts recorded from an Atlas suggestion without the cents in her words; SELECTs only, ids and amounts.
+  "atlas15-dropped-cents",
   // MAIL-1: what each org's mail would do, in a READ ONLY transaction, counts and org names only.
   "mail-preflight",
   // NUMBERS-1: checks an org's numbers against its gifts; SELECTs only, counts-only with --counts.
