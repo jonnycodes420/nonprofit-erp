@@ -269,9 +269,14 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     const rows = await page.evaluate(() => [...document.querySelectorAll('[data-testid="page-card"],[data-testid="volunteer-page-card"],[data-testid="org-donation-share"]')]
       .map(c => [...c.querySelectorAll('[data-testid="page-action"]')].map(b => b.textContent.trim())));
     const want = JSON.stringify(["Edit in editor", "Open page", "Copy link", "QR and embed"]);   // FIX-39: one label everywhere
-    const [{ n: cards }] = await q(`SELECT COUNT(*)::int AS n FROM giving_pages WHERE org_id=$1 AND status='active'`, [ORG]);
+    // SAFE-2: a new page is born a Draft and has its card like a live one, so "every page" counts both.
+    const [{ n: cards }] = await q(`SELECT COUNT(*)::int AS n FROM giving_pages WHERE org_id=$1 AND status IN ('active','draft')`, [ORG]);
     ok("§12 a card for every page, and one for the donation form", rows.length === cards + 1, { rows: rows.length, cards });
-    ok("§12 every card has the same four buttons", rows.length > 0 && rows.every(r => JSON.stringify(r) === want), rows);
+    // SAFE-2: a Draft has nothing to open yet, so its card has the same buttons less "Open page" (Fundraising.jsx `live`).
+    const [{ n: drafts }] = await q(`SELECT COUNT(*)::int AS n FROM giving_pages WHERE org_id=$1 AND status='draft'`, [ORG]);
+    const wantDraft = JSON.stringify(["Edit in editor", "Copy link", "QR and embed"]);
+    ok("§12 every card has the same four buttons (a Draft's less Open page)", rows.length > 0 && rows.every(r => JSON.stringify(r) === want || JSON.stringify(r) === wantDraft)
+      && rows.filter(r => JSON.stringify(r) === wantDraft).length === drafts, { rows, drafts });
 
     // §13 FIX-45 — the cover photo is the picture at the TOP of the public
     // page, above the gift form, in a 16:9 box, on a desktop and a phone. It
