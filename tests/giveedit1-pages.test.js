@@ -238,6 +238,8 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       const r3 = await api("PUT", `/giving-pages/${id}`, tok, { status: "active" });
       ok("§15 Publish is refused with Stripe not connected", r3.status === 409 && r3.body.sentence === NOT_LIVE, r3.status);
     } finally { await q(`UPDATE orgs SET stripe_connected=true WHERE id=$1`, [ORG]); }
+    const emb = await api("GET", `/forms/${id}/public`, null);
+    ok("§15 its embed address says the same, never \"This form is closed.\"", emb.body && emb.body.closed === true && emb.body.message === "This page isn't live yet.", emb.body);
     const r4 = await api("POST", `/giving-pages/${id}/page/publish`, tok, {});
     const [st2] = await q(`SELECT status FROM giving_pages WHERE id=$1`, [id]);
     ok("§15 with Stripe ready, Publish makes the page live", r4.status === 200 && st2.status === "active", { status: r4.status, page: st2.status, body: r4.body });

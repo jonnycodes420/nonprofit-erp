@@ -1826,7 +1826,7 @@ app.get("/forms/:id/public", wrap(async (req, res) => {
       closed: true,
       // Enough to render the line in the org's own colours rather than Steward's.
       org: { name: orgName, slug: page.org_slug, theme: giveThemePayload(page) },
-      message: "This form is closed.",
+      message: page.status === "draft" ? PL.DRAFT_PUBLIC_SENTENCE : "This form is closed.",   // SAFE-2: a Draft is not live yet, not closed
     });
   }
   const funds = await query("SELECT id, name FROM fin_funds WHERE org_id=? AND retired_at IS NULL ORDER BY name ASC", [page.org_id]);

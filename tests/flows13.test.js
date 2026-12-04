@@ -86,6 +86,8 @@ const JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP/////////
     br.status === 200 && pub.status === 404 && pub.body.notOpen === true && pub.body.brand && pub.body.brand.logo === JPEG && /Tidepool/.test(pub.body.brand.name || ""), { status: pub.status, brand: pub.body.brand && { ...pub.body.brand, logo: (pub.body.brand.logo || "").slice(0, 24) } });
   const gp = await api("POST", "/giving-pages", tok, { title: "Tidepool spring appeal" });
   const pageId = gp.body && (gp.body.id || (gp.body.page && gp.body.page.id));
+  // SAFE-2 item 1: a new page is a Draft until someone publishes it; the form preview here is of a live page.
+  if (pageId) await q(`UPDATE giving_pages SET status='active' WHERE id=$1 AND org_id=$2`, [pageId, ORG]);
   ok("§2 Brand kit lists every place the logo appears, the not-open page and the form on her site among them",
     /LOGO_PLACES/.test(read("client/src/components/BrandKit.jsx")) && /Not open yet/.test(read("client/src/components/BrandKit.jsx")) && /donation form on your website/.test(read("client/src/components/BrandKit.jsx")));
 
