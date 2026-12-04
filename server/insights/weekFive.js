@@ -173,6 +173,8 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     }
     const total = ((ctx.deck && ctx.deck.tabs) || []).reduce((n, t) => n + (Number(t.count) || 0), 0);
     const inWeek = new Set(rows.map(r => r.donor_id));
+    // HONEST-6 item 5: each stake is a figure source's value, so it opens its rows (server/insights/fiveStake.js).
+    if (!preview) await require("./fiveStake").stakeFigures(query, orgId, [...open.slice(0, FIVE), ...done], ctx.asOf);
     const more = Math.max(0, total - live.length - rows.filter(r => r.state !== "open" && r.state !== "done" && ctx.ranked.some(c => c.lead === r.donor_id)).length);
     return {
       asOf: ctx.asOf, weekOf: ctx.weekOf, preview, sentence: SENTENCE, open: open.slice(0, FIVE), done, shown: Math.min(FIVE, open.length + done.length),

@@ -129,7 +129,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
   return (
     <section data-testid={testid} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div>
-        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{title}{rows.length ? ` (${rows.length})` : ""}</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{title}{rows.length ? <span data-testid="ty-drafts-count"> · {rows.length.toLocaleString("en-US")} {rows.length === 1 ? "draft" : "drafts"}</span> : ""}</div>
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>
           {intro || "Steward wrote these for you. Read one, send it from your own email, then mark it sent."}
         </div>

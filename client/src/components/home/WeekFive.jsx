@@ -8,6 +8,7 @@
 // and Doesn't fit bring in the next in rank. Under the card, how many more
 // people have a next move, and See all opens the four-tab deck (`Deck`, the
 // moves deck, kept whole as its own view). Nothing here sends.
+import { Figure } from "../Figure";   // HONEST-6 item 5
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { retryImport } from "../../lib/lazyRetry";
 import { apiFetch, apiWriteQuiet, takeParked } from "../../api";
@@ -104,7 +105,10 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
     try { navigator.clipboard.writeText(r.say).then(done, () => setMsg({ text: "Your browser didn't allow copying. Select the words and copy them.", err: true })); }
     catch { setMsg({ text: "Your browser didn't allow copying. Select the words and copy them.", err: true }); }
   };
-  const fig = r => <span style={{ whiteSpace: "nowrap" }}><b data-testid="five-stake" style={{ fontVariantNumeric: "tabular-nums", color: T.ink }}>{r.stakeWords}</b><span style={{ color: T.ink3, fontSize: 13 }}>{" " + r.figureWords}</span></span>;
+  // HONEST-6 item 5: the stake opens its rows (the open ask, or the year's gifts), from the server's source.
+  const fig = r => <span style={{ whiteSpace: "nowrap" }}><b data-testid="five-stake" style={{ fontVariantNumeric: "tabular-nums", color: T.ink }}>{r.stakeSource
+    ? <Figure variant="inline" kind="money" whole value={r.stakeCents / 100} label={`${r.name}: ${r.figureWords}`} definition={r.stakeDefinition} source={r.stakeSource} figureKey="home-five-stake" why={false} />
+    : r.stakeWords}</b><span style={{ color: T.ink3, fontSize: 13 }}>{" " + r.figureWords}</span></span>;
 
   return (
     <div ref={boxRef} style={{ display: "flex", flexDirection: "column", gap: 12 }}>

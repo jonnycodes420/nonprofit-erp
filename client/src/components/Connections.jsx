@@ -1158,13 +1158,16 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     // Square is listed only where it is live: an unconnected Square card on a
     // deployment with no Square app is a button that cannot finish.
     if (c.provider === "square" && (status === "not_connected" || status === "unavailable") && oauthNotReady(c)) continue;
-    cards.push({ key, section: isFile || c.kind === "statements" ? "files" : sectionOf(c), provider: c.provider, flow: status === "attention" ? null : c.flow,
+    const section = isFile || c.kind === "statements" ? "files" : sectionOf(c);
+    cards.push({ key, section, provider: c.provider, flow: status === "attention" ? null : c.flow,
       icon: c.kind === "own_stripe" ? "stripe" : c.kind === "source" || c.kind === "statements" ? key : c.kind,
       name: c.label, line: c.subtitle, status, badge: status === "attention" ? { state: "attention", label: "Needs attention", reason: null } : c.badge,
       reason: reason || (c.kind === "statements" ? lastFileLine(c) : "") || (isFile && c.flow && c.connected ? c.flow.sentence : ""),
       synced: sinceWord(c.lastSyncedAt || c.lastSentAt || c.lastGiftDate), button, proof: c.proof || null,
       // HONEST-5 item 3: the server's one word for the card decides its bucket in the header.
-      bucket: status === "attention" ? "needs_you" : c.word ? c.word.bucket : null });
+      // HONEST-6 item 4 (fleet: "Connections header '3 file tools' vs 5 file tool cards listed"): a card drawn as a
+      // file row is counted as a file tool, whatever its sign-in word says (an unconnected one said "not connected").
+      bucket: status === "attention" ? "needs_you" : c.word && c.word.bucket === "example" ? "example" : section === "files" && status !== "unavailable" ? "file" : c.word ? c.word.bucket : null });
   }
   // DONORBOX HAS NO ADAPTER (LANDING-3). It is listed because people ask for
   // it, and it says what is true: its export comes in as a statement.
@@ -1256,7 +1259,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   // working, needs you (stopped, silent or waiting), examples, file tools, not connected. Each number
   // filters to its own cards, and the line under it says what each word means.
   const bucketOfCard = c => c.bucket || wordBucket({ badgeState: c.badge ? c.badge.state : null, status: c.status,
-    file: c.section === "files" || c.key === "bookkeeper-file" });
+    file: (c.section === "files" && c.status !== "unavailable") || c.key === "bookkeeper-file" });   // HONEST-6: drawn as a file row
   const counts = Object.fromEntries(BUCKETS.map(b => [b, cards.filter(c => bucketOfCard(c) === b).length]));
   const shown = filter ? cards.filter(c => bucketOfCard(c) === filter) : cards;
   const order = c => { const i = GIVING_ORDER.indexOf(c.key); return i < 0 ? 99 : i; };

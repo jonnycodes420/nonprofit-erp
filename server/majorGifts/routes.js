@@ -260,11 +260,9 @@ app.get("/pipeline", requireAuth, wrap(async (req, res) => {
     if (columns[s].length > PER_COLUMN_CAP) columns[s] = columns[s].slice(0, PER_COLUMN_CAP);
   }
 
-  // Won this quarter (period) — a coarse pipeline health figure.
-  const { start } = NUMBERS.fiscalYear.period(await orgTz(req.user.orgId), "fiscal", 0);   // ORG_TZ_SEAM_OK
-  const wonAgg = await query(
-    `SELECT COALESCE(SUM(gift_amount),0) AS amt, COUNT(*)::int AS cnt FROM opportunities
-       WHERE org_id=? AND status='won' AND ${inOrgDays("closed_at", "org_id", "?", null)}`, [orgId, start]);
+  // HONEST-6 item 4: Closed this FY is the one sum Home's Major gifts card reads (shared/numbers/pipeline.js), in its words.
+  const { start, end } = NUMBERS.fiscalYear.period(await orgTz(req.user.orgId), "fiscal", 0);   // ORG_TZ_SEAM_OK
+  const closed = await PL.closedThisYear(query, orgId, { start, end });
   res.json({
     tier, locked, single_user, multiOfficer, stages, scope, sort, canViewAll: isAdmin,
     officers: officers.map(o => ({ id: o.id, name: o.name, color: o.portfolio_color })),
@@ -274,7 +272,7 @@ app.get("/pipeline", requireAuth, wrap(async (req, res) => {
     pipeline: await pipelineHead(PL, query, orgId, { scope, userId, assignedTo }, isAdmin),
     forecast: {
       open: Math.round(forecastOpen), weighted: Math.round(forecastWeighted), openCount,
-      wonThisPeriod: parseFloat(wonAgg[0].amt) || 0, wonCount: wonAgg[0].cnt,
+      wonThisPeriod: closed.cents / 100, wonCount: closed.n, closedWords: closed.words, closedDefinition: closed.definition,
     },
   });
 }));
@@ -711,10 +709,8 @@ app.get("/major-gifts/dashboard", requireAuth, wrap(async (req, res) => {
             WHERE o.org_id=? AND d.deleted_at IS NULL
               AND o.proposal_stage IN ('asked','committed','declined','stewarding')
               AND ${inOrgDays("COALESCE(o.updated_at, o.created_at)", "o.org_id", "?", "?")}`, [orgId, fy.start, fy.end]),
-    query(`SELECT COUNT(*)::int AS n, COALESCE(SUM(COALESCE(o.gift_amount, o.target_amount)),0) AS amt
-             FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-            WHERE o.org_id=? AND d.deleted_at IS NULL AND o.status='won'
-              AND ${inOrgDays("o.closed_at", "o.org_id", "?", "?")}`, [orgId, fy.start, fy.end]),
+    // HONEST-6 item 4: what people said yes to this fiscal year is one sum (shared/numbers/pipeline.js), the board's too.
+    require("../../shared/numbers/pipeline").closedThisYear(query, orgId, { start: fy.start, end: fy.end }).then(c => [{ n: c.n, amt: (c.cents / 100).toFixed(2) }]),
     // Conversations logged THIS MONTH, per officer, from who logged them.
     query(`SELECT COALESCE(NULLIF(i.logged_by_name,''),'(not recorded)') AS who, COUNT(*)::int AS n
              FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id

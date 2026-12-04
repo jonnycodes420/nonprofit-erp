@@ -3327,7 +3327,7 @@
    "link": "/faq",
    "route": null,
    "screen": null,
-   "text": "Your plan sets the number of seats. We go through it with you on the call."
+   "text": "Everyone on your team. Every plan includes as many people as you need, with no seat fees."
   },
   {
    "id": "faq:7",
@@ -3437,7 +3437,7 @@
    "link": "/features/drift",
    "route": null,
    "screen": null,
-   "text": "See who is going quiet while a call still fixes it.\nMost donors do not leave in anger. They drift. Steward measures each donor against their own giving rhythm and puts the few who need you on your Home screen every morning, ranked by what is at stake.\nTheir rhythm, not a rule: A monthly donor is late after a few days. An annual donor is late after their usual month. Steward learns each pattern.\nRanked by what is at stake: The donors worth the most to you come first, with the reason in plain words.\nA next step with a name: Call, write, fix a card or book a visit, assigned to a person and tracked until it is done.\nIncluded: Drift on your Home screen, Each donor's own rhythm, Failed and expiring cards, Missed recurring gifts, Major donors with no recent visit, LYBUNT and SYBUNT lists, Retention by year and segment, Every number opens to its donors."
+   "text": "See who is going quiet while a call still fixes it.\nMost donors do not leave in anger. They drift. Steward measures each donor against their own giving rhythm and puts the few who need you on your Home screen every morning, ranked by what is at stake.\nTheir rhythm, not a rule: A failed card shows the day it fails. A missed gift shows once it is about a month past that donor's usual time. Steward learns each pattern.\nRanked by what is at stake: The donors worth the most to you come first, with the reason in plain words.\nA next step with a name: Call, write, fix a card or book a visit, assigned to a person and tracked until it is done.\nIncluded: Drift on your Home screen, Each donor's own rhythm, Failed and expiring cards, Missed recurring gifts, Major donors with no recent visit, LYBUNT and SYBUNT lists, Retention by year and segment, Every number opens to its donors."
   },
   {
    "id": "feature:drift:1",
@@ -3457,7 +3457,7 @@
    "link": "/features/drift",
    "route": null,
    "screen": null,
-   "text": "Yes. You can adjust the thresholds for monthly, annual and major donors."
+   "text": "Not yet. Steward compares each donor with their own rhythm, using the same rules for every organization."
   },
   {
    "id": "feature:drift:3",
@@ -3477,7 +3477,7 @@
    "link": "/features/major-gifts",
    "route": null,
    "screen": null,
-   "text": "Moves management for a team of one or two.\nA simple pipeline for the donors who could change your year. Who owns the relationship, what stage it is at, the last visit, the next step and the pledge, on one screen.\nName the relationship owner: Every major donor has a person responsible for the next step.\nMove them through stages: Identify, cultivate, ask, steward. Simple stages you can rename.\nPledges and payments: Record the pledge, schedule the payments and see what is still due.\nIncluded: Relationship owner on every donor, Stages you can rename, Pledges with payment schedules, Proposals and asks tracked, Visit history and next step, Portfolio view per staff member, Meeting briefs from the donor's record, Reports by owner and stage."
+   "text": "Moves management for a team of one or two.\nA simple pipeline for the donors who could change your year. Who owns the relationship, what stage it is at, the last visit, the next step and the pledge, on one screen.\nName the relationship owner: Every major donor has a person responsible for the next step.\nMove them through stages: Prospect, Qualify, Cultivate, Solicit and Ongoing care: five set stages, the same for every fundraiser.\nPledges and payments: Record the pledge, schedule the payments and see what is still due.\nIncluded: Relationship owner on every donor, Five set stages, from Prospect to Ongoing care, Pledges with payment schedules, Proposals and asks tracked, Visit history and next step, Portfolio view per staff member, Meeting briefs from the donor's record, Reports by owner and stage."
   },
   {
    "id": "feature:major-gifts:1",
@@ -3797,7 +3797,7 @@
    "link": "/features/audit",
    "route": null,
    "screen": null,
-   "text": "Every change recorded. Nobody can edit the log.\nEvery gift, edit, export, download and sign-in is recorded with the before and after. The log cannot be edited by anyone, including us.\nEverything is recorded: Every change and every download, with the person and the time.\nBefore and after: See exactly what changed on any record.\nAgent actions included: Anything the Agent did shows who approved it.\nIncluded: Every change recorded, Every export and download, Before and after values, Sign-ins recorded, Agent actions with the approver, Append only, nobody can edit it."
+   "text": "Every change recorded. Nobody can edit the log.\nEvery gift, edit, export, download and sign-in is recorded with the before and after. Steward can't edit or delete the log: a database rule refuses any change to a past row.\nEverything is recorded: Every change and every download, with the person and the time.\nBefore and after: See exactly what changed on any record.\nAgent actions included: Anything the Agent did shows who approved it.\nIncluded: Every change recorded, Every export and download, Before and after values, Sign-ins recorded, Agent actions with the approver, Append only, nobody can edit it."
   },
   {
    "id": "feature:import:0",

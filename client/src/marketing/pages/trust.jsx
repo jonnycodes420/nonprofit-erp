@@ -19,14 +19,18 @@ export function Status() {
   useEffect(() => {
     fetch(`${API}/status/summary`).then(r => r.json()).then(setD).catch(() => setErr("The status service did not answer. If this page cannot reach Steward, Steward itself may be down."));
   }, []);
+  // HONEST-6 item 1: the bars' days and the heading come from the server, from the same stored checks; the
+  // heading says when nothing was checked instead of a blanket all-clear.
   const days = [];
-  for (let i = 89; i >= 0; i--) { const t = new Date(Date.now() - i * 864e5); days.push(t.toISOString().slice(0, 10)); }
-  const allUp = d && d.services.every(s => s.state === "up" || s.state === "unknown") && !d.open;
+  const last = d && d.lastDay ? Date.parse(d.lastDay + "T00:00:00Z") : Date.now();
+  for (let i = 89; i >= 0; i--) { const t = new Date(last - i * 864e5); days.push(t.toISOString().slice(0, 10)); }
+  const head = d && d.heading;
   return <>
-    <Hero eyebrow="Status" crumbs={[["Status"]]} h={d ? (allUp ? "Everything is <b>working.</b>" : "Something is <b>affected.</b>") : "Steward <b>status.</b>"}
+    <Hero eyebrow="Status" crumbs={[["Status"]]} h={head ? head.h : "Steward <b>status.</b>"}
       lede="Each service is checked every minute. The bars are the last 90 days, and every percentage is counted from those stored checks." noCta />
     <section style={{ paddingTop: 0 }}><div className="wrap" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       {err && <p>{err}</p>}
+      {head && head.note && <p data-testid="status-heading-note" style={{ margin: 0 }}>{head.note}</p>}
       {d && d.incidents.filter(i => !i.resolved_at).map(i => (
         <div key={i.id} className="card" style={{ borderLeft: "3px solid #C9A84C" }}>
           <h4>{i.title}</h4>
@@ -40,7 +44,7 @@ export function Status() {
               <h4 style={{ margin: 0 }}><span aria-hidden style={{ display: "inline-block", width: 10, height: 10, borderRadius: 99, background: STATE_DOT[s.state], marginRight: 8 }} />{s.label}</h4>
               <span data-status-word={s.state}>{STATE_WORDS[s.state]}{s.uptime != null && s.state !== "unknown" ? ` · ${s.uptime}% since ${new Date(s.since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}</span>
             </div>
-            <p style={{ margin: "6px 0 10px", opacity: 0.8 }}>{s.says}{s.detail ? ` ${s.detail}` : ""}</p>
+            <p style={{ margin: "6px 0 10px", opacity: 0.8 }}>{s.says}{s.detail ? ` ${s.detail}` : ""}{s.gap ? ` ${s.gap}` : ""}</p>
             <div role="img" aria-label={`${s.label}, last 90 days`} style={{ display: "grid", gridTemplateColumns: "repeat(90, 1fr)", gap: 2 }}>
               {days.map(day => {
                 const x = byDay[day];

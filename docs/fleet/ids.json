@@ -2538,6 +2538,111 @@
    "test": "tests/fleet/W-1203-Atlas-03.test.js",
    "words": "'Why did retention change this year?' is answered with invented figures: '60% this year against 13% a year ago' on a universe of 5 people, against the Home card's 5 of 16.",
    "evidence": ".claude/reports/ATLAS-15.md"
+  },
+  {
+   "id": "W-1201-Atlas-11",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Atlas-11.test.js",
+   "words": "Atlas banner on the Fundraising page shows the Ottoline gift twice, at $6,345.50 and $6,345."
+  },
+  {
+   "id": "W-1201-Board-01",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Board-01.test.js",
+   "words": "Board pack November gift count 204 vs month close 208 vs Overview 209 vs transactions posted 210, same dollars"
+  },
+  {
+   "id": "W-1201-Board-02",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Board-02.test.js",
+   "words": "board pack says 35 volunteer hours in November vs the Volunteers page's 32 hours in all of 2026."
+  },
+  {
+   "id": "W-1201-Connections-01",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Connections-01.test.js",
+   "words": "Walk org Connections header '3 file tools' vs 5 file tool cards listed."
+  },
+  {
+   "id": "W-1201-Dates-01",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Dates-01.test.js",
+   "words": "plain words date parser read 'Nov 30' as Nov 30 2027"
+  },
+  {
+   "id": "W-1201-Insights-01",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Insights-01.test.js",
+   "words": "Lapsing donors dialog lists Osric Ravensmere twice ($1,500 and $1,200)."
+  },
+  {
+   "id": "W-1201-Pipeline-01",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Pipeline-01.test.js",
+   "words": "Home Major gifts card 'Closed this FY $0' vs pipeline page 'Closed this FY: Not set'"
+  },
+  {
+   "id": "W-1201-Profile-01",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Profile-01.test.js",
+   "words": "Profile Next banner now names every gift (the right rail Next step card still names only one)."
+  },
+  {
+   "id": "W-1201-Site-01",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Site-01.test.js",
+   "words": "/about claims 'Prices on the website' in its Honest by default section"
+  },
+  {
+   "id": "W-1201-Status-01",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Status-01.test.js",
+   "words": "/status heading 'Everything is working' over bars that are mostly 'No checks stored'."
+  },
+  {
+   "id": "W-1201-Status-02",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Status-02.test.js",
+   "words": "Stripe sync's 'Last real gift read Jul 13' gets one sentence saying what it means."
+  },
+  {
+   "id": "W-1201-Thanks-01",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Thanks-01.test.js",
+   "words": "Home tab 'Thank-yous 3' counts drafts only and is never labeled as such next to the rail 117\" · \"Acknowledgments heading 164 drafts vs a '188 gifts waiting' sentence that never updates with Mark sent or Undo"
+  },
+  {
+   "id": "W-1201-Gifts-01",
+   "status": "open",
+   "build": "HONEST-6",
+   "why": "Not reproduced on staging at ff6354a in 20 minutes: Back from the profile's Add Gift and from Record a gift (desktop and 390 wide, in-app and cross-page) asked every time. HONEST-6 closed the one path that can drop it (any landed write cleared the typing flag; money4 §6a) and leaves this open for the fleet's exact clicks.",
+   "words": "Browser Back on a gift form FAIL: the half filled form is discarded silently with no warning."
+  },
+  {
+   "id": "W-1201-Thanks-02",
+   "status": "open",
+   "build": "HONEST-6",
+   "why": "Not reproduced on staging at ff6354a: Mark sent then Undo on Acknowledgments moved the Tasks badge 73 to 72 to 73 with no reload. Open for the fleet's exact clicks.",
+   "words": "sidebar Tasks count stale after Undo"
+  },
+  {
+   "id": "W-1201-Home-11",
+   "status": "fixed",
+   "build": "HONEST-6",
+   "test": "tests/fleet/W-1201-Home-11.test.js",
+   "words": "each row's stake on This week's five, the amounts in Recent gifts, and a meeting's 'Gave $X this year' on the Today card are plain text that open no rows (NUMBERS-13 fix40 KNOWN markers)"
   }
  ]
 }

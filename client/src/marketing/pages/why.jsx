@@ -258,7 +258,7 @@ export function About() {
         {[["Calm over clever", "One clear next step beats a dashboard of forty charts. If a screen doesn't help someone decide what to do, it doesn't ship."],
           ["Every number opens", "A total you can't trace is a total nobody trusts. Click any figure in Steward and see the gifts and people behind it."],
           ["People send, software helps", "The Agent drafts and organizes, then waits. Nothing reaches a donor until a person decides it should."],
-          ["Honest by default", "Prices on the website. Month to month. Only claims that are true today, and a plain label on anything that isn't built yet."],
+          ["Honest by default", "Your price comes from one call with the founder, in writing before you sign. Month to month, or yearly if you prefer. Only claims that are true today, and a plain label on anything that isn't built yet."],
           ["Your data is yours", "Export everything whenever you like, in a standard format. Leave and we delete it on request. No lock-in, ever."],
           ["No cut of your gifts", "Steward never takes a percentage of a donation. Your processor's card fee is the only fee on a gift."]]
           .map((b, i) => <div className="belief" key={b[0]}><span className="bn">{(i < 9 ? "0" : "") + (i + 1)}</span><h4>{b[0]}</h4><p>{b[1]}</p></div>)}
