@@ -511,6 +511,7 @@ export function adaptDonor(d) {
     notesAt:        d.notes_at || (d.notes ? d.created_at : null) || null,
     lastTouchpoint: d.last_touchpoint || null,
     interactions:   [],
+    honored_by:     Array.isArray(d.honored_by) ? d.honored_by : [],   // SAFE-2b: gifts given in their honor or memory, for the timeline (MeetingPanels honored)
     wealthScore:           d.wealth_score ?? null,
     capacityTier:          d.capacity_tier ?? null,
     scoreConfidence:       d.score_confidence ?? null,

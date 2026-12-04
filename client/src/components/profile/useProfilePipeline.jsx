@@ -120,6 +120,7 @@ export function useProfilePipeline({ givingOpen, donor, setDesignations, refresh
         peer_fundraiser_id:g.peer_fundraiser_id||"",peer_fundraiser_name:g.peer_fundraiser_name||"",anonymous:g.anonymous===true,
         property_description:g.property_description||"",stock_shares:g.stock_shares??"",stock_ticker:g.stock_ticker||"",custom_fields:g.custom_fields||{},
         pledge_id:g.pledge_id||"",
+        tribute_type:g.tribute_type||null,tribute_name:g.tribute_name||null,   // SAFE-2b: the row's "In honor of …" needs them (GivingTab dp-gift-tribute)
       }));
       setGiftsFull(g);
       setGifts(g.map(x=>({amount:x.amount,date:x.date})));
