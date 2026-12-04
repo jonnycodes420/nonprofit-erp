@@ -284,7 +284,7 @@ async function fire(evt) {
     const el = (box, extra = {}) => ({ type: "text", closest: sel => (/modal-sheet-inner|data-form-guard/.test(sel) ? box : null), ...extra });
     global.document = { addEventListener: (k, fn) => { (listeners[k] = listeners[k] || []).push(fn); } };
     global.window = { addEventListener() {}, removeEventListener() {} };
-    const fire = (k, e) => (listeners[k] || []).forEach(fn => fn(e));
+    const fire = (k, e) => (listeners[k] || []).forEach(fn => fn({ type: k, ...e }));
     const DG = await import(require("url").pathToFileURL(path.join(__dirname, "..", "client", "src", "lib", "dirtyGuard.js")).href);
     const gift = mkBox(), other = mkBox();
     fire("input", { target: el(gift) });
@@ -298,6 +298,19 @@ async function fire(evt) {
     fire("click", { target: el(gift) });
     DG.formSaved(DG.writeStarted ? DG.writeStarted() : null);
     ok("§6a the gift's own Save clears it", DG.isDirty() === false);
+    // CI smoke-walk (Dec 3): a file set or dropped into the import dialog makes no click there, so its read must still
+    // count as that dialog's save, or the next page's beforeunload stops the navigation (net::ERR_ABORTED).
+    const imp = mkBox(), file = el(imp, { type: "file" });
+    fire("input", { target: file }); fire("change", { target: file });
+    DG.formSaved(DG.writeStarted());
+    ok("§6a a file chosen with no click: its read is the import dialog's save, so leaving asks nothing", DG.isDirty() === false);
+    const drop = mkBox();
+    fire("input", { target: el(drop, { type: "file" }) }); fire("drop", { target: el(drop) });
+    DG.formSaved(DG.writeStarted());
+    ok("§6a a file dropped on the dialog: the same", DG.isDirty() === false);
+    fire("input", { target: el(gift) }); fire("change", { target: el(gift, { type: "select-one" }) });
+    DG.formSaved(DG.writeStarted());
+    ok("§6a a select changed in a form is not a press: a write nobody pressed for still leaves it unsaved", DG.isDirty() === true);
     delete global.document; delete global.window;
   }
 

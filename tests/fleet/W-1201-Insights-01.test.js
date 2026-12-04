@@ -23,4 +23,11 @@ run(async () => {
   const same = [{ name: "Ada Fern", lead: "x1" }, { name: "Ada Fern", lead: "x2" }];
   INS.sameNamesApart(same, new Map([["x1", { city: "Salem" }], ["x2", { city: "Salem" }]]));
   ok("two records in one city fall back to 'record 1 of 2'", same[0].name === "Ada Fern (record 1 of 2)" && same[1].name === "Ada Fern (record 2 of 2)", same.map(i => i.name));
+  // Review lists a row per gift: two gifts of ONE record are not two records (CI insights §M, Dec 3).
+  const oneRecord = [{ name: "Orla Brine", lead: "y1" }, { name: "Orla Brine", lead: "y1" }];
+  INS.sameNamesApart(oneRecord, new Map([["y1", { city: "Salem" }]]));
+  ok("two rows of one record keep the plain name", oneRecord.every(i => i.name === "Orla Brine" && !i.sameName), oneRecord.map(i => i.name));
+  const mixed = [{ name: "Orla Brine", lead: "y1" }, { name: "Orla Brine", lead: "y1" }, { name: "Orla Brine", lead: "y2" }];
+  INS.sameNamesApart(mixed, new Map([["y1", { city: "Salem" }], ["y2", { city: "Lynn" }]]));
+  ok("rows of one record share its tag beside another record", mixed.map(i => i.name).join("|") === "Orla Brine (Salem)|Orla Brine (Salem)|Orla Brine (Lynn)", mixed.map(i => i.name));
 });

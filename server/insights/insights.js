@@ -604,13 +604,16 @@ function sameNamesApart(items, personById) {
   const byName = new Map();
   for (const it of items) { const k = String(it.name || "").trim().toLowerCase(); if (k) byName.set(k, [...(byName.get(k) || []), it]); }
   for (const group of byName.values()) {
-    if (group.length < 2) continue;
-    const tag = it => { const p = personById && personById.get(it.lead); return p ? String(p.city || p.email || "").trim() : ""; };
-    const tags = group.map(tag);
-    const apart = new Set(tags.filter(Boolean)).size === group.length;
-    group.forEach((it, i) => {
-      it.name = `${it.name} (${apart ? tags[i] : `record ${i + 1} of ${group.length}`})`;
-      it.sameName = `${group.length === 2 ? "Another record has" : `${group.length - 1} other records have`} this name. If they are one person, merge them in Data health.`;
+    // A card can list one record more than once (Review is a row per gift): only distinct records are "same name".
+    const leads = [...new Set(group.map(it => it.lead))];
+    if (leads.length < 2) continue;
+    const tag = lead => { const p = personById && personById.get(lead); return p ? String(p.city || p.email || "").trim() : ""; };
+    const tags = leads.map(tag);
+    const apart = new Set(tags.filter(Boolean)).size === leads.length;
+    group.forEach(it => {
+      const i = leads.indexOf(it.lead);
+      it.name = `${it.name} (${apart ? tags[i] : `record ${i + 1} of ${leads.length}`})`;
+      it.sameName = `${leads.length === 2 ? "Another record has" : `${leads.length - 1} other records have`} this name. If they are one person, merge them in Data health.`;
     });
   }
 }

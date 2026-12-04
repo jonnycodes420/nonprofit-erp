@@ -43,9 +43,10 @@ const unloadWatch = on => { if (typeof window === "undefined") return; window.re
 // clears only the form whose own press sent it: api.js asks writeStarted() as it sends (the form a click, a submit
 // or Enter was pressed in within the last few seconds) and hands that to formSaved when the write lands.
 const SAVE_GESTURE_MS = 4000;
-let gesture = null;   // { box, at }: the guarded form a person last pressed in
+const FILE_GESTURE_MS = 120000;   // a chosen file is opened and read in the browser before its first write is sent
+let gesture = null;   // { box, at, ms }: the guarded form a person last pressed in
 export function writeStarted() {
-  if (!gesture || Date.now() - gesture.at > SAVE_GESTURE_MS) return null;
+  if (!gesture || Date.now() - gesture.at > gesture.ms) return null;
   return gesture.box;
 }
 // She chose Leave without saving: every form's typing is let go.
@@ -62,12 +63,16 @@ if (typeof document !== "undefined") {
     const box = t.closest(GUARDED);
     if (box && !typedIn.has(box)) { typedIn.add(box); unloadWatch(true); }
   }, true);
+  // Choosing or dropping a file is the press that sends it (the read starts at once, with no click inside the
+  // form when the file is dropped or set by a test), so the read that lands is that form's save.
   const pressed = (e) => {
     if (e.type === "keydown" && e.key !== "Enter") return;
+    if (e.type === "change" && !(e.target && e.target.type === "file")) return;
     const t = e.target, box = t && t.closest ? t.closest(GUARDED) : null;
-    gesture = box ? { box, at: Date.now() } : null;
+    const ms = e.type === "change" || e.type === "drop" ? FILE_GESTURE_MS : SAVE_GESTURE_MS;
+    gesture = box ? { box, at: Date.now(), ms } : null;
   };
-  for (const k of ["click", "submit", "keydown"]) document.addEventListener(k, pressed, true);
+  for (const k of ["click", "submit", "keydown", "change", "drop"]) document.addEventListener(k, pressed, true);
 }
 export const isDirty = () => holders.size > 0 || typedLive() > 0;
 

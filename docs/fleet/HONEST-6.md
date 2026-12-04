@@ -31,7 +31,8 @@ Steward reading a month and day with no year; any form in a dialog (Back after t
 7. **(Read only.)** Board pack Volunteer hours for 2026 so far = the Volunteers title's "N hours given so far in 2026". If
    someone erased or off the roster gave hours, the title says "(K hours of them by people not on the roster)".
 8. **(Read only, Harborlight.)** Insights → Lapsing donors → open: the two Osric Ravensmere records read "(Beverly)" and
-   "(Salem)", each with "Another record has this name. If they are one person, merge them in Data health."
+   "(Salem)", each with "Another record has this name. If they are one person, merge them in Data health." Off the happy
+   path: Insights → Review, where one record can have two rows (one per gift): those rows keep the plain name.
 9. **(Read only, org_stagewalk.)** Fundraising: the Atlas notes show one Ottoline line waiting at $6,345.50; the old $6,345
    line reads "Set aside: an older reading took $6,345 …". The bell's count is one lower than before.
 10. **(Read only.)** Settings → Connections: press "N file tools" in the summary; exactly N cards show.
@@ -43,7 +44,8 @@ Steward reading a month and day with no year; any form in a dialog (Back after t
     due Nov 30 this year (overdue), not next year. "due Dec 20": this December.
 14. **(Needs a write: org_stagewalk.)** Donors → Record a gift → type an amount → browser Back: "Leave without saving?".
     Keep editing keeps the amount. (Item 6's gift-form Back was not reproduced on staging; please send the exact clicks if
-    it still drops the form.)
+    it still drops the form.) Off the happy path: Donors → Import & tools → Import a spreadsheet → drop a file in → once
+    the review shows, go to another page: no "Leave without saving?" (the file's read is the dialog's save).
 
 **What could have broken nearby:** anything reading `thankBacklog.backlogWords` (Home's thank-you card line, the Thank-yous
 drafts on Communications); the Major Gifts dashboard tiles (Committed this year now reads `pipeline.closedThisYear`);
