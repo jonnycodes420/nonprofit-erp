@@ -905,7 +905,7 @@ None.
 | `POST /express/:orgSlug/open` | `routes/give.js` | `server/money/money.js` storedCentsOr0()<br>→ `shared/numbers/amount.js` |
 | `POST /express/:orgSlug/request-link` | `routes/give.js` | the handler itself |
 | `POST /forms/:id/event` | `routes/give.js` | the handler itself |
-| `GET /forms/:id/public` | `routes/give.js` | the handler itself |
+| `GET /forms/:id/public` | `routes/give.js` | `server/give/pageLive.js` |
 | `GET /gift-starts` | `routes/give.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgPeriodBounds()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /gift-starts/:id/dismiss` | `routes/give.js` | `server/give/giftStartSteps.js` markDismissed()<br>→ `server/figures/index.js`, `shared/numbers/orgTime.js` |
 | `GET /gift-starts/:id/draft` | `routes/give.js` | the handler itself |
