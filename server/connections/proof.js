@@ -111,11 +111,14 @@ async function platformActivity(query) {
 const PUBLIC_WINDOW_DAYS = 14;
 function publicLine(health, act, { noun, now = Date.now() } = {}) {
   if (!act || !act.held) return { state: "unknown", detail: `No live ${noun} connection to measure yet.` };
-  const last = act.at ? `Last real gift read ${stampWords(act.at, "America/New_York")} ET.` : "No real gift has been read yet.";
+  // HONEST-6 item 1: the date says what it is: the newest gift from a real customer's connection, not when the check ran.
+  const lastAt = act.at ? `Last real gift read ${stampWords(act.at, "America/New_York")} ET` : null;
+  const last = lastAt ? `${lastAt}.` : "No real gift has been read yet.";
   if (health.state !== "up") return { state: health.state, detail: [health.detail, last].filter(Boolean).join(" ") };
+  const meaning = lastAt ? `${lastAt}: the newest gift that came in through a real customer's ${noun} connection (not a demo or sample data). The check runs every minute; a quiet stretch means nobody gave that way, not that the sync stopped.` : last;
   if (!act.at || now - new Date(act.at).getTime() > PUBLIC_WINDOW_DAYS * 86400000)
-    return { state: "unknown", detail: `${last} Nothing real came through in the last ${PUBLIC_WINDOW_DAYS} days, so there is nothing to call working.` };
-  return { state: "up", detail: last };
+    return { state: "unknown", detail: `${meaning} Nothing real came through in the last ${PUBLIC_WINDOW_DAYS} days, so there is nothing to call working.` };
+  return { state: "up", detail: meaning };
 }
 
 module.exports = { proofOf, realActivity, isExample, stampWords, platformActivity, publicLine,

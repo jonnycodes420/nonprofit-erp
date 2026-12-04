@@ -4156,9 +4156,11 @@ app.get("/finance/month-close", requireAuth, wrap(async (req, res) => {
     // A RECEIPT IS A ROW IN `receipts`, not a column on the gift. Writing
     // this against `gifts.receipt_number` would have compiled and counted
     // every gift as un-receipted for ever.
+    // HONEST-6 item 3: a refund row or a gift refunded in full takes no receipt, so this counts gifts by the one
+    // rule (shared/numbers/giftCount.js), the board pack's and the Overview's.
     await one("receipted", "Every gift is receipted",
       `SELECT COUNT(*)::int n FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
-        WHERE g.org_id=? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ?
+        WHERE g.org_id=? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NUM.giftCount.COUNTED("g")}
           AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.gift_id = g.id AND r.org_id = g.org_id)`,
       [orgId, from, to],
       n => n === 0,
@@ -4168,21 +4170,25 @@ app.get("/finance/month-close", requireAuth, wrap(async (req, res) => {
       `SELECT COUNT(*)::int n FROM fin_transactions WHERE org_id=? AND date >= ? AND date <= ? AND ${NUM.money.LEDGER_LIVE("fin_transactions")}`,
       [orgId, from, to],
       n => n > 0,
-      n => n ? `${n} ${n === 1 ? "transaction is" : "transactions are"} posted for this month.`
+      // HONEST-6 item 3: a ledger line is not a gift; the sentence says what it counts.
+      n => n ? `${n} ${n === 1 ? "transaction is" : "transactions are"} posted to the ledger for this month: each gift and each refund is its own line, with any other income or expense.`
              : "Nothing is posted to the ledger for this month. Connect Stripe, or log the month's transactions."),
   ];
 
   // The fifth is the export itself, and it is the one that can REFUSE: the
   // bookkeeper file will not be written unless the rows, the fund totals and
   // the database agree to the cent (BUILD-87). Reported, not re-derived.
+  // HONEST-6 item 3 (fleet: "Board pack November gift count 204 vs month close 208"): the file is rows, refunds included,
+  // and says so beside the gifts it holds, which are counted by the one rule (the board pack's and the Overview's).
   const [gifts] = await query(
-    `SELECT COUNT(*)::int n, COALESCE(SUM(ROUND(g.amount*100)),0)::bigint cents
+    `SELECT COUNT(*)::int n, COUNT(*) FILTER (WHERE ${NUM.giftCount.COUNTED("g")})::int counted, COALESCE(SUM(ROUND(g.amount*100)),0)::bigint cents
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
       WHERE g.org_id=? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ?`, [orgId, from, to]);
-  items.push({ key: "export", label: "The bookkeeper's file", count: gifts.n,
+  const otherRows = gifts.n - gifts.counted;
+  items.push({ key: "export", label: "The bookkeeper's file", count: gifts.n, gifts: gifts.counted,
     done: gifts.n > 0,
     sentence: gifts.n
-      ? `${gifts.n} ${gifts.n === 1 ? "gift" : "gifts"}, ${money.formatCentsPlain(Number(gifts.cents))}. Steward checks the rows add up to the cent before it writes the file.`
+      ? `${gifts.n} ${gifts.n === 1 ? "row" : "rows"}, ${money.formatCentsPlain(Number(gifts.cents))}: ${gifts.counted} ${gifts.counted === 1 ? "gift" : "gifts"}${otherRows ? `, and ${otherRows} ${otherRows === 1 ? "refund or adjustment row" : "refund or adjustment rows"}` : ""}. Steward checks the rows add up to the cent before it writes the file.`
       : "No gifts were received this month, so there is nothing to send." });
 
   const open = items.filter(i => !i.done).length;

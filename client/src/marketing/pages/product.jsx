@@ -77,7 +77,7 @@ export function Agent() {
   return <>
     <Hero eyebrow="Steward Agent" crumbs={[["Platform", "/platform"], ["Steward Agent"]]} h={PILLAR[2].h}
       lede="Every nonprofit leader has the same nightmare: software that says the wrong thing to the right donor. So we built the opposite. Steward remembers everything and assumes nothing. Tell it what happened and it shows you the plan, and it never sends, publishes or acts without your yes."
-      photo="laptop-coffee" proof={["Plan first, then approve", "Every action can be undone", "Never sends on its own"]} />
+      photo="laptop-coffee" proof={["Small steps at once, with Undo", "Every action can be undone", "Never sends on its own"]} />
     <section style={{ paddingTop: 0 }}><div className="wrap">
       <Block tint="brass-tint" h="A plan you can read before anything happens." p={"Type \"Ada just became a volunteer and wants to do 15 hours a week\" and the Agent shows one short plan. Say yes and Ada is on the Volunteers page with 15 hours a week, on the record she already had. Each step says Done only once Steward has looked and found it there."}
         ui={<Ui t="Agent · plan" k="spark" rows={[["1", "Make Ada a volunteer, 15 hours a week", "Same record · in the Volunteers group", "Done", "c"], ["2", "Draft a welcome to Ada", "In your voice, for you to send", "Review"]]} />} />

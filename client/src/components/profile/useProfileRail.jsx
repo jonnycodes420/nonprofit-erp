@@ -17,8 +17,14 @@ import { errorMessage } from "../../lib/domainError";
 import { ProfileNextMove } from "../Insights";
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { endOnName } from "../../../../shared/endOnName.js";   // POLISH-12: "Inc." takes no second period
+import { useState } from "react";
 
 export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit, setStepEdit, stepBusy, dpThread, dpItems, setConvoOpen, setPlanOpen, openProposals, proposalsKnown, loadDpThread, saveStep, deleteStep, snoozing, snoozeErr, snoozeThread, callName, setDpTab, pledges, setAddGiftForm, setAddGiftOpen, tasks, gifts, giftLoading, giftReadErr, giftsFull, tlCounts, getAI, org, setSuggestOpen, isTeam, openForNextMove }) {
+  // HONEST-6 item 5 (fleet: "Profile Next banner now names every gift (the right rail Next step card still names only
+  // one)"): the banner's own words for the gifts waiting for thanks (server/insights/afterMove.js), handed up by it, so
+  // the rail's thank-you step names the same gifts.
+  const [afterMove,setAfterMove]=useState(null);
+  const thankStep=it=>!!(afterMove&&afterMove.thank&&afterMove.thankWords&&it.lastTouch&&it.lastTouch.kind==="gift"&&/thank/i.test((it.nextStep&&it.nextStep.label)||""));
 
   // ── PROFILE-2 Part 3 · three nodes that move on a phone: the next move and
   // the rail's Next step and Open pledge sit above the tabs at 390.
@@ -42,7 +48,7 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                         <div style={{fontSize:13,color:T.ink3,lineHeight:1.5}}>
                           {/* POLISH-2: lateness is said once. A late step reads "2 days
                               late", not that plus "day 4" plus "Overdue Oct 10". */}
-                          {it.lastTouch?.line?<>&ldquo;{it.lastTouch.line}&rdquo;</>:it.lastTouch?.kind==="gift"&&it.lastTouch.amount!=null?<>{fmtFull(it.lastTouch.amount)} received</>:(it.overdue&&/^(Overdue |\d+ days? late)/i.test(it.rank?.why||"")?null:it.rank?.why||null)}
+                          {it.lastTouch?.line?<>&ldquo;{it.lastTouch.line}&rdquo;</>:thankStep(it)?<span data-testid="dp-step-thank-gifts">For {afterMove.thankWords}</span>:it.lastTouch?.kind==="gift"&&it.lastTouch.amount!=null?<>{fmtFull(it.lastTouch.amount)} received</>:(it.overdue&&/^(Overdue |\d+ days? late)/i.test(it.rank?.why||"")?null:it.rank?.why||null)}
                           {it.lastTouch?.date&&it.kind!=="task"?<> · {displayDateShort(it.lastTouch.date,new Date())}</>:null}
                           {it.lastTouch?.actor?<> · {firstNameOf(it.lastTouch.actor)}</>:null}
                           {it.overdue?null:<>{" · "}{it.daysOpen>=1?`day ${it.daysOpen}`:"opened today"}</>}
@@ -158,7 +164,7 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
   // "Nothing due" line and the empty timeline are not drawn.
   const nothingLogged=!!rel&&!giftLoading&&!giftReadErr&&gifts.length===0&&giftsFull.length===0&&pledges.length===0
     &&Object.values(tlCounts).every(n=>!n)&&!(tasks||[]).length&&!(rel.upcoming||[]).length&&!rel.nextMeeting;
-  const nextMoveNode=<div className="dp2-nextmove"><ProfileNextMove donorId={donor.id} firstName={callName} isReadOnly={isReadOnly||!isTeam} quietNone={nothingLogged}
+  const nextMoveNode=<div className="dp2-nextmove"><ProfileNextMove donorId={donor.id} firstName={callName} isReadOnly={isReadOnly||!isTeam} quietNone={nothingLogged} onAfter={setAfterMove}
               aiOn={!!(org&&org.capabilities&&org.capabilities.ai)&&isTeam} onDraft={()=>{setSuggestOpen(true);getAI(donor,"nextmove",openForNextMove);}}/></div>;
   return { railNextNode, railPledgeNode, nothingLogged, nextMoveNode };
 }

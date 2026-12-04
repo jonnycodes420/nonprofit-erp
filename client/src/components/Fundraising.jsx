@@ -35,6 +35,7 @@ import { tabHref, urlParam, giftHref, editPageHref } from "../lib/appUrls";
 import RemoveMenu from "./RemoveMenu";
 import { publishItems, isDraftPage } from "../lib/pagePublish";
 import { ThankYouDrafts } from "./ThankYouDrafts";   // CHECK-2
+import { useAckBacklog } from "./fundraising/ackBacklog";   // HONEST-6 item 2
 import { ThankClock } from "./fundraising/ThankClock";   // TRUTH-5: moved, unchanged
 import { OverviewPeriodBar, overviewUrl } from "./fundraising/OverviewPeriodBar";
 import { newPeriodReads } from "../lib/periodRead";   // FLOWS-13 item 3: one click applies the period   // TRUTH-5: This FY / Last FY / custom
@@ -1476,10 +1477,9 @@ function DepositsView({ isReadOnly, roTip }) {
 // then mark them sent. Printing changes nothing; marking is its own press,
 // because a printed letter still in the tray has not been sent.
 function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
-  const [data, setData] = useState(null);
+  const { data, setData, sel, setSel } = useAckBacklog();   // HONEST-6 item 2: re-read on I sent it and Undo (fundraising/ackBacklog.js)
   const [tpls, setTpls] = useState([]);
   const [tplId, setTplId] = useState("");
-  const [sel, setSel] = useState(() => new Set());
   const [preview, setPreview] = useState(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);

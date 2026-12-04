@@ -82,7 +82,7 @@ export const PACK_SECTIONS = [
         definition: "This period's giving against the same period last year, as a percentage. Blank when there is no prior year to compare with.",
         source: w => w.prev ? ({ key: "giving-change", params: { from: w.from, to: w.to, prevFrom: w.prev.from, prevTo: w.prev.to } }) : null },
       { key: "giftCount", label: "Gifts", kind: "count",
-        definition: "How many gifts were dated in the period this pack covers.",
+        definition: "How many gifts were dated in the period this pack covers, counted as everywhere in Steward: a refund, a $0 row and a gift refunded in full are not gifts. Month close's bookkeeper file lists those rows too, and says how many.",
         source: w => ({ key: "gifts", params: { ...win(w), measure: "count" } }) },
     ],
   },
@@ -124,7 +124,7 @@ export const PACK_SECTIONS = [
     kind: "figures",
     figures: [
       { key: "volunteerHours", label: "Volunteer hours", kind: "count", suffix: "hours",
-        definition: "Hours recorded on volunteer shifts dated in the period this pack covers, added up.",
+        definition: "Hours recorded on volunteer shifts dated in the period this pack covers, added up, the same hours the Volunteers page totals. Hours by someone later taken off the roster still count.",
         source: w => ({ key: "volunteer-hours", params: { from: w.from, to: w.to } }) },
       { key: "volunteerCount", label: "People who volunteered", kind: "count",
         definition: "Distinct people with at least one volunteer shift dated in the period this pack covers.",

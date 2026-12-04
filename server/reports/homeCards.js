@@ -102,7 +102,8 @@ async function major(req, query, orgId, today) {
   return {
     fiscalLabel: mg.fiscalLabel || null,
     open: { cents: Math.round(Number((t.pipeline || {}).amount || 0) * 100), asks: (t.pipeline || {}).count || 0, people: (t.pipeline || {}).people ?? null, definition: (t.pipeline || {}).definition || null },
-    yes: { cents: Math.round(Number((t.committedThisYear || {}).amount || 0) * 100), gifts: (t.committedThisYear || {}).count || 0, definition: (t.committedThisYear || {}).definition || null },
+    yes: { cents: Math.round(Number((t.committedThisYear || {}).amount || 0) * 100), gifts: (t.committedThisYear || {}).count || 0, definition: (t.committedThisYear || {}).definition || null,
+      words: require("../../shared/numbers/pipeline").closedWords((t.committedThisYear || {}).count || 0) },   // HONEST-6 item 4: the board's words
     stages, stagesDefinition: PL.definition, inPipeline: PL.inPipeline, stagesSentence: `${PL.sentence} Every fundraiser's board.`,
     lapsed: PL.lapsed ? { n: PL.lapsed, source: { key: "pipeline-stage", params: { stage: "lapsed" } } } : null,
     next,   // server/reports/majorNext.js
@@ -166,7 +167,9 @@ async function todayMeetings(query, orgId, userId, org, today) {
   ]) : [[], new Map()];
   const nm = new Map(names.map(r => [r.id, r.name]));
   return rows.map(r => {
-    const people = (r.person_ids || []).filter(id => nm.has(id)).map(id => ({ id, name: nm.get(id), cents: (given.get(id) || {}).cents || 0 }));
+    // HONEST-6 item 5: "Gave $X this year" opens its gifts (the fiscal year to date, the figure's own span).
+    const people = (r.person_ids || []).filter(id => nm.has(id)).map(id => ({ id, name: nm.get(id), cents: (given.get(id) || {}).cents || 0,
+      source: { key: "gifts", params: { donor: id, from: fy.from, to: fy.to } } }));
     return { id: r.id, title: r.title, startsAt: r.starts_at, people };
   }).filter(m => m.people.length || m.title);
 }

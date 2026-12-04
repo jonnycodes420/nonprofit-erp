@@ -91,4 +91,23 @@ async function funnelCounts(query, orgId, vis = { sql: "", args: [] }) {
 // The board's columns' open asks, in dollars, each column's whole list (not the cards drawn).
 const columnAsks = columns => Object.fromEntries(Object.entries(columns || {}).map(([s, cards]) => [s, (cards || []).reduce((t, c) => t + (Number(c.askAmount) || 0), 0)]));
 
-module.exports = { funnelCounts, columnAsks, STAGES, LAPSED, ON_BOARD, DEFINITION, STAGE_OF, ON_A_BOARD, scopeSql, pipelineCounts, countSentence, asksFor, label };
+// HONEST-6 item 4 (fleet: "Home Major gifts card 'Closed this FY $0' vs pipeline page 'Closed this FY: Not set'"). What
+// people said yes to this fiscal year was two sums over the same asks: Home's (the Major Gifts dashboard: a person
+// not deleted, the gift linked else the amount committed, inside the year) and the board's (its own, any person, the
+// gift amount only, from the year's start). One sum now, and one way of saying it, a real zero included: "Not set"
+// read as if nothing was known, when what was known is that nobody has said yes yet.
+const CLOSED_DEFINITION = "What people actually said yes to in this fiscal year, the gift amount when one is linked, otherwise the amount they committed to.";
+const CLOSED_NONE = "Nobody has said yes yet this fiscal year.";
+const closedWords = n => (n ? `said yes this fiscal year, ${n} ${n === 1 ? "gift" : "gifts"}` : CLOSED_NONE);
+async function closedThisYear(query, orgId, { start, end }) {
+  const orgTime = require("./orgTime");
+  const [r] = await query(
+    `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(COALESCE(o.gift_amount, o.target_amount) * 100)), 0)::bigint AS cents
+       FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
+      WHERE o.org_id = ? AND d.deleted_at IS NULL AND o.status = 'won'
+        AND ${orgTime.orgDayWindowSql("o.closed_at", orgTime.orgTzSql("o.org_id"), "?", "?")}`, [orgId, start, end]);
+  const n = Number(r && r.n) || 0, cents = Number(r && r.cents) || 0;
+  return { n, cents, definition: CLOSED_DEFINITION, words: closedWords(n) };
+}
+
+module.exports = { closedThisYear, closedWords, CLOSED_DEFINITION, CLOSED_NONE, funnelCounts, columnAsks, STAGES, LAPSED, ON_BOARD, DEFINITION, STAGE_OF, ON_A_BOARD, scopeSql, pipelineCounts, countSentence, asksFor, label };

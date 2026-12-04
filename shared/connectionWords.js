@@ -83,7 +83,7 @@ export const BUCKET_WORDS = {
   working: { one: "working", many: "working", definition: "A sign-in is held, connecting is on, and Steward's check today passed." },
   needs_you: { one: "needs you", many: "need you", definition: "Stopped, silent past its usual rhythm, or connected and waiting on a step from you." },
   example: { one: "example", many: "examples", definition: "Made-up rows (the demo's, or sample data). Not a connection, and never counted as working." },
-  file: { one: "file tool", many: "file tools", definition: "A file somebody brings in. There is nothing to connect or check." },
+  file: { one: "file tool", many: "file tools", definition: "A file somebody brings in, or the bookkeeper's file Steward writes. There is nothing to connect or check." },
   off: { one: "not connected", many: "not connected", definition: "Steward is not reading it." },
 };
 /**

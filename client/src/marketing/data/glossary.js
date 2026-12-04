@@ -78,7 +78,7 @@ export const GLOSSARY = [
       ],
     },
     steward: [
-      "Steward's Retention report shows first-year donors and first-year retention for each year beside the overall rate. Journeys includes a New donor, first year starting point that puts each step in front of your team. Every step waits for a person, and nothing is sent on its own.",
+      "Steward's Retention report shows first-year donors and first-year retention for each year beside the overall rate. Journeys includes a New donor, first year starting point that puts each step in front of your team. Every step waits for a person, unless an admin turns on an email step to send itself, in words your team wrote.",
     ],
     related: ["donor-retention-rate", "repeat-donor-retention", "donor-journey"],
     see: ["/guides/first-year-retention", "/articles/first-year-donor-plan"],
@@ -706,7 +706,7 @@ export const GLOSSARY = [
       "The first year matters most, because that is when a new donor decides whether to give again. Start with one journey for first-time donors and one for monthly givers, then add more once those run smoothly.",
     ],
     steward: [
-      "Journeys in Steward start when something happens to a person, such as a first gift, and put each step in front of whoever owns the relationship at the right time. A journey never sends anything. If a step has a draft, Steward writes it for you to read, and it is yours to send.",
+      "Journeys in Steward start when something happens to a person, such as a first gift, and put each step in front of whoever owns the relationship at the right time. A journey step waits for a person. If a step has a draft, Steward writes it for you to read, and it is yours to send. An email step sends itself only if an admin turned that on, in words your team wrote.",
       "You can start from a ready-made card, such as \"New donor, first year\".",
     ],
     related: ["stewardship", "first-year-retention", "engagement-score"],

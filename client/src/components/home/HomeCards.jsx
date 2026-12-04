@@ -57,7 +57,7 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
           <div><button type="button" style={{ ...NAME, ...BIG, fontWeight: 400 }} onClick={toMg} title={mj.open.definition || undefined} data-testid="home-major-open" data-cents={mj.open.cents}>{money(mj.open.cents)}</button>
             <div style={DEF}>{mj.open.cents > 0 ? `in open asks${mj.open.people ? ` across ${plural(mj.open.people, "person", "people")}` : ""}` : "in open asks"}</div></div>
           <div><button type="button" style={{ ...NAME, ...BIG, fontWeight: 400 }} onClick={toMg} title={mj.yes.definition || undefined} data-testid="home-major-yes" data-cents={mj.yes.cents}>{money(mj.yes.cents)}</button>
-            <div style={DEF}>{mj.yes.gifts > 0 ? `said yes this year, ${plural(mj.yes.gifts, "gift", "gifts")}` : "nobody has said yes yet this year"}</div></div>
+            <div style={DEF}>{mj.yes.words || (mj.yes.gifts > 0 ? `said yes this fiscal year, ${plural(mj.yes.gifts, "gift", "gifts")}` : "Nobody has said yes yet this fiscal year.")}</div></div>
         </div>
         {mj.stages.length > 0 && <div style={{ marginTop: 14 }}>
           <div aria-hidden style={{ display: "flex", height: 8, borderRadius: 4, overflow: "hidden", gap: 2 }}>
@@ -123,7 +123,7 @@ export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, o
           <div key={m.id} style={{ display: "flex", gap: 10, padding: "6px 0", fontSize: 13.5 }}>
             <span style={{ flex: "0 0 52px", color: T.ink2, fontVariantNumeric: "tabular-nums" }}>{m.startsAt ? timeOf(m.startsAt) : ""}</span>
             <span style={{ flex: 1, minWidth: 0 }}>{m.people.length ? <>{m.title ? m.title.replace(m.people[0].name, "").trim() || "Meeting with" : "Meeting with"} <DonorLink id={m.people[0].id} onOpen={() => openProfile(m.people[0].id)} className="attn-donor-name" style={{ ...NAME, fontSize: 13.5, textDecoration: "none" }}>{m.people[0].name}</DonorLink>
-              <div style={{ color: T.ink3, fontSize: 12.5, marginTop: 2 }}>Gave {money(m.people[0].cents)} this year. Open their page before you go.</div></> : m.title}</span>
+              <div style={{ color: T.ink3, fontSize: 12.5, marginTop: 2 }}>Gave {m.people[0].source ? <Figure variant="inline" kind="money" whole value={m.people[0].cents / 100} label={`${m.people[0].name}: given this fiscal year`} source={m.people[0].source} figureKey="home-today-gave" why={false} /> : money(m.people[0].cents)} this year. Open their page before you go.</div></> : m.title}</span>
           </div>
         ))}
       <button type="button" style={{ ...LNK, marginTop: 6 }} onClick={() => onNavigate && onNavigate("calendar")}>Open calendar</button>
@@ -141,7 +141,7 @@ export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, o
     </div>}
     {ty && <div data-testid="home-rail-thanks" style={RAIL}>
       <div style={EYEBROW}>Thank-yous</div>
-      <div><span style={BIG}><Figure variant="inline" value={ty.n} label="Gifts waiting to be thanked" definition={ty.definition} source={ty.source} figureKey="home-thanks-rail" why={false} /></span> <span style={{ fontSize: 13.5, color: T.ink2 }}>{ty.n === 1 ? "gift waiting" : "gifts waiting"}</span></div>
+      <div><span style={BIG}><Figure variant="inline" value={ty.n} label="Gifts waiting to be thanked" definition={ty.definition} source={ty.source} figureKey="home-thanks-rail" why={false} /></span> <span style={{ fontSize: 13.5, color: T.ink2 }}>{ty.n === 1 ? "gift waiting for a thank-you" : "gifts waiting for a thank-you"}</span></div>
       <p style={DEF}>{ty.sentence}</p>
       {ty.n > 0 && <button type="button" style={{ ...LNK, marginTop: 6 }} onClick={() => onNavigate && onNavigate("fundraising", { frSection: "acknowledgments" })}>Open the thank-yous</button>}
     </div>}
