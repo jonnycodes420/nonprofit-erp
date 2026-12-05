@@ -394,6 +394,8 @@ const PROD_READONLY = [
   "atlas10-penny-rows",
   // ATLAS-15: lists gifts recorded from an Atlas suggestion without the cents in her words; SELECTs only, ids and amounts.
   "atlas15-dropped-cents",
+  // ATLAS-17: lists records with no kind that the one organization rule counts by name; SELECTs only, ids only.
+  "atlas17-org-kind",
   // MAIL-1: what each org's mail would do, in a READ ONLY transaction, counts and org names only.
   "mail-preflight",
   // NUMBERS-1: checks an org's numbers against its gifts; SELECTs only, counts-only with --counts.

@@ -74,9 +74,11 @@ function unthankedOrRecurring(t, text) {
   if ((/\b(?:unthanked|unacknowledged|not (?:yet )?(?:been )?(?:thanked|acknowledged)|(?:haven't|hasn't|have not|has not) (?:yet )?(?:been )?(?:thanked|acknowledged)|waiting (?:to be|for a|for) (?:thank(?:ed|s|-you| you)?|acknowledg\w*)|(?:need|needs|needing|still need|still needs) (?:a |to be )?(?:thank(?:s|ed|-you| you)?|acknowledg\w*)|thank-?you (?:queue|backlog)|acknowledg(?:e)?ments? (?:queue|backlog|waiting))\b/.test(t)
       || /\bthank-?you(?:s| notes| letters)? (?:are |is )?(?:waiting|due|owed|outstanding|pending|to (?:write|send|do))\b/.test(t) || /\bthank-?you drafts?\b|\bdrafts? (?:of )?thank-?yous?\b/.test(t))
     && !/\b(?:from|by|for)\s+[a-z]+\s+[a-z]+/.test(t.replace(/\bthank(?:s|-you| you)?\b/g, ""))) return { kind: "screen_count", family: "unthanked", which: /\bdrafts?\b/.test(t) ? "drafts" : "gifts", words: text };
-  if (/\b(?:recurring|monthly|sustain(?:er|ing))\b/.test(t) && /\b(?:gifts?|plans?|donors?|givers?|people|bring in|a month|per month|subscriptions?|sustainers?)\b/.test(t)
+  // ATLAS-17 item 3: "how much recurring revenue do we have each month?" is the Recurring page's MRR (recurringPlans.js),
+  // never a sum of recurring-gift records: it answered "$0 in 0 gifts" beside "1 plan at $20 a month".
+  if (/\b(?:recurring|monthly|sustain(?:er|ing))\b/.test(t) && /\b(?:gifts?|plans?|donors?|givers?|people|bring in|a month|per month|each month|every month|monthly|revenue|income|subscriptions?|sustainers?|mrr)\b/.test(t.replace(/^.*?\b(?:recurring|monthly|sustain(?:er|ing))\b/, ""))
     && !/\b(?:stopped|failed|failing|declined|lost|cancell?ed|paused|lapsed|expir)\w*/.test(t) && !/\b(?:in|from|since|during|for)\s+(?:\d{4}|january|february|march|april|may|june|july|august|september|october|november|december|last)\b/.test(t)) {
-    const money = /\bhow much\b|\bbring in\b|\b(?:a|per) month\b|\bmrr\b|\bworth\b/.test(t);
+    const money = /\bhow much\b|\bbring in\b|\b(?:a|per|each|every) month\b|\bmrr\b|\bworth\b|\brevenue\b|\bincome\b/.test(t);
     const who = /\b(?:donors?|givers?|people|sustainers?)\b/.test(t);
     return { kind: "screen_count", family: "recurring", which: money ? "money" : who ? "people" : "plans", words: text };
   }
@@ -106,7 +108,7 @@ async function run(st, { get, role = "admin" }) {
       const ka = all.status < 300 && all.body ? all.body[st.which] || 0 : null;
       if (ka != null && (ka !== k || st.everyone)) everyone = ` With everyone's tasks (choose Everyone on the page): ${n(ka)}.`;
     }
-    return { line: `${what}: ${scope}, ${rule}.${everyone} Same as the Tasks page: ${n(k)} ${word}.`,
+    return { line: `${what}: ${scope}, ${rule}.${everyone} Same as the Tasks page: ${n(k)} ${word}.`, short: `${plural(k, "task", "tasks")} ${word} (${role === "admin" ? "yours and unassigned" : "yours"}, the Tasks page)`,
       link: { tab: "tasks", view: st.which === "open" ? "today" : st.which, ...(st.everyone ? { scope: "all" } : {}) } };
   }
   if (f === "people") {
@@ -119,7 +121,7 @@ async function run(st, { get, role = "admin" }) {
     const lead = { everyone: `You have ${plural(k, "person", "people")} on Everyone: ${n(rc.donors)} donors and ${n(rc.contacts)} contacts.`,
       donors: `${plural(k, "person is", "people are")} on the Donors tab: people and organizations marked as donors.`,
       contacts: `${plural(k, "person is", "people are")} on the Contacts tab: everyone who is not marked as a donor.` }[st.which];
-    return { line: `${lead} ${st.which === "everyone" ? EV.SENTENCE : `Everyone is ${n(rc.everyone)}.`} Same as the ${tab} tab: ${n(k)}.`,
+    return { line: `${lead} ${st.which === "everyone" ? EV.SENTENCE : `Everyone is ${n(rc.everyone)}.`} Same as the ${tab} tab: ${n(k)}.`, short: `${n(k)} on the ${tab} tab`,
       link: { tab: "people", people: st.which } };
   }
   if (f === "givers") {
@@ -137,9 +139,12 @@ async function run(st, { get, role = "admin" }) {
     const since = require("../../shared/numbers/orgTime").formatCivil(r.body.since);
     const drafted = w.drafted ? ` ${plural(w.drafted, "has", "have")} a draft ready.` : "";
     // ATLAS-16 item 2: drafts asked for are their own figure, said first, then the queue they belong to.
-    if (st.which === "drafts") return { line: `${plural(w.drafted || 0, "thank-you draft is", "thank-you drafts are")} ready to review: each a gift in the Acknowledgments queue with a draft written and not yet marked sent. The queue itself is ${plural(w.n, "gift", "gifts")} (${usd(w.cents)}). Same as Acknowledgments: ${n(w.drafted || 0)} drafted of ${plural(w.n, "gift", "gifts")}.`,
+    // ATLAS-17 item 3: drafts ready are the drafts in the queue (thankBacklog READY, the list Acknowledgments shows), not
+    // the gifts that have one: a draft thanks a person for every gift they gave that day, so 214 gifts sat in 170 drafts.
+    const ready = w.ready != null ? w.ready : w.drafted || 0;
+    if (st.which === "drafts") return { line: `${plural(ready, "thank-you draft is", "thank-you drafts are")} ready to review in Acknowledgments, each written and not yet marked sent. The queue itself is ${plural(w.n, "gift", "gifts")} (${usd(w.cents)}) waiting to be thanked${w.drafted && w.drafted !== ready ? `; ${n(w.drafted)} of them are in those drafts, since one draft thanks a person for every gift they gave that day` : ""}. Same as Acknowledgments: ${plural(ready, "draft", "drafts")}, ${plural(w.n, "gift", "gifts")} waiting.`, short: `${plural(ready, "thank-you draft", "thank-you drafts")} ready`,
       link: { tab: "fundraising", section: "acknowledgments" } };
-    return { line: `${plural(w.n, "gift", "gifts")} (${usd(w.cents)}) ${w.n === 1 ? "is" : "are"} waiting to be thanked since ${since}.${drafted} ${r.body.definition || ""} Same as Acknowledgments: ${plural(w.n, "gift", "gifts")}, ${usd(w.cents)}.`.replace(/\s+/g, " "),
+    return { line: `${plural(w.n, "gift", "gifts")} (${usd(w.cents)}) ${w.n === 1 ? "is" : "are"} waiting to be thanked since ${since}.${drafted} ${r.body.definition || ""} Same as Acknowledgments: ${plural(w.n, "gift", "gifts")}, ${usd(w.cents)}.`.replace(/\s+/g, " "), short: `${plural(w.n, "gift", "gifts")} (${usd(w.cents)}) waiting to be thanked`,
       link: { tab: "fundraising", section: "acknowledgments" } };
   }
   if (f === "recurring") {
@@ -149,7 +154,7 @@ async function run(st, { get, role = "admin" }) {
     const lead = st.which === "people" ? `${plural(h.people, "person gives", "people give")} on a running recurring plan (${plural(h.plans, "plan", "plans")}, ${usd(h.monthlyCents)} a month).`
       : `${h.sentence}`;
     const same = st.which === "people" ? `${n(h.people)} ${h.people === 1 ? "person" : "people"}` : `${plural(h.plans, "plan", "plans")}, ${usd(h.monthlyCents)} a month`;
-    return { line: `${lead} ${h.definition} Same as Recurring giving: ${same}.`, link: { tab: "fundraising", section: "recurring" } };
+    return { line: `${lead} ${h.definition} Same as Recurring giving: ${same}.`, short: `${usd(h.monthlyCents)} a month from ${plural(h.plans, "recurring plan", "recurring plans")}`, link: { tab: "fundraising", section: "recurring" } };
   }
   return null;
 }

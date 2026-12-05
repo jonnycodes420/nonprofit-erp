@@ -18,7 +18,7 @@
 //   zone) come from the org's settings and the team's titles.
 //   A COMPOUND QUESTION is split, and each part answered in plain words.
 "use strict";
-const { givingBetween, IN_SPAN } = require("../../shared/numbers/givingBetween");
+const { givingBetween, IN_SPAN, rowsFoot } = require("../../shared/numbers/givingBetween");
 const { LIVE } = require("../../shared/numbers/money");
 const GT = require("./givingTotal");
 const FY = require("../../shared/numbers/fiscalYear");   // the one home of a fiscal-year boundary
@@ -39,7 +39,7 @@ async function periodFigures(query, orgId, ids, period, today) {
     const g = await givingBetween(query, orgId, { from: period.from, to: period.to, today, donorId: id });
     const rows = await query(
       `SELECT g.id, LEFT(g.date, 10) AS date, ROUND(g.amount * 100)::bigint AS cents FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-        WHERE g.org_id = ? AND ${LIVE("d")} AND ${IN_SPAN("g")} AND g.donor_id = ? AND g.amount > 0 ORDER BY g.date, g.id LIMIT 6`,
+        WHERE g.org_id = ? AND ${LIVE("d")} AND ${IN_SPAN("g")} AND g.donor_id = ? AND g.amount <> 0 ORDER BY g.date, (g.amount < 0), g.id LIMIT 7`,   // ATLAS-17 item 3: a refund in the window is a row too
       [orgId, g.from, g.to, id]);
     out.push({ id, name: p.name, cents: g.cents, giftCount: g.gifts, lifetimeCents: p.cents,
       rows: rows.map(r => ({ id: r.id, date: String(r.date), cents: Number(r.cents) })) });
@@ -49,7 +49,10 @@ async function periodFigures(query, orgId, ids, period, today) {
 function periodSentence(people, period) {
   const one = p => {
     if (!p.giftCount && !p.cents) return `${p.name} gave nothing ${period.words}. Lifetime: ${GT.usd(p.lifetimeCents)}.`;
-    const listed = p.rows.length && p.rows.length <= 5 ? `: ${p.rows.map(r => `${GT.usd(r.cents)} on ${dayWords(r.date)}`).join(", ")}` : "";
+    // ATLAS-17 item 3 (Cornelius Ambersmith: "$1,125 this fiscal year against $1,110 lifetime"): the total is
+    // givingBetween's, refunds off, and the gifts listed under it now list the refund too, so they add up to it.
+    const listed = p.rows.length && p.rows.length <= 6 && rowsFoot(p.rows, p.cents)
+      ? `: ${p.rows.map(r => r.cents < 0 ? `less a ${GT.usd(-r.cents)} refund on ${dayWords(r.date)}` : `${GT.usd(r.cents)} on ${dayWords(r.date)}`).join(", ")}` : "";
     return `${p.name} gave ${GT.usd(p.cents)} ${period.words}, ${gifts(p.giftCount)}${listed}. Lifetime: ${GT.usd(p.lifetimeCents)}.`;
   };
   if (people.length === 1) return one(people[0]);
