@@ -167,7 +167,7 @@ async function clean() {
     const before = mail.length;
     const hand = await post("/support/handoff", { messages: convo, screen: "settings:account", reason: "cancel" }, ta);
     ok("§4 the hand-off is sent", hand.status === 201 && hand.body.emailed === true, show(hand));
-    ok("§4 it tells the person a human will reply, and is not Jonathan", /He is a person, not this assistant/.test(hand.body.sentence || ""), hand.body.sentence);
+    ok("§4 it tells the person a human will reply, and is not Jonathan", /A person, not this assistant, will reply/.test(hand.body.sentence || ""), hand.body.sentence);
     const m = mail.slice(before).find(x => [].concat(x.to || []).includes("jonathan@stewardapp.dev"));
     ok("§4 the email goes to jonathan@stewardapp.dev", !!m, JSON.stringify(mail.slice(before)).slice(0, 200));
     const body = (m && m.text) || "";

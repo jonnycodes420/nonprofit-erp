@@ -486,9 +486,8 @@ async function processTrialReminders({ now = Date.now(), send = true } = {}) {
     const priced = await require("../admin/priceTerms").priceOfOrg(query, org.id);
     const chargeUsd = priced && priced.price ? priced.price.chargeUsd : null;
     if (chargeUsd == null || (priced.price.source === "free_until")) { out.skipped.push({ id: org.id, reason: "no_priced_plan" }); continue; }
-    const admins = await query(
-      "SELECT email FROM users WHERE org_id=? AND role='admin' AND deactivated_at IS NULL ORDER BY created_at ASC LIMIT 1", [org.id]);
-    const to = admins[0]?.email;
+    // ORDER-5: the billing contact named on her signed order, else the first admin (billingContact.js).
+    const to = await require("../onboard/billingContact").billingRecipient(query, org.id);
     if (!to) { out.skipped.push({ id: org.id, reason: "no_admin" }); continue; }
     const tz = await orgTzName(org.id);
     // ONBOARD-1: an org on a custom price is told the custom price (its start link charges it).

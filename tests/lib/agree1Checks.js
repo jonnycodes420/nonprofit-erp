@@ -10,7 +10,7 @@
 //   /ops → Pricing (opsGet)          every band's monthly, yearly and setup = the Agreement's row
 //   /ops Sales (opsGet + dealId)     the "everything included" plan's list price = its band's row
 //   the order page (orderToken)      an open order carries the Agreement as it is now: the same
-//                                    version, sha256 and text /public/agreement serves
+//                                    version and sha256 /public/agreement serves, by link (ORDER-5)
 "use strict";
 const T = require("./agreementTable");
 
@@ -55,8 +55,8 @@ async function agree1Checks({ get, agree, diffs, opsGet = null, dealId = null, o
     if (a && !(pg.order.signed)) {
       agree("agreement: the open order's version (AGREE-1)", [["/public/agreement", doc.version], ["the order page", a.version]]);
       agree("agreement: the open order's sha256 (AGREE-1)", [["/public/agreement", doc.sha256], ["the order page", a.sha256]]);
-      const rows = JSON.stringify(T.readTable(a.text));
-      agree("agreement: the open order's table (AGREE-1)", [["/public/agreement", JSON.stringify(T.readTable(md))], ["the order page", rows]]);
+      // ORDER-5 item 3: the order links the Agreement (its version and sha256 pin the text); it carries no body of its own.
+      agree("agreement: the open order links, never pastes (ORDER-5)", [["/public/agreement", "/agreement"], ["the order page", a.text === undefined ? a.url : "pasted"]]);
     }
   }
 }

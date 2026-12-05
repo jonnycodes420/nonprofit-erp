@@ -375,7 +375,7 @@ app.post("/auth/reset-password", passwordResetLimiter, wrap(async (req, res) => 
 
   const prt = rows[0];
   const hash = bcrypt.hashSync(password, 12);
-  await run("UPDATE users SET password_hash = ? WHERE id = ?", [hash, prt.user_id]);
+  await run("UPDATE users SET password_hash = ?, first_password_due = false WHERE id = ?", [hash, prt.user_id]);   // ORDER-5: she chose one
   // Invalidate this token plus any other outstanding, unused reset tokens for
   // the same user — an old link left in an inbox shouldn't still work after
   // the password has already been changed.
@@ -911,7 +911,7 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
     toNextBand: price.toNextBand,
     nextBand: nextBand ? { id: nextBand.id, label: nextBand.label,
       monthlyUsd: nextBand.monthlyUsd != null ? nextBand.monthlyUsd : null,
-      sentence: `${Number(price.toNextBand).toLocaleString("en-US")} more ${price.toNextBand === 1 ? "record" : "records"} would put you in ${nextBand.label}${nextBand.monthlyUsd != null ? `, at $${nextBand.monthlyUsd.toLocaleString("en-US")} a month` : ", where your plan is set with Jonathan"}.` } : null,
+      sentence: `${Number(price.toNextBand).toLocaleString("en-US")} more ${price.toNextBand === 1 ? "record" : "records"} would put you in ${nextBand.label}${nextBand.monthlyUsd != null ? `, at $${nextBand.monthlyUsd.toLocaleString("en-US")} a month` : ", where your plan is set with Steward"}.` } : null,
     nextChargeAt: isTrial ? org.trial_ends_at : org.current_period_end,
     setupFee: {
       paid: !!org.setup_fee_paid_at, paidAt: org.setup_fee_paid_at, waived: price.setupWaived,
@@ -1744,7 +1744,7 @@ app.post("/lost-and-found/lead", registerLimiter, wrap(async (req, res) => {
   }
   console.log(`[lost-and-found] lead ${id} — ${organization} (${email})${ref ? ` via ${ref}` : ""}`);
   res.status(201).json({ ok: true, id,
-    message: isDemo ? "Thank you. Jonathan will email you within one business day to pick a time."
+    message: isDemo ? "Thank you. Steward will email you within one business day to pick a time."
       : "Thank you. Your report is downloading, and nothing about your donors left your computer." });
   require("../server/admin/sales/inbound").after(query, run, { source: isDemo ? "demo" : "lostfound", name, email, orgName: organization, note: [orgSize && `Size: ${orgSize}`, currentSystem && `Uses: ${currentSystem}`].filter(Boolean).join(". ") }); // SALES-2 item 7
 }));

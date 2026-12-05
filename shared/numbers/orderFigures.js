@@ -23,6 +23,9 @@ const usd = cents => {
   return "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 };
 
+// ORDER-5: the order form's "Charged today $0.00" and "On <date> $1,990.00": always to the cent.
+const usdCents = cents => "$" + ((Math.round(Number(cents) || 0)) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 // SALES-6: an order made from a quote starts billing on the quote's day (startOn, "2027-01-01"),
 // not N days after signing. The first charge is noon that day in the org's own zone, the rule
 // ONBOARD-1's fixed date and SALES-3's quote already keep ("Jan 1" must read as Jan 1 in Kentucky).
@@ -71,4 +74,4 @@ function orderFigures(o, signedAtMs, tz) {
   };
 }
 
-module.exports = { orderFigures, usd, DAY_MS, noonIn, perMonthCents, perYearCents, priceWords, MONTHS_IN_YEAR };
+module.exports = { orderFigures, usd, usdCents, DAY_MS, noonIn, perMonthCents, perYearCents, priceWords, MONTHS_IN_YEAR };

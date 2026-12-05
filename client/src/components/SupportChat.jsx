@@ -41,7 +41,7 @@ export function SupportChat({ visitor = false, screen = null, send, onOpenRoute,
       setTurns(t => [...t, { role: "assistant", text: r.text || "", reply: r }]);
       if (r.handoff && r.handoff !== "not_covered" && !r.covered) setHand(h => ({ ...h, open: true, reason: r.handoff }));
     } catch (err) {
-      setTurns(t => [...t, { role: "assistant", text: "That did not go through. Try again, or talk to Jonathan.", reply: { offerJonathan: true } }]);
+      setTurns(t => [...t, { role: "assistant", text: "That did not go through. Try again, or talk to Steward.", reply: { offerJonathan: true } }]);
     }
     setBusy(false);
   };
@@ -53,7 +53,7 @@ export function SupportChat({ visitor = false, screen = null, send, onOpenRoute,
         ? { messages: history(turns.length ? turns : [{ role: "user", text: draft || "I'd like to talk to someone." }]), email: hand.email, name: hand.name, page }
         : { messages: history(turns.length ? turns : [{ role: "user", text: draft || "I'd like to talk to someone." }]), screen, reason: hand.reason };
       const r = await send(visitor ? "/support/site/handoff" : "/support/handoff", body);
-      setHand(h => ({ ...h, open: false, sent: r.sentence || "Sent to Jonathan." }));
+      setHand(h => ({ ...h, open: false, sent: r.sentence || "Sent to Steward." }));
     } catch (err) {
       setHand(h => ({ ...h, error: (err && err.message) || "That did not send. Write to jonathan@stewardapp.dev." }));
     }
@@ -63,7 +63,7 @@ export function SupportChat({ visitor = false, screen = null, send, onOpenRoute,
     <div data-testid="support-chat" style={{ background: C.white, borderRadius: 14, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span style={label}>Ask Steward</span>
-        <button type="button" data-testid="talk-to-jonathan" onClick={() => setHand(h => ({ ...h, open: true }))} style={{ ...btn, padding: "5px 10px" }}>Talk to Jonathan</button>
+        <button type="button" data-testid="talk-to-jonathan" onClick={() => setHand(h => ({ ...h, open: true }))} style={{ ...btn, padding: "5px 10px" }}>Talk to Steward</button>
       </div>
       {!turns.length && <div style={{ fontSize: 13, color: C.ink3, lineHeight: 1.5 }}>
         {visitor
@@ -79,16 +79,16 @@ export function SupportChat({ visitor = false, screen = null, send, onOpenRoute,
       {hand.sent && <div role="status" data-testid="handoff-sent" style={{ fontSize: 14, color: C.ink, background: C.cream, borderRadius: 10, padding: "10px 12px" }}>{hand.sent}</div>}
       {hand.open && !hand.sent && <form onSubmit={handOff} data-testid="handoff-form" style={{ display: "flex", flexDirection: "column", gap: 8, border: "1px solid " + C.line, borderRadius: 10, padding: 12 }}>
         <div style={{ fontSize: 14, color: C.ink, lineHeight: 1.5 }}>
-          Jonathan built Steward and reads every one of these himself. He gets this whole conversation{visitor ? "" : ", the screen you are on and your organization's name"}, never your donors.
+          A person at Steward reads every one of these. They get this whole conversation{visitor ? "" : ", the screen you are on and your organization's name"}, never your donors.
         </div>
         {visitor && <>
           <input value={hand.name} onChange={e => setHand(h => ({ ...h, name: e.target.value }))} placeholder="Your name" aria-label="Your name" style={field} />
-          <input value={hand.email} onChange={e => setHand(h => ({ ...h, email: e.target.value }))} placeholder="Your email, for his reply" aria-label="Your email" type="email" required style={field} />
+          <input value={hand.email} onChange={e => setHand(h => ({ ...h, email: e.target.value }))} placeholder="Your email, for our reply" aria-label="Your email" type="email" required style={field} />
         </>}
         {!turns.length && <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={3} placeholder="What do you need?" aria-label="What do you need" style={{ ...field, resize: "vertical" }} />}
         {hand.error && <div role="alert" style={{ fontSize: 13, color: C.ink }}>{hand.error}</div>}
         <div style={{ display: "flex", gap: 8 }}>
-          <button type="submit" style={primary} disabled={visitor && !hand.email.trim()}>Send to Jonathan</button>
+          <button type="submit" style={primary} disabled={visitor && !hand.email.trim()}>Send to Steward</button>
           <button type="button" onClick={() => setHand(h => ({ ...h, open: false }))} style={{ ...btn, border: "none" }}>Not now</button>
         </div>
       </form>}
@@ -126,7 +126,7 @@ function Answer({ r, text, visitor, onOpenRoute, onOpenArticle, onJonathan }) {
       </div>}
       <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
         {r.screen && onOpenRoute && <button type="button" data-testid="support-screen" onClick={() => onOpenRoute(r.screen.route)} style={primary}>{r.screen.label}</button>}
-        {r.offerJonathan && <button type="button" onClick={onJonathan} style={btn}>Talk to Jonathan</button>}
+        {r.offerJonathan && <button type="button" onClick={onJonathan} style={btn}>Talk to Steward</button>}
       </div>
     </div>
   );

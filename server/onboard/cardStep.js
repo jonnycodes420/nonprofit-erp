@@ -20,7 +20,7 @@
 const { rateLimit } = require("../auth/rateLimitStore");
 const SL = require("./startLink");
 
-const CARD_FAILED = "Your signature is saved. We couldn't open the card step just now. Try again, or Jonathan will follow up today.";
+const CARD_FAILED = "Your signature is saved. We couldn't open the card step just now. Try again, or Steward will follow up today.";
 const PER_ORDER_PER_HOUR = 20;
 const plant = () => (process.env.TEST_MODE === "1" ? process.env.ORDER3_PLANT || "" : "");
 // The battery turns limits off; a suite that tests one asks for it with this header (as /why/ask's does).

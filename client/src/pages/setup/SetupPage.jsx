@@ -138,8 +138,8 @@ export default function SetupPage() {
       {!last && <button type="button" data-testid="setup-skip" style={btn("ghost")} disabled={busy} onClick={skip}>Skip for now</button>}
       <button type="button" data-testid="setup-next" style={btn("primary")} disabled={busy} onClick={next}>{busy ? "Saving…" : last ? "Go to Home" : "Continue"}</button>{/* POLISH-15: a waiting button says so */}
     </div>
-    <p style={{ textAlign: "center", marginTop: 18, fontSize: 13.5, color: C.dim }}>Stuck? Jonathan sets this up with you.{" "}
-      <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer" style={{ color: C.emerald, fontWeight: 700 }}>Book 30 minutes</a> or just reply to his email.</p>
+    <p style={{ textAlign: "center", marginTop: 18, fontSize: 13.5, color: C.dim }}>Stuck? Your Steward contact sets this up with you.{" "}
+      <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer" style={{ color: C.emerald, fontWeight: 700 }}>Book 30 minutes</a> or just reply to our email.</p>
   </Shell>;
 }
 

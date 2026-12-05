@@ -1002,7 +1002,7 @@ function AppShell() {
           {donorBand.notice.nextMonthlyUsd
             ? <>That band is ${donorBand.notice.nextMonthlyUsd.toLocaleString("en-US")} a month, from your next renewal{donorBand.notice.effectiveAt
                 ? <> on {new Date(donorBand.notice.effectiveAt).toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</> : null}. </>
-            : <>Above 10,000 records your plan is set with Jonathan. </>}
+            : <>Above 10,000 records your plan is set with Steward. </>}
           <strong style={{color:T.gold50}}>Nothing changes before then.</strong>
         </span>
         <button onClick={()=>navigateTo("settings",{section:"billing"})}

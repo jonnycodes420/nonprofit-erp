@@ -118,12 +118,12 @@ function mount(ctx) {
     const r = await importRow(req);
     if (!r) return res.status(404).json({ error: "import_not_found" });
     const note = String((req.body || {}).note || "").trim().slice(0, 4000);
-    if (note.length < 3) return res.status(400).json({ error: "note_required", message: "Say what looks off, so Jonathan can find it." });
+    if (note.length < 3) return res.status(400).json({ error: "note_required", message: "Say what looks off, so Steward can find it." });
     const byName = await nameOf(req);
     await run(`UPDATE imports SET flagged_at=NOW(), flagged_by=?, flagged_by_name=?, flag_note=? WHERE id=? AND org_id=?`,
       [req.user.userId, byName, note, r.id, req.user.orgId]);
     if (req.audit) req.audit.summary = `${byName} said something is off with import "${r.name}"`;
-    res.json({ ok: true, sentence: "Sent to Jonathan. The file stays hidden until it is made live, and you can still Undo it." });
+    res.json({ ok: true, sentence: "Sent to Steward. The file stays hidden until it is made live, and you can still Undo it." });
   }));
 
   app.get("/admin/onboard/flags", requireAuth, requireSuperAdmin, wrap(async (req, res) => {

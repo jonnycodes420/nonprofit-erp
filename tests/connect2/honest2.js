@@ -117,8 +117,8 @@ async function run({ ok, login, api, q }) {
     && /tabHref\("settings", \{ section: "billing" \}\)/.test(read("client/src/components/UpgradeModal.jsx"))
     && (read("client/src/App.jsx").match(/navigateTo\("settings",\{section:"billing"\}\)/g) || []).length >= 3
     && /setSection\("billing"\)/.test(read("client/src/components/Settings.jsx")));
-  ok("§3 Billing offers 'Talk to Jonathan about changing plans', since there are no public prices",
-    /Talk to Jonathan about changing plans/.test(read("client/src/components/settings/BillingMore.jsx")) && /<PlanTalkLink\/>/.test(read("client/src/components/Settings.jsx")));
+  ok("§3 Billing offers 'Talk to Steward about changing plans', since there are no public prices",
+    /Talk to Steward about changing plans/.test(read("client/src/components/settings/BillingMore.jsx")) && /<PlanTalkLink\/>/.test(read("client/src/components/Settings.jsx")));
   const inv = await api("GET", "/billing/invoices", tok);
   ok("§3 GET /billing/invoices answers the admin with a list and, when empty, a sentence", inv.status === 200 && Array.isArray(inv.body.invoices) && (inv.body.invoices.length || !!inv.body.sentence), inv);
 

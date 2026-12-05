@@ -105,6 +105,9 @@ async function afterOrderCard(link, session, card) {
   // ORDER-4 item 3: an order made for an org with nobody in it: the signer becomes its first admin. Nothing is sent.
   try { await require("./orderSignin").makeAdmin(deps, link); }
   catch (e) { console.error(`[order] CRITICAL: ${link.order_number}: the signer's account was not made:`, e.message); }
+  // ORDER-5 item 5: the signature and the card both exist now: the one signed copy, to the signer and the billing contact.
+  try { await require("./signedCopy").sendOnce(deps, link.id); }
+  catch (e) { console.error(`[order] ${link.order_number}: the signed copy failed:`, e.message); }
 }
 
 module.exports = { configure, onCheckoutCompleted, stampPaperDone };

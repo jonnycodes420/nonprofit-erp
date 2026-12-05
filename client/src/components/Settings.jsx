@@ -1153,10 +1153,10 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
               <div style={{display:"flex",flexDirection:"column",gap:10}}>
                 <div style={{fontSize:12.5,color:T.ink3,lineHeight:1.5}}>
                   {isSubscriber&&hasSub
-                    ? "Update your payment method, download invoices, or cancel, in Stripe's secure billing portal (it opens in a new tab). To change plans, talk to Jonathan."
+                    ? "Update your payment method, download invoices, or cancel, in Stripe's secure billing portal (it opens in a new tab). To change plans, talk to Steward."
                     : isSubscriber&&!hasSub
-                      ? <>You're on <strong style={{color:T.ink}}>{planLabel}</strong> via a manual grant from Steward, there's <strong style={{color:T.ink}}>no active subscription</strong> to manage, and nothing to pay. To change plans, talk to Jonathan.</>
-                      : "Steward's prices depend on the size of your donor file, so a plan is set up with you. Talk to Jonathan to start or change one."}
+                      ? <>You're on <strong style={{color:T.ink}}>{planLabel}</strong> via a manual grant from Steward, there's <strong style={{color:T.ink}}>no active subscription</strong> to manage, and nothing to pay. To change plans, talk to Steward.</>
+                      : "Steward's prices depend on the size of your donor file, so a plan is set up with you. Talk to Steward to start or change one."}
                 </div>
                 <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
                   {isSubscriber&&hasSub&&(

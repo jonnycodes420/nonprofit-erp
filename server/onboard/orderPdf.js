@@ -9,7 +9,7 @@
 // a text editor) can read every figure straight out of the file.
 "use strict";
 const { signedStamp } = require("./order");
-const { filledLines } = require("./agreementBlock");
+const { filledLines, STEWARD_SIGNS } = require("./agreementBlock");
 
 // The agreement's markdown as paragraphs: headings bold, "**" dropped, rules skipped.
 function paragraphs(doc, text, W) {
@@ -36,11 +36,15 @@ function render(snapshot, sig = null) {
     const label = t => doc.moveDown(0.8).font("Helvetica-Bold").fontSize(8.5).fillColor(GREY).text(t.toUpperCase(), { characterSpacing: 0.8 }).moveDown(0.3);
 
     doc.font("Helvetica-Bold").fontSize(20).fillColor(INK).text(`Steward order ${snapshot.orderNumber}`);
-    doc.font("Helvetica").fontSize(10).fillColor(GREY).text(`Prepared by ${snapshot.preparedBy} on ${snapshot.preparedOn}.${snapshot.version > 1 ? ` Version ${snapshot.version}.` : ""}`);
+    doc.font("Helvetica").fontSize(10).fillColor(GREY).text(`Between Steward Software LLC, Wilmore, Kentucky, and the organization below. Prepared ${snapshot.preparedOn}.${snapshot.version > 1 ? ` Version ${snapshot.version}.` : ""}`);
 
     label("Who this is for");
     const who = [["Organization", snapshot.orgName], ["Signing for the organization", `${snapshot.signer.name}${snapshot.signer.title ? `, ${snapshot.signer.title}` : ""}`],
       ["Billing email", snapshot.billingEmail], ["Order", snapshot.orderNumber]];
+    // ORDER-5 item 2: what she filled in on the order form.
+    const c = snapshot.customer;
+    if (c) who.splice(1, 0, ["Mailing address", c.address || "Not given"], ["Phone", c.phone || "Not given"],
+      ["Billing contact (receipts and renewal notices)", `${c.billingName || snapshot.signer.name}, ${c.billingEmail || snapshot.billingEmail}`]);
     for (const [k, v] of who) doc.font("Helvetica").fontSize(9).fillColor(GREY).text(k).font("Helvetica-Bold").fontSize(11).fillColor(INK).text(v).moveDown(0.25);
 
     label("What you're getting");
@@ -60,6 +64,19 @@ function render(snapshot, sig = null) {
     label("The short version of the terms");
     for (const t of snapshot.shortTerms) doc.font("Helvetica").fontSize(10).fillColor(INK).text(`•  ${t}`, 56, doc.y, { width: W });
     doc.moveDown(0.3).fontSize(9.5).fillColor(GREY).text(`This order and the Terms of Service (version ${snapshot.termsVersion}), at stewardapp.dev/terms, are the agreement. Privacy Policy: stewardapp.dev/privacy.`, { width: W });
+
+    // ORDER-5 item 2: the three boxes she ticked, in the order's own words.
+    if (snapshot.agreed && snapshot.boxes) {
+      label("What was agreed");
+      const said = { agreement: `I've read the Steward Customer Agreement (version ${snapshot.agreement ? snapshot.agreement.version : ""}). ${snapshot.boxes.agreement}`,
+        renewal: snapshot.boxes.renewal, charge: snapshot.boxes.charge };
+      for (const k of ["agreement", "renewal", "charge"]) doc.font("Helvetica").fontSize(10).fillColor(INK).text(`${snapshot.agreed[k] ? "[x]" : "[ ]"}  ${said[k]}`, 56, doc.y, { width: W }).moveDown(0.2);
+    }
+    if (sig && snapshot.stewardSigns) {
+      label("Signatures");
+      doc.font("Helvetica-Bold").fontSize(10).fillColor(INK).text(`For ${snapshot.orgName}: `, 56, doc.y, { continued: true, width: W }).font("Helvetica").text(`${sig.signer_name}${sig.signer_title ? `, ${sig.signer_title}` : ""}, ${signedStamp(sig.signer_name, sig.signed_at).replace(/^Signed by .+? on /, "")}`);
+      doc.font("Helvetica-Bold").fontSize(10).fillColor(INK).text("For Steward Software LLC: ", 56, doc.y, { continued: true, width: W }).font("Helvetica").text(`${STEWARD_SIGNS}. ${snapshot.stewardSigns}.`);
+    }
 
     // SALES-6: an order made from a quote carries the customer agreement. The web page shows it without
     // its paper signature block; here, once signed, that block is drawn filled in.

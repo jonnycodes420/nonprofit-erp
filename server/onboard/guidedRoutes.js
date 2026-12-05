@@ -42,7 +42,7 @@ function mount(app, ctx) {
     if (file.error) return res.status(400).json(file);
     const id = await CONCIERGE.create({ query, run }, req.user.orgId, file, who(req), { note: (req.body || {}).note });
     if (req.audit) { req.audit.entity("concierge_import", id, file.fileName); req.audit.label(`Sent a donor file to Steward to load: ${file.fileName}`); }
-    res.status(201).json({ ok: true, id, sentence: "Received. Jonathan maps it and loads it; nothing goes in until a person presses Load, and you'll check the totals before you rely on them." });
+    res.status(201).json({ ok: true, id, sentence: "Received. Steward maps it and loads it; nothing goes in until a person presses Load, and you'll check the totals before you rely on them." });
   }));
 
   app.post("/onboarding/concierge/booking/:id", requireAuth, may, wrap(async (req, res) => {

@@ -7,6 +7,9 @@
 //   §iso      no raw ISO date put into on-screen text (tests/polish2/isoDates.js)
 //   §glued    no word glued to an expression across a JSX line break (tests/polish2/glued.js)
 //   §log      "Log a call" is the only label for logging a conversation
+//   §jonathan no "Jonathan" in a string a customer reads; "Steward" or "your Steward
+//             contact" instead (ORDER-5 item 4, tests/polish2/jonathan.js). Allowed: the
+//             STEWARD_SIGNS line on the signed PDF, /ops and super-admin, the founder bio and booking page
 //   §tags     no machine tag reaches Journeys or Ask (has-refused-rows, shares-id,
 //             "Tagged recaptured", "not deceased"), by API and as rendered
 // The browser leg renders Home, Journeys, Imports and Reports and reads the
@@ -15,7 +18,8 @@
 //
 // HOW IT GOES RED: put "organisation" or "cheque" back in any label; render
 // `{j.started_at}` raw on Journeys; split "this {x}" across a line again; put
-// "Log a conversation" back on the profile button; drop the internal-tag filter
+// "Log a conversation" back on the profile button; put "Ask Jonathan for a new one"
+// in any customer screen (§jonathan); drop the internal-tag filter
 // from GET /journeys. Each was red on main; the PR says how.
 //
 // Standard scratch stack (tests/README.md); the browser leg (playwright) needs client/dist
@@ -28,6 +32,7 @@ const { ok, api, q } = h;
 const { scanEnGb, scanEmDash } = require("./polish2/enGb");
 const { scanIsoDates, ISO_IN_TEXT, NUMERIC_DATE_IN_TEXT } = require("./polish2/isoDates");
 const { scanGlued, GLUED_RENDERED } = require("./polish2/glued");
+const { scanJonathan } = require("./polish2/jonathan");
 const B = require("./polish1/browser-p567");
 
 const ROOT = path.join(__dirname, "..");
@@ -85,6 +90,9 @@ function logLabels() {
   ok("§glued no word glued to an expression across a JSX line break", glued.length === 0, show(glued));
   const logs = logLabels();
   ok("§log \"Log a call\" is the only label (no \"Log a conversation\" left)", logs.length === 0, show(logs));
+  // ORDER-5 item 4: her screens, emails and help assistant say Steward, not Jonathan.
+  const jon = scanJonathan(ROOT);
+  ok("§jonathan no \"Jonathan\" in a string a customer reads (only the signed PDF's STEWARD_SIGNS line keeps it)", jon.length === 0, show(jon));
 
   // §tags — a person carrying both machine flags and one real tag.
   await wipe();

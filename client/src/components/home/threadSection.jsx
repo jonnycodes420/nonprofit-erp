@@ -37,7 +37,7 @@ export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gs
           {surface==="home"&&sampleStatus?.hasSampleData&&!(sampleStatus.realDonorCount>0)&&(
             <div data-testid="home-sample-line"
               style={{fontSize:13.5,color:T.ink2,lineHeight:1.5,padding:"0 2px"}}>
-              You're looking at sample data. Your own donors arrive when Jonathan loads your file.
+              You're looking at sample data. Your own donors arrive when Steward loads your file.
             </div>
           )}
           {/* TRANS-1 Part 5 — ONE line, and only while the move is running.

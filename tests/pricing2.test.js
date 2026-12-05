@@ -183,8 +183,8 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
   // ── §5 · A QUOTE ORG HAS NO COMPUTED PRICE ────────────────────────────────────────
   {
     const s = await status(BIG);
-    ok("§5 over 10,000 records Billing shows no price, only \"Your plan is set with Jonathan.\"",
-      s.band && s.band.quote === true && s.priceUsd == null && s.monthlyPriceUsd == null && s.quoteLine === "Your plan is set with Jonathan." && s.setupFee.usd == null, s);
+    ok("§5 over 10,000 records Billing shows no price, only \"Your plan is set with Steward.\"",
+      s.band && s.band.quote === true && s.priceUsd == null && s.monthlyPriceUsd == null && s.quoteLine === "Your plan is set with Steward." && s.setupFee.usd == null, s);
     ok("§5 …and shared/pricing.js computes no price for it either", P.priceFor({ org: { plan: "r10000_monthly" }, records: 10001 }).monthlyUsd == null);
     const r = await api("POST", `/ops/pricing/${BIG}/terms`, sup, { kind: "quote", monthlyUsd: 900, reason: "Quoted on the call" });
     const s2 = await status(BIG);

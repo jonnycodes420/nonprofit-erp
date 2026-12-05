@@ -42,7 +42,7 @@ function oneBusinessDayAfter(at) {
   return d.getTime();
 }
 
-const SIGN = "\n\nJonathan";
+const SIGN = "\n\nSteward";
 function draft(rule, who, org) {
   const hi = `Hi ${first(who && who.name)},\n\n`;
   const notes = {

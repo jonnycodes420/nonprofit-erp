@@ -39,7 +39,7 @@ export function BringDonors({ step, reload, go }) {
   const reachedJob = j => !j ? 0 : j.undone ? 1 : (j.steps || []).filter(s => s.at).length;
   const post = async (path, body) => {
     setBusy(true); setMsg(null);
-    try { await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) }); setFile(null); setMsg({ text: "Received. Jonathan maps it and you check it before anything loads." }); reload(); }
+    try { await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) }); setFile(null); setMsg({ text: "Received. Steward maps it and you check it before anything loads." }); reload(); }
     catch (e) { setMsg({ text: errText(e, "That didn't go through. Try again in a minute."), tone: "bad" }); }
     setBusy(false);
   };
@@ -53,7 +53,7 @@ export function BringDonors({ step, reload, go }) {
     <div className="setup-three" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
       <Opt id="file" on={way === "file"} onPick={() => setWay("file")} title="Upload a file" words="An export from Salesforce, Excel or anything else. We match the columns for you." />
       <Opt id="stripe" on={way === "stripe"} onPick={() => setWay("stripe")} title="Start from Stripe" logo="/logos/stripe.svg" words="We build your donor list from every gift already in Stripe." />
-      <Opt id="send" on={way === "send"} onPick={() => setWay("send")} title="Send it to us" words="Email us whatever you have. Jonathan maps it and you check it before anything loads." />
+      <Opt id="send" on={way === "send"} onPick={() => setWay("send")} title="Send it to us" words="Email us whatever you have. Steward maps it and you check it before anything loads." />
     </div>
     <Card style={{ marginTop: 12 }} testid={`setup-way-body-${way}`}>
       {way === "file" && <>

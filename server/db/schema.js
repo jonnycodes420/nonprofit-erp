@@ -114,6 +114,7 @@ async function runSchemaInit(pool) {
   await require("./ddl/order1").run(pool);   // ORDER-1: the order on the close link, and its signature
   await require("./ddl/order2").run(pool);   // ORDER-2: a quote's billing (monthly or yearly), and the order that replaced an unsigned one
   await require("./ddl/order4").run(pool);   // ORDER-4: the Steward org a deal made, and the order's one-time sign-in key
+  await require("./ddl/order5").run(pool);   // ORDER-5: her first password, the order form's fields on the signature, the one signed copy
   await require("./ddl/polish11").run(pool);   // POLISH-11: a volunteer status change keeps its Undo window
   await require("./ddl/safe2").run(pool);   // SAFE-2: Stripe's own answer to "can this account take a card"
   await require("./ddl/safe3").run(pool);   // SAFE-3: Stripe's refusal on the org, Mark sent batches

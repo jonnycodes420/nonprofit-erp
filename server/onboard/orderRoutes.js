@@ -25,7 +25,14 @@ const ACTOR = "system:onboard/order";
 //   agreepinned  an order shows the Agreement version it was made with, as main did        → agree1 §3
 //   agreestuck   signing re-builds the order on the old Agreement version, so an order opened
 //                before a version bump can never sign (the reload never matches)           → agree1 §3
+// ORDER-5 (ORDER5_PLANT):
+//   pasted       the order page carries the Agreement's body again, as main did           → agree1 §3
+//   onebox       a signature without the Agreement box is accepted                         → order1 §2
+//   twocopies    the signed copy goes at signing as well as when the card is in            → order1 §3, §8
 const PLANT = process.env.TEST_MODE === "1" ? process.env.ORDER1_PLANT || "" : "";
+const PLANT5 = process.env.TEST_MODE === "1" ? process.env.ORDER5_PLANT || "" : "";
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const field = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
 
 let deps = null;
 
@@ -52,10 +59,12 @@ async function signatureOf(linkId) {
 // moment and its hash. After: the snapshot she signed, and the stamp.
 async function page(link, state) {
   const sig = await signatureOf(link.id);
-  const snapshot = sig ? sig.snapshot : await snapshotFor(link, Date.now());
+  const full = sig ? sig.snapshot : await snapshotFor(link, Date.now());
+  // ORDER-5 item 3: the Agreement is linked, never pasted (a signed row from before ORDER-5 may hold its body).
+  const snapshot = PLANT5 === "pasted" ? O.withAgreementText(full) : O.forPage(full);
   return {
     order: {
-      snapshot, sha256: sig ? sig.snapshot_sha256 : O.shownSha(snapshot),
+      snapshot, sha256: sig ? sig.snapshot_sha256 : O.shownSha(full),
       updatedOn: !sig && Number(link.order_version) > 1 && link.order_updated_at ? O.updatedWords(link.order_updated_at) : null,
       signed: sig ? { stamp: O.signedStamp(sig.signer_name, sig.signed_at), name: sig.signer_name, title: sig.signer_title, email: sig.signer_email,
         copySent: !!link.copy_sent_at } : null,
@@ -74,7 +83,19 @@ async function sign(req, link, b) {
   const title = String(b.title || "").replace(/\s+/g, " ").trim().slice(0, 200);
   if (name.length < 2) return { status: 400, body: { error: "name_required", message: "Type your full name to sign." } };
   if (!title) return { status: 400, body: { error: "title_required", message: "Type your title." } };
-  if (b.agree !== true) return { status: 400, body: { error: "agree_required", message: "Tick the box to say you're authorized and you agree." } };
+  // ORDER-5 item 2: three boxes, each required: the Agreement, auto-renewal, and the charge to the card.
+  const boxes = b.boxes || {};
+  const agreed = { agreement: boxes.agreement === true, renewal: boxes.renewal === true, charge: boxes.charge === true };
+  const missing = Object.keys(agreed).filter(k => !agreed[k] && !(PLANT5 === "onebox" && k === "agreement"));
+  if (missing.length) return { status: 400, body: { error: "agree_required", missing,
+    message: missing.includes("agreement") ? "Tick the box to say you've read the Customer Agreement." : missing.includes("renewal") ? "Tick the box about renewal." : "Tick the box that lets Steward charge the card you add next." } };
+  // The order form's fields, kept on her signature. The organization's name is the order's; a correction she
+  // types is kept as she typed it beside it.
+  const customer = {
+    orgName: field(b.orgName, 200), address: field(b.address, 400), phone: field(b.phone, 40),
+    billingName: field(b.billingName, 200), billingEmail: field(b.billingEmail, 320).toLowerCase(),
+  };
+  if (customer.billingEmail && !EMAIL_RE.test(customer.billingEmail)) return { status: 400, body: { error: "billing_email_invalid", field: "billingEmail", message: "The billing contact's email isn't a valid email. Leave it blank to use yours." } };
   const now = Date.now();
   const shown = await snapshotFor(link, now);
   if (PLANT === "agreestuck" && shown.agreement) shown.agreement = { ...shown.agreement, version: link.order_json.agreementVersion };
@@ -86,8 +107,11 @@ async function sign(req, link, b) {
         : "The order on this page has changed since you opened it. It has been reloaded; read it again and sign.",
       ...(await page(link, "open")) } };
   }
-  // What she signed: the order as shown, with her name and title as she typed them.
-  const snapshot = { ...shown, signer: { ...shown.signer, name, title } };
+  // What she signed: the order as shown, with her name and title as she typed them, the fields she filled in,
+  // the boxes she ticked, and (ORDER-5) the Agreement's text, so her signed copy is complete.
+  const billingEmail = customer.billingEmail || shown.signer.email;
+  const snapshot = O.withAgreementText({ ...shown, signer: { ...shown.signer, name, title, phone: customer.phone || "" },
+    billingEmail, customer: { ...customer, orgName: customer.orgName || shown.orgName }, agreed });
   const snapshotSha256 = O.snapshotSha(snapshot);
   const firstChargeAt = new Date(snapshot.figures.firstChargeAt);
   const sigId = newId("sig"), osgId = newId("osg");
@@ -98,10 +122,12 @@ async function sign(req, link, b) {
   if (!claimed.length) return { status: 409, body: { error: "already_signed", message: "This order has already been signed, or it changed a moment ago. Reload the page." } };
   const email = link.order_json.signerEmail;
   await run(`INSERT INTO order_signatures (id, org_id, start_link_id, order_number, order_version, snapshot, snapshot_sha256, terms_version,
-               signer_name, signer_title, signer_email, signed_at, ip, user_agent, first_charge_at, created_by, created_by_name)
-             VALUES (?,?,?,?,?,?::jsonb,?,?,?,?,?,?,?,?,?,?,?)`,
+               signer_name, signer_title, signer_email, signed_at, ip, user_agent, first_charge_at, created_by, created_by_name,
+               org_name_signed, mailing_address, signer_phone, billing_name, billing_email, agreed)
+             VALUES (?,?,?,?,?,?::jsonb,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb)`,
     [osgId, link.org_id, link.id, link.order_number, Number(link.order_version) || 1, JSON.stringify(snapshot), snapshotSha256, O.TERMS_VERSION,
-     name, title, email, signedAt, ipOf(req), uaOf(req), firstChargeAt.toISOString(), ACTOR, name]);
+     name, title, email, signedAt, ipOf(req), uaOf(req), firstChargeAt.toISOString(), ACTOR, name,
+     snapshot.customer.orgName, customer.address || null, customer.phone || null, customer.billingName || null, billingEmail, JSON.stringify(agreed)]);
   // ONBOARD-1's record too, so Settings → Billing and the paper gate read it like every signature.
   const text = O.snapshotText(snapshot);
   await run(`INSERT INTO start_signatures (id, org_id, start_link_id, signer_name, signer_title, signer_email, signed_at, ip, user_agent,
@@ -111,8 +137,6 @@ async function sign(req, link, b) {
      O.snapshotSha(snapshot), text, snapshot.figures.priceCents, firstChargeAt.toISOString(), ACTOR, name]);
   if (req.audit) req.audit.summary = `${name} (${title}) signed order ${link.order_number} for ${snapshot.orgName}`;
 
-  const sigRow = await signatureOf(link.id);
-  const pdf = await require("./orderPdf").render(sigRow.snapshot, sigRow);
   // The deal: Signed, with the signed order on it (the PDF opens from the deal's Orders).
   const who = { id: ACTOR, name: `${name} (order link)` };
   try {
@@ -120,11 +144,14 @@ async function sign(req, link, b) {
     await DEAL.quoteSigned(deps, link, { signedAt, name, title });   // SALES-6: a quote sent to sign is now signed
     await DEAL.note(deps, link.deal_id, `Order ${link.order_number} signed. ${O.signedStamp(name, signedAt)}, ${title}. ${snapshot.total.label}: ${snapshot.total.amount}. The signed PDF is under Orders.`, who);
   } catch (e) { console.error(`[order] ${link.order_number}: the deal did not move:`, e.message); }
-  // The signed copy, to the person who just signed, and nobody else.
-  const mail = await require("./orderMail").signedCopy(resend, { to: email, snapshot, stamp: O.signedStamp(name, signedAt), pdf, orgId: link.org_id });
-  if (mail.sent) await run(`UPDATE start_links SET copy_sent_at=NOW() WHERE id=?`, [link.id]);
-  else console.error(`[order] ${link.order_number}: the signed copy was not sent: ${mail.reason}`);
-  return { ok: true, copySent: mail.sent };
+  // ORDER-5 item 5: no mail here. The one signed copy goes when the signature AND the card exist
+  // (orgs.paper_done_at, signedCopy.sendOnce, called from the card step and from an already-paying org's signing).
+  if (PLANT5 === "twocopies") {   // the planted defect: main's copy at signing, as well
+    const sigRow = await signatureOf(link.id);
+    const pdf = await require("./orderPdf").render(sigRow.snapshot, sigRow);
+    await require("./orderMail").signedCopy(resend, { to: [email], snapshot, pdf, orgId: link.org_id, setupUrl: `${deps.publicAppUrl()}/setup` });
+  }
+  return { ok: true };
 }
 
 // The card step's Checkout for an order: subscription mode on the org's own customer, the
@@ -333,4 +360,4 @@ function mount(ctx) {
   }));
 }
 
-module.exports = { routers, mount, page, sign, create, insertOrder, markReplaced, successorOf, linkForToken, checkoutPieces, confirmation, signatureOf, snapshotFor, ACTOR, PLANT };
+module.exports = { routers, mount, page, sign, PLANT5, create, insertOrder, markReplaced, successorOf, linkForToken, checkoutPieces, confirmation, signatureOf, snapshotFor, ACTOR, PLANT };

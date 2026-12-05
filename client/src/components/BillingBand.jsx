@@ -33,10 +33,10 @@ export function BillingBand({ billing, isAdmin }) {
   // The price, and the one sentence that says where it comes from.
   const SOURCE = {
     band: "Your band's price.",
-    rate: b.customPrice && b.customPrice.endsOn ? `The price agreed with Jonathan, until ${displayDate(b.customPrice.endsOn)}.` : "The price agreed with Jonathan.",
-    free_until: b.freeUntil ? `Free through ${displayDate(b.freeUntil)}, as agreed with Jonathan.` : "Free, as agreed with Jonathan.",
-    quote: "The price Jonathan quoted for your size.",
-    earlier: "Your earlier plan, as Stripe bills it. It stays until Jonathan sets your terms.",
+    rate: b.customPrice && b.customPrice.endsOn ? `The price agreed with Steward, until ${displayDate(b.customPrice.endsOn)}.` : "The price agreed with Steward.",
+    free_until: b.freeUntil ? `Free through ${displayDate(b.freeUntil)}, as agreed with Steward.` : "Free, as agreed with Steward.",
+    quote: "The price Steward quoted for your size.",
+    earlier: "Your earlier plan, as Stripe bills it. It stays until Steward sets your terms.",
     order: b.orderNumber ? `The price in your signed order ${b.orderNumber}.` : "The price in your signed order.",
   };
   const priceValue = b.priceSource === "free_until" ? "Free"
@@ -57,7 +57,7 @@ export function BillingBand({ billing, isAdmin }) {
         {b.nextChargeAt && cell("Next charge", day(b.nextChargeAt), null, "billing-next-charge")}
         {b.setupFee && (b.setupFee.paid || b.setupFee.usd != null || b.setupFee.waived) && cell("Setup fee",
           b.setupFee.paid ? `${usd(b.setupFee.usd)} paid` : b.setupFee.waived ? "Waived" : `${usd(b.setupFee.usd)}, once`,
-          b.setupFee.paid ? `Charged once, on ${day(b.setupFee.paidAt)}.` : b.setupFee.waived ? "Agreed with Jonathan." : "Charged once, when the plan starts.", "billing-setup")}
+          b.setupFee.paid ? `Charged once, on ${day(b.setupFee.paidAt)}.` : b.setupFee.waived ? "Agreed with Steward." : "Charged once, when the plan starts.", "billing-setup")}
       </div>
       {b.nextBand && b.nextBand.sentence && (
         <div data-testid="billing-next-band" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5, maxWidth: 640 }}>{b.nextBand.sentence}</div>
@@ -79,7 +79,7 @@ export function BillingBand({ billing, isAdmin }) {
             Your records crossed into <strong>{b.notice.label}</strong>.{" "}
             {b.notice.monthlyUsd != null
               ? <>The new price, <strong>{usd(b.notice.monthlyUsd)}/month</strong>, starts at your next renewal{b.notice.effectiveAt ? <>, on {day(b.notice.effectiveAt)}</> : null}. Nothing changes before then.</>
-              : <>Above 10,000 records your plan is set with Jonathan. Nothing changes until he sets it.</>}
+              : <>Above 10,000 records your plan is set with Steward. Nothing changes until it is set.</>}
           </span>
         </div>
       )}

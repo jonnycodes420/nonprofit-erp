@@ -70,7 +70,7 @@ function orderFrom(q, signer) {
   const includes = (q.includes || []).join(". ");
   const v = O.validateOrder({
     planName: q.plan_name, planDetail: includes ? `${includes}.` : "", interval: PLANT === "monthly" ? "month" : Q.intervalOf(q), price: q.price_cents / 100, term: q.term,
-    setupFee: q.setup_fee_cents > 0 ? q.setup_fee_cents / 100 : "", startOn: q.start_on, listCents: Number(q.list_cents),
+    setupFee: q.setup_fee_cents > 0 ? q.setup_fee_cents / 100 : "", startOn: q.start_on, listCents: Number(q.list_cents), listReason: q.below_list_reason || "",
     note: (q.addons || []).length ? `Add-ons: ${q.addons.map(a => a.name).join(", ")}.` : "",
     signerName: signer.name, signerTitle: signer.title, signerEmail: signer.email, band: q.tier_id || "",
     fromQuote: { id: q.id, version: q.version }, agreementVersion: require("../../billing/customerAgreement").VERSION,

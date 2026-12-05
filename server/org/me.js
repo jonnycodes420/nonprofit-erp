@@ -182,7 +182,7 @@ app.post("/me/password", requireAuth, wrap(async (req, res) => {
   const cur = String(req.body?.current || ""), next = String(req.body?.next || "");
   if (!u || !bcrypt.compareSync(cur, u.password_hash)) return res.status(400).json({ error: "wrong_password", message: "Your current password did not match." });
   if (next.length < 8) return res.status(400).json({ error: "Your new password needs at least 8 characters." });
-  await run(`UPDATE users SET password_hash=? WHERE id=?`, [bcrypt.hashSync(next, 12), u.id]);
+  await run(`UPDATE users SET password_hash=?, first_password_due=false WHERE id=?`, [bcrypt.hashSync(next, 12), u.id]);   // ORDER-5
   const n = await TF.revokeSessions("user_id=? AND id <> ?", [u.id, req.user.sid || ""], u.id);
   await run(`UPDATE users SET sessions_valid_after=NOW() - INTERVAL '2 seconds' WHERE id=?`, [u.id]);
   require("../auth/sessionCache").sessionCache.evict(u.id);

@@ -66,7 +66,7 @@ export default function QuotePage() {
       <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.3, marginBottom: 18 }}>Steward</div>
       <section style={{ background: WHITE, borderRadius: 14, padding: "22px 22px 26px", border: `1px solid ${INK}14` }}>
         {!q ? <p>Loading…</p>
-          : q.gone ? <p data-quote-gone="1">{q.message || "This quote link isn't working. Ask Jonathan for a new one."}</p>
+          : q.gone ? <p data-quote-gone="1">{q.message || "This quote link isn't working. Ask your Steward contact for a new one."}</p>
           : q.state === "accepted" ? <div data-quote-signed="1">
             <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>Thank you, {q.orgName}</h1>
             <p style={{ fontSize: 15, lineHeight: 1.5 }} data-quote-confirmation="1">{q.confirmation}</p>
@@ -75,7 +75,7 @@ export default function QuotePage() {
                 <b>Add a card now (optional)</b>
                 <p style={{ fontSize: 14, lineHeight: 1.5, margin: "6px 0 0" }}>Stripe saves the card for the first charge on the day billing starts. Nothing is charged today. You can also add it later in Settings → Billing.</p>
                 <button type="button" style={{ ...go, marginTop: 10 }} disabled={busy} onClick={card} data-quote-card="1">{busy ? "Opening Stripe…" : "Add a card"}</button></div>
-              : <p style={{ fontSize: 14, opacity: 0.8 }}>Jonathan will set up the card with you; nothing is charged before billing starts.</p>}
+              : <p style={{ fontSize: 14, opacity: 0.8 }}>Your Steward contact will set up the card with you; nothing is charged before billing starts.</p>}
             {err ? <p style={{ fontSize: 14, background: `${BRASS}33`, padding: "8px 10px", borderRadius: 8, marginTop: 12 }}>{err}</p> : null}
           </div>
           : q.orderReady ? <div data-quote-order-ready="1">

@@ -175,7 +175,7 @@ app.post("/support/handoff", requireAuth, wrap(async (req, res) => {
     [newId("tkm"), id, "customer", mail.text.slice(0, 6000), who.id, who.name]);
   const emailed = await mailJonathan(`[${id}] ${mail.subject}`, mail.text, u.email);
   if (!emailed) console.error(`[support] hand-off ${id} stored, but the email to Jonathan was not delivered`);
-  res.status(201).json({ id, emailed, sentence: `Sent to Jonathan, with this whole conversation. He is a person, not this assistant, and he will reply to ${u.email} ${REPLY_PROMISE()}.` });
+  res.status(201).json({ id, emailed, sentence: `Sent to Steward, with this whole conversation. A person, not this assistant, will reply to ${u.email} ${REPLY_PROMISE()}.` });
 }));
 
 // ── THE WEBSITE ─────────────────────────────────────────────────────────────
@@ -197,12 +197,12 @@ app.post("/support/site/handoff", wrap(async (req, res) => {
   const messages = cleanMessages(req.body && req.body.messages);
   const email = String((req.body && req.body.email) || "").trim().slice(0, 200);
   const name = String((req.body && req.body.name) || "").trim().slice(0, 120);
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: "Add the email address Jonathan should reply to." });
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: "Add the email address Steward should reply to." });
   if (!messages.length) return res.status(400).json({ error: "Tell us what you need, in a sentence or two." });
   req.audit && req.audit.skip("a website visitor asked for a person");
   const mail = E.handoffEmail({ messages, visitor: { email, name }, screen: String((req.body && req.body.page) || "").slice(0, 120) || "the website" });
   const emailed = await mailJonathan(mail.subject, mail.text, email);
-  res.status(201).json({ emailed, sentence: `Sent to Jonathan, with this conversation. He is a person, not this assistant, and he will reply to ${email} ${REPLY_PROMISE()}.` });
+  res.status(201).json({ emailed, sentence: `Sent to Steward, with this conversation. A person, not this assistant, will reply to ${email} ${REPLY_PROMISE()}.` });
 }));
 
 // ── THE LEARNING LOOP ───────────────────────────────────────────────────────
