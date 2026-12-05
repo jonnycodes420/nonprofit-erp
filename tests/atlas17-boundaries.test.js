@@ -172,6 +172,14 @@ async function seed() {
   const two = await ask(F.tok, "How many tasks are overdue, and how many thank-yous are waiting?");
   ok("§3 a question in two known parts answers both, each its screen's",
     two.lines.some(l => (single["Overdue tasks"].n(l)) === want["Overdue tasks"]) && two.lines.some(l => single["Thank-yous waiting"].n(l) === want["Thank-yous waiting"]), two.lines);
+  // AI on, staging 5 Dec: the model's opening came back with a preface and markdown. Only one plain sentence stands.
+  const { cleanOpener } = require("../server/atlas/briefing");
+  const seen = ["Here is the opening sentence: Your database shows strong donor activity alongside urgent outreach and acknowledgment work needing your attention.",
+    "Here is a one-sentence opening for the briefing: --- **Your fundraising is moving forward, though several donors need personal outreach and a number of tasks and thank-yous are waiting for attention.**",
+    "Giving is up 12% this month.", "Two things first. Then the rest."];
+  const plain = "Giving is steady, and a few people are waiting on a call from you.";
+  ok("§3 the AI opening sentence: staging's preface, markdown, a figure or two sentences fall back to the template; one plain sentence stands",
+    seen.every(t => cleanOpener(t) === null) && cleanOpener(plain) === plain, seen.map(t => cleanOpener(t)));
   const person = await ask(F.tok, "Brief me on Ansel Quillfeather");
   ok("§3 a brief on one person is still that person's brief, never the org's briefing", !person.lines.some(l => /^Here's where things stand/.test(l)) && /Ansel Quillfeather/.test(person.lines.join(" ")), person.lines);
 

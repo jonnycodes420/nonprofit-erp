@@ -29,3 +29,7 @@
   digit is dropped. "What changed this week?" is `weekChanges.js`: four figure sources over seven org days.
 - **Found, not fixed (next brief).** Atlas's giving_total reads "this year" as the calendar year while /ask reads
   it as the fiscal year.
+- **The staging re-check found one more.** With AI on, the model's opening sentence came back as "Here is the
+  opening sentence: …" and "Here is a one-sentence opening for the briefing: --- **…**". The filter dropped only
+  digits. `cleanOpener` now keeps one plain sentence and nothing else (no preface, markdown, figure or second
+  sentence); anything else falls back to the template. Follow-up PR after #653.
