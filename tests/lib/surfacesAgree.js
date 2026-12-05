@@ -1271,7 +1271,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       }
       const [lyL, lapL, totL] = said.map(answerLine);
       const countIn = l => { const m = /^(Nobody|[\d,]+) (?:person is|people are)?/.exec(String(l || "")); return !m ? undefined : m[1] === "Nobody" ? 0 : num(m[1]); };
-      for (const [w, l] of [["LYBUNT", lyL], ["lapsed", lapL]]) if (l && countIn(l) === undefined) diffs.push(`Atlas, asked how many ${w} donors, gave no count: ${l}`);
+      const lapHead16 = l => String(l || "").replace(/^Lapsed, the way the Fundraising page and Reports count it, is LYBUNT\. /, "");   // ATLAS-16 item 3
+      for (const [w, l] of [["LYBUNT", lyL], ["lapsed", lapL && lapHead16(lapL)]]) if (l && countIn(l) === undefined) diffs.push(`Atlas, asked how many ${w} donors, gave no count: ${l}`);
       // Atlas reads Reports > LYBUNT, so its count is the report's, always (the brief's rule). Against the key it is worded
       // as the report's own line, so a gap the report has with the key (a logged defect, e.g. IMPORT-12-R1) is that one defect.
       agree(`LYBUNT, Atlas against Reports > LYBUNT${label ? ` (${label})` : ""}`, [["the report's rows", (ly.rows || []).length], ["Atlas, asked how many LYBUNT donors", countIn(lyL)]]);

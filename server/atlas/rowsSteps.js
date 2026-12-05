@@ -74,7 +74,6 @@ async function run(st, { log, save, get, query, orgId, parse, role }) {
     // No period behind the answer before: the words are a question of their own ("how many donors?"), read fresh.
     if (!out && st.mode === "count") { const fresh = read(st.words, null); if (fresh) { let last; for (const f of fresh) last = await run(f, { log, save, get, query, orgId, parse, role }); return last; } }
     if (!out && st.mode === "count") out = { line: "My last answer had no gifts behind it to count. Ask it whole, with the period, like \"How many gifts did we get in November?\"" };
-    if (!out && st.mode === "list") out = await PF.listAnswer(prior, { query, orgId });
     if (!out && st.mode === "more") out = await require("./moreRows").moreRows(prior, { query, orgId });   // ATLAS-11 item 3: the rows behind a number, the next of a list
     // ATLAS-13 item 6 (W-1128-Atlas-T6): "list them" lists the newest answer in the conversation that had people,
     // not only the one just above it (listBack.js walks the chain back).
@@ -83,6 +82,8 @@ async function run(st, { log, save, get, query, orgId, parse, role }) {
       const LB = require("./listBack"), found = await LB.latestWithPeople(query, orgId, st.follows, parse);
       if (found) { const fl = WR.followUpLine("list", found.answer); out = { ...fl, line: LB.earlierLine(found, fl.line) }; from = found.requestId; prior = found.answer; }
     }
+    // ATLAS-16 item 6: with no list earlier in the conversation, "list them" after a total lists the gifts behind it, in its period.
+    if (!out && st.mode === "list") out = await PF.listAnswer(prior, { query, orgId });
     if (!out) out = WR.followUpLine(st.mode, prior);
     // FRESH-2 item 4: rows drawn again from an answer older than a gift or a change to a person say so.
     if (out && out.answer && prior && (prior.type === "why" || prior.type === "list")) {
