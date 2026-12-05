@@ -326,6 +326,8 @@ const PROD_READONLY = [
   "numbers9-letter-deductible",
   // NUMBERS-10: lists open thank-you drafts that say a day's gifts as one gift (ids and amounts, no names); READ ONLY session, no --apply.
   "numbers10-merged-drafts",
+  // SAFE-3: lists unsent thank-you drafts for anonymous gifts written before the private sentence (ids only); READ ONLY session, no --apply.
+  "safe3-anonymous-drafts",
   // FLOWS-18: lists saved drafts and email templates still naming a field the block engine can't fill; SELECTs only, no --apply.
   "flows18-starter-tags",
   // FLOWS-15: lists saved Atlas answers whose count is money, and unsent campaigns that now leave never-givers out; READ ONLY session, no --apply.

@@ -6,7 +6,7 @@
 // lists the unsent, unskipped drafts whose gift (or one of the day's gifts) is anonymous and whose
 // words don't carry the sentence yet.
 //
-// DRY RUN ONLY: prints org ids, draft ids and a count, never a name or the letter's words. It
+// READ ONLY: one READ ONLY session, no --apply. Prints org ids, draft ids and a count, never a name or the letter's words. It
 // changes nothing. Rewriting a draft is REPAIR-1's (the person can also Skip it and the next gift
 // drafts afresh). Skips org_creo and org_b72demo.
 //
@@ -37,6 +37,7 @@ async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });
   const client = await pool.connect();
   try {
+    await client.query("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY");   // it writes nothing, and the session can't
     const rows = await scan(client, arg("org"));
     const byOrg = new Map();
     for (const r of rows) byOrg.set(r.org_id, [...(byOrg.get(r.org_id) || []), r.id]);
