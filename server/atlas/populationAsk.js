@@ -52,6 +52,8 @@ for (const [k, v] of Object.entries(ASKABLE)) if (!W.isPopulationId(v)) throw ne
 
 // A fiscal year said beside "lapsed" is what makes it ambiguous with LYBUNT.
 const FISCAL = /\b(?:this|last|so far this) (?:fiscal |calendar )?year\b|\b(?:this|last) fy\b|\bfiscal year\b|\bcalendar year\b|\bsince last year\b/;
+// ATLAS-16 item 3: the words that ask for the rolling 12 months by name.
+const ROLLING = /\b(?:12|twelve)\+? ?months?\b|\bin (?:a|over a|more than a) year\b|\brolling\b|\bdonors list\b/;
 // ATLAS-12 item 1: a list counted in fiscal years is counted in calendar years only when she says "calendar".
 const CALENDAR = /\bcalendar\b/;
 // A call question: who to call, reach, win back.
@@ -79,9 +81,16 @@ function norm(text) {
 //   { ids: [population ids, each answered and named], call: boolean, ambiguous: boolean }
 // ATLAS-13 item 1: a year she names ("lapsed in 2025", "LYBUNT for FY 2026") is the report's year, never ignored.
 const YEAR = /\b(?:in|during|for|of) (?:(?:the )?(calendar) year )?(\d{4})\b|\b(?:in |for |of )?(?:the )?(?:fy|fiscal year) ?'?(\d{4}|\d{2})\b/;
+// ATLAS-16 item 3: "gave in 2025 but not in 2026" is LYBUNT asked by calendar years: the fiscal list first, then those years.
+const TWO_YEARS = /\b(?:gave|given|donated|giving)(?: to us)? in (\d{4}) (?:but|and) (?:not|nothing|didn't give|did not give|haven't given|have not given|hasn't given|has not given)(?: anything)?(?: yet)? (?:in |so far in )?(\d{4})\b/;
 function readPopulation(text) {
   let t = norm(text);
   if (!t || t.length > 160) return null;
+  const two = t.match(TWO_YEARS);
+  if (two && Number(two[2]) === Number(two[1]) + 1) {
+    const left = t.replace(TWO_YEARS, " ").split(/\s+/).filter(Boolean).filter(w => !FILL.has(w.replace(/'s$/, "")) && !MONEY_FILL.has(w));
+    if (!left.length) return { ids: ["lybunt"], call: false, ambiguous: false, askedCalendar: Number(two[2]) };
+  }
   let year = null;
   const ym = t.match(YEAR);
   if (ym) {
@@ -100,14 +109,18 @@ function readPopulation(text) {
   // "lapsed" with LYBUNT's own words is LYBUNT ("gave last year but not this year, lapsed").
   if (hit.has("lybunt") && hit.has("lapsed")) hit.delete("lapsed");
   const fiscal = FISCAL.test(t);
-  rest = rest.replace(new RegExp(FISCAL.source, "g"), " ").replace(new RegExp(CALL.source, "g"), " ");
+  rest = rest.replace(new RegExp(FISCAL.source, "g"), " ").replace(new RegExp(CALL.source, "g"), " ").replace(new RegExp(ROLLING.source, "g"), " ").replace(/\b(?:for|over|the last|past)\b/g, " ");
   const withMoney = [...hit].every(id => id === "lybunt" || id === "sybunt");   // the reports that carry the dollars
   const left = rest.split(/\s+/).map(w => w.replace(/^'+|'+$/g, "").replace(/'s$/, "")).filter(Boolean)
     .filter(w => !FILL.has(w) && !(call && CALL_FILL.has(w)) && !(!call && withMoney && MONEY_FILL.has(w)));
   if (left.length) return null;
   let ids = [...hit];
   let ambiguous = false;
-  if (ids.length === 1 && ids[0] === "lapsed" && fiscal) { ids = ["lapsed", "lybunt"]; ambiguous = true; }
+  // ATLAS-16 item 3 (Jarvis: "Harborlight lapsed: Atlas 155 against 465, where Harborlight's own Fundraising page
+  // prints 'LYBUNT: 465 people not yet in FY 2026-27'"): "lapsed" is the org's fiscal year, the list the Fundraising
+  // page and Reports count (LYBUNT). The rolling 12 months is answered only when she says so ("12 months", "rolling").
+  let lapsedWord = false;
+  if (ids.length === 1 && ids[0] === "lapsed" && !ROLLING.test(t)) { ids = ["lybunt"]; lapsedWord = true; }
   if (call) ids = ids.map(id => ASKABLE[id] || id);
   // Lapsed is counted over the last 12 months, never by year: "lapsed in 2025" is LYBUNT for that year, said so.
   let lapsedYear = false;
@@ -115,7 +128,7 @@ function readPopulation(text) {
     if (ids.includes("lapsed") || ids.includes("lapsing")) { ids = ["lybunt"]; ambiguous = false; lapsedYear = true; }
     if (ids.some(id => id !== "lybunt" && id !== "sybunt")) return null;   // a year on a list with no year picker stays with Ask
   }
-  return { ids, call, ambiguous, ...(CALENDAR.test(t) || (year && year.calendar) ? { calendar: true } : {}), ...(year ? { year: year.value, lapsedYear } : {}) };
+  return { ids, call, ambiguous, ...(lapsedWord ? { lapsedWord } : {}), ...(CALENDAR.test(t) || (year && year.calendar) ? { calendar: true } : {}), ...(year ? { year: year.value, lapsedYear } : {}) };
 }
 
 module.exports = { readPopulation, norm, CUES, ASKABLE };

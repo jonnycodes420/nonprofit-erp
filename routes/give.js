@@ -3990,6 +3990,7 @@ app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
     else if (c.kind === "canceled_involuntary") { buckets.involuntaryChurn.count++; buckets.involuntaryChurn.amount += oldEq; }
     else if (c.kind === "canceled_voluntary") { buckets.voluntaryChurn.count++; buckets.voluntaryChurn.amount += oldEq; }
   }
+  await require("../server/give/offlineMovement").addOffline(buckets, query, orgId, mo.start, tz.timezone);   // ATLAS-16 item 5: offline plans move it too
   const round2 = n => Math.round(n * 100) / 100;
   for (const k of Object.keys(buckets)) buckets[k].amount = round2(buckets[k].amount);
   const net = round2(

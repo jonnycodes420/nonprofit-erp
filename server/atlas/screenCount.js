@@ -35,13 +35,20 @@ const PAD = /\b(?:do|does|did|are|is|have|has|we|i|you|our|my|the|there|got|curr
 const tidy = s => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[?.!]+\s*$/, "").replace(/\s+/g, " ").trim();
 const rest = s => s.replace(PAD, " ").replace(/[,\s]+/g, " ").trim();
 
+// ATLAS-16 item 1: her own tasks said as hers ("for me", "my tasks", "assigned to me") are the page's Mine, so the
+// words are taken off before the person check; and "what's overdue?" / "overdue tasks?" are the overdue count.
+const MINE = /\b(?:for me|of mine|assigned to me|on my plate|that i have|i have|i've got|do i have|my)\b/g;
+const BARE_TASKS = /^(?:(?:and|so|ok(?:ay)?)[,\s]+)?(?:(?:what(?:'s| is| are)|is (?:there )?anything|anything|any(?: tasks?)?|what do i have)\s+(?:overdue|late|past due)(?: (?:tasks?|to-?dos?))?|(?:my |our |the )?(?:overdue|late|past due) (?:tasks?|to-?dos?))(?: today| right now| now)?$/;
 function read(text) {
-  const t = tidy(text);
+  const t0 = tidy(text);
+  if (BARE_TASKS.test(t0)) return { kind: "screen_count", family: "tasks", which: "overdue", everyone: false, words: text };
+  const mine = new RegExp(MINE.source).test(t0);
+  const t = t0.replace(MINE, " ").replace(/\s+/g, " ").replace(/\bof (?=(?:the )?(?:tasks?|to-?dos?)\b)/, "").replace(/\s+/g, " ").trim();
   // "what's overdue", "how many overdue tasks", "how many tasks are overdue / due today / open"
   const task = /\btasks?\b|\bto-?dos?\b/.test(t) && (COUNT_LEAD.test(t) || /^(?:what(?:'s| is| are)|which|any)\b/.test(t));
   // "how many tasks does Margaret Chen have" is about one person, not the page's count.
   if (task && !/\b(?:for|about|with|assigned to|of)\s+[a-z]/.test(t.replace(/\b(?:number|count) of\b/, "")) && !/\b(?:does|did|has)\s+(?!(?:the team|everyone|everybody)\b)[a-z]/.test(t)) {
-    const which = /\b(?:overdue|late|past due|behind)\b/.test(t) ? "overdue" : /\bdue today\b|\btoday\b/.test(t) ? "today" : /\bopen\b|\boutstanding\b|\bnot done\b|\bhave\b/.test(t) && COUNT_LEAD.test(t) ? "open" : null;
+    const which = /\b(?:overdue|late|past due|behind)\b/.test(t) ? "overdue" : /\bdue today\b|\btoday\b/.test(t) ? "today" : /\bopen\b|\boutstanding\b|\bnot done\b|\bhave\b/.test(t) && COUNT_LEAD.test(t) ? "open" : mine && COUNT_LEAD.test(t) && /^(?:[a-z' ]+ )?(?:tasks?|to-?dos?)$/.test(t) ? "open" : null;
     const everyone = /\b(?:everyone|everybody|the team|whole team|all of us|whole org(?:ani[sz]ation)?)\b/.test(t);
     if (which) return { kind: "screen_count", family: "tasks", which, everyone, words: text };
   }
@@ -63,8 +70,10 @@ function read(text) {
 function unthankedOrRecurring(t, text) {
   const ask = COUNT_LEAD.test(t) || /^(?:what(?:'s| is| are)|which|any|show)\b/.test(t) || /\bhow much\b/.test(t);
   if (!ask) return null;
-  if (/\b(?:unthanked|not (?:yet )?(?:been )?thanked|waiting (?:to be|for a) thank(?:ed|s|-you| you)?|(?:need|needs|needing) (?:a )?thank(?:s|-you| you)?|thank-?you (?:queue|backlog)|acknowledg(?:e)?ments? (?:queue|backlog))\b/.test(t)
-    && !/\b(?:from|by|for)\s+[a-z]+\s+[a-z]+/.test(t.replace(/\bthank(?:s|-you| you)?\b/g, ""))) return { kind: "screen_count", family: "unthanked", words: text };
+  // ATLAS-16 item 2: every way of naming the Acknowledgments queue ("thank-yous waiting", "haven't been acknowledged").
+  if ((/\b(?:unthanked|unacknowledged|not (?:yet )?(?:been )?(?:thanked|acknowledged)|(?:haven't|hasn't|have not|has not) (?:yet )?(?:been )?(?:thanked|acknowledged)|waiting (?:to be|for a|for) (?:thank(?:ed|s|-you| you)?|acknowledg\w*)|(?:need|needs|needing|still need|still needs) (?:a |to be )?(?:thank(?:s|ed|-you| you)?|acknowledg\w*)|thank-?you (?:queue|backlog)|acknowledg(?:e)?ments? (?:queue|backlog|waiting))\b/.test(t)
+      || /\bthank-?you(?:s| notes| letters)? (?:are |is )?(?:waiting|due|owed|outstanding|pending|to (?:write|send|do))\b/.test(t) || /\bthank-?you drafts?\b|\bdrafts? (?:of )?thank-?yous?\b/.test(t))
+    && !/\b(?:from|by|for)\s+[a-z]+\s+[a-z]+/.test(t.replace(/\bthank(?:s|-you| you)?\b/g, ""))) return { kind: "screen_count", family: "unthanked", which: /\bdrafts?\b/.test(t) ? "drafts" : "gifts", words: text };
   if (/\b(?:recurring|monthly|sustain(?:er|ing))\b/.test(t) && /\b(?:gifts?|plans?|donors?|givers?|people|bring in|a month|per month|subscriptions?|sustainers?)\b/.test(t)
     && !/\b(?:stopped|failed|failing|declined|lost|cancell?ed|paused|lapsed|expir)\w*/.test(t) && !/\b(?:in|from|since|during|for)\s+(?:\d{4}|january|february|march|april|may|june|july|august|september|october|november|december|last)\b/.test(t)) {
     const money = /\bhow much\b|\bbring in\b|\b(?:a|per) month\b|\bmrr\b|\bworth\b/.test(t);
@@ -87,7 +96,7 @@ async function run(st, { get, role = "admin" }) {
     const r = await get("/tasks/counts?scope=mine");
     if (r.status >= 300 || !r.body) return cant(f);
     const c = r.body, k = c[st.which] || 0;
-    const scope = role === "admin" ? "yours and the ones nobody owns" : "yours";
+    const scope = role === "admin" ? "yours and the ones nobody owns" : "your own, the Mine count on the Tasks page";   // ATLAS-16: the officer's count is hers, and says so
     const what = { overdue: `${plural(k, "task is", "tasks are")} overdue`, today: `${plural(k, "task is", "tasks are")} due today`, open: `${plural(k, "task is", "tasks are")} open` }[st.which];
     const rule = { overdue: "not done, and due before today", today: "not done, and due today", open: "not done, whatever the date" }[st.which];
     const word = { overdue: "overdue", today: "due today", open: "open" }[st.which];
@@ -127,6 +136,9 @@ async function run(st, { get, role = "admin" }) {
     if (!w) return cant(f);
     const since = require("../../shared/numbers/orgTime").formatCivil(r.body.since);
     const drafted = w.drafted ? ` ${plural(w.drafted, "has", "have")} a draft ready.` : "";
+    // ATLAS-16 item 2: drafts asked for are their own figure, said first, then the queue they belong to.
+    if (st.which === "drafts") return { line: `${plural(w.drafted || 0, "thank-you draft is", "thank-you drafts are")} ready to review: each a gift in the Acknowledgments queue with a draft written and not yet marked sent. The queue itself is ${plural(w.n, "gift", "gifts")} (${usd(w.cents)}). Same as Acknowledgments: ${n(w.drafted || 0)} drafted of ${plural(w.n, "gift", "gifts")}.`,
+      link: { tab: "fundraising", section: "acknowledgments" } };
     return { line: `${plural(w.n, "gift", "gifts")} (${usd(w.cents)}) ${w.n === 1 ? "is" : "are"} waiting to be thanked since ${since}.${drafted} ${r.body.definition || ""} Same as Acknowledgments: ${plural(w.n, "gift", "gifts")}, ${usd(w.cents)}.`.replace(/\s+/g, " "),
       link: { tab: "fundraising", section: "acknowledgments" } };
   }

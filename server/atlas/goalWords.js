@@ -56,8 +56,29 @@ function readLeft(text) {
   return null;
 }
 
+// ATLAS-16 item 4 (Jarvis: "'How much is left on the year-end goal?' fails ... while the Dashboard shows Year-end 2026
+// at $29,636 of $60,000 (49.4 percent, $30,364 remaining)"): the percent and "how close" forms are the same question,
+// and the one goal-card line answers all of them (raised, the goal, the share, what is left).
+const PERCENT = [
+  /^what (?:percent(?:age)?|share|portion|fraction) (?:of )?(?:(?:the|our) )?(.*?)(?:'s)? ?(?:goal|target)? (?:have we|has been|is|are we|did we|we have|we've)(?: (?:raised|reached|hit|made|got(?:ten)?|met|done|at|there))?(?: so far)?$/,
+  /^what (?:percent(?:age)?|share) (?:are we|is it|have we got) (?:to|of|toward|towards|at|on) (?:(?:the|our) )?(.*?)(?:'s)? ?(?:goal|target)?$/,
+  /^how far (?:along )?(?:are we|is it|is) (?:on|with|toward|towards|to) (?:(?:the|our) )?(.*?)(?:'s)? ?(?:goal|target)?$/,
+  /^(?:what is |what's )?(?:the |our )?(.*?)(?:'s)? ?(?:goal|target)? ?(?:percent(?:age)?|percent raised|percent done)$/,
+];
+function readPercent(text) {
+  const t = norm(text);
+  if (!t || t.length > 140) return null;
+  for (const re of PERCENT) {
+    const m = t.match(re);
+    if (!m) continue;
+    const name = String(m[1] || "").replace(/^(?:the|our)\s+/, "").trim();
+    if (!name || THE_GOAL.test(name) || /^(?:annual|overall|big|main|this year's)$/.test(name)) return { canonical: "how much is left", left: true, name: null };
+    return { canonical: `how much is left for ${name}`, left: true, name, saidGoal: true };
+  }
+  return null;
+}
 // Her words as the shape the goal and campaign readers know (unchanged when it isn't a "left" question).
-const canon = text => { const r = readLeft(text); return r ? r.canonical : text; };
-const leftAsked = text => !!readLeft(text);
+const canon = text => { const r = readLeft(text) || readPercent(text); return r ? r.canonical : text; };
+const leftAsked = text => !!(readLeft(text) || readPercent(text));
 
-module.exports = { readLeft, canon, leftAsked, norm };
+module.exports = { readLeft, readPercent, canon, leftAsked, norm };

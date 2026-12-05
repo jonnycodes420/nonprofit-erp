@@ -16,7 +16,7 @@ const KINDS = new Set(["prior_rows", "population", "population_call", "home_figu
 
 // The steps her words make, or null. `prior`: AN.priorContext's (the request before).
 function read(text, prior) {
-  const fu = prior && prior.id ? WR.followUp(text) : null;
+  const fu = prior && prior.id ? WR.followUp(text) || (require("./periodFollow").readCount(text) ? "count" : null) : null;   // ATLAS-16 item 6: "how many gifts was that?"
   if (fu) return [{ kind: "prior_rows", mode: fu, follows: prior.id, words: text }];
   // ATLAS-15 item 1: a standalone count (tasks, people, donors, contacts, this fiscal year's givers, gifts
   // waiting to be thanked, recurring plans) is the screen's own number, read in code (screenCount.js).
@@ -35,7 +35,9 @@ function read(text, prior) {
   // ATLAS-9 items 2 and 3: any phrasing the registry's words name; a call question lists that population.
   const pop = require("./populationAsk").readPopulation(text);
   if (pop && pop.call) return pop.ids.map(key => ({ kind: "population_call", key, words: text }));
-  if (pop) return pop.ids.map((key, i) => ({ kind: "population", key, words: text, ...(pop.calendar ? { calendar: true } : {}), ...(pop.year ? { year: pop.year, lapsedYear: !!pop.lapsedYear } : {}), ...(pop.ambiguous ? { both: pop.ids, first: i === 0 } : {}) }));
+  // ATLAS-16 item 3: calendar years she named: the screen's fiscal LYBUNT first, then those years, each said.
+  if (pop && pop.askedCalendar) return [{ kind: "population", key: "lybunt", askedCalendar: pop.askedCalendar, words: text }, { kind: "population", key: "lybunt", calendar: true, year: pop.askedCalendar, words: text }];
+  if (pop) return pop.ids.map((key, i) => ({ kind: "population", key, words: text, ...(pop.lapsedWord ? { lapsedWord: true } : {}), ...(pop.calendar ? { calendar: true } : {}), ...(pop.year ? { year: pop.year, lapsedYear: !!pop.lapsedYear } : {}), ...(pop.ambiguous ? { both: pop.ids, first: i === 0 } : {}) }));
   return null;
 }
 
@@ -66,6 +68,12 @@ async function run(st, { log, save, get, query, orgId, parse, role }) {
       if (pa && added.length) out = { line: `Here's more on ${pa.name}, beyond what I just said.`, answer: { type: "person", ...pa, facts: added }, link: { tab: "donor", donorId: pid } };
       else if (pa) out = { line: `That brief was everything Steward holds on ${pa.name}: nothing in it was held back. Their record has the full timeline.`, link: { tab: "donor", donorId: pid, section: "timeline" } };
     }
+    // ATLAS-16 item 6: a count or a list of the answer before keeps its period and says it.
+    const PF = require("./periodFollow");
+    if (!out && st.mode === "count") out = await PF.countAnswer(PF.readCount(st.words), prior, { orgId });
+    // No period behind the answer before: the words are a question of their own ("how many donors?"), read fresh.
+    if (!out && st.mode === "count") { const fresh = read(st.words, null); if (fresh) { let last; for (const f of fresh) last = await run(f, { log, save, get, query, orgId, parse, role }); return last; } }
+    if (!out && st.mode === "count") out = { line: "My last answer had no gifts behind it to count. Ask it whole, with the period, like \"How many gifts did we get in November?\"" };
     if (!out && st.mode === "more") out = await require("./moreRows").moreRows(prior, { query, orgId });   // ATLAS-11 item 3: the rows behind a number, the next of a list
     // ATLAS-13 item 6 (W-1128-Atlas-T6): "list them" lists the newest answer in the conversation that had people,
     // not only the one just above it (listBack.js walks the chain back).
@@ -74,6 +82,8 @@ async function run(st, { log, save, get, query, orgId, parse, role }) {
       const LB = require("./listBack"), found = await LB.latestWithPeople(query, orgId, st.follows, parse);
       if (found) { const fl = WR.followUpLine("list", found.answer); out = { ...fl, line: LB.earlierLine(found, fl.line) }; from = found.requestId; prior = found.answer; }
     }
+    // ATLAS-16 item 6: with no list earlier in the conversation, "list them" after a total lists the gifts behind it, in its period.
+    if (!out && st.mode === "list") out = await PF.listAnswer(prior, { query, orgId });
     if (!out) out = WR.followUpLine(st.mode, prior);
     // FRESH-2 item 4: rows drawn again from an answer older than a gift or a change to a person say so.
     if (out && out.answer && prior && (prior.type === "why" || prior.type === "list")) {
@@ -84,6 +94,9 @@ async function run(st, { log, save, get, query, orgId, parse, role }) {
     out = await POP.populationAnswer(st.key, { get, query, orgId, calendar: !!st.calendar, year: st.year || null });
     // ATLAS-13 item 1: "lapsed in 2025" is LYBUNT for that year, and says why.
     if (out && st.lapsedYear) out.line = `Lapsed is counted over the last 12 months, not by year, so for ${st.calendar ? st.year : `fiscal year ${st.year}`} this is LYBUNT: who gave the year before and not in it. ${out.line}`;
+    // ATLAS-16 item 3: "lapsed" is the fiscal year's list, the Fundraising page's, and the other list is named.
+    if (out && st.lapsedWord) out.line = await require("./lapsedWord").lapsedLine(out.line, { get, query, orgId });
+    if (out && st.askedCalendar) out.line = `You named calendar years. Steward counts LYBUNT in your fiscal year, the way Reports and the Fundraising page do, so this is the fiscal list first and then the calendar years. ${out.line}`;
     // "Lapsed this year" could be either list: both answer, each named, and the first says so.
     if (out && st.both && st.first) out.line = `That can mean two different lists, so here are both: ${st.both.map(k => (POP.populationOf(k) || {}).word).join(" and ")}. ${out.line}`;
   } else if (st.kind === "retention") {
