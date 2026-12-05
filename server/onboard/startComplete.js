@@ -102,6 +102,9 @@ async function afterOrderCard(link, session, card) {
     await DEAL.moveTo(deps, link.deal_id, "card", who);
     await DEAL.note(deps, link.deal_id, `Order ${link.order_number}: card on file${card && card.last4 ? ` (${card.brand || "card"} ending ${card.last4})` : ""}. Nothing charged today.`, who);
   } catch (e) { console.error(`[order] ${link.order_number}: the deal did not move to Card on file:`, e.message); }
+  // ORDER-4 item 3: an order made for an org with nobody in it: the signer becomes its first admin. Nothing is sent.
+  try { await require("./orderSignin").makeAdmin(deps, link); }
+  catch (e) { console.error(`[order] CRITICAL: ${link.order_number}: the signer's account was not made:`, e.message); }
 }
 
 module.exports = { configure, onCheckoutCompleted, stampPaperDone };

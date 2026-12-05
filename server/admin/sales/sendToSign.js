@@ -12,7 +12,9 @@
 // the quote reads 'ordered' (orderDeal.quoteSigned).
 //
 // A deal whose organization has no Steward org, or no contact with an email, can't be ordered: the
-// action says which, and the old quote page keeps its own "Accept and sign" for that quote.
+// action says which, and the old quote page keeps its own "Accept and sign" for that quote. ORDER-4: a deal
+// whose organization never used Steward gets one from "Make their Steward org" (makeOrg.js), and signing
+// the order makes the signer its first admin (server/onboard/orderSignin.js).
 "use strict";
 const Q = require("./quotes");
 const O = require("../../onboard/order");
@@ -49,9 +51,16 @@ async function tzOf(query, orgId) {
 async function canOrder(query, q) {
   if (!q) return { ok: false, message: "Save a quote first: the order is made from its terms." };
   const org = await orgOf(query, q.deal_id);
-  if (!org || !org.steward_org_id) return { ok: false, message: "Link this deal's organization to its Steward org first: the order is signed for that org." };
+  if (!org || !org.steward_org_id) return { ok: false, needsOrg: true, message: org
+    ? "Make their Steward org (in Steward account, on the right), or link the one they have: the order is signed for that org."
+    : "Link this deal's organization first: the order is signed for its Steward org." };
   const signer = await signerOf(query, q.deal_id);
   if (!signer) return { ok: false, message: "Add a contact with an email to this deal: she is who signs." };
+  // ORDER-4: an org with nobody in it gets its first admin from the signature, and emails are unique across Steward.
+  const SI = require("../../onboard/orderSignin");
+  if (!(await SI.hasAdmin(query, org.steward_org_id)) && await SI.emailTakenElsewhere(query, signer.email, org.steward_org_id)) {
+    return { ok: false, message: `${signer.email} already has a Steward account in another organization, so signing can't make her this org's first admin. Give the deal's contact another email, or invite her from the org once it's signed.` };
+  }
   return { ok: true, org, signer, says: whatSheSees(q.start_on) };
 }
 

@@ -467,6 +467,12 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - Current Plan and Band come from one function (`shared/pricing.js planLine`). On a signed order the plan is the order's, with no Band line and no band move.
 - The staging walk takes an order end to end every merge (step 9), in Stripe test mode on the walk org, and always cleans up (`server/onboard/walkOrder.js`, `staging_walk_orders`).
 
+## ORDER-4 · a new customer signs before she has an account (2026-12-04)
+- A deal whose organization never used Steward gets its org from **Make their Steward org** in the deal's Steward account section (`server/admin/sales/makeOrg.js`): the organization's name, linked, in onboarding (donor mail, staff mail and receipts off, no journey on, no subscription and no trial until she signs), no user, nothing sent. Super-admin only (the /ops door). One live made org per organization (`sales_made_orgs`' partial unique index claims it before the org row is written). Undo while nothing is signed and nobody has an account: the open orders stop first, then the link goes and the org is archived, never deleted.
+- An order for an org with nobody in it lands her signed in: its Checkout's success URL carries FIX-32's one-time key (`/signed-up?…&o=1`); only the SHA-256 is kept, on the order and on the session's metadata. When her card goes in, the signer becomes the org's first admin (`server/onboard/orderSignin.js`, from `startComplete.js`), with a password nobody is told, and nothing is sent. `POST /public/order-signin` trades the key once (24 hours, spent atomically, Stripe must say the session is complete; two-step and super-admins refused). With an expired or spent key, `/public/order-signin/email` sends "Set your Steward password" to the signer only, and only once she has signed and her card is in.
+- Emails are unique across Steward, so Send to sign refuses an org with nobody in it when the signer's email is an account in another org, and says so.
+- The staging walk runs this path too (step 9b, `server/onboard/walkNewOrg.js`): a deal with no org, make it, Send to sign, sign with real clicks, test card 4242 on the session's customer, then the yearly cents, the start day, $0 today and her admin; cleanup archives the made org.
+
 ## POLISH-14 · viewers don't export unless an admin turns it on (2026-11-27)
 
 - A new org starts with **Viewers can export** off (`orgs.viewer_exports_off` defaults to true, set in

@@ -20,10 +20,19 @@
 //      opens the new one), and the deal header, the Steward account panel, Billing in her app and
 //      the day-minus-7 reminder all say the same pair, "$1,788 a year ($149/mo)", with ARR the $1,788.
 //
+//   §8 ORDER-4: a deal whose organization never used Steward. "Make their Steward org" makes one org
+//      (twice pressed, still one), in onboarding with every mail switch off, no account and nothing sent;
+//      Undo stops its open order; Send to sign, she signs, the card step holds trial_end at noon on the
+//      start day and lands her signed in with a one-time key (hash only, once, 24 hours); the card going in
+//      makes her the org's first admin; an expired key gets "Set your password" by email, to her only.
+//
 // THE PLANTED DEFECTS (server env ORDER1_PLANT, TEST_MODE=1):
 //   stale        → §4 goes red (a stale page's signature is taken)
 //   chargeearly  → §5 goes red (Checkout has no trial_end)
 //   ORDER2_PLANT=monthly → §7 goes red (a yearly quote is ordered with interval month)
+//   ORDER4_PLANT=twice     → §8 goes red (a second press makes a second org for the same deal)
+//   ORDER4_PLANT=keeporder → §8 goes red (after Undo her order link still signs, for an org that is gone)
+//   ORDER1_PLANT=chargeearly → §8 goes red too (the new org's Checkout has no trial_end)
 const http = require("http");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
@@ -35,6 +44,7 @@ const TERMS = require("../shared/terms.json");
 const SECRET = "whsec_localtest";
 const stripe = require("stripe")("sk_test_dummy");
 const PASS = "loadtest1234";
+const ORD4_SIGNER = "ord4-signer@foxglove.example";
 const ORG_A = "org_ord1_alder", ORG_B = "org_ord1_birch", ORG_C = "org_ord1_cedar", ORG_D = "org_ord1_dogwood", ORG_E = "org_ord1_elm";
 const SUPER = "ord1-super@example.org", STAFF = "ord1-staff@example.org";
 const PIPE = "spl_ord1";
@@ -42,6 +52,7 @@ const DAY = 86400000;
 
 // ── The billing Stripe mock: answers, and remembers every request ──
 const seen = [];
+const sessions = new Map();   // ORDER-4: the Checkout Sessions the mock made, as Stripe would hand them back
 function startBillingMock() {
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {
@@ -51,7 +62,14 @@ function startBillingMock() {
         res.setHeader("Content-Type", "application/json");
         const send = o => res.end(JSON.stringify(o));
         const u = req.url.split("?")[0];
-        if (req.method === "POST" && u === "/v1/checkout/sessions") return send({ id: "cs_test_ord1_" + seen.length, object: "checkout.session", url: "https://checkout.stripe.test/ord1" });
+        if (req.method === "POST" && u === "/v1/checkout/sessions") {
+          const id = "cs_test_ord1_" + seen.length;
+          const f = seen[seen.length - 1].form, metadata = {};
+          for (const [k, v] of f) { const m = k.match(/^metadata\[(\w+)\]$/); if (m) metadata[m[1]] = v; }
+          sessions.set(id, { id, object: "checkout.session", status: "open", metadata, success_url: f.get("success_url") });
+          return send({ id, object: "checkout.session", url: "https://checkout.stripe.test/ord1" });
+        }
+        if (req.method === "GET" && /^\/v1\/checkout\/sessions\//.test(u) && sessions.has(u.split("/")[4])) return send(sessions.get(u.split("/")[4]));   // ORDER-4
         if (req.method === "GET" && /^\/v1\/prices\//.test(u)) return send({ id: u.split("/")[3], object: "price", product: "prod_test_steward", unit_amount: 19900, currency: "usd", recurring: { interval: "month", interval_count: 1 } });
         if (req.method === "GET" && /^\/v1\/subscriptions\//.test(u)) {
           const link = seen.filter(r => r.url === "/v1/checkout/sessions").pop();
@@ -156,6 +174,9 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   if (!sink) { console.error(`could not bind the mail sink on :${SINK_PORT}`); process.exit(1); }
   for (const o of [ORG_A, ORG_B, ORG_C, ORG_D, ORG_E]) await wipe(o);
   await q(`DELETE FROM users WHERE email LIKE 'ord1-%@example.org'`);
+  for (const r of await q(`SELECT steward_org_id FROM sales_made_orgs WHERE sales_org_id = 'sor_ord1_f'`).catch(() => [])) await wipe(r.steward_org_id);   // §8's made orgs
+  await q(`DELETE FROM sales_made_orgs WHERE sales_org_id = 'sor_ord1_f'`).catch(() => {});
+  await q(`DELETE FROM users WHERE email = $1`, [ORD4_SIGNER]);
   await mkOrg(ORG_A, "Alder Creek Riding"); await mkOrg(ORG_B, "Birchwood Pantry"); await mkOrg(ORG_C, "Cedar Hollow Arts"); await mkOrg(ORG_D, "Dogwood Literacy");
   await mkOrg(ORG_E, "Elmstead Commons"); await q(`UPDATE orgs SET timezone='America/Chicago' WHERE id=$1`, [ORG_E]);   // §7: not New York
   await q(`UPDATE orgs SET stripe_subscription_id='sub_ord1_paid', subscription_status='active', plan='r500_monthly' WHERE id=$1`, [ORG_D]);
@@ -417,6 +438,122 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     && bill.setupFee && bill.setupFee.usd === 300 && bill.setupFee.waived === false, { billing: bill.firstChargeSentence, reminder: rem.sentence, src: bill.priceSource, setup: bill.setupFee });
   const drift = require("../server/admin/sales/customerPrice").pick({ dealValueCents: 0, order: { priceCents: 12417, yearlyCents: 149000, startOn: startE, at: 1 } });
   ok("§7 a year that doesn't divide by 12 has no drift: $1,490 a year is $124.17/mo and ARR $1,490.00, not $1,490.04", drift.cents === 12417 && drift.arrCents === 149000 && drift.words === "$1,490 a year ($124.17/mo)", drift);
+
+  // ── §8 · ORDER-4: A NEW CUSTOMER SIGNS BEFORE SHE HAS A STEWARD ACCOUNT ──
+  // The pantry's shape: a yes, a yearly quote, and an organization that has never used Steward.
+  // HOW IT GOES RED: on main there is no "Make their Steward org" (404) and Send to sign stops at
+  // "Link this deal's organization to its Steward org first"; nobody signs in after Checkout.
+  const civil8 = ms => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+  const startF = civil8(require("./clock").testNow() + 45 * DAY);
+  const noonF = require("../shared/numbers/orderFigures").noonIn(startF, "America/New_York").getTime();
+  await q(`INSERT INTO sales_orgs (id,name,created_by,created_by_name) VALUES ('sor_ord1_f','Foxglove Valley Food Pantry',$1,$2)`, SYS);
+  await q(`INSERT INTO sales_deals (id,name,pipeline_id,stage_id,created_by,created_by_name) VALUES ('sde_ord1_f','Foxglove pantry',$1,'sst_ord1_2',$2,$3)`, [PIPE, ...SYS]);
+  await q(`INSERT INTO sales_contacts (id,first_name,last_name,title,emails,created_by,created_by_name) VALUES ('sco_ord1_f','Tobiah','Quillfeather','Board Chair',$1::jsonb,$2,$3)`, [JSON.stringify([ORD4_SIGNER]), ...SYS]);
+  await q(`INSERT INTO sales_links (id,a_type,a_id,b_type,b_id,is_primary,created_by,created_by_name) VALUES ('sli_ord1_fo','deal','sde_ord1_f','org','sor_ord1_f',true,$1,$2), ('sli_ord1_fc','deal','sde_ord1_f','contact','sco_ord1_f',true,$1,$2)`, SYS);
+  const planF = (await api("GET", `/ops/sales/deals/sde_ord1_f/quotes`, sup)).body.plans.plans[0];
+  const savedF = await api("POST", `/ops/sales/deals/sde_ord1_f/quotes`, sup, { plan: planF.key, billing: "yearly", price: "1788", reason: "founding price", start_on: startF, setup_fee: "250", term: "twelve_months" });
+  const noOrg = await api("POST", `/ops/sales/deals/sde_ord1_f/send-to-sign`, sup, {});
+  ok("§8 before the org exists, Send to sign refuses and names the way: Make their Steward org", savedF.status === 201 && noOrg.status === 400 && /Make their Steward org/.test(noOrg.body.message || ""), noOrg.body);
+  const recBefore = (await api("GET", `/ops/sales/rec/deal/sde_ord1_f`, sup)).body || {};
+  ok("§8 the deal's Steward account section offers \"Make their Steward org\"", recBefore.makeOrg && recBefore.makeOrg.can === true && !recBefore.steward, recBefore.makeOrg);
+  const namedBefore = new Set((await q(`SELECT id FROM orgs WHERE name='Foxglove Valley Food Pantry'`)).map(r => r.id));   // a rerun on the same database
+  const staffMake = await api("POST", `/ops/sales/deals/sde_ord1_f/steward-org`, staff, {});
+  const mail8 = sink.captured.length;
+  const [m1, m2] = await Promise.all([api("POST", `/ops/sales/deals/sde_ord1_f/steward-org`, sup, {}), api("POST", `/ops/sales/deals/sde_ord1_f/steward-org`, sup, {})]);
+  const m3 = await api("POST", `/ops/sales/deals/sde_ord1_f/steward-org`, sup, {});
+  const madeRows = await q(`SELECT steward_org_id, created_by, created_by_name FROM sales_made_orgs WHERE sales_org_id='sor_ord1_f'`);
+  const orgsNamed = (await q(`SELECT id FROM orgs WHERE name='Foxglove Valley Food Pantry'`)).filter(r => !namedBefore.has(r.id));
+  const newOrg = (m1.body.orgId || m2.body.orgId);
+  ok("§8 it is super-admin only (anyone else gets a 404), and three presses, two at once, make ONE org", staffMake.status === 404
+    && [m1, m2, m3].filter(r => r.status === 201).length === 1 && madeRows.length === 1 && orgsNamed.length === 1 && orgsNamed[0].id === newOrg, { made: madeRows.length, orgs: orgsNamed.length, s: [m1.status, m2.status, m3.status] });
+  const [fx] = await q(`SELECT name, onboarding_complete, emails_enabled, staff_mail_enabled, receipts_enabled, subscription_status, trial_ends_at, archived_at FROM orgs WHERE id=$1`, [newOrg]);
+  const [linkedF] = await q(`SELECT steward_org_id FROM sales_orgs WHERE id='sor_ord1_f'`);
+  const users0 = await q(`SELECT id FROM users WHERE org_id=$1`, [newOrg]);
+  const journeysOn = await q(`SELECT id FROM workflows WHERE org_id=$1 AND enabled`, [newOrg]).catch(() => []);
+  const [audit8] = await q(`SELECT user_id AS actor_id, user_name AS actor_name FROM fin_audit_log WHERE request_path='/ops/sales/deals/sde_ord1_f/steward-org' AND status_code=201 ORDER BY created_at DESC LIMIT 1`).catch(() => [null]);
+  ok("§8 the org takes the organization's name, is linked, is in onboarding with donor mail, staff mail and receipts off, no trial and no plan status until she signs, no journey on, no account, nothing sent",
+    fx && fx.name === "Foxglove Valley Food Pantry" && Number(fx.onboarding_complete) === 0 && fx.emails_enabled === false && fx.staff_mail_enabled === false && fx.receipts_enabled === false
+    && !fx.archived_at && fx.subscription_status === null && fx.trial_ends_at === null && linkedF.steward_org_id === newOrg && users0.length === 0 && journeysOn.length === 0 && sink.captured.length === mail8, { fx, linked: linkedF, users: users0.length, journeysOn: journeysOn.length, mail: sink.captured.length - mail8 });
+  ok("§8 the actor is stamped on its row, and the one audit write names who pressed it", madeRows[0] && madeRows[0].created_by === "u_ord1_super" && audit8 && audit8.actor_id === "u_ord1_super", { row: madeRows[0], audit8 });
+  // Undo while an order is open: the order stops, so she can never sign for an org that is gone.
+  const send8a = await api("POST", `/ops/sales/deals/sde_ord1_f/send-to-sign`, sup, {});
+  const undo8 = await api("POST", `/ops/sales/deals/sde_ord1_f/steward-org/undo`, sup, {});
+  const page8a = await pub("GET", `/public/start/${send8a.body.token}`);
+  const sign8a = await pub("POST", `/public/start/${send8a.body.token}/sign`, { name: "Tobiah Quillfeather", title: "Board Chair", agree: true, sha256: "x" });
+  const [afterUndo] = await q(`SELECT o.archived_at, s.steward_org_id FROM orgs o, sales_orgs s WHERE o.id=$1 AND s.id='sor_ord1_f'`, [newOrg]);
+  ok("§8 Undo (nothing signed): the org is archived and unlinked, and its open order's link no longer opens or signs",
+    send8a.status === 201 && undo8.status === 200 && afterUndo.archived_at && !afterUndo.steward_org_id && page8a.status === 410 && sign8a.status === 410
+    && (undo8.body.stoppedOrders || []).includes(send8a.body.orderNumber), { send: send8a.status, undo: undo8.body, page: page8a.status, sign: sign8a.status });
+  // Made again (the undone row no longer claims the organization), then the whole path.
+  const again8 = await api("POST", `/ops/sales/deals/sde_ord1_f/steward-org`, sup, {});
+  const orgF = again8.body.orgId;
+  await q(`UPDATE sales_contacts SET emails=$1::jsonb WHERE id='sco_ord1_f'`, [JSON.stringify([SUPER])]);
+  const taken = await api("POST", `/ops/sales/deals/sde_ord1_f/send-to-sign`, sup, {});
+  await q(`UPDATE sales_contacts SET emails=$1::jsonb WHERE id='sco_ord1_f'`, [JSON.stringify([ORD4_SIGNER])]);
+  ok("§8 a signer whose email is already a Steward account elsewhere can't be the new org's first admin: Send to sign says so", again8.status === 201 && taken.status === 400 && /already has a Steward account/.test(taken.body.message || ""), taken.body);
+  const send8 = await api("POST", `/ops/sales/deals/sde_ord1_f/send-to-sign`, sup, {});
+  const page8 = await pub("GET", `/public/start/${send8.body.token}`);
+  const from8 = seen.length;
+  const sign8 = await pub("POST", `/public/start/${send8.body.token}/sign`, { name: "Tobiah Quillfeather", title: "Board Chair", agree: true, sha256: page8.body.order && page8.body.order.sha256 });
+  const cs8 = seen.slice(from8).filter(r => r.url === "/v1/checkout/sessions").pop();
+  const csId = cs8 ? [...sessions.keys()].pop() : null;
+  const succ = cs8 ? String(cs8.form.get("success_url") || "") : "";
+  const key8 = decodeURIComponent((succ.match(/[?&]k=([^&]+)/) || [])[1] || "");
+  const [link8] = await q(`SELECT signin_key_hash, org_id FROM start_links WHERE id=$1`, [send8.body.id]);
+  ok("§8 Send to sign makes the order for the new org, signed by the deal's contact", send8.status === 201 && send8.body.to === ORD4_SIGNER && link8.org_id === orgF
+    && page8.body.order && page8.body.order.snapshot.orgName === "Foxglove Valley Food Pantry", send8.body);
+  ok("§8 her Checkout bills the year at exactly 178800 cents with trial_end at noon on the start day, and $0 moves today",
+    sign8.status === 200 && cs8 && cs8.form.get("line_items[0][price_data][recurring][interval]") === "year" && cs8.form.get("line_items[0][price_data][unit_amount]") === "178800"
+    && Number(cs8.form.get("subscription_data[trial_end]")) === Math.floor(noonF / 1000) && moneyMoves(from8).length === 0, cs8 && Object.fromEntries(cs8.form));
+  ok("§8 Checkout lands her on /signed-up with a one-time key: only its SHA-256 is kept (on the order and the session), never the key",
+    /\/signed-up\?session_id=\{CHECKOUT_SESSION_ID\}&k=[A-Za-z0-9_-]{30,}&o=1$/.test(succ) && link8.signin_key_hash === crypto.createHash("sha256").update(key8).digest("hex")
+    && cs8.form.get("metadata[signinKeyHash]") === link8.signin_key_hash && !JSON.stringify(await q(`SELECT * FROM start_links WHERE id=$1`, [send8.body.id])).includes(key8)
+    && !cs8.form.get("subscription_data[metadata][signinKeyHash]"), { succ, meta: cs8 && cs8.form.get("metadata[signinKeyHash]") });
+  const undoSigned = await api("POST", `/ops/sales/deals/sde_ord1_f/steward-org/undo`, sup, {});
+  const early = await pub("POST", `/public/order-signin`, { sessionId: csId, key: key8 });
+  ok("§8 once she has signed, Undo is refused; before the card goes in, her key waits (202) and makes no account", undoSigned.status === 400 && early.status === 202
+    && (await q(`SELECT id FROM users WHERE org_id=$1`, [orgF])).length === 0, { undo: undoSigned.body, early: early.status });
+  // The card goes in.
+  const mail8b = sink.captured.length;
+  const evt8 = "evt_ord4_f_" + crypto.randomBytes(4).toString("hex");   // the server remembers event ids across runs
+  const fromHook8 = seen.length;
+  await fireBilling(evt8, "checkout.session.completed", { id: csId, object: "checkout.session", mode: "subscription", customer: "cus_ord1_new", subscription: "sub_ord4_fox",
+    metadata: sessions.get(csId).metadata });
+  await fireBilling(evt8, "checkout.session.completed", { id: csId, object: "checkout.session", mode: "subscription", customer: "cus_ord1_new", subscription: "sub_ord4_fox",
+    metadata: sessions.get(csId).metadata });   // Stripe redelivers
+  const admins = await q(`SELECT id, email, name, role, is_super_admin FROM users WHERE org_id=$1`, [orgF]);
+  const [orgF2] = await q(`SELECT subscription_status, trial_ends_at FROM orgs WHERE id=$1`, [orgF]);
+  const ii8 = seen.slice(fromHook8).filter(r => r.url === "/v1/invoiceitems");
+  ok("§8 the card goes in: the signer is the org's one admin (her email, her name as she signed); nothing is sent to her",
+    admins.length === 1 && admins[0].email === ORD4_SIGNER && admins[0].name === "Tobiah Quillfeather" && admins[0].role === "admin" && !admins[0].is_super_admin
+    && sink.captured.length === mail8b, { admins, mail: sink.captured.slice(mail8b).map(m => m.subject) });
+  ok("§8 nothing is charged before the start day: trialing until noon on it, the $250 setup fee rides the first real invoice, once",
+    orgF2.subscription_status === "trialing" && new Date(orgF2.trial_ends_at).getTime() === noonF && ii8.length === 1 && ii8[0].form.get("amount") === "25000"
+    && moneyMoves(fromHook8).length === 0, { orgF2, ii: ii8.length });
+  const wrongKey = await pub("POST", `/public/order-signin`, { sessionId: csId, key: "x".repeat(32) });
+  const pending = await pub("POST", `/public/order-signin`, { sessionId: csId, key: key8 });   // Stripe hasn't said complete yet
+  sessions.get(csId).status = "complete";
+  await q(`UPDATE users SET mfa_enabled_at=NOW() WHERE id=$1`, [admins[0].id]);
+  const twoStep = await pub("POST", `/public/order-signin`, { sessionId: csId, key: key8 });
+  await q(`UPDATE users SET mfa_enabled_at=NULL WHERE id=$1`, [admins[0].id]);
+  const traded = await pub("POST", `/public/order-signin`, { sessionId: csId, key: key8 });
+  const twice = await pub("POST", `/public/order-signin`, { sessionId: csId, key: key8 });
+  const me = traded.body.token ? await api("GET", `/billing/status`, traded.body.token) : { status: 0 };
+  ok("§8 the key trades once for a session in her org, and she lands on setup: a wrong key 410s, Stripe's open session waits, two-step is refused, a second use 410s",
+    wrongKey.status === 410 && pending.status === 202 && twoStep.status === 410 && traded.status === 200 && traded.body.user && traded.body.user.email === ORD4_SIGNER
+    && traded.body.org && traded.body.org.id === orgF && Number(traded.body.org.onboarding_complete) === 0 && me.status === 200 && twice.status === 410,
+    { wrong: wrongKey.status, pending: pending.status, twoStep: twoStep.status, traded: traded.status, me: me.status, twice: twice.status });
+  // An expired key: no session, but "Set your password" to the signer, and to nobody else.
+  sessions.get(csId).metadata.signinKeyAt = "1";   // made at the epoch: long past its 24 hours, whatever the clock says
+  await q(`UPDATE start_links SET signin_used_at=NULL WHERE id=$1`, [send8.body.id]);
+  const stale8 = await pub("POST", `/public/order-signin`, { sessionId: csId, key: key8 });
+  const mail8c = sink.captured.length;
+  const emailMe = await pub("POST", `/public/order-signin/email`, { sessionId: csId, key: key8 });
+  const sent8 = sink.captured.slice(mail8c);
+  const emailWrong = await pub("POST", `/public/order-signin/email`, { sessionId: csId, key: "y".repeat(32) });
+  ok("§8 an expired key signs nobody in, and \"Set your password\" goes to the signer only, because she signed",
+    stale8.status === 410 && emailMe.status === 200 && emailMe.body.sent === true && sent8.length === 1 && [].concat(sent8[0].to).join() === ORD4_SIGNER
+    && /Set your Steward password/.test(sent8[0].subject) && emailWrong.status === 410 && sink.captured.length === mail8c + 1, { stale: stale8.status, email: emailMe.body, sent: sent8.map(m => [m.to, m.subject]) });
 
   mock.close(); sink.srv.close();
   await closeDb();
