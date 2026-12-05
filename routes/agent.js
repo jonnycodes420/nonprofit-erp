@@ -2689,7 +2689,7 @@ async function skipWaitingItem(req, kind, id, reason) {
   const why = String(reason || "").replace(/\s+/g, " ").trim().slice(0, 300) || null;
   if (kind === "thank_you") {
     const { changes } = await run(
-      "UPDATE thank_you_drafts SET skipped_at=NOW() WHERE id=? AND org_id=? AND sent_at IS NULL", [id, orgId]);
+      "UPDATE thank_you_drafts SET skipped_at=NOW(), skipped_by=?, skipped_by_name=? WHERE id=? AND org_id=? AND sent_at IS NULL", [who.id, who.name, id, orgId]);   // SAFE-4: who skipped it
     if (!changes) return { status: 404, body: { error: "Not found" } };
   } else if (kind === "tribute_notice") {
     const { changes } = await run(

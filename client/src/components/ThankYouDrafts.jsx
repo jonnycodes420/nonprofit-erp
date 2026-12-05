@@ -31,6 +31,7 @@ import { giftOnDate, giftListWords } from "../../../shared/draftNote";
 import { dismissDrafts, SelectBox } from "./DraftDismiss";   // COMMS-1 item 4
 import { offerUndo } from "./EditHistory";
 import { useLiveRead } from "../lib/liveRead";
+import { SkippedThanks } from "./fundraising/SkippedThanks";   // SAFE-4 item 1: Acknowledgments' Skipped list, with Restore
 // NUMBERS-10 item 4: a draft for one person's day of gifts names each one ("$1,000 and $25 on …").
 const giftsOnDate = d => giftOnDate(0, d.giftDate).replace(/^\$0/, giftListWords([d.amount, ...d.alsoGifts.map(a => a.amount)].map(a => Math.round(Number(a) * 100))));
 
@@ -56,7 +57,7 @@ export function mailtoFor(d) {
   return `mailto:${encodeURIComponent(d.donorEmail).replace(/%40/g, "@")}?subject=${encodeURIComponent(d.subject || "Thank you for your gift")}&body=${encodeURIComponent(d.body || "")}`;
 }
 
-export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Thank-yous waiting to send", intro, onNavigate, hideWhenEmpty = false, testid = "ty-drafts", selection = null, onCount = null }) {
+export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Thank-yous waiting to send", intro, onNavigate, hideWhenEmpty = false, testid = "ty-drafts", selection = null, onCount = null, skipped = null }) {
   const [open, setOpen] = useState(highlightId || null);
   const [copied, setCopied] = useState(null);
   const [err, setErr] = useState("");
@@ -119,13 +120,13 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
   };
   const notSending = d => {
     setErr("");
-    dismissDrafts([{ kind: "thank_you", id: d.id }], { confirm: false, onGone: () => { hide(d.id); if (open === d.id) setOpen(null); },
+    dismissDrafts([{ kind: "thank_you", id: d.id }], { confirm: false, onGone: () => { hide(d.id); if (open === d.id) setOpen(null); announce(); },   // SAFE-4: the Skipped list re-reads
       onRestored: () => { unhide(d.id); reload(); } })
       .catch(e => { unhide(d.id); setErr(errorMessage(e, "That draft was not set aside.")); });
   };
 
   if (rows == null) return null;
-  if (!rows.length && hideWhenEmpty) return null;
+  if (!rows.length && hideWhenEmpty) return skipped ? <SkippedThanks {...skipped} /> : null;
   return (
     <section data-testid={testid} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div>
@@ -185,6 +186,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
         </div>
       )}
       {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8 }}>{err}</div>}
+      {skipped && <SkippedThanks {...skipped} />}
     </section>
   );
 }

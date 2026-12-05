@@ -51,9 +51,9 @@ async function archive({ query, run }, orgId, by, who) {
         WHERE org_id = ? AND kind = 'draft' AND state = 'waiting' AND place_id = ANY(?::text[])`, [orgId, done.agent]);
   }
   if (by.thank_you.length) done.thank_you = (await query(
-    `UPDATE thank_you_drafts SET skipped_at = NOW(), archived_at = NOW(), archived_by = ?, archived_by_name = ?
+    `UPDATE thank_you_drafts SET skipped_at = NOW(), skipped_by = ?, skipped_by_name = ?, archived_at = NOW(), archived_by = ?, archived_by_name = ?
       WHERE org_id = ? AND id = ANY(?::text[]) AND sent_at IS NULL AND skipped_at IS NULL RETURNING id`,
-    [who.id, who.name, orgId, by.thank_you])).map(r => r.id);
+    [who.id, who.name, who.id, who.name, orgId, by.thank_you])).map(r => r.id);   // SAFE-4: skipped_by too
   return done;
 }
 
@@ -88,7 +88,7 @@ async function restore({ query, run }, orgId, by) {
     }
   }
   if (by.thank_you.length) done.thank_you = (await query(
-    `UPDATE thank_you_drafts SET skipped_at = NULL, archived_at = NULL, archived_by = NULL, archived_by_name = NULL
+    `UPDATE thank_you_drafts SET skipped_at = NULL, skipped_by = NULL, skipped_by_name = NULL, archived_at = NULL, archived_by = NULL, archived_by_name = NULL
       WHERE org_id = ? AND id = ANY(?::text[]) AND sent_at IS NULL AND archived_at IS NOT NULL RETURNING id`,
     [orgId, by.thank_you])).map(r => r.id);
   return done;

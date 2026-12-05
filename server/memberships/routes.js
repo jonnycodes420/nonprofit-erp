@@ -125,7 +125,7 @@ app.get("/donors/:id/memberships", requireAuth, wrap(async (req, res) => {
   const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!d) return res.status(404).json({ error: "Not found" });
   const rows = await query(
-    `SELECT m.id, m.status, m.joined_on, m.starts_on, m.expires_on, m.gift_id, m.payment_method, m.source,
+    `SELECT m.id, m.status, m.joined_on, m.starts_on, m.expires_on, m.gift_id, m.payment_method, m.source, m.ends_at_term,
             l.id AS level_id, l.name AS level_name, l.term, l.scope
        FROM memberships m JOIN membership_levels l ON l.id=m.level_id
       WHERE m.donor_id=? AND m.org_id=? ORDER BY m.starts_on DESC, m.created_at DESC`, [d.id, req.user.orgId]);
@@ -206,17 +206,22 @@ app.get("/memberships", requireAuth, wrap(async (req, res) => {
 
 // Cancelling stops a membership; it does not refund the gift (a refund is its
 // own act on the gift). Never write-gated: a lapsed org can always stop one.
+// SAFE-4 item 2: today or at term end, with Undo (./cancel.js); GET says what the confirm asks.
+const MC = require("./cancel");
+app.get("/memberships/:id/cancel", requireAuth, wrap(async (req, res) => {
+  const m = await MC.load(query, req.user.orgId, req.params.id);
+  if (!m) return res.status(404).json({ error: "Not found" });
+  res.json(MC.question(m));
+}));
 app.post("/memberships/:id/cancel", requireAuth, wrap(async (req, res) => {
-  const r = await query(`UPDATE memberships SET status='cancelled', cancelled_at=NOW(), updated_at=NOW()
-                          WHERE id=? AND org_id=? AND status IN ('active','grace') RETURNING id, donor_id, level_id`, [req.params.id, req.user.orgId]);
-  if (!r.length) return res.status(404).json({ error: "Not found" });
-  // WIRE-1: the cancel is on the member's timeline.
-  const [lv] = await query("SELECT name FROM membership_levels WHERE id=? AND org_id=?", [r[0].level_id, req.user.orgId]);
   const who = await staffWho(req);
-  await TL.timelineLine({ orgId: req.user.orgId, donorId: r[0].donor_id,
-    note: `${lv ? lv.name + " membership" : "Membership"} cancelled.`, actorId: who.id, actorName: who.name,
-    key: `membership_cancelled:${r[0].id}`, metadata: { via: "membership", membership_id: r[0].id } });
-  res.json({ ok: true });
+  const r = await MC.cancel({ query, run }, { orgId: req.user.orgId, id: req.params.id, when: req.body && req.body.when, who });
+  res.status(r.status).json(r.body);
+}));
+app.post("/memberships/:id/uncancel", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const b = req.body || {};
+  const r = await MC.uncancel({ query, run }, { orgId: req.user.orgId, id: req.params.id, op: b.op, lineId: b.lineId, who: await staffWho(req) });
+  res.status(r.status).json(r.body);
 }));
 
 app.post("/memberships/:id/renew", requireAuth, checkWriteAccess, wrap(async (req, res) => {

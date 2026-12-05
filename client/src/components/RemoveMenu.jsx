@@ -19,7 +19,7 @@ import { errorMessage } from "../lib/domainError";
 
 // A volunteer coordinator reaches only the volunteer surfaces, so the
 // volunteer kinds answer under /volunteer-hub too (routes/removal.js).
-const VOLUNTEER_KINDS = new Set(["volunteer_role", "shift", "volunteer_signup"]);
+const VOLUNTEER_KINDS = new Set(["volunteer_role", "shift", "volunteer_signup", "volunteer_hours"]);   // SAFE-4: hours, as the server set has them
 const base = kind => (VOLUNTEER_KINDS.has(kind) ? "/volunteer-hub/removals" : "/removals");
 const post = (path, body) => apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
 const menuItem = { background: "transparent", border: "none", textAlign: "left", padding: "8px 12px", fontSize: 13, color: T.ink, cursor: "pointer", borderRadius: 6, fontFamily: "inherit", width: "100%" };

@@ -87,8 +87,10 @@ function mount(ctx) {
         const db = WE.onClient(client, queryTx, runTx);
         if (sent) {
           await db.run(`UPDATE write_effects SET undone_at=NOW(), undone_by=?, undone_by_name=?, undo_reason=?
-                         WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind <> 'write' AND undone_at IS NULL`,
+                         WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind IN ('receipt_voided','receipt_issued') AND undone_at IS NULL`,
             [who.id, who.name, `kept: receipt #${sent.receipt_number} went to the donor`, orgId, r.id]);
+          // SAFE-4 item 5: the receipts stay, but the thank-you task the refund cancelled or noted comes back
+          await WE.reverse(db, orgId, { parentKind: "refund", parentId: r.id }, who, { reason, kinds: ["task_voided", "task_noted", "step_closed"] });
           receiptWords = ` Receipt #${sent.receipt_number} already went to ${r.donor_name || "the donor"}, so the receipts stay as they are: issue a corrected one from the gift.`;
         } else {
           const back = await WE.reverse(db, orgId, { parentKind: "refund", parentId: r.id }, who, { reason });

@@ -300,7 +300,7 @@ async function dismissDrafts({ admin }) {
 }
 
 // ── §7-§10 COMMS-3 ──────────────────────────────────────────────────────────
-async function comms3({ admin }) {
+async function comms3({ admin, staff }) {
   const today = civilToday();
   // Made-up people: one with an email, one reachable only by post, one with neither. Each has given.
   await q(`INSERT INTO donors (id,org_id,name,email,imported_total,created_by,created_by_name) VALUES ('d_c3_em',$1,'Tamsin Orrell','tamsin.orrell@comms1.test',900,${sys})`, [ORG]);
@@ -344,11 +344,19 @@ async function comms3({ admin }) {
   // §11 NUMBERS-11 item 1: Skip and its Undo, then Mark not thanked for good.
   const skip = await api("POST", `/thank-yous/${draft.id}/skip`, admin);
   const gone = await api("GET", "/thank-yous", admin);
+  // SAFE-4 item 1: after the toast, the way back is a screen: the Skipped list (admin and staff) and Recent changes.
+  // Red on main: /thank-yous/skipped is a 404 and Recent changes has no skip.
+  const sk = await api("GET", "/thank-yous/skipped", admin), skStaff = await api("GET", "/thank-yous/skipped", staff);
+  const rcSkip = (((await api("GET", "/recent-changes", admin)).body || {}).rows || []).find(r => r.kind === "thank_you_skipped" && r.id === `tys:${draft.id}`);
+  ok("§SAFE-4 a skipped draft is on the Skipped list for admin and staff, and in Recent changes with Bring back",
+    sk.status === 200 && (sk.body.drafts || []).some(d => d.id === draft.id) && skStaff.status === 200 && (skStaff.body.drafts || []).some(d => d.id === draft.id)
+    && rcSkip && rcSkip.undoLabel === "Bring back" && rcSkip.undo && rcSkip.undo.path === `/thank-yous/${draft.id}/unskip`, { sk: sk.body, staff: skStaff.status, rcSkip });
   const unskip = await api("POST", `/thank-yous/${draft.id}/unskip`, admin);
   const back2 = await api("GET", "/thank-yous", admin);
   ok("§11 Skip takes the draft out and Skip's Undo puts it back",
     skip.status === 200 && !((gone.body && gone.body.drafts) || []).some(d => d.id === draft.id)
     && unskip.status === 200 && ((back2.body && back2.body.drafts) || []).some(d => d.id === draft.id), { skip: skip.status, unskip: unskip.status, body: unskip.body });
+  ok("§SAFE-4 …and once back, it is off the Skipped list", !(((await api("GET", "/thank-yous/skipped", admin)).body || {}).drafts || []).some(d => d.id === draft.id));
   const readOr = f => { try { return require("fs").readFileSync(path.join(__dirname, "..", f), "utf8"); } catch { return ""; } };
   const dash = readOr("client/src/components/Dashboard.jsx"), words = readOr("client/src/lib/thankYouUndo.js");
   const rail = readOr("client/src/components/HomeRail.jsx");

@@ -7,6 +7,7 @@
 //    receipt is live again and the reissued one void; Recent changes listed it with "Undo
 //    refund" and no longer does; the audit is one sentence with her reason. A receipt sent to
 //    the donor since the refund keeps both receipts as they are, and says so. A second Undo is 404.
+// §5 SAFE-4: a full refund voids the gift's waiting thank-you task; Undo refund brings it back exactly.
 // §2 A task tick then reopen leaves the journey as it was: a one-step journey is active again
 //    with its step open; a two-step journey's second step goes back to waiting and its Thread
 //    goes. The tick is a line in Recent changes with Undo. Home's Done and its Undo, the same.
@@ -211,6 +212,28 @@ const surfaces = async (tok, label) => { const r = await assertSurfacesAgree(ORG
   const del1 = await row();
   ok("§4 a second purchase adds; deleting each registration gift puts the guest row back as it was", reg2.quantity === 2
     && del2.status === "registered" && del2.quantity === 1 && del1.status === "invited" && del1.quantity === 1, { reg2, del2, del1 });
+
+  // ── §5 SAFE-4 item 5: a full refund cancels the gift's waiting thank-you task, Undo refund brings it back ──
+  // Planted: refunds.js without the refundThanks call → "the task is voided" red; touchUndo's partial `before`
+  // must not wipe a task's notes now that tasks.notes is restorable (writeEffects.pick keeps only given columns).
+  const ODA = await person("d_undo1_oda", "Oda Strickwell");
+  const go = await gift(tok, ODA, { amount: 120 });
+  // This org runs no thank-you journey, so the gift's task is planted in the shape the automation writes it.
+  await q(`INSERT INTO tasks (id,org_id,donor_id,title,source_gift_id,done,notes,created_by,created_by_name) VALUES ('tk_undo1_oda',$1,$2,'Thank Oda for the $120 gift',$3,0,'Call first',$4,$5)`, [ORG, ODA, go, ...ACT]);
+  const tk5 = { id: "tk_undo1_oda" };
+  const rf5 = await api("POST", `/gifts/${go}/refund`, tok, { amount: 120, reason: "Card dispute", date: TODAY });
+  const tv = await one(`SELECT voided_at IS NOT NULL AS v, voided_reason FROM tasks WHERE id=$1`, [tk5.id]);
+  ok("§5 a full refund voids the gift's thank-you task, with the reason", !!tk5.id && rf5.status === 201 && tv.v === true && tv.voided_reason === "gift_refunded", { tk5, rf5: rf5.body, tv });
+  const un5 = await api("POST", `/refunds/${rf5.body.refundId}/undo`, tok, { reason: "Dispute withdrawn" });
+  const tb = await one(`SELECT voided_at, voided_reason FROM tasks WHERE id=$1`, [tk5.id]);
+  ok("§5 Undo refund puts the task back exactly (not voided, no reason)", un5.status === 200 && tb.voided_at === null && tb.voided_reason === null, { un5: un5.body, tb });
+  // A partial refund leaves the task and says so on it; Undo takes the line off and keeps what she wrote.
+  const rp = await api("POST", `/gifts/${go}/refund`, tok, { amount: 20, reason: "Ticket portion", date: TODAY });
+  const np = await one(`SELECT notes, voided_at FROM tasks WHERE id=$1`, [tk5.id]);
+  await api("POST", `/refunds/${rp.body.refundId}/undo`, tok, { reason: "Mistake" });
+  const nb = await one(`SELECT notes FROM tasks WHERE id=$1`, [tk5.id]);
+  ok("§5 a partial refund notes the task and Undo restores her own note", rp.status === 201 && np.voided_at === null
+    && /^Call first\nPartly refunded: \$20 of the \$120 gift/.test(np.notes || "") && nb.notes === "Call first", { np, nb });
 
   const s2 = await surfaces(tok, "at the end");
   ok("every surface agrees at the end", s2.ok, s2.diffs);

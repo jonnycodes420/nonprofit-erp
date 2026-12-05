@@ -410,6 +410,23 @@ const T = civilToday();
     ok("§ATLAS-10 a person's last role cannot be removed", last.status === 409 && last.body.error === "last_role" && JSON.stringify(await ROLES(solo)) === '["staff_board"]', last.body);
   }
 
+  // ── SAFE-4 item 6: Remove on an hours row asks, and Undo brings the hours back to every total.
+  //    Red on main: both screens' Remove called DELETE /volunteer-shifts/:id with no confirm and no toast.
+  {
+    const SRC = f => require("fs").readFileSync(require("path").join(__dirname, "../client/src/components", f), "utf8");
+    ok("§SAFE-4 both hours screens remove through the one Remove (confirm + Undo), never a bare DELETE",
+      ["VolunteersHub.jsx", "VolunteerPanel.jsx"].every(f => !/volunteer-shifts\/\$\{[^}]*\}`\s*,\s*\{\s*method:\s*"DELETE"/.test(SRC(f)) && /removeOne\(\{\s*kind:\s*"volunteer_hours"/.test(SRC(f))));
+    const hrs = async () => Number((await q(`SELECT COALESCE(SUM(hours),0)::text AS h FROM volunteer_shifts WHERE org_id=$1 AND person_id=$2`, [ORG, GIVER]))[0].h);
+    const [sh] = await q(`SELECT id, hours::text AS h FROM volunteer_shifts WHERE org_id=$1 AND person_id=$2 ORDER BY id LIMIT 1`, [ORG, GIVER]);
+    const h0 = await hrs();
+    const plan = await api("GET", `/volunteer-hub/removals/volunteer_hours/${sh.id}`, tok);
+    const rm6 = await api("POST", `/volunteer-hub/removals/volunteer_hours/${sh.id}`, tok);
+    const h1 = await hrs();
+    const un6 = await api("POST", "/volunteer-hub/removals/undo", tok, { undoIds: rm6.body.undoIds });
+    ok("§SAFE-4 the Remove asks, takes the hours off her total, and Undo puts them back", plan.status === 200 && /^Delete /.test(plan.body.title || "")
+      && rm6.status === 200 && Math.abs(h0 - h1 - Number(sh.h)) < 1e-9 && un6.status === 200 && (await hrs()) === h0, { plan: plan.body.title, h0, h1, back: await hrs() });
+  }
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); ok("the suite ran to the end", false, e.message); await closeDb().catch(() => {}); summary(); });

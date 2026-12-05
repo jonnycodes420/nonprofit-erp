@@ -255,6 +255,38 @@ const parse = text => text.trim().split(/\r?\n/).map(l => {
     live.body && live.body.depositCount === lg.filter(g => g.matched).length && live.body.undepositedDays === lg.filter(g => !g.matched).length,
     live.body && { depositCount: live.body.depositCount, undepositedDays: live.body.undepositedDays, groups: lg.length });
 
+  // ── §10 · THE DEPOSIT SHEET CATCHES A GIFT ALREADY ON FILE (SAFE-4 item 4) ──
+  // The two fleet shapes. Wave 21: a line matching a posted gift exactly (donor, amount, date) parsed as a
+  // brand-new gift. Wave 22: the name typed without the record's "The" / ", Inc." was offered as a new person.
+  // Planted defect: today's silent second gift (no knownAs/onFile in planDeposit) turns every assertion red.
+  {
+    const ON = "2026-11-25";
+    await q(`INSERT INTO donors (id,org_id,name) VALUES ($1,$2,'Wrenfield Boatworks'), ($3,$2,'The Harlow Family Foundation, Inc.')`, [`dw_${A}`, A, `dh_${A}`]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,fund_id,created_by,created_by_name)
+             VALUES ($1,$2,$3,1000,$4,'cash','Check',$5,'u_test','Dana Reyes'), ($6,$2,$7,500,$4,'cash','Check',$5,'u_test','Dana Reyes')`,
+      [`gw_${A}`, A, `dw_${A}`, ON, `ffg_${A}`, `gh_${A}`, `dh_${A}`]);
+    const paste = "Wrenfield Boatworks\t1000\tGeneral Operating\nHarlow Family Foundation\t500\tGeneral Operating\nHarlow Family Foundation\t500\tGeneral Operating\nWrenfield Boatworks LLC\t250\tGeneral Operating";
+    const plan = (await api("POST", "/deposits/plan", tokA, { paste, depositDate: ON, slipTotal: "2250" })).body || {};
+    const L = n => (plan.lines || []).find(l => l.line === n) || {};
+    ok("§10 a line matching a gift on file exactly is on file, in the fleet's words",
+      L(1).state === "on_file" && L(1).needs === "Already on file: $1,000 from Wrenfield Boatworks, Nov 25", L(1));
+    ok("§10 …the name without the record's 'The' and ', Inc.' is that person, never a new one",
+      (plan.lines || []).every(l => l.state !== "placed_new_donor") && L(2).donorId === `dh_${A}` && L(4).donorId === `dw_${A}`, plan.lines);
+    ok("§10 …twins are counted: one gift on file answers for one of the two $500 lines",
+      L(2).state === "on_file" && L(3).state === "placed" && L(3).donorId === `dh_${A}`, [L(2), L(3)]);
+    ok("§10 …on-file lines count toward the slip, so it foots and can be recorded",
+      plan.totals && plan.totals.onFileCents === 150000 && plan.totals.giftCents === 75000 && plan.canCommit === true, plan.totals);
+    const gw = async () => (await q(`SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=$1 AND donor_id=$2 AND date=$3`, [A, `dw_${A}`, ON]))[0].n;
+    const gh = async () => (await q(`SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=$1 AND donor_id=$2 AND date=$3`, [A, `dh_${A}`, ON]))[0].n;
+    const nd = async () => (await q(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND (name ILIKE '%wrenfield%' OR name ILIKE '%harlow%')`, [A]))[0].n;
+    const c1 = await api("POST", "/deposits/commit", tokA, { paste, depositDate: ON, slipTotal: "2250" });
+    ok("§10 the commit leaves the on-file lines out and writes the rest, with no new person",
+      c1.status === 201 && c1.body.gifts === 2 && c1.body.onFile === 2 && (await gw()) === 2 && (await gh()) === 2 && (await nd()) === 2, { c1: c1.body, gw: await gw(), gh: await gh() });
+    const again = (await api("POST", "/deposits/plan", tokA, { paste: "Wrenfield Boatworks\t1000\tGeneral Operating", depositDate: ON, slipTotal: "1000",
+      resolutions: { 1: { recordAnyway: true } } })).body || {};
+    ok("§10 'Record it anyway' places the line again", again.lines && again.lines[0].state === "placed" && again.lines[0].recordAnyway === true, again.lines);
+  }
+
   // ── §8 · ONE ORG'S BOOKS ────────────────────────────────────────────────
   const bDep = await csv(`/reports/deposits?from=${MONTH.from}&to=${MONTH.to}&format=csv&flavour=quickbooks`, tokB);
   const bSum = parse(bDep.text).slice(1).reduce((s, r) => s + Math.round(parseFloat(r[qbAmt]) * 100), 0);

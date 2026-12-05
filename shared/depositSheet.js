@@ -193,11 +193,28 @@ export function matchInstallment(donorId, cents, installments = []) {
 // One entry per row, with its state, the reason for it, and the answer it
 // needs. Plus the equation: the slip is only recordable when every line is
 // explained and the cents add up.
+// SAFE-4 item 4: two more inputs, both from the server (server/imports/depositKnown.js):
+//   knownAs = { [line]: { donorId, donorName, via } | { ambiguous, candidates } }: the importer's person match
+//             for a name the rule below would call new. A name that matches someone on file is never a new person.
+//   onFile  = [{ giftId, donorId, cents, date }]: the org's gifts on the deposit date. The importer's duplicate
+//             rule (knownGifts.js): the same person, cents and date is already here, and each gift on file
+//             answers for one line (twins are counted). Such a line is `on_file`: it is on the slip, so it
+//             counts toward the slip total, and it is not written unless she ticks "Record it anyway"
+//             (resolutions[line].recordAnyway).
+const ON_FILE_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const onFileWords = (cents, name, date) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date || ""));
+  const $ = (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  return `Already on file: ${$} from ${name}${m ? `, ${ON_FILE_MON[+m[2] - 1]} ${+m[3]}` : ""}`;
+};
+
 export function buildDepositPlan({ rows = [], refused = [], donors = [], funds = [], installments = [],
                                    defaultFundId = null, slipTotal = null, depositDate = null,
-                                   resolutions = {} } = {}) {
+                                   resolutions = {}, knownAs = {}, onFile = [] } = {}) {
   const c = v => { const m = normalizeMoney(v); return m.cents == null ? null : m.cents; };   // MONEY-1: integer cents from the reader
   const lines = [];
+  const held = new Map();   // "donorId|cents" -> the gifts on file not yet answering for a line
+  for (const g of onFile || []) { const k = `${g.donorId}|${g.cents}`; held.set(k, [...(held.get(k) || []), g]); }
 
   for (const r of refused) {
     lines.push({ line: r.line, raw: r.raw, name: "", amount: null, cents: null, memo: "",
@@ -236,7 +253,7 @@ export function buildDepositPlan({ rows = [], refused = [], donors = [], funds =
     // WHO
     const donor = res.donorId ? { donorId: res.donorId, donorName: (donors.find(d => d.id === res.donorId) || {}).name || r.name, ambiguous: false, nameable: true }
       : res.newDonor === true ? { donorId: null, donorName: normalizeName(r.name), ambiguous: false, nameable: true, forced: true }
-      : matchDepositDonor(r.name, donors);
+      : (knownAs[String(r.line)] ? { nameable: true, ambiguous: false, ...knownAs[String(r.line)] } : matchDepositDonor(r.name, donors));
     if (!donor.nameable) {
       lines.push({ ...base, state: "needs_you", reason: "no_name", needs: "This line has no name on it. Say whose gift it is." });
       continue;
@@ -245,6 +262,16 @@ export function buildDepositPlan({ rows = [], refused = [], donors = [], funds =
       lines.push({ ...base, state: "needs_you", reason: "ambiguous_donor",
                    needs: `More than one person answers to "${r.name}". Say which.`,
                    candidates: donor.candidates });
+      continue;
+    }
+
+    // ALREADY ON FILE (SAFE-4 item 4): the same person, amount and date as a gift Steward holds.
+    const twins = donor.donorId ? held.get(`${donor.donorId}|${cents}`) : null;
+    if (twins && twins.length && res.recordAnyway !== true) {
+      const g = twins.shift();
+      lines.push({ ...base, state: "on_file", reason: "already_on_file", donorId: donor.donorId, donorName: donor.donorName,
+                   donorVia: donor.via || null, onFileGiftId: g.giftId, onFileDate: g.date,
+                   needs: onFileWords(cents, donor.donorName, g.date) });
       continue;
     }
 
@@ -291,7 +318,8 @@ export function buildDepositPlan({ rows = [], refused = [], donors = [], funds =
 
     lines.push({ ...base,
       state: donor.donorId ? "placed" : "placed_new_donor",
-      donorId: donor.donorId, donorName: donor.donorName, newDonor: !donor.donorId,
+      donorId: donor.donorId, donorName: donor.donorName, newDonor: !donor.donorId, donorVia: donor.via || null,
+      recordAnyway: res.recordAnyway === true || undefined,
       fundId, fundName, fundVia,
       installmentId: inst.installmentId || null, pledgeId: inst.pledgeId || null,
       reason: null });
@@ -300,9 +328,10 @@ export function buildDepositPlan({ rows = [], refused = [], donors = [], funds =
   const sum = pred => lines.filter(pred).reduce((s, l) => s + (l.cents || 0), 0);
   const giftCents = sum(l => l.state === "placed" || l.state === "placed_new_donor");
   const notGiftCents = sum(l => l.state === "not_a_gift");
+  const onFileCents = sum(l => l.state === "on_file");   // SAFE-4: on the slip, already in Steward, not written again
   const needsCents = sum(l => l.state === "needs_you");
   const slipCents = slipTotal == null || slipTotal === "" ? null : c(slipTotal);
-  const accounted = giftCents + notGiftCents;
+  const accounted = giftCents + notGiftCents + onFileCents;
   const needsYou = lines.filter(l => l.state === "needs_you");
 
   return {
@@ -313,9 +342,10 @@ export function buildDepositPlan({ rows = [], refused = [], donors = [], funds =
       placedNewDonor: lines.filter(l => l.state === "placed_new_donor").length,
       needsYou: needsYou.length,
       notAGift: lines.filter(l => l.state === "not_a_gift").length,
+      onFile: lines.filter(l => l.state === "on_file").length,
       total: lines.length,
     },
-    totals: { giftCents, notGiftCents, needsCents, accountedCents: accounted, slipCents },
+    totals: { giftCents, notGiftCents, onFileCents, needsCents, accountedCents: accounted, slipCents },
     // THE GATE. Two conditions, both stated on screen: nothing unexplained,
     // and the cents add up. `balanced` is null when nobody typed a slip total —
     // an unstated total is not a passed check.

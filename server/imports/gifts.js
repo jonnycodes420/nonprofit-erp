@@ -305,12 +305,16 @@ async function planDeposit(orgId, body) {
                                           memo: String(r.memo || ""), check: String(r.check || "") })), refused: [] }
     : dep.parseDepositPaste(body.paste || "");
   const ctx = await depositContext(orgId);
+  const resolutions = body.resolutions && typeof body.resolutions === "object" ? body.resolutions : {};
+  // SAFE-4 item 4: the importer's person match and duplicate rule (./depositKnown.js)
+  const known = await require("./depositKnown").depositKnown({ query }, orgId,
+    { rows: parsed.rows, donors: ctx.donors, depositDate: body.depositDate || null, resolutions, plainMatch: dep.matchDepositDonor });
   const plan = dep.buildDepositPlan({
     rows: parsed.rows, refused: parsed.refused,
     donors: ctx.donors, funds: ctx.funds, installments: ctx.installments,
     defaultFundId: ctx.defaultFundId,
     slipTotal: body.slipTotal, depositDate: body.depositDate || null,
-    resolutions: body.resolutions && typeof body.resolutions === "object" ? body.resolutions : {},
+    resolutions, knownAs: known.knownAs, onFile: known.onFile,
   });
   return { ...plan, funds: ctx.funds.map(f => ({ id: f.id, name: f.name, restricted: f.restricted })) };
 }
@@ -578,7 +582,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
   const name = uniqueImportName(String(body.name || "").trim() || `Deposit ${depositDate}`, takenNames);
   const summary = {
     depositDate, slipCents: plan.totals.slipCents, giftCents: created.giftCents,
-    notGiftCents: plan.totals.notGiftCents, counts: plan.counts,
+    notGiftCents: plan.totals.notGiftCents, onFileCents: plan.totals.onFileCents || 0, counts: plan.counts,
     lines: plan.lines.map(l => ({ line: l.line, state: l.state, name: l.donorName || l.name, cents: l.cents,
                                   fund: l.fundName || null, reason: l.reason || null })),
     rowsIn: plan.counts.total, giftsCreated: created.gifts, donorsCreated: created.donors,
@@ -611,6 +615,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     installmentsApplied: created.installments,
     giftCents: created.giftCents, slipCents: plan.totals.slipCents,
     notGiftCents: plan.totals.notGiftCents,
+    onFile: plan.counts.onFile || 0, onFileCents: plan.totals.onFileCents || 0,   // SAFE-4: on the slip, already in Steward, left out
     written, footed,
     // BUILD-95 — never swallowed. A cheque whose photo would not store is a
     // committed gift with no evidence, and she has the cheque in her hand
