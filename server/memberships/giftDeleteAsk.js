@@ -14,7 +14,15 @@
 const express = require("express");
 const MC = require("./cancel");
 
+const { rateLimit } = require("../auth/rateLimitStore");
 const routers = { r1: express.Router() };
+// Its own limiter beside the app-wide signed-in one (which CodeQL cannot see from here): a delete
+// is a person's click, and 300 in 15 minutes per user is far past any of them.
+const askLimiter = rateLimit("giftDeleteAskLimiter", {
+  perReplica: true, windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: req => "user:" + ((req.user && req.user.userId) || "anon"),
+  skip: () => process.env.TEST_MODE === "1" || process.env.DISABLE_RATE_LIMIT === "1",
+});
 
 function mount(ctx) {
   const { query, run, requireAuth, checkWriteAccess, wrap, staffWho } = ctx;
@@ -39,8 +47,9 @@ function mount(ctx) {
     if (r.status !== 200) return res.status(r.status).json(r.body);
     return next();
   });
-  routers.r1.use("/gifts/:id", (req, res, next) =>
-    req.method === "DELETE" && (req.path === "/" || req.path === "") ? requireAuth(req, res, () => checkWriteAccess(req, res, () => ask(req, res, next))) : next());
+  // Only the DELETE of the gift itself; anything else leaves this router at once ("router").
+  const onlyTheDelete = (req, res, next) => (req.method === "DELETE" && (req.path === "/" || req.path === "") ? next() : next("router"));
+  routers.r1.use("/gifts/:id", onlyTheDelete, requireAuth, askLimiter, checkWriteAccess, ask);
   return {};
 }
 
