@@ -12,6 +12,7 @@
 "use strict";
 const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
 const n = x => Number(x || 0).toLocaleString("en-US");
+const { storedCentsOr0 } = require("../money/money");
 
 const LEAD = /^(?:(?:and|so|ok(?:ay)?|hey|atlas)[,\s]+)?(?:who(?:'s| is| was| are| were)?|which (?:donor|person|supporter|giver|organi[sz]ation) (?:is|was|has been)|name)\s+(?:our|my|the)\s+(?:single\s+)?(?:biggest|largest|top|best|most generous|number one|#1|no\.? ?1)\s+(?:donor|giver|supporter|funder|contributor)\b(.*)$/;
 const MOST = /^(?:(?:and|so|ok(?:ay)?)[,\s]+)?who\s+(?:has\s+)?(?:given|gave|gives|donated|donates|contributed)\s+(?:us\s+)?(?:the\s+)?most(?:\s+money)?\b(.*)$/;
@@ -44,7 +45,7 @@ async function run(st, { get }) {
     const r = await get("/donors?sort=lifetime&dir=desc&limit=3");
     const list = r.status < 300 && r.body && Array.isArray(r.body.donors) ? r.body.donors : null;
     if (!list) return { line: "I couldn't read the Donors page just now, so I won't guess. Sort it by Lifetime and the first name is your biggest donor." };
-    const rows = list.map(d => ({ id: d.id, name: d.name, cents: Math.round(Number(d.total_giving || 0) * 100), gifts: Number(d.gift_count_live != null ? d.gift_count_live : d.gift_count) || 0 })).filter(x => x.cents > 0);
+    const rows = list.map(d => ({ id: d.id, name: d.name, cents: storedCentsOr0(d.total_giving), gifts: Number(d.gift_count_live != null ? d.gift_count_live : d.gift_count) || 0 })).filter(x => x.cents > 0);
     if (!rows.length) return { line: "No one has given yet, so there is no biggest donor. The Donors page sorted by Lifetime will show them once gifts are recorded.", link: { tab: "people" } };
     const top = rows[0];
     return {
@@ -72,7 +73,7 @@ async function run(st, { get }) {
   if (!b) return { line: "I couldn't read Reports > Top donors just now, so I won't guess." };
   const OT = require("../../shared/numbers/orgTime");
   const span = b.from && b.to ? `${OT.formatCivil(b.from)} to ${OT.formatCivil(b.to)}` : "that period";
-  const rows = b.rows.map(x => ({ id: x.id, name: x.name, cents: Math.round(Number(x.total || 0) * 100), gifts: Number(x.giftCount) || 0 })).filter(x => x.cents > 0);
+  const rows = b.rows.map(x => ({ id: x.id, name: x.name, cents: storedCentsOr0(x.total), gifts: Number(x.giftCount) || 0 })).filter(x => x.cents > 0);
   if (!rows.length) return { line: `No one gave from ${span}, so there is no biggest donor for it.`, link: { tab: "reports" } };
   const top = rows[0];
   return {
