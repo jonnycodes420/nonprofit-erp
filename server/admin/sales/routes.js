@@ -23,6 +23,7 @@
 //   POST   /ops/sales/pipelines   PATCH /ops/sales/pipelines/:id   PUT /ops/sales/pipelines/:id/stages
 //   POST|DELETE /ops/sales/views[/:id]   PUT /ops/sales/settings
 //   POST   /ops/sales/orgs/:id/steward        { stewardOrgId | null }   GET /ops/sales/steward-orgs?q=
+//   POST   /ops/sales/deals/:id/steward-org   ORDER-4: make their Steward org (routesI.js), and /undo
 "use strict";
 const { newId } = require("../../shared/newId");
 const { rateLimit } = require("../../auth/rateLimitStore");
@@ -168,6 +169,7 @@ function mount(app, { query, run, wrap, opsOnly, billing }) {
           if (st && st.onboarding) out.onboarding = await LINK.gates(query, o.steward_org_id);
         }
       }
+      out.makeOrg = await require("./makeOrg").stateFor(query, id);   // ORDER-4: "Make their Steward org", or its Undo
       // SALES-5: the deal's one price (customerPrice.js); the MRR row reads it.
       out.price = await dealPrice(query, id);
       if (out.steward && out.price) priceOnFacts(out.steward, out.price);
@@ -390,6 +392,7 @@ function mount(app, { query, run, wrap, opsOnly, billing }) {
   // ONBOARD-4: the booking page (public) and partner codes.
   require("./routesG").mount(app, { query, run, wrap, door, salesLimiter, whoOf, send });
   require("./routesH").mount(app, { query, wrap, door, salesLimiter });   // ORDER-1: the deal's orders
+  require("./routesI").mount(app, { query, run, wrap, door, salesLimiter, whoOf, send });   // ORDER-4: make their Steward org, and its Undo
 }
 
 module.exports = { mount, settings };

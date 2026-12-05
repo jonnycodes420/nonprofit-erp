@@ -57,15 +57,17 @@ function mount(ctx) {
 
   // Undo one run: Stripe first (the test subscription and the customer this run made), then the org.
   async function cleanup(row) {
-    const out = { subscriptionCanceled: null, customerDeleted: null, restored: false, orderRetired: false };
+    const made = row.made_org_id ? await require("./walkNewOrg").cleanupMade(ctx, row) : null;   // ORDER-4: the org this run made
+    const out = { subscriptionCanceled: null, customerDeleted: null, restored: false, orderRetired: false, ...(made ? { made } : {}) };
     const [now] = await query(`SELECT stripe_subscription_id, stripe_customer_id_test FROM orgs WHERE id = ?`, [row.org_id]);
     const snap = row.snapshot || {};
-    const sub = row.subscription_id || (now && now.stripe_subscription_id !== snap.stripe_subscription_id ? now.stripe_subscription_id : null);
-    const cus = row.customer_id || (now && now.stripe_customer_id_test !== snap.stripe_customer_id_test ? now.stripe_customer_id_test : null);
+    // A fresh run's subscription and customer were the made org's (cleaned above); the walk org's own are untouched.
+    const sub = made ? null : row.subscription_id || (now && now.stripe_subscription_id !== snap.stripe_subscription_id ? now.stripe_subscription_id : null);
+    const cus = made ? null : row.customer_id || (now && now.stripe_customer_id_test !== snap.stripe_customer_id_test ? now.stripe_customer_id_test : null);
     if (sub) { try { await billingStripe.subscriptions.cancel(sub); out.subscriptionCanceled = sub; } catch (e) { out.subscriptionCanceled = e.code === "resource_missing" ? sub : `failed: ${e.message}`; } }
     // The run's Checkout Session, if she never finished it, is expired so nothing can complete it later.
     const [lk] = row.start_link_id ? await query(`SELECT stripe_session_id FROM start_links WHERE id = ?`, [row.start_link_id]) : [];
-    if (lk && lk.stripe_session_id) { try { const cs = await billingStripe.checkout.sessions.retrieve(lk.stripe_session_id); if (cs.status === "open") { await billingStripe.checkout.sessions.expire(cs.id); out.sessionExpired = cs.id; } } catch (e) { out.sessionExpired = `failed: ${e.message}`; } }
+    if (!made && lk && lk.stripe_session_id) { try { const cs = await billingStripe.checkout.sessions.retrieve(lk.stripe_session_id); if (cs.status === "open") { await billingStripe.checkout.sessions.expire(cs.id); out.sessionExpired = cs.id; } } catch (e) { out.sessionExpired = `failed: ${e.message}`; } }
     if (cus) { try { await billingStripe.customers.del(cus); out.customerDeleted = cus; } catch (e) { out.customerDeleted = e.code === "resource_missing" ? cus : `failed: ${e.message}`; } }
     const cols = Object.keys(snap).filter(c => BILLING_COLUMNS.includes(c));
     if (cols.length) {
@@ -90,6 +92,17 @@ function mount(ctx) {
     const [org] = await query(`SELECT name FROM orgs WHERE id = ?`, [orgId]);
     const tz = await orgTzName(orgId);
     const startOn = civilIn(Date.now() + LEAD_DAYS * 86400000, tz);
+    // ORDER-4 item 4: { fresh: true } walks the no-org path: a deal with no Steward org, "Make their Steward org", then Send to sign.
+    if ((req.body || {}).fresh) {
+      const r = await require("./walkNewOrg").start(ctx, { orgName: org.name, tag, startOn, signer: SIGNER, who: WHO });
+      const sent = r.sent || {};
+      await run(`INSERT INTO staging_walk_orders (id, org_id, start_link_id, deal_id, order_number, snapshot, made_org_id, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)`,
+        [id, orgId, sent.ok ? sent.id : null, r.deal ? r.deal.dealId : r.dealId || null, sent.ok ? sent.orderNumber : null, JSON.stringify(snapshot), r.madeOrgId || null, req.user.userId, WHO.name]);
+      if (!r.ok || !sent.ok) return res.status(409).json({ ...(r.ok ? sent : r), id, step: r.ok ? "send_to_sign" : r.step });
+      if (req.audit) req.audit.label(`Staging walk: org made from a deal, order ${sent.orderNumber} made by Send to sign`);
+      return res.status(201).json({ ok: true, id, fresh: true, madeOrgId: r.madeOrgId, orderNumber: sent.orderNumber, path: sent.path, quoteCents: r.deal.quoteCents,
+        planName: r.deal.planName, startOn, tz, signer: { name: `${SIGNER.first} ${SIGNER.last}`, title: SIGNER.title } });
+    }
     const deal = await require("../admin/sales/walkDeal").make(ctx, { orgId, orgName: org.name, tag, startOn, signer: SIGNER, who: WHO });
     if (!deal.ok) { if (deal.dealId) await require("../admin/sales/walkDeal").retire(run, deal.dealId); return res.status(409).json(deal); }
     const ids = { sde: deal.dealId };
@@ -109,8 +122,9 @@ function mount(ctx) {
     const [row] = await query(`SELECT * FROM staging_walk_orders WHERE id = ? AND org_id = ?`, [req.params.id, req.user.orgId]);
     if (!row) return res.status(404).json({ error: "not_found" });
     const [link] = await query(`SELECT status, signed_at, completed_at, card_step_error, stripe_session_id, first_charge_at FROM start_links WHERE id = ?`, [row.start_link_id]);
-    const [org] = await query(`SELECT plan, subscription_status, stripe_subscription_id, stripe_customer_id_test, trial_ends_at FROM orgs WHERE id = ?`, [row.org_id]);
-    const tz = await orgTzName(row.org_id);
+    const billOrg = row.made_org_id || row.org_id;   // ORDER-4: a fresh run bills the org it made
+    const [org] = await query(`SELECT plan, subscription_status, stripe_subscription_id, stripe_customer_id_test, trial_ends_at FROM orgs WHERE id = ?`, [billOrg]);
+    const tz = await orgTzName(billOrg);
     const out = { order: { number: row.order_number, status: link ? link.status : null, cardStepError: link ? link.card_step_error : null,
       firstChargeDay: link && link.first_charge_at ? civilIn(link.first_charge_at, tz) : null }, session: null, subscription: null };
     // The card step's Checkout Session, as Stripe holds it: what she will be billed, and what is due today. Stripe's hosted
@@ -123,7 +137,7 @@ function mount(ctx) {
         unitAmount: Number.isInteger(pr.unit_amount) ? pr.unit_amount : null, quantity: li.quantity || 1,
         dueToday: Number.isInteger(cs.amount_total) ? cs.amount_total : null, currency: cs.currency };
     }
-    const subId = org && org.stripe_subscription_id !== (row.snapshot || {}).stripe_subscription_id ? org.stripe_subscription_id : null;
+    const subId = org && (row.made_org_id || org.stripe_subscription_id !== (row.snapshot || {}).stripe_subscription_id) ? org.stripe_subscription_id : null;
     if (subId) {
       const s = await billingStripe.subscriptions.retrieve(subId, { expand: ["latest_invoice"] });
       const item = (s.items && s.items.data && s.items.data[0]) || {};
@@ -137,7 +151,17 @@ function mount(ctx) {
         // What today cost her: the first invoice's paid amount (Stripe's whole cents) and how many charges went through.
         paidToday: inv && Number.isInteger(inv.amount_paid) ? inv.amount_paid : 0, paidCharges: (charges.data || []).filter(c => c.paid && !c.refunded && c.amount > 0).length };
     }
+    if (row.made_org_id) out.made = await require("./walkNewOrg").facts(ctx, row);   // ORDER-4: her account, and the key to try
     res.json(out);
+  }));
+
+  // ORDER-4 item 4: test card 4242 goes in on a fresh run's Checkout Session (walkNewOrg.card says why not Stripe's page).
+  app.post("/staging/walk-order/:id/card", requireAuth, requireAdmin, door, wrap(async (req, res) => {
+    const [row] = await query(`SELECT * FROM staging_walk_orders WHERE id = ? AND org_id = ? AND made_org_id IS NOT NULL AND cleaned_at IS NULL`, [req.params.id, req.user.orgId]);
+    if (!row) return res.status(404).json({ error: "not_found" });
+    const r = await require("./walkNewOrg").card(ctx, row);
+    if (r.ok) await run(`UPDATE staging_walk_orders SET subscription_id = COALESCE(subscription_id, ?), customer_id = COALESCE(customer_id, ?) WHERE id = ?`, [r.subscriptionId || null, r.customerId || null, row.id]);
+    res.status(r.ok ? 200 : 409).json(r);
   }));
 
   app.post("/staging/walk-order/:id/cleanup", requireAuth, requireAdmin, door, wrap(async (req, res) => {
