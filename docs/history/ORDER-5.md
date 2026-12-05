@@ -38,11 +38,10 @@ answers.
 
 ## Where the mockups and the product disagree (the product wins)
 - The mockup sends the signed copy "the moment she signs"; it goes at paper done (signature AND card), per the brief.
-- The mockup's welcome screen says "Your plan starts …, and until then everything is free to use"; kept, but the
-  card line reads the card Stripe holds ("Visa ending 4242"), not a typed last-four.
-- The mockup shows a "Why it's lower" pill always; it shows only when the order has a list price above the price.
-- The mockup's Agreement link has no version beside it on the card step; the order form names the version, the card
-  step doesn't repeat it.
+- The mockup names Customer Agreement version 2026-12-05; the live Agreement is 2026-12-03 (AGREE-1), and the order
+  names whatever `GET /public/agreement` serves.
+- The mockup always shows a "Why it's lower" pill ("Pilot price") with a struck list price; the row and the strike
+  show only when the order has a list price above its price, labelled with the reason the deal gives.
 
 ## What only the walk caught
 The brass line's button first said "Set password and start setup" while she was already on setup; it says "Set
