@@ -229,7 +229,8 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
             {done.donorsCreated > 0 && <>{done.donorsCreated} new {done.donorsCreated === 1 ? "person" : "people"} added. </>}
             {done.payments > 0 && <>{countLabel(done.payments, "line")} recorded as {done.payments === 1 ? "a payment" : "payments"}, out of every giving total. </>}
             {done.installmentsApplied > 0 && <>{countLabel(done.installmentsApplied, "pledge installment")} applied. </>}
-            The slip said {cents(done.slipCents)} and the lines come to {cents(done.giftCents + done.notGiftCents)}.
+            {done.onFile > 0 && <>{countLabel(done.onFile, "line")} already on file, {cents(done.onFileCents)}, left out. </>}
+            The slip said {cents(done.slipCents)} and the lines come to {cents(done.giftCents + done.notGiftCents + (done.onFileCents || 0))}.
             {done.footed ? " It checks out." : " The database and the plan disagree, open the deposit on the Imports page."}
             {/* BUILD-95 — the photographs, said out loud. A cheque whose image
                 would not store is a recorded gift with no evidence, and she is
@@ -438,10 +439,11 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
           <div data-testid="deposit-balance" style={{ fontSize: 12.5, color: plan.balanced === false ? T.terra700 : T.ink3, marginBottom: 12, lineHeight: 1.6 }}>
             {cents(plan.totals.giftCents)} in gifts
             {plan.totals.notGiftCents ? ` + ${cents(plan.totals.notGiftCents)} not gifts` : ""}
+            {plan.totals.onFileCents ? ` + ${cents(plan.totals.onFileCents)} already on file` : ""}
             {plan.totals.needsCents ? ` + ${cents(plan.totals.needsCents)} still to answer` : ""}
             {plan.totals.slipCents == null
               ? " · type the slip total so Steward can check its own arithmetic"
-              : ` = ${cents(plan.totals.giftCents + plan.totals.notGiftCents + plan.totals.needsCents)} against a slip of ${cents(plan.totals.slipCents)}`}
+              : ` = ${cents(plan.totals.giftCents + plan.totals.notGiftCents + (plan.totals.onFileCents || 0) + plan.totals.needsCents)} against a slip of ${cents(plan.totals.slipCents)}`}
             {plan.balanced === true && <span style={{ color: T.greenDk, fontWeight: 700 }}> · it checks out</span>}
             {plan.balanced === false && <span style={{ fontWeight: 700 }}> · it does not add up</span>}
           </div>

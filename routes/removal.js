@@ -242,7 +242,8 @@ function mount(ctx) {
   }
 
   const DONE = { delete: "Deleted", retire: "Retired", archive: "Archived", unassign: "Removed the winner of" };
-  const doneSentence = (p, K) => p.mode === "unassign" ? `Removed the winner of ${p.name}. The item is unassigned.`
+  const doneSentence = (p, K) => K.done && p.row ? K.done(p.row)   // SAFE-4: a kind may say it in its own words
+    : p.mode === "unassign" ? `Removed the winner of ${p.name}. The item is unassigned.`
     : K.people ? `Removed ${p.name}.` : `${DONE[p.mode]} the ${p.name} ${K.noun}.`;
 
 

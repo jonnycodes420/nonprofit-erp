@@ -29,10 +29,11 @@ run(async () => {
   const [s] = await q(`SELECT id FROM volunteer_shifts WHERE org_id=$1 AND person_id=$2`, [ORG, d]);
   ok("an hours entry", !!s);
   const plan = await api("GET", `/volunteer-hub/removals/volunteer_hours/${s.id}`, tok);
-  ok("the confirm asks in words", plan.status === 200 && /Delete 3 hours on 2026-11-14 for Tamsin Holloway\?/.test(plan.body.title || ""), plan.body);
+  ok("the confirm asks in words", plan.status === 200 && /Delete 3 hours on Nov 14, 2026 for Tamsin Holloway\?/.test(plan.body.title || ""), plan.body);
   const rm = await api("POST", `/volunteer-hub/removals/volunteer_hours/${s.id}`, tok);
   const gone = (await q(`SELECT COUNT(*)::int AS n FROM volunteer_shifts WHERE id=$1`, [s.id]))[0].n === 0;
-  ok("the remove takes it off, with an Undo", rm.status === 200 && gone && Array.isArray(rm.body.undoIds), rm.body);
+  ok("the remove takes it off, says so plainly, with an Undo", rm.status === 200 && gone && Array.isArray(rm.body.undoIds)
+    && rm.body.sentence === "Deleted 3 hours on Nov 14, 2026 for Tamsin Holloway.", rm.body);
   const un = await api("POST", "/volunteer-hub/removals/undo", tok, { undoIds: rm.body.undoIds });
   ok("Undo brings it back", un.status === 200 && (await q(`SELECT COUNT(*)::int AS n FROM volunteer_shifts WHERE id=$1`, [s.id]))[0].n === 1, un.body);
 });

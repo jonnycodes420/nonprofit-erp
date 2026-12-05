@@ -7,6 +7,9 @@ Read this when you touch memberships, levels, renewals or member benefits.
   Membership money and donation money are the same ledger rows. (BUILD-101)
 - **Refuse a level whose FMV exceeds its price, at the route and by the CHECK on `membership_levels`.**
   FMV is the org's number and Steward never estimates it. $0 FMV is stated in a sentence (`fmvSentence`). (BUILD-101)
+- **A current membership can be cancelled from the person's record, today or at term end, with Undo.** At term end it
+  stays current, opens no renewal note, and the sweep cancels it the day after (`ends_at_term`, never grace). Deleting
+  the gift that pays for a current membership asks about the membership first (`giftDeleteAsk.js`). (SAFE-4)
 - **Only admins set level prices.** A level somebody has held can be retired but never deleted
   (409 `level_in_use`). (BUILD-101)
 - **One current membership per person is the database's rule: `uq_memberships_current`.**

@@ -6,7 +6,7 @@
 // only thing that told her she had finished was adding the numbers up herself.
 //
 // THE RULE THIS FILE EXISTS TO ENFORCE: **nothing is placed by guess.** Every
-// line leaves with exactly one of four states, and two of them are Steward
+// line leaves with exactly one of five states, and two of them are Steward
 // saying so out loud:
 //
 //   placed            — a donor on file, and a fund the memo actually named
@@ -22,6 +22,9 @@
 //                       programme fee, a subtotal. Real money on the slip, and
 //                       not a contribution. On a known person it is recorded as
 //                       a PAYMENT on their record, out of every giving total.
+//   on_file           — SAFE-4: the same person, amount and date as a gift
+//                       Steward already holds (the importer's rule). Counts
+//                       toward the slip, written only on "Record it anyway".
 //
 // A GUESSED DESIGNATION IS AN AUDIT FINDING. A memo that matches no fund is
 // `needs_you` carrying the fund list — never General, and never the org's

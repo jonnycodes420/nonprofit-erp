@@ -361,12 +361,13 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
       setMsg(r.sentence || "Saved."); load();
     } catch (e) { setMsg(errorMessage(e, "That did not save.")); }
   };
+  const markPage = on => setPages(ps => (ps || []).map(p => p.id === pageId ? { ...p, p2p_enabled: on } : p));   // the picker's "(not peer-to-peer yet)"
   // SAFE-4 item 3: Turn it on asks once; Turn off refuses while a supporter page has gifts, with Undo (server/give/p2pSwitch.js).
   const turnOn = async () => {
     setMsg("");
     const title = (pages.find(p => p.id === pageId) || {}).title || "this page";
     if (!(await askConfirm({ title: "Turn on peer-to-peer?", body: `Supporters will be able to make their own pages for ${title}. You can turn it off again from this card while none of their pages has a gift.`, yes: "Turn it on", no: "Not now" }))) return;
-    try { await apiFetch(`/giving-pages/${pageId}`, { method: "PUT", body: JSON.stringify({ p2pEnabled: true }) }); setMsg(`Peer-to-peer is on for ${title}.`); load(); }
+    try { await apiFetch(`/giving-pages/${pageId}`, { method: "PUT", body: JSON.stringify({ p2pEnabled: true }) }); setMsg(`Peer-to-peer is on for ${title}.`); markPage(true); load(); }
     catch (e) { setMsg(errorMessage(e, "That did not save.")); }
   };
   const turnOff = async () => {
@@ -375,8 +376,8 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
     if (!(await askConfirm({ title: "Turn off peer-to-peer?", body: `The public page for ${title} stops offering "start your own fundraiser", and any supporter page under it is unpublished. Undo puts them back.`, yes: "Turn it off", no: "Keep it on", danger: true }))) return;
     try {
       const r = await apiFetch(`/giving-pages/${pageId}/p2p/off`, { method: "POST" });
-      setMsg(r.sentence || "Turned off."); load();
-      if (r.undo) offerUndo({ message: r.sentence, listed: true, undoAction: async () => { const y = await apiFetch(r.undo.path, { method: "POST" }); load(); return y; } }, "peer-to-peer");
+      setMsg(r.sentence || "Turned off."); markPage(false); load();
+      if (r.undo) offerUndo({ message: r.sentence, listed: true, undoAction: async () => { const y = await apiFetch(r.undo.path, { method: "POST" }); setMsg(y.sentence || ""); markPage(true); load(); return y; } }, "peer-to-peer");
     } catch (e) { setMsg(errorMessage(e, "Peer-to-peer is still on.")); }
   };
 

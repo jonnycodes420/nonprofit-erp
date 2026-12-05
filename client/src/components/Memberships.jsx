@@ -88,7 +88,7 @@ export function MembershipPanel({ donor, isReadOnly, onChanged, bare = false }) 
       const r = await apiFetch(`/memberships/${cur.id}/cancel`, { method: "POST", body: JSON.stringify({ when: a === "alt" ? "term_end" : "today" }) });
       setMsg(r.sentence || ""); load(); onChanged && onChanged();
       if (r.undo) offerUndo({ message: r.sentence, listed: true, undoAction: async () => {
-        const y = await apiFetch(r.undo.path, { method: "POST", body: JSON.stringify(r.undo.body || {}) }); load(); onChanged && onChanged(); return y; } }, "membership");
+        const y = await apiFetch(r.undo.path, { method: "POST", body: JSON.stringify(r.undo.body || {}) }); setMsg((y && y.sentence) || ""); load(); onChanged && onChanged(); return y; } }, "membership");
     } catch (e) { setMsg(errorMessage(e, "The membership was not cancelled.")); }
   };
   const chosen = form && levels.find(l => l.id === form.levelId);

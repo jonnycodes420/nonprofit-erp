@@ -29,14 +29,15 @@ export function SkippedThanks({ isReadOnly = false, roTip }) {
   const restore = async d => {
     setBusy(d.id); setMsg("");
     try {
-      const r = await apiFetch(`/thank-yous/${encodeURIComponent(d.id)}/unskip`, { method: "POST" });
-      setMsg(`${r.sentence || "Back in the thank-you list."} ${d.donorName || ""}`.trim());
+      await apiFetch(`/thank-yous/${encodeURIComponent(d.id)}/unskip`, { method: "POST" });
+      setMsg(d.donorName ? `${d.donorName}'s thank-you is back in the list to send.` : "The thank-you is back in the list to send.");
       try { window.dispatchEvent(new Event(THANK_YOUS_CHANGED)); } catch { /* no window */ }
       await load();
     } catch (e) { setMsg(errorMessage(e, "That draft was not restored.")); }
     setBusy(null);
   };
-  if (!data || !data.count) return null;
+  // The last one restored empties the list; its sentence still shows, so the click is answered.
+  if (!data || !data.count) return msg ? <div role="status" data-testid="ty-skipped-msg" style={{ fontSize: 12.5, color: T.ink }}>{msg}</div> : null;
   const n = data.count;
   return (
     <section data-testid="ty-skipped" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
