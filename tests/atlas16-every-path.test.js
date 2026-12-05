@@ -21,6 +21,10 @@
 //       when one starts.
 //   §4  Names and follow-ups: the short form of an organisation's name; "how many gifts was that?" keeps the
 //       answer's period.
+//   §5  ATLAS-17 items 3, 4 and 6: drafts ready are the drafts listed (one draft can thank two gifts), recurring revenue
+//       each month is the Recurring page's, a fiscal year's gifts listed foot to its total (a refund listed) and never
+//       pass the lifetime, a follow-up after one person's total is about that person (Atlas and Ask find the same
+//       record), and "What changed this week?" is each kind's figure.
 // Planted defects (each turns a section red): the plan bridge off (routes/atlas.js PB.stepOf returning null) is
 // §2's 109; a calendar-year LYBUNT (populationAsk TWO_YEARS removed) is §1's LYBUNT; recurring.csv from the card
 // table alone is §3's 0 rows. Sends nothing; the stand-in listens on loopback.
@@ -39,6 +43,7 @@ const ORG = "org_atlas16";
 const PASSWORD = "loadtest1234";
 const ADMIN = "atlas16-admin@fixture.test", OFFICER = "atlas16-officer@fixture.test";
 const usd = c => "$" + (Math.round(c) / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+const centsIn = s => { const m = /\$([\d,]+(?:\.\d{2})?)/.exec(String(s || "")); return m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : null; };   // ATLAS-17
 const nIn = (line, re) => { const m = re.exec(String(line || "")); return m ? Number(m[1].replace(/,/g, "")) : null; };
 const freePort = () => new Promise(res => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -180,7 +185,7 @@ function families(S) {
   ok(`§1 as the officer, three wordings: her own Mine count (${om.overdue}), said as hers`, om.overdue === 1 && ob.length === 0, ob);
   // Drafts are their own figure.
   const dr = await ask(F.tok, "How many thank-you drafts are waiting?");
-  ok("§1 thank-you drafts asked for are their own figure, beside the queue's", nIn(dr.lines[0], /^([\d,]+) thank-you drafts? (?:is|are) ready/) === (S.waiting.drafted || 0) && dr.lines[0].includes(usd(S.waiting.cents)), dr.lines);
+  ok("§1 thank-you drafts asked for are their own figure, beside the queue's", nIn(dr.lines[0], /^([\d,]+) thank-you drafts? (?:is|are) ready/) === (S.waiting.ready || 0) && dr.lines[0].includes(usd(S.waiting.cents)), dr.lines);   // ATLAS-17: the drafts listed, not the gifts in them
   // Every LYBUNT and lapsed answer says its period in words.
   const lyl = (await ask(F.tok, "How many lapsed donors do we have?")).lines[0] || "";
   ok("§1 lapsed says its fiscal year in words (July to June), and names the rolling list apart", /fiscal year \d{4}–\d{2}, July to June/.test(lyl) && /The Donors list's Lapsed filter is a different list/.test(lyl), lyl);
@@ -228,6 +233,59 @@ function families(S) {
   ok("§4 \"How many gifts was that?\" after a month's total counts that month's gifts and says the period", nIn(t2.lines[0], /^([\d,]+) gifts? made up/) === novWant && /the same period/.test(t2.lines[0] || ""), { want: novWant, t1: t1.lines, t2: t2.lines });
   const t3 = await ask(F.tok, "List them", t1.id);
   ok("§4 \"List them\" after it lists that period's givers and says the period", /^Behind that \$/.test(t3.lines[0] || "") && /The period is my last answer's/.test(t3.lines[0] || ""), t3.lines);
+
+  // ── §5 ATLAS-17 items 3, 4 and 6 ───────────────────────────────────────
+  {
+    // Item 3: two gifts on one day from one person are one draft; drafts ready are the drafts listed on Acknowledgments.
+    const Hx = await api("POST", "/donors", F.tok, { name: "Hesper Coldharbour", email: "hesper.coldharbour@fixture.invalid" });
+    const hid = Hx.body.id || Hx.body.donor.id;
+    for (const amt of [30, 45]) await api("POST", `/donors/${hid}/gifts`, F.tok, { type: "one-time", amount: amt, date: CLOCK.dayOffset(-2), method: "check" });
+    const listed = (await api("GET", "/thank-yous", F.tok)).body.count;
+    const w5 = (await api("GET", "/acknowledgments/backlog", F.tok)).body.waiting;
+    const d5 = await ask(F.tok, "How many thank-you drafts are ready?");
+    ok("§5 item 3: drafts ready are the drafts listed, said apart from the gifts in them (one draft thanks two gifts)",
+      w5.drafted > listed && nIn(d5.lines[0], /^([\d,]+) thank-you drafts? (?:is|are) ready/) === listed && d5.lines[0].includes(`${w5.n.toLocaleString("en-US")} gifts`), { listed, w5, line: d5.lines[0] });
+    const mv = (await api("GET", "/recurring/movement", F.tok)).body.headline;
+    const m5 = await ask(F.tok, "How much recurring revenue do we have each month?");
+    ok("§5 item 3: \"recurring revenue each month\" is the Recurring page's month, offline plans in", mv.monthlyCents > 0 && (m5.lines[0] || "").includes(`${usd(mv.monthlyCents)} a month`) && !/\$0 in 0 gifts/.test(m5.lines.join(" ")), { mv, lines: m5.lines });
+    // Item 3: a refund in the fiscal year (the walk org's Cornelius: $1,000 + $25, $15 back, then $100).
+    const Cx = await api("POST", "/donors", F.tok, { name: "Corvin Ambersley", email: "corvin.ambersley@fixture.invalid" });
+    const cid = Cx.body.id || Cx.body.donor.id;
+    const g1 = (await api("POST", `/donors/${cid}/gifts`, F.tok, { type: "one-time", amount: 1000, date: CLOCK.dayOffset(-8), method: "check" })).body;
+    await api("POST", `/donors/${cid}/gifts`, F.tok, { type: "one-time", amount: 25, date: CLOCK.dayOffset(-8), method: "check" });
+    const rf = await api("POST", `/gifts/${(g1.gift || g1).id}/refund`, F.tok, { amount: 15, reason: "Charged twice", date: CLOCK.dayOffset(-8) });
+    await api("POST", `/donors/${cid}/gifts`, F.tok, { type: "one-time", amount: 100, date: CLOCK.dayOffset(-7), method: "cash" });
+    const cfy = await ask(F.tok, "How much has Corvin Ambersley given this fiscal year?");
+    const clife = await ask(F.tok, "How much has Corvin Ambersley given in total?");
+    const line = cfy.lines[0] || "";
+    const total = centsIn(line), life = centsIn(clife.lines[0]);
+    const listedC = [...line.replace(/^[^:]*:/, "").replace(/\. Lifetime:.*$/, "").matchAll(/(less a )?\$([\d,]+(?:\.\d{2})?)/g)].reduce((x, m) => x + (m[1] ? -1 : 1) * Math.round(Number(m[2].replace(/,/g, "")) * 100), 0);
+    ok("§5 item 3: the fiscal year's gifts listed foot to its total, the refund listed, and it never passes the lifetime",
+      rf.status === 201 && total === 111000 && listedC === total && life === 111000 && total <= life && /less a \$15 refund/.test(line), { line, life: clife.lines[0], listedC });
+    // Item 4: one person's total, then "how many gifts was that?" and "list them" are about that person.
+    const Bx = await api("POST", "/donors", F.tok, { name: "Brackenmoor Shipping, Inc.", email: "brackenmoor@fixture.invalid" });
+    const bid = Bx.body.id || Bx.body.donor.id;
+    for (const k of [1, 2, 3]) await api("POST", `/donors/${bid}/gifts`, F.tok, { type: "one-time", amount: 300 * k, date: CLOCK.dayOffset(-30 * k), method: "check" });
+    const same = [];
+    for (let k = 0; k < 3; k++) same.push((await ask(F.tok, "How much has Brackenmoor Shipping given in total?")).lines[0] || "");
+    const askAsk = (await api("POST", "/ask", F.tok, { text: "How much has Brackenmoor Shipping given in total?" })).body || {};
+    ok("§4 item 4: the short form finds the same record every time, in Atlas and in Ask", same.every(l => l === same[0] && /^Brackenmoor Shipping, Inc\. has given \$1,800 across 3 gifts/.test(l)) && /Brackenmoor Shipping, Inc\./.test(askAsk.sentence || "") && !/no one named/.test(askAsk.sentence || ""), { same, ask: askAsk.sentence });
+    const b1 = await ask(F.tok, "How much has Brackenmoor Shipping given in total?");
+    const b2 = await ask(F.tok, "How many gifts was that?", b1.id);
+    const b3 = await ask(F.tok, "List them", b2.id);
+    ok("§5 item 4: \"how many gifts was that?\" after one person's total is that person's count, never the fiscal year's", /^3 gifts from Brackenmoor Shipping, Inc\./.test(b2.lines[0] || ""), b2.lines);
+    ok("§5 item 4: \"list them\" after it lists that person's gifts, never an earlier list", /^Brackenmoor Shipping, Inc\.'s gifts, newest first: \$300 on .*\$600 on .*\$900 on /.test(b3.lines[0] || ""), b3.lines);
+    // Item 6: what changed this week, each kind its figure's.
+    const wk = await ask(F.tok, "What changed this week?");
+    const from = CLOCK.dayOffset(-6), to = F.today;
+    const fig = async (src, extra = "") => (await api("GET", `/figures/${src}/rows?from=${from}&to=${to}${extra}`, F.tok)).body || {};
+    const [gw, aw, tw] = await Promise.all([fig("gifts"), fig("people-added"), fig("thanks-marked")]);
+    const wl = wk.lines[0] || "";
+    const parts = ((wk.raw.lines || []).find(l => l.answer && l.answer.type === "figure" && (l.answer.parts || []).some(p => p.source && p.source.key === "people-added")) || {}).answer;
+    ok("§5 item 6: \"What changed this week?\" says each kind with its figure's count, gifts with their dollars, each a figure that opens its rows",
+      /^In the last seven days/.test(wl) && wl.includes(usd(Math.round(Number(gw.value) * 100))) && new RegExp(`\\b${aw.totalRows} (?:person|people) added`).test(wl)
+      && new RegExp(`\\b${tw.totalRows} thank-yous? marked sent`).test(wl) && !!parts && parts.parts.every(p => p.source && p.source.key), { wl, gifts: gw.value, added: aw.totalRows, thanked: tw.totalRows });
+  }
 
   // ── §2 AI on: through the plan, the way the 109 was counted ────────────
   const TODAY = F.today;

@@ -822,6 +822,16 @@ async function resolvePerson(orgId, text, context, G) {
     const best = full.filter(d => d.name.length === full[0].name.length && d.name.toLowerCase() === full[0].name.toLowerCase());
     return best.length === 1 ? { kind: "one", donor: best[0] } : { kind: "many", ids: best.map(d => d.id), word: full[0].name };
   }
+  // ATLAS-17 item 4: an organization by its short name ("Fenwick Holdings" is "Fenwick Holdings, Inc."), read the
+  // way Atlas reads it (server/atlas/orgNames.js), so Ask and Atlas find the same record for the same words.
+  for (const seq of (String(text || "").match(/\b[A-Z][A-Za-z'&.-]*(?:,?\s+(?:[A-Z][A-Za-z'&.-]*|&|and|of))+/g) || [])) {
+    const head = seq.split(/\s+/)[0].replace(/[^A-Za-z0-9]/g, "");
+    if (head.length < 3) continue;
+    const cands = await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND name ILIKE ? ORDER BY name, id LIMIT 50`, [orgId, `%${head}%`]);
+    const hits = require("../server/atlas/orgNames").matches(seq.replace(/\s+(?:and|of)$/i, ""), cands);
+    if (hits.length === 1) return { kind: "one", donor: hits[0] };
+    if (hits.length > 1) return { kind: "many", ids: hits.map(h => h.id), word: seq };
+  }
   const orgWords = await orgWordsFor(orgId);
   // A full name typed (two capitalised words together) that matches nobody, in
   // the thread or on file: say so, never offer the other people with that first name.

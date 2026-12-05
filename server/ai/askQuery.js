@@ -52,7 +52,8 @@ const ENTITIES = {
       do_not_solicit: f("d.do_not_solicit", T.bool, "do not solicit"), do_not_email: f("d.do_not_email", T.bool, "do not email"),
       do_not_mail: f("d.do_not_mail", T.bool, "do not mail"), planned_giving: f("d.planned_giving", T.bool, "planned giving"),
       // WIRE-1: an organisation or funder is a person row; these say which.
-      kind: f("COALESCE(d.kind,'person')", T.text, "kind (person or organisation)"),
+      // ATLAS-17 item 2: shared/numbers/isOrganization.js, kind in either spelling or (none stated) the name's own words.
+      kind: f(`CASE WHEN ${require("../../shared/numbers/isOrganization").IS_ORGANIZATION("d")} THEN 'organization' ELSE 'person' END`, T.text, "kind: person or organization"),
       person_types: f("COALESCE(d.person_types::text,'')", T.text, "roles (donor, volunteer, staff)"),
     },
   },

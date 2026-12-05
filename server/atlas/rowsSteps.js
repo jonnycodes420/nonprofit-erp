@@ -12,12 +12,17 @@ const WR = require("./whyRows");
 const POP = require("./populations");
 const A = require("../shared/auditTrail");
 
-const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention", "screen_count", "today_plan"]);   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
+const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention", "screen_count", "today_plan",
+  "briefing", "biggest_donor", "week_changes", "other_org"]);   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
 
 // The steps her words make, or null. `prior`: AN.priorContext's (the request before).
 function read(text, prior) {
   const fu = prior && prior.id ? WR.followUp(text) || (require("./periodFollow").readCount(text) ? "count" : null) : null;   // ATLAS-16 item 6: "how many gifts was that?"
   if (fu) return [{ kind: "prior_rows", mode: fu, follows: prior.id, words: text }];
+  // ATLAS-17 items 5, 2, 6: a briefing or a question in several known parts (briefing.js), "who is our biggest donor"
+  // (biggestDonor.js), "what changed this week" (weekChanges.js), each before the single-count readers.
+  const edge = require("./briefing").read(text) || require("./biggestDonor").read(text) || require("./weekChanges").read(text);
+  if (edge) return [edge];
   // ATLAS-15 item 1: a standalone count (tasks, people, donors, contacts, this fiscal year's givers, gifts
   // waiting to be thanked, recurring plans) is the screen's own number, read in code (screenCount.js).
   const sc = require("./screenCount").read(text);
@@ -42,9 +47,13 @@ function read(text, prior) {
 }
 
 // Runs one of KINDS. `log(a)` writes the line and returns its id; `save(id, answer)` keeps the answer.
-async function run(st, { log, save, get, query, orgId, parse, role }) {
+async function run(st, { log, save, get, query, orgId, parse, role, opener = null }) {
   let out;
-  if (st.kind === "screen_count") {
+  if (st.kind === "briefing") return require("./briefing").run(st, { log, save, get, query, orgId, role, opener });
+  if (st.kind === "biggest_donor") out = await require("./biggestDonor").run(st, { get });
+  else if (st.kind === "week_changes") out = await require("./weekChanges").run(st, { query, orgId });
+  else if (st.kind === "other_org") out = await require("./otherOrg").run(st, { query, orgId });
+  else if (st.kind === "screen_count") {
     out = await require("./screenCount").run(st, { get, role });
   } else if (st.kind === "today_plan") {
     out = await require("./todayAsk").run(st, { get });
@@ -70,6 +79,8 @@ async function run(st, { log, save, get, query, orgId, parse, role }) {
     }
     // ATLAS-16 item 6: a count or a list of the answer before keeps its period and says it.
     const PF = require("./periodFollow");
+    // ATLAS-17 item 4: after one person's giving, "how many gifts was that?" and "list them" are about that person.
+    if (!out && (st.mode === "count" || st.mode === "list")) out = await PF.personAnswer(st.mode, PF.readCount(st.words), prior, { query, orgId });
     if (!out && st.mode === "count") out = await PF.countAnswer(PF.readCount(st.words), prior, { orgId });
     // No period behind the answer before: the words are a question of their own ("how many donors?"), read fresh.
     if (!out && st.mode === "count") { const fresh = read(st.words, null); if (fresh) { let last; for (const f of fresh) last = await run(f, { log, save, get, query, orgId, parse, role }); return last; } }
@@ -121,7 +132,7 @@ async function run(st, { log, save, get, query, orgId, parse, role }) {
     }
   }
   if (!out) out = { line: "I couldn't read that just now." };
-  const id = await log({ kind: "answer", state: "done", line: out.line, ...(out.link ? { link: out.link } : {}) });
+  const id = await log({ kind: "answer", state: out.state || "done", line: out.line, ...(out.link ? { link: out.link } : {}) });
   if (out.answer) await save(id, out.answer);
   return id;
 }
