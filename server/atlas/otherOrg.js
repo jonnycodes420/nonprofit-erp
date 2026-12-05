@@ -17,7 +17,7 @@ const ON = require("./orgNames");
 // Words that start an org's name but are ordinary words in a question, so a first word alone never matches them.
 const COMMON = new Set(("atlas steward staging walk test demo sample the our your my this that first new old north south east west "
   + "central city county state national american united community youth family families friends children kids home house hope "
-  + "grace faith life light care help center centre fund foundation trust church school college university society club team "
+  + "grace faith life light care help center fund foundation trust church school college university society club team "
   + "project alliance network council group partners services service global local green blue red gold golden silver bright "
   + "little big great good open free fresh river lake bay harbor harbour hill valley mountain park garden food water arts art "
   + "music health animal animals rescue shelter mission ministries institute association coalition collective made people "
@@ -27,10 +27,10 @@ const MONEY = /\b(?:raise[ds]?|raising|brought in|bring in|take in|took in|taken
 
 // Every org on Steward by name and slug (names only: no figure of theirs is ever read here).
 async function orgList(query) {
-  // The orgs on Steward, and the organizations in Steward's own sales list (sales_orgs: by whole name only, and
+  // The orgs on Steward, and the organizations in Steward's own sales list (by whole name only, and
   // never the one that is her own org).
   const [orgs, sales] = await Promise.all([query("SELECT id, name, org_slug FROM orgs WHERE name IS NOT NULL").catch(() => []),
-    query("SELECT id, name, steward_org_id FROM sales_orgs WHERE deleted_at IS NULL AND name IS NOT NULL").catch(() => [])]);
+    require("../admin/sales/orgNames").salesOrgNames(query)]);
   const rows = [...orgs, ...sales.map(x => ({ id: `sales:${x.id}`, name: x.name, org_slug: null, sales: true, ownedBy: x.steward_org_id }))];
   return rows;
 }
