@@ -1,16 +1,10 @@
 # Steward Customer Agreement
 
 **Steward Software LLC**, 101 W Main St Apt 3, Wilmore, KY 40390
-Version 2026-12-03. Effective for any organization that signs on or after
-3 December 2026. Earlier versions govern organizations that signed before
-that date; which version an organization accepted, and when, is recorded in
-`terms_acceptances` with the sha256 of the exact text that was on the screen.
-
-This is the agreement Jonathan puts in front of an executive director in the
-room. It is the same set of promises the product keeps in code: the numbers in
-§2 are the numbers `closeLink.js` quotes on the Stripe Checkout page, in the
-seven-day reminder email, and in Settings → Billing. If this document and the
-product ever disagree, that is a defect in the product.
+Version 2026-12-05. Effective for any organization that signs on or after
+5 December 2026. Earlier versions govern organizations that signed before
+that date. Steward keeps a record of which version you accepted, when, and an
+exact copy of the text you saw.
 
 ---
 
@@ -30,10 +24,9 @@ never asks your donors for a tip.
 ## 2. Price, the setup fee, the first charge, and cancellation
 
 **The plan.** There is one plan. Everything is in it: the donor CRM,
-Fundraising, Volunteers and the Agent, along with online giving, receipts,
-grants, major gifts and reports. There is no per-user charge and no limit on
-how many people from your organization use it. Steward takes no percentage of
-any gift and adds no tip prompt to any donation page.
+Fundraising, Volunteers and Atlas, Steward's built-in helper, along with online
+giving, receipts, grants, major gifts and reports. There is no per-user charge
+and no limit on how many people from your organization use it.
 
 What you pay depends only on how many **records** you have. A record is a
 person or organization with at least one gift in Steward in the last 24
@@ -52,16 +45,51 @@ are in US dollars and are charged in advance for the period you chose.
 Monthly plans are month to month, with no term and no minimum. A yearly plan
 is paid once a year, in advance, for the year ahead.
 
-**The setup fee.** The one-time setup fee for your band is charged when you
-sign up, together with the card going in. It pays for moving your data in and
-setting Steward up with you. It is charged once, never again, and it is not
-refunded once setup has started.
+**The setup fee.** The one-time setup fee pays for moving your data in and
+setting Steward up with you. It is charged once and never again. If you sign
+an order, the fee is added to your first subscription charge, and nothing is
+charged the day you sign. If you sign up on a checkout page without an order,
+the fee is charged that day, when your card goes in. Either way, the page you
+sign shows the amount and the day it is charged. An order may waive the fee.
+Once setup has started, the fee is not refunded.
+
+**The first subscription charge is on the first-charge date shown on your
+order or checkout page. Unless your order names a different date, it is
+thirty days after signing.** Signing is the moment you complete checkout, the
+moment the card goes in. Your monthly or yearly price starts on the first
+charge date. The exact date is shown to you on the checkout page before you
+press the button, and it is shown again in Settings → Billing for as long as
+it is in the future.
+
+**Nothing moves that date.** Not importing your donor file, not importing it a
+second time, not rescheduling onboarding, not a delay on Steward's side. The
+date is fixed at signing and it is the same date on every screen and in every
+email you receive about it.
+
+**Cancel before it and you pay nothing more.** At any point before your
+first-charge date you may cancel, and no subscription charge is ever made.
+There is no fee, no minimum, and no conversation required: there is a button in
+Settings → Billing, and a one-click cancel link in the email described below.
+
+**A week's notice before the first charge.** Seven days before the first
+charge, Steward emails your account administrator one message stating the
+date, the amount, the last four digits of the card on file, and a link that
+cancels the subscription in one click.
+
+**After the first charge.** On a monthly plan you may cancel at any time.
+Cancellation takes effect at the end of the month you have already paid for;
+you keep full access until then, and you are not charged again.
+
+On a yearly plan you may cancel at any time; it will not renew, and you keep
+full access until the end of the year you paid for.
+
+Payments already made, including the setup fee once setup has started, are
+not refunded except where the law requires it.
 
 **If you grow past your band.** Steward counts your records each month. If you
 are over your band two months running, Steward tells the owner of the account,
 in the product and by email. The new price does not take effect for at least
 thirty days after that note, and it takes effect only if the owner agrees.
-Steward never changes what you pay without your agreement.
 
 **If you shrink.** Moving down to a smaller band happens at your next renewal,
 when the owner asks for it.
@@ -71,49 +99,16 @@ version of this agreement, or on a custom price agreed with Steward, keep that
 price until the end date stated for it, and are never moved to a band price
 automatically.
 
-**The first subscription charge is on the first-charge date shown on your
-order or checkout page. Unless your order names a different date, it is
-thirty days after signing.** Signing is the
-moment you complete checkout, the moment the card goes in. The setup fee is
-the only thing charged that day; your monthly or yearly price starts on the
-first charge date.
-The exact date is shown to you on the checkout page before you press the
-button, and it is shown again in Settings → Billing for as long as it is in
-the future.
-
-**Nothing moves that date.** Not importing your donor file, not importing it a
-second time, not rescheduling onboarding, not a delay on Steward's side. The
-date is fixed at signing and it is the same date on every screen and in every
-email you receive about it.
-
-**Cancel before it and you pay nothing more.** At any point in those thirty
-days you may cancel and no subscription charge is ever made. There is no fee, no minimum, and no
-conversation required: there is a button in Settings → Billing, and a one-click
-cancel link in the email described below.
-
-**A week's notice, every time it matters.** Seven days before the first charge,
-Steward emails your account administrator one message stating the date, the
-amount, the last four digits of the card on file, and a link that cancels the
-subscription in one click.
-
-**After the first charge it is month to month.** You may cancel at any time.
-Cancellation takes effect at the end of the month you have already paid for;
-you keep full access until then, and you are not charged again. Payments
-already made, including the setup fee once setup has started, are not refunded
-except where the law requires it.
-
-On a yearly plan you may cancel at any time; it will not renew, you keep full
-access until the end of the year you paid for, and that year is not refunded
-except where the law requires it.
+**Changes to the list price.** Steward may change the prices in the table
+above with thirty days' written notice to the address on the account. A change
+never applies to a period you have already paid for, and on a yearly plan it
+applies only from your next renewal. A price stated in your order holds for
+the term the order states. If you don't want the new price, you may cancel
+under this section before it applies to you.
 
 **Failed payments.** If a charge fails, Steward retries and emails you. If it
 is unresolved after seven days the account may be suspended. Suspension is not
 deletion; see §3.
-
-**Price changes.** Steward may change the price of a plan with thirty days'
-written notice to the address on the account. A change never applies to a
-month you have already paid for, and continuing to use the Service after the
-notice period is acceptance of the new price.
 
 **If you signed an order.** An order Steward prepares for you states your
 price, billing period, first-charge date and term. Where the order and this
@@ -152,12 +147,12 @@ accounting advice.
 ## 5. What Steward owes you
 
 Steward will make reasonable efforts to keep the Service available and to keep
-your data backed up and secure. Steward is one person's company and does not
+your data backed up and secure. Steward is a small company and does not
 promise a formal uptime figure; it does promise to tell you honestly when
 something is broken and to fix it.
 
-Support is by email, directly, to Jonathan. During a founding-partner
-engagement that includes onboarding your file and your first campaign.
+Support is by email, answered by a person on Steward's team. Setup includes
+moving your data in and setting Steward up with you.
 
 ---
 
@@ -166,7 +161,7 @@ engagement that includes onboarding your file and your first campaign.
 You may end this agreement at any time under §2. Steward may end it with thirty
 days' notice, or immediately if the Service is used to break the law, to send
 unsolicited bulk email, or to attack the system. If Steward ends the agreement
-without cause, any prepaid month is refunded pro rata.
+without cause, any period you have paid for and not used is refunded pro rata.
 
 ---
 
