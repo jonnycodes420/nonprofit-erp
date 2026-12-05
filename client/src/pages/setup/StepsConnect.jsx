@@ -81,7 +81,7 @@ export function WhereGiftsComeIn({ reload }) {
   const live = API_ORDER.map(k => (providers.providers || []).find(p => p.key === k && p.mode === "api" && p.available)).filter(Boolean);
   const statements = (providers.providers || []).filter(p => p.mode === "file").map(p => p.label);
   return <>
-    {providers.credentialsReady === false && <Card><p style={{ ...side, margin: 0 }}>Connections are switched off on this server for now. Jonathan sets this up with you.</p></Card>}
+    {providers.credentialsReady === false && <Card><p style={{ ...side, margin: 0 }}>Connections are switched off on this server for now. Your Steward contact sets this up with you.</p></Card>}
     {live.map(p => <SourceRow key={p.key} p={p} connected={mine.connected[p.key] || (p.key === "stripe" && mine.stripeConnect ? { as: "your Stripe account" } : null)} onDone={() => { load(); reload(); }} />)}
     <div data-testid="setup-source-statement" style={{ background: C.white, border: `1px solid ${C.line}`, borderRadius: 14, padding: "18px 20px", marginBottom: 12 }}>
       <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
@@ -108,7 +108,7 @@ export function QuickBooks({ status }) {
   return <Connection testid="setup-qb" flowProvider="quickbooks" name="QuickBooks" logo="/logos/quickbooks.svg" minutes={2} busy={busy}
     connectedAs={qb.connected ? qb.connected.as : null} onManage={() => manage("connections")}
     onConnect={() => startOAuth("intuit", "quickbooks", setBusy, setMsg, {
-      qbo_not_enabled: "QuickBooks opens for your organization once Jonathan switches it on for you. Book 30 minutes below, or skip this for now.",
+      qbo_not_enabled: "QuickBooks opens for your organization once Steward switches it on for you. Book 30 minutes below, or skip this for now.",
       not_configured: "QuickBooks can't be connected from this server yet. Skip it for now; it waits on Home." })}
     gets={["Gifts post as deposits by fund", "Checks entered in QuickBooks flow in", "One monthly match report", "You choose which accounts"]}
     scopes={scopes} note={<Message {...(msg || {})} />} />;

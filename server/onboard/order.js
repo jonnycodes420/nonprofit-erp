@@ -13,7 +13,7 @@
 // No database and no network here. The figures come from shared/numbers/orderFigures.
 "use strict";
 const crypto = require("crypto");
-const { orderFigures, usd } = require("../../shared/numbers/orderFigures");
+const { orderFigures, usd, usdCents } = require("../../shared/numbers/orderFigures");
 // The term a quote names (SALES-3), in words. The quote and the order read them here.
 const TERM_WORDS = { month_to_month: "Month to month", twelve_months: "Twelve months, then month to month" };
 const PRICING = require("../billing/pricing");
@@ -81,6 +81,8 @@ function validateOrder(b = {}) {
   // SALES-6: an order made from a quote keeps the quote's day, list price and agreement through an edit.
   if (DATE_RE.test(String(b.startOn || ""))) { order.startOn = String(b.startOn); order.freeDays = null; }
   if (Number.isInteger(b.listCents) && b.listCents > 0) order.listCents = b.listCents;
+  // ORDER-5 item 2: the reason a price is below list, as the quote said it ("Pilot price"), for the plan table.
+  if (order.listCents && clean(b.listReason, 80)) order.listReason = clean(b.listReason, 80);
   if (b.fromQuote && typeof b.fromQuote === "object") order.fromQuote = { id: clean(b.fromQuote.id, 64), version: Number(b.fromQuote.version) || 1 };
   if (b.agreementVersion) order.agreementVersion = clean(b.agreementVersion, 40);
   // ORDER-2: the quote's term travels with a yearly order (a monthly order's page is unchanged).
@@ -145,9 +147,48 @@ function buildSnapshot({ order, orderNumber: number, version, orgName, preparedB
       ...(yearly ? { billing: f.billing, yearlyCents: f.yearlyCents, monthlyCents: f.monthlyCents } : {}) },
     // A yearly order isn't month to month: its short terms name the quote's term instead.
     shortTerms: yearly ? SHORT_TERMS.map(t => (t === MONTH_TO_MONTH ? `${termWords || TERM_WORDS.month_to_month}. Billed once a year.` : t)) : SHORT_TERMS,
-    // SALES-6: an order made from a quote carries the customer agreement the quote did, without its
-    // paper signature block (agreementBlock.js): the fields below it are the signature.
-    ...(order.agreementVersion ? { agreement: agreementFor(order.agreementVersion) } : {}),
+    // ORDER-5 item 3: every order refers to the Customer Agreement by link, version and sha256. Its body is
+    // never on the page; it is added to the signed record (withAgreementText) so the PDF carries it whole.
+    agreement: agreementFor(order.agreementVersion),
+    // ORDER-5 item 2: the one-page order form, as words. Every figure is orderFigures'.
+    plan: planTable(order, f, first, termWords),
+    charges: { today: usdCents(0), firstOn: first, first: usdCents(f.firstChargeCents),
+      reminder: `You get a reminder email seven days before ${first} with the amount, the card, and a one-click cancel link.` },
+    boxes: boxesFor(f, first, monthDay(f.firstChargeAt, tz)),
+    stewardSigns: `Steward Software LLC, signed when this order was issued, ${dateWords(preparedAt, tz)}`,
+  };
+}
+
+// ORDER-5 item 2 · the plan table: plan, record band, the price with the list price struck through and its
+// reason, the setup fee or "Waived" (the band's list setup struck through), billed, first charge, term.
+function planTable(order, f, first, termWords) {
+  const yearly = f.interval === "year";
+  const tier = PRICING.tierById(order.tierId);
+  const list = order.listCents > f.priceCents ? usd(order.listCents) : null;
+  const bandSetup = tier && tier.setupUsd ? tier.setupUsd * 100 : 0;
+  return {
+    name: order.planName, detail: order.planDetail, band: tier ? tier.band : "",
+    priceLabel: yearly ? "Yearly price" : "Monthly price",
+    price: yearly ? `${usd(f.priceCents)} a year` : `${usd(f.priceCents)} a month`, list,
+    reason: list ? (order.listReason || "Price agreed with Steward") : null,
+    setupLabel: "One-time setup (moving your data in)",
+    setup: f.setupWaived ? "Waived" : usd(f.setupCents),
+    setupList: f.setupWaived && bandSetup ? usd(bandSetup) : null,
+    billed: yearly ? "Once a year" : "Every month",
+    firstCharge: first,
+    term: termWords || (yearly ? "12 months, renews yearly" : "Month to month"),
+  };
+}
+
+// ORDER-5 item 2 · the three boxes, all required: the Agreement, auto-renewal on the date, and the charge.
+function boxesFor(f, first, day) {
+  const yearly = f.interval === "year";
+  return {
+    agreement: "Where this order and the Agreement differ on price, billing, first charge or term, this order governs.",
+    renewal: yearly
+      ? `I understand this plan renews every ${day} at the price above unless I cancel. I can cancel any time before ${first} and pay nothing.`
+      : `I understand this plan renews every month from ${first} at the price above unless I cancel. I can cancel any time before ${first} and pay nothing.`,
+    charge: "I authorize Steward to charge the card I add next for the amounts on this order, on the dates shown.",
   };
 }
 // AGREE-1 item 3: the Agreement as it is NOW, not as it was when the quote was made. An order opened
@@ -156,8 +197,21 @@ function buildSnapshot({ order, orderNumber: number, version, orgName, preparedB
 // terms_acceptances keeps, so the signed snapshot names exactly which version she agreed to.
 function agreementFor(version) {
   const a = require("../billing/customerAgreement").agreement();
-  return a.ok ? { version: a.version, sha256: a.sha256, text: require("./agreementBlock").bodyOf(a.text).body }
-    : { version, sha256: null, text: "" };
+  return a.ok ? { version: a.version, sha256: a.sha256, url: "/agreement" } : { version: version || null, sha256: null, url: "/agreement" };
+}
+// The signed record, and only the signed record, carries the Agreement's text (without its paper signature
+// block, agreementBlock.js) so the PDF and her emailed copy are complete. The page never does.
+function withAgreementText(snapshot) {
+  if (!snapshot.agreement) return snapshot;
+  const a = require("../billing/customerAgreement").agreement();
+  const text = a.ok && a.sha256 === snapshot.agreement.sha256 ? require("./agreementBlock").bodyOf(a.text).body : "";
+  return { ...snapshot, agreement: { ...snapshot.agreement, text } };
+}
+// What the page is sent: never the Agreement's body (an older signed row may hold it).
+function forPage(snapshot) {
+  if (!snapshot || !snapshot.agreement || snapshot.agreement.text == null) return snapshot;
+  const { text, ...rest } = snapshot.agreement;
+  return { ...snapshot, agreement: rest };
 }
 
 // The hash is of the snapshot with its keys in a fixed order, so the same order always
@@ -179,12 +233,14 @@ function snapshotText(s) {
   const rows = [
     `# Steward order ${s.orderNumber}`,
     `For ${s.orgName}. Signing for the organization: ${s.signer.name}${s.signer.title ? `, ${s.signer.title}` : ""}. Billing email: ${s.billingEmail}.`,
+    ...(s.customer ? [`Mailing address: ${s.customer.address || "not given"}. Phone: ${s.customer.phone || "not given"}. Billing contact: ${s.customer.billingName || s.signer.name}, ${s.customer.billingEmail || s.billingEmail}.`] : []),
     `## What you're getting`,
     ...s.lines.map(l => `**${l.label}: ${l.amount}.** ${l.detail}`),
     `**${s.total.label}: ${s.total.amount}.** ${s.total.detail}`,
     ...(s.note ? [s.note] : []),
     `## The short version of the terms`,
     ...s.shortTerms.map(t => `- ${t}`),
+    ...(s.agreed && s.boxes ? [`## What was agreed`, ...["agreement", "renewal", "charge"].filter(k => s.agreed[k]).map(k => `- [x] ${k === "agreement" ? `I've read the Steward Customer Agreement (version ${s.agreement ? s.agreement.version : ""}). ${s.boxes.agreement}` : s.boxes[k]}`)] : []),
     `This order and the Terms of Service (version ${s.termsVersion}) at stewardapp.dev/terms.`,
     ...(s.agreement ? ["---", s.agreement.text.trim()] : []),
   ];
@@ -203,5 +259,5 @@ function updatedWords(at) {
   return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" })} at ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`;
 }
 
-module.exports = { OWN_DATE, agreementFor, TERM_WORDS, DEFAULTS, DEFAULT_FREE_DAYS, SHORT_TERMS, TERMS_VERSION: TERMS.version, validateOrder, orderNumber,
+module.exports = { OWN_DATE, agreementFor, withAgreementText, forPage, planTable, TERM_WORDS, DEFAULTS, DEFAULT_FREE_DAYS, SHORT_TERMS, TERMS_VERSION: TERMS.version, validateOrder, orderNumber,
   buildSnapshot, snapshotSha, shownSha, snapshotText, signedStamp, updatedWords, canonical, usd };

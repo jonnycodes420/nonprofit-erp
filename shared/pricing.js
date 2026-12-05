@@ -50,7 +50,7 @@ export const QUOTE = Object.freeze({
   id: "quote",
   minRecords: BANDS[BANDS.length - 1].maxRecords + 1,
   label: "Over 10,000 records",
-  line: "Your plan is set with Jonathan.",
+  line: "Your plan is set with Steward.",
 });
 
 // The two cadences, by the word a person reads and the word in a plan value

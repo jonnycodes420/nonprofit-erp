@@ -8,7 +8,8 @@
 //      order (start_links.signin_key_hash, the newest) and on the Checkout Session's own metadata (each
 //      session keeps the hash of the key it was made with, so a second tab's Checkout still lands her).
 //   2. When Stripe says the card went in (startComplete.js), the signer becomes the org's first admin:
-//      her email and her name as she signed, a random password nobody is told. Nothing is sent.
+//      her email and her name as she signed, a random password nobody is told until ORDER-5's first
+//      screen asks her to choose one (firstPassword.js). Nothing is sent.
 //   3. POST /public/order-signin trades the key, once, for a session: the key must hash to the session's,
 //      Stripe must say the session is complete, the order must be completed, she must be the org's admin,
 //      the key is under 24 hours old, and it is spent atomically. Two-step and super-admin accounts are
@@ -75,7 +76,8 @@ async function makeAdmin(d, link) {
   }
   const userId = newId("user");
   const hash = require("bcryptjs").hashSync(crypto.randomBytes(24).toString("hex"), 12);   // never told to anyone: she signs in with the key, or sets her own
-  const made = await query(`INSERT INTO users (id, org_id, email, password_hash, name, role) VALUES (?, ?, ?, ?, ?, 'admin') ON CONFLICT DO NOTHING RETURNING id`,
+  // ORDER-5 item 1: first_password_due puts "Choose a password so you can sign in next time" on her first screen.
+  const made = await query(`INSERT INTO users (id, org_id, email, password_hash, name, role, first_password_due) VALUES (?, ?, ?, ?, ?, 'admin', true) ON CONFLICT DO NOTHING RETURNING id`,
     [userId, link.org_id, email, hash, String(sig.signer_name || email).slice(0, 200)]);
   if (!made.length) return { made: false, reason: "raced" };
   await require("../connections/alertReach").newOrgAlertDefaults(run, userId);   // HONEST-3 item 2

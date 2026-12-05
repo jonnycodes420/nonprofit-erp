@@ -124,11 +124,11 @@ function mount(ctx) {
   app.get("/public/start/:token", pageLimiter, wrap(async (req, res) => {
     const link = await linkByToken(req.params.token);
     const state = SL.linkState(link);
-    if (state === "missing") return res.status(404).json({ error: "not_found", message: "This start link does not exist. Ask Jonathan for a new one." });
+    if (state === "missing") return res.status(404).json({ error: "not_found", message: "This start link does not exist. Ask your Steward contact for a new one." });
     if (state === "expired" || state === "revoked") {
       return res.status(410).json({ error: state, message: state === "expired"
-        ? "This start link has expired. Links last 14 days; ask Jonathan for a new one."
-        : "This start link was replaced by a newer one. Use the latest link Jonathan sent." });
+        ? "This start link has expired. Links last 14 days; ask your Steward contact for a new one."
+        : "This start link was replaced by a newer one. Use the latest link Steward sent." });
     }
     if (link.order_json) {   // ORDER-1: the order page
       const [org] = await query(`SELECT name, logo_data FROM orgs WHERE id=?`, [link.org_id]);
@@ -159,7 +159,7 @@ function mount(ctx) {
     if (state === "expired" || state === "revoked" || state === "completed") {
       return res.status(410).json({ error: state, message: state === "completed"
         ? "This start link has been used: the agreement is signed and the card is saved."
-        : "This start link can no longer be used. Ask Jonathan for a new one." });
+        : "This start link can no longer be used. Ask your Steward contact for a new one." });
     }
     const b = req.body || {};
     if (link.order_json) {   // ORDER-1: the order is signed by ORDER.sign; the card step below is shared
@@ -171,6 +171,8 @@ function mount(ctx) {
       if (fresh.order_json.subscribed) {   // already paying: the card on file stays; no Checkout, no second subscription
         await run(`UPDATE start_links SET status='completed', completed_at=COALESCE(completed_at, NOW()) WHERE id=? AND status='signed'`, [link.id]);
         await require("./startComplete").stampPaperDone(link.org_id);
+        // ORDER-5 item 5: already paying, so signing is the moment both exist: the one signed copy.
+        await require("./signedCopy").sendOnce(ctx, link.id).catch(e => console.error(`[order] ${link.order_number}: the signed copy failed:`, e.message));
         const sig = await ORDER.signatureOf(link.id);
         return res.json({ ok: true, checkoutUrl: null, completed: true, confirmation: ORDER.confirmation(sig), signed: (await ORDER.page(fresh, "completed")).order.signed });
       }
@@ -238,7 +240,9 @@ function mount(ctx) {
   async function checkoutParams({ link, org, token, tz }) {
     let customer = org.billing_customer_id || null;
     if (!customer) {
-      const c = await billingStripe.customers.create({ email: link.contact_email, name: org.name, metadata: { orgId: org.id } });
+      // ORDER-5 item 2: Stripe's own receipts go to the billing contact she named on the order (the signer when blank).
+      const [osg] = link.order_json ? await query(`SELECT billing_email FROM order_signatures WHERE start_link_id=?`, [link.id]) : [];
+      const c = await billingStripe.customers.create({ email: (osg && osg.billing_email) || link.contact_email, name: org.name, metadata: { orgId: org.id } });
       customer = c.id;
       await run(`UPDATE orgs SET ${billingCustomerColumn()}=? WHERE id=? AND ${billingCustomerColumn()} IS NULL`, [customer, org.id]);
     }

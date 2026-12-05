@@ -49,7 +49,7 @@ export function Article({ a, onFeedback }) {
         {voted === null ? <>Did this help?
           <button type="button" onClick={() => vote(true)} style={btn}>Yes</button>
           <button type="button" onClick={() => vote(false)} style={btn}>No</button></>
-          : <span>Thank you.{voted ? "" : " Ask above, or talk to Jonathan, and we will help."}</span>}
+          : <span>Thank you.{voted ? "" : " Ask above, or talk to Steward, and we will help."}</span>}
       </div>
     </div>
   );
@@ -71,7 +71,7 @@ export function HelpPanel({ screen, onClose }) {
         </div>
         <SupportChat screen={screen} send={send} onOpenRoute={openRoute} onOpenArticle={openArticle} />
         <div style={box}>
-          {current ? <Article a={current} /> : <div style={{ fontSize: 14, color: T.ink3 }}>There is no article for this screen yet. Ask above, or talk to Jonathan.</div>}
+          {current ? <Article a={current} /> : <div style={{ fontSize: 14, color: T.ink3 }}>There is no article for this screen yet. Ask above, or talk to Steward.</div>}
         </div>
         <a href={current ? `/help/${current.slug}` : "/help"} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: T.greenDk }}>Open the help center</a>
       </div>

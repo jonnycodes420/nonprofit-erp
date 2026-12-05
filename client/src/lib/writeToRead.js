@@ -78,6 +78,9 @@ export const WRITE_TO_READ = [
 // fails CI on a write in client/src that announces nothing (lib/changes.js kindsOfWrite
 // answers "other") unless it is named here, with why no figure on any screen shows it.
 export const NO_SCREEN_READS = [
+  // ORDER-5 item 1: her first password, or "Skip for now". Nothing a screen shows changes; the welcome screen and
+  // /setup's brass line that send them re-read /onboard/first-password themselves.
+  { method: "POST", re: /^\/onboard\/first-password(\/skip)?$/, why: "a first password or its one skip shows on no screen; the welcome screen and /setup's line re-read themselves" },
   // PRICING-2: a price term and a quote's Stripe prices show only on /ops → Pricing, which re-reads itself after each
   // press; the org's Settings → Billing reads the price fresh each time it opens.
   { method: "POST", re: /^\/ops\/pricing\/[^/]+\/terms$/, why: "a term shows on /ops → Pricing, which re-reads itself; Billing reads the price when it opens" },

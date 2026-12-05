@@ -165,7 +165,7 @@ const baseEnv = extra => ({ STRIPE_BILLING_SECRET_KEY: "sk_test_dummy", ...F.ENV
     const mailFrom = sink.captured.length;
     const s4 = await F.sign(o4.token, "Cosima Reyes");
     ok("§4 forced card-step failure: she reads the one sentence, never \"Internal server error\"", s4.r.status === 503 && s4.r.body.error === "card_step_failed"
-      && s4.r.body.message === "Your signature is saved. We couldn't open the card step just now. Try again, or Jonathan will follow up today.", { status: s4.r.status, body: s4.r.body });
+      && s4.r.body.message === "Your signature is saved. We couldn't open the card step just now. Try again, or Steward will follow up today.", { status: s4.r.status, body: s4.r.body });
     ok("§4 the answer carries her signature, so the page moves to the card step with Try again", s4.r.body.signed && s4.r.body.signed.name === "Cosima Reyes" && s4.r.body.state === "signed", s4.r.body.signed);
     const [l4] = await q(`SELECT id, status, card_step_failed_at, card_step_error FROM start_links WHERE order_number=$1`, [orderNo]);
     const sigs4 = await q(`SELECT id FROM order_signatures WHERE start_link_id=$1`, [l4.id]);

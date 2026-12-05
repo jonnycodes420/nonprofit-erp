@@ -123,10 +123,10 @@ export default function ImportVerify() {
         </div>
         {showFlag ? (
           <div style={{ marginTop: 12 }}>
-            <textarea data-testid="verify-flag-note" value={note} onChange={e => setNote(e.target.value)} rows={3} placeholder="What looks wrong? Jonathan reads this."
+            <textarea data-testid="verify-flag-note" value={note} onChange={e => setNote(e.target.value)} rows={3} placeholder="What looks wrong? Steward reads this."
               style={{ width: "100%", boxSizing: "border-box", padding: 10, border: `1px solid ${C.line}`, borderRadius: 8, fontFamily: "inherit", fontSize: 14 }} />
             <button data-testid="verify-flag-send" disabled={busy || note.trim().length < 3} onClick={flag}
-              style={{ marginTop: 8, background: C.ink, color: C.white, border: 0, borderRadius: 8, padding: "9px 14px", cursor: "pointer" }}>Send to Jonathan</button>
+              style={{ marginTop: 8, background: C.ink, color: C.white, border: 0, borderRadius: 8, padding: "9px 14px", cursor: "pointer" }}>Send to Steward</button>
           </div>
         ) : null}
         {imp.flagNote ? <p style={{ fontSize: 13, color: C.muted, margin: "12px 0 0" }}>Noted by {imp.flaggedByName}: “{imp.flagNote}”</p> : null}

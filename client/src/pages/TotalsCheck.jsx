@@ -21,7 +21,7 @@ const btn = (primary) => ({ background: primary ? C.emerald : "transparent", col
   borderRadius: 8, padding: primary ? "12px 20px" : "8px 12px", fontSize: primary ? 15 : 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", minHeight: 40 });
 
 function Explain({ items }) {
-  if (!items.length) return <p style={{ margin: "8px 0 0", fontSize: 13, color: C.muted }}>Steward found nothing in this year that usually explains a difference: no refunds, soft credits or unpaid pledges. Ask Jonathan and he will go through it with you.</p>;
+  if (!items.length) return <p style={{ margin: "8px 0 0", fontSize: 13, color: C.muted }}>Steward found nothing in this year that usually explains a difference: no refunds, soft credits or unpaid pledges. Ask Steward and we will go through it with you.</p>;
   return <ul data-testid="totals-explain" style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 13.5, lineHeight: 1.5 }}>
     {items.map(x => <li key={x.key} data-explain={x.key} style={{ marginBottom: 4 }}>
       {x.source ? <Figure variant="inline" kind="money" value={x.cents / 100} label={x.sentence.split(" (")[0]} definition={x.sentence} source={x.source} why={false} /> : null}
@@ -57,7 +57,7 @@ function Year({ y, always, typed, onType, result, onBlur, onAsk, asked }) {
             <div style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>What usually explains a difference:</div>
             <Explain items={[...y.explain, ...always]} />
             {asked ? <div style={{ marginTop: 8, fontSize: 13 }} data-testid="totals-asked">{asked}</div>
-              : <button type="button" data-testid="totals-ask" onClick={onAsk} style={{ ...btn(false), marginTop: 8 }}>Ask Jonathan</button>}
+              : <button type="button" data-testid="totals-ask" onClick={onAsk} style={{ ...btn(false), marginTop: 8 }}>Ask Steward</button>}
           </div>) : null}
     </div>
   </div>;
@@ -82,7 +82,7 @@ export default function TotalsCheck() {
   };
   const ask = async key => {
     try { const r = await apiFetch("/onboard/totals/ask-jonathan", { method: "POST", body: JSON.stringify({ key, typed: typed[key] || "" }) }); setAsked(a => ({ ...a, [key]: r.sentence })); }
-    catch (e) { setErr((e && e.message) || "That did not reach Jonathan. Try again."); }
+    catch (e) { setErr((e && e.message) || "That did not reach Steward. Try again."); }
   };
   // FLOWS-20 (ONBOARD-3 Area 5): Ask Jonathan beside Looks right, always there. It asks about each
   // year with a figure typed in (or every year shown, when none is) and puts each on the /ops board.
@@ -93,8 +93,8 @@ export default function TotalsCheck() {
     const list = keys.length ? keys : d.years.map(y => y.key);
     try {
       for (const k of list) { const r = await apiFetch("/onboard/totals/ask-jonathan", { method: "POST", body: JSON.stringify({ key: k, typed: typed[k] || "" }) }); setAsked(a => ({ ...a, [k]: r.sentence })); }
-      setAskedAll("Jonathan has it: it is on his list, and he will go through it with you. You can still press Looks right.");
-    } catch (e) { setErr((e && e.message) || "That did not reach Jonathan. Try again."); }
+      setAskedAll("Steward has it: it is on our list, and we will go through it with you. You can still press Looks right.");
+    } catch (e) { setErr((e && e.message) || "That did not reach Steward. Try again."); }
   };
   const looksRight = async () => {
     setBusy(true); setErr("");
@@ -126,8 +126,8 @@ export default function TotalsCheck() {
     <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 18 }}>
       <button type="button" data-testid="totals-looks-right" disabled={busy} onClick={looksRight} style={{ ...btn(true), opacity: busy ? 0.6 : 1 }}>{busy ? "Saving…" : "Looks right"}</button>
       {askedAll ? <span data-testid="totals-asked-all" style={{ fontSize: 13 }}>{askedAll}</span>
-        : <button type="button" data-testid="totals-ask-all" disabled={!d.years.length} onClick={askAll} style={btn(false)}>Ask Jonathan</button>}
-      <span style={{ fontSize: 12.5, color: C.muted }}>A difference never holds you up. Ask Jonathan and it goes on his list; Looks right still works.</span>
+        : <button type="button" data-testid="totals-ask-all" disabled={!d.years.length} onClick={askAll} style={btn(false)}>Ask Steward</button>}
+      <span style={{ fontSize: 12.5, color: C.muted }}>A difference never holds you up. Ask Steward and it goes on our list; Looks right still works.</span>
     </div>
     {d.lastCheck ? <p style={{ fontSize: 12.5, color: C.muted, marginTop: 14 }}>{d.lastCheck.by} said these look right on {day(String(d.lastCheck.at).slice(0, 10))}.</p> : null}
     {!d.due ? <button type="button" onClick={() => nav("/dashboard")} style={{ ...btn(false), border: 0, color: C.emerald, padding: 0, marginTop: 14, display: "block" }}>Back to Home</button> : null}

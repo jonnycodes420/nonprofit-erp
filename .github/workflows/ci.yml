@@ -1171,6 +1171,15 @@ jobs:
           # GATE-1 item 7: the officer (staff, no Major Gifts); the walk skips her checks until it is set
           STAGING_WALK_OFFICER_PASSWORD: ${{ secrets.STAGING_WALK_OFFICER_PASSWORD }}
         run: node scripts/ci/staging-walk.js --out walk.json
+      # ORDER-5 item 6: the order flow's customer screens from step 9b (made-up people only).
+      - name: Keep the walk's screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-walk-shots
+          path: walk-shots/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Write the walk's result on the commit
         if: always()
         env:

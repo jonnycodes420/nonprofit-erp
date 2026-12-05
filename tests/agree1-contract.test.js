@@ -22,6 +22,7 @@
 //                                 carries no sha256, so the signature can't name it)
 //   ORDER1_PLANT=agreepinned      §3: the order keeps the version it was made with
 //   ORDER1_PLANT=agreestuck       §3: the reloaded page never signs
+//   ORDER5_PLANT=pasted           §3: the order page carries the Agreement's body again (ORDER-5 item 3)
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -85,23 +86,30 @@ const OLD_VERSION = "2026-10-21";
     && ((await q(`SELECT order_json->>'agreementVersion' v FROM start_links WHERE id=$1`, [made.body.id]))[0] || {}).v === OLD_VERSION, made.body);
   const page = await F.pub("GET", `/public/start/${token}`);
   const s = page.body.order && page.body.order.snapshot;
-  ok("§3 on its next load the order shows the new Agreement: version, sha256 and text", s && s.agreement && s.agreement.version === CA.VERSION
-    && s.agreement.sha256 === CA.agreement().sha256 && T.differences(s.agreement.text, P, R).length === 0 && !/\$299/.test(s.agreement.text), s && s.agreement && { v: s.agreement.version, sha: s.agreement.sha256 });
+  ok("§3 on its next load the order shows the new Agreement: version and sha256", s && s.agreement && s.agreement.version === CA.VERSION
+    && s.agreement.sha256 === CA.agreement().sha256, s && s.agreement && { v: s.agreement.version, sha: s.agreement.sha256 });
+  // ORDER-5 item 3: the order points to the Agreement (/agreement, which renders GET /public/agreement); it never pastes it.
+  const body = JSON.stringify(page.body);
+  ok("§3 ORDER-5: the order links the Agreement and carries none of its body (no section heading, no price table)",
+    s && s.agreement && s.agreement.url === "/agreement" && s.agreement.text === undefined && !/\| Up to 2,500 \|/.test(body) && !body.includes("## 1.")
+    && !/Customer Agreement[\s\S]{0,40}\n\n## /.test(body), s && s.agreement && Object.keys(s.agreement));
   const sa3 = await assertSurfacesAgree(ORG, { email: ADMIN, only: ["agreement"], orderToken: token, soft: true });
   ok("§3 the order page joins the money set: its Agreement is /public/agreement's", sa3.ok && Object.keys(sa3.facts).some(k => /open order's sha256/.test(k)), sa3.diffs);
   // The page she opened before the bump: the same order on the 2026-10-21 text, as main built it (no sha).
-  const stale = { ...s, agreement: { version: OLD_VERSION, text: s.agreement.text.replace("| $399 | $3,990 |", "| $299 | $2,990 |") } };
-  const first = await F.pub("POST", `/public/start/${token}/sign`, { name: "Odalys Fenwick-Brae", title: "Board Chair", agree: true, sha256: O.shownSha(stale) });
+  const stale = { ...s, agreement: { version: OLD_VERSION, sha256: null, url: "/agreement" } };
+  const first = await F.pub("POST", `/public/start/${token}/sign`, { name: "Odalys Fenwick-Brae", title: "Board Chair", boxes: { agreement: true, renewal: true, charge: true }, sha256: O.shownSha(stale) });
   const reloaded = first.body.order;
   ok("§3 the stale page's signature is refused once, with the order reloaded on the new version",
     first.status === 409 && first.body.error === "order_changed" && reloaded && reloaded.snapshot.agreement.version === CA.VERSION, { status: first.status, body: first.body.error });
-  const second = await F.pub("POST", `/public/start/${token}/sign`, { name: "Odalys Fenwick-Brae", title: "Board Chair", agree: true, sha256: reloaded && reloaded.sha256 });
+  const second = await F.pub("POST", `/public/start/${token}/sign`, { name: "Odalys Fenwick-Brae", title: "Board Chair", boxes: { agreement: true, renewal: true, charge: true }, sha256: reloaded && reloaded.sha256 });
   ok("§3 the reloaded page signs cleanly", second.status === 200 && second.body.ok === true, { status: second.status, body: second.body });
   const [sig] = await q(`SELECT snapshot, snapshot_sha256 FROM order_signatures WHERE start_link_id=$1`, [made.body.id]);
   const [ss] = await q(`SELECT agreement_version, text_sha256, rendered_text FROM start_signatures WHERE start_link_id=$1`, [made.body.id]);
   const a = sig && sig.snapshot.agreement;
   ok("§3 the signature records the new version and its sha256, inside the hash of what she signed",
     a && a.version === CA.VERSION && a.sha256 === CA.agreement().sha256 && sig.snapshot_sha256 === O.snapshotSha(sig.snapshot), a && { v: a.version, sha: a.sha256 });
+  ok("§3 ORDER-5: her signed record (not the page) carries the Agreement's full text, so her PDF is complete",
+    a && typeof a.text === "string" && T.differences(a.text, P, R).length === 0 && !/\$299/.test(a.text), a && String(a.text).slice(0, 80));
   ok("§3 the org's signature row names the Agreement version too, and keeps the new table's text",
     ss && ss.agreement_version.endsWith(`· agreement ${CA.VERSION}`) && ss.text_sha256 === sig.snapshot_sha256 && /\| Up to 2,500 \| \$399 \| \$3,990 \| \$500 \|/.test(ss.rendered_text), ss && ss.agreement_version);
   ok("§3 the order kept its own figures: $3,200 a year, first charge on the start day, saying it's the order's date",

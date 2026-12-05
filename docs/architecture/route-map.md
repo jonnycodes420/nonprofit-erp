@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1882 routes · 281 screens · 0 Two sources rows
+1886 routes · 281 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1446,8 +1446,12 @@ None.
 | `POST /imports/:id/flag` | `server/onboard/verifyRoutes.js` | the handler itself |
 | `GET /imports/:id/verify` | `server/onboard/verifyRoutes.js` | the handler itself |
 | `GET /notes/this-week` | `server/onboard/firstWinRoutes.js` | `server/auth/portfolio.js` visibleSql()<br>`server/onboard/weekNotes.js` list()<br>→ `shared/numbers/everyone.js`, `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
+| `GET /onboard/first-password` | `server/onboard/firstPassword.js` | the handler itself |
+| `POST /onboard/first-password` | `server/onboard/firstPassword.js` | the handler itself |
+| `POST /onboard/first-password/skip` | `server/onboard/firstPassword.js` | the handler itself |
 | `GET /onboard/first-session` | `server/onboard/firstWinRoutes.js` | `server/insights/insightsData.js` insightsFor()<br>`server/onboard/firstSession.js` active(), read()<br>→ `shared/numbers/ask.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/tags.js` |
 | `POST /onboard/first-session/${what}` | `server/onboard/firstWinRoutes.js` | `server/onboard/firstSession.js` mark()<br>→ `shared/numbers/fiscalYear.js`, `shared/numbers/lastGift.js` |
+| `GET /onboard/order.pdf` | `server/onboard/firstPassword.js` | `server/onboard/orderPdf.js` render() |
 | `GET /onboard/preview-eligible` | `server/onboard/verifyRoutes.js` | `server/onboard/staging.js` previewEligible()<br>→ `shared/numbers/scheduled.js` |
 | `GET /onboard/readout` | `server/onboard/firstWinRoutes.js` | `server/onboard/dayOne.js` readout()<br>→ `server/figures/index.js`, `shared/numbers/onboardTotals.js`, `shared/numbers/orgTime.js` |
 | `POST /onboard/readout/dismiss` | `server/onboard/firstWinRoutes.js` | the handler itself |
@@ -1492,7 +1496,7 @@ None.
 | `POST /public/order-signin/email` | `server/onboard/orderSignin.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `GET /public/start/:token` | `server/onboard/startRoutes.js` | `server/onboard/orderRoutes.js` confirmation(), page(), signatureOf()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
 | `GET /public/start/:token/order.pdf` | `server/onboard/orderRoutes.js` | `server/onboard/cardStep.js`<br>`server/onboard/startLink.js` linkState()<br>→ `shared/numbers/orgTime.js` |
-| `POST /public/start/:token/sign` | `server/onboard/startRoutes.js` | `server/onboard/cardStep.js` cleared(), failed()<br>`server/onboard/orderRoutes.js` confirmation(), page(), sign(), signatureOf()<br>`server/onboard/startComplete.js` stampPaperDone()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
+| `POST /public/start/:token/sign` | `server/onboard/startRoutes.js` | `server/onboard/cardStep.js` cleared(), failed()<br>`server/onboard/orderRoutes.js` confirmation(), page(), sign(), signatureOf()<br>`server/onboard/signedCopy.js` sendOnce()<br>`server/onboard/startComplete.js` stampPaperDone()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
 | `GET /staging/walk-order/:id` | `server/onboard/walkOrder.js` | `server/onboard/walkNewOrg.js` facts() |
 | `POST /staging/walk-order/:id/card` | `server/onboard/walkOrder.js` | `server/onboard/walkNewOrg.js` card() |
 | `POST /staging/walk-order/:id/cleanup` | `server/onboard/walkOrder.js` | the handler itself |

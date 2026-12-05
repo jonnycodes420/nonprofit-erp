@@ -75,6 +75,7 @@ const ForgotPasswordPage = React.lazy(() => import("./pages/ForgotPasswordPage")
 const ResetPasswordPage  = React.lazy(() => import("./pages/ResetPasswordPage"));
 const SignedUpPage       = React.lazy(() => import("./pages/SignedUpPage"));
 const TermsPage          = React.lazy(() => import("./pages/TermsPage"));
+const AgreementPage      = React.lazy(() => import("./pages/AgreementPage"));   // ORDER-5: the Customer Agreement, linked from the order
 const NotFoundPage       = React.lazy(() => import("./pages/NotFoundPage"));   // HONEST-5 item 6
 const PrivacyPage        = React.lazy(() => import("./pages/PrivacyPage"));
 // PERF-3: Vercel's page-view and Speed Insights beacons add their scripts a few
@@ -406,6 +407,7 @@ function Root() {
           {/* FIX-32: where Stripe Checkout lands. Not PublicOnly: it replaces any session already in this browser. */}
           <Route path="/signed-up"        element={<SignedUpPage />} />
           <Route path="/terms"            element={<TermsPage />} />
+          <Route path="/agreement"        element={<AgreementPage />} />
           <Route path="/privacy"          element={<PrivacyPage />} />
           {/* HONEST-1: the draft is not the policy in effect; vercel.json redirects it at the edge too. */}
           <Route path="/legal/privacy"    element={<Navigate to="/privacy" replace />} />

@@ -10,7 +10,7 @@ import { T, SectionLabel } from "../shared";
 import { displayDate } from "../../../../shared/displayDate";
 
 export const PLAN_TALK_HREF = "mailto:jonathan@stewardapp.dev?subject=" + encodeURIComponent("Changing our Steward plan");
-export const PLAN_TALK_LABEL = "Talk to Jonathan about changing plans";
+export const PLAN_TALK_LABEL = "Talk to Steward about changing plans";
 
 const money = (cents, cur) => (cur && cur !== "USD" ? cur + " " : "$") + (Math.round(Number(cents) || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const STATUS_WORD = { paid: "Paid", open: "Due", void: "Voided", uncollectible: "Not collected" };

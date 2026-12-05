@@ -94,17 +94,17 @@ function rank(question, opts = {}) {
 // to answer at all, because those are a person's to handle.
 const HANDOFF_RULES = [
   { kind: "cancel", answer: false, re: /\b(cancel|close|delete|terminate|end)\b[^.?!]{0,30}\b(account|subscription|plan|steward)\b|\bunsubscribe from steward\b|\bstop paying\b/i,
-    sentence: "Cancelling is something Jonathan handles himself, so nothing is lost by accident." },
+    sentence: "Cancelling is something your Steward contact handles personally, so nothing is lost by accident." },
   { kind: "billing", answer: false, re: /\b(bill|billing|billed|invoice|receipt from steward|refund|charged me|overcharg|my card was charged|subscription (fee|cost)|discount|coupon|my payment method)\b/i,
-    sentence: "Billing questions go to Jonathan, so you get an exact answer about your account." },
+    sentence: "Billing questions go to your Steward contact, so you get an exact answer about your account." },
   { kind: "security", answer: true, re: /\b(hack|hacked|breach|phish|phishing|suspicious|compromis|leak|leaked|stolen|unauthori[sz]ed|someone (else )?(logged|signed) in|security (issue|concern|problem))\b/i,
-    sentence: "Anything about security goes to Jonathan straight away." },
+    sentence: "Anything about security goes to your Steward contact straight away." },
   { kind: "data_loss", answer: true, re: /\b(lost|disappeared|vanished|gone|deleted|wiped|erased|missing)\b[^.?!]{0,40}\b(data|donors?|gifts?|records?|notes?|everything|history|people|contacts?)\b|\b(data|donors?|gifts?|records?) (are|is|went) (gone|missing)\b/i,
-    sentence: "If records may be lost, Jonathan should look himself; nothing gets deleted while he does." },
+    sentence: "If records may be lost, your Steward contact should look personally; nothing gets deleted while they do." },
   { kind: "money", answer: true, re: /\b(payout|deposit|refund|wrong amount|money (is )?missing|missing money|didn.?t get paid|double charged|charged twice|stripe balance|chargeback|dispute)\b/i,
-    sentence: "When money may be wrong, Jonathan should check it with you." },
+    sentence: "When money may be wrong, your Steward contact should check it with you." },
   { kind: "frustrated", answer: true, re: /\b(frustrat\w*|ridiculous|useless|terrible|awful|furious|angry|hate this|fed up|waste of time|still (not|doesn.?t|isn.?t) work\w*|again\?!|wtf|not working again)\b|!{3,}/i,
-    sentence: "I'm sorry this has been a struggle. Jonathan can sort it out with you directly." },
+    sentence: "I'm sorry this has been a struggle. Your Steward contact can sort it out with you directly." },
 ];
 function handoffFor(question) {
   const s = String(question || "");
@@ -182,7 +182,7 @@ function contextFacts(question, ctx, today) {
 
 // ── THE PROMPT ──────────────────────────────────────────────────────────────
 const SUPPORT_SYSTEM = [
-  "You are Steward's help assistant, inside Steward, a donor CRM for small nonprofits. You are not Jonathan and never say or imply that you are; Jonathan is the person who built Steward and answers when you hand off.",
+  "You are Steward's help assistant, inside Steward, a donor CRM for small nonprofits. You are not their Steward contact and never say or imply that you are; their Steward contact is the person at Steward who answers when you hand off.",
   "Answer ONLY from the numbered sources and the facts about the person's organization below. Never use outside knowledge about Steward, never invent a feature, a setting or a button, and never promise anything about the roadmap. If the sources do not answer the question, reply with exactly NOT_COVERED and nothing else.",
   "You only read. You cannot change a record, move money, send anything or run anything. When the person wants something done, tell them where to do it themselves.",
   "Never say when, or whether, something not available today will become available.",
@@ -254,8 +254,8 @@ function templateAnswer({ passages, facts }) {
   return `${(facts || []).length ? "From the help center, " : ""}${top.title}${top.heading ? ", " + top.heading : ""}:\n${t}`;
 }
 
-const NOT_COVERED_SENTENCE = "I couldn't find that in Steward's help, and I'd rather not guess. Jonathan can answer it.";
-const VISITOR_NOT_COVERED = "I couldn't find that in Steward's help or on this site, and I'd rather not guess. Jonathan can answer it.";
+const NOT_COVERED_SENTENCE = "I couldn't find that in Steward's help, and I'd rather not guess. Your Steward contact can answer it.";
+const VISITOR_NOT_COVERED = "I couldn't find that in Steward's help or on this site, and I'd rather not guess. Steward can answer it.";
 
 /**
  * Everything but the model call: what the agent knows, and what it says if it
@@ -294,7 +294,7 @@ function compose(prep, { modelText, visitor, aiOff } = {}) {
   let covered = prep.covered;
   let text = null, cited = [], usedModel = false;
   if (handoff && !handoff.answer) {
-    return { text: handoff.sentence + " Tap Talk to Jonathan and he will read this whole conversation.", citations: [],
+    return { text: handoff.sentence + " Tap Talk to Steward and a person will read this whole conversation.", citations: [],
       screen: null, offerJonathan: true, handoff: handoff.kind, covered: false, mode: "handoff" };
   }
   const model = String(modelText || "").trim();

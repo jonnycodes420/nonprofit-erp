@@ -35,6 +35,9 @@
 // (main-fix, 30 Nov: the shared account ran out mid-walk three times). Add only the CI account, without
 // rebuilding anything:
 //   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --ci-walker-only
+// ORDER-5 item 6: every run makes the founder's super-admin (FOUNDER_EMAIL) in org_steward_internal, with no
+// password anybody knows. Jonathan sets it once, from a one-time link printed to his own terminal only:
+//   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --founder-only --founder-link
 // Locally, against a scratch server booted with STEWARD_ENV=staging:
 //   BASE=http://localhost:5601 DATABASE_URL=… STAGING_WALK_PASSWORD=… node scripts/ops/staging-seed.js --staging
 "use strict";
@@ -49,7 +52,9 @@ const { findRealPeople } = require("../lib/demoRealPeople");
 const ROOT = path.join(__dirname, "..", "..");
 const DEMO = "org_b72demo", WALK = "org_stagewalk", FIX = "org_stagefixtures", CREO = "org_creo";
 // seed-demo.js also makes two small demo orgs of made-up people (onboarding and privacy mode).
-const KNOWN_ORGS = new Set([DEMO, WALK, FIX, CREO, "org_riverbend_demo", "org_meadowbrook_demo"]);
+// ORDER-5 item 6: and Steward's own internal org, which holds only the founder's super-admin (stagingFounder.js).
+const FOUNDER = require("./stagingFounder");
+const KNOWN_ORGS = new Set([DEMO, WALK, FIX, CREO, "org_riverbend_demo", "org_meadowbrook_demo", FOUNDER.INTERNAL_ORG]);
 const WALK_EMAIL = "walker@walk.staging.invalid";
 const CI_WALK_EMAIL = "ci-walker@walk.staging.invalid";   // CI's staging-walk signs in as this one (.github/workflows/ci.yml)
 const OFFICER_EMAIL = "officer@walk.staging.invalid";   // GATE-1 item 7
@@ -112,6 +117,23 @@ async function main() {
              ON CONFLICT (id) DO UPDATE SET org_id=EXCLUDED.org_id, email=EXCLUDED.email, password_hash=EXCLUDED.password_hash, role='admin', deactivated_at=NULL`,
       ["u_" + WALK + "_ci", WALK, CI_WALK_EMAIL, bcrypt.hashSync(PASSWORD, 10)]);
   };
+  // ORDER-5 item 6: the founder's super-admin, and (only when asked, only to a person's own terminal) the link.
+  const founder = async qq => {
+    const f = await FOUNDER.ensureFounder(qq, env.FOUNDER_EMAIL);
+    if (!f.ok) { console.error(`[staging] founder account: ${f.why}`); return f; }
+    console.log(`[staging] ${FOUNDER.INTERNAL_ORG}: the founder's super-admin is ${f.made ? "made, with no password yet" : "in place (its password kept)"}.`);
+    if (argv.includes("--founder-link")) {
+      if (!FOUNDER.mayPrint()) console.error("[staging] the founder's link is printed only to a person's own terminal (not CI, not a pipe); none was made.");
+      else console.log(`\n  Set the founder's staging password (one use, 24 hours):\n  ${await FOUNDER.issueLink(qq, require("../../server/shared/publicUrl").publicAppUrl())}\n`);
+    }
+    return f;
+  };
+  if (argv.includes("--founder-only")) {
+    const qq = (sql, p = []) => client.query(sql, p).then(r => r.rows);
+    const f = await founder(qq);
+    await client.end();
+    process.exit(f.ok ? 0 : 1);
+  }
   if (argv.includes("--ci-walker-only")) {
     const qq = (sql, p = []) => client.query(sql, p).then(r => r.rows);
     if (!(await qq(`SELECT 1 FROM orgs WHERE id=$1`, [WALK])).length) { console.error(`REFUSED: ${WALK} does not exist; run the whole seed first.`); process.exit(1); }
@@ -199,6 +221,9 @@ async function main() {
     if (!end || end.status !== "done") throw new Error(`${file} did not finish (${JSON.stringify(end).slice(0, 200)})`);
     console.log(`[staging] ${FIX}: ${file} imported`);
   }
+
+  // 3b. ORDER-5 item 6: the founder's super-admin in Steward's internal org (a missing FOUNDER_EMAIL is said, not fatal)
+  await founder(q);
 
   // 4. the scan
   const people = await q(`SELECT org_id, id, name FROM donors WHERE org_id = ANY($1) AND deleted_at IS NULL`, [[DEMO, WALK, FIX]]);

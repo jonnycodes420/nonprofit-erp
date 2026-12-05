@@ -104,7 +104,7 @@ async function makeOrder(sup, orgId, signer, extra = {}) {
 }
 async function sign(token, name, title = "Executive Director", headers = {}) {
   const page = await pub("GET", `/public/start/${token}`);
-  const r = await pub("POST", `/public/start/${token}/sign`, { name, title, agree: true, sha256: page.body && page.body.order && page.body.order.sha256 }, headers);
+  const r = await pub("POST", `/public/start/${token}/sign`, { name, title, boxes: { agreement: true, renewal: true, charge: true }, sha256: page.body && page.body.order && page.body.order.sha256 }, headers);
   return { page, r };
 }
 

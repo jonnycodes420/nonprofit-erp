@@ -1,7 +1,7 @@
 // server/onboard/orderMail.js · ORDER-1. THE TWO EMAILS AN ORDER MAY SEND, AND NO OTHER.
 //
-//   signedCopy   to the person who just signed, the moment she signs: her signed order
-//                as a PDF. Transactional, the close link's own mail (Steward's address,
+//   signedCopy   ORDER-5: once the signature and the card both exist (signedCopy.js), to the
+//                signer and the billing contact: her signed order as a PDF. Transactional, the close link's own mail (Steward's address,
 //                through the Resend proxy that enforces mailBlock.js).
 //   requestSign  "Review and sign your order", to the signer named on an order, only when
 //                Jonathan presses Send on /ops. Nothing sends it on its own.
@@ -23,15 +23,24 @@ async function send(resend, payload, tag) {
   }
 }
 
-async function signedCopy(resend, { to, snapshot, stamp, pdf, orgId }) {
+// ORDER-5 item 5 · the mockup's email: price, $0 today, the first charge, the reminder promise, the PDF, Continue setup.
+async function signedCopy(resend, { to, snapshot, pdf, orgId, firstName, setupUrl }) {
+  const f = snapshot.figures || {};
+  const first = f.firstChargeOn || "";
+  const price = snapshot.plan ? snapshot.plan.price : (snapshot.lines && snapshot.lines[0] ? snapshot.lines[0].amount : "");
+  const row = (k, v) => `<tr><td style="padding:6px 0;color:#5a5f5a">${esc(k)}</td><td style="padding:6px 0;text-align:right;font-weight:bold">${esc(v)}</td></tr>`;
   return send(resend, {
-    to, subject: `Your signed Steward order ${snapshot.orderNumber}`,
+    to, subject: `Your signed Steward order, ${snapshot.orderNumber}`,
     html: wrapHtml([
-      `<p>${esc(stamp)}.</p>`,
-      `<p>Your signed order for ${esc(snapshot.orgName)} is attached. ${esc(snapshot.total.label)}: ${esc(snapshot.total.amount)}. Nothing is charged before then, and you can cancel any time before ${esc(snapshot.figures.firstChargeOn)} in Settings and pay nothing.</p>`,
-      `<p>Steward</p>`,
+      `<p>Hi ${esc(firstName || "there")},</p>`,
+      `<p>Thanks for signing. Here's your copy of ${esc(snapshot.orgName)}'s Steward order.</p>`,
+      `<table style="width:100%;max-width:420px;border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px">${row("Price", price)}${row("Charged today", "$0.00")}${row("First charge", first)}</table>`,
+      `<p>You'll get a reminder seven days before ${esc(first)}, with a one-click cancel link if you change your mind.</p>`,
+      `<p>Attached: ${esc(snapshot.orderNumber)}-signed.pdf, the order, the signatures and the Customer Agreement it refers to.</p>`,
+      setupUrl ? `<p><a href="${esc(setupUrl)}" style="display:inline-block;background:#0D5C3A;color:#FFFFFF;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Continue setup</a></p>` : "",
+      `<p style="font-size:12px;color:#5a5f5a">Steward Software LLC · Wilmore, Kentucky</p>`,
     ]),
-    attachments: [{ filename: `steward-order-${snapshot.orderNumber}-signed.pdf`, content: pdf.toString("base64"), content_type: "application/pdf" }],
+    attachments: [{ filename: `${snapshot.orderNumber}-signed.pdf`, content: pdf.toString("base64"), content_type: "application/pdf" }],
     _stewardOrgId: orgId,
   }, "order_signed_copy");
 }
@@ -41,7 +50,7 @@ async function requestSign(resend, { to, name, orgName, orderNumber, url, orgId,
     to, subject: `Review and sign your Steward order ${orderNumber}`,
     html: wrapHtml([
       `<p>Hi ${esc(String(name || "").split(" ")[0] || "there")},</p>`,
-      `<p>${esc(preparedBy || "Jonathan")} has put ${esc(orgName)}'s Steward order in writing: the plan, the price, the setup and the date of the first charge. Read it, sign it, and keep a copy.</p>`,
+      `<p>Steward has put ${esc(orgName)}'s Steward order in writing: the plan, the price, the setup and the date of the first charge. Read it, sign it, and keep a copy.</p>`,
       `<p><a href="${esc(url)}" style="color:#0D5C3A;font-weight:bold">Review and sign your order</a></p>`,
       `<p>Nothing is charged when you sign. The link works for 14 days.</p>`,
     ]),

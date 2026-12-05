@@ -136,7 +136,7 @@ export const CASES = [
   ["settings/GivingPagesManager", () => <GivingPagesManager.GivingPagesManager orgSlug="fake-org" isAdmin isReadOnly={false}/>, /Giving Pages[\s\S]*New Giving Page/],
   ["settings/GivingSourcesManager", () => <GivingSourcesManager.GivingSourcesManager isReadOnly={false} isAdmin onChanged={noop}/>, /Where giving comes in/],
   ["settings/ImpactUpdatesManager", () => <ImpactUpdatesManager.ImpactUpdatesManager isAdmin isReadOnly={false}/>, /Impact Updates/],
-  ["settings/BillingMore", () => <><BillingMore.BillingInvoices isAdmin/><BillingMore.PlanTalkLink/></>, /Invoices[\s\S]*No invoices yet[\s\S]*Talk to Jonathan about changing plans/],   // HONEST-2
+  ["settings/BillingMore", () => <><BillingMore.BillingInvoices isAdmin/><BillingMore.PlanTalkLink/></>, /Invoices[\s\S]*No invoices yet[\s\S]*Talk to Steward about changing plans/],   // HONEST-2
   ["settings/InvitedList", () => <InvitedList.InvitedList isAdmin/>, /Invited[\s\S]*wren\.halloway@example\.org[\s\S]*Revoke/],
   ["settings/ViewerExports", () => <ViewerExports.ViewerExports/>, /Viewers can export/],
   ["settings/RoleTable", () => <RoleTable.RoleTable isAdmin={false}/>, /What each role can do[\s\S]*Only if an admin turns on Viewers can export/],

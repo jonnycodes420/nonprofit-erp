@@ -47,7 +47,7 @@ async function stageImport({ query, run }, orgId, importId, { rollback = false }
      WHERE g.org_id=? AND g.import_id=? AND d.deleted_at IS NULL AND d.created_import_id IS DISTINCT FROM g.import_id`, [orgId, importId]);
   if (Number(leak && leak.gifts) > 0) {
     if (rollback) return { staged: false, reason: "matched_live_people",
-      sentence: `Not imported: ${Number(leak.gifts).toLocaleString("en-US")} of this file's gifts would go to ${Number(leak.people).toLocaleString("en-US")} ${Number(leak.people) === 1 ? "person" : "people"} already in Steward, and a preview cannot hold those back. Nothing was written. Import it without "Preview first", or ask Jonathan.` };
+      sentence: `Not imported: ${Number(leak.gifts).toLocaleString("en-US")} of this file's gifts would go to ${Number(leak.people).toLocaleString("en-US")} ${Number(leak.people) === 1 ? "person" : "people"} already in Steward, and a preview cannot hold those back. Nothing was written. Import it without "Preview first", or ask Steward.` };
     return { staged: false, reason: "matched_live_people",
       sentence: `Not staged: ${Number(leak.gifts).toLocaleString("en-US")} of this file's gifts went to ${Number(leak.people).toLocaleString("en-US")} ${Number(leak.people) === 1 ? "person" : "people"} already in Steward, so the import is live like any other. Use Undo if it should not be.` };
   }

@@ -33,6 +33,11 @@
 //   ORDER4_PLANT=twice     → §8 goes red (a second press makes a second org for the same deal)
 //   ORDER4_PLANT=keeporder → §8 goes red (after Undo her order link still signs, for an org that is gone)
 //   ORDER1_PLANT=chargeearly → §8 goes red too (the new org's Checkout has no trial_end)
+//   ORDER5_PLANT=onebox      → §2 goes red (a signature without the Agreement box is accepted)
+//   ORDER5_PLANT=twocopies   → §3 and §5 go red (a signed copy at signing as well as when the card is in)
+// ORDER-5 (items 2 and 5): §2 needs all three boxes; §3 keeps the form's fields on the signature and draws them,
+//   the boxes, Steward's signature line and the Agreement's text on the PDF; signing alone sends nothing; §5 and §8
+//   send ONE signed copy when the card is in, to the signer and the billing contact.
 const http = require("http");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
@@ -49,6 +54,7 @@ const ORG_A = "org_ord1_alder", ORG_B = "org_ord1_birch", ORG_C = "org_ord1_ceda
 const SUPER = "ord1-super@example.org", STAFF = "ord1-staff@example.org";
 const PIPE = "spl_ord1";
 const DAY = 86400000;
+const ALL = { agreement: true, renewal: true, charge: true };   // ORDER-5: the order form's three boxes
 
 // ── The billing Stripe mock: answers, and remembers every request ──
 const seen = [];
@@ -234,21 +240,31 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   // ── §2 · NO BOX, NO NAME, NO SIGNATURE ─────────────────────────────────
   const sha = pageA.body.order.sha256;
   const noBox = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold Petrakis", title: "Development Director", sha256: sha });
-  const noName = await pub("POST", `/public/start/${tokA}/sign`, { name: " ", title: "Development Director", agree: true, sha256: sha });
-  const noTitle = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold Petrakis", title: "", agree: true, sha256: sha });
+  // ORDER-5 item 2: each of the three boxes is required; the Agreement box alone missing still refuses.
+  const noAgreement = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold Petrakis", title: "Development Director", boxes: { renewal: true, charge: true }, sha256: sha });
+  const noCharge = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold Petrakis", title: "Development Director", boxes: { agreement: true, renewal: true }, sha256: sha });
+  const oldAgree = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold Petrakis", title: "Development Director", agree: true, sha256: sha });
+  const noName = await pub("POST", `/public/start/${tokA}/sign`, { name: " ", title: "Development Director", boxes: ALL, sha256: sha });
+  const noTitle = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold Petrakis", title: "", boxes: ALL, sha256: sha });
   const sigs0 = (await q(`SELECT COUNT(*)::int n FROM order_signatures WHERE org_id=$1`, [ORG_A]))[0].n;
+  ok("§2 ORDER-5: without the Agreement box (the other two ticked), without the charge box, or with main's one \"agree\" it refuses",
+    noAgreement.status === 400 && noAgreement.body.error === "agree_required" && (noAgreement.body.missing || []).join() === "agreement"
+    && noCharge.status === 400 && (noCharge.body.missing || []).join() === "charge" && oldAgree.status === 400, { noAgreement: noAgreement.body, noCharge: noCharge.body, oldAgree: oldAgree.status });
   ok("§2 without the box, a name or a title it refuses, and nothing is stored", noBox.status === 400 && noBox.body.error === "agree_required"
     && noName.status === 400 && noName.body.error === "name_required" && noTitle.status === 400 && sigs0 === 0, { noBox: noBox.body, noName: noName.body, sigs0 });
 
   // ── §3 · THE SIGNATURE IS THE RECORD ───────────────────────────────────
   const from3 = seen.length, mail3 = sink.captured.length;
-  const signed = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold A. Petrakis", title: "Development Director", agree: true, sha256: sha },
+  const signed = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold A. Petrakis", title: "Development Director", boxes: ALL, sha256: sha,
+    address: "14 Bridle Path, Alder Creek, KY 40390", phone: "(859) 555-0142", billingName: "Hollis Grange", billingEmail: "books@alder-riding.example" },
     { "X-Forwarded-For": "203.0.113.77", "User-Agent": "Order1Test/1.0 (fixture)" });
   ok("§3 she signs and is handed the card step", signed.status === 200 && /checkout\.stripe\.test/.test(signed.body.checkoutUrl), signed.body);
   const [g] = await q(`SELECT * FROM order_signatures WHERE org_id=$1`, [ORG_A]);
   const want = { ...sA, signer: { ...sA.signer, name: "Marigold A. Petrakis" } };
-  const sameButSigner = g && JSON.stringify(O.canonical({ ...g.snapshot, figures: { ...g.snapshot.figures, firstChargeAt: null, firstChargeOn: null }, lines: null, total: null }))
-    === JSON.stringify(O.canonical({ ...want, figures: { ...want.figures, firstChargeAt: null, firstChargeOn: null }, lines: null, total: null }));
+  // ORDER-5: what she filled in and ticked, and the Agreement's text, are added to what was shown; the rest is as shown.
+  const asShown = x => x && ({ ...x, customer: null, agreed: null, billingEmail: null, signer: { ...x.signer, phone: null }, agreement: x.agreement && { ...x.agreement, text: null } });
+  const sameButSigner = g && JSON.stringify(O.canonical({ ...asShown(g.snapshot), figures: { ...g.snapshot.figures, firstChargeAt: null, firstChargeOn: null }, lines: null, total: null }))
+    === JSON.stringify(O.canonical({ ...asShown(want), figures: { ...want.figures, firstChargeAt: null, firstChargeOn: null }, lines: null, total: null }));
   ok("§3 the row keeps the order as shown, with the name she typed", g && sameButSigner && g.snapshot.lines.map(l => l.amount).join("|") === sA.lines.map(l => l.amount).join("|")
     && g.snapshot.total.amount === "$149" && g.snapshot.signer.name === "Marigold A. Petrakis", g && g.snapshot);
   ok("§3 …the Terms version, the IP address, the browser, and the SHA-256 of the snapshot", g && g.terms_version === TERMS.version && g.ip === "203.0.113.77"
@@ -272,11 +288,16 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   ok("§3 the deal moved to Signed (added after Verbal yes in a pipeline that had none)", (await stageOf("sde_ord1_a")) === "Signed"
     && (await q(`SELECT position FROM sales_stages WHERE pipeline_id=$1 AND name='Signed'`, [PIPE]))[0].position === 3);
   const mails3 = sink.captured.slice(mail3);
-  const toList = mails3.flatMap(m => [].concat(m.to || [], m.cc || [], m.bcc || []));
-  ok("§3 one email, the signed copy, to the signer only, with the signed PDF", mails3.length === 1 && toList.length === 1 && toList[0] === ORDER_A.signerEmail
-    && (mails3[0].attachments || []).length === 1 && /signed\.pdf$/.test(mails3[0].attachments[0].filename)
-    && pdfText(Buffer.from(mails3[0].attachments[0].content, "base64")).includes(stamp), mails3.map(m => ({ to: m.to, subject: m.subject })));
-  const again = await pub("POST", `/public/start/${tokA}/sign`, { name: "Someone Else", title: "Nobody", agree: true, sha256: sha });
+  // ORDER-5 item 5: the signed copy waits for the card (signature AND card = paper done); signing alone sends nothing.
+  ok("§3 ORDER-5: signing alone sends nothing (the one signed copy waits for the card)", mails3.length === 0, mails3.map(m => ({ to: m.to, subject: m.subject })));
+  ok("§3 ORDER-5: the fields she filled in are kept on her signature (address, phone, billing contact, the three boxes)",
+    g && g.mailing_address === "14 Bridle Path, Alder Creek, KY 40390" && g.signer_phone === "(859) 555-0142" && g.billing_name === "Hollis Grange"
+    && g.billing_email === "books@alder-riding.example" && g.signed_org_name === "Alder Creek Riding" && g.agreed && g.agreed.agreement && g.agreed.renewal && g.agreed.charge
+    && g.snapshot.customer && g.snapshot.customer.billingEmail === "books@alder-riding.example" && g.snapshot.billingEmail === "books@alder-riding.example", g && { a: g.mailing_address, b: g.billing_email, agreed: g.agreed });
+  ok("§3 ORDER-5: the signed PDF carries the form's fields, the boxes, Steward's signature line and the Agreement's full text after the order",
+    text.includes("14 Bridle Path") && text.includes("books@alder-riding.example") && text.includes("[x]") && text.includes("For Steward Software LLC")
+    && /CUSTOMER AGREEMENT \(VERSION /.test(text) && text.indexOf("CUSTOMER AGREEMENT (VERSION") > text.indexOf(g.snapshot.total.amount) && /\| ?Up to 2,500/.test(text), { sample: text.slice(-600) });
+  const again = await pub("POST", `/public/start/${tokA}/sign`, { name: "Someone Else", title: "Nobody", boxes: ALL, sha256: sha });
   ok("§3 signing again only re-opens the card step; the record is not replaced", again.status === 200
     && (await q(`SELECT COUNT(*)::int n FROM order_signatures WHERE org_id=$1`, [ORG_A]))[0].n === 1, again.body);
 
@@ -291,7 +312,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   // Cedar: yearly with a $500 setup fee. Sign, then Stripe says the card went in.
   const pageC = await pub("GET", `/public/start/${tokenOf(madeC.body.url)}`);
   const from5 = seen.length;
-  const signedC = await pub("POST", `/public/start/${tokenOf(madeC.body.url)}/sign`, { name: "Tobias Wren", title: "Board Chair", agree: true, sha256: pageC.body.order.sha256 });
+  const signedC = await pub("POST", `/public/start/${tokenOf(madeC.body.url)}/sign`, { name: "Tobias Wren", title: "Board Chair", boxes: ALL, sha256: pageC.body.order.sha256, billingName: "Prue Ashdown", billingEmail: "accounts@cedar-hollow.example" });
   const csC = seen.slice(from5).filter(r => r.url === "/v1/checkout/sessions").pop();
   const [gC] = await q(`SELECT first_charge_at FROM order_signatures WHERE org_id=$1`, [ORG_C]);
   ok("§5 yearly: the price is per year, the trial ends 14 days on, and the setup fee is not on today's Checkout", signedC.status === 200 && csC
@@ -312,6 +333,15 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     && (await q(`SELECT to_name FROM sales_stage_history WHERE deal_id='sde_ord1_c' ORDER BY created_at`)).map(r => r.to_name).join(">") === "Signed>Card on file");
   await fireBilling("evt_ord1_c2", "checkout.session.completed", { id: "cs_test_ord1_y", object: "checkout.session", mode: "subscription",
     customer: `cus_${ORG_C}`, subscription: "sub_ord1_cedar", metadata: { startLinkId: madeC.body.id, orgId: ORG_C, plan: "r500_yearly" } });
+  // ORDER-5 item 5: the card is in, so the signature and the card both exist: ONE signed copy, to the signer and the
+  // billing contact, even though Stripe delivered the event twice.
+  const copies5 = sink.captured.filter(m => String(m.subject || "").endsWith(madeC.body.orderNumber) && (m.attachments || []).length);   // every copy for this order, from signing on
+  const to5 = copies5.flatMap(m => [].concat(m.to || []));
+  ok("§5 ORDER-5: one signed-copy email once the card is in (redelivered or not), to the signer and the billing contact, with the signed PDF, $0 today and Continue setup",
+    copies5.length === 1 && to5.join() === "tobias@cedar-hollow.example,accounts@cedar-hollow.example" && copies5[0].subject === `Your signed Steward order, ${madeC.body.orderNumber}`
+    && (copies5[0].attachments || []).length === 1 && copies5[0].attachments[0].filename === `${madeC.body.orderNumber}-signed.pdf`
+    && /Charged today[\s\S]*\$0\.00/.test(copies5[0].html) && /seven days before/.test(copies5[0].html) && /Continue setup/.test(copies5[0].html) && /\/setup"/.test(copies5[0].html)
+    && pdfText(Buffer.from(copies5[0].attachments[0].content, "base64")).includes("Signed by Tobias Wren"), copies5.map(m => ({ to: m.to, subject: m.subject })));
   ok("§5 a redelivered event adds no second setup fee", seen.filter(r => r.url === "/v1/invoiceitems").length === 1
     && seen.filter(r => r.url === "/v1/invoiceitems").every(r => r.form.get("amount") === "50000"));
 
@@ -322,12 +352,12 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   const seenB = await pub("GET", `/public/start/${tokB}`);   // she opens it: $199
   const edit = await api("PATCH", `/admin/start-links/${madeB.body.id}/order`, sup, { order: { ...ORDER_B, price: "249" } });
   ok("§4 Jonathan edits the open order: version 2, the same link", edit.status === 200 && edit.body.version === 2, edit.body);
-  const stale = await pub("POST", `/public/start/${tokB}/sign`, { name: "Odette Lin", title: "Director", agree: true, sha256: seenB.body.order.sha256 });
+  const stale = await pub("POST", `/public/start/${tokB}/sign`, { name: "Odette Lin", title: "Director", boxes: ALL, sha256: seenB.body.order.sha256 });
   ok("§4 her page from before the edit can't be signed: \"This order was updated on …\", and the new one comes back",
     stale.status === 409 && stale.body.error === "order_changed" && /^This order was updated on \w{3} \d{1,2}, \d{4} at .+ ET\. Read the new one and sign it\.$/.test(stale.body.message)
     && stale.body.order && stale.body.order.snapshot.lines[0].amount === "$249 / month" && stale.body.order.updatedOn
     && (await q(`SELECT COUNT(*)::int n FROM order_signatures WHERE org_id=$1`, [ORG_B]))[0].n === 0, stale.body);
-  const fresh = await pub("POST", `/public/start/${tokB}/sign`, { name: "Odette Lin", title: "Director", agree: true, sha256: stale.body.order.sha256 });
+  const fresh = await pub("POST", `/public/start/${tokB}/sign`, { name: "Odette Lin", title: "Director", boxes: ALL, sha256: stale.body.order.sha256 });
   const [gB] = await q(`SELECT order_version, snapshot FROM order_signatures WHERE org_id=$1`, [ORG_B]);
   ok("§4 she signs the new one: version 2 at $249 is what is stored", fresh.status === 200 && gB && gB.order_version === 2 && gB.snapshot.lines[0].cents === 24900 && gB.snapshot.version === 2, gB);
   const editSigned = await api("PATCH", `/admin/start-links/${madeB.body.id}/order`, sup, { order: { ...ORDER_B, price: "99" } });
@@ -359,7 +389,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     && sent6[0].html.includes(madeD.body.url), sent6.map(m => ({ to: m.to, subject: m.subject })));
   const pageD = await pub("GET", `/public/start/${tokenOf(madeD.body.url)}`);
   const from6 = seen.length;
-  const signD = await pub("POST", `/public/start/${tokenOf(madeD.body.url)}/sign`, { name: "Rafe Okonkwo", title: "Executive Director", agree: true, sha256: pageD.body.order.sha256 });
+  const signD = await pub("POST", `/public/start/${tokenOf(madeD.body.url)}/sign`, { name: "Rafe Okonkwo", title: "Executive Director", boxes: ALL, sha256: pageD.body.order.sha256 });
   ok("§6 the paying org signs: no Checkout, no second subscription, the link is done", signD.status === 200 && signD.body.completed === true && !signD.body.checkoutUrl
     && seen.slice(from6).filter(r => r.method === "POST").length === 0
     && (await q(`SELECT status FROM start_links WHERE id=$1`, [madeD.body.id]))[0].status === "completed", signD.body);
@@ -401,7 +431,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     sE && sE.figures.billing === "yearly" && sE.figures.yearlyCents === 178800 && sE.figures.monthlyCents === 14900 && sE.figures.priceCents === 178800 && sE.figures.interval === "year"
     && Date.parse(sE.figures.firstChargeAt) === noonE && new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric", hour12: false }).format(new Date(noonE)) === "12", sE && sE.figures);
   const from7 = seen.length;
-  const signE = await pub("POST", `/public/start/${sendE1.body.token}/sign`, { name: "Wilhelmina Fakename", title: "Executive Director", agree: true, sha256: viaOld.body.order.sha256 });
+  const signE = await pub("POST", `/public/start/${sendE1.body.token}/sign`, { name: "Wilhelmina Fakename", title: "Executive Director", boxes: ALL, sha256: viaOld.body.order.sha256 });
   const csE = seen.slice(from7).filter(r => r.url === "/v1/checkout/sessions").pop();
   ok("§7 Checkout bills it yearly: an inline price of interval year at exactly 178800 cents, trial_end = noon on the start day in the org's zone",
     signE.status === 200 && csE && csE.form.get("mode") === "subscription" && csE.form.get("line_items[0][price_data][recurring][interval]") === "year"
@@ -479,7 +509,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   const send8a = await api("POST", `/ops/sales/deals/sde_ord1_f/send-to-sign`, sup, {});
   const undo8 = await api("POST", `/ops/sales/deals/sde_ord1_f/steward-org/undo`, sup, {});
   const page8a = await pub("GET", `/public/start/${send8a.body.token}`);
-  const sign8a = await pub("POST", `/public/start/${send8a.body.token}/sign`, { name: "Tobiah Quillfeather", title: "Board Chair", agree: true, sha256: "x" });
+  const sign8a = await pub("POST", `/public/start/${send8a.body.token}/sign`, { name: "Tobiah Quillfeather", title: "Board Chair", boxes: ALL, sha256: "x" });
   const [afterUndo] = await q(`SELECT o.archived_at, s.steward_org_id FROM orgs o, sales_orgs s WHERE o.id=$1 AND s.id='sor_ord1_f'`, [newOrg]);
   ok("§8 Undo (nothing signed): the org is archived and unlinked, and its open order's link no longer opens or signs",
     send8a.status === 201 && undo8.status === 200 && afterUndo.archived_at && !afterUndo.steward_org_id && page8a.status === 410 && sign8a.status === 410
@@ -494,7 +524,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   const send8 = await api("POST", `/ops/sales/deals/sde_ord1_f/send-to-sign`, sup, {});
   const page8 = await pub("GET", `/public/start/${send8.body.token}`);
   const from8 = seen.length;
-  const sign8 = await pub("POST", `/public/start/${send8.body.token}/sign`, { name: "Tobiah Quillfeather", title: "Board Chair", agree: true, sha256: page8.body.order && page8.body.order.sha256 });
+  const sign8 = await pub("POST", `/public/start/${send8.body.token}/sign`, { name: "Tobiah Quillfeather", title: "Board Chair", boxes: ALL, sha256: page8.body.order && page8.body.order.sha256 });
   const cs8 = seen.slice(from8).filter(r => r.url === "/v1/checkout/sessions").pop();
   const csId = cs8 ? [...sessions.keys()].pop() : null;
   const succ = cs8 ? String(cs8.form.get("success_url") || "") : "";
@@ -521,12 +551,14 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     metadata: sessions.get(csId).metadata });
   await fireBilling(evt8, "checkout.session.completed", { id: csId, object: "checkout.session", mode: "subscription", customer: "cus_ord1_new", subscription: "sub_ord4_fox",
     metadata: sessions.get(csId).metadata });   // Stripe redelivers
-  const admins = await q(`SELECT id, email, name, role, is_super_admin FROM users WHERE org_id=$1`, [orgF]);
+  const admins = await q(`SELECT id, email, name, role, is_super_admin, first_password_due FROM users WHERE org_id=$1`, [orgF]);
   const [orgF2] = await q(`SELECT subscription_status, trial_ends_at FROM orgs WHERE id=$1`, [orgF]);
   const ii8 = seen.slice(fromHook8).filter(r => r.url === "/v1/invoiceitems");
-  ok("§8 the card goes in: the signer is the org's one admin (her email, her name as she signed); nothing is sent to her",
+  const sent8b = sink.captured.slice(mail8b);
+  ok("§8 the card goes in: the signer is the org's one admin (her email, her name as she signed), due to choose a password (ORDER-5); the one mail is her signed copy",
     admins.length === 1 && admins[0].email === ORD4_SIGNER && admins[0].name === "Tobiah Quillfeather" && admins[0].role === "admin" && !admins[0].is_super_admin
-    && sink.captured.length === mail8b, { admins, mail: sink.captured.slice(mail8b).map(m => m.subject) });
+    && admins[0].first_password_due === true && sent8b.length === 1 && [].concat(sent8b[0].to).join() === ORD4_SIGNER && sent8b[0].subject === `Your signed Steward order, ${send8.body.orderNumber}`,
+    { admins, mail: sent8b.map(m => [m.to, m.subject]) });
   ok("§8 nothing is charged before the start day: trialing until noon on it, the $250 setup fee rides the first real invoice, once",
     orgF2.subscription_status === "trialing" && new Date(orgF2.trial_ends_at).getTime() === noonF && ii8.length === 1 && ii8[0].form.get("amount") === "25000"
     && moneyMoves(fromHook8).length === 0, { orgF2, ii: ii8.length });

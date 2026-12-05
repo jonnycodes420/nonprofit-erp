@@ -15,7 +15,8 @@
 //                      server refuses her the pipeline (major_gifts_only) and the invoices (admin_only),
 //                      the people list carries no Giving strength, and Home draws for her clean.
 //                      Skipped, and said so, until STAGING_WALK_OFFICER_PASSWORD is set
-//   9. an order        ORDER-3: a yearly quote and Send to sign (POST /staging/walk-order/start), she signs
+//   9. an order        (ORDER-5: the one-page form's boxes; 9b screenshots each customer screen to walk-shots/)
+//                      ORDER-3: a yearly quote and Send to sign (POST /staging/walk-order/start), she signs
 //                      on the order page with real clicks (a made-up person), the card step opens Stripe's
 //                      Checkout, and Stripe holds: interval year at the quote's exact cents, $0 due today, the
 //                      first charge on the start day (its own page says so), and Billing says the same.
@@ -229,6 +230,22 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const stripeDay = d => `${MONTHS[+d.slice(5, 7) - 1]} ${+d.slice(8, 10)}, ${d.slice(0, 4)}`;   // "December 11, 2026", as Checkout writes it
 const usdCents = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// ORDER-5: the one-page order form: her phone and address, then the three boxes, each required.
+async function fillOrderForm(page, o) {
+  await page.locator("[data-order-input=name]").fill(o.signer.name);
+  await page.locator("[data-order-input=title]").fill(o.signer.title);
+  await page.locator("[data-order-input=address]").fill("1 Walk Lane, Wilmore, KY 40390");
+  await page.locator("[data-order-input=phone]").fill("(859) 555-0199");
+  for (const k of ["agreement", "renewal", "charge"]) await page.locator(`[data-order-box=${k}]`).check();
+}
+// ORDER-5 item 6: step 9b screenshots each customer screen of the order flow, as an artifact of the run
+// (walk-shots/, uploaded by ci.yml). Made-up people only; nothing secret is on these screens.
+const SHOTS = process.env.WALK_SHOTS_DIR || "walk-shots";
+async function shot(page, name) {
+  try { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true }); }
+  catch (e) { console.log(`(screenshot ${name} not taken: ${e.message.slice(0, 80)})`); }
+}
+
 async function orderLeg(token, page) {
   if (!page) { step("9 an order: the browser is there to sign", false, "no browser"); return; }
   const start = await call("POST", "/staging/walk-order/start", token);
@@ -241,9 +258,7 @@ async function orderLeg(token, page) {
   }
   try {
     await page.goto(APP + o.path, { waitUntil: "networkidle", timeout: 60000 });
-    await page.locator("[data-order-input=name]").fill(o.signer.name);
-    await page.locator("[data-order-input=title]").fill(o.signer.title);
-    await page.locator("[data-order-input=agree]").check();
+    await fillOrderForm(page, o);
     await page.locator("[data-order-submit]").click();
     const left = await page.waitForURL(/checkout\.stripe\.com/, { timeout: 45000 }).then(() => true).catch(() => false);
     const said = left ? "" : await page.locator("[data-order-error], [data-order-card-error]").first().innerText({ timeout: 2000 }).catch(() => "");
@@ -290,9 +305,8 @@ async function orderLegNewOrg(token, page) {
   }
   try {
     await page.goto(APP + o.path, { waitUntil: "networkidle", timeout: 60000 });
-    await page.locator("[data-order-input=name]").fill(o.signer.name);
-    await page.locator("[data-order-input=title]").fill(o.signer.title);
-    await page.locator("[data-order-input=agree]").check();
+    await fillOrderForm(page, o);
+    await shot(page, "9b-1-order-form");
     await page.locator("[data-order-submit]").click();
     const left = await page.waitForURL(/checkout\.stripe\.com/, { timeout: 45000 }).then(() => true).catch(() => false);
     const said = left ? "" : await page.locator("[data-order-error], [data-order-card-error]").first().innerText({ timeout: 2000 }).catch(() => "");
@@ -312,11 +326,28 @@ async function orderLegNewOrg(token, page) {
       `subscription: ${JSON.stringify(s).slice(0, 170)}`);
     const a = (f.made && f.made.admins) || [];
     step("9b the signer is the new org's one admin: not a super-admin, no two-step", a.length === 1 && a[0].isSigner && a[0].role === "admin" && !a[0].superAdmin && !a[0].twoStep, JSON.stringify(a));
+    // ORDER-5 item 1: she is asked to choose a password on her first screen; item 5: ONE signed copy, now the card is in.
+    step("9b ORDER-5: her account waits for a password she chooses (the welcome screen asks first)", a.length === 1 && a[0].passwordDue === true, JSON.stringify(a));
+    const copies = (f.made && f.made.copies) || [];
+    step("9b ORDER-5: exactly one signed-copy email, once the card is in, to the signer", copies.length === 1 && /Charged today \$0\.00/.test(copies[0].excerpt || "") && /Continue setup/.test(copies[0].excerpt || ""),
+      `copies captured: ${JSON.stringify(copies.map(c => c.subject + " → " + c.to)).slice(0, 160)}`);
+    await page.goto(APP + o.path, { waitUntil: "networkidle", timeout: 60000 }).catch(() => {});
+    await shot(page, "9b-2-signed-card-step");
+    await page.goto(APP + "/agreement", { waitUntil: "networkidle", timeout: 60000 }).catch(() => {});
+    await shot(page, "9b-3-agreement");
+    if (copies[0]) { await page.setContent(`<div style="font-family:Georgia,serif;max-width:600px;margin:24px auto;line-height:1.6"><p><b>To:</b> ${copies[0].to}</p><p><b>Subject:</b> ${copies[0].subject}</p><p>${String(copies[0].excerpt || "").replace(/[<>&]/g, "")}</p></div>`).catch(() => {}); await shot(page, "9b-4-signed-copy-email"); }
     const k = (f.made && f.made.signin) || {};
     const wrong = await call("POST", "/public/order-signin", null, { sessionId: k.sessionId, key: "x".repeat(32) });
     const real = await call("POST", "/public/order-signin", null, { sessionId: k.sessionId, key: k.key });
     step("9b her sign-in key is taken (it waits on Stripe's own completion) and a wrong key is refused",
       wrong.status === 410 && (real.status === 202 || real.status === 200), `wrong key ${wrong.status}, her key ${real.status} ${JSON.stringify(real.body).slice(0, 100)}`);
+    // The welcome screen is hers only once Stripe calls the session complete (a person's check, docs/fleet/ORDER-5.md).
+    if (real.status === 200 && real.body && real.body.token) {
+      await page.goto(APP + "/login", { waitUntil: "domcontentloaded" }).catch(() => {});
+      await page.evaluate(b => { localStorage.setItem("npe_token", b.token); localStorage.setItem("npe_user", JSON.stringify(b.user)); localStorage.setItem("npe_org", JSON.stringify(b.org)); }, real.body).catch(() => {});
+      await page.goto(APP + "/setup", { waitUntil: "networkidle", timeout: 60000 }).catch(() => {});
+      await shot(page, "9b-5-welcome-password");
+    } else skip("9b-5 the welcome screen's screenshot", "her key waits on Stripe's own completion of the session (Checkout is not typed into); a person's check");
   } catch (e) {
     step("9b the new customer's order leg ran to the end", false, e.message.slice(0, 160));
   } finally {

@@ -95,8 +95,8 @@ function mount(app, ctx) {
     const prev = (cur && cur.waiting_on) || "";
     const next = prev.includes(line) ? prev : (prev ? `${prev}; ${line}` : line);
     await run(`UPDATE org_onboarding SET waiting_on = ?, updated_by = ?, updated_by_name = ? WHERE org_id = ?`, [next.slice(0, 600), w.id, w.name, orgId]);
-    if (req.audit) req.audit.summary = `${w.name} asked Jonathan about the ${y.label} total`;
-    res.json({ ok: true, sentence: "Sent to Jonathan. He'll look at this year with you; you can still press Looks right." });
+    if (req.audit) req.audit.summary = `${w.name} asked Steward about the ${y.label} total`;
+    res.json({ ok: true, sentence: "Sent to Steward. We'll look at this year with you; you can still press Looks right." });
   }));
 
   app.get("/onboard/first-session", requireAuth, wrap(async (req, res) => {

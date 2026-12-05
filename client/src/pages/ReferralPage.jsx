@@ -40,7 +40,7 @@ export default function ReferralPage() {
           : <form onSubmit={send}>
             <div style={{ fontSize: 13, fontWeight: 700, color: EMERALD }} data-referral-by="1">{who.says}</div>
             <h1 style={{ fontSize: 22, margin: "6px 0 6px" }}>Introduce a nonprofit to Steward</h1>
-            <p style={{ fontSize: 14.5, lineHeight: 1.5, opacity: 0.8, margin: 0 }}>Steward helps small nonprofits keep their donors giving. Tell us who to talk to, and Jonathan will reach out personally. Nobody is added to a mailing list.</p>
+            <p style={{ fontSize: 14.5, lineHeight: 1.5, opacity: 0.8, margin: 0 }}>Steward helps small nonprofits keep their donors giving. Tell us who to talk to, and Steward will reach out personally. Nobody is added to a mailing list.</p>
             <label style={lab} htmlFor="r-org">Organization</label>
             <input id="r-org" value={f.orgName} onChange={e => set("orgName", e.target.value)} style={box} required data-referral-org="1" />
             <label style={lab} htmlFor="r-name">Who to talk to</label>
@@ -49,7 +49,7 @@ export default function ReferralPage() {
             <input id="r-email" type="email" value={f.email} onChange={e => set("email", e.target.value)} style={box} required data-referral-email="1" />
             <label style={lab} htmlFor="r-phone">Their phone (optional)</label>
             <input id="r-phone" type="tel" value={f.phone} onChange={e => set("phone", e.target.value)} style={box} />
-            <label style={lab} htmlFor="r-note">Anything Jonathan should know (optional)</label>
+            <label style={lab} htmlFor="r-note">Anything Steward should know (optional)</label>
             <textarea id="r-note" value={f.note} onChange={e => set("note", e.target.value)} rows={3} style={box} />
             <div aria-hidden="true" style={{ position: "absolute", left: -10000, width: 1, height: 1, overflow: "hidden" }}>
               <label htmlFor="r-website">Website</label><input id="r-website" tabIndex={-1} autoComplete="off" value={f.website} onChange={e => set("website", e.target.value)} />
