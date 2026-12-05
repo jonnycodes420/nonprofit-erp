@@ -13,6 +13,7 @@
 // Tasks a person typed by hand carry no source_gift_id, so they are never reached.
 "use strict";
 const WE = require("../effects/writeEffects");
+const { storedCentsOr0 } = require("../money/money");
 
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -34,7 +35,7 @@ async function onRefund(db, { orgId, g, refundId, cents, full, leftCents, day, w
   const parent = { orgId, kind: "refund", id: refundId, donorId: g.donor_id, who };
   const { tasks, threads } = await openThanks(db, orgId, g.id);
   if (!tasks.length && !threads.length) return { cancelled: 0, noted: 0, sentence: "" };
-  const giftC = Math.round(Number(g.amount) * 100);
+  const giftC = storedCentsOr0(g.amount);
   if (full) {
     // Tasks first, so the step's close (whose trigger marks its task done) is reversed before them.
     for (const t of tasks) {

@@ -13,6 +13,7 @@
 "use strict";
 
 const TB = require("../../shared/numbers/thankBacklog");
+const { storedCentsOr0 } = require("../money/money");
 
 const LIST_DAYS = 30;
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -27,21 +28,21 @@ const SKIPPED = (t = "td", g = "g", d = "d") =>
 async function skippedList(query, orgId) {
   const rows = await query(
     `SELECT td.id, td.donor_id, td.gift_id, td.skipped_at, td.skipped_by_name, d.name AS donor_name,
-            ROUND(g.amount * 100)::bigint AS cents, g.date::text AS gift_date
+            g.amount::text AS amount, g.date::text AS gift_date
        FROM thank_you_drafts td
        JOIN gifts g ON g.id = td.gift_id AND g.org_id = td.org_id
        JOIN donors d ON d.id = td.donor_id AND d.org_id = td.org_id
       WHERE td.org_id = ? AND ${SKIPPED("td", "g", "d")}
       ORDER BY td.skipped_at DESC LIMIT 200`, [orgId]);
   return rows.map(r => ({ id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,
-    cents: Number(r.cents), giftDate: r.gift_date, skippedAt: r.skipped_at, by: r.skipped_by_name || null,
-    sentence: `The ${usd(Number(r.cents))} thank-you to ${r.donor_name || "a donor"} for ${dayWords(r.gift_date)}.` }));
+    cents: storedCentsOr0(r.amount), giftDate: r.gift_date, skippedAt: r.skipped_at, by: r.skipped_by_name || null,
+    sentence: `The ${usd(storedCentsOr0(r.amount))} thank-you to ${r.donor_name || "a donor"} for ${dayWords(r.gift_date)}.` }));
 }
 
 // Recent changes: the skips this person made, still skipped, with Undo.
 async function recentRows(query, orgId, userId) {
   const rows = await query(
-    `SELECT td.id, td.skipped_at, d.name AS donor_name, ROUND(g.amount * 100)::bigint AS cents, g.date::text AS gift_date
+    `SELECT td.id, td.skipped_at, d.name AS donor_name, g.amount::text AS amount, g.date::text AS gift_date
        FROM thank_you_drafts td
        JOIN gifts g ON g.id = td.gift_id AND g.org_id = td.org_id
        JOIN donors d ON d.id = td.donor_id AND d.org_id = td.org_id
@@ -50,7 +51,7 @@ async function recentRows(query, orgId, userId) {
       ORDER BY td.skipped_at DESC LIMIT 20`, [orgId, userId]);
   return rows.map(r => ({
     id: "tys:" + r.id, kind: "thank_you_skipped", at: r.skipped_at,
-    sentence: `Skipped the ${usd(Number(r.cents))} thank-you to ${r.donor_name || "a donor"} for ${dayWords(r.gift_date)}.`,
+    sentence: `Skipped the ${usd(storedCentsOr0(r.amount))} thank-you to ${r.donor_name || "a donor"} for ${dayWords(r.gift_date)}.`,
     until: new Date(new Date(r.skipped_at).getTime() + LIST_DAYS * 864e5).toISOString(), undoLabel: "Bring back",
     undo: { method: "POST", path: `/thank-yous/${encodeURIComponent(r.id)}/unskip`, body: {} },
   }));
