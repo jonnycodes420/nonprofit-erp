@@ -673,11 +673,13 @@ app.get("/status/summary", wrap(async (req, res) => {
               COUNT(*) FILTER (WHERE state = 'up')::int AS up,
               COUNT(*) FILTER (WHERE state = 'down')::int AS down
          FROM status_checks WHERE service=? AND checked_at > NOW() - INTERVAL '90 days' GROUP BY 1 ORDER BY 1`, [s.key]);
-    const [first] = await query(`SELECT MIN(checked_at) AS since FROM status_checks WHERE service=? AND state <> 'unknown'`, [s.key]);
+    const [first] = await query(`SELECT MIN(checked_at) AS since, MAX(checked_at) AS last_measured,
+                                        (SELECT MIN(checked_at) FROM status_checks WHERE service=?) AS first_checked
+                                   FROM status_checks WHERE service=? AND state <> 'unknown'`, [s.key, s.key]);
     const measured = days.reduce((a, d) => a + d.measured, 0), up = days.reduce((a, d) => a + d.up, 0);
     services.push({ ...s, state: latest?.state || "unknown", detail: latest?.detail || null, checkedAt: latest?.checked_at || null,
       days, uptime: measured ? Math.floor((up / measured) * 10000) / 100 : null, measuredChecks: measured,
-      since: first?.since || null });
+      since: first?.since || null, lastMeasuredAt: first?.last_measured || null, firstCheckedAt: first?.first_checked || null });
   }
   const incidents = await query(`SELECT id, title, affected, state, created_at, resolved_at FROM status_incidents
                                   WHERE resolved_at IS NULL OR resolved_at > NOW() - INTERVAL '14 days' ORDER BY created_at DESC LIMIT 20`);
@@ -686,6 +688,7 @@ app.get("/status/summary", wrap(async (req, res) => {
   const SH = require("../admin/statusHeading");
   const lastDay = new Date().toISOString().slice(0, 10);   // the bars are cut in UTC days
   for (const s of services) s.gap = SH.serviceGapSentence(s, lastDay);
+  SH.markSilent(services, Date.now());   // SAFE-3 item 1: nothing measured in over a day is "Silent for N days"
   const open = incidents.filter(i => !i.resolved_at).length;
   res.set("Cache-Control", "no-store");
   res.json({ services, incidents, open, heading: SH.statusHeading(services, open, lastDay), lastDay,

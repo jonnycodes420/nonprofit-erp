@@ -9,6 +9,7 @@
 //
 // Every picker holds a record only once one is clicked (AttributionField,
 // PersonField); text typed and not picked is kept in form.typed and Save says so.
+import { ANON_PROMISE } from "../../../../shared/anonymousWords.js";   // SAFE-3 item 3
 import { T, fmtFull } from "../shared";
 import DateInput from "../inputs/LazyDateInput";
 import { giftTypeLabel } from "../../../../shared/giftWords.js";
@@ -117,11 +118,12 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
           Thanked
         </label>
         {/* GIFTS-3 item 6: the gift stays theirs; public lists say Anonymous */}
-        <label title="The gift stays on their record. Public recognition and acknowledgment lists say Anonymous." style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.ink, cursor: "pointer" }}>
+        <label title={ANON_PROMISE /* SAFE-3 item 3: what the product does */} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.ink, cursor: "pointer" }}>
           <input type="checkbox" checked={!!f.anonymous} onChange={e => set({ anonymous: e.target.checked })} data-testid={tid + "-anonymous"} style={{ accentColor: T.greenDk }} />
           Anonymous
         </label>
       </div>
+      {f.anonymous && <div data-testid={tid + "-anonymous-says"} style={{ fontSize: 11.5, color: T.ink3, margin: "-6px 0 12px" }}>{ANON_PROMISE}</div>}
       <div style={{ display: "flex", gap: 8 }}>
         <button type="button" onClick={onSave} disabled={saving || !!problem} data-testid={edit ? "gift-edit-save" : "dp-add-gift-save"}
           style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: edit ? "6px 12px" : "8px 16px", color: T.white, fontSize: fs, fontWeight: 700, cursor: "pointer", opacity: (saving || problem) ? 0.5 : 1, fontFamily: "inherit" }}>Save</button>

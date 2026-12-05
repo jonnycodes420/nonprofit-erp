@@ -134,7 +134,7 @@ async function filesFor(orgId, runId) {
   return (await storedFiles(orgId, runId)).map(f => {
     const b = j(f.body) || {};
     let sheets = Array.isArray(b.sheets) ? b.sheets : null;
-    if (!sheets && b.text != null) sheets = [{ name: "Sheet1", grid: R.gridFromText(String(b.text)) }];
+    if (!sheets && b.text != null) sheets = [R.sheetFromText("Sheet1", String(b.text))];   // SAFE-3 item 2
     if (!sheets && Array.isArray(b.records) && b.records.length) {
       const hs = Object.keys(b.records[0]);
       sheets = [{ name: "Sheet1", grid: [hs, ...b.records.map(r => hs.map(h => r[h] ?? null))] }];

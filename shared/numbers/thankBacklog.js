@@ -76,7 +76,7 @@ async function waitingOlderThan(query, orgId, since, cutoff) {
 // oldest first, `limit` of them from `offset` (no limit: the whole range, for its CSV and PDF).
 async function waitingBetween(query, orgId, from, to, { limit = null, offset = 0 } = {}) {
   return query(
-    `SELECT g.id, g.amount, g.date, g.donor_id, d.name, f.name AS fund
+    `SELECT g.id, g.amount, g.date, g.donor_id, d.name, f.name AS fund, g.anonymous
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
       WHERE g.org_id = ? AND ${WAITING("g", "d")} AND g.date <= ?

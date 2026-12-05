@@ -41,13 +41,14 @@ app.get("/org/public-list", wrap(async (req, res) => {
 // org-wide Donation form build it here, so the page and the preview cannot be
 // handed two different shapes. The org's facts ride along for the trust panel.
 const NOB = require("../give/notOpenBrand");
+const SR = require("../give/stripeRefusal");   // SAFE-3 item 1: linked, but Stripe can't take a gift
 const PL = require("../give/pageLive");   // SAFE-2 item 1: a Draft page says it isn't live yet; Stripe claimed only when it can charge
 const EXP = require("../give/examplePage");   // HONEST-3 item 4: the demo's pages are whole examples   // FLOWS-13 item 2: a not-open page still draws its header
 const orgPageSql = where => `SELECT o.id, o.name, o.org_slug, o.mission, o.cover_fees_enabled, o.form_upsell_threshold_cents,
           o.form_upsell_monthly_cents,
           o.fee_rate_card_pct, o.fee_rate_card_flat_cents,
           o.fee_rate_ach_pct, o.fee_rate_ach_flat_cents, o.fee_rate_ach_cap_cents,
-          o.legal_name, o.ein, o.receipt_address, o.stripe_account_id, o.stripe_connected, o.stripe_charges_enabled, o.receipts_enabled,
+          o.legal_name, o.ein, o.receipt_address, o.stripe_account_id, o.stripe_connected, o.stripe_charges_enabled, o.stripe_refused_at, o.website, o.receipts_enabled,
           ${GIVE_THEME_COLS}
      FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE ${where}`;
 async function orgPagePublicPayload(org, orgSlug, { draftForm = null } = {}) {
@@ -88,6 +89,8 @@ app.get("/org/:orgSlug/public", wrap(async (req, res) => {
   if (req.query.memberships !== "1" && !orgTakesGifts(org)) {
     // HONEST-3 item 4: the demo's page is drawn whole, as an example that takes nothing.
     if (await EXP.isDemo(query, org.id)) return res.json({ ...(await orgPagePublicPayload(org, req.params.orgSlug)), example: EXP.EXAMPLE });
+    // SAFE-3 item 1: linked to Stripe, but Stripe can't take a gift: say so, with the org's contact line, and no form.
+    if (require("../give/takesGifts").orgLinked(org)) return res.status(404).json(SR.notTakingBody(org, await NOB.notOpenBrandFull(query, org, giveThemePayload)));
     const name = String(org.display_name || "").trim() || org.name;
     return res.status(404).json({ notOpen: true, orgName: name, ...(await NOB.notOpenBrandFull(query, org, giveThemePayload)), error: `${name}'s giving page isn't published yet. Please check back later.` });
   }
@@ -198,6 +201,7 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/public", wrap(async (req, res) => {
   if (!orgTakesGifts(org)) {
     // HONEST-3 item 4: the demo's page is drawn whole, as an example that takes nothing.
     if (await EXP.isDemo(query, org.id)) return res.json({ ...(await givingPagePublicPayload(org, pageRows[0], req.query)), example: EXP.EXAMPLE });
+    if (require("../give/takesGifts").orgLinked(org)) return res.status(404).json(SR.notTakingBody(org, await NOB.notOpenBrandFull(query, org, giveThemePayload)));   // SAFE-3 item 1
     return res.status(404).json({ notOpen: true, orgName: org.name, ...(await NOB.notOpenBrandFull(query, org, giveThemePayload)),   // FLOWS-13 item 2
       error: `${org.name}'s giving page isn't published yet. Please check back later.` });
   }

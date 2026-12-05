@@ -162,7 +162,8 @@ function mount(app, ctx) {
       for (const row of s.timeline || []) await db.run("INSERT INTO interactions SELECT * FROM jsonb_populate_record(NULL::interactions, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify(row)]);
       const keptThreads = await reopenWhatItStopped(db, orgId, s);
       // NUMBERS-10 item 6: the line that said its thank-you was cancelled goes, as the thank-you comes back.
-      if (s.cancelLineId) await db.run("DELETE FROM interactions WHERE org_id = ? AND id = ?", [orgId, s.cancelLineId]);
+      // SAFE-3 item 6: the "Gift deleted" line and, when one was pending, "Thank-you cancelled" (cancelLineId: before SAFE-3)
+      for (const lineId of [].concat(s.cancelLineIds || [], s.cancelLineId || [])) await db.run("DELETE FROM interactions WHERE org_id = ? AND id = ?", [orgId, lineId]);
       await WE.finish(db, orgId, KIND, giftId, who, "Undo");
       const kept = [keptThreads ? "A newer next step is open, so the one this gift started stays closed." : "",
         s.guestListChanged ? "The guest list stays as it is." : ""].filter(Boolean).join(" ");

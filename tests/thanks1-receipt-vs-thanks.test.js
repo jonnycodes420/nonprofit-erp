@@ -106,8 +106,10 @@ const timeline = async donor => (await one(`SELECT COUNT(*)::int AS n FROM inter
   // own line goes and the delete's line comes, so the count is level; this gift had a thank-you, so the line says that too.
   const delLines = async gid => (await q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2 AND metadata->>'removed_gift_id' = $3`, [ORG, SOL, gid])).map(r => r.note);
   const dl3 = await delLines(g3);
-  ok("§3 the delete leaves one line on the timeline, naming the $25 gift (main: none, the gift simply vanished)", del.status === 200 && tl1 === tl0
-    && dl3.length === 1 && /^Thank-you cancelled: the \$25 gift of [A-Z][a-z]{2} \d{1,2}, \d{4} was removed/.test(dl3[0]), { del: del.body, tl0, tl1, dl3 });
+  // SAFE-3 item 6: "Gift deleted: $25 of …" always, and "Thank-you cancelled: …" as its own line because this gift's
+  // thank-you was pending. The gift's own line goes and the two delete lines come, so the timeline grows by one.
+  ok("§3 the delete says \"Gift deleted: $25 of …\" and, its thank-you pending, \"Thank-you cancelled: …\" (main: none, the gift simply vanished)", del.status === 200 && tl1 === tl0 + 1
+    && dl3.length === 2 && dl3.some(n => /^Gift deleted: \$25 of [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/.test(n)) && dl3.some(n => /^Thank-you cancelled: the \$25 gift of [A-Z][a-z]{2} \d{1,2}, \d{4} was removed/.test(n)), { del: del.body, tl0, tl1, dl3 });
   // POLISH-13 item 2 (W-1126-Finance-03): what the gift MADE goes with it: its own timeline line, its
   // thank-you task and the next step it opened (main: the gift's timeline line stayed, pointing at nothing).
   const made = await one(`SELECT (SELECT COUNT(*)::int FROM interactions WHERE org_id=$1 AND gift_id=$2) AS line,

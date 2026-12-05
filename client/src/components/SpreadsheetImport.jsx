@@ -24,7 +24,7 @@ import { errorMessage, isNetworkFailure } from "../lib/domainError";
 import { pageOrgName } from "../lib/orgBinding";
 import { unreadableText } from "../../../shared/localeCells";   // IMPORT-14: a file whose characters didn't read is refused
 import { decodeSpreadsheetBytesDetailed, extractWorkbookFromSheetJS, analyzeWorkbookSheet, classifyWorkbookSheets } from "../../../shared/importShape";
-import { gridsFromWorkbook, gridFromText, SHEET_ROLES, pledgeMoneyWords, readsAsWorkbook } from "../../../shared/sheetRead";
+import { gridsFromWorkbook, sheetFromText, SHEET_ROLES, pledgeMoneyWords, readsAsWorkbook } from "../../../shared/sheetRead";
 import { WorkbookImport } from "./WorkbookImport";
 import { DateOrderQuestions, GuessNotes } from "./import/SheetGuesses";   // IMPORT-9
 import { AuctionValues } from "./import/AuctionValues";   // ASKS-1: an auction sheet's values
@@ -98,7 +98,7 @@ export async function readSheetFile(file) {
   const dec = decodeSpreadsheetBytesDetailed(buf);
   const bad = unreadableText(dec.text);
   if (bad) throw Object.assign(new Error(bad), { unreadable: true });
-  return [{ name: "Sheet1", grid: gridFromText(dec.text) }];
+  return [sheetFromText("Sheet1", dec.text)];   // SAFE-3 item 2: with its line check
 }
 
 // NUMBERS-5 · A WORKBOOK OF PEOPLE AND THEIR GIFTS. Each sheet given its role
@@ -828,7 +828,8 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               ) : null}
               <Layer title="Everything else" testId="layer-kept"
                 main={(u.keptHeaders || []).length ? `${n(u.keptHeaders.length, "column")} kept on each person: ${u.keptHeaders.map(k => k.header).join(", ")}` : "Nothing left over"}
-                sub="A column Steward has no field for is kept under its own header, as a custom field on the person. Nothing is lost." />
+                sub={u.lostLines ? `A column Steward has no field for is kept under its own header. ${u.lostLines.sentence}` /* SAFE-3 item 2: never "Nothing is lost" over a swallowed row */
+                  : "A column Steward has no field for is kept under its own header, as a custom field on the person. Nothing is lost."} />
               {(u.countLines || []).length > 0 && (
                 <div data-testid="sheet-count-lines" style={{ ...small, marginTop: 8 }}>
                   <div style={{ fontWeight: 700, color: T.ink }}>How the counts add up</div>
@@ -897,6 +898,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             {/* IMPORT-8: once undone, Undo's own sentence (who stayed, and Remove them too) is the receipt */}
             {!undone && result.headline && <div data-testid="sheet-result-headline" style={{ fontSize: 15, fontWeight: 700 }}>{result.headline.sentence}</div>}
             {!undone && <div style={result.headline ? { ...small, color: T.ink } : { fontSize: 15, fontWeight: 700 }}>{result.sentence}</div>}
+            {!undone && result.lostLines && <div data-testid="sheet-result-lost-lines" style={{ ...small, color: T.terra700 }}>{`Not imported: ${result.lostLines.sentence}`}</div>}
             {!undone && result.staged && <StagedNotice staged={{ ...result.staged, verifyUrl: `/imports/${encodeURIComponent(result.importId)}/verify` }} />}
             {!undone && result.giftLine && <ImportGiftLine line={result.giftLine} importId={result.importId} style={{ marginTop: 4 }} />}
             {/* IMPORT-7: every row, per sheet, each count named; the file's line adds the sheets up */}
@@ -988,7 +990,9 @@ function fileSentence(u, tablesRead, eventName) {
   if (tablesRead.some(t => t.isVolunteer)) return `A list of volunteers (${where}).`;
   if (u.joinSentence) return `A workbook of people and their gifts: ${u.joinSentence}`;   // IMPORT-11
   if (u.fileKind === "gifts") return kinds.has("people") ? `A list of people and their gifts (${where}).` : `A gifts file: ${where}.`;
-  return `A list of people with no gifts: ${tablesRead.map(t => `${t.sheet}, ${n(t.rows, "row")}`).join("; ")}.`;
+  // SAFE-3 item 2 (fleet: "a file missing its Amount column is silently reinterpreted as a people list"): say why
+  // (u.noAmount, server/imports/lostLines.js).
+  return `${u.noAmount ? `${u.noAmount} ` : ""}A list of people with no gifts: ${tablesRead.map(t => `${t.sheet}, ${n(t.rows, "row")}`).join("; ")}.`;
 }
 
 // The layers are numbered by CSS counter, so a layer with nothing to say

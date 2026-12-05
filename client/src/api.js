@@ -8,6 +8,7 @@ import { handOver } from "./lib/justMade.js";   // FRESH-6 item 2
 import { portfolioBefore, portfolioAfter } from "./lib/portfolioRoutes.js";   // ACCESS-2B
 import { abortIfLeaving } from "./lib/leaving.js";   // FLAKE-3
 import { bodySentence } from "./lib/errorCodes.js";   // FLOWS-16 item 6
+import { tabWasSignedIn, SIGNED_OUT_ELSEWHERE } from "./lib/signedOutTab.js";   // SAFE-3 item 4
 import { formSaved, writeStarted } from "./lib/dirtyGuard";   // NUMBERS-11 item 6; HONEST-6 item 6: only the form that sent it
 
 // GRANTS-1: one adapter for a legacy grant row, used by the first load and by
@@ -74,6 +75,7 @@ const AUTH_MESSAGES = {
   account_deactivated: "This account has been removed from the organization. Ask an admin to add you back.",
   user_not_found:      "That account no longer exists. Please log in again.",
   session_idle:        "You were signed out after a while with no activity. Sign in again; anything you were typing is kept.",
+  signed_out_elsewhere: "You signed out in another tab. Sign in again to carry on here.",   // SAFE-3 item 4
 };
 const AUTH_FALLBACK_MESSAGE = "Your session is no longer valid, please log in again.";
 
@@ -386,6 +388,12 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
       // sent to /login, so it must not render this as an outage.
       const said = bodySentence(err);
       throw Object.assign(new Error(said), { status: 401, authHandled: true, ...err, message: said });
+    }
+    // SAFE-3 item 4: a signed-in tab whose token another tab took away goes to the login page, its
+    // address kept as `next`, never to an empty list (lib/signedOutTab.js).
+    if (res.status === 401 && !token && tabWasSignedIn()) {
+      handleAuthFailure(SIGNED_OUT_ELSEWHERE);
+      throw Object.assign(new Error(AUTH_MESSAGES[SIGNED_OUT_ELSEWHERE]), { status: 401, authHandled: true, signedOut: true, error: err.error, message: AUTH_MESSAGES[SIGNED_OUT_ELSEWHERE] });
     }
     if (res.status === 401 && !token) throw Object.assign(new Error(SIGNED_OUT_SENTENCE), { status: 401, signedOut: true, error: err.error, message: SIGNED_OUT_SENTENCE });
     // SCALE-6 item 2: "Steward is busy, try again." A read asks once more, a second later (lib/busyRetry.js).

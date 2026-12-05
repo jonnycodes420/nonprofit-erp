@@ -87,17 +87,33 @@ function deletedWords(g) {
   const day = dayWords(g.date);
   return `Gift deleted: ${usd(require("../money/money").storedCentsOr0(g.amount))}${day ? ` of ${day}` : ""}.`;
 }
+// SAFE-3 item 6 (fleet: "deleting a $40 gift wrote 'Thank-you cancelled' for a gift that had been thanked"):
+// the delete always writes "Gift deleted: $40 of Oct 2, 2026."; "Thank-you cancelled: …" is a second line,
+// written only when a thank-you was actually pending (the gift not yet thanked, and the delete cancelled its
+// thank-you task or journey). A thanked gift's stopped journey is said on the deleted line. Answers the ids written.
+const wasThanked = g => !!(g && (g.acknowledgement_sent === true || g.thanked_at));   // ACK-READ-OK: whether a thank-you was still pending
+function deleteLines(g, { tasks = 0, journeys = [], openSteps = [] } = {}) {
+  if (!g || !g.donor_id) return [];
+  const cancelled = cancelWords(g, { tasks, journeys, openSteps });
+  if (!cancelled) return [deletedWords(g)];
+  if (!wasThanked(g)) return [deletedWords(g), cancelled];
+  return [journeys.length ? `${deletedWords(g)} The journey it started (${journeys.join(", ")}) is stopped.` : deletedWords(g)];
+}
 async function cancelLine(client, { orgId, g, who, tasks, journeys, openSteps }) {
-  const note = g && g.donor_id ? (cancelWords(g, { tasks, journeys, openSteps }) || deletedWords(g)) : null;
-  if (!note) return null;
+  const notes = deleteLines(g, { tasks, journeys, openSteps });
+  if (!notes.length) return [];
   const [o] = await queryTx(client, "SELECT timezone FROM orgs WHERE id = ?", [orgId]);
   const day = require("../../shared/numbers/orgTime").orgToday({ timezone: o && o.timezone });   // ORG_TZ_SEAM_OK (the org's civil today)
-  const id = require("../shared/newId").newId("i");
-  await runTx(client, `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata)
-                        VALUES (?, ?, ?, 'activity', ?, ?, ?, ?, ?)`,
-    [id, orgId, g.donor_id, note, day, (who && who.id) || "system:gift-delete", (who && who.name) || null,
-     JSON.stringify({ via: "gift_delete", removed_gift_id: g.id, line_key: `thanks-cancelled:${g.id}` })]);
-  return id;
+  const ids = [];
+  for (const [i, note] of notes.entries()) {
+    const id = require("../shared/newId").newId("i");
+    await runTx(client, `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata)
+                          VALUES (?, ?, ?, 'activity', ?, ?, ?, ?, ?)`,
+      [id, orgId, g.donor_id, note, day, (who && who.id) || "system:gift-delete", (who && who.name) || null,
+       JSON.stringify({ via: "gift_delete", removed_gift_id: g.id, line_key: `${i ? "thanks-cancelled" : "gift-deleted"}:${g.id}` })]);
+    ids.push(id);
+  }
+  return ids;
 }
 
 // The timeline's one note for a delete: the words FIX-10 wrote for the gift's own tasks, and the
@@ -117,4 +133,4 @@ function cancelledWords(tasks, journeys = []) {
   return n ? n.replace(/^Gift removed, thank-you cancelled\.\s*/, "Its thank-you was cancelled. ").trim() : "";
 }
 
-module.exports = { stopJourneysOfGift, deleteNote, cancelledWords, cancelLine, cancelWords, STARTED_BY, SKIPPED };
+module.exports = { stopJourneysOfGift, deleteNote, cancelledWords, cancelLine, cancelWords, deleteLines, deletedWords, STARTED_BY, SKIPPED };

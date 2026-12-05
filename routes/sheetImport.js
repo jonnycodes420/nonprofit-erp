@@ -66,6 +66,7 @@ function trimCache(m, max = 200) {
 }
 const MODEL_SEEN = new Map();   // org|file|columns → the model's proposal, for PREVIEW_TTL_MS
 
+const LL = require("../server/imports/lostLines");   // SAFE-3 item 2
 function readBody(b) {
   b = b || {};
   const sent = (Array.isArray(b.sheets) ? b.sheets : []).slice(0, MAX_SHEETS);
@@ -75,6 +76,7 @@ function readBody(b) {
     name: String((sh && sh.name) || "Sheet").slice(0, 80),
     grid: (Array.isArray(sh && sh.grid) ? sh.grid : []).map(r => (Array.isArray(r) ? r.slice(0, MAX_COLS) : [])
       .map(c => (c == null ? null : typeof c === "number" || typeof c === "boolean" ? c : String(c).slice(0, 500)))),
+    ...(LL.cleanCheck(sh && sh.lineCheck) ? { lineCheck: LL.cleanCheck(sh.lineCheck) } : {}),   // SAFE-3 item 2: the lines the parser swallowed
   }));
   const obj = v => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
   return { sheets, fileName: String(b.fileName || "").slice(0, 200), overrides: obj(b.overrides), answers: obj(b.answers),
@@ -619,6 +621,8 @@ async function buildUnderstanding(req, body, opts = {}) {
   if (u.rowChecks) u.rowChecks.outliers = await require("../server/imports/outliers").importOutliers(query, orgId, u, matches).catch(() => null);
   // IMPORT-14 item 6: a fund the org doesn't have is asked, never created unasked
   await require("../server/imports/fundsAsked").askNewFunds({ query }, { orgId, u, answers: body.answers || {} });
+  await LL.askLostLines(u, body.sheets, body.answers || {}, body.fileName);   // SAFE-3 item 2: a swallowed row holds the commit until she chooses
+  u.noAmount = LL.noAmountLine(u);   // SAFE-3 item 2
   u.ready = u.questions.filter(q => !q.optional).length === 0;
   const button = Rm.importButtonSentence(u, { matched: matchedPeople, waiting: waitingPeople });
   if (u.refused) { u.ready = false; button.text = u.refused.sentence; }   // HONOR-1: not people or gifts, said in one sentence
@@ -1148,6 +1152,9 @@ async function writePlan({ req, body, importId, who, report }) {
   summary.totals = u.totals;
   summary.fileKey = fileFingerprint(body);   // IMPORT-10: the same file is known again (server/imports/importedBefore.js)
   summary.aside = u.aside.slice(0, 500);
+  // SAFE-3 item 2: lines the parser swallowed (an unclosed quote), imported without on her word: not read, so errored.
+  const lostN = (u.lostLines && u.lostLines.count) || 0;
+  summary.lostLines = u.lostLines || null;
   summary.eventId = eventId;
   summary.notesSheets = u.notesSheets;
   summary.figureChecks = u.figureChecks;
@@ -1155,9 +1162,9 @@ async function writePlan({ req, body, importId, who, report }) {
   summary.verifyFile = require("../server/onboard/sheetVerify").fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, installmentCents });   // ONBOARD-1
   await run(`INSERT INTO imports (id, org_id, name, source_filename, shape, started_at, rows_in, gifts_created, donors_created,
                                   rows_set_aside, rows_errored, dollars_in, dollars_created, actor_user_id, actor_user_name, summary_json)
-             VALUES (?,?,?,?,'sheet',NOW(),?,?,?,?,0,?,?,?,?,?)`,
+             VALUES (?,?,?,?,'sheet',NOW(),?,?,?,?,?,?,?,?,?,?)`,
     [importId, orgId, (body.fileName || "Spreadsheet").slice(0, 200), body.fileName || null,
-     rowsIn, giftsCreated, donorsCreated, receipt.parts.aside + receipt.parts.already, dollarsInCents / 100, giftCents / 100, who.id, who.name, JSON.stringify(summary)]);
+     rowsIn + lostN, giftsCreated, donorsCreated, receipt.parts.aside + receipt.parts.already, lostN, dollarsInCents / 100, giftCents / 100, who.id, who.name, JSON.stringify(summary)]);
   // ONBOARD-1: "Preview first" hides the batch in this same transaction; if it cannot be held back whole, nothing is written.
   const staged = req.body && req.body.preview === true ? await require("../server/onboard/staging").stageImport({ query, run }, orgId, importId, { rollback: true }) : null;
   if (staged && !staged.staged) return { status: 409, body: { error: "preview_not_possible", message: staged.sentence, sentence: staged.sentence } };
@@ -1176,7 +1183,7 @@ async function writePlan({ req, body, importId, who, report }) {
     undatedGifts: summary.undatedGiftIds.length, attendees: summary.attendees, eventName: evName || null,
     eventDateKnown: !!evDate, optOuts: u.counts.optOuts, doNotContact: u.counts.doNotContact,
     columnAccount: u.columnAccount, button: summary.button, reconciled: true, giftLine: summary.giftLine,
-    givenCents: summary.givenCents, pledgedOpenCents: summary.pledgedOpenCents, sheetRows: summary.sheetRows, connections: summary.connections, rowChecks: summary.rowChecks } };
+    givenCents: summary.givenCents, pledgedOpenCents: summary.pledgedOpenCents, sheetRows: summary.sheetRows, connections: summary.connections, rowChecks: summary.rowChecks, lostLines: summary.lostLines } };
 }
 
 // IMPORT-13 · ONE UNDO WINDOW, ONE DATE: shared/importUndo.js's window, from committed_at, in the org's zone.
@@ -1217,6 +1224,11 @@ function sheetAccount(u, matches, dupLines) {
     const sh = k.slice(0, k.lastIndexOf(":"));
     if (!by.has(sh)) by.set(sh, blank(sh));
     by.get(sh)[f]++;
+  }
+  // SAFE-3 item 2: a line the parser swallowed is a row of the file, not imported: counted, never "0 errored"
+  for (const x of (u.lostLines && u.lostLines.rows) || []) {
+    if (!by.has(x.sheet)) by.set(x.sheet, blank(x.sheet));
+    by.get(x.sheet).rows++; by.get(x.sheet).errored++;
   }
   const n = (k, one, many) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
   const WORDS = { peopleCreated: ["person created", "people created"], peopleMatched: ["already in Steward", "already in Steward"],

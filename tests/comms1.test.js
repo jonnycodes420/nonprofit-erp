@@ -379,6 +379,46 @@ async function comms3({ admin }) {
   const other = await api("POST", `/gifts/g_nobody_n11/not-thanked`, admin);
   ok("§11 Mark not thanked on a gift that is not this org's answers 404", other.status === 404, other.status);
 
+  // §12 SAFE-3 item 5 (fleet: "Mark all as sent marked 39 thank-yous with no undo once the toast was gone; the audit
+  // log said 'Recorded a gift' 39 times"). Mark all is one batch: one audit row naming it, one Recent changes row
+  // with Undo, and the Undo puts every draft back and every gift as it was. Red on main: no Recent changes row.
+  // Planted: drop thankYouBatch.recentRows from /recent-changes (routes/removal.js) → §12 red.
+  {
+    for (const [id, name] of [["d_c3_b1", "Wilhelmina Prestcott"], ["d_c3_b2", "Xavier Lunsford"]]) {
+      await q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name) VALUES ($1,$2,$3,$4,${sys})`, [id, ORG, name, `${id}@comms1.test`]);
+      await api("POST", `/donors/${id}/gifts`, admin, { amount: 45, date: today, type: "one-time", payment_method: "check" });
+    }
+    const waiting = ((await api("GET", "/thank-yous", admin)).body.drafts || []);
+    for (const d of waiting) await fetch(`${BASE}/thank-yous/${d.id}/opened`, { method: "POST", headers: { Authorization: "Bearer " + admin, "Content-Type": "application/json" } });
+    const gids = waiting.map(d => d.giftId);
+    const ack0 = await q(`SELECT id, acknowledgement_sent, thanked_at FROM gifts WHERE id = ANY($1) ORDER BY id`, [gids]);
+    const tMark = (await q(`SELECT now() AS t`))[0].t;   // fin_audit_log is append-only: count this run's row only
+    const all = await api("POST", "/thank-yous/mark-all-sent", admin);
+    const N = waiting.length;
+    ok(`§12 Mark all as sent marks the ${N} waiting and says so in one sentence, with its Undo`,
+      all.status === 200 && all.body.marked === N && N >= 3 && all.body.sentence === `Marked ${N} thank-yous sent.` && all.body.undo && /\/thank-yous\/batches\/.+\/unsend$/.test(all.body.undo.path), all.body);
+    let au = [];
+    for (let k = 0; k < 20 && !au.length; k++) { au = await q(`SELECT summary, record_count FROM fin_audit_log WHERE org_id=$1 AND request_path='/thank-yous/mark-all-sent' AND created_at >= $2`, [ORG, tMark]); if (!au.length) await new Promise(r => setTimeout(r, 150)); }
+    ok(`§12 the audit log names it once: "marked ${N} thank-yous sent", never "Recorded a gift"`,
+      au.length === 1 && au[0].summary === `marked ${N} thank-yous sent` && Number(au[0].record_count) === N, au);
+    const rc = ((await api("GET", "/recent-changes", admin)).body.rows || []).filter(r => r.kind === "thank_you_sent");
+    ok("§12 Recent changes lists the batch with Undo, after the toast is gone (main: nothing)",
+      rc.length === 1 && rc[0].sentence === `Marked ${N} thank-yous sent.` && rc[0].undo && rc[0].undo.path === all.body.undo.path, rc);
+    const undo = await api(rc[0] ? rc[0].undo.method : "POST", rc[0] ? rc[0].undo.path : "/thank-yous/batches/none/unsend", admin, {});
+    const back = ((await api("GET", "/thank-yous", admin)).body.drafts || []);
+    const ack1 = await q(`SELECT id, acknowledgement_sent, thanked_at FROM gifts WHERE id = ANY($1) ORDER BY id`, [gids]);
+    const lines = await q(`SELECT id FROM interactions WHERE org_id=$1 AND metadata->>'via'='thank_you_queue_all'`, [ORG]);
+    ok(`§12 its Undo puts all ${N} back: waiting again, each gift as it was, the timeline lines gone`,
+      undo.status === 200 && undo.body.back === N && waiting.every(d => back.some(x => x.id === d.id)) && JSON.stringify(ack1) === JSON.stringify(ack0) && lines.length === 0,
+      { undo: undo.body, back: back.length, ack0, ack1, lines: lines.length });
+    const rc2 = ((await api("GET", "/recent-changes", admin)).body.rows || []).filter(r => r.kind === "thank_you_sent");
+    ok("§12 …and the batch leaves Recent changes", rc2.length === 0, rc2);
+    const one = await api("POST", `/thank-yous/${waiting[0].id}/sent`, admin);
+    const rc3 = ((await api("GET", "/recent-changes", admin)).body.rows || []).filter(r => r.kind === "thank_you_sent");
+    ok("§12 one Mark sent is a row too, naming the person", one.status === 200 && rc3.length === 1 && /^Marked the thank-you to .+ sent\.$/.test(rc3[0].sentence), rc3);
+    await api("POST", rc3[0] ? rc3[0].undo.path : "/x", admin, {});
+  }
+
   // §9 the reach bar adds to Donors.
   const aud = (await api("GET", "/communications/audience", admin)).body || {};
   const reach = aud.reach || {};

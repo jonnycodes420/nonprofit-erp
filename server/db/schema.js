@@ -115,6 +115,7 @@ async function runSchemaInit(pool) {
   await require("./ddl/order2").run(pool);   // ORDER-2: a quote's billing (monthly or yearly), and the order that replaced an unsigned one
   await require("./ddl/polish11").run(pool);   // POLISH-11: a volunteer status change keeps its Undo window
   await require("./ddl/safe2").run(pool);   // SAFE-2: Stripe's own answer to "can this account take a card"
+  await require("./ddl/safe3").run(pool);   // SAFE-3: Stripe's refusal on the org, Mark sent batches
 // SPLIT-2 db.js piece 49
 }
 // SPLIT-2 end

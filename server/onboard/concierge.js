@@ -69,7 +69,7 @@ async function textSheets(bytes) {
   const I = await import("../../shared/importShape.js");
   const S = await import("../../shared/sheetRead.js");
   const dec = I.decodeSpreadsheetBytesDetailed(new Uint8Array(bytes));
-  return [{ name: "Sheet1", grid: S.gridFromText(dec.text) }];
+  return [S.sheetFromText("Sheet1", dec.text)];   // SAFE-3 item 2: with its line check
 }
 
 // What the importer understood, in a few facts the reviewer reads before Load.
