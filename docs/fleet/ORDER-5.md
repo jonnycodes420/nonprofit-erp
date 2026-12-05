@@ -32,9 +32,10 @@ Agreement instead of pasting it, and leaves her with a password she chose, in he
 2. **The Agreement is linked, not pasted.** On the order page, press "Steward Customer Agreement". Right: a
    new tab on `/agreement` with "Version 2026-12-03"; the order page itself has no "## 1." heading and no
    price table rows.
-3. **The signed copy waits for the card** (org_stagewalk, **needs a write**). Sign the walk order and stop at
-   the card step. Right: the staging mail capture has NO "Your signed Steward order" message. Add the test
-   card. Right: exactly one, to the signer, with "Charged today $0.00" and "Continue setup".
+3. **No signed copy to a test org** (org_stagewalk, **needs a write**). Sign the walk order and add the test
+   card. Right: the staging mail capture has NO "Your signed Steward order" message, neither at signing nor
+   after the card: the walk's made org is an internal test org, and Steward sends those no billing mail. (A
+   customer's org gets exactly one, after the card; CI's tests/order1.test.js §5 and §8 prove that.)
 4. **The welcome screen** (step 9b's made org, **needs a write**). After the walk's card goes in, land on
    /setup through the walk's sign-in link. Right: "Welcome to Steward, <first name>." and the password
    field; press Skip for now: /setup shows the brass line; set a password of 7 characters: refused; 8+: the
@@ -60,4 +61,4 @@ Clicks 1, 3, 4 and 6 make and sign orders: org_stagewalk and the walk's made org
 
 ## Screenshots
 CI's staging-walk job uploads `staging-walk-shots` (step 9b: the order form, the signed card step, the
-Agreement, the signed-copy email as captured, and the welcome screen when Stripe has completed the session).
+Agreement, and the welcome screen when Stripe has completed the session).
