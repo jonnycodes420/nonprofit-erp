@@ -60,6 +60,7 @@ const ALLOWED_FILES = new Set([
   "client/src/marketing/pages/book.jsx",    // the booking page: a call with him, his name and photo
   "server/onboard/walkOrder.js",            // the ops walk, never a customer's
   "server/onboard/walkNewOrg.js",           // the ops walk, never a customer's
+  "server/onboard/stuck.js",                // /ops board drafts he sends himself, from his own mailbox, signed by him
 ]);
 
 // Single strings allowed where the file is otherwise read. The Steward

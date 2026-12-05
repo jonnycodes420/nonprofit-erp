@@ -520,12 +520,17 @@ function pdfText6(buf) {
     open6.status === 200 && open6.body.path === `/start/${tok6}` && ord6.status === 200 && snap6 && snap6.figures.priceCents === 14900 && snap6.figures.setupCents === 25000
     && snap6.figures.firstChargeOn === dayWords6(start6, true) && new RegExp(`List price \\$${BUNDLE_LIST} \\/ month`).test(snap6.lines[0].detail) && snap6.lines[2].label === `Until ${dayWords6(start6, true)}`
     && snap6.signer.email === "ottilie@wrenfield.example.org", { open: open6.body, figures: snap6 && snap6.figures, plan: snap6 && snap6.lines[0] });
-  ok("§16 the order carries the agreement without its blank block; a second press opens the same order",
-    snap6 && snap6.agreement && /this document\s+governs/.test(snap6.agreement.text) && !/For Steward Software LLC|_{6,}/.test(snap6.agreement.text)
+  // ORDER-5 item 3: the order links the Agreement (version + sha256), it no longer pastes it; the text is on her signed record (below).
+  ok("§16 the order links the agreement (no body on the page); a second press opens the same order",
+    snap6 && snap6.agreement && snap6.agreement.url === "/agreement" && snap6.agreement.sha256 && snap6.agreement.text === undefined
     && (await pub6("POST", `/public/quote/${tok6}/order`, {})).body.path === `/start/${tok6}` && (await q(`SELECT COUNT(*)::int AS n FROM start_links WHERE org_id = $1`, [SIX_A]))[0].n === 1);
   const sign6 = await pub6("POST", `/public/start/${tok6}/sign`, { name: "Ottilie Testperson", title: "Executive Director", boxes: { agreement: true, renewal: true, charge: true }, sha256: ord6.body.order && ord6.body.order.sha256 });
   const [qrow6] = await q(`SELECT status, signer_name FROM sales_quotes WHERE id = $1`, [A6.quoteId]);
   const [link6] = await q(`SELECT id, first_charge_at FROM start_links WHERE org_id = $1`, [SIX_A]).then(r => (r.length ? r : [{ id: "none", first_charge_at: 0 }]));
+  const [sigSnap6] = await q(`SELECT snapshot FROM order_signatures WHERE org_id = $1`, [SIX_A]);
+  const signedAgr6 = sigSnap6 && sigSnap6.snapshot && sigSnap6.snapshot.agreement;
+  ok("§16 her signed record carries the agreement's text, without its blank block", signedAgr6 && /this document\s+governs/.test(signedAgr6.text || "") && !/For Steward Software LLC|_{6,}/.test(signedAgr6.text || ""),
+    signedAgr6 && String(signedAgr6.text || "").slice(-200));
   ok("§16 she signs the order; the quote reads signed as an order, and billing waits for the quote's day", sign6.status === 200 && qrow6.status === "ordered"
     && qrow6.signer_name === "Ottilie Testperson" && !!link6.first_charge_at && civilDay(new Date(link6.first_charge_at).getTime()) === start6, { sign: sign6.status, body: sign6.body, q: qrow6 });
   const pdf6 = await fetch(`${require("./helpers").BASE}/admin/start-links/${link6.id}/pdf`, { headers: { Authorization: "Bearer " + sup } });
