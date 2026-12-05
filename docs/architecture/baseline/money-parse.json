@@ -193,7 +193,7 @@
     "server/insights/weekFive.js": 2,
     "server/mail/draftCheck.js": 1,
     "server/mail/goingOut.js": 1,
-    "server/majorGifts/routes.js": 13,
+    "server/majorGifts/routes.js": 12,
     "server/majorGifts/top100.js": 3,
     "server/majorGifts/top100Atlas.js": 1,
     "server/majorGifts/top100Edit.js": 1,

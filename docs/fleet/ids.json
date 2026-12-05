@@ -2773,10 +2773,10 @@
    "why": "the cancel route had no screen and ignored a term end; the profile has Cancel membership (today or at term end, with Undo), and deleting the paying gift asks first"
   },
   {
-   "id": "W-1205-P2P-01",
+   "id": "W-1205-Peer-01",
    "status": "fixed",
    "build": "SAFE-4",
-   "test": "tests/fleet/W-1205-P2P-01.test.js",
+   "test": "tests/fleet/W-1205-Peer-01.test.js",
    "words": "'Turn it on' enables P2P immediately with no confirmation, and no disable control exists anywhere afterward",
    "why": "only a turn-on existed; it now asks once, and Turn off on the same card unpublishes the supporter pages (refused while one has gifts), with Undo"
   },

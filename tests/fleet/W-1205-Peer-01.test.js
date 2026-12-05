@@ -10,7 +10,7 @@ const { freshOrg, person, give, run } = require("./lib/org");
 
 const ORG = "org_fleet_w1205pp";
 run(async () => {
-  const tok = await freshOrg(ORG, "Fleet W-1205-P2P-01 (test)");
+  const tok = await freshOrg(ORG, "Fleet W-1205-Peer-01 (test)");
   const pg = await api("POST", "/giving-pages", tok, { title: "Walk page for supporters", p2pEnabled: true });
   const pageId = pg.body && (pg.body.id || (pg.body.page && pg.body.page.id));
   await q(`UPDATE giving_pages SET status='active' WHERE id=$1`, [pageId]);

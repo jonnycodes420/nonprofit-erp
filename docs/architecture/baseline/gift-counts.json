@@ -37,7 +37,7 @@
     "server/imports/undo.js": 1,
     "server/imports/undoPeople.js": 2,
     "server/insights/insightsData.js": 1,
-    "server/majorGifts/routes.js": 5,
+    "server/majorGifts/routes.js": 4,
     "server/money/recordGifts.js": 2,
     "server/onboard/sampleData.js": 2,
     "server/onboard/setup.js": 2,
