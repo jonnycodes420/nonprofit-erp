@@ -1,0 +1,148 @@
+// server/atlas/briefing.js · ATLAS-17 item 5. A BRIEFING IS THE FACETS ATLAS ALREADY ANSWERS, ASSEMBLED.
+//
+// Jarvis (4 to 5 Dec): "Give me a Monday morning briefing: donors, money this month, overdue tasks, thank-yous
+// waiting", "Give me a briefing" and "How are we doing?" were refused, and "How many tasks are overdue, and how
+// many thank-yous are waiting?" dropped its second half. The model to copy: "Who should I call first today?",
+// a short list where every name, amount and step was right.
+//
+// Read in code before any model. A briefing word with no one named, or a question whose every part is one of the
+// count families below, is split into those facets; each line is the figure its screen shows, read the way the
+// single question reads it (screenCount.js, orgTotal.js, populations.js, Home's goal card), with its link:
+//   donors          the Donors tab                      overdue     the Tasks page
+//   money_month     Reports, gifts this month           thanks      Acknowledgments, gifts waiting
+//   money_fy        Reports, gifts this fiscal year     recurring   Recurring giving, a month
+//   lapsed          Reports > LYBUNT                    goal        Home's goal bar, what is left
+// A briefing ends with "Who to call first", the first three of "Who should I call first today?" (todayAsk.js).
+// A facet that can't be read says so in its own line; the others still answer. The opening sentence is a template;
+// with AI on, the model may write it (no figure in it: one with a digit is not used).
+"use strict";
+const SC = require("./screenCount");
+
+const BRIEFING = /\b(?:briefing|brief me|morning brief|daily brief|weekly brief|catch me up|bring me up to (?:date|speed)|how (?:are|'re) we doing|how (?:is|'s) (?:it|everything|the org(?:ani[sz]ation)?) (?:going|doing)|how are things(?: going)?|where do we stand|where are we at|state of (?:things|play|the org(?:ani[sz]ation)?)|(?:the |a )?rundown|(?:give me |the )?(?:big picture|overview|summary|snapshot) (?:of (?:things|today|the week|where we are))?|monday morning)\b/;
+// A briefing ABOUT someone is a person's brief (briefAsk.js): "brief me on Margaret", "a briefing for my call with Ada".
+const ABOUT_SOMEONE = /\b(?:brief(?:ing)?|catch me up|rundown|summary|overview|snapshot)\s+(?:me\s+)?(?:on|about|for|of)\s+(?!(?:today|this (?:week|morning|month)|the (?:week|day|month|org(?:ani[sz]ation)?|team|board)|things|everything|where we are|us|our org(?:ani[sz]ation)?|monday)\b)\S/;
+
+const FACETS = [
+  { key: "overdue", label: "Overdue tasks", re: /\b(?:overdue|past due|late)\b(?:\s+(?:tasks?|to-?dos?))?|\btasks?\b[^,;]*\b(?:overdue|past due|late)\b/ },
+  { key: "thanks", label: "Thank-yous waiting", re: /\bthank(?:-| )?yous?\b|\bunthanked\b|\backnowledg\w*|\bthanks? (?:waiting|owed|due|to (?:send|write))\b/ },
+  { key: "recurring", label: "Recurring", re: /\brecurring\b|\bmonthly (?:gifts?|givers?|donors?|revenue|plans?)\b|\bsustainers?\b|\bmrr\b/ },
+  { key: "lapsed", label: "Lapsed (LYBUNT)", re: /\blapsed\b|\blybunt\b|\bstopped giving\b/ },
+  { key: "goal", label: "Goal", re: /\bgoal\b|\btarget\b/ },
+  { key: "call", label: "Who to call first", re: /\bwho (?:to|should i|do i) call\b|\bcall first\b|\bcalls? to make\b/ },
+  { key: "money_month", label: "Money this month", re: /\b(?:money|raised|raise|giving|gifts?|revenue|income|donations?|came in|brought in)\b[^,;]*\bthis month\b|\bthis month'?s?\s+(?:money|giving|gifts|total|revenue|income|donations)\b|\bmonth to date\b|\bmtd\b/ },
+  { key: "money_fy", label: "Money this fiscal year", re: /\b(?:money|raised|raise|giving|gifts?|revenue|income|donations?)\b[^,;]*\bthis (?:fiscal )?year\b|\byear to date\b|\bytd\b|\bthis (?:fiscal )?year'?s?\s+(?:money|giving|total)\b/ },
+  { key: "donors", label: "Donors", re: /\bdonors?\b|\bdonor count\b|\bhow many people\b/ },
+];
+const DEFAULT = ["donors", "money_month", "money_fy", "overdue", "thanks", "recurring", "lapsed", "goal"];
+const tidy = s => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[?.!]+\s*$/, "").replace(/\s+/g, " ").trim();
+
+// The facets one clause names (a clause names one; "money this month" is money, never donors).
+function facetOf(clause) {
+  for (const f of FACETS) if (f.re.test(clause)) return f.key;
+  return null;
+}
+function facetsIn(t) {
+  const out = [];
+  for (const part of t.split(/\s*(?:,|;|:|\band\b|\bplus\b|\balso\b|\bthen\b)\s*/)) {
+    const k = part.trim() ? facetOf(part) : null;
+    if (k && !out.includes(k)) out.push(k);
+  }
+  return out;
+}
+
+// { kind: "briefing", facets, full, words } or null.
+function read(text) {
+  const t = tidy(text);
+  if (!t || t.length > 400) return null;
+  if (BRIEFING.test(t) && !ABOUT_SOMEONE.test(t)) {
+    const named = facetsIn(t.replace(BRIEFING, " "));
+    const facets = named.length ? [...named.filter(k => k !== "call"), "call"] : [...DEFAULT, "call"];
+    return { kind: "briefing", facets, full: true, words: String(text || "").trim() };
+  }
+  // A question in parts, every part one of the families: "how many tasks are overdue, and how many thank-yous are waiting?"
+  if (!/^(?:(?:and|so|ok(?:ay)?)[,\s]+)?(?:how many|how much|what(?:'s| is| are)|give me|tell me|show me)\b/.test(t)) return null;
+  const parts = t.split(/\s*(?:,\s*(?:and\s+)?|;\s*|\band (?=how |what |who |the |our |my )|\bplus\b)\s*/).map(x => x.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  const keys = parts.map(facetOf);
+  if (keys.some(k => !k) || new Set(keys).size < 2) return null;
+  return { kind: "briefing", facets: [...new Set(keys)], full: false, words: String(text || "").trim() };
+}
+
+const firstSentence = s => { const m = /^(.+?[.!?])(?:\s|$)/.exec(String(s || "")); return (m ? m[1] : String(s || "")).trim(); };
+
+// One facet: { label, line, link? } from the read the single question makes.
+async function facetLine(key, { get, query, orgId, role }) {
+  const label = (FACETS.find(f => f.key === key) || {}).label || key;
+  const cant = { label, line: `${label}: I can't read that one here just now; ask it on its own.`, cant: true };
+  try {
+    if (["donors", "overdue", "thanks", "recurring"].includes(key)) {
+      const st = { donors: { family: "people", which: "donors" }, overdue: { family: "tasks", which: "overdue" },
+        thanks: { family: "unthanked", which: "gifts" }, recurring: { family: "recurring", which: "money" } }[key];
+      const o = await SC.run({ kind: "screen_count", ...st }, { get, role });
+      return o && o.short ? { label, line: `${label}: ${o.short}.`, link: o.link } : cant;
+    }
+    if (key === "money_month" || key === "money_fy") {
+      const period = key === "money_month" ? { kind: "dates", said: "this month" } : { kind: "fiscal", said: "this fiscal year", arg: "this" };
+      const o = await require("./orgTotal").run({ kind: "period_total", period }, { query, orgId });
+      const part = o && o.answer && o.answer.parts && o.answer.parts[0];
+      if (!part) return o && o.line && !/couldn't/.test(o.line) ? { label, line: `${label}: ${firstSentence(o.line)}` } : cant;
+      const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
+      return { label, line: `${label}: ${usd(part.cents)} ${o.answer.period.words}.`, link: o.link };
+    }
+    if (key === "lapsed") {
+      const o = await require("./populations").populationAnswer("lybunt", { get, query, orgId });
+      return o && o.line && !/couldn't/.test(o.line) ? { label, line: `${label}: ${firstSentence(o.line)}`, link: o.link || { tab: "reports", report: "lybunt" } } : cant;
+    }
+    if (key === "goal") {
+      const o = await require("./whyRows").homeAnswer("goal_left", get, null);
+      if (o && o.line) return { label, line: `${label}: ${firstSentence(o.line)}`, link: o.link };
+      const one = (((await get("/home/annual-goal")).body || {}).running || [])[0];
+      if (one) { const c = await require("./campaignAsk").run({ id: one.id, of: "campaign", name: one.name }, { query, orgId, get }); if (c && c.line) return { label, line: `${label}: ${firstSentence(c.line)}`, link: c.link }; }
+      return { label, line: `${label}: no goal is set on Home or running.` };
+    }
+    if (key === "call") {
+      const o = await require("./todayAsk").run({ kind: "today_plan" }, { get });
+      const ppl = o && o.answer && Array.isArray(o.answer.people) ? o.answer.people.slice(0, 3) : [];
+      if (!ppl.length) return { label, line: `${label}: no one is waiting on you today (This week's five is done and the Thread has nothing due).`, link: o && o.link };
+      return { label, line: `${label}: ${ppl.map((p, i) => `${i + 1}. ${p.name}: ${String(p.reason || "").replace(/\s*\((?:This week's five|The Thread's Today)\)\s*$/, "")}`).join(" ")}`,
+        link: { tab: "donor", donorId: ppl[0].donorId }, answer: { ...o.answer, people: ppl, count: ppl.length } };
+    }
+  } catch (e) { return cant; }
+  return cant;
+}
+
+const OPEN_TEMPLATE = { full: "Here's where things stand, each figure the one its screen shows.", part: "Here are both answers, each the figure its screen shows." };
+
+// Logs the opening line, then one line per facet. `opener(lines)`: the model's opening sentence, or null.
+async function run(st, { log, save, get, query, orgId, role, opener = null }) {
+  const lines = [];
+  for (const key of st.facets) lines.push(await facetLine(key, { get, query, orgId, role }));
+  let open = st.facets.length > 2 || st.full ? OPEN_TEMPLATE.full : OPEN_TEMPLATE.part;
+  if (opener && st.full) { const said = await Promise.resolve(opener(lines.map(l => l.line))).catch(() => null); if (said && !/\d/.test(said) && said.length < 240) open = said; }
+  let last = await log({ kind: "answer", state: "done", line: open });
+  for (const l of lines) {
+    last = await log({ kind: "answer", state: l.cant ? "refused" : "done", line: l.line, ...(l.link ? { link: l.link } : {}) });
+    if (l.answer) await save(last, l.answer);
+  }
+  return last;
+}
+
+// With AI on, the opening sentence only: no figure, no name, a few words over the lines already read. Off, or a
+// sentence carrying a digit, or any failure: null (the template stands). Through the AI switch (`gate`).
+async function aiOpener(orgId, lines, { gate, model }) {
+  const g = gate ? await gate : null;
+  if (!g || !g.ok) return null;
+  try {
+    const { anthropicFor } = require("../ai/aiClient");
+    const msg = await anthropicFor(orgId).messages.create({ model, max_tokens: 80, thinking: { type: "disabled" },
+      system: "Write ONE short, plain opening sentence for a nonprofit director's briefing, over the lines given. No numbers, no amounts, no names, no dates. Under 20 words.",
+      messages: [{ role: "user", content: lines.join("\n") }] }, { timeout: 4000, maxRetries: 0 });
+    const t = (msg.content || []).filter(b => b.type === "text").map(b => b.text).join(" ").replace(/\s+/g, " ").trim();
+    return t && !/\d|\$/.test(t) ? t : null;
+  } catch (e) {
+    await require("../ai/aiClient").recordAiFallback(orgId, "atlas.briefing", e).catch(() => {});
+    return null;
+  }
+}
+
+module.exports = { read, run, aiOpener, facetsIn, FACETS };

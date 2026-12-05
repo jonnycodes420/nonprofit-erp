@@ -2757,6 +2757,54 @@
    "why": "the follow-up was read fresh; it now counts the last answer's gifts in its period and says the period"
   },
   {
+   "id": "W-1205-Atlas-01",
+   "status": "fixed",
+   "build": "ATLAS-17",
+   "test": "tests/fleet/W-1205-Atlas-01.test.js",
+   "words": "'How much did Harborlight raise this year?' in the walk org answered the walk org's figure with a green check, Harborlight never mentioned",
+   "why": "no reader for another org's name; now answered for the signed-in org only, said so, never checked done"
+  },
+  {
+   "id": "W-1205-Atlas-02",
+   "status": "fixed",
+   "build": "ATLAS-17",
+   "test": "tests/fleet/W-1205-Atlas-02.test.js",
+   "words": "'Who is our biggest donor?' refused or gave the Everyone count while Fenwick Holdings, Inc. tops the Donors page; the org filter matched 2 records",
+   "why": "no reader (read as a person's name), and kind was empty on orgs added by hand; now the Donors page's Lifetime sort and one organization rule"
+  },
+  {
+   "id": "W-1205-Atlas-03",
+   "status": "fixed",
+   "build": "ATLAS-17",
+   "test": "tests/fleet/W-1205-Atlas-03.test.js",
+   "words": "'How many thank-you drafts are ready?' said 214 drafted of 214 (170 drafts); recurring revenue each month said $0 in 0 gifts",
+   "why": "drafts counted gifts that had a draft, and the recurring reader missed the wording; now drafts listed and the Recurring page's month"
+  },
+  {
+   "id": "W-1205-Atlas-04",
+   "status": "fixed",
+   "build": "ATLAS-17",
+   "test": "tests/fleet/W-1205-Atlas-04.test.js",
+   "words": "'How much has Fenwick Holdings given in total?' sometimes 'no one named Fenwick Holdings'; 'How many gifts was that?' gave the fiscal-year count",
+   "why": "Ask lacked the short-form match; a follow-up kept no person subject; now both"
+  },
+  {
+   "id": "W-1205-Atlas-05",
+   "status": "fixed",
+   "build": "ATLAS-17",
+   "test": "tests/fleet/W-1205-Atlas-05.test.js",
+   "words": "Cornelius showed $1,125 this fiscal year against $1,110 lifetime",
+   "why": "the gifts listed under the fiscal total left out a refund the total netted; now the refund is listed and the listing must foot"
+  },
+  {
+   "id": "W-1205-Atlas-06",
+   "status": "fixed",
+   "build": "ATLAS-17",
+   "test": "tests/fleet/W-1205-Atlas-06.test.js",
+   "words": "Briefings and 'What changed this week?' refused; a two-part question dropped its second part",
+   "why": "no reader; now a briefing assembles the facets Atlas already answers, and the week is each kind's figure"
+  },
+  {
    "id": "W-1205-Thanks-01",
    "status": "fixed",
    "build": "SAFE-4",

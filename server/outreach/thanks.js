@@ -364,7 +364,7 @@ app.get("/acknowledgments/backlog", requireAuth, wrap(async (req, res) => {
   const all = await TB.backlog(query, orgId, since);
   const sinceWords = orgTime.formatCivil(since);
   res.json({
-    days, cutoff, since, waiting: { n: all.n, cents: all.cents, drafted: all.drafted }, older,
+    days, cutoff, since, waiting: { n: all.n, cents: all.cents, drafted: all.drafted, ready: all.ready }, older,   // ATLAS-17: `ready` is the drafts listed (READY), `drafted` the gifts in them
     // The one sentence under the count, per BUILD-97 Part 2, and how it differs from Home's count.
     sentence: `${older.toLocaleString("en-US")} of the ${all.n.toLocaleString("en-US")} ${all.n === 1 ? "gift" : "gifts"} waiting to be thanked since ${sinceWords} arrived more than ${days === 1 ? "a day" : days + " days"} ago. An administrator can change the number of days here.`,
     definition: TB.SENTENCE,

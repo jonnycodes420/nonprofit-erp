@@ -90,7 +90,7 @@ async function spanOf(period, { org, today }) {
   }
   if (!p || !p.from) return { cant: `I couldn't read "${period.said}" as dates.` };
   if (p.from > today) return { cant: "That period hasn't started yet, so nothing has been raised in it." };
-  return { from: p.from, to: cap(p.to), words: `${p.words}${sofar(p.to)} (${PW.spanWords(p.from, cap(p.to))})` };
+  return { from: p.from, to: cap(p.to), words: `${p.words}${/ so far$/.test(p.words) ? "" : sofar(p.to)} (${PW.spanWords(p.from, cap(p.to))})` };   // ATLAS-17: never "so far so far"
 }
 
 // { line, answer, link } for the step.
