@@ -123,7 +123,7 @@ async function sign(req, link, b) {
   const email = link.order_json.signerEmail;
   await run(`INSERT INTO order_signatures (id, org_id, start_link_id, order_number, order_version, snapshot, snapshot_sha256, terms_version,
                signer_name, signer_title, signer_email, signed_at, ip, user_agent, first_charge_at, created_by, created_by_name,
-               org_name_signed, mailing_address, signer_phone, billing_name, billing_email, agreed)
+               signed_org_name, mailing_address, signer_phone, billing_name, billing_email, agreed)
              VALUES (?,?,?,?,?,?::jsonb,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb)`,
     [osgId, link.org_id, link.id, link.order_number, Number(link.order_version) || 1, JSON.stringify(snapshot), snapshotSha256, O.TERMS_VERSION,
      name, title, email, signedAt, ipOf(req), uaOf(req), firstChargeAt.toISOString(), ACTOR, name,

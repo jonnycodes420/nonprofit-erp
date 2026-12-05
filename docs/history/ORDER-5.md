@@ -20,7 +20,7 @@ answers.
 - **One-page order form** (`client/src/pages/order/OrderView.jsx`, `server/onboard/order.js` `planTable`,
   `orderRoutes.js` `sign`): the mockup's sections in order. The snapshot carries `plan`, `charges`, `boxes` and
   `stewardSigns`, so the page, the PDF and the hash agree. Signing needs all three boxes; what she filled in is kept on
-  `order_signatures` (`org_name_signed`, `mailing_address`, `signer_phone`, `billing_name`, `billing_email`, `agreed`).
+  `order_signatures` (`signed_org_name`, `mailing_address`, `signer_phone`, `billing_name`, `billing_email`, `agreed`).
   The billing email gets Steward's own reminders (`billingContact.js`) and is the Stripe customer's email.
 - **Agreement linked** (`/agreement`, `AgreementPage.jsx`): the page snapshot carries `{version, sha256, url}` and no
   body; the sha pins the text. `withAgreementText` adds the body to the signed record only, so the PDF and

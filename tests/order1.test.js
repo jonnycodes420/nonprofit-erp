@@ -292,7 +292,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   ok("§3 ORDER-5: signing alone sends nothing (the one signed copy waits for the card)", mails3.length === 0, mails3.map(m => ({ to: m.to, subject: m.subject })));
   ok("§3 ORDER-5: the fields she filled in are kept on her signature (address, phone, billing contact, the three boxes)",
     g && g.mailing_address === "14 Bridle Path, Alder Creek, KY 40390" && g.signer_phone === "(859) 555-0142" && g.billing_name === "Hollis Grange"
-    && g.billing_email === "books@alder-riding.example" && g.org_name_signed === "Alder Creek Riding" && g.agreed && g.agreed.agreement && g.agreed.renewal && g.agreed.charge
+    && g.billing_email === "books@alder-riding.example" && g.signed_org_name === "Alder Creek Riding" && g.agreed && g.agreed.agreement && g.agreed.renewal && g.agreed.charge
     && g.snapshot.customer && g.snapshot.customer.billingEmail === "books@alder-riding.example" && g.snapshot.billingEmail === "books@alder-riding.example", g && { a: g.mailing_address, b: g.billing_email, agreed: g.agreed });
   ok("§3 ORDER-5: the signed PDF carries the form's fields, the boxes, Steward's signature line and the Agreement's full text after the order",
     text.includes("14 Bridle Path") && text.includes("books@alder-riding.example") && text.includes("[x]") && text.includes("For Steward Software LLC")

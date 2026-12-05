@@ -7,7 +7,7 @@
 //   users.first_password_skipped_at   .makeAdmin) has no password she knows. True until she chooses one (the
 //                                     welcome screen, Forgot password, or Settings); "Skip for now" stamps the
 //                                     skip, once. Null/false on every other account.
-//   order_signatures.org_name_signed  item 2: what she filled in on the order form, kept on her signature (the
+//   order_signatures.signed_org_name  item 2: what she filled in on the order form, kept on her signature (the
 //   order_signatures.mailing_address  table is append-only; these are written with the row, never after):
 //   order_signatures.signer_phone     the organization's name and mailing address, her phone, and the billing
 //   order_signatures.billing_name     contact (blank means the signer). billing_email is where renewal notices
@@ -18,7 +18,7 @@
 async function run(pool) {
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS first_password_due BOOLEAN NOT NULL DEFAULT false`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS first_password_skipped_at TIMESTAMPTZ`);
-  for (const c of ["org_name_signed", "mailing_address", "signer_phone", "billing_name", "billing_email"]) {
+  for (const c of ["signed_org_name", "mailing_address", "signer_phone", "billing_name", "billing_email"]) {
     await pool.query(`ALTER TABLE order_signatures ADD COLUMN IF NOT EXISTS ${c} TEXT`);
   }
   await pool.query(`ALTER TABLE order_signatures ADD COLUMN IF NOT EXISTS agreed JSONB`);
