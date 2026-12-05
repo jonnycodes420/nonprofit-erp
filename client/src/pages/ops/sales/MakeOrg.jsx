@@ -11,24 +11,26 @@ export default function MakeOrg({ dealId, m, reload }) {
   const [msg, setMsg] = useState(null);
   const [err, setErr] = useState(null);
   if (!m || (!m.can && !m.made)) return null;
-  const press = async (path, after) => {
+  const id = encodeURIComponent(dealId);
+  const press = async (undo, after) => {
     if (busy) return;
     setBusy(true); setErr(null);
     try {
-      const r = await apiFetch(`/ops/sales/deals/${encodeURIComponent(dealId)}/${path}`, { method: "POST", body: "{}" });
+      const r = undo ? await apiFetch(`/ops/sales/deals/${id}/steward-org/undo`, { method: "POST", body: "{}" })
+                     : await apiFetch(`/ops/sales/deals/${id}/steward-org`, { method: "POST", body: "{}" });
       setMsg(after(r)); reload();
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };
   if (m.can) return <div data-sales-make-org="1" style={{ marginTop: 8 }}>
-    <button type="button" style={btn} disabled={busy} onClick={() => press("steward-org", r => r.says)} data-sales-make-org-button="1">{busy ? "Making it…" : "Make their Steward org"}</button>
+    <button type="button" style={btn} disabled={busy} onClick={() => press(false, r => r.says)} data-sales-make-org-button="1">{busy ? "Making it…" : "Make their Steward org"}</button>
     <p style={{ ...says, marginTop: 6 }}>{m.says}</p>
     {msg ? <p style={says} data-sales-make-org-says="1">{msg}</p> : null}
     {err ? <div style={{ fontSize: 12 }}><span style={brassTag}>Not done</span> {err}</div> : null}
   </div>;
   return <div data-sales-made-org={m.made.orgId} style={{ marginTop: 8 }}>
     <p style={says}>{m.says}</p>
-    {m.undo ? <button type="button" style={{ ...link, fontSize: 12 }} disabled={busy} onClick={() => press("steward-org/undo", r => r.says)} data-sales-make-org-undo="1">Undo</button> : null}
+    {m.undo ? <button type="button" style={{ ...link, fontSize: 12 }} disabled={busy} onClick={() => press(true, r => r.says)} data-sales-make-org-undo="1">Undo</button> : null}
     {msg ? <p style={says} data-sales-make-org-says="1">{msg}</p> : null}
     {err ? <div style={{ fontSize: 12 }}><span style={brassTag}>Not done</span> {err}</div> : null}
   </div>;
