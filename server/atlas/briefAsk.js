@@ -36,7 +36,13 @@ function read(text, all) {
     if (n.length < 3) continue;
     if ((f === n || f.startsWith(n + " ")) && (!best || n.length > flat(best.name).length)) best = p;
   }
-  if (!best) return null;
+  // ATLAS-16 item 6: the short form of an organisation's name ("Fenwick Holdings" for "Fenwick Holdings, Inc.").
+  if (!best) {
+    const ks = require("./orgNames").matches(said, all);
+    if (ks.length === 1) return [{ kind: "about", who: ks[0].name, exactId: ks[0].id, target: "", amountWords: "", whenWords: "", how: "", words: text }];
+    if (ks.length > 1) return [{ kind: "about", who: said, target: "", amountWords: "", whenWords: "", how: "", words: text }];   // resolvePerson offers each
+    return null;
+  }
   // The record her words name, whole: one record with that name is that person (no second reading of the name).
   const same = (all || []).filter(p => flat(p && p.name) === flat(best.name));
   return [{ kind: "about", who: best.name, ...(same.length === 1 ? { exactId: same[0].id } : {}), target: "", amountWords: "", whenWords: "", how: "", words: text }];
