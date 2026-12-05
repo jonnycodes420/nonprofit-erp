@@ -515,6 +515,16 @@ async function agentDraftsLeg() {
   const fg = (fa.reasons || []).find(r => r.key === "gifts");
   ok("§9 Ask: the funder gave the first instalment this year", fg && fg.cents === inst[0].amountCents, { sentence: fa.sentence, fg });
 
+  // ── SAFE-4 item 2: Wren's membership is set to end at its term: still current on her record, said there,
+  //    no renewal note at the term, and Undo clears it. Red on main: the term-end choice is ignored (cancelled now).
+  const ce = await api("POST", `/memberships/${mem.id}/cancel`, dana, { when: "term_end" });
+  const mm = (await api("GET", `/donors/${W}/memberships`, dana)).body || {};
+  ok("§SAFE-4 set to end at its term: still current on her record, and the record says it will not renew",
+    ce.status === 200 && mm.current && mm.current.id === mem.id && mm.current.ends_at_term === true && /won't renew|will not renew|ends/i.test(ce.body.sentence || ""), { ce: ce.body, cur: mm.current });
+  const ue = await api("POST", ce.body.undo.path, dana, ce.body.undo.body);
+  const [memAfter] = await q(`SELECT status, ends_at_term FROM memberships WHERE id=$1`, [mem.id]);
+  ok("§SAFE-4 …and Undo leaves it current, renewing as before", ue.status === 200 && memAfter.status === "active" && !memAfter.ends_at_term, { ue: ue.body, memAfter });
+
   await agentDraftsLeg();
 
   await wipe();

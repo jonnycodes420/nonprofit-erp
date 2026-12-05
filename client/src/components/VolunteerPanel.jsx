@@ -17,7 +17,8 @@ import { displayOrgDate } from "../lib/orgDay";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import TimeInput from "./inputs/TimeInput";   // FLOWS-5: a time as she types it
 import { VolunteerStatusRecord } from "./volunteers/VolunteerStatusRecord";   // VOL-3: status, and the record editable
-import { saveHours } from "../lib/hoursEntry";   // INPUT-1: over 16 hours asks first
+import { saveHours } from "../lib/hoursEntry";
+import { removeOne } from "./RemoveMenu";   // SAFE-4 item 6: Remove asks, and Undo brings it back   // INPUT-1: over 16 hours asks first
 
 const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink };
 
@@ -86,9 +87,9 @@ export function VolunteerPanel({ donor, isReadOnly, always = false }) {
     if (!(await saveHours(`/volunteer-shifts/${edit.id}`, "PATCH", entryBody(edit)))) return;
     setEdit(null); setMsg("Changed.");
   }, "That change did not save.");
-  const remove = s => act(async () => {
-    await apiFetch(`/volunteer-shifts/${s.id}`, { method: "DELETE" }); setMsg(`Removed ${s.hours} hours on ${displayDate(s.date)}.`);
-  }, "That did not come off.");
+  // SAFE-4 item 6: the one Remove (confirm, trash, Undo), never a bare DELETE.
+  const remove = s => { setMsg(""); return removeOne({ kind: "volunteer_hours", id: s.id, onDone: () => { load(); loadProf(); changed(); },
+    onError: m => setMsg(m) }); };
   const download = () => {
     const token = localStorage.getItem("npe_token");
     fetch(`${API}/donors/${donor.id}/volunteer-hours.csv${qs ? "?" + qs : ""}`, { headers: { Authorization: "Bearer " + token } })

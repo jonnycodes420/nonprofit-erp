@@ -72,6 +72,8 @@ const RULES = [
   // LETTERS-1: "Mark these as sent" stamps each printed gift's acknowledgment (and its thank-you when she says so).
   [/^\/letters\/giving\/mark\b/, ["gift", "person", "task", "draft"]],
   [/^\/fundraising\/(campaigns?|appeals?|goals?)\b/, ["totals", "gift", "pledge"]],
+  // SAFE-4 item 3: Turn off peer-to-peer (and its Undo) unpublishes supporter pages, whose raised figures are totals.
+  [/^\/(giving-pages\/[^/]+\/p2p\/off|p2p-off\/[^/]+\/undo)\b/, ["org", "totals"]],
   // COMMS-3: "Set stages for your top 40" gives people a stage and puts them on her board.
   [/^\/pipeline\/stage-top\b/, ["person", "totals"]],
   [/^\/(atlas|tell|voice|memos?|requests)\b/, ALL],

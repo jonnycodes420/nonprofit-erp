@@ -156,10 +156,15 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   from late-pledge threads and reminders, because Steward never chases a company. (BUILD-98)
 - **A tribute honouree is a record when one exists, otherwise a name.** Imports never invent a record
   for a memorial; the notice module is handed no amount and Steward never sends it. (BUILD-98)
-- **Nothing on the deposit sheet is placed by guess.** Four states; an unmatched memo never becomes
+- **Nothing on the deposit sheet is placed by guess.** Five states (SAFE-4 added on_file); an unmatched memo never becomes
   General; a blank memo takes `orgs.default_fund_id` only if someone chose one. (BUILD-88b)
 - **The deposit gate is on the server.** `/deposits/plan` writes nothing; `/deposits/commit` re-plans
   and writes from `plan.lines`, never the client's copy; key attachments by line number. (BUILD-88b, BUILD-95)
+- **The deposit sheet uses the importer's person match and duplicate rule** (`server/imports/depositKnown.js`). A name
+  that matches someone on file is never a new person; the same person, cents and date as a gift on file is `on_file`
+  ("Already on file: …"), counts toward the slip, and is written only on "Record it anyway". (SAFE-4)
+- **A refund cancels the gift's waiting thank-you as a delete does** (in full: voided; in part: noted), each a
+  write_effects effect so Undo refund restores it (`server/donors/refundThanks.js`). (SAFE-4)
 - **"On a deposit" is one fragment (FIX-59, NUMBERS-3).** A gift is on a deposit when a deposit run holds it or it
   has a `deposited_on`: `shared/numbers/deposited.js` `DEPOSITED` / `NOT_DEPOSITED`, read by Finance, month close,
   the bookkeeper's file, the deposits file and QuickBooks. Finance's "Imported gifts waiting for a deposit · They

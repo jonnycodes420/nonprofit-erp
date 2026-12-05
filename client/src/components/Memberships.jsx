@@ -11,6 +11,8 @@
 // Every count carries its sentence on hover, from the server.
 
 import RemoveMenu from "./RemoveMenu";
+import { askConfirm } from "./ConfirmDialog";   // SAFE-4 item 2: Cancel membership asks once
+import { offerUndo } from "./EditHistory";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import { Figure } from "./Figure";
 import { useState, useEffect } from "react";
@@ -76,6 +78,19 @@ export function MembershipPanel({ donor, isReadOnly, onChanged, bare = false }) 
       setForm(null); setMsg(r?.sentence || ""); load(); onChanged && onChanged();
     } catch (e) { setMsg(errorMessage(e, "That membership did not save.")); }
   };
+  // SAFE-4 item 2: Cancel membership, today or at term end, with Undo (server/memberships/cancel.js words the confirm).
+  const cancelIt = async () => {
+    setMsg("");
+    try {
+      const q = await apiFetch(`/memberships/${cur.id}/cancel`);
+      const a = await askConfirm({ title: q.title, body: q.body, yes: q.today, alt: q.termLabel || undefined, no: "Keep it", danger: true });
+      if (!a) return;
+      const r = await apiFetch(`/memberships/${cur.id}/cancel`, { method: "POST", body: JSON.stringify({ when: a === "alt" ? "term_end" : "today" }) });
+      setMsg(r.sentence || ""); load(); onChanged && onChanged();
+      if (r.undo) offerUndo({ message: r.sentence, listed: true, undoAction: async () => {
+        const y = await apiFetch(r.undo.path, { method: "POST", body: JSON.stringify(r.undo.body || {}) }); setMsg((y && y.sentence) || ""); load(); onChanged && onChanged(); return y; } }, "membership");
+    } catch (e) { setMsg(errorMessage(e, "The membership was not cancelled.")); }
+  };
   const chosen = form && levels.find(l => l.id === form.levelId);
   // FIX-14 Part 3 — never a member and nothing being typed: one line and its add button.
   if (!data.memberships.length && !form) return (
@@ -97,6 +112,7 @@ export function MembershipPanel({ donor, isReadOnly, onChanged, bare = false }) 
           <div style={{ fontSize: 12, color: T.ink3 }}>
             Member since {displayDate(cur.joined_on)}{cur.expires_on ? ` · through ${displayDate(cur.expires_on)}` : " · lifetime"}
           </div>
+          {cur.ends_at_term && <div data-testid="membership-ends" style={{ fontSize: 12, color: T.ink }}>Ends {displayDate(cur.expires_on)} and won't renew.</div>}
         </div>
       ) : (
         <div style={{ fontSize: 13, color: T.ink3 }}>
@@ -118,6 +134,8 @@ export function MembershipPanel({ donor, isReadOnly, onChanged, bare = false }) 
       {!isReadOnly && cur && cur.expires_on && levels.length > 0 && !form && (
         <button style={{ ...quietBtn, alignSelf: "flex-start" }} data-testid="membership-renew"
           onClick={() => setForm({ renew: true, levelId: levels.some(l => l.id === cur.level_id) ? cur.level_id : levels[0].id, paymentMethod: "", key: newKey() })}>Renew</button>)}
+      {!isReadOnly && cur && !form && (
+        <button style={{ ...quietBtn, alignSelf: "flex-start" }} data-testid="membership-cancel" onClick={cancelIt}>Cancel membership</button>)}
       {form && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

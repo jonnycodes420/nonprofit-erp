@@ -22,7 +22,9 @@
 
 const { newId } = require("../shared/newId");
 
-const KINDS = new Set(["receipt_voided", "receipt_issued", "plan_advanced", "journey_completed", "step_closed", "step_opened", "attendee_quantity"]);
+// SAFE-4: p2p_turned_off and fundraiser_hidden (Turn off peer-to-peer), task_voided and task_noted (a refund's thank-you task).
+const KINDS = new Set(["receipt_voided", "receipt_issued", "plan_advanced", "journey_completed", "step_closed", "step_opened", "attendee_quantity",
+  "p2p_turned_off", "fundraiser_hidden", "task_voided", "task_noted"]);
 
 // table → the columns a reverse may put back. Nothing else is ever written.
 const RESTORABLE = {
@@ -31,7 +33,9 @@ const RESTORABLE = {
   cultivation_plans: ["status", "closed_at"],
   threads: ["closed_at", "close_kind", "close_reason", "closing_interaction_id"],
   // POLISH-11: a touch that closes a person's next step when that step is a task.
-  tasks: ["done", "completed_at", "completed_by_name"],
+  tasks: ["done", "completed_at", "completed_by_name", "voided_at", "voided_reason", "notes"],   // SAFE-4: a refund voids or notes the thank-you task
+  giving_pages: ["p2p_enabled"],   // SAFE-4: Turn off peer-to-peer
+  peer_fundraisers: ["status"],    // SAFE-4: its supporter pages, unpublished with it
   event_attendees: ["status", "quantity", "level_id", "registration_gift_id", "sponsor_pledge_id", "recognition", "gift_amount"],
 };
 
@@ -45,7 +49,9 @@ const onClient = (client, queryTx, runTx) => ({
 const pick = (row, cols) => {
   if (!row) return null;
   const o = {};
-  for (const c of cols) o[c] = row[c] === undefined ? null : row[c];
+  // SAFE-4: only the columns the caller gave. A partial `before` (touchUndo's task) must never put
+  // NULL into a column it did not record (tasks.notes, added to RESTORABLE by SAFE-4).
+  for (const c of cols) if (Object.prototype.hasOwnProperty.call(row, c)) o[c] = row[c] === undefined ? null : row[c];
   return o;
 };
 
@@ -155,7 +161,8 @@ function keptSentence(results) {
   const kept = results.filter(r => !r.ok);
   if (!kept.length) return "";
   const WORD = { receipt_voided: "the voided receipt", receipt_issued: "the new receipt", plan_advanced: "a journey step",
-    journey_completed: "the journey", step_closed: "the next step", step_opened: "the next step it opened", attendee_quantity: "the guest list" };
+    journey_completed: "the journey", step_closed: "the next step", step_opened: "the next step it opened", attendee_quantity: "the guest list",
+    p2p_turned_off: "peer-to-peer", fundraiser_hidden: "a supporter page", task_voided: "the thank-you task", task_noted: "the thank-you task's note" };
   return kept.map(r => `${(WORD[r.kind] || "One change").replace(/^./, c => c.toUpperCase())} stayed as it is: ${r.why}.`).join(" ");
 }
 

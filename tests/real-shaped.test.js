@@ -39,6 +39,8 @@
 //      received against the same days last year and splits the pledges; the
 //      Offline box has no "?" inside parentheses; closing the import window
 //      tells the pages behind it.
+//   §S4 SAFE-4: a deposit line matching an imported gift (donor, amount, date), typed without ", Inc." or
+//      "The", is "Already on file" and left out; no new person; the truth check after.
 //   §FJ FIX-60: the combined Finding Joy workbook (jp-finding-joy-combined-443,
 //      its guest list and gifts in one file) into its own fresh org, against
 //      Jonathan's key (expected-finding-joy.json): 443 rows, 172 attended, 104
@@ -292,6 +294,9 @@ async function main() {
   // SAFE-2 item 6: REAL_SHAPED_ONLY=S6 runs §S6 alone (tests/lib/safe2ReceiptChecks.js); CI runs everything.
   const s6 = () => require("./lib/safe2ReceiptChecks").safe2Receipt({ ok, api, q, freshOrg, importJob, surfaces, BASE });
   if (process.env.REAL_SHAPED_ONLY === "S6") { await s6(); await closeDb(); summary(); return; }
+  // SAFE-4 item 4: REAL_SHAPED_ONLY=S4 runs §S4 alone (tests/lib/safe4DepositChecks.js); CI runs everything.
+  const s4 = () => require("./lib/safe4DepositChecks").safe4Deposit({ ok, api, q, freshOrg, importJob, surfaces });
+  if (process.env.REAL_SHAPED_ONLY === "S4") { await s4(); await closeDb(); summary(); return; }
   const ORG = "org_hs1real";
   const tok = await freshOrg(ORG, "Real-shaped (test)");
   const gSheets = await sheetsOf("jp-gift-history-287.xlsx");
@@ -743,6 +748,7 @@ async function main() {
   await i14();   // IMPORT-14: round 2
   await t1();   // TYPES-1: the fleet's typed file
   await s6();   // SAFE-2 item 6: the receipt foots on the trash-restore path
+  await s4();   // SAFE-4 item 4: the deposit sheet catches a gift already on file
   await s3();   // SAFE-3 item 2: an unclosed quote never loses a row silently
   await ledgerOne();   // LEDGER-1: one pipeline, Drift's heading, draft text, paged lists
   await h7Undo();   // HONEST-7 item 6: Undo takes every gift it wrote, or names the one it didn't

@@ -274,6 +274,10 @@ async function seedOrg(o, tag) {
     [`mat_${o}`, o, `d_${o}`, `${mark}-file.txt`]);
   await q(`INSERT INTO giving_pages (id,org_id,slug,title,status) VALUES ($1,$2,$3,$4,'active')`,
     [`gp_${o}`, o, `page-${tag}`, `Page ${tag}`]); // title deliberately public-safe
+  // SAFE-4 — a peer-to-peer turn-off of that org's page, so /p2p-off/:op/undo is crossed: org A undoing
+  // org B's turn-off would switch org B's campaign back on.
+  await q(`INSERT INTO write_effects (id,org_id,parent_kind,parent_id,kind,sentence,created_by,created_by_name)
+           VALUES ($1,$2,'p2p_off',$3,'write','Turned off peer-to-peer.',$4,'Tenant matrix')`, [`wfx_p2p_${o}`, o, `p2poff_${o}`, `system:tenant-matrix`]);
   await q(`INSERT INTO peer_fundraisers (id,org_id,giving_page_id,name,email,slug,status,edit_token) VALUES ($1,$2,$3,$4,$5,$6,'active',$7)`,
     [`pf_${o}`, o, `gp_${o}`, `Peer ${tag}`, `peer-${tag}@mx.local`, `peer-${tag}`, crypto.randomBytes(32).toString("hex")]);
   // BUILD-103 — a team on that org's giving page, so /p2p-teams/:id is
@@ -473,6 +477,7 @@ function bResolver(routePath, param) {
   // ENDPOINT and /webhooks/deliveries/:id is a DELIVERY. Resolved by the route
   // rather than by the segment, or the delivery probe would aim an endpoint id
   // at it and 404 for the wrong reason.
+  if (seg1 === "p2p-off" && param === "op") return `p2poff_${B}`;   // SAFE-4: Undo of org B's peer-to-peer turn-off (a write_effects header)
   if (seg1 === "calendar" && param === "id") return `cal_${B}`;
   if (seg1 === "home" && routePath.startsWith("/home/five/") && param === "id") return `wf_${B}`;   // HOME-7: a row of org B's week's five
   if (seg1 === "insights" && routePath.startsWith("/insights/outcome/") && param === "id") return `io_${B}`;   // NUMBERS-13 item 4: a move's outcome, reopened

@@ -2824,6 +2824,54 @@
    "build": "HONEST-7",
    "test": "tests/fleet/W-1205-Status-01.test.js",
    "words": "Headline 'Working now' sits over Stripe gift sync and Other syncs both 'Silent for 6 days'."
+  },
+  {
+   "id": "W-1205-Thanks-01",
+   "status": "fixed",
+   "build": "SAFE-4",
+   "test": "tests/fleet/W-1205-Thanks-01.test.js",
+   "words": "click Skip on a draft and let the toast expire (about 90 seconds). There is then no path back",
+   "why": "no screen read skipped drafts; Acknowledgments now has a Skipped list with Restore, and each Skip is a Recent changes line with Bring back"
+  },
+  {
+   "id": "W-1205-Members-01",
+   "status": "fixed",
+   "build": "SAFE-4",
+   "test": "tests/fleet/W-1205-Members-01.test.js",
+   "words": "Deleting the gift that paid for a membership does not cancel the membership, and no cancel or remove control for an active membership exists on any screen",
+   "why": "the cancel route had no screen and ignored a term end; the profile has Cancel membership (today or at term end, with Undo), and deleting the paying gift asks first"
+  },
+  {
+   "id": "W-1205-Peer-01",
+   "status": "fixed",
+   "build": "SAFE-4",
+   "test": "tests/fleet/W-1205-Peer-01.test.js",
+   "words": "'Turn it on' enables P2P immediately with no confirmation, and no disable control exists anywhere afterward",
+   "why": "only a turn-on existed; it now asks once, and Turn off on the same card unpublishes the supporter pages (refused while one has gifts), with Undo"
+  },
+  {
+   "id": "W-1205-Deposit-01",
+   "status": "fixed",
+   "build": "SAFE-4",
+   "test": "tests/fleet/W-1205-Deposit-01.test.js",
+   "words": "Enter a deposit line matching an existing posted gift exactly (donor, amount, date) ... Both parsed as brand-new gifts with no duplicate warning",
+   "why": "the deposit plan never read the org's gifts and matched names by its own key; it now runs the importer's person match and duplicate rule, and a match is 'Already on file', left out unless 'Record it anyway'"
+  },
+  {
+   "id": "W-1205-Refund-01",
+   "status": "fixed",
+   "build": "SAFE-4",
+   "test": "tests/fleet/W-1205-Refund-01.test.js",
+   "words": "Refunding a gift does not cancel its automatic thank-you task; deleting the gift does",
+   "why": "the refund never touched tasks; a full refund now voids the gift's waiting thank-you (a partial one notes it), each recorded so Undo refund restores it"
+  },
+  {
+   "id": "W-1205-Volunteers-01",
+   "status": "fixed",
+   "build": "SAFE-4",
+   "test": "tests/fleet/W-1205-Volunteers-01.test.js",
+   "words": "a shift Remove has no confirmation and no Undo",
+   "why": "two screens called DELETE /volunteer-shifts/:id themselves; both now go through the one Remove (the trash's question, then Undo)"
   }
  ]
 }

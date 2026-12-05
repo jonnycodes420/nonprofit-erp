@@ -51,7 +51,7 @@
     "server/insights/engagement.js": 3,
     "server/insights/insights.js": 15,
     "server/insights/insightsData.js": 1,
-    "server/majorGifts/routes.js": 9,
+    "server/majorGifts/routes.js": 7,
     "server/money/campaignMatch.js": 1,
     "server/money/capture.js": 2,
     "server/numbers/numbers.js": 7,

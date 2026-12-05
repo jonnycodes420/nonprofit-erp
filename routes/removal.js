@@ -242,7 +242,8 @@ function mount(ctx) {
   }
 
   const DONE = { delete: "Deleted", retire: "Retired", archive: "Archived", unassign: "Removed the winner of" };
-  const doneSentence = (p, K) => p.mode === "unassign" ? `Removed the winner of ${p.name}. The item is unassigned.`
+  const doneSentence = (p, K) => K.done && p.row ? K.done(p.row)   // SAFE-4: a kind may say it in its own words
+    : p.mode === "unassign" ? `Removed the winner of ${p.name}. The item is unassigned.`
     : K.people ? `Removed ${p.name}.` : `${DONE[p.mode]} the ${p.name} ${K.noun}.`;
 
 
@@ -318,6 +319,7 @@ function mount(ctx) {
     // FLOWS-20: a touch logged to many people, one line, undone with the toast's own call.
     rows.push(...await require("../server/donors/touchBatchChanges").recentBatchRows(query, orgId, userId));
     rows.push(...await require("../server/outreach/thankYouBatch").recentRows(query, orgId, userId));   // SAFE-3 item 5: Mark sent, with Undo
+    rows.push(...await require("../server/outreach/skippedThanks").recentRows(query, orgId, userId));   // SAFE-4 item 1: a skipped thank-you, with Undo
     // UNDO-1: a refund, a tick, a Done, a touch that closed a step: each write with side effects, and its Undo.
     rows.push(...await require("../server/effects/writeEffects").recentRows(query, orgId, userId));
     // POLISH-11: a volunteer marked former (or paused, or active again), undone for a day.

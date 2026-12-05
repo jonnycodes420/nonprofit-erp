@@ -118,10 +118,11 @@ async function walk(page, fx) {
     const hit = await page.waitForFunction(was => { const m = document.body.innerText.match(/([\d,.]+) hours? given so far/); return !!m && m[1] !== was; }, h0, { timeout: 4000, polling: 50 }).then(() => true).catch(() => false);
     results.push({ label: "…and the header's hours given so far move with it", ok: hit, h0, h1: await hoursSaid() });
   }
-  await seen("shift delete: Recent shifts → Remove → the row leaves", "DELETE", /^\/volunteer-shifts\/[^/]+$/, async () => {
+  // SAFE-4 item 6: Remove asks first ("Delete 6 hours on … for …?") and removes through the trash, with Undo.
+  await seen("shift delete: Recent shifts → Remove → Delete → the row leaves", "POST", /^\/volunteer-hub\/removals\/volunteer_hours\/[^/]+$/, async () => {
     await page.locator('[data-testid="vol-shift-row"]', { hasText: `walkrole ${tag}` }).first().locator('button[aria-label^="Remove the shift"]').click();
-    await page.waitForTimeout(250);
-    const c = page.locator('[role=dialog] button:has-text("Remove"), [role=alertdialog] button:has-text("Remove")');
+    await page.waitForSelector('[role=dialog] button:has-text("Delete"), [role=alertdialog] button:has-text("Delete")', { timeout: 4000 }).catch(() => {});
+    const c = page.locator('[role=dialog] button:has-text("Delete"), [role=alertdialog] button:has-text("Delete")');
     if (await c.count()) await c.last().click();
   }, t => ![...document.querySelectorAll('[data-testid="vol-shift-row"]')].some(r => r.innerText.includes(`walkrole ${t}`)), tag);
   results.push({ label: "…and the header's hours are back where they were (a logged and removed shift nets to nothing)", ok: (await hoursSaid()) === h0, h0, h1: await hoursSaid() });

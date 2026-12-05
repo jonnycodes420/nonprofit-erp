@@ -659,7 +659,7 @@ async function applyGiftAsMembershipRenewal({ orgId, donorId, giftId, amount, ac
       WHERE m.org_id=? AND m.donor_id=? AND m.status IN ('active','grace') AND m.expires_on IS NOT NULL
         AND l.active IS NOT FALSE AND round(l.price::numeric * 100)::bigint = ?
         AND l.term <> ALL(?::text[])   -- PARITY-2: a monthly level is never "due" from a plain gift
-        AND (m.status='grace' OR m.expires_on <= ?)
+        AND (m.status='grace' OR m.expires_on <= ?) AND m.ends_at_term IS NOT TRUE   -- SAFE-4: set to end, never renewed
       LIMIT 1`, [orgId, donorId, cents, MB.NO_RENEWAL_THREAD_TERMS, MB.addDaysCivil(today, renewalDays)]);
   if (!m) return null;
   return renewMembership({ orgId, membershipId: m.id, existingGiftId: giftId, source: "payment",
@@ -799,6 +799,9 @@ async function processMembershipRenewals(opts = {}) {
     out.orgs++;
     const today = opts.today || orgToday(org);                    // ORG_TZ_SEAM_OK
     const { renewalDays, graceDays } = await membershipSettings(org.id);
+    // SAFE-4 item 2: a membership set to end at its term is cancelled the day after, never in grace.
+    await query(`UPDATE memberships SET status='cancelled', cancelled_from=status, cancelled_at=NOW(), status_changed_on=?, updated_at=NOW()
+                  WHERE org_id=? AND status IN ('active','grace') AND ends_at_term IS TRUE AND expires_on IS NOT NULL AND expires_on < ?`, [today, org.id, today]);
     const g = await query(`UPDATE memberships SET status='grace', status_changed_on=?, updated_at=NOW()
                             WHERE org_id=? AND status='active' AND expires_on IS NOT NULL AND expires_on < ? RETURNING id`, [today, org.id, today]);
     const l = await query(`UPDATE memberships SET status='lapsed', status_changed_on=?, updated_at=NOW()
@@ -833,7 +836,7 @@ async function processMembershipRenewals(opts = {}) {
          JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
          JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id
         WHERE m.org_id=? AND m.status='active' AND m.expires_on BETWEEN ? AND ?
-          AND m.renewal_thread_for IS DISTINCT FROM m.expires_on
+          AND m.renewal_thread_for IS DISTINCT FROM m.expires_on AND m.ends_at_term IS NOT TRUE   -- SAFE-4: set to end, no renewal note
           AND l.term <> ALL(?::text[])   -- PARITY-2: a monthly level opens no thread
           AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE
           AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE AND d.do_not_solicit IS NOT TRUE

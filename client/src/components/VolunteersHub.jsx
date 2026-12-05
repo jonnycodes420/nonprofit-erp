@@ -22,6 +22,7 @@ import { apiFetch, API } from "../api";
 import { T, PageTitle, SectionTabs, EmptyState, Modal, activeMark } from "./shared";
 import { HoursImportModal, AddVolunteerModal } from "./VolunteerPanel";
 import { VolunteerImport } from "./VolunteerImport";
+import { removeOne } from "./RemoveMenu";   // SAFE-4 item 6
 import { parseFileToSheets } from "./DonorImport";
 import * as HOURS_PRESETS_MOD from "../../../shared/volunteerHours.js";
 import { errorMessage } from "../lib/domainError";
@@ -378,11 +379,9 @@ function ShiftsView({ roster, narrow, isReadOnly, onChanged, onOpen }) {
       else setMsg("That shift did not save just now. Try again in a moment.");
     }
   };
-  const remove = async id => {
-    setMsg("");
-    try { await apiFetch(`/volunteer-shifts/${id}`, { method: "DELETE" }); load(); onChanged(); }
-    catch (e) { setMsg(errorMessage(e, "That shift was not removed.")); }
-  };
+  // SAFE-4 item 6: the one Remove (confirm, trash, Undo), never a bare DELETE.
+  const remove = id => { setMsg(""); return removeOne({ kind: "volunteer_hours", id, onDone: () => { load(); onChanged(); },
+    onError: m => setMsg(m) }); };
   const via = s => s.via === "self" ? "the volunteer, from their link" : s.via === "import" ? "an import" : (s.created_by_name || "staff");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>

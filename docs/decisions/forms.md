@@ -194,6 +194,8 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
 - **A peer-to-peer campaign is a giving page with `p2p_enabled`.** There is no second kind of
   page and no second campaign attribution: the thermometer is the one Fundraising already shows.
   A page that already had fundraisers had the switch turned on by the migration. (BUILD-103)
+- **Peer-to-peer turns off from the card that turned it on** (`server/give/p2pSwitch.js`): refused while a supporter
+  page has a gift (it says how many), otherwise its supporter pages are unpublished, with Undo. Turn on asks once. (SAFE-4)
 - **A team is a `p2p_teams` row under that page, and its total is a live SUM over the same gift
   rows.** Never a stored counter, so page = teams + solo fundraisers + direct gifts, in cents, by
   construction. The P2P screen prints that identity rather than assuming it. Archiving a team

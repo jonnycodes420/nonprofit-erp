@@ -15,6 +15,9 @@
 //   ownerOrAdmin      the person who entered it, or an admin (gifts, pledges, grants)
 "use strict";
 const { formatCentsPlain: usd } = require("../money/money");
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const hoursDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[+m[2] - 1]} ${+m[3]}, ${m[1]}` : String(d || ""); };
+const hoursWords = r => `${Number(r.hours)} ${Number(r.hours) === 1 ? "hour" : "hours"}`;
 
 const n = (x, one, many) => `${x} ${x === 1 ? one : (many || one + "s")}`;
 const q1 = async (q, sql, args) => (await q(sql, args))[0] || null;
@@ -114,10 +117,12 @@ const KINDS = {
   },
   volunteer_hours: {
     noun: "hours entry", table: "volunteer_shifts", people: false,
-    load: (q, orgId, id) => q1(q, `SELECT s.*, d.name AS person_name FROM volunteer_shifts s LEFT JOIN donors d ON d.id=s.person_id AND d.org_id=s.org_id
+    load: (q, orgId, id) => q1(q, `SELECT s.*, s.date::text AS date, d.name AS person_name FROM volunteer_shifts s LEFT JOIN donors d ON d.id=s.person_id AND d.org_id=s.org_id
                                     WHERE s.id=? AND s.org_id=?`, [id, orgId]),
-    label: r => `${Number(r.hours)} hours on ${r.date}`,
-    title: r => `Delete ${Number(r.hours)} ${Number(r.hours) === 1 ? "hour" : "hours"} on ${r.date}${r.person_name ? ` for ${r.person_name}` : ""}?`,
+    label: r => `${Number(r.hours)} hours on ${hoursDay(r.date)}`,
+    title: r => `Delete ${hoursWords(r)} on ${hoursDay(r.date)}${r.person_name ? ` for ${r.person_name}` : ""}?`,
+    // SAFE-4 item 6: the screens reach these words now; "Deleted the 3 hours on 2026-11-14 hours entry." read wrong.
+    done: r => `Deleted ${hoursWords(r)} on ${hoursDay(r.date)}${r.person_name ? ` for ${r.person_name}` : ""}.`,
     attached: async () => ({}),
     decide: () => "delete",
     words: r => `They come off ${r.person_name || "the volunteer"}'s record and every hours total. They move to the trash; Undo brings them back. Nobody is emailed.`,

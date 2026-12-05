@@ -53,6 +53,8 @@ const HELPERS = [
 ];
 const MODULES = [
   "../server/donors/gifts",
+  "../server/memberships/giftDeleteAsk",   // SAFE-4 item 2
+  "../server/give/p2pSwitch",   // SAFE-4 item 3
   "../server/donors/interactions",
   "../server/donors/people",
   "../server/donors/records",
@@ -150,6 +152,8 @@ routers.r1.use(require("../server/imports/undo").routers.r1);
 routers.r1.use(require("../server/imports/combined").routers.r1);
 routers.r1.use(require("../server/donors/interactions").routers.r1);
 routers.r1.use(require("../server/tasks/routes").routers.r1);
+routers.r1.use(require("../server/memberships/giftDeleteAsk").routers.r1);   // SAFE-4 item 2: above DELETE /gifts/:id
+routers.r1.use(require("../server/give/p2pSwitch").routers.r1);   // SAFE-4 item 3: Turn off peer-to-peer, with Undo
 routers.r1.use(require("../server/donors/gifts").routers.r1);
 routers.r1.use(require("../server/imports/gifts").routers.r1);
 routers.r1.use(require("../server/majorGifts/plans").routers.r1);

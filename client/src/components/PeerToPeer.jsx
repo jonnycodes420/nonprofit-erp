@@ -21,6 +21,7 @@ import { Figure } from "./Figure";
 import { coachDrafts, coachMailto } from "../../../shared/p2p.js";
 import { displayDate } from "../../../shared/displayDate";
 import { offerUndo } from "./EditHistory";
+import { askConfirm } from "./ConfirmDialog";   // SAFE-4 item 3: Turn it on asks once
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { endOnName } from "../../../shared/endOnName.js";   // POLISH-12
 
@@ -360,10 +361,24 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
       setMsg(r.sentence || "Saved."); load();
     } catch (e) { setMsg(errorMessage(e, "That did not save.")); }
   };
+  const markPage = on => setPages(ps => (ps || []).map(p => p.id === pageId ? { ...p, p2p_enabled: on } : p));   // the picker's "(not peer-to-peer yet)"
+  // SAFE-4 item 3: Turn it on asks once; Turn off refuses while a supporter page has gifts, with Undo (server/give/p2pSwitch.js).
   const turnOn = async () => {
     setMsg("");
-    try { await apiFetch(`/giving-pages/${pageId}`, { method: "PUT", body: JSON.stringify({ p2pEnabled: true }) }); load(); }
+    const title = (pages.find(p => p.id === pageId) || {}).title || "this page";
+    if (!(await askConfirm({ title: "Turn on peer-to-peer?", body: `Supporters will be able to make their own pages for ${title}. You can turn it off again from this card while none of their pages has a gift.`, yes: "Turn it on", no: "Not now" }))) return;
+    try { await apiFetch(`/giving-pages/${pageId}`, { method: "PUT", body: JSON.stringify({ p2pEnabled: true }) }); setMsg(`Peer-to-peer is on for ${title}.`); markPage(true); load(); }
     catch (e) { setMsg(errorMessage(e, "That did not save.")); }
+  };
+  const turnOff = async () => {
+    setMsg("");
+    const title = (pages.find(p => p.id === pageId) || {}).title || "this page";
+    if (!(await askConfirm({ title: "Turn off peer-to-peer?", body: `The public page for ${title} stops offering "start your own fundraiser", and any supporter page under it is unpublished. Undo puts them back.`, yes: "Turn it off", no: "Keep it on", danger: true }))) return;
+    try {
+      const r = await apiFetch(`/giving-pages/${pageId}/p2p/off`, { method: "POST" });
+      setMsg(r.sentence || "Turned off."); markPage(false); load();
+      if (r.undo) offerUndo({ message: r.sentence, listed: true, undoAction: async () => { const y = await apiFetch(r.undo.path, { method: "POST" }); setMsg(y.sentence || ""); markPage(true); load(); return y; } }, "peer-to-peer");
+    } catch (e) { setMsg(errorMessage(e, "Peer-to-peer is still on.")); }
   };
 
   if (!pages) return <div style={{ padding: 48, textAlign: "center", color: T.ink3, fontSize: 13 }}>Loading…</div>;
@@ -458,6 +473,7 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
                 else setMsg(url);
               }}>Copy link</button>
           </div>}
+          {!isReadOnly && isAdmin && <button style={{ ...btn(false), padding: "4px 10px", fontSize: 12, marginTop: 10 }} data-testid="p2p-disable" onClick={turnOff}>Turn off peer-to-peer</button>}
           {/* PARITY-2 Part 2: approval and the countdown's date. */}
           <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center", marginTop: 10, fontSize: 12.5, color: T.ink2 }}>
             <label style={{ display: "flex", gap: 6, alignItems: "center" }}>

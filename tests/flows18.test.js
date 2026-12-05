@@ -209,6 +209,19 @@ const addDays = require("../shared/numbers/orgTime").addDays;
   const unfooted = (p2p.teams || []).filter(t => t.members !== (p2p.fundraisers || []).filter(f => f.teamId === t.id && f.status === "active").length);
   ok("§4 each team card counts exactly the rows that carry its name", unfooted.length === 0 && cardOf(tA) && cardOf(tA).members === 1, (p2p.teams || []).map(t => `${t.name} ${t.members}`));
   void fa;
+  // SAFE-4 item 3: Turn off peer-to-peer unpublishes its supporter pages and the team cards still foot (0 active);
+  // Undo puts every page back and the cards read as before. Red on main: POST /giving-pages/:id/p2p/off is a 404.
+  const off = await api("POST", `/giving-pages/${P1}/p2p/off`, tok);
+  const p2pOff = (await api("GET", `/giving-pages/${P1}/p2p`, tok)).body;
+  const [pgOff] = await q(`SELECT p2p_enabled FROM giving_pages WHERE id=$1`, [P1]);
+  ok("§SAFE-4 Turn off: the page is not peer-to-peer, both supporter pages unpublished, every team card counts 0",
+    off.status === 200 && off.body.hidden === 2 && pgOff.p2p_enabled === false && (p2pOff.fundraisers || []).every(f => f.status !== "active")
+    && (p2pOff.teams || []).every(t => t.members === 0), { off: off.body, teams: (p2pOff.teams || []).map(t => t.members) });
+  const back = await api("POST", off.body.undo.path, tok, {});
+  const p2pBack = (await api("GET", `/giving-pages/${P1}/p2p`, tok)).body;
+  ok("§SAFE-4 Undo: peer-to-peer on again and the team cards read as before", back.status === 200
+    && (await q(`SELECT p2p_enabled FROM giving_pages WHERE id=$1`, [P1]))[0].p2p_enabled === true
+    && (p2pBack.teams || []).find(t => t.id === tA).members === 1 && (p2pBack.fundraisers || []).filter(f => f.status === "active").length === 2, back.body);
 
   // ── §5 the morning email ─────────────────────────────────────────────────
   const MS = await import("../shared/morningEmailState.js");

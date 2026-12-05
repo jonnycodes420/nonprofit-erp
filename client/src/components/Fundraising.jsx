@@ -1529,7 +1529,7 @@ function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }} data-testid="ack-view">
       <ThankClock />
-      <ThankYouDrafts testid="ack-ty-drafts" onNavigate={onNavigate} />
+      <ThankYouDrafts testid="ack-ty-drafts" onNavigate={onNavigate} skipped={{ isReadOnly, roTip }} />
       <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
         <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.6, maxWidth: 620 }}>{data.sentence}</div>
         <label style={{ fontSize: 12, color: T.ink3, display: "flex", alignItems: "center", gap: 6 }}>

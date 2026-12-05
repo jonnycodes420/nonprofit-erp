@@ -33,6 +33,7 @@ const STATE_META = {
   placed_new_donor: { label: "New donor",  colour: T.greenDk,  note: "Nobody on file answers to this name. Steward will add them." },
   needs_you:        { label: "Needs you",  colour: T.gold600, note: "" },
   not_a_gift:       { label: "Not a gift", colour: T.ink3,     note: "Recorded on the record as a payment, out of every giving total." },
+  on_file:          { label: "On file",    colour: T.ink3,     note: "Left out: Steward already holds this gift. It still counts toward the slip total." },   // SAFE-4 item 4
 };
 const cents = c => fmtFull((Number(c) || 0) / 100);
 
@@ -228,7 +229,8 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
             {done.donorsCreated > 0 && <>{done.donorsCreated} new {done.donorsCreated === 1 ? "person" : "people"} added. </>}
             {done.payments > 0 && <>{countLabel(done.payments, "line")} recorded as {done.payments === 1 ? "a payment" : "payments"}, out of every giving total. </>}
             {done.installmentsApplied > 0 && <>{countLabel(done.installmentsApplied, "pledge installment")} applied. </>}
-            The slip said {cents(done.slipCents)} and the lines come to {cents(done.giftCents + done.notGiftCents)}.
+            {done.onFile > 0 && <>{countLabel(done.onFile, "line")} already on file, {cents(done.onFileCents)}, left out. </>}
+            The slip said {cents(done.slipCents)} and the lines come to {cents(done.giftCents + done.notGiftCents + (done.onFileCents || 0))}.
             {done.footed ? " It checks out." : " The database and the plan disagree, open the deposit on the Imports page."}
             {/* BUILD-95 — the photographs, said out loud. A cheque whose image
                 would not store is a recorded gift with no evidence, and she is
@@ -329,7 +331,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
         {plan && (<>
           {/* WHAT STEWARD CAN AND CANNOT PLACE, in the four colours. */}
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 12, fontSize: 12.5 }}>
-            {["placed", "placed_new_donor", "needs_you", "not_a_gift"].map(k => {
+            {["placed", "placed_new_donor", "needs_you", "not_a_gift", "on_file"].map(k => {
               const n = (plan.lines || []).filter(l => l.state === k).length;
               if (!n) return null;
               return <span key={k} style={{ color: STATE_META[k].colour, fontWeight: 700 }}>{k === "placed_new_donor" ? countLabel(n, "new donor") : `${n} ${STATE_META[k].label.toLowerCase()}`}</span>;   /* QUICKADD-1: "6 new donors", not "6 new donor" */
@@ -407,6 +409,16 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
                             </div>
                           </div>
                         )}
+                        {/* SAFE-4 item 4: the same person, amount and date as a gift on file is left out unless she says otherwise. */}
+                        {(l.state === "on_file" || l.recordAnyway) && (
+                          <div style={{ marginTop: 6 }}>
+                            {l.state === "on_file" && <div data-testid={`deposit-onfile-${l.line}`} style={{ color: T.ink, fontWeight: 600, marginBottom: 4 }}>{l.needs}</div>}
+                            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: T.ink, cursor: "pointer" }}>
+                              <input type="checkbox" data-testid={`deposit-record-anyway-${l.line}`} checked={!!l.recordAnyway}
+                                onChange={e => resolve(l.line, { recordAnyway: e.target.checked || undefined })} />
+                              Record it anyway
+                            </label>
+                          </div>)}
                         {m.note && l.state !== "needs_you" && <div style={{ color: T.ink3, marginTop: 3, fontSize: 11.5 }}>{m.note}</div>}
                         {l.state === "not_a_gift" && (
                           <button onClick={() => resolve(l.line, { isGift: true, notAGift: false })}
@@ -427,10 +439,11 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
           <div data-testid="deposit-balance" style={{ fontSize: 12.5, color: plan.balanced === false ? T.terra700 : T.ink3, marginBottom: 12, lineHeight: 1.6 }}>
             {cents(plan.totals.giftCents)} in gifts
             {plan.totals.notGiftCents ? ` + ${cents(plan.totals.notGiftCents)} not gifts` : ""}
+            {plan.totals.onFileCents ? ` + ${cents(plan.totals.onFileCents)} already on file` : ""}
             {plan.totals.needsCents ? ` + ${cents(plan.totals.needsCents)} still to answer` : ""}
             {plan.totals.slipCents == null
               ? " · type the slip total so Steward can check its own arithmetic"
-              : ` = ${cents(plan.totals.giftCents + plan.totals.notGiftCents + plan.totals.needsCents)} against a slip of ${cents(plan.totals.slipCents)}`}
+              : ` = ${cents(plan.totals.giftCents + plan.totals.notGiftCents + (plan.totals.onFileCents || 0) + plan.totals.needsCents)} against a slip of ${cents(plan.totals.slipCents)}`}
             {plan.balanced === true && <span style={{ color: T.greenDk, fontWeight: 700 }}> · it checks out</span>}
             {plan.balanced === false && <span style={{ fontWeight: 700 }}> · it does not add up</span>}
           </div>
