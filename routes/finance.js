@@ -4187,7 +4187,7 @@ app.get("/finance/month-close", requireAuth, wrap(async (req, res) => {
   items.push({ key: "export", label: "The bookkeeper's file", count: ft.rows, gifts: ft.gifts, refunds: ft.refunds, footing: ft,
     done: ft.rows > 0,
     sentence: ft.rows
-      ? `${ft.sentence.replace(/^([\d,]+ rows?)/, `$1, ${money.formatCentsPlain(Number(bk.totalCents))}`)} Steward checks the rows add up to the cent before it writes the file.`
+      ? `${ft.sentence.replace(/^([\d,]+ rows?)/, m => `${m}, ${money.formatCentsPlain(Number(bk.totalCents))}`)} Steward checks the rows add up to the cent before it writes the file.`
       : "No gifts were received this month, so there is nothing to send." });
 
   const open = items.filter(i => !i.done).length;
