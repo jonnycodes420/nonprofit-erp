@@ -127,6 +127,18 @@ async function run(st, { log, save, get, query, orgId, role, opener = null }) {
   return last;
 }
 
+// The model's opening sentence, or null when it is not one plain sentence to her. Staging, 5 Dec, AI on: "Here is the
+// opening sentence: Your database shows …" and "Here is a one-sentence opening for the briefing: --- **Your …**".
+// A digit or $, markdown, a rule, a preface about the sentence itself, or more than one sentence: null (the template).
+function cleanOpener(raw) {
+  const t = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!t || t.length > 240 || /\d|\$/.test(t)) return null;
+  if (/\*|_{2}|`|#|---|^["“']|["”']$/.test(t)) return null;
+  if (/\b(?:opening|sentence|briefing|snapshot|summary|here (?:is|are|'s))\b/i.test(t)) return null;
+  if ((t.match(/[.!?](?=\s|$)/g) || []).length !== 1 || !/[.!?]$/.test(t)) return null;
+  return t;
+}
+
 // With AI on, the opening sentence only: no figure, no name, a few words over the lines already read. Off, or a
 // sentence carrying a digit, or any failure: null (the template stands). Through the AI switch (`gate`).
 async function aiOpener(orgId, lines, { gate, model }) {
@@ -135,14 +147,13 @@ async function aiOpener(orgId, lines, { gate, model }) {
   try {
     const { anthropicFor } = require("../ai/aiClient");
     const msg = await anthropicFor(orgId).messages.create({ model, max_tokens: 80, thinking: { type: "disabled" },
-      system: "Write ONE short, plain opening sentence for a nonprofit director's briefing, over the lines given. No numbers, no amounts, no names, no dates. Under 20 words.",
+      system: "Write ONE short, plain opening sentence for a nonprofit director's briefing, over the lines given. No numbers, no amounts, no names, no dates. Under 20 words. Reply with the sentence alone: no preface, no quotes, no markdown.",
       messages: [{ role: "user", content: lines.join("\n") }] }, { timeout: 4000, maxRetries: 0 });
-    const t = (msg.content || []).filter(b => b.type === "text").map(b => b.text).join(" ").replace(/\s+/g, " ").trim();
-    return t && !/\d|\$/.test(t) ? t : null;
+    return cleanOpener((msg.content || []).filter(b => b.type === "text").map(b => b.text).join(" "));
   } catch (e) {
     await require("../ai/aiClient").recordAiFallback(orgId, "atlas.briefing", e).catch(() => {});
     return null;
   }
 }
 
-module.exports = { read, run, aiOpener, facetsIn, FACETS };
+module.exports = { read, run, aiOpener, cleanOpener, facetsIn, FACETS };
