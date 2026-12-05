@@ -691,7 +691,10 @@ app.get("/status/summary", wrap(async (req, res) => {
   SH.markSilent(services, Date.now());   // SAFE-3 item 1: nothing measured in over a day is "Silent for N days"
   const open = incidents.filter(i => !i.resolved_at).length;
   res.set("Cache-Control", "no-store");
-  res.json({ services, incidents, open, heading: SH.statusHeading(services, open, lastDay), lastDay,
+  // HONEST-7 item 5: when the newest stored check ran, for the page's "Last checked" line (silent counts are worked out
+  // from the stored checks at every read, never kept).
+  const lastCheckedAt = services.reduce((m, s) => (s.checkedAt && (!m || new Date(s.checkedAt) > new Date(m)) ? s.checkedAt : m), null);
+  res.json({ services, incidents, open, heading: SH.statusHeading(services, open, lastDay), lastDay, lastCheckedAt,
     sentence: "Each bar is one day. The percentage is the share of checks that found the service working, counted from the first stored check; a check with nothing to measure is left out rather than counted as up." });
 }));
 // SPLIT-2 end

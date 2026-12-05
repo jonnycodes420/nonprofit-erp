@@ -34,7 +34,7 @@ import LedgerFoot from "./finance/LedgerFoot";   // NUMBERS-11 item 3: the gifts
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { ConnectionLines, FlowWord } from "./connections/flowParts";   // HONEST-1, HONEST-2
 import { ledgerAmountProblem } from "../lib/amountCheck";   // INPUT-1
-import { lineView, ledgerTotals } from "../../../shared/numbers/ledgerTotals";   // NUMBERS-13 item 1: one rule for a line and the totals row
+import { lineView, ledgerTotals, byAmount } from "../../../shared/numbers/ledgerTotals";   // NUMBERS-13 item 1: one rule for a line and the totals row
 
 // ── Constants ──────────────────────────────────────────────────────────────
 // POLISH-5: the empty ledger's second sentence, one text node with its first.
@@ -643,7 +643,8 @@ function MonthlyClose() {
           {d.giftCount === 0
             ? `No gifts were received in ${monthName}, so there is nothing to send the bookkeeper.`
             : d.balanced
-              ? `${countLabel(d.giftCount, "gift")} totalling ${fmtFull(d.totalCents / 100)}`
+              // HONEST-7 item 3: the file's rows said for what they are (the server's footing, the month close's own words)
+              ? (d.footing ? `${d.footing.sentence} Together ${fmtFull(d.totalCents / 100)}` : `${countLabel(d.giftCount, "gift")} totalling ${fmtFull(d.totalCents / 100)}`)
                 + (d.feeCents ? `, less ${fmtFull(d.feeCents / 100)} in processing fees, ${fmtFull(d.netCents / 100)} to the bank` : "")
                 + `. It checks out: the rows, the fund totals and the database agree to the cent.`
               : d.exportRefused}
@@ -968,7 +969,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
     .sort((a, b) => {
       let va = a[sortCol === "date" ? "date" : sortCol === "amount" ? "amount" : "account_name"];
       let vb = b[sortCol === "date" ? "date" : sortCol === "amount" ? "amount" : "account_name"];
-      if (sortCol === "amount") return sortDir * (Number(vb) - Number(va));
+      if (sortCol === "amount") return byAmount(sortDir)(a, b);   // HONEST-7 item 4: signed, as the row reads, and the arrow's way
       return sortDir * (va < vb ? -1 : va > vb ? 1 : 0);
     });
 
@@ -1553,15 +1554,17 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                     const projected = monthsElapsed > 0 && b.actual > 0 ? Math.round((b.actual / monthsElapsed) * 12) : b.actual;
                     const overProj = section === "expense" && b.budget > 0 && projected > b.budget;
                     return (
-                      <tr key={b.id || b.accountId} data-budget-row={b.accountId} style={{ borderTop:"1px solid "+T.bg3 }}>
+                      <tr key={b.id || b.accountId || "unplaced-" + section} data-budget-row={b.accountId || "unplaced"} style={{ borderTop:"1px solid "+T.bg3 }}>
                         <td style={{ padding:"10px 12px" }}>
                           <span style={{ fontSize:11, color:T.ink3, marginRight:8 }}>{b.accountCode}</span>
                           <span style={{ fontWeight:600, color:T.ink }}>{b.accountName}</span>
+                          {/* HONEST-7 item 4: ledger lines on no account of this kind, said, never dropped */}
+                          {b.unplaced && <div data-testid="budget-unplaced" style={{ fontSize:11, color:T.ink3, marginTop:2, maxWidth:320 }}>{b.sentence}</div>}
                         </td>
                         {/* A.3 — WHICH FUND this line commits. Blank is the whole
                             account, which is every budget written before today. */}
                         <td style={{ padding:"10px 12px" }}>
-                          {isReadOnly
+                          {b.unplaced ? <span style={{ color:T.ink3 }}>—</span> : isReadOnly
                             ? <span style={{ color:T.ink3 }}>{b.fundName || "Whole account"}</span>
                             : <select value={b.fundId || ""} aria-label="Fund" data-testid="budget-fund"
                                 onChange={e => handleBudgetFund(b, e.target.value)}
@@ -1571,7 +1574,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                               </select>}
                         </td>
                         <td style={{ padding:"10px 12px", textAlign:"right" }}>
-                          {isReadOnly
+                          {isReadOnly || b.unplaced
                             ? <span style={{ fontWeight:600, color:T.ink }}>{fmtFull(b.budget)}</span>
                             : <BudgetInput value={b.budget} onSave={val => handleBudgetChange(b.accountId, val, b.fundId)}/>}
                         </td>

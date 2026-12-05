@@ -63,7 +63,9 @@ function silentOf(service, now) {
   const from = Number.isFinite(last) ? last : first;
   if (!Number.isFinite(from) || now - from <= SILENT_MS) return null;
   const days = Math.max(1, Math.floor((now - from) / 864e5));
-  return { days, words: `Silent for ${days} ${days === 1 ? "day" : "days"}`, measuredEver: Number.isFinite(last) };
+  // HONEST-7 item 5: the day it went quiet, so a page read twelve hours apart shows why N is the same number.
+  const since = MON[new Date(from).getUTCMonth()] + " " + new Date(from).getUTCDate();
+  return { days, since, words: `Silent for ${days} ${days === 1 ? "day" : "days"}`, measuredEver: Number.isFinite(last) };
 }
 // Marks each silent service in place (state "silent", `silent`), and answers how many were.
 function markSilent(services, now) {
@@ -81,6 +83,8 @@ function statusHeading(services, open, lastDay) {
   const list = services || [];
   const affected = list.some(s => s.state === "down" || s.state === "degraded") || open > 0;
   if (affected) return { h: "Something is <b>affected.</b>", note: null, allClear: false };
+  // HONEST-7 item 5 (fleet: "Headline 'Working now' sits over Stripe gift sync and Other syncs both 'Silent for 6
+  // days'"): the heading reads the worst family. A silent family is named in the heading itself, never under "Working now".
   const unknown = list.filter(s => s.state === "unknown");
   const silent = list.filter(s => s.state === "silent");   // SAFE-3: never called working
   const checkedOn = new Set(list.flatMap(s => (s.days || []).filter(d => d.measured > 0).map(d => d.day)));
@@ -96,6 +100,7 @@ function statusHeading(services, open, lastDay) {
   if (!gaps.length && !partial && !unknown.length && !silent.length) return { h: "Everything is <b>working.</b>", note: null, allClear: true };
   // Nothing checked and found working now: no heading says working.
   if (!list.some(s => s.state === "up")) return { h: "Not <b>checked yet.</b>", note: notes.join(" "), allClear: false };
+  if (silent.length) return { h: `${listWords(silent.map(s => s.label))} ${silent.length === 1 ? "is" : "are"} <b>silent.</b>`, note: notes.join(" "), allClear: false };
   const h = gaps.length ? `<b>Working now</b> · no checks were stored ${stretchWords(gaps[0], lastDay)}` : "Working <b>now.</b>";
   return { h, note: notes.join(" "), allClear: false };
 }

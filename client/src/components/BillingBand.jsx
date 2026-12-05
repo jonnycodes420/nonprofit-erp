@@ -43,7 +43,7 @@ export function BillingBand({ billing, isAdmin }) {
     : b.priceWords ? b.priceWords
     : b.priceUsd != null ? `${usd(b.priceUsd)}${per}`
     : b.quoteLine ? b.quoteLine
-    : b.priceSource === "earlier" ? "Nothing billed" : null;
+    : b.priceSource === "earlier" ? "Nothing charged yet" : null;   // HONEST-7 item 2: the charge line below says what's ahead
   return (
     <div data-testid="billing-band" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <SignedAgreement isAdmin={isAdmin} />
@@ -59,6 +59,9 @@ export function BillingBand({ billing, isAdmin }) {
           b.setupFee.paid ? `${usd(b.setupFee.usd)} paid` : b.setupFee.waived ? "Waived" : `${usd(b.setupFee.usd)}, once`,
           b.setupFee.paid ? `Charged once, on ${day(b.setupFee.paidAt)}.` : b.setupFee.waived ? "Agreed with Steward." : "Charged once, when the plan starts.", "billing-setup")}
       </div>
+      {/* HONEST-7 item 2: the first charge, before it happens; the band and its price as a rung of the ladder */}
+      {b.chargeLine && <div data-testid="billing-charge-line" style={{ fontSize: 13, color: T.ink, fontWeight: 600, lineHeight: 1.5, maxWidth: 640 }}>{b.chargeLine}</div>}
+      {b.bandLine && <div data-testid="billing-band-ladder" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5, maxWidth: 640 }}>Your records put you in the band {b.bandLine}.</div>}
       {b.nextBand && b.nextBand.sentence && (
         <div data-testid="billing-next-band" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5, maxWidth: 640 }}>{b.nextBand.sentence}</div>
       )}

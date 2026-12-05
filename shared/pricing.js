@@ -53,6 +53,14 @@ export const QUOTE = Object.freeze({
   line: "Your plan is set with Steward.",
 });
 
+// HONEST-7 item 2 (fleet: Billing's band and the next band read as two different scales): a band said as one rung of
+// one ladder, "Up to 10,000 records: $529 a month". Above the top band, the quote.
+export function ladderWords(band) {
+  if (!band) return null;
+  if (band.id === QUOTE.id) return `${QUOTE.label}: the price is set with Steward`;
+  return `Up to ${band.maxRecords.toLocaleString("en-US")} records: $${band.monthlyUsd.toLocaleString("en-US")} a month`;
+}
+
 // The two cadences, by the word a person reads and the word in a plan value
 // (`r2500_yearly`). "yearly" stays the plan-value word, so every existing
 // subscription's metadata still reads.

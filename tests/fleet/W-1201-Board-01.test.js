@@ -35,6 +35,8 @@ run(async () => {
   const mc = (await api("GET", `/finance/month-close?month=${ym}`, tok)).body || {};
   const item = k => (mc.items || []).find(i => i.key === k) || {};
   ok("month close: the gifts with no receipt are counted as gifts, never the refund rows (2, by the board pack's rule)", item("receipted").count === 2, item("receipted"));
-  ok("month close: the bookkeeper's file says it is rows, and how many are gifts", item("export").count === 5 && /^5 rows, \$140: 2 gifts, and 3 refund or adjustment rows\./.test(item("export").sentence || ""), item("export"));
+  ok("month close: the bookkeeper's file says it is rows, and how many are gifts", item("export").count === 5
+    // HONEST-7 item 3: the other three rows are named for what they are, from the file's own rows (it said "3 refund or adjustment rows")
+    && /^5 rows, \$140: 2 gifts, as Finance counts them; the other 3 are 2 refunds \(rows below zero\) and 1 gift refunded in full, kept beside its refund\./.test(item("export").sentence || ""), item("export"));
   ok("month close: the ledger says what it counts", /posted to the ledger for this month: each gift and each refund is its own line/.test(item("ledger").sentence || "") || item("ledger").count === 0, item("ledger"));
 });

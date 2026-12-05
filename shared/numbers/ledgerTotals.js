@@ -24,6 +24,15 @@ function lineView(row) {
   return { kind, sign: kind === "in" ? "+" : "−", cents: Math.abs(centsOf(row && row.amount)) };
 }
 
+// HONEST-7 item 4 (fleet: "The arrow is inverted in both directions, and the $12.50 expense sorts by absolute value
+// ... while refunds sort by signed value"): a line's signed amount in cents, as the row shows it: money in above zero,
+// a refund or money out below. The Transactions sort reads it; `dir` -1 is largest first (the arrow ↓), 1 smallest first (↑).
+function signedCents(row) {
+  const v = lineView(row);
+  return v.kind === "in" ? v.cents : -v.cents;
+}
+const byAmount = dir => (a, b) => dir * (signedCents(a) - signedCents(b));
+
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 
 // The totals row: every line given, added by kind. netInCents is money in less refunds, the old
@@ -46,4 +55,4 @@ function ledgerTotals(rows) {
   return { count, inCents, refundedCents, outCents, netInCents, netCents: netInCents - outCents, sentence };
 }
 
-module.exports = { lineKind, lineView, ledgerTotals };
+module.exports = { lineKind, lineView, ledgerTotals, signedCents, byAmount };

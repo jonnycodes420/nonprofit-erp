@@ -42,6 +42,7 @@ import { useAuth } from "../../main";
 import INCLUDED from "../../../../shared/included.json";
 import { Crumbs, FaqS, FinalCta, PriceBlock, Steps, Tick, A, rich, HOW_IT_WORKS_ID } from "../lib";
 import { SRC_ALL } from "../data/research";
+import { FIRST_CHARGE_STEP, FIRST_CHARGE_ANSWER } from "../data/firstCharge";   // HONEST-7 item 1: the Agreement's words
 import { RETENTION_GAP } from "../../../../shared/sources.js";
 
 // PROOF-2 · the line under the price links to the Keep Rate calculator with
@@ -72,7 +73,7 @@ export function Pricing() {
     <Steps id={HOW_IT_WORKS_ID} eb="How it works" h="One call, <b>then it's yours.</b>" list={[
       ["Book a call", "Bring your donor file and one question about it. You see the price, in writing, on the call."],
       ["We move you in", "Setup is hands-on: we bring your data across, matched to the cent, and set Steward up with you."],
-      ["Month to month", "Your plan's first charge is thirty days after you sign. No contract, and Steward takes nothing from your gifts."]]} />
+      ["Month to month", FIRST_CHARGE_STEP]]} />
 
     <section className="pricing" style={{ paddingTop: 0 }}><div className="wrap">
       <div className="eyebrow">What's included</div>
@@ -88,7 +89,7 @@ export function Pricing() {
       ["What does the price depend on?", "The size of your donor file. We look at it with you on the call, and you see the price in writing before you sign. It never changes without your agreement."],
       ["Is there a setup fee?", "Yes, once, because setup is hands-on: we move your data in and set Steward up with you. We go through it on the call."],
       ["Does Steward take a percentage of donations?", "No. Your processor's card fee is the only fee on a gift."],
-      ["When is the first charge?", "The one-time setup fee is charged when you sign. Your plan's first charge is thirty days later, and you can cancel before then."]]} />
+      ["When is the first charge?", FIRST_CHARGE_ANSWER]]} />
     <FinalCta />
   </>;
 }

@@ -205,7 +205,16 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
     const r2500 = P.bandById("r2500");
     ok("§3 an annual org in 501 to 2,500 is billed ten months for twelve, once a year, with that band's setup fee",
       s.band.id === "r2500" && s.interval === "yearly" && s.intervalLabel === "Annual" && s.priceUsd === r2500.monthlyUsd * 10 && s.setupFee.usd === r2500.setupUsd && s.priceSource === "band", s);
-    ok("§3 …and Billing says how far it is from the next band", s.toNextBand === 2500 - 600 + 1 && s.nextBand.id === "r10000" && /more records would put you in 2,501 to 10,000 records/.test(s.nextBand.sentence), s.nextBand);
+    ok("§3 …and Billing says how far it is from the next band", s.toNextBand === 2500 - 600 + 1 && s.nextBand.id === "r10000" && /more records would move you up to the next band\. Up to 10,000 records: \$529 a month\./.test(s.nextBand.sentence), s.nextBand);
+    // HONEST-7 item 2: her own band as a rung of the same ladder as the next; and before the first charge, the date and
+    // the amount (her annual price, and the setup fee the first charge carries). Red on main: neither field existed,
+    // and an earlier plan read "Nothing billed".
+    ok("§3 …and says her own band as a rung of the same ladder", s.bandLine === "Up to 2,500 records: $399 a month", s.bandLine);
+    const due = (r2500.monthlyUsd * 10 + r2500.setupUsd).toLocaleString("en-US");
+    const chargeRe = new RegExp(`^Nothing charged yet\\. First charge [A-Z][a-z]+ \\d{1,2}, \\d{4}: \\$${due}, the setup fee included\\.$`);
+    ok("§3 …and before the first charge: 'Nothing charged yet. First charge <date>: $X'",
+      s.isTrial && Date.parse(s.trialEndsAt) > require("./clock").testNow() ? chargeRe.test(s.chargeLine || "") : /^Nothing charged yet/.test(s.chargeLine || "") || s.hasSubscription,
+      { chargeLine: s.chargeLine, isTrial: s.isTrial, trialEndsAt: s.trialEndsAt, due });
   }
 
   // ── §4 · AN /ops OVERRIDE BEATS THE BAND ──────────────────────────────────────────

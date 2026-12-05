@@ -454,8 +454,12 @@ function auditTrail(opts = {}) {
       res.send = body => {
         try {
           if (/text\/csv/i.test(String(res.getHeader("Content-Type") || "")) && (typeof body === "string" || Buffer.isBuffer(body))) {
-            const lines = String(body).split(/\r?\n/).filter(l => l.length > 0).length;
-            csvRows = Math.max(0, lines - 1);
+            // HONEST-7 item 3 (fleet: "The audit log claims the donors export had 81 rows; the banner said 77 and the
+            // file has 77"): the route's own count is the banner's, and a line break inside a quoted cell (a mailing
+            // address) is part of its row, never a row of its own (shared/numbers/exportFooting.js).
+            const said = Number(res.getHeader("X-Steward-Export-Count"));
+            csvRows = res.getHeader("X-Steward-Export-Count") != null && Number.isFinite(said) ? said
+              : require("../shared/numbers/exportFooting").csvRecordCount(body);
           }
         } catch { /* counting never fails a download */ }
         return origSend(body);

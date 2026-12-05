@@ -147,6 +147,15 @@ async function main() {
         const back = await call("GET", `/donors/${encodeURIComponent(person.id)}`, token);
         const giftRows = (back.body && back.body.gifts) || [];
         step("4 the gift is on the person", giftRows.some(x => x.id === gid), `GET /donors/:id answered ${back.status}; the new gift is not on it`);
+        // HONEST-7 item 6 (fleet: "Import undo left $25 gifts on a person"): those were this step's own gifts, one a
+        // night, never taken back. The walk takes back what it wrote: a receipt the gift drew is voided first (voiding
+        // sends nothing), then the gift is deleted, the way the profile's delete does it.
+        let del = await call("DELETE", `/gifts/${encodeURIComponent(gid)}`, token);
+        if (del.status === 409 && del.body && del.body.error === "receipt_active") {
+          for (const rid of del.body.receiptIds || []) await call("POST", `/receipts/${encodeURIComponent(rid)}/void`, token, { reason: `staging walk ${SHA}: the walk's own gift` });
+          del = await call("DELETE", `/gifts/${encodeURIComponent(gid)}`, token);
+        }
+        step("4 the walk takes its gift back", del.status === 200 || del.status === 204, `DELETE /gifts/:id answered ${del.status} ${JSON.stringify(del.body).slice(0, 120)}`);
       }
     }
 

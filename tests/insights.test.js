@@ -604,7 +604,7 @@ async function main() {
 
   // §11 HOME-7 · THIS WEEK'S FIVE. Chosen on the org's Monday from the deck, ranked by what is at
   // stake, one person each, Planned never above money; kept per user all week; Not now brings in the
-  // sixth in rank; Done moves a person to the done strip and never brings anyone in. Tue 27 Oct 2026
+  // sixth in rank; Done moves a person to the done strip and brings in the next (HONEST-7 item 5). Tue 27 Oct 2026
   // is in the week of Mon 26 Oct; Fri 30 Oct is the same week.
   {
     const five = async (day, method = "GET", path = "", body = {}) => (await api(method, `/home/five${path}?asOf=${day}`, tok, method === "GET" ? undefined : { ...body, asOf: day })).body;
@@ -629,8 +629,12 @@ async function main() {
        && people(pv).slice(1).every(id => people(after).includes(id)), after && { open: people(after), sixth: sixth && sixth.name });
     const d = after.open[0];
     const done = await five(AS_OF, "POST", `/${encodeURIComponent(d.id)}/done`);
-    ok("§11 Done moves the person to the done strip and never brings anyone in", !!done && done.open.length === 4 && done.done.some(r => r.donorId === d.donorId && /done/.test(r.outcome))
-       && !people(done).includes(d.donorId) && people(done).every(id => people(after).includes(id)), done && { open: people(done), done: done.done.map(r => [r.name, r.outcome]) });
+    // HONEST-7 item 5 (fleet: "Done moves the person to the strip ... but no replacement enters"): red on main, four showed.
+    const seventh = done && done.open.find(r => !people(after).includes(r.donorId));
+    ok("§11 Done moves the person to the done strip and brings in the next in rank, so five still show", !!done && done.open.length === 5 && done.done.some(r => r.donorId === d.donorId && /done/.test(r.outcome))
+       && !people(done).includes(d.donorId) && !!seventh && people(after).filter(id => id !== d.donorId).every(id => people(done).includes(id)), done && { open: people(done), done: done.done.map(r => [r.name, r.outcome]) });
+    const twice = await api("POST", `/home/five/${encodeURIComponent(d.id)}/done?asOf=${AS_OF}`, tok, { asOf: AS_OF });
+    ok("§11 a second Done on the same person brings nobody else in", twice.status === 409 && (await five(AS_OF)).open.length === 5, twice.body);
     // NUMBERS-13 item 4 (fleet: "Done on This week's five offers no Undo anywhere"): Done and Not now each answer with
     // what their Undo reopens, the moves browser lists both, and Reopen puts each back: the row open, the outcome the
     // Done wrote gone, and the person Not now brought in out again. Red on main: there is no /reopen (404).
@@ -641,7 +645,8 @@ async function main() {
     const o0 = await outcomesOf(d.donorId);
     const re1 = await api("POST", `/home/five/${encodeURIComponent(d.id)}/reopen?asOf=${AS_OF}`, tok, { asOf: AS_OF });
     const v1 = await five(AS_OF);
-    ok("§11 Reopen on a Done puts the person back in the five and takes the Done's outcome away", re1.status === 200 && people(v1).includes(d.donorId) && !(v1.done || []).some(r => r.donorId === d.donorId)
+    ok("§11 Reopen on a Done puts the person back in the five, takes the Done's outcome away and the one who came in for them out", re1.status === 200 && people(v1).includes(d.donorId) && !(v1.done || []).some(r => r.donorId === d.donorId)
+       && (!seventh || !people(v1).includes(seventh.donorId))
        && o0 >= 1 && (await outcomesOf(d.donorId)) === o0 - 1, { status: re1.status, body: re1.body, open: people(v1), o0 });
     const re2 = await api("POST", `/home/five/${encodeURIComponent(first.id)}/reopen?asOf=${AS_OF}`, tok, { asOf: AS_OF });
     const v2 = await five(AS_OF);

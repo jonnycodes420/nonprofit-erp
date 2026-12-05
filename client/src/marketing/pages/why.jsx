@@ -8,6 +8,7 @@ import { SRC, SRC_ALL } from "../data/research";
 import { TEAM } from "../data/team";
 import { PILLAR, FEELING, VISION, VISION_ABOUT } from "../data/messaging";
 import { LEGAL_ENTITY_NAME, LEGAL_ENTITY_ADDRESS, LEGAL_ENTITY_STATE } from "../../../../shared/legalEntity.js";
+import { FIRST_CHARGE_PROMISE } from "../data/firstCharge";   // HONEST-7 item 1
 
 const PLACE = LEGAL_ENTITY_ADDRESS.city + ", " + LEGAL_ENTITY_STATE;
 
@@ -290,7 +291,7 @@ export function About() {
       <div className="eyebrow">Our promises to customers</div>
       <h2 className="mix h-m" style={{ marginTop: 22 }}>What you can <b>hold us to.</b></h2>
       <div className="incl">
-        {["A real person answers your email", "Your move done with you, checked to the cent", "Thirty days before the first monthly charge, then month to month",
+        {["A real person answers your email", "Your move done with you, checked to the cent", FIRST_CHARGE_PROMISE,
           "No platform fee on any gift",
           "Export everything, any time", "Plain warning before any price change", "We never sell or share donor data"]
           .map(x => <span key={x}><Tick />{x}</span>)}

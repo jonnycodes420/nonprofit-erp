@@ -124,7 +124,7 @@ function renderText(q, orgName, agreement) {
     `**${usd(q.price_cents)} a month.** ${q.price_cents < q.list_cents ? `This is the price agreed with Steward for ${orgName} (the list price is ${usd(q.list_cents)}).` : "This is the list price."}`,
     `**Billing starts ${dayWords(q.start_on)}.** Nothing is charged before that day, whether or not you add a card today.`,
     q.setup_fee_cents > 0 ? `**Setup fee: ${usd(q.setup_fee_cents)}, once,** charged with the first monthly charge on ${dayWords(q.start_on)}, not before.` : "There is no setup fee.",
-    `**Term: ${TERMS[q.term] || TERMS.month_to_month}.** Cancel before ${dayWords(q.start_on)} in Settings → Billing and you pay nothing.`,
+    `**Term: ${require("../../onboard/order").termWordsFor(q.term, q.billing)}.** Cancel before ${dayWords(q.start_on)} in Settings → Billing and you pay nothing.`,
     `Where this quote and the agreement below differ on the price, the day billing starts or when the setup fee is charged, this quote governs.`,
     `---`,
     // SALES-6 item 2: the agreement without its paper signature block; the online fields are the signature.
@@ -241,7 +241,7 @@ async function publicRead(query, token, now = Date.now()) {
   // back is still of the text as kept (for a link made before SALES-6, that text includes the blank block).
   const shown = require("../../onboard/agreementBlock").bodyOf(q.rendered_text).body;
   return { ...out, plan: q.plan_name, includes: q.includes || [], addons: (q.addons || []).map(a => a.name), priceCents: q.price_cents, listCents: q.list_cents,
-    startOn: q.start_on, startWords: dayWords(q.start_on), setupFeeCents: q.setup_fee_cents, term: TERMS[q.term] || TERMS.month_to_month,
+    startOn: q.start_on, startWords: dayWords(q.start_on), setupFeeCents: q.setup_fee_cents, term: require("../../onboard/order").termWordsFor(q.term, q.billing),   // HONEST-7 item 2
     expiresAt: q.expires_at, orderReady: !!orderReady.ok, orderSays: orderReady.ok ? orderReady.says : null,
     agreement: { text: shown, sha256: q.text_sha256, version: q.agreement_version } };
 }

@@ -42,6 +42,9 @@ run(async () => {
   const oc = async id => Number((await q(`SELECT COUNT(*)::int AS n FROM insight_outcomes WHERE org_id=$1 AND $2 = ANY(donor_ids)`, [ORGF, id]))[0].n);
   await api("POST", `/home/five/${a.id}/done`, tok, {});
   await api("POST", `/home/five/${b.id}/skip`, tok, { why: "not_now" });
+  // HONEST-7 item 5: a Done now brings someone in. A Done from before NUMBERS-13 brought nobody, so that one is taken out
+  // here to make the row as old Harborlight rows are.
+  await q(`DELETE FROM home_week_five WHERE org_id=$1 AND id = (SELECT replaced_by FROM home_week_five WHERE org_id=$1 AND id=$2)`, [ORGF, a.id]);
   await q(`UPDATE home_week_five SET outcome_id=NULL, replaced_by=NULL WHERE org_id=$1 AND id = ANY($2)`, [ORGF, [a.id, b.id]]);
   const oa = await oc(a.donorId);
   await api("POST", `/home/five/${a.id}/reopen`, tok, {});
