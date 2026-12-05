@@ -2643,6 +2643,62 @@
    "build": "HONEST-6",
    "test": "tests/fleet/W-1201-Home-11.test.js",
    "words": "each row's stake on This week's five, the amounts in Recent gifts, and a meeting's 'Gave $X this year' on the Today card are plain text that open no rows (NUMBERS-13 fix40 KNOWN markers)"
+  },
+  {
+   "id": "W-1204-Atlas-01",
+   "status": "fixed",
+   "build": "ATLAS-16",
+   "test": "tests/fleet/W-1204-Atlas-01.test.js",
+   "words": "Overdue tasks: Atlas 109 against the Dashboard's 75 in the walk org, 43 against 35 in Harborlight, including as the officer (own count 5)",
+   "why": "wordings past screenCount went to /ask's plan, which counted tasks its own way; the plan is now answered by the Tasks page's count (planBridge.js)"
+  },
+  {
+   "id": "W-1204-Atlas-02",
+   "status": "fixed",
+   "build": "ATLAS-16",
+   "test": "tests/fleet/W-1204-Atlas-02.test.js",
+   "words": "Unthanked gifts: Atlas 274 against 205 waiting in the walk org, 118 against 117 in Harborlight",
+   "why": "'thank-yous waiting'/'not acknowledged' went to /ask, which counted every gift with no thank-you; now the Acknowledgments queue"
+  },
+  {
+   "id": "W-1204-Atlas-03",
+   "status": "fixed",
+   "build": "ATLAS-16",
+   "test": "tests/fleet/W-1204-Atlas-03.test.js",
+   "words": "Walk org LYBUNT: Atlas 2 against 11; Harborlight lapsed: Atlas 155 against the Fundraising page's 465 LYBUNT",
+   "why": "calendar years were counted unsaid and 'lapsed' read the rolling 12 months; now fiscal LYBUNT first, said, with the other list named"
+  },
+  {
+   "id": "W-1204-Atlas-04",
+   "status": "fixed",
+   "build": "ATLAS-16",
+   "test": "tests/fleet/W-1204-Atlas-04.test.js",
+   "words": "'How much is left on the year-end goal?' fails while the Dashboard shows Year-end 2026 at $29,636 of $60,000",
+   "why": "two campaigns matched 'year-end' and the percent form was unread; a goal question narrows to the campaign with a goal"
+  },
+  {
+   "id": "W-1204-Atlas-05",
+   "status": "fixed",
+   "build": "ATLAS-16",
+   "test": "tests/fleet/W-1204-Atlas-05.test.js",
+   "words": "recurring.csv has 0 rows and Atlas says 0 recurring while the Recurring page lists offline plans; a new $25/mo plan left Change this month at New: None",
+   "why": "the export and the movement waterfall read card plans only; both now read offline plans"
+  },
+  {
+   "id": "W-1204-Atlas-06",
+   "status": "fixed",
+   "build": "ATLAS-16",
+   "test": "tests/fleet/W-1204-Atlas-06.test.js",
+   "words": "'Tell me about Fenwick Holdings' fails while 'Fenwick Holdings, Inc.' returns a brief",
+   "why": "names matched exactly; now punctuation and Inc/LLC/Foundation are ignored and two matches are offered"
+  },
+  {
+   "id": "W-1204-Atlas-07",
+   "status": "fixed",
+   "build": "ATLAS-16",
+   "test": "tests/fleet/W-1204-Atlas-07.test.js",
+   "words": "'How many gifts was that?' after a November answer returned the fiscal-year count 236",
+   "why": "the follow-up was read fresh; it now counts the last answer's gifts in its period and says the period"
   }
  ]
 }

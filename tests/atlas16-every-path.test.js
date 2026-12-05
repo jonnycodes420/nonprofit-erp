@@ -193,8 +193,8 @@ function families(S) {
   const ye = ((S.goal && S.goal.running) || []).find(g => /^Year-end \d{4}$/.test(g.name));
   const gbad = [];
   for (const w of ["How much is left on the year-end goal?", "How close are we to the year-end goal?", "What percent of the year-end goal have we raised?"]) {
-    const t0 = Date.now(), r = await ask(F.tok, w), line = r.lines[0] || "";
-    if (!ye || !line.includes(usd(ye.raisedCents)) || !line.includes(usd(ye.goalCents)) || !line.includes(usd(ye.goalCents - ye.raisedCents) + " left") || !/\(\d+(?:\.\d+)?%\)/.test(line) || Date.now() - t0 > 10000) gbad.push(`${w}: ${line}`);
+    const t0 = performance.now(), r = await ask(F.tok, w), line = r.lines[0] || "";
+    if (!ye || !line.includes(usd(ye.raisedCents)) || !line.includes(usd(ye.goalCents)) || !line.includes(usd(ye.goalCents - ye.raisedCents) + " left") || !/\(\d+(?:\.\d+)?%\)/.test(line) || performance.now() - t0 > 10000) gbad.push(`${w}: ${line}`);
   }
   ok("§1 the year-end goal in three wordings: raised, the goal, what is left and the percent, Home's card", !!ye && gbad.length === 0, { ye, gbad });
 
@@ -223,7 +223,7 @@ function families(S) {
   ok("§4 with two that read the same, both are offered, never one picked", (fh2.raw.questions || []).length === 1 || /Fenwick Holdings LLC/.test(JSON.stringify(fh2.raw)), fh2.raw);
   const novWant = (await q(`SELECT COUNT(*)::int n FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id WHERE g.org_id=$1 AND LEFT(g.date,10) >= $2 AND LEFT(g.date,10) <= $3 AND d.deleted_at IS NULL AND g.amount > 0`,
     [ORG, `${F.novDay.slice(0, 7)}-01`, `${F.novDay.slice(0, 7)}-31`]))[0].n;
-  const t1 = await ask(F.tok, `How much did we raise in ${new Date(F.novDay + "T12:00:00Z").toLocaleString("en-US", { month: "long", timeZone: "UTC" })} ${F.novDay.slice(0, 4)}?`);
+  const t1 = await ask(F.tok, `How much did we raise in ${["January","February","March","April","May","June","July","August","September","October","November","December"][Number(F.novDay.slice(5, 7)) - 1]} ${F.novDay.slice(0, 4)}?`);
   const t2 = await ask(F.tok, "How many gifts was that?", t1.id);
   ok("§4 \"How many gifts was that?\" after a month's total counts that month's gifts and says the period", nIn(t2.lines[0], /^([\d,]+) gifts? made up/) === novWant && /the same period/.test(t2.lines[0] || ""), { want: novWant, t1: t1.lines, t2: t2.lines });
   const t3 = await ask(F.tok, "List them", t1.id);
