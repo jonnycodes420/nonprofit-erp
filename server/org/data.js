@@ -503,9 +503,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
     query(`SELECT pg.*, d.name AS donor_name, d.email AS donor_email
            FROM planned_gifts pg LEFT JOIN donors d ON d.id=pg.donor_id
            WHERE pg.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY pg.created_at DESC`, [orgId]),
-    query(`SELECT r.*, d.name AS donor_name, d.email AS donor_email
-           FROM recurring_subscriptions r LEFT JOIN donors d ON d.id=r.donor_id
-           WHERE r.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY r.created_at DESC`, [orgId]),
+    require("./recurringExport").recurringRows(query, orgId, date),   // ATLAS-16 item 5: card and offline plans, recurringPlans.js
     query(`SELECT gp.*, f.name AS fund_name FROM giving_pages gp
            LEFT JOIN fin_funds f ON f.id=gp.fund_id
            WHERE gp.org_id=? ORDER BY gp.created_at DESC`, [orgId]),
@@ -566,13 +564,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
       ["Type", "type"], ["Estimated value", "estimated_value"], ["Date indicated", "date_indicated"],
       ["Notes", "notes"], ["Created", "created_at"],
     ], plannedGifts),
-    "recurring.csv": toCsv([
-      ["Donor name", "donor_name"], ["Donor email", "donor_email"],
-      ["Amount", "amount"], ["Interval", "interval"], ["Status", "status"],
-      ["Failure count", "failure_count"], ["First failed", "first_failed_at"],
-      ["Card fixed", "recovered_at"], ["Canceled", "canceled_at"],
-      ["Stripe subscription", "stripe_subscription_id"], ["Created", "created_at"],
-    ], recurring),
+    "recurring.csv": toCsv(require("./recurringExport").COLUMNS, recurring),
     "giving_pages.csv": toCsv([
       ["Title", "title"], ["Slug", "slug"], ["Goal", "goal_amount"], ["Fund", "fund_name"],
       ["Status", "status"], ["Story", "story"], ["Created", "created_at"],

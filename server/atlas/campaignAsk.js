@@ -135,7 +135,7 @@ const dollars = c => require("../money/money").formatCentsPlain(Math.round(Numbe
 // The step her words make, or null. Reads names only (no figures): figures come in run().
 async function read(text, { query, orgId }) {
   // ATLAS-13 item 6: "what's left for X", "how much do we have left for X" … said as "how much is left for X" (goalWords.js).
-  const GW = require("./goalWords"), left = GW.readLeft(text);
+  const GW = require("./goalWords"), left = GW.readLeft(text) || GW.readPercent(text);
   const asked = readCampaignAsk(left ? left.canonical : text);
   if (!asked) return null;
   const items = await namedThings(query, orgId);
@@ -150,6 +150,12 @@ async function read(text, { query, orgId }) {
     const runningIds = new Set(((pf && pf.goals) || []).filter(g => g.isTopLevel && g.lifecycle === "active").map(g => g.id));
     const live = hits.filter(h => h.kind === "campaign" && runningIds.has(h.id));
     if (live.length === 1) hits = live;
+  }
+  // ATLAS-16 item 4: a goal question ("left on the year-end goal", "how close", "what percent") is about a goal, so
+  // of several names ("Year-end 2026" with a $60,000 goal, the "Year-end appeal" email with none) the ones with a goal.
+  if (hits.length > 1 && (left || /\b(?:goal|target|close|far|percent|pace|track)\b/.test(norm(text)))) {
+    const goals = hits.filter(h => h.hasGoal);
+    if (goals.length) hits = goals;
   }
   if (hits.length === 1) return [{ kind: "campaign_ask", id: hits[0].id, of: hits[0].kind, name: hits[0].name, words: text }];
   // "the year-end goal" with no campaign of that name: Home's goal bar, said as such (rowsSteps home_figure).

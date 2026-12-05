@@ -65,6 +65,7 @@ const ATLAS_TOTAL_MS = () => Number(process.env.ATLAS_TOTAL_MS) || 20000;
 const NS = require("../server/atlas/noSource");   // FLOWS-13 item 6: a question nothing in Steward answers
 const WR = require("../server/atlas/whyRows");   // ATLAS-8: a why answer's rows, drawn and footed; a figure is its person's
 const RS = require("../server/atlas/rowsSteps");
+const PB = require("../server/atlas/planBridge");   // ATLAS-16 item 1
 const WP = require("../server/atlas/whichPerson"), GQ = require("../server/atlas/goalAsk");   // ATLAS-12 items 2, 3
 const BA = require("../server/atlas/briefAsk"), CN = require("../server/atlas/callNote");   // ATLAS-12 items 6, 4
 const CA = require("../server/atlas/campaignAsk");   // ATLAS-11 item 1: a campaign, appeal or fund by any part of its name   // ATLAS-8: "list them", LYBUNT, Home's figures; the question kept
@@ -139,6 +140,8 @@ async function resolvePerson(orgId, said, all) {
     }
     return opts(kin);
   }
+  const byKey = require("../server/atlas/orgNames").matches(raw, all);   // ATLAS-16 item 6: "Fenwick Holdings" is "Fenwick Holdings, Inc."
+  if (byKey.length) return opts(byKey);
   if (toks.length >= 2) {
     // ACCESS-2: donorMatch reads the whole org; only the people in `all` count.
     const m0 = await DM.matchDonor(orgId, { name: raw });
@@ -810,6 +813,10 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
             line: `I stopped after ${Math.round(budgetMs / 1000)} seconds: looking that up took longer than it should. Open it in Ask, where the full answer will finish.` });
           break;
         }
+        // ATLAS-16 item 1: whatever Ask planned, a count in a screen family is that screen's, or refused (planBridge.js).
+        const pb = r.status < 300 ? PB.stepOf(r.body, { today, words: st.target || st.words }) : null;
+        if (pb && pb.refuse) { await log({ kind: "answer", state: "done", line: PB.REFUSAL }); break; }
+        if (pb) { for (const s16 of [].concat(pb)) await RS.run(s16, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role }); break; }
         const said0 = r.status < 300 && r.body && (r.body.sentence || (r.body.answer && r.body.answer.sentence) || r.body.headline);
         const said1 = AT_.plainCant(st.target || st.words, said0) || said0;   // ATLAS-5: plain words when Ask can't answer
         // ATLAS-6: every amount and date in the sentence is one Ask read, or the template goes instead.

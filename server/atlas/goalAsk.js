@@ -26,6 +26,7 @@ const SHAPES = [
   new RegExp(`^how (?:far|close) (?:are we|is it|we are) (?:from|to|off) ${GOAL}$`),
   new RegExp(`^(?:are|is) we (?:on|ahead of|behind) (?:pace|track|schedule)(?: (?:for|with|on|to (?:reach|hit|make)) ${GOAL})?$`),
   /^(?:are|is) we (?:ahead|behind)$/,
+  /^how (?:close|far)(?: along)? are we(?: now| so far)?$/,   // ATLAS-16 item 4
   new RegExp(`^how are we doing (?:against|on|toward|towards|with|for) ${GOAL}$`),
   new RegExp(`^(?:where|how) (?:are we|do we stand) (?:on|with) ${GOAL}$`),
   new RegExp(`^(?:what is )?${GOAL} (?:progress|status|pace)$`),
