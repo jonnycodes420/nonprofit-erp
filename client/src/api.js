@@ -393,7 +393,7 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
     // address kept as `next`, never to an empty list (lib/signedOutTab.js).
     if (res.status === 401 && !token && tabWasSignedIn()) {
       handleAuthFailure(SIGNED_OUT_ELSEWHERE);
-      throw Object.assign(new Error(AUTH_MESSAGES[SIGNED_OUT_ELSEWHERE]), { status: 401, authHandled: true, signedOut: true, error: err.error, message: AUTH_MESSAGES[SIGNED_OUT_ELSEWHERE] });
+      throw Object.assign(new Error(SIGNED_OUT_SENTENCE), { status: 401, authHandled: true, signedOut: true });
     }
     if (res.status === 401 && !token) throw Object.assign(new Error(SIGNED_OUT_SENTENCE), { status: 401, signedOut: true, error: err.error, message: SIGNED_OUT_SENTENCE });
     // SCALE-6 item 2: "Steward is busy, try again." A read asks once more, a second later (lib/busyRetry.js).
