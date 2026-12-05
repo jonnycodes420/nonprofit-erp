@@ -8,7 +8,7 @@
 const { newId } = require("../../shared/newId");
 const Q = require("./quotes");
 
-// A deal for `orgId` with a contact and a yearly quote starting `startOn`. Returns
+// A deal for `orgId` (ORDER-4: or null, an organization with no Steward org yet) with a contact and a yearly quote starting `startOn`. Returns
 // { ok, dealId, quoteCents, planName } or { error, message }.
 async function make(ctx, { orgId, orgName, tag, startOn, signer, who }) {
   const { query, run } = ctx;
@@ -39,4 +39,10 @@ async function retire(run, dealId) {
   await run(`UPDATE sales_deals SET deleted_at = NOW() WHERE id = ? AND deleted_at IS NULL`, [dealId]).catch(() => {});
 }
 
-module.exports = { make, retire };
+// ORDER-4: the made org's claim, released after the walk's run (the org itself is archived by walkNewOrg.js).
+async function retireMadeOrg(run, dealId) {
+  await run(`UPDATE sales_made_orgs SET undone_at = NOW(), undone_by = 'system:onboard/walk-order', undone_by_name = 'Staging walk (order leg)'
+              WHERE deal_id = ? AND undone_at IS NULL`, [dealId]).catch(() => {});
+}
+
+module.exports = { make, retire, retireMadeOrg };

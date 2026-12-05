@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1876 routes · 281 screens · 0 Two sources rows
+1881 routes · 281 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -71,6 +71,8 @@ None.
 | `POST /ops/sales/deals/:id/quotes` | `server/admin/sales/routesC.js` | `server/admin/sales/quotes.js` save()<br>→ `shared/numbers/amount.js` |
 | `POST /ops/sales/deals/:id/send-to-sign` | `server/admin/sales/routesC.js` | `server/admin/sales/sendToSign.js` sendToSign()<br>→ `shared/numbers/orderFigures.js` |
 | `POST /ops/sales/deals/:id/stage` | `server/admin/sales/routes.js` | `server/admin/sales/records.js` setStage() |
+| `POST /ops/sales/deals/:id/steward-org` | `server/admin/sales/routesI.js` | `server/admin/sales/makeOrg.js` make() |
+| `POST /ops/sales/deals/:id/steward-org/undo` | `server/admin/sales/routesI.js` | `server/admin/sales/makeOrg.js` undo() |
 | `POST /ops/sales/deals/:id/use-quote-price` | `server/admin/sales/routesE.js` | `server/admin/sales/customerPrice.js` forDealIds()<br>`server/admin/sales/records.js` update()<br>`shared/numbers/orderFigures.js` usd() |
 | `POST /ops/sales/email/drafted` | `server/admin/sales/routesA2.js` | `server/admin/sales/templates.js` logDrafted() |
 | `GET /ops/sales/email/fill` | `server/admin/sales/routesA2.js` | `server/admin/sales/templates.js` all(), fill(), mailto(), valuesFor() |
@@ -138,7 +140,7 @@ None.
 | `POST /ops/sales/quotes/:id/schedule` | `server/admin/sales/routesC.js` | `server/admin/sales/quotes.js` scheduleBilling()<br>→ `shared/numbers/amount.js` |
 | `POST /ops/sales/rec/:type` | `server/admin/sales/routes.js` | `server/admin/sales/links.js` associate()<br>`server/admin/sales/model.js` nameOf()<br>`server/admin/sales/records.js` create() |
 | `DELETE /ops/sales/rec/:type/:id` | `server/admin/sales/routes.js` | `server/admin/sales/records.js` remove() |
-| `GET /ops/sales/rec/:type/:id` | `server/admin/sales/routes.js` | `server/admin/sales/activities.js` forRecord()<br>`server/admin/sales/customerPrice.js` lines(), termName(), termWords()<br>`server/admin/sales/email.js` forRecord(), noReplyDays(), replyFacts()<br>`server/admin/sales/links.js` linkedOf()<br>`server/admin/sales/lists.js` rowsFor()<br>`server/admin/sales/merge.js` mergesOf()<br>`server/admin/sales/model.js` nameOf()<br>`server/admin/sales/orderDeal.js` dealForOrg()<br>`server/admin/sales/partners.js`<br>`server/admin/sales/prospectAdd.js` findContactUrl()<br>`server/admin/sales/records.js` readRow()<br>`server/admin/sales/routesB.js` ledgerFor()<br>`server/admin/sales/stewardLink.js` facts(), gates()<br>→ `shared/numbers/households.js`, `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js`, `shared/numbers/partnerPayout.js` |
+| `GET /ops/sales/rec/:type/:id` | `server/admin/sales/routes.js` | `server/admin/sales/activities.js` forRecord()<br>`server/admin/sales/customerPrice.js` lines(), termName(), termWords()<br>`server/admin/sales/email.js` forRecord(), noReplyDays(), replyFacts()<br>`server/admin/sales/links.js` linkedOf()<br>`server/admin/sales/lists.js` rowsFor()<br>`server/admin/sales/makeOrg.js` stateFor()<br>`server/admin/sales/merge.js` mergesOf()<br>`server/admin/sales/model.js` nameOf()<br>`server/admin/sales/orderDeal.js` dealForOrg()<br>`server/admin/sales/partners.js`<br>`server/admin/sales/prospectAdd.js` findContactUrl()<br>`server/admin/sales/records.js` readRow()<br>`server/admin/sales/routesB.js` ledgerFor()<br>`server/admin/sales/stewardLink.js` facts(), gates()<br>→ `shared/numbers/households.js`, `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js`, `shared/numbers/partnerPayout.js` |
 | `PATCH /ops/sales/rec/:type/:id` | `server/admin/sales/routes.js` | `server/admin/sales/customerPrice.js` editWarning()<br>`server/admin/sales/records.js` update()<br>→ `shared/numbers/orderFigures.js` |
 | `POST /ops/sales/rec/:type/:id/dnc` | `server/admin/sales/routesA2.js` | `server/admin/sales/cadences.js` |
 | `POST /ops/sales/referrals` | `server/admin/sales/routesB2.js` | `server/admin/sales/referrals.js` fromCustomer() |
@@ -1486,12 +1488,15 @@ None.
 | `POST /ops/onboarding/concierge/:id/map` | `server/onboard/opsConciergeRoutes.js` | `server/onboard/concierge.js` firstPass()<br>→ `shared/numbers/orgTime.js` |
 | `GET /ops/onboarding/readouts` | `server/onboard/opsBoardRoutes.js` | `server/insights/insightsData.js` insightsFor()<br>`server/onboard/dayOne.js` readout()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/index.js`, `shared/numbers/ask.js`, `shared/numbers/onboardTotals.js`, `shared/numbers/pledges.js`, `shared/numbers/tags.js` |
 | `GET /ops/onboarding/stuck` | `server/onboard/opsConciergeRoutes.js` | `server/onboard/stuck.js` list() |
+| `POST /public/order-signin` | `server/onboard/orderSignin.js` | `server/auth/twoFactor.js` issueSession() |
+| `POST /public/order-signin/email` | `server/onboard/orderSignin.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `GET /public/start/:token` | `server/onboard/startRoutes.js` | `server/onboard/orderRoutes.js` confirmation(), page(), signatureOf()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
 | `GET /public/start/:token/order.pdf` | `server/onboard/orderRoutes.js` | `server/onboard/cardStep.js`<br>`server/onboard/startLink.js` linkState()<br>→ `shared/numbers/orgTime.js` |
 | `POST /public/start/:token/sign` | `server/onboard/startRoutes.js` | `server/onboard/cardStep.js` cleared(), failed()<br>`server/onboard/orderRoutes.js` confirmation(), page(), sign(), signatureOf()<br>`server/onboard/startComplete.js` stampPaperDone()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
-| `GET /staging/walk-order/:id` | `server/onboard/walkOrder.js` | the handler itself |
+| `GET /staging/walk-order/:id` | `server/onboard/walkOrder.js` | `server/onboard/walkNewOrg.js` facts() |
+| `POST /staging/walk-order/:id/card` | `server/onboard/walkOrder.js` | `server/onboard/walkNewOrg.js` card() |
 | `POST /staging/walk-order/:id/cleanup` | `server/onboard/walkOrder.js` | the handler itself |
-| `POST /staging/walk-order/start` | `server/onboard/walkOrder.js` | `server/admin/sales/sendToSign.js` sendToSign()<br>`server/admin/sales/walkDeal.js` make(), retire()<br>→ `shared/numbers/orderFigures.js` |
+| `POST /staging/walk-order/start` | `server/onboard/walkOrder.js` | `server/admin/sales/sendToSign.js` sendToSign()<br>`server/admin/sales/walkDeal.js` make(), retire()<br>`server/onboard/walkNewOrg.js` start()<br>→ `shared/numbers/orderFigures.js` |
 
 ## org
 
