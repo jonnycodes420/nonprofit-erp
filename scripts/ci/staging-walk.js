@@ -180,6 +180,7 @@ async function main() {
 
     // 9. ORDER-3: an order, the whole way, in Stripe test mode
     await orderLeg(token, page);
+    await orderLegNewOrg(token, page);   // ORDER-4: the same, for an organization that never used Steward
   } finally { if (browser) await browser.close().catch(() => {}); }
 
   // 8. GATE-1: the role checks, as the officer (staff without Major Gifts)
@@ -269,6 +270,61 @@ async function orderLeg(token, page) {
     const c = await call("POST", `/staging/walk-order/${encodeURIComponent(o.id)}/cleanup`, token).catch(e => ({ status: 0, body: { message: e.message } }));
     step("9 cleanup: the Checkout expired, the test customer deleted, the order retired, the walk org's billing back to the snapshot",
       c.status === 200 && c.body && c.body.ok, `cleanup answered ${c.status} ${JSON.stringify(c.body).slice(0, 150)}`);
+  }
+}
+
+// ORDER-4 item 4 · the order leg for an organization that never used Steward (the pantry's path): a deal with no
+// Steward org, "Make their Steward org", Send to sign, she signs with real clicks, the card step opens Stripe's
+// Checkout (and lands her signed in afterwards), card 4242 goes in on that session's customer, and then: yearly
+// at the quote's exact cents, the first charge on the start day, $0 today, and the signer is the org's admin
+// whose key the sign-in takes. Stripe's own page is not typed into (hCaptcha, ORDER-3), so the last 200 of the
+// trade, which needs Stripe to call the session complete, stays a person's check (docs/fleet/ORDER-4.md).
+async function orderLegNewOrg(token, page) {
+  if (!page) { step("9b a new customer's order: the browser is there to sign", false, "no browser"); return; }
+  const start = await call("POST", "/staging/walk-order/start", token, { fresh: true });
+  const o = start.body || {};
+  if (!step("9b a deal with no Steward org: Make their Steward org, then Send to sign makes its order", start.status === 201 && o.path && o.madeOrgId,
+    `start answered ${start.status} at ${o.step || "?"}: ${(o.message || JSON.stringify(o)).slice(0, 170)}`)) {
+    if (o.id) await call("POST", `/staging/walk-order/${encodeURIComponent(o.id)}/cleanup`, token).catch(() => {});
+    return;
+  }
+  try {
+    await page.goto(APP + o.path, { waitUntil: "networkidle", timeout: 60000 });
+    await page.locator("[data-order-input=name]").fill(o.signer.name);
+    await page.locator("[data-order-input=title]").fill(o.signer.title);
+    await page.locator("[data-order-input=agree]").check();
+    await page.locator("[data-order-submit]").click();
+    const left = await page.waitForURL(/checkout\.stripe\.com/, { timeout: 45000 }).then(() => true).catch(() => false);
+    const said = left ? "" : await page.locator("[data-order-error], [data-order-card-error]").first().innerText({ timeout: 2000 }).catch(() => "");
+    if (!step("9b she signs for the new org, and the card step opens Stripe's Checkout", left, said || `the page stayed at ${page.url().replace(APP, "")}`)) return;
+    const f0 = (await call("GET", `/staging/walk-order/${encodeURIComponent(o.id)}`, token)).body || {};
+    const cs = f0.session || {};
+    step(`9b the Checkout is yearly at the quote's exact cents (${o.quoteCents}) and $0 is due today`, cs.mode === "subscription" && cs.interval === "year" && cs.unitAmount === o.quoteCents && cs.dueToday === 0,
+      `session: ${JSON.stringify(cs).slice(0, 150)}`);
+    step("9b it lands her signed in: Checkout's success page carries a one-time key", f0.made && f0.made.signin && f0.made.signin.landsSignedIn, JSON.stringify(f0.made || {}).slice(0, 150));
+    step("9b no account exists before her card is in", f0.made && f0.made.admins.length === 0, `admins: ${JSON.stringify(f0.made && f0.made.admins)}`);
+    const c = await call("POST", `/staging/walk-order/${encodeURIComponent(o.id)}/card`, token);
+    if (!step("9b test card 4242 goes in on the session's customer", c.status === 200 && c.body && c.body.ok, `card answered ${c.status}: ${JSON.stringify(c.body).slice(0, 150)}`)) return;
+    const f = (await call("GET", `/staging/walk-order/${encodeURIComponent(o.id)}`, token)).body || {};
+    const s = f.subscription || {};
+    step(`9b the subscription is yearly at ${o.quoteCents} cents, its first charge on the start day (${o.startOn}), $0 paid today`,
+      s.interval === "year" && s.unitAmount === o.quoteCents && s.trialEndDay === o.startOn && s.paidToday === 0 && s.paidCharges === 0 && f.order && f.order.firstChargeDay === o.startOn,
+      `subscription: ${JSON.stringify(s).slice(0, 170)}`);
+    const a = (f.made && f.made.admins) || [];
+    step("9b the signer is the new org's one admin: not a super-admin, no two-step", a.length === 1 && a[0].isSigner && a[0].role === "admin" && !a[0].superAdmin && !a[0].twoStep, JSON.stringify(a));
+    const k = (f.made && f.made.signin) || {};
+    const wrong = await call("POST", "/public/order-signin", null, { sessionId: k.sessionId, key: "x".repeat(32) });
+    const real = await call("POST", "/public/order-signin", null, { sessionId: k.sessionId, key: k.key });
+    step("9b her sign-in key is taken (it waits on Stripe's own completion) and a wrong key is refused",
+      wrong.status === 410 && (real.status === 202 || real.status === 200), `wrong key ${wrong.status}, her key ${real.status} ${JSON.stringify(real.body).slice(0, 100)}`);
+  } catch (e) {
+    step("9b the new customer's order leg ran to the end", false, e.message.slice(0, 160));
+  } finally {
+    const c = await call("POST", `/staging/walk-order/${encodeURIComponent(o.id)}/cleanup`, token).catch(e => ({ status: 0, body: { message: e.message } }));
+    const m = (c.body && c.body.cleanup && c.body.cleanup.made) || {};
+    step("9b cleanup: the test subscription cancelled, the customer deleted, the admin off, the made org archived, the walk org untouched",
+      c.status === 200 && c.body && c.body.ok && m.archived && !/^failed/.test(String(m.subscriptionCanceled)) && !/^failed/.test(String(m.customerDeleted)),
+      `cleanup answered ${c.status} ${JSON.stringify(c.body).slice(0, 170)}`);
   }
 }
 
