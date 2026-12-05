@@ -17,8 +17,10 @@ const MC = require("./cancel");
 const routers = { r1: express.Router() };
 
 function mount(ctx) {
-  const { query, run, requireAuth, wrap, staffWho } = ctx;
-  routers.r1.delete("/gifts/:id", requireAuth, wrap(async (req, res, next) => {
+  const { query, run, requireAuth, checkWriteAccess, wrap, staffWho } = ctx;
+  // Middleware on the path, not a second DELETE route: the route inventory (tenant-matrix, the route map)
+  // holds one DELETE /gifts/:id, the real one, which this only ever hands on to.
+  const ask = wrap(async (req, res, next) => {
     const orgId = req.user.orgId;
     const [m] = await query(
       `SELECT m.id, m.expires_on::text AS expires_text, l.name AS level_name
@@ -36,7 +38,9 @@ function mount(ctx) {
     const r = await MC.cancel({ query, run }, { orgId, id: m.id, when: "today", who: await staffWho(req) });
     if (r.status !== 200) return res.status(r.status).json(r.body);
     return next();
-  }));
+  });
+  routers.r1.use("/gifts/:id", (req, res, next) =>
+    req.method === "DELETE" && (req.path === "/" || req.path === "") ? requireAuth(req, res, () => checkWriteAccess(req, res, () => ask(req, res, next))) : next());
   return {};
 }
 

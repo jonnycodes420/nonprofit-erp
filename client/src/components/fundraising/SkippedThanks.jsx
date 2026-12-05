@@ -10,6 +10,7 @@ import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { displayDate } from "../../../../shared/displayDate";
+import { useLive } from "../../lib/liveRead";
 
 const THANK_YOUS_CHANGED = "steward:thank-yous-changed";   // ThankYouDrafts' event (not imported: it imports this file)
 const btn = { borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
@@ -26,6 +27,7 @@ export function SkippedThanks({ isReadOnly = false, roTip }) {
     window.addEventListener(THANK_YOUS_CHANGED, on);
     return () => window.removeEventListener(THANK_YOUS_CHANGED, on);
   }, []);
+  useLive("comms.thank-yous-skipped", ["draft"], () => load());   // a skip anywhere else (Home, the profile, Atlas) shows here
   const restore = async d => {
     setBusy(d.id); setMsg("");
     try {

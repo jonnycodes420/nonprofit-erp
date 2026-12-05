@@ -21,7 +21,7 @@ const { newId } = require("../shared/newId");
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[+m[2] - 1]} ${+m[3]}, ${m[1]}` : ""; };
-const civil = d => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d || "").slice(0, 10));
+const civil = d => String(d || "").slice(0, 10);   // callers select the day as text
 
 async function load(query, orgId, id) {
   const [m] = await query(

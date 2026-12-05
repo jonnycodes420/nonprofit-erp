@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1892 routes · 282 screens · 0 Two sources rows
+1891 routes · 282 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1394,7 +1394,6 @@ None.
 |---|---|---|
 | `GET /donors/:id/memberships` | `server/memberships/routes.js` | the handler itself |
 | `POST /donors/:id/memberships` | `server/memberships/routes.js` | the handler itself |
-| `DELETE /gifts/:id` | `server/memberships/giftDeleteAsk.js` | `server/memberships/cancel.js` cancel(), dayWords() |
 | `GET /membership-levels` | `server/memberships/routes.js` | the handler itself |
 | `POST /membership-levels` | `server/memberships/routes.js` | the handler itself |
 | `DELETE /membership-levels/:id` | `server/memberships/routes.js` | the handler itself |
