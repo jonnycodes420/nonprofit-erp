@@ -290,7 +290,9 @@ function mount(ctx) {
   // ── Settings → Billing: the signed order form ────────────────────────────
   async function latestSignature(orgId) {
     const [s] = await query(`SELECT id, signer_name, signer_title, signer_email, signed_at, agreement_version, text_sha256,
-        rendered_text, price_cents, first_charge_at, (SELECT name FROM orgs WHERE id = start_signatures.org_id) AS org_name
+        rendered_text, price_cents, first_charge_at, (SELECT name FROM orgs WHERE id = start_signatures.org_id) AS org_name,
+        (SELECT l.status FROM start_links l WHERE l.id = start_signatures.start_link_id AND l.org_id = start_signatures.org_id) AS link_status,
+        (SELECT l.order_number FROM start_links l WHERE l.id = start_signatures.start_link_id AND l.org_id = start_signatures.org_id) AS order_number
         FROM start_signatures WHERE org_id=? ORDER BY signed_at DESC LIMIT 1`, [orgId]);
     return s || null;
   }
@@ -303,6 +305,8 @@ function mount(ctx) {
       signedAt: s.signed_at, version: s.agreement_version, sha256: s.text_sha256, text: s.rendered_text,
       priceUsd: s.price_cents / 100, firstChargeAt: s.first_charge_at,
       firstChargeDate: require("../billing/closeLink").formatChargeDate(s.first_charge_at, tz),
+      // HONEST-7 item 2: an order withdrawn or replaced after she signed charges nothing, and Billing says so.
+      orderNumber: s.order_number || null, withdrawn: s.link_status === "revoked",
     } });
   }));
   app.get("/billing/agreement/pdf", requireAuth, requireAdmin, wrap(async (req, res) => {

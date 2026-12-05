@@ -424,8 +424,8 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     && viaOld.body.replaces === sendE1.body.orderNumber, { status: viaOld.status, body: viaOld.body.replaces, n: sE && sE.orderNumber });
   ok("§7 the order says it plainly: \"$1,788 a year, billed once on <day> · that's $149 a month\", when it renews and the term",
     sE && sE.lines[0].detail.startsWith(`$1,788 a year, billed once on ${startWordsE} · that's $149 a month.`) && sE.lines[0].amount === "$1,788 / year"
-    && /Then \$1,788 every year on \w{3} \d{1,2}, when it renews\. Term: Twelve months, then month to month\./.test(sE.total.detail)
-    && sE.total.amount === "$2,088" && sE.shortTerms.includes("Twelve months, then month to month. Billed once a year."), sE && { plan: sE.lines[0], total: sE.total });
+    && /Then \$1,788 every year on \w{3} \d{1,2}, when it renews\. Term: Twelve months, renews yearly\./.test(sE.total.detail)
+    && sE.total.amount === "$2,088" && sE.shortTerms.includes("Twelve months, renews yearly. Billed once a year."), sE && { plan: sE.lines[0], total: sE.total });
   ok("§7 AGREE-1: an order whose first charge is its start day says so on the first-charge line", sE && sE.total.detail.startsWith(O.OWN_DATE), sE && sE.total.detail);
   ok("§7 the snapshot carries billing: yearly and both figures, the first charge at noon on the start day in Chicago",
     sE && sE.figures.billing === "yearly" && sE.figures.yearlyCents === 178800 && sE.figures.monthlyCents === 14900 && sE.figures.priceCents === 178800 && sE.figures.interval === "year"

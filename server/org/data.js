@@ -485,7 +485,8 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
     query(`SELECT g.*, d.name AS donor_name, d.email AS donor_email,
              f.name AS fund_name, COALESCE(c.name, g.campaign) AS campaign_name,
              gp.title AS giving_page_title, pf.name AS peer_fundraiser_name,
-             ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked   -- THANKS-1
+             ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked,   -- THANKS-1
+             ${require("../../shared/numbers/ledgerStatus").FILE_KIND("g", "d")} AS file_kind   -- HONEST-7 item 3
            FROM gifts g
            LEFT JOIN donors d ON d.id=g.donor_id
            LEFT JOIN fin_funds f ON f.id=g.fund_id
@@ -532,6 +533,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
       ["Assigned to", "assigned_to_name"], ["Planned giving", "planned_giving"],
       ["Wealth score", "wealth_score"], ["Capacity tier", "capacity_tier"],
       ["Tags", r => joinTags(r.tags)], ["Notes", "notes"], ["Sample data", "is_sample"], ["Created", "created_at"],
+      ["Archived", r => (r.archived_at ? "Yes" : "")], ["Erased", r => (r.erased_at ? "Yes" : "")],   // HONEST-7 item 3: what Everyone leaves out
       ...cfDonorDefs.map(f => [f.label, r => renderCustomValue(f, (r.custom_fields || {})[f.key])]),
     ], donors),
     "gifts.csv": toCsv([
@@ -540,6 +542,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
       ["Fund", "fund_name"], ["Campaign", "campaign_name"], ["Giving page", "giving_page_title"],
       ["Peer fundraiser", "peer_fundraiser_name"], ["Thanked", "thanked"], ["Acknowledged (receipt or thank-you)", "acknowledgement_sent"],   // ACK-READ-OK: the IRS fact, exported as itself
       ["Notes", "notes"], ["Sample data", "is_sample"],
+      ["Counts as", r => require("../../shared/numbers/exportFooting").GIFT_KIND_LABEL[r.file_kind] || ""],   // HONEST-7 item 3: what the README foots
       ...cfGiftDefs.map(f => [f.label, r => renderCustomValue(f, (r.custom_fields || {})[f.key])]),
     ], gifts),
     "interactions.csv": toCsv([
@@ -595,6 +598,11 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
     "",
     "Row counts:",
     ...Object.entries(counts).map(([k, rows]) => `  ${k}.csv: ${rows.length}`),
+    "",
+    // HONEST-7 item 3 (fleet: "donors.csv 137 rows against Everyone 135", "gifts.csv 291 against ... 287 posted"):
+    // what each file holds beside the screen that counts it, from the files' own rows.
+    "What the two big files hold:",
+    ...(f => [`  ${f.donorsLine}`, `  ${f.giftsLine}`])(require("../../shared/numbers/exportFooting").zipFooting({ donors, gifts })),
     "",
   ].join("\n");
 

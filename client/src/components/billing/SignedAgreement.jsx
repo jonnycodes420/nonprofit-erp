@@ -23,7 +23,10 @@ export function SignedAgreement({ isAdmin }) {
   const signedOn = new Date(a.signedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   return (
     <div data-testid="billing-agreement" style={{ fontSize: 13, color: T.ink, lineHeight: 1.55 }}>
-      <div><strong>Signed agreement.</strong> {a.signerName}, {a.signerTitle}, signed on {signedOn}. First charge: {a.firstChargeDate}{a.priceUsd > 0 ? `, $${Number(a.priceUsd).toLocaleString("en-US")}` : ""}.</div>
+      {/* HONEST-7 item 2: a withdrawn order is said as withdrawn, never with a first charge it will not make */}
+      {a.withdrawn
+        ? <div data-testid="billing-agreement-withdrawn"><strong>Signed agreement, withdrawn.</strong> {a.signerName}, {a.signerTitle}, signed {a.orderNumber ? `order ${a.orderNumber} ` : ""}on {signedOn}. Steward withdrew it before its first charge, so nothing is charged from it.</div>
+        : <div><strong>Signed agreement.</strong> {a.signerName}, {a.signerTitle}, signed {a.orderNumber ? `order ${a.orderNumber} ` : ""}on {signedOn}. First charge: {a.firstChargeDate}{a.priceUsd > 0 ? `, $${Number(a.priceUsd).toLocaleString("en-US")}` : ""}.</div>}
       <div style={{ display: "flex", gap: 16, marginTop: 4 }}>
         <button style={link} onClick={() => setOpen(v => !v)} data-testid="billing-agreement-view">{open ? "Hide" : "View"}</button>
         <button style={link} onClick={pdf} data-testid="billing-agreement-pdf">Download PDF</button>

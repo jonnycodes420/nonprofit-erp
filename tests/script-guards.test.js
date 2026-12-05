@@ -219,6 +219,9 @@ const GUARDED_WRITERS = [
   // ORDER-5: lists ORDER-4 accounts that never chose a password and, with --apply, sets first_password_due so /setup
   // asks. Dry run by default; --apply writes through writerDbUrl. org_creo skipped.
   "order5-repair",
+  // HONEST-7: lists the staging walk's own leftover gifts and gifts an undone import left; --apply removes the walk's
+  // through the app (DELETE /gifts/:id as the walk account), BASE through writerBase, staging or local only.
+  "honest7-walk-gifts",
   // FLOWS-16: rewrites Atlas proposal lines that said "Saved 0 things." to "Nothing was saved.". Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo skipped.
   "flows16-saved-zero",

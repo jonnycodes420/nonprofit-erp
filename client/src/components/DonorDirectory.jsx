@@ -538,7 +538,9 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
       const n=Number(res.headers.get("X-Steward-Export-Count"));
       a.href=url;a.download=fileName;
       document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(()=>URL.revokeObjectURL(url),1000);
-      flash(Number.isFinite(n)&&res.headers.get("X-Steward-Export-Count")!=null?`Exported ${n.toLocaleString("en-US")} ${n===1?"person":"people"} in ${fileName}.`:`Exported ${fileName}.`);
+      // HONEST-7 item 3: the server's one sentence for the file's rows (people on two records, household members brought in).
+      const said=(()=>{try{return decodeURIComponent(res.headers.get("X-Steward-Export-Sentence")||"");}catch{return "";}})();
+      flash(said?`Exported ${fileName}. ${said}`:Number.isFinite(n)&&res.headers.get("X-Steward-Export-Count")!=null?`Exported ${n.toLocaleString("en-US")} ${n===1?"person":"people"} in ${fileName}.`:`Exported ${fileName}.`);
     }catch(e){flash("The export did not finish: "+(errorMessage(e, "the file could not be built"))+".");}
     setExporting(false);
   }

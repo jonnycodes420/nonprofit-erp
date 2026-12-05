@@ -30,7 +30,7 @@ async function agree1Checks({ get, agree, diffs, opsGet = null, dealId = null, o
     agree(`agreement: ${b.band.id} a year (AGREE-1)`, [["the Agreement", r.yearly], ["Billing", b.annualPriceUsd]]);
   }
   if (b && b.nextBand && b.nextBand.monthlyUsd != null && row(b.nextBand.id)) {
-    const said = /at \$([\d,]+) a month/.exec(b.nextBand.sentence || "");
+    const said = /records: \$([\d,]+) a month/.exec(b.nextBand.sentence || "");
     agree(`agreement: the next band ${b.nextBand.id} a month (AGREE-1)`, [["the Agreement", row(b.nextBand.id).monthly],
       ["Billing's next band", b.nextBand.monthlyUsd], ["Billing's sentence", said ? Number(said[1].replace(/,/g, "")) : undefined]]);
   }

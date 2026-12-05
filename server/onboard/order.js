@@ -16,6 +16,11 @@ const crypto = require("crypto");
 const { orderFigures, usd, usdCents } = require("../../shared/numbers/orderFigures");
 // The term a quote names (SALES-3), in words. The quote and the order read them here.
 const TERM_WORDS = { month_to_month: "Month to month", twelve_months: "Twelve months, then month to month" };
+// HONEST-7 item 2 (fleet: "The same order says 'Term: Month to month' and 'Billed once a year' in adjacent lines"):
+// the term follows how the plan is billed. A plan billed once a year runs twelve months and renews yearly, whatever
+// term the quote carried; "Month to month" is only ever a monthly plan's. One function, read by the order and the quote.
+const YEARLY_TERM = "Twelve months, renews yearly";
+const termWordsFor = (term, interval) => (interval === "year" || interval === "yearly" ? YEARLY_TERM : TERM_WORDS[term] || TERM_WORDS.month_to_month);
 const PRICING = require("../billing/pricing");
 const TERMS = require("../../shared/terms.json");
 
@@ -115,7 +120,7 @@ function buildSnapshot({ order, orderNumber: number, version, orgName, preparedB
   const first = dateWords(f.firstChargeAt, tz);
   const dom = dayOfMonth(f.firstChargeAt, tz);
   const yearly = f.interval === "year";
-  const termWords = yearly && TERM_WORDS[order.term] ? TERM_WORDS[order.term] : null;
+  const termWords = yearly ? termWordsFor(order.term, f.interval) : null;
   const then = yearly
     ? `Then ${usd(f.priceCents)} every year on ${monthDay(f.firstChargeAt, tz)}, when it renews.${termWords ? ` Term: ${termWords}.` : ""}`
     : `Then ${usd(f.priceCents)} on the ${ordinal(dom)} of each month${dom > 28 ? " (the month's last day when it is shorter)" : ""}.`;
@@ -146,7 +151,7 @@ function buildSnapshot({ order, orderNumber: number, version, orgName, preparedB
       // ORDER-2: a yearly order carries its billing and both figures (a monthly order's figures are as they were).
       ...(yearly ? { billing: f.billing, yearlyCents: f.yearlyCents, monthlyCents: f.monthlyCents } : {}) },
     // A yearly order isn't month to month: its short terms name the quote's term instead.
-    shortTerms: yearly ? SHORT_TERMS.map(t => (t === MONTH_TO_MONTH ? `${termWords || TERM_WORDS.month_to_month}. Billed once a year.` : t)) : SHORT_TERMS,
+    shortTerms: yearly ? SHORT_TERMS.map(t => (t === MONTH_TO_MONTH ? `${termWords}. Billed once a year.` : t)) : SHORT_TERMS,
     // ORDER-5 item 3: every order refers to the Customer Agreement by link, version and sha256. Its body is
     // never on the page; it is added to the signed record (withAgreementText) so the PDF carries it whole.
     agreement: agreementFor(order.agreementVersion),
@@ -176,7 +181,7 @@ function planTable(order, f, first, termWords) {
     setupList: f.setupWaived && bandSetup ? usd(bandSetup) : null,
     billed: yearly ? "Once a year" : "Every month",
     firstCharge: first,
-    term: termWords || (yearly ? "12 months, renews yearly" : "Month to month"),
+    term: termWordsFor(order.term, f.interval),
   };
 }
 
@@ -259,5 +264,5 @@ function updatedWords(at) {
   return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" })} at ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`;
 }
 
-module.exports = { OWN_DATE, agreementFor, withAgreementText, forPage, planTable, TERM_WORDS, DEFAULTS, DEFAULT_FREE_DAYS, SHORT_TERMS, TERMS_VERSION: TERMS.version, validateOrder, orderNumber,
+module.exports = { YEARLY_TERM, termWordsFor, OWN_DATE, agreementFor, withAgreementText, forPage, planTable, TERM_WORDS, DEFAULTS, DEFAULT_FREE_DAYS, SHORT_TERMS, TERMS_VERSION: TERMS.version, validateOrder, orderNumber,
   buildSnapshot, snapshotSha, shownSha, snapshotText, signedStamp, updatedWords, canonical, usd };

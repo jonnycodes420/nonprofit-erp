@@ -19,7 +19,7 @@ run(async () => {
   ok("the Agreement Billing embeds says every band's price, the quote row and the record window pricing.js and records.js say", diffs.length === 0, diffs);
   const b = (await api("GET", "/billing/status", tok)).body || {};
   const row = b.nextBand && T.rowFor(doc.markdown, (P.bandById(b.nextBand.id) || {}).maxRecords);
-  const said = /at \$([\d,]+) a month/.exec((b.nextBand && b.nextBand.sentence) || "");
+  const said = /records: \$([\d,]+) a month/.exec((b.nextBand && b.nextBand.sentence) || "");
   ok("Billing's next-band sentence quotes the Agreement's own row for that band",
     !!row && !!said && Number(said[1].replace(/,/g, "")) === row.monthly && row.monthly === P.bandById(b.nextBand.id).monthlyUsd, { sentence: b.nextBand && b.nextBand.sentence, row });
 });

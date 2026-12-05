@@ -2755,6 +2755,27 @@
    "test": "tests/fleet/W-1204-Atlas-07.test.js",
    "words": "'How many gifts was that?' after a November answer returned the fiscal-year count 236",
    "why": "the follow-up was read fresh; it now counts the last answer's gifts in its period and says the period"
+  },
+  {
+   "id": "W-1205-Export-01",
+   "status": "fixed",
+   "build": "HONEST-7",
+   "test": "tests/fleet/W-1205-Export-01.test.js",
+   "words": "The audit log claims the donors export had 81 rows; the banner said 77 and the file has 77. donors.csv 137 rows against Everyone 135; gifts.csv 291 against 287 posted."
+  },
+  {
+   "id": "W-1205-Finance-01",
+   "status": "fixed",
+   "build": "HONEST-7",
+   "test": "tests/fleet/W-1205-Finance-01.test.js",
+   "words": "Transactions sorted by Amount: the arrow is inverted, and the $12.50 expense sorts by absolute value; Expense Budget Actual YTD is $0 while the ledger holds a $12.50 expense."
+  },
+  {
+   "id": "W-1205-Status-01",
+   "status": "fixed",
+   "build": "HONEST-7",
+   "test": "tests/fleet/W-1205-Status-01.test.js",
+   "words": "Headline 'Working now' sits over Stripe gift sync and Other syncs both 'Silent for 6 days'."
   }
  ]
 }

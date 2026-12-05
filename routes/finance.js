@@ -4180,15 +4180,14 @@ app.get("/finance/month-close", requireAuth, wrap(async (req, res) => {
   // the database agree to the cent (BUILD-87). Reported, not re-derived.
   // HONEST-6 item 3 (fleet: "Board pack November gift count 204 vs month close 208"): the file is rows, refunds included,
   // and says so beside the gifts it holds, which are counted by the one rule (the board pack's and the Overview's).
-  const [gifts] = await query(
-    `SELECT COUNT(*)::int n, COUNT(*) FILTER (WHERE ${NUM.giftCount.COUNTED("g")})::int counted, COALESCE(SUM(ROUND(g.amount*100)),0)::bigint cents
-       FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
-      WHERE g.org_id=? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ?`, [orgId, from, to]);
-  const otherRows = gifts.n - gifts.counted;
-  items.push({ key: "export", label: "The bookkeeper's file", count: gifts.n, gifts: gifts.counted,
-    done: gifts.n > 0,
-    sentence: gifts.n
-      ? `${gifts.n} ${gifts.n === 1 ? "row" : "rows"}, ${money.formatCentsPlain(Number(gifts.cents))}: ${gifts.counted} ${gifts.counted === 1 ? "gift" : "gifts"}${otherRows ? `, and ${otherRows} ${otherRows === 1 ? "refund or adjustment row" : "refund or adjustment rows"}` : ""}. Steward checks the rows add up to the cent before it writes the file.`
+  // HONEST-7 item 3 (fleet: "3 negative refund rows against the Exports page's claim of 4"): the file itself (the download's
+  // handler, reportHooks.run) and what its rows are (shared/numbers/exportFooting.js).
+  const bk = await require("./crm").reportHooks.run(orgId, "bookkeeper", { from, to });
+  const ft = bk.footing;
+  items.push({ key: "export", label: "The bookkeeper's file", count: ft.rows, gifts: ft.gifts, refunds: ft.refunds, footing: ft,
+    done: ft.rows > 0,
+    sentence: ft.rows
+      ? `${ft.sentence.replace(/^([\d,]+ rows?)/, `$1, ${money.formatCentsPlain(Number(bk.totalCents))}`)} Steward checks the rows add up to the cent before it writes the file.`
       : "No gifts were received this month, so there is nothing to send." });
 
   const open = items.filter(i => !i.done).length;
@@ -4468,17 +4467,23 @@ app.get("/finance/budgets", requireAuth, wrap(async (req, res) => {
   // A.3 — actuals are grouped BY FUND too, so a per-fund budget is compared
   // against the money that actually landed in that fund rather than against
   // the account's whole column.
+  // HONEST-7 item 4 (fleet: Expense "Actual YTD is $0 ... while the ledger holds a real $12.50 lamp oil expense"): the ledger
+  // read by TYPE; a line on no account of its kind is its own row, never dropped or added to the other column.
   const actuals = await query(
-    `SELECT account_id, fund_id, SUM(amount) as total
-     FROM fin_transactions
-     WHERE org_id = ? AND date >= ? AND date <= ? AND ${NUM.money.LEDGER_LIVE("fin_transactions")}
-     GROUP BY account_id, fund_id`,
+    `SELECT fin_transactions.account_id, fin_transactions.fund_id, fin_transactions.type AS line_type, acc.type AS account_type, SUM(fin_transactions.amount) as total
+     FROM fin_transactions LEFT JOIN accounts acc ON acc.id = fin_transactions.account_id AND acc.org_id = fin_transactions.org_id
+     WHERE fin_transactions.org_id = ? AND fin_transactions.date >= ? AND fin_transactions.date <= ? AND ${NUM.money.LEDGER_LIVE("fin_transactions")}
+     GROUP BY 1, 2, 3, 4`,
     [req.user.orgId, bounds.start, bounds.end]
   );
-  const actualByAccount = {}, actualByAccountFund = {};
+  const actualByAccount = {}, actualByAccountFund = {}, unplaced = { revenue: 0, expense: 0 };
   for (const a of actuals) {
-    actualByAccount[a.account_id] = (actualByAccount[a.account_id] || 0) + parseFloat(a.total);
-    actualByAccountFund[`${a.account_id}|${a.fund_id || ""}`] = parseFloat(a.total);
+    const section = a.line_type === "expense" ? "expense" : "revenue";
+    const t = parseFloat(a.total) || 0;
+    if (a.account_type !== section) { unplaced[section] += t; continue; }
+    actualByAccount[a.account_id] = (actualByAccount[a.account_id] || 0) + t;
+    const k = `${a.account_id}|${a.fund_id || ""}`;
+    actualByAccountFund[k] = (actualByAccountFund[k] || 0) + t;
   }
   // One row per BUDGET, plus one row per account that has none — so an account
   // with two fund budgets shows two lines rather than one that hides a choice.
@@ -4502,6 +4507,15 @@ app.get("/finance/budgets", requireAuth, wrap(async (req, res) => {
                  periodStart: bounds.start, periodEnd: bounds.end,
                  budget: amt, actual: act, variance: amt - act });
     }
+  }
+  // HONEST-7 item 4: the ledger's lines on no account of their kind, one row per section, never budgeted.
+  for (const section of ["revenue", "expense"]) {
+    const act = Math.round(unplaced[section] * 100) / 100;
+    if (!act) continue;
+    const [kind, acct] = section === "expense" ? ["Expenses", "expense"] : ["Income", "revenue"];
+    out.push({ id: null, accountId: null, unplaced: true, accountCode: "", accountType: section, subtype: null, fundId: null, fundName: null, year, basis, accountName: `${kind} with no ${acct} account`,
+      sentence: `${kind === "Expenses" ? "Money out" : "Money in"} logged with no account, or on an account that isn't a${acct === "expense" ? "n" : ""} ${acct} account. Give each line a${acct === "expense" ? "n" : ""} ${acct} account to budget it.`,
+      periodStart: bounds.start, periodEnd: bounds.end, budget: 0, actual: act, variance: -act });
   }
   // FIX-60: `?shape=page` answers with what the page says around the rows:
   // which year this is, and the lines set on the OTHER kind of year that

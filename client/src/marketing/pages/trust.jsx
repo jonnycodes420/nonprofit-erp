@@ -18,7 +18,12 @@ export function Status() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
   useEffect(() => {
-    fetch(`${API}/status/summary`).then(r => r.json()).then(setD).catch(() => setErr("The status service did not answer. If this page cannot reach Steward, Steward itself may be down."));
+    // HONEST-7 item 5: read again every minute, so a page left open all night says what the checks say now.
+    const read = () => fetch(`${API}/status/summary`, { cache: "no-store" }).then(r => r.json()).then(x => { setD(x); setErr(""); })
+      .catch(() => setErr("The status service did not answer. If this page cannot reach Steward, Steward itself may be down."));
+    read();
+    const t = setInterval(read, 60000);
+    return () => clearInterval(t);
   }, []);
   // HONEST-6 item 1: the bars' days and the heading come from the server, from the same stored checks; the
   // heading says when nothing was checked instead of a blanket all-clear.
@@ -31,6 +36,7 @@ export function Status() {
       lede="Each service is checked every minute. The bars are the last 90 days, and every percentage is counted from those stored checks." noCta />
     <section style={{ paddingTop: 0 }}><div className="wrap" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       {err && <p>{err}</p>}
+      {d && d.lastCheckedAt && <p data-testid="status-last-checked" style={{ margin: 0, opacity: 0.8 }}>Last checked {new Date(d.lastCheckedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET.</p>}
       {head && head.note && <p data-testid="status-heading-note" style={{ margin: 0 }}>{head.note}</p>}
       {d && d.incidents.filter(i => !i.resolved_at).map(i => (
         <div key={i.id} className="card" style={{ borderLeft: "3px solid #C9A84C" }}>
@@ -43,7 +49,7 @@ export function Status() {
           <div key={s.key} className="card" data-service={s.key}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
               <h4 style={{ margin: 0 }}><span aria-hidden style={{ display: "inline-block", width: 10, height: 10, borderRadius: 99, background: STATE_DOT[s.state], marginRight: 8 }} />{s.label}</h4>
-              <span data-status-word={s.state}>{s.state === "silent" && s.silent ? s.silent.words : STATE_WORDS[s.state]}{s.uptime != null && s.state !== "unknown" && s.state !== "silent" ? ` · ${s.uptime}% since ${new Date(s.since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}</span>
+              <span data-status-word={s.state}>{s.state === "silent" && s.silent ? `${s.silent.words}${s.silent.since ? `, since ${s.silent.since}` : ""}` : STATE_WORDS[s.state]}{s.uptime != null && s.state !== "unknown" && s.state !== "silent" ? ` · ${s.uptime}% since ${new Date(s.since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}</span>
             </div>
             <p style={{ margin: "6px 0 10px", opacity: 0.8 }}>{s.says}{s.detail ? ` ${s.detail}` : ""}{s.gap ? ` ${s.gap}` : ""}</p>
             <div role="img" aria-label={`${s.label}, last 90 days`} style={{ display: "grid", gridTemplateColumns: "repeat(90, 1fr)", gap: 2 }}>

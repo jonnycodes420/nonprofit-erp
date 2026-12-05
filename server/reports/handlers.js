@@ -748,7 +748,8 @@ async function reportBookkeeper(orgId, p) {
             (g.pledge_id IS NOT NULL) AS pledge_payment,
             (g.recurring_subscription_id IS NOT NULL) AS recurring,
             COALESCE(r.receipt_number, '') AS receipt_number,
-            g.id AS gift_id, g.fund_id AS fund_id
+            g.id AS gift_id, g.fund_id AS fund_id,
+            ${NUMBERS.giftCount.COUNTED("g")} AS counted   -- HONEST-7 item 3: a gift as Finance counts it
        FROM gifts g
        JOIN donors d ON d.id = g.donor_id
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
@@ -802,6 +803,7 @@ async function reportBookkeeper(orgId, p) {
       receiptNumber: r.receipt_number,
       giftId: r.gift_id,
       fundId: r.fund_id || null,
+      counted: r.counted === true,
     };
   });
   // MOPUP-2: a gift split across funds is one row per fund line (splitGiftRows.js).
@@ -878,6 +880,9 @@ async function reportBookkeeper(orgId, p) {
     net: bkDollars(rowCents - feeCents),
     nonCashCents: out.filter(r => r.cashOrNot === "Non-cash").reduce((s, r) => s + r.cents, 0),
     giftCount,
+    // HONEST-7 item 3: what the rows are, beside the gifts Finance counts (shared/numbers/exportFooting.js). The month
+    // close reads this same answer (reportHooks.run), so its claim and the file cannot differ.
+    footing: require("../../shared/numbers/exportFooting").giftFileFooting(out),
     issues,
     // A sentence, because a count with no sentence is a number nobody acts on.
     issueSentence: issues.length
