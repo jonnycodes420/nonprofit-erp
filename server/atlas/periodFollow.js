@@ -55,4 +55,33 @@ async function listAnswer(prior, { query, orgId }) {
   return p.words ? { ...out, line: `${out.line} The period is my last answer's: ${p.words.replace(/^(?:in|from|between)\s+/, "")}.` } : out;
 }
 
-module.exports = { readCount, countAnswer, listAnswer, periodOf };
+// ATLAS-17 item 4 (Jarvis: after "How much has Fenwick Holdings given in total?", "How many gifts was that?" returned
+// the fiscal year's 243, and "List them" attached to an earlier answer). When the answer before was about one
+// person's giving, the follow-up is about that person: the same lifetime, counted or listed (figure source
+// `donor-lifetime`, the profile's). { line, answer?, link? } or null when the answer before was not one person's.
+async function personAnswer(mode, what, prior, { query, orgId }) {
+  // The answer before is one person's lifetime: the giving total, or a follow-up to it (its figure, `donor-lifetime`).
+  const part = prior && prior.type === "figure" && prior.topic === "person" && (prior.parts || [])[0];
+  const id = part && part.source && part.source.key === "donor-lifetime" ? part.source.params.donor
+    : prior && prior.type === "giving_total" && Array.isArray(prior.donorIds) && prior.donorIds.length === 1 ? prior.donorIds[0] : null;
+  if (!id) return null;
+  const [p] = await require("./givingTotal").figuresFor(query, orgId, [id]);
+  if (!p) return { line: "The person my last answer was about is no longer on file, so there's nothing to count or list." };
+  const source = { key: "donor-lifetime", params: { donor: id } };
+  const answer = { type: "figure", topic: "person", parts: [{ label: `${p.name}, lifetime`, cents: p.cents, source }] };
+  const link = { tab: "donor", donorId: id, section: "giving" };
+  const same = `the same person and the same lifetime as my last answer (${usd(p.cents)}).`;
+  if (mode === "count") {
+    const line = what === "donors" ? `That was one giver, ${p.name}: ${n(p.giftCount)} ${p.giftCount === 1 ? "gift" : "gifts"}, ${same}`
+      : `${n(p.giftCount)} ${p.giftCount === 1 ? "gift" : "gifts"} from ${p.name}: ${same}`;
+    return { line, answer, link };
+  }
+  const rows = await require("../figures").allRows(orgId, source, {}).catch(() => null);
+  if (!rows) return { line: `I couldn't read ${p.name}'s gifts just now; their record has every one.`, link };
+  const { storedCentsOr0 } = require("../money/money");
+  const shown = rows.slice(0, 8).map(r => { const c = storedCentsOr0(r.amount); return `${c < 0 ? `a ${usd(-c)} refund` : usd(c)}${r.date ? ` on ${require("../../shared/numbers/orgTime").formatCivil(String(r.date).slice(0, 10))}` : ""}`; });
+  const more = rows.length > shown.length ? `, and ${n(rows.length - shown.length)} more on their record` : "";
+  return { line: `${p.name}'s gifts, newest first: ${shown.join(", ")}${more}. That is ${same}`, answer, link };
+}
+
+module.exports = { readCount, countAnswer, listAnswer, periodOf, personAnswer };

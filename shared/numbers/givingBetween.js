@@ -109,4 +109,8 @@ const LAST_YEAR_SUM = (d = "d") => `(SELECT COALESCE(SUM(lg.amount), 0) FROM gif
      WHERE lg.org_id = ${d}.org_id AND lg.donor_id = ${d}.id AND ${MONEY("lg")} AND lg.date >= ly.f AND lg.date <= ly.t)`;
 const lastYearArgs = (yearFrom) => { const y = yearsBefore(yearFrom); return [yearFrom, y.froms, y.tos]; };
 
-module.exports = { SPAN_SUM_OF_MONEY, capped, IN_SPAN, SPAN_SUM, SPAN_CENTS, givingBetween, givingBetweenByPerson, givingBetweenOf, yearsBefore, LAST_YEAR_JOIN, LAST_YEAR_SUM, lastYearArgs };
+// ATLAS-17 item 3: gift rows listed under a givingBetween total (refunds as negative rows) foot to it, to the cent.
+// A listing that does not foot is not shown under the total.
+const rowsFoot = (rows, cents) => rows.reduce((x, r) => x + Number(r.cents || 0), 0) === Number(cents);
+
+module.exports = { rowsFoot, SPAN_SUM_OF_MONEY, capped, IN_SPAN, SPAN_SUM, SPAN_CENTS, givingBetween, givingBetweenByPerson, givingBetweenOf, yearsBefore, LAST_YEAR_JOIN, LAST_YEAR_SUM, lastYearArgs };
