@@ -47,6 +47,12 @@ const OUTSIDE = {
   refunded: (g = "g", d = "d") => `(${ON_FILE(g)} AND ${LIVE(d)} AND ${MONEY(g)} AND ${g}.refunded_in_full IS TRUE)`,
 };
 const OUTSIDE_KINDS = ["refunded", "scheduled", "trash"];
+// HONEST-7 item 3 (fleet: "gifts.csv 291 against ... 287 posted"): what one row of a whole-org gift file is, by the
+// rules above, so the Your Data zip's README foots its gifts.csv to Finance's Posted (shared/numbers/exportFooting.js).
+// `d` may be missing (a gift whose person row is gone). People in Trash are never in that file.
+const FILE_KIND = (g = "g", d = "d") => `(CASE WHEN NOT ${NOT_CREDIT(g)} THEN 'credit' WHEN ${g}.amount < 0 THEN 'refund' WHEN ${g}.amount = 0 THEN 'zero'
+  WHEN ${d}.id IS NULL THEN 'no_person' WHEN ${SCHEDULED(g)} THEN 'scheduled' WHEN ${g}.refunded_in_full IS TRUE THEN 'refunded'
+  WHEN ${POSTED(g)} THEN 'posted' ELSE 'waiting' END)`;
 const OUTSIDE_SENTENCES = {
   refunded: "Gifts refunded in full. The gift and its refund are both in the buckets' dollars, netting to $0, so the gift is in no bucket's count.",
   scheduled: "Gifts dated after today. Each counts from its date, and then lands in Waiting to post.",
@@ -90,4 +96,4 @@ async function ledgerSplit(query, orgId, fyFrom) {
   return out;
 }
 
-module.exports = { POSTED, HISTORY, STATUS, SENTENCES, ON_FILE, OUTSIDE, OUTSIDE_KINDS, OUTSIDE_SENTENCES, footOf, ledgerSplit };
+module.exports = { FILE_KIND, POSTED, HISTORY, STATUS, SENTENCES, ON_FILE, OUTSIDE, OUTSIDE_KINDS, OUTSIDE_SENTENCES, footOf, ledgerSplit };

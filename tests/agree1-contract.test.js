@@ -116,6 +116,41 @@ const OLD_VERSION = "2026-10-21";
     sig && sig.snapshot.figures.priceCents === 320000 && sig.snapshot.figures.interval === "year" && sig.snapshot.figures.freeDays === null
     && sig.snapshot.total.detail.startsWith(O.OWN_DATE), sig && sig.snapshot.figures);
 
+  // ── §4 · HONEST-7 item 1: THE SITE SAYS THE AGREEMENT'S FIRST-CHARGE RULE ───────
+  // Fleet: "Public /pricing says the first charge is thirty days after signing ... the walk org's signed order charges
+  // on Dec 15 for a Dec 5 signing." /pricing's step, its FAQ, the FAQ page and /why read one file
+  // (client/src/marketing/data/firstCharge.js); its rule is the Agreement's own sentence, and no page words the first
+  // charge itself. Red on main: firstCharge.js did not exist and /pricing said "thirty days after you sign".
+  {
+    const flat = s => String(s).replace(/\*\*/g, "").replace(/\s+/g, " ");
+    const read = rel => fs.readFileSync(path.join(__dirname, "..", rel), "utf8");
+    const firstChargeDiffs = (agreementMd, fc, pages) => {
+      const d = [];
+      if (!flat(agreementMd).includes(fc.FIRST_CHARGE_RULE)) d.push(`the Agreement does not say "${fc.FIRST_CHARGE_RULE}"`);
+      for (const k of ["FIRST_CHARGE_STEP", "FIRST_CHARGE_ANSWER"]) if (!String(fc[k] || "").includes(fc.FIRST_CHARGE_RULE)) d.push(`${k} leaves out the rule`);
+      if (!/added to that first charge, and nothing is charged the day you sign/.test(fc.FIRST_CHARGE_ANSWER || "")) d.push("FIRST_CHARGE_ANSWER does not say the setup fee rides on the first charge");
+      for (const [file, src] of Object.entries(pages)) {
+        if (/thirty days (after (you sign|signing)|before the first)/i.test(src)) d.push(`${file} words the first charge itself`);
+      }
+      return d;
+    };
+    const fc = require("../client/src/marketing/data/firstCharge.js");
+    const pages = Object.fromEntries(["client/src/marketing/pages/pricing.jsx", "client/src/marketing/data/faqs.js", "client/src/marketing/pages/why.jsx"].map(f => [f, read(f)]));
+    const md = read("legal/customer-agreement.md");
+    const diffs = firstChargeDiffs(md, fc, pages);
+    ok("§4 /pricing, its FAQ, the FAQ page and /why say the Agreement's first-charge rule, in its words", diffs.length === 0, diffs);
+    ok("§4 …and /pricing and the FAQ page read it from firstCharge.js", /FIRST_CHARGE_STEP/.test(pages["client/src/marketing/pages/pricing.jsx"])
+      && /FIRST_CHARGE_ANSWER/.test(pages["client/src/marketing/pages/pricing.jsx"]) && /FIRST_CHARGE_ANSWER/.test(pages["client/src/marketing/data/faqs.js"]));
+    ok("§4 proven able to fail: an Agreement without the rule is found",
+      firstChargeDiffs(md.replace("Unless your order names a different date, it is", "It is"), fc, pages).some(d => /Agreement does not say/.test(d)));
+    ok("§4 proven able to fail: a page with the old promise is found",
+      firstChargeDiffs(md, fc, { "why.jsx": "Thirty days before the first monthly charge, then month to month" }).length === 1);
+    const terms = read("client/src/pages/TermsPage.jsx");
+    ok("§4 the Terms page's setup-fee paragraph says what the Agreement says: on an order, added to the first charge",
+      /If you sign an order, the fee is added to your first subscription charge, and nothing is charged the day you sign\./.test(terms)
+      && /added to your first subscription charge, and nothing is charged the day you sign/.test(flat(md)));
+  }
+
   mock.close();
   await F.wipe(ORG);
   await q(`DELETE FROM users WHERE email LIKE 'agree1-%@example.org'`);

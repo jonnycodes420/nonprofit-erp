@@ -256,6 +256,7 @@ async function main() {
   // TRASH-1: REAL_SHAPED_ONLY=T runs §T alone (a quick local loop); CI runs everything.
   if (process.env.REAL_SHAPED_ONLY === "T") { await trashMoney(); await closeDb(); summary(); return; }
   if (process.env.REAL_SHAPED_ONLY === "L") { await ledgerOne(); await closeDb(); summary(); return; }
+  if (process.env.REAL_SHAPED_ONLY === "H7") { await h7Undo(); await closeDb(); summary(); return; }
   // IMPORT-11: REAL_SHAPED_ONLY=I11 runs §I11 alone (tests/lib/import11Checks.js); CI runs everything.
   const i11 = () => require("./lib/import11Checks").import11({ ok, api, q, freshOrg, importJob, surfaces, XLSX, drainQueue });
   if (process.env.REAL_SHAPED_ONLY === "I11") { await i11(); await closeDb(); summary(); return; }
@@ -750,6 +751,7 @@ async function main() {
   await s4();   // SAFE-4 item 4: the deposit sheet catches a gift already on file
   await s3();   // SAFE-3 item 2: an unclosed quote never loses a row silently
   await ledgerOne();   // LEDGER-1: one pipeline, Drift's heading, draft text, paged lists
+  await h7Undo();   // HONEST-7 item 6: Undo takes every gift it wrote, or names the one it didn't
 
   await closeDb();
   summary();
@@ -1184,6 +1186,57 @@ async function ledgerOne() {
   ok("§L her board is every board: the count is said once; the definition names Ongoing care",
     !!mineB.pipeline && mineB.pipeline.all === null && /Solicit and Ongoing care\./.test(mineB.pipeline.definition), JSON.stringify(mineB.pipeline).slice(0, 300));
   await surfaces(ORG, { step: "§L the ledger's surfaces", token: tok, only: ["ledger1"] });
+}
+
+// ── §H7 · HONEST-7 item 6. UNDO TAKES EVERY GIFT IT WROTE, OR THE RECEIPT NAMES THE ONE IT DIDN'T ────────────────
+// Fleet (4 to 5 Dec): "Import undo left $25 gifts on a person." On staging the $25 gifts were the walk's own step 4
+// gift, written outside any import and never taken back (scripts/ops/honest7-walk-gifts.js lists them; the walk now
+// deletes its own). This is the walk's step 5, its file and its clicks verbatim (import-combined, the run recorded, then
+// Undo), with a $25 gift recorded by hand on the import's person between the import and its Undo. Every gift the
+// import wrote is gone; the hand gift is not the import's, so it stays, and its person stays and is named in the
+// receipt. Planted: a check that lets a surviving outside gift go unnamed, or a batch gift survive, goes red (below).
+const undoAccounts = ({ batchLeft, outside, sentence }) => {
+  const d = [];
+  if (batchLeft.length) d.push(`${batchLeft.length} gift(s) the import wrote are still on file: ${batchLeft.join(", ")}`);
+  for (const o of outside) if (o.onFile && !String(sentence || "").includes(o.name)) d.push(`${o.name} keeps a gift written outside the import, and the receipt does not name them`);
+  return d;
+};
+async function h7Undo() {
+  console.log("\n§H7 Undo takes every gift it wrote, or names the one it didn't");
+  const ORG = "org_h7undoreal";
+  const tok = await freshOrg(ORG, "Honest seven undo (test)");
+  const SHA = "h7test", stamp = require("./clock").testNow().toString(36);
+  const runId = `imp_walk_${SHA}_${stamp}`.slice(0, 44);
+  const who = `Walk Person ${SHA} ${stamp}`;
+  const email = `walk.${stamp}@walk.staging.invalid`;
+  const imp = await api("POST", "/donors/import-combined", tok, { donors: [{ name: who, email }],
+    gifts: [{ donorIndex: 0, amount: 40, date: "2026-01-15", type: "cash", paymentMethod: "check", externalId: runId }], importId: runId });
+  const rec = await api("POST", "/imports", tok, { id: runId, name: "staging-walk.csv", sourceFilename: "staging-walk.csv", shape: "gift_file_with_donors", rowsIn: 1, donorsCreated: 1, giftsCreated: 1, dollars: 40 });
+  ok("§H7 the walk's file goes in and its run is recorded", imp.status === 200 && (rec.status === 200 || rec.status === 201), [imp.status, rec.status, JSON.stringify(imp.body).slice(0, 160)]);
+  const person = await one(`SELECT id, name FROM donors WHERE org_id=$1 AND email=$2`, [ORG, email]);
+  const batch = (await q(`SELECT id FROM gifts WHERE org_id=$1 AND import_id=$2`, [ORG, runId])).map(r => r.id);
+  ok("§H7 the import wrote its one $40 gift, marked with its run", !!person && batch.length === 1, { person, batch });
+  const hand = await api("POST", `/donors/${encodeURIComponent(person.id)}/gifts`, tok, { amount: 25, date: require("./clock").civilDay(), type: "one-time", payment_method: "check", notes: `staging walk ${SHA}` });
+  const handId = hand.body && (hand.body.id || (hand.body.gift && hand.body.gift.id));
+  ok("§H7 a $25 gift is recorded by hand on that person, outside the import", hand.status === 201 && !!handId, [hand.status, hand.body]);
+  const undo = await api("POST", `/imports/${runId}/reverse`, tok, {});
+  let sentence = (undo.body && (undo.body.sentence || (undo.body.result && undo.body.result.sentence))) || "";
+  for (let i = 0; undo.status === 202 && i < 80 && !/^Undone/.test(sentence); i++) {
+    await new Promise(r => setTimeout(r, 250));
+    const s = await api("GET", `/imports/${runId}/undo-status`, tok);
+    sentence = (s.body && s.body.sentence) || "";
+  }
+  ok("§H7 Undo answers", undo.status === 200 || undo.status === 202, [undo.status, JSON.stringify(undo.body).slice(0, 200)]);
+  const batchLeft = (await q(`SELECT id FROM gifts WHERE org_id=$1 AND id = ANY($2)`, [ORG, batch])).map(r => r.id);
+  const handOn = !!(await one(`SELECT id FROM gifts WHERE org_id=$1 AND id=$2`, [ORG, handId]));
+  const diffs = undoAccounts({ batchLeft, outside: [{ name: person.name, onFile: handOn }], sentence });
+  ok("§H7 every gift the import wrote is gone, and the $25 gift it didn't write stays with its person named in the receipt", diffs.length === 0, { diffs, sentence, handOn });
+  ok("§H7 …the receipt says why: activity since the import", /stayed because they have activity since the import/.test(sentence), sentence);
+  // Proven able to fail: the check, handed a receipt that names nobody, and a batch gift left behind.
+  ok("§H7 proven able to fail: a surviving outside gift whose person the receipt leaves out is found",
+    undoAccounts({ batchLeft: [], outside: [{ name: person.name, onFile: true }], sentence: "Undone." }).length === 1);
+  ok("§H7 proven able to fail: a gift the import wrote, still on file, is found", undoAccounts({ batchLeft: ["g_planted"], outside: [], sentence }).length === 1);
+  await surfaces(ORG, { step: "§H7 after the undo, every surface agrees", token: tok });
 }
 
 main().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });

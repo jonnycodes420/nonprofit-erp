@@ -1,5 +1,5 @@
 {
-  "_note": "ORDER-1 · the Terms of Service version, in one place. The Terms page prints lastUpdated; every signed order stores version (order_signatures.terms_version). Change both with any change to client/src/pages/TermsPage.jsx's words. 2026-11-25 is ONBOARD-4's §4 (the price and setup fee are in the quote or order you sign). 2026-12-03 is AGREE-1 (the first-charge date is the order's; yearly plans; matches the Customer Agreement 2026-12-03).",
-  "version": "2026-12-03",
-  "lastUpdated": "December 3, 2026"
+  "_note": "ORDER-1 · the Terms of Service version, in one place. The Terms page prints lastUpdated; every signed order stores version (order_signatures.terms_version). Change both with any change to client/src/pages/TermsPage.jsx's words. 2026-11-25 is ONBOARD-4's §4 (the price and setup fee are in the quote or order you sign). 2026-12-03 is AGREE-1 (the first-charge date is the order's; yearly plans; matches the Customer Agreement 2026-12-03). 2026-12-05 is HONEST-7 item 1 (the setup fee: with an order it is added to the first charge and nothing is charged the day you sign, as the Customer Agreement 2026-12-05 says).",
+  "version": "2026-12-05",
+  "lastUpdated": "December 5, 2026"
 }

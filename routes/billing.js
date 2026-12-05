@@ -909,9 +909,12 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
     quoteLine: price.quote ? PRICING.QUOTE.line : null,
     freeUntil: price.freeUntil,
     toNextBand: price.toNextBand,
+    // HONEST-7 item 2: the band she is in and the next one, said as rungs of one ladder (shared/pricing.js ladderWords).
+    bandLine: price.band ? PRICING.ladderWords(PRICING.bandById(price.band) || PRICING.QUOTE) : null,
     nextBand: nextBand ? { id: nextBand.id, label: nextBand.label,
       monthlyUsd: nextBand.monthlyUsd != null ? nextBand.monthlyUsd : null,
-      sentence: `${Number(price.toNextBand).toLocaleString("en-US")} more ${price.toNextBand === 1 ? "record" : "records"} would put you in ${nextBand.label}${nextBand.monthlyUsd != null ? `, at $${nextBand.monthlyUsd.toLocaleString("en-US")} a month` : ", where your plan is set with Steward"}.` } : null,
+      ladder: PRICING.ladderWords(nextBand),
+      sentence: `${Number(price.toNextBand).toLocaleString("en-US")} more ${price.toNextBand === 1 ? "record" : "records"} would move you up to the next band. ${PRICING.ladderWords(nextBand)}.` } : null,
     nextChargeAt: isTrial ? org.trial_ends_at : org.current_period_end,
     setupFee: {
       paid: !!org.setup_fee_paid_at, paidAt: org.setup_fee_paid_at, waived: price.setupWaived,
@@ -931,9 +934,27 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
     canMoveDown: false,
   };
 
+  // HONEST-7 item 2 (fleet: Billing said "Nothing billed" while the org's signed order charged $3,990 on Dec 15): before
+  // the first charge, one line says so, with the date and the amount. The order's own first charge when a live order
+  // (signed, not withdrawn) has one ahead; the trial's end and its price otherwise; and when neither, that none is set.
+  const charged = !!org.stripe_subscription_id && !isTrial;
+  let chargeLine = null;
+  if (!charged) {
+    const [live] = await query(`SELECT s.price_cents, s.first_charge_at, l.order_number FROM start_signatures s JOIN start_links l ON l.id = s.start_link_id AND l.org_id = s.org_id
+      WHERE s.org_id=? AND l.status IN ('signed','completed') AND s.first_charge_at > NOW() ORDER BY s.signed_at DESC LIMIT 1`, [req.user.orgId]);
+    const fmt = at => require("../server/billing/closeLink").formatChargeDate(at, tz);
+    const dollars = c => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+    const setupDue = !org.setup_fee_paid_at && !price.setupWaived && pricing1.setupFee.usd != null ? Math.round(pricing1.setupFee.usd * 100) : 0;
+    if (live) chargeLine = `Nothing charged yet. First charge ${fmt(live.first_charge_at)}: ${dollars(live.price_cents)}${live.order_number ? `, as order ${live.order_number} says` : ""}.`;
+    else if (isTrial && trialEndsAt && trialEndsAt.getTime() > Date.now() && chargeUsd != null && price.source !== "free_until")
+      chargeLine = `Nothing charged yet. First charge ${fmt(trialEndsAt)}: ${dollars(Math.round(chargeUsd * 100) + setupDue)}${setupDue ? ", the setup fee included" : ""}.`;
+    else if (!org.stripe_subscription_id) chargeLine = "Nothing charged yet, and no charge is set.";
+  }
+
   res.json({
     plan,
     ...pricing1,
+    chargeLine,
     subscriptionStatus: org.subscription_status || "trialing",
     trialEndsAt: org.trial_ends_at,
     trialDaysLeft,

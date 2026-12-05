@@ -23,7 +23,10 @@
 //
 // Done is also found at read, never written by a GET: the move's Done in the deck, a call or
 // meeting logged with them since Monday, or a gift in since Monday (givingBetween's money rule).
-// Done never brings in the next person. Nothing here sends anything.
+// HONEST-7 item 5 (fleet: "Done moves the person to the strip ... but no replacement enters even though the page says
+// 51 more people have a next move"): Done brings in the next person, as Not now does (bringNext), so five show until
+// the deck runs out; its Reopen takes them back out while they are untouched (reopenMoves.js, replaced_by). A Done
+// found at read (a gift came in) is a GET and writes nothing. Nothing here sends anything.
 "use strict";
 const GB = require("../../shared/numbers/givingBetween");
 const { newId } = require("../shared/newId");
@@ -232,6 +235,18 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     return r || null;
   }
 
+  // One out, one in: the next in rank not yet in this week's list (in any state) and not already done this week.
+  // Not now, Doesn't fit and Done each call it once for the row they took out.
+  async function bringNext(req, ctx, r) {
+    const rows = await stored(req.user.orgId, req.user.userId, ctx.weekOf);
+    const inWeek = new Set(rows.map(x => x.donor_id));
+    const [next] = await fresh(req.user.orgId, ctx, ctx.ranked.filter(c => !inWeek.has(c.lead)), 1);
+    if (next) await insert(req, ctx, [next], Math.max(0, ...rows.map(x => x.rank)) + 1);
+    // NUMBERS-13 item 4: who came in for her ('' when nobody did), so Reopen takes exactly them back out.
+    await run(`UPDATE home_week_five SET replaced_by=COALESCE((SELECT n.id FROM home_week_five n WHERE n.org_id=? AND n.user_id=? AND n.week_of=?::date AND n.donor_id=?), '')
+                WHERE id=? AND org_id=?`, [req.user.orgId, req.user.userId, ctx.weekOf, next ? next.lead : "", r.id, req.user.orgId]);
+  }
+
   app.post("/home/five/:id/skip", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const why = req.body && req.body.why === "not_fit" ? "not_fit" : "not_now";
     const r = await rowOf(req);
@@ -246,21 +261,14 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
          req.body && req.body.reason ? String(req.body.reason).slice(0, 500) : "Doesn't fit (this week's five)", a.id, a.name]);
       await run(`UPDATE home_week_five SET outcome_id=? WHERE id=? AND org_id=?`, [oid, r.id, req.user.orgId]);   // NUMBERS-13 item 4: Reopen removes this row
     }
-    // The next in rank comes in: someone not yet in this week's list, in any state.
-    const rows = await stored(req.user.orgId, req.user.userId, ctx.weekOf);
-    const inWeek = new Set(rows.map(x => x.donor_id));
-    // One out, one in: the next in rank not yet in this week's list and not already done this week.
-    const [next] = await fresh(req.user.orgId, ctx, ctx.ranked.filter(c => !inWeek.has(c.lead)), 1);
-    if (next) await insert(req, ctx, [next], Math.max(0, ...rows.map(x => x.rank)) + 1);
-    // NUMBERS-13 item 4: who came in for her ('' when nobody did), so Reopen takes exactly them back out.
-    await run(`UPDATE home_week_five SET replaced_by=COALESCE((SELECT n.id FROM home_week_five n WHERE n.org_id=? AND n.user_id=? AND n.week_of=?::date AND n.donor_id=?), '')
-                WHERE id=? AND org_id=?`, [req.user.orgId, req.user.userId, ctx.weekOf, next ? next.lead : "", r.id, req.user.orgId]);
+    await bringNext(req, ctx, r);
     res.json({ ...(await view(req, ctx, await stored(req.user.orgId, req.user.userId, ctx.weekOf))), undo: { id: r.id, sentence: why === "not_fit" ? "Set aside: doesn't fit." : "Set aside for this week." } });
   }));
 
   app.post("/home/five/:id/done", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const r = await rowOf(req);
     if (!r) return res.status(404).json({ error: "not_found", sentence: "That person is not in your five this week." });
+    if (r.state !== "open") return res.status(409).json({ error: "not_open", sentence: "That move is already handled this week. Reopen puts it back." });   // a second Done brings nobody in
     await run(`UPDATE home_week_five SET state='done', state_at=NOW(), outcome=COALESCE(outcome, 'marked done') WHERE id=? AND org_id=?`, [r.id, req.user.orgId]);
     if (r.move && r.move.kind && r.move.itemKey) {
       const a = actor(req), oid = newId("io");
@@ -269,6 +277,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
       await run(`UPDATE home_week_five SET outcome_id=? WHERE id=? AND org_id=?`, [oid, r.id, req.user.orgId]);   // NUMBERS-13 item 4
     }
     const ctx = await context(req);
+    await bringNext(req, ctx, r);   // HONEST-7 item 5
     res.json({ ...(await view(req, ctx, await stored(req.user.orgId, req.user.userId, ctx.weekOf))), undo: { id: r.id, sentence: "Marked done." } });
   }));
 

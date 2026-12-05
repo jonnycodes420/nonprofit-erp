@@ -532,7 +532,8 @@ async function fixtures() {
     const [{ now: t0 }] = await q(`SELECT NOW() AS now`);
     const ex = await csvGet(admin);
     const text = await ex.text();
-    const lines = text.split(/\r?\n/).filter(l => l.length).length - 1;
+    // HONEST-7 item 3: a row is a CSV record; a line break inside a quoted cell (a mailing address) is part of its row
+    const lines = require("../shared/numbers/exportFooting").csvRecordCount(text);
     const rows = await waitRows(t0, 1);
     ok("an admin's donor CSV is answered", ex.status === 200 && lines >= 1, { status: ex.status, lines });
     ok("…and writes exactly one audit row, by that admin", rows.length === 1 && rows[0].user_id === ADMIN && rows[0].action === "downloaded", rows);

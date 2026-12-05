@@ -179,7 +179,12 @@ app.get("/donors/export/csv", requireAuth, wrap(async (req, res) => {
   // FRESH-1 item 5: the page says what it exported ("Exported 1,119 people in donors-2026-11-24.csv").
   res.setHeader("X-Steward-Export-Count", String(donors.length));
   res.setHeader("X-Steward-Export-Filename", filename);
-  res.setHeader("Access-Control-Expose-Headers", "X-Steward-Export-Count, X-Steward-Export-Filename, X-Steward-Changed");
+  // HONEST-7 item 3 (fleet: "Donors export: 77 rows against 75 people on the Donors tab"): the banner says what the
+  // rows are, from the file's own rows (shared/numbers/exportFooting.js): people on more than one record, and household
+  // members the households option brought in. Encoded: a header is ASCII.
+  res.setHeader("X-Steward-Export-Sentence", encodeURIComponent(require("../../shared/numbers/exportFooting")
+    .donorFileFooting(donors, { broughtIn: (ids => donors.filter(d => !ids.has(d.id)).length)(new Set(listed.map(d => d.id))) }).sentence));
+  res.setHeader("Access-Control-Expose-Headers", "X-Steward-Export-Count, X-Steward-Export-Filename, X-Steward-Export-Sentence, X-Steward-Changed");
   res.send(toCsv(columns, donors));
 }));
 

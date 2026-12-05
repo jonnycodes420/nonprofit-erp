@@ -2805,6 +2805,27 @@
    "why": "no reader; now a briefing assembles the facets Atlas already answers, and the week is each kind's figure"
   },
   {
+   "id": "W-1205-Export-01",
+   "status": "fixed",
+   "build": "HONEST-7",
+   "test": "tests/fleet/W-1205-Export-01.test.js",
+   "words": "The audit log claims the donors export had 81 rows; the banner said 77 and the file has 77. donors.csv 137 rows against Everyone 135; gifts.csv 291 against 287 posted."
+  },
+  {
+   "id": "W-1205-Finance-01",
+   "status": "fixed",
+   "build": "HONEST-7",
+   "test": "tests/fleet/W-1205-Finance-01.test.js",
+   "words": "Transactions sorted by Amount: the arrow is inverted, and the $12.50 expense sorts by absolute value; Expense Budget Actual YTD is $0 while the ledger holds a $12.50 expense."
+  },
+  {
+   "id": "W-1205-Status-01",
+   "status": "fixed",
+   "build": "HONEST-7",
+   "test": "tests/fleet/W-1205-Status-01.test.js",
+   "words": "Headline 'Working now' sits over Stripe gift sync and Other syncs both 'Silent for 6 days'."
+  },
+  {
    "id": "W-1205-Thanks-01",
    "status": "fixed",
    "build": "SAFE-4",

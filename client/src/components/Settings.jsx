@@ -1155,7 +1155,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                   {isSubscriber&&hasSub
                     ? "Update your payment method, download invoices, or cancel, in Stripe's secure billing portal (it opens in a new tab). To change plans, talk to Steward."
                     : isSubscriber&&!hasSub
-                      ? <>You're on <strong style={{color:T.ink}}>{planLabel}</strong> via a manual grant from Steward, there's <strong style={{color:T.ink}}>no active subscription</strong> to manage, and nothing to pay. To change plans, talk to Steward.</>
+                      ? <>You're on <strong style={{color:T.ink}}>{planLabel}</strong> via a manual grant from Steward, and there's <strong style={{color:T.ink}}>no active subscription</strong> to manage. {billing.chargeLine||"Nothing charged yet."} To change plans, talk to Steward.</>
                       : "Steward's prices depend on the size of your donor file, so a plan is set up with you. Talk to Steward to start or change one."}
                 </div>
                 <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
