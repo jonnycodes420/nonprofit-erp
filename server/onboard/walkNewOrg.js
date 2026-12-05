@@ -11,7 +11,8 @@
 //            session's customer, a subscription at the session's own price with trial_end at the order's
 //            first charge, then the one completion step the webhook calls (startComplete.onCheckoutCompleted),
 //            which makes the signer the org's first admin.
-//   facts    who the org's admin is (role, two-step, super-admin, the signer's email), and the session's key
+//   facts    who the org's admin is (role, two-step, super-admin, the signer's email, ORDER-5: password still to choose),
+//            the session's key, and (ORDER-5) the signed copies staging captured for the order
 //            so the walk can try the trade at /public/order-signin itself.
 //   cleanup  the subscription cancelled, the session expired, the customer deleted, the admin deactivated,
 //            the org's orders retired and the org archived, the sales rows retired.
@@ -53,10 +54,16 @@ async function card(ctx, row) {
 
 async function facts(ctx, row) {
   const { query, billingStripe } = ctx;
-  const [link] = await query(`SELECT stripe_session_id, order_json FROM start_links WHERE id = ?`, [row.start_link_id]);
+  const [link] = await query(`SELECT stripe_session_id, order_json, order_number FROM start_links WHERE id = ?`, [row.start_link_id]);
   const signer = String(((link && link.order_json) || {}).signerEmail || "").toLowerCase();
-  const users = await query(`SELECT email, role, is_super_admin, mfa_enabled_at, deactivated_at FROM users WHERE org_id = ?`, [row.made_org_id]);
-  const out = { admins: users.filter(u => !u.deactivated_at).map(u => ({ isSigner: String(u.email).toLowerCase() === signer, role: u.role, superAdmin: !!u.is_super_admin, twoStep: !!u.mfa_enabled_at })), signin: null };
+  const users = await query(`SELECT email, role, is_super_admin, mfa_enabled_at, deactivated_at, first_password_due FROM users WHERE org_id = ?`, [row.made_org_id]);
+  const out = { admins: users.filter(u => !u.deactivated_at).map(u => ({ isSigner: String(u.email).toLowerCase() === signer, role: u.role, superAdmin: !!u.is_super_admin, twoStep: !!u.mfa_enabled_at,
+    passwordDue: !!u.first_password_due })), signin: null, copies: [] };
+  // ORDER-5 item 5: the signed copies staging captured for this order (staging never sends; stagingEnv.js keeps them).
+  if (link && link.order_number) {
+    out.copies = (await query(`SELECT to_addresses, subject, body_excerpt FROM staging_mail_capture WHERE subject = ? ORDER BY captured_at`, [`Your signed Steward order, ${link.order_number}`]).catch(() => []))
+      .map(m => ({ to: m.to_addresses, subject: m.subject, excerpt: m.body_excerpt }));
+  }
   if (link && link.stripe_session_id) {
     const cs = await billingStripe.checkout.sessions.retrieve(link.stripe_session_id);
     const m = String(cs.success_url || "").match(/\/signed-up\?session_id=\{CHECKOUT_SESSION_ID\}&k=([^&]+)&o=1$/);

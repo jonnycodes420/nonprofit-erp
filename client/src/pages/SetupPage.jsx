@@ -12,6 +12,7 @@
 // and Undo. Start imports nothing and does only the steps left ticked.
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import { useFirstPassword, Welcome, PasswordLine } from "./setup/FirstPassword";   // ORDER-5 item 1
 import { apiFetch } from "../api";
 import { T } from "../components/shared";
 import { errorMessage } from "../lib/domainError";
@@ -379,6 +380,7 @@ function Ready({ run, onReload, onUndone }) {
 }
 
 export default function SetupPage() {
+  const fp = useFirstPassword();   // ORDER-5 item 1: a new order's signer chooses a password first
   const [run, setRun] = useState(undefined);
   const [fresh, setFresh] = useState(false);
   const [note, setNote] = useState("");
@@ -396,6 +398,7 @@ export default function SetupPage() {
     return () => clearTimeout(timer.current);
   }, [run, load]);
   const resume = async () => { try { setRun(await apiFetch(`/setup/runs/${run.id}/resume`, { method: "POST", body: "{}" })); } catch { load(); } };
+  if (fp.state === "welcome") return <Welcome data={fp.data} onDone={fp.reload} />;
   let body;
   if (run === undefined) body = <div style={{ color: T.ink3, fontSize: 14 }}>Opening setup…</div>;
   else if (!run || fresh || run.status === "undone") body = <Intake onMade={(r, files) => { setHeld(Object.fromEntries((files || []).map(f => [f.name, f]))); setFresh(false); setRun(r); }} />;
@@ -406,6 +409,7 @@ export default function SetupPage() {
     <div style={page}>
       <div style={col}>
         <div style={{ fontFamily: "'DM Serif Display', Georgia, serif", fontSize: 22, color: T.ink, marginBottom: 22 }}>Steward</div>
+        {fp.state === "line" && <PasswordLine data={fp.data} onDone={fp.reload} />}
         {note && <div role="status" style={{ ...card, fontSize: 14 }}>{note}</div>}
         {body}
         {(!run || fresh) && (
