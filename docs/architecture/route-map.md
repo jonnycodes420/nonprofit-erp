@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1889 routes · 281 screens · 0 Two sources rows
+1892 routes · 282 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -608,7 +608,7 @@ None.
 | `GET /gifts/:id/extras` | `server/donors/gifts.js` | `shared/numbers/pledges.js` PAID_BY_PLEDGE()<br>→ `shared/numbers/money.js` |
 | `PUT /gifts/:id/extras` | `server/donors/gifts.js` | `server/donors/giftEdit.js` recordEdit(), settleTribute(), snapshot()<br>→ `shared/numbers/giftCount.js` |
 | `POST /gifts/:id/receipt` | `server/donors/gifts.js` | `server/money/money.js`<br>`server/receipts/receiptParts.js`<br>→ `shared/numbers/amount.js` |
-| `POST /gifts/:id/refund` | `server/donors/refunds.js` | `server/donors/refundUndo.js` recordRefund()<br>`server/figures/engine.js` orgTz()<br>`server/money/money.js` parseMoneyOrThrow()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `POST /gifts/:id/refund` | `server/donors/refunds.js` | `server/donors/refundThanks.js` onRefund()<br>`server/donors/refundUndo.js` recordRefund()<br>`server/figures/engine.js` orgTz()<br>`server/money/money.js` parseMoneyOrThrow()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /gifts/:id/refunds` | `server/donors/refunds.js` | the handler itself |
 | `POST /gifts/:id/restore` | `server/donors/giftDeleteUndo.js` | `server/effects/afterChange.js` afterChange()<br>`server/effects/writeEffects.js` finish(), onClient()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js` |
 | `POST /gifts/new-person` | `server/donors/quickAdd.js` | `server/donors/addPerson.js` addPerson()<br>`server/donors/giftAttribution.js` checkAttribution()<br>`server/donors/gifts.js` body()<br>→ `shared/numbers/fundLines.js`, `shared/numbers/giftOutlier.js`, `shared/numbers/money.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js` |
@@ -931,6 +931,7 @@ None.
 | `GET /giving-pages/:id/fundraisers` | `routes/give.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>→ `shared/numbers/scheduled.js` |
 | `GET /giving-pages/:id/funnel` | `routes/give.js` | `server/figures/engine.js` orgTz()<br>`server/money/money.js` toDollars()<br>`shared/numbers/orgTime.js` addDays(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /giving-pages/:id/p2p` | `routes/give.js` | `server/figures/engine.js` orgTz()<br>`server/give/p2pTeams.js` teamsFromRows()<br>`shared/numbers/endsOn.js` endsOn()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `POST /giving-pages/:id/p2p/off` | `server/give/p2pSwitch.js` | `server/effects/writeEffects.js` begin(), onClient(), record() |
 | `GET /giving-pages/:id/page` | `routes/give.js` | `server/give/takesGifts.js` takesGiftsPayload() |
 | `PUT /giving-pages/:id/page/draft` | `routes/give.js` | the handler itself |
 | `GET /giving-pages/:id/page/history` | `routes/give.js` | the handler itself |
@@ -979,6 +980,7 @@ None.
 | `POST /org-form/page/revert` | `routes/give.js` | the handler itself |
 | `PUT /org-form/page/settings` | `routes/give.js` | `server/give/givingPageEdit.js` validateOrgForm() |
 | `GET /org/:orgSlug/matching-employers` | `routes/give.js` | the handler itself |
+| `POST /p2p-off/:op/undo` | `server/give/p2pSwitch.js` | `server/effects/writeEffects.js` finish(), onClient(), reverse() |
 | `PUT /p2p-teams/:id` | `routes/give.js` | the handler itself |
 | `PUT /peer-fundraisers/:id` | `routes/give.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>`server/shared/webAddress.js`<br>→ `shared/numbers/scheduled.js` |
 | `GET /peer-fundraisers/:id/gifts` | `routes/give.js` | the handler itself |
@@ -1392,17 +1394,18 @@ None.
 |---|---|---|
 | `GET /donors/:id/memberships` | `server/memberships/routes.js` | the handler itself |
 | `POST /donors/:id/memberships` | `server/memberships/routes.js` | the handler itself |
+| `DELETE /gifts/:id` | `server/memberships/giftDeleteAsk.js` | `server/memberships/cancel.js` cancel(), dayWords() |
 | `GET /membership-levels` | `server/memberships/routes.js` | the handler itself |
 | `POST /membership-levels` | `server/memberships/routes.js` | the handler itself |
 | `DELETE /membership-levels/:id` | `server/memberships/routes.js` | the handler itself |
 | `PUT /membership-levels/:id` | `server/memberships/routes.js` | the handler itself |
 | `PUT /membership-levels/order` | `server/memberships/routes.js` | the handler itself |
 | `GET /memberships` | `server/memberships/routes.js` | `server/figures/engine.js` LAPSED_MEMBER_SQL()<br>`server/figures/index.js` figureValue()<br>→ `server/figures/donors.js`, `server/figures/events.js`, `server/figures/gifts.js`, `server/figures/grants.js`, `server/figures/mail.js`, `server/figures/majorGifts.js`, `server/figures/pledges.js`, `server/figures/recurring.js`, `server/figures/registry.js`, `server/figures/reports.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `GET /memberships/:id/cancel` | `server/memberships/routes.js` | the handler itself |
-| `POST /memberships/:id/cancel` | `server/memberships/routes.js` | the handler itself |
+| `GET /memberships/:id/cancel` | `server/memberships/routes.js` | `server/memberships/cancel.js` load(), question() |
+| `POST /memberships/:id/cancel` | `server/memberships/routes.js` | `server/memberships/cancel.js` cancel() |
 | `GET /memberships/:id/card.pdf` | `server/memberships/routes.js` | `server/memberships/memberCard.js` renderMemberCardPdf() |
 | `POST /memberships/:id/renew` | `server/memberships/routes.js` | the handler itself |
-| `POST /memberships/:id/uncancel` | `server/memberships/routes.js` | the handler itself |
+| `POST /memberships/:id/uncancel` | `server/memberships/routes.js` | `server/memberships/cancel.js` uncancel() |
 | `GET /memberships/lapsed` | `server/memberships/routes.js` | `server/figures/engine.js` LAPSED_MEMBER_SQL()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /memberships/run-sweep` | `server/memberships/routes.js` | the handler itself |
 
@@ -1728,12 +1731,12 @@ None.
 | `GET /thank-yous` | `server/outreach/thanks.js` | `shared/numbers/defaultFund.js` defaultFundId()<br>`shared/numbers/giftText.js` restateGift()<br>`shared/numbers/orgTime.js` formatCivil()<br>`shared/numbers/thankBacklog.js` READY(), backlog(), backlogWords()<br>→ `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /thank-yous/:id/opened` | `server/outreach/thanks.js` | the handler itself |
 | `POST /thank-yous/:id/sent` | `server/outreach/thanks.js` | `server/figures/engine.js` orgTz()<br>`server/outreach/draftGifts.js` giftIdsOf()<br>`server/outreach/thankYouBatch.js` auditWords()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `POST /thank-yous/:id/skip` | `server/outreach/thanks.js` | the handler itself |
+| `POST /thank-yous/:id/skip` | `server/outreach/thanks.js` | `server/outreach/skippedThanks.js`<br>→ `shared/numbers/thankBacklog.js` |
 | `POST /thank-yous/:id/unsent` | `server/outreach/thanks.js` | `server/outreach/thankYouUnsend.js` |
 | `POST /thank-yous/:id/unskip` | `server/outreach/thanks.js` | the handler itself |
 | `POST /thank-yous/batches/:id/unsend` | `server/outreach/thanks.js` | `server/outreach/thankYouBatch.js` unsendBatch()<br>`server/outreach/thankYouUnsend.js` |
 | `POST /thank-yous/mark-all-sent` | `server/outreach/thanks.js` | `server/figures/engine.js` orgTz()<br>`server/outreach/draftGifts.js` giftIdsOf()<br>`server/outreach/thankYouBatch.js` auditWords(), batchSentence()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `GET /thank-yous/skipped` | `server/outreach/thanks.js` | the handler itself |
+| `GET /thank-yous/skipped` | `server/outreach/thanks.js` | `server/outreach/skippedThanks.js` skippedList()<br>→ `shared/numbers/thankBacklog.js` |
 | `GET /tribute-notices` | `server/outreach/thanks.js` | the handler itself |
 | `POST /tribute-notices/:id/sent` | `server/outreach/thanks.js` | the handler itself |
 | `POST /tribute-notices/:id/skip` | `server/outreach/thanks.js` | the handler itself |
@@ -1825,7 +1828,7 @@ None.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `GET /recent-changes` | `routes/removal.js` | `server/donors/touchBatchChanges.js` recentBatchRows()<br>`server/effects/writeEffects.js` recentRows()<br>`server/outreach/thankYouBatch.js` recentRows()<br>`server/removal/removal.js` kindOf()<br>`server/volunteers/statusChanges.js` recentRows() |
+| `GET /recent-changes` | `routes/removal.js` | `server/donors/touchBatchChanges.js` recentBatchRows()<br>`server/effects/writeEffects.js` recentRows()<br>`server/outreach/skippedThanks.js` recentRows()<br>`server/outreach/thankYouBatch.js` recentRows()<br>`server/removal/removal.js` kindOf()<br>`server/volunteers/statusChanges.js` recentRows()<br>→ `shared/numbers/thankBacklog.js` |
 
 ## reports
 
@@ -2352,6 +2355,7 @@ None.
 | `client/src/components/finance/TxnSplit.jsx` | `GET /finance/funds-detail` |
 | `client/src/components/FunderPanel.jsx` | `GET /funders/:donorId/documents`, `GET /funders/:donorId/grants`, `POST /funders/:donorId/grants`, `PUT /funders/:donorId` |
 | `client/src/components/Fundraising.jsx` | `DELETE /campaigns/:id`, `GET /acknowledgments/backlog`, `GET /acknowledgments/templates`, `GET /campaigns/:id/plan`, `GET /campaigns/:id`, `GET /capture/count`, `GET /dashboard/home`, `GET /fundraising/campaigns`, `GET /giving-page-templates`, `GET /giving-pages`, `GET /imports`, `POST /acknowledgments/letters/preview`, `POST /acknowledgments/mark`, `POST /acknowledgments/templates`, `POST /campaigns/from-template`, `POST /fundraising/campaigns`, `POST /giving-pages`, `POST /imports`, `PUT /acknowledgments/settings`, `PUT /campaigns/:id/match`, `PUT /campaigns/:id`, `PUT /fundraising/campaigns/:id` |
+| `client/src/components/fundraising/SkippedThanks.jsx` | `GET /thank-yous/skipped`, `POST /thank-yous/:id/unskip` |
 | `client/src/components/fundraising/ThankClock.jsx` | `GET /thank-yous/clock` |
 | `client/src/components/gifts/AttributionField.jsx` | `GET /gift-attribution/:kind` |
 | `client/src/components/gifts/EventField.jsx` | `GET /event-choices` |
@@ -2435,7 +2439,7 @@ None.
 | `client/src/components/onboarding/HomeOnboarding.jsx` | `POST /onboarding/home-opened` |
 | `client/src/components/OpenPledgeBanner.jsx` | `DELETE /tasks/:id`, `GET /tasks/:id`, `GET /tasks`, `PATCH /tasks/:id`, `POST /tasks`, `PUT /tasks/:id` |
 | `client/src/components/OrgSwitcher.jsx` | `POST /auth/switch-org` |
-| `client/src/components/PeerToPeer.jsx` | `DELETE /giving-pages/:id`, `GET /giving-pages/:id/fundraisers`, `GET /giving-pages/:id/p2p`, `GET /giving-pages/:id/teams`, `GET /giving-pages`, `GET /peer-fundraisers/:id/gifts`, `GET /pictures/:kind/:id`, `POST /giving-pages/:id/fundraisers`, `POST /giving-pages/:id/teams`, `POST /giving-pages`, `PUT /giving-pages/:id`, `PUT /p2p-teams/:id`, `PUT /peer-fundraisers/:id`, `PUT /pictures/:kind/:id` |
+| `client/src/components/PeerToPeer.jsx` | `DELETE /giving-pages/:id`, `GET /giving-pages/:id/fundraisers`, `GET /giving-pages/:id/p2p`, `GET /giving-pages/:id/teams`, `GET /giving-pages`, `GET /peer-fundraisers/:id/gifts`, `GET /pictures/:kind/:id`, `POST /giving-pages/:id/fundraisers`, `POST /giving-pages/:id/p2p/off`, `POST /giving-pages/:id/teams`, `POST /giving-pages`, `PUT /giving-pages/:id`, `PUT /p2p-teams/:id`, `PUT /peer-fundraisers/:id`, `PUT /pictures/:kind/:id` |
 | `client/src/components/PhotoField.jsx` | `POST /pictures/upload` |
 | `client/src/components/Pipeline.jsx` | `GET /pipeline`, `POST /pipeline/:donorId/move` |
 | `client/src/components/PlanFollowUp.jsx` | `DELETE /threads/:id`, `GET /donors`, `GET /tasks`, `POST /donors/:id/threads`, `POST /donors`, `POST /tasks`, `POST /threads/plan`, `PUT /threads/:id` |
