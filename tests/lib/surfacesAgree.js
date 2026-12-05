@@ -1279,7 +1279,13 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       // The registry's Lapsed (DEFINE-1: Atlas and Ask) leaves out anyone marked deceased; the Donors list's Lapsed filter,
       // compared above with the key, does not. That split predates ATLAS-13 and is in its report for the next brief.
       const dead13 = new Set((await q(`SELECT id FROM donors WHERE org_id = $1 AND deceased IS TRUE`, [orgId])).map(r => r.id));
-      agree("lapsed people", [["the key, less anyone marked deceased (the registry's rule)", key.lapsed.filter(id => !dead13.has(id)).length], ["Atlas, asked how many lapsed donors", countIn(lapL)]]);
+      // ATLAS-16 item 3: "lapsed" is LYBUNT in the org's fiscal year (the Fundraising page's word), said as such, and the
+      // rolling list is named after it as its own figure. Each count is checked against its own list.
+      const lapLy = String(lapL || "").replace(/^Lapsed, the way the Fundraising page and Reports count it, is LYBUNT\. /, "");
+      if (lapL && lapLy === String(lapL)) diffs.push(`lapsed: Atlas's answer does not say it is LYBUNT: ${lapL}`);
+      agree("lapsed is LYBUNT", [["the report's rows", (ly.rows || []).length], ["Atlas, asked how many lapsed donors", countIn(lapLy)]]);
+      const roll16 = /: ([\d,]+) (?:person has|people have) given nothing in the last 12 months/.exec(String(lapL || ""));
+      agree("lapsed people (rolling 12 months)", [["the key, less anyone marked deceased (the registry's rule)", key.lapsed.filter(id => !dead13.has(id)).length], ["Atlas's named second figure", roll16 ? num(roll16[1]) : undefined]]);
       const fyName = `fiscal year ${String(ly.currentPeriod.from).slice(0, 4)}`;
       if (lyL && !String(lyL).includes(fyName)) diffs.push(`LYBUNT: Atlas's answer does not name its period ("${fyName}…"): ${lyL}`);
       const cy = key.between(`${yr}-01-01`, key.asOf);

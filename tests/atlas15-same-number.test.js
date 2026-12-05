@@ -110,7 +110,8 @@ async function seed() {
     ok(`§1 ${role}: recurring plans are the Recurring headline's ${hl.plans}`, num(Lr.line) === Number(hl.plans || 0) && /Recurring/.test(Lr.line), { line: Lr.line, hl });
   }
   const La = line0(await ask(admin, "How many lapsed donors do we have?"));
-  ok("§1 lapsed says which definition, by its on-screen name", /Lapsed 12\+ months/.test(La.line), La.line);
+  // ATLAS-16 item 3: "lapsed" is the Fundraising page's LYBUNT in the fiscal year, and the rolling list is named apart.
+  ok("§1 lapsed says which definition, by its on-screen name", /^Lapsed, the way the Fundraising page and Reports count it, is LYBUNT\./.test(La.line) && /fiscal year/.test(La.line) && /The Donors list's Lapsed filter is a different list/.test(La.line), La.line);
 
   // ── §2 A REFUND IS NOT A GIFT ────────────────────────────────────────────
   console.log("\n§2 a refund never enters a divisor");

@@ -218,16 +218,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     return REG.population(id).count({ query: DB.query, orgId: F9.ORG });
   };
   // The phrase table: Jarvis's words from both sweeps first (22 Nov: LYBUNT, lapsed; 23 Nov: the call list), then real phrasings.
+  // ATLAS-16 item 3: a bare "lapsed" (and "stopped giving", "no longer give") is LYBUNT in the org's fiscal year, the
+  // Fundraising page's word, said as such (L = the LYBUNT answer opens with that sentence); only rolling words
+  // ("in over a year", "12 months") read the Donors list's Lapsed. Red before ATLAS-16: these read the rolling list.
+  const L = true;
   const TABLE = [
-    ["How many LYBUNT donors do we have?", ["lybunt"]], ["How many lapsed donors do we have?", ["lapsed"]],
-    ["how many lapsed donors", ["lapsed"]], ["Who's lapsed?", ["lapsed"]], ["Who's lapsed this year?", ["lapsed", "lybunt"]],
-    ["How many people have lapsed?", ["lapsed"]], ["How many people stopped giving?", ["lapsed"]], ["How many donors stopped giving?", ["lapsed"]],
-    ["Lapsed this year", ["lapsed", "lybunt"]], ["LYBUNT", ["lybunt"]], ["Who are my LYBUNT donors?", ["lybunt"]],
+    ["How many LYBUNT donors do we have?", ["lybunt"]], ["How many lapsed donors do we have?", ["lybunt"], L],
+    ["how many lapsed donors", ["lybunt"], L], ["Who's lapsed?", ["lybunt"], L], ["Who's lapsed this year?", ["lybunt"], L],
+    ["How many people have lapsed?", ["lybunt"], L], ["How many people stopped giving?", ["lybunt"], L], ["How many donors stopped giving?", ["lybunt"], L],
+    ["Lapsed this year", ["lybunt"], L], ["LYBUNT", ["lybunt"]], ["Who are my LYBUNT donors?", ["lybunt"]],
     ["Who gave last year but not this year?", ["lybunt"]], ["How many donors gave last year but haven't given yet this year?", ["lybunt"]],
-    ["Show me our lapsed donors", ["lapsed"]], ["Lapsed donors", ["lapsed"]], ["Count of lapsed supporters right now", ["lapsed"]],
-    ["How many people no longer give?", ["lapsed"]], ["Who has not given in over a year?", ["lapsed"]], ["Which donors are lapsing?", ["lapsing"]],
-    ["How many SYBUNT donors?", ["sybunt"]], ["How many donors have stopped giving this year?", ["lapsed", "lybunt"]],
-    ["Who are the lapsed donors?", ["lapsed"]], ["What's our lapsed count?", ["lapsed"]],
+    ["Show me our lapsed donors", ["lybunt"], L], ["Lapsed donors", ["lybunt"], L], ["Count of lapsed supporters right now", ["lybunt"], L],
+    ["How many people no longer give?", ["lybunt"], L], ["Who has not given in over a year?", ["lapsed"]], ["Which donors are lapsing?", ["lapsing"]],
+    ["How many SYBUNT donors?", ["sybunt"]], ["How many donors have stopped giving this year?", ["lybunt"], L],
+    ["Who are the lapsed donors?", ["lybunt"], L], ["What's our lapsed count?", ["lybunt"], L], ["How many donors lapsed over 12 months?", ["lapsed"]],
   ];
   const STAYS = ["lapsed donors in Lexington", "How much did lapsed donors give?", "How many lapsed donors came back?", "Who should I call tomorrow?", "Who stopped their monthly gift?"];
   const readBad = TABLE.filter(([t, ids]) => { const r = PA9.readPopulation(t); return !r || r.call || r.ids.join() !== ids.join(); }).map(([t]) => t)
@@ -237,9 +241,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (const id of ["lapsed", "lapsing", "lybunt", "sybunt"]) counts[id] = await regCount(id);
   ok("§7 the fixture has lapsed and LYBUNT people to count", counts.lapsed === 4 && counts.lybunt > 0, counts);
   const e2eBad = [];
-  for (const [text, ids] of TABLE) {
+  for (const [text, ids, lapsedWord] of TABLE) {
     const lines = ((await ask9(text)).lines || []).filter(l => l.kind === "answer");
     if (lines.length !== ids.length) { e2eBad.push(`${text}: ${lines.length} answers for ${ids.join("+")}`); continue; }
+    const opens = /^Lapsed, the way the Fundraising page and Reports count it, is LYBUNT\. /.test(String(lines[0].line));
+    if (!!lapsedWord !== opens) e2eBad.push(`${text}: ${lapsedWord ? "does not say lapsed is LYBUNT" : "says lapsed is LYBUNT unasked"}: ${lines[0].line}`);
+    if (lapsedWord && !new RegExp(`The Donors list's Lapsed filter is a different list[^:]*: ${counts.lapsed} (?:people have|person has) given nothing`).test(String(lines[0].line))) e2eBad.push(`${text}: the rolling list is not named with its count ${counts.lapsed}: ${lines[0].line}`);
     ids.forEach((id, i) => {
       const l = lines[i], n = counts[id], P = W9.population(id);
       const said = n === 0 ? String(l.line).includes(`Nobody is ${P.name}`) : (l.answer && l.answer.count === n && new RegExp(`(^|[:.] )${n.toLocaleString("en-US")} (people are|person is) ${P.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(l.line));
@@ -253,13 +260,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const GRP = require("../server/groups/groups");
   const lapsedIds = async () => { const df = await GRP.buildDonorFilter(F9.ORG, REG.population("lapsed").rules); return new Set((await DB.query(`SELECT id FROM donors WHERE ${df.whereSql}`, df.params)).map(r => r.id)); };
   const lap = await lapsedIds();
+  // ATLAS-16 item 3: "lapsed" here is LYBUNT too, so the call list is LYBUNT's askable people (Reports > LYBUNT's rows),
+  // ranked by lifetime; the morning list's Odile is in neither list.
+  const lyRows9 = new Set(((await api("GET", "/reports/lybunt", tok9)).body.rows || []).map(r => r.id || r.donorId));
   for (const text of ["Who should I call to win back lapsed donors?", "Which lapsed donors should I call?"]) {
     const cl9 = ((await ask9(text)).lines || []).find(l => l.answer && l.answer.type === "why") || {};
     const ppl = (cl9.answer && cl9.answer.people) || [];
     const drawn9 = ppl.reduce((x, p) => x + p.cents, 0);
-    ok(`§7 "${text}" lists only lapsed people, askable, top by lifetime (never the morning list's Odile)`,
-      ppl.map(p => p.donorId).join() === F9.LAPSED_ASKABLE.join() && ppl.every(p => lap.has(p.donorId)) && cl9.answer.stakeWord === "lifetime", { line: cl9.line, ppl });
-    ok(`§7 "${text}": the total foots to the rows ($52,250) and the sentence says it`, drawn9 === 5225000 && cl9.answer.totalCents === drawn9 && String(cl9.line).includes("$52,250"), cl9.line);
+    const life = ppl.map(p => p.cents);
+    ok(`§7 "${text}" lists only LYBUNT people, askable, top by lifetime (never the morning list's Odile)`,
+      ppl.length > 0 && ppl.every(p => lyRows9.has(p.donorId)) && life.every((c, i) => i === 0 || life[i - 1] >= c) && !ppl.some(p => p.donorId === "d_atl9_odile") && cl9.answer.stakeWord === "lifetime" && /LYBUNT/.test(cl9.line), { line: cl9.line, ppl });
+    const usd16 = "$" + (drawn9 / 100).toLocaleString("en-US", { minimumFractionDigits: drawn9 % 100 ? 2 : 0, maximumFractionDigits: 2 });
+    ok(`§7 "${text}": the total foots to the rows and the sentence says it`, drawn9 > 0 && cl9.answer.totalCents === drawn9 && String(cl9.line).includes(usd16), cl9.line);
   }
   const plain9 = ((await ask9("Who should I call tomorrow?")).lines || []).find(l => l.answer && l.answer.type === "why");
   ok("§7 without a population, who to call is still the morning list (tomorrow's coffee with Odile, who is not lapsed)", !!plain9 && !plain9.answer.stakeWord && plain9.answer.people.some(p => p.donorId === "d_atl9_odile") && !plain9.answer.people.some(p => lap.has(p.donorId)), plain9 && plain9.line);
@@ -379,17 +391,22 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const said12 = r => (r.lines || []).map(l => l.line);
   const regOf = async id => (id === "lybunt" || id === "sybunt") ? (await api("GET", `/reports/${id}`, tok9)).body.rows.length : REG.population(id).count({ query: DB.query, orgId: F9.ORG });
   const FIVE = {
-    lapsed: ["How many lapsed donors do we have?", "Who has lapsed?", "How many donors stopped giving?", "Lapsed donor count", "Show me our lapsed donors"],
+    // ATLAS-16 item 3: "lapsed" is LYBUNT, said so first; Reports > LYBUNT's number.
+    lapsedIsLybunt: ["How many lapsed donors do we have?", "Who has lapsed?", "How many donors stopped giving?", "Lapsed donor count", "Show me our lapsed donors"],
     lybunt: ["How many LYBUNT donors do we have?", "How many people gave last year but not this year?", "How many donors haven't given since last year?",
       "Last year's donors who haven't given yet this year", "What's our LYBUNT count?"],
     sybunt: ["How many SYBUNT donors?", "How many donors gave in some year but not this year?", "How many donors gave before but not this year?",
       "Past donors who haven't given this year", "SYBUNT count"],
   };
   const five12 = [];
-  for (const [id, texts] of Object.entries(FIVE)) {
+  for (const [key, texts] of Object.entries(FIVE)) {
+    const id = key === "lapsedIsLybunt" ? "lybunt" : key;
     const want = await regOf(id), name = W9.population(id).name, sentence = W9.population(id).sentence;
     for (const t of texts) {
-      const l = ((await ask10(t)).lines || [])[0] || {};
+      const l0 = ((await ask10(t)).lines || [])[0] || {};
+      const head = "Lapsed, the way the Fundraising page and Reports count it, is LYBUNT. ";
+      if (key === "lapsedIsLybunt" && !String(l0.line || "").startsWith(head)) five12.push({ t, said: "not said as LYBUNT", line: l0.line });
+      const l = { ...l0, line: String(l0.line || "").replace(head, "") };
       const n = /^Nobody is /.test(l.line || "") ? 0 : Number((/^([\d,]+) (?:people are|person is) /.exec(l.line || "") || [])[1]?.replace(/,/g, ""));
       if (n !== want || !(l.line || "").includes(name) || !(l.line || "").includes(sentence)) five12.push({ t, want, line: l.line });
     }
