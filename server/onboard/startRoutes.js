@@ -258,8 +258,11 @@ function mount(ctx) {
       const pieces = ORDER.checkoutPieces(link, await product());
       const sig = await ORDER.signatureOf(link.id);
       const meta = { ...metadata, plan: pieces.plan };
+      // ORDER-4 item 3: an org with nobody in it yet lands her signed in, with FIX-32's one-time key (its hash only).
+      const signin = await require("./orderSignin").forCheckout({ query, run, publicAppUrl }, link);
       return {
-        ...base, metadata: meta, mode: "subscription", line_items: [pieces.lineItem], payment_method_collection: "always",
+        ...base, ...(signin ? { success_url: signin.successUrl } : {}), metadata: signin ? { ...meta, ...signin.metadata } : meta,
+        mode: "subscription", line_items: [pieces.lineItem], payment_method_collection: "always",
         subscription_data: ORDER.PLANT === "chargeearly" ? { metadata: meta } : { trial_end: Math.floor(firstCharge.getTime() / 1000), metadata: meta },
         custom_text: { submit: { message: ORDER.confirmation(sig).replace(/^Signed\. /, "") } },
       };

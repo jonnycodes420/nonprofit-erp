@@ -19,6 +19,7 @@ import QuotePanel from "./QuotePanel";
 import DealHeader from "./DealHeader";
 import DealBooking from "./DealBooking";   // ONBOARD-4
 import DealOrders from "./DealOrders";   // ORDER-1
+import MakeOrg from "./MakeOrg";   // ORDER-4
 
 const PLURAL = { org: "Organizations", contact: "Contacts", deal: "Deals" };
 const SIDES = { org: ["contact", "deal"], contact: ["org", "deal"], deal: ["org", "contact"] };
@@ -236,11 +237,12 @@ export default function RecordPage({ type, id, meta, open, onBack, onChanged }) 
       <main style={{ minWidth: 0 }}><Timeline type={type} id={id} items={d.timeline} emails={d.emails || []} linked={d.linked} meta={meta} open={open} reload={changed} /></main>
       <aside style={{ background: WHITE, borderRadius: 12, border: `1px solid ${INK}14`, overflow: "hidden" }} data-sales-rail="right">
         {SIDES[type].map(side => <Linked key={side} type={type} id={id} side={side} rows={d.linked[side]} meta={meta} open={open} reload={changed} />)}
-        {type !== "contact" ? <RailSection id="steward" title="Steward account" testid="rail-steward" defaultOpen={!!d.steward}>
-          <StewardBox s={d.steward} orgId={id} reload={changed} canLink={type === "org"} /></RailSection> : null}
+        {type !== "contact" ? <RailSection id="steward" title="Steward account" testid="rail-steward" defaultOpen={!!d.steward || !!(d.makeOrg && d.makeOrg.can)}>
+          <StewardBox s={d.steward} orgId={id} reload={changed} canLink={type === "org"} />
+          {type === "deal" ? <MakeOrg dealId={id} m={d.makeOrg} reload={changed} /> : null}</RailSection> : null}
         {/* Jonathan, 17 Nov: the quote opens from Verbal yes on (or once the deal is won). */}
         {type === "deal" ? <RailSection id="quote" title="Quote" testid="rail-quote" defaultOpen={(() => { const st = pipe.stages.find(s => s.id === r.stage_id); const vy = pipe.stages.find(s => s.name === "Verbal yes");
-          return !!st && (st.kind === "won" || (vy ? st.kind === "open" && st.position >= vy.position : false)); })()}><QuotePanel dealId={id} onChanged={changed} /></RailSection> : null}
+          return !!st && (st.kind === "won" || (vy ? st.kind === "open" && st.position >= vy.position : false)); })()}><QuotePanel key={headKey} dealId={id} onChanged={changed} /></RailSection> : null}
         {type === "deal" ? <RailSection id="orders" title="Orders" testid="rail-orders" defaultOpen={false}><DealOrders dealId={id} /></RailSection> : null}
         {d.onboarding ? <RailSection id="gates" title="Onboarding gates" testid="rail-gates"><Gates o={d.onboarding} /></RailSection> : null}
         {type === "deal" ? <RailSection id="booking" title="Booking" testid="rail-booking" defaultOpen={r.source === "Website booking"}><DealBooking dealId={id} /></RailSection> : null}

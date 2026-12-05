@@ -164,6 +164,52 @@ async function importJob(tok, body) {
   }
 }
 
+// ── §S3 · SAFE-3 item 2. AN IMPORT NEVER DROPS A ROW WHILE SAYING NOTHING IS LOST ─────────────────────
+// Fleet (3 to 4 Dec): a CSV whose Notes cell opens a quote and never closes it. The parser read Otto's and
+// Perpetua's lines into Nell's Notes cell: the preview said "1 row … Nothing is lost", the receipt "0 errored",
+// and Otto's $35 never landed. Now the file's lines are counted before it is parsed (shared/csvLineCheck.js),
+// the preview names lines 3 and 4 in one sentence and holds the commit until she chooses, and the import she
+// chooses to make counts the two lines as errored. Planted: drop the lostLines question
+// (server/imports/lostLines.js askLostLines returns early) → §S3 red (ready, and the commit writes 1 gift silently).
+// And a file with no Amount column says so: "No amount column, so this reads as a list of people, not gifts."
+async function s3() {
+  console.log("\n§S3 an unclosed quote never loses a row silently");
+  const ORG = "org_s3lines";
+  const tok = await freshOrg(ORG, "Unclosed quote (test)");
+  const { sheetFromText } = await import("../shared/sheetRead.js");
+  const text = 'Name,Email,Amount,Date,Notes\nNell Quarrington,nell.q@s3lines.invalid,50,2026-11-02,"Met at the fair\nOtto Brackwater,otto.b@s3lines.invalid,35,2026-11-03,\nPerpetua Lindqvist,perpetua.l@s3lines.invalid,20,2026-11-04,\n';
+  const body = { fileName: "unclosed-quote.csv", sheets: [sheetFromText("Sheet1", text)] };
+  ok("§S3 the browser's sheet carries its line check: lines 3 and 4 ran into line 2's quoted cell",
+    !!body.sheets[0].lineCheck && body.sheets[0].lineCheck.lost.map(x => x.line).join(",") === "3,4" && body.sheets[0].lineCheck.into === 2, body.sheets[0].lineCheck);
+  const u = (await api("POST", "/sheet-import/understand", tok, body)).body || {};
+  const q1 = (u.questions || []).find(x => x.id === "lostLines");
+  ok("§S3 the preview names the lines in one sentence and is not ready (main: \"1 row … Nothing is lost\", ready)",
+    u.ready === false && !!q1 && q1.optional === false && !!u.lostLines && u.lostLines.count === 2
+    && /^Lines 3 and 4 of unclosed-quote\.csv aren't read as rows: a quote mark on line 2 is never closed, so they ran into a cell on line 2\. Under its headings the file has 3 lines; Steward reads 1 row\.$/.test(u.lostLines.sentence),
+    { ready: u.ready, q1, lostLines: u.lostLines });
+  const held = await api("POST", "/sheet-import/commit", tok, { ...body });
+  const [n0] = await q("SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=$1", [ORG]);
+  ok("§S3 the commit is held until she chooses: nothing written", held.status === 409 && held.body.error === "questions_open" && n0.n === 0, { status: held.status, body: held.body && held.body.error, gifts: n0.n });
+  const chosen = { ...body, answers: { lostLines: "without" } };
+  const u2 = (await api("POST", "/sheet-import/understand", tok, chosen)).body || {};
+  ok("§S3 \"Import without them\" makes the preview ready, still naming the lines", u2.ready === true && !!u2.lostLines && u2.lostLines.count === 2, { ready: u2.ready, q: (u2.questions || []).filter(x => !x.optional) });
+  const imp = await importJob(tok, chosen);
+  const [row] = await q("SELECT rows_errored, summary_json FROM imports WHERE org_id=$1 AND id=$2", [ORG, imp.importId]);
+  const sum = row ? (typeof row.summary_json === "string" ? JSON.parse(row.summary_json) : row.summary_json) : {};
+  ok("§S3 the import counts the two lines as errored, never \"0 errored\"",
+    imp.end && imp.end.status === "done" && row && Number(row.rows_errored) === 2 && sum.lostLines && sum.lostLines.count === 2, { end: imp.end && imp.end.status, row: row && row.rows_errored, lost: sum.lostLines });
+  const foot = ((sum.sheetRows && sum.sheetRows.sheets) || []).map(x => x.sentence);
+  ok("§S3 the receipt's footing counts them too: 3 rows = 1 written + 2 errored ✓ (walk: \"1 row … + 0 errored ✓\")",
+    foot.length === 1 && /^3 rows in this file = .*1 gift row written.* \+ 2 errored ✓$/.test(foot[0]), foot);
+  // The file without an Amount column
+  const np = { fileName: "no-amount.csv", sheets: [sheetFromText("Sheet1", "Name,Email,Date\nRhoswen Tallis,rhoswen.t@s3lines.invalid,2026-11-02\nSilas Whitcombe,silas.w@s3lines.invalid,2026-11-03\n")] };
+  const un = (await api("POST", "/sheet-import/understand", tok, np)).body || {};
+  ok("§S3 a file with no Amount column says so: \"No amount column, so this reads as a list of people, not gifts.\"",
+    un.fileKind === "people" && un.noAmount === "No amount column, so this reads as a list of people, not gifts." && !un.lostLines, { kind: un.fileKind, noAmount: un.noAmount });
+  const gf = (await api("POST", "/sheet-import/understand", tok, { fileName: "gifts.csv", sheets: [sheetFromText("Sheet1", "Name,Amount,Date\nRhoswen Tallis,25,2026-11-02\n")] })).body || {};
+  ok("§S3 …and a gift file never does", gf.fileKind === "gifts" && !gf.noAmount, { kind: gf.fileKind, noAmount: gf.noAmount });
+}
+
 // ── §N10A · NUMBERS-10 item 1 (W-1122-Finance-F7). One fund total, covered fees said ──────────────
 // A fund with a covered-fee gift posted at the charge (the product's way), one posted before the fee
 // (the old demo seed's way), a plain gift, hand-entered income and an expense. The card, its dialog,
@@ -696,6 +742,7 @@ async function main() {
   await i14();   // IMPORT-14: round 2
   await t1();   // TYPES-1: the fleet's typed file
   await s6();   // SAFE-2 item 6: the receipt foots on the trash-restore path
+  await s3();   // SAFE-3 item 2: an unclosed quote never loses a row silently
   await ledgerOne();   // LEDGER-1: one pipeline, Drift's heading, draft text, paged lists
 
   await closeDb();

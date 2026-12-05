@@ -15,7 +15,8 @@ if (import.meta.env.VITE_SENTRY_DSN) {
 }
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { apiFetch, API } from "./api";
+import { apiFetch, API, handleAuthFailure } from "./api";
+import { installSignedOutTab } from "./lib/signedOutTab";   // SAFE-3 item 4
 import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHere } from "./lib/orgBinding";
 import { installCommitGuard } from "./lib/commitGuard";
 import { installCopyFallback } from "./lib/copyFallback";   // GUARD-1: a copy the browser refuses still copies
@@ -124,6 +125,7 @@ const APP_PATHS = /^\/(app|dashboard|donors)(\/|$)/;
 // HARDEN-1: every write names the org this tab was rendered for, and a sign-in
 // in another tab is heard here (lib/orgBinding.js). Before anything renders.
 installOrgBinding(API);
+installSignedOutTab(handleAuthFailure);   // SAFE-3 item 4: signing out in one tab signs out every tab
 installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
 // HARDEN-1: only a click on a commit button commits (lib/commitGuard.js).
 installCommitGuard();

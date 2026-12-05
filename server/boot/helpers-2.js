@@ -608,7 +608,7 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
     // SAFE-2 item 3: the gifts dated on or before this one, from the one function (shared/numbers/giftCount.js).
     require("../../shared/numbers/giftCount").giftsUpTo(query, orgId, giftId).then(h => [h.before === null ? null : { before: h.before, last_date: h.lastDate }]),
     // ONE-MOVE-1: the same read finds the person's open draft for that day (no extra statement per gift)
-    giftId ? query(`SELECT g.date, g.recurring_subscription_id, g.campaign, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also
+    giftId ? query(`SELECT g.date, g.recurring_subscription_id, g.campaign, g.anonymous, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also
                       FROM gifts g LEFT JOIN LATERAL (SELECT t.id, t.gift_id, t.also_gift_ids FROM thank_you_drafts t JOIN gifts tg ON tg.id = t.gift_id AND tg.org_id = t.org_id
                         WHERE t.org_id = g.org_id AND t.donor_id = g.donor_id AND t.sent_at IS NULL AND t.skipped_at IS NULL AND tg.date = g.date AND t.gift_id <> g.id
                         ORDER BY t.created_at LIMIT 1) od ON g.date IS NOT NULL
@@ -648,6 +648,7 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
     campaignName: (thisGift && thisGift.campaign) || null,
     // CHECK-2: the tribute the gift carries ("in memory of Walter"), said gently.
     tribute: tribute && tribute.type && tribute.name ? { type: tribute.type, name: tribute.name } : null,
+    anonymous: !!(thisGift && thisGift.anonymous === true),   // SAFE-3 item 3: a private thank-you says so
   };
   // FIX-45: the greeting reads the record's salutation or both names on it.
   const person = { salutation: d.salutation, spouseName: d.spouse_name, kind: d.kind };

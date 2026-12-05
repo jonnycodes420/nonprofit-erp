@@ -16,7 +16,8 @@ export default function SignedUpPage() {
   const params = useRef(null);
   if (!params.current) {
     const p = new URLSearchParams(window.location.search);
-    params.current = { sessionId: p.get("session_id") || "", key: p.get("k") || "" };
+    // ORDER-4: an order signed for a new org lands here too (o=1), and trades its key at /public/order-signin.
+    params.current = { sessionId: p.get("session_id") || "", key: p.get("k") || "", order: p.get("o") === "1" };
   }
   const [state, setState] = useState({ phase: "waiting", orgName: "" });
   const [mail, setMail] = useState(null);
@@ -33,7 +34,7 @@ export default function SignedUpPage() {
       if (stopped) return;
       let r, d = {};
       try {
-        r = await fetch(`${API}/public/checkout-signin`, {
+        r = await fetch(`${API}/public/${params.current.order ? "order-signin" : "checkout-signin"}`, {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ sessionId, key }),
         });
@@ -59,9 +60,9 @@ export default function SignedUpPage() {
   const emailMe = async () => {
     setSending(true);
     try {
-      const r = await fetch(`${API}/public/checkout-signin/email`, {
+      const r = await fetch(`${API}/public/${params.current.order ? "order-signin" : "checkout-signin"}/email`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(params.current),
+        body: JSON.stringify({ sessionId: params.current.sessionId, key: params.current.key }),
       });
       const d = await r.json().catch(() => ({}));
       setMail(d.message || "We could not send that just now. Try again in a minute.");

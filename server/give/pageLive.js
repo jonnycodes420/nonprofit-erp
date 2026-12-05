@@ -11,7 +11,7 @@
 // asked, so the public form can stop claiming "Secure payment through Stripe" for
 // an org Stripe has said no to, without asking Stripe on every page view.
 "use strict";
-const { orgTakesGifts } = require("./takesGifts");
+const { orgTakesGifts, orgLinked } = require("./takesGifts");
 
 const NOT_LIVE_SENTENCE = "Finish Stripe setup in Connections first. Until then this page can't take a gift.";
 const DRAFT_PUBLIC_SENTENCE = "This page isn't live yet.";
@@ -35,7 +35,7 @@ async function askStripe({ query, run, stripeChargesEnabled }, orgId, { timeoutM
 // Whether the org can take a gift right now, asking Stripe first.
 async function canTakeGiftsNow(ctx, orgId) {
   const [o] = await ctx.query("SELECT stripe_connected, stripe_account_id, stripe_charges_enabled FROM orgs WHERE id = ?", [orgId]);
-  if (!orgTakesGifts(o)) return false;
+  if (!orgLinked(o)) return false;   // SAFE-3: the link, then Stripe is asked (a stored "no" is asked again)
   const asked = await askStripe(ctx, orgId);
   if (asked !== null) return asked;
   return o.stripe_charges_enabled !== false;   // Stripe unreachable: the last answer, else the link

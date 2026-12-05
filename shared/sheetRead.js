@@ -21,6 +21,7 @@
 // counted, never trusted. A column nobody can place is a question, never a
 // silent drop. Nothing here writes; routes/sheetImport.js does, through
 // recordGift.
+import { bestDelimiter, lineCheck } from "./csvLineCheck.js";   // SAFE-3 item 2
 import { normalizeDate, resolveDonorIdentity } from "./importShape.js";
 import { pledgeMoneyWords } from "./pledgeWords.js";
 import { EXPORT_SHAPES, shapeOfTable, shapeColumn, knownShapeSentence, reshapeKnownGrid } from "./exportShapes.js";
@@ -424,16 +425,8 @@ export function gridsFromWorkbook(wb, XLSX) {
 // CSV / TSV / semicolon text → one grid. Quotes honoured; the delimiter is
 // the one that splits the most lines into the same number of cells.
 export function gridFromText(text) {
-  const t = String(text || "").replace(/^﻿/, "");
-  const sample = t.split(/\r?\n/).slice(0, 30);
-  let best = ",", bestScore = -1;
-  for (const d of [",", "\t", ";", "|"]) {
-    const counts = sample.map(l => splitLine(l, d).length).filter(n => n > 1);
-    if (!counts.length) continue;
-    const mode = counts.sort((a, b) => counts.filter(x => x === b).length - counts.filter(x => x === a).length)[0];
-    const score = counts.filter(x => x === mode).length * 10 + mode;
-    if (score > bestScore) { bestScore = score; best = d; }
-  }
+  const t = String(text || "").replace(/^\uFEFF/, "");
+  const best = bestDelimiter(t);   // SAFE-3: shared/csvLineCheck.js, which also counts the file's lines
   const rows = [];
   let row = [], cell = "", q = false;
   for (let i = 0; i < t.length; i++) {
@@ -451,17 +444,11 @@ export function gridFromText(text) {
   if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
   return rows.map(r => r.map(c => (c === "" ? null : c)));
 }
-function splitLine(line, d) {
-  const out = []; let cur = "", q = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (q) { if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
-    else if (ch === '"' && cur.trim() === "") { q = true; cur = ""; }
-    else if (ch === d) { out.push(cur); cur = ""; }
-    else cur += ch;
-  }
-  out.push(cur);
-  return out;
+// SAFE-3 item 2: a CSV's sheet carries its line check (shared/csvLineCheck.js), so the preview can say
+// when a row ran into another row's cell; the server asks about it before anything is written.
+export function sheetFromText(name, text) {
+  const check = lineCheck(text);
+  return { name, grid: gridFromText(text), ...(check.lost.length ? { lineCheck: { lost: check.lost, into: check.into, unclosed: check.unclosed, lines: check.lines, rows: check.rows } } : {}) };
 }
 
 // ── 1. find the tables ────────────────────────────────────────────────────

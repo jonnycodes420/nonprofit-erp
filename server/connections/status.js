@@ -81,6 +81,10 @@ function flowOfReal(card, facts = {}) {
   const focus = card.kind === "own_stripe" ? "stripe" : card.kind === "statements" ? "statements" : card.provider;
   const check = label => step(label, { section: "connections", focus });
 
+  // SAFE-3 item 1: Stripe refused a gift, or says the account can't take one yet: the card names
+  // Stripe's reason (server/give/stripeRefusal.js), whether or not the pages half reads as on.
+  if (card.kind === "own_stripe" && card.stripeRefusal)
+    return out("needs_you", card.stripeRefusal, { step: step("Fix it in Stripe", { section: "connections", focus: "stripe" }), lastFlow: lastGift(card, today) });
   if (!card.connected) {
     if (card.oauthProvider && facts.oauthReady === false)
       return out("unavailable", `${card.label} isn't available in Steward yet.`, { step: { label: "Tell us you need it", ask: card.provider } });

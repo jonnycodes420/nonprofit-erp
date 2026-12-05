@@ -24,6 +24,8 @@ const { getAssetMeta, ASSET_CSP } = require("../server/shared/assetStore");
 const VP = require("../server/volunteers/volunteerPage");   // VOL-PAGE-1: a volunteer page is a giving_pages row of kind volunteer
 const MP = require("../server/memberships/membershipPage");  // PAGES-1: so is a membership page, of kind membership
 const GPE = require("../server/give/givingPageEdit");  // GIVE-EDIT-1: a page's own fields, drafted and published in the one editor
+const SR = require("../server/give/stripeRefusal");   // SAFE-3 item 1: Stripe refusing is a sentence, never a 500
+const { orgTakesGifts } = require("../server/give/takesGifts");   // SAFE-3: the one rule, Stripe's answers included
 const PL = require("../server/give/pageLive");   // SAFE-2 item 1: born a Draft; Publish refuses while Stripe can't take a gift
 const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../server/money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -2916,7 +2918,7 @@ const donateHandler = async (req, res) => {
     // GIVE-2 §5 — the org's own processing rates travel with the row, because
     // the gross-up is computed from them a few lines below and a second query
     // for five numbers on the hot path of a donation is a second thing to fail.
-    `SELECT id, name, plan, stripe_account_id, stripe_connected, cover_fees_enabled,
+    `SELECT id, name, plan, stripe_account_id, stripe_connected, stripe_charges_enabled, stripe_refused_at, cover_fees_enabled,
             fee_rate_card_pct, fee_rate_card_flat_cents,
             fee_rate_ach_pct, fee_rate_ach_flat_cents, fee_rate_ach_cap_cents
        FROM orgs WHERE org_slug = $1`,
@@ -3334,7 +3336,21 @@ const donateHandler = async (req, res) => {
   // complete is refused (its payment is on its way to the webhook); an earlier
   // one still open is expired in Stripe so it can no longer take a card. The
   // webhook's claim is the backstop for anything that slips past this.
+  // SAFE-3 item 1: the started gift is recorded BEFORE Stripe is asked, so "Started, not finished"
+  // counts a donor whose gift Stripe refuses. A gift only (an auction payment, a ticket or a
+  // membership is a purchase). The three-step form's token ties it to its email step's row.
+  const startId = !auctionWin && !eventLevel && !memLevel
+    ? await recordGiftStart(org.id, {
+        token: req.body.startToken, givingPageId: givingPageId || null,
+        formName: pageTitle || (eventGift ? eventGift.name || "Event page" : "Giving page"), formPath: returnPath,
+        amount: amountCents / 100, frequency, email, firstName, lastName,
+      }).catch(e => { console.error("[gift-starts] could not record:", e.message); return null; })
+    : null;
+  // Stripe has said it can't take a gift for this account (SAFE-2's charges_enabled, or a refusal in
+  // the last day): the donor reads why in a sentence, and Stripe is not asked again (stripeRefusal.js).
+  if (!orgTakesGifts(org)) return SR.answerRefusal({ run, query, res, orgId: org.id, eventHoldId });
   let session;
+  try {
   if (auctionWin) {
     const itemId = auctionWin.item.id, acct = { stripeAccount: org.stripe_account_id };
     const got = await withAdvisoryLock(`auction-checkout:${itemId}`, async () => {
@@ -3361,17 +3377,14 @@ const donateHandler = async (req, res) => {
       stripeAccount: org.stripe_account_id,
     });
   }
-  if (eventHoldId) await run(`UPDATE event_seat_holds SET stripe_session_id=? WHERE id=?`, [session.id, eventHoldId]).catch(() => {});
-  // PARITY-4 Part 2 · the gift is started. A gift only: an auction payment, a
-  // ticket or a membership is a purchase. The three-step form's token ties
-  // this to the row its email step wrote; otherwise the session is the key.
-  if (!auctionWin && !eventLevel && !memLevel) {
-    await recordGiftStart(org.id, {
-      token: req.body.startToken, sessionId: session.id, givingPageId: givingPageId || null,
-      formName: pageTitle || (eventGift ? eventGift.name || "Event page" : "Giving page"), formPath: returnPath,
-      amount: amountCents / 100, frequency, email, firstName, lastName,
-    }).catch(e => console.error("[gift-starts] could not record:", e.message));
+  } catch (e) {   // SAFE-3 item 1: Stripe refusing is never a 500 (stripeRefusal.js answerRefusal)
+    if (!SR.fromStripe(e)) throw e;
+    return SR.answerRefusal({ run, query, res, orgId: org.id, eventHoldId, error: e });
   }
+  await SR.clearRefusal(run, org.id).catch(() => {});   // a checkout opened: Stripe's last refusal no longer stands
+  if (eventHoldId) await run(`UPDATE event_seat_holds SET stripe_session_id=? WHERE id=?`, [session.id, eventHoldId]).catch(() => {});
+  // PARITY-4 Part 2 · the started gift (recorded above) gets its checkout, the key the webhook finds it by.
+  if (startId) await run(`UPDATE gift_starts SET checkout_session_id=? WHERE id=? AND org_id=?`, [session.id, startId, org.id]).catch(e => console.error("[gift-starts] could not link:", e.message));
   res.json({ url: session.url });
 };
 app.post("/donate/:orgSlug", donateLimiter, wrap(donateHandler));

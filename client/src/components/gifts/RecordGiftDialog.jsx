@@ -18,6 +18,7 @@
 //     and Appeal made inline;
 //   · Save and add another, with the date, method, fund, campaign, appeal and
 //     fundraiser carried as "Same as last" (lib/stickyGift.js).
+import { ANON_PROMISE } from "../../../../shared/anonymousWords.js";   // SAFE-3 item 3
 import { useRef, useState } from "react";
 import FieldMsg from "../inputs/FieldMsg";
 import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
@@ -186,8 +187,9 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
               style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 12.5, textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>In honor or in memory of someone</button>}
         <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: T.ink }}>
           <input type="checkbox" checked={!!f.anonymous} onChange={e => setF({ anonymous: e.target.checked })} data-testid={testid + "-anonymous"} style={{ accentColor: T.greenDk }} />
-          Anonymous (the gift stays theirs; public lists say Anonymous)
+          Anonymous
         </label>
+        {f.anonymous && <div data-testid={testid + "-anonymous-says"} style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>{ANON_PROMISE /* SAFE-3 item 3 */}</div>}
         {/* THANKS-1 item 5 (LEDGER-3): a gift recorded by hand posts at once; imports wait to post */}
         <div data-testid={testid + "-posts"} style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>Saved here, the gift goes on the books at once, to its fund. Imported gifts wait on Finance under Waiting to post.</div>
         {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink }}>{err}</div>}

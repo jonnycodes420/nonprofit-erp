@@ -817,6 +817,7 @@ app.get("/imports", requireAuth, wrap(async (req, res) => {
         pledgesCreated: Number(summary.pledgesCreated) || 0,
         ...peopleLine(r, summary),
         sheetRows: summary.sheetRows || null,   // IMPORT-7
+        lostLines: summary.lostLines || null,   // SAFE-3 item 2: lines an unclosed quote swallowed, not imported
       };
     })),
   });
@@ -914,6 +915,7 @@ async function importDetail(req) {
       ...given, giftLine,
       // IMPORT-7: each sheet's rows, each count named (routes/sheetImport.js sheetAccount)
       sheetRows: summary.sheetRows || null,
+      lostLines: summary.lostLines || null,   // SAFE-3 item 2
       // FIX-52: the pledges it made are part of what it brought in, and every
       // receipt that reverses as a whole offers Undo for its window, whether
       // or not it reconciles: an import that went wrong is when undo matters.
