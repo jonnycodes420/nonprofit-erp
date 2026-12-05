@@ -317,6 +317,7 @@ function mount(ctx) {
     }
     // FLOWS-20: a touch logged to many people, one line, undone with the toast's own call.
     rows.push(...await require("../server/donors/touchBatchChanges").recentBatchRows(query, orgId, userId));
+    rows.push(...await require("../server/outreach/thankYouBatch").recentRows(query, orgId, userId));   // SAFE-3 item 5: Mark sent, with Undo
     // UNDO-1: a refund, a tick, a Done, a touch that closed a step: each write with side effects, and its Undo.
     rows.push(...await require("../server/effects/writeEffects").recentRows(query, orgId, userId));
     // POLISH-11: a volunteer marked former (or paused, or active again), undone for a day.

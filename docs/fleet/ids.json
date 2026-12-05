@@ -2643,6 +2643,62 @@
    "build": "HONEST-6",
    "test": "tests/fleet/W-1201-Home-11.test.js",
    "words": "each row's stake on This week's five, the amounts in Recent gifts, and a meeting's 'Gave $X this year' on the Today card are plain text that open no rows (NUMBERS-13 fix40 KNOWN markers)"
+  },
+  {
+   "id": "W-1204-Give-S1",
+   "status": "fixed",
+   "build": "SAFE-3",
+   "test": "tests/fleet/W-1204-Give-S1.test.js",
+   "words": "/give/org-stagewalk renders a complete form, but every submit shows 'Redirecting to Stripe...' and then a bare 'Internal server error'. Seven attempts."
+  },
+  {
+   "id": "W-1204-Status-S1",
+   "status": "fixed",
+   "build": "SAFE-3",
+   "test": "tests/fleet/W-1204-Status-S1.test.js",
+   "words": "\"/status headlines 'Everything is working'\" while gift sync has measured nothing."
+  },
+  {
+   "id": "W-1204-Import-S1",
+   "status": "fixed",
+   "build": "SAFE-3",
+   "test": "tests/fleet/W-1204-Import-S1.test.js",
+   "words": "a row with an unclosed quote swallows the following row (Otto's $35 never lands), the preview says 'Nothing is lost', and the receipt reports '0 errored'."
+  },
+  {
+   "id": "W-1204-Import-S2",
+   "status": "fixed",
+   "build": "SAFE-3",
+   "test": "tests/fleet/W-1204-Import-S2.test.js",
+   "words": "a file missing its Amount column is silently reinterpreted as a people list with no warning."
+  },
+  {
+   "id": "W-1204-Gifts-S3",
+   "status": "fixed",
+   "build": "SAFE-3",
+   "test": "tests/fleet/W-1204-Gifts-S3.test.js",
+   "words": "The gift form promises 'Public recognition and acknowledgment lists say Anonymous', but the profile gift row carries no Anonymous marker, the thank-you draft uses the donor's name, and the Acknowledgment backlog lists 'Rufus Tallgrass' by name."
+  },
+  {
+   "id": "W-1204-Session-S4",
+   "status": "fixed",
+   "build": "SAFE-3",
+   "test": "tests/fleet/W-1204-Session-S4.test.js",
+   "words": "signing out in one tab leaves the other tab showing the full signed-in dashboard; navigating there shows '0 donors' with a 'The list didn't load' banner."
+  },
+  {
+   "id": "W-1204-Thanks-S5",
+   "status": "fixed",
+   "build": "SAFE-3",
+   "test": "tests/fleet/W-1204-Thanks-S5.test.js",
+   "words": "Thank-you Mark sent has no Undo once the toast expires and no Recent changes entry; restoring one donor's queue took per-gift un-thanking of 39 gifts."
+  },
+  {
+   "id": "W-1204-Gifts-S6",
+   "status": "fixed",
+   "build": "SAFE-3",
+   "test": "tests/fleet/W-1204-Gifts-S6.test.js",
+   "words": "the line that appears is titled 'Thank-you cancelled' ... There is no line titled 'Gift deleted'."
   }
  ]
 }

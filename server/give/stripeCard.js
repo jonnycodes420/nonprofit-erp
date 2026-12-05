@@ -39,8 +39,10 @@ function settleStripeCard(card, { org, C, ownDates = [], historyDates = [], hist
   if (!card) return card;
   const takes = orgTakesGifts(org);
   const pages = (card.parts || []).find(p => p.key === "pages");
-  if (pages) Object.assign(pages, { connected: takes, sentence: takes ? PAGES_ON : PAGES_OFF,
-    action: takes ? null : "connect", actionLabel: takes ? null : "Set up Stripe" });
+  // SAFE-3 item 1: Stripe refused a gift. Its reason, in its words, is the pages half's sentence.
+  const refusal = require("./stripeRefusal").cardNotice(org);
+  if (pages) Object.assign(pages, { connected: takes, sentence: refusal || (takes ? PAGES_ON : PAGES_OFF),
+    action: takes ? null : "connect", actionLabel: takes ? null : (refusal ? "Fix it in Stripe" : "Set up Stripe") });
   const history = (card.parts || []).find(p => p.key === "history");
   const reads = !!(history && history.connected);
   if (history && reads) {
@@ -56,7 +58,7 @@ function settleStripeCard(card, { org, C, ownDates = [], historyDates = [], hist
   Object.assign(card, {
     connected, status: a.status, sentence: a.sentence, statusDefinition: a.definition,
     rhythmSentence: a.rhythm ? a.rhythm.sentence : null, rhythm: a.rhythm || null, silentDays: a.silentDays ?? null, quietAfterDays: a.quietAfterDays ?? null,
-    takesGifts: takes, readsHistory: reads,
+    takesGifts: takes, readsHistory: reads, stripeRefusal: refusal,
   });
   return card;
 }

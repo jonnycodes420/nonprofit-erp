@@ -1124,7 +1124,8 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     // Stripe set up but not finished is a thing to fix, in Settings' own words.
     if (c.kind === "own_stripe" && stripe && stripe.onboardingStarted && !stripe.connected && status !== "working") {
       status = "attention";
-      reason = stripe.checked ? "Stripe setup isn't finished. Stripe cannot take gifts on it until it is." : "Steward could not check with Stripe just now.";
+      // SAFE-3 item 1: Stripe's own reason, kept on the org when Stripe refused or said it can't charge, wins.
+      reason = c.stripeRefusal || (stripe.checked ? "Stripe setup isn't finished. Stripe cannot take gifts on it until it is." : "Steward could not check with Stripe just now.");
     }
     let button;
     // HONEST-4 item 6 (F20): a connected row opens its own panel, its proof and checks first, and

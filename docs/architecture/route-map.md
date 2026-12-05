@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1881 routes · 281 screens · 0 Two sources rows
+1882 routes · 281 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -435,7 +435,7 @@ None.
 | `GET /legal/dpa` | `server/boot/steps-2.js` | the handler itself |
 | `GET /legal/dpa.pdf` | `server/boot/steps-2.js` | the handler itself |
 | `GET /ready` | `server/boot/steps-2.js` | the handler itself |
-| `GET /status/summary` | `server/boot/steps-2.js` | `server/admin/statusHeading.js` serviceGapSentence(), statusHeading() |
+| `GET /status/summary` | `server/boot/steps-2.js` | `server/admin/statusHeading.js` markSilent(), serviceGapSentence(), statusHeading() |
 
 ## dataHealth
 
@@ -1569,13 +1569,13 @@ None.
 | `GET /org/:orgSlug/giving-page/:pageSlug/fundraiser/:fundraiserSlug/public` | `server/org/publicPages.js` | `server/figures/engine.js` orgTz()<br>`server/money/campaignMatch.js` NOT_DELETED()<br>`server/shared/publicUrl.js` publicAppUrl()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /org/:orgSlug/giving-page/:pageSlug/fundraisers` | `server/org/publicPages.js` | `routes/email.js` demoMailNote()<br>`server/donors/timelineLine.js` timelineLine()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `GET /org/:orgSlug/giving-page/:pageSlug/leaderboard` | `server/org/publicPages.js` | the handler itself |
-| `GET /org/:orgSlug/giving-page/:pageSlug/public` | `server/org/publicPages.js` | `server/give/examplePage.js` isDemo()<br>`server/give/notOpenBrand.js` notOpenBrandFull()<br>`server/give/pageLive.js`<br>`server/give/takesGifts.js` orgTakesGifts() |
+| `GET /org/:orgSlug/giving-page/:pageSlug/public` | `server/org/publicPages.js` | `server/give/examplePage.js` isDemo()<br>`server/give/notOpenBrand.js` notOpenBrandFull()<br>`server/give/pageLive.js`<br>`server/give/stripeRefusal.js` notTakingBody()<br>`server/give/takesGifts.js` orgLinked(), orgTakesGifts() |
 | `GET /org/:orgSlug/giving-page/:pageSlug/team/:teamSlug/public` | `server/org/publicPages.js` | the handler itself |
 | `GET /org/:orgSlug/giving-page/:pageSlug/teams` | `server/org/publicPages.js` | the handler itself |
 | `GET /org/:orgSlug/membership-page/:pageSlug/public` | `server/org/publicPages.js` | `server/figures/engine.js` orgTz()<br>`server/memberships/membershipPage.js` memberCount()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /org/:orgSlug/membership/:levelId/public` | `server/org/publicPages.js` | the handler itself |
 | `GET /org/:orgSlug/memberships/public` | `server/org/publicPages.js` | the handler itself |
-| `GET /org/:orgSlug/public` | `server/org/publicPages.js` | `server/give/examplePage.js` isDemo()<br>`server/give/notOpenBrand.js` notOpenBrandFull()<br>`server/give/takesGifts.js` orgTakesGifts() |
+| `GET /org/:orgSlug/public` | `server/org/publicPages.js` | `server/give/examplePage.js` isDemo()<br>`server/give/notOpenBrand.js` notOpenBrandFull()<br>`server/give/stripeRefusal.js` notTakingBody()<br>`server/give/takesGifts.js` orgLinked(), orgTakesGifts() |
 | `GET /org/:orgSlug/volunteer-page/:pageSlug/public` | `server/org/publicPages.js` | `server/figures/engine.js` orgTz()<br>`server/volunteers/volunteerPage.js` pageData()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/index.js`, `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `PATCH /org/ai-settings` | `server/org/routes.js` | the handler itself |
 | `GET /org/ai-status` | `server/org/routes.js` | the handler itself |
@@ -1721,11 +1721,12 @@ None.
 | `POST /milestone-drafts/send-reviewed` | `server/outreach/thanks.js` | `server/mail/sendPlan.js` PLAN_REQUIRED() |
 | `GET /thank-yous` | `server/outreach/thanks.js` | `shared/numbers/defaultFund.js` defaultFundId()<br>`shared/numbers/giftText.js` restateGift()<br>`shared/numbers/orgTime.js` formatCivil()<br>`shared/numbers/thankBacklog.js` READY(), backlog(), backlogWords()<br>→ `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /thank-yous/:id/opened` | `server/outreach/thanks.js` | the handler itself |
-| `POST /thank-yous/:id/sent` | `server/outreach/thanks.js` | `server/figures/engine.js` orgTz()<br>`server/outreach/draftGifts.js` giftIdsOf()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `POST /thank-yous/:id/sent` | `server/outreach/thanks.js` | `server/figures/engine.js` orgTz()<br>`server/outreach/draftGifts.js` giftIdsOf()<br>`server/outreach/thankYouBatch.js` auditWords()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /thank-yous/:id/skip` | `server/outreach/thanks.js` | the handler itself |
 | `POST /thank-yous/:id/unsent` | `server/outreach/thanks.js` | `server/outreach/thankYouUnsend.js` |
 | `POST /thank-yous/:id/unskip` | `server/outreach/thanks.js` | the handler itself |
-| `POST /thank-yous/mark-all-sent` | `server/outreach/thanks.js` | `server/figures/engine.js` orgTz()<br>`server/outreach/draftGifts.js` giftIdsOf()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `POST /thank-yous/batches/:id/unsend` | `server/outreach/thanks.js` | `server/outreach/thankYouBatch.js` unsendBatch()<br>`server/outreach/thankYouUnsend.js` |
+| `POST /thank-yous/mark-all-sent` | `server/outreach/thanks.js` | `server/figures/engine.js` orgTz()<br>`server/outreach/draftGifts.js` giftIdsOf()<br>`server/outreach/thankYouBatch.js` auditWords(), batchSentence()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /tribute-notices` | `server/outreach/thanks.js` | the handler itself |
 | `POST /tribute-notices/:id/sent` | `server/outreach/thanks.js` | the handler itself |
 | `POST /tribute-notices/:id/skip` | `server/outreach/thanks.js` | the handler itself |
@@ -1817,7 +1818,7 @@ None.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `GET /recent-changes` | `routes/removal.js` | `server/donors/touchBatchChanges.js` recentBatchRows()<br>`server/effects/writeEffects.js` recentRows()<br>`server/removal/removal.js` kindOf()<br>`server/volunteers/statusChanges.js` recentRows() |
+| `GET /recent-changes` | `routes/removal.js` | `server/donors/touchBatchChanges.js` recentBatchRows()<br>`server/effects/writeEffects.js` recentRows()<br>`server/outreach/thankYouBatch.js` recentRows()<br>`server/removal/removal.js` kindOf()<br>`server/volunteers/statusChanges.js` recentRows() |
 
 ## reports
 

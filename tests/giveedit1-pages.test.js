@@ -23,7 +23,8 @@
 const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
-const { BASE, ok, summary, api, q, closeDb, browserLegOrSkip } = require("./helpers");
+const { BASE, ok, summary, api, q, closeDb, browserLegOrSkip, STRIPE_MOCK_PORT } = require("./helpers");
+const http = require("http");
 
 const ORG = "org_ge1pages", SLUG = "ge1-harbor-test";
 const ROOT = path.join(__dirname, "..");
@@ -229,9 +230,16 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       ok("§15 …and from the editor too", r2.status === 409 && r2.body.sentence === NOT_LIVE, { status: r2.status, body: r2.body });
       const [st] = await q(`SELECT status FROM giving_pages WHERE id=$1`, [id]);
       ok("§15 the page is still a Draft after both refusals", st.status === "draft", st.status);
+      // SAFE-3 item 1: an existing live page is read live too. Stripe can't take a gift, so it shows no form:
+      // "This page can't take gifts online right now" and the org's contact line (SAFE-2 drew the form and every
+      // submit was a 500). The page's own status is not changed.
       const live = await pub("spring-paddle");
-      ok("§15 an existing live page is not changed", live.status === 200 && live.body.givingPage, live.status);
-      ok("§15 …but it never claims Stripe security when Stripe can't take the card", live.body.org && live.body.org.facts && live.body.org.facts.stripe === false, live.body.org && live.body.org.facts);
+      const [lst] = await q(`SELECT status FROM giving_pages WHERE org_id=$1 AND slug='spring-paddle'`, [ORG]);
+      ok("§15 an existing live page shows no form while Stripe can't take gifts, and says why (SAFE-3)",
+        live.status === 404 && live.body.notTaking === true && !live.body.givingPage && live.body.brand && live.body.brand.heading === "This page can't take gifts online right now"
+        && /^To give another way, /.test(live.body.error || "") && lst && lst.status === "active", { status: live.status, body: live.body, lst });
+      const orgPage = await api("GET", `/org/${SLUG}/public`, null);
+      ok("§15 …and the org-wide form says the same (SAFE-3)", orgPage.status === 404 && orgPage.body.notTaking === true && !orgPage.body.org, { status: orgPage.status, body: orgPage.body });
     } finally { await q(`UPDATE orgs SET stripe_charges_enabled=NULL WHERE id=$1`, [ORG]); }
     await q(`UPDATE orgs SET stripe_connected=false WHERE id=$1`, [ORG]);
     try {
@@ -247,6 +255,56 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     ok("§15 …and its link draws the form", p2.status === 200 && p2.body.givingPage, p2.status);
     const c = await api("GET", "/giving-pages", tok);
     ok("§15 existing pages kept their status", (c.body || []).filter(x => ["gp_ge1plain", "gp_ge1built"].includes(x.id)).every(x => x.status === "active"), (c.body || []).map(x => [x.id, x.status]));
+  }
+
+  // §16 SAFE-3 item 1 — Stripe refuses a gift at /donate. Red on main: a bare 500 "Internal server error"
+  // after "Redirecting to Stripe…", seven times, and nothing anywhere said why. Planted: take the try/catch
+  // off the checkout call (routes/give.js donateHandler) → §16 red (the 500 comes back).
+  {
+    const REFUSAL = "In order to use Checkout, you must set an account or business name at https://dashboard.stripe.com/account.";
+    const asked = [];
+    const mock = await new Promise(resolve => {
+      const srv = http.createServer((req, res) => {
+        let b = ""; req.on("data", c => b += c);
+        req.on("end", () => {
+          res.setHeader("Content-Type", "application/json");
+          if (/\/v1\/checkout\/sessions/.test(req.url) && req.method === "POST") {
+            asked.push(req.url);
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: { type: "invalid_request_error", message: REFUSAL } }));
+            return;
+          }
+          res.end(JSON.stringify({ ok: true }));
+        });
+      });
+      srv.on("error", () => resolve(null));
+      srv.listen(STRIPE_MOCK_PORT, () => resolve(srv));
+    });
+    if (!mock) ok("§16 the Stripe stand-in started (port " + STRIPE_MOCK_PORT + ")", false, "port busy");
+    try {
+      await q(`UPDATE orgs SET stripe_refusal=NULL, stripe_refused_at=NULL, stripe_charges_enabled=NULL WHERE id=$1`, [ORG]);
+      await q(`DELETE FROM gift_starts WHERE org_id=$1`, [ORG]).catch(() => {});
+      const before = await pub("spring-paddle");
+      ok("§16 before the refusal the live page draws its form", before.status === 200 && before.body.givingPage, before.status);
+      const gift = await api("POST", `/donate/${SLUG}`, null, { amount: 25, firstName: "Tamsin", lastName: "Reprowell", email: "tamsin.ge1@example.org", frequency: "once" });
+      ok("§16 Stripe's refusal is a plain sentence for the donor, never a 500",
+        gift.status === 409 && gift.body.code === "stripe_refused" && /^This organization can't take gifts online right now, so nothing was charged\. To give another way, /.test(gift.body.error || "")
+        && !/Stripe|Checkout|Internal server error/.test(gift.body.error || "") && asked.length === 1, { status: gift.status, body: gift.body, asked: asked.length });
+      const starts = await q(`SELECT email, checkout_session_id FROM gift_starts WHERE org_id=$1`, [ORG]).catch(() => []);
+      ok("§16 the started gift was recorded before Stripe was called", starts.length === 1 && starts[0].email === "tamsin.ge1@example.org" && !starts[0].checkout_session_id, starts);
+      const [o] = await q(`SELECT stripe_refusal, stripe_refused_at FROM orgs WHERE id=$1`, [ORG]);
+      ok("§16 Stripe's reason is kept on the org, in Stripe's words", o.stripe_refusal === REFUSAL && o.stripe_refused_at, o);
+      const conns = (await api("GET", "/connections", tok)).body || {};
+      const card = ((conns.cards || conns.connections || (Array.isArray(conns) ? conns : [])) || []).find(c => c.id === "own_stripe") || {};
+      ok("§16 the Connections card names Stripe's reason", JSON.stringify(card).includes(REFUSAL) && /can't take gifts online/.test(JSON.stringify(card)), card.parts || card);
+      const after = await pub("spring-paddle");
+      ok("§16 after the refusal the page shows no form, and says it can't take gifts online", after.status === 404 && after.body.notTaking === true && !after.body.givingPage, { status: after.status, body: after.body });
+      const again = await api("POST", `/donate/${SLUG}`, null, { amount: 25, firstName: "Tamsin", lastName: "Reprowell", email: "tamsin.ge1@example.org", frequency: "once" });
+      ok("§16 a second try is answered without asking Stripe again", again.status === 409 && again.body.code === "stripe_refused" && asked.length === 1, { status: again.status, asked: asked.length });
+    } finally {
+      await q(`UPDATE orgs SET stripe_refusal=NULL, stripe_refused_at=NULL WHERE id=$1`, [ORG]);
+      if (mock) await new Promise(r => mock.close(r));
+    }
   }
 
   // §12 — every card has the same four buttons (browser leg).

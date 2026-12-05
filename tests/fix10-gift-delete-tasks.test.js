@@ -133,5 +133,30 @@ const STAMP = "fix10gdt";
   ok('one line on the timeline; Recent changes reads "Its thank-you was cancelled." with Undo',
     !notes.some(n => n.startsWith("Gift removed")) && notes.filter(n => /^Thank-you cancelled: /.test(n)).length === 1 && rc.some(r => /Its thank-you was cancelled\./.test(r.sentence) && r.undo), { notes: notes.slice(0, 5), rc });
 
+  // 4. SAFE-3 item 6 (fleet: "deleting a $40 gift wrote 'Thank-you cancelled' for a gift whose thank-you had been
+  // sent"). The delete always writes "Gift deleted: $500 of <day>.", and "Thank-you cancelled: …" is a second line,
+  // only when a thank-you was pending. Red on main: the one line was "Thank-you cancelled" and no "Gift deleted".
+  // Planted: return [cancelled] from giftThanks.deleteLines → §4 red.
+  const day = String(today);
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const dayWords = `${MON[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}, ${day.slice(0, 4)}`;
+  ok(`§4 the delete wrote "Gift deleted: $500 of ${dayWords}." and, its thank-you pending, "Thank-you cancelled: …" (SAFE-3)`,
+    notes.filter(n => n === `Gift deleted: $500 of ${dayWords}.`).length === 1 && notes.filter(n => /^Thank-you cancelled: the \$500 gift/.test(n)).length === 1, notes.slice(0, 6));
+  // A thanked gift whose delete stopped a journey: one "Gift deleted" line, never "Thank-you cancelled".
+  const GT = require("../server/donors/giftThanks");
+  const thanked = GT.deleteLines({ id: "g_x", donor_id: "d_x", amount: 40, date: "2026-10-02", acknowledgement_sent: true }, { journeys: ["New donor, first year"] });
+  const pending = GT.deleteLines({ id: "g_x", donor_id: "d_x", amount: 40, date: "2026-10-02", acknowledgement_sent: false }, { tasks: 1 });
+  const plain = GT.deleteLines({ id: "g_x", donor_id: "d_x", amount: 40, date: "2026-10-02" }, {});
+  ok("§4 a thanked gift's delete never says a thank-you was cancelled", thanked.length === 1 && /^Gift deleted: \$40 of Oct 2, 2026\. The journey it started \(New donor, first year\) is stopped\.$/.test(thanked[0]), thanked);
+  ok("§4 a pending thank-you's delete writes both lines", pending.length === 2 && pending[0] === "Gift deleted: $40 of Oct 2, 2026." && /^Thank-you cancelled: the \$40 gift of Oct 2, 2026 was removed/.test(pending[1]), pending);
+  ok("§4 a delete that cancelled nothing writes the one line", plain.length === 1 && plain[0] === "Gift deleted: $40 of Oct 2, 2026.", plain);
+  // The Undo takes both lines away.
+  const undoRow = rc.find(r => r.undo);
+  if (undoRow) {
+    await api(undoRow.undo.method || "POST", undoRow.undo.path, tok, undoRow.undo.body || {});
+    const after = ((await api("GET", `/donors/${donorId}`, tok)).body?.interactions || []).map(i => String(i.note || ""));
+    ok("§4 the delete's Undo takes both lines away", !after.some(n => /^Gift deleted: |^Thank-you cancelled: /.test(n)), after.slice(0, 6));
+  } else ok("§4 the delete's Undo takes both lines away", false, "no Undo row");
+
   summary();
 })().catch(e => { console.error(e); process.exit(1); });

@@ -184,7 +184,9 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   };
   const tyMarkAll=async()=>{
     setTyErr("");
-    try{ await apiFetch("/thank-yous/mark-all-sent",{method:"POST"}); await loadThankYous(); }
+    try{ const j=await apiFetch("/thank-yous/mark-all-sent",{method:"POST"}); await loadThankYous();
+      // SAFE-3 item 5: one Undo for the whole batch, here and in Recent changes after the toast
+      if(j&&j.undo&&j.marked) offerUndo({message:`${j.sentence} Steward sent nothing.`,undoAction:async()=>{ const y=await apiFetch(j.undo.path,{method:"POST"}); await loadThankYous(); if(loadThreads)loadThreads(); return y; }},"thank-you"); }
     catch(e){ setTyErr(errorMessage(e,"Those could not be marked sent.")); }
   };
   const [impact,setImpact]=useState(null);

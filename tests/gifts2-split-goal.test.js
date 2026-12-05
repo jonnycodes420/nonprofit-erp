@@ -201,6 +201,33 @@ async function person(name) {
   ok("§5 an Anonymous gift is never named on a public list, whatever the donor ticked",
     CPm.publicGiftLine({ donorName: "Odile Brannagh", amountCents: 12345, showName: true, anonymous: true, date: TODAY }).who === "Anonymous"
     && CPm.publicGiftLine({ donorName: "Odile Brannagh", amountCents: 12345, showName: true, date: TODAY }).who === "Odile");
+  // SAFE-3 item 3 (fleet: "the form promises 'acknowledgment lists say Anonymous', but the profile row has no
+  // marker, the thank-you draft uses the donor's name, and the backlog lists them by name"). Anonymous means what
+  // the form now promises: public lists say Anonymous; staff see the name with the gift marked; the thank-you is a
+  // private letter by name that says it is private. Red on main: no marker, no private sentence.
+  // Planted: drop `anonymous` from queueThankYouDraft's facts (server/boot/helpers-2.js) → §5 anonymous draft red.
+  {
+    const AW = await import("../shared/anonymousWords.js");
+    const anonP = await api("POST", "/donors", tok, { name: "Rufus Tallgrass", email: "rufus.t@gifts2split.invalid" });
+    const anonId = anonP.body && (anonP.body.id || (anonP.body.donor && anonP.body.donor.id));
+    const ag = await api("POST", `/donors/${anonId}/gifts`, tok, { amount: "40", date: TODAY, type: "cash", anonymous: true });
+    let draft = null;
+    for (let k = 0; k < 20 && !draft; k++) { draft = (((await api("GET", "/thank-yous", tok)).body || {}).drafts || []).find(d => d.donorId === anonId); if (!draft) await new Promise(r => setTimeout(r, 150)); }
+    ok("§5 an anonymous gift's thank-you is a private letter by name that says it is private (SAFE-3)",
+      ag.status === 201 && !!draft && /Rufus/.test(draft.body) && draft.body.includes(AW.ANON_DRAFT), draft && draft.body);
+    const plainG = await api("POST", `/donors/${gp3}/gifts`, tok, { amount: "41", date: TODAY, type: "cash" });
+    let pd = null;
+    for (let k = 0; k < 20 && !pd; k++) { pd = (((await api("GET", "/thank-yous", tok)).body || {}).drafts || []).find(d => d.donorId === gp3 && /\$41\b/.test(d.body)); if (!pd) await new Promise(r => setTimeout(r, 150)); }
+    ok("§5 …and a gift that isn't anonymous never says so", plainG.status === 201 && !!pd && !pd.body.includes(AW.ANON_DRAFT), pd && pd.body);
+    const bl = (await api("GET", "/saved-reports/std:ack-backlog/run", tok)).body || {};
+    const row = (bl.rows || []).find(r => r._pid === anonId);
+    ok("§5 the Acknowledgment backlog keeps the name staff thank and marks the gift anonymous", !!row && row.c0 === "Rufus Tallgrass (anonymous gift)", row || (bl.rows || []).slice(0, 3));
+    const prof = (await api("GET", `/donors/${anonId}`, tok)).body || {};
+    const pg = (prof.gifts || (prof.donor || {}).gifts || []).find(g => Number(g.amount) === 40);
+    ok("§5 the profile's gift carries anonymous for its row's marker", !!pg && pg.anonymous === true, pg);
+    ok("§5 the form's promise says exactly what happens", /Public pages and donor lists say Anonymous\. Staff still see who gave, and the thank-you is a private letter by name\./.test(AW.ANON_PROMISE)
+      && src("client/src/components/gifts/GiftForm.jsx").includes("ANON_PROMISE") && !src("client/src/components/gifts/GiftForm.jsx").includes("acknowledgment lists say Anonymous"));
+  }
   const beforeG3 = (await q(`SELECT COUNT(*)::int n FROM gifts WHERE donor_id=$1`, [gp3]))[0].n;
   const typed = await api("POST", `/donors/${gp3}/gifts`, tok, { amount: "40", date: TODAY, type: "cash", campaign: "Spring" });
   const afterG3 = (await q(`SELECT COUNT(*)::int n FROM gifts WHERE donor_id=$1`, [gp3]))[0].n;

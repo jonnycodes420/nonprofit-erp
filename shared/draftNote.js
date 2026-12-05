@@ -20,6 +20,7 @@
 // Pure: no clock, no database, no fetch. Everything arrives as arguments so the
 // suites can drive it directly and nothing here can accidentally send.
 
+import { ANON_DRAFT } from "./anonymousWords.js";   // SAFE-3 item 3
 import { displayDate as dateWords, displayDateLong } from "./displayDate.js";
 import { greetingName, greetingLine } from "./greeting.js";
 export const VOICE_SAMPLE_MIN = 3;
@@ -134,6 +135,7 @@ export function thankYouDraft({
   campaignName = null,         // the appeal it came to, when it came to one
   person = null,               // FIX-45: { salutation, spouseName, kind } for the greeting
   tribute = null,              // CHECK-2: { type: "memory" | "honor", name } from the gift
+  anonymous = false,           // SAFE-3 item 3: the donor asked not to be named for this gift
   // NUMBERS-10 item 4 (W-1127-Finance-01): one person's gifts on one day share one draft (ONE-MOVE-1),
   // and the draft names EACH gift ("your gifts of $1,000 and $25"), never their sum as one gift.
   // Cents, in the order the gifts came in; two or more makes the plural letter.
@@ -187,6 +189,8 @@ export function thankYouDraft({
       ? ` We are honored that you chose to remember ${tribute.name} this way.`
       : ` It is a lovely way to honor ${tribute.name}, and we are glad to be part of it.`;
   }
+  // SAFE-3 item 3: a private thank-you to a donor who gave anonymously says it is private.
+  if (anonymous === true) middle += ` ${ANON_DRAFT}`;
   const body = wrap(voice, donorName, middle, orgName, person);
   return { body, voice: voice.ready ? "org_samples" : "default", first, amount: amt,
            fundName: fundName || null, date, tier,
