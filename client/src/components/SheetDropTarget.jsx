@@ -26,6 +26,11 @@ export function isFileDrag(e) {
   return !!(e && e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files"));
 }
 
+// SAFE-5 item 4: the reader is a dialog drawn through a portal, so React carries a drop inside it up to the page
+// too, and a second reader opened under the first (one Escape used to close both; now only the top one answers).
+// A drop inside a dialog is that dialog's.
+const inDialog = e => !!(e.target && e.target.closest && e.target.closest('[role="dialog"]'));
+
 // FIX-55: a page that takes a dropped spreadsheet. While a file is dragged
 // over it, it says so; the dropped file opens the one reader (onFile).
 export function SheetDropTarget({ onFile, disabled, children, style, testId = "sheet-drop-page" }) {
@@ -37,7 +42,7 @@ export function SheetDropTarget({ onFile, disabled, children, style, testId = "s
       onDragEnter={e => { if (isFileDrag(e)) { depth.current++; setOver(true); } }}
       onDragOver={e => { if (isFileDrag(e)) e.preventDefault(); }}
       onDragLeave={() => { depth.current = Math.max(0, depth.current - 1); if (!depth.current) setOver(false); }}
-      onDrop={e => { if (!isFileDrag(e)) return; e.preventDefault(); depth.current = 0; setOver(false); const f = droppedSpreadsheet(e); if (f) onFile(f); }}>
+      onDrop={e => { if (!isFileDrag(e) || inDialog(e)) return; e.preventDefault(); depth.current = 0; setOver(false); const f = droppedSpreadsheet(e); if (f) onFile(f); }}>
       {children}
       {over && (
         <div aria-hidden style={{ position: "absolute", inset: 0, zIndex: 50, borderRadius: 16, border: "2px dashed " + T.greenDk, background: T.white + "e6",

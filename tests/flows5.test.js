@@ -124,6 +124,7 @@ const { DIST } = require("./lib/dist");
     const shown = await page.locator(starts).first().inputValue().catch(() => null);
     ok("§4 a shift's time reads as typed: 11:00, 11, 11am are 11:00 and 23:00 is 23:00, shown \"11:00 AM\"", r1 === "11:00" && r2 === "11:00" && r3 === "11:00" && r4 === "23:00" && shown === "11:00 AM", { r1, r2, r3, r4, shown });
     await page.keyboard.press("Escape").catch(() => {});
+    await page.getByRole("button", { name: "Leave without saving" }).last().click({ timeout: 5000 }).catch(() => {});   // SAFE-5 item 4: typed words ask first
     await page.getByRole("button", { name: "Not now" }).first().click({ timeout: 3000 }).catch(() => {});
     await page.getByText("Who is coming", { exact: true }).first().click({ timeout: 20000 }).catch(() => {});
     await page.locator('[data-testid="shift-drawer"]').waitFor({ timeout: 8000 }).catch(() => {});

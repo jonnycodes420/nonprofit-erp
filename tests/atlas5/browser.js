@@ -71,6 +71,8 @@ async function leg({ ok, F, base, api, tok }) {
     await box.fill("Remind me next Tuesday to call Sterling");
     ok("§3 her words turn Send on", !(await page.$eval('[data-testid="tell-send"]', b => b.disabled)));
     await page.keyboard.press("Escape");
+    ok("§3 SAFE-5 Escape over her typed words asks first", await page.getByText("Leave without saving?").first().waitFor({ timeout: 5000 }).then(() => true, () => false));
+    await page.getByRole("button", { name: "Leave without saving" }).last().click({ timeout: 5000 }).catch(() => {});   // SAFE-5 item 4: typed words ask first
     await page.waitForTimeout(300);
     ok("§3 Escape closes Atlas", !(await page.$('[data-testid="tell-steward-sheet"]')));
 

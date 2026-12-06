@@ -33,6 +33,12 @@ export function markDirty(token, dirty) {
 // (it leaves the page), a write lands (its save; api.js calls formSaved), or she chooses
 // Leave without saving. A search box (type=search, data-no-guard) is not a form.
 const typedIn = new Set();
+// SAFE-5 item 4: what a shared dialog asks about. Choosing a file, or typing a name into a box that finds
+// someone (Merge with…, a picker's search), is not work that Leave would lose, so it never asks.
+const keyed = new WeakSet();
+const FIND_WORDS = /search|find|filter|look ?up/i;
+const lookingUp = t => t.type === "file" || t.getAttribute("role") === "combobox" ||
+  FIND_WORDS.test([t.getAttribute("placeholder"), t.getAttribute("aria-label"), t.getAttribute("data-testid"), t.getAttribute("name")].join(" "));
 const GUARDED = ".modal-sheet-inner,[data-form-guard]";
 const typedLive = () => { for (const b of typedIn) if (!b.isConnected) typedIn.delete(b); return typedIn.size; };
 const onUnload = (e) => { if (typedLive()) { e.preventDefault(); e.returnValue = ""; } };
@@ -62,6 +68,7 @@ if (typeof document !== "undefined") {
     if (!t || !t.closest || t.type === "search" || t.closest("[data-no-guard]")) return;
     const box = t.closest(GUARDED);
     if (box && !typedIn.has(box)) { typedIn.add(box); unloadWatch(true); }
+    if (box && !lookingUp(t)) keyed.add(box);
   }, true);
   // Choosing or dropping a file is the press that sends it (the read starts at once, with no click inside the
   // form when the file is dropped or set by a test), so the read that lands is that form's save.
@@ -76,7 +83,7 @@ if (typeof document !== "undefined") {
 }
 export const isDirty = () => holders.size > 0 || typedLive() > 0;
 // SAFE-5 item 4: has she typed into THIS dialog (the shared Modal's .modal-sheet-inner)?
-export const typedInto = box => !!box && typedLive() > 0 && typedIn.has(box);
+export const typedInto = box => !!box && typedLive() > 0 && typedIn.has(box) && keyed.has(box);
 
 // Returns true when it's OK to navigate. Confirming clears the registry (the
 // forms unmount with the navigation).
