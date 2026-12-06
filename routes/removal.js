@@ -120,6 +120,18 @@ const WITH = {
       if (w && w.__funderMade) await require("../server/donors/personTrash").bringPeopleBack(orgId, [w.__funderMade], { client: tx });
     },
   },
+  // SAFE-5 item 5: a saved report's schedules stop with it (kept, deleted_at) and its sends go into the trash row.
+  saved_reports: {
+    take: async (tx, ctx, row, orgId) => ({
+      schedules: (await ctx.queryTx(tx, `UPDATE report_schedules SET deleted_at=NOW(), updated_at=NOW()
+                                          WHERE org_id=? AND target=? AND deleted_at IS NULL RETURNING id`, [orgId, "report:" + row.id])).map(r => r.id),
+      sends: await ctx.queryTx(tx, `SELECT * FROM saved_report_sends WHERE report_id=? AND org_id=?`, [row.id, orgId]),
+    }),
+    give: async (tx, ctx, w, row, orgId) => {
+      if (w?.sends?.length) await ctx.runTx(tx, `INSERT INTO saved_report_sends SELECT * FROM jsonb_populate_recordset(NULL::saved_report_sends, ?::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(w.sends)]);
+      if (w?.schedules?.length) await ctx.runTx(tx, `UPDATE report_schedules SET deleted_at=NULL, updated_at=NOW() WHERE id = ANY(?) AND org_id=?`, [w.schedules, orgId]);
+    },
+  },
   programs: {
     take: async (tx, ctx, row, orgId) => ({
       links: await ctx.queryTx(tx, `SELECT * FROM program_grants WHERE program_id=? AND org_id=?`, [row.id, orgId]),

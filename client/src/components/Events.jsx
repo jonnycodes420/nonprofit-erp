@@ -33,7 +33,7 @@ import { EventAuction, EventsAuctions } from "./events/EventAuction";   // NAV-1
 import EventTicketTypes from "./events/EventTicketTypes";   // EVENTS-4: tickets made where the event is
 import { civil } from "../../../shared/eventPage";   // EVENTS-4: a one-day event is one date
 import KioskWalkIn from "./events/KioskWalkIn";   // EVENTS-4: the door's walk-in part, moved out whole
-import { checkInOnTheDay, confirmPastEvent } from "../lib/checkInDay";   // INPUT-1: check-in happens on the day
+import { checkInOnTheDay, confirmNewEventDates } from "../lib/checkInDay";   // INPUT-1: check-in happens on the day; SAFE-5: an end before the start
 
 // PARITY-4: one chair on the drawn seating chart, in px (the phone tap target).
 const CHAIR = 44;
@@ -120,7 +120,7 @@ function NewEventPanel({ onSave, onClose }) {
 
   const save = async () => {
     if (!form.name.trim() || !form.date) return;
-    if (!(await confirmPastEvent(form.date, orgTodayCivil(), displayDate(form.date)))) return;   // INPUT-1: a past date asks first
+    if (!(await confirmNewEventDates(form.date, form.endDate, orgTodayCivil(), displayDate(form.date), setErr))) return;   // SAFE-5 item 6 refuses an end before the start; INPUT-1: a past date asks first
     setSaving(true);
     try {
       const evt = await apiFetch("/events", {

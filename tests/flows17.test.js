@@ -277,6 +277,7 @@ const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
       ok("§3 Enter on the title opens it", await sheetOpen());
       await page.locator('[data-testid="sheet-notes"]').fill("Not saved");
       await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Leave without saving" }).last().click({ timeout: 5000 }).catch(() => {});   // SAFE-5 item 4: typed words ask first
       ok("§3 Escape closes it, and nothing is saved", await sheetGone() && (await taskRow(e1)).notes === "She prefers mornings.", await taskRow(e1));
     });
 

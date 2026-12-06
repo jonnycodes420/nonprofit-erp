@@ -157,6 +157,16 @@ const orgDay = (n = 0) => {
     !!ru && (ru.moreSteps || []).some(m => m.overdue) && ru.band === "overdue" && ob === t7.stat.overdue && ob === (t7.list || []).filter(x => x.band === "overdue").length,
     { band: ru && ru.band, header: ob, stat: t7.stat && t7.stat.overdue });
 
+  // SAFE-5 item 6 (fleet: a task due Jan 1, 1900 was saved and counted overdue). Red on main: 201.
+  {
+    const old = await api("POST", "/tasks", T, { title: "Ancient errand", due: "1900-01-01" });
+    ok("SAFE-5 a task due Jan 1, 1900 is refused in one sentence", old.status === 400 && old.body.error === "A task can't be due before 1970. Check the year.", old);
+    const t = await api("POST", "/tasks", T, { title: "Ordinary errand", due: orgDay(3) });
+    const tid = t.body && (t.body.id || (t.body.task && t.body.task.id));
+    const ed = await api("PUT", `/tasks/${tid}`, T, { title: "Ordinary errand", due: "1900-01-01" });
+    ok("SAFE-5 …and on edit; a sound task saves", t.status === 201 && ed.status === 400, { t: t.status, ed: ed.status });
+  }
+
   await reset();
   await closeDb();
   summary();

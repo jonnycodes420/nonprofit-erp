@@ -26,6 +26,7 @@ import { DonorLink } from "./RecordLink";
 // PERF-2: Home draws GoalRow too (CallsToMake), so it lives on its own and Home does not load the dashboards.
 import { GoalRow } from "./GoalRow";
 import { ScheduleButton } from "./reports/ScheduleDialog";   // REPORTS-6 item 3: the deck, on a schedule
+import { downloadFile } from "../lib/downloadFile";   // SAFE-5 item 3: the board pack's download, and its outcome in words
 
 // FIX-60 · "0 ? grants". A count in the Board's answer is followed by a text
 // part that starts with its noun; the noun moves into the figure's `unit`, so
@@ -425,16 +426,14 @@ export function Dashboards({ data, onNavigate, dashKey }) {
 
   // REPORTS-6 item 3 · THE BOARD DECK IN ONE CLICK: 16:9, one figure a page, footing to this view.
   const [deckBusy, setDeckBusy] = useState(false);
+  const [deckSaid, setDeckSaid] = useState(null);   // SAFE-5 item 3: { ok, sentence, url, name } after each press
   async function makeDeck() {
-    setDeckBusy(true);
+    setDeckBusy(true); setDeckSaid(null);
     try {
-      const r = await fetch(`${API}/board-deck/pdf`, { headers: { Authorization: "Bearer " + localStorage.getItem("npe_token") } });
-      if (!r.ok) return;
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(await r.blob());
-      a.download = `board-deck-${board?.asOf || "today"}.pdf`;
-      document.body.appendChild(a); a.click(); a.remove();
-    } finally { setDeckBusy(false); }
+      const d = await downloadFile("/board-deck/pdf", `board-deck-${board?.asOf || "today"}.pdf`);
+      setDeckSaid({ ok: true, ...d });
+    } catch (e) { setDeckSaid({ ok: false, sentence: e.message || "The deck was not made." }); }
+    finally { setDeckBusy(false); }
   }
 
   const asOf = board ? (board.asOfLabel || displayDate(board.asOf)) : "";
@@ -488,6 +487,9 @@ export function Dashboards({ data, onNavigate, dashKey }) {
                 {deckBusy ? "Making the deck…" : "Make the board deck"}
               </button>
               <ScheduleButton target="board-deck" label="Send the deck on a schedule" />
+              {deckSaid && <div role={deckSaid.ok ? "status" : "alert"} data-testid="board-deck-said" style={{ flexBasis: "100%", fontSize: 12.5, color: T.ink, lineHeight: 1.5 }}>
+                {deckSaid.sentence}{deckSaid.ok && deckSaid.url && <> <a href={deckSaid.url} target="_blank" rel="noopener noreferrer" data-testid="board-deck-open" style={{ color: T.greenDk, fontWeight: 700 }}>Open it</a></>}
+              </div>}
             </div>}
           </div>
 

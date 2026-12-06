@@ -132,7 +132,7 @@ export function railGroups(tabDefs = [], standard = [], saved = [], dashboards =
          { id: WHAT_WORKED_ID, label: "What worked", sub: null },
          { id: NEW_DASH_ID, label: "New dashboard", sub: null }]
       : g.id === "saved"
-      ? saved.map(s => ({ id: s.id, label: s.name, sub: s.schedule === "weekly" ? "weekly" : (s.mine && !s.shared ? "just you" : null) }))
+      ? saved.map(s => ({ id: s.id, label: s.name, sub: s.schedule ? String(s.schedule) : (s.mine && !s.shared ? "just you" : null) }))
       : g.items.map(id => ({ id, label: name(id), team: !!(tab(id) || {}).team })).filter(i => i.label),
   })).filter(g => g.id !== "dashboards" || g.items.length > 0);
 }

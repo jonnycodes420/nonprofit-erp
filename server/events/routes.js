@@ -910,6 +910,7 @@ app.post("/events", requireAuth, checkWriteAccess, async (req, res) => {
     const orgId = req.user.orgId;
     const { name, eventType, date, endDate, location, description, capacity, cost, goalAmount } = req.body;
     if (!name || !eventType || !date) return res.status(400).json({ error: "name, eventType, date required" });
+    const FR = require("../forms/refuse"); if (FR.refuse(res, (await FR.checks()).eventDatesProblem(date, endDate))) return;   // SAFE-5 item 6
     const id = newId("evt");
     await run(
       `INSERT INTO events (id, org_id, name, event_type, date, end_date, location, description, capacity, cost, goal_amount, created_by, created_by_name)
@@ -937,8 +938,10 @@ app.put("/events/:id", requireAuth, checkWriteAccess, async (req, res) => {
   try {
     const orgId = req.user.orgId;
     const { name, eventType, date, endDate, location, description, capacity, status, revenue, cost, notes } = req.body;
-    const [exists] = await query("SELECT id FROM events WHERE id=$1 AND org_id=$2", [req.params.id, orgId]);
+    const [exists] = await query("SELECT id, date::text AS date, end_date::text AS end_date FROM events WHERE id=$1 AND org_id=$2", [req.params.id, orgId]);
     if (!exists) return res.status(404).json({ error: "Event not found" });
+    // SAFE-5 item 6: the dates as they will stand after this save, end on or after start
+    { const FR = require("../forms/refuse"); if (name !== undefined && FR.refuse(res, (await FR.checks()).eventDatesProblem(date || exists.date, endDate))) return; }
     // PARITY-2 Part 3: the public page's fields, each written only when the
     // request names it, so a screen that saves the notes does not clear the
     // page somebody published from another. Checked and written FIRST: a

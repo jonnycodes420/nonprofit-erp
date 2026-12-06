@@ -470,6 +470,13 @@ async function boardPackWindow(org, opts = {}) {
     return { from: opts.from, to: opts.to, periodKey: `custom:${opts.from}:${opts.to}`, frequency: null,
              label: `${DD.displayDate(opts.from)} to ${DD.displayDate(opts.to)}` };
   }
+  // SAFE-5 item 3 (fleet: "an Oct to Dec deck cannot be produced at all"): this quarter, from its first day to today.
+  if (opts.period === "quarter_so_far") {
+    const q = orgTime.orgPeriodBounds(org, "quarter", 0);   // ORG_TZ_SEAM_OK
+    const to = orgToday(org);                                // ORG_TZ_SEAM_OK
+    return { from: q.start, to, periodKey: `qtd:${q.start}:${to}`, frequency: null,
+             label: `${DD.displayMonth(q.start).replace(/ \d{4}$/, "")} to ${DD.displayMonth(q.end)}, so far (to ${DD.displayDate(to)})` };
+  }
   const frequency = B.PACK_FREQUENCIES.includes(opts.frequency) ? opts.frequency : "quarterly";
   const b = orgTime.orgPeriodBounds(org, B.PACK_PERIOD[frequency], -1);   // ORG_TZ_SEAM_OK
   const label = frequency === "monthly"

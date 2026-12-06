@@ -249,7 +249,7 @@ const instRows = id => q(`SELECT seq, LEFT(due_date::text,10) AS due, ROUND(amou
   const mkFund = async (name) => { const r = await api("POST", "/finance/funds", tok, { name, restricted: true }); return r.body && (r.body.id || (r.body.fund && r.body.fund.id)); };
   const F1 = await mkFund("Lantern Reading Room"), F2 = await mkFund("Harbour Choir");
   const GUS = await person("d_pl2_gus", "Gus Penhallow"), HAL = await person("d_pl2_hal", "Halcyon Prentiss");
-  await api("POST", `/donors/${GUS}/gifts`, tok, { amount: 7300, date: TODAY, fund_id: F1, idempotencyKey: crypto.randomUUID() });
+  await api("POST", `/donors/${GUS}/gifts`, tok, { amount: 7300, date: TODAY, fund_id: F1, confirmFarOutside: true, idempotencyKey: crypto.randomUUID() }   /* SAFE-5: 29x this org's largest, so it asks */);
   await api("POST", `/donors/${HAL}/gifts`, tok, { amount: 45, date: TODAY, fund_id: F2, idempotencyKey: crypto.randomUUID() });
   ok("fixture: two restricted funds", !!F1 && !!F2, { F1, F2, n: funds.length });
   await drainQueue(q).catch(() => {});

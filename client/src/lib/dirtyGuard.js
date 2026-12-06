@@ -18,7 +18,7 @@
 import { useEffect, useRef } from "react";
 // ConfirmDialog (and the shared Modal it pulls in) loads only when there is
 // something unsaved to ask about, so Home's first look stays in its budget (perf-app).
-const askLeave = () => import("../components/ConfirmDialog").then(m => m.askConfirm({ title: "Leave without saving?", body: "You have changes you haven't saved. If you leave now, they are gone.", yes: "Leave without saving", no: "Keep editing", danger: true }));
+export const askLeave = () => import("../components/ConfirmDialog").then(m => m.askConfirm({ title: "Leave without saving?", body: "You have changes you haven't saved. If you leave now, they are gone.", yes: "Leave without saving", no: "Keep editing", danger: true }));
 
 const holders = new Set();
 
@@ -33,6 +33,9 @@ export function markDirty(token, dirty) {
 // (it leaves the page), a write lands (its save; api.js calls formSaved), or she chooses
 // Leave without saving. A search box (type=search, data-no-guard) is not a form.
 const typedIn = new Set();
+// SAFE-5 item 4: the fields typed into, per box, so a shared dialog can judge which typing Leave would lose
+// (lib/modalGuard.js, loaded with the first dialog, not here on Home's first look).
+const typedFields = new WeakMap();
 const GUARDED = ".modal-sheet-inner,[data-form-guard]";
 const typedLive = () => { for (const b of typedIn) if (!b.isConnected) typedIn.delete(b); return typedIn.size; };
 const onUnload = (e) => { if (typedLive()) { e.preventDefault(); e.returnValue = ""; } };
@@ -62,6 +65,7 @@ if (typeof document !== "undefined") {
     if (!t || !t.closest || t.type === "search" || t.closest("[data-no-guard]")) return;
     const box = t.closest(GUARDED);
     if (box && !typedIn.has(box)) { typedIn.add(box); unloadWatch(true); }
+    if (box) { if (!typedFields.has(box)) typedFields.set(box, new Set()); typedFields.get(box).add(t); }
   }, true);
   // Choosing or dropping a file is the press that sends it (the read starts at once, with no click inside the
   // form when the file is dropped or set by a test), so the read that lands is that form's save.
@@ -75,6 +79,8 @@ if (typeof document !== "undefined") {
   for (const k of ["click", "submit", "keydown", "change", "drop"]) document.addEventListener(k, pressed, true);
 }
 export const isDirty = () => holders.size > 0 || typedLive() > 0;
+// SAFE-5 item 4: the fields she has typed into in THIS dialog (the shared Modal's .modal-sheet-inner), unsaved.
+export const typedInto = box => (box && typedLive() > 0 && typedIn.has(box) && typedFields.get(box)) || null;
 
 // Returns true when it's OK to navigate. Confirming clears the registry (the
 // forms unmount with the navigation).

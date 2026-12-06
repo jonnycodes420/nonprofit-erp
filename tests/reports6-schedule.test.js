@@ -24,7 +24,7 @@ const { ok, summary, login, api, q, closeDb, SINK_PORT, BASE } = require("./help
 const check = (cond, name, extra) => ok(name, cond, extra);
 const ORG = "org_rp6sched", ORG2 = "org_rp6sched2";
 const PW = "loadtest1234";
-const TABLES = ["report_schedule_unsubs", "report_schedule_sends", "report_schedules", "gifts", "donors", "users"];
+const TABLES = ["report_schedule_unsubs", "report_schedule_sends", "report_schedules", "saved_report_sends", "saved_reports", "deleted_records", "gifts", "donors", "users"];
 async function reset() {
   for (const o of [ORG, ORG2]) {
     for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o]).catch(() => {});
@@ -159,6 +159,51 @@ const counts = async () => {
   check(offenders.length === 0, "§5 no server, routes or shared module imports from client/src (the deployed backend has none)", offenders);
   const deck = await api("GET", "/board-deck", tok);
   check(deck.status === 200 && Array.isArray(deck.body.pages) && deck.body.pages.some(p => p.key === "ytd"), "§5 the board deck composes", deck.status);
+
+  // §6 SAFE-5 item 3: "Make the board deck" (fleet: "shows 'Making the deck...' then reverts, with no dialog,
+  // download, toast or saved report"). The deck's PDF comes back as a PDF, and the board pack makes "This quarter
+  // so far" (fleet: "an Oct to Dec deck cannot be produced at all"). Red on main: the period is ignored and the
+  // pack is the last full quarter.
+  {
+    const r = await fetch(BASE + "/board-deck/pdf", { headers: { authorization: "Bearer " + tok } });
+    const buf = Buffer.from(await r.arrayBuffer());
+    check(r.status === 200 && /application\/pdf/.test(r.headers.get("content-type") || "") && buf.slice(0, 5).toString() === "%PDF-", "§6 the board deck's PDF is a PDF", r.status);
+    const pk = await api("GET", "/board-pack?period=quarter_so_far", tok);
+    const [{ today, qs }] = await q(`SELECT (NOW() AT TIME ZONE 'America/New_York')::date::text AS today, date_trunc('quarter', (NOW() AT TIME ZONE 'America/New_York'))::date::text AS qs`);
+    check(pk.status === 200 && pk.body.period && pk.body.period.from === qs && pk.body.period.to === today && /, so far \(to /.test(pk.body.period.label || ""),
+      "§6 the board pack makes This quarter so far: from the quarter's first day to today", pk.body && pk.body.period);
+    const pdf = await fetch(BASE + "/board-pack/pdf?period=quarter_so_far", { headers: { authorization: "Bearer " + tok } });
+    check(pdf.status === 200, "§6 …and its PDF", pdf.status);
+  }
+
+  // §7 SAFE-5 item 5 (fleet: "W13 Dec3 Test Schedule has no delete control anywhere ... after a schedule was added
+  // and removed ... the label still reads '· weekly' after full reloads"). The label is the schedules as they stand;
+  // the last schedule off takes the Monday email with it (Undo puts both back); Delete goes to the trash with its
+  // schedules and Undo brings all of it back. Red on main: the label still reads weekly, and Delete erases the row.
+  {
+    const made = await api("POST", "/saved-reports", tok, { name: "W13 Dec3 Test Schedule", schedule: "weekly", definition: { entity: "gifts", columns: ["donor", "amount", "date"] } });
+    const rid = made.body && made.body.id;
+    const label = async () => ((((await api("GET", "/saved-reports", tok)).body || {}).saved || []).find(x => x.id === rid) || {}).schedule;
+    const sc = await api("POST", "/report-schedules", tok, { target: `report:${rid}`, frequency: "monthly", day: 3, hour: 8, recipients: "treasurer@linden.example.org" });
+    check(made.status === 201 && sc.status === 201 && (await label()) === "monthly", "§7 a saved report's label reads its live schedule", await label());
+    const off = await api("DELETE", `/report-schedules/${sc.body.id}`, tok);
+    const [legacy] = await q(`SELECT schedule FROM saved_reports WHERE id=$1`, [rid]);
+    check(off.status === 200 && (await label()) == null && legacy.schedule == null && /Its Monday email stops too\./.test(off.body.message || ""),
+      "§7 removing its last schedule leaves no label, and its Monday email stops too", { label: await label(), legacy, msg: off.body.message });
+    const back = await api("POST", off.body.undo.path, tok, off.body.undo.body);
+    check(back.status === 200 && (await label()) === "monthly" && (await q(`SELECT schedule FROM saved_reports WHERE id=$1`, [rid]))[0].schedule === "weekly",
+      "§7 Undo puts the schedule and the Monday email back", await label());
+    const plan = await api("GET", `/removals/saved_report/${rid}`, tok);
+    const del = await api("DELETE", `/saved-reports/${rid}`, tok);
+    const live = async () => (await q(`SELECT COUNT(*)::int n FROM report_schedules WHERE org_id=$1 AND target=$2 AND deleted_at IS NULL`, [ORG, `report:${rid}`]))[0].n;
+    check(plan.status === 200 && /^Delete /.test(plan.body.title || "") && /schedule stops with it/.test(plan.body.body || ""), "§7 Delete asks, saying its schedule stops with it", plan.body);
+    check(del.status === 200 && Array.isArray(del.body.undoIds) && (await label()) === undefined && (await live()) === 0,
+      "§7 Delete takes the report and its schedule away, with Undo offered", { status: del.status, body: del.body, live: await live() });
+    const un = await api("POST", "/removals/undo", tok, { undoIds: del.body.undoIds });
+    check(un.status === 200 && (await label()) === "monthly" && (await live()) === 1, "§7 Undo brings the report back with its schedule", { status: un.status, label: await label(), live: await live() });
+    const other = await api("DELETE", `/saved-reports/${rid}`, tok2);
+    check(other.status === 404, "§7 another org cannot delete it", other.status);
+  }
 
   await reset();
   await closeDb();

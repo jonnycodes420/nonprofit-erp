@@ -24,6 +24,7 @@ import { useUrlWriter } from "./RecordLink";
 import { tabHref } from "../lib/appUrls";
 import { ScheduleButton } from "./reports/ScheduleDialog";   // REPORTS-6 item 1
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import { downloadFile } from "../lib/downloadFile";   // SAFE-5 item 3
 
 const SD_CSS = `
 .sd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;align-items:start}
@@ -54,6 +55,9 @@ async function download(path, name) {
   document.body.appendChild(a); a.click(); a.remove();
   URL.revokeObjectURL(url);
 }
+
+// SAFE-5 item 3: "This quarter so far" is a period, not a frequency (a schedule still goes monthly or quarterly).
+const packQuery = choice => new URLSearchParams(choice === "quarter_so_far" ? { period: "quarter_so_far" } : { frequency: choice });
 
 const qsOf = f => {
   const q = new URLSearchParams();
@@ -392,20 +396,21 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
   useEffect(() => {
     let dead = false;
     setLoading(true);
-    const q = new URLSearchParams({ frequency });
+    const q = packQuery(frequency);
     if (dashboardId) q.set("dashboard", dashboardId);
     apiFetch(`/board-pack?${q}`).then(d => { if (!dead) { setPack(d); setLoading(false); } })
       .catch(() => { if (!dead) setLoading(false); });
     return () => { dead = true; };
   }, [frequency, dashboardId]);
 
+  const [pdfSaid, setPdfSaid] = useState(null);   // SAFE-5 item 3: what the press did, in words, never an alert
   async function pdf() {
-    setBusy(true);
+    setBusy(true); setPdfSaid(null);
     try {
-      const q = new URLSearchParams({ frequency });
+      const q = packQuery(frequency);
       if (dashboardId) q.set("dashboard", dashboardId);
-      await download(`/board-pack/pdf?${q}`, `${(pack && pack.title) || "board-pack"}.pdf`);
-    } catch (e) { alert(errorMessage(e, "The PDF would not download.")); }
+      setPdfSaid({ ok: true, ...(await downloadFile(`/board-pack/pdf?${q}`, `${(pack && pack.title) || "board-pack"}.pdf`)) });
+    } catch (e) { setPdfSaid({ ok: false, sentence: errorMessage(e, "The PDF would not download.") }); }
     setBusy(false);
   }
   async function saveSchedule(next) {
@@ -443,6 +448,7 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
           <select aria-label="Period" value={frequency} onChange={e => setFrequency(e.target.value)} style={fieldStyle}>
             <option value="quarterly">Last full quarter</option>
             <option value="monthly">Last full month</option>
+            <option value="quarter_so_far">This quarter so far</option>
           </select>
           <select aria-label="Built from" value={dashboardId} onChange={e => setDashboardId(e.target.value)} style={fieldStyle}>
             <option value="">The default board pack</option>
@@ -451,6 +457,8 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
           <button type="button" style={btn(true)} onClick={pdf} disabled={busy || loading}>{busy ? "Building…" : "Download PDF"}</button>
         </div>
       </div>
+      {pdfSaid && <div role={pdfSaid.ok ? "status" : "alert"} data-testid="board-pack-said" style={{ fontSize: 12.5, color: T.ink, marginTop: 10, lineHeight: 1.5 }}>
+        {pdfSaid.sentence}{pdfSaid.ok && pdfSaid.url && <> <a href={pdfSaid.url} target="_blank" rel="noopener noreferrer" style={{ color: T.greenDk, fontWeight: 700 }}>Open it</a></>}</div>}
       {loading && <div style={{ padding: 24 }}><Spin /></div>}
       {!loading && pack && <>
         <div style={{ fontSize: 12.5, color: T.ink3, margin: "14px 0 10px" }}>
