@@ -108,10 +108,14 @@ function partyName(people, householdName) {
 // ── eventFigures: every event's lists, by party, with the people under each ─
 //   opts.ids        only these events
 //   opts.from/to    only events dated in this window (civil days)
-//   opts.asOf       the org's today, for "has the event's day passed"
-async function eventFigures(query, orgId, { ids = null, from = null, to = null, asOf = null } = {}) {
+//   opts.asOf       the org's today, for "has the event's day passed". HONEST-8 item 6: with it, nobody has "came" at an
+//                   event whose day has not come (fleet: "a future Mar 2027 event already shows '2 came of 3 registered'");
+//                   they stay registered
+//   opts.unarchived only events not archived (HONEST-8: the year's attendance reads the events Events this year counts)
+async function eventFigures(query, orgId, { ids = null, from = null, to = null, asOf = null, unarchived = false } = {}) {
   const args = [orgId];
   let where = "";
+  if (unarchived) where += " AND e.archived_at IS NULL";
   if (ids) { where += " AND e.id = ANY(?)"; args.push(ids); }
   if (from) { where += " AND LEFT(e.date::text, 10) >= ?"; args.push(from); }
   if (to) { where += " AND LEFT(e.date::text, 10) <= ?"; args.push(to); }
@@ -142,9 +146,11 @@ async function eventFigures(query, orgId, { ids = null, from = null, to = null, 
     { id: r.party_id, householdName: r.household_name || null, members: new Map() }).get(r.party_id);
   const member = (party, r) => party.members.get(r.person_id) || party.members.set(r.person_id,
     { id: r.person_id, name: r.name, noRecord: !r.donor_id, onList: false, came: false, registered: false, declined: false, gave: false }).get(r.person_id);
+  const dayCame = ev => !!(ev.date_unknown || !asOf || ev.date <= asOf);   // HONEST-8 item 6: came only once the day has come
   for (const r of guests) {
     const slot = byEvent.get(r.event_id); if (!slot) continue;
-    Object.assign(member(partyOf(slot, r), r), { onList: true, came: !!r.came, registered: !!r.registered, declined: !!r.declined });
+    const cameBy = !!r.came && dayCame(slot.ev);
+    Object.assign(member(partyOf(slot, r), r), { onList: true, came: cameBy, registered: !!r.registered || !!r.came, declined: !!r.declined });
   }
   for (const r of givers) {
     const slot = byEvent.get(r.event_id); if (!slot) continue;

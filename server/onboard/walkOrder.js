@@ -24,6 +24,7 @@
 const express = require("express");
 const { newId } = require("../shared/newId");
 const { isStaging } = require("../shared/stagingEnv");
+const PRICING_SHARED = require("../../shared/pricing.js");   // HONEST-8 item 2: the walk org's own band
 
 const routers = { r1: express.Router() };
 const WHO = { id: "system:onboard/walk-order", name: "Staging walk (order leg)" };
@@ -92,9 +93,12 @@ function mount(ctx) {
     const [org] = await query(`SELECT name FROM orgs WHERE id = ?`, [orgId]);
     const tz = await orgTzName(orgId);
     const startOn = civilIn(Date.now() + LEAD_DAYS * 86400000, tz);
+    // HONEST-8 item 2: the order is written at the walk org's own band, the band Billing shows it in.
+    const [rc] = await query(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id = ? AND deleted_at IS NULL`, [orgId]);
+    const bandId = (PRICING_SHARED.bandForRecords(rc ? rc.n : 0) || {}).id || null;
     // ORDER-4 item 4: { fresh: true } walks the no-org path: a deal with no Steward org, "Make their Steward org", then Send to sign.
     if ((req.body || {}).fresh) {
-      const r = await require("./walkNewOrg").start(ctx, { orgName: org.name, tag, startOn, signer: SIGNER, who: WHO });
+      const r = await require("./walkNewOrg").start(ctx, { orgName: org.name, tag, startOn, signer: SIGNER, who: WHO, bandId });
       const sent = r.sent || {};
       await run(`INSERT INTO staging_walk_orders (id, org_id, start_link_id, deal_id, order_number, snapshot, made_org_id, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)`,
         [id, orgId, sent.ok ? sent.id : null, r.deal ? r.deal.dealId : r.dealId || null, sent.ok ? sent.orderNumber : null, JSON.stringify(snapshot), r.madeOrgId || null, req.user.userId, WHO.name]);
@@ -103,7 +107,7 @@ function mount(ctx) {
       return res.status(201).json({ ok: true, id, fresh: true, madeOrgId: r.madeOrgId, orderNumber: sent.orderNumber, path: sent.path, quoteCents: r.deal.quoteCents,
         planName: r.deal.planName, startOn, tz, signer: { name: `${SIGNER.first} ${SIGNER.last}`, title: SIGNER.title } });
     }
-    const deal = await require("../admin/sales/walkDeal").make(ctx, { orgId, orgName: org.name, tag, startOn, signer: SIGNER, who: WHO });
+    const deal = await require("../admin/sales/walkDeal").make(ctx, { orgId, orgName: org.name, tag, startOn, signer: SIGNER, who: WHO, bandId });
     if (!deal.ok) { if (deal.dealId) await require("../admin/sales/walkDeal").retire(run, deal.dealId); return res.status(409).json(deal); }
     const ids = { sde: deal.dealId };
     // The walk's own customer: her card goes on a test customer this run makes and the cleanup deletes.

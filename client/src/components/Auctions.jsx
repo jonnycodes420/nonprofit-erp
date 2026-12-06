@@ -229,7 +229,7 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
                 {`worth ${money(it.fmv)} · starts ${money(it.startingBid)}, +${money(it.bidIncrement)}${it.buyNow != null ? ` · buy now ${money(it.buyNow)}` : ""}`}
               </div>
               <div style={{ fontSize: 12.5, color: T.ink, marginTop: 2 }}>
-                {it.highBid == null ? (it.closed ? "Closed with no bids." : "No bids yet.")
+                {it.highBid == null ? (it.closed ? (it.closedWords || "Bidding has closed with no bids.") : it.bidCount ? countLabel(it.bidCount, "bid") : "No bids yet.")
                   : `${it.closed ? "Won at" : "High bid"} ${money(it.highBid)} by #${it.highBidder.bidderNumber} ${it.highBidder.name} · ${countLabel(it.bidCount, "bid")}${it.boughtNow ? " · bought now" : ""}`}
               </div>
             </div>

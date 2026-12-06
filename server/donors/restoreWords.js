@@ -50,6 +50,10 @@ async function comesBack(query, orgId, rows, tz) {
   const ids = rows.map(r => r.id);
   const held = new Map((await query(`SELECT g.donor_id, COUNT(*) FILTER (WHERE ${require("../../shared/numbers/money").MONEY("g")})::int AS n, ${MONEY_CENTS("g")} AS cents
                                        FROM gifts g WHERE g.org_id=? AND g.donor_id = ANY(?) GROUP BY g.donor_id`, [orgId, ids])).map(r => [r.donor_id, r]));
+  // HONEST-8 item 5: a person's recurring plans (card and offline) go to the Trash with them and come back on Restore.
+  const plans = new Map((await query(`SELECT donor_id, COUNT(*)::int AS n FROM (
+        SELECT donor_id FROM recurring_subscriptions WHERE org_id=? AND donor_id = ANY(?)
+        UNION ALL SELECT donor_id FROM offline_recurring_plans WHERE org_id=? AND donor_id = ANY(?)) p GROUP BY donor_id`, [orgId, ids, orgId, ids])).map(r => [r.donor_id, Number(r.n)]));
   const imps = [...new Set(rows.map(r => dataOf(r).__importUndo).filter(Boolean))];
   const files = new Map(imps.length ? (await query(`SELECT id, COALESCE(NULLIF(source_filename,''), name) AS f, reversed_at AS undone_at FROM imports WHERE org_id=? AND id = ANY(?)`, [orgId, imps])).map(x => [x.id, x]) : []);
   return rows.map(r => {
@@ -57,12 +61,13 @@ async function comesBack(query, orgId, rows, tz) {
     const rem = d.__giftsRemoved || null;
     const imp = d.__importUndo ? files.get(d.__importUndo) : null;
     const when = dayOf((rem && rem.at) || (imp && imp.undone_at) || r.deleted_at, tz);
-    const what = gifts ? `${r.name} and ${n(gifts, "gift", "gifts")}, ${usd(cents)}` : r.name;
+    const pl = plans.get(r.id) || 0, planWords = pl ? `${n(pl, "recurring plan", "recurring plans")}` : "";
+    const what = gifts ? `${r.name} and ${n(gifts, "gift", "gifts")}, ${usd(cents)}${pl ? `, with ${planWords}` : ""}` : pl ? `${r.name}, with ${planWords}` : r.name;
     const tail = rem && rem.n ? `Their ${n(rem.n, "gift", "gifts")} (${usd(rem.cents)}) ${rem.n === 1 ? "was" : "were"} removed when you undid the import${when ? ` on ${when}` : ""}; import the file again to bring them back.`
       : d.__importUndo && d.__created ? `Their gifts from ${imp && imp.f ? imp.f : "that file"} were removed when you undid the import${when ? ` on ${when}` : ""}; import the file again to bring them back.`
       : "";
-    return { id: r.id, name: r.name, gifts, cents, removed: rem, lost: !!tail, what, tail,
-      sentence: tail ? `${what}. ${tail}` : gifts ? what : `${r.name}, with no gifts` };
+    return { id: r.id, name: r.name, gifts, cents, plans: pl, removed: rem, lost: !!tail, what, tail,
+      sentence: tail ? `${what}. ${tail}` : gifts ? what : pl ? `${r.name}, with no gifts and ${planWords}` : `${r.name}, with no gifts` };
   });
 }
 function dataOf(r) { const x = r.row_data; if (!x) return {}; if (typeof x === "string") { try { return JSON.parse(x); } catch { return {}; } } return x; }
@@ -72,12 +77,14 @@ function restoreSentence(list, { done = false } = {}) {
   if (!list.length) return done ? "Nobody was restored: they are no longer in the trash." : "Nobody to restore.";
   if (list.length === 1) {
     const x = list[0];
-    const head = done ? (x.gifts ? `${x.name} is back, with ${n(x.gifts, "gift", "gifts")}, ${usd(x.cents)}.` : `${x.name} is back.`) : `Restore brings back ${x.what}.`;
+    const plansBack = x.plans ? `${x.gifts ? " and" : ", with"} ${n(x.plans, "recurring plan", "recurring plans")}` : "";   // HONEST-8 item 5
+    const head = done ? (x.gifts ? `${x.name} is back, with ${n(x.gifts, "gift", "gifts")}, ${usd(x.cents)}${plansBack}.` : `${x.name} is back${plansBack}.`) : `Restore brings back ${x.what}.`;
     return x.tail ? `${head} ${x.tail}` : head;
   }
   const gifts = list.reduce((a, x) => a + x.gifts, 0), cents = list.reduce((a, x) => a + x.cents, 0);
   const lost = list.filter(x => x.lost), lostGifts = lost.reduce((a, x) => a + ((x.removed && x.removed.n) || 0), 0);
-  const head = `${n(list.length, "person", "people")}${gifts ? ` and ${n(gifts, "gift", "gifts")}, ${usd(cents)}` : ", with no gifts"}`;
+  const plans = list.reduce((a, x) => a + (x.plans || 0), 0);   // HONEST-8 item 5
+  const head = `${n(list.length, "person", "people")}${gifts ? ` and ${n(gifts, "gift", "gifts")}, ${usd(cents)}` : ", with no gifts"}${plans ? `, and ${n(plans, "recurring plan", "recurring plans")}` : ""}`;
   const tail = lost.length ? ` ${lost.length === 1 ? "1 of them was" : `${lost.length.toLocaleString("en-US")} of them were`} made by an import you undid${lostGifts ? `, and ${n(lostGifts, "gift", "gifts")} went with that undo` : ""}; import the file again to bring those back.` : "";
   return (done ? `${head} ${list.length === 1 ? "is" : "are"} back.` : `Restore brings back ${head}.`) + tail;
 }

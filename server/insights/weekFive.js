@@ -109,7 +109,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   // NUMBERS-13 item 4: Reopen on the five and on the moves browser (server/insights/reopenMoves.js).
   require("./reopenMoves").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, weekStartOf, asOfFor });
   const own = async (orgId, userId) => new Set((await query(`SELECT id FROM donors WHERE org_id=? AND assigned_to=? AND deleted_at IS NULL`, [orgId, userId])).map(r => r.id));
-  const stored = (orgId, userId, weekOf) => query(`SELECT id, donor_id, rank, move, state, outcome, called_on::text AS called_on FROM home_week_five
+  const stored = (orgId, userId, weekOf) => query(`SELECT id, donor_id, rank, move, state, outcome, called_on::text AS called_on, replaced_by FROM home_week_five
       WHERE org_id=? AND user_id=? AND week_of=? ORDER BY rank, created_at`, [orgId, userId, weekOf]);
 
   // TRUST-3 item 3: record id → the person it is. Records that share an email are one person; one read for the deck.
@@ -160,6 +160,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     // read as one slot: the first in rank keeps it, and the others' reasons are listed inside it.
     const pOf = await personOf(orgId, { tabs: [{ moves: live.map(r => ({ lead: r.donor_id })) }] });
     const slotOf = new Map();
+    let unreplaced = 0;
     for (const r of live) {
       const kept = r.move || {};
       const c = today.get(`${r.donor_id}|${kept.kind}|${kept.itemKey}`), now = c && c.m;
@@ -173,6 +174,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
       slotOf.set(pk, out);
       const by = preview ? null : doneBy(r, { gifts, talks, outcomes });
       if (by) done.push({ ...out, outcome: by.words }); else open.push(out);
+      if (by && r.state === "open" && r.replaced_by == null && r.id) unreplaced++;   // HONEST-8 item 6: a Done found at read, slot not yet taken
     }
     const total = ((ctx.deck && ctx.deck.tabs) || []).reduce((n, t) => n + (Number(t.count) || 0), 0);
     const inWeek = new Set(rows.map(r => r.donor_id));
@@ -180,7 +182,10 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     if (!preview) await require("./fiveStake").stakeFigures(query, orgId, [...open.slice(0, FIVE), ...done], ctx.asOf);
     const more = Math.max(0, total - live.length - rows.filter(r => r.state !== "open" && r.state !== "done" && ctx.ranked.some(c => c.lead === r.donor_id)).length);
     return {
-      asOf: ctx.asOf, weekOf: ctx.weekOf, preview, sentence: SENTENCE, open: open.slice(0, FIVE), done, shown: Math.min(FIVE, open.length + done.length),
+      // HONEST-8 item 6: the five are the open five; a Done is replaced and listed under Done this week, counted on its own.
+      asOf: ctx.asOf, weekOf: ctx.weekOf, preview, sentence: SENTENCE, open: open.slice(0, FIVE), done, shown: Math.min(FIVE, open.length),
+      counter: `${Math.min(FIVE, open.length)} to reach · ${done.length} done this week`,
+      topUp: !preview && open.length < FIVE && unreplaced > 0 && ctx.ranked.some(c => !inWeek.has(c.lead)),
       allDone: open.length === 0 && done.length > 0,
       more, moreSentence: `${more.toLocaleString("en-US")} more ${more === 1 ? "person has" : "people have"} a next move in Keep, Grow, Major and Planned.`,
       left: ctx.ranked.filter(c => !inWeek.has(c.lead)).length,
@@ -225,6 +230,14 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     if (ctx.preparing) return res.json({ preparing: true, open: [], done: [] });
     const have = await stored(req.user.orgId, req.user.userId, ctx.weekOf);
     if (!have.length) await insert(req, ctx, await fresh(req.user.orgId, ctx, ctx.ranked, FIVE), 1);
+    else {
+      // HONEST-8 item 6 (fleet: "This week's five holds 6 names after a Done while the counter reads '2 of 5 done'"): Done
+      // replaces the person, and so does a Done found at read (a gift in, a call logged), whose slot nobody had taken: the
+      // five stays five. A GET writes nothing, so the page's POST on open brings them in, once (replaced_by).
+      const openRows = have.filter(r => r.state === "open" && r.replaced_by == null);
+      const ev = openRows.length ? await evidence(req.user.orgId, ctx, [...new Set(openRows.flatMap(r => (r.move && r.move.ids) || [r.donor_id]))]) : null;
+      for (const r of openRows) if (doneBy(r, ev)) await bringNext(req, ctx, r);
+    }
     res.setHeader("X-Steward-Changed", "none");   // keeping the week's five changes nothing any screen shows (FRESH-4 re-reads nothing)
     res.json(await view(req, ctx, await stored(req.user.orgId, req.user.userId, ctx.weekOf)));
   }));

@@ -245,6 +245,22 @@ const gift = async (tok, donor, amount, extra = {}) => {
     ok("§6 the auction's Part of an event picker leaves it out", !auc.some(e => e.id === "e_f9_3"), auc.map(e => e.name));
     const kept = (await q(`SELECT event_id FROM gifts WHERE org_id = $1 AND donor_id = 'd_f9_e'`, [ORG]))[0] || {};
     ok("§6 the gift already on the archived event keeps it", kept.event_id === "e_f9_3", kept);
+    // HONEST-8 item 6 (fleet: "The archived future event's registrant still counts in 'Came of registered' (67% = 2 of 3)
+    // while the event is excluded from Events this year; a future Mar 2027 event already shows '2 came of 3 registered'"):
+    // attendance counts only past, unarchived events, and nobody came to a day still ahead.
+    const past = civilPlusDays(-5), ahead = civilPlusDays(90);
+    await ev("e_h8_past", "Harvest Table", past);
+    await ev("e_h8_fut", "Spring Lanterns", ahead);
+    await ev("e_h8_arch", "Moth Night", past);
+    await q(`UPDATE events SET archived_at = NOW() WHERE id = 'e_h8_arch' AND org_id = $1`, [ORG]);
+    const guests = [["e_h8_past", "registered"], ["e_h8_past", "attended"], ["e_h8_fut", "attended"], ["e_h8_fut", "attended"], ["e_h8_fut", "registered"], ["e_h8_arch", "attended"]];
+    for (const [i, [e, st]] of guests.entries()) await q(`INSERT INTO event_attendees (id,event_id,org_id,name,status) VALUES ($1,$2,$3,$4,$5)`, [`ea_h8_${i}`, e, ORG, `Guest ${i}`, st]);
+    const fig = async k => Number(((await api("GET", `/figures/${k}/rows?from=${past}&to=${ahead}`, tok)).body || {}).value);
+    const came = await fig("events-year-came"), reg = await fig("events-year-registered");
+    ok("§6 HONEST-8 Came of registered reads only the past, unarchived event: 1 came of 2 registered (by hand), not 4 of 6", came === 1 && reg === 2, { came, reg });
+    const list = (await api("GET", "/events", tok)).body || [];
+    const fut = (Array.isArray(list) ? list : list.events || []).find(e => e.id === "e_h8_fut") || {};
+    ok("§6 HONEST-8 an event still ahead shows nobody came: 0 came of 3 registered", Number(fut.attendee_count) === 0 && Number(fut.registered_count) === 3, { came: fut.attendee_count, registered: fut.registered_count });
   }
 
   // ── FLOWS-11 · money that reads true everywhere (tests/lib/flows11Checks.js, asked through
