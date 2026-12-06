@@ -27,6 +27,13 @@ export function SignedAgreement({ isAdmin }) {
       {a.withdrawn
         ? <div data-testid="billing-agreement-withdrawn"><strong>Signed agreement, withdrawn.</strong> {a.signerName}, {a.signerTitle}, signed {a.orderNumber ? `order ${a.orderNumber} ` : ""}on {signedOn}. Steward withdrew it before its first charge, so nothing is charged from it.</div>
         : <div><strong>Signed agreement.</strong> {a.signerName}, {a.signerTitle}, signed {a.orderNumber ? `order ${a.orderNumber} ` : ""}on {signedOn}. First charge: {a.firstChargeDate}{a.priceUsd > 0 ? `, $${Number(a.priceUsd).toLocaleString("en-US")}` : ""}.</div>}
+      {/* HONEST-8 item 2: the order's band in words, beside the org's own band, so a difference has its reason on screen */}
+      {a.orderBand ? <div data-testid="billing-agreement-band" style={{ marginTop: 4 }}>
+        The order was written for {a.orderBand.words}.
+        {a.currentBand ? (a.bandsDiffer
+          ? <> Your {Number(a.currentBand.records).toLocaleString("en-US")} records today are in a different band: {a.currentBand.words}.</>
+          : <> That is the band your {Number(a.currentBand.records).toLocaleString("en-US")} records are in today.</>) : null}
+      </div> : null}
       <div style={{ display: "flex", gap: 16, marginTop: 4 }}>
         <button style={link} onClick={() => setOpen(v => !v)} data-testid="billing-agreement-view">{open ? "Hide" : "View"}</button>
         <button style={link} onClick={pdf} data-testid="billing-agreement-pdf">Download PDF</button>

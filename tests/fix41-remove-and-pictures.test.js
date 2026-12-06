@@ -212,6 +212,10 @@ async function main() {
     const row = (det.body?.items || []).find(x => x.id === iid);
     ok("§winner the item is unassigned", r.status === 200 && row && !row.winner && !row.highBidder && row.unassigned === true, JSON.stringify(row).slice(0, 300));
     ok("§winner the bid stays on record", row && row.bidCount === 1, row && row.bidCount);
+    // HONEST-8 item 6 (fleet: "Auction r3pv9: 3 items and 3 bids with all items 'Closed with no bids'"): the item's words
+    // read its bids. Red on main: the staff page said "Closed with no bids." over a bid on record.
+    ok("§winner HONEST-8 closed, it says its winner was removed and its one bid does not win, never 'no bids'",
+      row && row.closed === true && row.closedWords === "Bidding has closed. Its winner was removed, so none of its 1 bid wins.", row && [row.closed, row.closedWords]);
     ok("§winner no Stripe call", stripeSeen.length === before, stripeSeen.slice(before).join(","));
     await api("POST", `/removals/undo`, T, { undoIds: r.body.undoIds });
     const det2 = await api("GET", `/auctions/${aid}`, T);

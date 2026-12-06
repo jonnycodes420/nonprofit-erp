@@ -367,14 +367,14 @@ module.exports = [
     label: "Came, this year",
     measure: () => "count",
     params: { from: "date:required", to: "date:required" },
-    sentence: (p, dd) => `Each party in which someone was marked as having come to an event dated ${dd(p.from)} to ${dd(p.to)}, or checked in at its door, once per event. A household is one party, its people listed under it.`,
+    sentence: (p, dd) => `Each party in which someone was marked as having come to an event dated ${dd(p.from)} to ${dd(p.to)}, or checked in at its door, once per event. Only events whose day has come and that are not archived. A household is one party, its people listed under it.`,
     js: async (orgId, p) => eventYearRows(orgId, p, "came"),
   },
   "events-year-registered": {
     label: "Registered, this year",
     measure: () => "count",
     params: { from: "date:required", to: "date:required" },
-    sentence: (p, dd) => `Each party in which someone said they were coming to an event dated ${dd(p.from)} to ${dd(p.to)}, or came, once per event. A household is one party. Declined and no reply are not counted.`,
+    sentence: (p, dd) => `Each party in which someone said they were coming to an event dated ${dd(p.from)} to ${dd(p.to)}, or came, once per event. Only events whose day has come and that are not archived, so it is the base Came of registered divides by. A household is one party. Declined and no reply are not counted.`,
     js: async (orgId, p) => eventYearRows(orgId, p, "registered"),
   },
   "events-year-received": {
@@ -395,7 +395,7 @@ module.exports = [
     label: "Came of registered",
     ratio: "share",
     params: { from: "date:required", to: "date:required" },
-    sentence: (p, dd) => `Of everyone registered for an event dated ${dd(p.from)} to ${dd(p.to)}, the share who came, counted once per event.`,
+    sentence: (p, dd) => `Of everyone registered for an event dated ${dd(p.from)} to ${dd(p.to)} whose day has come and that is not archived, the share who came, counted once per event.`,
     parts: p => [
       { role: "numerator", label: "Came", key: "events-year-came", params: { from: p.from, to: p.to } },
       { role: "denominator", label: "Registered", key: "events-year-registered", params: { from: p.from, to: p.to } },

@@ -85,7 +85,16 @@ const addDays = require("../shared/numbers/orgTime").addDays;
   await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status,canceled_at,created_at) VALUES ($1,$2,$3,$4,25,'month','canceled',NOW() - INTERVAL '3 days',NOW() - INTERVAL '90 days')`,
     [`rs_f19_${run}`, ORG, card2, `sub_f19_${run}`]);
   const before = (await api("GET", "/recurring/movement", tok)).body || {};
+  // HONEST-8 item 3 (fleet: "The Recurring page banner still reads 'Nothing needs you ...' while the Rufus plan on the
+  // same page is past due"): twenty days in with nothing paid, the plan is Past due on its card and on the banner.
+  const exBefore = (await api("GET", "/recurring/exceptions", tok)).body || {};
+  const rowBefore = (((await api("GET", "/recurring/roster", tok)).body || {}).subs || []).find(s => s.id === plan);
+  ok("§2 HONEST-8 a past-due offline plan is counted by the banner, by the plan card's own rule",
+    rowBefore && rowBefore.displayStatus === "past_due" && exBefore.counts && exBefore.counts.offlinePastDue === 1
+      && (exBefore.offlinePastDue || []).some(r => r.id === plan && r.donorId === bertie), { row: rowBefore && rowBefore.displayStatus, counts: exBefore.counts });
   const cx = await api("POST", `/offline-plans/${plan}/cancel`, tok, { confirmed: true });
+  const exAfter = (await api("GET", "/recurring/exceptions", tok)).body || {};
+  ok("§2 HONEST-8 cancelled, it no longer needs anyone", exAfter.counts && exAfter.counts.offlinePastDue === 0, exAfter.counts);
   const roster = ((await api("GET", "/recurring/roster", tok)).body || {}).subs || [];
   const off = roster.find(s => s.id === plan), cardRow = roster.find(s => s.id === `rs_f19_${run}`);
   // The cancel day in the org's own calendar (New York), from the stored instant: at 11pm Eastern it is that day, not UTC's next.
@@ -99,6 +108,20 @@ const addDays = require("../shared/numbers/orgTime").addDays;
   const after = (await api("GET", "/recurring/movement", tok)).body || {};
   ok("§2 MRR and the sustainer count leave it out once cancelled ($40 → $0, one plan → none)",
     before.mrrOffline === 40 && before.offlineCount === 1 && after.mrrOffline === 0 && (after.offlineCount || 0) === 0, { before: [before.mrrOffline, before.offlineCount], after: [after.mrrOffline, after.offlineCount] });
+  // HONEST-8 item 5 (fleet: "Deleting a donor erases its recurring plan from Recurring history: the Wave 15 canceled $17 plan
+  // row is gone ... while gift history survives in Trash counts"): the plan goes to the Trash with its person, stays in
+  // Recurring history with a note, and comes back on Restore.
+  const del = await api("DELETE", `/donors/${card2}`, tok);
+  const rosterT = ((await api("GET", "/recurring/roster", tok)).body || {}).subs || [];
+  const inT = rosterT.find(s => s.id === `rs_f19_${run}`);
+  const trash = (((await api("GET", "/trash/people", tok)).body || {}).people || []).find(p => p.id === card2);
+  ok("§2 HONEST-8 deleted, the person's cancelled plan stays in Recurring history with a Trash note, and the Trash counts it",
+    del.status < 300 && inT && inT.displayStatus === "canceled" && inT.inTrash === true && /is in the Trash, and this plan is with them/.test(inT.trashNote || "")
+      && rosterT.filter(s => s.displayStatus === "canceled").length === 2 && trash && trash.plans === 1 && /with no gifts and 1 recurring plan$/.test(trash.comesBack || ""),
+    { del: del.status, row: inT, trash });
+  const rbH8 = await api("POST", "/trash/people/restore", tok, { ids: [card2] });
+  const backH8 = (((await api("GET", "/recurring/roster", tok)).body || {}).subs || []).find(s => s.id === `rs_f19_${run}`);
+  ok("§2 HONEST-8 restored, the plan is back on their record with no note", rbH8.status < 300 && backH8 && backH8.inTrash === false && !backH8.trashNote, { rbH8: rbH8.body, backH8 });
 
   // ── §3 a paused journey never acts ───────────────────────────────────────
   console.log("\n§3 a paused journey never acts");

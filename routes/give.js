@@ -3887,11 +3887,11 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
               rs.failure_count, rs.first_failed_at, rs.last_failed_at, rs.dunning_step,
               rs.paused_at, rs.resume_at, rs.canceled_at, rs.recovered_at,
               rs.created_at, rs.current_period_end, rs.stripe_subscription_id, rs.card_brand, rs.card_last4,
-              d.name AS donor_name, d.email AS donor_email,
+              d.name AS donor_name, d.email AS donor_email, (d.deleted_at IS NOT NULL) AS in_trash,
               f.name AS fund_name,
               COALESCE(g.total, 0) AS total_given, COALESCE(g.cnt, 0)::int AS linked_gift_count
          FROM recurring_subscriptions rs
-         JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND d.deleted_at IS NULL
+         JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND (d.deleted_at IS NULL OR rs.status = 'canceled')   -- HONEST-8 (5): history stays, with a Trash note
          LEFT JOIN fin_funds f ON f.id = rs.fund_id AND f.org_id = rs.org_id
          LEFT JOIN LATERAL (
            SELECT ${NUMBERS.money.MONEY_SUM("rg")} AS total, COUNT(*) FILTER (WHERE ${NUMBERS.money.GIFT("rg")}) AS cnt FROM gifts rg
@@ -3936,7 +3936,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
       failureCount: s.failure_count, lastFailedAt: s.last_failed_at, dunningStep: s.dunning_step,
       pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at,
       pendingProposal: pending ? { id: pending.id, kind: pending.kind, expiresAt: pending.expires_at, resendCount: pending.resend_count } : null,
-      cardLine: CL.cardLineOf(s, s.stripe_subscription_id ? cardUpd[s.stripe_subscription_id] : null),
+      cardLine: CL.cardLineOf(s, s.stripe_subscription_id ? cardUpd[s.stripe_subscription_id] : null), ...require("../server/donors/offlineRoster").trashNote(s.in_trash, s.donor_name),
     };
   });
   const invitations = proposals.filter(p => !p.subscription_id).map(p => ({
@@ -4117,13 +4117,13 @@ app.get("/recurring/exceptions", requireAuth, wrap(async (req, res) => {
         AND (COALESCE(tags::text,'') LIKE '%card-failed%' OR COALESCE(tags::text,'') LIKE '%stale-frequency%'
              OR (imported_sustainer_last_gift IS NOT NULL AND imported_sustainer_last_gift < ?))
       ORDER BY imported_sustainer_amount DESC NULLS LAST LIMIT 500`, [orgId, stoppedCutoff]);
-
+  const offlineLate = await require("../server/donors/offlineRoster").offlinePastDue(query, orgId, today);   // HONEST-8 item 3
   res.json({
     counts: {
       failedCards: failed.length, aboutToLapse: exhausted.length,
       pendingProposals: proposals.length, anniversaries: anniversaries.length,
-      stoppedFromFile: stoppedFile.length,
-    },
+      stoppedFromFile: stoppedFile.length, offlinePastDue: offlineLate.length,
+    }, offlinePastDue: offlineLate.slice(0, 8),
     stoppedFromFileList: stoppedFile.slice(0, 8).map(r => ({
       id: r.id, donorId: r.id, donorName: r.name,
       detail: `${r.amount ? "$" + Number(r.amount).toLocaleString() + "/mo" : "monthly giving"}${r.last_gift ? " · nothing since " + r.last_gift : ""}${r.email ? "" : " · no email on file"}`,

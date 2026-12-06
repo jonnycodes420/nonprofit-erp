@@ -196,6 +196,18 @@ async function mkUser(id, org, email, role = "admin", superAdmin = false) {
     bill.body.firstChargeSentence === `Your first charge is $149 on ${done.body.firstChargeDate}.` && bill.body.cardLast4 === "4242" && bill.body.canCancel === true, bill.body);
   ok("§4 Settings → Billing shows the signed agreement: who, when, the text she signed",
     agr.body.agreement && agr.body.agreement.signerName === "Sara Quill" && agr.body.agreement.sha256 === sig.text_sha256 && agr.body.agreement.text === sig.rendered_text, agr.body);
+  // HONEST-8 item 2 (fleet: "the withdrawn order SW-2026-0032 is $3,990 a year ... $3,990 is 10 x $399, the NEXT band"):
+  // the order says the band it was written for, in words, beside the org's own band today.
+  const [lk] = await q(`SELECT tier_id FROM start_links WHERE id=$1`, [made.body.id]);
+  const A = agr.body.agreement || {};
+  ok("§4 HONEST-8 the agreement names the band the order was written for and the org's band today",
+    A.orderBand && A.orderBand.id === lk.tier_id && A.currentBand && A.currentBand.id === "r500" && A.bandsDiffer === (lk.tier_id !== "r500"), A);
+  await q(`UPDATE start_links SET tier_id='r2500' WHERE id=$1`, [made.body.id]);
+  const agr2 = (await api("GET", "/billing/agreement", admP)).body.agreement || {};
+  ok("§4 HONEST-8 an order written for the next band says so in words, and that the org's records are in a different band",
+    agr2.orderBand && agr2.orderBand.words === "501 to 2,500 records: $399 a month, $3,990 a year" && agr2.bandsDiffer === true
+      && agr2.currentBand.words === "Up to 500 records: $249 a month, $2,490 a year", agr2);
+  await q(`UPDATE start_links SET tier_id=$2 WHERE id=$1`, [made.body.id, lk.tier_id]);
   const pdf = await fetch(process.env.BASE + "/billing/agreement/pdf", { headers: { Authorization: "Bearer " + admP } });
   const pdfBytes = Buffer.from(await pdf.arrayBuffer());
   ok("§4 and downloads it as a PDF", pdf.status === 200 && /application\/pdf/.test(pdf.headers.get("content-type")) && pdfBytes.slice(0, 4).toString() === "%PDF");

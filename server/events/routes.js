@@ -895,7 +895,7 @@ app.get("/events", requireAuth, async (req, res) => {
 // a list of ids gives a Map.
 async function eventCounts(orgId, ids) {
   const list = Array.isArray(ids) ? ids : [ids];
-  const evs = await require("../../shared/numbers/events").eventFigures(query, orgId, { ids: list });
+  const evs = await require("../../shared/numbers/events").eventFigures(query, orgId, { ids: list, asOf: orgToday(await orgTz(orgId)) });   // ORG_TZ_SEAM_OK · HONEST-8: nobody came to a day still ahead
   const out = new Map(evs.map(g => {
     const c = k => g.counts[k];
     return [g.id, { attendee_count: c("came").parties, registered_count: c("registered").parties, checked_in_count: c("came").parties,

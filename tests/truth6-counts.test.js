@@ -158,6 +158,27 @@ const { DIST } = require("./lib/dist");
     && b.fundraisingCents - b.waitingCents + b.otherIncomeCents + b.scheduledCents + b.elsewhereCents === Math.round(fsum.ytdRevenue * 100)
     && /^Fundraising \$[\d,.]+ [+−] pledges, grants and other income \$[\d,.]+ = Finance \$[\d,.]+\.$/.test(b.line || ""), { line: b.line, sentence: b.sentence });
 
+  // HONEST-8 item 4 (fleet: "Finance Unrestricted carries scheduled (future dated) gifts while Posted excludes them ... and the
+  // Monthly Breakdown month rises while Money in does not"): a ledger row for the scheduled $1,000 moves no ledger figure
+  // before its day, as it moves no gift total. One rule (money.js LEDGER_LIVE reads DUE).
+  const figs = async () => {
+    const ov = (await api("GET", "/finance/overview", tok)).body || {};
+    const by = k => ((ov.figures || []).find(x => x.key === k) || {}).cents;
+    const sm = (await api("GET", "/finance/summary?yearMode=fiscal", tok)).body || {};
+    return { unrestricted: by("unrestricted"), restricted: by("restricted"), cash: Math.round((sm.cashOnHand || 0) * 100),
+      months: (sm.monthly || []).reduce((a, m) => a + Math.round(m.income * 100), 0), ytd: Math.round((sm.ytdRevenue || 0) * 100) };
+  };
+  const had = (await q(`SELECT COUNT(*)::int n FROM fin_transactions WHERE gift_id=$1`, [ids.gifts.future]))[0].n;
+  const before8 = await figs();
+  const [fund8] = await q(`SELECT id FROM fin_funds WHERE org_id=$1 AND COALESCE(restricted,false)=false ORDER BY id LIMIT 1`, [f.org]);
+  const ledgerId = "ft_h8_" + Date.parse(ids.futureDate);
+  if (!had) await q(`INSERT INTO fin_transactions (id,org_id,date,description,amount,type,fund_id,source,gift_id,donor_id) SELECT $1,$2,$3,'Postdated check',1000,'income',$4,'gift',$5,g.donor_id FROM gifts g WHERE g.id=$5`,
+    [ledgerId, f.org, ids.futureDate, fund8 && fund8.id, ids.gifts.future]);
+  const after8 = await figs();
+  ok("§7 HONEST-8 a scheduled gift's ledger row is in no ledger figure before its day: Unrestricted, Restricted, each month, FY revenue, cash",
+    JSON.stringify(after8) === JSON.stringify(before8) && b.scheduledCents === 0, { before8, after8, had });
+  if (!had) await q(`DELETE FROM fin_transactions WHERE id=$1`, [ledgerId]);
+
   // ── §8 the browser ───────────────────────────────────────────────────────
   const why = (() => {
     if (!fs.existsSync(path.join(DIST, "assets"))) return "client/dist not built";

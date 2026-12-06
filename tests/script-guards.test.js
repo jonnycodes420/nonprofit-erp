@@ -213,6 +213,9 @@ const GUARDED_WRITERS = [
   // checks "unknown" where no real connection was measured. Dry run by default; --apply writes through
   // writerDbUrl, one audit row per org. org_creo skipped.
   "honest4-repair",
+  // HONEST-8: status-page checks for the two sync lines stored "unknown" after the check passed (the 14-day quiet rule)
+  // read "up" with the new sentence. Dry run by default; --apply writes through writerDbUrl. No org row is touched.
+  "honest8-repair",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",

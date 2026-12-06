@@ -694,7 +694,9 @@ app.get("/status/summary", wrap(async (req, res) => {
   // HONEST-7 item 5: when the newest stored check ran, for the page's "Last checked" line (silent counts are worked out
   // from the stored checks at every read, never kept).
   const lastCheckedAt = services.reduce((m, s) => (s.checkedAt && (!m || new Date(s.checkedAt) > new Date(m)) ? s.checkedAt : m), null);
-  res.json({ services, incidents, open, heading: SH.statusHeading(services, open, lastDay), lastDay, lastCheckedAt,
+  const heartbeat = SH.heartbeatOf(lastCheckedAt, Date.now());   // HONEST-8 item 1: no check stored in two hours is said first
+  res.json({ services, incidents, open, heading: SH.statusHeading(services, open, lastDay, { heartbeat }), lastDay, lastCheckedAt, heartbeat,
+    checksBegan: SH.firstOfAll(services),
     sentence: "Each bar is one day. The percentage is the share of checks that found the service working, counted from the first stored check; a check with nothing to measure is left out rather than counted as up." });
 }));
 // SPLIT-2 end
