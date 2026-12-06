@@ -113,6 +113,25 @@ function oneDate(t) {
   return null;
 }
 const okDay = x => x && x.m >= 1 && x.m <= 12 && x.d >= 1 && x.d <= lastDay(x.y || 2000, x.m);
+const oneDay = d => { const p = ymd(d); return `${SHORT_MON[p[1] - 1]} ${p[2]}, ${p[0]}`; };
+// ATLAS-18 item 2: { from, to, words } for a day or a week her words name, or null. A date with no year is the
+// last one on or before today ("December 5" said on Dec 6 is this Dec 5; said in March, last year's).
+function dayOrWeek(t, T, today, DATE) {
+  if (/\btoday\b|\bso far today\b/.test(t)) return { from: today, to: today, words: `today (${oneDay(today)})` };
+  if (/\byesterday\b/.test(t)) { const d = addDays(today, -1); return { from: d, to: d, words: `yesterday (${oneDay(d)})` }; }
+  const wd = weekdayOf(today), monday = addDays(today, -((wd + 6) % 7));
+  if (/\bthis week\b/.test(t)) return { from: monday, to: today, words: `this week (${words2(monday, today).replace(/^between /, "").replace(" and ", " to ")})` };
+  if (/\blast week\b/.test(t)) { const a = addDays(monday, -7), b = addDays(monday, -1); return { from: a, to: b, words: `last week (${words2(a, b).replace(/^between /, "").replace(" and ", " to ")})` }; }
+  const m = new RegExp(`(?:^|\\bon |\\bfor |\\bof )${DATE}(?!\\d)`).exec(t);
+  if (!m) return null;
+  const x = oneDate(m[1]);
+  if (!x || !x.d) return null;
+  let y = x.y || T[0];
+  if (!x.y && civil(y, x.m, x.d) > today) y -= 1;
+  if (!okDay({ ...x, y })) return null;
+  const d = civil(y, x.m, x.d);
+  return { from: d, to: d, words: `on ${oneDay(d)}` };
+}
 export function periodOf(words, today) {
   const t = String(words || "").toLowerCase().replace(/[?!]/g, " ").replace(/\s+/g, " ");
   const T = ymd(today); if (!T) return null;
@@ -135,6 +154,10 @@ export function periodOf(words, today) {
       }
     }
   }
+  // ATLAS-18 item 2: a day or a week is the period of the answer ("today", "yesterday", "on December 5",
+  // "this week", "last week"). A week runs Monday to Sunday; this week is Monday to today.
+  const day = dayOrWeek(t, T, today, DATE);
+  if (day) return day;
   // A quarter.
   const Q = { first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4 };
   m = /\bq([1-4])(?:,? (?:of )?(\d{4}))?\b/.exec(t) || /\b(first|1st|second|2nd|third|3rd|fourth|4th) quarter(?: of)?(?: (\d{4}))?\b/.exec(t);

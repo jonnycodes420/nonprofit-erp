@@ -33,12 +33,36 @@ const FACETS = [
   { key: "money_fy", label: "Money this fiscal year", re: /\b(?:money|raised|raise|giving|gifts?|revenue|income|donations?)\b[^,;]*\bthis (?:fiscal )?year\b|\byear to date\b|\bytd\b|\bthis (?:fiscal )?year'?s?\s+(?:money|giving|total)\b/ },
   { key: "donors", label: "Donors", re: /\bdonors?\b|\bdonor count\b|\bhow many people\b/ },
 ];
+// ATLAS-18 item 5: a briefing on a topic ("brief me on our fundraising", "a briefing on our donors") is that topic's
+// facets, never a person named "our fundraising".
+const TOPICS = [
+  { re: /^(?:our |the )?(?:fundrais\w*|giving|money|revenue|income|donations|finances?|financials)$/, facets: ["money_month", "money_fy", "goal", "recurring", "lapsed"] },
+  { re: /^(?:our |the |my )?(?:donors?|supporters|people|donor base|givers)$/, facets: ["donors", "lapsed", "thanks", "recurring"] },
+  { re: /^(?:our |the |my )?(?:tasks|to-?dos|work|day|week|calls)$/, facets: ["overdue"] },
+  { re: /^(?:our |the |my )?(?:thank-?(?: )?yous|thanks|acknowledg\w*)$/, facets: ["thanks"] },
+  { re: /^(?:our |the )?(?:recurring(?: giving| gifts| plans)?|monthly (?:giving|gifts|donors)|sustainers)$/, facets: ["recurring"] },
+  { re: /^(?:our |the )?(?:goals?|targets?)$/, facets: ["goal", "money_fy"] },
+];
+const TOPIC_AT = /\b(?:brief(?:ing)?|catch me up|rundown|summary|overview|snapshot|update)\s+(?:me\s+)?(?:on|about|of|for)\s+(.+)$/;
+function topicOf(t) {
+  const m = TOPIC_AT.exec(t);
+  if (!m) return null;
+  const w = m[1].replace(/\s+(?:today|this (?:week|morning|month)|please|for me|right now|now)$/, "").trim();
+  const hit = TOPICS.find(x => x.re.test(w));
+  return hit ? hit.facets : null;
+}
+// ATLAS-18 item 5: "December total", "total for November", "money raised last week": that period's total (orgTotal).
+const MONTHS = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)";
+const PERIODISH = new RegExp(`\\b(?:${MONTHS}|today|yesterday|(?:this|last) (?:week|month|quarter|fiscal year)|q[1-4]|\\d{4})\\b`);
+const MONEYISH = /\b(?:total|raised|raise|money|giving|gifts?|revenue|income|donations?|came in|brought in)\b/;
+const ONE_ANSWER = /\s*,?\s*(?:(?:in|as) (?:one|a single) (?:answer|go|line|reply|message)|(?:all )?(?:together|at once))$/;
 const DEFAULT = ["donors", "money_month", "money_fy", "overdue", "thanks", "recurring", "lapsed", "goal"];
 const tidy = s => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[?.!]+\s*$/, "").replace(/\s+/g, " ").trim();
 
 // The facets one clause names (a clause names one; "money this month" is money, never donors).
 function facetOf(clause) {
   for (const f of FACETS) if (f.re.test(clause)) return f.key;
+  if (MONEYISH.test(clause) && PERIODISH.test(clause) && !/\b(?:donors?|people|who)\b/.test(clause)) return `money:${clause.replace(new RegExp(`^(?:the\\s+|our\\s+)?(${MONTHS})\\b`), "in $1")}`;
   return null;
 }
 function facetsIn(t) {
@@ -54,15 +78,20 @@ function facetsIn(t) {
 function read(text) {
   const t = tidy(text);
   if (!t || t.length > 400) return null;
+  const topic = BRIEFING.test(t) || /\bupdate (?:me )?on\b/.test(t) ? topicOf(t) : null;
+  if (topic) return { kind: "briefing", facets: topic, full: true, topic: true, words: String(text || "").trim() };
   if (BRIEFING.test(t) && !ABOUT_SOMEONE.test(t)) {
     const named = facetsIn(t.replace(BRIEFING, " "));
     const facets = named.length ? [...named.filter(k => k !== "call"), "call"] : [...DEFAULT, "call"];
     return { kind: "briefing", facets, full: true, words: String(text || "").trim() };
   }
   // A question in parts, every part one of the families: "how many tasks are overdue, and how many thank-yous are waiting?"
-  if (!/^(?:(?:and|so|ok(?:ay)?)[,\s]+)?(?:how many|how much|what(?:'s| is| are)|give me|tell me|show me)\b/.test(t)) return null;
-  const parts = t.split(/\s*(?:,\s*(?:and\s+)?|;\s*|\band (?=how |what |who |the |our |my )|\bplus\b)\s*/).map(x => x.trim()).filter(Boolean);
-  if (parts.length < 2) return null;
+  // ATLAS-18 item 5: "Donor count, December total, overdue count in one answer" has no question word: three parts or
+  // "in one answer" make it a question in parts too.
+  const one = ONE_ANSWER.test(t), body = t.replace(ONE_ANSWER, "").trim();
+  const lead = /^(?:(?:and|so|ok(?:ay)?)[,\s]+)?(?:how many|how much|what(?:'s| is| are)|give me|tell me|show me)\b/.test(body);
+  const parts = body.split(/\s*(?:,\s*(?:and\s+)?|;\s*|\band (?=how |what |who |the |our |my )|\bplus\b)\s*/).map(x => x.trim()).filter(Boolean);
+  if (parts.length < 2 || (!lead && !one && parts.length < 3)) return null;
   const keys = parts.map(facetOf);
   if (keys.some(k => !k) || new Set(keys).size < 2) return null;
   return { kind: "briefing", facets: [...new Set(keys)], full: false, words: String(text || "").trim() };
@@ -88,6 +117,15 @@ async function facetLine(key, { get, query, orgId, role }) {
       if (!part) return o && o.line && !/couldn't/.test(o.line) ? { label, line: `${label}: ${firstSentence(o.line)}` } : cant;
       const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
       return { label, line: `${label}: ${usd(part.cents)} ${o.answer.period.words}.`, link: o.link };
+    }
+    if (key.startsWith("money:")) {
+      const said = key.slice(6);
+      const o = await require("./orgTotal").run({ kind: "period_total", period: { kind: "dates", said } }, { query, orgId });
+      const part = o && o.answer && o.answer.parts && o.answer.parts[0];
+      const lab = `Money ${o && o.answer && o.answer.period ? String(o.answer.period.words).replace(/\s*\([^)]*\)\s*$/, "") : said}`;
+      if (!part) return o && o.line ? { label: lab, line: `${lab}: ${firstSentence(o.line)}`, cant: /couldn't/.test(o.line) } : cant;
+      const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
+      return { label: lab, line: `${lab}: ${usd(part.cents)} (${o.answer.period.words.replace(/^.*?\(([^)]*)\)\s*$/, "$1")}).`, link: o.link, answer: o.answer };
     }
     if (key === "lapsed") {
       const o = await require("./populations").populationAnswer("lybunt", { get, query, orgId });
