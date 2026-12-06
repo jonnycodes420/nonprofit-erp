@@ -19,12 +19,19 @@ const INTERVAL = { weekly: "week", monthly: "month", quarterly: "quarter", annua
 // failure has; inside the grace it is Waiting, with the sentence that says why.
 const OFFLINE_STATUS = st => st.status === "cancelled" ? "canceled" : st.status === "behind" ? "past_due" : st.status === "waiting" ? "waiting" : "active";
 
+// HONEST-8 item 5 (fleet: "Deleting a donor erases its recurring plan from Recurring history: the Wave 15 canceled $17 plan
+// row is gone ... while gift history survives in Trash counts"): a cancelled plan whose person is in the Trash stays in
+// Recurring history, said so; Restore brings the person back and the note goes. Plan rows are never touched by a delete.
+const trashNote = (inTrash, name) => inTrash
+  ? { inTrash: true, trashNote: `${name || "This person"} is in the Trash, and this plan is with them. Restore them to bring it back to their record.` }
+  : { inTrash: false };
+
 async function offlineRosterRows(query, orgId, today) {
   const plans = await query(
     `SELECT pl.id, pl.donor_id, pl.amount::float AS amount, pl.frequency, pl.start_date, pl.end_date, pl.status, pl.fund_id, pl.method,
-            pl.created_at, pl.canceled_at, d.name AS donor_name, d.email AS donor_email, f.name AS fund_name
+            pl.created_at, pl.canceled_at, d.name AS donor_name, d.email AS donor_email, f.name AS fund_name, (d.deleted_at IS NOT NULL) AS in_trash
        FROM offline_recurring_plans pl
-       JOIN donors d ON d.id = pl.donor_id AND d.org_id = pl.org_id AND d.deleted_at IS NULL
+       JOIN donors d ON d.id = pl.donor_id AND d.org_id = pl.org_id AND (d.deleted_at IS NULL OR pl.status = 'cancelled')
        LEFT JOIN fin_funds f ON f.id = pl.fund_id AND f.org_id = pl.org_id
       WHERE pl.org_id = ? AND (${OFFLINE_ACTIVE("pl")} OR pl.status = 'cancelled')
       ORDER BY pl.created_at DESC`, [orgId, today]);
@@ -47,7 +54,7 @@ async function offlineRosterRows(query, orgId, today) {
       status: OFFLINE_STATUS(st), displayStatus: OFFLINE_STATUS(st), canceledAt: p.canceled_at || null,
       fundId: p.fund_id || null, fundName: p.fund_name || null, method: p.method || null,
       nextChargeAt: st.nextExpected, startedAt: p.start_date, totalGiven: Number(pay.total) || 0, linkedGiftCount: Number(pay.cnt) || 0,
-      stateSentence: st.sentence, pendingProposal: null,
+      stateSentence: st.sentence, pendingProposal: null, ...trashNote(p.in_trash, p.donor_name),
     };
   });
 }
@@ -63,4 +70,11 @@ async function withOffline(query, orgId, today, cardRows) {
   return rows;
 }
 // NUMBERS-13 item 2: MRR with the offline plans is shared/numbers/recurringPlans.js recurringHeadline.
-module.exports = { offlineRosterRows, withOffline, OFFLINE_MRR_SQL, OFFLINE_ACTIVE, MONTHLY_OF };
+// HONEST-8 item 3 (fleet: the Recurring banner read "Nothing needs you" while the Rufus plan on the same page was past
+// due): an offline plan past due on its card is past due on the banner, by the same rows and rule (planState).
+async function offlinePastDue(query, orgId, today) {
+  return (await offlineRosterRows(query, orgId, today)).filter(r => r.displayStatus === "past_due")
+    .map(r => ({ id: r.id, donorId: r.donorId, donorName: r.donorName, amount: r.amount, interval: r.interval, detail: r.stateSentence || null }));
+}
+
+module.exports = { offlinePastDue, offlineRosterRows, withOffline, trashNote, OFFLINE_MRR_SQL, OFFLINE_ACTIVE, MONTHLY_OF };

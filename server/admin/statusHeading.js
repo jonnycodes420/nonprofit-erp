@@ -41,10 +41,20 @@ function gapsOf(days, checked) {
 const listWords = xs => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 const stretchWords = (g, lastDay) => (g.from === g.to ? words(g.from, lastDay) : `${words(g.from, lastDay)} to ${words(g.to, lastDay)}`);
 
+// HONEST-8 item 1: the window's days from the first stored check on. Staging's checks began Nov 11 and prod's Oct 1;
+// the days before are "before checks began", never a stretch in which checks stopped.
+const dayOf = at => { const t = at ? new Date(at) : null; return t && !isNaN(t) ? t.toISOString().slice(0, 10) : null; };
+function checkedWindow(lastDay, firstAt) {
+  const first = dayOf(firstAt);
+  return windowDays(lastDay).filter(d => !first || d >= first);
+}
+// The first stored check across the services ({ firstCheckedAt }), or null.
+const firstOfAll = services => (services || []).map(s => s.firstCheckedAt).filter(Boolean).sort((a, b) => new Date(a) - new Date(b))[0] || null;
+
 // One service's sentence about its unchecked days, or null when every day of the window was checked.
 function serviceGapSentence(service, lastDay) {
   const by = new Set((service.days || []).filter(d => d.measured > 0).map(d => d.day));
-  const gaps = gapsOf(windowDays(lastDay), d => by.has(d));
+  const gaps = gapsOf(checkedWindow(lastDay, service.firstCheckedAt), d => by.has(d));
   if (!gaps.length) return null;
   const missing = gaps.reduce((a, g) => a + g.days, 0);
   const more = gaps.length > 1 ? ` (${missing} of the last ${WINDOW_DAYS} days in all)` : "";
@@ -78,9 +88,24 @@ function markSilent(services, now) {
   return n;
 }
 
-// { h, note, allClear } for the page. services: the summary's rows ({ label, state, days }); open: open incidents.
-function statusHeading(services, open, lastDay) {
+// HONEST-8 item 1 · THE HEARTBEAT. Fleet: "/status syncs have been silent since Nov 28". The checks are stored every
+// minute; when none has been stored for two hours the page says so before anything else, and `npm run status` fails.
+const HEARTBEAT_MS = 2 * 60 * 60 * 1000;
+const etWords = t => new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+function heartbeatOf(lastCheckedAt, now) {
+  const t = lastCheckedAt ? new Date(lastCheckedAt).getTime() : NaN;
+  if (Number.isFinite(t) && now - t <= HEARTBEAT_MS) return { ok: true, lastCheckedAt, words: null };
+  return { ok: false, lastCheckedAt: lastCheckedAt || null,
+    words: Number.isFinite(t) ? `Checks haven't run since ${etWords(t)} ET.` : "Checks haven't run yet." };
+}
+
+// { h, note, allClear } for the page. services: the summary's rows ({ label, state, days }); open: open incidents;
+// heartbeat: heartbeatOf(...) (HONEST-8), which comes before everything else when it is stale.
+function statusHeading(services, open, lastDay, { heartbeat } = {}) {
   const list = services || [];
+  if (heartbeat && heartbeat.ok === false)
+    return { h: heartbeat.lastCheckedAt ? `Checks <b>haven't run</b> since ${etWords(heartbeat.lastCheckedAt)} ET.` : "Checks <b>haven't run</b> yet.",
+      note: "No check has been stored for over two hours, so nothing below is current.", allClear: false, stale: true };
   const affected = list.some(s => s.state === "down" || s.state === "degraded") || open > 0;
   if (affected) return { h: "Something is <b>affected.</b>", note: null, allClear: false };
   // HONEST-7 item 5 (fleet: "Headline 'Working now' sits over Stripe gift sync and Other syncs both 'Silent for 6
@@ -88,16 +113,19 @@ function statusHeading(services, open, lastDay) {
   const unknown = list.filter(s => s.state === "unknown");
   const silent = list.filter(s => s.state === "silent");   // SAFE-3: never called working
   const checkedOn = new Set(list.flatMap(s => (s.days || []).filter(d => d.measured > 0).map(d => d.day)));
-  const gaps = gapsOf(windowDays(lastDay), d => checkedOn.has(d));
+  const firstAll = firstOfAll(list);
+  const gaps = gapsOf(checkedWindow(lastDay, firstAll), d => checkedOn.has(d));
   const partial = list.some(s => serviceGapSentence(s, lastDay));
   const notes = [];
+  const began = dayOf(firstAll);
+  if (began && began > windowDays(lastDay)[0]) notes.push(`Checks began ${words(began, lastDay)}; the days before are not counted.`);
   if (gaps.length) {
     const missing = gaps.reduce((a, g) => a + g.days, 0);
     notes.push(`No service had a check stored ${stretchWords(gaps[0], lastDay)}${gaps.length > 1 ? `, and ${missing - gaps[0].days} other ${missing - gaps[0].days === 1 ? "day" : "days"} in the last ${WINDOW_DAYS}` : ""}, so nothing can be said about ${gaps.length > 1 || gaps[0].days > 1 ? "those days" : "that day"}.`);
   } else if (partial) notes.push("Some services have days with no stored checks; each card says which.");
   if (silent.length) notes.push(silent.map(s => `${s.label} has been silent for ${s.silent.days} ${s.silent.days === 1 ? "day" : "days"}: ${s.silent.measuredEver ? "nothing it checks has been measured since then" : "it has never measured anything"}, so it is not called working.`).join(" "));
   if (unknown.length) notes.push(`${listWords(unknown.map(s => s.label))} ${unknown.length === 1 ? "has" : "have"} nothing real to measure yet, so ${unknown.length === 1 ? "it is" : "they are"} not called working.`);
-  if (!gaps.length && !partial && !unknown.length && !silent.length) return { h: "Everything is <b>working.</b>", note: null, allClear: true };
+  if (!gaps.length && !partial && !unknown.length && !silent.length) return { h: "Everything is <b>working.</b>", note: notes.join(" ") || null, allClear: true };
   // Nothing checked and found working now: no heading says working.
   if (!list.some(s => s.state === "up")) return { h: "Not <b>checked yet.</b>", note: notes.join(" "), allClear: false };
   if (silent.length) return { h: `${listWords(silent.map(s => s.label))} ${silent.length === 1 ? "is" : "are"} <b>silent.</b>`, note: notes.join(" "), allClear: false };
@@ -105,4 +133,5 @@ function statusHeading(services, open, lastDay) {
   return { h, note: notes.join(" "), allClear: false };
 }
 
-module.exports = { statusHeading, silentOf, markSilent, SILENT_MS, serviceGapSentence, gapsOf, windowDays, WINDOW_DAYS };
+module.exports = { statusHeading, silentOf, markSilent, SILENT_MS, serviceGapSentence, gapsOf, windowDays, WINDOW_DAYS,
+  heartbeatOf, HEARTBEAT_MS, checkedWindow, firstOfAll };

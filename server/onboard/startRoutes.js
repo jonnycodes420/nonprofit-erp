@@ -292,7 +292,9 @@ function mount(ctx) {
     const [s] = await query(`SELECT id, signer_name, signer_title, signer_email, signed_at, agreement_version, text_sha256,
         rendered_text, price_cents, first_charge_at, (SELECT name FROM orgs WHERE id = start_signatures.org_id) AS org_name,
         (SELECT l.status FROM start_links l WHERE l.id = start_signatures.start_link_id AND l.org_id = start_signatures.org_id) AS link_status,
-        (SELECT l.order_number FROM start_links l WHERE l.id = start_signatures.start_link_id AND l.org_id = start_signatures.org_id) AS order_number
+        (SELECT l.order_number FROM start_links l WHERE l.id = start_signatures.start_link_id AND l.org_id = start_signatures.org_id) AS order_number,
+        (SELECT l.tier_id FROM start_links l WHERE l.id = start_signatures.start_link_id AND l.org_id = start_signatures.org_id) AS tier_id,
+        (SELECT COUNT(*)::int FROM donors d WHERE d.org_id = start_signatures.org_id AND d.deleted_at IS NULL) AS records
         FROM start_signatures WHERE org_id=? ORDER BY signed_at DESC LIMIT 1`, [orgId]);
     return s || null;
   }
@@ -307,6 +309,14 @@ function mount(ctx) {
       firstChargeDate: require("../billing/closeLink").formatChargeDate(s.first_charge_at, tz),
       // HONEST-7 item 2: an order withdrawn or replaced after she signed charges nothing, and Billing says so.
       orderNumber: s.order_number || null, withdrawn: s.link_status === "revoked",
+      // HONEST-8 item 2: the band the order was written for, beside the org's own band today, so a person sees why they differ.
+      ...(() => {
+        const P = require("../../shared/pricing.js");
+        const ob = s.tier_id ? (P.bandById(s.tier_id) || null) : null, cb = P.bandForRecords(s.records);
+        return { orderBand: ob ? { id: ob.id, words: P.bandWords(ob) } : null,
+          currentBand: cb ? { id: cb.id, words: P.bandWords(cb), records: s.records } : null,
+          bandsDiffer: !!(ob && cb && ob.id !== cb.id) };
+      })(),
     } });
   }));
   app.get("/billing/agreement/pdf", requireAuth, requireAdmin, wrap(async (req, res) => {

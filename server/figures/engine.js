@@ -68,8 +68,13 @@ async function orgTodayOf(orgId) {
   return orgTime.orgToday({ timezone: o && o.timezone });
 }
 // A list across the events dated in a window: one row per party per event.
+// HONEST-8 item 6 (fleet: "The archived future event's registrant still counts in 'Came of registered' (67% = 2 of 3) while
+// the event is excluded from Events this year"): attendance reads only events that are not archived and whose day has come.
 async function eventYearRows(orgId, p, list) {
-  const evs = (await eventParties(orgId, { from: p.from, to: p.to })).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
+  const today = await orgTodayOf(orgId);
+  const to = p.to && p.to < today ? p.to : today;
+  if (p.from && p.from > to) return [];
+  const evs = (await eventParties(orgId, { from: p.from, to, asOf: today, unarchived: true })).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
   return evs.flatMap(ev => EVF.partyRows(ev, list).map(r => ({ ...r, id: `${ev.id}:${r.id}`, detail: r.detail ? `${ev.name} · ${r.detail}` : ev.name })));
 }
 

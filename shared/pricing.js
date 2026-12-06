@@ -61,6 +61,15 @@ export function ladderWords(band) {
   return `Up to ${band.maxRecords.toLocaleString("en-US")} records: $${band.monthlyUsd.toLocaleString("en-US")} a month`;
 }
 
+// HONEST-8 item 2: the band an order was written for, in words with both cadences, so Billing can set it beside the
+// org's own band: "501 to 2,500 records: $399 a month, $3,990 a year".
+export function bandWords(band) {
+  if (!band) return null;
+  if (band.id === QUOTE.id) return `${QUOTE.label}: the price is set with Steward`;
+  const usd = n => "$" + n.toLocaleString("en-US");
+  return `${band.label}: ${usd(band.monthlyUsd)} a month, ${usd(annualUsd(band.monthlyUsd))} a year`;
+}
+
 // The two cadences, by the word a person reads and the word in a plan value
 // (`r2500_yearly`). "yearly" stays the plan-value word, so every existing
 // subscription's metadata still reads.

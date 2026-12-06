@@ -20,9 +20,9 @@
 // Only through walkOrder.js's door: staging, a Stripe TEST key, a walk account. Nothing here is reachable otherwise.
 "use strict";
 
-async function start(ctx, { orgName, tag, startOn, signer, who }) {
+async function start(ctx, { orgName, tag, startOn, signer, who, bandId = null }) {
   const WD = require("../admin/sales/walkDeal");
-  const deal = await WD.make(ctx, { orgId: null, orgName, tag, startOn, signer, who });
+  const deal = await WD.make(ctx, { orgId: null, orgName, tag, startOn, signer, who, bandId });
   if (!deal.ok) return { ...deal, step: deal.step || "deal" };
   const made = await require("../admin/sales/makeOrg").make(ctx, deal.dealId, who);
   if (!made.ok) return { ...made, dealId: deal.dealId, step: "make_org" };

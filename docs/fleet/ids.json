@@ -2874,6 +2874,27 @@
    "why": "two screens called DELETE /volunteer-shifts/:id themselves; both now go through the one Remove (the trash's question, then Undo)"
   },
   {
+   "id": "W-1206-Status-01",
+   "status": "fixed",
+   "build": "HONEST-8",
+   "test": "tests/fleet/W-1206-Status-01.test.js",
+   "words": "/status syncs have been silent since Nov 28 on staging (7 days, no checks stored Sep 8 to Nov 10); prod /status, read without sign in, shows the same pattern shorter: syncs silent 6 days, last checks Nov 29, gap Sep 8 to 30, and prod shows no Last checked time."
+  },
+  {
+   "id": "W-1206-Billing-01",
+   "status": "fixed",
+   "build": "HONEST-8",
+   "test": "tests/fleet/W-1206-Billing-01.test.js",
+   "words": "Billing states the current band (up to 500 records) at $249 a month and the next band at $399 a month; the withdrawn order SW-2026-0032 is $3,990 a year ... $3,990 is 10 x $399, the NEXT band."
+  },
+  {
+   "id": "W-1206-Auction-01",
+   "status": "fixed",
+   "build": "HONEST-8",
+   "test": "tests/fleet/W-1206-Auction-01.test.js",
+   "words": "Auction r3pv9: 3 items and 3 bids with all items 'Closed with no bids'"
+  },
+  {
    "id": "W-1206-Atlas-01",
    "status": "fixed",
    "build": "ATLAS-18",

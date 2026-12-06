@@ -140,7 +140,20 @@ function slugify(s) {
   return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "auction";
 }
 
+// HONEST-8 item 6 (fleet: "Auction r3pv9: 3 items and 3 bids with all items 'Closed with no bids'"): a closed item's
+// words read its bids. On staging each item had a bid and a recorded winner who was then removed (FIX-41), so its bids
+// are on record and none wins; "no bids" was false. One sentence for the staff page and the public page.
+function closedWords(st) {
+  if (!st || !st.closed) return null;
+  if (st.bid_id) return "Bidding has closed.";
+  const n = Number(st.bid_count) || 0;
+  if (n > 0 && st.unassigned_at) return `Bidding has closed. Its winner was removed, so none of its ${n} ${n === 1 ? "bid" : "bids"} wins.`;
+  if (n > 0) return `Bidding has closed. None of its ${n} ${n === 1 ? "bid" : "bids"} wins.`;
+  return "Bidding has closed with no bids.";
+}
+
 module.exports = {
+  closedWords,
   SYS_PUBLIC, BID_MAX_CENTS, TOP_BIDS_SQL, ITEM_STATE_SQL,
   itemStates, minNextBidCents, deductibleCents, quidProQuoDesc, deductibleSentence, fmtMoney,
   cents, dollars, randomToken, hashToken, payToken, resolvePayToken, slugify,
