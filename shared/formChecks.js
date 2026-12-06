@@ -5,6 +5,8 @@
 // volunteer with an invalid email." Each check answers null (fine) or the sentence the form shows at Save. The
 // server's routes read the same functions (server/forms/refuse.js), so an API write can't slip past the form.
 
+import AMOUNT from "./numbers/amount.js";   // MONEY-1: the one amount reader
+
 const DAY = /^(\d{4})-(\d{2})-(\d{2})/;
 const day = v => { const m = DAY.exec(String(v || "")); return m ? `${m[1]}-${m[2]}-${m[3]}` : null; };
 
@@ -33,9 +35,9 @@ export function taskDueProblem(due, today) {
 // A grant's amount (asked or awarded): a number, never below zero.
 export function grantAmountProblem(amount) {
   if (amount == null || amount === "") return null;
-  const n = Number(String(amount).replace(/[$,\s]/g, ""));
-  if (!Number.isFinite(n)) return "Type the amount as a number, like 10000.";
-  if (n < 0) return "A grant amount can't be below zero. Type the amount without a minus sign.";
+  const { cents } = AMOUNT.readAmount(amount);
+  if (cents == null) return "Type the amount as a number, like 10000.";
+  if (cents < 0) return "A grant amount can't be below zero. Type the amount without a minus sign.";
   return null;
 }
 

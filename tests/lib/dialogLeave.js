@@ -60,4 +60,9 @@ async function dialogsLetHerLeave(browser, auth, { ok, APP }) {
   }
 }
 
-module.exports = { dialogsLetHerLeave };
+// smoke-walk's leg registry (LEGS): signs in as the demo itself, so SMOKE_LEG=safe5Dialogs runs it alone.
+function legs({ api, ok, APP, DEMO }) {
+  return { safe5Dialogs: async browser => dialogsLetHerLeave(browser, (await api("POST", "/auth/login", null, DEMO)).body, { ok, APP }) };
+}
+
+module.exports = { dialogsLetHerLeave, legs };
