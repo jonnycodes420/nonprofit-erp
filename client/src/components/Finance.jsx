@@ -1273,7 +1273,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
               wall of $0 bars. */}
           <SectionLabel>Monthly Breakdown · {summary?.monthlyLabel || ""}</SectionLabel>
           {/* NUMBERS-13 item 1: the fleet saw November's net move while the gifts bar did not. Both were live; they count different rows. */}
-          <div data-testid="fin-breakdown-def" style={{ fontSize:12, color:T.ink3, margin:"-4px 0 12px" }}>Each month's net is every ledger line: gifts and money logged by hand, less refunds and money out. The gifts-only figure is This month's "Money in, by month".</div>
+          <div data-testid="fin-breakdown-def" style={{ fontSize:12, color:T.ink3, margin:"-4px 0 12px" }}>Each month's net is every ledger line: gifts and money logged by hand, less refunds and money out. A gift dated after today is in no month until its day, as in Money in and Posted. The gifts-only figure is This month's "Money in, by month".</div>
           {(() => {
             const months = summary?.monthly || [];
             const active = months.filter(m => m.income !== 0 || m.expense !== 0);

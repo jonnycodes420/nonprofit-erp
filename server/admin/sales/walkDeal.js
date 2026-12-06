@@ -10,13 +10,16 @@ const Q = require("./quotes");
 
 // A deal for `orgId` (ORDER-4: or null, an organization with no Steward org yet) with a contact and a yearly quote starting `startOn`. Returns
 // { ok, dealId, quoteCents, planName } or { error, message }.
-async function make(ctx, { orgId, orgName, tag, startOn, signer, who }) {
+// HONEST-8 item 2: `bandId` is the walk org's own band (its record count), so the order is priced at the band it names.
+// Fleet: "the withdrawn order SW-2026-0032 is $3,990 a year ... $3,990 is 10 x $399, the NEXT band": every run quoted the
+// 501 to 2,500 plan, whatever the walk org held.
+async function make(ctx, { orgId, orgName, tag, startOn, signer, who, bandId = null }) {
   const { query, run } = ctx;
   const [stage] = await query(`SELECT s.id, s.pipeline_id FROM sales_stages s JOIN sales_pipelines p ON p.id = s.pipeline_id
                                 WHERE COALESCE(s.kind, 'open') = 'open' ORDER BY p.position, s.position LIMIT 1`, []);
   if (!stage) return { error: "no_pipeline", message: "Staging has no sales pipeline to make the walk's deal in. Open /ops → Sales once to make the default one." };
   const plans = (await Q.plansOf(query)).plans || [];
-  const plan = plans.find(p => p.tier === "r2500") || plans[0];
+  const plan = (bandId && plans.find(p => p.tier === bandId)) || plans.find(p => p.tier === "r2500") || plans[0];
   if (!plan) return { error: "no_plan", message: "Sales settings have no plan to quote." };
   const ids = { sor: newId("sor"), sco: newId("sco"), sde: newId("sde") };
   await run(`INSERT INTO sales_orgs (id, name, steward_org_id, created_by, created_by_name) VALUES (?, ?, ?, ?, ?)`, [ids.sor, `${orgName} (walk ${tag})`, orgId, who.id, who.name]);

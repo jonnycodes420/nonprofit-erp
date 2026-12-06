@@ -17,7 +17,7 @@ const M = require("../../server/money/money");
 // SQL: gift row `g` is money in a total.
 // TRUTH-6: a scheduled gift (dated after today, scheduled.js) is money on its
 // date, not before: it is in no total until then.
-const { DUE } = require("./scheduled");
+const { DUE, SCHEDULED } = require("./scheduled");
 const MONEY = (g = "g") => `(${NOT_CREDIT(g)} AND ${DUE(g)})`;
 // SQL: gift row `g` is a gift: money above zero (a refund is not a gift).
 // MONEY-4: a gift refunded in full (Record a refund) stays on file, netted to
@@ -30,8 +30,16 @@ const LIVE = (d = "d") => `${d}.deleted_at IS NULL`;
 // else the row's own donor_id; a row naming nobody always counts. Trashing is a
 // flag, so nothing is deleted: bring the person back and the row counts again,
 // to the cent. Every ledger read goes through this (LEDGER_FUND_ROWS has it inside).
-const LEDGER_LIVE = (t = "ft") => `NOT EXISTS (SELECT 1 FROM donors lv WHERE lv.org_id = ${t}.org_id AND lv.deleted_at IS NOT NULL
+const LEDGER_NOT_TRASHED = (t = "ft") => `NOT EXISTS (SELECT 1 FROM donors lv WHERE lv.org_id = ${t}.org_id AND lv.deleted_at IS NOT NULL
     AND lv.id = COALESCE((SELECT lg.donor_id FROM gifts lg WHERE lg.org_id = ${t}.org_id AND lg.id = ${t}.gift_id), ${t}.donor_id))`;
+// HONEST-8 item 4 · SQL: ledger row `t` is not a scheduled gift's row before its day. Fleet: "Finance Unrestricted carries
+// scheduled (future dated) gifts while Posted excludes them ... and the Monthly Breakdown month rises while Money in does
+// not." Posted and Money in read MONEY (DUE); every ledger figure now reads the same rule, here, once: a gift dated after
+// today is in no ledger figure (a fund balance, Unrestricted, a month, FY revenue, cash) until its day, as it is in no gift total.
+const LEDGER_DUE = (t = "ft") => `NOT EXISTS (SELECT 1 FROM gifts sg WHERE sg.org_id = ${t}.org_id AND sg.id = ${t}.gift_id AND ${SCHEDULED("sg")})`;
+// Every ledger FIGURE reads this: not a trashed person's money, and not a scheduled gift before its day. The org's data
+// export reads LEDGER_NOT_TRASHED, so a scheduled gift's row is still exported.
+const LEDGER_LIVE = (t = "ft") => `(${LEDGER_NOT_TRASHED(t)} AND ${LEDGER_DUE(t)})`;
 // SQL: the money total of gift rows `g`, in dollars (0 when none), with an
 // optional further condition on the row (NUMBERS-5: a report column, a per-person
 // total, a window). The credit rule is inside the sum, so no caller can forget it.
@@ -56,4 +64,4 @@ const sumCents = rows => (rows || []).filter(isMoney).reduce((n, r) => n + cents
 // NUMBERS-11 item 3: the rule lives in donorCount.js, which Year over year reads too.
 const GIVERS = require("./donorCount").GIVERS;
 
-module.exports = { GIVERS, MONEY, GIFT, LIVE, LEDGER_LIVE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };
+module.exports = { GIVERS, MONEY, GIFT, LIVE, LEDGER_LIVE, LEDGER_NOT_TRASHED, LEDGER_DUE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };

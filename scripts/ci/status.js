@@ -176,7 +176,19 @@ function stagingReport({ configured, enabled, web, worker, frontend, env, walk, 
   const waiting = web && prodSha && web !== prodSha ? "ahead of prod, waiting for Ship on /ops" : "same as prod";
   return { ok: flags.length === 0, detail: `web ${s(web)} · worker ${s(worker)} · frontend ${s(frontend)} · walk ${walk || "none"} · ${waiting}`, flags };
 }
-module.exports = { mailboxReport, smokeVerdict, queueReport, workerReport, poolReport, loadReport, stagingReport, dbTlsReport };
+// HONEST-8 item 1: the public /status page's own heartbeat. Its checks are stored every minute; none stored in two
+// hours (or none at all) fails the run, the way the page itself says "Checks haven't run since <time>".
+const STATUS_HEARTBEAT_MS = 2 * 60 * 60 * 1000;
+function statusChecksReport(summary, now = Date.now()) {
+  if (!summary || typeof summary !== "object") return { ok: null, detail: "/status/summary did not answer" };
+  const at = summary.lastCheckedAt ? new Date(summary.lastCheckedAt).getTime() : NaN;
+  if (!Number.isFinite(at)) return { ok: false, detail: "no check has ever been stored (/status/summary has no lastCheckedAt)" };
+  const mins = Math.round((now - at) / 60000);
+  if (now - at > STATUS_HEARTBEAT_MS) return { ok: false, detail: `no check stored for ${mins >= 120 ? Math.floor(mins / 60) + " h" : mins + " min"} (last ${new Date(at).toISOString()})` };
+  return { ok: true, detail: `last check stored ${mins} min ago` };
+}
+
+module.exports = { mailboxReport, smokeVerdict, queueReport, workerReport, poolReport, loadReport, stagingReport, dbTlsReport, statusChecksReport };
 
 if (require.main === module) (async () => {
   // ── local + origin ─────────────────────────────────────────────────────────
@@ -265,6 +277,10 @@ if (require.main === module) (async () => {
   const mailOk = mail.ok, mailDetail = mail.detail;
   smokeOk = smokeVerdict(smokeOk);
 
+  // HONEST-8 item 1: the public status page's checks are still being stored.
+  let scr = { ok: null, detail: "backend unreachable" };
+  if (backendSha) { const r = await fetchText(`${BACKEND}/status/summary`); try { scr = statusChecksReport(JSON.parse(r.text)); } catch { scr = statusChecksReport(null); } }
+
   // ── report ───────────────────────────────────────────────────────────────────
   const row = (label, val, note = "") => console.log(`  ${label.padEnd(18)} ${val}${note ? "  " + DIM + note + RESET : ""}`);
   console.log("\nDeploy status\n─────────────");
@@ -286,6 +302,7 @@ if (require.main === module) (async () => {
   const stopped = queue && Array.isArray(queue.stopped) ? queue.stopped : null;
   row("handlers", !stopped ? `${YELLOW}unverified${RESET}` : stopped.length ? `${RED}${stopped.reduce((a, s) => a + s.n, 0)} STOPPED${RESET}` : `${GREEN}ok${RESET}`,
       !stopped ? "no queue.stopped on /health (older deploy)" : stopped.length ? `${stopped.map(s => `${s.name} ×${s.n}`).join(", ")} this week · Admin → failed jobs` : `${queue.role || "?"} process answered`);
+  row("status checks", scr.ok === true ? `${GREEN}ok${RESET}` : scr.ok === false ? `${RED}NOT RUNNING${RESET}` : `${YELLOW}unverified${RESET}`, scr.detail);
   row("prod AI smoke", aiOk === true ? `${GREEN}ok${RESET}` : aiOk === false ? `${RED}FAILING${RESET}` : `${YELLOW}unverified${RESET}`, aiDetail);
   const qr = queueReport(queue);
   row("queue", qr.level === "ok" ? `${GREEN}ok${RESET}` : qr.level === "yellow" ? `${YELLOW}waiting over an hour${RESET}` : qr.level === "red" ? `${RED}WAITING OVER A DAY${RESET}` : `${YELLOW}unverified${RESET}`, qr.detail);
@@ -326,6 +343,7 @@ if (require.main === module) (async () => {
   if (backendSha && frontendSha && backendSha !== frontendSha) {
     flags.push(`SPLIT-BRAIN: prod backend (${short(backendSha)}) and frontend (${short(frontendSha)}) are on DIFFERENT commits.`);
   }
+  if (scr.ok === false) flags.push(`STATUS CHECKS: ${scr.detail}. /status says "Checks haven't run"; the web process's "status page check" tick stopped.`);
   if (wr.ok === false) flags.push(`WORKER NOT ALIGNED: ${wr.detail}. Jobs run on the worker; check its Railway deployment.`);
   if (pr.level === "red") flags.push(`DB POOL: a deploy can open more connections than the pooler holds (${pr.detail}).`);
   if (qr.level === "red") flags.push(`QUEUE: a job has waited over a day (${qr.detail}).`);

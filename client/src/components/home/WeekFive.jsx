@@ -41,7 +41,8 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
   useEffect(() => {
     let alive = true;
     const keep = d => { if (alive) take(d); };
-    const start = d => (d && d.preview && !isReadOnly ? apiWriteQuiet("/home/five/start").then(keep).catch(() => {}) : null);
+    // HONEST-8 item 6: also when a Done found at read (a gift, a call) left a slot nobody took (`topUp`), so the five stay five.
+    const start = d => (d && (d.preview || d.topUp) && !isReadOnly ? apiWriteQuiet("/home/five/start").then(keep).catch(() => {}) : null);
     if (data) { if (onData) onData(data); start(data); }
     else apiFetch("/home/five").then(d => { keep(d); start(d); }).catch(e => { if (alive) setErr(e); });
     return () => { alive = false; };
@@ -65,7 +66,6 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
   if (noDonors && !data.open.length && !data.done.length && Deck) return <Deck onNavigate={onNavigate} isReadOnly={isReadOnly} noDonors sample={sample} importAbove={importAbove} {...deckProps} />;
 
   const open = data.open || [], done = data.done || [];
-  const shown = Math.max(1, Math.min(5, open.length + done.length));
   const cur = open.find(r => r.id === openId) || open[0] || null;
   const openRow = r => { setOpenId(r.id); setMsg(null); };
   const person = id => onNavigate && onNavigate("donors", { selectDonorId: id });
@@ -120,8 +120,7 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
           </div>
           {!data.preparing && (open.length + done.length) > 0 && (
             <div data-testid="five-progress" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
-              <div aria-hidden style={{ display: "flex", gap: 4 }}>{[...Array(shown)].map((_, i) => <span key={i} style={{ width: 22, height: 6, borderRadius: 3, background: i < done.length ? T.greenDk : T.bg2 }} />)}</div>
-              <span style={{ fontSize: 13, color: T.ink2 }}>{Math.min(done.length, shown)} of {shown} done</span>
+              <span style={{ fontSize: 13, color: T.ink2 }}>{data.counter || `${open.length} to reach · ${done.length} done this week`}</span>
             </div>
           )}
         </div>
@@ -130,7 +129,7 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
         )}
         {data.allDone && <div data-testid="five-all-done" style={{ ...ROW, fontSize: 15, color: T.ink }}>That's this week. Next week's five are ready Monday.</div>}
         {open.map((r, i) => {
-          const rank = done.length + i + 1;
+          const rank = i + 1;
           if (cur && r.id === cur.id) return (
             <article key={r.donorId} data-testid="five-open" data-donor={r.donorId} style={{ ...ROW, background: T.bg + "66" }}>
               <span style={RANK}>{rank}</span>

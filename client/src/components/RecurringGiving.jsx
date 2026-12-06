@@ -828,6 +828,8 @@ export function RecurringView({ onNavigate, isReadOnly }) {
                       style={{ background: "transparent", border: "none", padding: 0, fontSize: 13.5, fontWeight: 700, color: T.ink, cursor: "pointer", textAlign: "left" }}>
                       {s.donorName}
                     </button>
+                    {/* HONEST-8 item 5: a cancelled plan whose person is in the Trash stays in history, said so */}
+                    {s.inTrash && <div data-testid="rec-trash-note" style={{ fontSize: 11.5, color: T.ink3, maxWidth: 260 }}>{s.trashNote}</div>}
                   </td>
                   <td style={{ padding: "10px 10px", textAlign: "right", fontSize: 13, fontWeight: 700, color: T.ink, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                     {money(s.amount)}<span style={{ color: T.ink3, fontWeight: 500 }}>{per(s.interval)}</span>
@@ -893,7 +895,9 @@ export function DashboardRecurring({ onNavigate }) {
   // is the other half, and the banner can only say nothing when every tile is
   // zero — including the file's own stopped-giving tile.
   const stoppedFromFile = counts.stoppedFromFile || 0;
-  const nothing = !counts.failedCards && !counts.aboutToLapse && !counts.pendingProposals && !counts.anniversaries && !stoppedFromFile;
+  // HONEST-8 item 3: an offline plan past due on its card (more than 7 days late) is something that needs you.
+  const offlinePastDue = counts.offlinePastDue || 0;
+  const nothing = !counts.failedCards && !counts.aboutToLapse && !counts.pendingProposals && !counts.anniversaries && !stoppedFromFile && !offlinePastDue;
 
   const donorRow = (item, detail, danger = false) => (
     <div key={(item.subId || item.id) + (item.date || "")} {...interactive(() => onNavigate("donors", { selectDonorId: item.donorId }), { label: `Open ${item.donorName}` })}
@@ -917,7 +921,7 @@ export function DashboardRecurring({ onNavigate }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {nothing && (
         <div style={{ background: T.bgCard, border: `1px solid ${T.bg3}`, borderRadius: 12, padding: "18px 20px", fontSize: 13.5, color: T.ink2 }}>
-          Nothing needs you, no failed cards, nothing about to lapse, no proposals waiting on a donor.
+          Nothing needs you, no failed cards, no offline payment past due, nothing about to lapse, no proposals waiting on a donor.
         </div>
       )}
       {!nothing && stoppedFromFile > 0 && (
@@ -932,6 +936,8 @@ export function DashboardRecurring({ onNavigate }) {
           (data.stoppedFromFileList || []).map(s => donorRow(s, s.detail || "monthly giving stopped", true)))}
         {section("Cards just failed", counts.failedCards, T.terra200,
           data.failedCards.map(s => donorRow(s, `${money(s.amount)}${per(s.interval)} · failed ${s.lastFailedAt ? fmtDate(s.lastFailedAt) : "recently"}`, true)))}
+        {section("Offline payments past due", offlinePastDue, T.gold300,
+          (data.offlinePastDue || []).map(s => donorRow(s, s.detail || `${money(s.amount)}${per(s.interval)} · past due`)))}
         {section("About to lapse", counts.aboutToLapse, T.terra200,
           data.aboutToLapse.map(s => donorRow(s, `${money(s.amount)}${per(s.interval)} · recovery emails exhausted`, true)))}
         {section("Waiting on a donor", counts.pendingProposals, T.gold300,

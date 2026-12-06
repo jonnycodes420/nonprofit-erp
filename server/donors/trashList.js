@@ -101,6 +101,7 @@ app.get("/trash/people", requireAuth, requireAdmin, wrap(async (req, res) => {
       deletedBy: users.get(r.created_by) || r.created_by_name || "Steward",
       why: whySentence(r, tz, files),
       comesBack: back[i].sentence, giftsRemoved: back[i].removed ? back[i].removed.n : 0,   // IMPORT-14: what Restore gives back, counted
+      plans: back[i].plans || 0,   // HONEST-8 item 5: recurring plans that went to the Trash with them
     })),
   });
 }));
@@ -116,7 +117,7 @@ app.get("/trash/people/restore-preview", requireAuth, requireAdmin, wrap(async (
   const ids = [...new Set(String(req.query.ids || "").split(",").map(x => x.trim()).filter(Boolean))].slice(0, 5000);
   const rows = ids.length ? await trashRows(query, orgId, ids) : [];
   const list = await require("./restoreWords").comesBack(query, orgId, rows, await orgTzName(orgId));
-  res.json({ people: list.map(x => ({ id: x.id, name: x.name, gifts: x.gifts, cents: x.cents, giftsRemoved: x.removed ? x.removed.n : 0, sentence: x.sentence })),
+  res.json({ people: list.map(x => ({ id: x.id, name: x.name, gifts: x.gifts, cents: x.cents, giftsRemoved: x.removed ? x.removed.n : 0, plans: x.plans || 0, sentence: x.sentence })),
     sentence: require("./restoreWords").restoreSentence(list) });
 }));
 

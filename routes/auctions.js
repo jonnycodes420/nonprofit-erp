@@ -322,6 +322,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
       highBidder: st.bid_id ? { name: st.bidder_name, bidderNumber: st.bidder_number, donorId: st.bidder_donor_id } : null,
       closed: !!st.closed, boughtNow: !!st.bought_now, winner,
       retired: !!st.retired_at, unassigned: !!st.unassigned_at && !st.bid_id,   // FIX-41
+      closedWords: AC.closedWords(st),   // HONEST-8 item 6: a closed item's words read its bids
       inKindGiftId: st.in_kind_gift_id, paidGiftId: st.paid_gift_id, paidAt: st.paid_at,
       deductibleOfWin: winner ? AC.dollars(AC.deductibleCents(AC.cents(st.high_amount), AC.cents(st.fmv))) : null,
     };
@@ -708,7 +709,7 @@ app.get("/auction/:slug", donateLimiter, wrap(async (req, res) => {
       ${st.description ? `<p class="small" style="white-space:pre-line">${esc(st.description)}</p>` : ""}
       <p style="margin:8px 0 2px"><strong data-high>${high == null ? `Starting bid ${esc(fmt(AC.cents(st.starting_bid)))}` : `${st.closed ? "Winning bid" : "High bid"} ${esc(fmt(high))}`}</strong>
         <span class="small" data-count>${st.bid_count ? ` · ${st.bid_count} bid${st.bid_count === 1 ? "" : "s"}` : " · no bids yet"}</span></p>
-      <p class="small" data-state>${st.closed ? (st.bid_id ? "Bidding has closed." : "Bidding has closed with no bids.") : ""}</p>
+      <p class="small" data-state>${st.closed ? esc(AC.closedWords(st)) : ""}</p>
       <div data-you>${you ? `<div class="${YOU_WORDS[you][0] === "muted" ? "small" : YOU_WORDS[you][0]}">${esc(YOU_WORDS[you][1])}</div>` : ""}</div>
       <p class="small">${esc(AC.deductibleSentence(st))}</p>
       ${canBid ? `
@@ -795,7 +796,7 @@ app.get("/auction/:slug", donateLimiter, wrap(async (req, res) => {
           var mn=el.querySelector("[data-min]"), am=el.querySelector("[data-amount]");
           if(mn) mn.textContent=money(it.minNext);
           if(am && document.activeElement!==am && Number(am.value)*100<it.minNext) am.value=(it.minNext/100).toFixed(2);
-          if(it.closed){ el.querySelectorAll("form").forEach(function(f){f.remove();}); var st=el.querySelector("[data-state]"); if(st) st.textContent=it.high!=null?"Bidding has closed.":"Bidding has closed with no bids."; }
+          if(it.closed){ el.querySelectorAll("form").forEach(function(f){f.remove();}); var st=el.querySelector("[data-state]"); if(st) st.textContent=it.closedWords||"Bidding has closed."; }
           else if(it.buyNowGone){ var b=el.querySelector("[data-buynow]"); if(b) b.remove(); }
         }); }).catch(function(){}); }
       ${allClosed ? "" : "setInterval(poll,15000);"}
@@ -818,7 +819,7 @@ app.get("/auction/:slug/status", donateLimiter, wrap(async (req, res) => {
     closesAt: a.closes_at, opensAt: a.opens_at,
     items: states.map(st => {
       const high = AC.cents(st.high_amount), buyNowC = AC.cents(st.buy_now);
-      return { id: st.id, high, minNext: AC.minNextBidCents(st), bidCount: st.bid_count, closed: !!st.closed,
+      return { id: st.id, high, minNext: AC.minNextBidCents(st), bidCount: st.bid_count, closed: !!st.closed, closedWords: AC.closedWords(st),
                buyNowGone: buyNowC == null || (high != null && high >= buyNowC), you: youOf(st, bidder && bidder.id, mine) };
     }),
   });

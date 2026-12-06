@@ -56,7 +56,7 @@ export function Status() {
               {days.map(day => {
                 const x = byDay[day];
                 const color = !x || !x.measured ? "#E8E4DB" : x.down ? "#0F1A12" : x.up < x.measured ? "#C9A84C" : "#0D5C3A";
-                return <span key={day} title={x && x.measured ? `${fmtDay(day)}: ${Math.round((x.up / x.measured) * 1000) / 10}% of ${x.measured} checks working` : `${fmtDay(day)}: no checks stored`} style={{ height: 26, borderRadius: 2, background: color }} />;
+                return <span key={day} title={x && x.measured ? `${fmtDay(day)}: ${Math.round((x.up / x.measured) * 1000) / 10}% of ${x.measured} checks working` : d.checksBegan && day < String(d.checksBegan).slice(0, 10) ? `${fmtDay(day)}: before checks began` : `${fmtDay(day)}: no checks stored`} style={{ height: 26, borderRadius: 2, background: color }} />;
               })}
             </div>
           </div>);

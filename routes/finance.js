@@ -121,9 +121,9 @@ const FIN_FIGURES = [
   { key: "moneyInThisMonth", label: "Money in this month",
     definition: "Every gift dated in the current month, in your organization's time zone, whatever it came in through. It is the gifts themselves, not the ledger: imported history and online giving are both here." },
   { key: "restricted", label: "Restricted balance",
-    definition: "What is in funds marked restricted: money that arrived for a named purpose and is not the organization's to spend on anything else." },
+    definition: "What is in funds marked restricted: money that arrived for a named purpose and is not the organization's to spend on anything else. A gift dated after today is not in it until its day." },
   { key: "unrestricted", label: "Unrestricted balance",
-    definition: "What is in funds not marked restricted. This is the money the board can actually direct." },
+    definition: "What is in funds not marked restricted. This is the money the board can actually direct. A gift dated after today is not in it until its day, as in Money in and Posted." },
   { key: "unmatched", label: "Deposits not yet matched",
     definition: "Gifts recorded as a check, cash or a bank transfer that are not yet on a deposit, plus payouts Steward could not line up with its own gifts. Nothing is wrong with them; nobody has reconciled them yet." },
 ];

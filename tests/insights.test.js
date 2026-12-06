@@ -633,6 +633,9 @@ async function main() {
     const seventh = done && done.open.find(r => !people(after).includes(r.donorId));
     ok("§11 Done moves the person to the done strip and brings in the next in rank, so five still show", !!done && done.open.length === 5 && done.done.some(r => r.donorId === d.donorId && /done/.test(r.outcome))
        && !people(done).includes(d.donorId) && !!seventh && people(after).filter(id => id !== d.donorId).every(id => people(done).includes(id)), done && { open: people(done), done: done.done.map(r => [r.name, r.outcome]) });
+    // HONEST-8 item 6 (fleet: "This week's five holds 6 names after a Done while the counter reads '2 of 5 done'"): the five
+    // are the open five, and the counter counts Done this week on its own.
+    ok("§11 HONEST-8 after a Done the counter says five to reach and one done this week, never 'of 5'", !!done && done.counter === "5 to reach · 1 done this week" && done.shown === 5, done && done.counter);
     const twice = await api("POST", `/home/five/${encodeURIComponent(d.id)}/done?asOf=${AS_OF}`, tok, { asOf: AS_OF });
     ok("§11 a second Done on the same person brings nobody else in", twice.status === 409 && (await five(AS_OF)).open.length === 5, twice.body);
     // NUMBERS-13 item 4 (fleet: "Done on This week's five offers no Undo anywhere"): Done and Not now each answer with
@@ -669,6 +672,25 @@ async function main() {
       const out2 = await five2(`/${encodeURIComponent(s2.open[0].id)}/skip`, "POST", { why: "not_now" });
       ok("§11 Not now passes over the next in rank when they are already done this week (called): five still show, and the called person is not one of them",
          !!out2 && out2.open.length === 5 && !people(out2).includes(sixth.donorId) && !people(out2).includes(s2.open[0].donorId), out2 && { open: people(out2), done: (out2.done || []).map(r => [r.name, r.outcome]), called: sixth.name });
+    }
+    // HONEST-8 item 6: a Done found at read (a call logged since Monday) left a slot nobody took. The GET says so (topUp)
+    // and writes nothing; the page's POST on open brings the next in rank in, once. The second person's own five.
+    {
+      const f2 = async (path = "", method = "GET") => (await api(method, `/home/five${path}?asOf=${AS_OF}`, tok2, method === "GET" ? undefined : { asOf: AS_OF })).body;
+      const rowsOf2 = async () => Number((await q(`SELECT COUNT(*)::int AS n FROM home_week_five WHERE org_id=$1 AND user_id=$2`, [ORG, "u2_" + ORG]))[0].n);
+      const base = await f2("/start", "POST");
+      const called = base.open[0];
+      await q(`INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by) VALUES ($1,$2,$3,'call',$4,'h8','system:test') ON CONFLICT DO NOTHING`, ["i_h8_" + called.donorId, ORG, called.donorId, AS_OF]);
+      const g1 = await f2();
+      const n1 = await rowsOf2();
+      ok("§11 HONEST-8 a call logged makes the person done at read: four open, a top-up owed, nothing stored by the GET",
+        g1.open.length === 4 && g1.topUp === true && g1.done.some(r => r.donorId === called.donorId) && n1 === (await rowsOf2()), { open: people(g1), topUp: g1.topUp });
+      const t1 = await f2("/start", "POST");
+      const t2 = await f2("/start", "POST");
+      const n2 = await rowsOf2();
+      ok("§11 HONEST-8 the page's start brings one in for them, once: five open, and the counter counts Done this week on its own",
+        t1.open.length === 5 && !t1.topUp && new RegExp(`^5 to reach · ${t1.done.length} done this week$`).test(t1.counter || "") && n2 === n1 + 1 && JSON.stringify(people(t2)) === JSON.stringify(people(t1)),
+        { open: people(t1), counter: t1.counter, n1, n2 });
     }
   }
 
