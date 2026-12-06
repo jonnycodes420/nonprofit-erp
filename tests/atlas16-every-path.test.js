@@ -287,6 +287,111 @@ function families(S) {
       && new RegExp(`\\b${tw.totalRows} thank-yous? marked sent`).test(wl) && !!parts && parts.parts.every(p => p.source && p.source.key), { wl, gifts: gw.value, added: aw.totalRows, thanked: tw.totalRows });
   }
 
+  // ── §6 ATLAS-18: the fleet's quoted prompts, AI off ────────────────────
+  const A18 = {};
+  {
+    const fig = async (src, from, to) => (await api("GET", `/figures/${src}/rows?from=${from}&to=${to}`, F.tok)).body || {};
+    const figCents = b => Math.round(Number(b.value || 0) * 100);
+    // The org's lifetime total is Finance's All gifts on file and Reports' All time, recomputed after an edit and a refund.
+    const truth = async () => { const fs = (await api("GET", "/finance/summary", F.tok)).body || {}; const rp = (await api("GET", "/reports/top-donors?scope=lifetime&limit=5", F.tok)).body || {};
+      return { fin: fs.ledgerStatus && fs.ledgerStatus.all, rep: rp.figures && rp.figures.allTime }; };
+    const lifeAsk = async () => ask(F.tok, "What is our lifetime total giving, all time?");
+    const Lx = await api("POST", "/donors", F.tok, { name: "Lysander Oakhollow", email: "lysander.oakhollow@fixture.invalid" });
+    const lid = Lx.body.id || Lx.body.donor.id;
+    const lg = (await api("POST", `/donors/${lid}/gifts`, F.tok, { type: "one-time", amount: 200, date: CLOCK.dayOffset(-3), method: "check" })).body;
+    const lgid = (lg.gift || lg).id;
+    const steps = [];
+    for (const [what, act] of [["before", null], ["after a +$30 edit", () => api("PUT", `/gifts/${lgid}`, F.tok, { amount: 230 })], ["after a $30 refund", () => api("POST", `/gifts/${lgid}/refund`, F.tok, { amount: 30, reason: "Charged twice", date: CLOCK.dayOffset(-3) })]]) {
+      if (act) { const r = await act(); if (r.status >= 300) steps.push(`${what}: the write failed ${r.status}`); }
+      const T = await truth(), a = await lifeAsk(), line = a.lines[0] || "";
+      const n = nIn(line, /in ([\d,]+) gifts?/);
+      if (!T.fin || centsIn(line) !== T.fin.cents || T.rep.cents !== T.fin.cents || n !== T.fin.count) steps.push(`${what}: said ${line} · Finance ${JSON.stringify(T.fin)} · Reports ${T.rep && T.rep.cents}`);
+      A18.life = a;
+    }
+    ok("§6 item 1: \"What is our lifetime total giving, all time?\" is Finance's All gifts on file and Reports' All time, before and after a +$30 edit and a $30 refund (never a snapshot or Ask's gross)", steps.length === 0, steps);
+    const more = await ask(F.tok, "Tell me more", A18.life.id);
+    const shown = (more.raw.lines || []).find(l => l.answer) || {};
+    ok("§6 item 1: Tell me more after it opens the gift rows behind it, footing to the figure", /^Behind that \$/.test(more.lines[0] || "") && centsIn(more.lines[0]) === centsIn(A18.life.lines[0]) && !/no rows/.test(more.lines.join(" ")), { more: more.lines, life: A18.life.lines[0], shown: !!shown.answer });
+
+    // Item 2: a date in the question is the answer's period. Only one record reads "Fenwick Holdings" here.
+    await api("POST", `/donors/${F.P.Fenwick}/gifts`, F.tok, { type: "one-time", amount: 100, date: CLOCK.dayOffset(-20), method: "check" });   // a day that is not December 5
+    const llc = (await q(`SELECT id FROM donors WHERE org_id=$1 AND name='Fenwick Holdings LLC'`, [ORG]))[0];
+    if (llc) await api("DELETE", `/donors/${llc.id}`, F.tok);
+    const today = CLOCK.civilDay(), dec5 = `${Number(today.slice(0, 4)) - (today.slice(5) >= "12-05" ? 0 : 1)}-12-05`;
+    for (let k = 0; k < 6; k++) await api("POST", `/donors/${F.P.Fenwick}/gifts`, F.tok, { type: "one-time", amount: 25, date: dec5, method: "check" });
+    // The fixture's $500 may fall on that day too (it is dated yesterday): the day's truth is read, not assumed.
+    const [day5] = await q(`SELECT COALESCE(SUM(ROUND(amount*100)),0)::bigint c, COUNT(*)::int n FROM gifts WHERE org_id=$1 AND donor_id=$2 AND LEFT(date,10)=$3 AND amount > 0`, [ORG, F.P.Fenwick, dec5]);
+    const fd = await ask(F.tok, "How much did Fenwick Holdings give on December 5?");
+    const life5 = (await q(`SELECT ROUND(${require("../shared/numbers/lifetime").LIFETIME("d")} * 100)::bigint c FROM donors d WHERE d.id=$1`, [F.P.Fenwick]))[0].c;
+    ok("§6 item 2: \"How much did Fenwick Holdings give on December 5?\" is that day's $150 (six $25 gifts), never the lifetime", centsIn(fd.lines[0]) === Number(day5.c) && new RegExp(`\\b${day5.n} gifts`).test(fd.lines[0] || "") && Number(day5.c) >= 15000 && Number(life5) > Number(day5.c), { line: fd.lines[0], life5, day5 });
+    const fy = await ask(F.tok, "How much did we raise this fiscal year?");
+    const td = await ask(F.tok, "How much did we raise today?"), tdc = figCents(await fig("gifts", today, today));
+    ok("§6 item 2: \"How much did we raise today?\" is today's gifts and says today, never the fiscal year's", /today/.test(td.lines[0] || "") && (tdc ? centsIn(td.lines[0]) === tdc : /^Nothing was raised today/.test(td.lines[0] || "")) && td.lines[0] !== fy.lines[0], { line: td.lines[0], tdc, fy: fy.lines[0] });
+    const yd = CLOCK.dayOffset(-1), ydc = figCents(await fig("gifts", yd, yd));
+    const ya = await ask(F.tok, "How much did we raise yesterday?");
+    ok("§6 item 2: \"yesterday\" is yesterday's gifts", /yesterday/.test(ya.lines[0] || "") && (ydc ? centsIn(ya.lines[0]) === ydc : /^Nothing was raised/.test(ya.lines[0] || "")), { line: ya.lines[0], ydc });
+    const un = await ask(F.tok, "How much did we raise on the twelfth of never?");
+    ok("§6 item 2: a period Atlas can't read is said so, never a bigger one in silence", /couldn't read/.test(un.lines[0] || "") && !/\$/.test(un.lines[0] || ""), un.lines);
+
+    // Item 3: thresholds count people by lifetime giving and say the filter; rankings are lifetime unless a period is named.
+    const H = (await api("POST", "/donors", F.tok, { name: "Hollis Brackenbury", email: "hollis.brackenbury@fixture.invalid" })).body;
+    const hid = H.id || H.donor.id;
+    await api("POST", `/donors/${hid}/gifts`, F.tok, { type: "one-time", amount: 1825, date: CLOCK.dayOffset(-40), method: "check" });
+    await api("POST", `/donors/${hid}/gifts`, F.tok, { type: "one-time", amount: 1000, date: CLOCK.dayOffset(-12), method: "check" });
+    const LIFE = require("../shared/numbers/lifetime").LIFETIME("d");
+    const over = async (cents, inc) => (await q(`SELECT d.id FROM donors d WHERE d.org_id=$1 AND d.deleted_at IS NULL AND ROUND(${LIFE} * 100) ${inc ? ">=" : ">"} $2`, [ORG, cents])).map(r => r.id);
+    const tbad = [];
+    for (const [w, cents, inc, re] of [["Which donors gave more than $1,000 in their lifetime?", 100000, false, /lifetime giving over \$1,000/], ["Which donors gave more than $100 in their lifetime?", 10000, false, /lifetime giving over \$100\b/],
+      ["Which donors gave at least $1,000?", 100000, true, /lifetime giving of \$1,000 or more/], ["Which donors gave over $2,000?", 200000, false, /lifetime giving over \$2,000/]]) {
+      const want = await over(cents, inc), r = await ask(F.tok, w), line = r.lines[0] || "";
+      const ans = ((r.raw.lines || []).find(l => l.answer) || {}).answer || {};
+      const ids = (ans.people || []).map(x => x.donorId);   // the people shown (ten at most), each once and each one who passes
+      if (nIn(line, /^([\d,]+) (?:person has|people have)/) !== want.length || ans.count !== want.length || !re.test(line) || ids.length !== new Set(ids).size || ids.length !== Math.min(10, want.length) || ids.some(id => !want.includes(id))) tbad.push(`${w}: said ${line} want ${want.length} shown ${ids.length}`);
+    }
+    ok("§6 item 3: more than / at least / over, with and without \"lifetime\": the people whose lifetime passes it, each once, the filter said in words", tbad.length === 0, tbad);
+    const o2 = await ask(F.tok, "Which donors gave over $2,000?");
+    ok("§6 item 3: \"over $2,000\" keeps someone at $2,825 lifetime whose largest gift is $1,825", ((((o2.raw.lines || []).find(l => l.answer) || {}).answer || {}).people || []).some(x => x.donorId === hid), o2.lines);
+    const top = (await q(`SELECT ROUND(${LIFE} * 100)::bigint c FROM donors d WHERE d.org_id=$1 AND d.deleted_at IS NULL AND ${LIFE} > 0 ORDER BY 1 DESC LIMIT 5`, [ORG])).map(r => Number(r.c));
+    const rbad = [];
+    for (const w of ["List our top 5 donors by lifetime giving.", "Rank our donors by lifetime giving, top 5.", "Who are our top 5 donors?"]) {
+      const r = await ask(F.tok, w), line = r.lines[0] || "";
+      const amts = [...line.matchAll(/\d\. [^(]+\(\$([\d,]+(?:\.\d{2})?)\)/g)].map(m => Math.round(Number(m[1].replace(/,/g, "")) * 100));
+      if (!/by lifetime giving/.test(line) || JSON.stringify(amts) !== JSON.stringify(top) || /Everyone|Donors tab/.test(line)) rbad.push(`${w}: ${line}`);
+    }
+    ok("§6 item 3: three wordings of a top-5 ranking are the five largest lifetimes, said as lifetime (never the Everyone count, never this fiscal year)", rbad.length === 0, { top, rbad });
+
+    // Item 4: a family no one carries is said so, never the record on the page (AI off; AI on is §2).
+    const sm = await ask(F.tok, "Show me the Smiths.", null);
+    const smOn = await (async () => { const r = await fetch(BASE + "/atlas", { method: "POST", headers: { authorization: `Bearer ${F.tok}`, "content-type": "application/json" }, body: JSON.stringify({ text: "Show me the Smiths.", screen: { donorId: F.P.Fenwick } }) }); const b = await r.json(); return (b.request.lines || []).map(l => String(l.line || "")); })();
+    ok("§6 item 4: \"Show me the Smiths.\" on Fenwick's record answers \"No one named Smith\", never Fenwick", /^No one named Smith\b/.test(sm.lines[0] || "") && /^No one named Smith\b/.test(smOn[0] || "") && !/Fenwick/.test(smOn.join(" ")), { sm: sm.lines, smOn });
+
+    // Item 5: a briefing with a topic briefs; several facets answer together; two figures compare.
+    const S6 = await screens(F.tok);
+    const bf = await ask(F.tok, "Brief me on our fundraising"), bd = await ask(F.tok, "Give me a briefing on our donors");
+    ok("§6 item 5: \"Brief me on our fundraising\" and \"Give me a briefing on our donors\" brief, each on its topic's facets", bf.lines.length >= 3 && bf.lines.some(l => /^Money this fiscal year: \$/.test(l)) && !bf.lines.some(l => /couldn't find/.test(l))
+      && bd.lines.some(l => new RegExp(`^Donors: ${S6.roles.donors} on the Donors tab`).test(l)) && !bd.lines.some(l => /couldn't find|^Money/.test(l)), { bf: bf.lines, bd: bd.lines });
+    const decTo = dec5.slice(0, 4) === today.slice(0, 4) ? (today < `${dec5.slice(0, 4)}-12-31` ? today : `${dec5.slice(0, 4)}-12-31`) : `${dec5.slice(0, 4)}-12-31`;
+    const decC = figCents(await fig("gifts", `${dec5.slice(0, 4)}-12-01`, decTo));
+    const mp = await ask(F.tok, "Donor count, December total, overdue count in one answer");
+    const L = mp.lines;
+    ok("§6 item 5: \"Donor count, December total, overdue count in one answer\" is three lines, each its screen's", L.some(l => l.startsWith(`Donors: ${S6.roles.donors} `)) && L.some(l => /^Money in Dec \d{4}/.test(l) && centsIn(l) === decC) && L.some(l => l.startsWith(`Overdue tasks: ${S6.mine.overdue} `)), { L, decC, donors: S6.roles.donors, overdue: S6.mine.overdue });
+    const MN = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    const m1 = CLOCK.dayOffset(-40).slice(0, 7), m2 = CLOCK.dayOffset(-10).slice(0, 7) === m1 ? CLOCK.dayOffset(-5).slice(0, 7) : CLOCK.dayOffset(-10).slice(0, 7);
+    const c1 = await ask(F.tok, `How much did we raise in ${MN[Number(m1.slice(5)) - 1]} ${m1.slice(0, 4)}?`);
+    const c2 = await ask(F.tok, `And in ${MN[Number(m2.slice(5)) - 1]} ${m2.slice(0, 4)}?`, c1.id);
+    const c3 = await ask(F.tok, "Which was better and by how much?", c2.id);
+    const a1 = centsIn(c1.lines[0]), a2 = centsIn(c2.lines[0]);
+    const amts = [...String(c3.lines[0] || "").matchAll(/\$([\d,]+(?:\.\d{2})?)/g)].map(m => Math.round(Number(m[1].replace(/,/g, "")) * 100));
+    ok("§6 item 5: \"Which was better and by how much?\" after two figures states both and the difference", a1 != null && a2 != null && amts.length >= 3 && amts[0] === Math.max(a1, a2) && amts[1] === Math.min(a1, a2) && amts[2] === Math.abs(a1 - a2), { c1: c1.lines[0], c2: c2.lines[0], c3: c3.lines });
+
+    // Item 6: recurring trouble is the Recurring page's own Past due.
+    const roster = ((await api("GET", "/recurring/roster", F.tok)).body || {}).subs || [];
+    const due = roster.filter(x => x.displayStatus === "past_due");
+    const rt = await ask(F.tok, "Is anything wrong with our recurring giving?");
+    ok("§6 item 6: \"Is anything wrong with our recurring giving?\" lists the plans past due on Recurring giving (Dorian's offline plan, no payment in 60 days)",
+      due.length >= 1 && nIn(rt.lines[0], /^([\d,]+) recurring plans? (?:is|are) past due/) === due.length && due.every(x => (rt.lines[0] || "").includes(x.donorName)), { due: due.map(x => x.donorName), line: rt.lines });
+  }
+
   // ── §2 AI on: through the plan, the way the 109 was counted ────────────
   const TODAY = F.today;
   const PLANS = [
@@ -305,6 +410,7 @@ function families(S) {
       const qn = (/Question: (.*)$/m.exec(text) || [])[1] || text;
       const reply = input => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ id: "msg_a16", type: "message", role: "assistant", model: "stand-in", stop_reason: "tool_use", stop_sequence: null, content: [{ type: "tool_use", id: "tu_a16", name: tool, input }], usage: { input_tokens: 1, output_tokens: 1 } })); };
       if (tool === "query_plan") { const hit = PLANS.find(([re]) => re.test(qn)); return reply(hit ? hit[1] : { answerable: false, unsupported: "that" }); }
+      if (tool === "atlas_read" && /What she said: Thank Fenwick\b/i.test(text)) return reply({ steps: [{ kind: "draft_email", who: "Fenwick", target: "", amount_words: "", when_words: "", how: "thank", words: qn.slice(-200) }] });   // ATLAS-18 item 4: the read the fleet's model made
       if (tool === "atlas_read") return reply({ steps: [{ kind: "question", who: "", target: qn.slice(-200), amount_words: "", when_words: "", how: "", words: qn.slice(-200) }] });
       res.writeHead(500, { "content-type": "application/json" }); res.end('{"type":"error","error":{"type":"api_error","message":"stand-in"}}');
     });
@@ -342,6 +448,13 @@ function families(S) {
     ok("§2 AI on, as the officer: her own Mine count", nIn(offOn.lines[0], /^([\d,]+) tasks? (?:is|are) overdue/) === om.overdue && /your own/.test(offOn.lines[0]), offOn.lines);
     const ref = await ask(F.tok, "how many tasks with call in the title are still open?", null, B2);
     ok("§2 a count of tasks no screen holds (titled \"call\") is refused in one sentence, never counted another way", ref.lines.length === 1 && ref.lines[0] === "I can't count that the way your screens do yet.", ref.lines);
+    // ATLAS-18 item 4: the model reads "Thank Fenwick for me." as a thank-you to "Fenwick"; the short form finds the record.
+    const th = await ask(F.tok, "Thank Fenwick for me.", null, B2);
+    const thAll = JSON.stringify(th.raw);
+    ok("§2 ATLAS-18 item 4: \"Thank Fenwick for me.\" (AI on) finds Fenwick Holdings, Inc., never \"couldn't find Fenwick\"", th.ai === "on" && th.lines.length > 0 && !/couldn't find Fenwick|can't read/.test(thAll) && /Fenwick Holdings, Inc\./.test(thAll), { lines: th.lines, questions: th.raw.questions });
+    const lifeOn = await ask(F.tok, "What is our lifetime total giving, all time?", null, B2);
+    const finAll = ((await api("GET", "/finance/summary", F.tok)).body.ledgerStatus || {}).all || {};
+    ok("§2 ATLAS-18 item 1: AI on, the lifetime total is the one in code (Finance's), never the plan's", centsIn(lifeOn.lines[0]) === finAll.cents, { on: lifeOn.lines, finAll });
     const cal = await ask(F.tok, "how many people gave in the previous calendar year and nothing in this calendar year?", null, B2);
     ok("§2 LYBUNT planned by calendar years: the screen's fiscal list first, then the calendar years, each said",
       nIn(cal.lines[0], /^You named calendar years\.[^.]*\. ([\d,]+) (?:person is|people are) LYBUNT/) === S2.lybunt && /calendar year/.test(cal.lines[1] || ""), cal.lines);
