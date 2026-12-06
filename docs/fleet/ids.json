@@ -2941,6 +2941,54 @@
    "build": "HONEST-8",
    "test": "tests/fleet/W-1206-Auction-01.test.js",
    "words": "Auction r3pv9: 3 items and 3 bids with all items 'Closed with no bids'"
+  },
+  {
+   "id": "W-1206-Atlas-01",
+   "status": "fixed",
+   "build": "ATLAS-18",
+   "test": "tests/fleet/W-1206-Atlas-01.test.js",
+   "words": "'What is our lifetime total giving, all time?' said $180,700.70 in 290 gifts against $180,670.70 everywhere else; Tell me more had no rows",
+   "why": "Ask's query plan summed gifts above zero and never took a $30 refund row off (not a cache); now Finance's allGifts, read in code, opening gifts-all"
+  },
+  {
+   "id": "W-1206-Atlas-02",
+   "status": "fixed",
+   "build": "ATLAS-18",
+   "test": "tests/fleet/W-1206-Atlas-02.test.js",
+   "words": "'How much did Fenwick Holdings give on December 5?' gave the lifetime; 'How much did we raise today?' gave the fiscal year",
+   "why": "periodOf read no single day or week, and orgTotal let an unread period fall to Ask's fiscal year; a day, a week or 'on <date>' is now the period, and an unread one is said"
+  },
+  {
+   "id": "W-1206-Atlas-03",
+   "status": "fixed",
+   "build": "ATLAS-18",
+   "test": "tests/fleet/W-1206-Atlas-03.test.js",
+   "words": "lifetime thresholds said 'Nobody matches', 'at least' counted gift rows, 'over $2,000' became a single-gift filter, top-5 rankings gave the Everyone count or this fiscal year",
+   "why": "no reader: Ask read 'in their lifetime' as an event and filtered gift rows; now donorRank.js reads the Donors page's Lifetime filter and sort, one row per person"
+  },
+  {
+   "id": "W-1206-Atlas-04",
+   "status": "fixed",
+   "build": "ATLAS-18",
+   "test": "tests/fleet/W-1206-Atlas-04.test.js",
+   "words": "'Thank Fenwick for me.' couldn't find Fenwick; 'Show me the Smiths.' opened the record on screen",
+   "why": "the name parser reads 'Fenwick Holdings, Inc.' as Last, First; an empty name fell back to the page's record; now the short form and a family are read (shortName.js)"
+  },
+  {
+   "id": "W-1206-Atlas-05",
+   "status": "fixed",
+   "build": "ATLAS-18",
+   "test": "tests/fleet/W-1206-Atlas-05.test.js",
+   "words": "'Brief me on our fundraising', 'Give me a briefing on our donors', 'Donor count, December total, overdue count in one answer' and 'Which was better and by how much?' refused",
+   "why": "a topic read as a person's name; parts with no question word and comparisons had no reader; now topics, leadless parts and compareTwo.js"
+  },
+  {
+   "id": "W-1206-Atlas-06",
+   "status": "fixed",
+   "build": "ATLAS-18",
+   "test": "tests/fleet/W-1206-Atlas-06.test.js",
+   "words": "'Is anything wrong with our recurring giving?' refused while a plan was past due",
+   "why": "no reader; now recurringTrouble.js reads Recurring giving's roster Past due"
   }
  ]
 }

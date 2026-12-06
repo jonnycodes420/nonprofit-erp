@@ -13,16 +13,23 @@ const POP = require("./populations");
 const A = require("../shared/auditTrail");
 
 const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention", "screen_count", "today_plan",
-  "briefing", "biggest_donor", "week_changes", "other_org"]);   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
+  "briefing", "biggest_donor", "week_changes", "other_org", "lifetime_total", "donor_rank", "recurring_trouble", "compare_two"]);   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
 
 // The steps her words make, or null. `prior`: AN.priorContext's (the request before).
 function read(text, prior) {
+  // ATLAS-18 item 5: "which was better and by how much?" compares the two figures already said (compareTwo.js).
+  const cmp = require("./compareTwo").read(text, prior);
+  if (cmp) return [cmp];
   const fu = prior && prior.id ? WR.followUp(text) || (require("./periodFollow").readCount(text) ? "count" : null) : null;   // ATLAS-16 item 6: "how many gifts was that?"
   if (fu) return [{ kind: "prior_rows", mode: fu, follows: prior.id, words: text }];
   // ATLAS-17 items 5, 2, 6: a briefing or a question in several known parts (briefing.js), "who is our biggest donor"
   // (biggestDonor.js), "what changed this week" (weekChanges.js), each before the single-count readers.
   const edge = require("./briefing").read(text) || require("./biggestDonor").read(text) || require("./weekChanges").read(text);
   if (edge) return [edge];
+  // ATLAS-18 items 1, 3, 6: the org's lifetime total (Finance's All time), a lifetime threshold or ranking counted in
+  // people (the Donors page's Lifetime filter and sort), and recurring plans past due (Recurring giving's roster).
+  const a18 = require("./lifetimeTotal").read(text) || require("./donorRank").read(text) || require("./recurringTrouble").read(text);
+  if (a18) return [a18];
   // ATLAS-15 item 1: a standalone count (tasks, people, donors, contacts, this fiscal year's givers, gifts
   // waiting to be thanked, recurring plans) is the screen's own number, read in code (screenCount.js).
   const sc = require("./screenCount").read(text);
@@ -53,6 +60,10 @@ async function run(st, { log, save, get, query, orgId, parse, role, opener = nul
   if (st.kind === "biggest_donor") out = await require("./biggestDonor").run(st, { get });
   else if (st.kind === "week_changes") out = await require("./weekChanges").run(st, { query, orgId });
   else if (st.kind === "other_org") out = await require("./otherOrg").run(st, { query, orgId });
+  else if (st.kind === "lifetime_total") out = await require("./lifetimeTotal").run(st, { query, orgId });   // ATLAS-18
+  else if (st.kind === "donor_rank") out = await require("./donorRank").run(st, { get });
+  else if (st.kind === "recurring_trouble") out = await require("./recurringTrouble").run(st, { get });
+  else if (st.kind === "compare_two") out = await require("./compareTwo").run(st, { query, orgId, parse });
   else if (st.kind === "screen_count") {
     out = await require("./screenCount").run(st, { get, role });
   } else if (st.kind === "today_plan") {
