@@ -12,9 +12,9 @@ const { run } = require("./lib/org");
 
 const SRC = f => fs.readFileSync(path.join(__dirname, "../../client/src", f), "utf8");
 run(async () => {
-  const fr = SRC("components/Fundraising.jsx"), sh = SRC("components/shared.jsx"), mg = SRC("lib/modalGuard.js");
+  const fr = SRC("components/Fundraising.jsx"), sh = SRC("components/shared.jsx"), mg = SRC("lib/modalGuard.js"), hook = SRC("lib/useModalGuard.js");
   const campaign = fr.slice(fr.indexOf("function CampaignModal"), fr.indexOf("function CampaignModal") + 6000);
   ok("the New campaign dialog no longer asks through window.confirm", campaign.length > 100 && !/window\.confirm\(/.test(campaign), null);
   ok("the shared Modal routes Escape, the backdrop, the ✕ and Cancel/Close through the leave question",
-    /makeModalGuard/.test(sh) && /requestClose\(\)/.test(sh) && /onClickCapture/.test(sh) && /askLeave/.test(mg) && /cancel\|close/.test(mg), null);
+    /useModalGuard/.test(sh) && /makeModalGuard/.test(hook) && /requestClose\(\)/.test(sh) && /onClickCapture/.test(sh) && /askLeave/.test(mg) && /cancel\|close/.test(mg), null);
 });

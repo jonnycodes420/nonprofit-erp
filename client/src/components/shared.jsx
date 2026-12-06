@@ -7,7 +7,7 @@ import { displayDate, civilYear } from "../../../shared/displayDate";
 import { driftBadgeLabel } from "../../../shared/driftWords";
 import { phoneDisplay, phoneHref } from "../../../shared/phone.js";
 import { pickerFieldFocused, escapeIsLocal } from "../lib/pickerFocus";   // POLISH-15 item 3
-import { makeModalGuard } from "../lib/modalGuard";   // SAFE-5 item 4: unsaved typing asks before any way out
+import { useModalGuard } from "../lib/useModalGuard";   // SAFE-5 item 4: unsaved typing asks before any way out
 
 // ── Design tokens (SINGLE SOURCE OF TRUTH — BUILD-12) ───────────────────────
 // This `T` object is the one place brand color is defined for the whole
@@ -967,8 +967,7 @@ export function Modal({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const dirtyRef = useRef(dirty); dirtyRef.current = dirty;
-  const guard = useRef(null);
-  if (!guard.current) guard.current = makeModalGuard({ box: () => dialogRef.current, onClose: () => onCloseRef.current, dirty: () => dirtyRef.current });
+  const guard = useModalGuard({ dialogRef, onCloseRef, dirtyRef });
 
   useEffect(() => {
     // Ref-counted: a dialog opened FROM a dialog must not unlock the page when

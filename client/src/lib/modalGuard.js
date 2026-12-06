@@ -11,10 +11,17 @@
 import { typedInto, askLeave, formSaved } from "./dirtyGuard";
 
 const DISMISS_WORDS = /^(cancel|close)$/i;
+// Choosing a file, or typing a name into a box that finds someone (Merge with…, a picker's search), is not work
+// that Leave would lose, so it never asks.
+const FIND_WORDS = /search|find|filter|look ?up/i;
+const attr = (t, k) => (typeof t.getAttribute === "function" ? t.getAttribute(k) : null);
+const lookingUp = t => t.type === "file" || attr(t, "role") === "combobox" ||
+  FIND_WORDS.test([attr(t, "placeholder"), attr(t, "aria-label"), attr(t, "data-testid"), attr(t, "name")].join(" "));
+const workTyped = box => [...(typedInto(box) || [])].some(t => !lookingUp(t));
 
 export function makeModalGuard({ box, onClose, dirty }) {
   let asking = false, passing = false, left = false;
-  const unsaved = () => !left && (!!dirty() || typedInto(box()));
+  const unsaved = () => !left && (!!dirty() || workTyped(box()));
   const leave = () => { left = true; formSaved(box()); };
   const ask = then => {
     if (asking) return;

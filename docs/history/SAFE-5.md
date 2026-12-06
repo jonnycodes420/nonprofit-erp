@@ -43,8 +43,8 @@ it was fixed.
   - CampaignModal passes `dirty` and lost its `window.confirm`.
   - **What the first CI run caught:**
     - Choosing a file, or typing a name into a box that finds someone (Merge with…), counted as typing, so
-      closing the import preview or a picker asked. Only typing Leave would lose counts now (`dirtyGuard.js`
-      `keyed`). fix55 and stale1 went red on this, and green after.
+      closing the import preview or a picker asked. Only typing Leave would lose counts now: dirtyGuard notes the
+      fields typed into and `modalGuard.js` judges them when it asks. fix55 and stale1 went red on this, and green after.
     - A file dropped inside the import reader also reached the Donors page's drop zone through React's portal
       bubbling, which opened a second reader underneath. On main one Escape closed both. With Escape answered
       only by the top dialog, the second one stayed and blocked the page. `SheetDropTarget` now ignores a drop
@@ -52,6 +52,9 @@ it was fixed.
     - Atlas, a task's sheet and a new shift now ask after typing, so atlas5, flows17 and flows5 answer the
       question. pledges2's $7,300 fixture is 29× its org's largest gift, so it now confirms the far-outside
       question.
+    - perf-app's phone first look read 328 KB (bar 327). The guard now loads with the first dialog
+      (`lib/useModalGuard.js`), the search-box test moved into it, and What's new got shorter: about 550 bytes
+      gzipped over main, down from about 720.
 
 (5) **Saved reports.**
 - **What happened:** The rail label read `saved_reports.schedule`, the old Monday-email flag. REPORTS-6 schedules live
