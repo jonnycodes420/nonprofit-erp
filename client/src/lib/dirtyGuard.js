@@ -37,8 +37,9 @@ const typedIn = new Set();
 // someone (Merge with…, a picker's search), is not work that Leave would lose, so it never asks.
 const keyed = new WeakSet();
 const FIND_WORDS = /search|find|filter|look ?up/i;
-const lookingUp = t => t.type === "file" || t.getAttribute("role") === "combobox" ||
-  FIND_WORDS.test([t.getAttribute("placeholder"), t.getAttribute("aria-label"), t.getAttribute("data-testid"), t.getAttribute("name")].join(" "));
+const attr = (t, k) => (typeof t.getAttribute === "function" ? t.getAttribute(k) : null);
+const lookingUp = t => t.type === "file" || attr(t, "role") === "combobox" ||
+  FIND_WORDS.test([attr(t, "placeholder"), attr(t, "aria-label"), attr(t, "data-testid"), attr(t, "name")].join(" "));
 const GUARDED = ".modal-sheet-inner,[data-form-guard]";
 const typedLive = () => { for (const b of typedIn) if (!b.isConnected) typedIn.delete(b); return typedIn.size; };
 const onUnload = (e) => { if (typedLive()) { e.preventDefault(); e.returnValue = ""; } };
