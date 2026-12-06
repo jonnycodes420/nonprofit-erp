@@ -119,9 +119,9 @@ const addDays = require("../shared/numbers/orgTime").addDays;
     del.status < 300 && inT && inT.displayStatus === "canceled" && inT.inTrash === true && /is in the Trash, and this plan is with them/.test(inT.trashNote || "")
       && rosterT.filter(s => s.displayStatus === "canceled").length === 2 && trash && trash.plans === 1 && /with no gifts and 1 recurring plan$/.test(trash.comesBack || ""),
     { del: del.status, row: inT, trash });
-  const rb = await api("POST", "/trash/people/restore", tok, { ids: [card2] });
-  const back = (((await api("GET", "/recurring/roster", tok)).body || {}).subs || []).find(s => s.id === `rs_f19_${run}`);
-  ok("§2 HONEST-8 restored, the plan is back on their record with no note", rb.status < 300 && back && back.inTrash === false && !back.trashNote, { rb: rb.body, back });
+  const rbH8 = await api("POST", "/trash/people/restore", tok, { ids: [card2] });
+  const backH8 = (((await api("GET", "/recurring/roster", tok)).body || {}).subs || []).find(s => s.id === `rs_f19_${run}`);
+  ok("§2 HONEST-8 restored, the plan is back on their record with no note", rbH8.status < 300 && backH8 && backH8.inTrash === false && !backH8.trashNote, { rbH8: rbH8.body, backH8 });
 
   // ── §3 a paused journey never acts ───────────────────────────────────────
   console.log("\n§3 a paused journey never acts");

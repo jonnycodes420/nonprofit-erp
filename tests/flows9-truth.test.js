@@ -261,6 +261,9 @@ const gift = async (tok, donor, amount, extra = {}) => {
     const list = (await api("GET", "/events", tok)).body || [];
     const fut = (Array.isArray(list) ? list : list.events || []).find(e => e.id === "e_h8_fut") || {};
     ok("§6 HONEST-8 an event still ahead shows nobody came: 0 came of 3 registered", Number(fut.attendee_count) === 0 && Number(fut.registered_count) === 3, { came: fut.attendee_count, registered: fut.registered_count });
+    // Leave §B's Events page as it was: one archived event (Old Barn Dance).
+    await q(`DELETE FROM event_attendees WHERE org_id = $1 AND id LIKE 'ea_h8_%'`, [ORG]);
+    await q(`DELETE FROM events WHERE org_id = $1 AND id IN ('e_h8_past','e_h8_fut','e_h8_arch')`, [ORG]);
   }
 
   // ── FLOWS-11 · money that reads true everywhere (tests/lib/flows11Checks.js, asked through
