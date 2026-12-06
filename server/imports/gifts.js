@@ -491,6 +491,9 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     });
   }
 
+  // SAFE-5 item 1: a line far outside the pattern asks first, like the gift form (server/imports/depositFar.js)
+  { const far = await require("./depositFar").depositFarAsk(query, orgId, plan.lines, body.confirmFarOutsideLines); if (far) return res.status(409).json(far); }
+
   const actorInfo = actor(req);
   const importId2 = newId("imp");
   const created = { gifts: 0, donors: 0, payments: 0, giftCents: 0, installments: 0 };

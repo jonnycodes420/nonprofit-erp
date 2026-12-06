@@ -13,18 +13,28 @@
 //   a mistake; an amount no gift can be is the cap's, money.js).
 //
 // It asks; it never refuses. The answer is hers ("Record it").
+//
+// SAFE-5 item 1 (fleet, 5 to 6 Dec): "$1,000,000 (Wave 10), $500,000 (Wave 12) and $750,000 (Wave 14) gifts all
+// saved silently with no warning on three entry paths. $750,000 is 31x the org's largest real gift ($24,000)."
+// The rule above asked nothing of a person with no gifts yet, so a new person's $500,000 (Record a gift's + New
+// person, quick add) went straight in. An org with a pattern of its own (ORG_PATTERN gifts or more) asks of
+// ANY gift at least 10 times its largest, whoever it is from. An org with fewer still asks only by the person's
+// pattern, as before. The import preview keeps its own rule (it passes no orgGifts).
 "use strict";
 const { MONEY, LIVE } = require("./money");
 
 const PERSON_TIMES = 100;
 const ORG_TIMES = 10;
+const ORG_PATTERN = 10;   // SAFE-5: gifts of money the org holds before its own largest is a pattern
 
 // The rule, on cents already read.
-function farOutside({ cents, usualCents, largestCents }) {
+function farOutside({ cents, usualCents, largestCents, orgGifts = 0 }) {
   const c = Math.abs(Number(cents) || 0);
-  if (!c || !(largestCents > 0) || !(usualCents > 0)) return null;
-  const orgX = c / largestCents, personX = c / usualCents;
-  if (orgX < ORG_TIMES || personX < PERSON_TIMES) return null;
+  if (!c || !(largestCents > 0)) return null;
+  const orgX = c / largestCents, personX = usualCents > 0 ? c / usualCents : null;
+  if (orgX < ORG_TIMES) return null;
+  const byPerson = personX != null && personX >= PERSON_TIMES;
+  if (!byPerson && !(Number(orgGifts) >= ORG_PATTERN)) return null;
   return { personTimes: personX, orgTimes: orgX };
 }
 
@@ -51,9 +61,13 @@ async function patternOf(query, orgId, donorId, except = null) {
           FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND g.amount > 0 AND ${MONEY("g")} AND (?::text IS NULL OR g.id <> ?)) AS usual,
        (SELECT ROUND(100 * MAX(g.amount))::bigint
           FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-         WHERE g.org_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) AS largest`,
-    [orgId, donorId || "", except, except, orgId, except, except]);
-  return { usualCents: r && r.usual != null ? Number(r.usual) : 0, largestCents: r && r.largest != null ? Number(r.largest) : 0 };
+         WHERE g.org_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) AS largest,
+       (SELECT COUNT(*)::int
+          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+         WHERE g.org_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) AS gifts`,
+    [orgId, donorId || "", except, except, orgId, except, except, orgId, except, except]);
+  return { usualCents: r && r.usual != null ? Number(r.usual) : 0, largestCents: r && r.largest != null ? Number(r.largest) : 0,
+           orgGifts: r && r.gifts != null ? Number(r.gifts) : 0 };
 }
 
 // The form's question, or null: { code, sentence } for a 409.
@@ -63,4 +77,4 @@ async function askFor(query, { orgId, donorId, cents, except = null }) {
   return f ? { error: "far_outside", code: "far_outside", sentence: sentence(f), ...p } : null;
 }
 
-module.exports = { farOutside, sentence, times, patternOf, askFor, PERSON_TIMES, ORG_TIMES };
+module.exports = { farOutside, sentence, times, patternOf, askFor, PERSON_TIMES, ORG_TIMES, ORG_PATTERN };

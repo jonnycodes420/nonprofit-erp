@@ -278,6 +278,17 @@ async function fix60(tok) {
       ok("§8 re-adding somebody already on the list is no new place, so no warning", again.status === 200, again.body);
     }
 
+    // ── SAFE-5 item 6 (fleet: an event ending before it starts was created and shown "Dec 6, 2026 to Dec 1,
+    // 2026"). Refused in one sentence on create and on edit; red on main: 201 and 200.
+    {
+      const bad = await api("POST", "/events", tok, { name: "Backwards Gala", eventType: "gala", date: "2026-12-06", endDate: "2026-12-01" });
+      ok("SAFE-5 an event ending before it starts is refused in one sentence", bad.status === 400 && /^The event ends before it starts\./.test(bad.body.error || ""), bad);
+      const good = await api("POST", "/events", tok, { name: "Forwards Gala", eventType: "gala", date: "2026-12-06", endDate: "2026-12-07" });
+      const id = good.body && (good.body.id || (good.body.event && good.body.event.id));
+      const edit = await api("PUT", `/events/${id}`, tok, { name: "Forwards Gala", eventType: "gala", date: "2026-12-06", endDate: "2026-12-01" });
+      ok("SAFE-5 …and on edit; a sound event saves", (good.status === 200 || good.status === 201) && edit.status === 400 && /ends before it starts/.test(edit.body.error || ""), { good: good.status, edit });
+    }
+
     // ── the truth check
     let agree = null;
     try { agree = await require("./lib/surfacesAgree").assertSurfacesAgree(ORG, { token: tok, soft: true, skip: ["atlas"] }); } catch (e) { agree = { ok: false, diffs: [e.message] }; }

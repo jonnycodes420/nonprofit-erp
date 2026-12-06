@@ -970,10 +970,8 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   const [dirty, setDirty] = useState(false);
-  const close = () => {
-    if (dirty && !window.confirm("You have unsaved changes. Discard them?")) return;
-    onClose();
-  };
+  // SAFE-5 item 4: the shared Modal asks "Leave without saving?" (lib/modalGuard.js), never window.confirm
+  const close = () => onClose();
 
   // Eligible parents: any other goal in this org that isn't itself a child
   // (keep the roll-up one level deep for a legible portfolio).
@@ -1019,7 +1017,7 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
     // no transformed ancestor can claim it, capped at 90vh with its own body
     // scrolling, and its Save button lives in a sticky footer where a long form
     // cannot push it out of reach.
-    <Modal onClose={close} title={mode === "edit" ? "Edit campaign" : "New campaign"}
+    <Modal onClose={close} dirty={dirty && !saving} title={mode === "edit" ? "Edit campaign" : "New campaign"}
       subtitle="Raised is tracked automatically from gifts attributed to this campaign."
       width={460}
       footer={<>

@@ -205,7 +205,7 @@ export function matchInstallment(donorId, cents, installments = []) {
 //             counts toward the slip total, and it is not written unless she ticks "Record it anyway"
 //             (resolutions[line].recordAnyway).
 const ON_FILE_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const onFileWords = (cents, name, date) => {
+export const onFileWords = (cents, name, date) => {   // SAFE-5 item 2: the gift form says it in these words too
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date || ""));
   const $ = (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
   return `Already on file: ${$} from ${name}${m ? `, ${ON_FILE_MON[+m[2] - 1]} ${+m[3]}` : ""}`;

@@ -22,6 +22,8 @@ import { listReportOf, listGroupName } from "../lib/listReports";
 import { ReportActions } from "./reports/ReportActions";   // REPORTS-6 item 2: do something with these people
 import { ScheduleButton } from "./reports/ScheduleDialog";   // REPORTS-6 item 1: send it on a schedule
 import { PagedReportHead } from "./reports/PagedReportHead";   // POLISH-14 item 6
+import { askAndRemove, offerRemovalUndo } from "../lib/removeThrough";   // SAFE-5 item 5: Delete, with its confirm and Undo
+import { askConfirm } from "./ConfirmDialog";
 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink };
 const btn = (primary) => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 9,
@@ -304,7 +306,7 @@ export function BuilderView({ onSaved, onCancel, onOpen }) {
 
 // One standard or saved report, run: its name, its question, CSV and PDF, and
 // the results. `meta` is its entry from /saved-reports, when it is known.
-export function ReportRunView({ id, meta, onOpen }) {
+export function ReportRunView({ id, meta, onOpen, onListChanged }) {
   // POLISH-14 item 6: a paged report's range and page ({} is its own default, Home's window).
   // FRESH-6: the range belongs to the report it was picked on, so another report opens on its own default.
   const [askFor, setAskFor] = useState({ id, ask: {} });
@@ -338,7 +340,15 @@ export function ReportRunView({ id, meta, onOpen }) {
           <div style={{ display: "flex", gap: 8 }}>
             <button style={btn(false)} onClick={() => download(`/saved-reports/${encodeURIComponent(id)}/csv${fileQs ? "?" + fileQs : ""}`, `${name || "report"}.csv`).catch(e => setMsg(e.message))}>CSV</button>
             <button style={btn(false)} onClick={() => download(`/saved-reports/${encodeURIComponent(id)}/pdf${fileQs ? "?" + fileQs : ""}`, `${name || "report"}.pdf`).catch(e => setMsg(e.message))}>PDF</button>
-            <ScheduleButton target={`report:${id}`} />
+            <ScheduleButton target={`report:${id}`} onClosed={onListChanged} />
+            {meta && meta.mine && <button type="button" data-testid="rb-view-delete" style={btn(false)} onClick={async () => {
+              try {
+                const r = await askAndRemove("saved_report", id, `/saved-reports/${encodeURIComponent(id)}`, askConfirm);
+                if (!r) return;
+                offerRemovalUndo(r, "report", () => onListChanged && onListChanged(id));
+                onListChanged && onListChanged(null);
+              } catch (e) { setMsg(errorMessage(e, "The report was not deleted.")); }
+            }}>Delete</button>}
           </div>
         </div>
         {msg && <div role="alert" style={{ fontSize: 13, color: T.terracotta }}>{msg}</div>}

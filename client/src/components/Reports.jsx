@@ -864,7 +864,8 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {onWorked && <WhatWorked />}
 
         {!isTab && !onDashboard && !onSavedDashboard && !onBoardPack && !onNewDashboard && !onStored && !onWorked && !onYourDash && active !== BUILD_ID
-          && <ReportRunView id={active} meta={stdMeta} onOpen={openPerson} />}
+          && <ReportRunView id={active} meta={stdMeta} onOpen={openPerson}
+               onListChanged={back => { loadList(); if (back === null) pick(""); else if (back) pick(back); }} />}
 
         {isTab && <Card style={{ padding: "18px 22px" }}>
           <div style={{ fontSize: 17, fontWeight: 800, color: T.ink, marginBottom: 12 }}>{label}</div>

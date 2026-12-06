@@ -1263,7 +1263,7 @@ app.post("/atlas/actions/:id/yes", requireAuth, checkWriteAccess, wrap(async (re
     if (c.error) return res.status(c.error === "confirm_first" ? 409 : 400).json({ ...c, sheet: await GC.sheet({ query, parse: j }, orgId, a, await atlasToday(orgId)) });
     confirm = c;
   }
-  const r = await asHer(req, "POST", `/voice/memos/${a.request_id}/cards/${a.card_id}/yes`, confirm ? { confirm: req.body.confirm } : {});   // her words, read again by the card route's same reader
+  const r = await asHer(req, "POST", `/voice/memos/${a.request_id}/cards/${a.card_id}/yes`, { ...(confirm ? { confirm: req.body.confirm } : {}), ...(req.body && req.body.confirmFarOutside === true ? { confirmFarOutside: true } : {}) });   // SAFE-5 item 1   // her words, read again by the card route's same reader
   // The card may have been decided even when the answer is an error (the gift
   // was recorded and a follow-on failed): the line follows the card either way.
   await syncFromCards(orgId, a.request_id);

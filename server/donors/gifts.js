@@ -183,6 +183,8 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   { const neg = require("../money/negativeGift").giftAmountRefusal(amt); if (neg) return res.status(400).json(neg); }   // INPUT-1
   // IMPORT-11: a gift far above both this person's giving and the org's largest asks first (shared/numbers/giftOutlier.js)
   if (req.body.confirmFarOutside !== true) { const ask = await require("../../shared/numbers/giftOutlier").askFor(query, { orgId: req.user.orgId, donorId: req.params.id, cents: Math.round(amt * 100) }); if (ask) return res.status(409).json(ask); }
+  // SAFE-5 item 2: a form's gift already on file (same person, cents and date) asks first (giftOnFile.js)
+  { const ask = await require("./giftOnFile").formAsk(query, req, { donorId: req.params.id, cents: Math.round(amt * 100), date: giftDate }); if (ask) return res.status(409).json(ask); }
 
   // PLEDGES-2 · A PAYMENT ABOVE WHAT IS STILL OWED ASKS (W-1107-Finance-25X):
   // record what is over as an extra gift, or reduce the payment to the balance.

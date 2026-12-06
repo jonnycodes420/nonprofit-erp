@@ -18,7 +18,7 @@
 import { useEffect, useRef } from "react";
 // ConfirmDialog (and the shared Modal it pulls in) loads only when there is
 // something unsaved to ask about, so Home's first look stays in its budget (perf-app).
-const askLeave = () => import("../components/ConfirmDialog").then(m => m.askConfirm({ title: "Leave without saving?", body: "You have changes you haven't saved. If you leave now, they are gone.", yes: "Leave without saving", no: "Keep editing", danger: true }));
+export const askLeave = () => import("../components/ConfirmDialog").then(m => m.askConfirm({ title: "Leave without saving?", body: "You have changes you haven't saved. If you leave now, they are gone.", yes: "Leave without saving", no: "Keep editing", danger: true }));
 
 const holders = new Set();
 
@@ -75,6 +75,8 @@ if (typeof document !== "undefined") {
   for (const k of ["click", "submit", "keydown", "change", "drop"]) document.addEventListener(k, pressed, true);
 }
 export const isDirty = () => holders.size > 0 || typedLive() > 0;
+// SAFE-5 item 4: has she typed into THIS dialog (the shared Modal's .modal-sheet-inner)?
+export const typedInto = box => !!box && typedLive() > 0 && typedIn.has(box);
 
 // Returns true when it's OK to navigate. Confirming clears the registry (the
 // forms unmount with the navigation).

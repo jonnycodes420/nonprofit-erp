@@ -2874,6 +2874,54 @@
    "why": "two screens called DELETE /volunteer-shifts/:id themselves; both now go through the one Remove (the trash's question, then Undo)"
   },
   {
+   "id": "W-1206-Gifts-01",
+   "status": "fixed",
+   "build": "SAFE-5",
+   "test": "tests/fleet/W-1206-Gifts-01.test.js",
+   "words": "$1,000,000 (Wave 10), $500,000 (Wave 12) and $750,000 (Wave 14) gifts all saved silently with no warning on three entry paths. $750,000 is 31x the org's largest real gift ($24,000).",
+   "why": "the far-outside rule needed the person's own history, so new people passed; the deposit sheet and Atlas never asked. Now an org with ten gifts asks at 25x its largest, on the form, + New person, the deposit sheet and Atlas"
+  },
+  {
+   "id": "W-1206-Gifts-02",
+   "status": "fixed",
+   "build": "SAFE-5",
+   "test": "tests/fleet/W-1206-Gifts-02.test.js",
+   "words": "The identical $25 gift submitted three times in separate forms landed three times.",
+   "why": "the gift form had no duplicate rule; the deposit sheet's (same person, cents, date) now asks \"Already on file … Record it anyway?\""
+  },
+  {
+   "id": "W-1206-Reports-01",
+   "status": "fixed",
+   "build": "SAFE-5",
+   "test": "tests/fleet/W-1206-Reports-01.test.js",
+   "words": "Reports > Board dashboard 'Make the board deck': clicked three times ... shows 'Making the deck...' then reverts, with no dialog, download, toast or saved report.",
+   "why": "the deck downloaded silently and swallowed errors; the screen now says Downloaded (with Open it) or the failure in words, and the pack offers This quarter so far"
+  },
+  {
+   "id": "W-1206-Dialogs-01",
+   "status": "fixed",
+   "build": "SAFE-5",
+   "test": "tests/fleet/W-1206-Dialogs-01.test.js",
+   "words": "Fundraising > Campaigns > New campaign: with ANY unsaved change, Cancel, the Close button, Escape and a backdrop click all do nothing and no unsaved changes prompt appears.",
+   "why": "window.confirm answered no unseen; the shared Modal now asks Leave without saving? in Steward's dialog on every way out"
+  },
+  {
+   "id": "W-1206-Reports-02",
+   "status": "fixed",
+   "build": "SAFE-5",
+   "test": "tests/fleet/W-1206-Reports-02.test.js",
+   "words": "W13 Dec3 Test Schedule has no delete control anywhere ... the label still reads '· weekly' after full reloads.",
+   "why": "the label read the old Monday-email flag; it now reads the live schedule, and Delete goes through the trash with Undo"
+  },
+  {
+   "id": "W-1206-Forms-01",
+   "status": "fixed",
+   "build": "SAFE-5",
+   "test": "tests/fleet/W-1206-Forms-01.test.js",
+   "words": "An event with end before start; a task due Jan 1, 1900; a grant with a negative ask; a volunteer with an invalid email.",
+   "why": "the server took all four; shared/formChecks.js refuses each in one sentence, on the form and the server"
+  },
+  {
    "id": "W-1206-Status-01",
    "status": "fixed",
    "build": "HONEST-8",

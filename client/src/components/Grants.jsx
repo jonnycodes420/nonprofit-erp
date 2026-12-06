@@ -27,6 +27,7 @@ import SheetImport from "./SheetImport";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import FieldMsg from "./inputs/FieldMsg";
 import { useRequired } from "../lib/required";   // NUMBERS-11 item 5
+import { grantAmountProblem } from "../../../shared/formChecks.js";   // SAFE-5 item 6: the server's own sentence
 
 // ── Grant Log Modal ────────────────────────────────────────────────────────
 function GrantLogModal({grant,onSave,onClose}){
@@ -472,7 +473,8 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
   const [addLoading,setAddLoading]=useState(false);
 
   const addGrant=async()=>{
-    if(!grantReq.check([["funder",!!newGrant.funder.trim(),"Name the funder, so the grant has someone to belong to."]]))return;
+    const amountSays=grantAmountProblem(newGrant.amount);
+    if(!grantReq.check([["funder",!!newGrant.funder.trim(),"Name the funder, so the grant has someone to belong to."],["amount",!amountSays,amountSays]]))return;
     setAddLoading(true);
     try{
       const raw=await apiFetch("/grants",{method:"POST",body:JSON.stringify({
@@ -489,7 +491,7 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
       setNewGrant({funder:"",program:"",amount:"",status:"researching",deadline:"",officer:""});
       setShowAdd(false);setBoardKey(k=>k+1);
       offerUndo({message:`Added ${adapted.funder}.`,undoAction:async()=>{const x=await apiFetch(`/grants/${adapted.id}`,{method:"DELETE"});setData(prev=>({...prev,grants:prev.grants.filter(g=>g.id!==adapted.id)}));setBoardKey(k=>k+1);return x||{};}},"grant");
-    }catch(e){console.error(e);}
+    }catch(e){grantReq.check([["save",false,errorMessage(e,"The grant was not saved.")]]);}   // SAFE-5: said, never only logged
     setAddLoading(false);
   };
 
@@ -564,8 +566,8 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
           {[["funder","Funder *","text","e.g. Meridian Foundation"],["program","Program","text","e.g. After-school sailing"],["amount","Ask ($)","number","e.g. 50,000"],["officer","Program officer","text",""]].map(([k,l,t,ph])=>(
             <div key={k} style={{display:"flex",flexDirection:"column",gap:4}}>
               <label style={{fontSize:11,fontWeight:700,color:T.ink3}}>{l}</label>
-              <input type={t} value={newGrant[k]} onChange={e=>setNewGrant(p=>({...p,[k]:e.target.value}))} placeholder={ph} style={inp} data-testid={`grant-new-${k}`} {...(k==="funder"?grantReq.field("funder"):{})}/>
-              {k==="funder"&&<FieldMsg {...grantReq.msg("funder")}/>}
+              <input type={t} value={newGrant[k]} onChange={e=>setNewGrant(p=>({...p,[k]:e.target.value}))} placeholder={ph} style={inp} data-testid={`grant-new-${k}`} {...(k==="funder"||k==="amount"?grantReq.field(k):{})}/>
+              {(k==="funder"||k==="amount")&&<FieldMsg {...grantReq.msg(k)}/>}
             </div>
           ))}
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
@@ -579,6 +581,7 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
           <button onClick={addGrant} disabled={addLoading} data-testid="grant-new-save" style={{background:T.greenDk,border:"none",borderRadius:8,padding:"9px 18px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer"}}>{addLoading?"Saving…":"Save grant"}</button>
           <button onClick={()=>setShowAdd(false)} style={{background:T.bg,border:"none",borderRadius:8,padding:"9px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
         </div>
+        <FieldMsg {...grantReq.msg("save")}/>
       </Card>;
     })()}
     <GrantBoard onOpenGrant={openGrant} onAdd={()=>setShowAdd(true)} isReadOnly={isReadOnly} refreshKey={boardKey}/>

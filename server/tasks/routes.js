@@ -298,7 +298,7 @@ app.get("/donors/:id/tasks", requireAuth, wrap(async (req, res) => {
 
 // SAFE-EDIT-1 item 1: a double-click on Save (one key per form) makes one task (server/shared/requestKey.js).
 const taskOnce = require("../shared/requestKey").onceByKey("task", (orgId, id) => readTask(orgId, id));
-app.post("/tasks", requireAuth, checkWriteAccess, taskOnce, wrap(async (req, res) => {
+app.post("/tasks", requireAuth, checkWriteAccess, require("../forms/refuse").taskDue, taskOnce, wrap(async (req, res) => {
   const { title, due, priority, type, donorId, assignedTo, assignedToName } = req.body;
   if (!title || !String(title).trim()) return res.status(400).json({ error: "Title required" });
   // Tenant guard: a linked donor must belong to the caller's org.
@@ -396,7 +396,7 @@ async function taskExtras(orgId, b) {
 // TASKS-2 — change some of a task and leave the rest alone (the full PUT
 // replaces every column, which an inline edit must never do). A linked
 // task's day goes through its next step or deadline, like everywhere else.
-app.patch("/tasks/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.patch("/tasks/:id", requireAuth, checkWriteAccess, require("../forms/refuse").taskDue, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [t] = await query("SELECT * FROM tasks WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!t) return res.status(404).json({ error: "Task not found" });
@@ -527,7 +527,7 @@ app.post("/tasks/bulk", requireAuth, checkWriteAccess, wrap(async (req, res) => 
   res.json({ action, changed, skipped, before, undoIds, undoSeconds: UNDO_SECONDS });
 }));
 
-app.put("/tasks/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.put("/tasks/:id", requireAuth, checkWriteAccess, require("../forms/refuse").taskDue, wrap(async (req, res) => {
   const { title, due, priority, type, done, donorId, assignedTo } = req.body;
   if (!title || !String(title).trim()) return res.status(400).json({ error: "Title required" });
   if (donorId !== undefined && !(await orgOwns("donors", donorId, req.user.orgId)))

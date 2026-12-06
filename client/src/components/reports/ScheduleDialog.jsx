@@ -28,11 +28,11 @@ async function openPreview(path) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-export function ScheduleButton({ target, label = "Send on a schedule", style }) {
+export function ScheduleButton({ target, label = "Send on a schedule", style, onClosed }) {
   const [open, setOpen] = useState(false);
   return <>
     <button type="button" data-testid="schedule-open" onClick={() => setOpen(true)} style={{ ...GHOST, ...style }}>{label}</button>
-    {open && <ScheduleDialog target={target} onClose={() => setOpen(false)} />}
+    {open && <ScheduleDialog target={target} onClose={() => { setOpen(false); onClosed && onClosed(); }} />}
   </>;
 }
 
@@ -46,7 +46,7 @@ export function ScheduleDialog({ target, onClose }) {
     try {
       const r = await apiFetch(`/report-schedules/${encodeURIComponent(s.id)}`, { method: "DELETE" });
       load();
-      offerUndo({ message: r.message, undoAction: async () => { const u = await apiFetch(r.undo.path, { method: "POST", body: "{}" }); load(); return u; } }, "schedule");
+      offerUndo({ message: r.message, undoAction: async () => { const u = await apiFetch(r.undo.path, { method: "POST", body: JSON.stringify(r.undo.body || {}) }); load(); return u;   /* SAFE-5: the Monday email comes back too */ } }, "schedule");
     } catch (e) { setErr(errorMessage(e, "That schedule was not removed.")); }
   };
   return (

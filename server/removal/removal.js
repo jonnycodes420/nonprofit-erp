@@ -213,6 +213,21 @@ const KINDS = {
     decide: () => "delete",
     words: () => "Emails that already use it keep their own copy. It moves to the trash, and Undo brings it back.",
   },
+  // SAFE-5 item 5 (fleet: "W13 Dec3 Test Schedule has no delete control anywhere"): a saved report. Its
+  // schedules stop with it and come back with Undo (routes/removal.js WITH.saved_reports).
+  saved_report: {
+    noun: "saved report", table: "saved_reports", ownerOrAdmin: true,
+    attached: async (q, orgId, r) => ({
+      schedules: await count(q, `SELECT COUNT(*)::int n FROM report_schedules WHERE org_id=? AND target=? AND deleted_at IS NULL`, [orgId, "report:" + r.id]),
+      weekly: r.schedule === "weekly",
+    }),
+    decide: () => "delete",
+    words: (r, a) => [
+      a.schedules ? `Its ${n(a.schedules, "schedule stops", "schedules stop")} with it.` : "",
+      a.weekly ? "Its Monday email stops." : "",
+      "Nothing it already sent changes. It moves to the trash, and Undo brings it back.",
+    ].filter(Boolean).join(" "),
+  },
   fund: {
     noun: "fund", table: "fin_funds", retires: true, admin: true,
     attached: async (q, orgId, r) => ({

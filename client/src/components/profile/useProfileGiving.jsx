@@ -18,7 +18,7 @@ import { offerUndo } from "../EditHistory";
 import { savePledgeSchedule } from "../gifts/PledgeSchedule";
 import { giftDeleteDialog } from "../../lib/giftDeleteWords";
 import { giftAmountProblem } from "../../lib/amountCheck";   // INPUT-1
-import { isFarOutside, askFarOutside } from "../../lib/farOutside";   // IMPORT-11
+import { isFarOutside, askFarOutside, sendAsking } from "../../lib/farOutside";   // IMPORT-11; SAFE-5 item 2
 import { confirmGiftDate } from "../../lib/giftDateCheck";   // INPUT-1: Jan 1, 1900 asks first   // THANKS-1 item 5: one delete dialog
 
 export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, journey, setJourneyList, setJourneySuggest, setAddPick, setAddPreview, setAddErr, onInteractionAdded, setJourney, journeyBusy, setJourneyBusy, addPick, setGiftLoading, loadGiftsFull, loadPlannedGifts, loadPledges, dpTab, fundAffinity, loadMaterials, loadFundAffinity, setCampaigns, giftCfDefs, giftsFull, setGiftEditId, giftEditForm, setGiftSaving, receiptForGift, addGiftForm, setAddGiftForm, setGiftErr, addGiftIdemRef, setAddGiftOpen, refreshSoftCredit, addPledgeIdemRef, pledgeForm, setPledgeForm, setAddPledgeOpen, setPledgeSaving, setPledgeResendBusyId, setPledgeResentIds, pgForm, setPgForm, setAddPgOpen, setPgSaving, matNote, setMatNote, setMatUploading }) {
@@ -174,21 +174,16 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
     setGiftSaving(true);
     if(!addGiftIdemRef.current)addGiftIdemRef.current=crypto.randomUUID();
     // PLEDGES-2: a payment above what is left on the pledge asks first (the server's question, in its words).
-    let farOk;   // IMPORT-11: her "Record it" to a gift far outside the pattern
+    let ans={};   // IMPORT-11 + SAFE-5: her answers to "far outside the pattern" and "already on file"
     const post=overBalance=>apiFetch(`/donors/${donor.id}/gifts`,{method:"POST",body:JSON.stringify({
-        ...giftBody(f),...extrasBody(f),overBalance,confirmFarOutside:farOk,
+        ...giftBody(f),...extrasBody(f),overBalance,askIfOnFile:true,...ans,
         pledgeId:f.pledgeId||undefined,idempotencyKey:addGiftIdemRef.current,
       })});
     try{
       let r;
-      try{r=await post(undefined);}
+      try{r=await sendAsking(a=>{ans=a;return post(undefined);},askConfirm);if(!r){setGiftSaving(false);return;}}
       catch(e0){
         let e=e0;
-        if(isFarOutside(e)){
-          if(!(await askFarOutside(askConfirm,e))){setGiftSaving(false);return;}
-          farOk=true;
-          try{r=await post(undefined);e=null;}catch(e1){e=e1;}
-        }
         if(e){
           if(!(e.code==="over_balance"||(e.body&&e.body.code==="over_balance")))throw e;
           const q=e.body||e,fm=v=>fmtFull(Number(v)||0);

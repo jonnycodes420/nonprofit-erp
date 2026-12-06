@@ -296,6 +296,12 @@ async function reset() {
   const [bd] = await q(`SELECT * FROM grant_documents WHERE org_id=$1 AND message_id='<bcc-g1@example.com>'`, [ORG]);
   ok("§2 its attachment is a grant document", !!bd && bd.source === "bcc" && bd.doc_type === "budget" && bd.sent_to_email === OFFICER, bd);
 
+  // SAFE-5 item 6 (fleet: a grant with a negative ask read "$-10,000 requested across 1 open grant"). Red on main: 201.
+  {
+    const neg = await api("POST", "/grants", dana, { funder: "Minus Foundation", program: "Test", amount: -10000, status: "drafting" });
+    ok("SAFE-5 a grant with a negative ask is refused in one sentence", neg.status === 400 && /^A grant amount can't be below zero\./.test(neg.body.error || ""), neg);
+  }
+
   mock.close();
   await reset();
   await closeDb();

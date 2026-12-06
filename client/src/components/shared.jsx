@@ -7,6 +7,7 @@ import { displayDate, civilYear } from "../../../shared/displayDate";
 import { driftBadgeLabel } from "../../../shared/driftWords";
 import { phoneDisplay, phoneHref } from "../../../shared/phone.js";
 import { pickerFieldFocused, escapeIsLocal } from "../lib/pickerFocus";   // POLISH-15 item 3
+import { makeModalGuard } from "../lib/modalGuard";   // SAFE-5 item 4: unsaved typing asks before any way out
 
 // ── Design tokens (SINGLE SOURCE OF TRUTH — BUILD-12) ───────────────────────
 // This `T` object is the one place brand color is defined for the whole
@@ -944,7 +945,7 @@ export function Modal({
   width = 460, align = "center", zIndex = 400,
   backdrop = T.ink+"cc", blur = true,
   padding = "24px 26px", dialogStyle, overlayStyle,
-  className = "", dismissOnBackdrop = true, ariaLabel,
+  className = "", dismissOnBackdrop = true, ariaLabel, dirty = false,
 }) {
   const dialogRef = useRef(null);
   // THE OPENER IS CAPTURED DURING RENDER, NOT IN THE EFFECT. React applies a
@@ -965,6 +966,9 @@ export function Modal({
   // where focus landed instead of trusting that it landed somewhere.
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const dirtyRef = useRef(dirty); dirtyRef.current = dirty;
+  const guard = useRef(null);
+  if (!guard.current) guard.current = makeModalGuard({ box: () => dialogRef.current, onClose: () => onCloseRef.current, dirty: () => dirtyRef.current });
 
   useEffect(() => {
     // Ref-counted: a dialog opened FROM a dialog must not unlock the page when
@@ -981,7 +985,7 @@ export function Modal({
       "[autofocus],input:not([type=hidden]):not([disabled]),select,textarea,button:not([disabled]),[href],[tabindex]:not([tabindex='-1'])");
     (first || dialogRef.current)?.focus?.({ preventScroll: true });
 
-    const onKey = e => { if (e.key === "Escape" && !escapeIsLocal(e.target)) { e.stopPropagation(); onCloseRef.current?.(); } };
+    const onKey = e => { if (e.key === "Escape" && !escapeIsLocal(e.target) && guard.current.isTop()) { e.stopPropagation(); guard.current.requestClose(); } };
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
@@ -1019,9 +1023,9 @@ export function Modal({
         // POLISH-15 item 3: the first press outside while a picker field has the focus closes the picker only (lib/pickerFocus.js).
         const f = pickerFieldFocused(dialogRef.current);
         if (f) { e.preventDefault(); f.blur(); return; }
-        onClose?.();
+        guard.current.requestClose();
       }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={ariaLabel || title || undefined}
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={ariaLabel || title || undefined} onClickCapture={e => guard.current.onClickCapture(e)}
         tabIndex={-1} className={"modal-anim modal-sheet-inner " + className} style={dialog}>
         {/* A dialog whose header is more than a title and a line of prose
             passes its own node; it still does not scroll with the body. */}
@@ -1032,7 +1036,7 @@ export function Modal({
               <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 21, fontWeight: 400, color: T.ink, lineHeight: 1.2 }}>{title}</div>
               {subtitle && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 5, lineHeight: 1.5 }}>{subtitle}</div>}
             </div>
-            <button onClick={onClose} aria-label="Close" style={{ background: "none", border: "none", fontSize: 19, lineHeight: 1, color: T.ink3, cursor: "pointer", padding: 4, flexShrink: 0 }}>✕</button>
+            <button onClick={() => guard.current.requestClose()} aria-label="Close" style={{ background: "none", border: "none", fontSize: 19, lineHeight: 1, color: T.ink3, cursor: "pointer", padding: 4, flexShrink: 0 }}>✕</button>
           </div>
         )}
         <div className="modal-body" style={{ overflowY: "auto", minHeight: 0, flex: "1 1 auto", padding: title ? "16px 26px 24px" : padding }}>

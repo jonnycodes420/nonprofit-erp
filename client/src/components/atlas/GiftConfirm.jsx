@@ -12,6 +12,8 @@ import { Modal, T } from "../shared";
 import { offerUndo } from "../EditHistory";
 import DateInput from "../inputs/DateInput";
 import { useLiveRead } from "../../lib/liveRead";
+import { askConfirm } from "../ConfirmDialog";
+import { sendAsking } from "../../lib/farOutside";   // SAFE-5 item 1: far outside the pattern asks first
 
 const field = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, fontFamily: "inherit", color: T.ink, background: T.white };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
@@ -34,7 +36,8 @@ export function GiftConfirm({ actionId, onClose, onDone }) {
   async function confirm() {
     setBusy(true); setErr("");
     try {
-      const r = await post(`/atlas/actions/${encodeURIComponent(actionId)}/yes`, { confirm: { amount, date } });
+      const r = await sendAsking(a => post(`/atlas/actions/${encodeURIComponent(actionId)}/yes`, { confirm: { amount, date }, ...a }), askConfirm);
+      if (!r) { setBusy(false); return; }   // "Go back": nothing recorded
       const twins = (s && s.alike) || [];
       for (const t of twins) await post(`/atlas/actions/${encodeURIComponent(t.id)}/no`).catch(() => {});   // the same gift: the look-alike goes
       offerUndo({ message: `Recorded the ${amount} gift from ${s && s.donor ? s.donor.name : "them"}.`,

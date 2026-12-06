@@ -4,6 +4,7 @@
 // or record it for that date (sent again with forShiftDate: true). null = nothing written.
 import { apiFetch } from "../api";
 import { askConfirm } from "../components/ConfirmDialog";
+import { eventDatesProblem } from "../../../shared/formChecks.js";   // SAFE-5 item 6: the server's own sentence
 
 export async function checkInOnTheDay(url, body) {
   const send = b => apiFetch(url, { method: "POST", body: JSON.stringify(b) });
@@ -22,4 +23,12 @@ export async function checkInOnTheDay(url, body) {
 export async function confirmPastEvent(date, today, words) {
   if (!date || date >= today) return true;
   return !!(await askConfirm({ title: "This date has passed. Record a past event?", body: `${words} is before today. Record it as an event that already happened, or change the date.`, yes: "Record a past event", no: "Change the date" }));
+}
+
+// SAFE-5 item 6 (fleet: "An event with end before start (created, displayed 'Dec 6, 2026 to Dec 1, 2026')"). A new
+// event's dates: an end before the start is refused in the server's own sentence (say), then a past date asks.
+export async function confirmNewEventDates(date, endDate, today, words, say) {
+  const problem = eventDatesProblem(date, endDate);
+  if (problem) { say(problem); return false; }
+  return confirmPastEvent(date, today, words);
 }
