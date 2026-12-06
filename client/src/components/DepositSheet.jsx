@@ -27,6 +27,8 @@ import { countLabel, plural } from "../../../shared/countWords.js";
 import EventField from "./gifts/EventField";   // GIFTS-1: each line's gift can belong to an event
 import DepositLineExtras, { carriedAttribution, attributionBody } from "./gifts/DepositLineExtras";   // QUICKADD-1
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import { askConfirm } from "./ConfirmDialog";
+import { isFarOutside, askFarOutside } from "../lib/farOutside";   // SAFE-5 item 1: a line far outside the pattern asks first
 
 const STATE_META = {
   placed:           { label: "Placed",     colour: T.ink,      note: "" },
@@ -202,8 +204,15 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
       const keys = [...new Set([...Object.keys(cheques), ...Object.keys(lineEvents).filter(k => lineEvents[k]), ...Object.keys(carried), ...Object.keys(linePeople)])];
       const lines = keys.map(line => ({ line: Number(line), chequeImage: cheques[line] || undefined, eventId: lineEvents[line] || undefined,
         ...attributionBody(carried[line]), person: linePeople[line] || undefined }));
-      const r = await apiFetch("/deposits/commit", { method: "POST", body: JSON.stringify({
-        paste, depositDate, slipTotal, resolutions, lines }) });
+      const send = far => apiFetch("/deposits/commit", { method: "POST", body: JSON.stringify({
+        paste, depositDate, slipTotal, resolutions, lines, confirmFarOutsideLines: far }) });
+      let r;
+      try { r = await send(undefined); }
+      catch (e) {
+        if (!isFarOutside(e)) throw e;
+        if (!(await askFarOutside(askConfirm, e))) { setBusy(false); return; }   // "Go back": nothing recorded
+        r = await send(((e && e.body) || e).lines || []);
+      }
       setDone(r);
       if (onRecorded) onRecorded(r);
     } catch (e) {

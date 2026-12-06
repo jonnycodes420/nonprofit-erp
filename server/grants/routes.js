@@ -82,7 +82,7 @@ app.get("/grants", requireAuth, wrap(async (req, res) => {
 // counted the money a second time once a payment was recorded on it: a $15,000
 // award with $10,000 received read $25,000 of income.
 
-app.post("/grants", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.post("/grants", requireAuth, checkWriteAccess, require("../forms/refuse").bodyCheck("grantAmountProblem", "amount"), wrap(async (req, res) => {
   const { funder, program, amount, status, deadline, reportDue, officer, notes } = req.body;
   const campaignId = req.body.campaignId || req.body.campaign_id || null;
   if (!funder) return res.status(400).json({ error: "Funder required" });
@@ -119,7 +119,7 @@ app.post("/grants", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   res.status(201).json({ ...rows[0], funderLink: { how: fl.how, why: fl.why || null } });
 }));
 
-app.put("/grants/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.put("/grants/:id", requireAuth, checkWriteAccess, require("../forms/refuse").bodyCheck("grantAmountProblem", "amount"), wrap(async (req, res) => {
   const { funder, program, amount, status, deadline, reportDue, officer, notes, description, requirements, adoptTxnId } = req.body;
   if (!funder) return res.status(400).json({ error: "Funder required" });
   const orgId = req.user.orgId;

@@ -203,7 +203,8 @@ async function renderBoardPackPdf(pack) {
 // GET, so a board pack is a read: it writes nothing and survives HEAD.
 const boardPackOpts = (req) => ({
   dashboardId: req.query.dashboard || null, userId: req.user.userId,
-  frequency: req.query.frequency, from: req.query.from, to: req.query.to,
+  frequency: req.query.frequency, period: req.query.period === "quarter_so_far" ? "quarter_so_far" : null,   // SAFE-5 item 3
+  from: req.query.from, to: req.query.to,
   fund: req.query.fund, campaign: req.query.campaign, owner: req.query.owner, group: req.query.group,
 });
 let app = routers.r1;

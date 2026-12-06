@@ -34,6 +34,7 @@ import EventTicketTypes from "./events/EventTicketTypes";   // EVENTS-4: tickets
 import { civil } from "../../../shared/eventPage";   // EVENTS-4: a one-day event is one date
 import KioskWalkIn from "./events/KioskWalkIn";   // EVENTS-4: the door's walk-in part, moved out whole
 import { checkInOnTheDay, confirmPastEvent } from "../lib/checkInDay";   // INPUT-1: check-in happens on the day
+import { eventDatesProblem } from "../../../shared/formChecks.js";   // SAFE-5 item 6
 
 // PARITY-4: one chair on the drawn seating chart, in px (the phone tap target).
 const CHAIR = 44;
@@ -120,6 +121,7 @@ function NewEventPanel({ onSave, onClose }) {
 
   const save = async () => {
     if (!form.name.trim() || !form.date) return;
+    { const said = eventDatesProblem(form.date, form.endDate); if (said) { setErr(said); return; } }   // SAFE-5 item 6: the server's own sentence
     if (!(await confirmPastEvent(form.date, orgTodayCivil(), displayDate(form.date)))) return;   // INPUT-1: a past date asks first
     setSaving(true);
     try {

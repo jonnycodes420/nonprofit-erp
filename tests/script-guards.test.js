@@ -336,6 +336,8 @@ const PROD_READONLY = [
   "safe3-anonymous-drafts",
   // SAFE-4: lists current memberships whose paying gift was deleted and open thank-you tasks on gifts refunded in full (ids only); READ ONLY session, no --apply.
   "safe4-leftovers",
+  // SAFE-5: lists saved reports still on the old Monday email after their last schedule was removed (ids only); READ ONLY session, no --apply.
+  "safe5-leftovers",
   // FLOWS-18: lists saved drafts and email templates still naming a field the block engine can't fill; SELECTs only, no --apply.
   "flows18-starter-tags",
   // FLOWS-15: lists saved Atlas answers whose count is money, and unsent campaigns that now leave never-givers out; READ ONLY session, no --apply.

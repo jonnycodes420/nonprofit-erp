@@ -143,9 +143,14 @@ app.post("/report-builder/run", requireAuth, wrap(async (req, res) => {
 
 app.get("/saved-reports", requireAuth, wrap(async (req, res) => {
   await RB_READY;
+  // SAFE-5 item 5 (fleet: "after a schedule was added and removed ... the label still reads '· weekly'"): the label is
+  // the report's schedules as they stand now, read here: a live, switched-on schedule's frequency, else its Monday email.
   const mine = await query(
-    `SELECT id, name, question, shared, owner_id, owner_name, schedule, updated_at FROM saved_reports
-      WHERE org_id=? AND (shared = true OR owner_id = ?) ORDER BY name`, [req.user.orgId, req.user.userId]);
+    `SELECT r.id, r.name, r.question, r.shared, r.owner_id, r.owner_name, r.updated_at,
+            COALESCE((SELECT s.frequency FROM report_schedules s WHERE s.org_id = r.org_id AND s.target = 'report:' || r.id
+                       AND s.deleted_at IS NULL AND s.enabled IS NOT FALSE ORDER BY s.created_at LIMIT 1), r.schedule) AS schedule
+       FROM saved_reports r
+      WHERE r.org_id=? AND (r.shared = true OR r.owner_id = ?) ORDER BY r.name`, [req.user.orgId, req.user.userId]);
   res.json({
     standard: (await mayWealth(req) ? RB.STANDARD_REPORTS : RB.STANDARD_REPORTS.filter(r => !r.wealth)).map(r => ({ id: "std:" + r.key, name: r.name, question: r.question })),
     saved: mine.map(r => ({ id: r.id, name: r.name, question: r.question, shared: r.shared, mine: r.owner_id === req.user.userId,
@@ -188,10 +193,12 @@ app.put("/saved-reports/:id", requireAuth, checkWriteAccess, wrap(async (req, re
   res.json({ ok: true });
 }));
 
-app.delete("/saved-reports/:id", requireAuth, wrap(async (req, res) => {
-  const { changes } = await run("DELETE FROM saved_reports WHERE id=? AND org_id=? AND owner_id=?", [req.params.id, req.user.orgId, req.user.userId]);
-  if (!changes) return res.status(404).json({ error: "Not found" });
-  res.json({ ok: true });
+// SAFE-5 item 5: Delete goes through the one Remove (removal.js kind saved_report): the confirm's words, the
+// trash, its schedules stopping with it, and Undo. Only the owner deletes, as before.
+app.delete("/saved-reports/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const [r] = await query("SELECT id FROM saved_reports WHERE id=? AND org_id=? AND owner_id=?", [req.params.id, req.user.orgId, req.user.userId]);
+  if (!r) return res.status(404).json({ error: "Not found" });
+  return require("../../routes/removal").removeThrough(req, res, "saved_report", r.id, { ok: true });
 }));
 
 app.get("/saved-reports/:id/run", LANE.middleware, requireAuth, wrap(async (req, res) => {

@@ -1919,6 +1919,7 @@ async function donorScreensSayNothingWrong(browser) {
   await demoDoor(browser);
   await require("./lib/home3Greeting").greetingFirst(browser, auth, { ok, api, APP });   // HOTFIX-GREETING: moved to tests/lib
   await emailEditorEverywhere(browser);
+  await require("./lib/dialogLeave").dialogsLetHerLeave(browser, auth, { ok, APP });   // SAFE-5 item 4: no dialog traps her
   await publicPagesUnderTheCsp(browser);
   await everyPageScrolls(PW_ALL, auth);
   await profileLayout(PW_ALL, auth);

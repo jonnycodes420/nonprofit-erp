@@ -427,6 +427,14 @@ const T = civilToday();
       && rm6.status === 200 && Math.abs(h0 - h1 - Number(sh.h)) < 1e-9 && un6.status === 200 && (await hrs()) === h0, { plan: plan.body.title, h0, h1, back: await hrs() });
   }
 
+  // SAFE-5 item 6 (fleet: a volunteer saved with the email "not-an-email"). Both doors refuse it; red on main: 201.
+  {
+    const hub = await api("POST", "/volunteer-hub/people", tok, { firstName: "Bad", lastName: "Address", email: "not-an-email" });
+    const old = await api("POST", "/volunteers", tok, { name: "Bad Address", email: "not-an-email" });
+    ok("SAFE-5 a volunteer with an invalid email is refused in one sentence, on both doors",
+      hub.status === 400 && /is not an email address\./.test(hub.body.error || "") && old.status === 400, { hub, old: old.status });
+  }
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); ok("the suite ran to the end", false, e.message); await closeDb().catch(() => {}); summary(); });

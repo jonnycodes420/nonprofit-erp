@@ -276,7 +276,7 @@ app.patch("/donors/:id/volunteer-record", requireAuth, checkWriteAccess, wrap(as
   res.json({ record: out.record, sentence: volunteerRecordSentence({ ...out.record, name: p.name, created: false }) });
 }));
 
-app.post("/volunteer-hub/people", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.post("/volunteer-hub/people", requireAuth, checkWriteAccess, require("../server/forms/refuse").bodyCheck("emailProblem", "email"), wrap(async (req, res) => {
   const orgId = req.user.orgId, who = actor(req);
   const b = req.body || {};
   if (b.personId) return makeVolunteerAnswer(req, res, String(b.personId));
@@ -616,7 +616,7 @@ app.get("/volunteers", requireAuth, wrap(async (req, res) => {
   res.json(vols.map(v => ({ ...v, skills: JSON.parse(v.skills || "[]") })));
 }));
 
-app.post("/volunteers", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.post("/volunteers", requireAuth, checkWriteAccess, require("../server/forms/refuse").bodyCheck("emailProblem", "email"), wrap(async (req, res) => {
   const { name, email, hours, skills, employer, notes, convertPotential } = req.body;
   if (!name) return res.status(400).json({ error: "Name required" });
 
@@ -631,7 +631,7 @@ app.post("/volunteers", requireAuth, checkWriteAccess, wrap(async (req, res) => 
   res.status(201).json(rows[0]);
 }));
 
-app.put("/volunteers/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.put("/volunteers/:id", requireAuth, checkWriteAccess, require("../server/forms/refuse").bodyCheck("emailProblem", "email"), wrap(async (req, res) => {
   const { name, email, hours, skills, employer, notes, convertPotential } = req.body;
   if (!name) return res.status(400).json({ error: "Name required" });
 

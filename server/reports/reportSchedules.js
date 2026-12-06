@@ -264,12 +264,16 @@ function mount(ctx) {
     const s = await scheduleOf(req.user.orgId, req.params.id);
     if (!s) return res.status(404).json({ error: "Not found" });
     await run(`UPDATE report_schedules SET deleted_at=NOW(), updated_at=NOW() WHERE id=? AND org_id=?`, [s.id, req.user.orgId]);
-    res.json({ removed: s.id, message: `${s.target_name} will not be sent on this schedule.`,
-      undo: { label: "Undo", path: `/report-schedules/${encodeURIComponent(s.id)}/restore`, body: {} } });
+    // SAFE-5 item 5: the last schedule off a saved report takes its Monday email (saved_reports.schedule) with it,
+    // so "· weekly" never outlives every schedule she can see; Undo puts both back.
+    const weekly = await require("./scheduleLegacy").stopMondayEmail({ query, run }, req.user.orgId, s.target);
+    res.json({ removed: s.id, message: `${s.target_name} will not be sent on this schedule.${weekly ? " Its Monday email stops too." : ""}`,
+      undo: { label: "Undo", path: `/report-schedules/${encodeURIComponent(s.id)}/restore`, body: weekly ? { mondayEmail: weekly } : {} } });
   }));
   app.post("/report-schedules/:id/restore", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
     const r = await run(`UPDATE report_schedules SET deleted_at=NULL, updated_at=NOW() WHERE id=? AND org_id=? AND deleted_at IS NOT NULL`, [req.params.id, req.user.orgId]);
     if (!r.changes) return res.status(404).json({ error: "Not found" });
+    if (req.body && req.body.mondayEmail) await require("./scheduleLegacy").restoreMondayEmail({ run }, req.user.orgId, String(req.body.mondayEmail));
     res.json(shape(await scheduleOf(req.user.orgId, req.params.id), await clockOf(req.user.orgId)));
   }));
 
