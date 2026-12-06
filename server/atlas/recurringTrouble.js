@@ -40,7 +40,7 @@ async function run(st, { get }) {
   return {
     line: `${due.length} recurring ${due.length === 1 ? "plan is" : "plans are"} past due, as each plan's card on Recurring giving says: ${due.slice(0, 5).map(one).join("; ")}${due.length > 5 ? `; and ${due.length - 5} more` : ""}.${wait} The Past due filter on Recurring giving lists them.`,
     link: { tab: "fundraising", section: "recurring" },
-    answer: { type: "list", count: due.length, more: Math.max(0, due.length - 10), ids: due.map(s => s.donorId),
+    answer: { type: "list", unit: "people", count: due.length, more: Math.max(0, due.length - 10), ids: due.map(s => s.donorId),
       people: due.slice(0, 10).map(s => ({ donorId: s.donorId, name: s.donorName, reason: s.stateSentence || `Past due: ${usd(cents(s))} ${per(s.interval)}` })),
       filter: "recurring plans past due", countSentence: `${due.length} recurring ${due.length === 1 ? "plan" : "plans"} past due on Recurring giving.`, definition: "Recurring plans whose status on Recurring giving is Past due: a card whose charge failed, or an offline plan more than seven days behind." },
   };

@@ -92,7 +92,7 @@ async function run(st, { get }) {
     return {
       line: `${total.toLocaleString("en-US")} ${total === 1 ? "person has" : "people have"} ${fw}, counted once each, the Donors page's Lifetime filter: ${names}${total > 3 ? `, and ${total - 3} more` : ""}. People and organizations are counted alike; a single gift that size is a different question.`,
       link: { tab: "people" },
-      answer: { type: "list", count: total, more: Math.max(0, total - shown.length), people: shown, ids: people.map(x => x.donorId), offset: 0,
+      answer: { type: "list", unit: "people", count: total, more: Math.max(0, total - shown.length), people: shown, ids: people.map(x => x.donorId), offset: 0,
         filter: fw, countSentence: `${total.toLocaleString("en-US")} ${total === 1 ? "person has" : "people have"} ${fw}.`, definition: `People with ${fw}: the profile's Lifetime (imported totals plus every gift since, refunds taken off), one row per person.` },
     };
   }
@@ -105,7 +105,7 @@ async function run(st, { get }) {
   return {
     line: `Your top ${rows.length} ${rows.length === 1 ? "donor" : "donors"} by lifetime giving, the Donors page sorted by Lifetime: ${rows.map((x, i) => `${i + 1}. ${x.name} (${usd(x.cents)})`).join(", ")}.${rows.length < st.top ? ` Only ${rows.length} ${rows.length === 1 ? "person has" : "people have"} given.` : ""} Lifetime is the ranking unless you name a period, like "this fiscal year".`,
     link: { tab: "people" },
-    answer: { type: "list", count: rows.length, more: 0, people, ids: rows.map(x => x.donorId), offset: 0, filter: "lifetime giving, largest first",
+    answer: { type: "list", unit: "people", count: rows.length, more: 0, people, ids: rows.map(x => x.donorId), offset: 0, filter: "lifetime giving, largest first",
       countSentence: `Top ${rows.length} by lifetime giving, largest first.`,
       definition: "Ranked by lifetime giving (imported totals plus every gift since, refunds taken off), the Donors page's Lifetime sort: people and organizations alike." },
   };
