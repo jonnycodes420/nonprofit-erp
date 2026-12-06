@@ -33,8 +33,11 @@ const PERIODS = [
   { kind: "fiscal", re: /^(?:in |during |for |over )?(?:so far )?(this|last|the last|previous|prior|the previous|the prior) (?:fiscal year|fy)(?: so far)?$/ },
   { kind: "fiscal", re: /^(?:in |during |for |over )?(?:the )?(?:fy|fiscal year) ?'?(\d{4}|\d{2})$/ },
   { kind: "since", re: /^since (?:the start of |the beginning of )?(.{3,30})$/ },
+  // ATLAS-18 item 2: a day or a week ("today", "yesterday", "on December 5", "this week") is the answer's period.
+  { kind: "dates", re: /^(?:(?:so far )?today|yesterday|(?:so far )?this week|last week|(?:on|for) .{3,25})$/ },
   { kind: "dates", re: new RegExp(`^(?:between|from) .{3,30} (?:and|to|through|thru|until|till|-) .{3,30}$|^(?:in|during|for|this|last) ${MONTH}(?:,? \\d{4})?$|^(?:in |during )?(?:this|last) (?:month|quarter)$|^(?:in |during )?(?:q[1-4]|(?:the )?(?:first|second|third|fourth) quarter)(?: (?:of )?\\d{4})?$|^(?:year to date|ytd)$`) },
 ];
+const TIMEY = /\b(?:on|in|during|since|this|last|past|today|tonight|yesterday|week|weekend|month|day|morning|night)\b/;
 const TAIL = /\s+(?:in total|total|so far|altogether|all together|overall|in all|in gifts|in donations|from donors)$/;
 const norm = t => String(t || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[?!.]+\s*$/, "").replace(/\s+/g, " ").trim();
 
@@ -51,6 +54,9 @@ function read(text) {
     const m = rest.match(p.re);
     if (m) return { kind: "period_total", period: { kind: p.kind, said: rest, arg: m[1] || null }, words: String(text || "").trim() };
   }
+  // ATLAS-18 item 2: a time she named that none of these reads is said back as unread, never answered with a bigger
+  // period in silence. "This year" and "last year" alone stay with Ask (fiscal years, said so).
+  if (TIMEY.test(rest) && !/^(?:in |for |during )?(?:this|last) year(?: so far)?$/.test(rest)) return { kind: "period_total", period: { kind: "dates", said: rest }, words: String(text || "").trim() };
   return null;
 }
 
@@ -88,8 +94,9 @@ async function spanOf(period, { org, today }) {
     const fy = FY.yearStarting(sy, sm);
     p = { from: fy.start, to: fy.end, words: `in ${PW.fiscalName({ from: fy.start })}` };
   }
-  if (!p || !p.from) return { cant: `I couldn't read "${period.said}" as dates.` };
+  if (!p || !p.from) return { cant: `I couldn't read "${period.said}" as dates, so I won't answer with a different period. Say it as a day, a month or a range, like "on December 5" or "in November".` };
   if (p.from > today) return { cant: "That period hasn't started yet, so nothing has been raised in it." };
+  if (p.from === p.to || /^(?:this|last) week /.test(p.words)) return { from: p.from, to: cap(p.to), words: p.words };   // ATLAS-18: a day or a week already says its dates
   return { from: p.from, to: cap(p.to), words: `${p.words}${/ so far$/.test(p.words) ? "" : sofar(p.to)} (${PW.spanWords(p.from, cap(p.to))})` };   // ATLAS-17: never "so far so far"
 }
 

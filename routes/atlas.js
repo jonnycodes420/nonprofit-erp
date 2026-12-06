@@ -66,6 +66,7 @@ const NS = require("../server/atlas/noSource");   // FLOWS-13 item 6: a question
 const WR = require("../server/atlas/whyRows");   // ATLAS-8: a why answer's rows, drawn and footed; a figure is its person's
 const RS = require("../server/atlas/rowsSteps");
 const PB = require("../server/atlas/planBridge");   // ATLAS-16 item 1
+const SN = require("../server/atlas/shortName");   // ATLAS-18 item 4
 const WP = require("../server/atlas/whichPerson"), GQ = require("../server/atlas/goalAsk");   // ATLAS-12 items 2, 3
 const BA = require("../server/atlas/briefAsk"), CN = require("../server/atlas/callNote");   // ATLAS-12 items 6, 4
 const CA = require("../server/atlas/campaignAsk");   // ATLAS-11 item 1: a campaign, appeal or fund by any part of its name   // ATLAS-8: "list them", LYBUNT, Home's figures; the question kept
@@ -126,12 +127,12 @@ async function people(orgId, req) {
 async function resolvePerson(orgId, said, all) {
   const raw = String(said || "").replace(/[’]/g, "'").replace(/'s$/i, "").replace(/^(mr|mrs|ms|dr)\.?\s+/i, "").trim();
   if (!raw) return { state: "none" };
-  const fam = raw.match(/^the\s+([a-z'-]+?)(?:e?s)$/i);
+  const fam = SN.familyOf(raw);   // ATLAS-18 item 4: "the Smiths", "the Smith family"
   const toks = raw.toLowerCase().split(/\s+/).filter(Boolean);
   const parsed = all.map(p => ({ p, n: DM.parseName(p.name) || { first: "", last: "" } }));
   const opts = list => ({ state: list.length === 1 ? "matched" : list.length ? "choices" : "none", id: list.length === 1 ? list[0].id : null, options: list });
   if (fam) {
-    const last = fam[1].toLowerCase();
+    const last = fam;
     const kin = parsed.filter(x => x.n.last === last || x.n.last === last + "s").map(x => x.p);
     const hh = new Set(kin.map(p => p.household_id).filter(Boolean));
     if (hh.size === 1 && kin.every(p => p.household_id)) {
@@ -163,6 +164,8 @@ async function resolvePerson(orgId, said, all) {
   if (byNick.length) return opts(byNick);
   const byLast = parsed.filter(x => x.n.last === w).map(x => x.p);
   if (byLast.length) return opts(byLast);
+  const byShort = SN.orgShort(w, all);   // ATLAS-18 item 4: "Fenwick" is "Fenwick Holdings, Inc."
+  if (byShort.length) return opts(byShort);
   const close = parsed.filter(x => near(w, x.n.first) || near(w, x.n.last)).map(x => x.p);
   // A near miss is always a question, even when only one record is close.
   return close.length ? { state: "choices", options: close, near: true } : { state: "none" };
@@ -403,6 +406,7 @@ async function resolveAll(orgId, steps, { today, onPage, talkedAbout = null, ans
     if (MAY_PERSON.has(st.kind) && !st.who) st.who = RQ.nameInWords(st.words) || "";   // the name she said, on any page
     if (MAY_PERSON.has(st.kind) && !st.who && lastWho && (/\b(her|him|them|she|he|they)\b/i.test(st.words) || RQ.pointsAtSomeone(st.words))) st.who = lastWho;
     if (NEEDS_PERSON.has(st.kind) || (MAY_PERSON.has(st.kind) && st.who)) {
+      if (!st.who) st.who = SN.familyIn(st.words) || "";   // ATLAS-18 item 4: "the Smiths" said is never the page's record
       if (!st.who || PRONOUN.test(st.who)) st.who = lastWho || st.who;
       if (st.who && !PRONOUN.test(st.who)) lastWho = st.who;
       const key = String(st.who || "").toLowerCase();
@@ -528,7 +532,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
   // about the whole org (Ask) and the org's Top 100 read everyone, so they are
   // said once and left out.
   if (require("../server/auth/portfolio").isScoped(req.user)) {
-    const kept = steps.filter(x => x.kind !== "question" && x.kind !== "top100" && x.kind !== "population" && x.kind !== "population_call" && x.kind !== "home_figure" && x.kind !== "campaign_ask" && x.kind !== "period_total" && x.kind !== "retention");   // ATLAS-8, ATLAS-9: the org's lists too
+    const kept = steps.filter(x => x.kind !== "question" && x.kind !== "top100" && x.kind !== "population" && x.kind !== "population_call" && x.kind !== "home_figure" && x.kind !== "campaign_ask" && x.kind !== "period_total" && x.kind !== "retention" && x.kind !== "lifetime_total" && x.kind !== "recurring_trouble");   // ATLAS-8, ATLAS-9: the org's lists too
     if (kept.length < steps.length) await logAction(req, { ...base, kind: "refused", state: "refused",
       line: "You see the people assigned to you, so I can only answer about them. Questions about the whole organization are for colleagues who see everyone." });
     steps = kept;
@@ -592,7 +596,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
       const key = String(st.who || "").toLowerCase();
       if (!missing.has(key)) {
         missing.add(key);
-        if (st.notFound) await log({ kind: "not_found", state: "refused", line: AT_.REFUSE.not_found(st.who) });
+        if (st.notFound) await log({ kind: "not_found", state: "refused", line: SN.notFoundLine(st.who, AT_.REFUSE.not_found(st.who)) });
         // ATLAS-7: no_who is only for a one-person ask; words naming a group are said as a group.
         else if (!["merge"].includes(st.kind)) await log({ kind: "not_found", state: "refused", line: GA.namesGroup(st.words) ? GA.GROUP_LINE : AT_.REFUSE.no_who });
       }
@@ -791,7 +795,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         if (o11.answer) await saveAnswer(orgId, m.id, aid11, o11.answer);
         break;
       }
-      case "prior_rows": case "population": case "population_call": case "home_figure": case "period_total": case "retention": case "screen_count": case "today_plan": case "briefing": case "biggest_donor": case "week_changes": case "other_org":   // ATLAS-15: a screen's own count; ATLAS-8, ATLAS-9: rows on a screen; ATLAS-13: the org's total; ATLAS-17: briefings, rankings, another org
+      case "prior_rows": case "population": case "population_call": case "home_figure": case "period_total": case "retention": case "screen_count": case "today_plan": case "briefing": case "biggest_donor": case "week_changes": case "other_org": case "lifetime_total": case "donor_rank": case "recurring_trouble": case "compare_two":   // ATLAS-18; ATLAS-15: a screen's own count; ATLAS-8, ATLAS-9: rows on a screen; ATLAS-13: the org's total; ATLAS-17: briefings, rankings, another org
         await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role, opener: lines => require("../server/atlas/briefing").aiOpener(orgId, lines, { gate: req.atlasCtx && req.atlasCtx.gate, model: ATLAS_MODEL() }) });
         break;
       case "question": {
@@ -971,7 +975,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk). ATLAS-17: another org named (otherOrg.js).
   const other = pageNo || inCtx || group ? null : await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) });
   const early = pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : fp && fp.ask ? [{ kind: "cant_know", line: fp.ask, words: text }] : inCtx ? inCtx : group ? null : other ? [other] : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
-    || BA.read(text, await all.catch(() => [])) || await answeredInCode(orgId, text, { today, all }));
+    || (SN.read(text) ? [SN.read(text)] : null) || BA.read(text, await all.catch(() => [])) || await answeredInCode(orgId, text, { today, all }));
   const read = group ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: [group], code: true }
     : early ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: early, code: true }
     : await readSteps(orgId, text, { today, onPage: onPage ? onPage.name : null, gateP: req.atlasCtx.gate });
