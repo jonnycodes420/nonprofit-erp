@@ -12,6 +12,9 @@ the PR that moves it.
 
 - **Finance → Budgets, Transactions, Accounts, Funds, Month close, Financials, Stripe
   summary, payout lines, Finance's audit log** (the ledger family, `server/finance/ledger.js`).
+- **Home's meetings, the "Before your meeting" card, a person's Relationship tab, Calendar,
+  logging or booking a visit, Moves' meetings by staff** (the meetings family,
+  `server/finance/meetings.js`).
 
 ## Clicks to try for the next three nights
 
@@ -28,13 +31,22 @@ the PR that moves it.
 5. **Finance → payout lines.** Open a Stripe payout's lines. The lines foot to the payout's
    total. Open the same payout a second time: the same lines come back.
 
+6. **Home → today's meetings.** Open Home: today's meetings and the brief under each read
+   as they did. Open a person with a meeting this week and choose the Relationship tab: the
+   meetings count by month matches Home's.
+7. **Log a meeting** (needs a write, org_stagewalk only). On a calendar meeting with someone
+   on file, press Log, write one line and save: it shows on the person's timeline. Dismiss
+   another meeting (the off-path step): it leaves the to-log list and doesn't come back on reload.
+
 ## What could have broken nearby
 
 - Finance's overview and funds detail read `payoutReconcile` and the not-deposited rule,
   which the ledger family now receives from the rest of `routes/finance.js` when it mounts.
 - The bookkeeper's export flavours (QuickBooks-ready, Xero-ready) on Reports.
+- The morning email's meetings and Home's lead card read `composeTodayMeetings` and
+  `meetingBrief` through `routes/finance.js`, which now hands them to `server/finance/meetings.js`.
 - The audit trail screen (`/audit/log`): Finance's audit log reads the same rows.
 
 ## Needs a write
 
-Clicks 2 and 3 write. Run them in org_stagewalk only, never Harborlight.
+Clicks 2, 3 and 7 write. Run them in org_stagewalk only, never Harborlight.
