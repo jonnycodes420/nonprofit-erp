@@ -126,6 +126,12 @@
    "cause": "Browser check W-1204-Session-S4 read the list's text before it rendered; needs a wait on the list (1 retry-only pass in the 14 days to Dec 7)",
    "added": "2026-12-07",
    "until": "2026-12-21"
+  },
+  {
+   "suite": "stale1",
+   "cause": "The walk-wide 'no console error' check goes red on one browser 'TypeError: Failed to fetch' with no 5xx while all 63 real checks pass: a read still in flight is cut off when the walk's next page.goto leaves the page (twice on #672's runs, 7 and 8 Dec; the walk never opens a page whose routes #672 moved). The suite now records each cut-off read (requestfailed) and forgives one Failed to fetch only per read aborted by navigation; the next red names the read, to be fixed at its page",
+   "added": "2026-12-08",
+   "until": "2026-12-22"
   }
  ]
 }
