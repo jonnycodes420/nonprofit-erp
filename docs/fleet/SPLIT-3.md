@@ -51,6 +51,52 @@ None on purpose. These are the surfaces whose server routes moved, by family:
 7. **Donor portal** *(needs a write: org_stagewalk)*. Request a portal link for a test donor, open it,
    view the dashboard, open a receipt PDF. Right: the same figures as the donor's profile.
 
+## One check per family (run from tonight)
+
+Each check names the family it covers and is the same click whether or not that family's PR has merged
+yet: the answer must not change when it does. "Before" means the figure written down just before the
+check, on the same night. All checks that write run in org_stagewalk, signed in as the walker, never in
+Harborlight. Use made-up names and `@example.org` addresses.
+
+- **SPLIT-3-F1 · Public giving (checkout)** *(needs a write)*. Write down the Gifts list's count and total
+  for this month, and Finance's received total for this month. Open org_stagewalk's published giving
+  page, give **$10** one-time as a made-up donor with the Stripe test card `4242 4242 4242 4242` (any
+  future date, any CVC), no fee cover. Right: the confirmation page names $10.00, the org and a
+  reference; on Gifts the new gift shows $10.00, that donor, the page's fund and today's date, and the
+  count is before + 1 and the total before + $10.00; Finance's received total is before + $10.00. Off
+  the path: refresh the confirmation page; right: the same page, and still only one new gift.
+- **SPLIT-3-F2 · Public requests.** Open the landing page and submit *Request a demo* with a made-up
+  name and an `@example.org` email. Right: the success message, exactly as before. Off the path:
+  submit with no email; right: "Name and email required".
+- **SPLIT-3-F3 · Peer-to-peer.** Open a peer-to-peer giving page in Giving pages, then its
+  *Fundraisers*, *Teams* and the event view. Right: every fundraiser's and team's raised figure is the
+  same as the night before (plus any gift given since), and the event view's total equals the sum of
+  its teams.
+- **SPLIT-3-F4 · Connections and giving sources.** Settings → Connections. Right: every card loads with
+  the same status and last-activity line as the night before; open one card's gifts and its log, and
+  the counts match the card. Off the path: open Giving sources → the duplicates questions; right: the
+  list loads (empty is fine), never an error.
+- **SPLIT-3-F5 · Recurring (staff side).** Giving → Recurring. Write down the roster's count and monthly
+  total. Right: they match the night before (plus or minus any change logged since), movement and
+  exceptions load, and Failed-card recovery shows the same figure. Off the path: filter the roster to a
+  status with no rows; right: the empty sentence, not an error.
+- **SPLIT-3-F6 · Giving pages and the builder** *(needs a write)*. Open a giving page in the editor,
+  change the headline, Save draft, Publish, then Revert. Right: each step says what it did, and the
+  public page shows the published headline, then the old one after Revert. Off the path: History →
+  restore the previous version; right: the restored headline shows.
+- **SPLIT-3-F7 · Portal settings** *(needs a write)*. Settings → Donor portal. Right: the portal page,
+  images and impact updates load as before. Add an impact update with a made-up title, then delete it;
+  right: it appears, then is gone, and the portal audit lists both.
+- **SPLIT-3-F8 · The donor portal** *(needs a write)*. Request a portal link for the F1 donor, open it.
+  Right: the dashboard's lifetime giving equals the donor's profile, the $10 gift from F1 is listed, and
+  its receipt PDF opens. Off the path: sign out, then open the same link again; right: it is refused
+  (single use), never a second session.
+- **SPLIT-3-F9 · Donor accounts and the network** *(needs a write)*. Sign up for a donor account with a
+  made-up `@example.org` address. Right: the same "check your email" step and words as before (the
+  address is never delivered; don't try to verify it). Then open the network directory; right: it loads
+  with the same organisations as the night before. Off the path: sign in with a wrong password;
+  right: the same refusal sentence as before, no detail about which part was wrong.
+
 ## What could have broken nearby
 
 Everything that calls a giving route: the Giving tab, Settings (Connections, Giving sources, Donor
@@ -60,4 +106,5 @@ Communications (open counts), and the landing page forms. The suites `house1-equ
 
 ## Needs a write
 
-Clicks 3, 5 and 7 change rows: run them in org_stagewalk, never in Harborlight.
+Clicks 3, 5 and 7, and checks F1, F6, F7, F8 and F9, change rows: run them in org_stagewalk, never in
+Harborlight.
