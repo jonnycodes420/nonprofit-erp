@@ -1,0 +1,61 @@
+// server/donors/giftAsks.js · SAFE-6 item 2. ONE PLACE ASKS, AND EVERY DOOR A PERSON TYPES A GIFT INTO PASSES THROUGH IT.
+//
+// Jarvis, live on staging (6 Dec, on b338c03): "a $750,000 manual gift for Fenwick (largest gift $24,000) produced no
+// outlier warning anywhere before saving. Nothing was saved." Staging's own log has the one request: POST
+// /donors/<Fenwick>/gifts answered 400 with the 108-byte date refusal. The date box was blank, and the gift route
+// refused the date before it reached its two questions, so the question was never asked. The questions also lived in
+// that one route only: a gift logged with a conversation, a check confirmed in To confirm and Atlas's on-file question
+// never asked at all.
+//
+// So the two questions are asked here, once, by every door a person types a gift into, before anything else can refuse
+// the gift and before anything is written:
+//   far outside   shared/numbers/giftOutlier.js: at least 10 times the org's largest gift once the org holds 10 or
+//                 more (ORG_TIMES, ORG_PATTERN), or 100 times the person's usual gift and 10 times the org's largest.
+//                 Answered by confirmFarOutside.
+//   on file       server/donors/giftOnFile.js: the same person, cents and date as a gift of theirs already on file.
+//                 Answered by confirmOnFile. Needs a date and someone on file; a new person has nothing on file.
+// A replay of the same press (its idempotency key is already a gift) is never asked: the door returns that gift.
+//
+// The doors, and whether they ask, are listed in docs/decisions/money-and-gifts.md ("The two questions"). Imports,
+// webhooks, POS, QuickBooks and recurring gifts keep their own rules and do not call this.
+"use strict";
+const O = require("../../shared/numbers/giftOutlier");
+const F = require("./giftOnFile");
+
+// Her answers so far, read the same way by every door (the body, or a nested gift object such as a conversation's).
+function answersOf(...bodies) {
+  const yes = k => bodies.some(b => b && b[k] === true);
+  return { confirmFarOutside: yes("confirmFarOutside"), confirmOnFile: yes("confirmOnFile") };
+}
+
+async function isReplay(query, orgId, key) {
+  const k = typeof key === "string" ? key.trim().slice(0, 128) : "";
+  return !!k && (await query("SELECT 1 FROM gifts WHERE org_id=? AND idempotency_key=? LIMIT 1", [orgId, k])).length > 0;
+}
+
+// The question to put to her, as a 409 body ({ error, code, sentence, … }), or null when the gift may be written.
+//   donorId   the person, or null for a person not added yet (asks far outside by the org's pattern only)
+//   cents     the gift in cents (positive)
+//   date      YYYY-MM-DD, or null when the door has none yet (on file is then not asked; the door refuses the date)
+//   answers   answersOf(req.body)
+//   replayKey the idempotency key the door will write the gift with
+//   ask       { far, onFile }: which questions this door asks (both, unless a door says otherwise)
+async function askBeforeGift(query, { orgId, donorId = null, cents, date = null, answers = {}, replayKey = null, ask = {} }) {
+  const c = Math.round(Math.abs(Number(cents) || 0));
+  if (!c) return null;
+  const far = ask.far !== false, onFile = ask.onFile !== false;
+  if ((far && !answers.confirmFarOutside) || (onFile && !answers.confirmOnFile)) {
+    if (await isReplay(query, orgId, replayKey)) return null;
+  }
+  if (far && !answers.confirmFarOutside) {
+    const q = await O.askFor(query, { orgId, donorId: donorId || null, cents: c });
+    if (q) return q;
+  }
+  if (onFile && !answers.confirmOnFile && donorId && /^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) {
+    const q = await F.askOnFile(query, { orgId, donorId, cents: c, date: String(date).slice(0, 10) });
+    if (q) return q;
+  }
+  return null;
+}
+
+module.exports = { askBeforeGift, answersOf };

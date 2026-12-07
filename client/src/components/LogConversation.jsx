@@ -16,6 +16,8 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
 import { T, activeMark, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
+import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: a gift typed here asks like the gift form
+import { askConfirm } from "./ConfirmDialog";
 import {
   NEXT_STEP_LABEL_MAX, nextStepSuggestion, addCivilDays, nextStepTypeForLabel, sanitizeStepLabel,
   sanitizeStepTime, formatStepTime,
@@ -157,8 +159,10 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
             ...(isMeet && place.trim() ? { place: place.trim() } : {}),
             ...(outcome && ((kind === "call" && callResult !== "voicemail" && callResult !== "no_answer") || isMeet) ? { outcome } : {}),
             ...(planPick ? { completesTaskId: planPick.taskId } : {}) };
-      const r = await apiFetch(`/donors/${donor.id}/conversations`, { method: "POST", body: JSON.stringify({
-        ...body,
+      // SAFE-6 item 3: with an amount typed, the save asks the gift form's two questions (far outside the pattern,
+      // already on file) through the one handler; "Go back" saves nothing, the touch included.
+      const r = await sendAsking(a => apiFetch(`/donors/${donor.id}/conversations`, { method: "POST", body: JSON.stringify({
+        ...body, ...a,
         ...(amountTyped ? { gift: { amount: String(amount).trim(), fundId: fundId || (defaultFund ? defaultFund.id : null), paymentMethod: method || undefined } } : {}),
         ...(thread && thread.id ? { threadId: thread.id } : {}),
         ...(fromMove ? { fromMove: true } : {}),   // ONBOARD-2: logged from one of Steward's moves
@@ -168,7 +172,8 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
         nextStep: !step ? { skipped: true }
           : { type: nextStepTypeForLabel(step), label: step, due: nsDue, time: sanitizeStepTime(nsTime) || undefined,
               source: nsSource === "rule" ? "touch" : null },
-      }) });
+      }) }), askConfirm);
+      if (!r) { setBusy(false); return; }
       if (file && r && r.interactionId) {
         try { await uploadAttachment(r.interactionId, file); }
         catch (x) { window.alert("The touch is saved. The file did not attach: " + errorMessage(x, "try Attach a file on the entry.")); }

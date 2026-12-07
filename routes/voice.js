@@ -618,7 +618,8 @@ app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wr
       const g = await asHer(req, "POST", `/donors/${card.donorId}/gifts`, { amount: Number(amount), date: confirm ? confirm.date : today, type: "cash",
         notes: `From Tell Steward: "${String(card.quote).slice(0, 200)}"`,
         ...(card.fundId && (await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [card.fundId, orgId])).length ? { fund_id: card.fundId } : {}),
-        idempotencyKey: `voice:${m.id}:${card.id}`, confirmFarOutside: req.body && req.body.confirmFarOutside === true ? true : undefined });   // SAFE-5 item 1: her "Record it"
+        idempotencyKey: `voice:${m.id}:${card.id}`, askIfOnFile: true,   // SAFE-6 item 2: a gift she told Steward about asks both questions
+        confirmFarOutside: req.body && req.body.confirmFarOutside === true ? true : undefined, confirmOnFile: req.body && req.body.confirmOnFile === true ? true : undefined });   // her "Record it" / "Record it anyway"
       if (g.status >= 300 || !g.body || !g.body.gift) return res.status(g.status >= 400 ? g.status : 409).json(g.body || { error: "not_recorded" });
       if (g.body.duplicate) return res.status(409).json({ error: "not_recorded", sentence: "That gift was already recorded." });
       made = { giftId: g.body.gift.id, gift: g.body.gift };

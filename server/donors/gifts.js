@@ -20,6 +20,7 @@ const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a p
 const EG = require("../events/eventGifts");   // GIFTS-1: the event a gift was given at
 const GFL = require("./giftFundLines");   // GIFTS-2: a gift split across funds
 const GE = require("./giftEdit");   // SAFE-2 item 2: "Gift edited", no audit row for a save that changed nothing, the tribute's removal
+const GA = require("./giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
 
 const routers = {
   r0: express.Router(),
@@ -93,9 +94,11 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // same guard on pledges). A negative keeps its own sentence (INPUT-1).
   { const neg = require("../money/negativeGift").giftAmountRefusal(money.toCents(amount)); if (neg) return res.status(400).json(neg); }
   if (amount === undefined || amount === null || String(amount).trim() === "") return res.status(400).json({ error: "A positive amount is required" });
+  let typedCents;
   { let probe; try { probe = parseMoneyOrThrow(amount, "amount"); }
     catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
-    if (probe <= 0) return res.status(400).json({ error: "A positive amount is required" }); }
+    if (probe <= 0) return res.status(400).json({ error: "A positive amount is required" });
+    typedCents = probe; }
   const propIn = RP1.propertyFields(req.body);   // RECEIPTS-1: an in-kind gift says what it was
   if (RP1.inKindMissingDescription(type, propIn, notes)) return res.status(400).json({ error: RP1.IN_KIND_NEEDS_DESCRIPTION, code: "property_description" });
 
@@ -105,6 +108,14 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   );
   if (!donorExists.length) return res.status(404).json({ error: "Donor not found" });
   const preGiftStage = donorExists[0].stage;  // BUILD-22 auto-unlapse
+  // SAFE-6 item 2: the two questions (far outside the pattern, already on file) are asked by the one step every
+  // person-typed door calls (giftAsks.js), before any other refusal can hide them: a blank date refused first was
+  // why the fleet's $750,000 was never asked about. On file is asked when the form says askIfOnFile; an API caller
+  // that sends neither is asked only far outside, as before.
+  {
+    const ask = await GA.askBeforeGift(query, { orgId: req.user.orgId, donorId: req.params.id, cents: typedCents, date: normalizeGiftDate(date),
+      answers: GA.answersOf(req.body), replayKey: req.body.idempotencyKey, ask: { onFile: req.body.askIfOnFile === true } });
+    if (ask) return res.status(409).json(ask); }
 
   // Optional fund designation (the client's "Finance Fund" selector). Validated
   // org-scoped so a foreign fund id can't be pinned onto this gift's ledger row.
@@ -181,10 +192,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   try { amt = toDollars(parseMoneyOrThrow(amount, "amount")); }
   catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
   { const neg = require("../money/negativeGift").giftAmountRefusal(amt); if (neg) return res.status(400).json(neg); }   // INPUT-1
-  // IMPORT-11: a gift far above both this person's giving and the org's largest asks first (shared/numbers/giftOutlier.js)
-  if (req.body.confirmFarOutside !== true) { const ask = await require("../../shared/numbers/giftOutlier").askFor(query, { orgId: req.user.orgId, donorId: req.params.id, cents: Math.round(amt * 100) }); if (ask) return res.status(409).json(ask); }
-  // SAFE-5 item 2: a form's gift already on file (same person, cents and date) asks first (giftOnFile.js)
-  { const ask = await require("./giftOnFile").formAsk(query, req, { donorId: req.params.id, cents: Math.round(amt * 100), date: giftDate }); if (ask) return res.status(409).json(ask); }
+  // IMPORT-11, SAFE-5: the far-outside and on-file questions were asked here; SAFE-6 asks them above (giftAsks.js).
 
   // PLEDGES-2 · A PAYMENT ABOVE WHAT IS STILL OWED ASKS (W-1107-Finance-25X):
   // record what is over as an extra gift, or reduce the payment to the balance.

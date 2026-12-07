@@ -28,7 +28,7 @@ import EventField from "./gifts/EventField";   // GIFTS-1: each line's gift can 
 import DepositLineExtras, { carriedAttribution, attributionBody } from "./gifts/DepositLineExtras";   // QUICKADD-1
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { askConfirm } from "./ConfirmDialog";
-import { isFarOutside, askFarOutside } from "../lib/farOutside";   // SAFE-5 item 1: a line far outside the pattern asks first
+import { sendAsking } from "../lib/farOutside";   // SAFE-5 item 1: a line far outside the pattern asks first; SAFE-6: the one handler
 
 const STATE_META = {
   placed:           { label: "Placed",     colour: T.ink,      note: "" },
@@ -204,15 +204,10 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
       const keys = [...new Set([...Object.keys(cheques), ...Object.keys(lineEvents).filter(k => lineEvents[k]), ...Object.keys(carried), ...Object.keys(linePeople)])];
       const lines = keys.map(line => ({ line: Number(line), chequeImage: cheques[line] || undefined, eventId: lineEvents[line] || undefined,
         ...attributionBody(carried[line]), person: linePeople[line] || undefined }));
-      const send = far => apiFetch("/deposits/commit", { method: "POST", body: JSON.stringify({
-        paste, depositDate, slipTotal, resolutions, lines, confirmFarOutsideLines: far }) });
-      let r;
-      try { r = await send(undefined); }
-      catch (e) {
-        if (!isFarOutside(e)) throw e;
-        if (!(await askFarOutside(askConfirm, e))) { setBusy(false); return; }   // "Go back": nothing recorded
-        r = await send(((e && e.body) || e).lines || []);
-      }
+      // SAFE-6 item 3: through the one handler (lib/farOutside.js sendAsking); "Go back" records nothing.
+      const r = await sendAsking(a => apiFetch("/deposits/commit", { method: "POST", body: JSON.stringify({
+        paste, depositDate, slipTotal, resolutions, lines, confirmFarOutsideLines: a.confirmFarOutsideLines }) }), askConfirm);
+      if (!r) { setBusy(false); return; }
       setDone(r);
       if (onRecorded) onRecorded(r);
     } catch (e) {

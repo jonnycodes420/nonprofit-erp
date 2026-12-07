@@ -28,6 +28,7 @@ import { askConfirm } from "./ConfirmDialog";
 import BeforeYourMeeting from "./BeforeYourMeeting";   // VOICE-3
 import { Figure } from "./Figure";
 import { errorMessage } from "../lib/domainError";
+import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: the meeting's gift asks like the gift form
 import { civilDayOf, orgTodayPlus, orgTodayCivil } from "../lib/orgToday";
 import { TaskTick } from "./profile/TaskTick";   // FLOWS-17: the box beside a task ticks it
 import { TaskTitleButton, useProfileTaskSheet } from "./profile/ProfileTaskSheet";   // EDIT-1: a task's title opens it
@@ -843,15 +844,17 @@ export function AfterMeetingForm({ meeting, onDone }) {
           ...(count ? { installmentCount: count, frequency: FREQ_FOR[count] || "annual" } : {}) }) });
         done.push("the pledge");
       }
+      let giftLeft = false;
       if (person && gift) {
-        await apiFetch(`/donors/${person.id}/gifts`, { method: "POST", body: JSON.stringify({ amount: gift.amount, date: meetingDay, fundId: fund?.fundId || undefined }) });
-        track("gift_recorded", { via: "meeting" });
-        done.push("the gift");
+        // SAFE-6 item 3: far outside the pattern or already on file asks first; "Go back" leaves the gift unrecorded.
+        const g = await sendAsking(a => apiFetch(`/donors/${person.id}/gifts`, { method: "POST", body: JSON.stringify({ amount: gift.amount, date: meetingDay,
+          fundId: fund?.fundId || undefined, askIfOnFile: true, ...a }) }), askConfirm);
+        if (g) { track("gift_recorded", { via: "meeting" }); done.push("the gift"); } else giftLeft = true;
       }
       // The server opens the next step with its date when she saved one
       // (FIX-33); a second request here would make it twice.
       if (person && next.trim()) done.push("the next step");
-      onDone && onDone(`Saved ${done.join(", ").replace(/, ([^,]*)$/, " and $1")}.`);
+      onDone && onDone(`Saved ${done.join(", ").replace(/, ([^,]*)$/, " and $1")}.${giftLeft ? " The gift was not recorded." : ""}`);
     } catch (err) { setMsg(err?.sentence || err?.error || errorMessage(err, "That did not save.")); }
     setBusy(false);
   };

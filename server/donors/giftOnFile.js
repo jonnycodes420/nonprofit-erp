@@ -4,8 +4,8 @@
 // The deposit sheet's rule from SAFE-4 (server/imports/depositKnown.js, shared/depositSheet.js), on one gift:
 // the same person, the same amount to the cent and the same date as a gift of theirs already on file (a gift,
 // not a refund) is "Already on file: $25 from Ana Ruiz, Dec 5. Record it anyway?". It asks; she can still record
-// it (confirmOnFile). The forms a person types a gift into send askIfOnFile (Record a gift, the profile's Add
-// gift); an API caller that sends neither is unchanged.
+// it (confirmOnFile). SAFE-6: asked by server/donors/giftAsks.js, the one step every door a person types a gift
+// into calls; a replay of the same press is never asked.
 "use strict";
 
 const toCents = v => Math.round(Number(v || 0) * 100);
@@ -29,14 +29,4 @@ async function askOnFile(query, { orgId, donorId, cents, date }) {
            sentence: `${onFileWords(cents, g.name, g.date)}. Record it anyway?` };
 }
 
-// The gift form's call: asks only when the form said askIfOnFile and she has not answered (confirmOnFile), and
-// never on a replay of the same press (its idempotency key is already a gift: the route returns that one).
-async function formAsk(query, req, { donorId, cents, date }) {
-  const b = req.body || {};
-  if (b.askIfOnFile !== true || b.confirmOnFile === true) return null;
-  const key = typeof b.idempotencyKey === "string" ? b.idempotencyKey.trim().slice(0, 128) : "";
-  if (key && (await query("SELECT 1 FROM gifts WHERE org_id=? AND idempotency_key=?", [req.user.orgId, key])).length) return null;
-  return askOnFile(query, { orgId: req.user.orgId, donorId, cents, date });
-}
-
-module.exports = { giftOnFile, askOnFile, formAsk };
+module.exports = { giftOnFile, askOnFile };

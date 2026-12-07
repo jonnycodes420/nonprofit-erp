@@ -3,8 +3,8 @@
 // inputs: an org whose largest gift is $24,000 (twelve gifts), then $750,000 to a new person by Record a gift's + New person
 //
 // The far-outside rule (shared/numbers/giftOutlier.js) asked only about a person who already had gifts, so a new person
-// (and the walker's fresh people) passed silently. Now an org with a pattern (ten gifts or more) asks about any gift 25
-// times its largest. Red on main: 201, the person and the $750,000 written.
+// (and the walker's fresh people) passed silently. Now an org with a pattern (ten gifts or more) asks about any gift 10
+// times its largest (ORG_TIMES; SAFE-6 corrected the 25 this line said). Red on main: 201, the person and the $750,000 written.
 "use strict";
 const { api, q, ok } = require("../helpers");
 const { freshOrg, person, give, run } = require("./lib/org");

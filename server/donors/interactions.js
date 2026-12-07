@@ -8,6 +8,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const GA = require("./giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 3: the one door to a model (asks the org's AI switch on every call).
@@ -729,11 +730,18 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
     if (!(giftAmt > 0)) return res.status(400).json({ error: "A gift on a conversation must be more than zero, leave it blank if there was none." });
     if (giftIn.fundId && !(await orgOwns("fin_funds", giftIn.fundId, orgId)))
       return res.status(404).json({ error: "Fund not found" });
+    // SAFE-6 item 2: a gift typed into a conversation asks the gift form's two questions first (giftAsks.js).
+    // Nothing is written, the conversation included, until she answers; her answer comes back on the body or the gift.
+    const convKey = `conversation:${req.params.id}:${date}:${giftAmt}:${line}`.slice(0, 128);
+    {
+      const ask = await GA.askBeforeGift(query, { orgId, donorId: req.params.id, cents: Math.round(giftAmt * 100), date,
+        answers: GA.answersOf(req.body, giftIn), replayKey: convKey });
+      if (ask) return res.status(409).json(ask); }
     giftWritten = await recordGift({
       orgId, donorId: req.params.id, amount: giftAmt, date, type: "cash",
       fundId: giftIn.fundId || null, paymentMethod: giftIn.paymentMethod,
       notes: line, timeline: false,          // the conversation IS the timeline entry
-      idempotencyKey: `conversation:${req.params.id}:${date}:${giftAmt}:${line}`.slice(0, 128),
+      idempotencyKey: convKey,
       conflict: "idempotency",
       actorId: userId, actorName: userName, source: "conversation",
     });

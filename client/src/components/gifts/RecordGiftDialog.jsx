@@ -101,7 +101,9 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
     setErr(""); setSaved("");
     // NUMBERS-11 item 5: an amount problem is said beside Amount, with the cursor put there.
     const amountMsg = giftAmountProblem(f.amount) || (!(Number(f.amount) > 0) ? "Type the amount." : "");
-    if (!req.check([["amount", !amountMsg, amountMsg]])) return;
+    // SAFE-6 item 1: a blank date (the box cleared, or a date it could not read) is said beside Date. It was sent, the
+    // server refused the date before it asked about the amount, and the fleet's $750,000 was never asked about.
+    if (!req.check([["amount", !amountMsg, amountMsg], ["date", /^\d{4}-\d{2}-\d{2}$/.test(f.date || ""), "Type the date."]])) return;
     // GIFTS-3 item 2: text typed into a picker and never picked is not saved, and not dropped either.
     const unpicked = Object.entries(f.typed || {}).find(([k, t]) => t && !f[k]);
     if (unpicked) { setErr(`You typed '${unpicked[1]}' for the ${{ page: "fundraiser or giving page", trib: "person the tribute honors" }[unpicked[0]] || unpicked[0]} but did not pick one. Pick it from the list, or clear the box.`); return; }
@@ -121,7 +123,7 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
       if (np) {
         // QUICKADD-1: the person and the gift in one write. `answer` is her
         // reply to "already on file": { useExistingId } or { confirmNew }.
-        const r = await sendAsking(a => apiFetch("/gifts/new-person", { method: "POST", body: JSON.stringify({ person: np, ...giftBody(), ...(answer || {}), ...a }) }), askConfirm);
+        const r = await sendAsking(a => apiFetch("/gifts/new-person", { method: "POST", body: JSON.stringify({ person: np, ...giftBody(), askIfOnFile: true, ...(answer || {}), ...a }) }), askConfirm);
         if (!r) { setBusy(false); return; }   // "Go back": nothing saved, the form as she left it
         const d = r && r.donor;
         done(r, { id: d ? d.id : (r.person && r.person.id), name: d ? d.name : personName(np) }, another);
@@ -164,7 +166,8 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
           <label><span style={lbl}>Amount ($)</span>
             <input type="number" min="0" step="0.01" value={f.amount} onChange={e => setF({ amount: e.target.value })} data-testid={testid + "-amount"} style={inp} autoFocus {...req.field("amount")} /><FieldMsg {...req.msg("amount")} /></label>
           <label><span style={lbl}>Date</span>
-            <DateInput value={f.date} onChange={e => setF({ date: e.target.value })} data-testid={testid + "-date"} style={inp} /></label>
+            <DateInput value={f.date} onChange={e => { setF({ date: e.target.value }); if (e.target.value) req.clear("date"); }} data-testid={testid + "-date"} style={inp}
+              aria-invalid={req.field("date")["aria-invalid"]} aria-describedby={req.field("date")["aria-describedby"]} /><FieldMsg {...req.msg("date")} /></label>
           <label><span style={lbl}>Method</span>
             <select value={f.method} onChange={e => setF({ method: e.target.value })} data-testid={testid + "-method"} style={inp}>
               <option value="">{NOT_SET}</option>
