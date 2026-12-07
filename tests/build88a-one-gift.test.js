@@ -101,6 +101,15 @@ const timelineOf = id => q(`SELECT id, type, note, gift_id FROM interactions WHE
   ok("…and says what it recorded, with the fund and the method it used",
     convRes.body?.gift?.id && convRes.body.gift.amount === 1000 && !!convRes.body.gift.fundId && convRes.body.gift.paymentMethod === "Check",
     convRes.body?.gift);
+  // SAFE-6 item 2: the same $1,000 again on the same day, logged as another conversation, is already on file: the
+  // door asks the gift form's question (server/donors/giftAsks.js) and writes nothing. Red on b338c03: a second gift.
+  const convAgain = await api("POST", `/donors/${donors.conv}/conversations`, tok, {
+    touch: "gift", line: "The cheque from the gala, logged again from my notes.", date: TODAY,
+    gift: { amount: "1000", paymentMethod: "Check" }, nextStep: { skipped: true },
+  });
+  ok("SAFE-6: the same gift logged on a second conversation asks \"Already on file …\" and writes nothing",
+    convAgain.status === 409 && convAgain.body.code === "already_on_file" && (await giftsOf(donors.conv)).length === 1,
+    { status: convAgain.status, body: convAgain.body });
 
   // DOOR 3 — Stripe.
   const wh = await fireWebhook("evt_b88a1_1", "pi_b88a1_1", 7500, "stripe@b88a1.test", "Stripe Donor");

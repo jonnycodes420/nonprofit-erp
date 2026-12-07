@@ -8,10 +8,32 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   `parseMoneyOrThrow` code `over_cap`), and `ck_gifts_amount_within_cap` (NOT VALID, so old rows stay as they are)
   refuses the write. A value Steward stored is read with `storedCents` / `storedCentsOr0`, never `toCents(x) || 0`,
   which turned a stored $1,000,000,000 into $0. Old rows: `scripts/ops/import11-over-cap.js`.
-- **A gift far outside the pattern asks first (IMPORT-11, `shared/numbers/giftOutlier.js`).** At least 100 times the
-  person's usual gift (the median of their gifts above zero) and at least 10 times the org's largest gift; a person
-  with no gifts yet asks nothing. The form gets a 409 `far_outside` with "This is 81,000 times
-  their usual gift and 20 times the largest gift your org has. Record it?"; `confirmFarOutside: true` saves it.
+- **A gift far outside the pattern asks first (IMPORT-11, SAFE-5, `shared/numbers/giftOutlier.js`).** Once the org
+  holds 10 or more gifts of money (`ORG_PATTERN = 10`), any gift at least 10 times the org's largest gift
+  (`ORG_TIMES = 10`) asks, whoever it is from. Before that, a gift asks only when it is at least 100 times the
+  person's usual gift (the median of their gifts above zero) and at least 10 times the org's largest gift, so a young
+  org's first large gift asks nothing. The answer is a 409 `far_outside` with "This is 81,000 times their usual gift
+  and 20 times the largest gift your org has. Record it?"; `confirmFarOutside: true` saves it.
+- **The two questions, asked by one step on every door a person types a gift into (SAFE-6, `server/donors/giftAsks.js`).**
+  Far outside the pattern (above), then already on file (`giftOnFile.js`: the same person, cents and date as a gift
+  of theirs, "Already on file: $25 from Ana Ruiz, Dec 5. Record it anyway?", answered by `confirmOnFile: true`).
+  The step runs before any other refusal (a blank date refused first hid the question from the fleet's $750,000),
+  and a replay of the same press (its idempotency key already a gift) is never asked. In the browser every door saves
+  through `lib/farOutside.js` `sendAsking`, and the question draws above every sheet (`ConfirmDialog` `CONFIRM_Z`).
+  The doors:
+
+  | Door | Server | Asks |
+  |---|---|---|
+  | Record a gift (Donors, Events, Grants), the profile's Add gift, a meeting's gift, Finance's "log it as a gift" | `POST /donors/:id/gifts` | both (the form sends `askIfOnFile`; an API caller without it is asked far outside only) |
+  | Record a gift's + New person (quick add), and its "Use that record" | `POST /gifts/new-person` | far outside; on file for "Use that record" |
+  | Log a touch with an amount | `POST /donors/:id/conversations` | both |
+  | To confirm (a check, cash or DAF gift photographed or forwarded) | `POST /capture/:id/confirm` | both (far outside before a new person is added; on file after the QuickBooks match, which attaches and writes nothing) |
+  | Atlas's Record this gift?, Tell Steward's money card | `POST /atlas/actions/:id/yes` → `POST /voice/memos/:id/cards/:card/yes` → the gift form | both |
+  | The deposit sheet | `POST /deposits/commit` | far outside per line (`depositFar.js`); a line already on file is left out by the plan (SAFE-4) |
+
+  Not asked, each with its own rule: imports, Stripe and the giving sources' webhooks, POS sales, QuickBooks,
+  recurring and offline-plan payments, event tickets and memberships, auction in-kind, a grant's first payment,
+  `POST /api/v1/gifts`, and `POST /agent/instructions/:id/confirm` (no screen calls it).
 - **A scheduled gift has no refund until its date (IMPORT-11).** `POST /gifts/:id/refund` answers 409 `scheduled`, and
   the profile shows no Refund button.
 - **A removed gift is a change to the record, not something that happened with the donor.**

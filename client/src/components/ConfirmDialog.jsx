@@ -14,6 +14,10 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { T, Modal } from "./shared";
 
+// SAFE-6 item 3: a question is always the top layer. At 500 it opened BEHIND Atlas's "Record this gift?" sheet (700)
+// and Finance's dialogs (1000), so "Is this amount right?" was asked where nobody could see it, and nothing was saved.
+// Above every sheet and panel (the Ask and Why panels are 1200); only the corner toasts (9999) sit higher.
+export const CONFIRM_Z = 5000;
 let show = null;
 let mounted = false;
 const waiting = [];
@@ -30,7 +34,7 @@ function ConfirmHost() {
   const done = v => { setQ(null); q.resolve(v); };
   const btn = { font: "inherit", borderRadius: 10, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
   return (
-    <Modal onClose={() => done(false)} title={q.title || "Are you sure?"} width={440} zIndex={500}
+    <Modal onClose={() => done(false)} title={q.title || "Are you sure?"} width={440} zIndex={CONFIRM_Z}
       footer={<>
         <button type="button" data-testid="confirm-no" onClick={() => done(false)}
           style={{ ...btn, background: T.white, color: T.ink, border: "1px solid " + T.ink }}>{q.no || "Cancel"}</button>

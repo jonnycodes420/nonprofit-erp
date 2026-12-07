@@ -9,6 +9,8 @@ import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the
 import { T } from "./shared";
 import { apiFetch } from "../api";
 import { errorMessage } from "../lib/domainError";
+import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: a gift confirmed here asks like the gift form
+import { askConfirm } from "./ConfirmDialog";
 import { orgTodayCivil } from "../lib/orgToday";   // MOPUP-1: pre-filled dates are the org's day
 import { offerUndo } from "./EditHistory";
 import EventField from "./gifts/EventField";   // GIFTS-1: the event a check was given at
@@ -221,8 +223,9 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
     try {
       // A low-stakes card that needed a choice is applied, never "logged".
       const resp = isMoney
-        ? await apiFetch(`/capture/${encodeURIComponent(card.id)}/confirm`, { method: "POST", body: JSON.stringify(body) })
+        ? await sendAsking(a => apiFetch(`/capture/${encodeURIComponent(card.id)}/confirm`, { method: "POST", body: JSON.stringify({ donorId: body.donorId, ...body, ...a }) }), askConfirm)   // donorId named: the write says whose record it changed (write-announce)
         : await apiFetch(`/capture/${encodeURIComponent(card.id)}/apply`, { method: "POST", body: JSON.stringify({ donorId: body.donorId }) });
+      if (!resp) { setBusy(false); return; }   // "Go back": nothing logged, the card still waits
       setDone(resp);
       onChanged && onChanged({ silent: true, batch: resp && resp.batch });
     } catch (e) { setErr(errorMessage(e, "This could not be logged. Nothing was saved; try again.")); }

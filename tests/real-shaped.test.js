@@ -300,6 +300,9 @@ async function main() {
   // SAFE-5 items 1 and 2: REAL_SHAPED_ONLY=S5 runs §S5 alone (tests/lib/safe5GiftChecks.js); CI runs everything.
   const s5 = () => require("./lib/safe5GiftChecks").safe5Gifts({ ok, api, q, freshOrg, surfaces });
   if (process.env.REAL_SHAPED_ONLY === "S5") { await s5(); await closeDb(); summary(); return; }
+  // SAFE-6 items 2 to 4: REAL_SHAPED_ONLY=S6G runs §S6 (the gift doors) alone (tests/lib/safe6GiftDoors.js).
+  const s6g = () => require("./lib/safe6GiftDoors").safe6GiftDoors({ ok, api, q, freshOrg, surfaces });
+  if (process.env.REAL_SHAPED_ONLY === "S6G") { await s6g(); await closeDb(); summary(); return; }
   const ORG = "org_hs1real";
   const tok = await freshOrg(ORG, "Real-shaped (test)");
   const gSheets = await sheetsOf("jp-gift-history-287.xlsx");
@@ -753,6 +756,7 @@ async function main() {
   await s6();   // SAFE-2 item 6: the receipt foots on the trash-restore path
   await s4();   // SAFE-4 item 4: the deposit sheet catches a gift already on file
   await s5();   // SAFE-5 items 1 and 2: every gift path asks before an outlier or a gift already on file
+  await s6g();   // SAFE-6: the two questions on every door a person types a gift into, shown above every sheet
   await s3();   // SAFE-3 item 2: an unclosed quote never loses a row silently
   await ledgerOne();   // LEDGER-1: one pipeline, Drift's heading, draft text, paged lists
   await h7Undo();   // HONEST-7 item 6: Undo takes every gift it wrote, or names the one it didn't

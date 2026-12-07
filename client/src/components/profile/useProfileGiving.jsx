@@ -165,6 +165,7 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
     const f=addGiftForm;
     if(giftAmountProblem(f.amount)){setGiftErr(giftAmountProblem(f.amount));return;}   // INPUT-1: said, never flipped
     if(!String(f.amount||"").trim()||isNaN(Number(String(f.amount).replace(/[$,]/g,"")))){setGiftErr("Type the amount.");return;}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(f.date||""))){setGiftErr("Type the date.");return;}   // SAFE-6 item 1: a blank date is said here, never sent
     const unpicked=unpickedProblem(f);
     if(unpicked){setGiftErr(unpicked);return;}
     const fundProblem=fundLinesProblem(f.amount,f.fund);
