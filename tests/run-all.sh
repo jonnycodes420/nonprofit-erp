@@ -427,6 +427,7 @@ echo ""
 echo "Suites: $pass passed, $fail failed  (total $((total_end - total_start))s)"
 if [ "$fail" -ne 0 ]; then
   echo "Failed: ${failed[*]}"
+  echo "NOT GREEN: $fail failed."   # SIGNAL-1: the last line of a red run says so
   exit 1
 fi
 echo "All consistency + core suites green."

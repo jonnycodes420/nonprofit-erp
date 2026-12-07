@@ -113,6 +113,11 @@ const came = async (d, e) => (await lines(d, e)).filter(l => l.via === "event_at
 const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attendees WHERE org_id=$1 AND event_id=$2 AND donor_id=$3`, [ORG, eventId, donorId]))[0] || {}).id;
 
 (async () => {
+  // SIGNAL-1: build the route inventory (it boots a server, ~10 s) BEFORE any
+  // socket is open. Built at §M, it held the process past the server's 5 s
+  // keep-alive and the next login reused a closed socket ("other side closed"):
+  // 134 retry-only passes in 14 days.
+  require("./lib/routeInventoryFile").load();
   const tok = await freshOrg();
   const today = civilToday();
   for (const [id, name] of [["ada", "Ada Quill"], ["bram", "Bram Oduya"], ["cleo", "Cleo Varga"], ["dev", "Devi Halloran"], ["eli", "Eli Strand"], ["fay", "Fay Morrow"], ["gus", "Gus Penhale"], ["hal", "Hal Wexford"]]) await person(id, name);

@@ -153,6 +153,10 @@ async function import14Round2({ ok, api, q, freshOrg, importJob, surfaces: surfa
     const u100 = await api("POST", `/imports/${j100.importId}/reverse`, tok, {});
     ok("§I14.S the 100K file undoes", u100.status === 200 || u100.status === 202, u100.status);
     if (drainQueue) await drainQueue();
+    // SIGNAL-1: the 100K undo runs as an importUndo job on the worker, which
+    // drainQueue does not wait for. Wait until it has finished, or §I14.U counts
+    // the 25K file's gifts while 62,000 of the 100K file's are still going.
+    for (let k = 0; k < 600; k++) { const r = await one(`SELECT reversed_at FROM imports WHERE id=$1`, [j100.importId]); if (r && r.reversed_at) break; await new Promise(s => setTimeout(s, 500)); }
   }
 
   // ── §I14.U Undo, Trash, Restore, and the same file again ────────────────────

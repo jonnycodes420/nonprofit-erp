@@ -40,7 +40,7 @@ const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const { execFileSync } = require("child_process");
-const { BASE, ok, summary, q, closeDb, browserLegOrSkip } = require("./helpers");
+const { BASE, ok, summary, q, closeDb, browserLegOrSkip, waitFor } = require("./helpers");
 const { DIST } = require("./lib/dist");
 
 const ORG = "org_nav1menu";
@@ -157,7 +157,9 @@ const call = async (tok, method, p, body) => {
   const sup = (await token("super")).token;
   const sa = await call(sup, "POST", `/admin/orgs/${ORG}/menu`, { mgViews: ["top100"] });
   ok("§4 super-admin sets another org's Major Gifts tabs", sa.status === 200 && sa.body.mgViews.join() === "top100", sa);
-  const [audit] = await q(`SELECT user_name FROM fin_audit_log WHERE org_id=$1 AND entity_label='Menu' ORDER BY created_at DESC LIMIT 1`, [ORG]).catch(() => [null]);
+  // SIGNAL-1: the audit row is written after the response finishes (middleware/auditTrail.js), so wait for it.
+  const audit = await waitFor(async () => { const [a] = await q(`SELECT user_name FROM fin_audit_log WHERE org_id=$1 AND entity_label='Menu' ORDER BY created_at DESC LIMIT 1`, [ORG]).catch(() => [null]); return a && a.user_name === "Steward support" ? a : null; }, { timeout: 5000 })
+    || (await q(`SELECT user_name FROM fin_audit_log WHERE org_id=$1 AND entity_label='Menu' ORDER BY created_at DESC LIMIT 1`, [ORG]).catch(() => [null]))[0];
   ok("§4 it is in THAT org's audit log, as Steward support", audit && audit.user_name === "Steward support", audit);
   const notSa = await call(admin, "POST", `/admin/orgs/${OTHER}/menu`, { mgViews: ["top100"] });
   ok("§4 a plain admin cannot set another org's menu", notSa.status === 403 || notSa.status === 401, notSa.status);

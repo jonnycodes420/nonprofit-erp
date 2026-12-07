@@ -267,8 +267,12 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   // ── EVERY SURFACE, at once ───────────────────────────────────────────────
   const ASK_N = "How many donors do we have?", ASK_Y = "How much have we raised this year?";
   const want = (name, p) => (skip.has(name) ? Promise.resolve(null) : p.catch(e => ({ __error: String(e && e.message || e) })));
-  const [list, counts, setup, move, lead, dashHome, fund, board, drift, lapsedList, groups, events, campaigns,
-         csv, workbook, zip, askN, askY, atlasN, atlasY, reports, searches, finance] = await Promise.all([
+  // SIGNAL-1: in two waves, the screens first and then the exports, /ask and
+  // Atlas. All at once was 23 requests at a 10-connection pool on a 125K-gift
+  // org, and the Board waited behind three full exports until it timed out (the
+  // nightly load's IMPORT-14 step, Dec 2, 4 and 6). The data does not move
+  // between the waves; only who waits for a connection does.
+  const [list, counts, setup, move, lead, dashHome, fund, board, drift, lapsedList, groups, events, campaigns, finance] = await Promise.all([
     get("/donors?limit=200&offset=0"),
     get("/donors/counts"),
     get("/org/setup-status"),
@@ -282,6 +286,9 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
     want("groups", get("/groups")),
     want("events", get("/events")),
     want("campaigns", Promise.resolve([])),
+    want("finance", get("/finance/overview")),
+  ]);
+  const [csv, workbook, zip, askN, askY, atlasN, atlasY, reports, searches] = await Promise.all([
     want("exports", raw("/donors/export/csv").then(r => parseCsv(r.buf.toString("utf8")))),
     want("exports", get("/org/export")),
     want("exports", raw("/org/export/csv").then(r => unzip(r.buf))),
@@ -291,7 +298,6 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
     want("atlas", org && org.agent_paused_at ? Promise.resolve(null) : H.api("POST", "/atlas", token, { text: ASK_Y }).then(r => r.body)),
     want("moveReport", Promise.all(imports.map(i => get(`/imports/${encodeURIComponent(i.id)}/move-report`).then(b => [i, b])))),
     want("search", Promise.all(deleted.slice(0, 5).map(d => get(`/search?q=${encodeURIComponent(d.name || "")}`).then(b => [d, b])))),
-    want("finance", get("/finance/overview")),
   ]);
   // HOME-3: a suite proves a comparison can fail by having one surface say a
   // different number (ctx.plant gets the bodies it may change, before any check).

@@ -34,7 +34,7 @@
 const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
-const { BASE, ok, summary, q, closeDb, api, browserLegOrSkip } = require("./helpers");
+const { BASE, ok, summary, q, closeDb, api, browserLegOrSkip, waitFor } = require("./helpers");
 const { civilDay, dayOffset } = require("./clock");
 const { DIST } = require("./lib/dist");
 
@@ -158,7 +158,9 @@ const log = (tok, id, body) => api("POST", `/donors/${id}/conversations`, tok, {
   const plan = (await api("GET", `/donors/${WALK}/care-plan`, tok)).body;
   ok("§6 the Ask saves alone: the Top 100 row and the plan of care both say $25,000", r.status === 200 && row && row.askCents === 2500000 && plan.plan.askCents === 2500000, { row, plan: plan.plan });
   ok("§6 and the goal and the ask-by day are untouched", plan.plan.goal === "Name the boathouse" && plan.plan.askBy === dayOffset(90), plan.plan);
-  const [aud] = rows(await q(`SELECT entity_type, request_method FROM fin_audit_log WHERE org_id=$1 AND request_path=$2 ORDER BY created_at DESC LIMIT 1`, [ORG, `/donors/${WALK}/care-plan`]));
+  // SIGNAL-1: the audit row is written after the response finishes (middleware/auditTrail.js); wait for it.
+  const audQ = async () => rows(await q(`SELECT entity_type, request_method FROM fin_audit_log WHERE org_id=$1 AND request_path=$2 ORDER BY created_at DESC LIMIT 1`, [ORG, `/donors/${WALK}/care-plan`]))[0];
+  const aud = (await waitFor(async () => { const a = await audQ(); return a && a.request_method === "PATCH" ? a : null; }, { timeout: 5000 })) || await audQ();
   ok("§6 the edit is in the audit log", aud && aud.request_method === "PATCH", aud);
   ok("§6 a bad amount is refused", (await api("PATCH", `/donors/${WALK}/care-plan`, tok, { askCents: -5 })).status === 400);
   r = await api("POST", `/donors/${WALK}/care-plan/touches`, tok, { type: "visit", due: dayOffset(20) });
