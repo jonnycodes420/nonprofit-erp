@@ -11,7 +11,9 @@
 //   --comment <file>          the PR comment's body, written only when the list is not empty
 //
 // Prints one line per flaky suite ("FLAKY: lag1 passed on retry") and adds the
-// same lines to $GITHUB_STEP_SUMMARY. Never a gate: it always exits 0.
+// same lines to $GITHUB_STEP_SUMMARY. Never a gate: it always exits 0. SIGNAL-1: the
+// gate is scripts/ci/merge-report.js, which counts a retry-only pass as red; this
+// list is the nightly's input, and no longer says the build is green.
 const fs = require("fs");
 const path = require("path");
 const { read } = require("../../tests/lib/shardResults");
@@ -30,7 +32,7 @@ function commentBody(list, env = process.env) {
     ? `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : "";
   return [
     `**${list.length} suite${list.length === 1 ? "" : "s"} passed only on the retry** (FLAKE-4).`,
-    "Each failed once, then passed when run again in the same shard. The build is green; the flake is not fixed.",
+    "Each failed once, then passed when run again in the same shard. A pass on the retry is not a pass (SIGNAL-1): the `test` check is red unless the suite is quarantined. The merge report has the verdict.",
     "",
     ...list.map(f => `- \`${f.name}\` (shard ${f.shard}). First run's last line: ${f.firstLast ? "`" + f.firstLast.replace(/`/g, "'") + "`" : "(none)"}`),
     "",

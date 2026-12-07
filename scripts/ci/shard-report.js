@@ -24,6 +24,10 @@ const TIMINGS = flag("timings", ".generated/suite-timings.json");
 // combine job reports them all). Without it, every planned shard must report.
 const ONLY = Number(flag("only", "0")) || 0;
 const ROOT = path.join(__dirname, "..", "..");
+// SIGNAL-1: a pass on the retry is red here too, unless the suite is quarantined
+// (tests/quarantine.json, with its cause and the day it gates again).
+const quarantine = require("../../tests/lib/quarantine");
+const Q = (() => { const q = quarantine.load(); return { active: quarantine.active(q.entries, quarantine.todayUTC()), problems: q.problems }; })();
 const G = "\x1b[32m", R = "\x1b[31m", Y = "\x1b[33m", Z = "\x1b[0m";
 
 const plan = JSON.parse(fs.readFileSync(PLAN, "utf8"));
@@ -47,15 +51,19 @@ for (let i = 1; i <= plan.shards.length; i++) {
 
 const ran = new Set(results.map(r => r.name));
 const neverRan = [...planned].filter(n => !ran.has(n));
-const failed = results.filter(r => r.rc !== 0);
+const quarantined = results.filter(r => Q.active.has(r.name) && (r.rc !== 0 || r.flaky));
+const failed = results.filter(r => r.rc !== 0 && !Q.active.has(r.name));
+const retryOnly = results.filter(r => r.rc === 0 && r.flaky && !Q.active.has(r.name));
 const skipped = results.filter(r => (r.skips || 0) > 0);
 const missingFiles = results.filter(r => r.missing);
 
 console.log("");
 for (const r of [...results].sort((a, b) => a.name.localeCompare(b.name))) {
-  const mark = r.rc === 0 ? (r.flaky ? `${Y}PASS${Z}` : `${G}PASS${Z}`) : `${R}FAIL${Z}`;
-  // FLAKE-4: a pass that took the retry says so on its own line.
-  console.log(`  ${mark}  [${r.shard}] ${r.name.padEnd(28)} ${String(r.secs).padStart(4)}s  ${r.last}${r.flaky ? `  ${Y}(FLAKY: passed on retry)${Z}` : ""}`);
+  // SIGNAL-1: a pass that took the retry is RED (RETRY), with the first run's error.
+  const q = Q.active.has(r.name) && (r.rc !== 0 || r.flaky);
+  const mark = q ? `${Y}QUAR${Z}` : r.rc !== 0 ? `${R}FAIL${Z}` : r.flaky ? `${R}RETRY${Z}` : `${G}PASS${Z}`;
+  const tail = r.flaky ? `  ${q ? Y : R}(passed only on its retry; first run: ${r.firstErr || r.firstLast || "?"})${Z}` : "";
+  console.log(`  ${mark}  [${r.shard}] ${r.name.padEnd(28)} ${String(r.secs).padStart(4)}s  ${r.last}${tail}${q ? `  ${Y}quarantined until ${Q.active.get(r.name).until}${Z}` : ""}`);
 }
 
 // A failing suite's whole log, inline, exactly as the serial runner does it.
@@ -76,8 +84,7 @@ const counts = {};
 for (const r of results) { const c = countOf(r.last); if (c !== null) counts[r.name] = c; }
 if (OUT) fs.writeFileSync(path.join(OUT, "counts.json"), JSON.stringify(counts, null, 1));
 
-const flaky = results.filter(r => r.flaky && r.rc === 0);
-for (const r of flaky) console.log(`${Y}FLAKY: ${r.name} passed on retry${Z}`);
+for (const r of retryOnly) console.log(`${R}FLAKY: ${r.name} passed on retry (red: a pass on the retry is not a pass)${Z}`);
 const slowest = [...results].sort((a, b) => b.secs - a.secs).slice(0, 10);
 console.log(`\n  slowest 10: ${slowest.map(s => `${s.name} ${s.secs}s`).join(" · ")}`);
 if (skipped.length) console.log(`  ${Y}suites containing a SKIP${Z}: ${skipped.map(s => `${s.name}(${s.skips})`).join(" · ")}`);
@@ -87,7 +94,8 @@ const perShard = plan.shards.map((list, i) => {
   const mine = results.filter(r => r.shard === i + 1);
   return mine.length ? `${i + 1}:${mine.reduce((a, b) => a + b.secs, 0)}s/${mine.length}` : `${i + 1}:—`;
 });
-console.log(`\nSuites: ${results.length - failed.length} passed, ${failed.length} failed`
+const firstTime = results.filter(r => r.rc === 0 && !r.flaky).length;
+console.log(`\nSuites: ${firstTime} passed first time, ${retryOnly.length} only on retry, ${failed.length} failed${quarantined.length ? `, ${quarantined.length} quarantined` : ""}`
   + (wall !== null ? `  (wall ${wall}s, ` : "  (")
   + `${plan.shards.filter(s => s.length).length} shards · ${perShard.join(" ")})`);
 
@@ -114,7 +122,8 @@ try {
   }, null, 1) + "\n");
 } catch (e) { console.log("  (could not refresh the timings: " + e.message + ")"); }
 
-let bad = failed.length;
+let bad = failed.length + retryOnly.length;
+for (const p of Q.problems) { console.log(`${R}${p}${Z}`); bad++; }
 // NUMBERS-6: the after-battery check (scripts/ci/after-battery-numbers.js) is not a suite, so it is
 // in no plan and no pass count; a red one fails the run with its log shown.
 for (const n of numbersRed) {
@@ -126,5 +135,9 @@ for (const n of numbersRed) {
 if (missingShards.length) { console.log(`${R}Shards that produced no result: ${missingShards.join(", ")}${Z}`); bad += missingShards.length; }
 if (neverRan.length) { console.log(`${R}Planned suites that never ran: ${neverRan.join(", ")}${Z}`); bad += neverRan.length; }
 if (missingFiles.length) console.log(`${Y}Suites with no file: ${missingFiles.map(r => r.name).join(", ")}${Z}`);
-if (bad) { console.log(`Failed: ${failed.map(f => f.name).join(" ")}`); process.exit(1); }
-console.log("All consistency + core suites green.");
+if (bad) {
+  console.log(`Failed: ${[...failed, ...retryOnly].map(f => f.name).join(" ")}`);
+  console.log(`${R}NOT GREEN: ${failed.length} failed, ${retryOnly.length} passed only on retry${numbersRed.length ? `, ${numbersRed.length} after-battery check(s) red` : ""}${missingShards.length ? `, ${missingShards.length} shard(s) left no result` : ""}${neverRan.length ? `, ${neverRan.length} never ran` : ""}.${Z}`);
+  process.exit(1);
+}
+console.log("All consistency + core suites green, every one on its first run.");
