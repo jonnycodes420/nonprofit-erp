@@ -4,7 +4,7 @@
   "counts": {
     "routes/dataHealth.js": 1,
     "routes/finance.js": 1,
-    "routes/give.js": 6,
+    "routes/give.js": 2,
     "routes/homeLead.js": 1,
     "routes/insights.js": 1,
     "routes/profileStatus.js": 3,
@@ -30,6 +30,7 @@
     "server/finance/fundMerge.js": 1,
     "server/finance/ledger.js": 3,
     "server/give/p2p.js": 1,
+    "server/give/sources.js": 4,
     "server/groups/groups.js": 1,
     "server/imports/combined.js": 1,
     "server/imports/gifts.js": 2,
