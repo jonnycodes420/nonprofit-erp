@@ -41,6 +41,13 @@ function read(text, all) {
     const ks = require("./orgNames").matches(said, all);
     if (ks.length === 1) return [{ kind: "about", who: ks[0].name, exactId: ks[0].id, target: "", amountWords: "", whenWords: "", how: "", words: text }];
     if (ks.length > 1) return [{ kind: "about", who: said, target: "", amountWords: "", whenWords: "", how: "", words: text }];   // resolvePerson offers each
+    // ATLAS-20 item 4: the leading words of one name on file, whole words ("W1 Giving Test" for "W1 Giving Test Dec6";
+    // Jarvis: "'Tell me about W1 Giving Test' refuses a near exact donor name"). Two words at least; several names → which one.
+    if (f.split(" ").length >= 2) {
+      const lead = (all || []).filter(p => flat(p && p.name).startsWith(f + " "));
+      if (lead.length === 1) return [{ kind: "about", who: lead[0].name, exactId: lead[0].id, target: "", amountWords: "", whenWords: "", how: "", words: text }];
+      if (lead.length > 1) return [{ kind: "about", who: said, target: "", amountWords: "", whenWords: "", how: "", words: text }];
+    }
     return null;
   }
   // The record her words name, whole: one record with that name is that person (no second reading of the name).
