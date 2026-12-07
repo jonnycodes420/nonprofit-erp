@@ -31,6 +31,11 @@ process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://steward@loc
 if (/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL)) process.env.DB_SSL = "disable";
 process.env.DISABLE_BACKGROUND_TICKS = "1";
 process.env.DISABLE_RATE_LIMIT = "1";
+// SIGNAL-1: the in-process server is a test boot. Without TEST_MODE the closed
+// sign-up door (SECURE-3, routes/billing.js legacyRegisterGate) answers 404, so
+// §1 was red on every laptop run and green in CI, whose job sets TEST_MODE=1
+// (ATLAS-18: "returned not_found on a Settings route this diff doesn't touch").
+process.env.TEST_MODE = "1";
 process.env.SESSION_CACHE_TTL_MS = "0";
 process.env.JWT_SECRET = process.env.JWT_SECRET || "local-test-secret";
 process.env.RESEND_API_KEY = "re_dummy_local";
@@ -164,8 +169,7 @@ const fill = p => String(p).replace(/:\w+(\([^)]*\))?\??/g, "x").replace(/\*/g, 
     body: JSON.stringify({ orgName: `Acc1 Fresh Wren ${runTag}`, userName: "Odessa Brightwater", email: `fresh-${runTag}@acc1.local`, password: PW, provisioned: true, demoData: false }) });
   const rb = await reg.json().catch(() => ({}));
   // SIGNAL-1: when sign-up itself is refused, say so. ATLAS-18's "§1 returned
-  // not_found on a Settings route" was /auth/register-org answering 404 (SECURE-3
-  // closed it outside TEST_MODE) on a server that was not the suite's own; this
+  // not_found on a Settings route" was /auth/register-org answering 404; this
   // line used to print that body as if the Settings route had said it.
   const fresh = rb.token ? await api("GET", "/org/viewer-exports", rb.token) : { status: reg.status, body: { refusedBy: "POST /auth/register-org", status: reg.status, ...rb } };
   ok("§1 a new org starts with Viewers can export off", fresh.status === 200 && fresh.body.on === false && /can't download/.test(fresh.body.description || ""), fresh.body);

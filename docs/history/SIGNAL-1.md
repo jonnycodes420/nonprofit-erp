@@ -56,11 +56,13 @@ Fixed (test-side races, unless marked):
   compares against the day taken at the check.
 
 **access1-roles §1's not_found** (ATLAS-18's "returned not_found on a Settings route this diff
-doesn't touch"). This was not the Settings route. `POST /auth/register-org` answered 404
-(SECURE-3 closed it outside TEST_MODE). That gate was not in ATLAS-18's tree, so the suite ran
-against a server that was not its own. The suite then printed sign-up's refusal as the
-Settings route's answer. It now names the refused request, and `affected` names a foreign
-`BASE`.
+doesn't touch"). This was not the Settings route. `POST /auth/register-org` answered 404:
+SECURE-3 closed that door outside TEST_MODE, and access1 boots server.js in-process with
+`DISABLE_RATE_LIMIT=1` but never `TEST_MODE=1`. CI's job env sets TEST_MODE, so CI was green;
+every laptop run through `npm run affected` was red. The suite then printed sign-up's refusal as
+the Settings route's answer. Reproduced here on this worktree's own shard ("refusedBy": "POST
+/auth/register-org", 404). The suite now sets TEST_MODE and names a refused request. `affected`
+also says when it runs against a `BASE` it did not boot.
 
 Quarantined until Dec 21, each with its cause: 21 suites, listed in `tests/quarantine.json`. Two
 of them are real product problems, not test timing: **list3-gaps** (55) is a 30 s hang on

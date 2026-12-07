@@ -67,7 +67,7 @@ function active(entries, today) {
 
 function todayUTC(env = process.env) {
   if (env.GATE_TODAY && DAY.test(env.GATE_TODAY)) return env.GATE_TODAY;
-  return new Date().toISOString().slice(0, 10);
+  return new (require("../clock").RealDate)(require("../clock").testNow()).toISOString().slice(0, 10);   // the run's clock (tests/clock.js)
 }
 
 module.exports = { load, validate, active, todayUTC, FILE, MAX_DAYS, NEVER };
