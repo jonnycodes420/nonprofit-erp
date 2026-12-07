@@ -66,6 +66,7 @@ const NS = require("../server/atlas/noSource");   // FLOWS-13 item 6: a question
 const WR = require("../server/atlas/whyRows");   // ATLAS-8: a why answer's rows, drawn and footed; a figure is its person's
 const RS = require("../server/atlas/rowsSteps");
 const PB = require("../server/atlas/planBridge");   // ATLAS-16 item 1
+const CF = require("../server/atlas/closestFigure");   // ATLAS-19 item 1: the model never sums
 const SN = require("../server/atlas/shortName");   // ATLAS-18 item 4
 const WP = require("../server/atlas/whichPerson"), GQ = require("../server/atlas/goalAsk");   // ATLAS-12 items 2, 3
 const BA = require("../server/atlas/briefAsk"), CN = require("../server/atlas/callNote");   // ATLAS-12 items 6, 4
@@ -532,7 +533,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
   // about the whole org (Ask) and the org's Top 100 read everyone, so they are
   // said once and left out.
   if (require("../server/auth/portfolio").isScoped(req.user)) {
-    const kept = steps.filter(x => x.kind !== "question" && x.kind !== "top100" && x.kind !== "population" && x.kind !== "population_call" && x.kind !== "home_figure" && x.kind !== "campaign_ask" && x.kind !== "period_total" && x.kind !== "retention" && x.kind !== "lifetime_total" && x.kind !== "recurring_trouble");   // ATLAS-8, ATLAS-9: the org's lists too
+    const kept = steps.filter(x => x.kind !== "question" && x.kind !== "top100" && x.kind !== "population" && x.kind !== "population_call" && x.kind !== "home_figure" && x.kind !== "campaign_ask" && x.kind !== "period_total" && x.kind !== "retention" && x.kind !== "lifetime_total" && x.kind !== "recurring_trouble" && x.kind !== "year_end");   // ATLAS-8, ATLAS-9: the org's lists too
     if (kept.length < steps.length) await logAction(req, { ...base, kind: "refused", state: "refused",
       line: "You see the people assigned to you, so I can only answer about them. Questions about the whole organization are for colleagues who see everyone." });
     steps = kept;
@@ -795,7 +796,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         if (o11.answer) await saveAnswer(orgId, m.id, aid11, o11.answer);
         break;
       }
-      case "prior_rows": case "population": case "population_call": case "home_figure": case "period_total": case "retention": case "screen_count": case "today_plan": case "briefing": case "biggest_donor": case "week_changes": case "other_org": case "lifetime_total": case "donor_rank": case "recurring_trouble": case "compare_two":   // ATLAS-18; ATLAS-15: a screen's own count; ATLAS-8, ATLAS-9: rows on a screen; ATLAS-13: the org's total; ATLAS-17: briefings, rankings, another org
+      case "prior_rows": case "population": case "population_call": case "home_figure": case "period_total": case "retention": case "screen_count": case "today_plan": case "briefing": case "biggest_donor": case "week_changes": case "other_org": case "lifetime_total": case "donor_rank": case "recurring_trouble": case "compare_two": case "year_end": case "closest_figure":   // ATLAS-18; ATLAS-15: a screen's own count; ATLAS-8, ATLAS-9: rows on a screen; ATLAS-13: the org's total; ATLAS-17: briefings, rankings, another org
         await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role, opener: lines => require("../server/atlas/briefing").aiOpener(orgId, lines, { gate: req.atlasCtx && req.atlasCtx.gate, model: ATLAS_MODEL() }) });
         break;
       case "question": {
@@ -821,6 +822,9 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         const pb = r.status < 300 ? PB.stepOf(r.body, { today, words: st.target || st.words }) : null;
         if (pb && pb.refuse) { await log({ kind: "answer", state: "done", line: PB.REFUSAL }); break; }
         if (pb) { for (const s16 of [].concat(pb)) await RS.run(s16, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role }); break; }
+        // ATLAS-19 item 1: a plan that adds up gifts is said from the screen's function, or the closest one (closestFigure.js).
+        const cf = r.status < 300 ? CF.guard(r.body, { words: st.target || st.words, today }) : null;
+        if (cf) { for (const s19 of cf) await RS.run(s19, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role }); break; }
         const said0 = r.status < 300 && r.body && (r.body.sentence || (r.body.answer && r.body.answer.sentence) || r.body.headline);
         const said1 = AT_.plainCant(st.target || st.words, said0) || said0;   // ATLAS-5: plain words when Ask can't answer
         // ATLAS-6: every amount and date in the sentence is one Ask read, or the template goes instead.
