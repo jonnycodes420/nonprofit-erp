@@ -203,6 +203,17 @@ export function templateSpec(text, ctx = {}) {
   // who gave more than $5,000 this year" lost "in Marblehead" without a word
   // and the Agent planned for 76 people instead of 9.
   if (rules.gaveOver !== undefined) s = s.replace(new RegExp(`^(.*?)\\b(in |during )?${YEAR}\\b`), (m, pre, i, y) => { const r = yearRange(yearOf(y)); rules.gaveFrom = r[0]; rules.gaveTo = r[1]; return pre + " "; });
+  // ATLAS-20 item 2: "who gave more than $500 in November" is the amount summed in that month (the last November on
+  // or before today), never a city called November. Jarvis: "'Who gave more than $500 in November?' also returned
+  // nobody"; the filter read "in all, in November". "In total", "in all" and "in their lifetime" add no window.
+  if (rules.gaveOver !== undefined || /\b(gave|given|donated|give)\b/.test(s)) {
+    take(new RegExp(`\\b(?:in|during) (${MONTHS.join("|")})(?:,? ((?:19|20)\\d{2}))?\\b`, "g"), (m, mon, yy) => {
+      const k = MONTHS.indexOf(mon) + 1, [ty, tm] = today.split("-").map(Number);
+      const y = yy ? Number(yy) : (k > tm ? ty - 1 : ty);
+      rules.gaveFrom = ymd(y, k, 1); rules.gaveTo = new Date(Date.UTC(y, k, 0)).toISOString().slice(0, 10);
+    });
+  }
+  if (rules.gaveOver !== undefined) take(/\b(?:in total|in all|altogether|all[- ]time|in (?:their|his|her) lifetimes?|over (?:their|his|her) lifetimes?|lifetime)\b/g, () => {});
   // JOURNEYS-4: the people who meant to come and did not.
   take(/\b(?:event )?no[- ]shows?\b|\b(?:who )?registered but (?:didn't|did not|never) (?:come|show up|attend)\b/g, () => { rules.eventGuest = "no_show"; });
   take(/\b(?:who )?(?:came to|attended|were at|went to) (?:an|any) event\b/g, () => { rules.attendedEvent = "any"; });
@@ -439,7 +450,7 @@ export function filterWords(rules = {}, ctx = {}) {
   if (rules.given === "ever") w.push("has given");
   const amt = rules.gaveOver !== undefined ? `more than $${Number(rules.gaveOver).toLocaleString("en-US")}` : "";
   if (rules.gaveEvent) w.push(`gave ${amt ? amt + " " : ""}to ${evName(rules.gaveEvent)}`);
-  if (rules.gaveFrom || rules.gaveTo) w.push(`gave ${comeback ? "again " : ""}${!rules.gaveEvent && amt ? amt + " " : ""}${span(rules.gaveFrom, rules.gaveTo)}${comeback ? " after going quiet" : ""}`);
+  if (rules.gaveFrom || rules.gaveTo) w.push(`gave ${comeback ? "again " : ""}${!rules.gaveEvent && amt ? amt + " in total " : ""}${span(rules.gaveFrom, rules.gaveTo)}${comeback ? " after going quiet" : ""}`);
   if (amt && !rules.gaveEvent && !(rules.gaveFrom || rules.gaveTo)) w.push(`gave ${amt} in all`);
   if (rules.notGaveFrom || rules.notGaveTo) w.push(`nothing ${span(rules.notGaveFrom, rules.notGaveTo)}`);
   const cName = id => ((ctx.campaigns || []).find(c => c.id === id) || {}).name || "one campaign";
@@ -486,10 +497,12 @@ export function listSentence(count, names = [], words = []) {
   const n = count < 10 ? WORDS[count] : Number(count).toLocaleString("en-US");
   const said = (words || []).filter(w => !/marked deceased/.test(w)).map((w, i) => (i === 0 ? w.charAt(0).toLowerCase() + w.slice(1) : w));
   if (!count) return said.length ? `Nobody on file today matches ${said.length === 1 ? "that" : "all of these"} (${said.join(", ")}), so no one is listed.` : "Nobody on file matches these filters today.";
-  const top = (names || []).filter(Boolean).slice(0, 3);
-  if (count === 1) return top.length ? `One person matches, ${top[0]}.` : "One person matches.";
-  if (!top.length) return `${n} people match.`;
-  return count <= 3 ? `${n} people match, ${andList(top)}.` : `${n} people match, led by ${andList(top)}.`;
+  // ATLAS-20 item 5: the count says what it counted ("Five people match (gave more than $500 in total in November 2026)").
+  const what = said.length ? ` (${said.join(", ")})` : "";
+  const top = [...new Set((names || []).filter(Boolean))].slice(0, 3);   // a person filed twice is named once here
+  if (count === 1) return top.length ? `One person matches${what}, ${top[0]}.` : `One person matches${what}.`;
+  if (!top.length) return `${n} people match${what}.`;
+  return count <= 3 ? `${n} people match${what}, ${andList(top)}.` : `${n} people match${what}, led by ${andList(top)}.`;
 }
 export function refusalSentence(what) {
   return `${CANT_FILTER}${what && what !== "unread" ? ` (${String(what).slice(0, 80)})` : ""}. Nothing was changed, and we've noted the question.`;

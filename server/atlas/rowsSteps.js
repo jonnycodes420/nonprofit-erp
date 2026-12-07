@@ -13,10 +13,13 @@ const POP = require("./populations");
 const A = require("../shared/auditTrail");
 
 const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention", "screen_count", "today_plan",
-  "briefing", "biggest_donor", "week_changes", "other_org", "lifetime_total", "donor_rank", "recurring_trouble", "compare_two", "year_end", "closest_figure"]);   // ATLAS-19   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
+  "briefing", "biggest_donor", "week_changes", "other_org", "lifetime_total", "donor_rank", "recurring_trouble", "compare_two", "year_end", "closest_figure", "refunds", "no_email", "gift_list", "person_gifts", "fund_totals"]);   // ATLAS-20   // ATLAS-19   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
 
 // The steps her words make, or null. `prior`: AN.priorContext's (the request before).
 function read(text, prior) {
+  // ATLAS-20 item 4: "the second one" after a list is that person (pickFollow.js), never a name to look up.
+  const pick = require("./pickFollow").read(text, prior);
+  if (pick) return pick;
   // ATLAS-18 item 5: "which was better and by how much?" compares the two figures already said (compareTwo.js).
   const cmp = require("./compareTwo").read(text, prior);
   if (cmp) return [cmp];
@@ -25,6 +28,11 @@ function read(text, prior) {
   // ATLAS-17 items 5, 2, 6: a briefing or a question in several known parts (briefing.js), "who is our biggest donor"
   // (biggestDonor.js), "what changed this week" (weekChanges.js), each before the single-count readers.
   // ATLAS-19 item 3: year-end is the Year-end card's figure (yearEnd.js), before a briefing or a person's brief reads it.
+  // ATLAS-20 item 1: a question about refunds is counted (refundsAsk.js), never refused as a request to refund.
+  // ATLAS-20 item 5: donors with no email are Communications' own split (noEmailAsk.js).
+  // ATLAS-20 item 4: a list of gifts, a person's or each above an amount, is its rows (giftList.js).
+  const rf = require("./refundsAsk").read(text) || require("./noEmailAsk").read(text) || require("./giftList").read(text) || require("./fundTotals").read(text);   // ATLAS-20 item 1: each fund (fundTotals.js)
+  if (rf) return [rf];
   const edge = require("./yearEnd").read(text) || require("./briefing").read(text) || require("./biggestDonor").read(text) || require("./weekChanges").read(text);
   if (edge) return [edge];
   // ATLAS-18 items 1, 3, 6: the org's lifetime total (Finance's All time), a lifetime threshold or ranking counted in
@@ -64,6 +72,10 @@ async function run(st, { log, save, get, query, orgId, parse, role, opener = nul
   else if (st.kind === "lifetime_total") out = await require("./lifetimeTotal").run(st, { query, orgId });   // ATLAS-18
   else if (st.kind === "donor_rank") out = await require("./donorRank").run(st, { get });
   else if (st.kind === "year_end") out = await require("./yearEnd").run(st, { get });   // ATLAS-19 item 3
+  else if (st.kind === "refunds") out = await require("./refundsAsk").run(st, { query, orgId });   // ATLAS-20 item 1
+  else if (st.kind === "gift_list" || st.kind === "person_gifts") out = await require("./giftList").run(st, { query, orgId });   // ATLAS-20 item 4
+  else if (st.kind === "fund_totals") out = await require("./fundTotals").run(st, { query, orgId });   // ATLAS-20 item 1
+  else if (st.kind === "no_email") out = await require("./noEmailAsk").run(st, { query, orgId });   // ATLAS-20 item 5
   else if (st.kind === "closest_figure") out = await require("./closestFigure").run(st, { query, orgId });   // ATLAS-19 item 1
   else if (st.kind === "recurring_trouble") out = await require("./recurringTrouble").run(st, { get });
   else if (st.kind === "compare_two") out = await require("./compareTwo").run(st, { query, orgId, parse });

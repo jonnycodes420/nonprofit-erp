@@ -10,7 +10,7 @@ import { offerUndo } from "./EditHistory";
 import { orgTodayPlus } from "../lib/orgToday";
 import { fmtDayShort } from "../lib/taskDue";
 import { completeTask, completeCall } from "../lib/completeTask";
-import { TASK_VIEWS, TASK_KINDS, NEEDS_OUTCOME, recurPhrase, addDays, weekdayOf } from "../../../shared/taskShape.js";
+import { TASKS_COUNTED, TASK_VIEWS, TASK_KINDS, NEEDS_OUTCOME, recurPhrase, addDays, weekdayOf } from "../../../shared/taskShape.js";
 import { greetingName, greetingLine } from "../../../shared/greeting.js";
 import { useChanged } from "../lib/changes";   // STALE-1: the one channel (told() is in it)
 import { dueNowWords } from "../lib/taskBadge";
@@ -206,6 +206,8 @@ export function Tasks({ data, setData, isReadOnly, onNavigate, initialScope, ini
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
         <div>
           <PageTitle main="Your" accent="tasks." />
+          {/* ATLAS-20 item 5: what this page lists, the same sentence Atlas's task count ends with. */}
+          <div data-testid="tasks-counted" style={{ fontSize: 12.5, color: T.ink3, marginTop: 4, maxWidth: 620 }}>{TASKS_COUNTED}</div>
           {/* FLOWS-18 (W-1117-Volunteers-19): the morning email as it really is: her switch and the org's staff mail. */}
           {mail && <div data-testid="tasks-morning-email" data-state={mail.state} style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>
             {morningEmailSentence(mail, "tasks") + (mail.on ? "" : " ")}

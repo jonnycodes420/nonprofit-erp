@@ -63,6 +63,11 @@ export function addDays(day, n) { const d = asDate(day); if (!d) return null; d.
 export function daysBetween(a, b) { const x = asDate(a), y = asDate(b); return x && y ? Math.round((y - x) / 86400000) : null; }
 export function weekdayOf(day) { const d = asDate(day); return d ? d.getUTCDay() : null; }
 
+// ATLAS-20 item 5 · WHAT THE TASKS PAGE LISTS, in one sentence the page shows and Atlas's count says ("Counted:").
+// Jarvis (6 Dec): "Overdue tasks 124 (Atlas counts all not done tasks due before Dec 7) vs Tasks page 84 (next step
+// tasks only)". Both read GET /tasks/counts now; this sentence says what that is.
+export const TASKS_COUNTED = "Tasks lists every task that is not done: the next step on each person's thread and the tasks added by hand. Mine is yours and the ones nobody owns; a deleted person's tasks are left out.";
+
 // ── The views ──────────────────────────────────────────────────────────────
 // Every task is in exactly ONE view. Upcoming is the next seven days; past
 // that is Later. The server's SQL (routes/crm.js TASK_VIEW_SQL) says the same
