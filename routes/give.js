@@ -3,17 +3,26 @@
 // FIX-1 split: these routes and the helpers only they use were moved here
 // VERBATIM from server.js. Nothing in them changed.
 //
+// SPLIT-3: the routes are moving on, family by family, VERBATIM into
+// server/give/<family>.js (each marked "SPLIT-3: moved VERBATIM"). A new
+// giving route goes in its family's file, never here.
+//
 // How it is wired, so it behaves exactly as it did inside server.js:
-//   * Each router below is mounted in server.js with app.use(...) at the place
-//     its first route used to be declared, so it keeps its place in the stack
-//     (before or after the same middleware, before or after the same routes).
+//   * server.js mounts routers.r0 and routers.r1 at the place their first
+//     route used to be declared, so they keep their place in the stack.
+//   * Inside them, the SPLIT-3 layout below puts each family's routers and
+//     the stretches still written here in the order the routes had in the
+//     one file, so Express tries every route in the same order
+//     (scripts/ci/route-diff.js checks it against main).
 //   * server.js calls mount() once, at the end of boot, when every binding the
-//     code below reads exists. `app` inside mount() is the current router, so
-//     the unchanged `app.get(...)` lines register on it.
+//     code reads exists. It mounts the moved modules, then what is still here.
+//     `app` is the current router, so the unchanged `app.get(...)` lines
+//     register on it.
 //   * `__dirname` is server.js's own, so every path built from it resolves as
 //     before; a relative require()/import() reads "../x" because it resolves
 //     against this file, one folder down (readSource reads it back as "./x").
-// Tests read this file through readSource("server.js") (scripts/lib/readSource.js).
+// Tests read this file through readSource("server.js") (scripts/lib/readSource.js);
+// readSource("routes/give.js") reads it whole, as it was before SPLIT-3.
 const { storedCentsOr0 } = require("../server/money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const express = require("express");
 const NUMBERS = require("../shared/numbers");   // NUMBERS-3: one core, many faces (the portal's numbers are the profile's)
@@ -34,7 +43,21 @@ const SEND_PLAN = require("../server/mail/sendPlan");   // SENDS-2: more than on
 const routers = {
   r0: express.Router(),
   r1: express.Router(),
+  // SPLIT-3: the stretches of r0 and r1 still written in this file, each placed below
+  r1_1: express.Router(),
+  r1_2: express.Router(),
+  r1_3: express.Router(),
 };
+// SPLIT-3 layout: the order Express tries them in. Each family's routes sit at
+// the place they held in the one file, so two routes that can answer the same
+// request keep their order (scripts/ci/route-diff.js checks it against main).
+routers.r0.use(require("../server/give/public").routers.r0);
+routers.r1.use(routers.r1_1);
+routers.r1.use(require("../server/give/public").routers.r1);
+routers.r1.use(routers.r1_2);
+routers.r1.use(require("../server/give/public").routers.r1_2);
+routers.r1.use(routers.r1_3);
+// SPLIT-3 end
 
 // Allowlisted video providers, server-side ID parsing ONLY (§4). Module scope
 // and exported: the media library (routes/media.js) adds videos through it.
@@ -51,32 +74,26 @@ function parseVideoRef(url) {
 
 function mount(ctx) {
 const {
-  ASSET_ID_RE, CARD_CHECK_BUDGET, DONOR_ACCOUNTS_ENABLED, DONOR_MAIL_ADDR, GIVE_MONTHLY_DEFAULT,
-  GIVE_ONETIME_DEFAULT, GIVE_THEME_COLS, NETWORK_SIGNUP_ENABLED, PORTAL_CARD_STYLES,
-  PORTAL_TYPE_PAIRINGS, RECOVERY_SECRET, accountEmailLimiter, accountIpLimiter, actor,
-  addOrgLimiter, bcrypt, brandEmailHeaderHtml, buildCardUpdateUrl, bumpFormEvent,
-  checkThemeImageDimensions, checkWriteAccess, classifySourceError, computeRecoveryRate,
-  consumerEmailHtml, crypto, directorySearchLimiter, displayNameCase, donateLimiter, donorAudit,
-  donorFacingOrgName, donorFromAddress, donorMailDecision, donorSendOpts, einLookup,
-  ensureOrgLedger, escHtmlWf, escapeHtml, express, foldEmail, formConfigMod, fromWithDisplayName,
-  // GIVE-2 — the pure money modules (rates, footing, smart amounts, employer
-  // match) and the one public cover-fee payload every giving page shows.
-  footingMod, employerMatchMod, ratesMod, smartAmountsMod, coverFeePayload, campaignPageMod,
-  signReconnectToken, verifyReconnectToken, withSmartAmounts,
-  fundraiserManageLimiter, getThemeAsset, giveThemePayload, invitationLimiter, linkAccountEmail,
-  logRecoveryEvent, logRecurringChange, networkSignupLimiter, normalizeAccent, normalizeTint,
-  normalizeUploadImage, notifyExpiringCards, notifyUserOnce, orgOwns, orgSendingIdentity, orgTime,
-  orgToday, orgTz, parseCrop, portalCardTheme, portalLinkEmailLimiter, portalLinkIpLimiter,
+  accountEmailLimiter, accountIpLimiter, actor, addOrgLimiter, ASSET_ID_RE, bcrypt, brandEmailHeaderHtml,
+  buildCardUpdateUrl, bumpFormEvent, campaignPageMod, CARD_CHECK_BUDGET, checkThemeImageDimensions,
+  checkWriteAccess, classifySourceError, computeRecoveryRate, consumerEmailHtml, coverFeePayload, crypto,
+  directorySearchLimiter, displayNameCase, donateLimiter, DONOR_ACCOUNTS_ENABLED, DONOR_MAIL_ADDR,
+  donorAudit, donorFacingOrgName, donorFromAddress, donorMailDecision, donorSendOpts, einLookup,
+  employerMatchMod, ensureOrgLedger, escapeHtml, escHtmlWf, express, foldEmail, footingMod, formConfigMod,
+  fromWithDisplayName, fundraiserManageLimiter, getThemeAsset, GIVE_MONTHLY_DEFAULT, GIVE_ONETIME_DEFAULT,
+  GIVE_THEME_COLS, giveThemePayload, ingestPosSale, linkAccountEmail, logRecoveryEvent, logRecurringChange,
+  NETWORK_SIGNUP_ENABLED, networkSignupLimiter, normalizeAccent, normalizeTint, normalizeUploadImage,
+  notifyExpiringCards, notifyUserOnce, orgOwns, orgSendingIdentity, orgTime, orgToday, orgTz, parseCrop,
+  PORTAL_CARD_STYLES, PORTAL_TYPE_PAIRINGS, portalCardTheme, portalLinkEmailLimiter, portalLinkIpLimiter,
   portalMutationLimiter, portalTimeline, processDunning, processGivingSources, pruneThemeAssets,
-  pruneUnreferencedAssets, publicAppUrl, purgeExpiredAssets, putThemeAsset, query,
-  recordAssetPointerHistory, recordGift, refreshCardsOnFile, requireAdmin, requireAuth, requireFlag,
-  resend, resolveWidgetsPublic, run, sendDonorLifecycleEmail, sendDunningEmail, signToken,
-  slugifyGivingPage, sourceAdapters, sourceConfig, sourceErrorSentence, stripe,
-  ingestPosSale,
-  stripeChargesEnabled, sustainerFileFacts, sweepMissedRecurring, sweepQuietConnections, syncSource, testMode, toCents,
-  toDollars, uploadImageError, uuid, validateStoryBlocks, widgetMod, withAdvisoryLock, wrap,
+  pruneUnreferencedAssets, publicAppUrl, purgeExpiredAssets, putThemeAsset, query, ratesMod,
+  recordAssetPointerHistory, recordGift, RECOVERY_SECRET, refreshCardsOnFile, requireAdmin, requireAuth,
+  requireFlag, resend, resolveWidgetsPublic, run, sendDonorLifecycleEmail, sendDunningEmail,
+  signReconnectToken, signToken, slugifyGivingPage, smartAmountsMod, sourceAdapters, sourceConfig,
+  sourceErrorSentence, stripe, stripeChargesEnabled, sustainerFileFacts, sweepMissedRecurring,
+  sweepQuietConnections, syncSource, testMode, toCents, toDollars, uploadImageError, uuid,
+  validateStoryBlocks, verifyReconnectToken, widgetMod, withAdvisoryLock, withSmartAmounts, wrap,
 } = ctx;
-let app = routers.r0;
 
 // BUILD-57 §2a (real-Stripe finding): a Checkout-born subscription's product
 // is auto-created, INACTIVE, and IMMUTABLE ("created by Stripe automatically
@@ -115,51 +132,7 @@ function normalizeSourceConfig(raw) {
   }
   return out;
 }
-
-// ── Request an invitation (public — invitation pivot, 2026-08-06) ──────────
-// The landing/invitation form. No CAPTCHA by design (trust cost on a
-// credibility page): a hidden honeypot field + a minimum-fill-time check
-// stand in for it. Both bot signals return the SAME success response as a
-// real submission — never tip a bot off that it was filtered — they just
-// store nothing and email no one.
-app.post("/invitation-request", invitationLimiter, wrap(async (req, res) => {
-  const { name, email, organization, role, donorBand, hardestPart, website, elapsedMs } = req.body || {};
-  const clean = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-  const n = clean(name, 120), e = clean(email, 200), org = clean(organization, 200);
-  if (!n || !e || !org) return res.status(400).json({ error: "name, email, and organization are required" });
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return res.status(400).json({ error: "That email doesn't look right" });
-
-  // Honeypot: `website` is a visually-hidden field no human sees. Timing: the
-  // client reports ms since the form rendered; a sub-3s fill is not a person.
-  const isBot = !!clean(website, 500) || (elapsedMs !== undefined && Number(elapsedMs) < 3000);
-  if (!isBot) {
-    const id = newId("invreq");
-    await run(
-      `INSERT INTO invitation_requests (id, name, email, organization, role, donor_band, hardest_part)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [id, n, e, org, clean(role, 120) || null, clean(donorBand, 40) || null, clean(hardestPart, 2000) || null]
-    );
-    // Notify the founder — fire-and-forget; the stored row is the source of
-    // truth, a mail failure must never fail the request.
-    if (process.env.RESEND_API_KEY) {
-      const founderEmail = process.env.FOUNDER_EMAIL || "jonathan@stewardapp.dev";
-      const esc = s => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      resend.emails.send({
-        from: "Steward <noreply@stewardapp.dev>",
-        to: founderEmail,
-        replyTo: e,   // BUILD-88c C.1 — the SDK ignores `reply_to`; see donorSendOpts
-        subject: `Invitation request · ${org}`,
-        html: `<div style="font-family:Georgia,serif;line-height:1.7;color:#0f1a12">
-          <p><strong>${esc(n)}</strong> (${esc(e)})<br/>${esc(org)}${role ? " · " + esc(clean(role, 120)) : ""}</p>
-          <p>Donor database: ${esc(clean(donorBand, 40) || "not answered")}</p>
-          <p>Hardest part of keeping donors: ${esc(clean(hardestPart, 2000) || "Not set")}</p>
-        </div>`,
-      }).catch(err => console.error("invitation-request notify failed:", err?.message || err));
-    }
-  }
-  res.json({ received: true });
-}));
-app = routers.r1;
+let app = routers.r1_1;
 
 // The history. Newest first, read only.
 
@@ -1187,66 +1160,6 @@ const PROPOSAL_KIND_LABELS = {
   frequency: "change how often your recurring gift repeats",
   card_update: "update the card on your recurring gift",
 };
-
-// ── Tracking pixel (no auth) ───────────────────────────────────────────────
-app.get("/track/:recipientId/open.gif", wrap(async (req, res) => {
-  const { recipientId } = req.params;
-  const wasAlreadyOpen = await query("SELECT opened_at FROM campaign_recipients WHERE id=?", [recipientId]);
-  const alreadyOpened = wasAlreadyOpen[0]?.opened_at != null;
-  await run("UPDATE campaign_recipients SET opened_at = NOW() WHERE id = ? AND opened_at IS NULL", [recipientId]);
-  // Count UNIQUE opens only — this counter is divided by recipient_count as
-  // "open rate" in the UI, so counting every pixel refetch inflated rates
-  // (and could push them past 100%). BUILD-06 Phase C fix.
-  if (!alreadyOpened) {
-    await run(
-      `UPDATE campaigns SET open_count = open_count + 1
-       WHERE id = (SELECT campaign_id FROM campaign_recipients WHERE id = ?)`,
-      [recipientId]
-    );
-  }
-
-  // Log interaction + engagement intelligence (fire-and-forget)
-  if (!alreadyOpened) {
-    (async () => {
-      try {
-        const recRows = await query(
-          `SELECT cr.email, cr.donor_id, c.name AS campaign_name, c.org_id
-           FROM campaign_recipients cr JOIN campaigns c ON c.id=cr.campaign_id WHERE cr.id=?`,
-          [recipientId]
-        );
-        if (!recRows.length) return;
-        const rec = recRows[0];
-        const donorId = rec.donor_id || (rec.email
-          ? (await query("SELECT id FROM donors WHERE org_id=? AND email ILIKE ?", [rec.org_id, rec.email]))[0]?.id
-          : null);
-        if (!donorId) return;
-        const today = orgToday(await orgTz(rec.org_id));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
-        await run("INSERT INTO interactions (id,org_id,donor_id,type,note,date) VALUES (?,?,?,'email',?,?)",
-          [newId("i"), rec.org_id, donorId, `Opened campaign: ${rec.campaign_name}`, today]);
-        // Check last 3 email interactions for engagement signals
-        const recent = await query(
-          "SELECT note FROM interactions WHERE donor_id=? AND org_id=? AND type='email' ORDER BY date DESC NULLS LAST, created_at DESC LIMIT 3",
-          [donorId, rec.org_id]
-        );
-        const opens = recent.filter(r => r.note?.startsWith("Opened"));
-        if (opens.length >= 2) {
-          await run(`UPDATE donors SET notes = CASE WHEN notes NOT LIKE '%High engagement%'
-            THEN TRIM(COALESCE(notes||' | ','') || 'High engagement, opened last 2+ emails')
-            ELSE notes END WHERE id=? AND org_id=?`, [donorId, rec.org_id]);
-        } else if (opens.length === 0 && recent.length >= 3) {
-          await run(`UPDATE donors SET notes = CASE WHEN notes NOT LIKE '%Low email engagement%'
-            THEN TRIM(COALESCE(notes||' | ','') || 'Low email engagement, consider phone outreach')
-            ELSE notes END WHERE id=? AND org_id=?`, [donorId, rec.org_id]);
-        }
-      } catch (e) { /* non-critical */ }
-    })();
-  }
-
-  const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
-  res.setHeader("Content-Type", "image/gif");
-  res.setHeader("Cache-Control", "no-cache, no-store");
-  res.end(gif);
-}));
 async function uniqueGivingPageSlug(orgId, base, excludeId) {
   let slug = base, n = 1;
   while (true) {
@@ -1258,6 +1171,7 @@ async function uniqueGivingPageSlug(orgId, base, excludeId) {
     slug = `${base}-${n}`;
   }
 }
+app = routers.r1_2;
 
 // Admin list — includes the same real, live SUM(gifts.amount) used by the
 // public page's progress bar, so the manager list never shows a number that
@@ -3731,49 +3645,7 @@ app.post("/auction/pay/:token", donateLimiter, express.urlencoded({ extended: fa
   await donateHandler(inner, shim);
   if (!answered) back();
 }));
-
-// ── Demo request (no auth — public landing page) ──────────────────────────
-app.post("/demo-request", wrap(async (req, res) => {
-  const { name, email, orgName, orgSize, challenge } = req.body;
-  if (!name || !email) return res.status(400).json({ error: "Name and email required" });
-
-  // Store in DB for reference
-  await run(
-    `CREATE TABLE IF NOT EXISTS demo_requests (
-      id TEXT PRIMARY KEY,
-      name TEXT, email TEXT, org_name TEXT,
-      org_size TEXT, challenge TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
-    )`
-  );
-  await run(
-    `INSERT INTO demo_requests (id, name, email, org_name, org_size, challenge)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [uuid(), name, email, orgName || "", orgSize || "", challenge || ""]
-  );
-
-  // Send notification email via Resend HTTP API
-  const notifyTo = process.env.DEMO_NOTIFY_EMAIL;
-  if (notifyTo && process.env.RESEND_API_KEY) {
-    try {
-      const from = process.env.DEMO_SMTP_FROM || "onboarding@resend.dev";
-      const { error } = await resend.emails.send({
-        from,
-        to: notifyTo,
-        subject: `New Steward demo request · ${name} (${orgName || "unknown org"})`,
-        html: `<p><strong>New demo request:</strong></p>
-               <p>Name: ${name}<br>Email: ${email}<br>Org: ${orgName}<br>Size: ${orgSize}<br>Challenge: ${challenge}</p>`,
-      });
-      if (error) throw new Error(error.message);
-    } catch (e) {
-      console.error("Demo notify email failed:", e.message);
-    }
-  }
-
-  // SALES-2 item 7: the request lands in Steward's sales CRM AFTER this answer, which is unchanged.
-  const INBOUND = require("../server/admin/sales/inbound");
-  res.json(INBOUND.PLANT === "demoresp" ? { success: true, crm: true } : { success: true });   // the planted defect (tests only) changes it
-  INBOUND.after(query, run, { source: "demo", name, email, orgName, note: [orgSize && `Size: ${orgSize}`, challenge].filter(Boolean).join(". ") });
-}));
+app = routers.r1_3;
 
 // Ops/test hook — same bar as /recurring/process-dunning. {dryRun} composes
 // without sending or stamping; {today} pins the month so the window is
@@ -7815,5 +7687,16 @@ app.get("/network/application", requireAuth, wrap(async (req, res) => {
   });
 }));
 }
+// SPLIT-3 mountAll: the modules moved out of this file, mounted before what is
+// still here, each handing back what the ones after it read (helpers first).
+const MODULES = [
+  "../server/give/public",
+];
+function mountAll(ctx) {
+  const shared = Object.assign({}, ctx, { parseVideoRef });
+  for (const m of MODULES) Object.assign(shared, require(m).mount(shared));
+  mount(shared);
+}
+// SPLIT-3 end
 
-module.exports = { routers, mount, parseVideoRef };
+module.exports = { routers, mount: mountAll, parseVideoRef };
