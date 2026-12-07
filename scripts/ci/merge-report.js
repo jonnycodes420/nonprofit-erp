@@ -132,7 +132,11 @@ function main() {
   if (mdOut) { fs.mkdirSync(path.dirname(path.resolve(mdOut)), { recursive: true }); fs.writeFileSync(mdOut, md); }
   if (jsonOut) { fs.mkdirSync(path.dirname(path.resolve(jsonOut)), { recursive: true }); fs.writeFileSync(jsonOut, JSON.stringify({ today, ...v }, null, 1) + "\n"); }
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n" + md);
-  if (v.green) { console.log(`${G}GREEN: all ${v.suites} suites passed on their first run, in every shard.${Z}`); return 0; }
+  if (v.green) {
+    // Never "all passed first time" when a quarantined suite needed its retry or failed.
+    console.log(`${G}GREEN: ${v.quarantined.length ? `${v.firstTime} of ${v.suites} suites passed on their first run; ${v.quarantined.length} quarantined did not gate.` : `all ${v.suites} suites passed on their first run, in every shard.`}${Z}`);
+    return 0;
+  }
   console.log(`${R}NOT GREEN: ${v.reds.length} red (${[...new Set(v.reds.map(r => r.kind))].join(", ")}). ${v.firstTime} of ${v.suites} suites passed on their first run.${Z}`);
   return 1;
 }
