@@ -267,7 +267,9 @@ function publicAnswer(a) {
   // ATLAS-8: a why answer's people, each with their reason and what is at stake, and the total of what is drawn.
   if (a.type === "why") return { type: "why", count: a.count, more: a.more, total: a.total, totalCents: a.totalCents, definition: a.definition, stakeWord: a.stakeWord || null,   // ATLAS-9: "lifetime" on a population's call list
     people: (a.people || []).map(p => ({ donorId: p.donorId, name: p.name, reason: p.reason, atStake: p.atStake, cents: p.cents })) };
-  if (a.type === "figure") return { type: "figure", parts: a.parts };   // ATLAS-8: a Home figure, each part named
+  // ATLAS-8: a Home figure, each part named. ATLAS-20b: a figure with no parts is no figure (the line still says it); the
+  // browser draws `parts`, and a saved answer without them broke the panel on every open of the conversation it was kept in.
+  if (a.type === "figure") return Array.isArray(a.parts) && a.parts.length ? { type: "figure", parts: a.parts } : null;
   // ATLAS-11 item 1: "Did you mean Annual Fund 2026 or Annual Fund 2025?", each a question she can send with one press.
   if (a.type === "choices") return { type: "choices", options: (a.options || []).map(o => ({ label: o.label, ask: o.ask })) };
   return null;

@@ -38,6 +38,7 @@ export default function AtlasAnswer({ line, onGo, onAsk, busy }) {
   );
   // ATLAS-8: a why answer draws every person behind its total: their reason and what is at stake,
   // and the total of the rows drawn, footing to the cent. A Home figure draws each of its parts.
+  if (a.type === "figure" && !(Array.isArray(a.parts) && a.parts.length)) return null;   // ATLAS-20b: no parts, nothing to draw (never a crash)
   if (a.type === "figure") return (
     <dl data-testid="atlas-figure" style={{ margin: "6px 0 0", display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 12px", fontSize: 13 }}>
       {a.parts.map(p => <div key={p.label} style={{ display: "contents" }}><dt style={quiet}>{p.label}</dt><dd data-testid="atlas-figure-part" style={{ margin: 0, color: T.ink, fontVariantNumeric: "tabular-nums" }}>{p.source && p.source.key
