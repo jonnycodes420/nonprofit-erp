@@ -28,6 +28,11 @@ run(async () => {
   }
   const f = said(await askAtlas(tok, "What is our total by fund?"));
   ok('"What is our total by fund?": each fund, together $510', /^By fund/.test(f) && /Together \$510\b/.test(f), f);
-  const r = said(await askAtlas(tok, "How many gifts were refunds this year?"));
+  const rq = await askAtlas(tok, "How many gifts were refunds this year?");
+  const r = said(rq);
+  // ATLAS-20b: the answer the panel draws is its parts; a figure without them broke Atlas on every reopen (staging, 075246b).
+  const fig = ((rq.lines || []).find(l => l.answer && l.answer.type === "figure") || {}).answer;
+  ok('"How many gifts were refunds this year?": the figure the panel draws has its parts, 3 rows and $130 returned',
+    !!fig && Array.isArray(fig.parts) && fig.parts.some(p => Number(p.count) === 3) && fig.parts.some(p => Number(p.cents) === 13000), fig);
   ok('"How many gifts were refunds this year?": 3 refund rows, $130 returned, on 2 gifts', /^3 refund rows/.test(r) && /\$130 returned/.test(r) && /on 2 gifts refunded/.test(r), r);
 });
