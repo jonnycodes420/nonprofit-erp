@@ -25,6 +25,8 @@ on:
 
 permissions:
   contents: read
+  issues: write   # SIGNAL-1: a red night opens an issue labelled `load`, and nothing else
+  actions: read   # SIGNAL-1: to name the steps that failed in that issue
 
 concurrency:
   group: load-nightly
@@ -97,6 +99,11 @@ jobs:
           done
           curl -sf http://localhost:5601/ready >/dev/null || { echo "The web never became ready."; tail -80 load/server.log; exit 1; }
           PORT=5605 DB_POOL_MAX=5 nohup node worker.js > load/worker.log 2>&1 &
+          # SIGNAL-1: the seed waits for the worker's own boot too (its schema
+          # pass logged "lock busy" through the Dec 5 seed); the seed then waits
+          # for the background index builds before its ANALYZE (scripts/load/ten-orgs.js).
+          for i in $(seq 1 90); do curl -sf http://localhost:5605/ready >/dev/null && break; sleep 2; done
+          curl -sf http://localhost:5605/ready >/dev/null || echo "::warning::the worker did not say /ready in 180 s; seeding anyway"
           echo "web and worker up"
 
       - name: Seed ten orgs of made-up people
@@ -120,3 +127,22 @@ jobs:
           name: load-summary
           path: load/
           if-no-files-found: ignore
+
+      # ── SIGNAL-1 · A RED NIGHT HAS A NAME ON IT ──────────────────────────
+      # Every red night opens an issue labelled `load`, with the run's link and
+      # the steps that failed, so it is explained (a cause written on it, then
+      # closed) or fixed, never just the colour of the morning. One issue per
+      # run; a re-run of the same run comments on it instead.
+      - name: A red night opens an issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create load --repo "$GITHUB_REPOSITORY" --color C9A84C --description "A red nightly load run, until its cause is written down" 2>/dev/null || true
+          failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[].steps[] | select(.conclusion == "failure") | "- " + .name' || true)
+          title="Load night red: $(date -u +%Y-%m-%d) on ${GITHUB_SHA:0:7}"
+          body=$(printf 'The nightly load run went red.\n\nRun: %s\n\nSteps that failed:\n%s\n\nThe per-route table is in the run summary and the `load-summary` artifact. Write the cause here (real slowness, a deadlock, or only the test) and close this when it is fixed or explained. Causes found so far: docs/history/SIGNAL-1.md.\n' "$RUN_URL" "${failed:-(none read)}")
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --label load --state all --search "$GITHUB_RUN_ID in:body" --json number --jq '.[0].number' || true)
+          if [ -n "$existing" ]; then gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "Attempt $GITHUB_RUN_ATTEMPT of $RUN_URL is red again."
+          else gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label load --body "$body"; fi

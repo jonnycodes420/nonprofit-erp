@@ -67,7 +67,19 @@ async function seed() {
       console.log(`  ${o.id} ${o.donors} people ${(ms / 1000).toFixed(1)}s`);
     }
   }));
-  await pool.query("ANALYZE");
+  // SIGNAL-1: the web's boot builds indexes CONCURRENTLY in the background
+  // (server/db/scale4Indexes.js, list5Indexes.js). A database-wide ANALYZE
+  // while one runs deadlocks with it (Nov 28-30, Dec 5). Wait for the builds,
+  // and retry a deadlock: this is the harness, prod never runs either here.
+  for (let i = 0; i < 300; i++) {
+    const { rows } = await pool.query(`SELECT COUNT(*)::int AS building FROM pg_stat_progress_create_index`);
+    if (!rows[0].building) break;
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  for (let i = 1; ; i++) {
+    try { await pool.query("ANALYZE"); break; }
+    catch (e) { if (e.code !== "40P01" || i >= 5) throw e; console.log(`  ANALYZE deadlocked with a background index build; trying again (${i})`); await new Promise(r => setTimeout(r, 2000 * i)); }
+  }
   console.log(`seeded ${ORGS.length} orgs in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
   await pool.end();
 }

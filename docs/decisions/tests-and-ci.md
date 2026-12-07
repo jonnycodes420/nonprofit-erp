@@ -223,6 +223,19 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   `tenant-matrix`, `security`, and any suite whose file says `@no-retry`
   (`tests/lib/retryPolicy.js`); Repeat sets `SHARD_RETRY=0` so it counts every red run. The
   retry is not a fix: a flake on the list still gets a FLAKE build.
+- **Green means every suite in every shard passed on its first run (SIGNAL-1).** The retry still
+  runs, but a pass on it is red in the merge report (`scripts/ci/merge-report.js`, the last step of
+  `test`), by name, with the first run's error. The report reads every attempt of the run, so a red
+  shard re-run to green stays red with its attempt named; it counts every shard job's conclusion,
+  not only its result file, so a killed shard is red. An attempt that stopped at setup before any
+  suite ran is a note, not a red. `npm run affected` runs with `SHARD_RETRY=0` and its last line
+  says "not green" on any red, touched or not.
+- **A flaky suite is fixed or quarantined, and a quarantine ends (SIGNAL-1).** `tests/quarantine.json`:
+  suite, cause, added, until (at most 28 days on). A quarantined suite still runs and is reported
+  yellow; on its until day it gates again. tenant-matrix and security are never quarantined, and a
+  refused entry is itself red. Fix the suite and delete its line; never move a date to keep one.
+- **A red load night opens an issue labelled `load` (SIGNAL-1),** with the run's link and the
+  failed steps. Its cause is written on the issue before it closes.
 - **A run never removes a lock it does not own (FIX-58).** Every lock goes through
   `tests/lib/battery-lock.sh`: release checks the pid is ours, and a stale lock is taken over only
   under `<lock>.takeover` after re-reading its pid (two waiters on one dead owner used to delete

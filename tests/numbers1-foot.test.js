@@ -196,7 +196,9 @@ async function step(o, s) {
     case "editAmount": {
       if (!g || Number(g.amount) <= 0) return "edit amount: no gift";
       const amount = money(r);
-      expect(await api("PUT", `/gifts/${g.id}`, o.tok, { amount }), [200], "edit amount");
+      // SIGNAL-1: a random amount can be far outside the org's pattern, which the edit now asks
+      // about (409 far_outside, PR #662). This suite checks the sums, not the ask: answer it.
+      expect(await api("PUT", `/gifts/${g.id}`, o.tok, { amount, confirmFarOutside: true }), [200], "edit amount");
       return `edit ${g.id} amount to $${amount}`;
     }
     case "editDate": {
