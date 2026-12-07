@@ -3039,6 +3039,54 @@
    "why": "orgTotal read the count clause and 'so far' as part of the period; now the count is a second facet from the same figure source"
   },
   {
+   "id": "W-1207-Atlas-01",
+   "status": "fixed",
+   "build": "ATLAS-20",
+   "test": "tests/fleet/W-1207-Atlas-01.test.js",
+   "words": "'How many gifts were refunds this year?' returned 0 while Finance shows 3 refund rows totaling $130; by fund total $180,810.70 vs Posted $180,780.70",
+   "why": "refunds were refused as a money action and never counted; 'by fund' named only the leading fund or read 'each fund' as a campaign. Now refundsAsk.js counts Finance's refund rows and fundTotals.js answers each fund from the gifts figure source, every refund on its day"
+  },
+  {
+   "id": "W-1207-Atlas-02",
+   "status": "fixed",
+   "build": "ATLAS-20",
+   "test": "tests/fleet/W-1207-Atlas-02.test.js",
+   "words": "'Who gave more than $500 in November?' returned nobody; tiles read 'Gave more than $1,000 in all, in Their Lifetime'",
+   "why": "showMe read the month as part of the amount's words; now a month sets the period of the summed amount and the answer says 'in total in November 2026'"
+  },
+  {
+   "id": "W-1207-Atlas-03",
+   "status": "fixed",
+   "build": "ATLAS-20",
+   "test": "tests/fleet/W-1207-Atlas-03.test.js",
+   "words": "'How much did we raise this month last year?' answered this December, not December 2025 ($25, 1 gift)",
+   "why": "periodOf had no 'this month last year' or 'the same month last year'; both now read the same month a year back, in org time"
+  },
+  {
+   "id": "W-1207-Atlas-04",
+   "status": "fixed",
+   "build": "ATLAS-20",
+   "test": "tests/fleet/W-1207-Atlas-04.test.js",
+   "words": "'Tell me more about the second one' could not find the second one; 'how much did they give in December?' read December as a person; 'List every gift Fenwick gave this year' had no rows; 'Show me gifts over $10,000' refused; 'Tell me about W1 Giving Test' refused",
+   "why": "ordinals and pronouns now resolve against the previous answer's list (pickFollow.js); gift lists are the gifts figure source's rows (giftList.js); a name's leading words find one record (briefAsk.js)"
+  },
+  {
+   "id": "W-1207-Atlas-05",
+   "status": "fixed",
+   "build": "ATLAS-20",
+   "test": "tests/fleet/W-1207-Atlas-05.test.js",
+   "words": "Overdue tasks did not say what they counted; 'List donors with no email' returned 30 vs Communications' 15",
+   "why": "the tasks answer now carries the Tasks page's Counted sentence (shown on the page too); no-email reads Communications' own reach split of donors who have given (noEmailAsk.js)"
+  },
+  {
+   "id": "W-1207-Atlas-06",
+   "status": "fixed",
+   "build": "ATLAS-20",
+   "test": "tests/fleet/W-1207-Atlas-06.test.js",
+   "words": "The call-first answer named another donor than Home's number 1 and said 'tomorrow' when asked for today, with a trailing broken list",
+   "why": "'Which donor should I call first' went to Ask-why's tomorrow call list; todayAsk.js now takes it, leads with Home's number 1 for today and names three, the rest listed below"
+  },
+  {
    "id": "W-1207-Status-01",
    "status": "fixed",
    "build": "HONEST-9",
