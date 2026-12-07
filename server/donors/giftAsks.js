@@ -41,7 +41,7 @@ async function isReplay(query, orgId, key) {
 //   replayKey the idempotency key the door will write the gift with
 //   ask       { far, onFile }: which questions this door asks (both, unless a door says otherwise)
 async function askBeforeGift(query, { orgId, donorId = null, cents, date = null, answers = {}, replayKey = null, ask = {} }) {
-  const c = Math.round(Math.abs(Number(cents) || 0));
+  const c = typeof cents === "number" && Number.isFinite(cents) ? Math.round(Math.abs(cents)) : 0;   // every caller hands in whole cents it already read
   if (!c) return null;
   const far = ask.far !== false, onFile = ask.onFile !== false;
   if ((far && !answers.confirmFarOutside) || (onFile && !answers.confirmOnFile)) {
