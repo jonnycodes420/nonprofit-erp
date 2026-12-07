@@ -59,6 +59,15 @@ const SPLIT1_PARTS = (() => {
   walk("server");
   return out;
 })();
+// SPLIT-4: routes/finance.js's statements move to server/finance/ the same way,
+// family by family, each module marked "SPLIT-4: moved VERBATIM" in its header.
+const SPLIT4_PARTS = (() => {
+  let es; try { es = fs.readdirSync(path.join(ROOT, "server", "finance")); } catch { return []; }
+  return es.filter(f => f.endsWith(".js")).sort().map(f => "server/finance/" + f)
+    .filter(rel => /^\/\/ SPLIT-4: moved VERBATIM/m.test(fs.readFileSync(path.join(ROOT, rel), "utf8").slice(0, 2000)));
+})();
+// The route files split into modules, and where their pieces went (SPLIT-1, SPLIT-4).
+const GROUPS = { "routes/crm.js": SPLIT1_PARTS, "routes/finance.js": SPLIT4_PARTS };
 // Where each split file's pieces live now. Each split commit adds its files.
 const FILES = {
   // FIX-9 — `routes/volunteerScheduling.js` and `routes/supporter.js` were
@@ -71,7 +80,7 @@ const FILES = {
   // MEMBERS-2's supporter surface, were outside the security battery while
   // reading as covered. Found when FIX-9 added three group routes and §1
   // passed without probing them.
-  "server.js": ["server.js", "routes/webhooks.js", "routes/billing.js", "routes/finance.js", "routes/volunteer.js", "routes/volunteerScheduling.js", "routes/supporter.js", "routes/agent.js", "routes/give.js", "routes/crm.js", "routes/jobs.js", "routes/email.js", ...SPLIT1_PARTS, "server/donors/deceased.js"],   // PEOPLE-1: mounted from relationships.js
+  "server.js": ["server.js", "routes/webhooks.js", "routes/billing.js", "routes/finance.js", "routes/volunteer.js", "routes/volunteerScheduling.js", "routes/supporter.js", "routes/agent.js", "routes/give.js", "routes/crm.js", "routes/jobs.js", "routes/email.js", ...SPLIT1_PARTS, ...SPLIT4_PARTS, "server/donors/deceased.js"],   // PEOPLE-1: mounted from relationships.js
   "client/src/App.jsx": ["client/src/App.jsx", "client/src/lib/tabRegistry.js"],
   "client/src/components/Donors.jsx": ["client/src/components/Donors.jsx", "client/src/components/donorShared.jsx",
     "client/src/components/DonorImport.jsx", ...IMPORT_PARTS, "client/src/components/DonorProfile.jsx", ...PROFILE_PARTS, "client/src/components/DonorDirectory.jsx"],
@@ -231,7 +240,7 @@ function modulePieces(rel, src) {
       && s.argument.properties.every(p => p.shorthand)) return false;
     return true;
   }).map(c => ({ ...c, text: c.text.replace(/\b(import|require)\((\s*)(["'`])(\.\.?\/[^"'`]*)/g, (m, kw, sp, q, spec) => kw + "(" + sp + q + fromRoutes(rel, spec)) }))
-    .map(c => ({ ...c, text: c.text.replace(/\b(import|require)\((\s*)(["'`])\.\.\//g, "$1($2$3./") }));
+    .map(c => ({ ...c, own: c.text, text: c.text.replace(/\b(import|require)\((\s*)(["'`])\.\.\//g, "$1($2$3./") }));   // own: as written in routes/ (SPLIT-4's splitText)
 }
 
 // SPLIT-1: a module below server/ reads a relative path from its own folder;
@@ -262,7 +271,9 @@ function piecesOf(target) {
   // HOUSE-1: a piece is read back before it is placed, so it matches its hash in splitOrder.json
   const back = c => ({ ...c, text: readBack(c.text), ...(typeof c.stmt === "string" ? { stmt: readBack(c.stmt) } : {}) });
   const out = [];
-  const crm = [];   // SPLIT-1: routes/crm.js and the modules it was split into
+  // SPLIT-1, SPLIT-4: a split route file and the modules it was split into, read as one
+  const groups = Object.fromEntries(Object.keys(GROUPS).map(g => [g, []]));
+  const groupOf = rel => Object.keys(GROUPS).find(g => g === rel || GROUPS[g].includes(rel)) || null;
   for (const rel of FILES[target]) {
     const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
     if (target === "server.js") {
@@ -273,9 +284,9 @@ function piecesOf(target) {
         for (const c of tile(whole, ast.body, 0)) if (!isServerWiring(c.node)) out.push({ ...back(c), file: rel });
       } else {
         const p = modulePieces(rel, src);
-        const group = rel === "routes/crm.js" || SPLIT1_PARTS.includes(rel);
-        if (rel === "routes/crm.js") out.push(crm);   // its place in the list
-        if (p) for (const c of p) (group ? crm : out).push({ ...back(c), file: rel });
+        const g = groupOf(rel);
+        if (GROUPS[rel]) out.push(groups[rel]);   // its place in the list
+        if (p) for (const c of p) (g ? groups[g] : out).push({ ...back(c), file: rel });
       }
     } else {
       for (const c of clientPieces(rel, src, rel !== target)) out.push({ ...c, file: rel });
@@ -284,9 +295,13 @@ function piecesOf(target) {
   if (target !== "server.js") return out;
   // SPLIT-1: the pieces of routes/crm.js, wherever they live now, in the order
   // crm.js held them (splitOrder.json "routes/crm.js"), read as that one file.
-  const crmOrder = fs.existsSync(ORDER_FILE) ? (JSON.parse(fs.readFileSync(ORDER_FILE, "utf8"))["routes/crm.js"] || null) : null;
-  const seq = crmOrder ? arrange(crmOrder, crm, true) : crm;
-  return out.flatMap(x => x === crm ? seq.map(p => ({ ...p, file: "routes/crm.js" })) : [x]);
+  // SPLIT-4: the same for routes/finance.js.
+  const seqs = new Map(Object.entries(groups).map(([g, list]) => [list, groupSeq(g, list)]));
+  return out.flatMap(x => seqs.has(x) ? seqs.get(x) : [x]);
+}
+function groupSeq(g, list) {
+  const order = fs.existsSync(ORDER_FILE) ? (JSON.parse(fs.readFileSync(ORDER_FILE, "utf8"))[g] || null) : null;
+  return (order ? arrange(order, list, true) : list).map(p => ({ ...p, file: g }));
 }
 
 // Lay `rest` out in `order`: by hash, then by name; a statement with no place
@@ -399,14 +414,31 @@ function splitParts() {
 }
 
 // SPLIT-1: the order of a split module's own pieces (written once, by the split).
-function moduleOrderOf(rel, src) {
-  return modulePieces(rel, src).map(p => ({ h: hash(p.text), k: keyOf(p.node) || "text:" + hash(p.stmt) }));
+function moduleOrderOf(rel, src, { readBack: rb = false } = {}) {
+  // SPLIT-4: a split after HOUSE-1 hashes its pieces read back, the way piecesOf places them
+  const t = x => rb ? readBack(x) : x;
+  return modulePieces(rel, src).map(p => ({ h: hash(t(p.text)), k: keyOf(p.node) || "text:" + hash(t(p.stmt)) }));
+}
+
+// SPLIT-4: routes/finance.js's own text: its statements, from whichever module
+// holds them now, in the order the one file held them, each read as it was
+// written there (a require() relative to routes/). mount()'s body only: the
+// file's header and requires were never what a suite read it for.
+function financeText() {
+  const back = c => ({ ...c, text: readBack(c.text), own: readBack(c.own, "routes/finance.js") });
+  const list = [];
+  for (const rel of ["routes/finance.js", ...SPLIT4_PARTS]) {
+    const p = modulePieces(rel, fs.readFileSync(path.join(ROOT, rel), "utf8"));
+    if (p) for (const c of p) list.push({ ...back(c), file: rel });
+  }
+  return groupSeq("routes/finance.js", list).map(p => p.own).join("");
 }
 
 // SPLIT-2: a file's OWN text as it was before it was split into pieces (db.js,
 // server.js), not the stitched whole. A suite that read the raw file reads this.
 // For any other file, the file.
 function splitText(rel) {
+  if (rel === "routes/finance.js" && SPLIT4_PARTS.length) return financeText();
   if (rel === "db.js") return readBack(dbSource());
   if (rel === "server.js" && SERVER_BOOT.length) return readBack(splitSource("server.js", ["server.js", ...SERVER_BOOT]));
   if (rel === "figureSources.js" && FIGURE_PARTS.length) return figuresSource();

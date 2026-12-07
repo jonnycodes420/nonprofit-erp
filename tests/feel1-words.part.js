@@ -35,7 +35,7 @@ async function wordsChecks({ ok }) {
   ok("§4 a gift with no fund reads \"Unrestricted (no fund)\" everywhere (the profile's split, Recurring, reports)",
      W.fundLabel(null) === "Unrestricted (no fund)" && W.fundLabel("General Operating") === "General Operating" && fundSplit.NO_FUND === "Unrestricted (no fund)"
      && !read("client/src/components/RecurringGiving.jsx").includes('s.fundName || "General"')
-     && !/No fund named|'No fund'|"No fund"|[,"]'?\(no fund\)/.test(read("server/reports/handlers.js") + read("shared/reportBuilder.js") + read("routes/finance.js")),
+     && !/No fund named|'No fund'|"No fund"|[,"]'?\(no fund\)/.test(read("server/reports/handlers.js") + read("shared/reportBuilder.js") + require("../scripts/lib/readSource").splitText("routes/finance.js")),   // SPLIT-4: read as the one file
      fundSplit.NO_FUND);
   ok("§4 the event's line reads like a person: \"1 came, and nobody gave yet.\"",
      W.eventStoryText({ attended: 1, cameGave: 0, cameDidntGive: 1, gave: 0, gaveNotCame: 0 }) === "1 came, and nobody gave yet."
