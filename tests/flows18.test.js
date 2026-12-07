@@ -122,7 +122,8 @@ const addDays = require("../shared/numbers/orgTime").addDays;
       RF.refundWords && RF.refundWords({ cents: 12000, gifts: 1 }) === "$120 returned on 1 gift refunded" && /GIFTS_AFFECTED/.test(read("server/numbers/numbers.js")) && /RF\.returnedWords/.test(read("server/reports/giftRows.js")), null);
   }
   const src = ["server/reports/helpers.js", "server/shared/givingPagePayload.js", "server/boot/helpers-8.js", "shared/campaignPage.js", "server/outreach/routes.js", "routes/give.js"];
-  const own = src.filter(f => /Math\.(ceil|round)\(\(\s*(new Date|Date\.parse)\([^)]*(end|campaign_end_date)/i.test(read(f)) || !/endsOn/.test(read(f)));
+  const readWhole = f => require("../scripts/lib/readSource").splitText(f);   // SPLIT-3: routes/give.js is read whole, as it was
+  const own = src.filter(f => /Math\.(ceil|round)\(\(\s*(new Date|Date\.parse)\([^)]*(end|campaign_end_date)/i.test(readWhole(f)) || !/endsOn/.test(readWhole(f)));
   ok("§1 every days-left surface reads endsOn and keeps no count of its own", own.length === 0, own);
   ok("§1 the client's words come from the server's rule (0 days on an active goal is \"last day\")",
     /daysLeftText\(dl, words = null\)/.test(read("client/src/components/CampaignsList.jsx")) && /if \(dl === 0\) return "last day"/.test(read("client/src/components/CampaignsList.jsx"))
