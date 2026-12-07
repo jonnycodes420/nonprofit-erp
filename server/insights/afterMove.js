@@ -37,10 +37,10 @@ async function afterMove(query, orgId, ids, selfId = null) {
   // names the gift it was made for ("Thank Rufus · $325 just came in"), while this line named the
   // newest gift ($25). With an open thank-you task for a gift that still waits, this line names
   // that gift, so the two Next step lines are one step about one gift.
-  // HONEST-9 item 6: a task for a gift more than a year older than the newest does not take the line from it.
-  const lastYear = last.date ? new Date(Date.parse(last.date + "T12:00:00Z") - 365 * 864e5).toISOString().slice(0, 10) : "";
-  const stepped = rows.filter(r => r.awaiting === true && r.open_task === true && String(r.date) >= lastYear);
-  const pick = (last.awaiting === true && (stepped.find(r => r.donor_id === selfId) || stepped[0])) || last;
+  // HONEST-9 item 6: the line names what the rail's thank-you step names (server/tasks/thankGift.js): the newest gift
+  // of this person still waiting. POLISH-15's open-task preference named an older gift beside the rail's newer one.
+  const own = rows.filter(r => r.awaiting === true && r.donor_id === selfId);
+  const pick = (last.awaiting === true && (own[0] || rows.find(r => r.awaiting === true && r.open_task === true))) || last;
   // ONE-MOVE-1 item 2: whose gift it is, so another member of the household is never thanked for it by name
   // TRUST-3 item 4 (fleet: "profile Next banner names only one gift for a two-gift donor"): every gift of the same
   // giver still waiting for thanks is named, newest last, so a thank-you for two gifts says both.

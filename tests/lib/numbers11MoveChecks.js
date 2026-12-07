@@ -92,7 +92,12 @@ async function numbers11MoveChecks({ orgId, get, q, agree, skip, sample = 12 }) 
   for (const t of threads) {
     const mv = await get(`/insights/donor/${t.donor_id}`).catch(() => null);
     const after = mv && mv.after;
-    if (after && after.thank && !(mv.move)) agree(`numbers11 the thank-you line and the rail's Next step for ${t.donor_id}: one gift`, [["the rail's open thank-you step", t.opening_gift_id], ["the thank-you line", after.giftId]], String);
+    // HONEST-9 item 6: the rail's step names the newest gift still waiting (server/tasks/thankGift.js), not the gift
+    // its thread opened on; read it from the rail's own answer.
+    const rail = ((await get(`/threads?donorId=${encodeURIComponent(t.donor_id)}&scope=all`).catch(() => null)) || {}).list || [];
+    const step = rail.find(it => it.kind === "thread" && it.lastTouch && it.lastTouch.kind === "gift" && it.lastTouch.ref);
+    const railGift = step ? step.lastTouch.ref.id : t.opening_gift_id;
+    if (after && after.thank && !(mv.move)) agree(`numbers11 the thank-you line and the rail's Next step for ${t.donor_id}: one gift`, [["the rail's open thank-you step", railGift], ["the thank-you line", after.giftId]], String);
   }
 }
 
