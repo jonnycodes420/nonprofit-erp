@@ -3,8 +3,8 @@
 // inputs: a profile's thank-you banner and its rail's Next step, with two unthanked // fixed by: NUMBERS-1100 gifts a year apart (made-up data in the test's own org)
 //
 // Epsilon-shaped, made up: $100 a year ago, which opened the thank-you step, and $100 since, neither thanked. The
-// profile's thank-you line (/insights/donor's `after`) names the same gift as the rail's open thank-you step (the
-// thread's opening gift). Before NUMBERS-11 the banner took the newest unthanked gift and the rail the step's own.
+// profile's thank-you line (/insights/donor's `after`) names the same gift as the rail's open thank-you step. Before
+// NUMBERS-11 the banner took the newest unthanked gift and the rail the step's own; since HONEST-9 both take the newest.
 "use strict";
 const { ok, api, q } = require("../helpers");
 const { dayOffset } = require("../clock");
@@ -21,5 +21,11 @@ run(async () => {
   const [first] = await q(`SELECT id FROM gifts WHERE org_id = $1 AND donor_id = $2 ORDER BY date ASC LIMIT 1`, [ORG, eid]);
   ok("the rail's open thank-you step opened on the first $100 gift", !!th && th.opening_gift_id === first.id, [th, first]);
   const em = (await api("GET", `/insights/donor/${eid}`, tok)).body || {};
-  ok("the profile's thank-you line names that same gift, never the newer one", !!th && !!em.after && em.after.giftId === th.opening_gift_id, [th, em.after && em.after.giftId]);
+  // HONEST-9 item 6 turned the rule round: the rail's thank-you step names the newest gift still waiting, and the
+  // profile's thank-you line names that same gift. Still one step about one gift.
+  const [newest] = await q(`SELECT id FROM gifts WHERE org_id = $1 AND donor_id = $2 ORDER BY date DESC LIMIT 1`, [ORG, eid]);
+  const rail = ((await api("GET", `/threads?donorId=${eid}&scope=all`, tok)).body || {}).list || [];
+  const step = rail.find(it => it.kind === "thread" && it.lastTouch && it.lastTouch.kind === "gift");
+  ok("the rail's thank-you step names the newest gift still waiting", !!step && step.lastTouch.ref.id === newest.id, step && step.lastTouch);
+  ok("the profile's thank-you line names that same gift", !!em.after && !!step && em.after.giftId === step.lastTouch.ref.id, [em.after && em.after.giftId, step && step.lastTouch.ref.id]);
 });

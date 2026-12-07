@@ -1420,9 +1420,9 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                           )}
                         </td>
                         <td style={{ padding:"10px 14px" }}>
-                          {t.fund_name && (
-                            <span style={{ background:t.fund_restricted?T.gold+"22":T.bg2, color:t.fund_restricted?T.gold700:T.ink, borderRadius:6, padding:"2px 8px", fontSize:11, fontWeight:600 }}>
-                              {t.fund_name}
+                          {(t.fund_name || t.fund_words) && (/* HONEST-9 item 2: a gift row names the gift's own fund, or "No fund" */
+                            <span data-testid="txn-fund" title={t.fund_sentence || undefined} style={{ background:t.fund_restricted?T.gold+"22":T.bg2, color:t.fund_restricted?T.gold700:T.ink, borderRadius:6, padding:"2px 8px", fontSize:11, fontWeight:600 }}>
+                              {t.fund_name || t.fund_words}
                             </span>
                           )}
                         </td>

@@ -213,6 +213,27 @@ async function run() {
     ok("§fix60 and counts only those days' income", sm.body && Number(sm.body.samePointRevenue) === (md === "12-31" ? 107 : 100), sm.body && sm.body.samePointRevenue);
   }
 
+  // HONEST-9 item 2 (fleet: "The gift is fundless in the gift record, Finance 'Gifts with no fund,' and Reports
+  // 'Unrestricted (no fund),' but Finance Transactions shows the same gift as 'General Operating.'"). The staging shape:
+  // an online gift that designated nothing (recordGift's defaultFund:false) has no fund, and its ledger row is booked
+  // to the default fund. Transactions names the GIFT's fund, as Finance's bucket does. Red on main: "General Operating".
+  {
+    const g = await api("POST", `/donors/d_${ORG_A}/gifts`, a, { amount: 75, date: today, type: "cash", paymentMethod: "Card" });
+    const gid = g.body?.gift?.id;
+    await q(`UPDATE gifts SET fund_id = NULL WHERE id=$1`, [gid]);
+    await q(`UPDATE fin_transactions SET fund_id=$2, source='online' WHERE gift_id=$1`, [gid, `ffg_${ORG_A}`]);
+    const tx = ((await api("GET", "/finance/transactions?year=all", a)).body || []).filter(t => t.gift_id === gid);
+    const fin = (await api("GET", "/finance/overview", a)).body || {};
+    const noFund = (fin.needsYou || []).find(n => n.key === "noFund");
+    ok("§honest9-2 the fundless gift is in Finance's \"Gifts with no fund\"", !!noFund && noFund.count >= 1, noFund);
+    ok("§honest9-2 Transactions says the same gift has no fund (not General Operating)",
+      tx.length === 1 && !tx[0].fund_name && tx[0].fund_words === "No fund" && /booked to General Operating/.test(tx[0].fund_sentence || ""), tx.map(t => [t.fund_name, t.fund_words]));
+    ok("§honest9-2 and its row stays on the books' fund, so the fund still foots", tx[0] && tx[0].fund_id === `ffg_${ORG_A}`, tx[0] && tx[0].fund_id);
+    const chosen = await api("POST", `/donors/d_${ORG_A}/gifts`, a, { amount: 30, date: today, type: "cash", fundId: `ffr_${ORG_A}` });
+    const ct = ((await api("GET", "/finance/transactions?year=all", a)).body || []).find(t => t.gift_id === chosen.body?.gift?.id);
+    ok("§honest9-2 a gift with a fund still names it", ct && ct.fund_name === "Scholarship Fund" && !ct.fund_words, ct && [ct.fund_name, ct.fund_words]);
+  }
+
   await closeDb();
   summary();
 }

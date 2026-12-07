@@ -1251,7 +1251,9 @@ function NewGivingPage({ onClose }) {
   );
 }
 
-const draftBadge = <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold100, color: T.gold700, border: "1px solid " + T.gold300 }}>Draft waiting</span>;
+// HONEST-9 item 1 (fleet: "The page card still reads 'Draft waiting' even though the page took the gift"): saved edits are edits waiting; a page taking gifts says Live.
+const draftBadge = <span data-testid="page-edits-waiting" title="Your saved edits reach donors when you publish them. Until then donors see the live page." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold100, color: T.gold700, border: "1px solid " + T.gold300 }}>Edits not published yet</span>;
+const liveBadge = <span data-testid="page-live" title="Published and taking gifts." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.green, color: T.white, border: "1px solid " + T.green }}>Live</span>;
 
 // ── Giving Pages ────────────────────────────────────────────────────────────
 function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, takesGifts = true }) {
@@ -1346,7 +1348,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{p.title}</div>
                 {linked && p.campaign_name && <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Counts toward {p.campaign_name}</span>}
-                {p.has_draft && draftBadge}
+                {takesGifts && !isDraftPage(p) && liveBadge}{p.has_draft && draftBadge}
                 {/* FUNDRAISING-2: never "live" before it can take money. */}
                 {!takesGifts && <span data-testid="page-not-live" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold100, color: T.gold700, border: "1px solid " + T.gold300 }}>Not taking gifts · Connect Stripe</span>}
                 {isDraftPage(p) && <span data-testid="page-draft" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Draft · not taking gifts</span>}<span style={{ marginLeft: "auto" }}><RemoveMenu kind="giving_page" id={p.id} disabled={isReadOnly} onDone={onChanged} items={publishItems(p, onChanged, { takesGifts })} /></span>

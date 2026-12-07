@@ -10,8 +10,9 @@ import { SUBPROCESSORS, WHEN_WORDS } from "../../../../shared/subprocessors.js";
 // HONEST-4 item 1: a line with nothing real to measure (no live connection in a real org) shows no
 // status word and no percentage, the way HubSpot leaves a status blank. Its sentence says why.
 // SAFE-3 item 1: "silent" is a check family with nothing measured in over a day; its words carry N.
-const STATE_WORDS = { up: "Working", degraded: "Slower or partly affected", down: "Not working", unknown: "", silent: "Silent" };
-const STATE_DOT = { up: "var(--emerald, #0D5C3A)", degraded: "#C9A84C", down: "#0F1A12", unknown: "#D4CFC6", silent: "#C9A84C" };
+// HONEST-9 item 3: "quiet" ran and passed with nothing to measure: working, and its sentence says it is quiet.
+const STATE_WORDS = { up: "Working", quiet: "Working, quiet", degraded: "Slower or partly affected", down: "Not working", unknown: "", silent: "Silent" };
+const STATE_DOT = { up: "var(--emerald, #0D5C3A)", quiet: "var(--emerald, #0D5C3A)", degraded: "#C9A84C", down: "#0F1A12", unknown: "#D4CFC6", silent: "#C9A84C" };
 const fmtDay = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 export function Status() {

@@ -372,6 +372,7 @@ app.get("/connections", requireAuth, wrap(async (req, res) => {
 }));
 // HONEST-1 item 4: "Not available yet. Tell us you need it." records the ask for /ops.
 require("../server/connections/asks").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor });
+require("../server/connections/checkNow").mount(app, { query, run, wrap, requireAuth, requireAdmin, checkWriteAccess, orgTz, orgToday, orgTime });   // HONEST-9 item 3
 
 // The rows behind one card's figure. EVERY NUMBER OPENS: this is what makes
 // "14 gifts, $2,300" a figure somebody can check rather than one they have to
@@ -3297,7 +3298,7 @@ const donateHandler = async (req, res) => {
       // and a recurring checkout says so (it has no Stripe receipt_email).
       : memLevel
       ? `${frontendUrl}${returnPath}?joined=1${isRecurring ? "&r=1" : ""}`
-      : `${frontendUrl}${returnPath}?donated=true${isRecurring ? "&r=1" : ""}`,
+      : `${frontendUrl}${returnPath}?donated=true${isRecurring ? "&r=1" : ""}&s={CHECKOUT_SESSION_ID}`,   // HONEST-9 item 1: the confirmation finds its gift
     cancel_url: `${frontendUrl}${returnPath}`,
     ...(isRecurring
       ? { subscription_data: { metadata } }
@@ -3388,6 +3389,7 @@ const donateHandler = async (req, res) => {
   res.json({ url: session.url });
 };
 app.post("/donate/:orgSlug", donateLimiter, wrap(donateHandler));
+require("../server/give/confirmation").mount(app, { query, wrap, donateLimiter });   // HONEST-9 item 1: amount, org and reference
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  PARITY-4 Part 2 · GIFTS STARTED BUT NOT FINISHED

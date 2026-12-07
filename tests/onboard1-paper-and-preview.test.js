@@ -208,6 +208,14 @@ async function mkUser(id, org, email, role = "admin", superAdmin = false) {
     agr2.orderBand && agr2.orderBand.words === "501 to 2,500 records: $399 a month, $3,990 a year" && agr2.bandsDiffer === true
       && agr2.currentBand.words === "Up to 500 records: $249 a month, $2,490 a year", agr2);
   await q(`UPDATE start_links SET tier_id=$2 WHERE id=$1`, [made.body.id, lk.tier_id]);
+  // HONEST-9 item 4 (fleet: "The Band section counts 71 records while the order paragraph says 138 records"): a contact
+  // with no gift is a person and not a record. The order line counts what the Band section counts. Red on main: 2 and 1.
+  await q(`INSERT INTO donors (id, org_id, name, email) VALUES ('d_onb1_rec', $1, 'Ilse Recordkeep', 'ilse.rk@example.org'), ('d_onb1_contact', $1, 'Orrin Contactonly', 'orrin.co@example.org') ON CONFLICT (id) DO NOTHING`, [ORG_P]);
+  await q(`INSERT INTO gifts (id, org_id, donor_id, amount, date, type) VALUES ('g_onb1_rec', $1, 'd_onb1_rec', 40, $2, 'cash') ON CONFLICT (id) DO NOTHING`, [ORG_P, require("./helpers").civilToday()]);
+  const bandRecords = (await api("GET", "/billing/status", admP)).body.records;
+  const agr3 = (await api("GET", "/billing/agreement", admP)).body.agreement || {};
+  ok("§4 HONEST-9 the order line's records are Billing's records (a contact with no gift is not one)",
+    bandRecords === 1 && agr3.currentBand && agr3.currentBand.records === bandRecords, [bandRecords, agr3.currentBand]);
   const pdf = await fetch(process.env.BASE + "/billing/agreement/pdf", { headers: { Authorization: "Bearer " + admP } });
   const pdfBytes = Buffer.from(await pdf.arrayBuffer());
   ok("§4 and downloads it as a PDF", pdf.status === 200 && /application\/pdf/.test(pdf.headers.get("content-type")) && pdfBytes.slice(0, 4).toString() === "%PDF");

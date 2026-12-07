@@ -33,14 +33,17 @@ const spanOf = today => ({ y1: yearsBack(today, 1), from12: shift(yearsBack(toda
 
 export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited, onPickView, unitsOn, setup, reloadKey }) {
   const [pins, setPins] = useState(null);
-  const [today, setToday] = useState(null);
+  // HONEST-9 item 5 (fleet: "The 'Last gift' filter opens with all 5 options disabled and no explanation"): the chip waited
+  // on /donors/list-pins, which also counts every tab, so on a large org it opened disabled. It starts on this device's
+  // date and takes the org's own today when the read lands.
+  const [today, setToday] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
   const [counts, setCounts] = useState({});
   const [editing, setEditing] = useState(false);
   const [err, setErr] = useState(null);
   const liveRev = useLiveRev("donors.tab-counts", ["person", "gift"]);   // a save anywhere moves the counts
   // her tabs, the org's today and each tab's count, in one read (Donors' first reads carry it: lib/pageReads.js)
   const [served, setServed] = useState({});
-  useEffect(() => { apiFetch("/donors/list-pins").then(r => { setPins(r.pins); setToday(r.today); setServed(r.counts || {}); }).catch(() => setPins(["all", "mine", "no_owner"])); }, [liveRev, reloadKey]);
+  useEffect(() => { apiFetch("/donors/list-pins").then(r => { setPins(r.pins); if (r.today) setToday(r.today); setServed(r.counts || {}); }).catch(() => setPins(["all", "mine", "no_owner"])); }, [liveRev, reloadKey]);
   const byId = useMemo(() => new Map((views || []).map(v => [v.id, v])), [views]);
   const tabs = (pins || []).map(k => BUILT_IN[k] ? { key: k, label: BUILT_IN[k], f: builtInFilters(k, userId) } : byId.get(k) ? { key: k, label: byId.get(k).name, f: viewFilters(byId.get(k)), view: byId.get(k) } : null).filter(Boolean);
   const tabSig = tabs.map(t => t.key + ":" + listQuery(t.f).toString()).join("|");
@@ -118,13 +121,13 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
           {userId && <option value={userId}>Owner: me</option>}
           {ownerOpts.filter(o => o.value !== userId).map(o => <option key={o.value} value={o.value}>Owner: {o.label}</option>)}
         </select>
-        <select aria-label="Giving this year" data-testid="chip-this-year" disabled={orJoin} value={giving === "other" ? "" : giving}
+        <select aria-label="Giving this year" data-testid="chip-this-year" disabled={orJoin} title={orJoin ? "Your filters match any one condition; set them to match all to use this." : undefined} value={giving === "other" ? "" : giving}
           onChange={e => setCond("this_year", e.target.value === "gave" ? { field: "this_year", op: "gte", value: "0.01" } : e.target.value === "not" ? { field: "this_year", op: "lte", value: "0" } : null)} style={chipSel(!!giving)}>
           <option value="">Giving this year: any</option>
           <option value="gave">Gave this year</option>
           <option value="not">Not yet this year</option>
         </select>
-        <select aria-label="Last gift" data-testid="chip-last-gift" disabled={orJoin || !today} value={lastGift === "other" ? "" : lastGift}
+        <select aria-label="Last gift" data-testid="chip-last-gift" disabled={orJoin} title={orJoin ? "Your filters match any one condition; set them to match all to use this." : undefined} value={lastGift === "other" ? "" : lastGift}
           onChange={e => { const v = e.target.value; const S = spanOf(today); setCond("last_gift_date",
             v === "12m" ? { field: "last_gift_date", op: "after", value: S.y1 }
             : v === "1to2" ? { field: "last_gift_date", op: "between", value: { from: S.from12, to: S.to12 } }

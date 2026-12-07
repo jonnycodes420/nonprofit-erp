@@ -214,6 +214,28 @@ const timeline = async donor => (await one(`SELECT COUNT(*)::int AS n FROM inter
     ok("§4 the rail counts the $24,000 gifts in the year it names", /^Gave \$24,000 once in 2026, usually gives/.test(big), { big, reasons: rtg.reasons });
   }
 
+  // §5 HONEST-9 item 6 (fleet: "Fenwick's Sep 15 gift year reads '2016' on the profile Next step card and in thank-you
+  // drafts"). Made up: a 2016 gift typed first (it opens the thank-you step), then today's. The step, the profile's
+  // thank-you line and today's draft name today's gift, never 2016's. Red on main: the step read the 2016 gift.
+  {
+    const FEL = await person("d_thanks1_fel", "Fenella Harrowgate");
+    const old = await gift(tok, FEL, { amount: 24000, date: "2016-09-15" });
+    const now = await gift(tok, FEL, { amount: 24000, date: TODAY });
+    const yr = TODAY.slice(0, 4);
+    // As on staging: the person's one thank-you step opened on the first gift written, the 2016 one.
+    if (!(await one(`SELECT id FROM threads WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL`, [ORG, FEL])).id)
+      await q(`INSERT INTO threads (id,org_id,donor_id,opening_gift_id,next_step_type,next_step_label,due_date,opened_on,owner_id,owner_name,created_by,created_by_name)
+               VALUES ('th_thanks1_fel',$1,$2,$3,'thank_you_note','Send thank-you note',$4,$4,$5,'Odessa Vantreight',$6,$7)`, [ORG, FEL, old, TODAY, "u_" + ORG, ...ACT]);
+    const rail = ((await api("GET", `/threads?donorId=${FEL}&scope=all`, tok)).body || {}).list || [];
+    const step = rail.find(it => it.kind === "thread" && it.lastTouch && it.lastTouch.kind === "gift");
+    ok("§5 today's gift: the Next step names today's gift, never 2016's", !!step && step.lastTouch.ref.id === now && step.lastTouch.date === TODAY, { now, step: step && step.lastTouch, kinds: rail.map(it => [it.kind, it.nextStep && it.nextStep.type, it.lastTouch && it.lastTouch.kind]) });
+    const after = ((await api("GET", `/insights/donor/${FEL}`, tok)).body || {}).after || {};
+    ok("§5 today's gift: the thank-you line names it, and 2016 is counted, not named", after.giftId === now && !/2016/.test(after.thankWords || "") && /1 older gift/.test(after.why || ""), after);
+    const d = await one(`SELECT body FROM thank_you_drafts WHERE org_id=$1 AND gift_id=$2`, [ORG, now]);
+    ok("§5 today's draft never reads 2016", !!d.body && !/2016/.test(d.body) && new RegExp(yr).test(d.body), d.body);
+    ok("§5 the 2016 gift is still a gift waiting (nothing was thanked or dropped)", !!old && Number((await one(`SELECT COUNT(*)::int AS n FROM gifts WHERE id=$1 AND thanked_at IS NULL`, [old])).n) === 1);
+  }
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });

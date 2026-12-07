@@ -929,6 +929,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
         WHERE s.org_id = ? AND s.thread_id = ANY(?::text[]) AND p.template_id IS NOT NULL`,
       [orgId, rows.map(r => r.id)]).catch(() => [])) journeyOf[r.thread_id] = { kind: "journey", id: r.template_id, name: links.realName(r.name) };
   }
+  const waitingGift = await require("./thankGift").waitingGifts(query, orgId, rows);
   const list = [];
   let snoozed = 0, unowned = 0;
   for (const t of rows) {
@@ -941,8 +942,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
           // THREAD-2: what she logged is a line on the person, and opens there.
           ref: { kind: t.touch_type === "meeting" ? "meeting" : (t.touch_type || "note"), logged: true, id: t.opening_interaction_id, donorId: t.donor_id } }
       : t.opening_gift_id
-        ? { kind: "gift", type: "gift", date: t.gift_date ? String(t.gift_date).slice(0, 10) : t.opened_on, amount: t.gift_amount != null ? parseFloat(t.gift_amount) : null, actor: t.created_by_name || null,
-            ref: { kind: "gift", id: t.opening_gift_id, donorId: t.donor_id } }
+        ? require("./thankGift").giftTouch(t, waitingGift)   // HONEST-9 item 6: the newest gift still waiting
         : { kind: "none", type: null, date: t.opened_on, line: null, actor: t.created_by_name || null };
     const person = { kind: "person", id: t.donor_id, name: links.nameOrFallback(t.donor_name, t.donor_email), email: t.donor_email || null };
     list.push({

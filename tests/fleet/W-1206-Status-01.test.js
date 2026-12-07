@@ -22,7 +22,8 @@ run(async () => {
   const ST = require(path.join(ROOT, "scripts", "ci", "status.js"));
   const now = Date.parse("2026-12-06T15:00:00Z"), last = "2026-12-06";
   const quiet = PF.publicLine({ state: "up", detail: null }, { held: 1, at: new Date(now - 20 * 864e5).toISOString() }, { noun: "Stripe", now });
-  ok("a sync that ran with nothing real in 14 days is stored as a check that ran (up), never as nothing measured", quiet.state === "up" && /Nothing real came through in the last 14 days/.test(quiet.detail), quiet);
+  // HONEST-9 item 3: stored "quiet" (ran, passed, nothing to measure), which /status shows as working; never "unknown".
+  ok("a sync that ran with nothing real in 14 days is stored as a check that ran (quiet), never as nothing measured", quiet.state === "quiet" && /Nothing real came through in the last 14 days/.test(quiet.detail), quiet);
   const down = PF.publicLine({ state: "down", detail: "Stripe did not answer." }, { held: 0, at: null }, { noun: "Stripe", now: Date.parse("2026-12-06T15:00:00Z") });
   ok("a failing check is stored as the failure, never as nothing, even with no live connection held", down.state === "down" && /Stripe did not answer/.test(down.detail), down);
 

@@ -3037,6 +3037,13 @@
    "test": "tests/fleet/W-1206-Atlas-10.test.js",
    "words": "'How much have we raised in December 2026 so far, and how many gifts' was refused as unreadable dates",
    "why": "orgTotal read the count clause and 'so far' as part of the period; now the count is a second facet from the same figure source"
+  },
+  {
+   "id": "W-1207-Status-01",
+   "status": "fixed",
+   "build": "HONEST-9",
+   "test": "tests/fleet/W-1207-Status-01.test.js",
+   "words": "Other connection syncs stored none Nov 29 to Dec 6 and is still called silent"
   }
  ]
 }

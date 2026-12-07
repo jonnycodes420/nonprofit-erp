@@ -164,6 +164,23 @@ async function wipe() {
   const dst = ((await rowsFor("2026-11-01", "2026-11-01")).rows || []).map(r => r.id).filter(id => /dst/.test(id)).sort();
   ok("§6 across the clock change, 1 Nov holds exactly its own two starts", dst.join() === "gs_p4gs_dst_b,gs_p4gs_dst_c", dst);
 
+  // §7 HONEST-9 item 1 (fleet: "The confirmation page shows no amount and no reference number"). Stripe sends the donor
+  // back with the Checkout session id; the page reads the amount, the org's name and a reference. Red on main: 404.
+  const C = "cal@p4gs.test", conf = async sid => { const r = await fetch(`${BASE}/give/p4gs/confirmation?s=${sid}`); return { status: r.status, body: await r.json().catch(() => null) }; };
+  await q(`INSERT INTO gift_starts (id, org_id, checkout_session_id, amount, frequency, email, started_at, created_by, created_by_name)
+           VALUES ('gs_p4gs_conf', $1, 'cs_p4gs_conf', 75, 'once', $2, NOW() - INTERVAL '1 minute', 'system:test', 'test')`, [ORG, C]);
+  const early = await conf("cs_p4gs_conf");
+  ok("§7 before the webhook lands: the amount and the org, said as going through", early.status === 200 && early.body.landed === false
+    && /\$75\.00 to Started Org is going through/.test(early.body.sentence), early.body);
+  await fire({ id: "evt_p4gs_conf", type: "payment_intent.succeeded", account: ACCT,
+               data: { object: { id: "pi_p4gs_conf", amount_received: 7500, receipt_email: C, metadata: { donor_name: "Cal Ostrander", donor_email: C } } } });
+  await settle(900);
+  const done = await conf("cs_p4gs_conf");
+  ok("§7 after: the confirmation shows the amount, the org's name and a reference the donor can quote",
+    done.status === 200 && done.body.landed === true && done.body.sentence === "Your gift of $75.00 to Started Org has been received." && /^(G-[0-9A-F]{8}|\S+)$/.test(done.body.reference || ""), done.body);
+  const none = await conf("cs_nobody");
+  ok("§7 a session nobody started finds nothing, and says so", none.status === 404 && /email receipt/.test(none.body.sentence), none.body);
+
   await wipe();
   if (sink) sink.close();
   await closeDb();

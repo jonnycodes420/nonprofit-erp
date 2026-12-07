@@ -564,6 +564,13 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
     } catch (e) { setMsg(errorMessage(e, "That check did not go through.")); }
     setBusy("");
   };
+  // HONEST-9 item 3: a "not checked since" tag carries its next step, the daily check itself, run now.
+  const checkAll = async c => {
+    setBusy(c.id); setMsg("");
+    try { const r = await apiFetch("/connections/checks/run", { method: "POST", body: "{}" }); setMsg(r?.sentence || "Checked."); await load(); }
+    catch (e) { setMsg(errorMessage(e, "That check did not go through.")); }
+    setBusy("");
+  };
 
   if (!d) return <div style={{ padding: 40, textAlign: "center", color: T.ink3, fontSize: 13 }}>Loading…</div>;
 
@@ -592,6 +599,9 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
             <span data-testid="connection-status" data-state={c.badge ? c.badge.state : undefined} style={{ fontSize: 11.5, fontWeight: 800,
               color: c.badge ? (c.badge.state === "attention" ? T.gold700 : c.badge.state === "connected" ? T.greenDk : T.ink3) : dotOf(c) || T.ink3 }}>
               {c.badge ? c.badge.words : c.flow ? c.flow.label : (d.statuses?.[c.status]?.label) || c.status}</span>
+            {c.badge && c.badge.next && <span data-testid="connection-next" style={{ fontSize: 12.5, color: T.ink2 }}>{c.badge.next.sentence}{" "}
+              {!isReadOnly && isAdmin ? <button type="button" data-testid="connection-check-run" disabled={busy === c.id} title={busy === c.id ? "Checking now." : "Run the connection check for your organization now."} onClick={() => checkAll(c)}
+                style={{ background: "none", border: 0, padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontSize: 12.5, textDecoration: "underline" }}>{busy === c.id ? "Checking…" : c.badge.next.label}</button> : null}</span>}
             {!isReadOnly && isAdmin && c.connected && c.kind === "source" && (
               <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
                 <button style={btn(false)} data-testid="connection-log" onClick={() => openLog(c)}>History</button>
