@@ -897,11 +897,11 @@ None.
 | `PUT /campaigns/:id/match` | `routes/give.js` | the handler itself |
 | `GET /campaigns/:id/plan` | `routes/give.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /campaigns/from-template` | `routes/give.js` | `routes/stockPhotos.js` stockPictureForOrg()<br>`server/figures/engine.js` orgTz()<br>`server/give/pageLive.js`<br>`server/mail/emailCompose.js` campaignFromTemplate()<br>`server/shared/publicUrl.js` publicAppUrl()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `GET /connections` | `routes/give.js` | `server/connections/honest.js` connectionsFor()<br>`server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `GET /connections/:id/gifts` | `routes/give.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` addDays(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `GET /connections/:id/log` | `routes/give.js` | `server/connections/history.js` withHistory() |
-| `GET /connections/:id/sales` | `routes/give.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` addDays(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `POST /connections/sweep` | `routes/give.js` | the handler itself |
+| `GET /connections` | `server/give/sources.js` | `server/connections/honest.js` connectionsFor()<br>`server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `GET /connections/:id/gifts` | `server/give/sources.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` addDays(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `GET /connections/:id/log` | `server/give/sources.js` | `server/connections/history.js` withHistory() |
+| `GET /connections/:id/sales` | `server/give/sources.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` addDays(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `POST /connections/sweep` | `server/give/sources.js` | the handler itself |
 | `POST /demo-request` | `server/give/public.js` | `server/admin/sales/inbound.js` after() |
 | `POST /donate/:orgSlug` | `routes/give.js` | the handler itself |
 | `POST /e/:slug/checkout` | `routes/give.js` | `server/events/freeTickets.js` isFree() |
@@ -930,9 +930,9 @@ None.
 | `GET /giving-pages/:id/embed` | `routes/give.js` | `server/memberships/membershipPage.js`<br>`server/shared/publicUrl.js` publicAppUrl()<br>`server/shared/webAddress.js`<br>`server/volunteers/volunteerPage.js`<br>→ `server/figures/index.js`, `shared/numbers/orgTime.js` |
 | `GET /giving-pages/:id/form` | `routes/give.js` | the handler itself |
 | `PUT /giving-pages/:id/form` | `routes/give.js` | the handler itself |
-| `GET /giving-pages/:id/fundraisers` | `routes/give.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>→ `shared/numbers/scheduled.js` |
+| `GET /giving-pages/:id/fundraisers` | `server/give/p2p.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>→ `shared/numbers/scheduled.js` |
 | `GET /giving-pages/:id/funnel` | `routes/give.js` | `server/figures/engine.js` orgTz()<br>`server/money/money.js` toDollars()<br>`shared/numbers/orgTime.js` addDays(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `GET /giving-pages/:id/p2p` | `routes/give.js` | `server/figures/engine.js` orgTz()<br>`server/give/p2pTeams.js` teamsFromRows()<br>`shared/numbers/endsOn.js` endsOn()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `GET /giving-pages/:id/p2p` | `server/give/p2p.js` | `server/figures/engine.js` orgTz()<br>`server/give/p2pTeams.js` teamsFromRows()<br>`shared/numbers/endsOn.js` endsOn()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /giving-pages/:id/p2p/off` | `server/give/p2pSwitch.js` | `server/effects/writeEffects.js` begin(), onClient(), record() |
 | `GET /giving-pages/:id/page` | `routes/give.js` | `server/give/takesGifts.js` takesGiftsPayload() |
 | `PUT /giving-pages/:id/page/draft` | `routes/give.js` | the handler itself |
@@ -942,27 +942,27 @@ None.
 | `POST /giving-pages/:id/page/revert` | `routes/give.js` | the handler itself |
 | `PUT /giving-pages/:id/page/settings` | `routes/give.js` | `routes/stockPhotos.js` isStockUrl()<br>`server/give/givingPageEdit.js` currentSettings(), validateSettings()<br>`server/memberships/membershipPage.js`<br>`server/volunteers/volunteerPage.js`<br>→ `server/figures/index.js`, `shared/numbers/orgTime.js` |
 | `POST /giving-pages/:id/page/starter` | `routes/give.js` | `server/give/givingPageEdit.js` currentSettings(), validateSettings() |
-| `GET /giving-pages/:id/teams` | `routes/give.js` | the handler itself |
-| `POST /giving-pages/:id/teams` | `routes/give.js` | the handler itself |
-| `GET /giving-recurring` | `routes/give.js` | the handler itself |
-| `POST /giving-recurring/:id/confirm` | `routes/give.js` | the handler itself |
-| `POST /giving-recurring/:id/dismiss` | `routes/give.js` | the handler itself |
-| `POST /giving-recurring/sweep` | `routes/give.js` | the handler itself |
-| `GET /giving-sources` | `routes/give.js` | `server/connections/cards.js` sourceIsConnected()<br>`server/connections/weekWhy.js` weekWhys()<br>→ `shared/numbers/orgTime.js` |
-| `POST /giving-sources` | `routes/give.js` | the handler itself |
-| `DELETE /giving-sources/:id` | `routes/give.js` | the handler itself |
-| `PATCH /giving-sources/:id` | `routes/give.js` | the handler itself |
-| `POST /giving-sources/:id/fund` | `routes/give.js` | the handler itself |
-| `POST /giving-sources/:id/square-locations` | `routes/give.js` | `routes/finance.js` accessTokenFor()<br>→ `server/figures/index.js`, `shared/numbers/attach.js`, `shared/numbers/index.js` |
-| `POST /giving-sources/:id/sync` | `routes/give.js` | the handler itself |
-| `POST /giving-sources/:id/sync-fixture` | `routes/give.js` | the handler itself |
-| `GET /giving-sources/duplicates` | `routes/give.js` | the handler itself |
-| `POST /giving-sources/duplicates/:id/keep-both` | `routes/give.js` | the handler itself |
-| `POST /giving-sources/duplicates/:id/same-gift` | `routes/give.js` | the handler itself |
-| `POST /giving-sources/other` | `routes/give.js` | the handler itself |
-| `GET /giving-sources/providers` | `routes/give.js` | the handler itself |
-| `POST /giving-sources/run-schedule` | `routes/give.js` | the handler itself |
-| `POST /giving-sources/test` | `routes/give.js` | the handler itself |
+| `GET /giving-pages/:id/teams` | `server/give/p2p.js` | the handler itself |
+| `POST /giving-pages/:id/teams` | `server/give/p2p.js` | the handler itself |
+| `GET /giving-recurring` | `server/give/sources.js` | the handler itself |
+| `POST /giving-recurring/:id/confirm` | `server/give/sources.js` | the handler itself |
+| `POST /giving-recurring/:id/dismiss` | `server/give/sources.js` | the handler itself |
+| `POST /giving-recurring/sweep` | `server/give/sources.js` | the handler itself |
+| `GET /giving-sources` | `server/give/sources.js` | `server/connections/cards.js` sourceIsConnected()<br>`server/connections/weekWhy.js` weekWhys()<br>→ `shared/numbers/orgTime.js` |
+| `POST /giving-sources` | `server/give/sources.js` | the handler itself |
+| `DELETE /giving-sources/:id` | `server/give/sources.js` | the handler itself |
+| `PATCH /giving-sources/:id` | `server/give/sources.js` | the handler itself |
+| `POST /giving-sources/:id/fund` | `server/give/sources.js` | the handler itself |
+| `POST /giving-sources/:id/square-locations` | `server/give/sources.js` | `routes/finance.js` accessTokenFor()<br>→ `server/figures/index.js`, `shared/numbers/attach.js`, `shared/numbers/index.js` |
+| `POST /giving-sources/:id/sync` | `server/give/sources.js` | the handler itself |
+| `POST /giving-sources/:id/sync-fixture` | `server/give/sources.js` | the handler itself |
+| `GET /giving-sources/duplicates` | `server/give/sources.js` | the handler itself |
+| `POST /giving-sources/duplicates/:id/keep-both` | `server/give/sources.js` | the handler itself |
+| `POST /giving-sources/duplicates/:id/same-gift` | `server/give/sources.js` | the handler itself |
+| `POST /giving-sources/other` | `server/give/sources.js` | the handler itself |
+| `GET /giving-sources/providers` | `server/give/sources.js` | the handler itself |
+| `POST /giving-sources/run-schedule` | `server/give/sources.js` | the handler itself |
+| `POST /giving-sources/test` | `server/give/sources.js` | the handler itself |
 | `GET /impact-updates` | `routes/give.js` | the handler itself |
 | `POST /impact-updates` | `routes/give.js` | the handler itself |
 | `DELETE /impact-updates/:id` | `routes/give.js` | the handler itself |
@@ -983,12 +983,12 @@ None.
 | `PUT /org-form/page/settings` | `routes/give.js` | `server/give/givingPageEdit.js` validateOrgForm() |
 | `GET /org/:orgSlug/matching-employers` | `routes/give.js` | the handler itself |
 | `POST /p2p-off/:op/undo` | `server/give/p2pSwitch.js` | `server/effects/writeEffects.js` finish(), onClient(), reverse() |
-| `PUT /p2p-teams/:id` | `routes/give.js` | the handler itself |
-| `PUT /peer-fundraisers/:id` | `routes/give.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>`server/shared/webAddress.js`<br>→ `shared/numbers/scheduled.js` |
-| `GET /peer-fundraisers/:id/gifts` | `routes/give.js` | the handler itself |
-| `GET /peer-fundraisers/manage/:token` | `routes/give.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/scheduled.js` |
-| `PUT /peer-fundraisers/manage/:token` | `routes/give.js` | the handler itself |
-| `POST /peer-fundraisers/manage/:token/thanked` | `routes/give.js` | the handler itself |
+| `PUT /p2p-teams/:id` | `server/give/p2p.js` | the handler itself |
+| `PUT /peer-fundraisers/:id` | `server/give/p2p.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>→ `shared/numbers/scheduled.js` |
+| `GET /peer-fundraisers/:id/gifts` | `server/give/p2p.js` | the handler itself |
+| `GET /peer-fundraisers/manage/:token` | `server/give/p2p.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/scheduled.js` |
+| `PUT /peer-fundraisers/manage/:token` | `server/give/p2p.js` | the handler itself |
+| `POST /peer-fundraisers/manage/:token/thanked` | `server/give/p2p.js` | the handler itself |
 | `GET /portal-assets/:id` | `routes/give.js` | `server/mail/emailImages.js` jpegRendition(), needsJpeg()<br>`server/shared/assetStore.js` ASSET_CSP(), getThemeAsset() |
 | `GET /portal-audit` | `routes/give.js` | the handler itself |
 | `GET /portal-engagement` | `routes/give.js` | the handler itself |
@@ -1013,12 +1013,12 @@ None.
 | `POST /portal/:orgSlug/request-link` | `routes/give.js` | the handler itself |
 | `GET /portal/:orgSlug/session` | `routes/give.js` | the handler itself |
 | `POST /portal/:orgSlug/verify` | `routes/give.js` | the handler itself |
-| `GET /pos/attendance-drift` | `routes/give.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `GET /pos/buys-never-given` | `routes/give.js` | the handler itself |
-| `GET /pos/event/:id/revenue` | `routes/give.js` | the handler itself |
-| `GET /pos/mapping` | `routes/give.js` | the handler itself |
-| `PUT /pos/mapping` | `routes/give.js` | the handler itself |
-| `POST /pos/sales` | `routes/give.js` | the handler itself |
+| `GET /pos/attendance-drift` | `server/give/sources.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `GET /pos/buys-never-given` | `server/give/sources.js` | the handler itself |
+| `GET /pos/event/:id/revenue` | `server/give/sources.js` | the handler itself |
+| `GET /pos/mapping` | `server/give/sources.js` | the handler itself |
+| `PUT /pos/mapping` | `server/give/sources.js` | the handler itself |
+| `POST /pos/sales` | `server/give/sources.js` | the handler itself |
 | `POST /recurring/:donorId/resend` | `routes/give.js` | `routes/email.js` sendDunningEmail()<br>`server/mail/sendGate.js` recordStaffConfirm()<br>→ `shared/numbers/orgTime.js` |
 | `POST /recurring/check-cards` | `routes/give.js` | the handler itself |
 | `GET /recurring/exceptions` | `routes/give.js` | `server/donors/offlineRoster.js` offlinePastDue()<br>`server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` addDays(), daysBetween(), orgToday(), parseCivil()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/offlineMrr.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
@@ -1388,7 +1388,7 @@ None.
 | `PUT /media/:id` | `routes/media.js` | the handler itself |
 | `POST /media/:id/${verb}` | `routes/media.js` | the handler itself |
 | `POST /media/photos` | `routes/media.js` | `server/shared/assetStore.js` putThemeAsset() |
-| `POST /media/videos` | `routes/media.js` | `routes/give.js` parseVideoRef()<br>→ `server/figures/index.js`, `shared/numbers/endsOn.js`, `shared/numbers/index.js`, `shared/numbers/pageCard.js`, `shared/numbers/recurringPlans.js` |
+| `POST /media/videos` | `routes/media.js` | `routes/give.js` parseVideoRef()<br>→ `server/figures/index.js`, `shared/numbers/index.js`, `shared/numbers/pageCard.js`, `shared/numbers/recurringPlans.js` |
 
 ## memberships
 
