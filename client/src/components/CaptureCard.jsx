@@ -223,7 +223,7 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
     try {
       // A low-stakes card that needed a choice is applied, never "logged".
       const resp = isMoney
-        ? await sendAsking(a => apiFetch(`/capture/${encodeURIComponent(card.id)}/confirm`, { method: "POST", body: JSON.stringify({ ...body, ...a }) }), askConfirm)
+        ? await sendAsking(a => apiFetch(`/capture/${encodeURIComponent(card.id)}/confirm`, { method: "POST", body: JSON.stringify({ donorId: body.donorId, ...body, ...a }) }), askConfirm)   // donorId named: the write says whose record it changed (write-announce)
         : await apiFetch(`/capture/${encodeURIComponent(card.id)}/apply`, { method: "POST", body: JSON.stringify({ donorId: body.donorId }) });
       if (!resp) { setBusy(false); return; }   // "Go back": nothing logged, the card still waits
       setDone(resp);
