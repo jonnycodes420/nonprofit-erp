@@ -13,7 +13,7 @@ const POP = require("./populations");
 const A = require("../shared/auditTrail");
 
 const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention", "screen_count", "today_plan",
-  "briefing", "biggest_donor", "week_changes", "other_org", "lifetime_total", "donor_rank", "recurring_trouble", "compare_two"]);   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
+  "briefing", "biggest_donor", "week_changes", "other_org", "lifetime_total", "donor_rank", "recurring_trouble", "compare_two", "year_end", "closest_figure"]);   // ATLAS-19   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
 
 // The steps her words make, or null. `prior`: AN.priorContext's (the request before).
 function read(text, prior) {
@@ -24,7 +24,8 @@ function read(text, prior) {
   if (fu) return [{ kind: "prior_rows", mode: fu, follows: prior.id, words: text }];
   // ATLAS-17 items 5, 2, 6: a briefing or a question in several known parts (briefing.js), "who is our biggest donor"
   // (biggestDonor.js), "what changed this week" (weekChanges.js), each before the single-count readers.
-  const edge = require("./briefing").read(text) || require("./biggestDonor").read(text) || require("./weekChanges").read(text);
+  // ATLAS-19 item 3: year-end is the Year-end card's figure (yearEnd.js), before a briefing or a person's brief reads it.
+  const edge = require("./yearEnd").read(text) || require("./briefing").read(text) || require("./biggestDonor").read(text) || require("./weekChanges").read(text);
   if (edge) return [edge];
   // ATLAS-18 items 1, 3, 6: the org's lifetime total (Finance's All time), a lifetime threshold or ranking counted in
   // people (the Donors page's Lifetime filter and sort), and recurring plans past due (Recurring giving's roster).
@@ -62,6 +63,8 @@ async function run(st, { log, save, get, query, orgId, parse, role, opener = nul
   else if (st.kind === "other_org") out = await require("./otherOrg").run(st, { query, orgId });
   else if (st.kind === "lifetime_total") out = await require("./lifetimeTotal").run(st, { query, orgId });   // ATLAS-18
   else if (st.kind === "donor_rank") out = await require("./donorRank").run(st, { get });
+  else if (st.kind === "year_end") out = await require("./yearEnd").run(st, { get });   // ATLAS-19 item 3
+  else if (st.kind === "closest_figure") out = await require("./closestFigure").run(st, { query, orgId });   // ATLAS-19 item 1
   else if (st.kind === "recurring_trouble") out = await require("./recurringTrouble").run(st, { get });
   else if (st.kind === "compare_two") out = await require("./compareTwo").run(st, { query, orgId, parse });
   else if (st.kind === "screen_count") {

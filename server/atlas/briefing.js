@@ -29,6 +29,7 @@ const FACETS = [
   { key: "lapsed", label: "Lapsed (LYBUNT)", re: /\blapsed\b|\blybunt\b|\bstopped giving\b/ },
   { key: "goal", label: "Goal", re: /\bgoal\b|\btarget\b/ },
   { key: "call", label: "Who to call first", re: /\bwho (?:to|should i|do i) call\b|\bcall first\b|\bcalls? to make\b/ },
+  { key: "year_end", label: "Year-end so far", re: /\byear[\s-]?end\b(?![^,;]*\b(?:goal|target|receipts?|statements?|letters?)\b)/ },   // ATLAS-19 item 3
   { key: "money_month", label: "Money this month", re: /\b(?:money|raised|raise|giving|gifts?|revenue|income|donations?|came in|brought in)\b[^,;]*\bthis month\b|\bthis month'?s?\s+(?:money|giving|gifts|total|revenue|income|donations)\b|\bmonth to date\b|\bmtd\b/ },
   { key: "money_fy", label: "Money this fiscal year", re: /\b(?:money|raised|raise|giving|gifts?|revenue|income|donations?)\b[^,;]*\bthis (?:fiscal )?year\b|\byear to date\b|\bytd\b|\bthis (?:fiscal )?year'?s?\s+(?:money|giving|total)\b/ },
   { key: "donors", label: "Donors", re: /\bdonors?\b|\bdonor count\b|\bhow many people\b/ },
@@ -126,6 +127,10 @@ async function facetLine(key, { get, query, orgId, role }) {
       if (!part) return o && o.line ? { label: lab, line: `${lab}: ${firstSentence(o.line)}`, cant: /couldn't/.test(o.line) } : cant;
       const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
       return { label: lab, line: `${lab}: ${usd(part.cents)} (${o.answer.period.words.replace(/^.*?\(([^)]*)\)\s*$/, "$1")}).`, link: o.link, answer: o.answer };
+    }
+    if (key === "year_end") {
+      const o = await require("./yearEnd").run({ kind: "year_end" }, { get });
+      return o && o.answer ? { label, line: o.line, link: o.link, answer: o.answer } : cant;
     }
     if (key === "lapsed") {
       const o = await require("./populations").populationAnswer("lybunt", { get, query, orgId });

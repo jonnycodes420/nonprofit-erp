@@ -25,9 +25,13 @@
 //       each month is the Recurring page's, a fiscal year's gifts listed foot to its total (a refund listed) and never
 //       pass the lifetime, a follow-up after one person's total is about that person (Atlas and Ask find the same
 //       record), and "What changed this week?" is each kind's figure.
+//   §7  ATLAS-19: a person filed as three records is ranked and counted once and said so; year-end is the Year-end
+//       card's figure; "so far" with "how many gifts" answers both; three fresh phrasings per shape. §2 adds the model
+//       path: a plan that adds up gifts is a screen's figure or the closest one, said so (closestFigure.js).
 // Planted defects (each turns a section red): the plan bridge off (routes/atlas.js PB.stepOf returning null) is
 // §2's 109; a calendar-year LYBUNT (populationAsk TWO_YEARS removed) is §1's LYBUNT; recurring.csv from the card
-// table alone is §3's 0 rows. Sends nothing; the stand-in listens on loopback.
+// table alone is §3's 0 rows; CF.guard returning null (routes/atlas.js) is §2's ATLAS-19 lines; sameName.collapse
+// passing rows through is §7's item 2. Sends nothing; the stand-in listens on loopback.
 "use strict";
 const http = require("http");
 const net = require("net");
@@ -392,6 +396,61 @@ function families(S) {
       due.length >= 1 && nIn(rt.lines[0], /^([\d,]+) recurring plans? (?:is|are) past due/) === due.length && due.every(x => (rt.lines[0] || "").includes(x.donorName)), { due: due.map(x => x.donorName), line: rt.lines });
   }
 
+  // ── §7 ATLAS-19: the fleet's quoted prompts, and three fresh phrasings per shape, AI off ─────
+  {
+    const MN = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    const fig = async (src, from, to) => (await api("GET", `/figures/${src}/rows?from=${from}&to=${to}`, F.tok)).body || {};
+    const figCents = b => Math.round(Number(b.value || 0) * 100);
+    // Item 2: one person filed as three records (one name, one email), the walk org's Ledger Recheck One.
+    for (let k = 0; k < 3; k++) {
+      const r = await api("POST", "/donors", F.tok, { name: "Quentin Ledgerwood", email: "quentin.ledgerwood@fixture.invalid" });
+      const id = r.body && (r.body.id || (r.body.donor && r.body.donor.id));
+      await api("POST", `/donors/${id}/gifts`, F.tok, { type: "one-time", amount: 2686.20, date: CLOCK.dayOffset(-8), method: "check" });
+    }
+    const LIFE = require("../shared/numbers/lifetime").LIFETIME("d");
+    const over1k = (await q(`SELECT d.id FROM donors d WHERE d.org_id=$1 AND d.deleted_at IS NULL AND ROUND(${LIFE} * 100) > 100000`, [ORG])).length;
+    const rank = async w => { const r = await ask(F.tok, w); const ans = ((r.raw.lines || []).find(l => l.answer) || {}).answer || {}; return { line: r.lines[0] || "", names: (ans.people || []).map(x => x.name) }; };
+    const t5 = await rank("Who are our top 5 donors?");
+    ok("§7 item 2: \"Who are our top 5 donors?\" is five distinct people, the one filed three times said once and said so",
+      t5.names.length === 5 && new Set(t5.names).size === 5 && (t5.line.match(/Quentin Ledgerwood/g) || []).length === 1 && /Quentin Ledgerwood \(\$2,686\.20, filed as 3 records, see Data Health\)/.test(t5.line), t5);
+    const th = await rank("Which donors gave more than $1,000 in their lifetime?");
+    ok("§7 item 2: a threshold with a person filed three times never says \"counted once each\"; the records are the Donors filter's, the people are said",
+      !/counted once each/.test(th.line) && nIn(th.line, /^([\d,]+) records have lifetime giving over \$1,000/) === over1k && nIn(th.line, /They are ([\d,]+) people/) === over1k - 2 && new Set(th.names).size === th.names.length, { th, over1k });
+    // Item 3: year-end is the Year-end card's figure.
+    const card = ((await api("GET", "/home/cards", F.tok)).body || {}).yearEnd || {};
+    const yebad = [];
+    for (const w of ["Brief me on year-end", "How's year-end going?"]) { const r = await ask(F.tok, w), all = r.lines.join(" "); if (/couldn't find|don't see a campaign/.test(all) || centsIn(all) !== card.cents) yebad.push(`${w}: ${all}`); }
+    ok("§7 item 3: \"Brief me on year-end\" and \"How's year-end going?\" answer with the Year-end card's figure", card.cents != null && yebad.length === 0, { card: card.cents, yebad });
+    // Item 4: "so far" and "how many gifts" in one question, both from the gifts figure source.
+    const today = F.today, first = `${today.slice(0, 8)}01`, month = `${MN[Number(today.slice(5, 7)) - 1]} ${today.slice(0, 4)}`;
+    const mf = await fig("gifts", first, today);
+    const sfbad = [];
+    for (const w of [`How much have we raised in ${month} so far, and how many gifts have we received?`, "How much have we raised this month so far, and how many gifts?", `How much have we raised since ${MN[Number(today.slice(5, 7)) - 1].slice(0, 3)} 1, and how many gifts did we get?`]) {
+      const l = (await ask(F.tok, w)).lines[0] || "";
+      if (centsIn(l) !== figCents(mf) || nIn(l, / in ([\d,]+) gifts?\b/) !== Number(mf.totalRows)) sfbad.push(`${w}: ${l}`);
+    }
+    ok("§7 item 4: \"so far\" and \"how many gifts\" in the same question answer both facets from Reports' gifts source", sfbad.length === 0, { want: [figCents(mf), mf.totalRows], sfbad });
+    // Item 5: three fresh phrasings per shape, each right (AI off: no closest-figure line is needed in code).
+    const finAll = ((await api("GET", "/finance/summary", F.tok)).body.ledgerStatus || {}).all || {};
+    const fresh = [];
+    for (const w of ["How much have we ever raised?", "What have we raised all time?", "What's our all-time total raised?"]) { const l = (await ask(F.tok, w)).lines[0] || ""; if (centsIn(l) !== finAll.cents) fresh.push(`lifetime "${w}": ${l}`); }
+    for (const w of ["Donors over a grand", "Supporters who have given more than $1,000", "people who gave over 1k"]) { const l = (await ask(F.tok, w)).lines[0] || ""; if (l !== th.line) fresh.push(`threshold "${w}": ${l}`); }
+    for (const w of ["Our five biggest supporters", "Who are our 5 largest donors?", "top five givers"]) { const r = await rank(w); if (r.line !== t5.line) fresh.push(`top "${w}": ${r.line}`); }
+    for (const w of ["Tell me about Fenwick", "Brief me on Fenwick", "What do we know about Fenwick?"]) { const all = (await ask(F.tok, w)).lines.join(" "); if (!/Fenwick Holdings, Inc\./.test(all) || /couldn't find/.test(all)) fresh.push(`short name "${w}": ${all}`); }
+    const yday = CLOCK.dayOffset(-1), wk = await fig("gifts", today, today), yd = await fig("gifts", yday, yday);
+    for (const [w, want] of [["How much came in today?", figCents(wk)], ["How much did we raise yesterday?", figCents(yd)], [`How much did we raise in ${MN[Number(yday.slice(5, 7)) - 1]} ${yday.slice(0, 4)}?`, figCents(await fig("gifts", `${yday.slice(0, 8)}01`, yday.slice(0, 7) === today.slice(0, 7) ? today : `${yday.slice(0, 8)}${new Date(Date.UTC(Number(yday.slice(0, 4)), Number(yday.slice(5, 7)), 0)).getUTCDate()}`))]]) {
+      const l = (await ask(F.tok, w)).lines[0] || ""; if (!(centsIn(l) === want || (want === 0 && /^Nothing was raised/.test(l)))) fresh.push(`period "${w}": ${l} want ${want}`);
+    }
+    const m1 = CLOCK.dayOffset(-40).slice(0, 7), m2 = CLOCK.dayOffset(-5).slice(0, 7);
+    const c1 = await ask(F.tok, `How much did we raise in ${MN[Number(m1.slice(5)) - 1]} ${m1.slice(0, 4)}?`), c2 = await ask(F.tok, `And in ${MN[Number(m2.slice(5)) - 1]} ${m2.slice(0, 4)}?`, c1.id);
+    const a1 = centsIn(c1.lines[0]), a2 = centsIn(c2.lines[0]);
+    for (const w of ["Which one was bigger?", "What's the difference?", "How do they compare?"]) {
+      const amts = [...String((await ask(F.tok, w, c2.id)).lines[0] || "").matchAll(/\$([\d,]+(?:\.\d{2})?)/g)].map(m => Math.round(Number(m[1].replace(/,/g, "")) * 100));
+      if (!(amts.length >= 3 && amts[0] === Math.max(a1, a2) && amts[1] === Math.min(a1, a2) && amts[2] === Math.abs(a1 - a2))) fresh.push(`compare "${w}": ${amts}`);
+    }
+    ok("§7 item 5: three fresh phrasings per shape (lifetime, threshold, top N, short name, period, comparison) each answer right", fresh.length === 0, fresh);
+  }
+
   // ── §2 AI on: through the plan, the way the 109 was counted ────────────
   const TODAY = F.today;
   const PLANS = [
@@ -399,6 +458,10 @@ function families(S) {
     [/past their due|deadline|overdue/i, { answerable: true, entity: "tasks", where: [{ field: "done", op: "is", value: false }, { field: "due", op: "lt", value: TODAY }], measure: { fn: "count" } }],
     [/thank you note|acknowledgment letter/i, { answerable: true, entity: "gifts", where: [{ field: "thanked", op: "is", value: false }], measure: { fn: "count" } }],
     [/standing orders/i, { answerable: true, entity: "recurring", where: [], measure: { fn: "count" } }],
+    // ATLAS-19 item 1: the plan adds up gift rows itself; Atlas says a screen's figure instead (closestFigure.js).
+    [/checks? from the general pot/i, { answerable: true, entity: "gifts", where: [{ field: "payment_method", op: "eq", value: "check" }, { field: "date", op: "last_days", value: 30 }], measure: { fn: "sum", field: "amount" } }],
+    [/everything we have ever pulled in/i, { answerable: true, entity: "gifts", where: [], measure: { fn: "sum", field: "amount" } }],
+    [/pulled in over the past fortnight/i, { answerable: true, entity: "gifts", where: [{ field: "date", op: "between", value: [CLOCK.dayOffset(-13), TODAY] }], measure: { fn: "sum", field: "amount" } }],
     [/calendar year/i, { answerable: true, entity: "people", where: [], related: [{ entity: "gifts", where: [{ field: "date", op: "between", value: [`${Number(TODAY.slice(0, 4)) - 1}-01-01`, `${Number(TODAY.slice(0, 4)) - 1}-12-31`] }] }, { entity: "gifts", none: true, where: [{ field: "date", op: "between", value: [`${TODAY.slice(0, 4)}-01-01`, `${TODAY.slice(0, 4)}-12-31`] }] }], measure: { fn: "count" } }],
   ];
   const model = http.createServer((req, res) => {
@@ -455,6 +518,17 @@ function families(S) {
     const lifeOn = await ask(F.tok, "What is our lifetime total giving, all time?", null, B2);
     const finAll = ((await api("GET", "/finance/summary", F.tok)).body.ledgerStatus || {}).all || {};
     ok("§2 ATLAS-18 item 1: AI on, the lifetime total is the one in code (Finance's), never the plan's", centsIn(lifeOn.lines[0]) === finAll.cents, { on: lifeOn.lines, finAll });
+    // ATLAS-19 item 1: the model never sums. A plan that adds up gifts is the screen's figure, or the closest one, said so.
+    const CF = require("../server/atlas/closestFigure");
+    const life19 = await ask(F.tok, "what's everything we have ever pulled in?", null, B2);
+    const fort = await ask(F.tok, "how much have we pulled in over the past fortnight?", null, B2);
+    const fortWant = Math.round(Number(((await api("GET", `/figures/gifts/rows?from=${CLOCK.dayOffset(-13)}&to=${TODAY}`, F.tok)).body || {}).value || 0) * 100);
+    const pot = await ask(F.tok, "how much came in by checks from the general pot lately?", null, B2);
+    const potWant = Math.round(Number(((await api("GET", `/figures/gifts/rows?from=${CLOCK.dayOffset(-29)}&to=${TODAY}`, F.tok)).body || {}).value || 0) * 100);
+    ok("§2 ATLAS-19 item 1: AI on, a plan that sums every gift is the lifetime total in code (Finance's)", life19.ai === "on" && centsIn(life19.lines[0]) === finAll.cents && /^Your lifetime total is/.test(life19.lines[0] || ""), life19.lines);
+    ok("§2 ATLAS-19 item 1: AI on, a plan that sums a span of days is Reports' gifts figure for those days", centsIn(fort.lines[0]) === fortWant && /^You raised/.test(fort.lines[0] || ""), { lines: fort.lines, fortWant });
+    ok("§2 ATLAS-19 item 1: AI on, a plan that sums gifts with a filter no screen holds gives the closest figure, said so, never the plan's sum",
+      (pot.lines[0] || "").startsWith(CF.LEAD) && centsIn(pot.lines[0]) === potWant && pot.lines.length === 1, { lines: pot.lines, potWant });
     const cal = await ask(F.tok, "how many people gave in the previous calendar year and nothing in this calendar year?", null, B2);
     ok("§2 LYBUNT planned by calendar years: the screen's fiscal list first, then the calendar years, each said",
       nIn(cal.lines[0], /^You named calendar years\.[^.]*\. ([\d,]+) (?:person is|people are) LYBUNT/) === S2.lybunt && /calendar year/.test(cal.lines[1] || ""), cal.lines);
