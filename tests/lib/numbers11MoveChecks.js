@@ -144,8 +144,13 @@ async function n11Moves({ ok, api, q, freshOrg, surfaces }) {
   const [th] = await q(`SELECT opening_gift_id FROM threads WHERE org_id = $1 AND donor_id = $2 AND closed_at IS NULL`, [ORG, eid]);
   const [first] = await q(`SELECT id FROM gifts WHERE org_id = $1 AND donor_id = $2 ORDER BY date ASC LIMIT 1`, [ORG, eid]);
   const em = (await api("GET", `/insights/donor/${eid}`, tok)).body;
-  ok("§N11B Epsilon's rail step and thank-you line name the same gift (the one the step opened on)",
-    th && th.opening_gift_id === first.id && em.after && em.after.giftId === th.opening_gift_id, JSON.stringify([th, first, em.after && em.after.giftId]));
+  // HONEST-9 item 6: the step opened on the first gift; the rail's step and the line both name the newest one waiting.
+  const [newest] = await q(`SELECT id FROM gifts WHERE org_id = $1 AND donor_id = $2 ORDER BY date DESC LIMIT 1`, [ORG, eid]);
+  const rail = ((await api("GET", `/threads?donorId=${eid}&scope=all`, tok)).body || {}).list || [];
+  const step = rail.find(it => it.kind === "thread" && it.lastTouch && it.lastTouch.kind === "gift" && it.lastTouch.ref);
+  ok("§N11B Epsilon's rail step and thank-you line name the same gift (the newest still waiting)",
+    th && th.opening_gift_id === first.id && step && step.lastTouch.ref.id === newest.id && em.after && em.after.giftId === newest.id,
+    JSON.stringify([th, first, newest, step && step.lastTouch.ref.id, em.after && em.after.giftId]));
   await surfaces(ORG, { step: "§N11B the fleet's shapes", token: tok });
 }
 
