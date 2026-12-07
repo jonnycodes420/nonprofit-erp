@@ -18,7 +18,7 @@ Steward's code belongs to these domains:
 | events | events, parties and guests, check-in, seating, auctions |
 | mail | email, journeys, sequences, appeals, the send gates and the mail block |
 | imports | file import, shape detection, the mapper, undo, exports |
-| finance | deposits, fees, month close, budgets, bookkeeping sync |
+| finance | deposits, fees, month close, budgets, bookkeeping sync (routes in `server/finance/`, one module per family; `routes/finance.js` only mounts them, SPLIT-4) |
 | give | public giving pages, forms, the donor portal, Stripe Connect |
 | auth and orgs | sign-in, roles, invites, org settings, platform billing |
 | ai | Atlas, Ask, Why, drafting, the AI switch |
