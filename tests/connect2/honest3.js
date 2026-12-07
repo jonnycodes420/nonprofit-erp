@@ -79,7 +79,7 @@ async function run({ ok, login, api, q, BASE }) {
   const C = read("client/src/components/Connections.jsx"), F = read("client/src/components/connections/flowParts.jsx");
   ok("§1 the card, the panel, FlowWord (the tiles, Finance, setup) and the inbox card all draw the server's badge",
     /const badge = card\.badge \|\| null;/.test(C) && /c\.badge \? c\.badge\.words/.test(C) && /card\.badge \? card\.badge\.words/.test(F)
-    && /p\.badge = require\("\.\.\/server\/connections\/checks"\)\.mailboxBadge\(/.test(read("routes/finance.js"))
+    && /p\.badge = require\("\.\.\/server\/connections\/checks"\)\.mailboxBadge\(/.test(require("../../scripts/lib/readSource").splitText("routes/finance.js"))   // SPLIT-4: read as the one file
     && /p\.badge \? <span data-testid="inbox-badge"/.test(read("client/src/components/InboxConnect.jsx")), null);
 
   // ── §2 · the daily check keeps counts, and the panel shows the last three ─

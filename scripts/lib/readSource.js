@@ -63,8 +63,11 @@ const SPLIT1_PARTS = markedParts(/^\/\/ SPLIT-1: moved VERBATIM/m);
 // SPLIT-3: routes/give.js's statements moved to server/give/ the same way, each
 // file marked "SPLIT-3: moved VERBATIM from routes/give.js". Read as give.js.
 const SPLIT3_PARTS = markedParts(/^\/\/ SPLIT-3: moved VERBATIM/m);
+// SPLIT-4: routes/finance.js's statements move to server/finance/ the same way, each
+// file marked "SPLIT-4: moved VERBATIM from routes/finance.js". Read as finance.js.
+const SPLIT4_PARTS = markedParts(/^\/\/ SPLIT-4: moved VERBATIM/m);
 // A file split into modules, and the modules that now hold its pieces.
-const GROUPS = { "routes/crm.js": SPLIT1_PARTS, "routes/give.js": SPLIT3_PARTS };
+const GROUPS = { "routes/crm.js": SPLIT1_PARTS, "routes/give.js": SPLIT3_PARTS, "routes/finance.js": SPLIT4_PARTS };
 const groupOf = rel => Object.keys(GROUPS).find(g => g === rel || GROUPS[g].includes(rel)) || null;
 // Where each split file's pieces live now. Each split commit adds its files.
 const FILES = {
@@ -78,7 +81,7 @@ const FILES = {
   // MEMBERS-2's supporter surface, were outside the security battery while
   // reading as covered. Found when FIX-9 added three group routes and §1
   // passed without probing them.
-  "server.js": ["server.js", "routes/webhooks.js", "routes/billing.js", "routes/finance.js", "routes/volunteer.js", "routes/volunteerScheduling.js", "routes/supporter.js", "routes/agent.js", "routes/give.js", "routes/crm.js", "routes/jobs.js", "routes/email.js", ...SPLIT1_PARTS, ...SPLIT3_PARTS, "server/donors/deceased.js"],   // PEOPLE-1: mounted from relationships.js
+  "server.js": ["server.js", "routes/webhooks.js", "routes/billing.js", "routes/finance.js", "routes/volunteer.js", "routes/volunteerScheduling.js", "routes/supporter.js", "routes/agent.js", "routes/give.js", "routes/crm.js", "routes/jobs.js", "routes/email.js", ...SPLIT1_PARTS, ...SPLIT3_PARTS, ...SPLIT4_PARTS, "server/donors/deceased.js"],   // PEOPLE-1: mounted from relationships.js
   "client/src/App.jsx": ["client/src/App.jsx", "client/src/lib/tabRegistry.js"],
   "client/src/components/Donors.jsx": ["client/src/components/Donors.jsx", "client/src/components/donorShared.jsx",
     "client/src/components/DonorImport.jsx", ...IMPORT_PARTS, "client/src/components/DonorProfile.jsx", ...PROFILE_PARTS, "client/src/components/DonorDirectory.jsx"],
@@ -238,7 +241,7 @@ function modulePieces(rel, src) {
       && s.argument.properties.every(p => p.shorthand)) return false;
     return true;
   }).map(c => ({ ...c, text: c.text.replace(/\b(import|require)\((\s*)(["'`])(\.\.?\/[^"'`]*)/g, (m, kw, sp, q, spec) => kw + "(" + sp + q + fromRoutes(rel, spec)) }))
-    .map(c => ({ ...c, text: c.text.replace(/\b(import|require)\((\s*)(["'`])\.\.\//g, "$1($2$3./") }));
+    .map(c => ({ ...c, own: c.text, text: c.text.replace(/\b(import|require)\((\s*)(["'`])\.\.\//g, "$1($2$3./") }));   // own: as written in routes/ (groupText)
 }
 
 // SPLIT-1: a module below server/ reads a relative path from its own folder;
@@ -420,15 +423,14 @@ function moduleOrderOf(rel, src) {
 // lives now. A suite that reads give.js for a line it pins keeps finding it.
 function groupText(g) {
   const raw = fs.readFileSync(path.join(ROOT, g), "utf8");
-  // a piece reads its requires from the root, as server.js did; give.js read them from routes/
-  const body = piecesOf("server.js").filter(p => p.file === g).map(p => p.text).join("")
-    .replace(/\b(require|import)\((\s*)(["'`])\.\//g, "$1($2$3../");
+  // a piece as it was written in routes/ (SPLIT-4: so a sibling's require("./crm") stays "./crm")
+  const body = piecesOf("server.js").filter(p => p.file === g).map(p => readBack(p.own, g)).join("");
   const m = parse(raw, false).body.find(s => s.type === "FunctionDeclaration" && s.id.name === "mount");
   if (!m) return readBack(raw, g) + "\n" + body;
   const a = raw.indexOf("\n", m.body.range[0]) + 1, b = m.body.range[1] - 1;
   return readBack(raw.slice(0, a), g) + body + readBack(raw.slice(b), g);
 }
-const GROUP_TEXT = new Set(["routes/give.js"]);
+const GROUP_TEXT = new Set(["routes/give.js", "routes/finance.js"]);   // SPLIT-4: finance.js too
 
 // SPLIT-3: the order of a split file's pieces as the files hold them now (written
 // once, by the split, before any statement moves): what groupSeq lays them out by.
