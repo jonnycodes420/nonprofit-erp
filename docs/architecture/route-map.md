@@ -891,7 +891,7 @@ None.
 | `POST /account/signup` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `GET /account/tax-summary` | `routes/give.js` | `shared/numbers/index.js`<br>→ `shared/numbers/allGifts.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
 | `POST /account/verify` | `routes/give.js` | `routes/email.js` linkAccountEmail()<br>→ `shared/numbers/orgTime.js` |
-| `POST /assets/run-purge` | `routes/give.js` | `server/shared/assetStore.js` purgeExpiredAssets() |
+| `POST /assets/run-purge` | `server/give/portalSettings.js` | `server/shared/assetStore.js` purgeExpiredAssets() |
 | `POST /auction/pay/:token` | `server/give/checkout.js` | `server/events/auctionCore.js` resolvePayToken() |
 | `GET /campaign-templates` | `server/give/pages.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `PUT /campaigns/:id/match` | `server/give/pages.js` | the handler itself |
@@ -963,10 +963,10 @@ None.
 | `GET /giving-sources/providers` | `server/give/sources.js` | the handler itself |
 | `POST /giving-sources/run-schedule` | `server/give/sources.js` | the handler itself |
 | `POST /giving-sources/test` | `server/give/sources.js` | the handler itself |
-| `GET /impact-updates` | `routes/give.js` | the handler itself |
-| `POST /impact-updates` | `routes/give.js` | the handler itself |
-| `DELETE /impact-updates/:id` | `routes/give.js` | the handler itself |
-| `PUT /impact-updates/:id` | `routes/give.js` | the handler itself |
+| `GET /impact-updates` | `server/give/portalSettings.js` | the handler itself |
+| `POST /impact-updates` | `server/give/portalSettings.js` | the handler itself |
+| `DELETE /impact-updates/:id` | `server/give/portalSettings.js` | the handler itself |
+| `PUT /impact-updates/:id` | `server/give/portalSettings.js` | the handler itself |
 | `POST /invitation-request` | `server/give/public.js` | the handler itself |
 | `GET /matching-employers` | `server/give/recurring.js` | the handler itself |
 | `POST /matching-employers` | `server/give/recurring.js` | the handler itself |
@@ -989,16 +989,16 @@ None.
 | `GET /peer-fundraisers/manage/:token` | `server/give/p2p.js` | `server/money/campaignMatch.js` NOT_DELETED()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/scheduled.js` |
 | `PUT /peer-fundraisers/manage/:token` | `server/give/p2p.js` | the handler itself |
 | `POST /peer-fundraisers/manage/:token/thanked` | `server/give/p2p.js` | the handler itself |
-| `GET /portal-assets/:id` | `routes/give.js` | `server/mail/emailImages.js` jpegRendition(), needsJpeg()<br>`server/shared/assetStore.js` ASSET_CSP(), getThemeAsset() |
-| `GET /portal-audit` | `routes/give.js` | the handler itself |
-| `GET /portal-engagement` | `routes/give.js` | the handler itself |
-| `GET /portal-page` | `routes/give.js` | the handler itself |
-| `PUT /portal-page/draft` | `routes/give.js` | the handler itself |
-| `POST /portal-page/publish` | `routes/give.js` | `server/give/nothingToPublish.js` nothingToPublish() |
-| `POST /portal-page/revert` | `routes/give.js` | the handler itself |
-| `POST /portal-page/starter` | `routes/give.js` | the handler itself |
-| `GET /portal-settings` | `routes/give.js` | `server/org/einLine.js` einLineOf()<br>`server/shared/publicUrl.js` publicAppUrl() |
-| `PUT /portal-settings` | `routes/give.js` | `server/org/branding.js` normalizeAccent(), normalizeTint()<br>`server/shared/assetStore.js` ASSET_ID_RE(), pruneThemeAssets(), putThemeAsset() |
+| `GET /portal-assets/:id` | `server/give/portalSettings.js` | `server/mail/emailImages.js` jpegRendition(), needsJpeg()<br>`server/shared/assetStore.js` ASSET_CSP(), getThemeAsset() |
+| `GET /portal-audit` | `server/give/portalSettings.js` | the handler itself |
+| `GET /portal-engagement` | `server/give/portalSettings.js` | the handler itself |
+| `GET /portal-page` | `server/give/portalSettings.js` | the handler itself |
+| `PUT /portal-page/draft` | `server/give/portalSettings.js` | the handler itself |
+| `POST /portal-page/publish` | `server/give/portalSettings.js` | `server/give/nothingToPublish.js` nothingToPublish() |
+| `POST /portal-page/revert` | `server/give/portalSettings.js` | the handler itself |
+| `POST /portal-page/starter` | `server/give/portalSettings.js` | the handler itself |
+| `GET /portal-settings` | `server/give/portalSettings.js` | `server/org/einLine.js` einLineOf()<br>`server/shared/publicUrl.js` publicAppUrl() |
+| `PUT /portal-settings` | `server/give/portalSettings.js` | `server/org/branding.js` normalizeAccent(), normalizeTint()<br>`server/shared/assetStore.js` ASSET_ID_RE(), pruneThemeAssets(), putThemeAsset() |
 | `GET /portal/:orgSlug/config` | `routes/give.js` | the handler itself |
 | `GET /portal/:orgSlug/give-default` | `routes/give.js` | `server/money/money.js` storedCentsOr0(), toDollars()<br>→ `shared/numbers/amount.js` |
 | `POST /portal/:orgSlug/impact/:updateId/viewed` | `routes/give.js` | the handler itself |
