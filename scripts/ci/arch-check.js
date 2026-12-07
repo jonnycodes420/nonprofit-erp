@@ -213,6 +213,16 @@ const UNWIRED = require("./unwired-controls");   // GUARD-1
 const isAtlasCode = f => /^server\/atlas\/.+\.js$/.test(f);
 const ATLAS_COUNT = /\bCOUNT\s*\(/i;
 const countAtlasCounts = f => read(f).split("\n").filter(l => !isCommentLine(l) && ATLAS_COUNT.test(l.replace(/\/\/.*$/, ""))).length;
+// ATLAS-19 item 1: THE MODEL NEVER SUMS. On Atlas's model path (its own files, POST /ask, the AI helpers) no tool
+// result goes back to a model (a tool_result block is how gift rows would reach one to add up), and every /ask answer
+// Atlas states passes the closest-figure guard (routes/atlas.js CF.guard, server/atlas/closestFigure.js).
+const isModelPath = f => /^(?:server\/atlas\/.+|routes\/atlas|routes\/why|server\/ai\/.+)\.js$/.test(f);
+const modelSums = f => {
+  const src = read(f);
+  let n = src.split("\n").filter(l => !isCommentLine(l) && /\btool_result\b/.test(l.replace(/\/\/.*$/, ""))).length;
+  if (f === "routes/atlas.js" && !/\bCF\.guard\(/.test(src)) n++;
+  return n;
+};
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|avif)$/i;
 const IMAGE_OK = f => f.startsWith("client/src/assets/") || f.startsWith("assets/");
 
@@ -340,6 +350,12 @@ const CHECKS = {
     what: "SQL COUNT( in server/atlas/ (ATLAS-15: a count Atlas states reads the screen's own function, never a query of its own)",
     measure: files => Object.fromEntries(files.filter(isAtlasCode).map(f => [f, countAtlasCounts(f)]).filter(([, n]) => n > 0)),
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} count quer(ies) (baseline ${base || 0}); answer a count from the screen's own route or shared/numbers/ (server/atlas/screenCount.js)` : null,
+  },
+  "model-sums": {
+    what: "a model-path tool result (tool_result) or an /ask answer Atlas states without the closest-figure guard (ATLAS-19: the model never sums; a hard rule)",
+    hard: true,
+    measure: files => Object.fromEntries(files.filter(isModelPath).map(f => [f, modelSums(f)]).filter(([, n]) => n > 0)),
+    worse: (key, now) => `${key}: ${now} place(s) where a model could be handed rows, or an /ask figure is stated unguarded; return a shared/numbers figure (server/atlas/closestFigure.js), never rows to a model`,
   },
   "big-images": {
     what: `committed images over ${IMAGE_MAX / 1024} KB outside client/src/assets/ and assets/ (a hard rule)`,

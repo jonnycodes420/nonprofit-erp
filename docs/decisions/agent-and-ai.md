@@ -392,3 +392,14 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   the amount is her words read by `shared/numbers/amount.js`, never the model's. Do all never records a gift.
 - A rate Atlas or Home's Ask states is the Reports figure; under 10 people in either year it says the group is too small
   to call a trend and gives the counts (`retentionAsk.js`, `homeAsk.js`).
+
+## ATLAS-19 · The model never sums, and one person filed twice is said once (2026-12-06)
+
+- No model on Atlas's path is handed rows: no `tool_result` goes back to a model (arch-check `model-sums`, hard). A
+  POST /ask plan that adds up gift money is never stated as the plan computed it: dates only is Reports' `gifts` figure,
+  no condition is the lifetime total, anything else is "Here's the closest figure I can stand behind: …"
+  (`server/atlas/closestFigure.js`, called as `CF.guard(` in routes/atlas.js after planBridge).
+- A ranked or threshold list groups the records Data Health calls likely duplicates (its own `GET
+  /data-health/duplicates`, never a new rule; `server/atlas/sameName.js`), shows each group once at its first record
+  with "filed as N records, see Data Health", and never adds two records' amounts. "Counted once each" only when true.
+- Year-end is the Year-end card's own read (`GET /home/cards` → `yearEnd`, `server/atlas/yearEnd.js`).
