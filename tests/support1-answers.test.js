@@ -215,7 +215,7 @@ async function clean() {
     // The committed index is what the sources build today.
     let fresh = true;
     try { execFileSync(process.execPath, ["support/buildIndex.mjs", "--check"], { cwd: ROOT, stdio: "pipe" }); } catch { fresh = false; }
-    ok("§9 support/index.json and shared/helpDocs.js are built from the current sources", fresh, "run node support/buildIndex.mjs");
+    ok("§9 support/index.json and shared/help/docs.json are built from the current sources", fresh, "run node support/buildIndex.mjs");
   } finally {
     child.kill("SIGTERM");
     mock.close(); sink.close();

@@ -2382,7 +2382,7 @@ None.
 | `client/src/components/Grants.jsx` | `DELETE /gifts/:id`, `DELETE /grants/:id`, `DELETE /pledges/:id`, `GET /fundraising/campaigns`, `GET /grants/:id/manual-match`, `GET /grants/:id`, `GET /grants`, `PATCH /grants/:id/stage`, `POST /fundraising/campaigns`, `POST /grants/:id/interactions`, `POST /grants/:id/plan-renewal`, `POST /grants/:id/renewal/undo`, `POST /grants`, `PUT /gifts/:id`, `PUT /grants/:id`, `PUT /pledges/:id` |
 | `client/src/components/GrantWork.jsx` | `GET /grants/:id/award-plan`, `GET /grants/:id/checklist`, `POST /grants/:id/checklist`, `PUT /grants/:id/award`, `PUT /grants/checklist/:taskId` |
 | `client/src/components/GroupReportDrift.jsx` | `POST /groups/:id/refresh-from-report` |
-| `client/src/components/Groups.jsx` | `DELETE /groups/:id`, `GET /donors/:id/groups`, `GET /groups/:id`, `GET /groups/starters/:key`, `GET /groups/starters`, `GET /groups`, `PATCH /groups/:id`, `POST /groups/:id/members/remove`, `POST /groups/:id/members`, `POST /groups/:id/pin`, `POST /groups/starters/:key`, `POST /groups` |
+| `client/src/components/Groups.jsx` | `DELETE /groups/:id`, `GET /groups/:id`, `GET /groups/starters/:key`, `GET /groups/starters`, `GET /groups`, `PATCH /groups/:id`, `POST /groups/:id/members/remove`, `POST /groups/:id/pin`, `POST /groups/starters/:key`, `POST /groups` |
 | `client/src/components/HelpPanel.jsx` | `POST /help/feedback` |
 | `client/src/components/HistoryImport.jsx` | `DELETE /interactions/:id/attachments`, `POST /history-import/commit`, `POST /history-import/preview`, `POST /imports/:id/reverse`, `POST /interactions/:id/attachments` |
 | `client/src/components/home/driftSection.jsx` | `POST /drift/:donorId/done` |

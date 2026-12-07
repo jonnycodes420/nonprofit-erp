@@ -49,7 +49,7 @@ import { EMPTY_WHERE, whereParam } from "./DonorFilters";
 // (and the spreadsheet reader they open) then stay off Donors' first look.
 import { MergeDuplicatesModal } from "./import/MergeDuplicatesModal";
 import { DeletePersonConfirm } from "./profile/DeletePersonConfirm";
-import { DonorProfile, EditDonorModal, FollowUpTaskModal, LogTouchpointModal } from "./DonorProfile";
+import { EditDonorModal, FollowUpTaskModal, LogTouchpointModal } from "./profile/modals";   // SPLIT-6: the list's own windows, without the profile
 import { PLAN_UNKNOWN } from "../lib/entitlement";
 import { useNavigate } from "react-router-dom";
 import { donorHref, donorsListHref, donorsListState } from "../lib/appUrls";
@@ -69,6 +69,14 @@ const roleKeyOf=qs=>{const p=new URLSearchParams(qs);for(const k of ["limit","of
 const SpreadsheetImportCode = lazy(() => retryImport(() => import("./SpreadsheetImport")));
 const OldReportsImportCode = lazy(() => retryImport(() => import("./OldReportsImport")));
 function SpreadsheetImport(props) { return <Suspense fallback={null}><SpreadsheetImportCode {...props}/></Suspense>; }
+// SPLIT-6: a person's profile is its own chunk, loaded when a profile opens,
+// so the Donors list's first load downloads none of it (nor the Major Gifts,
+// Memberships, Volunteers and meeting panels the profile draws). A /donors/:id
+// link has it preloaded by app.html (scripts/prerender.mjs PAGE_CHUNKS). Until
+// it is in, the profile says what it says while a record loads.
+const DonorProfileCode = lazy(() => retryImport(() => import("./DonorProfile")).then(m => ({ default: m.DonorProfile })));
+const PROFILE_CODE_LOADING = <div data-testid="person-loading" role="status" aria-live="polite" style={{padding:"40px 24px",textAlign:"center",color:T.ink3,fontSize:14}}>Loading this person…</div>;
+function DonorProfile(props) { return <Suspense fallback={PROFILE_CODE_LOADING}><DonorProfileCode {...props}/></Suspense>; }
 function OldReportsImport(props) { return <Suspense fallback={null}><OldReportsImportCode {...props}/></Suspense>; }
 // The grant import's file reader, loaded when a file is picked (it reads the file asynchronously anyway).
 const parseFileToSheets = (...a) => import("./import/reader").then(m => m.parseFileToSheets(...a));

@@ -1862,7 +1862,7 @@ async function agentAnswerRead(A, orgId, read, named) {
 // has NO tools, and its prompt is built ONLY by buildHelpPrompt from the
 // question and the help articles search found. This route reads no table but
 // the question log it writes, and never a donor, org or user row.
-const helpArticlesMod = () => import("../shared/helpArticles.js");
+const helpArticlesMod = async () => ({ HELP_ARTICLES: require("../shared/help/articles.json") });   // SPLIT-6: help is data
 const helpSearchMod = () => import("../shared/helpSearch.js");
 const SUPPORT_EMAIL = () => process.env.SUPPORT_EMAIL || "support@stewardapp.dev";
 const REPLY_PROMISE = () => process.env.SUPPORT_REPLY_PROMISE || "within one business day";

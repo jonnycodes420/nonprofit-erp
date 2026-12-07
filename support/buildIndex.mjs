@@ -5,7 +5,7 @@
 // from, so an answer can cite it. This file builds that index from Steward's
 // own sources and nothing else:
 //
-//   1. help articles: shared/helpArticles.js (HELP-1) and docs/help/*.md (SUPPORT-1)
+//   1. help articles: shared/help/articles.json (HELP-1) and docs/help/*.md (SUPPORT-1)
 //   2. the marketing site: the FAQ lists, the feature pages, the connections
 //      table, and the messaging the site is written from (docs/MESSAGING.md)
 //   3. what is true right now: every connection and its status, read from
@@ -166,7 +166,7 @@ const STATUS_FOR = { "QuickBooks Online": "is not open to every organization yet
 
 export async function buildPassages() {
   const passages = [];
-  const { HELP_ARTICLES } = await import(rel("shared/helpArticles.js"));
+  const HELP_ARTICLES = JSON.parse(fs.readFileSync(rel("shared/help/articles.json"), "utf8"));   // SPLIT-6: help is data
   for (const a of HELP_ARTICLES) passages.push(...articlePassages(a, "help"));
   for (const a of readHelpDocs()) passages.push(...articlePassages(a, "helpdoc"));
 
@@ -214,20 +214,20 @@ export async function buildIndex() {
   return { about: "SUPPORT-1 · built by support/buildIndex.mjs from Steward's own sources. Do not edit by hand.", counts, passages };
 }
 
-// The docs/help articles in the shape shared/helpArticles.js uses, as a JS
-// module the help center and the "?" panel import (Vite and Node alike), so
-// an article written as Markdown has a page and a place in the panel.
-export function helpDocsModule() {
+// The docs/help articles in the shape shared/help/articles.json uses, as JSON
+// (SPLIT-6: help is data, not code). The help center imports it at build time;
+// the app's "?" panel fetches it when opened. So an article written as Markdown
+// has a page and a place in the panel. Built from docs/help/*.md: do not edit by hand.
+export function helpDocsJson() {
   const docs = readHelpDocs().map(({ slug, title, summary, screens, route, sections }) =>
     ({ slug, title, summary, screens, route, sections: sections.map(s => ({ h: s.h, ...(s.p.length ? { p: s.p.map(md) } : {}), ...(s.steps.length ? { steps: s.steps.map(md) } : {}) })) }));
-  return "// shared/helpDocs.js · SUPPORT-1. Built from docs/help/*.md by support/buildIndex.mjs. Do not edit by hand.\n"
-    + "export const HELP_DOCS = " + JSON.stringify(docs, null, 1) + ";\nexport default HELP_DOCS;\n";
+  return JSON.stringify(docs, null, 1) + "\n";
 }
 
 export async function outputs() {
   return {
     "support/index.json": JSON.stringify(await buildIndex(), null, 1) + "\n",
-    "shared/helpDocs.js": helpDocsModule(),
+    "shared/help/docs.json": helpDocsJson(),
   };
 }
 
@@ -237,7 +237,7 @@ if (isMain) {
   if (process.argv.includes("--check")) {
     const stale = Object.entries(files).filter(([f, next]) => (fs.existsSync(rel(f)) ? fs.readFileSync(rel(f), "utf8") : "") !== next).map(([f]) => f);
     if (stale.length) { console.error(stale.join(", ") + " out of date: run node support/buildIndex.mjs"); process.exit(1); }
-    console.log("support/index.json and shared/helpDocs.js are current");
+    console.log("support/index.json and shared/help/docs.json are current");
   } else {
     for (const [f, next] of Object.entries(files)) fs.writeFileSync(rel(f), next);
     const idx = JSON.parse(files["support/index.json"]);

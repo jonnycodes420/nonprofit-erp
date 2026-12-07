@@ -14,10 +14,9 @@ import { CAPTURE_CHANGED } from "./components/CheckSnap";   // SWEEP-6: the same
 // Code intact, re-enable by uncommenting (see showVoiceMemo state, header
 // button, and modal render below, and the matching import above:
 // `VoiceMemoModal` from "./components/shared").
-import { Dashboard } from "./components/Dashboard";
 import { confirmIfDirty, isDirty, leaveIfClean } from "./lib/dirtyGuard";
 import { SkeletonPage } from "./components/Skeleton";
-import { bootRead, homeShape } from "./lib/bootReads";
+import { bootRead, homeShape, homeCode } from "./lib/bootReads";
 import { useStewardTold } from "./lib/stewardTold";
 import { useTaskBadge } from "./lib/taskBadge";
 import { useBootSlices } from "./lib/bootSlices";   // STALE-1
@@ -39,15 +38,31 @@ import { retryImport } from "./lib/lazyRetry";
 import { useMajorGiftsAccess } from "./lib/majorGiftsAccess";   // ASKS-1
 import { routeMajorGifts, mgInFundraising } from "./lib/majorGiftsTab";   // ASKS-1, NAV-2
 import { startPageReads } from "./lib/pageReads";   // PROFILE-SPEED-1
+export * from "./lib/homeInShell";   // SPLIT-6: what Home shares with other sections stays in App's chunk (a build hint)
 const CLIP_X = typeof CSS !== "undefined" && CSS.supports && CSS.supports("overflow-x", "clip") ? "clip" : "hidden";   // HOME-4, see BASE
 // PERF-2: the app's typefaces. app.html writes their faces into its head
 // (scripts/prerender.mjs); a second copy of the same faces made each font
 // download twice, so the stylesheet is added only where the shell did not.
 const FONTS_IN_SHELL = typeof document !== "undefined" && !!document.querySelector("style[data-app-fonts]");
 const AppFonts = () => (FONTS_IN_SHELL ? null : <link href="/fonts/app-fonts.css" rel="stylesheet"/>);
-// HARDEN-2 item 2: every tab but Home is its own chunk, fetched when it is
-// opened, so the first look downloads Home and the shell, not the whole CRM.
-// The tabs below are rendered under one Suspense with SkeletonPage.
+// HARDEN-2 item 2: every tab is its own chunk, fetched when it is opened, so
+// the first look downloads the shell and the page it opens on, not the whole
+// CRM. The tabs below are rendered under one Suspense with SkeletonPage.
+// SPLIT-6: Home too, so a first load on another page (a /donors link) downloads
+// none of it. When Home is the first screen (main.jsx started its reads:
+// homeCode()), its code is asked for as this module runs, app.html has already
+// preloaded it (the first-look mark), and loadData waits for it with Home's
+// reads (homeShape), so Home draws at once with no loading frame. Opened later
+// from another page, it loads like any tab. Asked for here, not in main.jsx's
+// lib/bootReads.js, so the code Home shares with the shell stays in App's chunk.
+let homePage = null, homeIn = null;
+const startHomePage = () => homePage || (homePage = retryImport(() => import(/* first-look */ "./components/Dashboard")));
+if (homeCode()) startHomePage().then(m => { homeIn = m; }).catch(() => {});
+const DashboardLater = lazy(() => startHomePage().then(m => ({ default: m.Dashboard })));
+function Dashboard(p) {
+  const [Now] = useState(() => homeIn && homeIn.Dashboard);
+  return Now ? <Now {...p}/> : <DashboardLater {...p}/>;
+}
 // FIX-56: a chunk that will not load is asked for once more, then says "Steward was updated".
 const named = (load, name) => lazy(() => retryImport(load).then(m => ({ default: m[name] })));
 const Donors = named(() => import("./components/Donors"), "Donors");
@@ -519,7 +534,7 @@ function AppShell() {
         bootRead("/board"),
         bootRead("/financials"),
       ]);
-      await homeShape();   // PERF-3: on Home, the deck's code and the reads that set its shape (lib/bootReads.js)
+      await homeShape(homePage);   // PERF-3: on Home, the deck's code and the reads that set its shape (lib/bootReads.js); SPLIT-6: and Home's own
       const [orgR,grantsR,volunteersR,tasksR,boardR,financialsR]=results;
       if(orgR.status==="rejected")throw orgR.reason;
       const org=orgR.value;

@@ -17,7 +17,7 @@
 // them down as `th`); nothing here is Steward's.
 
 import { useState, useEffect } from "react";
-import { API } from "../api";
+import { API } from "../lib/apiBase";   // SPLIT-6
 import { T } from "./publicTheme";
 import { errorMessage } from "../lib/domainError";
 import { takePrefetched } from "../lib/givePrefetch";

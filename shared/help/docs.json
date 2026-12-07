@@ -1,5 +1,4 @@
-// shared/helpDocs.js · SUPPORT-1. Built from docs/help/*.md by support/buildIndex.mjs. Do not edit by hand.
-export const HELP_DOCS = [
+[
  {
   "slug": "ask",
   "title": "Ask about your file",
@@ -981,5 +980,4 @@ export const HELP_DOCS = [
    }
   ]
  }
-];
-export default HELP_DOCS;
+]
