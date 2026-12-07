@@ -13,7 +13,7 @@
 
 const tidy = s => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[?.!]+\s*$/, "").replace(/\s+/g, " ").trim();
 const YE = /\byear[\s-]?end\b/;
-const NOT_THIS = /\b(?:receipts?|statements?|letters?|tax|summar(?:y|ies) for donors|goal|target|close|closing|books|audit)\b/;
+const NOT_THIS = /\b(?:receipts?|statements?|letters?|tax|summar(?:y|ies) for donors|goal|target|close|closing|books|audit|need|needed|left|remaining|to go|short|percent|%)\b/;   // "how much more do we need for year-end" is the goal readers';
 const ASKS = /\b(?:how(?:'s| is| are| was)?|where|brief|briefing|status|update|so far|going|doing|giving|raised|raise|total|tell me|catch me up|rundown|what(?:'s| is| about)|progress|look(?:ing|s)?|stand)\b/;
 
 function read(text) {
