@@ -123,7 +123,7 @@ function markdown(v, { runUrl = "" } = {}) {
   else out.push(`**test: RED, not green.** ${v.reds.length} thing${v.reds.length === 1 ? "" : "s"} failed. ${v.firstTime} of ${v.suites} suites passed on their first run.`);
   if (v.reds.length) {
     out.push("", "| | shard | what |", "|---|---|---|");
-    for (const r of v.reds) out.push(`| ${r.kind} | ${r.shard ?? "·"} | ${String(r.line).replace(/\|/g, "\\|").replace(/\n/g, " ")} |`);
+    for (const r of v.reds) out.push(`| ${r.kind} | ${r.shard ?? "·"} | ${String(r.line).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\n/g, " ")} |`);
     out.push("", "A pass on the retry, a re-run of a failed job, or a shard that left no result does not make this green. Fix the suite, or quarantine it with its cause and a date (`tests/quarantine.json`).");
   }
   if (v.quarantined.length) {
