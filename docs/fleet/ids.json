@@ -2989,6 +2989,38 @@
    "test": "tests/fleet/W-1206-Atlas-06.test.js",
    "words": "'Is anything wrong with our recurring giving?' refused while a plan was past due",
    "why": "no reader; now recurringTrouble.js reads Recurring giving's roster Past due"
+  },
+  {
+   "id": "W-1206-Atlas-07",
+   "status": "fixed",
+   "build": "ATLAS-19",
+   "test": "tests/fleet/W-1206-Atlas-07.test.js",
+   "words": "top 5 donors filled slots 3 to 5 with one person filed as three records; Brackenridge and Ashgrove dropped out",
+   "why": "the ranking read the Donors page's records; now donorRank groups Data Health's likely duplicates (sameName.js) and reads past N so N distinct people fill it"
+  },
+  {
+   "id": "W-1206-Atlas-08",
+   "status": "fixed",
+   "build": "ATLAS-19",
+   "test": "tests/fleet/W-1206-Atlas-08.test.js",
+   "words": "donors over $1,000 listed two people four times each while saying 'counted once each'",
+   "why": "the threshold listed records; now each Data Health group is listed once and the line says records and people, 'counted once each' only when true"
+  },
+  {
+   "id": "W-1206-Atlas-09",
+   "status": "fixed",
+   "build": "ATLAS-19",
+   "test": "tests/fleet/W-1206-Atlas-09.test.js",
+   "words": "'Brief me on year-end' said it couldn't find year-end while the Dashboard has a Year-end card",
+   "why": "no reader: a person's brief and the campaign reader took 'year-end' as a name; now yearEnd.js reads the Year-end card's own route"
+  },
+  {
+   "id": "W-1206-Atlas-10",
+   "status": "fixed",
+   "build": "ATLAS-19",
+   "test": "tests/fleet/W-1206-Atlas-10.test.js",
+   "words": "'How much have we raised in December 2026 so far, and how many gifts' was refused as unreadable dates",
+   "why": "orgTotal read the count clause and 'so far' as part of the period; now the count is a second facet from the same figure source"
   }
  ]
 }

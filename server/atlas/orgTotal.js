@@ -37,6 +37,7 @@ const PERIODS = [
   { kind: "dates", re: /^(?:(?:so far )?today|yesterday|(?:so far )?this week|last week|(?:on|for) .{3,25})$/ },
   { kind: "dates", re: new RegExp(`^(?:between|from) .{3,30} (?:and|to|through|thru|until|till|-) .{3,30}$|^(?:in|during|for|this|last) ${MONTH}(?:,? \\d{4})?$|^(?:in |during )?(?:this|last) (?:month|quarter)$|^(?:in |during )?(?:q[1-4]|(?:the )?(?:first|second|third|fourth) quarter)(?: (?:of )?\\d{4})?$|^(?:year to date|ytd)$`) },
 ];
+const COUNT_TOO = /\s*(?:,\s*|;\s*|\s)(?:and\s+|plus\s+|also\s+|with\s+)?(?:how many (?:gifts|donations)(?: (?:have|has|did|were|was) (?:we |they |there |it )?(?:received|receive|get|got|gotten|been made|made|come in|came in|been given|given|had|have))?(?: (?:in|across|over) (?:that|those|it|them))?|(?:the )?(?:number|count) of (?:gifts|donations)|in how many gifts)$/;
 const TIMEY = /\b(?:on|in|during|since|this|last|past|today|tonight|yesterday|week|weekend|month|day|morning|night)\b/;
 const TAIL = /\s+(?:in total|total|so far|altogether|all together|overall|in all|in gifts|in donations|from donors)$/;
 const norm = t => String(t || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[?!.]+\s*$/, "").replace(/\s+/g, " ").trim();
@@ -48,15 +49,19 @@ function read(text) {
   const h = t.match(HEAD);
   if (!h) return null;
   let rest = t.slice(h[0].length).trim();
+  // ATLAS-19 item 4: "…, and how many gifts have we received?" is the second facet of the same span: the count
+  // the same figure source gives (its rows), said beside the total. "So far" before the period reads as after it.
+  const counted = COUNT_TOO.test(rest);
+  rest = rest.replace(COUNT_TOO, "").trim().replace(/^so far\s+/, "");
   for (let i = 0; i < 2; i++) rest = rest.replace(TAIL, "").trim();
   if (!rest) return null;   // no period said: Ask's "how much have we raised" (fiscal year so far)
   for (const p of PERIODS) {
     const m = rest.match(p.re);
-    if (m) return { kind: "period_total", period: { kind: p.kind, said: rest, arg: m[1] || null }, words: String(text || "").trim() };
+    if (m) return { kind: "period_total", period: { kind: p.kind, said: rest, arg: m[1] || null }, ...(counted ? { counted: true } : {}), words: String(text || "").trim() };
   }
   // ATLAS-18 item 2: a time she named that none of these reads is said back as unread, never answered with a bigger
   // period in silence. "This year" and "last year" alone stay with Ask (fiscal years, said so).
-  if (TIMEY.test(rest) && !/^(?:in |for |during )?(?:this|last) year(?: so far)?$/.test(rest)) return { kind: "period_total", period: { kind: "dates", said: rest }, words: String(text || "").trim() };
+  if (TIMEY.test(rest) && !/^(?:in |for |during )?(?:this|last) year(?: so far)?$/.test(rest)) return { kind: "period_total", period: { kind: "dates", said: rest }, ...(counted ? { counted: true } : {}), words: String(text || "").trim() };
   return null;
 }
 
@@ -81,6 +86,11 @@ async function spanOf(period, { org, today }) {
     } else fy = FY.yearStarting(FY.startYearOf(today, sm) - (/this/.test(period.arg) ? 0 : 1), sm);
     if (fy.start > today) return { cant: `Fiscal year ${PW.fiscalName({ from: fy.start }).replace(/^fiscal year /, "")} hasn't started yet, so nothing has been raised in it.` };
     return { from: fy.start, to: cap(fy.end), words: `in ${PW.fiscalName({ from: fy.start })}${sofar(fy.end)}, ${PW.spanWords(fy.start, cap(fy.end))}` };
+  }
+  if (period.kind === "span") {   // ATLAS-19 item 1: two days a plan named (closestFigure.js), said back as days
+    const from = String(period.from || "0001-01-01"), to = String(period.to || today);
+    if (from > today) return { cant: "That period hasn't started yet, so nothing has been raised in it." };
+    return { from, to: cap(to), words: `${PW.spanWords(from, cap(to))}${sofar(to)}` };
   }
   if (period.kind === "since") {
     const p = D.periodOf(`from ${period.arg} to ${today}`, today);
@@ -111,8 +121,9 @@ async function run(st, { query, orgId }) {
   const cents = f.cents != null ? Number(f.cents) : Math.round(Number(f.value || 0) * 100);
   const n = Number(f.totalRows) || 0;
   const usd = c => require("../money/money").formatCentsPlain(Math.round(c));
+  const gifts = st.counted ? ` in ${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"}` : "";   // ATLAS-19 item 4: the same rows, counted
   const line = cents || n
-    ? `You raised ${usd(cents)} ${s.words}. Every gift dated in those days counts, leaving out soft and matching credits (recognition, never money); the figure opens the gifts behind it.`
+    ? `You raised ${usd(cents)} ${s.words}${gifts}. Every gift dated in those days counts, leaving out soft and matching credits (recognition, never money); the figure opens the gifts behind it.`
     : `Nothing was raised ${s.words}: no gift is dated in those days.`;
   return { line, link: { tab: "reports" },
     answer: { type: "figure", topic: "total", parts: [{ label: `Raised ${s.words.replace(/\s*\([^)]*\)$/, "").replace(/, [A-Z][a-z]{2} \d.*$/, "")}`, cents, source }], sources: { raised: source }, period: { from: s.from, to: s.to, words: s.words } } };
