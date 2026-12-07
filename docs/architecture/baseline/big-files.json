@@ -11,7 +11,7 @@
     "client/src/pages/Donate.jsx": 2043,
     "routes/agent.js": 3401,
     "routes/billing.js": 3050,
-    "routes/finance.js": 3415,
+    "routes/finance.js": 2480,
     "routes/give.js": 7702,
     "routes/volunteerScheduling.js": 2496,
     "routes/webhooks.js": 3078,

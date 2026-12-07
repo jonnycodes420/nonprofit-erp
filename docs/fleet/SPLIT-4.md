@@ -15,6 +15,9 @@ the PR that moves it.
 - **Home's meetings, the "Before your meeting" card, a person's Relationship tab, Calendar,
   logging or booking a visit, Moves' meetings by staff** (the meetings family,
   `server/finance/meetings.js`).
+- **Settings → Connections → the email tool (Mailchimp, Constant Contact): its audiences,
+  mapping, preview, sync, and Communications' campaigns from the tool with their people**
+  (the email tool family, `server/finance/emailMarketing.js`).
 
 ## Clicks to try for the next three nights
 
@@ -38,6 +41,10 @@ the PR that moves it.
    on file, press Log, write one line and save: it shows on the person's timeline. Dismiss
    another meeting (the off-path step): it leaves the to-log list and doesn't come back on reload.
 
+8. **The email tool's campaigns.** Open the campaigns read from the email tool and pick one:
+   its people list opens with the same count as the campaign line. With no tool connected,
+   the screen says so plainly, never a blank list.
+
 ## What could have broken nearby
 
 - Finance's overview and funds detail read `payoutReconcile` and the not-deposited rule,
@@ -45,6 +52,8 @@ the PR that moves it.
 - The bookkeeper's export flavours (QuickBooks-ready, Xero-ready) on Reports.
 - The morning email's meetings and Home's lead card read `composeTodayMeetings` and
   `meetingBrief` through `routes/finance.js`, which now hands them to `server/finance/meetings.js`.
+- The daily email-tool pull (the job tick) calls `processEmailMarketing` through
+  `routes/finance.js`, which hands it to `server/finance/emailMarketing.js`.
 - The audit trail screen (`/audit/log`): Finance's audit log reads the same rows.
 
 ## Needs a write

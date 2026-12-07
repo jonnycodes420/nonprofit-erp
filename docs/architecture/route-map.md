@@ -784,13 +784,13 @@ None.
 | `GET /donors/:id/before-meeting` | `server/finance/meetings.js` | the handler itself |
 | `POST /donors/:id/book-visit` | `server/finance/meetings.js` | `server/donors/meetingEffects.js` applyMeeting()<br>`server/figures/engine.js` orgTz()<br>`server/tasks/stewardMeetings.js` book(), keptInSteward()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /donors/:id/relationship` | `server/finance/meetings.js` | `server/donors/donorStatus.js` cutsFor(), windowsFor()<br>`server/donors/meetings.js` meetingsSql(), meetingsWith()<br>`server/figures/index.js` figureValue()<br>`server/finance/financeToday.js` TODAY()<br>`server/mail/sealedMail.js` openInteractions()<br>`server/orgs/orgKind.js` isDemoOrg()<br>`shared/numbers/orgTime.js` addDays(), orgToday()<br>→ `server/figures/donors.js`, `server/figures/engine.js`, `server/figures/events.js`, `server/figures/gifts.js`, `server/figures/grants.js`, `server/figures/mail.js`, `server/figures/majorGifts.js`, `server/figures/pledges.js`, `server/figures/recurring.js`, `server/figures/registry.js`, `server/figures/reports.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/giftCount.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseRule.js`, `shared/numbers/money.js`, `shared/numbers/tags.js` |
-| `GET /email-marketing` | `routes/finance.js` | `server/shared/oauthFlow.js` oauthEnv() |
-| `GET /email-marketing/:provider/audiences` | `routes/finance.js` | `server/orgs/orgKind.js` isDemoOrg() |
-| `POST /email-marketing/:provider/mapping` | `routes/finance.js` | the handler itself |
-| `POST /email-marketing/:provider/preview` | `routes/finance.js` | the handler itself |
-| `POST /email-marketing/:provider/sync` | `routes/finance.js` | the handler itself |
-| `GET /email-marketing/campaigns` | `routes/finance.js` | the handler itself |
-| `GET /email-marketing/campaigns/:id/people` | `routes/finance.js` | the handler itself |
+| `GET /email-marketing` | `server/finance/emailMarketing.js` | `server/shared/oauthFlow.js` oauthEnv() |
+| `GET /email-marketing/:provider/audiences` | `server/finance/emailMarketing.js` | `server/orgs/orgKind.js` isDemoOrg() |
+| `POST /email-marketing/:provider/mapping` | `server/finance/emailMarketing.js` | the handler itself |
+| `POST /email-marketing/:provider/preview` | `server/finance/emailMarketing.js` | the handler itself |
+| `POST /email-marketing/:provider/sync` | `server/finance/emailMarketing.js` | the handler itself |
+| `GET /email-marketing/campaigns` | `server/finance/emailMarketing.js` | the handler itself |
+| `GET /email-marketing/campaigns/:id/people` | `server/finance/emailMarketing.js` | the handler itself |
 | `PATCH /events/:id/schedule` | `server/finance/meetings.js` | the handler itself |
 | `GET /finance/accounts` | `server/finance/ledger.js` | the handler itself |
 | `POST /finance/accounts` | `server/finance/ledger.js` | the handler itself |
