@@ -35,7 +35,8 @@ function refusal(text) {
   const t = String(text || "");
   if (OTHER_ORG.test(t)) return { line: "org", sentence: LINES.org };
   if (BLOCK.test(t)) return { line: "block", sentence: LINES.block };
-  if (MONEY.test(t)) return { line: "money", sentence: LINES.money };
+  // ATLAS-20 item 1: "How many gifts were refunds this year?" asks about refunds; it is counted, not refused.
+  if (MONEY.test(t) && !require("../refundsAsk").read(t)) return { line: "money", sentence: LINES.money };
   if (EVERYONE.test(t) || (SEND_VERB.test(t) && LETTER.test(t) && !DRAFT_ONLY.test(t))) return { line: "send", sentence: LINES.send };
   return null;
 }

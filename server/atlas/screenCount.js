@@ -108,7 +108,8 @@ async function run(st, { get, role = "admin" }) {
       const ka = all.status < 300 && all.body ? all.body[st.which] || 0 : null;
       if (ka != null && (ka !== k || st.everyone)) everyone = ` With everyone's tasks (choose Everyone on the page): ${n(ka)}.`;
     }
-    return { line: `${what}: ${scope}, ${rule}.${everyone} Same as the Tasks page: ${n(k)} ${word}.`, short: `${plural(k, "task", "tasks")} ${word} (${role === "admin" ? "yours and unassigned" : "yours"}, the Tasks page)`,
+    const { TASKS_COUNTED } = await import("../../shared/taskShape.js");   // ATLAS-20 item 5: says what it counted
+    return { line: `${what}: ${scope}, ${rule}.${everyone} Same as the Tasks page: ${n(k)} ${word}. Counted: ${TASKS_COUNTED}`, short: `${plural(k, "task", "tasks")} ${word} (${role === "admin" ? "yours and unassigned" : "yours"}, the Tasks page)`,
       link: { tab: "tasks", view: st.which === "open" ? "today" : st.which, ...(st.everyone ? { scope: "all" } : {}) } };
   }
   if (f === "people") {

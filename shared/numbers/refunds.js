@@ -32,5 +32,19 @@ const affectedWords = n => `${Number(n) || 0} ${Number(n) === 1 ? "gift" : "gift
 const refundWords = ({ cents, gifts }) => `${returnedWords(cents)} on ${affectedWords(gifts)}`;
 const SENTENCE = "Refunds: money returned is the sum of the refund rows; gifts refunded counts each gift with a refund once, however many refunds it had.";
 
-module.exports = { REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, REMARK_IN_FULL_SQL,
+// ATLAS-20 item 1 · THE REFUNDS IN A SPAN OF DAYS, AS FINANCE LISTS THEM. Jarvis (6 Dec): "'How many gifts were
+// refunds this year?' returns 0 while Finance shows 3 refund rows totaling $130". Refund rows are money rows below
+// zero (money.js MONEY: hard credit, a scheduled row not before its day) of a person not in the trash, dated in
+// [from, to]. { rows, gifts, cents }: refund rows, gifts refunded (each once, GIFTS_AFFECTED), money returned (> 0).
+async function refundsIn(query, orgId, from, to) {
+  const { MONEY, LIVE } = require("./money");
+  const [r] = await query(
+    `SELECT COUNT(*) FILTER (WHERE g.amount < 0)::int AS rows, ${GIFTS_AFFECTED("g")} AS gifts, ${RETURNED_CENTS("g")} AS cents
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")} AND g.amount < 0 AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?`,
+    [orgId, from, to]);
+  return { rows: Number(r && r.rows) || 0, gifts: Number(r && r.gifts) || 0, cents: Number(r && r.cents) || 0 };
+}
+
+module.exports = { refundsIn, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };
