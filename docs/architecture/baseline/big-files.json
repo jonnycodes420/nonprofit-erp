@@ -12,7 +12,7 @@
     "routes/agent.js": 3401,
     "routes/billing.js": 3050,
     "routes/finance.js": 2480,
-    "routes/give.js": 5351,
+    "routes/give.js": 3577,
     "routes/volunteerScheduling.js": 2496,
     "routes/webhooks.js": 3078,
     "scripts/ci/seed-demo.js": 4191,
