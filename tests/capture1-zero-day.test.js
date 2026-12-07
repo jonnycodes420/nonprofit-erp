@@ -95,7 +95,7 @@ const CONN_SETUP = /^\s*SET statement_timeout\b[^;]*(;\s*SELECT pg_backend_pid\(
     return new Promise(r => setTimeout(r, PG_DELAY)).then(() => real.apply(this, a));
   }; }
 
-const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { ok, summary, login, api, q, closeDb, drainQueue } = require("./helpers");
 const { FAKE_ROUTING, FAKE_ACCOUNT, FIXTURES } = require("../scripts/ci/capture1-make-fixtures.js");
 const { testNow, dayOffset } = require("./clock");
 const FX = path.join(__dirname, "fixtures", "capture1");
@@ -377,6 +377,9 @@ async function reset() {
   // (confirm without deferTriggers) is 64. The limit leaves room for growth.
   ok(`§9 the answer waits on the gift, its draft and the card only: at most 45 statements (${n9})`, n9 <= 45, n9);
   await api("GET", `/capture/${oc.id}/settled`, tok);
+  // SIGNAL-1: the group's starting line comes from the after-change step on the
+  // queue, and the confirm was a raw fetch, so drain the queue before reading it.
+  await drainQueue({ orgId: ORG, timeout: 20000 }).catch(() => null);
   const [seen] = await q(`SELECT COUNT(*)::int AS n FROM group_sweep_seen WHERE group_id='aud_cap1_all' AND donor_id <> '__baseline__'`);
   const [thr] = await q(`SELECT next_step_label FROM threads WHERE org_id=$1 AND donor_id='d_cap1_james' AND closed_at IS NULL`, [ORG]);
   ok("§9 what follows the gift still happens after the answer: the group's starting line and the call on the Thread",

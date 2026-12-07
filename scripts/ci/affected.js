@@ -306,8 +306,11 @@ function browserLeg(p) {
 // that server and served on the run's own port, and the shard waits for it to
 // answer; a browser suite with no ready preview is skipped, saying so
 // (tests/shard.sh).
-function runEnv(p, browser, base = process.env.BASE) {
-  const env = { ...process.env, SUITES: p.run.map(r => r.suite).join(" "), SHARDS: "1", BATTERY_LOCK: "0" };
+// SIGNAL-1: no retry on a laptop (SHARD_RETRY=0): a suite that fails once is
+// red, the same as CI's merge report, so nobody reads "29/30 green" off a retry.
+function runEnv(p, browser, base = process.env.BASE, out = "") {
+  const env = { ...process.env, SUITES: p.run.map(r => r.suite).join(" "), SHARDS: "1", BATTERY_LOCK: "0", SHARD_RETRY: "0" };
+  if (out) env.SHARD_OUT = out;
   if (!base) Object.assign(env, { SHARD_SELF: "1", SHARD_BUILD_DIST: browser.length ? "1" : "0", SHARD_PREVIEW: browser.length ? "1" : "0",
     SHARD_BROWSER_SUITES: browser.join(" ") });
   return env;
@@ -344,13 +347,54 @@ async function main() {
     console.log("[affected] note: no client/node_modules in this worktree; the suites that read client source need `npm ci --prefix client`");
   }
   const t0 = Date.now();
-  const env = runEnv(p, browser);
+  // SIGNAL-1: a BASE left in the shell runs the suites against a server that
+  // is not this worktree's (ATLAS-18's access1-roles §1). Say which one, plainly.
+  if (process.env.BASE) console.log(`[affected] running against BASE=${process.env.BASE}, a server this run did not boot; its code and its TEST_MODE are whatever it was started with`);
+  const out = fs.mkdtempSync(path.join(require("os").tmpdir(), `steward-affected-${t}-`));
+  const env = runEnv(p, browser, process.env.BASE, out);
   const rc = await new Promise(res => spawn("bash", ["tests/run-all.sh"], { cwd: ROOT, env, stdio: "inherit" }).on("exit", c => res(c ?? 1)));
   got.release();
   const took = Math.round((Date.now() - t0) / 1000);
-  console.log(`[affected] ran ${p.run.length} suite(s) in ${took}s (${rc === 0 ? "green" : "RED"}); skipped ${p.skipped.length}. CI will run the rest.`);
-  return rc === 0 ? 0 : 1;
+  const lines = verdictLines(p.run.map(r => r.suite), readResults(out), rc);
+  fs.rmSync(out, { recursive: true, force: true });
+  for (const l of lines.body) console.log(l);
+  console.log(lines.last(took, p.skipped.length));
+  return lines.green ? 0 : 1;
+}
+
+// ── 5. say it honestly (SIGNAL-1 item 5) ───────────────────────────────────
+// Every suite that failed is printed red by name, whether or not this diff
+// touches what it tests: "a route this diff doesn't touch" is not a verdict,
+// and "CI will judge it" is never written over a red. The LAST line says
+// "not green" when anything failed, so it is the line a PR quotes.
+function readResults(dir) {
+  const out = [];
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(f => /^shard-\d+\.json$/.test(f)); } catch { return out; }
+  for (const f of files) {
+    try { const j = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")); for (const s of j.suites || []) out.push(s); if (j.error) out.push({ name: "(the shard)", rc: 1, last: j.error }); if (j.numbers && j.numbers.rc) out.push({ name: "after-battery numbers", rc: 1, last: j.numbers.last }); }
+    catch { out.push({ name: "(the shard)", rc: 1, last: `${f} is unreadable` }); }
+  }
+  return out;
+}
+function verdictLines(planned, results, rc) {
+  const R = "\x1b[31m", G = "\x1b[32m", Z = "\x1b[0m";
+  const red = results.filter(s => s.rc !== 0 || s.flaky);
+  const ran = new Set(results.map(s => s.name));
+  const never = planned.filter(n => !ran.has(n));
+  const green = rc === 0 && !red.length && !never.length;
+  const body = [];
+  for (const s of red) body.push(`${R}[affected] RED   ${s.name}: ${s.last || ""}${s.err ? ` · ${s.err}` : ""}${Z}`);
+  for (const n of never) body.push(`${R}[affected] RED   ${n}: never ran${Z}`);
+  if (rc !== 0 && !red.length && !never.length) body.push(`${R}[affected] RED   the run itself exited ${rc}${Z}`);
+  const passed = results.filter(s => s.rc === 0 && !s.flaky && !s.missing).length;
+  return {
+    green, body,
+    last: (took, skipped) => green
+      ? `${G}[affected] green: ${passed}/${planned.length} passed in ${took}s; skipped ${skipped}, which CI runs.${Z}`
+      : `${R}[affected] not green: ${body.length} red of ${planned.length} (${[...red.map(s => s.name), ...never].join(", ") || "the run"}). Fix it, or quarantine it with its cause (tests/quarantine.json), before you push.${Z}`,
+  };
 }
 
 if (require.main === module) main().then(c => process.exit(c), e => { console.error(e); process.exit(2); });
-module.exports = { plan, relevance, heavyReason, isBrowser, browserLeg, runEnv };
+module.exports = { plan, relevance, heavyReason, isBrowser, browserLeg, runEnv, verdictLines };

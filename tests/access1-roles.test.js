@@ -31,6 +31,11 @@ process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://steward@loc
 if (/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL)) process.env.DB_SSL = "disable";
 process.env.DISABLE_BACKGROUND_TICKS = "1";
 process.env.DISABLE_RATE_LIMIT = "1";
+// SIGNAL-1: the in-process server is a test boot. Without TEST_MODE the closed
+// sign-up door (SECURE-3, routes/billing.js legacyRegisterGate) answers 404, so
+// §1 was red on every laptop run and green in CI, whose job sets TEST_MODE=1
+// (ATLAS-18: "returned not_found on a Settings route this diff doesn't touch").
+process.env.TEST_MODE = "1";
 process.env.SESSION_CACHE_TTL_MS = "0";
 process.env.JWT_SECRET = process.env.JWT_SECRET || "local-test-secret";
 process.env.RESEND_API_KEY = "re_dummy_local";
@@ -41,7 +46,7 @@ process.env.STEWARD_CREDENTIAL_KEY = process.env.STEWARD_CREDENTIAL_KEY || "loca
 delete process.env.ANTHROPIC_API_KEY;   // Atlas reads without a model; nothing leaves the machine
 
 const bcrypt = require("bcryptjs");
-const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { ok, summary, login, api, q, closeDb, waitFor } = require("./helpers");
 const { buildInventory } = require("../scripts/lib/routeInventory");
 const { civilDay } = require("./clock");
 
@@ -163,7 +168,10 @@ const fill = p => String(p).replace(/:\w+(\([^)]*\))?\??/g, "x").replace(/\*/g, 
   const reg = await fetch(process.env.BASE + "/auth/register-org", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ orgName: `Acc1 Fresh Wren ${runTag}`, userName: "Odessa Brightwater", email: `fresh-${runTag}@acc1.local`, password: PW, provisioned: true, demoData: false }) });
   const rb = await reg.json().catch(() => ({}));
-  const fresh = rb.token ? await api("GET", "/org/viewer-exports", rb.token) : { status: reg.status, body: rb };
+  // SIGNAL-1: when sign-up itself is refused, say so. ATLAS-18's "§1 returned
+  // not_found on a Settings route" was /auth/register-org answering 404; this
+  // line used to print that body as if the Settings route had said it.
+  const fresh = rb.token ? await api("GET", "/org/viewer-exports", rb.token) : { status: reg.status, body: { refusedBy: "POST /auth/register-org", status: reg.status, ...rb } };
   ok("§1 a new org starts with Viewers can export off", fresh.status === 200 && fresh.body.on === false && /can't download/.test(fresh.body.description || ""), fresh.body);
   if (rb.org && rb.org.id) {
     const [{ off: freshOff }] = await q(`SELECT viewer_exports_off AS off FROM orgs WHERE id=$1`, [rb.org.id]);
@@ -244,7 +252,9 @@ const fill = p => String(p).replace(/:\w+(\([^)]*\))?\??/g, "x").replace(/\*/g, 
   const REASON = "Ticket 4471: their deposit report total looks off";
   const why = await api("POST", "/auth/switch-org", tok.sa, { orgId: B, reason: REASON });
   ok("§5 with a reason she opens it read-only (a support session)", why.status === 200 && why.body.user && why.body.user.support && why.body.user.support.writable === false, why.status);
-  const rowsB = await q(`SELECT summary, org_id FROM fin_audit_log WHERE org_id=$1 AND request_path='/auth/switch-org' ORDER BY created_at DESC LIMIT 1`, [B]);
+  // SIGNAL-1: the audit row is written after the response finishes (middleware/auditTrail.js); wait for it.
+  const rowsBQ = () => q(`SELECT summary, org_id FROM fin_audit_log WHERE org_id=$1 AND request_path='/auth/switch-org' ORDER BY created_at DESC LIMIT 1`, [B]);
+  const rowsB = (await waitFor(async () => { const r = await rowsBQ(); return r.length === 1 && String(r[0].summary).includes(REASON) ? r : null; }, { timeout: 5000 })) || await rowsBQ();
   ok("§5 the audit row is in B's own log, with the reason", rowsB.length === 1 && String(rowsB[0].summary).includes(REASON), rowsB);
   const log = await api("GET", "/audit/log", tok.adminB);
   ok("§5 and B's admin sees it in their Activity", log.status === 200 && JSON.stringify(log.body).includes(REASON), log.status);

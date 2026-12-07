@@ -683,7 +683,7 @@ export function PlanPanel({ donorId, isReadOnly, canWrite }) {
   const [pick, setPick] = useState("");
   const [err, setErr] = useState("");
   const load = useCallback(() => {
-    apiFetch(`/donors/${donorId}/plan`).then(r => setD(r.plan)).catch(e => console.error("[plan]", e));
+    apiFetch(`/donors/${donorId}/plan`).then(r => setD(r.plan)).catch(e => { if (!isAbort(e)) console.error("[plan]", e); });   // SIGNAL-1: leaving mid-read is not an error
     apiFetch("/cultivation-templates").then(r => setTpls(r.templates || [])).catch(() => setTpls([]));
   }, [donorId]);
   useEffect(() => { load(); }, [load]);

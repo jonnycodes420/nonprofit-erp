@@ -662,6 +662,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       // LIST-2: a person who isn't on file says so, in words.
       if(e&&e.status===404){setSelected(prev=>prev?.id===d.id?{id:d.id,notFound:true}:prev);return;}
       if(e&&e.status===403){setSelected(prev=>prev?.id===d.id?{id:d.id,noAccess:true}:prev);return;}
+      if(isAbort(e))return;   // SIGNAL-1: the page was left mid-read (lag1, stale1); not an error
       console.error(e);
       // FIX-45 1.5: a failed read recovers by itself (two more tries, still
       // "Loading this person…"); only then does it offer Try again.
