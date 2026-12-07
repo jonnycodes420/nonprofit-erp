@@ -14,6 +14,7 @@ import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { usePeopleById } from "../lib/people";
 import { OPEN_GRANT_STATUSES, findOpenGrantMatch, findDonorMatch } from "../lib/financeMatch";
 import { errorMessage } from "../lib/domainError";
+import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: "log it as a gift" asks like the gift form
 import { CASH_ON_HAND_SENTENCE, stripeBalanceSentence } from "../../../shared/payoutReconcile.js";
 import { displayDate, displayDateShort, civilYear, displayMonthDay } from "../../../shared/displayDate";
 import { DonorLink, RecordLink, useUrlWriter } from "./RecordLink";
@@ -225,10 +226,11 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
     const d = routing.entity;
     setBusy(true); setErr("");
     try {
-      await apiFetch(`/donors/${d.id}/gifts`, { method:"POST", body: JSON.stringify({
+      const r = await sendAsking(a => apiFetch(`/donors/${d.id}/gifts`, { method:"POST", body: JSON.stringify({
         amount:Number(form.amount), date:form.date, type:"cash",
-        notes:form.description, fundId:form.fundId || undefined,
-      })});
+        notes:form.description, fundId:form.fundId || undefined, askIfOnFile:true, ...a,
+      })}), askConfirm);
+      if (!r) { setBusy(false); return; }   // "Go back": nothing recorded, the dialog as she left it
       track("gift_recorded", { via: "finance" });
       onRouted({ kind:"gift", name:d.name });
     } catch(e) { setErr(errorMessage(e, "Could not log the gift.")); setBusy(false); }

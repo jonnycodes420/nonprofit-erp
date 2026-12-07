@@ -9,8 +9,8 @@ it was fixed.
   $750,000. The far-outside rule (`shared/numbers/giftOutlier.js`) needed the person's own usual gift, so a new
   person's $500,000 (+ New person, also quick add's door) passed in silence. The deposit commit had no check at all.
   Atlas's Confirm never passed `confirmFarOutside`, so its 409 was a dead end.
-- **The rule now:** An org with a pattern (`ORG_PATTERN`, ten money gifts or more) asks about any gift at least 25
-  times its largest gift, whoever gives it. The person rule is unchanged. A young org still asks nothing of a first
+- **The rule now:** An org with a pattern (`ORG_PATTERN`, ten money gifts or more) asks about any gift at least 10
+  times its largest gift (`ORG_TIMES = 10`; SAFE-6 corrected this line, which said 25), whoever gives it. The person rule is unchanged. A young org still asks nothing of a first
   large gift. Imports pass no org count, so their preview warning reads exactly as before.
 - **The deposit sheet:** `server/imports/depositFar.js` asks before the commit writes, naming each line.
   `confirmFarOutsideLines` answers it.

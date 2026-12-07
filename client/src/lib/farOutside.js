@@ -16,14 +16,25 @@ export async function askOnFile(askConfirm, e) {
 }
 
 // SAFE-5 items 1 and 2 · EVERY FORM THAT WRITES A GIFT ASKS THE SAME TWO QUESTIONS.
-// send(answers) posts the gift with her answers so far ({ confirmFarOutside, confirmOnFile }). Each question the
-// server asks is put to her once; "Go back" answers null and nothing is saved. Any other refusal is thrown.
+// send(answers) posts the gift with her answers so far ({ confirmFarOutside, confirmOnFile }, and for the deposit
+// sheet confirmFarOutsideLines: the lines she said yes to). Each question the server asks is put to her once; "Go
+// back" answers null and nothing is saved. Any other refusal is thrown.
+// SAFE-6 item 3: this is the one handler. Every door a person types a gift into saves through it (Record a gift, the
+// profile's Add gift, + New person, Log a touch with an amount, a meeting's gift, Finance's "log it as a gift", To
+// confirm, the deposit sheet, Atlas's Record this gift?), so a 409 that asks is never shown as a bare error or
+// dropped. tests/real-shaped.test.js §S6 holds the list against the client's code.
 export async function sendAsking(send, askConfirm, answers = {}) {
   const a = { ...answers };
   for (let i = 0; i < 3; i++) {
     try { return await send(a); }
     catch (e) {
-      if (isFarOutside(e) && !a.confirmFarOutside) { if (!(await askFarOutside(askConfirm, e))) return null; a.confirmFarOutside = true; continue; }
+      if (isFarOutside(e) && !a.confirmFarOutside) {
+        if (!(await askFarOutside(askConfirm, e))) return null;
+        a.confirmFarOutside = true;
+        const lines = ((e && e.body) || e || {}).lines;
+        if (Array.isArray(lines)) a.confirmFarOutsideLines = lines;   // the deposit sheet names its lines
+        continue;
+      }
       if (isOnFile(e) && !a.confirmOnFile) { if (!(await askOnFile(askConfirm, e))) return null; a.confirmOnFile = true; continue; }
       throw e;
     }

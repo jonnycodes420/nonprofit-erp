@@ -2879,7 +2879,7 @@
    "build": "SAFE-5",
    "test": "tests/fleet/W-1206-Gifts-01.test.js",
    "words": "$1,000,000 (Wave 10), $500,000 (Wave 12) and $750,000 (Wave 14) gifts all saved silently with no warning on three entry paths. $750,000 is 31x the org's largest real gift ($24,000).",
-   "why": "the far-outside rule needed the person's own history, so new people passed; the deposit sheet and Atlas never asked. Now an org with ten gifts asks at 25x its largest, on the form, + New person, the deposit sheet and Atlas"
+   "why": "the far-outside rule needed the person's own history, so new people passed; the deposit sheet and Atlas never asked. Now an org with ten gifts asks at 10x its largest (ORG_TIMES; SAFE-6 corrected the 25 this said), on the form, + New person, the deposit sheet and Atlas"
   },
   {
    "id": "W-1206-Gifts-02",
@@ -2888,6 +2888,22 @@
    "test": "tests/fleet/W-1206-Gifts-02.test.js",
    "words": "The identical $25 gift submitted three times in separate forms landed three times.",
    "why": "the gift form had no duplicate rule; the deposit sheet's (same person, cents, date) now asks \"Already on file … Record it anyway?\""
+  },
+  {
+   "id": "W-1206-Gifts-03",
+   "status": "fixed",
+   "build": "SAFE-6",
+   "test": "tests/fleet/W-1206-Gifts-03.test.js",
+   "words": "FAIL: a $750,000 manual gift for Fenwick (largest gift $24,000) produced no outlier warning anywhere before saving. Nothing was saved.",
+   "why": "staging's log: the gift form's POST had a blank date and was refused 400 for the date before the question; other doors never asked. One step (server/donors/giftAsks.js) now asks first on every door a person types a gift into, and Record a gift says Type the date beside Date"
+  },
+  {
+   "id": "W-1206-Gifts-04",
+   "status": "fixed",
+   "build": "SAFE-6",
+   "test": "tests/fleet/W-1206-Gifts-04.test.js",
+   "words": "FAIL: no duplicate warning on a same donor, amount, date, method gift, nor on a perfect duplicate of an existing Fenwick gift. Nothing was saved.",
+   "why": "the on-file question lived in the gift form's route only; Log a touch, To confirm and Atlas now ask it through giftAsks.js, and the question draws above Atlas's sheet (it opened under it)"
   },
   {
    "id": "W-1206-Reports-01",

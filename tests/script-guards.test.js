@@ -57,6 +57,10 @@ const GUARDED_WRITERS = [
   // SALES-4 — moves Steward's own planning notes off prospects to "Steward (us)". Dry run by
   // default; --apply writes through writerDbUrl. Jonathan runs it; never at deploy.
   "sales-misfiled-notes",
+  // SAFE-5 / SAFE-6 item 5 — saved reports still on the Monday email after their last schedule was
+  // removed, and live schedules of deleted reports (ids only). Dry run by default (READ ONLY);
+  // --apply clears both through writerDbUrl. Jonathan runs it on prod; never at deploy.
+  "safe5-leftovers",
   // SALES-5 — lists won deals whose four prices disagree (ids and cents only). Dry run by default;
   // --deal <id> --apply sets that one deal's value through writerDbUrl, stamped. Jonathan runs it; never at deploy.
   "sales5-price-check",
@@ -343,8 +347,6 @@ const PROD_READONLY = [
   "safe3-anonymous-drafts",
   // SAFE-4: lists current memberships whose paying gift was deleted and open thank-you tasks on gifts refunded in full (ids only); READ ONLY session, no --apply.
   "safe4-leftovers",
-  // SAFE-5: lists saved reports still on the old Monday email after their last schedule was removed (ids only); READ ONLY session, no --apply.
-  "safe5-leftovers",
   // FLOWS-18: lists saved drafts and email templates still naming a field the block engine can't fill; SELECTs only, no --apply.
   "flows18-starter-tags",
   // FLOWS-15: lists saved Atlas answers whose count is money, and unsent campaigns that now leave never-givers out; READ ONLY session, no --apply.

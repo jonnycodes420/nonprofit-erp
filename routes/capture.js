@@ -2,6 +2,7 @@
 // turns a card into a gift. See capture.js for the read and the rules.
 "use strict";
 const express = require("express");
+const GA = require("../server/donors/giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
 const K = require("../server/money/capture");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -264,11 +265,17 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(async (req,
     const [dRows, fRows] = await Promise.all([
       donorId ? query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, orgId]) : [],
       fundId ? query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]) : []]);
-    if (donorId) {
-      if (!dRows[0]) { await release(); return res.status(404).json({ error: "donor_not_found" }); }
-    } else if (b.newPerson) {
-      donorId = await newPerson(orgId, b.newPerson, who);
+    if (donorId && !dRows[0]) { await release(); return res.status(404).json({ error: "donor_not_found" }); }
+    // SAFE-6 item 2: a check, cash or DAF gift she confirms here asks the gift form's questions (server/donors/giftAsks.js).
+    // Far outside the pattern is asked before a new person is added, so "Go back" adds nobody; already on file is asked
+    // just before the gift is written (below), after the QuickBooks match, which attaches the image and writes nothing.
+    const writesGift = kind !== "pledge" && kind !== "matching_gift";
+    const answers = GA.answersOf(b);
+    if (writesGift) {
+      const ask = await GA.askBeforeGift(query, { orgId, donorId, cents, date, answers, replayKey: "capture:" + c.id, ask: { onFile: false } });
+      if (ask) { await release(); return res.status(409).json(ask); }
     }
+    if (!donorId && b.newPerson) donorId = await newPerson(orgId, b.newPerson, who);
     if (!donorId) { await release(); return res.status(400).json({ error: "who", sentence: "Choose who this is from, or add them as a new person." }); }
     if (fundId && !fRows[0]) { await release(); return res.status(404).json({ error: "fund_not_found" }); }
     // GIFTS-1: the event the check was given at, org-scoped like the fund.
@@ -329,6 +336,8 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(async (req,
           if (ck.errors) { await release(); return res.status(400).json({ error: "extras", sentence: ck.errors.join("; ") }); }
           extras = ck.extras;
         }
+        { const ask = await GA.askBeforeGift(query, { orgId, donorId, cents, date, answers, replayKey: "capture:" + c.id, ask: { far: false } });
+          if (ask) { await release(); return res.status(409).json(ask); } }   // SAFE-6: already on file
         // "pledge pmt 2 of 4": applied to the payment it named, unless she said no.
         const pl = b.applyPledge === false || !P.pledge || !P.pledge.pledgeId || !(P.donor && P.donor.selectedId === donorId) ? null : P.pledge;
         const w = await recordGift({
