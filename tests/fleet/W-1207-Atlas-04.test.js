@@ -33,6 +33,11 @@ run(async () => {
   ok(`"And how much did they give in ${month}?": Imogen, $75`, /^Imogen Saltcombe\b/.test(they) && centsIn(they) === 7500 && !/no one named/.test(they), they);
   const fl = said(await askAtlas(tok, "List every gift Fenwick gave this year"));
   ok('"List every gift Fenwick gave this year": 7 gifts, $144,500, the rows said', /^Fenwick Holdings, Inc\. gave 7 gifts/.test(fl) && /\$144,500 in all/.test(fl) && /\$24,000 on/.test(fl), fl);
+  // ATLAS-20c (staging re-check, 484e0b1): "gave 88 gifts … and 20 more listed below" counted the page (25), not the gifts.
+  const ott = await person(tok, "Ottoline Brackwater");
+  for (let d = 1; d <= 27; d++) await give(tok, ott, { amount: 10 + d, date: `${today.slice(0, 4)}-01-${String(Math.min(d, 28)).padStart(2, "0")}`, paymentMethod: "check" });
+  const ol = said(await askAtlas(tok, "List every gift Ottoline Brackwater gave this year"));
+  ok('"List every gift Ottoline … gave this year": 27 gifts, five said "and 22 more", never the page size', /gave 27 gifts/.test(ol) && /and 22 more\b/.test(ol) && !/and 20 more\b/.test(ol) && !/listed below/.test(ol), ol);
   const gl = said(await askAtlas(tok, "Show me gifts over $10,000"));
   ok('"Show me gifts over $10,000": 6 gifts of $24,000', /each on its own, 6 gifts/.test(gl) && /\$144,000 in all/.test(gl) && !/couldn't tell who/.test(gl), gl);
   const wl = said(await askAtlas(tok, "Tell me about W1 Giving Test"));
