@@ -293,9 +293,11 @@ function mount(ctx) {
         rendered_text, price_cents, first_charge_at, (SELECT name FROM orgs WHERE id = start_signatures.org_id) AS org_name,
         (SELECT l.status FROM start_links l WHERE l.id = start_signatures.start_link_id AND l.org_id = start_signatures.org_id) AS link_status,
         (SELECT l.order_number FROM start_links l WHERE l.id = start_signatures.start_link_id AND l.org_id = start_signatures.org_id) AS order_number,
-        (SELECT l.tier_id FROM start_links l WHERE l.id = start_signatures.start_link_id AND l.org_id = start_signatures.org_id) AS tier_id,
-        (SELECT COUNT(*)::int FROM donors d WHERE d.org_id = start_signatures.org_id AND d.deleted_at IS NULL) AS records
+        (SELECT l.tier_id FROM start_links l WHERE l.id = start_signatures.start_link_id AND l.org_id = start_signatures.org_id) AS tier_id
         FROM start_signatures WHERE org_id=? ORDER BY signed_at DESC LIMIT 1`, [orgId]);
+    // HONEST-9 item 4 (fleet: "The Band section counts 71 records while the order paragraph says 138 records"): this
+    // counted every person not deleted. The records are Billing's own count, shared/numbers/records.js.
+    if (s) s.records = await require("../../shared/numbers/records").countRecords(query, orgId);
     return s || null;
   }
   app.get("/billing/agreement", requireAuth, requireAdmin, wrap(async (req, res) => {

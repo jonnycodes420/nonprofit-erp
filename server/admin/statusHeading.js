@@ -125,9 +125,12 @@ function statusHeading(services, open, lastDay, { heartbeat } = {}) {
   } else if (partial) notes.push("Some services have days with no stored checks; each card says which.");
   if (silent.length) notes.push(silent.map(s => `${s.label} has been silent for ${s.silent.days} ${s.silent.days === 1 ? "day" : "days"}: ${s.silent.measuredEver ? "nothing it checks has been measured since then" : "it has never measured anything"}, so it is not called working.`).join(" "));
   if (unknown.length) notes.push(`${listWords(unknown.map(s => s.label))} ${unknown.length === 1 ? "has" : "have"} nothing real to measure yet, so ${unknown.length === 1 ? "it is" : "they are"} not called working.`);
+  // HONEST-9 item 3: a quiet family ran and passed with nothing to measure. It is working, and the heading says why it shows nothing.
+  const quiet = list.filter(s => s.state === "quiet");
+  if (quiet.length) notes.push(`${listWords(quiet.map(s => s.label))} ran and found nothing wrong and nothing real to measure, so ${quiet.length === 1 ? "it is" : "they are"} quiet: working, with nothing to show yet.`);
   if (!gaps.length && !partial && !unknown.length && !silent.length) return { h: "Everything is <b>working.</b>", note: notes.join(" ") || null, allClear: true };
   // Nothing checked and found working now: no heading says working.
-  if (!list.some(s => s.state === "up")) return { h: "Not <b>checked yet.</b>", note: notes.join(" "), allClear: false };
+  if (!list.some(s => s.state === "up" || s.state === "quiet")) return { h: "Not <b>checked yet.</b>", note: notes.join(" "), allClear: false };
   if (silent.length) return { h: `${listWords(silent.map(s => s.label))} ${silent.length === 1 ? "is" : "are"} <b>silent.</b>`, note: notes.join(" "), allClear: false };
   const h = gaps.length ? `<b>Working now</b> · no checks were stored ${stretchWords(gaps[0], lastDay)}` : "Working <b>now.</b>";
   return { h, note: notes.join(" "), allClear: false };

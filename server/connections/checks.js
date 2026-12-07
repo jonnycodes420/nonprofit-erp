@@ -132,9 +132,11 @@ function badgeOf(card, { reasons = [], checks = [], now = null, example = false 
     reasons = [...reasons, card.silentDays != null ? W.quietReason(card.silentDays) : "quiet past its rhythm"];
   if (reasons.length) return out("attention", reasons.slice(0, 2).join(", "));
   const last = checks[0];
-  if (!last) return out("attention", "not checked yet");
+  // HONEST-9 item 3: a check that is missing or old carries its own next step, the check itself (checkNow.js).
+  const N = require("./checkNow");
+  if (!last) return { ...out("attention", "not checked yet"), next: N.nextStep(card) };
   const at = new Date(last.at).getTime();
-  if (!(t - at <= DAY_MS)) return out("attention", `not checked since ${monDay(last.at)}`);
+  if (!(t - at <= DAY_MS)) return { ...out("attention", `not checked since ${monDay(last.at)}`), next: N.nextStep(card, { day: monDay(last.at) }) };
   if (!last.ok) return out("attention", (last.reasons && last.reasons[0]) || "last check failed");
   return out("connected");
 }

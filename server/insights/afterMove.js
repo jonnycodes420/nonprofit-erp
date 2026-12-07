@@ -17,10 +17,9 @@ const { AWAITING } = require("../../shared/numbers/thanks");
 // POLISH-15 item 6: the gift has an open thank-you task (thankYouOnce.js stamps it with thanks_gift_id).
 const OPEN_THANK_TASK = g => `EXISTS (SELECT 1 FROM tasks tt WHERE tt.org_id = ${g}.org_id AND tt.thanks_gift_id = ${g}.id AND tt.done = 0 AND tt.voided_at IS NULL)`;
 
-// NUMBERS-11 item 4 (W-1128-Donors-01): or an open thank-you next step (a thread) was opened by the gift. The rail's
-// Next step names the gift its thread opened on ("Send thank-you note" for Sep 27, 2025) while this line thanked the
-// newest gift (Oct 27, 2026); both wait, so this line names the thread's gift and the two are one step about one gift.
-const OPEN_THANK_THREAD = g => `EXISTS (SELECT 1 FROM threads th WHERE th.org_id = ${g}.org_id AND th.opening_gift_id = ${g}.id AND th.closed_at IS NULL AND th.next_step_type IN ('thank','thank_you_note'))`;
+// NUMBERS-11 item 4 (W-1128-Donors-01) made this line name the gift the rail's thank-you thread opened on. HONEST-9
+// item 6 turned it round: the thread's step now names the newest gift still waiting (server/tasks/thankGift.js), and
+// so does this line, so the two are still one step about one gift, and it is this year's gift, not 2016's.
 
 // `selfId`: whose profile asks. In a household each member's rail shows their own thank-you step, so a gift of
 // theirs with an open step comes before another member's (NUMBERS-11: household1 §7 named the other member's).
@@ -28,7 +27,7 @@ async function afterMove(query, orgId, ids, selfId = null) {
   if (!ids || !ids.length) return null;
   const rows = await query(
     `SELECT g.id, g.donor_id, gd.name AS giver, LEFT(g.date,10) AS date, ROUND(g.amount*100)::bigint AS cents, ${AWAITING("g")} AS awaiting,
-            (${OPEN_THANK_TASK("g")} OR ${OPEN_THANK_THREAD("g")}) AS open_task
+            ${OPEN_THANK_TASK("g")} AS open_task
        FROM gifts g JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id AND gd.deleted_at IS NULL   -- ONE-MOVE-1: a trashed person's gifts drive no step
       WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${COUNTED("g")} AND g.date IS NOT NULL
       ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids]);
@@ -38,15 +37,21 @@ async function afterMove(query, orgId, ids, selfId = null) {
   // names the gift it was made for ("Thank Rufus · $325 just came in"), while this line named the
   // newest gift ($25). With an open thank-you task for a gift that still waits, this line names
   // that gift, so the two Next step lines are one step about one gift.
-  const stepped = rows.filter(r => r.awaiting === true && r.open_task === true);
+  // HONEST-9 item 6: a task for a gift more than a year older than the newest does not take the line from it.
+  const lastYear = last.date ? new Date(Date.parse(last.date + "T12:00:00Z") - 365 * 864e5).toISOString().slice(0, 10) : "";
+  const stepped = rows.filter(r => r.awaiting === true && r.open_task === true && String(r.date) >= lastYear);
   const pick = (last.awaiting === true && (stepped.find(r => r.donor_id === selfId) || stepped[0])) || last;
   // ONE-MOVE-1 item 2: whose gift it is, so another member of the household is never thanked for it by name
   // TRUST-3 item 4 (fleet: "profile Next banner names only one gift for a two-gift donor"): every gift of the same
   // giver still waiting for thanks is named, newest last, so a thank-you for two gifts says both.
-  const waiting = pick.awaiting === true ? rows.filter(r => r.awaiting === true && r.donor_id === pick.donor_id).reverse() : [];
+  // HONEST-9 item 6: the gifts named are the year up to the gift picked. Eleven Sep 15 gifts typed at once for one
+  // person (2016 to 2026) named "Sep 15, 2016" beside this year's; an older one still unthanked is counted, not named.
+  const yearBefore = pick.date ? new Date(Date.parse(pick.date + "T12:00:00Z") - 365 * 864e5).toISOString().slice(0, 10) : null;
+  const allWaiting = pick.awaiting === true ? rows.filter(r => r.awaiting === true && r.donor_id === pick.donor_id) : [];
+  const waiting = allWaiting.filter(r => !yearBefore || String(r.date) >= yearBefore).reverse();
   return words({ giftId: pick.id, giverId: pick.donor_id, giver: pick.giver || null, date: pick.date, cents: Number(pick.cents),
     nth: pick === last ? rows.length : 0, awaiting: pick.awaiting === true,
-    waitingGifts: waiting.map(r => ({ giftId: r.id, cents: Number(r.cents), date: r.date })) });
+    waitingGifts: waiting.map(r => ({ giftId: r.id, cents: Number(r.cents), date: r.date })), olderWaiting: allWaiting.length - waiting.length });
 }
 
 // The words, server-side so Home's first look carries no extra JavaScript (perf-app's budget).
@@ -62,7 +67,10 @@ function words(a) {
   const each = (a.waitingGifts || []).map(g => `the ${money(g.cents)} gift on ${dayWords(g.date)}`);
   // "the $50 gift on Nov 1, 2026 and the $25 gift on Nov 20, 2026": the one the banner and the thank-you name
   const thankWords = each.length > 1 ? `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]}` : `the ${amount} gift on ${day}`;
-  const whyMany = each.length > 1 ? `None of these ${each.length} gifts is thanked yet. A thank-you comes before any new ask.` : null;
+  const older = Number(a.olderWaiting) || 0;
+  const olderWords = older ? ` ${older} older ${older === 1 ? "gift, more than a year before it, is" : "gifts, more than a year before it, are"} not thanked either.` : "";
+  const whyMany = (each.length > 1 ? `None of these ${each.length} gifts is thanked yet. A thank-you comes before any new ask.` : null);
+  if (olderWords && a.awaiting) return { ...a, thank: a.awaiting, amount, day, thankWords, why: (whyMany || why) + olderWords };
   return { ...a, thank: a.awaiting, amount, day, thankWords, why: whyMany || why };
 }
 

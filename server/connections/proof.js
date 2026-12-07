@@ -109,22 +109,32 @@ async function platformActivity(query) {
 // The state and detail of one public line, from its health check and its real activity.
 // `health` is the check that already ran ("up" | "degraded" | "down" | "unknown", with its detail).
 const PUBLIC_WINDOW_DAYS = 14;
+// HONEST-9 item 3: the stored state of a check that ran and passed with nothing to measure. Consulting: HONEST-8 stored
+// "up" there, so "any other consumer of the stored checks ... now reads 'up' where the truth is 'ran, measured nothing.'"
+// /status shows it as working with its sentence; SAFE-3's silence read and `npm run status` count it as alive.
+const QUIET = "quiet";
 function publicLine(health, act, { noun, now = Date.now() } = {}) {
   // HONEST-8 item 1: a failing check is stored as the failure it found, never as nothing, whether or not a real org holds
   // the connection yet. Before, no connection held returned "unknown" ahead of the check's own state.
   if (health && health.state && health.state !== "up" && health.state !== "unknown" && (!act || !act.held))
     return { state: health.state, detail: [health.detail, `No live ${noun} connection to measure yet.`].filter(Boolean).join(" ") };
-  if (!act || !act.held) return { state: "unknown", detail: `No live ${noun} connection to measure yet.` };
+  // HONEST-9 item 3 (fleet: "Other connection syncs stored none Nov 29 to Dec 6 and is still called silent"): with no
+  // real org holding the connection, a check that RAN and passed was stored "unknown" (nothing measured), so SAFE-3 read
+  // the family as silent while its sync ran every six hours. It is stored "quiet": ran, passed, nothing to measure. A
+  // check that did not run (no sync since the restart) stays "unknown".
+  if (!act || !act.held) return health && health.state === "up"
+    ? { state: QUIET, detail: `The check ran and found nothing wrong. No live ${noun} connection to measure yet.` }
+    : { state: "unknown", detail: `No live ${noun} connection to measure yet.` };
   // HONEST-6 item 1: the date says what it is: the newest gift from a real customer's connection, not when the check ran.
   const lastAt = act.at ? `Last real gift read ${stampWords(act.at, "America/New_York")} ET` : null;
   const last = lastAt ? `${lastAt}.` : "No real gift has been read yet.";
   if (health.state !== "up") return { state: health.state, detail: [health.detail, last].filter(Boolean).join(" ") };
   const meaning = lastAt ? `${lastAt}: the newest gift that came in through a real customer's ${noun} connection (not a demo or sample data). The check runs every minute; a quiet stretch means nobody gave that way, not that the sync stopped.` : last;
   // HONEST-8 item 1: the check measures the sync (it ran, and found nothing wrong), so a quiet stretch is stored as
-  // the check found it: up, with the quiet said in its sentence. Before, 14 quiet days were stored as "unknown" (nothing
+  // the check found it, with the quiet said in its sentence (HONEST-9: as "quiet", never "up"). Before, 14 quiet days were stored as "unknown" (nothing
   // measured), which is how Nov 28 on staging and Nov 29 on prod read as "Silent" while the sync ran every few hours.
   if (!act.at || now - new Date(act.at).getTime() > PUBLIC_WINDOW_DAYS * 86400000)
-    return { state: "up", detail: `${meaning} Nothing real came through in the last ${PUBLIC_WINDOW_DAYS} days; the sync itself ran and found nothing wrong.` };
+    return { state: QUIET, detail: `${meaning} Nothing real came through in the last ${PUBLIC_WINDOW_DAYS} days; the sync itself ran and found nothing wrong.` };
   return { state: "up", detail: meaning };
 }
 
@@ -141,5 +151,5 @@ async function applyPublicLines(query, results) {
   }
 }
 
-module.exports = { applyPublicLines, proofOf, realActivity, isExample, stampWords, platformActivity, publicLine,
+module.exports = { QUIET, applyPublicLines, proofOf, realActivity, isExample, stampWords, platformActivity, publicLine,
   EXAMPLE_WORDS, EXAMPLE_SENTENCE, PUBLIC_WINDOW_DAYS };

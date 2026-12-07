@@ -68,9 +68,12 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
     selectCols = `${selectCols}, ${why.sql} AS match_reason`;
     selectArgs = [...selectArgs, ...why.args];
     // the ORDER BY's argument goes after the WHERE's (orderArgs, below)
-    if (!req.query.dir) orderBy = `(${PM.FOLD("donors.name")} LIKE ? ESCAPE '\\') DESC, ${orderBy}`;
+    // HONEST-9 item 5 (fleet: "Search shows unrelated households above an exact name match"): the exact name first,
+    // then names containing the words, then everyone else the words found (email, household, organization).
+    // It is the one name rank ⌘K uses (personMatch.js NAME_RANK_SQL).
+    if (!req.query.dir) orderBy = `${PM.NAME_RANK_SQL}, ${orderBy}`;
   }
-  const orderArgs = searchQ && !req.query.dir ? [require("./personMatch").foldedPattern(searchQ)] : [];
+  const orderArgs = searchQ && !req.query.dir ? require("./personMatch").rankArgs(searchQ) : [];
   const PRm = require("../wealth/prospect");
   const roomWord = a => (a ? { word: a.word, label: a.label, rank: a.rank } : { word: "unknown", label: "Not yet known", rank: 0 });
   const mayRoom = await PRm.canSee(req.user.userId, req.user.orgId);

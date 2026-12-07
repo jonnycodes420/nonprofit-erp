@@ -2989,6 +2989,13 @@
    "test": "tests/fleet/W-1206-Atlas-06.test.js",
    "words": "'Is anything wrong with our recurring giving?' refused while a plan was past due",
    "why": "no reader; now recurringTrouble.js reads Recurring giving's roster Past due"
+  },
+  {
+   "id": "W-1207-Status-01",
+   "status": "fixed",
+   "build": "HONEST-9",
+   "test": "tests/fleet/W-1207-Status-01.test.js",
+   "words": "Other connection syncs stored none Nov 29 to Dec 6 and is still called silent"
   }
  ]
 }

@@ -99,9 +99,11 @@ async function run({ ok, login, api, q }) {
   // HONEST-8 item 1: a quiet stretch is stored as the check found it (the sync ran: up), with the quiet said in its
   // sentence; storing it as "unknown" read as "Silent" on /status while the sync ran (staging Nov 28, prod Nov 29).
   const quiet = PF.publicLine(up, { held: 2, at: new Date(now - 20 * DAY).toISOString() }, { noun: "Stripe", now });
-  ok("§1 the public status page: no real connection has nothing to measure; nothing real in 14 days is a sync that ran, said as quiet",
-    PF.publicLine(up, { held: 0, at: null }, { noun: "Stripe", now }).state === "unknown"
-    && quiet.state === "up" && /Nothing real came through in the last 14 days; the sync itself ran/.test(quiet.detail)
+  // HONEST-9 item 3: both are stored "quiet" (ran, passed, nothing to measure); a check that did not run stays "unknown".
+  ok("§1 the public status page: no real connection, or nothing real in 14 days, is a check that ran: stored quiet",
+    PF.publicLine(up, { held: 0, at: null }, { noun: "Stripe", now }).state === "quiet"
+    && PF.publicLine({ state: "unknown", detail: null }, { held: 0, at: null }, { noun: "Stripe", now }).state === "unknown"
+    && quiet.state === "quiet" && /Nothing real came through in the last 14 days; the sync itself ran/.test(quiet.detail)
     && PF.publicLine(up, { held: 2, at: new Date(now - DAY).toISOString() }, { noun: "Stripe", now }).state === "up"
     && /^Last real gift read /.test(PF.publicLine(up, { held: 2, at: new Date(now - DAY).toISOString() }, { noun: "Stripe", now }).detail));
   const qq = (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () => "$" + (++i)), args); };

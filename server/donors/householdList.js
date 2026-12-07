@@ -26,13 +26,16 @@ async function unitPage(query, f, { sort, dir, limit, offset }) {
   const inner = reads ? `SELECT donors.*${f.selectCols} FROM donors WHERE ${f.whereSql}` : `SELECT donors.* FROM donors WHERE ${f.whereSql}`;
   const innerArgs = reads ? [...f.selectArgs, ...f.params] : f.params;
   const byGiving = GIVING_SORTS.has(String(sort || ""));
+  // HONEST-9 item 5: a search keeps the people order's name-first rank (routes.js), so a unit holding the exact name
+  // comes first; ranking units by giving put unrelated households above it.
+  const searched = (f.orderArgs || []).length > 0;
   const d = String(dir || "desc") === "asc" ? "ASC" : "DESC";
   const rows = await query(
     `SELECT u.unit, u.household_id, u.matched FROM (
         SELECT ${HN.UNIT("r")} AS unit, MAX(r.household_id) AS household_id, MIN(r.rn) AS first_rn, COUNT(*)::int AS matched
           FROM (SELECT donors.id, donors.household_id, ROW_NUMBER() OVER (ORDER BY ${f.orderBy}) AS rn FROM (${inner}) donors) r
          GROUP BY 1) u
-      ORDER BY ${byGiving ? `${HG.UNIT_LIFETIME("u")} ${d}, u.first_rn` : "u.first_rn"} LIMIT ? OFFSET ?`,
+      ORDER BY ${byGiving && !searched ? `${HG.UNIT_LIFETIME("u")} ${d}, u.first_rn` : "u.first_rn"} LIMIT ? OFFSET ?`,
     [...(f.orderArgs || []), ...innerArgs, limit, offset]);
   return rows;
 }

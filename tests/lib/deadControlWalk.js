@@ -68,6 +68,7 @@ async function everyControlAnswers(browser, { auth, api, password, officer = nul
   // TRUST-3 item 6: the Donors list's two controls a click can't judge, the search box and the sort menu, each
   // driven the way a person does and checked against what the screen then says. The pass never typed or picked.
   await donorsListAnswers(page, { APP, ok });
+  await require("./donorsFiltersWalk").donorsFiltersAnswer(page, { APP, ok });   // HONEST-9 item 5: Donors' filters
   // The profile's header and rail are the same on every tab: clicked on the first, and each tab's own
   // controls on its own.
   const profileDone = new Set();

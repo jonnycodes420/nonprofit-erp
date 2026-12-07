@@ -670,7 +670,7 @@ app.get("/status/summary", wrap(async (req, res) => {
     const days = await query(
       `SELECT TO_CHAR(checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
               COUNT(*) FILTER (WHERE state <> 'unknown')::int AS measured,
-              COUNT(*) FILTER (WHERE state = 'up')::int AS up,
+              COUNT(*) FILTER (WHERE state IN ('up', 'quiet'))::int AS up,   -- HONEST-9 item 3: quiet ran and passed
               COUNT(*) FILTER (WHERE state = 'down')::int AS down
          FROM status_checks WHERE service=? AND checked_at > NOW() - INTERVAL '90 days' GROUP BY 1 ORDER BY 1`, [s.key]);
     const [first] = await query(`SELECT MIN(checked_at) AS since, MAX(checked_at) AS last_measured,
@@ -697,7 +697,7 @@ app.get("/status/summary", wrap(async (req, res) => {
   const heartbeat = SH.heartbeatOf(lastCheckedAt, Date.now());   // HONEST-8 item 1: no check stored in two hours is said first
   res.json({ services, incidents, open, heading: SH.statusHeading(services, open, lastDay, { heartbeat }), lastDay, lastCheckedAt, heartbeat,
     checksBegan: SH.firstOfAll(services),
-    sentence: "Each bar is one day. The percentage is the share of checks that found the service working, counted from the first stored check; a check with nothing to measure is left out rather than counted as up." });
+    sentence: "Each bar is one day. The percentage is the share of checks that found the service working, counted from the first stored check. A check that ran and passed with nothing to measure is quiet, and counts as working; a check that could not run is left out." });
 }));
 // SPLIT-2 end
 // SPLIT-2 server.js piece 269
