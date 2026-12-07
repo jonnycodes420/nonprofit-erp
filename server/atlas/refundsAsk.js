@@ -41,7 +41,9 @@ async function run(st, { query, orgId }) {
   const line = r.rows
     ? `${rowsW} ${s.words}, ${usd(r.cents)} returned, on ${RF.affectedWords(r.gifts)}. Counted: each refund row is a gift's money going back out (a full refund or a part of one), the rows Finance lists; it comes off every total, and a refund is never a gift itself.`
     : `No refunds ${s.words}. Counted: refund rows, the rows Finance lists when money goes back out on a gift.`;
-  return { line, link: { tab: "finance" }, answer: { type: "figure", topic: "refunds", count: r.rows, cents: r.cents, gifts: r.gifts, period: { from: s.from, to: s.to, words: s.words } } };
+  return { line, link: { tab: "finance" }, answer: { type: "figure", topic: "refunds", count: r.rows, cents: r.cents, gifts: r.gifts, period: { from: s.from, to: s.to, words: s.words },
+    // ATLAS-20b: a figure answer is drawn from its parts (AtlasAnswer.jsx); without them the panel had nothing to draw and fell over.
+    parts: [{ label: `Refund rows ${s.words}`, count: r.rows }, { label: "Money returned", cents: Math.round(r.cents) }] } };
 }
 
 module.exports = { read, run };
