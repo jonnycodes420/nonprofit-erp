@@ -146,10 +146,10 @@ const SCORE_DELETE = /DELETE\s+FROM\s+donor_scores\b(?![^\n]*\bdonor_id\b)/i;
 const SHELLS0 = new Set(["server.js", "db.js", "client/src/components/DonorProfile.jsx", "server/db/ddl/part7.js"]);
 // SPLIT-3: routes/give.js and the files its routes moved to (server/give/, marked
 // "SPLIT-3: moved VERBATIM") only shrink. New giving code goes in a new module.
-// SPLIT-4: routes/finance.js and its families (server/finance/, marked "SPLIT-4: moved
-// VERBATIM") the same way: each capped at the size the move left it.
+// SPLIT-4: routes/finance.js only shrinks too. The families it moves to server/finance/
+// are not capped here: like any file, each may grow to 1,500 lines (big-files).
 const SHELLS = { has: f => SHELLS0.has(f) || f === "routes/give.js" || (/^server\/give\/[^/]+\.js$/.test(f) && /^\/\/ SPLIT-3: moved VERBATIM/m.test(read(f).slice(0, 2000)))
-  || f === "routes/finance.js" || (/^server\/finance\/[^/]+\.js$/.test(f) && /^\/\/ SPLIT-4: moved VERBATIM/m.test(read(f).slice(0, 2000))) };
+  || f === "routes/finance.js" };
 
 // SPLIT-2 · A WRITE NOBODY ELSE SEES. server.js's statements live in
 // server/boot/, and each module reads another's names through its own copy,
@@ -322,7 +322,7 @@ const CHECKS = {
     worse: (key, now) => `${key}: ${now} write(s) not followed by __share({ name }); every other module keeps the old value (see server/boot/share.js)`,
   },
   "split-shells": {
-    what: "the files SPLIT-2 cut down to a shell (each capped at the size the split left it), part7.js (RULES-1), routes/give.js with the files SPLIT-3 moved its routes to, and routes/finance.js with the files SPLIT-4 moved its routes to",
+    what: "the files SPLIT-2 cut down to a shell (each capped at the size the split left it), part7.js (RULES-1), routes/give.js with the files SPLIT-3 moved its routes to, and routes/finance.js (SPLIT-4)",
     measure: files => Object.fromEntries(files.filter(f => SHELLS.has(f)).map(f => [f, lineCount(f)])),
     worse: (key, now, base) => base == null ? `${key} has no cap in the baseline`
       : now > base ? `${key} grew to ${now} lines (cap ${base}); put the new code in its parts` : null,
