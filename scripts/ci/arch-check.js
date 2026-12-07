@@ -143,7 +143,10 @@ const SCORE_DELETE = /DELETE\s+FROM\s+donor_scores\b(?![^\n]*\bdonor_id\b)/i;
 // left it; new code goes in its parts (server/db/, components/profile/).
 // RULES-1: server/db/ddl/part7.js too. Every build appended to it, and four builds in one week
 // conflicted there; a build's DDL is its own file in server/db/ddl/builds/ now.
-const SHELLS = new Set(["server.js", "db.js", "client/src/components/DonorProfile.jsx", "server/db/ddl/part7.js"]);
+const SHELLS0 = new Set(["server.js", "db.js", "client/src/components/DonorProfile.jsx", "server/db/ddl/part7.js"]);
+// SPLIT-3: routes/give.js and the files its routes moved to (server/give/, marked
+// "SPLIT-3: moved VERBATIM") only shrink. New giving code goes in a new module.
+const SHELLS = { has: f => SHELLS0.has(f) || f === "routes/give.js" || (/^server\/give\/[^/]+\.js$/.test(f) && /^\/\/ SPLIT-3: moved VERBATIM/m.test(read(f).slice(0, 2000))) };
 
 // SPLIT-2 · A WRITE NOBODY ELSE SEES. server.js's statements live in
 // server/boot/, and each module reads another's names through its own copy,
@@ -316,7 +319,7 @@ const CHECKS = {
     worse: (key, now) => `${key}: ${now} write(s) not followed by __share({ name }); every other module keeps the old value (see server/boot/share.js)`,
   },
   "split-shells": {
-    what: "the files SPLIT-2 cut down to a shell (each capped at the size the split left it), and part7.js (RULES-1)",
+    what: "the files SPLIT-2 cut down to a shell (each capped at the size the split left it), part7.js (RULES-1), and routes/give.js with the files SPLIT-3 moved its routes to",
     measure: files => Object.fromEntries(files.filter(f => SHELLS.has(f)).map(f => [f, lineCount(f)])),
     worse: (key, now, base) => base == null ? `${key} has no cap in the baseline`
       : now > base ? `${key} grew to ${now} lines (cap ${base}); put the new code in its parts` : null,
