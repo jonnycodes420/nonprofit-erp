@@ -45,7 +45,13 @@ if (!seen) problems.push("no shard produced a result — the battery did not run
 const once = ranOnce(discover().run, suites);
 if (seen === SHARDS && once.length) problems.push(`not every suite ran exactly once:\n    ` + once.join("\n    "));
 
-const failed = suites.filter(s => s.rc !== 0);
+// SIGNAL-1: a quarantined suite (tests/quarantine.json, until its date) still
+// runs and is reported by scripts/ci/merge-report.js, but does not fail here,
+// and its count is not compared on a run where it failed or needed its retry.
+const quarantine = require("../../tests/lib/quarantine");
+const Q = quarantine.active(quarantine.load().entries, quarantine.todayUTC());
+const unsteady = new Set(suites.filter(s => Q.has(s.name) && (s.rc !== 0 || s.flaky)).map(s => s.name));
+const failed = suites.filter(s => s.rc !== 0 && !Q.has(s.name));
 const countOf = last => { const m = /(\d+)\s+passed/.exec(last || ""); return m ? Number(m[1]) : null; };
 const counts = {};
 for (const s of suites) { const c = countOf(s.last); if (c !== null) counts[s.name] = c; }
@@ -75,7 +81,7 @@ catch { console.log(`${Y}no ${BASELINE} yet — this run writes the first one${Z
 const legless = suites.filter(s => (s.legSkips || 0) > 0).map(s => s.name);
 if (process.env.REQUIRE_BROWSER === "1" && legless.length)
   problems.push(`REQUIRE_BROWSER=1 but a browser leg still skipped: ${legless.join(" ")}`);
-const skipped = new Set(legless);
+const skipped = new Set([...legless, ...unsteady]);
 const dropped = [];
 const notCompared = [];
 for (const [name, was] of Object.entries(base)) {

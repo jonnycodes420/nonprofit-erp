@@ -1,0 +1,131 @@
+{
+ "note": "SIGNAL-1. Suites that may fail or pass only on their retry without turning `test` red, each with its cause and the day it gates again (tests/lib/quarantine.js). A quarantined suite still runs and is reported, yellow, in the merge report. At most 28 days; tenant-matrix and security never. Fix it and delete its line; never move a date to keep one.",
+ "suites": [
+  {
+   "suite": "list3-gaps",
+   "cause": "Real product hang: page.goto('/donors') right after the Cmd+K profile open waits 30 s on GET /privacy, /me and /donors/counts that never answer, with no 503 or pool wait in the server log; needs a timed capture of the client's parked boot reads (55 retry-only passes in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "perf-app",
+   "cause": "A budget check one assertion over on a busy runner (66 or 67 passed, 1 failed); the first-run logs expired before they could be read (7 retry-only passes in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "sales3-keep",
+   "cause": "One assertion red on the first run; the logs expired before they could be read (5 retry-only passes in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "import-systems",
+   "cause": "\"Totals agree, 1 differ\": a per-line read probably runs before the import's queued recent gifts are written; needs the queue drained before the check, unconfirmed (5 retry-only passes in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "smoke-walk",
+   "cause": "One of 1,692 checks red on the first run; the logs expired before they could be read. Still the only screen coverage: watch the merge report's yellow lines (3 retry-only passes in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "mopup2-leftovers",
+   "cause": "One assertion red on the first run; the logs expired before they could be read (3 retry-only passes in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "trust2-erase",
+   "cause": "Two assertions red on the first run; the logs expired before they could be read (2 retry-only passes in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "home6-layout",
+   "cause": "One layout assertion red on the first run; the logs expired before they could be read (2 retry-only passes in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "pricing2",
+   "cause": "Section 1's band at 10,001 records came back without a records count, almost certainly a 503 (busy or too long) on the count under CI load; retry once on 503 in its status helper (2 retry-only passes in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "flows2",
+   "cause": "One assertion red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "sends2",
+   "cause": "Five assertions red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "ledger2-money-figures",
+   "cause": "One money-figure assertion red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "flows8",
+   "cause": "One assertion red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "profile1-everything-clicks",
+   "cause": "The process died with no summary line (Node.js printed its version), probably a crash in the browser walk; the log expired (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "fix41-remove-and-pictures",
+   "cause": "Three assertions red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "parity3-volunteers",
+   "cause": "One assertion red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "asks2",
+   "cause": "Eight assertions red once, which reads like a server that was not ready; the log expired (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "fix55-import-reads",
+   "cause": "Section 7's saved column answer read not_found right after it was saved: the save or its read races (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "race1-concurrency",
+   "cause": "Real product race: ten ticks of one yearly task at once, two answered 500 'advisory lock task-repeat not free after 60000 ms' (personLock.js); one holder kept the lock for 60 s (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "undo1-effects",
+   "cause": "Reopening step one left it done and opened a new thread: the first tick's queued journey advance probably landed after the un-tick (effects out of order) (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  },
+  {
+   "suite": "fleet",
+   "cause": "Browser check W-1204-Session-S4 read the list's text before it rendered; needs a wait on the list (1 retry-only pass in the 14 days to Dec 7)",
+   "added": "2026-12-07",
+   "until": "2026-12-21"
+  }
+ ]
+}

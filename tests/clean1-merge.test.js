@@ -37,7 +37,7 @@ const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const { Pool } = require("pg");
-const { BASE, ok, summary, q, closeDb } = require("./helpers");
+const { BASE, ok, summary, q, closeDb, drainQueue } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");   // HARDEN-1
 async function surfacesAgree(label, orgId, token) {
   const r = await assertSurfacesAgree(orgId, { token, soft: true, label });
@@ -324,6 +324,9 @@ async function reset() {
     catch (e) { await cc.query("ROLLBACK"); ok("two current memberships planted", false, e.message); }
     finally { cc.release(); }
   }
+  // SIGNAL-1: §4's merge, delete and undo (raw fetches) leave queue work that
+  // lands between the two snapshots; drain it first so "nothing changed" is true.
+  await drainQueue({ orgId: ORG, scores: true, timeout: 20000 }).catch(() => null);
   const beforeRefuse = await snapshot();
   const refused = await fetch(BASE + "/data-health/merge", { method: "POST", headers: H, body: JSON.stringify({ keptId: D, mergedId: E }) });
   const rj = await refused.json().catch(() => ({}));

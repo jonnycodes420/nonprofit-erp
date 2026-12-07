@@ -323,6 +323,10 @@ for name in $SUITES_IN; do
     first=$(printf '%s' "$SUITE_FIRST_LAST" | sed 's/\\/\\\\/g; s/"/\\"/g')
     retry=",\"tries\":$SUITE_TRIES,\"flaky\":$([ "$SUITE_FLAKY" -eq 1 ] && echo true || echo false),\"firstLast\":\"$first\""
   fi
+  # SIGNAL-1: the first run's first failing line (already JSON-safe), and a red
+  # suite's own, so the merge report names the error, not only the tally.
+  [ -n "$SUITE_FIRST_ERR" ] && retry="$retry,\"firstErr\":\"$SUITE_FIRST_ERR\""
+  [ "$rc" -ne 0 ] && retry="$retry,\"err\":\"$(first_err "$log")\""
   rows="$rows{\"name\":\"$name\",\"rc\":$rc,\"secs\":$secs,\"skips\":$skips,\"legSkips\":$legskips,\"last\":\"$last\"$retry},"
 done
 

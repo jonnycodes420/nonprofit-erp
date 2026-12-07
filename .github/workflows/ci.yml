@@ -632,8 +632,8 @@ jobs:
           if [ -f /tmp/plan/suite-timings.json ]; then cp /tmp/plan/suite-timings.json .generated/; fi
           node scripts/ci/shard-report.js --out /tmp/steward-shards --plan /tmp/plan/plan.json --timings .generated/suite-timings.json
       # FLAKE-4 · A suite that failed once and passed on its retry (tests/lib/run-suite.sh)
-      # keeps the run green and is named: flaky.json (an artifact, which the nightly
-      # counts), a FLAKY line in the summary, and a comment on the PR. Never a gate.
+      # is named in flaky.json (an artifact, which the nightly counts). SIGNAL-1: that
+      # pass is RED in the merge report below, unless the suite is quarantined.
       - name: Suites that passed only on their retry
         id: flaky
         if: always()
@@ -650,12 +650,6 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
-      - name: Post the flaky list on the PR
-        if: always() && github.event_name == 'pull_request' && steps.flaky.outputs.any == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file /tmp/flaky/comment.md || echo "::warning::could not comment the flaky list on the PR"
       - name: Every suite ran exactly once
         if: always()
         run: SHARD_RESULTS=/tmp/steward-shards SHARD_COUNT=6 node tests/every-test-runs.test.js
@@ -667,6 +661,39 @@ jobs:
         env:
           REQUIRE_BROWSER: "1"
         run: node scripts/ci/shard-combine.js --in /tmp/steward-shards --shards 6 --baseline audit/suite-counts.json
+      # ── SIGNAL-1 · THE MERGE REPORT. GREEN ONLY WHEN EVERY SUITE IN EVERY SHARD PASSED THE FIRST TIME.
+      # Reads EVERY attempt of this run (a "Re-run failed jobs" makes a new
+      # attempt, and a red shard that went green on its second go used to
+      # leave no trace: run 47675048646), every shard job's own conclusion, and
+      # tests/quarantine.json. Red, by name: a failed suite, a pass only on the
+      # retry, a shard that left no result or whose job failed, a stale stored
+      # total after the battery, a suite not run exactly once. The report is
+      # the step summary and, on a red or a quarantine, a PR comment.
+      - name: The merge report (every suite, every shard, first run)
+        id: report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARD_RESULT: ${{ needs.shard.result }}
+        run: node scripts/ci/merge-report.js --collect --history /tmp/run-history --in /tmp/steward-shards --shards 6 --shard-result "$SHARD_RESULT" --md /tmp/merge-report/report.md --json /tmp/merge-report/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: merge-report
+          path: /tmp/merge-report/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 30
+      - name: Post the merge report on the PR
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          [ -f /tmp/merge-report/report.md ] || { echo "no merge report was written: the step above says why"; exit 0; }
+          if ! grep -q '^\*\*test: GREEN' /tmp/merge-report/report.md || grep -q '^Quarantined' /tmp/merge-report/report.md; then
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file /tmp/merge-report/report.md || echo "::warning::could not comment the merge report on the PR"
+          fi
       # The timings this run measured, for the next plan: in this ref's cache,
       # and as an artifact, which main's `timings` job carries into main's cache
       # when the tree check skips the battery after a squash.

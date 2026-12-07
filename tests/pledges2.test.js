@@ -223,7 +223,7 @@ const instRows = id => q(`SELECT seq, LEFT(due_date::text,10) AS due, ROUND(amou
   const conv = await api("POST", `/offline-plans/${PLAN}/convert`, tok, { giftIds: [g0.body.gift && g0.body.gift.id, ext.body.gift && ext.body.gift.id] });
   ok("a gift on file becomes a payment; another person's pledge payment does not", conv.status === 200 && conv.body.converted === 1 && conv.body.skipped === 1, conv.body);
   st = (conv.body && conv.body.plan) || { payments: [] };
-  ok("caught up: on track, next expected today", st.behind === false && st.status === "active" && st.nextExpected === TODAY, { status: st.status, next: st.nextExpected });
+  ok("caught up: on track, next expected today", st.behind === false && st.status === "active" && st.nextExpected === plusDays(0), { status: st.status, next: st.nextExpected });
   ok("the payment history lists all four, oldest first", st.payments.length === 4 && st.payments[0].date === plusDays(-28) && st.payments[3].date === plusDays(-7), st.payments.map(p => p.date));
   const c1 = await api("POST", `/offline-plans/${PLAN}/cancel`, tok, {});
   ok("Cancel asks first", c1.status === 409 && c1.body.code === "confirm_cancel" && /\$25/.test(c1.body.sentence || ""), c1.body);
