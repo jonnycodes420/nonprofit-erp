@@ -13,7 +13,8 @@
 //   GET /give/:orgSlug/confirmation?s=<checkout session id>
 "use strict";
 
-const usd = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const { storedCents, toDollars, formatCents } = require("../money/money");
+const usd = cents => formatCents(cents || 0);
 // The gift's own reference, for when no receipt is issued yet (or the org does not email receipts).
 const giftRef = id => "G-" + String(id || "").replace(/^g_/, "").slice(0, 8).toUpperCase();
 
@@ -31,14 +32,15 @@ async function confirmationOf(query, orgSlug, sessionId) {
       WHERE g.org_id = ? AND LOWER(d.email) = LOWER(?) AND g.giving_page_id IS NOT DISTINCT FROM ?
         AND g.stripe_payment_id IS NOT NULL AND g.created_at >= ?::timestamptz - INTERVAL '1 minute'
       ORDER BY g.created_at ASC LIMIT 1`, [o.id, st.email, st.giving_page_id || null, st.started_at]);
-  const amount = g ? Number(g.amount) : Number(st.amount);
+  const cents = storedCents(g ? g.amount : st.amount);
+  const amount = toDollars(cents);
   return {
-    landed: !!g, orgName: o.name, amount, amountWords: usd(amount),
+    landed: !!g, orgName: o.name, amount, amountWords: usd(cents),
     reference: g ? (g.receipt_number ? String(g.receipt_number) : giftRef(g.id)) : null,
     referenceKind: g ? (g.receipt_number ? "receipt" : "gift") : null,
     sentence: g
-      ? `Your gift of ${usd(amount)} to ${o.name} has been received.`
-      : `Your gift of ${usd(amount)} to ${o.name} is going through. This page finds it in a few seconds.`,
+      ? `Your gift of ${usd(cents)} to ${o.name} has been received.`
+      : `Your gift of ${usd(cents)} to ${o.name} is going through. This page finds it in a few seconds.`,
   };
 }
 
