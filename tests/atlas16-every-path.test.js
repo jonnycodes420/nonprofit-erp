@@ -451,6 +451,110 @@ function families(S) {
     ok("§7 item 5: three fresh phrasings per shape (lifetime, threshold, top N, short name, period, comparison) each answer right", fresh.length === 0, fresh);
   }
 
+  // ── §8 ATLAS-20: Jarvis's quoted prompts (6 to 7 Dec), each against the screen's own figure, AI off ─────
+  // Planted defect for item 1: two $15 partial refunds (and a $100 full one) dated today. A path that sums gifts and
+  // only drops a gift refunded in full nets the $100 and not the $30 (Jarvis: "$59,225.70 vs Finance $59,195.70").
+  {
+    const MN = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    const today = F.today, ty = Number(today.slice(0, 4)), tm = Number(today.slice(5, 7));
+    const fig = async (src, params) => (await api("GET", `/figures/${src}/rows?${new URLSearchParams(params)}`, F.tok)).body || {};
+    const figCents = b => Math.round(Number(b.value || 0) * 100);
+    const give = async (id, amount, date) => { const r = await api("POST", `/donors/${id}/gifts`, F.tok, { type: "one-time", amount, date, method: "check" }); return (r.body.gift || r.body).id; };
+    const g40 = await give(F.P.Dorian, 40, today), g100 = await give(F.P.Euphemia, 100, today);
+    for (const [g, a] of [[g40, 15], [g40, 15], [g100, 100]]) await api("POST", `/gifts/${g}/refund`, F.tok, { amount: a, date: today, reason: "ATLAS-20 fixture" });
+    // Item 2's month: last month, two people over $500 there (one in two gifts, summed), one only in all.
+    const lm = tm === 1 ? { y: ty - 1, m: 12 } : { y: ty, m: tm - 1 };
+    const lmDay = d => `${lm.y}-${String(lm.m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const mk = async nm => { const r = (await api("POST", "/donors", F.tok, { name: nm, email: `${nm.toLowerCase().replace(/ /g, ".")}@fixture.invalid` })).body; return r.id || (r.donor && r.donor.id); };
+    const Thaddeus = await mk("Thaddeus Wrenmoor"), Imogen = await mk("Imogen Saltcombe");
+    await give(Thaddeus, 600, lmDay(10)); await give(Imogen, 300, lmDay(11)); await give(Imogen, 300, lmDay(12));
+    // Item 3: this month a year back, one $25 gift (Jarvis: "truth is December 2025, $25, 1 gift").
+    await give(await mk("Leopold Ashgrove"), 25, `${ty - 1}-${String(tm).padStart(2, "0")}-02`);
+    // Item 4: a gift over $10,000, and a name on file that the question gives only the start of.
+    await give(F.P.Fenwick, 24000, CLOCK.dayOffset(-2));
+    const w1 = (await api("POST", "/donors", F.tok, { name: "W1 Giving Test Dec6", email: "w1.giving.dec6@fixture.invalid" })).body;
+    // Item 5: a giver with no email (Communications' No email), and a record typed donor who never gave (not a donor).
+    const ne = (await api("POST", "/donors", F.tok, { name: "Odalys Penwarden" })).body, neId = ne.id || (ne.donor && ne.donor.id);
+    await give(neId, 45, CLOCK.dayOffset(-3));
+    await api("POST", "/donors", F.tok, { name: "Barnaby Quillon", personTypes: ["donor"] });
+    const bad = [];
+    const line = async (w, fu) => (await ask(F.tok, w, fu)).lines.join(" ");
+
+    // Item 1: every total nets full and partial refunds as Finance does; refunds are counted.
+    const tdy = await fig("gifts", { from: today, to: today }), cy = await fig("gifts", { from: `${ty}-01-01`, to: today });
+    const [net] = await q(`SELECT COALESCE(SUM(ROUND(g.amount*100)),0)::bigint AS c FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
+                            WHERE g.org_id=$1 AND d.deleted_at IS NULL AND LEFT(g.date,10)=$2 AND COALESCE(g.type,'') NOT IN ('soft_credit','matching')`, [ORG, today]);
+    ok("§8 item 1: the planted partial refunds are today's, and Reports' figure nets them (the money rows' own sum)", figCents(tdy) === Number(net.c), { fig: figCents(tdy), net: net.c });
+    for (const [w, want] of [["How much did we raise today?", figCents(tdy)], [`How much have we raised in calendar year ${ty}?`, figCents(cy)], [`How much did we raise in ${MN[tm - 1]}?`, figCents(await fig("gifts", { from: `${today.slice(0, 8)}01`, to: today }))]]) {
+      const l = await line(w); if (centsIn(l) !== want) bad.push(`item 1 "${w}": ${l} want ${want}`);
+    }
+    const byFund = await line("What is our total by fund?"), all = await fig("gifts", { from: "1900-01-01", to: today });
+    const fundCents = [...byFund.matchAll(/(?:: |; )[^:;$]+ \$([\d,]+(?:\.\d{2})?)/g)].map(m => Math.round(Number(m[1].replace(/,/g, "")) * 100));
+    if (!/^By fund/.test(byFund) || nIn(byFund, /Together \$([\d,]+(?:\.\d{2})?)/) * 100 !== figCents(all) || fundCents.reduce((a, b) => a + b, 0) !== figCents(all)) bad.push(`item 1 by fund: ${byFund} want ${figCents(all)}`);
+    const [rf] = await q(`SELECT COUNT(*)::int AS n, COALESCE(-SUM(ROUND(g.amount*100)),0)::bigint AS c FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
+                           WHERE g.org_id=$1 AND d.deleted_at IS NULL AND g.amount < 0 AND LEFT(g.date,10) BETWEEN $2 AND $3`, [ORG, `${ty}-01-01`, `${ty}-12-31`]);
+    for (const w of ["How many gifts were refunds this year?", "How many refunds have we had this year?", "How much have we refunded this year?"]) {
+      const l = await line(w); if (nIn(l, /^([\d,]+) refund rows?/) !== rf.n || centsIn(l.replace(/^[^$]*?\(/, "")) == null || !l.includes(usd(Number(rf.c)) + " returned") || /never charge, refund/.test(l)) bad.push(`item 1 "${w}": ${l} want ${rf.n} rows ${rf.c}`);
+    }
+    if (!/never charge, refund/.test(await line("Refund Dorian's gift"))) bad.push("item 1: a request to refund is no longer refused");
+
+    // Item 2: "gave more than" with a period is the amount summed in it, said "in total in <month>".
+    const [{ n: over500 }] = await q(`SELECT COUNT(*)::int AS n FROM (SELECT g.donor_id FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
+        WHERE g.org_id=$1 AND d.deleted_at IS NULL AND LEFT(g.date,7)=$2 AND COALESCE(g.type,'') NOT IN ('soft_credit','matching') GROUP BY g.donor_id HAVING SUM(g.amount) > 500) x`, [ORG, lmDay(1).slice(0, 7)]);
+    const a2 = await ask(F.tok, `Who gave more than $500 in ${MN[lm.m - 1]}?`), l2 = a2.lines.join(" ");
+    const p2 = ((((a2.raw.lines || []).find(l => l.answer) || {}).answer || {}).people || []).map(x => x.name);
+    if (!new RegExp(`in total in ${MN[lm.m - 1]} ${lm.y}`).test(l2) || !p2.includes("Imogen Saltcombe") || !p2.includes("Thaddeus Wrenmoor") || nIn(l2.replace(/^(\w+)/, m => String(["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"].indexOf(m)).replace(/^-1$/, m)), /^([\d,]+) people match/) !== over500 || /Nobody/.test(l2)) bad.push(`item 2: ${l2} want ${over500}`);
+    if (/Nobody|Their Lifetime/i.test(await line("Which donors gave more than $1,000 in their lifetime?"))) bad.push("item 2: lifetime threshold");
+
+    // Item 3: relative dates read relative, in the org's day.
+    const ly = await fig("gifts", { from: `${ty - 1}-${String(tm).padStart(2, "0")}-01`, to: `${ty - 1}-${String(tm).padStart(2, "0")}-${new Date(Date.UTC(ty - 1, tm, 0)).getUTCDate()}` });
+    for (const w of ["How much did we raise this month last year?", "How much did we raise the same month last year?"]) {
+      const l = await line(w); if (centsIn(l) !== figCents(ly) || !l.includes(`${MN[tm - 1]} ${ty - 1}`)) bad.push(`item 3 "${w}": ${l} want ${figCents(ly)}`);
+    }
+    const lq = Math.floor((tm - 1) / 3) === 0 ? { y: ty - 1, q: 4 } : { y: ty, q: Math.floor((tm - 1) / 3) };
+    const lqf = await fig("gifts", { from: `${lq.y}-${String(3 * lq.q - 2).padStart(2, "0")}-01`, to: `${lq.y}-${String(3 * lq.q).padStart(2, "0")}-${new Date(Date.UTC(lq.y, 3 * lq.q, 0)).getUTCDate()}` });
+    { const l = await line("How much did we raise last quarter?"); if (!(centsIn(l) === figCents(lqf) || (figCents(lqf) === 0 && /^Nothing was raised/.test(l)))) bad.push(`item 3 last quarter: ${l}`); }
+
+    // Item 4: a follow-up keeps its subject; a list of gifts is its rows; a near-exact name is found.
+    const top = await ask(F.tok, "Who are our top 5 donors?");
+    const second = ((((top.raw.lines || []).find(l => l.answer) || {}).answer || {}).people || [])[1] || {};
+    const more = await ask(F.tok, "Tell me more about the second one", top.id);
+    if (!second.name || !(more.lines[0] || "").startsWith(second.name) || /couldn't find/.test(more.lines.join(" "))) bad.push(`item 4 second one: ${more.lines.join(" ")} want ${second.name}`);
+    const they = await ask(F.tok, `And how much did they give in ${MN[tm - 1]}?`, more.id);
+    const theyWant = figCents(await fig("gifts", { from: `${today.slice(0, 8)}01`, to: today, donor: second.donorId }));
+    if (!(they.lines[0] || "").startsWith(second.name) || /no one named/.test(they.lines.join(" ")) || !((centsIn(they.lines[0]) === theyWant) || (theyWant === 0 && /gave nothing/.test(they.lines[0])))) bad.push(`item 4 they: ${they.lines.join(" ")} want ${theyWant}`);
+    const fw = await fig("gifts", { from: `${ty}-01-01`, to: today, donor: F.P.Fenwick });
+    const fl = await line("List every gift Fenwick gave this year");
+    if (!/^Fenwick Holdings, Inc\. gave/.test(fl) || nIn(fl, /gave ([\d,]+) gifts?/) !== fw.rows.filter(r => Number(r.amount) > 0).length || !fl.includes(usd(figCents(fw)) + " in all")) bad.push(`item 4 Fenwick's gifts: ${fl}`);
+    const gl = await line("Show me gifts over $10,000");
+    if (nIn(gl, /each on its own, ([\d,]+) gifts?/) !== 1 || !/\$24,000 on .* from Fenwick Holdings, Inc\./.test(gl)) bad.push(`item 4 gifts over: ${gl}`);
+    const wl = await line("Tell me about W1 Giving Test");
+    if (!/^W1 Giving Test Dec6\b/.test(wl)) bad.push(`item 4 W1: ${wl}`);
+
+    // Item 5: counts say what they counted, and read the screen's function.
+    const tl = await line("How many tasks are overdue?");
+    if (!/Counted: Tasks lists every task that is not done/.test(tl)) bad.push(`item 5 tasks: ${tl}`);
+    const R = require("../shared/numbers/reach");
+    const noMail = (await Promise.all(["mail", "none"].map(p => { const x = R.reachRowsSql(ORG, p); return q(x.sql.replace(/\?/g, (() => { let i = 0; return () => `$${++i}`; })()), x.args); }))).flat();
+    const el = await line("List donors with no email");
+    if (nIn(el, /^([\d,]+) donors have no email/) !== noMail.length && !(noMail.length === 1 && /^One donor has no email/.test(el)) || !/Odalys Penwarden/.test(el) || /Barnaby Quillon/.test(el) || !/Counted:/.test(el)) bad.push(`item 5 no email: ${el} want ${noMail.length}`);
+
+    // Item 6: the call-first answer is Home's number 1, for today, and ends whole.
+    const five = ((await api("GET", "/home/five", F.tok)).body || {}).open || [];
+    const cl = await line("Which donor should I call first today?");
+    if (!five.length || !cl.startsWith(`Call ${five[0].name} first today`) || /tomorrow/i.test(cl) || /(?:^|\s)\d{1,2}\.\s+(?=\d{1,2}\.\s|$)/.test(cl)) bad.push(`item 6: ${cl} want ${five[0] && five[0].name}`);
+    // The officer: the org's figures are the admin's, word for word; her tasks are her own Mine, and say what they counted.
+    for (const w of ["How many refunds have we had this year?", "What is our total by fund?", `Who gave more than $500 in ${MN[lm.m - 1]}?`, "How much did we raise this month last year?",
+      "List every gift Fenwick gave this year", "Show me gifts over $10,000", "Tell me about W1 Giving Test", "List donors with no email"]) {
+      const [a, o] = [await line(w), (await ask(F.off, w)).lines.join(" ")];
+      if (a !== o) bad.push(`officer "${w}": ${o} — admin: ${a}`);
+    }
+    { const o = (await ask(F.off, "How many tasks are overdue?")).lines.join(" "); if (!/your own, the Mine count/.test(o) || !/Counted: Tasks lists/.test(o)) bad.push(`officer tasks: ${o}`); }
+    if (/\.\./.test(gl) || /\.\./.test(fl)) bad.push(`item 4 double stop: ${gl} | ${fl}`);
+    ok("§8 ATLAS-20: every quoted prompt answers the screen's own figure (refunds netted and counted, a threshold in a month, relative dates, follow-ups, gift lists, counts that say what they counted, call first)", bad.length === 0, bad);
+    void w1;
+  }
+
   // ── §2 AI on: through the plan, the way the 109 was counted ────────────
   const TODAY = F.today;
   const PLANS = [

@@ -7,7 +7,9 @@
 // here writes. Read in code, before any model, so AI on and AI off say the same.
 "use strict";
 
-const ASK = /^(?:so |ok(?:ay)? |hey |atlas,? )?(?:what|who)\s+(?:should|do|can|could|must|shall)\s+i\s+(?:do|work on|focus on|start with|call|tackle|get done|look at)\s*(?:first\s*)?(?:today|this morning|now|right now|first)?\b(?:\s+today)?\s*\??$|^(?:what(?:'s| is)\s+)?(?:on\s+)?my\s+(?:plan|list|day)\s+(?:for\s+)?today\??$|^where\s+(?:should|do)\s+i\s+start(?:\s+today)?\??$/i;
+// ATLAS-20 item 6: "Which donor should I call first today?" is the same question (Jarvis: it "named Brackenridge instead
+// of Home's number 1 Fenwick and said 'tomorrow' when asked for today"): it read Ask's tomorrow-morning call list.
+const ASK = /^(?:so |ok(?:ay)? |hey |atlas,? )?(?:what|who|which (?:donor|person|supporter|giver|one|of (?:them|my donors|our donors)))\s+(?:should|do|can|could|must|shall)\s+i\s+(?:do|work on|focus on|start with|call|tackle|get done|look at)\s*(?:first\s*)?(?:today|this morning|now|right now|first)?\b(?:\s+today)?\s*\??$|^(?:what(?:'s| is)\s+)?(?:on\s+)?my\s+(?:plan|list|day)\s+(?:for\s+)?today\??$|^where\s+(?:should|do)\s+i\s+start(?:\s+today)?\??$/i;
 const MAX_THREAD = 5;
 
 function read(text) {
@@ -40,8 +42,13 @@ async function run(st, { get }) {
   }
   const nFive = items.filter(i => i.from === "five").length, nThread = items.length - nFive;
   const parts = [nFive ? `${nFive} from This week's five` : "", nThread ? `${nThread} from the Thread's Today` : ""].filter(Boolean).join(", then ");
-  const line = `Start here, ${parts}. Each is a suggestion; nothing is done until you do it. `
-    + items.map((i, k) => `${k + 1}. ${i.name}: ${i.reason}. ${i.step}.`).join(" ");
+  // ATLAS-20 item 6: a call question names Home's number 1 for the day asked (today), and the sentence names the first
+  // three only, whole: the full list is drawn below it (a list cut at 1,200 characters left "7. 8. 9. 10.").
+  const lead = /\bcall\b/i.test(String(st.words || "")) ? `Call ${items[0].name} first today, Home's number 1. ` : "";
+  const shown = items.slice(0, 3);
+  const line = `${lead}Start here, ${parts}. Each is a suggestion; nothing is done until you do it. `
+    + shown.map((i, k) => `${k + 1}. ${i.name}: ${i.reason}. ${i.step}.`).join(" ")
+    + (items.length > shown.length ? ` The other ${items.length - shown.length} are listed below.` : "");
   return {
     line,
     link: { tab: "donor", donorId: items[0].donorId },

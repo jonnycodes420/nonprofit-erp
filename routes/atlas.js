@@ -256,7 +256,7 @@ async function requestOut(orgId, id) {
 // ── READ, RESOLVE, ASK ──────────────────────────────────────────────────────
 const PRONOUN = /^(she|her|he|him|they|them|hers|his|their)$/i;
 const NEEDS_PERSON = new Set(["came_to_event", "register_for_event", "gift", "pledge", "add_to_journey", "remove_from_journey", "add_to_group",
-  "remove_from_group", "draft_email", "log_conversation", "note", "send_receipt", "send_now", "recurring_change", "personal_detail", "find", "merge", "about", "link"]);
+  "remove_from_group", "draft_email", "log_conversation", "note", "send_receipt", "send_now", "recurring_change", "personal_detail", "find", "merge", "about", "link", "person_gifts"]);   // ATLAS-20: a person's gifts
 // A reminder may name someone or nobody ("remind me to call Ingrid", "remind me to order shirts").
 const MAY_PERSON = new Set(["reminder"]);
 const TARGET_KIND = { came_to_event: "event", register_for_event: "event", add_to_journey: "journey", remove_from_journey: "journey", add_to_group: "group", remove_from_group: "group" };
@@ -386,7 +386,8 @@ async function resolveAll(orgId, steps, { today, onPage, talkedAbout = null, ans
       st.donorIds = []; st.missing = [];
       for (const who of st.whos || []) {
         const key = String(who).toLowerCase();
-        if (!whoCache.has(key)) whoCache.set(key, onPage && (key === onPage.name.toLowerCase() || key === first(onPage.name).toLowerCase()) ? { state: "matched", id: onPage.id } : await resolvePerson(orgId, who, all));
+        const said20 = talkedAbout && key === String(talkedAbout.name || "").toLowerCase() ? { state: "matched", id: talkedAbout.id } : null;   // ATLAS-20 item 4: "they" is that record
+        if (!whoCache.has(key)) whoCache.set(key, said20 || (onPage && (key === onPage.name.toLowerCase() || key === first(onPage.name).toLowerCase()) ? { state: "matched", id: onPage.id } : await resolvePerson(orgId, who, all)));
         const r = whoCache.get(key), qid = `p:${key}`;
         if (r.state === "matched") st.donorIds.push(r.id);
         else if (r.state === "choices") {   // ATLAS-12 item 2: "Two people match: A ($X) and B ($Y). Which one?", Both sums
@@ -854,6 +855,8 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         break;
       }
       default:
+        // ATLAS-20: every kind rowsSteps answers runs here, so a new reader needs no second list (KINDS is the one list).
+        if (RS.KINDS.has(st.kind)) { await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role }); break; }
         await log({ kind: "cant", state: "refused", line: ai === "on" ? AT_.CANT_LINE(st.words) : AT_.AI_OFF_REFUSAL });   // ATLAS-11 item 5: the header says AI is off
     }
   }
@@ -957,6 +960,9 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-15 item 5: "and in October?" is the question before it with the period changed, read the same way.
   const fp = await require("../server/atlas/followPeriod").rewrite(text, prior, { query, orgId });
   if (fp && fp.text) text = fp.text;
+  // ATLAS-20 item 4: "how much did they give in December?" after an answer about one person is that person's question.
+  const pf = !(fp && fp.text) ? require("../server/atlas/pickFollow").pronoun(text, prior) : null;
+  if (pf) text = pf.text;
   let onPage = onPage0;
   if (!onPage && prior && prior.onPage) onPage = prior.onPage;
   const talkedAbout = RQ.personInConversation(prior);   // FLOWS-16 item 3

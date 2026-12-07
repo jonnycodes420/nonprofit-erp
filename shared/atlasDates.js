@@ -156,6 +156,12 @@ export function periodOf(words, today) {
   }
   // ATLAS-18 item 2: a day or a week is the period of the answer ("today", "yesterday", "on December 5",
   // "this week", "last week"). A week runs Monday to Sunday; this week is Monday to today.
+  // ATLAS-20 item 3: "this month last year" and "the same month last year" are this month a year back, whole
+  // (Jarvis: "truth is December 2025, $25, 1 gift"); before "last year" alone, which is the calendar year.
+  if (/\b(?:(?:this|the same|same) month (?:last year|a year ago)|this month of last year|same month of last year)\b/.test(t)) {
+    const y = ty - 1, nm = MONTH_NAMES[tm - 1];
+    return { ...monthSpan(y, tm), words: `in ${nm[0].toUpperCase() + nm.slice(1)} ${y}` };
+  }
   const day = dayOrWeek(t, T, today, DATE);
   if (day) return day;
   // A quarter.
