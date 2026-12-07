@@ -38,10 +38,10 @@ async function run(st, { query, orgId }) {
   const parts = await Promise.all([...funds.map(f => ({ id: f.id, name: f.name })), { id: "none", name: "No fund named" }].map(async f => {
     const source = { key: "gifts", params: { from: s.from, to: s.to, fund: f.id } };
     const v = await F.figureValue(orgId, source, {});
-    return { name: f.name, cents: v.cents != null ? Number(v.cents) : 0, rows: Number(v.totalRows) || 0, source };
+    return { name: f.name, cents: Math.round(v.cents ?? 0), rows: Number(v.totalRows) || 0, source };
   }));
   const whole = await F.figureValue(orgId, all, {});
-  const total = whole.cents != null ? Number(whole.cents) : 0;
+  const total = Math.round(whole.cents ?? 0);   // figureValue: whole cents already
   const shown = parts.filter(p => p.rows).sort((a, b) => b.cents - a.cents);
   const usd = c => require("../money/money").formatCentsPlain(Math.round(c));
   if (!shown.length) return { line: `No gift is dated ${s.words}, so no fund has raised anything in it.`, link: { tab: "finance" } };

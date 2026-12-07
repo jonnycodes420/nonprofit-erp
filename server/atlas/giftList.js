@@ -65,7 +65,7 @@ async function run(st, { query, orgId }) {
   const usd = c => MO.formatCentsPlain(Math.round(c));
   const rows = (f.rows || []).filter(r => MO.storedCentsOr0(r.amount) > 0 && r.counted !== false);
   const n = rows.length < SHOW ? rows.length : Number(f.totalRows) || rows.length;
-  const total = f.cents != null ? Number(f.cents) : MO.storedCentsOr0(f.value);
+  const total = f.cents != null ? Math.round(f.cents) : MO.storedCentsOr0(f.value);   // figure(): whole cents already
   const who = st.kind === "person_gifts" ? (rows[0] && rows[0].name) || st.who : null;
   const what = st.kind === "person_gifts" ? `${who} gave` : `Gifts of more than ${usd(st.overCents)}, each on its own,`;
   if (!rows.length) {
