@@ -130,7 +130,8 @@ const ok1 = n => ({ n, conclusion: "success", start: T(10, n), end: T(11, n) });
   const qe = [{ suite: A, cause: "the first page.goto races the dist's first load", added: "2026-12-06", until: "2026-12-07" }];
   const flakyRun = () => fakeRun({ latest: { 1: flaky, 2: clean(2) }, quarantine: qe });
   const q1 = gate(flakyRun(), { today: "2026-12-06" });
-  ok(q1.rc === 0 && q1.json.quarantined.some(x => x.suite === A) && /Quarantined/.test(q1.md) && /Gates again on 2026-12-07/.test(q1.md),
+  ok(q1.rc === 0 && q1.json.quarantined.some(x => x.suite === A) && /Quarantined/.test(q1.md) && /Gates again on 2026-12-07/.test(q1.md)
+    && !/All \d+ suites passed on their first run/.test(q1.md) && /1 quarantined/.test(q1.md),
     `§5 a quarantined suite's retry does not gate, and is still reported with its cause and date (rc ${q1.rc})`);
   const q2 = gate(flakyRun(), { today: "2026-12-07" });
   ok(q2.rc === 1 && q2.json.reds.some(x => x.kind === "RETRY" && x.suite === A), `§5 on its until day the quarantine lapses and the suite gates again (rc ${q2.rc})`);

@@ -119,7 +119,9 @@ function verdict({ want = [], shards = 6, runs = {}, quarantine = new Map(), qua
 // The report, as markdown: the step summary and the PR comment.
 function markdown(v, { runUrl = "" } = {}) {
   const out = [];
-  if (v.green) out.push(`**test: GREEN.** All ${v.suites} suites passed on their first run, in every shard.`);
+  if (v.green) out.push(v.quarantined.length
+    ? `**test: GREEN.** ${v.firstTime} of ${v.suites} suites passed on their first run; ${v.quarantined.length} quarantined (below) did not gate.`
+    : `**test: GREEN.** All ${v.suites} suites passed on their first run, in every shard.`);
   else out.push(`**test: RED, not green.** ${v.reds.length} thing${v.reds.length === 1 ? "" : "s"} failed. ${v.firstTime} of ${v.suites} suites passed on their first run.`);
   if (v.reds.length) {
     out.push("", "| | shard | what |", "|---|---|---|");
