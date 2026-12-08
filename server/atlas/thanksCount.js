@@ -54,16 +54,16 @@ async function run(st, { query, orgId }) {
         ...(all.n !== w.n ? [{ label: "Waiting to be thanked, all time", cents: all.cents, count: all.n, source: { key: "unthanked", params: { since: "0001-01-01", to: today } } }] : [])] } };
   }
   const F = require("../figures");
-  const count = async (from, to) => Number((await F.figureValue(orgId, { key: "thanks-marked", params: { from, to } }, {})).totalRows) || 0;
+  const thankedIn = async (from, to) => Number((await F.figureValue(orgId, { key: "thanks-marked", params: { from, to } }, {})).totalRows) || 0;
   const DEF = "each gift with a thank-you marked sent, counted on the day it was marked; a receipt is not a thank-you.";
   if (st.period) {
     const s = await require("./orgTotal").spanOf(st.period, { org: o, today });
     if (s.cant) return { line: s.cant.replace("nothing has been raised in it", "no thank-you has been sent in it") };
-    const k = await count(s.from, s.to);
+    const k = await thankedIn(s.from, s.to);
     return { line: `${n(k)} ${k === 1 ? "gift has" : "gifts have"} been thanked ${s.words}. Counted: ${DEF}`, link,
       answer: { type: "figure", topic: "thanks", parts: [{ label: `Thanked ${s.words}`, count: k, source: { key: "thanks-marked", params: { from: s.from, to: s.to } } }] } };
   }
-  const [k, kSince] = await Promise.all([count("1900-01-01", today), count(since, today)]);
+  const [k, kSince] = await Promise.all([thankedIn("1900-01-01", today), thankedIn(since, today)]);
   const window = kSince !== k ? ` Since ${sinceWords}, the day you started with Steward, ${n(kSince)}.` : "";
   return { line: `${n(k)} ${k === 1 ? "gift has" : "gifts have"} been thanked, all time.${window} Counted: ${DEF}`, link,
     answer: { type: "figure", topic: "thanks", parts: [{ label: "Thanked, all time", count: k, source: { key: "thanks-marked", params: { from: "1900-01-01", to: today } } },
