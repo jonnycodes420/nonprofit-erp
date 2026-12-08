@@ -538,6 +538,7 @@ app.get("/finance/funds-detail/rows", requireAuth, wrap(async (req, res) => {
     postedCents: f.gifts.posted.cents, inCents: f.inCents, feesInCents: f.feesInCents, feeWords: NUM.fundCard.feeWords(f), gapWords: NUM.fundCard.gapWords(f), gapLines: NUM.fundGap.gapLines(f, fundId),
     sentence: `Balance ${NUM.fundCard.balanceWords(f)}${cut(rows.length, f.rows, "transactions")} ${NUM.fundCard.giftWords(f)}${cut(gifts.length, f.gifts.total.n, "gifts")}` });
 }));
+return { ON_NO_DEPOSIT, payoutReconcile };
 }
 
 module.exports = {
