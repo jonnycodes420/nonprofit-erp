@@ -555,6 +555,114 @@ function families(S) {
     void w1;
   }
 
+  // ── §9 ATLAS-21 items 2 to 6: Jarvis's quoted prompts (7 to 8 Dec), AI off ─────
+  // §8 left refunds dated today ($30 partial, $100 full), so this month and the past month have a gross and a net.
+  {
+    const MN = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    const today = F.today, tm = Number(today.slice(5, 7)), ty = Number(today.slice(0, 4));
+    const lm = tm === 1 ? { y: ty - 1, m: 12 } : { y: ty, m: tm - 1 };
+    const first = `${today.slice(0, 8)}01`;
+    const fig = async (src, params) => (await api("GET", `/figures/${src}/rows?${new URLSearchParams(params)}`, F.tok)).body || {};
+    const figCents = b => Math.round(Number(b.value || 0) * 100);
+    const line = async (w, fu, tok = F.tok) => (await ask(tok, w, fu)).lines.join(" ");
+    const give = async (id, amount, date) => { const r = await api("POST", `/donors/${id}/gifts`, F.tok, { type: "one-time", amount, date, method: "check" }); return (r.body.gift || r.body).id; };
+    const mk = async nm => { const r = (await api("POST", "/donors", F.tok, { name: nm, email: `${nm.toLowerCase().replace(/ /g, ".")}@fixture.invalid` })).body; return r.id || (r.donor && r.donor.id); };
+    // The test's own sums: the money rows in a span, all of them (net) and those above zero (gross, before refunds).
+    const basis = async (from, to) => {
+      const [r] = await q(`SELECT COALESCE(SUM(ROUND(g.amount*100)),0)::bigint AS net, COALESCE(SUM(ROUND(g.amount*100)) FILTER (WHERE g.amount > 0),0)::bigint AS gross
+          FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
+         WHERE g.org_id=$1 AND d.deleted_at IS NULL AND COALESCE(g.type,'') NOT IN ('soft_credit','matching')
+           AND (($2::text IS NULL AND (g.date IS NULL OR LEFT(g.date,10) <= $3)) OR LEFT(g.date,10) BETWEEN $2 AND $3)`, [ORG, from, to]);
+      return { net: Number(r.net), gross: Number(r.gross) };
+    };
+    // Item 3: a person named for a month.
+    const april = await mk("April Thornquist");
+    await give(april, 70, CLOCK.dayOffset(-1));
+    // Item 5: a gift from before the org began with Steward waits for thanks in no screen's window, but is on file.
+    await give(await mk("Ottoline Ferrars"), 55, `${ty - 4}-03-03`);
+    const bad = [];
+
+    // Item 2: every phrasing of "total amount" reads the one figure, "after refunds" and "gross" are honoured, and
+    // the Counted line says which.
+    const life = await basis(null, today), finAll = ((await api("GET", "/finance/summary", F.tok)).body.ledgerStatus || {}).all || {};
+    if (life.net === life.gross) bad.push("item 2 fixture: the lifetime has no refund in it");
+    for (const w of ["What is the total amount of all our gifts?", "What is the total amount given, after refunds?", "What's our total amount donated, net of refunds?"]) {
+      const l = await line(w); if (centsIn(l) !== finAll.cents || centsIn(l) !== life.net || !/Counted:[^.]*refunds taken off/.test(l)) bad.push(`item 2 "${w}": ${l} want net ${life.net}`);
+    }
+    for (const w of ["What is the total amount given, before refunds?", "What is our gross total giving?"]) {
+      const l = await line(w); if (centsIn(l) !== life.gross || !/Counted:[^.]*gross, before refunds/.test(l)) bad.push(`item 2 "${w}": ${l} want gross ${life.gross}`);
+    }
+    const pm = { from: CLOCK.dayOffset(-29), to: today }, pmB = await basis(pm.from, pm.to);
+    const sinceB = await basis(`${lm.y}-${String(lm.m).padStart(2, "0")}-01`, today);
+    for (const [w, want, gross] of [
+      ["What is the total amount given in the past month?", figCents(await fig("gifts", pm)), false],
+      ["What was the total amount given in the past month, after refunds?", pmB.net, false],
+      ["What was the gross amount given in the past month?", pmB.gross, true],
+      [`What is the total amount given since ${MN[lm.m - 1]} 1?`, sinceB.net, false],
+      [`What is the total amount given between ${MN[lm.m - 1]} 1 and ${MN[tm - 1]} ${Number(today.slice(8, 10))}?`, sinceB.net, false],
+      ["What is the total amount given this month before refunds?", (await basis(first, today)).gross, true],
+    ]) {
+      const l = await line(w);
+      if (centsIn(l) !== want || !(gross ? /Counted:[^.]*gross, before refunds/ : /Counted:[^.]*refunds taken off/).test(l)) bad.push(`item 2 "${w}": ${l} want ${want}`);
+    }
+    if (pmB.net === pmB.gross) bad.push("item 2 fixture: the past month has no refund in it");
+    const monthNet = figCents(await fig("gifts", { from: first, to: today }));
+    { const l = await line(`List the gifts in ${MN[tm - 1]}`); if (!l.includes(`${usd(monthNet)} in all`) || !/refunds taken off/.test(l) || !/Counted:/.test(l)) bad.push(`item 2 list: ${l} want ${monthNet} in all`); }
+
+    // Item 3: a superlative and a period is a ranking (Reports > Top donors over those days); a month is never a person.
+    const top1 = async (from, to) => ((await api("GET", `/reports/top-donors?scope=period&limit=1&from=${from}&to=${to}`, F.tok)).body.rows || [])[0] || {};
+    const tm1 = await top1(first, today), lm1 = await top1(`${lm.y}-${String(lm.m).padStart(2, "0")}-01`, `${lm.y}-${String(lm.m).padStart(2, "0")}-${new Date(Date.UTC(lm.y, lm.m, 0)).getUTCDate()}`);
+    const b1 = await ask(F.tok, "Who is our biggest donor this month?"), b1l = b1.lines.join(" ");
+    if (!tm1.name || !b1l.includes(`is ${tm1.name}: ${usd(Math.round(Number(tm1.total) * 100))}`)) bad.push(`item 3 this month: ${b1l} want ${tm1.name}`);
+    const b2l = await line(`Who was our biggest donor in ${MN[lm.m - 1]}?`);
+    const lmWant = lm1.name ? `is ${lm1.name}: ${usd(Math.round(Number(lm1.total) * 100))}` : "(no giver last month)";
+    if (!b2l.includes(lmWant) || lm1.name === tm1.name) bad.push(`item 3 last month: ${b2l} want ${lmWant} (this month's is ${tm1.name})`);
+    const b3l = await line(`What about ${MN[lm.m - 1]}?`, b1.id);
+    if (!b3l.includes(lmWant)) bad.push(`item 3 "What about ${MN[lm.m - 1]}?" after it: ${b3l} want ${lmWant}`);
+    for (const w of [`${MN[lm.m - 1]}?`, `What about ${MN[lm.m - 1]}?`]) { const l = await line(w); if (/couldn't find|No one named|add them first/i.test(l)) bad.push(`item 3 "${w}" read as a person: ${l}`); }
+    { const l = await line("Tell me about April"); if (!/April Thornquist/.test(l)) bad.push(`item 3 a person named April: ${l}`); }
+
+    // Item 4: waiting to post is Finance's Post to the books (shared/numbers/waitingToPost.js), "none" included, counted.
+    const lp = (await api("GET", "/finance/ledger-post", F.tok)).body || {};
+    for (const w of ["What is waiting to post?", "Which gifts are waiting to post to QuickBooks?", "How many gifts are waiting to post?", "Anything waiting to post?"]) {
+      const l = await line(w);
+      const okN = lp.waiting && (lp.waiting.n ? new RegExp(`\\b${lp.waiting.n} gifts? (?:is|are) waiting to post`).test(l) && l.includes(usd(lp.waiting.cents)) : /^Nothing is waiting to post/.test(l));
+      if (!okN || !/Counted:/.test(l)) bad.push(`item 4 "${w}": ${l} want ${JSON.stringify(lp.waiting)}`);
+    }
+
+    // Item 5: a bare thank-you count says its period; with Home's shorter window it says both.
+    const ack = ((await api("GET", "/acknowledgments/backlog", F.tok)).body || {});
+    const sent = Number((await fig("thanks-marked", { from: "1900-01-01", to: today })).totalRows || 0);
+    for (const w of ["How many thank-yous have we sent?", "How many thank-you notes have we sent so far?"]) {
+      const l = await line(w); if (nIn(l, /^([\d,]+) (?:gifts? (?:has|have) been thanked|thank-yous?)/) !== sent || !/all time/.test(l) || !/Counted:/.test(l)) bad.push(`item 5 "${w}": ${l} want ${sent}`);
+    }
+    const sinceW = CLOCK.dayOffset(-10), sentSince = Number((await fig("thanks-marked", { from: sinceW, to: today })).totalRows || 0);
+    { const l = await line(`How many thank-yous have we sent since ${MN[Number(sinceW.slice(5, 7)) - 1]} ${Number(sinceW.slice(8, 10))}?`); if (nIn(l, /^([\d,]+) (?:gifts? (?:has|have) been thanked|thank-yous?)/) !== sentSince) bad.push(`item 5 since: ${l} want ${sentSince}`); }
+    const allWait = Number((await fig("unthanked", { since: "1900-01-01", to: today })).totalRows || 0);
+    if (!(allWait > (ack.waiting || {}).n)) bad.push(`item 5 fixture: nothing waits from before ${ack.since} (${allWait} vs ${(ack.waiting || {}).n})`);
+    for (const w of ["How many thank-yous?", "What's our thank-you count?", "How many thank-yous do we owe?"]) {
+      const l = await line(w);
+      if (nIn(l, /^([\d,]+) gifts? \(/) !== ack.waiting.n || !/since /.test(l) || !l.includes(`all time, ${allWait} gifts`)) bad.push(`item 5 "${w}": ${l} want ${ack.waiting.n} since, ${allWait} all time`);
+    }
+
+    // Item 6: a goal's "left to raise" in any wording is Home's goal card, the same line every time.
+    const goal = ((await api("GET", "/home/annual-goal", F.tok)).body || {}).running || [];
+    const ye = goal.find(g => /^Year-end \d{4}$/.test(g.name));
+    const same = [];
+    for (const w of ["What is left to raise for the year-end goal?", `${ye ? ye.name : "Year-end"} remaining`, "How much do we still need to raise for the year-end goal?", "What's left on the year-end goal?"]) {
+      const ls = []; for (let i = 0; i < 3; i++) ls.push(await line(w));
+      if (!ye || !ls[0].includes(usd(ye.goalCents - ye.raisedCents) + " left") || !ls[0].includes(usd(ye.goalCents))) bad.push(`item 6 "${w}": ${ls[0]}`);
+      if (ls.some(x => x !== ls[0])) same.push(`${w}: ${ls.join(" ≠ ")}`);
+    }
+    if (same.length) bad.push(`item 6: the same words answered differently: ${same.join(" | ")}`);
+    // The officer reads the same org figures.
+    for (const w of ["What is the total amount given in the past month?", "Who is our biggest donor this month?", "What is waiting to post?", "What is left to raise for the year-end goal?"]) {
+      const [a, o] = [await line(w), await line(w, null, F.off)]; if (a !== o) bad.push(`officer "${w}": ${o} — admin: ${a}`);
+    }
+    for (const b of bad) console.log("    §9 · " + b);
+    ok("§9 ATLAS-21: totals net refunds and say their basis, rankings by period, waiting to post, thank-you counts with their period, goal left in any words", bad.length === 0, bad);
+  }
+
   // ── §2 AI on: through the plan, the way the 109 was counted ────────────
   const TODAY = F.today;
   const PLANS = [
@@ -578,6 +686,7 @@ function families(S) {
       const reply = input => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ id: "msg_a16", type: "message", role: "assistant", model: "stand-in", stop_reason: "tool_use", stop_sequence: null, content: [{ type: "tool_use", id: "tu_a16", name: tool, input }], usage: { input_tokens: 1, output_tokens: 1 } })); };
       if (tool === "query_plan") { const hit = PLANS.find(([re]) => re.test(qn)); return reply(hit ? hit[1] : { answerable: false, unsupported: "that" }); }
       if (tool === "atlas_read" && /What she said: Thank Fenwick\b/i.test(text)) return reply({ steps: [{ kind: "draft_email", who: "Fenwick", target: "", amount_words: "", when_words: "", how: "thank", words: qn.slice(-200) }] });   // ATLAS-18 item 4: the read the fleet's model made
+      if (tool === "atlas_read" && /What she said: .*\bslowly\b/i.test(text)) return setTimeout(() => reply({ steps: [] }), 4000);   // ATLAS-21 item 6: a read past its time
       if (tool === "atlas_read") return reply({ steps: [{ kind: "question", who: "", target: qn.slice(-200), amount_words: "", when_words: "", how: "", words: qn.slice(-200) }] });
       res.writeHead(500, { "content-type": "application/json" }); res.end('{"type":"error","error":{"type":"api_error","message":"stand-in"}}');
     });
@@ -586,7 +695,7 @@ function families(S) {
   const port = await freePort(), B2 = `http://localhost:${port}`;
   const child = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), stdio: ["ignore", "ignore", "pipe"],
     env: { ...process.env, PORT: String(port), TEST_MODE: "1", STEWARD_PROCESS: "web", DISABLE_BACKGROUND_TICKS: "1",
-      ANTHROPIC_API_KEY: "sk-ant-standin", ANTHROPIC_BASE_URL: `http://127.0.0.1:${mport}`, OPENAI_API_KEY: "",
+      ATLAS_READ_MS: "2500", ANTHROPIC_API_KEY: "sk-ant-standin", ANTHROPIC_BASE_URL: `http://127.0.0.1:${mport}`, OPENAI_API_KEY: "",
       JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: "http://localhost:9", DB_SSL: process.env.DB_SSL || "disable" } });
   let err = ""; child.stderr.on("data", d => { err = (err + d).slice(-1500); });
   try {
@@ -633,6 +742,9 @@ function families(S) {
     ok("§2 ATLAS-19 item 1: AI on, a plan that sums a span of days is Reports' gifts figure for those days", centsIn(fort.lines[0]) === fortWant && /^You raised/.test(fort.lines[0] || ""), { lines: fort.lines, fortWant });
     ok("§2 ATLAS-19 item 1: AI on, a plan that sums gifts with a filter no screen holds gives the closest figure, said so, never the plan's sum",
       (pot.lines[0] || "").startsWith(CF.LEAD) && centsIn(pot.lines[0]) === potWant && pot.lines.length === 1, { lines: pot.lines, potWant });
+    // ATLAS-21 item 6: a model read that runs out of time says so plainly, the same each time; never "AI is off", never nothing.
+    const slow = []; for (let i = 0; i < 2; i++) slow.push((await ask(F.tok, "Wibble the flanges slowly for the trustees", null, B2)).lines.join(" "));
+    ok("§9 ATLAS-21 item 6: AI on, a read past its time says it ran out of time, the same line both times", /ran out of time/.test(slow[0]) && slow[0] === slow[1] && !/AI is off/.test(slow[0]), slow);
     const cal = await ask(F.tok, "how many people gave in the previous calendar year and nothing in this calendar year?", null, B2);
     ok("§2 LYBUNT planned by calendar years: the screen's fiscal list first, then the calendar years, each said",
       nIn(cal.lines[0], /^You named calendar years\.[^.]*\. ([\d,]+) (?:person is|people are) LYBUNT/) === S2.lybunt && /calendar year/.test(cal.lines[1] || ""), cal.lines);
