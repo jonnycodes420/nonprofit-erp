@@ -24,6 +24,10 @@ run(async () => {
   await give(tok, a, { amount: 50, date: dayOffset(-5), paymentMethod: "check" });
   for (const n of ["Odalys Penwarden", "Cassius Penhallow"]) await give(tok, await person(tok, n, { email: "" }), { amount: 40, date: dayOffset(-4), paymentMethod: "check" });
   await person(tok, "Barnaby Quillon", { email: "", personTypes: ["donor"] });
-  const el = said(await askAtlas(tok, "List donors with no email"));
+  const er = await askAtlas(tok, "List donors with no email");
+  const el = said(er);
+  // ATLAS-20c (staging re-check, 484e0b1): each name read "· Lifetime $X · Lifetime $X"; what matched (no email) never showed.
+  const ep = peopleOf(er);
+  ok('"List donors with no email": each name says why it is listed, then its Lifetime once', ep.length === 2 && ep.every(p => /^No email/.test(p.amount || "") && /^Lifetime \$/.test(p.lifetime || "") && p.amount !== p.lifetime), ep);
   ok('"List donors with no email": the 2 who gave, Communications\' count', /^2 donors have no email/.test(el) && /Odalys Penwarden/.test(el) && /Cassius Penhallow/.test(el) && !/Barnaby Quillon/.test(el) && /Same as Communications: 2\./.test(el), el);
 });
