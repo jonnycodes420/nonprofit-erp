@@ -763,7 +763,11 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     }, [lg11.body.token, JSON.stringify(lg11.body.user), JSON.stringify(lg11.body.org)]);
     const tabA = await ctx11.newPage();
     let signedOut = 0;
-    tabA.on("framenavigated", f => { if (f === tabA.mainFrame() && /\/login/.test(f.url())) signedOut++; });
+    // 8 Dec: once on CI tab A went to /login instead of showing the banner (no 401 in the server
+    // log; not reproduced locally). Record what it saw, so the next red names what sent it there.
+    const trail = [];
+    tabA.on("framenavigated", f => { if (f === tabA.mainFrame() && /\/login/.test(f.url())) { signedOut++; trail.push("to " + f.url().replace(/^https?:\/\/[^/]+/, "")); } });
+    tabA.on("response", r => { if (r.status() === 401 || r.status() === 409) trail.push(`${r.status()} ${r.request().method()} ${r.url().replace(/^https?:\/\/[^/]+/, "")}`); });
     await tabA.goto(`${APP}/donors/${P("ada")}`, { waitUntil: "networkidle", timeout: 60000 });
     await tabA.getByRole("tab", { name: /^Giving/ }).first().click({ timeout: 30000 }).catch(() => tabA.locator('[data-tab="giving"]').first().click());
     const tabB = await ctx11.newPage();
@@ -778,8 +782,10 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     const banner = tabA.locator('[data-testid="org-changed-banner"]');
     await banner.waitFor({ timeout: WAIT }).catch(() => {});
     const said = await banner.innerText().catch(() => "(no banner)");
+    const why = signedOut ? await tabA.evaluate(() => sessionStorage.getItem("steward_auth_message")).catch(() => null) : null;
     ok("§11 tab B switched; tab A says \"You switched to Stale Two Plover Trust in another tab. Reload to follow, or stay here\", nobody signed out",
-      swB.status === 200 && /You switched to Stale Two Plover Trust in another tab\. Reload to follow, or stay here\./.test(said) && signedOut === 0, { swB, said, signedOut });
+      swB.status === 200 && /You switched to Stale Two Plover Trust in another tab\. Reload to follow, or stay here\./.test(said) && signedOut === 0,
+      { swB, said, signedOut, why, trail: trail.slice(0, 8) });
     await tabA.locator('[data-testid="org-changed-stay"]').click({ timeout: 10000 }).catch(() => {});
     await tabA.getByRole("button", { name: /\+ Add Gift/ }).first().click({ timeout: 15000 });
     await tabA.locator('input[placeholder="Amount ($)"]').first().fill("37");
