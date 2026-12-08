@@ -49,7 +49,8 @@ const FILES = [["jp-gift-history-287.xlsx"], ["jp-dinner-gifts-106.xlsx", { even
 // three different trails. Nothing else is left out by name.
 // The same for the sessions each pass's own sign-in opens (the full export lists
 // them), and for /perf/: a process's pool and timing peaks, not an answer.
-const LISTED = /^\/audit\/log|^\/finance\/audit-log| \/body\/tables\/(fin_audit_log|user_sessions)\/|^\/perf\//;
+// /health's pool block reads the same counters (heldMs is connection time).
+const LISTED = /^\/audit\/log|^\/finance\/audit-log| \/body\/tables\/(fin_audit_log|user_sessions)\/|^\/perf\/|^\/health \/body\/pool\//;
 const ORG = "org_house1eq", EMAIL = "org_house1eq@test.local";
 const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
