@@ -374,6 +374,8 @@ const PROD_READONLY = [
   "import14-funds-and-restores-readonly",
   // TYPES-1: counts, by org, rows stored before TYPES-1 that break its type rules, and sheet imports whose refunds were set aside; READ ONLY, no --apply.
   "types1-census-readonly",
+  // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
+  "atlas21-negative-writes-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.

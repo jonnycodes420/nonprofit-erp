@@ -251,7 +251,7 @@ None.
 | `POST /atlas/actions/:id/no` | `routes/atlas.js` | the handler itself |
 | `POST /atlas/actions/:id/separate` | `server/atlas/giftConfirm.js` | the handler itself |
 | `POST /atlas/actions/:id/undo` | `routes/atlas.js` | the handler itself |
-| `POST /atlas/actions/:id/yes` | `routes/atlas.js` | `server/atlas/giftConfirm.js` readConfirm(), sheet()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js` |
+| `POST /atlas/actions/:id/yes` | `routes/atlas.js` | `server/atlas/cardToken.js`<br>`server/atlas/giftConfirm.js` readConfirm(), sheet()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js` |
 | `GET /atlas/activity` | `routes/atlas.js` | `server/atlas/bellUndo.js` withUndo()<br>`server/atlas/giftConfirm.js` foldLines()<br>`server/atlas/waiting.js` openQuestions()<br>`server/mail/emailTogether.js` openMentions()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js` |
 | `GET /atlas/conversation` | `server/atlas/conversation.js` | the handler itself |
 | `POST /atlas/conversation/start-over` | `server/atlas/conversation.js` | the handler itself |
@@ -2115,9 +2115,9 @@ None.
 | `GET /voice/memos` | `routes/voice.js` | the handler itself |
 | `POST /voice/memos` | `routes/voice.js` | the handler itself |
 | `GET /voice/memos/:id` | `routes/voice.js` | the handler itself |
-| `POST /voice/memos/:id/all` | `routes/voice.js` | the handler itself |
-| `POST /voice/memos/:id/cards/:cardId/no` | `routes/voice.js` | the handler itself |
-| `POST /voice/memos/:id/cards/:cardId/yes` | `routes/voice.js` | `server/atlas/giftConfirm.js` readConfirm()<br>`server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/defaultFund.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `POST /voice/memos/:id/all` | `routes/voice.js` | `server/atlas/cardToken.js` isAtlas() |
+| `POST /voice/memos/:id/cards/:cardId/no` | `routes/voice.js` | `server/atlas/cardToken.js` decide(), isAtlas() |
+| `POST /voice/memos/:id/cards/:cardId/yes` | `routes/voice.js` | `server/atlas/cardToken.js` decide(), isAtlas(), release() |
 | `POST /voice/memos/:id/people` | `routes/voice.js` | the handler itself |
 | `POST /voice/memos/:id/runs` | `routes/voice.js` | the handler itself |
 | `POST /voice/memos/:id/undo` | `routes/voice.js` | the handler itself |

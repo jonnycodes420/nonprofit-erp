@@ -122,10 +122,10 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
   const line = (((r && r.request) || {}).lines || []).find(l => l.kind === "gift");
   const bare = line ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, {}) : { body: {} };
   const sheet = bare.body && bare.body.sheet;
-  const aDup = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { confirm: { amount: sheet.amount, date: sheet.date } }) : { status: 0, body: {} };
+  const aDup = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { cardToken: line.token, confirm: { amount: sheet.amount, date: sheet.date } }) : { status: 0, body: {} };
   ok("§S6.5 Atlas's Record this gift? with the $25 already on file asks \"Already on file …\" (main: written)",
     !!line && aDup.status === 409 && aDup.body.code === "already_on_file" && (await giftsOf(ros)) === 1, { line: !!line, status: aDup.status, body: aDup.body });
-  const aYes = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { confirm: { amount: sheet.amount, date: sheet.date }, confirmOnFile: true }) : { status: 0 };
+  const aYes = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { cardToken: line.token, confirm: { amount: sheet.amount, date: sheet.date }, confirmOnFile: true }) : { status: 0 };
   ok("§S6.5 …\"Record it anyway\" records it", aYes.status === 200 && (await giftsOf(ros)) === 2, { status: aYes.status, body: aYes.body });
 
   // 6. The client: every door saves through the one handler, and the question is the top layer.

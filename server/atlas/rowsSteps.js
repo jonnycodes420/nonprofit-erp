@@ -13,7 +13,7 @@ const POP = require("./populations");
 const A = require("../shared/auditTrail");
 
 const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention", "screen_count", "today_plan",
-  "briefing", "biggest_donor", "week_changes", "other_org", "lifetime_total", "donor_rank", "recurring_trouble", "compare_two", "year_end", "closest_figure", "refunds", "no_email", "gift_list", "person_gifts", "fund_totals"]);   // ATLAS-20   // ATLAS-19   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
+  "briefing", "biggest_donor", "week_changes", "other_org", "lifetime_total", "donor_rank", "recurring_trouble", "compare_two", "year_end", "closest_figure", "refunds", "no_email", "gift_list", "person_gifts", "fund_totals", "thanks_sent", "waiting_post"]);   // ATLAS-21   // ATLAS-20   // ATLAS-19   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
 
 // The steps her words make, or null. `prior`: AN.priorContext's (the request before).
 function read(text, prior) {
@@ -31,7 +31,10 @@ function read(text, prior) {
   // ATLAS-20 item 1: a question about refunds is counted (refundsAsk.js), never refused as a request to refund.
   // ATLAS-20 item 5: donors with no email are Communications' own split (noEmailAsk.js).
   // ATLAS-20 item 4: a list of gifts, a person's or each above an amount, is its rows (giftList.js).
-  const rf = require("./refundsAsk").read(text) || require("./noEmailAsk").read(text) || require("./giftList").read(text) || require("./fundTotals").read(text);   // ATLAS-20 item 1: each fund (fundTotals.js)
+  // ATLAS-21 item 2: "total amount" in any words, "after refunds" or "gross", before refundsAsk reads "refunds" as the subject.
+  const ta = require("./totalAmount").read(text);
+  if (ta) return [ta];
+  const rf = require("./thanksCount").read(text) || require("./waitingPost").read(text) || require("./refundsAsk").read(text) || require("./noEmailAsk").read(text) || require("./giftList").read(text) || require("./fundTotals").read(text);   // ATLAS-20 item 1: each fund (fundTotals.js)
   if (rf) return [rf];
   const edge = require("./yearEnd").read(text) || require("./briefing").read(text) || require("./biggestDonor").read(text) || require("./weekChanges").read(text);
   if (edge) return [edge];
@@ -66,7 +69,9 @@ function read(text, prior) {
 async function run(st, { log, save, get, query, orgId, parse, role, opener = null }) {
   let out;
   if (st.kind === "briefing") return require("./briefing").run(st, { log, save, get, query, orgId, role, opener });
-  if (st.kind === "biggest_donor") out = await require("./biggestDonor").run(st, { get });
+  if (st.kind === "biggest_donor") out = await require("./biggestDonor").run(st, { get, query, orgId });   // ATLAS-21 item 3: any period
+  else if (st.kind === "thanks_sent") out = await require("./thanksCount").run(st, { query, orgId });   // ATLAS-21 item 5
+  else if (st.kind === "waiting_post") out = await require("./waitingPost").run(st, { query, orgId, get });   // ATLAS-21 item 4
   else if (st.kind === "week_changes") out = await require("./weekChanges").run(st, { query, orgId });
   else if (st.kind === "other_org") out = await require("./otherOrg").run(st, { query, orgId });
   else if (st.kind === "lifetime_total") out = await require("./lifetimeTotal").run(st, { query, orgId });   // ATLAS-18
@@ -193,4 +198,7 @@ function spokeOver(spoke, lines) {
   return ans.every(l => CANT.test(String(l.line || "")) && !/,\s*but\b/.test(String(l.line || ""))) ? "I couldn't answer that." : spoke;   // "I can't predict …, but she gave $80" answered
 }
 
-module.exports = { KINDS, read, run, auditQuestion, readingOffLine, READING_OFF, spokeOver };
+// ATLAS-21 item 6: the line for a question the model did not read in time (or at all): said plainly, and the same each time.
+const READ_FAILED = "I ran out of time reading that one, so I did nothing with it. Ask it again, or say it in fewer words.";
+
+module.exports = { READ_FAILED, KINDS, read, run, auditQuestion, readingOffLine, READING_OFF, spokeOver };

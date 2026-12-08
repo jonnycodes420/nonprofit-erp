@@ -20,7 +20,7 @@ run(async () => {
   const g = (r.lines || []).find(l => l.kind === "gift");
   const bare = await api("POST", `/atlas/actions/${g && g.id}/yes`, tok, {});
   ok("one click on Record writes nothing and shows the confirm step with $6,345.50", bare.status === 409 && (await n()).length === 0 && bare.body.sheet && bare.body.sheet.amount === "$6,345.50", { status: bare.status, sheet: bare.body.sheet });
-  const yes = await api("POST", `/atlas/actions/${g && g.id}/yes`, tok, { confirm: { amount: bare.body.sheet ? bare.body.sheet.amount : "", date: bare.body.sheet ? bare.body.sheet.date : "" } });
+  const yes = await api("POST", `/atlas/actions/${g && g.id}/yes`, tok, { cardToken: g && g.token, confirm: { amount: bare.body.sheet ? bare.body.sheet.amount : "", date: bare.body.sheet ? bare.body.sheet.date : "" } });
   ok("Confirm records exactly $6,345.50", yes.status === 200 && JSON.stringify(await n()) === JSON.stringify(["6345.50"]), await n());
   const GC = (() => { try { return require("../../server/atlas/giftConfirm"); } catch (e) { return null; } })();
   ok("the model's \"$6,345\" is read back to her $6,345.50", !!GC && GC.exactCents(634500, "Ottoline Fenwhistle gave $6,345.50 today") === 634550, null);
