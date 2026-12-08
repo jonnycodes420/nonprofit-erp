@@ -33,6 +33,8 @@ const PERIODS = [
   { kind: "fiscal", re: /^(?:in |during |for |over )?(?:so far )?(this|last|the last|previous|prior|the previous|the prior) (?:fiscal year|fy)(?: so far)?$/ },
   { kind: "fiscal", re: /^(?:in |during |for |over )?(?:the )?(?:fy|fiscal year) ?'?(\d{4}|\d{2})$/ },
   { kind: "since", re: /^since (?:the start of |the beginning of )?(.{3,30})$/ },
+  // ATLAS-21 item 2: "the past month" is the 30 days to today (Jarvis's "past month": Nov 9 to Dec 8), never last month.
+  { kind: "rolling", re: /^(?:in |over |during |for |within )?(?:the )?(?:past (month|week|year|\d+ days)|last (\d+ days))$/ },
   // ATLAS-18 item 2: a day or a week ("today", "yesterday", "on December 5", "this week") is the answer's period.
   { kind: "dates", re: /^(?:(?:so far )?today|yesterday|(?:so far )?this week|last week|(?:on|for) .{3,25})$/ },
   { kind: "dates", re: new RegExp(`^(?:between|from) .{3,30} (?:and|to|through|thru|until|till|-) .{3,30}$|^(?:in|during|for|this|last) ${MONTH}(?:,? \\d{4})?$|^(?:in |during )?(?:this|last) (?:month|quarter)$|^(?:in |during )?(?:q[1-4]|(?:the )?(?:first|second|third|fourth) quarter)(?: (?:of )?\\d{4})?$|^(?:year to date|ytd)$`) },
@@ -57,11 +59,18 @@ function read(text) {
   if (!rest) return null;   // no period said: Ask's "how much have we raised" (fiscal year so far)
   for (const p of PERIODS) {
     const m = rest.match(p.re);
-    if (m) return { kind: "period_total", period: { kind: p.kind, said: rest, arg: m[1] || null }, ...(counted ? { counted: true } : {}), words: String(text || "").trim() };
+    if (m) return { kind: "period_total", period: { kind: p.kind, said: rest, arg: m[1] || m[2] || null }, ...(counted ? { counted: true } : {}), words: String(text || "").trim() };
   }
   // ATLAS-18 item 2: a time she named that none of these reads is said back as unread, never answered with a bigger
   // period in silence. "This year" and "last year" alone stay with Ask (fiscal years, said so).
   if (TIMEY.test(rest) && !/^(?:in |for |during )?(?:this|last) year(?: so far)?$/.test(rest)) return { kind: "period_total", period: { kind: "dates", said: rest }, ...(counted ? { counted: true } : {}), words: String(text || "").trim() };
+  return null;
+}
+
+// ATLAS-21 item 3: the period her words name, read the way a total's is (biggestDonor.js reads it too), or null.
+function periodOfWords(rest) {
+  const r = norm(rest);
+  for (const p of PERIODS) { const m = r.match(p.re); if (m) return { kind: p.kind, said: r, arg: m[1] || m[2] || null }; }
   return null;
 }
 
@@ -92,6 +101,12 @@ async function spanOf(period, { org, today }) {
     if (from > today) return { cant: "That period hasn't started yet, so nothing has been raised in it." };
     return { from, to: cap(to), words: `${PW.spanWords(from, cap(to))}${sofar(to)}` };
   }
+  if (period.kind === "rolling") {   // ATLAS-21: the days to today
+    const a = String(period.arg || "month"), days = a === "week" ? 7 : a === "year" ? 365 : a === "month" ? 30 : Number(a.replace(/\D/g, "")) || 30;
+    const D2 = new Date(`${today}T12:00:00Z`); D2.setUTCDate(D2.getUTCDate() - (days - 1));
+    const from = D2.toISOString().slice(0, 10);
+    return { from, to: today, words: `in the past ${a === "month" ? "month" : a === "week" ? "week" : a === "year" ? "year" : `${days} days`} (${PW.spanWords(from, today)})` };
+  }
   if (period.kind === "since") {
     const p = D.periodOf(`from ${period.arg} to ${today}`, today);
     if (!p || !p.from) return { cant: `I couldn't read "${period.arg}" as a date. Try "since September 1, 2026".` };
@@ -121,12 +136,22 @@ async function run(st, { query, orgId }) {
   const cents = f.cents != null ? Number(f.cents) : Math.round(Number(f.value || 0) * 100);
   const n = Number(f.totalRows) || 0;
   const usd = c => require("../money/money").formatCentsPlain(Math.round(c));
+  // ATLAS-21 item 2: the basis said, and the refunds in the same days (shared/numbers/refunds.js), on every answer.
+  const RF = require("../../shared/numbers/refunds");
+  const b = RF.withBasis(cents, await RF.refundsIn(query, orgId, s.from, s.to));
+  const counted = RF.basisLine(b, st.basis, usd);
+  if (st.basis === "gross" && (cents || n)) {
+    const label = `Given ${s.words.replace(/\s*\([^)]*\)$/, "").replace(/, [A-Z][a-z]{2} \d.*$/, "")}, before refunds`;
+    return { line: `Before refunds (gross), ${usd(b.gross)} was given ${s.words}. ${counted}`, link: { tab: "reports" },
+      answer: { type: "figure", topic: "total", basis: "gross", parts: [{ label, cents: b.gross }, { label: "Refunds", cents: b.returned }, { label: "After refunds (net)", cents: b.net, source }],
+        sources: { raised: source }, period: { from: s.from, to: s.to, words: s.words } } };
+  }
   const gifts = st.counted ? ` in ${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"}` : "";   // ATLAS-19 item 4: the same rows, counted
   const line = cents || n
-    ? `You raised ${usd(cents)} ${s.words}${gifts}. Every gift dated in those days counts, leaving out soft and matching credits (recognition, never money); the figure opens the gifts behind it.`
+    ? `You raised ${usd(cents)} ${s.words}${gifts}. Every gift dated in those days counts, leaving out soft and matching credits (recognition, never money); the figure opens the gifts behind it. ${counted}`
     : `Nothing was raised ${s.words}: no gift is dated in those days.`;
   return { line, link: { tab: "reports" },
     answer: { type: "figure", topic: "total", parts: [{ label: `Raised ${s.words.replace(/\s*\([^)]*\)$/, "").replace(/, [A-Z][a-z]{2} \d.*$/, "")}`, cents, source }], sources: { raised: source }, period: { from: s.from, to: s.to, words: s.words } } };
 }
 
-module.exports = { read, run, spanOf };
+module.exports = { read, run, spanOf, periodOfWords };

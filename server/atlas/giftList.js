@@ -22,6 +22,7 @@ const PERSON_FORMS = [
   new RegExp(`^${LIST}${ALL}(.+?)'s gifts(?:\\s+(.*))?$`, "i"),
 ];
 const OVER = new RegExp(`^${LIST}${ALL}(?:the\\s+)?(?:single\\s+)?gifts?\\s+(?:of\\s+)?(?:over|above|more than|bigger than|larger than|greater than)\\s+(\\$?[\\d,]+(?:\\.\\d{1,2})?\\s*(?:k|thousand)?)(?:\\s+(.*))?$`, "i");
+const BARE = new RegExp(`^${LIST}${ALL}(?:the\\s+)?(?:gifts?|donations?)\\s+(?:(?:we|that we) (?:got|received|had)\\s+)?((?:in|during|this|last|since|between|from|on|over|for|today|yesterday)\\b.*)$`, "i");
 const NOT_A_NAME = /^(?:we|you|they|them|he|she|our donors|donors|people|everyone|anyone|someone|the org|us|i)$/i;
 
 function read(text) {
@@ -36,6 +37,10 @@ function read(text) {
     if (cents == null || cents <= 0) return null;
     return { kind: "gift_list", overCents: cents, said: (o[2] || "").trim() || null, words: String(text || "").trim() };
   }
+  // ATLAS-21 item 2: "List the gifts in December" is every gift in those days (Jarvis: an Ask list of 33 people's gross
+  // amounts that summed past the month's $936). The `gifts` source's rows and net sum, the month's own figure.
+  const b = BARE.exec(t);
+  if (b && require("./orgTotal").periodOfWords(b[1])) return { kind: "gift_list", said: b[1].trim(), words: String(text || "").trim() };
   for (const re of PERSON_FORMS) {
     const m = re.exec(t);
     if (!m) continue;
@@ -56,7 +61,7 @@ async function run(st, { query, orgId }) {
     s = await require("./orgTotal").spanOf({ kind: "dates", said: st.said.toLowerCase() }, { org: o, today });
     if (s.cant) return { line: s.cant };
   }
-  const params = { from: s.from, to: s.to, order: "amount", ...(st.kind === "person_gifts" ? { donor: st.donorId } : { over: String(st.overCents) }) };
+  const params = { from: s.from, to: s.to, order: "amount", ...(st.kind === "person_gifts" ? { donor: st.donorId } : st.overCents ? { over: String(st.overCents) } : {}) };
   const source = { key: "gifts", params };
   const F = require("../figures");
   const f = await F.figure(orgId, source, {}, { page: 1, pageSize: SHOW });
@@ -64,13 +69,14 @@ async function run(st, { query, orgId }) {
   const MO = require("../money/money");
   const usd = c => MO.formatCentsPlain(Math.round(c));
   const rows = (f.rows || []).filter(r => MO.storedCentsOr0(r.amount) > 0 && r.counted !== false);
-  const n = rows.length < SHOW ? rows.length : Number(f.totalRows) || rows.length;
+  const n = !st.overCents && st.kind === "gift_list" && f.giftCount != null ? Number(f.giftCount) : rows.length < SHOW ? rows.length : Number(f.totalRows) || rows.length;
   const total = f.cents != null ? Math.round(f.cents) : MO.storedCentsOr0(f.value);   // figure(): whole cents already
   const who = st.kind === "person_gifts" ? (rows[0] && rows[0].name) || st.who : null;
-  const what = st.kind === "person_gifts" ? `${who} gave` : `Gifts of more than ${usd(st.overCents)}, each on its own,`;
+  const bare = st.kind === "gift_list" && !st.overCents;
+  const what = st.kind === "person_gifts" ? `${who} gave` : bare ? "You received" : `Gifts of more than ${usd(st.overCents)}, each on its own,`;
   if (!rows.length) {
     const when = s.from === "1900-01-01" ? "on file" : `dated ${s.words}`;
-    return { line: st.kind === "person_gifts" ? `${st.who} has no gift ${when}.` : `No single gift of more than ${usd(st.overCents)} is ${when}.`,
+    return { line: st.kind === "person_gifts" ? `${st.who} has no gift ${when}.` : bare ? `No gift is ${when}.` : `No single gift of more than ${usd(st.overCents)} is ${when}.`,
       link: st.kind === "person_gifts" ? { tab: "donor", donorId: st.donorId, section: "giving" } : { tab: "reports" } };
   }
   const day = d => require("../../shared/numbers/orgTime").formatCivil(String(d).slice(0, 10));
@@ -78,11 +84,14 @@ async function run(st, { query, orgId }) {
   // ATLAS-20c: "more" counts the gifts, never the page (88 gifts said "and 20 more" when 25 were read), and says
   // nothing is "listed below": the panel draws the figure, and the figure opens every gift.
   const more = n > 5 ? `, and ${(n - 5).toLocaleString("en-US")} more` : "";
-  const line = `${what} ${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} ${s.words}, ${usd(total)} in all${st.kind === "person_gifts" ? ", refunds taken off" : ""}: ${`${each.join("; ")}${more}`.replace(/\.$/, "")}. Largest first; the figure opens every gift behind it.`;
+  // ATLAS-21 item 2: a list of the org's gifts says its basis (shared/numbers/refunds.js), the same figure as the period's total.
+  let counted = "";
+  if (bare) { const RF = require("../../shared/numbers/refunds"); counted = ` ${RF.basisLine(RF.withBasis(total, await RF.refundsIn(query, orgId, s.from, s.to)), "net", usd)}`; }
+  const line = `${what} ${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} ${s.words}, ${usd(total)} in all${st.kind === "person_gifts" || bare ? ", refunds taken off" : ""}: ${`${each.join("; ")}${more}`.replace(/\.$/, "")}. Largest first; the figure opens every gift behind it.${counted}`;
   return {
     line,
     link: st.kind === "person_gifts" ? { tab: "donor", donorId: st.donorId, section: "giving" } : { tab: "reports" },
-    answer: { type: "figure", topic: "gifts", parts: [{ label: st.kind === "person_gifts" ? `${who}'s gifts ${s.words}` : `Gifts over ${usd(st.overCents)} ${s.words}`, cents: total, source }],
+    answer: { type: "figure", topic: "gifts", parts: [{ label: st.kind === "person_gifts" ? `${who}'s gifts ${s.words}` : bare ? `Gifts ${s.words}` : `Gifts over ${usd(st.overCents)} ${s.words}`, cents: total, source }],
       sources: { gifts: source }, period: { from: s.from, to: s.to, words: s.words }, count: n, unit: "gifts",
       people: rows.map(r => ({ donorId: r.donor_id, name: r.name, reason: `${usd(MO.storedCentsOr0(r.amount))} on ${day(r.date)}${r.detail ? ` · ${r.detail}` : ""}` })) },
   };

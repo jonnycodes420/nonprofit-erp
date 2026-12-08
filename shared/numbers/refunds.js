@@ -46,5 +46,27 @@ async function refundsIn(query, orgId, from, to) {
   return { rows: Number(r && r.rows) || 0, gifts: Number(r && r.gifts) || 0, cents: Number(r && r.cents) || 0 };
 }
 
-module.exports = { refundsIn, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, REMARK_IN_FULL_SQL,
+// ATLAS-21 item 2 · NET AND GROSS, ONE FIGURE EACH. Jarvis (7 to 8 Dec): "Gross 'total amount' path: lifetime
+// $180,835.70 vs Posted net $180,801.70, 'after refunds' returns gross and ignores the qualifier ... Basis not
+// disclosed." Net is the figure every screen shows (Reports' gifts, Finance's All gifts on file: refund rows come
+// off); gross is that same figure with the money the refund rows took back added again: what was given, before
+// refunds. Both come from here, so a total asked either way is the one figure and its refunds, never a second sum.
+// `netCents` is the screen's figure; `refunds` is refundsIn's { rows, gifts, cents } for the same rows.
+function withBasis(netCents, refunds) {
+  const r = refunds || { rows: 0, gifts: 0, cents: 0 };
+  const net = Math.round(Number(netCents) || 0), returned = Math.round(Number(r.cents) || 0);
+  return { net, gross: net + returned, returned, gifts: Number(r.gifts) || 0, rows: Number(r.rows) || 0 };
+}
+// The Counted line a total ends with, saying which basis it is. "Counted: refunds taken off (net) ..." or
+// "Counted: gross, before refunds ...", with what the refunds were, so the other basis can always be read off it.
+function basisLine(b, basis, fmt = usd) {
+  if (basis === "gross") return b.returned
+    ? `Counted: gross, before refunds: each gift at the amount given. ${fmt(b.returned)} went back out on ${affectedWords(b.gifts)}, so after refunds (net, the figure every screen shows) it is ${fmt(b.net)}.`
+    : "Counted: gross, before refunds: each gift at the amount given. No refund is in these gifts, so gross and net are the same.";
+  return b.returned
+    ? `Counted: refunds taken off (net), the figure every screen shows: ${fmt(b.returned)} went back out on ${affectedWords(b.gifts)}; before refunds (gross) it is ${fmt(b.gross)}.`
+    : "Counted: refunds taken off (net), the figure every screen shows. No refund is in these gifts, so net and gross are the same.";
+}
+
+module.exports = { refundsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };
