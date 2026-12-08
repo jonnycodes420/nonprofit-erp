@@ -58,6 +58,8 @@ for a in "$@"; do [ "$prev" = "--jq" ] && jqf="$a"; prev="$a"; done
 [ -n "$STATUS_JSON" ] || STATUS_JSON='{"statuses":[]}'
 [ -n "$PR_JSON" ] || PR_JSON='{"head":{"sha":"h1"},"base":{"sha":"b1"}}'
 case "$1 $2" in
+  "api repos/"*"/commits/"*"/pulls"*) printf '%s' "\${PULLS_JSON:-[]}" | jq -r "$jqf" ;;
+  "api repos/"*"/statuses/"*)       exit 0 ;;
   "api repos/"*"/pulls/"*"/files"*) printf '%s' "$FILES_JSON" | jq -r "$jqf" ;;
   "api repos/"*"/contents/"*)       exit "\${CONTENTS_EXIT:-1}" ;;
   "api repos/"*"/commits/"*"/status"*) printf '%s' "$STATUS_JSON" | jq -r "$jqf" ;;
@@ -74,7 +76,7 @@ function runStep(script, env) {
   const log = path.join(tmp, `log-${Math.random().toString(36).slice(2)}`);
   fs.writeFileSync(log, "");
   const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
-    env: { PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, ...env }, encoding: "utf8",
+    env: { PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, ...env }, encoding: "utf8", cwd: ROOT,
   });
   const calls = fs.readFileSync(log, "utf8").split("\n").filter(Boolean);
   return { code: r.status, out: (r.stdout || "") + (r.stderr || ""), calls };
@@ -145,6 +147,38 @@ ok(r.code === 0 && r.calls.some(c => c.startsWith("pr merge --auto --squash")), 
 const app = A.jobs.approved;
 ok(!!app && /github\.event\.context == 'invariants\/approved'/.test(app.if) && /github\.event\.state == 'success'/.test(app.if) && A.on.status !== undefined,
   "GATE-1: a success on invariants/approved (the status event) turns auto-merge on for that PR");
+// QUEUE-1: the approved job enqueues like `enable` does: with a merge_queue rule, no method flag.
+const RULE_QUEUE_ON = JSON.stringify([...JSON.parse(RULE_ON), { type: "merge_queue" }]);
+const PULLS = JSON.stringify([{ state: "open", draft: false, head: { sha: "abc1234" }, labels: [], html_url: PR_URL }]);
+const appStep = app.steps[0].run;
+r = runStep(appStep, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", SHA: "abc1234", RULES_JSON: RULE_QUEUE_ON, PULLS_JSON: PULLS });
+gm = r.calls.filter(c => c.startsWith("pr merge"));
+ok(r.code === 0 && gm.length === 1 && gm[0] === `pr merge --auto ${PR_URL}|TOKEN=pat-fake`, "QUEUE-1: approved on /ops with the merge queue on: the PR joins the queue (no --squash, no --delete-branch)", r);
+r = runStep(appStep, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", SHA: "abc1234", RULES_JSON: RULE_ON, PULLS_JSON: PULLS });
+gm = r.calls.filter(c => c.startsWith("pr merge"));
+ok(r.code === 0 && gm.length === 1 && gm[0] === `pr merge --auto --squash --delete-branch ${PR_URL}|TOKEN=pat-fake`, "QUEUE-1: …and without the queue, the old squash auto-merge", r);
+r = runStep(appStep, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", SHA: "abc1234", RULES_JSON: RULE_QUEUE_ON,
+  PULLS_JSON: JSON.stringify([{ state: "open", draft: false, head: { sha: "abc1234" }, labels: [{ name: "no-automerge" }], html_url: PR_URL }]) });
+ok(r.code === 0 && !r.calls.some(c => c.startsWith("pr merge")), "QUEUE-1: …and a no-automerge PR never joins the queue", r);
+
+// QUEUE-1: invariants/approved on the queue's own commit is the PR's decision, copied, never a new one.
+const I = yaml.load(read("invariants.yml"));
+ok(I.on.merge_group && I.jobs.status.if === "github.event_name == 'pull_request'" && I.jobs.queue.if === "github.event_name == 'merge_group'",
+  "QUEUE-1: invariants.yml runs on merge_group, and only its queue job does");
+const qStep = I.jobs.queue.steps[0].run;
+const QREF = "refs/heads/gh-readonly-queue/main/pr-7-0123456789abcdef0123456789abcdef01234567";
+const qEnv = st => ({ GH_TOKEN: "tok", REPO: "example/repo", QUEUE_REF: QREF, QUEUE_SHA: "q999", RUN_URL: "u",
+  PR_JSON: JSON.stringify({ head: { sha: "h7" } }), STATUS_JSON: JSON.stringify({ statuses: st ? [{ context: "invariants/approved", state: st }] : [] }) });
+const posted = c => (c.find(x => x.startsWith("api repos/example/repo/statuses/q999")) || "");
+r = runStep(qStep, qEnv("success"));
+ok(r.code === 0 && /state=success/.test(posted(r.calls)) && r.calls.some(c => c.startsWith("api repos/example/repo/commits/h7/status")),
+  "QUEUE-1: the queued PR (#7, read from the queue ref) was approved: success on the queue's commit", r);
+for (const st of ["pending", "failure", ""]) {
+  r = runStep(qStep, qEnv(st));
+  ok(r.code === 0 && /state=failure/.test(posted(r.calls)), `QUEUE-1: …PR's status ${st || "not set"}: failure on the queue's commit, never success or pending`, r);
+}
+r = runStep(qStep, { ...qEnv("success"), QUEUE_REF: "refs/heads/feature/x" });
+ok(r.code === 0 && /state=failure/.test(posted(r.calls)), "QUEUE-1: a ref that names no queued PR is failure, not a guess", r);
 
 // ── §4 ──────────────────────────────────────────────────────────────────────
 console.log("§4 keep-current.yml: push to main, one at a time");

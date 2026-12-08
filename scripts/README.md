@@ -19,7 +19,7 @@ to the local scratch stack, and a remote `BASE` or `DATABASE_URL` also needs
 
 ## For builders: the loop (CI-SPEED-1)
 
-build → your new suite plus `npm run affected` (10 minutes at most) → push → CI gates → auto-merge.
+build → your new suite plus `npm run affected` (10 minutes at most) → push → CI gates → merge queue → merge.
 
 - **`npm run affected`** (`ci/affected.js`) reads what changed against origin/main and picks the
   suites that cover it: the suite's own file first, then suites that require the file, name its
@@ -44,11 +44,16 @@ build → your new suite plus `npm run affected` (10 minutes at most) → push �
   lockfiles.
 - **If CI fails on code you didn't touch**, rerun that job once. If it fails twice, stop and say so.
 
-## For builders: how a PR merges (AUTOMERGE-1)
+## For builders: how a PR merges (AUTOMERGE-1, QUEUE-1)
 
-Brief templates say this. Open the PR and watch CI. Don't run `gh pr merge`: GitHub merges
-on green (`.github/workflows/automerge.yml`), and `keep-current.yml` pulls main into queued PRs
-one at a time, oldest first. A draft or a PR labelled `no-automerge` waits for a hand merge.
+Brief templates say this. Open the PR and watch CI. Don't run `gh pr merge`: when the PR's own
+checks pass, `automerge.yml` puts it in GitHub's merge queue, which tests it on top of main plus
+every PR ahead of it and merges it if that is green too. **Don't merge main in to stay current**:
+the queue does that job, and a hand update only restarts CI. Merge main in only for a real
+conflict. If the queue takes a PR out (its queue run was red), `test` comments the merge report on
+the PR naming the suite; fix it and push, and it rejoins on green. A draft or a PR labelled
+`no-automerge` waits for a hand merge. If the queue is ever turned off, `keep-current.yml` goes back
+to pulling main into auto-merge PRs one at a time, oldest first (with the queue on it does nothing).
 After it merges, do what you did before: record both SHAs, confirm the deploy, run `npm run status`
 once, and clean up. If CI fails on code you didn't touch, rerun that job once. If it fails again,
 stop and say so. Never `--admin`. Until `AUTOMERGE_TOKEN` is set
