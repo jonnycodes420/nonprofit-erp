@@ -43,7 +43,10 @@ const WelcomePage        = React.lazy(() => import("./pages/WelcomePage"));
 const SetupPage          = React.lazy(() => import("./pages/SetupPage"));   // ONBOARD-1
 const InvitePage         = React.lazy(() => import("./pages/InvitePage"));
 const OnboardPages       = React.lazy(() => import("./pages/OnboardPages"));   // ONBOARD-1: the start link and Verify
-const App                = React.lazy(() => import("./App"));
+// SPLIT-6: when Home is the first screen, App is drawn once Home's own code is
+// in too (App.jsx homeFirst), as it was while Home sat in App's chunk; so its
+// first frame doesn't start the serif face early, on a slow line, ahead of Home.
+const App                = React.lazy(() => import("./App").then(m => m.homeFirst().then(() => m)));
 const Donate             = React.lazy(() => import("./pages/Donate"));
 const VolunteerPage      = React.lazy(() => import("./pages/VolunteerPage")); // VOL-PAGE-1
 // BUILD-102 Part 4 — the form inside an org's own website, addressed by form ID.

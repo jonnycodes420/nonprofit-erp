@@ -59,6 +59,8 @@ let homePage = null, homeIn = null;
 const startHomePage = () => homePage || (homePage = retryImport(() => import(/* first-look */ "./components/Dashboard")));
 if (homeCode()) startHomePage().then(m => { homeIn = m; }).catch(() => {});
 const DashboardLater = lazy(() => startHomePage().then(m => ({ default: m.Dashboard })));
+// main.jsx draws App after this: Home's code, when Home is the first screen.
+export const homeFirst = () => (homePage ? homePage.catch(() => {}) : Promise.resolve());
 function Dashboard(p) {
   const [Now] = useState(() => homeIn && homeIn.Dashboard);
   return Now ? <Now {...p}/> : <DashboardLater {...p}/>;

@@ -25,3 +25,13 @@ chunks, and Home's first load grew 28 KB. `lib/homeInShell.js`, re-exported by A
 shared modules in App's chunk, where they were; Home ends 5.5 KB (2%) over main, the price of Home being
 its own chunk (the module glue and two more files). A Rollup `manualChunks` rule was tried first and
 dropped: it folded react and the shell into the giving page.
+
+perf-app caught what page-budget's fast line could not. On its throttled phone (562 ms a request, 1.4 Mbps),
+Home's smaller App chunk arrived first and drew a frame that fetched the serif face ahead of Home's own
+code, and Home was ready about 0.3 s later. When Home is the first screen, main.jsx now draws App only
+once Home's code is in (`homeFirst`), as before. What is left is the 5 KB: JS_FIRST_KB 255 -> 260 and
+FIRST_KB 328 -> 333, measured on one machine against main 187dbfa (main 255/328, SPLIT-6 260/333).
+Putting Home's preloads first would have helped a little more, but it changes app.html's inline
+preloader, whose hash is pinned in vercel.json's CSP; not done. The help search keeps
+`shared/helpArticles.js` as a two-line reader of the JSON, so routes/agent.js is byte for byte as it was
+(CI's strict route diff for split-* branches).
