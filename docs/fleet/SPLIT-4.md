@@ -18,6 +18,12 @@ the PR that moves it.
 - **Settings → Connections → the email tool (Mailchimp, Constant Contact): its audiences,
   mapping, preview, sync, and Communications' campaigns from the tool with their people**
   (the email tool family, `server/finance/emailMarketing.js`).
+- **Settings → Connections → QuickBooks and Xero, and Finance's bookkeeping card: the
+  connection, its mapping, Send to the books, the monthly agreement, QuickBooks's pending list
+  and its read (preview, save, undo), Xero's preview and sync, auto-sync on and off, and
+  Disconnect** (the bookkeeping family, `server/finance/bookkeeping.js`, with
+  `server/finance/connectionSeams.js`, which holds the sealer and Intuit's revoke that the
+  Connect buttons also use).
 
 ## Clicks to try for the next three nights
 
@@ -45,6 +51,13 @@ the PR that moves it.
    its people list opens with the same count as the campaign line. With no tool connected,
    the screen says so plainly, never a blank list.
 
+9. **QuickBooks's read** (needs a write, org_stagewalk only; the demonstration connection reads
+   nothing from Intuit). Open QuickBooks in Connections: the screen says plainly that it is the
+   example connection. Turn auto-sync on, then off (the off-path step): the switch shows what you
+   chose after a reload.
+10. **The monthly agreement.** Open the bookkeeping card's agreement for last month: the sentence
+    and the totals read as they did the night before.
+
 ## What could have broken nearby
 
 - Finance's overview and funds detail read `payoutReconcile` and the not-deposited rule,
@@ -54,8 +67,12 @@ the PR that moves it.
   `meetingBrief` through `routes/finance.js`, which now hands them to `server/finance/meetings.js`.
 - The daily email-tool pull (the job tick) calls `processEmailMarketing` through
   `routes/finance.js`, which hands it to `server/finance/emailMarketing.js`.
+- The hourly QuickBooks and Xero ticks call `processQboAutoSync`, `processQboAutoRead` and
+  `processXeroAutoSync` through `routes/finance.js`, which hands them to `server/finance/bookkeeping.js`.
+- The Connect buttons (still in `routes/finance.js`) seal tokens and revoke Intuit's through
+  `server/finance/connectionSeams.js`, mounted before anything else in finance.
 - The audit trail screen (`/audit/log`): Finance's audit log reads the same rows.
 
 ## Needs a write
 
-Clicks 2, 3 and 7 write. Run them in org_stagewalk only, never Harborlight.
+Clicks 2, 3, 7 and 9 write. Run them in org_stagewalk only, never Harborlight.

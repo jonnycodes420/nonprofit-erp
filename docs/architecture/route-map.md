@@ -762,11 +762,11 @@ None.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `GET /bookkeeping` | `routes/finance.js` | the handler itself |
-| `GET /bookkeeping/:id/agreement` | `routes/finance.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `POST /bookkeeping/:id/disconnect` | `routes/finance.js` | the handler itself |
-| `PUT /bookkeeping/:id/mapping` | `routes/finance.js` | the handler itself |
-| `POST /bookkeeping/:id/send` | `routes/finance.js` | the handler itself |
+| `GET /bookkeeping` | `server/finance/bookkeeping.js` | the handler itself |
+| `GET /bookkeeping/:id/agreement` | `server/finance/bookkeeping.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `POST /bookkeeping/:id/disconnect` | `server/finance/bookkeeping.js` | the handler itself |
+| `PUT /bookkeeping/:id/mapping` | `server/finance/bookkeeping.js` | the handler itself |
+| `POST /bookkeeping/:id/send` | `server/finance/bookkeeping.js` | the handler itself |
 | `PUT /calendar/events/:id` | `server/finance/meetings.js` | the handler itself |
 | `POST /calendar/events/:id/cancel` | `server/finance/meetings.js` | `server/donors/meetingEffects.js` revertMeeting()<br>`server/tasks/stewardMeetings.js` cancel(), keptInSteward()<br>→ `shared/numbers/orgTime.js` |
 | `POST /calendar/events/:id/dismiss` | `server/finance/meetings.js` | the handler itself |
@@ -828,7 +828,7 @@ None.
 | `DELETE /finance/transactions/:id` | `server/finance/ledger.js` | `routes/removal.js` removeThrough() |
 | `GET /financials` | `server/finance/ledger.js` | the handler itself |
 | `POST /financials/month` | `server/finance/ledger.js` | the handler itself |
-| `GET /mailbox` | `routes/finance.js` | `server/connections/checks.js` mailboxBadge()<br>`server/orgs/orgKind.js`<br>`server/shared/oauthFlow.js` oauthEnv()<br>→ `shared/numbers/orgTime.js` |
+| `GET /mailbox` | `routes/finance.js` | `server/connections/checks.js` mailboxBadge()<br>`server/shared/oauthFlow.js` oauthEnv()<br>→ `shared/numbers/orgTime.js` |
 | `POST /mailbox/:provider/pause` | `routes/finance.js` | the handler itself |
 | `POST /mailbox/:provider/sync` | `routes/finance.js` | the handler itself |
 | `POST /mailbox/forget` | `routes/finance.js` | the handler itself |
@@ -838,31 +838,31 @@ None.
 | `GET /oauth/:provider/callback` | `routes/finance.js` | `server/shared/publicUrl.js` oauthLandingUrl() |
 | `POST /oauth/:provider/complete` | `routes/finance.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/money/money.js`<br>`server/shared/oauthFlow.js` mailboxAddress(), oauthEnv(), stateMatches()<br>→ `shared/numbers/amount.js` |
 | `POST /oauth/:provider/disconnect` | `routes/finance.js` | the handler itself |
-| `POST /oauth/:provider/start` | `routes/finance.js` | `server/orgs/orgKind.js`<br>`server/shared/oauthFlow.js` oauthEnv(), signState() |
+| `POST /oauth/:provider/start` | `routes/finance.js` | `server/shared/oauthFlow.js` oauthEnv(), signState() |
 | `GET /oauth/status` | `routes/finance.js` | `server/shared/oauthFlow.js` oauthEnv() |
 | `POST /oauth/xero/tenant` | `routes/finance.js` | the handler itself |
-| `GET /qbo` | `routes/finance.js` | `server/finance/qboPause.js` pausedOf()<br>`server/orgs/orgKind.js` isDemoOrg() |
-| `PUT /qbo/auto-sync` | `routes/finance.js` | the handler itself |
-| `POST /qbo/auto-sync/run` | `routes/finance.js` | the handler itself |
-| `POST /qbo/lists` | `routes/finance.js` | `server/orgs/orgKind.js` isDemoOrg() |
-| `PUT /qbo/mapping` | `routes/finance.js` | `server/orgs/orgKind.js` |
-| `GET /qbo/pending` | `routes/finance.js` | `server/money/money.js`<br>`server/qbo/giftParts.js` landingsOf(), landsSentence(), loadLines(), partsOf()<br>→ `shared/numbers/amount.js`, `shared/numbers/fundLines.js` |
-| `POST /qbo/preview` | `routes/finance.js` | `server/orgs/orgKind.js` isDemoOrg() |
-| `GET /qbo/read` | `routes/finance.js` | `server/orgs/orgKind.js` |
-| `POST /qbo/read/auto/run` | `routes/finance.js` | the handler itself |
-| `POST /qbo/read/preview` | `routes/finance.js` | `server/orgs/orgKind.js` |
-| `GET /qbo/read/run` | `routes/finance.js` | the handler itself |
-| `POST /qbo/read/save` | `routes/finance.js` | `server/orgs/orgKind.js` |
-| `PUT /qbo/read/settings` | `routes/finance.js` | `server/orgs/orgKind.js` |
-| `POST /qbo/read/undo` | `routes/finance.js` | `server/imports/undoMoves.js` rowsFor() |
-| `POST /qbo/skip` | `routes/finance.js` | the handler itself |
-| `POST /qbo/sync` | `routes/finance.js` | the handler itself |
-| `GET /xero` | `routes/finance.js` | `server/money/money.js`<br>`server/orgs/orgKind.js` isDemoOrg()<br>`shared/numbers/orgTime.js` civilOf()<br>→ `shared/numbers/amount.js` |
-| `PUT /xero/auto-sync` | `routes/finance.js` | the handler itself |
-| `POST /xero/auto-sync/run` | `routes/finance.js` | the handler itself |
-| `PUT /xero/mapping` | `routes/finance.js` | the handler itself |
-| `POST /xero/preview` | `routes/finance.js` | the handler itself |
-| `POST /xero/sync` | `routes/finance.js` | the handler itself |
+| `GET /qbo` | `server/finance/bookkeeping.js` | `server/finance/qboPause.js` pausedOf()<br>`server/orgs/orgKind.js` isDemoOrg() |
+| `PUT /qbo/auto-sync` | `server/finance/bookkeeping.js` | the handler itself |
+| `POST /qbo/auto-sync/run` | `server/finance/bookkeeping.js` | the handler itself |
+| `POST /qbo/lists` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` isDemoOrg() |
+| `PUT /qbo/mapping` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` |
+| `GET /qbo/pending` | `server/finance/bookkeeping.js` | `server/qbo/giftParts.js` landingsOf(), landsSentence(), loadLines(), partsOf()<br>→ `shared/numbers/fundLines.js` |
+| `POST /qbo/preview` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` isDemoOrg() |
+| `GET /qbo/read` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` |
+| `POST /qbo/read/auto/run` | `server/finance/bookkeeping.js` | the handler itself |
+| `POST /qbo/read/preview` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` |
+| `GET /qbo/read/run` | `server/finance/bookkeeping.js` | the handler itself |
+| `POST /qbo/read/save` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` |
+| `PUT /qbo/read/settings` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` |
+| `POST /qbo/read/undo` | `server/finance/bookkeeping.js` | `server/imports/undoMoves.js` rowsFor() |
+| `POST /qbo/skip` | `server/finance/bookkeeping.js` | the handler itself |
+| `POST /qbo/sync` | `server/finance/bookkeeping.js` | the handler itself |
+| `GET /xero` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` isDemoOrg()<br>`shared/numbers/orgTime.js` civilOf() |
+| `PUT /xero/auto-sync` | `server/finance/bookkeeping.js` | the handler itself |
+| `POST /xero/auto-sync/run` | `server/finance/bookkeeping.js` | the handler itself |
+| `PUT /xero/mapping` | `server/finance/bookkeeping.js` | the handler itself |
+| `POST /xero/preview` | `server/finance/bookkeeping.js` | the handler itself |
+| `POST /xero/sync` | `server/finance/bookkeeping.js` | the handler itself |
 
 ## give
 
