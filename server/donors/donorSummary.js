@@ -166,7 +166,33 @@ async function inBatches(ids, fn) {
   const all = [...new Set((ids || []).filter(Boolean))];
   for (let i = 0; i < all.length; i += BATCH) await fn(all.slice(i, i + BATCH));
 }
-const recomputeSummaries = (run, orgId, ids) => inBatches(ids, part => run(DONOR_SUMMARY_UPDATE("AND d.id = ANY($2)"), [orgId, part]));
+// RACE-2 · TWO RECOMPUTES FOR ONE PERSON NEVER LOSE A GIFT. CI, 8 Dec (#672): ten gifts
+// posted to one person at once left total_giving at $151.00 over 9 gifts; the rows
+// say $185.00 over 11. The UPDATE above is one statement, and under READ COMMITTED
+// its SUM is read from the snapshot taken when it starts. A recompute that started
+// before another person's gift committed waited on the row the other recompute held,
+// then wrote its older sum over the newer one (Postgres re-checks the WHERE on the
+// new row, never the SET's subquery). So each batch now locks its people first, in
+// id order (one order for every writer, so two batches cannot deadlock), and the
+// UPDATE that follows is a new statement whose snapshot comes after every earlier
+// writer committed. A lock lasts only as long as a transaction: the pool's own
+// query/run outside one is wrapped in one here; a caller already in a transaction
+// (an import, a merge's client) keeps the lock until it commits, on its own
+// connection, which is the one that can see its uncommitted gifts.
+const LOCK_PEOPLE = `SELECT id FROM donors WHERE org_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE`;
+function recomputeSummaries(run, orgId, ids) {
+  const Q = require("../db/query");
+  const people = [...new Set((ids || []).filter(Boolean))].sort();
+  const body = () => inBatches(people, async part => {
+    await run(LOCK_PEOPLE, [orgId, part]);
+    return run(DONOR_SUMMARY_UPDATE("AND d.id = ANY($2)"), [orgId, part]);
+  });
+  const thePool = run === Q.run || run === Q.query;
+  // A pinned background pass (withPinnedClient) holds one connection and opens no
+  // transaction; it keeps that, and its lock lasts the statement, as before.
+  if (thePool && !Q.inAmbientTransaction() && !Q.pinnedClient()) return Q.withAmbientTransaction(body);
+  return body();
+}
 const keepImportedTotalsFor = (run, orgId, ids, words, today, importId = null) => inBatches(ids, part => run(KEEP_IMPORTED_TOTAL, [orgId, part, words, today, importId || null]));
 
 module.exports = { SUMMARY_OF, BATCH, recomputeSummaries, keepImportedTotalsFor, DONOR_SUMMARY_UPDATE, DONOR_SUMMARY_DIFF, KEEP_IMPORTED_TOTAL, LAST_GIFT_ORDER, SOFT_CREDIT_RESIZE, IMPORTED_FIRST };

@@ -375,7 +375,11 @@ async function reset() {
     && fast.body.card && fast.body.card.status === "confirmed" && !!fast.body.thankYouDraft, { ms9, status: fast.status });
   // FIX-57: counted exactly now, 34 on 78e156e every run; the planted defect
   // (confirm without deferTriggers) is 64. The limit leaves room for growth.
-  ok(`§9 the answer waits on the gift, its draft and the card only: at most 45 statements (${n9})`, n9 <= 45, n9);
+  // RACE-2 (8 Dec, Jonathan's call): 45 -> 48. Main read exactly 45; the
+  // stored total now locks the person in a transaction before it is rewritten
+  // (server/donors/donorSummary.js), which is BEGIN, the FOR UPDATE and COMMIT:
+  // 48 every run. Without them two gifts at once lost one from the stored total.
+  ok(`§9 the answer waits on the gift, its draft and the card only: at most 48 statements (${n9})`, n9 <= 48, n9);
   await api("GET", `/capture/${oc.id}/settled`, tok);
   // SIGNAL-1: the group's starting line comes from the after-change step on the
   // queue, and the confirm was a raw fetch, so drain the queue before reading it.
