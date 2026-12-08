@@ -14,4 +14,6 @@ This is the standing loop for every build. It formalizes how the class builds (L
 
 **Realtime verification (from 30 Nov).** Jarvis watches staging continuously. When a build lands, Jarvis tests the domains it changed right away and issues a GATE-1 verdict (PASS, PARTLY or FAIL), so verdicts don't wait for the nightly fleet.
 
+**How a build merges (QUEUE-1), for every brief's footer.** Push, and when the PR's own checks are green it joins the merge queue, which tests it on top of main plus everything ahead of it and merges it. Builds stop merging main in by hand to stay current; they merge main in only when there's a real conflict. A PR the queue ejects gets the merge report as a comment and goes back to its author.
+
 **What every brief carries:** the invariant sentence as its title; "Invariants touched"; the class; Jarvis's acceptance checks verbatim, with fleet IDs; "Fleet IDs closed"; whether it's a move or a change (never both); and, for any new figure, its single source.

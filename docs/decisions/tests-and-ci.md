@@ -3,6 +3,24 @@
 Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a deploy, or the local scratch stack.
 
 ## Rules
+- **A green PR lands through the merge queue (QUEUE-1).** `main-protection` requires a merge queue
+  (squash, groups of 1 to 5, 75-minute timeout) instead of "up to date with main". `automerge.yml`
+  enqueues a PR when its own `test` passes; the queue runs `ci.yml` on a `merge_group` event against
+  main plus every PR ahead, and `test` judges that run by the same SIGNAL-1 rules as a PR's (a retry
+  pass is red, a dead shard is red, quarantine applies). Nothing deploys from a queue run; the
+  queue's merge is an ordinary push to main, so `deploy-staging` runs once per merge SHA, the tree
+  check trusts the queue run's tree, and STAGE-3's overnight hold applies as before. A red queue run
+  ejects the PR, and the `Tell an ejected PR which suite` step comments the merge report on it (only
+  if it has actually left the queue: an entry behind a failed one is re-queued, not ejected).
+  `keep-current.yml` exits when main has a `merge_queue` rule and is the fallback if it is removed.
+  Builds don't merge main in to stay current; only for a real conflict.
+- **Every check a ruleset might require runs on `merge_group` (QUEUE-1).** A required check that
+  never reports on the queue's commit stalls the queue forever. `ci.yml` (`test`) and `codeql.yml`
+  run there. `invariants/approved` is a commit status judged on the PR's head *before* it can enter
+  (automerge does not enqueue a PR without it); on `merge_group`, `invariants.yml`'s `queue` job
+  copies the queued PR's head status onto the queue's commit (success only if it was success, else
+  failure, never pending). A new workflow that might be required adds `merge_group:
+  types: [checks_requested]`; `tests/pipe1-pipeline.test.js` checks the ones we have.
 - **Every sentence in `docs/INVARIANTS.md` is guarded, and a guard says which (GATE-1).** A test that
   guards a sentence has `// guards: INV-<n>` in its opening comment, and the sentence lists it under
   "Guarded by". `scripts/ci/invariants-check.js` (guards job) fails either side missing. A new sentence

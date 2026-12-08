@@ -11,6 +11,11 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # QUEUE-1 · If CodeQL is ever made a required check on main, the merge queue waits for it on
+  # the queue's own commit; without this trigger it would never report there and the queue
+  # would stall forever. It costs one analysis per queued PR.
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: "17 6 * * 1" # weekly Monday sweep, catches new query packs
 jobs:
