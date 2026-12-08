@@ -11,7 +11,7 @@ import { RecordLink, useUrlWriter } from "./RecordLink";
 import { tabHref, urlParam, donorHref } from "../lib/appUrls";
 import LettersButton from "./letters/LettersButton";   // LETTERS-1
 import { EventPageEditor } from "./EventPageEditor";
-import { SaveAsGroup } from "./Groups";
+import { SaveAsGroup } from "./groups/GroupPickers";
 import { Figure } from "./Figure";
 import EventRaised, { EventStory, peopleLine } from "./EventRaised";   // HOME-3 · FUNDRAISING-2 · EVENTS-3
 import { eventProgress, attendanceRate, seatingChart, nameTags, parties, seatFit, EVENT_FIGURES } from "../../../shared/eventShape";

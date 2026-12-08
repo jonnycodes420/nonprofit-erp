@@ -29,7 +29,7 @@ run(async () => {
   ok("a single gift in the last 12 months is still not judged", recent.notJudged === 1 && recent.groups.find(g => g.key === "gone").count === 3, { notJudged: recent.notJudged });
 
   const src = f => fs.readFileSync(path.join(ROOT, f), "utf8");
-  const tools = src("client/src/marketing/pages/tools.jsx"), help = src("shared/helpDocs.js");
+  const tools = src("client/src/marketing/pages/tools.jsx"), help = src("shared/help/docs.json");
   ok("the FAQ says the one rule", /gave before but not in the last 12 months is lapsed and listed as Probably gone, even with one gift on file/.test(tools));
   ok("the help article says the same rule", /Probably gone: lapsed, which means they gave before but not in the last 12 months\. A donor with one gift on file counts too\./.test(help)
     && !/A donor with only one gift has no usual time to be past, so they are counted as not judged/.test(help));

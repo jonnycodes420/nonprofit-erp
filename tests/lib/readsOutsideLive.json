@@ -46,6 +46,7 @@
   "components/GrantReports.jsx",
   "components/Grants.jsx",
   "components/Groups.jsx",
+  "components/groups/GroupPickers.jsx",
   "components/HowDidItDo.jsx",
   "components/ImportUndo.jsx",
   "components/InboxConnect.jsx",

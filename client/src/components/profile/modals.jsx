@@ -11,7 +11,7 @@ import { track } from "../../lib/analyticsDoor";   // ANALYTICS-1
 import { errorMessage } from "../../lib/domainError";
 import { AttachFileField, uploadAttachment } from "../ProfileTimelineParts";
 import { MONTHS as BIRTH_MONTHS } from "../../../../shared/birthday.js";
-import { stageTone } from "./profileShared";
+import { stageTone } from "./stageTone";   // SPLIT-6: not profileShared, which pulls the profile rail
 import { nextYearlyOn, recurPhrase } from "../../../../shared/taskShape.js";
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 

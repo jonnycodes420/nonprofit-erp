@@ -55,7 +55,7 @@ async function safe2Receipt({ ok, api, q, freshOrg, importJob, surfaces, BASE })
   await surfaces(ORG, { step: "§S6 after the restore import", importId: again.importId, token: tok });
 
   // The help articles say Undo is on every receipt for 30 days.
-  const help = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "shared", "helpArticles.js"), "utf8");
+  const help = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "shared", "help", "articles.json"), "utf8");
   ok("§S6 no help article says the Imports page does not undo an import", !/does not undo an import/.test(help) && /Every receipt there has Undo for 30 days/.test(help));
 }
 

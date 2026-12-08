@@ -17,7 +17,7 @@ import { T, Card } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { cellText, centsOf, footCents, footCount, sortValue, nextSort, sortRows, splitHandlerRows } from "../lib/reportFormat";
 import { DonorLink, useUrlWriter } from "./RecordLink";
-import { SaveAsGroup } from "./Groups";   // FLOWS-5: list reports save their people
+import { SaveAsGroup } from "./groups/GroupPickers";   // FLOWS-5: list reports save their people
 import { listReportOf, listGroupName } from "../lib/listReports";
 import { ReportActions } from "./reports/ReportActions";   // REPORTS-6 item 2: do something with these people
 import { ScheduleButton } from "./reports/ScheduleDialog";   // REPORTS-6 item 1: send it on a schedule

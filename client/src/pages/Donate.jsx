@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import * as RATES from "../../../shared/processingRates.js";
 import { emailStepSentence } from "../../../shared/giftStartWords.js";
 import { useParams } from "react-router-dom";
-import { API } from "../api";
+import { API } from "../lib/apiBase";   // SPLIT-6
 import { T, fmtMoney } from "./publicTheme";
 import { fmtFull } from "../lib/money";
 import { resolvePairing, cardChrome, THEME_DEFAULTS } from "../lib/portalTheme";

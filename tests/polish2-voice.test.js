@@ -55,7 +55,7 @@ async function wipe() {
 // action of logging a conversation. Comments are skipped.
 function logLabels() {
   const hits = [];
-  const files = [path.join(ROOT, "shared", "helpArticles.js")];
+  const files = [path.join(ROOT, "shared", "help", "articles.json")];   // SPLIT-6: help is data
   const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
     const p = path.join(d, e.name);
     if (e.isDirectory()) { if (e.name !== "marketing") walk(p); } else if (/\.(jsx?|mjs)$/.test(e.name)) files.push(p);

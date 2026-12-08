@@ -90,7 +90,7 @@ const ALL = Object.values(SRC_TEXT).join("\n");
 // CONTENT-1b · pages the site serves from outside client/src/marketing: the
 // help centre and What's new. They are prerendered and crawled like the rest,
 // so the competitor and outcome-word rules read them too.
-const SERVED_TEXT = { "shared/helpArticles.js": fs.readFileSync(path.join(ROOT, "shared", "helpArticles.js"), "utf8"),
+const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROOT, "shared", "help", "articles.json"), "utf8"),   // SPLIT-6: help is data
   ...Object.fromEntries(fs.readdirSync(path.join(ROOT, "docs", "changelog")).filter(f => f.endsWith(".md")).map(f => ["docs/changelog/" + f, fs.readFileSync(path.join(ROOT, "docs", "changelog", f), "utf8")])) };
 
 (async () => {
@@ -313,7 +313,7 @@ const SERVED_TEXT = { "shared/helpArticles.js": fs.readFileSync(path.join(ROOT, 
     const app = fs.readFileSync(path.join(ROOT, "client", "src", "App.jsx"), "utf8");
     const routed = [...new Set([...app.matchAll(/tab==="([a-z_-]+)"&&/g)].map(m => m[1]))];
     const { ALL_NAV_IDS } = await import("../client/src/lib/navGroups.js");
-    const { HELP_ARTICLES } = await import("../shared/helpArticles.js");
+    const HELP_ARTICLES = JSON.parse(fs.readFileSync(path.join(ROOT, "shared", "help", "articles.json"), "utf8"));   // SPLIT-6
     const covered = new Set(HELP_ARTICLES.flatMap(a => a.screens || []));
     const missing = [...new Set([...routed, ...ALL_NAV_IDS])].filter(id => !covered.has(id));
     ok("every app screen maps to a help article", missing.length === 0, missing);

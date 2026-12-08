@@ -5,16 +5,31 @@
 // from Steward's own sources and this organization's own facts, cites them,
 // ends on the screen to go to, and "Talk to Jonathan" is one tap. It only
 // reads; the screen button takes the person where they do it themselves.
-import { useState } from "react";
+//
+// SPLIT-6: the articles are data, not code. They are two JSON files
+// (shared/help/articles.json, HELP-1's; shared/help/docs.json, SUPPORT-1's,
+// built from docs/help), served as static files and fetched when the panel
+// first opens, so no bundle carries the article text. The help center on the
+// website and the server's Ask Steward read the same two files.
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import { T } from "./shared";
-import { HELP_ARTICLES } from "../../../shared/helpArticles.js";
-import { HELP_DOCS } from "../../../shared/helpDocs.js";
 import { SupportChat } from "./SupportChat";
+import articlesUrl from "../../../shared/help/articles.json?url";
+import docsUrl from "../../../shared/help/docs.json?url";
 
-// Every article the help center has: HELP-1's, and SUPPORT-1's written in docs/help.
-export const ALL_ARTICLES = [...HELP_ARTICLES, ...HELP_DOCS];
+// Both files, once per page load; a failed fetch is tried again on the next open.
+let helpData = null;
+function loadHelp() {
+  if (!helpData) {
+    const get = url => fetch(url).then(r => { if (!r.ok) throw new Error("help " + r.status); return r.json(); });
+    helpData = Promise.all([get(articlesUrl), get(docsUrl)])
+      .then(([articles, docs]) => ({ articles, docs }))
+      .catch(e => { helpData = null; throw e; });
+  }
+  return helpData;
+}
 
 const box = { background: T.white, borderRadius: 14, padding: "14px 16px" };
 const label = { fontSize: 11, color: T.ink3, fontWeight: 700 };
@@ -22,11 +37,11 @@ const btn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8
 
 // The article written for exactly this screen wins over one that covers it
 // along with others (Auctions has its own now, beside Fundraising's).
-export function articleForScreen(screen) {
+export function articleForScreen(screen, { articles, docs }) {
   const s = String(screen || "");
-  return HELP_DOCS.find(a => (a.screens || []).includes(s))
-    || HELP_ARTICLES.find(a => (a.screens || []).includes(s))
-    || HELP_ARTICLES.find(a => (a.screens || []).includes(s.split(":")[0]))
+  return docs.find(a => (a.screens || []).includes(s))
+    || articles.find(a => (a.screens || []).includes(s))
+    || articles.find(a => (a.screens || []).includes(s.split(":")[0]))
     || null;
 }
 
@@ -56,11 +71,19 @@ export function Article({ a, onFeedback }) {
 }
 
 export function HelpPanel({ screen, onClose }) {
-  const [current, setCurrent] = useState(() => articleForScreen(screen));
+  // help: null while the articles load, false if they could not, else { articles, docs }
+  const [help, setHelp] = useState(null);
+  const [current, setCurrent] = useState(null);
+  useEffect(() => {
+    let live = true;
+    loadHelp().then(h => { if (!live) return; setHelp(h); setCurrent(articleForScreen(screen, h)); }).catch(() => { if (live) setHelp(false); });
+    return () => { live = false; };
+  }, [screen]);
   const navigate = useNavigate();
   const send = (path, body) => apiFetch(path, { method: "POST", body: JSON.stringify(body) });
   const openRoute = route => { onClose && onClose(); navigate(route); };
-  const openArticle = slug => setCurrent(ALL_ARTICLES.find(a => a.slug === slug) || current);
+  // Every article the help center has: HELP-1's, and SUPPORT-1's written in docs/help.
+  const openArticle = slug => setCurrent((help ? [...help.articles, ...help.docs] : []).find(a => a.slug === slug) || current);
   return (
     <div role="dialog" aria-label="Help" data-testid="help-panel" onClick={onClose}
       style={{ position: "fixed", inset: 0, background: "rgba(15,26,18,0.35)", zIndex: 400, display: "flex", justifyContent: "flex-end" }}>
@@ -71,7 +94,10 @@ export function HelpPanel({ screen, onClose }) {
         </div>
         <SupportChat screen={screen} send={send} onOpenRoute={openRoute} onOpenArticle={openArticle} />
         <div style={box}>
-          {current ? <Article a={current} /> : <div style={{ fontSize: 14, color: T.ink3 }}>There is no article for this screen yet. Ask above, or talk to Steward.</div>}
+          {current ? <Article a={current} />
+            : help === null ? <div role="status" style={{ fontSize: 14, color: T.ink3 }}>Loading the article for this screen…</div>
+            : help === false ? <div role="alert" style={{ fontSize: 14, color: T.ink3 }}>The help articles didn't load. Ask above, or open the help center.</div>
+            : <div style={{ fontSize: 14, color: T.ink3 }}>There is no article for this screen yet. Ask above, or talk to Steward.</div>}
         </div>
         <a href={current ? `/help/${current.slug}` : "/help"} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: T.greenDk }}>Open the help center</a>
       </div>
