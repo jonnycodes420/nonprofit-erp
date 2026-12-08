@@ -21,6 +21,9 @@ the PR that moves it.
 - **Settings → Connections → the email tool (Mailchimp, Constant Contact): its audiences,
   mapping, preview, sync, and Communications' campaigns from the tool with their people**
   (the email tool family, `server/finance/emailMarketing.js`).
+- **Settings → Connections: the Connect buttons and their return from the provider, the
+  mailbox and calendar connections, the giving-source connections, the status of each, and
+  Disconnect** (the connections family, `server/finance/connections.js`).
 - **Settings → Connections → QuickBooks and Xero, and Finance's bookkeeping card: the
   connection, its mapping, Send to the books, the monthly agreement, QuickBooks's pending list
   and its read (preview, save, undo), Xero's preview and sync, auto-sync on and off, and
@@ -67,6 +70,11 @@ the PR that moves it.
     not-deposited figure drop by their total, then press Undo (the off-path step): the figure
     returns to what it was.
 
+13. **Settings → Connections.** Open Connections: every tile shows the status it showed the
+    night before (connected, not connected, needs attention), with the same words. Press
+    Connect on a provider you will not finish (the off-path step): the provider's page opens,
+    and pressing back returns to Connections with nothing changed.
+
 ## What could have broken nearby
 
 - The ledger family reads `payoutReconcile` and the not-deposited rule from the overview
@@ -78,7 +86,9 @@ the PR that moves it.
   `routes/finance.js`, which hands it to `server/finance/emailMarketing.js`.
 - The hourly QuickBooks and Xero ticks call `processQboAutoSync`, `processQboAutoRead` and
   `processXeroAutoSync` through `routes/finance.js`, which hands them to `server/finance/bookkeeping.js`.
-- The Connect buttons (still in `routes/finance.js`) seal tokens and revoke Intuit's through
+- The mailbox and calendar syncs read `accessTokenFor` through `routes/finance.js`, which
+  hands it to `server/finance/connections.js`.
+- The Connect buttons (`server/finance/connections.js`) seal tokens and revoke Intuit's through
   `server/finance/connectionSeams.js`, mounted before anything else in finance.
 - The audit trail screen (`/audit/log`): Finance's audit log reads the same rows.
 

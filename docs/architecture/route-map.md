@@ -828,19 +828,19 @@ None.
 | `DELETE /finance/transactions/:id` | `server/finance/ledger.js` | `routes/removal.js` removeThrough() |
 | `GET /financials` | `server/finance/ledger.js` | the handler itself |
 | `POST /financials/month` | `server/finance/ledger.js` | the handler itself |
-| `GET /mailbox` | `routes/finance.js` | `server/connections/checks.js` mailboxBadge()<br>`server/shared/oauthFlow.js` oauthEnv()<br>→ `shared/numbers/orgTime.js` |
-| `POST /mailbox/:provider/pause` | `routes/finance.js` | the handler itself |
-| `POST /mailbox/:provider/sync` | `routes/finance.js` | the handler itself |
-| `POST /mailbox/forget` | `routes/finance.js` | the handler itself |
-| `POST /mailbox/never-log` | `routes/finance.js` | the handler itself |
-| `DELETE /mailbox/never-log/:id` | `routes/finance.js` | the handler itself |
+| `GET /mailbox` | `server/finance/connections.js` | `server/connections/checks.js` mailboxBadge()<br>`server/shared/oauthFlow.js` oauthEnv()<br>→ `shared/numbers/orgTime.js` |
+| `POST /mailbox/:provider/pause` | `server/finance/connections.js` | the handler itself |
+| `POST /mailbox/:provider/sync` | `server/finance/connections.js` | the handler itself |
+| `POST /mailbox/forget` | `server/finance/connections.js` | the handler itself |
+| `POST /mailbox/never-log` | `server/finance/connections.js` | the handler itself |
+| `DELETE /mailbox/never-log/:id` | `server/finance/connections.js` | the handler itself |
 | `GET /meetings/by-staff` | `server/finance/meetings.js` | `server/figures/index.js` figureValue()<br>→ `server/figures/donors.js`, `server/figures/engine.js`, `server/figures/events.js`, `server/figures/gifts.js`, `server/figures/grants.js`, `server/figures/mail.js`, `server/figures/majorGifts.js`, `server/figures/pledges.js`, `server/figures/recurring.js`, `server/figures/registry.js`, `server/figures/reports.js` |
-| `GET /oauth/:provider/callback` | `routes/finance.js` | `server/shared/publicUrl.js` oauthLandingUrl() |
-| `POST /oauth/:provider/complete` | `routes/finance.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/money/money.js`<br>`server/shared/oauthFlow.js` mailboxAddress(), oauthEnv(), stateMatches()<br>→ `shared/numbers/amount.js` |
-| `POST /oauth/:provider/disconnect` | `routes/finance.js` | the handler itself |
-| `POST /oauth/:provider/start` | `routes/finance.js` | `server/shared/oauthFlow.js` oauthEnv(), signState() |
-| `GET /oauth/status` | `routes/finance.js` | `server/shared/oauthFlow.js` oauthEnv() |
-| `POST /oauth/xero/tenant` | `routes/finance.js` | the handler itself |
+| `GET /oauth/:provider/callback` | `server/finance/connections.js` | `server/shared/publicUrl.js` oauthLandingUrl() |
+| `POST /oauth/:provider/complete` | `server/finance/connections.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/shared/oauthFlow.js` mailboxAddress(), oauthEnv(), stateMatches() |
+| `POST /oauth/:provider/disconnect` | `server/finance/connections.js` | the handler itself |
+| `POST /oauth/:provider/start` | `server/finance/connections.js` | `server/shared/oauthFlow.js` oauthEnv(), signState() |
+| `GET /oauth/status` | `server/finance/connections.js` | `server/shared/oauthFlow.js` oauthEnv() |
+| `POST /oauth/xero/tenant` | `server/finance/connections.js` | the handler itself |
 | `GET /qbo` | `server/finance/bookkeeping.js` | `server/finance/qboPause.js` pausedOf()<br>`server/orgs/orgKind.js` isDemoOrg() |
 | `PUT /qbo/auto-sync` | `server/finance/bookkeeping.js` | the handler itself |
 | `POST /qbo/auto-sync/run` | `server/finance/bookkeeping.js` | the handler itself |
@@ -953,7 +953,7 @@ None.
 | `DELETE /giving-sources/:id` | `server/give/sources.js` | the handler itself |
 | `PATCH /giving-sources/:id` | `server/give/sources.js` | the handler itself |
 | `POST /giving-sources/:id/fund` | `server/give/sources.js` | the handler itself |
-| `POST /giving-sources/:id/square-locations` | `server/give/sources.js` | `routes/finance.js` accessTokenFor()<br>→ `server/figures/index.js` |
+| `POST /giving-sources/:id/square-locations` | `server/give/sources.js` | `routes/finance.js` accessTokenFor() |
 | `POST /giving-sources/:id/sync` | `server/give/sources.js` | the handler itself |
 | `POST /giving-sources/:id/sync-fixture` | `server/give/sources.js` | the handler itself |
 | `GET /giving-sources/duplicates` | `server/give/sources.js` | the handler itself |

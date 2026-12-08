@@ -4,7 +4,7 @@
   "counts": {
     "client/src/components/DonorProfile.jsx": 244,
     "db.js": 47,
-    "routes/finance.js": 940,
+    "routes/finance.js": 64,
     "routes/give.js": 76,
     "server.js": 22,
     "server/db/ddl/part7.js": 1197
