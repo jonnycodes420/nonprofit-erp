@@ -52,7 +52,7 @@ function NoteLine({ n, onAct, onOpen, busy, onDismiss, onAnswer, onGift }) {
       {n.undoable && <button type="button" data-testid="atlas-note-undo" disabled={busy} onClick={() => onAct(`/atlas/actions/${n.id}/undo`)} style={small(false)}>Undo</button>}
       {/* POLISH-15 item 5: a saved proposal takes back everything it wrote, by Atlas's own "Undo all of it" path. */}
       {!n.undoable && n.undoAll && n.requestId && <button type="button" data-testid="atlas-note-undo-all" disabled={busy} onClick={() => onAct(`/atlas/${encodeURIComponent(n.requestId)}/undo`)} style={small(false)}>Undo all</button>}
-      {n.waits && TAP[n.kind] && <button type="button" data-testid="atlas-note-tap" disabled={busy} onClick={() => (n.kind === "gift" && onGift ? onGift(n) : onAct(`/atlas/actions/${n.id}/yes`))} style={small(true)}>{TAP[n.kind]}</button>}
+      {n.waits && TAP[n.kind] && <button type="button" data-testid="atlas-note-tap" disabled={busy} onClick={() => ((n.kind === "gift" || n.kind === "pledge") && onGift ? onGift(n) : onAct(`/atlas/actions/${n.id}/yes`, { cardToken: n.token }))} style={small(true)}>{TAP[n.kind]}</button>}
       {n.waits && n.kind === "question" && onAnswer && <button type="button" data-testid="atlas-note-answer" disabled={busy} onClick={() => onAnswer(n)} style={small(true)}>Answer</button>}
       {letGoPath(n) && <button type="button" data-testid="atlas-note-letgo" aria-label={DISMISS_SAYS[n.kind] || "Dismiss"} title={DISMISS_SAYS[n.kind] || "Dismiss"} disabled={busy} onClick={() => onAct(letGoPath(n))}
         style={{ ...small(false), minWidth: 30 }}>Dismiss</button>}
@@ -82,9 +82,9 @@ export function AtlasNote({ place, id = null, onNavigate, style }) {
     if (notes.every(n => !n.waits)) { clearTimeout(timer.current); timer.current = setTimeout(() => setFading(true), 9000); }
   }, [notes]);
   if (!notes.length) return null;
-  const act = async path => {
+  const act = async (path, body) => {
     setBusy(true);
-    try { await apiFetch(path, { method: "POST", body: "{}" }); told(); await load(); } catch { /* the line stays as it was */ }
+    try { await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) }); told(); await load(); } catch { /* the line stays as it was */ }
     setBusy(false);
   };
   const open = onNavigate ? link => { const t = followLink(link); if (t) onNavigate(t[0], t[1]); } : null;
@@ -141,7 +141,7 @@ export function AtlasBell({ onNavigate }) {
     return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("pointerdown", onDown, true); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-  const act = async path => { setBusy(true); try { await apiFetch(path, { method: "POST", body: "{}" }); told(); await load(); } catch { /* unchanged */ } setBusy(false); };
+  const act = async (path, body) => { setBusy(true); try { await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) }); told(); await load(); } catch { /* unchanged */ } setBusy(false); };
   const go = link => { const t = followLink(link); if (t && onNavigate) { setOpen(false); onNavigate(t[0], t[1]); } };
   const answer = n => { setOpen(false); openTellSteward(null, { requestId: n.requestId }); };
   const n = data.waiting || 0;

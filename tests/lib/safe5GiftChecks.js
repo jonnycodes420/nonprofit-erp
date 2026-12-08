@@ -75,11 +75,11 @@ async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   const line = (((r && r.request) || {}).lines || []).find(l => l.kind === "gift");
   const bare = line ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, {}) : { body: {} };
   const sheet = bare.body && bare.body.sheet;
-  const yA = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { confirm: { amount: sheet.amount, date: sheet.date } }) : { status: 0, body: {} };
+  const yA = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { cardToken: line.token, confirm: { amount: sheet.amount, date: sheet.date } }) : { status: 0, body: {} };
   const atlasGifts = () => count(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, atlasP]);
   ok("§S5.1 Atlas's suggested $750,000, confirmed, asks and writes nothing", !!line && yA.status === 409 && yA.body.code === "far_outside" && (await atlasGifts()) === 0,
     { line: !!line, status: yA.status, body: yA.body });
-  const yB = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { confirm: { amount: sheet.amount, date: sheet.date }, confirmFarOutside: true }) : { status: 0 };
+  const yB = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { cardToken: line.token, confirm: { amount: sheet.amount, date: sheet.date }, confirmFarOutside: true }) : { status: 0 };
   ok("§S5.1 …\"Record it\" records it", yB.status === 200 && (await atlasGifts()) === 1, { status: yB.status, body: yB.body });
 
   // 1e. An org with no pattern yet asks nothing of a new person's first large gift.

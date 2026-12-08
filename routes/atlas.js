@@ -230,10 +230,12 @@ async function logAction(req, a) {
      "system:atlas", atlasName(), who.id, who.name, RS.auditQuestion(req.atlasQuestion)]);   // ATLAS-8 item 6: what she asked
   return id;
 }
+const CT = require("../server/atlas/cardToken");   // ATLAS-21 item 1: Not now is a hard no
 function actionOut(r) {
   return { id: r.id, requestId: r.request_id, kind: r.kind, state: r.state, line: r.line, donorId: r.donor_id, place: r.place, placeId: r.place_id,
     link: j(r.link), waits: r.waits === true && r.state === "waiting", undoable: r.undoable === true && r.state === "done", by: r.actor_name,
-    forName: r.created_by_name, at: r.created_at, seenAt: r.seen_at };
+    forName: r.created_by_name, at: r.created_at, seenAt: r.seen_at,
+    ...(r.waits === true && r.state === "waiting" && r.card_id ? { token: CT.tokenFor(r.org_id, r.request_id, r.card_id) } : {}) };   // ATLAS-21: the card's own token
 }
 async function requestOut(orgId, id) {
   const [m] = await query("SELECT * FROM voice_memos WHERE id=? AND org_id=?", [id, orgId]);
@@ -1268,16 +1270,16 @@ app.post("/atlas/actions/:id/yes", requireAuth, checkWriteAccess, wrap(async (re
   if (!a) return res.status(404).json({ error: "Not found" });
   // Done another way since it was asked: write that down, and never do it twice.
   if (a.state === "waiting" && await settleWaiting(orgId, [a])) a = await actionRow(orgId, a.id);
-  if (a.state !== "waiting" || !a.card_id) return res.status(409).json({ error: "not_waiting", sentence: a.state === "done" ? "This one is already done." : "This one isn't waiting for you." });
+  if (a.state !== "waiting" || !a.card_id) return res.status(409).json({ error: "not_waiting", sentence: a.state === "done" ? "This one is already done." : a.state === "discarded" ? CT.REFUSE.said_no.sentence : "This one isn't waiting for you." });
   if (a.kind === "draft") return res.status(400).json({ error: "open_the_draft", sentence: "Open the draft to read it and send it yourself." });
   // ATLAS-15 item 2: a gift is written only after she confirms its amount, date and source (giftConfirm.js).
   let confirm = null;
-  if (a.kind === "gift") {
-    const c = GC.readConfirm(req.body, await atlasToday(orgId));
+  if (a.kind === "gift" || a.kind === "pledge") {   // ATLAS-21: a pledge confirms too
+    const c = GC.readConfirm(req.body, await atlasToday(orgId), a.kind);
     if (c.error) return res.status(c.error === "confirm_first" ? 409 : 400).json({ ...c, sheet: await GC.sheet({ query, parse: j }, orgId, a, await atlasToday(orgId)) });
     confirm = c;
   }
-  const r = await asHer(req, "POST", `/voice/memos/${a.request_id}/cards/${a.card_id}/yes`, { ...(confirm ? { confirm: req.body.confirm } : {}), ...(req.body && req.body.confirmFarOutside === true ? { confirmFarOutside: true } : {}),
+  const r = await asHer(req, "POST", `/voice/memos/${a.request_id}/cards/${a.card_id}/yes`, { cardToken: req.body && req.body.cardToken, ...(confirm ? { confirm: req.body.confirm } : {}), ...(req.body && req.body.confirmFarOutside === true ? { confirmFarOutside: true } : {}),
     ...(req.body && req.body.confirmOnFile === true ? { confirmOnFile: true } : {}) });   // SAFE-5 item 1; SAFE-6: and already on file   // her words, read again by the card route's same reader
   // The card may have been decided even when the answer is an error (the gift
   // was recorded and a follow-on failed): the line follows the card either way.
@@ -1299,7 +1301,9 @@ app.post("/atlas/:id/all", requireAuth, checkWriteAccess, wrap(async (req, res) 
   const orgId = req.user.orgId;
   const [m] = await query("SELECT id FROM voice_memos WHERE id=? AND org_id=? AND source LIKE 'atlas%'", [req.params.id, orgId]);
   if (!m) return res.status(404).json({ error: "Not found" });
-  const r = await asHer(req, "POST", `/voice/memos/${m.id}/all`, {});
+  const shown = req.body && req.body.tokens && typeof req.body.tokens === "object" ? req.body.tokens : {};   // ATLAS-21: actionId -> the token each line showed
+  const rows = await query("SELECT id, card_id FROM atlas_actions WHERE org_id=? AND request_id=? AND card_id IS NOT NULL", [orgId, m.id]);
+  const r = await asHer(req, "POST", `/voice/memos/${m.id}/all`, { cardTokens: Object.fromEntries(rows.filter(x => shown[x.id]).map(x => [x.card_id, String(shown[x.id])])) });
   await syncFromCards(orgId, m.id);
   res.status(r.status < 300 ? 200 : r.status).json({ request: await requestOut(orgId, m.id), failed: (r.body && r.body.failed) || [] });
 }));
@@ -1349,10 +1353,11 @@ async function undoAction(req, a) {
       const r = await engine().agentUndoWrite(w, orgId);
       if (r.ok) { undone++; await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [who.id, who.name, w.id, orgId]); }
     }
-  } else if (a.card_id && a.kind === "gift") {
+  } else if (a.card_id && (a.kind === "gift" || a.kind === "pledge")) {   // ATLAS-21: a pledge's Undo removes the pledge it wrote
     const [m] = await query("SELECT cards FROM voice_memos WHERE id=? AND org_id=?", [a.request_id, orgId]);
     const c = (j(m.cards) || []).find(x => x.id === a.card_id);
-    if (c && c.giftId) { const d = await asHer(req, "DELETE", `/gifts/${c.giftId}`); if (d.status < 300) undone++; }
+    const path = c && (a.kind === "gift" ? c.giftId && `/gifts/${c.giftId}` : c.pledgeId && `/pledges/${c.pledgeId}`);
+    if (path) { const d = await asHer(req, "DELETE", path); if (d.status < 300) undone++; else return -1; }
   }
   await run("UPDATE atlas_actions SET state='undone', undoable=false, undone_at=NOW(), updated_at=NOW() WHERE id=? AND org_id=?", [a.id, orgId]);
   return undone;
@@ -1362,7 +1367,7 @@ async function undoRequest(req, requestId) {
   const [m] = await query("SELECT id, text FROM voice_memos WHERE id=? AND org_id=?", [requestId, orgId]);
   const rows = await query("SELECT * FROM atlas_actions WHERE org_id=? AND request_id=? AND state='done' AND undoable=true ORDER BY created_at DESC", [orgId, requestId]);
   let undone = 0;
-  for (const a of rows) undone += (await undoAction(req, a)) ? 1 : 0;
+  for (const a of rows) undone += (await undoAction(req, a)) > 0 ? 1 : 0;
   await run("UPDATE atlas_actions SET state='discarded', waits=false WHERE org_id=? AND request_id=? AND state='waiting'", [orgId, requestId]);
   await run("UPDATE voice_memos SET undone_at=NOW(), undone_by=?, undone_by_name=?, status='undone' WHERE id=? AND org_id=?", [actor(req).id, actor(req).name, requestId, orgId]);
   return { undone, text: m ? m.text : "" };
@@ -1374,7 +1379,7 @@ app.post("/atlas/actions/:id/undo", requireAuth, checkWriteAccess, wrap(async (r
   if (!a) return res.status(404).json({ error: "Not found" });
   if (a.state !== "done" || a.undoable !== true) return res.status(409).json({ error: "not_undoable", sentence: "That one can't be undone." });
   if (Date.now() - new Date(a.created_at).getTime() > A.UNDO_DAYS * 86400000) return res.status(409).json({ error: "outside_undo_window" });
-  await undoAction(req, a);
+  if ((await undoAction(req, a)) < 0) return res.status(409).json({ error: "not_undone", sentence: "That couldn't be undone, so it is still on file. Remove it from the person's profile." });   // ATLAS-21: never "Undone" over a write that stayed
   res.json({ ok: true, request: await requestOut(orgId, a.request_id), action: actionOut(await actionRow(orgId, a.id)) });
 }));
 app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {

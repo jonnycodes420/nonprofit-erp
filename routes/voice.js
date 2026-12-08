@@ -592,6 +592,9 @@ async function setCard(orgId, m, cardId, patch) {
   await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify(cards), m.id, orgId]);
 }
 
+// ATLAS-21 item 1: an Atlas card writes only on a yes that carries its own token, and only if no answer came first
+// (server/atlas/cardToken.js). A yes that wrote nothing gives the card back; Not now is never given back.
+const CT = require("../server/atlas/cardToken");
 app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const m = await memoRow(orgId, req.params.id);
@@ -600,6 +603,20 @@ app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wr
   const card = (j(m.cards) || []).find(c => c.id === req.params.cardId);
   if (!card) return res.status(404).json({ error: "Not found" });
   if (card.state !== "waiting") return res.status(409).json({ error: "already_decided", sentence: "You have already answered this one." });
+  if (!CT.isAtlas(m)) return cardYes(req, res, m, card);
+  const at = { orgId, memoId: m.id, cardId: card.id };
+  const d = await CT.decide({ query }, { ...at, decision: "yes", token: req.body && req.body.cardToken, userId: actor(req).id });
+  if (!d.ok) return res.status(d.status).json({ error: d.error, sentence: d.sentence });
+  const out = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+  try { await cardYes(req, out, m, card); }
+  finally {
+    const still = ((j((await memoRow(orgId, m.id) || {}).cards) || []).find(c => c.id === card.id) || {}).state === "waiting";
+    if (still) await CT.release({ run }, at);
+  }
+  res.status(out.statusCode).json(out.body);
+}));
+async function cardYes(req, res, m, card) {
+  const orgId = req.user.orgId;
   const today = orgToday(await orgTz(orgId));
   const A = await AS();
 
@@ -608,7 +625,8 @@ app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wr
     let r, made = {};
     // ATLAS-15 item 2: an Atlas suggestion's gift is written only with her confirm (server/atlas/giftConfirm.js):
     // the amount and date she checked, never a bare yes. Do all leaves it waiting for its own confirm.
-    const confirm = card.moneyKind === "gift" && /^atlas/.test(String(m.source || "")) ? require("../server/atlas/giftConfirm").readConfirm(req.body, today) : null;
+    // ATLAS-21 item 1: and so is a pledge (one click on Record wrote $10,000): the amount and due date she checked.
+    const confirm = ["gift", "pledge"].includes(card.moneyKind) && /^atlas/.test(String(m.source || "")) ? require("../server/atlas/giftConfirm").readConfirm(req.body, today, card.moneyKind) : null;
     if (confirm && confirm.error) return res.status(409).json(confirm);
     const amount = ((confirm ? confirm.cents : card.cents) / 100).toFixed(2);
     if (card.moneyKind === "gift") {
@@ -626,7 +644,7 @@ app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wr
     } else if (card.moneyKind === "pledge") {
       const read = j(m.read) || {};
       const due = (read.followUps && read.followUps[0] && read.followUps[0].due) || today;
-      r = await asHer(req, "POST", `/donors/${card.donorId}/pledges`, { amount, dueDate: due, notes: `From Tell Steward: "${String(card.quote).slice(0, 200)}"` });
+      r = await asHer(req, "POST", `/donors/${card.donorId}/pledges`, { amount, dueDate: confirm ? confirm.date : due, notes: `From Tell Steward: "${String(card.quote).slice(0, 200)}"` });
       if (r.status >= 300) return res.status(r.status).json(r.body || { error: "pledge_failed" });
       made = { pledgeId: r.body && (r.body.id || (r.body.pledge && r.body.pledge.id)) };
     } else {
@@ -671,7 +689,7 @@ app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wr
     return res.status(400).json({ error: "open_the_draft", sentence: "Open the draft to read it and send it yourself." });
   }
   res.json({ memo: await memoOut(orgId, await memoRow(orgId, m.id)) });
-}));
+}
 
 app.post("/voice/memos/:id/cards/:cardId/no", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -680,6 +698,10 @@ app.post("/voice/memos/:id/cards/:cardId/no", requireAuth, checkWriteAccess, wra
   const card = (j(m.cards) || []).find(c => c.id === req.params.cardId);
   if (!card) return res.status(404).json({ error: "Not found" });
   if (card.state !== "waiting") return res.status(409).json({ error: "already_decided" });
+  if (CT.isAtlas(m)) {   // ATLAS-21: Not now is written first and for good; a yes in flight is refused from here on
+    const d = await CT.decide({ query }, { orgId, memoId: m.id, cardId: card.id, decision: "no", userId: actor(req).id });
+    if (!d.ok) return res.status(d.status).json({ error: d.error, sentence: d.sentence });
+  }
   if (card.kind === "draft") await run("UPDATE agent_drafts SET status='skipped' WHERE id=? AND org_id=? AND status='pending'", [card.draftId, orgId]);
   await setCard(orgId, m, card.id, { state: "discarded", by: actor(req).name, ...(card.kind === "sensitive" ? { quote: null } : {}) });
   res.json({ memo: await memoOut(orgId, await memoRow(orgId, m.id)) });
@@ -698,12 +720,14 @@ app.post("/voice/memos/:id/all", requireAuth, checkWriteAccess, wrap(async (req,
   if (m.undone_at) return res.status(409).json({ error: "memo_undone", sentence: "This memo was undone." });
   const failed = [];
   const tried = new Set();
+  const tokens = (req.body && req.body.cardTokens && typeof req.body.cardTokens === "object") ? req.body.cardTokens : {};   // ATLAS-21: cardId -> token
   for (let i = 0; i < 12; i++) {
     const card = (j(m.cards) || []).find(c => c.state === "waiting" && ALL_KINDS.includes(c.kind) && !tried.has(c.id)
-      && !(c.kind === "money" && c.moneyKind === "gift" && /^atlas/.test(String(m.source || ""))));   // ATLAS-15: a gift waits for its own confirm
+      && !(c.kind === "money" && ["gift", "pledge"].includes(c.moneyKind) && /^atlas/.test(String(m.source || "")))   // ATLAS-15: a gift waits for its own confirm; ATLAS-21: a pledge too
+      && !(CT.isAtlas(m) && !tokens[c.id]));   // ATLAS-21: Do all does only the Atlas cards it was shown (each card's own token)
     if (!card) break;
     tried.add(card.id);
-    const r = await asHer(req, "POST", `/voice/memos/${m.id}/cards/${card.id}/yes`, {});
+    const r = await asHer(req, "POST", `/voice/memos/${m.id}/cards/${card.id}/yes`, tokens[card.id] ? { cardToken: tokens[card.id] } : {});
     if (r.status >= 300) failed.push({ id: card.id, title: card.title, sentence: (r.body && (r.body.sentence || r.body.error)) || "it did not run" });
     m = await memoRow(orgId, m.id);
   }

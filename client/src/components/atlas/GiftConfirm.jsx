@@ -30,17 +30,18 @@ export function GiftConfirm({ actionId, onClose, onDone }) {
   const read = useLiveRead("atlas.gift-confirm", ["gift", "person"], () => apiFetch(`/atlas/actions/${encodeURIComponent(actionId)}/confirm`), [actionId]);
   const sheet = read.data && read.data.sheet;
   const s = sheet ? (kept ? { ...sheet, alike: [] } : sheet) : null;
+  const pledge = !!(s && s.kind === "pledge");   // ATLAS-21 item 1: a pledge asks first too; its date is the day it is due
   useEffect(() => { if (sheet && !amount) { setAmount(sheet.amount); setDate(sheet.date); } }, [sheet]);   // eslint-disable-line react-hooks/exhaustive-deps
   const loadErr = read.error ? said(read.error) : "";
   const post = (path, body) => apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
   async function confirm() {
     setBusy(true); setErr("");
     try {
-      const r = await sendAsking(a => post(`/atlas/actions/${encodeURIComponent(actionId)}/yes`, { confirm: { amount, date }, ...a }), askConfirm);
+      const r = await sendAsking(a => post(`/atlas/actions/${encodeURIComponent(actionId)}/yes`, { confirm: { amount, date }, cardToken: s && s.token, ...a }), askConfirm);
       if (!r) { setBusy(false); return; }   // "Go back": nothing recorded
       const twins = (s && s.alike) || [];
       for (const t of twins) await post(`/atlas/actions/${encodeURIComponent(t.id)}/no`).catch(() => {});   // the same gift: the look-alike goes
-      offerUndo({ message: `Recorded the ${amount} gift from ${s && s.donor ? s.donor.name : "them"}.`,
+      offerUndo({ message: `Recorded the ${amount} ${pledge ? "pledge" : "gift"} from ${s && s.donor ? s.donor.name : "them"}.`,
         undoAction: async () => { const x = await post(`/atlas/actions/${encodeURIComponent(actionId)}/undo`); onDone && onDone(x); return x; } }, "gift");
       onDone && onDone(r);
       onClose();
@@ -60,14 +61,14 @@ export function GiftConfirm({ actionId, onClose, onDone }) {
     </div>
   );
   return (
-    <Modal onClose={onClose} zIndex={700} title="Record this gift?" subtitle="Check each part. Nothing is recorded until you confirm." ariaLabel="Confirm the gift">
+    <Modal onClose={onClose} zIndex={700} title={pledge ? "Record this pledge?" : "Record this gift?"} subtitle="Check each part. Nothing is recorded until you confirm." ariaLabel={pledge ? "Confirm the pledge" : "Confirm the gift"}>
       {!s && !err && !loadErr && <div style={{ fontSize: 13.5, color: T.ink3 }}>Reading the suggestion…</div>}
       {s && (
         <div data-testid="gift-confirm" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {row("Amount", <input data-testid="gift-confirm-amount" aria-label="Amount" value={amount} onChange={e => setAmount(e.target.value)} style={field} />)}
-          {row("Date", <DateInput data-testid="gift-confirm-date" aria-label="Date" value={date} max={s.date} onChange={e => setDate(e.target.value)} style={field} />)}
+          {row(pledge ? "Due" : "Date", <DateInput data-testid="gift-confirm-date" aria-label={pledge ? "Due" : "Date"} value={date} max={pledge ? undefined : s.date} onChange={e => setDate(e.target.value)} style={field} />)}
           {row("From", s.donor ? s.donor.name : "Nobody on file", "gift-confirm-donor")}
-          {row("Fund", s.fund ? s.fund.name : "Unrestricted", "gift-confirm-fund")}
+          {!pledge && row("Fund", s.fund ? s.fund.name : "Unrestricted", "gift-confirm-fund")}
           {row("Came from", <i>{s.sourceWords}</i>, "gift-confirm-source")}
           {(s.alike || []).length > 0 && (
             <div data-testid="gift-confirm-alike" style={{ background: T.bg, borderRadius: 8, padding: "10px 12px", fontSize: 13.5, color: T.ink }}>
