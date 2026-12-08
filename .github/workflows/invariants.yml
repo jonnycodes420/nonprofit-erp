@@ -14,12 +14,22 @@
 #
 # The first list (main has no docs/INVARIANTS.md yet) is GATE-1's draft: Jonathan approves it in
 # docs/needs-jonathan/GATE-1.md, so that PR is not held here.
+#
+# QUEUE-1 · IN THE MERGE QUEUE THE DECISION IS THE ONE MADE BEFORE THE PR ENTERED. The status is
+# judged on the PR's head, before it can join the queue (automerge.yml does not enqueue a PR whose
+# status is not success). If `invariants/approved` is ever required on main, the queue also asks
+# for it on its own commit (gh-readonly-queue/main/pr-<N>-<sha>), where nothing would set it and
+# the queue would wait forever. So on a merge_group event the `queue` job copies the queued PR's
+# head status onto the queue's commit: success only if /ops (or "No sentence changed") already
+# said success on that PR; anything else is failure, never pending. It makes no new decision.
 name: Invariants
 
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
     branches: [main]
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -28,6 +38,7 @@ permissions:
 
 jobs:
   status:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -58,3 +69,33 @@ jobs:
           fi
           gh api "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context="invariants/approved" -f description="$line" -f target_url="$RUN_URL" >/dev/null
           echo "invariants/approved on ${HEAD_SHA:0:7}: $state · $line"
+
+  # QUEUE-1 · the queued PR's decision, carried onto the queue's commit (see the header).
+  queue:
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Copy the queued PR's invariants/approved onto the queue's commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          QUEUE_SHA: ${{ github.event.merge_group.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          pr=$(node scripts/ci/queue-pr.js "$QUEUE_REF")
+          if [ -z "$pr" ]; then
+            state=failure; line="Could not tell which PR this queue entry is ($QUEUE_REF)"
+          else
+            head=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)
+            was=$(gh api "repos/$REPO/commits/$head/status" --jq '[.statuses[] | select(.context == "invariants/approved")][0].state // ""')
+            if [ "$was" = "success" ]; then
+              state=success; line="#$pr was approved before it entered the queue"
+            else
+              state=failure; line="#$pr entered the queue with invariants/approved ${was:-not set}"
+            fi
+          fi
+          gh api "repos/$REPO/statuses/$QUEUE_SHA" -f state="$state" -f context="invariants/approved" -f description="$line" -f target_url="$RUN_URL" >/dev/null
+          echo "invariants/approved on the queue's ${QUEUE_SHA:0:7}: $state · $line"
