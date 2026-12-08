@@ -155,7 +155,9 @@ async function step(o, s) {
   switch (s.kind) {
     case "add": {
       const donor = pick(r, donors), date = dateIn(r, o), campaignId = campaignOf(r, o), amount = money(r);
-      const res = await api("POST", `/donors/${donor}/gifts`, o.tok, { amount, date, campaignId: campaignId || undefined, fund_id: pick(r, [`f_${o.org}_a`, `f_${o.org}_b`, ""]) });
+      // #661: adding a gift asks the same far-outside question the edit does (409 far_outside).
+      // This suite checks the sums, not the ask: answer it, as editAmount does.
+      const res = await api("POST", `/donors/${donor}/gifts`, o.tok, { amount, date, campaignId: campaignId || undefined, fund_id: pick(r, [`f_${o.org}_a`, `f_${o.org}_b`, ""]), confirmFarOutside: true });
       // A campaign the gift's date is outside is refused it, with the sentence.
       const want = (await windowOk(o, campaignId, date)) ? 201 : 400;
       if (res.status !== want) throw new Error(`add ${amount} on ${date} to ${campaignId} answered ${res.status}, expected ${want}`);
@@ -189,7 +191,7 @@ async function step(o, s) {
     }
     case "creditRow": {
       const donor = pick(r, donors), date = dateIn(r, o), campaignId = campaignOf(r, o), amount = money(r);
-      const res = await api("POST", `/donors/${donor}/gifts`, o.tok, { amount, date, type: "matching gift credit", campaignId: campaignId || undefined });
+      const res = await api("POST", `/donors/${donor}/gifts`, o.tok, { amount, date, type: "matching gift credit", campaignId: campaignId || undefined, confirmFarOutside: true });
       expect(res, [201, 400], "credit row");
       return `matching gift credit $${amount} to ${donor.slice(-1)} dated ${date}${res.status === 400 ? " (refused)" : ""}`;
     }
@@ -250,7 +252,7 @@ async function step(o, s) {
       if (!g || Number(g.amount) < 0.02) return "split: no gift";
       const cents = Math.round(Number(g.amount) * 100), part = int(r, 1, cents - 1);
       expect(await api("PUT", `/gifts/${g.id}`, o.tok, { amount: part / 100 }), [200], "split (edit)");
-      const res = await api("POST", `/donors/${g.donor_id}/gifts`, o.tok, { amount: (cents - part) / 100, date: g.date, campaignId: g.campaign_id || undefined, fund_id: pick(r, [`f_${o.org}_c`, g.fund_id || ""]) });
+      const res = await api("POST", `/donors/${g.donor_id}/gifts`, o.tok, { amount: (cents - part) / 100, date: g.date, campaignId: g.campaign_id || undefined, fund_id: pick(r, [`f_${o.org}_c`, g.fund_id || ""]), confirmFarOutside: true });
       expect(res, [201, 400], "split (add)");
       return `split ${g.id} into $${part / 100} and $${(cents - part) / 100}`;
     }
