@@ -10,6 +10,9 @@ difference you find on these screens is a regression from the move, so please re
 None on purpose. These screens read routes that moved. Each family's line is added by
 the PR that moves it.
 
+- **Finance's overview: the restricted position, the month's figures and the rows behind each,
+  imported gifts marked deposited (and its Undo), and the funds detail** (the overview family,
+  `server/finance/overview.js`).
 - **Finance → Budgets, Transactions, Accounts, Funds, Month close, Financials, Stripe
   summary, payout lines, Finance's audit log** (the ledger family, `server/finance/ledger.js`).
 - **Home's meetings, the "Before your meeting" card, a person's Relationship tab, Calendar,
@@ -58,10 +61,16 @@ the PR that moves it.
 10. **The monthly agreement.** Open the bookkeeping card's agreement for last month: the sentence
     and the totals read as they did the night before.
 
+11. **Finance's overview.** Open Finance: each figure on the overview opens its rows, and the
+    rows foot to the figure, to the cent. Switch to last month and back.
+12. **Mark imported gifts deposited** (needs a write, org_stagewalk only). Mark them, see the
+    not-deposited figure drop by their total, then press Undo (the off-path step): the figure
+    returns to what it was.
+
 ## What could have broken nearby
 
-- Finance's overview and funds detail read `payoutReconcile` and the not-deposited rule,
-  which the ledger family now receives from the rest of `routes/finance.js` when it mounts.
+- The ledger family reads `payoutReconcile` and the not-deposited rule from the overview
+  family, which mounts before it.
 - The bookkeeper's export flavours (QuickBooks-ready, Xero-ready) on Reports.
 - The morning email's meetings and Home's lead card read `composeTodayMeetings` and
   `meetingBrief` through `routes/finance.js`, which now hands them to `server/finance/meetings.js`.
@@ -75,4 +84,4 @@ the PR that moves it.
 
 ## Needs a write
 
-Clicks 2, 3, 7 and 9 write. Run them in org_stagewalk only, never Harborlight.
+Clicks 2, 3, 7, 9 and 12 write. Run them in org_stagewalk only, never Harborlight.

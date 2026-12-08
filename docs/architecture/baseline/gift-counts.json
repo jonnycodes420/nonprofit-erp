@@ -3,7 +3,6 @@
   "what": "counts of gifts, givers or stages outside the ledger layer (SQL COUNT over gifts, giving or stages)",
   "counts": {
     "routes/dataHealth.js": 1,
-    "routes/finance.js": 1,
     "routes/homeLead.js": 1,
     "routes/insights.js": 1,
     "routes/profileStatus.js": 3,
@@ -28,6 +27,7 @@
     "server/events/eventRemoval.js": 1,
     "server/finance/fundMerge.js": 1,
     "server/finance/ledger.js": 3,
+    "server/finance/overview.js": 1,
     "server/give/p2p.js": 1,
     "server/give/recurring.js": 2,
     "server/give/sources.js": 4,
