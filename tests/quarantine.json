@@ -132,6 +132,12 @@
    "cause": "The walk-wide 'no console error' check goes red on one browser 'TypeError: Failed to fetch' with no 5xx while all 63 real checks pass: a read still in flight is cut off when the walk's next page.goto leaves the page (twice on #672's runs, 7 and 8 Dec; the walk never opens a page whose routes #672 moved). The suite now records each cut-off read (requestfailed) and forgives one Failed to fetch only per read aborted by navigation; the next red names the read, to be fixed at its page",
    "added": "2026-12-08",
    "until": "2026-12-22"
+  },
+  {
+   "suite": "stale2",
+   "cause": "§11 red once on CI (#687, 8 Dec, shard 3), passed on retry: after tab B switched org, tab A never showed the 'You switched' banner and went to /login instead. Cause not found: the server logged no 401, tab B wrote a new token (none removed), apiFetch already retries a 401 with the new token after a switch, nothing called /ai/stream, and main passed 3 of 3 locally with retries off. §11 now records tab A's 401/409 responses, its /login URLs and the sign-out message, so the next red names what sent it there",
+   "added": "2026-12-08",
+   "until": "2026-12-22"
   }
  ]
 }
