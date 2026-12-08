@@ -1169,7 +1169,8 @@ async function syncFromCards(orgId, requestId) {
     if (c.state === "waiting") continue;
     const state = c.state === "saved" ? "done" : c.state === "discarded" ? "discarded" : c.state;
     const line = c.state === "saved" && c.kind === "money" ? `Recorded the ${AT_.usd(c.cents)} ${c.moneyKind === "pledge" ? "pledge" : "gift"}.`
-      : c.state === "saved" && c.kind === "thanks" ? `Sent the receipt and thank-you.` : c.state === "saved" && c.kind === "sensitive" ? "Kept the detail as a note." : null;
+      : c.state === "saved" && c.kind === "thanks" ? `Sent the receipt and thank-you.` : c.state === "saved" && c.kind === "sensitive" ? "Kept the detail as a note." : c.state === "discarded" && c.kind === "money"
+      ? `Let go: nothing was recorded for the ${AT_.usd(c.cents)} ${c.moneyKind === "pledge" ? "pledge" : "gift"}.` : null;   // ATLAS-21: a no reads as a no, never "tap to record"
     await run(`UPDATE atlas_actions SET state=?, waits=false, undoable=?, line=COALESCE(?, line), updated_at=NOW() WHERE org_id=? AND request_id=? AND card_id=? AND state='waiting'`,
       [state, c.state === "saved" && c.kind === "money", line, orgId, requestId, c.id]);
   }

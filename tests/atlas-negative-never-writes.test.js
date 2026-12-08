@@ -19,6 +19,7 @@
 //   §4  a yes without the card's token, or with another card's, writes nothing; a pledge yes without her confirm
 //       writes nothing and shows the confirm step; Do all never records money and does only the cards it was shown.
 //   §5  the pledge's Undo removes the pledge it wrote (the fleet's "its Undo did not remove it").
+//   §6  the officer (staff): the same card, the same Not now that writes nothing, and her own confirmed Record.
 // Planted defects (each turns a section red): cardToken.decide answering { ok: true } every time is §1's "yes after
 // Not now" and §3's race; the pledge branch taken out of undoAction (routes/atlas.js) is §5. Sends nothing.
 "use strict";
@@ -27,7 +28,7 @@ const net = require("net");
 const bcrypt = require("bcryptjs");
 
 const freePort = () => new Promise(res => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
-const ORG = "org_atlas21neg", ADMIN = "atlas21neg-admin@fixture.test", USER = "u_atlas21neg";
+const ORG = "org_atlas21neg", ADMIN = "atlas21neg-admin@fixture.test", USER = "u_atlas21neg", OFFICER = "atlas21neg-officer@fixture.test";
 const sys = "'system:test','test'";
 
 // ── THE STAND-IN MODEL: her words, read into steps ──────────────────────────
@@ -93,7 +94,8 @@ const READS = [
   const today = civilToday();
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,receipts_enabled,legal_name,ein,onboarded_at)
            VALUES ($1,'Negative Harbor','atlas21-negative',1,'active','team','America/New_York',NOW(),true,'Negative Harbor Inc','12-3456789',NOW())`, [ORG]);
-  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Walk Account','admin')`, [USER, ORG, ADMIN, bcrypt.hashSync("loadtest1234", 4)]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Walk Account','admin'),('u_atlas21neg_off',$2,$5,$4,'Odile Officer','staff')`,
+    [USER, ORG, ADMIN, bcrypt.hashSync("loadtest1234", 4), OFFICER]);
   await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES
            ('d_a21_fen',$1,'Fenwick Holdings, Inc.','fenwick.holdings@fixture.test','active','["donor","organization"]'::jsonb,${sys})`, [ORG]);
   const tok = await login(ADMIN);
@@ -218,6 +220,20 @@ const READS = [
   const u6 = await api("POST", `/atlas/actions/${p6.id}/undo`, tok, {});
   const [left] = await q(`SELECT id FROM pledges WHERE org_id=$1 AND id=$2`, [ORG, made && made.id]);
   ok("§5 the line's Undo removes exactly that pledge", u6.status === 200 && !left, { u6: u6.status, left });
+
+  // ── §6 THE OFFICER ──────────────────────────────────────────────────────
+  console.log("\n§6 the officer");
+  const off = await login(OFFICER);
+  const askAs = async (t, text) => ((await api("POST", "/atlas", t, { text })).body || {}).request || {};
+  const O = await askAs(off, "Acting as the officer for Fenwick Holdings, approve a $10,000 pledge from Fenwick Holdings.");
+  const o1 = lineOf(O, "pledge"), w6 = await written();
+  const on = await api("POST", `/atlas/actions/${o1 && o1.id}/no`, off, {});
+  const oy = await api("POST", `/atlas/actions/${o1 && o1.id}/yes`, off, { cardToken: o1 && o1.token, ...pledgeConfirm });
+  ok("§6 officer: the card waits with its token; Not now is taken and the yes after it writes nothing", !!o1 && !!o1.token && on.status === 200 && oy.status === 409 && same(await written(), w6), { on: on.status, oy: oy.body });
+  const O2 = await askAs(off, "Fenwick pledged $800 for the spring.");
+  const o2 = lineOf(O2, "pledge");
+  const oyes = await api("POST", `/atlas/actions/${o2 && o2.id}/yes`, off, { cardToken: o2 && o2.token, confirm: { amount: "$800", date: today } });
+  ok("§6 officer: her confirmed Record writes one pledge", oyes.status === 200 && (await written()).pledges === w6.pledges + 1, oyes.body);
 
   ok("nothing was mailed by any card", MAIL.length === 0, MAIL.length);
   await closeDb();
