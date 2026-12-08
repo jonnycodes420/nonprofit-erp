@@ -176,9 +176,14 @@ async function reset() {
     const expTasks = KEY.openTasks - p.body.unmatched.filter(g => g !== createGroup).flatMap(g => g.indexes)
       .filter(i => /^(open|not started|in progress)$/i.test(nFile.rows[i].Status)).length;
     ok(`§5 the open tasks became tasks (${expTasks}: every open task on a person Steward has)`, tasks.length === expTasks, tasks.length);
-    const soon = tasks.filter(t => t.due >= today).sort((a, b) => a.due.localeCompare(b.due))[0];
+    // The soonest task due from today on; once the fixture's dates have all passed
+    // (the last is 2026-12-07), the most recently due one, read on its own week.
+    const dated = tasks.filter(t => t.due);
+    const soon = dated.filter(t => t.due >= today).sort((a, b) => a.due.localeCompare(b.due))[0]
+      || dated.sort((a, b) => b.due.localeCompare(a.due))[0];
+    const from = soon.due < today ? soon.due : today;
     const to = new Date(Date.parse(soon.due + "T12:00:00Z") + 7 * 864e5).toISOString().slice(0, 10);
-    const cal = await api("GET", `/calendar/items?from=${today}&to=${to < today ? today : to}&scope=everyone`, tok);
+    const cal = await api("GET", `/calendar/items?from=${from}&to=${to}&scope=everyone`, tok);
     ok("§5 an imported open task is on the Calendar on its due date",
       (cal.body.items || []).some(i => i.id === `task:${soon.id}` && i.start === soon.due), { status: cal.status, soon });
     const th = await api("GET", `/threads?donorId=${soon.donor_id}&scope=all`, tok);
