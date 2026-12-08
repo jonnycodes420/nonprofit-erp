@@ -290,7 +290,9 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
     stay where they are. `scripts/README.md` lists what Jonathan runs, with each command.
   - A deleted script is listed in `docs/architecture/scripts-removed.md`; `git show` brings it back.
 - **A new route goes in its domain's file** under `server/<domain>/`. `routes/crm.js` registers
-  none and only shrinks (the `crm-routes` check). A file that is moved verbatim keeps its ratchet
+  none and only shrinks (the `crm-routes` check). A giving route goes in its family's file under
+  `server/give/` (SPLIT-3); `routes/give.js` only mounts them and only shrinks (`split-shells`); each moved file may grow
+  to the 1,500-line rule (`big-files`). A file that is moved verbatim keeps its ratchet
   counts: `node scripts/ci/arch-check.js --update --moved <old file>` hands them to the new files,
   and refuses unless they add up. A move-only build runs on a `split-*` branch, where
   `scripts/ci/route-diff.js` must find no change in any route's method, path, middleware or order.

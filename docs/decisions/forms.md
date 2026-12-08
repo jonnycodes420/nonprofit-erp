@@ -134,7 +134,7 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
 
 ### EVENTS-2 — the public event page takes a card
 - **`POST /e/:slug/checkout` is the donation checkout.** It calls the same named
-  `donateHandler` in `routes/give.js` through a small response shim that turns `{url}` into a
+  `donateHandler` in `server/give/checkout.js` (SPLIT-3; it was `routes/give.js`) through a small response shim that turns `{url}` into a
   303. There is exactly one place a ticket is priced and one place a gift is written.
   (EVENTS-2)
 - **It is a plain form POST**, so the public page takes a card with no JavaScript at all.
