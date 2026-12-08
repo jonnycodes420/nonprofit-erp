@@ -41,3 +41,11 @@ SELECT-only SQL, then locally on origin/main (red) and on the branch (green), AI
 The staging re-check on 075246b, with the brief's exact clicks, found that "How many gifts were refunds this year?" answered and then the Atlas panel fell over ("Something went wrong": TypeError reading 'map'). `refundsAsk.js` saved a figure answer with its count and cents but no `parts`; `publicAnswer` sent `{ type: "figure" }` alone and `AtlasAnswer.jsx` drew `a.parts.map`. The conversation is kept server-side for 7 days, so every reopen of Atlas crashed again for whoever asked. Every API check was green, because they read the line, not what the browser draws: the local browser walk never opened the refunds answer.
 
 Fixed in three places: the refunds answer has its parts (refund rows, money returned); `publicAnswer` sends no figure without parts (which also heals a conversation already saved, since it runs on read); the panel draws nothing rather than crashing on a figure without parts. Guarded by `tests/atlas20b-figure-parts.test.js` (red on 075246b in four places: §1 twice, §2 refundsAsk.js:44, §3) and a parts check in `tests/fleet/W-1207-Atlas-01.test.js`. Code only; no rows changed.
+
+## ATLAS-20c: two answers that read wrong (the staging re-check on 484e0b1)
+
+With the crash fixed, every quoted click answered on staging, and every number matched the fleet's truth. Two of my own answers still read wrong:
+- "List every gift Fenwick gave this year" said "88 gifts … and 20 more listed below". "More" counted the page that was read (25), not the gifts, and nothing is listed below: the panel draws the figure, and the figure opens the gifts. It now says "and 83 more", and the figure line after it says where they are.
+- "List donors with no email" read "· Lifetime $X · Lifetime $X" on each name. `amount` (what matched the question, drawn first) was the Lifetime, so the reason never showed. It now reads "· No email and no full postal address · Lifetime $X".
+
+Both are guarded by checks added to `tests/fleet/W-1207-Atlas-04.test.js` (27 gifts: "and 22 more", never "20 more", never "listed below") and `-05` (each person's amount is the reason and the Lifetime is shown once). Both are red on 484e0b1 and green here. Code only.
