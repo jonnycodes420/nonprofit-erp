@@ -32,6 +32,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { execFileSync } = require("child_process");
 const { spawnSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
@@ -76,6 +77,25 @@ const jobIf = blk => { const m = /^    if: (.*(?:\n      .*)*)/m.exec(blk); retu
   const kcRun = kc.slice(kc.indexOf("run: |"));
   const iRule = kcRun.indexOf('select(.type == "merge_queue")'), iUpdate = kcRun.indexOf("gh pr update-branch");
   ok("keep-current: with a merge_queue rule it exits before it rebases anything", iRule > 0 && iUpdate > iRule && /exit 0/.test(kcRun.slice(iRule, iUpdate)), { iRule, iUpdate });
+
+  // QUEUE-1 · every check a ruleset might require reports on the queue's commit, `test` judges a
+  // queue run by the same rules as a PR's, and a PR the queue ejects is told which suite.
+  ok("QUEUE-1: CodeQL runs on merge_group (if it is ever required, the queue does not stall)", /^  merge_group:\n    types: \[checks_requested\]/m.test(onBlock(WF("codeql.yml"))), onBlock(WF("codeql.yml")));
+  ok("QUEUE-1: invariants.yml runs on merge_group", /^  merge_group:\n    types: \[checks_requested\]/m.test(onBlock(WF("invariants.yml"))));
+  const comb = jobBlock(ci, "combine");
+  const stepOf = name => { const a = comb.indexOf(`- name: ${name}`); if (a < 0) return ""; const b = comb.indexOf("\n      - ", a + 1); return b < 0 ? comb.slice(a) : comb.slice(a, b); };
+  for (const st of ["The plan and guards ran", "Every suite ran exactly once", "No suite may assert less than it did", "The merge report (every suite, every shard, first run)"]) {
+    const blk = stepOf(st);
+    ok(`QUEUE-1: combine's "${st}" judges a queue run exactly as a PR's (no event condition)`, blk && !/github\.event_name/.test(blk), blk.slice(0, 200));
+  }
+  ok("QUEUE-1: a dead shard is red on the queue too (the merge report reads the shard job's result)", /--shard-result "\$SHARD_RESULT"/.test(stepOf("The merge report (every suite, every shard, first run)")));
+  const ej = stepOf("Tell an ejected PR which suite");
+  ok("QUEUE-1: an ejected PR is told which suite: merge_group only, the queued PR from its ref, only if it left the queue",
+    /if: always\(\) && github\.event_name == 'merge_group'/.test(ej) && /queue-pr\.js "\$QUEUE_REF"/.test(ej) && /isInMergeQueue/.test(ej) && /"false OPEN"\)/.test(ej) && /report\.md/.test(ej), ej.slice(0, 300));
+  const qpr = ref => execFileSync("node", [path.join(ROOT, "scripts/ci/queue-pr.js"), ref], { encoding: "utf8" });
+  ok("QUEUE-1: queue-pr.js reads the PR from a queue ref, with or without refs/heads/",
+    qpr("refs/heads/gh-readonly-queue/main/pr-685-ccc20c85ccc20c85ccc20c85ccc20c85ccc20c85") === "685" && qpr("gh-readonly-queue/main/pr-7-abcdef0") === "7");
+  ok("QUEUE-1: …and names nothing for a ref that is not the queue's", qpr("refs/heads/pr-7-abcdef0") === "" && qpr("refs/heads/gh-readonly-queue/main/pr-x-abcdef0") === "" && qpr("") === "");
 
   console.log("\n§2 · the truth check rounds Home's dollars with the app's own function");
   const { wholeDollars, wholeDollarCents, dollarsLabel } = require("../shared/numbers/wholeDollars");
