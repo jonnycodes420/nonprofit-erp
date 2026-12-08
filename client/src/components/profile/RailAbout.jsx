@@ -8,7 +8,7 @@ import { Phone, T, firstNameOf, fmtFull } from "../shared";
 import { birthdayLabel } from "../../../../shared/birthday.js";
 import { ClosenessLine, ImportRefusalsLine, statusTagItems } from "../ProfileStatus";
 import { ScoreCard } from "../ScoreWhy";
-import { ProfileGroups } from "../Groups";
+import { ProfileGroups } from "../groups/GroupPickers";
 import { PublicFilingBlock, RoomToGiveBlock } from "../RoomToGive";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../api";

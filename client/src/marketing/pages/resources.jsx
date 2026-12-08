@@ -6,10 +6,10 @@ import { GUIDES, GUIDE_SLUGS } from "../data/guides";
 import { TEMPL } from "../data/templates";
 import { API } from "../../api";
 import { PRODUCT_WORDS } from "../../../../shared/changelog.js";
-import { HELP_ARTICLES } from "../../../../shared/helpArticles.js";
+import HELP_ARTICLES from "../../../../shared/help/articles.json" with { type: "json" };   // SPLIT-6: help is data
 import { searchArticles } from "../../../../shared/helpSearch.js";
 // SUPPORT-1: the articles written as Markdown in docs/help, and the help assistant.
-import { HELP_DOCS } from "../../../../shared/helpDocs.js";
+import HELP_DOCS from "../../../../shared/help/docs.json" with { type: "json" };
 import { SupportChat } from "../../components/SupportChat.jsx";
 // TRUST-2: What's new is the files in docs/changelog/, one per build, never
 // generated from commit messages. A super-admin can hide an entry.
@@ -246,7 +246,7 @@ export function Faq() {
 
 // HELP-1: the help centre. One article per screen, plus the tasks people come
 // for, searchable over titles and bodies. Written from what each screen does
-// today (shared/helpArticles.js); the app's "?" panel reads the same articles.
+// today (shared/help/articles.json); the app's "?" panel fetches the same files.
 const TASK_FIRST = a => ((a.screens || []).length ? 1 : 0);
 const EVERY_ARTICLE = [...HELP_ARTICLES, ...HELP_DOCS];
 // The website's chat is a visitor's: no sign-in, so no organization's data.

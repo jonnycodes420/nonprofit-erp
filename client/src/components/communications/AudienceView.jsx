@@ -15,7 +15,7 @@ import { apiFetch } from "../../api";
 import { T, Spin } from "../shared";
 import { Figure } from "../Figure";
 import { DonorLink } from "../RecordLink";
-import { AddToGroup } from "../Groups";
+import { AddToGroup } from "../groups/GroupPickers";
 import { lettersFor } from "../letters/PrintedLetters";
 import { errorMessage } from "../../lib/domainError";
 import { useLiveRead } from "../../lib/liveRead";

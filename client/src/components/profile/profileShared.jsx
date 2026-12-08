@@ -11,12 +11,13 @@ import { T, fmtFull } from "../shared";
 import { civilDays } from "../../../../shared/firstThing.js";
 import { orgTodayCivil } from "../../lib/orgToday";
 import { countLabel, plural } from "../../../../shared/countWords.js";
-import { ProfileGroups } from "../Groups";
+import { ProfileGroups } from "../groups/GroupPickers";
 import { statusTagItems } from "../ProfileStatus";
 import { PERSON_TYPES } from "../../../../shared/personType.js";
 import { censusById } from "../../../../shared/numberCensus.js";
 import { PROPOSAL_STAGES } from "../../../../shared/proposalShape.js";
 import { RailSection } from "../ProfileRail";
+import { stageTone } from "./stageTone";   // SPLIT-6: its own file, so modals.jsx doesn't pull the rail
 import { displayDateShort } from "../../../../shared/displayDate";
 import { displayOrgDateShort } from "../../lib/orgDay";
 import { shownTags, shownNote } from "../../lib/internalLabels";
@@ -64,9 +65,6 @@ function ContactFlag({ flags, field }) {
   return <span data-testid={"contact-flag-" + field} title={f.sentence}
     style={{ display: "inline-block", marginLeft: 6, background: T.gold50, color: T.gold700, border: "1px solid " + T.gold300, borderRadius: 99, padding: "0 7px", fontSize: 10.5, fontWeight: 700 }}>{f.label}</span>;
 }
-// FIX-2 finding 11 — Lapsed is a stage, not a destructive confirm: on this
-// profile it is drawn in brass (deep brass on a light ground), never terracotta.
-const stageTone=(s,onDark)=>s&&s.id==="lapsed"?(onDark?T.gold:T.gold700):s&&s.color;
 // POLISH-2: how late a step is, said one way ("2 days late"), against the org's today.
 const lateWords=due=>{const n=civilDays(String(due||"").slice(0,10),orgTodayCivil());return n>0?`${countLabel(n, "day")} late`:"Due today";};
 

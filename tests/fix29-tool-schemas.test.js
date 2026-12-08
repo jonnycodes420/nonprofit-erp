@@ -153,7 +153,7 @@ function count(schema) {
   // model's context and say nothing broken ("undefined", "[object Object]").
   const big = n => Array.from({ length: n }, (_, i) => ({ id: `x_${i}`, name: `A rather long name for record number ${i} of the organisation`, date: "2026-10-06", startDate: "2026-01-01" }));
   const Q = "Which donors gave to the spring appeal last year but nothing this year, and what should I ask them for? ".repeat(8);
-  const HS = await imp("shared/helpSearch.js"), HA = await imp("shared/helpArticles.js"), WS = await imp("shared/whyShape.js");
+  const HS = await imp("shared/helpSearch.js"), HA = { HELP_ARTICLES: require("../shared/help/articles.json") }, WS = await imp("shared/whyShape.js");
   const facts = Array.from({ length: 40 }, (_, i) => ({ key: `f${i}`, sentence: `Fact ${i} says $${(i + 1) * 125} came from ${i + 2} gifts.` }));
   const PROMPTS = [
     ["filter_spec", SM.specPrompt(Q, { today: "2026-10-06", events: big(200), campaigns: big(200) })],

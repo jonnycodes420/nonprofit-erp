@@ -13,7 +13,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { API } from "./api";
+import { API } from "./lib/apiBase";   // SPLIT-6: not api.js, so the giving page loads none of the CRM
 import { installOrgBinding } from "./lib/orgBinding";
 import { installCommitGuard } from "./lib/commitGuard";
 import { installPageReady } from "./lib/pageReady";

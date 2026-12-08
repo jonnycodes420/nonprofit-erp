@@ -15,7 +15,7 @@
 // picking a shift fills the form's shift. That lives in VolunteerProvider; a
 // block rendered without one still draws, it just cannot hand a choice on.
 import { createContext, useContext, useState } from "react";
-import { API } from "../api";
+import { API } from "../lib/apiBase";   // SPLIT-6
 import Picture from "./Picture";
 
 const PAL = {

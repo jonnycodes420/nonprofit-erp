@@ -88,6 +88,7 @@ const ALIAS_KEYS = /^(labels|aliases|signals|headers|synonyms|matches|keywords)$
 
 const SQL = /\b(SELECT|INSERT INTO|UPDATE\s+\w+\s+SET|DELETE FROM|WHERE|CREATE TABLE|ALTER TABLE)\b/;
 
+const HELP_DATA = /[\\/]shared[\\/]help[\\/][^\\/]+\.json$/;
 function walk(abs, out) {
   let st;
   try { st = fs.statSync(abs); } catch (_) { return; }
@@ -97,7 +98,14 @@ function walk(abs, out) {
     // SPLIT-2: server/db/ is db.js, split; db.js (the schema) was never in this scan.
     if (/[\\/]server[\\/]db$/.test(abs)) return;
     for (const f of fs.readdirSync(abs)) walk(path.join(abs, f), out);
-  } else if (/\.(jsx?|mjs|cjs)$/.test(abs)) out.push(abs);
+  } else if (/\.(jsx?|mjs|cjs)$/.test(abs) || HELP_DATA.test(abs)) out.push(abs);
+}
+// SPLIT-6: the help articles are data (shared/help/*.json), still words a
+// person reads. A JSON file is read as `export default <its text>;`, so the
+// parser sees its strings on the lines they are on.
+function readSource(abs) {
+  const src = fs.readFileSync(abs, "utf8");
+  return HELP_DATA.test(abs) ? "export default " + src.replace(/\s*$/, "") + ";\n" : src;
 }
 
 function scanEnGb(rootDir) {
@@ -108,7 +116,7 @@ function scanEnGb(rootDir) {
   for (const abs of files) {
     const rel = path.relative(rootDir, abs).split(path.sep).join("/");
     if (PARSER_FILES.has(rel) || NOT_READ_AT_ROOT.has(rel)) continue;
-    const src = fs.readFileSync(abs, "utf8");
+    const src = readSource(abs);
     let ast;
     try {
       ast = parser.parse(src, { sourceType: "unambiguous", errorRecovery: true,
@@ -185,7 +193,7 @@ function scanEmDash(rootDir) {
   for (const abs of files) {
     const rel = path.relative(rootDir, abs).split(path.sep).join("/");
     if (PARSER_FILES.has(rel) || rel === "tests/polish2/enGb.js") continue;
-    const src = fs.readFileSync(abs, "utf8");
+    const src = readSource(abs);
     if (!DASH.test(src)) continue;
     let ast;
     try {

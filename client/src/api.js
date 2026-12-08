@@ -43,7 +43,8 @@ export function adaptGrant(g) {
   };
 }
 
-export const API = import.meta.env.VITE_API_URL || "https://nonprofit-erp-production.up.railway.app";
+import { API } from "./lib/apiBase";   // SPLIT-6: the address alone, so the giving page needs nothing else here
+export { API };
 
 export const getToken = () => localStorage.getItem("npe_token");
 
