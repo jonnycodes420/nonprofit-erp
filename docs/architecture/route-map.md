@@ -868,29 +868,29 @@ None.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `DELETE /account` | `routes/give.js` | the handler itself |
-| `POST /account/aliases` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
-| `DELETE /account/aliases/:id` | `routes/give.js` | the handler itself |
-| `POST /account/aliases/verify` | `routes/give.js` | `routes/email.js` linkAccountEmail()<br>→ `shared/numbers/orgTime.js` |
-| `POST /account/change-email` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
-| `POST /account/change-email/confirm` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
-| `POST /account/change-password` | `routes/give.js` | the handler itself |
-| `GET /account/dashboard` | `routes/give.js` | `server/org/einLine.js` einLineOf()<br>`shared/numbers/index.js`<br>→ `shared/numbers/allGifts.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
-| `DELETE /account/follows/:id` | `routes/give.js` | the handler itself |
-| `POST /account/link-verify` | `routes/give.js` | the handler itself |
-| `POST /account/links/:id/relink` | `routes/give.js` | the handler itself |
-| `POST /account/links/:id/unlink` | `routes/give.js` | the handler itself |
-| `POST /account/login` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
-| `POST /account/logout` | `routes/give.js` | the handler itself |
-| `GET /account/me` | `routes/give.js` | the handler itself |
-| `POST /account/orgs/add` | `routes/give.js` | the handler itself |
-| `GET /account/recurring` | `routes/give.js` | the handler itself |
-| `POST /account/request-link` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
-| `POST /account/request-reset` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
-| `POST /account/reset` | `routes/give.js` | the handler itself |
-| `POST /account/signup` | `routes/give.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
-| `GET /account/tax-summary` | `routes/give.js` | `shared/numbers/index.js`<br>→ `shared/numbers/allGifts.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
-| `POST /account/verify` | `routes/give.js` | `routes/email.js` linkAccountEmail()<br>→ `shared/numbers/orgTime.js` |
+| `DELETE /account` | `server/give/accounts.js` | the handler itself |
+| `POST /account/aliases` | `server/give/accounts.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
+| `DELETE /account/aliases/:id` | `server/give/accounts.js` | the handler itself |
+| `POST /account/aliases/verify` | `server/give/accounts.js` | `routes/email.js` linkAccountEmail()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/change-email` | `server/give/accounts.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/change-email/confirm` | `server/give/accounts.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/change-password` | `server/give/accounts.js` | the handler itself |
+| `GET /account/dashboard` | `server/give/accounts.js` | `server/org/einLine.js` einLineOf()<br>`shared/numbers/index.js`<br>→ `shared/numbers/allGifts.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
+| `DELETE /account/follows/:id` | `server/give/accounts.js` | the handler itself |
+| `POST /account/link-verify` | `server/give/accounts.js` | the handler itself |
+| `POST /account/links/:id/relink` | `server/give/accounts.js` | the handler itself |
+| `POST /account/links/:id/unlink` | `server/give/accounts.js` | the handler itself |
+| `POST /account/login` | `server/give/accounts.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/logout` | `server/give/accounts.js` | the handler itself |
+| `GET /account/me` | `server/give/accounts.js` | the handler itself |
+| `POST /account/orgs/add` | `server/give/accounts.js` | the handler itself |
+| `GET /account/recurring` | `server/give/accounts.js` | the handler itself |
+| `POST /account/request-link` | `server/give/accounts.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/request-reset` | `server/give/accounts.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
+| `POST /account/reset` | `server/give/accounts.js` | the handler itself |
+| `POST /account/signup` | `server/give/accounts.js` | `routes/email.js` consumerEmailHtml()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
+| `GET /account/tax-summary` | `server/give/accounts.js` | `shared/numbers/index.js`<br>→ `shared/numbers/allGifts.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
+| `POST /account/verify` | `server/give/accounts.js` | `routes/email.js` linkAccountEmail()<br>→ `shared/numbers/orgTime.js` |
 | `POST /assets/run-purge` | `routes/give.js` | `server/shared/assetStore.js` purgeExpiredAssets() |
 | `POST /auction/pay/:token` | `server/give/checkout.js` | `server/events/auctionCore.js` resolvePayToken() |
 | `GET /campaign-templates` | `server/give/pages.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
@@ -971,10 +971,10 @@ None.
 | `GET /matching-employers` | `server/give/recurring.js` | the handler itself |
 | `POST /matching-employers` | `server/give/recurring.js` | the handler itself |
 | `DELETE /matching-employers/:id` | `server/give/recurring.js` | the handler itself |
-| `GET /network/application` | `routes/give.js` | the handler itself |
-| `GET /network/config` | `routes/give.js` | the handler itself |
-| `GET /network/directory` | `routes/give.js` | the handler itself |
-| `POST /network/signup` | `routes/give.js` | `server/auth/twoFactor.js` issueSession()<br>`server/shared/webAddress.js` webAddress() |
+| `GET /network/application` | `server/give/accounts.js` | the handler itself |
+| `GET /network/config` | `server/give/accounts.js` | the handler itself |
+| `GET /network/directory` | `server/give/accounts.js` | the handler itself |
+| `POST /network/signup` | `server/give/accounts.js` | `server/auth/twoFactor.js` issueSession()<br>`server/shared/webAddress.js` webAddress() |
 | `GET /org-form/page` | `server/give/pages.js` | the handler itself |
 | `GET /org-form/page/history` | `server/give/pages.js` | the handler itself |
 | `POST /org-form/page/history/:vid/restore` | `server/give/pages.js` | `server/give/givingPageEdit.js` validateOrgForm() |
@@ -1388,7 +1388,7 @@ None.
 | `PUT /media/:id` | `routes/media.js` | the handler itself |
 | `POST /media/:id/${verb}` | `routes/media.js` | the handler itself |
 | `POST /media/photos` | `routes/media.js` | `server/shared/assetStore.js` putThemeAsset() |
-| `POST /media/videos` | `routes/media.js` | `routes/give.js` parseVideoRef()<br>→ `shared/numbers/index.js` |
+| `POST /media/videos` | `routes/media.js` | `routes/give.js` parseVideoRef() |
 
 ## memberships
 
