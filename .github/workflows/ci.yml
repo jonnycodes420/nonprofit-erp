@@ -694,6 +694,32 @@ jobs:
           if ! grep -q '^\*\*test: GREEN' /tmp/merge-report/report.md || grep -q '^Quarantined' /tmp/merge-report/report.md; then
             gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file /tmp/merge-report/report.md || echo "::warning::could not comment the merge report on the PR"
           fi
+      # QUEUE-1 · A PR THE QUEUE EJECTS IS TOLD WHICH SUITE. A red `test` on a merge_group run
+      # makes GitHub take that entry out of the queue; auto-merge is off again and the PR is back
+      # with its author. The same merge report (SIGNAL-1's rules, quarantine included) goes on the
+      # PR, so the author sees the suite by name. A run that went red only because a PR AHEAD of it
+      # failed is not this PR's fault: GitHub re-queues that entry, so the PR is still in the
+      # queue a minute later and nothing is posted.
+      - name: Tell an ejected PR which suite
+        if: always() && github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          [ -f /tmp/merge-report/report.md ] || { echo "no merge report was written: the step above says why"; exit 0; }
+          if grep -q '^\*\*test: GREEN' /tmp/merge-report/report.md; then echo "green: nothing to tell"; exit 0; fi
+          pr=$(node scripts/ci/queue-pr.js "$QUEUE_REF")
+          [ -n "$pr" ] || { echo "::warning::$QUEUE_REF names no PR"; exit 0; }
+          sleep 60
+          inq=$(gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){isInMergeQueue state}}}' \
+            -f o="${GITHUB_REPOSITORY%/*}" -f r="${GITHUB_REPOSITORY#*/}" -F n="$pr" \
+            --jq '.data.repository.pullRequest | "\(.isInMergeQueue) \(.state)"' || echo "unknown")
+          case "$inq" in
+            "false OPEN")
+              { echo "**The merge queue took #$pr out.** It was tested on top of main and the PRs ahead of it, and \`test\` was red. Fix it and push; auto-merge puts it back in the queue when its own checks pass."; echo; cat /tmp/merge-report/report.md; } > /tmp/merge-report/ejected.md
+              gh pr comment "$pr" --repo "$GITHUB_REPOSITORY" --body-file /tmp/merge-report/ejected.md || echo "::warning::could not comment on #$pr" ;;
+            *) echo "#$pr: $inq (still queued behind a re-run, or closed): no comment" ;;
+          esac
       # The timings this run measured, for the next plan: in this ref's cache,
       # and as an artifact, which main's `timings` job carries into main's cache
       # when the tree check skips the battery after a squash.

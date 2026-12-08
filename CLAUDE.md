@@ -86,7 +86,7 @@ Every future build is checked against this (WHY-1, `docs/decisions/why.md`).
   the truth check (HARDEN-1 item 3) before it merges.** The truth check is `assertSurfacesAgree`
   in `tests/lib/surfacesAgree.js`. (HARDEN-1)
 - **The loop: build → your new suite plus `npm run affected` (≤10 min) → push → CI gates →
-  auto-merge.** No local full battery. `affected` maps your diff to the suites that cover it,
+  merge queue → merge.** No local full battery. `affected` maps your diff to the suites that cover it,
   runs what fits in ten minutes in one of two machine slots (never the battery lock, never a
   wait past two minutes), and leaves tenant-matrix, smoke-walk, the browser walks and load to
   CI (CI-SPEED-1, `scripts/README.md`). CI's six shards are the gate, and green means every

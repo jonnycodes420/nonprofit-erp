@@ -554,6 +554,7 @@ const EXEMPT = {
   "affected": "CI-SPEED-1 — `npm run affected`: reads the git diff, the suite files and .generated/suite-timings.json (fetched with `gh run download` when missing), then runs the chosen suites through tests/run-all.sh with SHARD_SELF=1 (its own loopback scratch database and server, tests/shard.sh). No app call and no DB of its own; a BASE it is given is passed to run-all.sh unchanged",
   "affected-slots": "CI-SPEED-1 — the two machine slots `npm run affected` runs in: mkdir locks under /tmp holding a pid. No BASE, no DB, no network",
   "raw-write-scan": "FRESH-5 item 2 — a pure SOURCE scan (client/src) for a non-GET fetch( outside api.js. No BASE, no DB, no network, no writes",
+  "queue-pr": "QUEUE-1 — reads the PR number out of a merge-queue branch name given as its argument and prints it. No network, no BASE, no DB, no writes",
   "tree-already-passed": "CHORE-2 — asks the GitHub Actions API whether this exact git TREE already passed, and writes two job outputs. Read-only against GitHub, no BASE, no DB, no app writes; every failure mode falls back to running the battery",
 };
 

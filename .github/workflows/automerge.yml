@@ -7,7 +7,8 @@
 # On every PR from this repo that is not a draft and not labelled `no-automerge`,
 # this turns on GitHub's auto-merge (squash, delete the branch). GitHub then
 # merges the PR the moment the required checks pass: the `main-protection`
-# ruleset requires `test`, up to date with main. Nothing here merges anything
+# ruleset requires `test` (and, with the merge queue on, the queue tests it on
+# top of main instead of requiring it be up to date: QUEUE-1). Nothing here merges anything
 # itself, and nothing bypasses a check.
 #
 # Why a personal token (AUTOMERGE_TOKEN) and not GITHUB_TOKEN: GitHub does not
@@ -111,7 +112,11 @@ jobs:
           SHA: ${{ github.event.sha }}
         run: |
           if [ -z "$GH_TOKEN" ]; then echo "AUTOMERGE_TOKEN not set; merge by hand"; exit 0; fi
+          queue=$(GH_TOKEN="$READ_TOKEN" gh api "repos/$REPO/rules/branches/main" \
+            --jq '[.[] | select(.type == "merge_queue")] | length')
+          queue="${queue:-0}"
           for url in $(GH_TOKEN="$READ_TOKEN" gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[] | select(.state == "open" and .draft == false and .head.sha == "'"$SHA"'" and ([.labels[].name] | index("no-automerge") | not)) | .html_url'); do
             echo "invariants/approved on ${SHA:0:7}: turning auto-merge on for $url"
-            gh pr merge --auto --squash --delete-branch "$url"
+            # QUEUE-1: with the merge queue on, the queue's own settings choose squash, as in `enable`.
+            if [ "$queue" != "0" ]; then gh pr merge --auto "$url"; else gh pr merge --auto --squash --delete-branch "$url"; fi
           done
