@@ -30,6 +30,33 @@ None on purpose. These are the surfaces whose server routes moved, by family:
 - **Donor accounts** (PR 9): donor account sign up, sign in, reset, change email, aliases, the
   account dashboard and tax summary, the network directory and network signup.
 
+## Before you walk: what staging has (walked 8 Dec, after the last family merged)
+
+The walk below was run on staging as the walker in org_stagewalk once all nine families were live.
+Where staging differs from what the checks assume, do this instead:
+
+- **The landing page has no request forms now** (only *Book a call*). For clicks 1-2 and F2, nothing on
+  a screen reaches `/invitation-request` or `/demo-request`; skip them on screen. Both routes still
+  answer as written (success, and the two refusal sentences word for word).
+- **org_stagewalk has no peer-to-peer campaign** (its one giving page says "not peer-to-peer yet"). F3:
+  open Peer-to-peer and check it loads clean; don't press *Turn it on* to make one.
+- **Recurring is Fundraising → Money in → Recurring giving → Open Recurring Giving.** The roster's status
+  filter, set to a status with no rows (Paused), shows the table header and no rows, with **no** empty
+  sentence. That is how the screen is built (the empty sentence shows only when an org has no recurring
+  gifts at all), not a move: right is "no rows, no error".
+- **F4's duplicates questions have no screen**: nothing in the app opens them. Skip on screen.
+- **Page builder (click 5, F6):** "Revert" is *Revert to published* (it drops an unpublished draft).
+  History's *Restore* puts that version live at once, with no Publish after it. Restore the version
+  just below *live now* (the one you replaced), not the oldest one.
+- **Settings → Donor portal is hidden in a CRM org** like org_stagewalk, so F7 has no screen there. Its
+  impact updates are recorded in **Settings → Audit log** (created, deleted), not in the portal audit,
+  which holds donors' own portal events.
+- **Donor accounts and network signup are switched off on staging**: `/giving` says "This page isn't
+  available." F9 can't be walked on staging until they are switched on there.
+- **F1's card step needs a person.** Stripe's page challenges a robot browser, and the giving page
+  refuses a burst of checkout starts (429). Start one checkout, finish it by hand, and wait a few
+  minutes before another. F8 needs F1's gift.
+
 ## Clicks to try for the next three nights
 
 1. **Request an invitation.** Open the landing page, fill *Request an invitation* with a made-up name
