@@ -21,8 +21,8 @@ import { AUD, AUDIENCE_SLUGS } from "./data/audiences.js";
 import { GUIDES, GUIDE_SLUGS } from "./data/guides.js";
 import { ARTICLES } from "./articles/index.js";
 import { GLOSSARY, GLOSSARY_UPDATED } from "./data/glossary.js";
-import { HELP_ARTICLES } from "../../../shared/helpArticles.js";
-import { HELP_DOCS } from "../../../shared/helpDocs.js";   // SUPPORT-1: docs/help/*.md
+import HELP_ARTICLES from "../../../shared/help/articles.json" with { type: "json" };   // SPLIT-6: help is data
+import HELP_DOCS from "../../../shared/help/docs.json" with { type: "json" };   // SUPPORT-1: docs/help/*.md
 import { PILLAR, VISION, UNDER } from "./data/messaging.js";
 
 // Titles drop the headline markup. The copy uses only <b>, <em> and <br>.

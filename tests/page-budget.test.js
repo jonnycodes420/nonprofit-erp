@@ -29,6 +29,14 @@
 //     held more than PER_REQUEST_MAX (5).
 //   · No 5xx, except the AI-off POST /ai/stream (smoke-walk's EXPECTED_5XX).
 //   · FLOWS-16: each page's reads are all answered within 3 s of the click (a warning on CI).
+//   · SPLIT-6: a first load (a fresh browser, no cache) of Home, Donors and the
+//     public giving page downloads at most FIRST_LOAD_KB of JavaScript, gzipped,
+//     over the wire. The ceilings only go down: lower one when a build makes a
+//     page lighter, never raise one (main 11296ff: Home 262.9, Donors 776.0,
+//     giving page 140.6; SPLIT-6: 268.4, 510.2, 129.0). And no first load
+//     downloads help article text (shared/help/*.json, fetched when the panel
+//     opens), Donors downloads neither Home's code nor the profile's, and the
+//     giving page downloads none of the CRM (App, main, api.js).
 //
 // HOW IT GOES RED (planted, seen red before green; PROFILE-SPEED-1 report):
 //   * a page firing 12 calls on open: twelve apiFetch calls added to Settings'
@@ -39,6 +47,11 @@
 //     audience reads no one's summary" red; Donors' whole-org read not aborted
 //     on leaving (no ctl.abort() in its cleanup) → "1 s after leaving Re-engage
 //     no /donors/summaries is in flight" red. Both in the COMMS-SPEED-1 report.
+//   * SPLIT-6: Home imported statically again in App.jsx → Donors' first load
+//     carries Dashboard-*.js and goes over its ceiling, red; help articles
+//     imported by HelpPanel again → "no first load downloads help article
+//     text" red; giveMain.jsx importing API from api.js again → "the giving
+//     page downloads none of the CRM" red. Each reverted → green (SPLIT-6 report).
 //
 // Browser suite conventions (BUILD-44 Part 6): SKIPs cleanly without
 // Playwright or a localhost-API dist; REQUIRE_BROWSER=1 makes that a failure.
@@ -74,6 +87,8 @@ const BUDGET = {
   "Volunteers": 6,   // today's count; PROFILE-SPEED-1 lists it for the next brief (five volunteer-hub reads)
 };
 const PROFILE_BEFORE_DRAWN = 3;
+// SPLIT-6 item 4: first-load JavaScript, KB gzipped over the wire. Ceilings only go down.
+const FIRST_LOAD_KB = { "Home": 275, "Donors": 520, "Giving page": 135 };
 const EXPECTED_5XX = /\/ai\/stream/;
 // [page, rail label, then the name to click inside it]
 const PAGES = [
@@ -241,6 +256,47 @@ async function fixture() {
     await page.unroute(u => u.href.startsWith(BASE + "/donors/summaries")).catch(() => {});
     await settle(now());
   } catch (e) { ok("COMMS-SPEED-1 the leave check ran", false, e.message.split("\n")[0].slice(0, 160)); }
+
+  // ── SPLIT-6: what a first load downloads ──
+  try {
+    const helpText = [...require("../shared/help/articles.json"), ...require("../shared/help/docs.json")]
+      .map(x => String(x.summary || "").slice(0, 48)).filter(t => t.length >= 30 && !/["\\]/.test(t));
+    const firstLoads = [["Home", "/dashboard", true], ["Donors", "/donors", true], ["Giving page", "/give/page-budget-trust", false]];
+    const kb = {};
+    for (const [name, url, signedIn] of firstLoads) {
+      const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+      if (signedIn) await c.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+        [a.token, JSON.stringify(a.user), JSON.stringify(a.org)]);
+      const pg = await c.newPage();
+      const cdp = await c.newCDPSession(pg);
+      await cdp.send("Network.enable"); await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+      const seenType = new Map(), seenUrl = new Map(), files = [];
+      cdp.on("Network.responseReceived", e => { seenType.set(e.requestId, e.type); seenUrl.set(e.requestId, e.response.url); });
+      cdp.on("Network.loadingFinished", e => { if (seenType.get(e.requestId) === "Script") files.push([seenUrl.get(e.requestId), e.encodedDataLength]); });
+      await pg.goto(APP + url, { waitUntil: "load", timeout: 90000 });
+      await pg.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
+      await pg.waitForTimeout(3000);
+      const total = files.reduce((t, [, b]) => t + b, 0) / 1024;
+      kb[name] = +total.toFixed(1);
+      const names = files.map(([u]) => u.replace(/^.*\/assets\//, ""));
+      const local = names.map(f => path.join(assetDir, f)).filter(f => fs.existsSync(f));
+      const withHelp = local.filter(f => { const src = fs.readFileSync(f, "utf8"); return helpText.some(t => src.includes(t)); });
+      ok(`SPLIT-6 the first load of ${name} downloads at most ${FIRST_LOAD_KB[name]} KB of JavaScript (${kb[name]} KB, ${files.length} files)`,
+        total <= FIRST_LOAD_KB[name], files.sort((x, y) => y[1] - x[1]).slice(0, 12).map(([u, b]) => `${u.replace(/^.*\/assets\//, "")} ${(b / 1024).toFixed(1)}`));
+      ok(`SPLIT-6 the first load of ${name} downloads no help article text`, local.length > 0 && withHelp.length === 0, withHelp.map(f => path.basename(f)));
+      if (name === "Donors") {
+        // Marks that only Home's code (Dashboard.jsx) and the profile's (DonorProfile.jsx) carry, wherever a build puts them.
+        const other = local.filter(f => /"(home-rail-meetings|dp-main-column)"/.test(fs.readFileSync(f, "utf8")));
+        ok("SPLIT-6 the first load of Donors downloads neither Home's code nor the profile's", other.length === 0, other.map(f => path.basename(f)));
+      }
+      if (name === "Giving page") {
+        const crm = local.filter(f => /^(App|main|Dashboard|Donors)-/.test(path.basename(f)) || fs.readFileSync(f, "utf8").includes("Your session expired, please log in again."));
+        ok("SPLIT-6 the giving page downloads none of the CRM (App, main, api.js)", names.some(f => /^Donate-/.test(f)) && crm.length === 0, { crm: crm.map(f => path.basename(f)), names });
+      }
+      await c.close();
+    }
+    console.log("  first-load KB: " + JSON.stringify(kb));
+  } catch (e) { ok("SPLIT-6 the first loads were measured", false, e.message.split("\n")[0].slice(0, 160)); }
 
   const peaks = await api("GET", "/perf/peaks", a.token);
   const p = peaks.body || {};

@@ -18,7 +18,7 @@ import { tabHref, urlParam, donorHref } from "../lib/appUrls";
 import { EventKiosk } from "./Events";
 import { EventPageEditor } from "./EventPageEditor";
 import EventTicketTypes from "./events/EventTicketTypes";   // EVENTS-4
-import { SaveAsGroup } from "./Groups";
+import { SaveAsGroup } from "./groups/GroupPickers";
 import RemoveMenu, { removeMany } from "./RemoveMenu";
 import { displayOrgDate } from "../lib/orgDay";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown

@@ -76,7 +76,7 @@ const freePort = () => new Promise(r => { const s = http.createServer(); s.liste
 
     // §1 — the prompt is the question and the article text, and nothing else.
     const HS = await import("../shared/helpSearch.js");
-    const { HELP_ARTICLES } = await import("../shared/helpArticles.js");
+    const HELP_ARTICLES = require("../shared/help/articles.json");   // SPLIT-6: help is data
     const PS = await import("../shared/agentPersonas.js");
     const want = HS.buildHelpPrompt(QUESTION, HS.searchArticles(HELP_ARTICLES, QUESTION, 3), PS.HELP.systemPrompt);
     ok("§1 the system prompt is the help persona's", sent.system === want.system, String(sent.system).slice(0, 120));

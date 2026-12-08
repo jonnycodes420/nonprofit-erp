@@ -16,7 +16,7 @@ import { EveryoneBreakdown } from "./EveryoneBreakdown";   // INTEGRITY-2
 import AtlasListChip from "./donors/AtlasListChip";   // SENDS-3 item 4
 import { ColumnEditor, FALLBACK_SETUP, NAME_KEY, PAGE_SIZES, CELL_PAD, CHECK_W, alignFor, cleanColumns, columnSpec, columnTrack, formatCell, gridMinWidth, moveKey } from "./DonorColumns";
 import { FilterBuilder, ViewsMenu } from "./DonorFilters";
-import { AddToGroup, SaveAsGroup } from "./Groups";
+import { AddToGroup, SaveAsGroup } from "./groups/GroupPickers";
 import { BulkAddToJourney } from "./BulkJourney";
 import { DonorLink } from "./RecordLink";
 import { donorHref, rowClick } from "../lib/appUrls";

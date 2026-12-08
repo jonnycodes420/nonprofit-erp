@@ -147,7 +147,7 @@ const giftId = async (donor, amount) => (await q(`SELECT id FROM gifts WHERE don
   ok("§3 the profile's average for a person with a refund: ($100 + $300 - $50) over 2 gifts = $175", glance.average.value === 175 && glance.average.count === 2, glance.average);
   ok("§3 every average says the same words", FS.sourceDef("donor-average-gift").sentence() === FS.AVERAGE_WORDS
     && require("fs").readFileSync(require("path").join(__dirname, "../shared/askCatalog.js"), "utf8").includes(FS.AVERAGE_WORDS)
-    && require("fs").readFileSync(require("path").join(__dirname, "../shared/helpArticles.js"), "utf8").includes(FS.AVERAGE_WORDS));
+    && require("fs").readFileSync(require("path").join(__dirname, "../shared/help/articles.json"), "utf8").includes(FS.AVERAGE_WORDS));
   // Retention: 12 of 24 = 50%, on Home, the board figure, Ask, Reports' fiscal window.
   const home = (await api("GET", "/metrics/stewardship-summary?scope=all", B.tok)).body || {};
   const board = (await api("GET", "/figures/retention/rows?pageSize=1", B.tok)).body || {};

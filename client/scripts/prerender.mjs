@@ -108,16 +108,30 @@ function appPreload() {
       for (const f of into) if (!have.has(f) && !want.has(f) && !homeNeed.includes("/" + f)) homeNeed.push("/" + f);
     }
   // PERF-4: each main page's chunk with what it imports that App has not.
+  // SPLIT-6: a person's profile is its own chunk (Donors.jsx loads it when a
+  // profile opens), so a /donors/:id link preloads it beside the list's.
+  // The first pattern that matches wins: the profile's comes first.
   const PAGE_CHUNKS = [
+    ["^/donors/[^/]+", ["src/components/Donors.jsx", "src/components/DonorProfile.jsx"]],
     ["^/donors(/|$)", "src/components/Donors.jsx"], ["^/app/fundraising/?$", "src/components/Fundraising.jsx"],
     ["^/app/reports/?$", "src/components/Reports.jsx"], ["^/app/settings/?$", "src/components/Settings.jsx"],
     ["^/app/journeys/?$", "src/components/JourneyBuilder.jsx"], ["^/app/tasks/?$", "src/components/Tasks.jsx"],
     ["^/app/communications/?$", "src/components/Communications.jsx"], ["^/app/grants/?$", "src/components/Grants.jsx"],
     ["^/app/finance/?$", "src/components/Finance.jsx"],
   ];
-  const pageNeed = PAGE_CHUNKS.map(([re, key]) => {
-    if (!man[key]) throw new Error(`prerender: PAGE_CHUNKS names ${key}, and the manifest has no chunk for it`);
-    const into = new Set(); walk(key, into);
+  // A page's chunk is keyed by its source file, unless Rollup gave the chunk
+  // more than that file's exports (SPLIT-6: Donors.jsx holds what it shares
+  // with the profile it loads), when the key is "_<name>-<hash>.js", as App's
+  // always was. Then it is found by its name, as a lazily loaded chunk.
+  const pageKey = src => man[src] ? src
+    : Object.keys(man).find(k => man[k].isDynamicEntry && /\.js$/.test(man[k].file) && man[k].name === path.basename(src).replace(/\.jsx?$/, ""));
+  const pageNeed = PAGE_CHUNKS.map(([re, keys]) => {
+    const into = new Set();
+    for (const src of [].concat(keys)) {
+      const key = pageKey(src);
+      if (!key) throw new Error(`prerender: PAGE_CHUNKS names ${src}, and the manifest has no chunk for it`);
+      walk(key, into);
+    }
     return [re, [...into].filter(f => !have.has(f) && !want.has(f)).map(f => "/" + f)];
   });
   // And the app's fonts (App.jsx's own stylesheet URL, so it is fetched once):
@@ -151,7 +165,7 @@ function appPreload() {
   // go to (api.js's own: VITE_API_URL, else its default).
   const R = homeReads;
   const reads = home => JSON.stringify(R.bootBundles(home).map(R.bundlePath));
-  const apiSrc = fs.readFileSync(path.join(CLIENT, "src", "api.js"), "utf8");
+  const apiSrc = fs.readFileSync(path.join(CLIENT, "src", "lib", "apiBase.js"), "utf8");   // SPLIT-6: the address's own module
   const apiBase = process.env.VITE_API_URL || (/export const API = import\.meta\.env\.VITE_API_URL \|\| "([^"]+)"/.exec(apiSrc) || [])[1] || "";
   // The faces themselves are written into the shell, not asked for: on a phone
   // every request waits for a connection. (A face downloads nothing until text

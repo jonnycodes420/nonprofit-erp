@@ -30,7 +30,7 @@ import { yoyView } from "./YearOverYear";   // HISTORY-1
 import { countLabel, plural } from "../../../shared/countWords.js";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { optionLabel } from "../../../shared/dupeNames.js";   // POLISH-8: two campaigns of one name are told apart
-import { SaveAsGroup } from "./Groups";   // FLOWS-5: list reports save their people
+import { SaveAsGroup } from "./groups/GroupPickers";   // FLOWS-5: list reports save their people
 import { listReportOf, listGroupName, listReportRules } from "../lib/listReports";
 
 // ── Reports (BUILD-02 → FIX-2 B) ────────────────────────────────────────────

@@ -18,7 +18,7 @@ import { AskBox } from "./AskPanel";
 import { RecordLink } from "./RecordLink";
 import { tabHref } from "../lib/appUrls";
 import LettersButton from "./letters/LettersButton";   // LETTERS-1
-import { SaveAsGroup } from "./Groups";
+import { SaveAsGroup } from "./groups/GroupPickers";
 import { CampaignPeople } from "./CampaignPeople";   // JOURNEYS-5: its people and its reports
 import { displayDate } from "../../../shared/displayDate";
 import { countLabel } from "../../../shared/countWords.js";

@@ -74,6 +74,7 @@ function allowedText(rel, text) {
   return !!(re && re.test(text.trim()));
 }
 
+const HELP_DATA = /[\\/]shared[\\/]help[\\/][^\\/]+\.json$/;
 function walk(abs, out) {
   let st;
   try { st = fs.statSync(abs); } catch (_) { return; }
@@ -81,7 +82,14 @@ function walk(abs, out) {
     const base = path.basename(abs);
     if (base === "node_modules" || base === "dist" || base.startsWith(".")) return;
     for (const f of fs.readdirSync(abs)) walk(path.join(abs, f), out);
-  } else if (/\.(jsx?|mjs|cjs)$/.test(abs)) out.push(abs);
+  } else if (/\.(jsx?|mjs|cjs)$/.test(abs) || HELP_DATA.test(abs)) out.push(abs);
+}
+// SPLIT-6: the help articles are data (shared/help/*.json), still words a
+// person reads. A JSON file is read as `export default <its text>;`, so the
+// parser sees its strings on the lines they are on.
+function readSource(abs) {
+  const src = fs.readFileSync(abs, "utf8");
+  return HELP_DATA.test(abs) ? "export default " + src.replace(/\s*$/, "") + ";\n" : src;
 }
 
 function scanJonathan(rootDir) {
@@ -92,7 +100,7 @@ function scanJonathan(rootDir) {
   for (const abs of files) {
     const rel = path.relative(rootDir, abs).split(path.sep).join("/");
     if (ALLOWED_FILES.has(rel) || ALLOWED_PREFIXES.some(p => rel.startsWith(p))) continue;
-    const src = fs.readFileSync(abs, "utf8");
+    const src = readSource(abs);
     if (!NAME.test(src)) continue;
     let ast;
     try {

@@ -64,11 +64,12 @@ export const homeCode = () => deckCode;
 // And the two reads that set the first look's shape: the deck and Home's lead
 // (Ask's suggestions, the rail's order). On a second visit the code is cached
 // and the shell was ready before them. Never more than HOME_SHAPE_MS longer.
+// SPLIT-6: and Home's own code, which App asks for (`page`, App.jsx).
 const HOME_SHAPE_MS = 800;
-export function homeShape() {
+export function homeShape(page = null) {
   if (!deckCode) return null;
   return Promise.race([
-    Promise.all([deckCode, landed("/home/five"), landed("/home/lead")]),   // HOME-7: the five set the first look's shape
+    Promise.all([deckCode, page, landed("/home/five"), landed("/home/lead")]),   // HOME-7: the five set the first look's shape
     new Promise(r => setTimeout(r, HOME_SHAPE_MS)),
   ]);
 }
