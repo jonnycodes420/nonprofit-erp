@@ -75,7 +75,9 @@ async function run(st, { query, orgId }) {
   }
   const day = d => require("../../shared/numbers/orgTime").formatCivil(String(d).slice(0, 10));
   const each = rows.slice(0, 5).map(r => `${usd(MO.storedCentsOr0(r.amount))} on ${day(r.date)}${st.kind === "gift_list" ? ` from ${r.name}` : ""}`);
-  const more = rows.length > 5 ? `, and ${rows.length - 5} more listed below` : "";
+  // ATLAS-20c: "more" counts the gifts, never the page (88 gifts said "and 20 more" when 25 were read), and says
+  // nothing is "listed below": the panel draws the figure, and the figure opens every gift.
+  const more = n > 5 ? `, and ${(n - 5).toLocaleString("en-US")} more` : "";
   const line = `${what} ${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} ${s.words}, ${usd(total)} in all${st.kind === "person_gifts" ? ", refunds taken off" : ""}: ${`${each.join("; ")}${more}`.replace(/\.$/, "")}. Largest first; the figure opens every gift behind it.`;
   return {
     line,
