@@ -46,36 +46,44 @@ function exactCents(modelCents, ...texts) {
   return modelCents;
 }
 
-// The card behind a waiting gift line, or null.
-async function giftCard({ query, parse }, orgId, a) {
+// The card behind a waiting gift line (or, ATLAS-21, a pledge line when `kinds` says so), or null.
+async function giftCard({ query, parse }, orgId, a, kinds = ["gift"]) {
   if (!a || !a.request_id || !a.card_id) return null;
-  const [m] = await query("SELECT id, text, cards, source FROM voice_memos WHERE id=? AND org_id=?", [a.request_id, orgId]);
+  const [m] = await query("SELECT id, text, cards, source, read FROM voice_memos WHERE id=? AND org_id=?", [a.request_id, orgId]);
   const c = m && (parse(m.cards) || []).find(x => x.id === a.card_id);
-  return c && c.kind === "money" && c.moneyKind === "gift" ? { memo: m, card: c } : null;
+  return c && c.kind === "money" && kinds.includes(c.moneyKind) ? { memo: m, card: c } : null;
 }
 
 // What the confirm step shows.
 async function sheet(ctx, orgId, a, today) {
-  const g = await giftCard(ctx, orgId, a);
+  const g = await giftCard(ctx, orgId, a, ["gift", "pledge"]);
   if (!g) return null;
   const { query } = ctx;
   const [d] = await query("SELECT id, name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [g.card.donorId, orgId]);
+  const token = require("./cardToken").tokenFor(orgId, g.memo.id, g.card.id);   // ATLAS-21: Confirm carries the card's own token
+  if (g.card.moneyKind === "pledge") {   // ATLAS-21 item 1: a pledge asks first too; its date is the day it is due
+    const read = ctx.parse(g.memo.read) || {};
+    const due = (read.followUps && read.followUps[0] && read.followUps[0].due) || today;
+    return { actionId: a.id, kind: "pledge", token, cents: g.card.cents, amount: usd(g.card.cents), date: due, donor: d ? { id: d.id, name: d.name } : null, fund: null,
+      source: String(g.card.quote || g.memo.text || "").slice(0, 400), sourceWords: `You told Atlas: "${String(g.card.quote || g.memo.text || "").slice(0, 400)}"` };
+  }
   const chosen = g.card.fundId ? (await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [g.card.fundId, orgId]))[0] : null;
   const fund = chosen || await require("../../shared/numbers/defaultFund").defaultFund(query, orgId);
-  return { actionId: a.id, cents: g.card.cents, amount: usd(g.card.cents), date: today, donor: d ? { id: d.id, name: d.name } : null,
+  return { actionId: a.id, kind: "gift", token, cents: g.card.cents, amount: usd(g.card.cents), date: today, donor: d ? { id: d.id, name: d.name } : null,
     fund: fund ? { id: fund.id, name: fund.name } : { id: null, name: "Unrestricted" },
     source: String(g.card.quote || g.memo.text || "").slice(0, 400), sourceWords: `You told Atlas: "${String(g.card.quote || g.memo.text || "").slice(0, 400)}"` };
 }
 
 // Her confirm, read: { cents, date } or { error, sentence }. The amount is read by the shared reader.
-function readConfirm(body, today) {
+// ATLAS-21 item 1: a pledge is confirmed the same way; its date is the day it is due, so it may be ahead.
+function readConfirm(body, today, kind = "gift") {
   const c = body && body.confirm;
   if (!c || typeof c !== "object") return { error: "confirm_first", sentence: "Check the amount, the date and where it came from, then confirm. Nothing is recorded until you do." };
   const r = AMOUNT.readAmount(String(c.amount == null ? "" : c.amount));
   if (!r || !(r.cents > 0)) return { error: "bad_amount", sentence: "That amount didn't read as money. Type it as you'd write it, like $6,345.50." };
   const date = String(c.date || "");
-  if (!DAY.test(date)) return { error: "bad_date", sentence: "Pick the day the gift came in." };
-  if (date > today) return { error: "future_date", sentence: "A gift can't be dated after today. Pick the day it came in." };
+  if (!DAY.test(date)) return { error: "bad_date", sentence: kind === "pledge" ? "Pick the day the pledge is due." : "Pick the day the gift came in." };
+  if (kind === "gift" && date > today) return { error: "future_date", sentence: "A gift can't be dated after today. Pick the day it came in." };
   return { cents: r.cents, date };
 }
 
@@ -124,9 +132,9 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, parse, ac
     if (!a) return res.status(404).json({ error: "Not found" });
     // The same gift recorded another way since it was suggested (POLISH-3): said when the step opens, not after Confirm.
     if (a.state === "waiting" && settle && await settle(req.user.orgId, a)) a = await actionRow(req.user.orgId, a.id);
-    if (a.state !== "waiting") return res.status(409).json({ error: "not_waiting", sentence: a.state === "done" ? "This gift is already recorded, so there is nothing to confirm." : "This suggestion isn't waiting any more." });
+    if (a.state !== "waiting") return res.status(409).json({ error: "not_waiting", sentence: a.state === "done" ? `This ${a.kind === "pledge" ? "pledge" : "gift"} is already recorded, so there is nothing to confirm.` : "This suggestion isn't waiting any more." });
     const s = await sheet(ctx, req.user.orgId, a, await today(req.user.orgId));
-    if (!s) return res.status(400).json({ error: "not_a_gift", sentence: "Only a gift is confirmed this way." });
+    if (!s) return res.status(400).json({ error: "not_a_gift", sentence: "Only a gift or a pledge is confirmed this way." });
     const { twins } = await lookAlikes(ctx, req.user.orgId, await query("SELECT * FROM atlas_actions WHERE org_id=? AND kind='gift' AND waits=true AND state='waiting'", [req.user.orgId]));
     res.json({ sheet: { ...s, alike: twins.get(a.id) || [] } });
   }));

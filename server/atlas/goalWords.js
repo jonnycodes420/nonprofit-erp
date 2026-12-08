@@ -21,7 +21,7 @@ const norm = t => String(t || "").toLowerCase().replace(/[’‘`]/g, "'").repla
 
 // The head of a "what is left" question, and the preposition that leads into a name.
 const HEADS = [
-  /^what is (?:still )?(?:left|remaining|to go)\b/,
+  /^what is (?:still )?(?:left|remaining|to go)(?: to (?:raise|go|bring in))?\b/,   // ATLAS-21 item 6: "what is left to raise for X"
   /^how much (?:is |'s )?(?:still )?(?:left|remaining|to go)(?: to (?:raise|go|bring in))?\b/,
   /^how much (?:money )?(?:do|have|did) we (?:still )?(?:have )?(?:left|remaining|to go)(?: to (?:raise|go|bring in))?\b/,
   /^how much (?:more )?(?:money )?(?:do we|we|does it|is) (?:still )?(?:need|needed|have) (?:to raise|to bring in|to go)?\b/,
@@ -33,9 +33,14 @@ const INTO = /^(?:to (?:reach|hit|make|meet|finish|close)|on|for|in|toward|towar
 const THE_GOAL = /^(?:the |our |this year's |this |that )?(?:annual |overall |big |main )?(?:goal|target)$/;
 
 // { canonical, left: true, name } or null.
+// ATLAS-21 item 6 (Jarvis: "'What is left to raise for the Annual Fund?' refused while 'How much is remaining on the
+// Annual Fund?' answers"): the name first, "Year-end 2026 remaining", "Annual Fund left to raise", is the same question.
+const NAME_FIRST = /^(?:the |our )?(.+?)(?:'s)?(?: goal| target)? (?:remaining|left(?: to (?:raise|go))?|still (?:left|to raise|to go)|to go)$/;
 function readLeft(text) {
   const t = norm(text);
   if (!t || t.length > 140) return null;
+  const nf = !/^(?:how|what|where|who|which|when|why|is|are|do|does|did)\b/.test(t) && t.match(NAME_FIRST);
+  if (nf && nf[1].split(" ").length <= 6 && !THE_GOAL.test(nf[1])) return { canonical: `how much is left for ${nf[1]}`, left: true, name: nf[1], saidGoal: /\b(?:goal|target)\b/.test(t) };
   for (const re of HEADS) {
     const m = t.match(re);
     if (!m) continue;

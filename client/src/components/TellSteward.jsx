@@ -77,6 +77,7 @@ export { openTellSteward, openAtlas, MicGlyph } from "./TellStewardOpen";
 const STATE_MARK = { done: "✓", waiting: "●", refused: "–", failed: "!", undone: "↺", discarded: "–", running: "" };
 const TAP_LABEL = { gift: "Record", pledge: "Record", receipt: "Send both", held_back: "Keep as a note" };
 const ALL_KINDS = new Set(["gift", "pledge", "receipt"]);
+const CONFIRMS = new Set(["gift", "pledge"]);   // ATLAS-21 item 1: money opens its confirm step; one click never records it
 // ATLAS-5 (W-1108-Atlas-01X): the box starts empty. An example is placeholder
 // text only, says it is one, and never sends (Send waits for her own words).
 // While listening, the box says where her words will show, not an example
@@ -243,10 +244,10 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
     setAnswers(next);
     if ((request.questions || []).every(x => next[x.id])) answer(next);
   }
-  async function act(path) {
+  async function act(path, body) {
     setBusy(true); setErr("");
     try {
-      const r = await apiFetch(path, { method: "POST", body: "{}" });
+      const r = await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
       if (r.request) setRequest(r.request);
       told({ memoId: r.request && r.request.id });
     } catch (e) { setErr(said(e)); }
@@ -284,7 +285,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
 
   const asking = request && request.status === "needs_answers";
   const lines = (request && request.lines) || [];
-  const taps = lines.filter(l => l.waits && ALL_KINDS.has(l.kind));
+  const taps = lines.filter(l => l.waits && ALL_KINDS.has(l.kind) && !CONFIRMS.has(l.kind));   // ATLAS-21: money waits for its own confirm, so Do all never counts it
   const sub = request || pending ? null : donor && donor.name ? `Tell me what happened with ${donor.name}, what to do, or what you want to know.` : "Tell me what happened, what to do, or what you want to know.";
   // ATLAS-11 item 5: AI off or unavailable (the switch, or this answer read without the model) is said once, in the header.
   const limited = aiOff || !!(request && request.ai === "off") || thread.some(r => r && r.ai === "off");
@@ -386,7 +387,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
           <div data-testid="atlas-spoke" style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{request.undoneAt ? "Undone." : request.spoke}</div>
           {taps.length > 1 && <div data-testid="atlas-do-all" style={{ border: "1px solid " + T.greenDk, borderRadius: 10, padding: "10px 12px", display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
             <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.45, flex: "1 1 220px" }}>One tap does the {taps.length} things below that wait for you.</div>
-            <button data-testid="atlas-do-all-button" disabled={busy} onClick={() => act(`/atlas/${request.id}/all`)} style={btn(true)}>Do all of this</button>
+            <button data-testid="atlas-do-all-button" disabled={busy} onClick={() => act(`/atlas/${request.id}/all`, { tokens: Object.fromEntries(taps.filter(l => l.token).map(l => [l.id, l.token])) })} style={btn(true)}>Do all of this</button>
           </div>}
           <GroupPlanCard request={request} busy={busy} onGo={go} onDo={() => act(`/atlas/${request.id}/group`)} onDiscard={id => act(`/atlas/actions/${id}/dismiss`)} />
           {(request.fixes || []).map(f => <FixCard key={f.id} fix={f} busy={busy} onApprove={id => fixAct(id, "approve")} onUndo={id => fixAct(id, "undo")} onDiscard={id => fixAct(id, "discard")} />)}
@@ -405,7 +406,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
                 {l.undoable && <button type="button" data-testid="atlas-undo" disabled={busy} onClick={() => act(`/atlas/actions/${l.id}/undo`)} style={{ ...btn(false), minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}>Undo</button>}
                 {l.waits && l.kind === "draft" && <button type="button" data-testid="atlas-review" onClick={() => go(l.link)} style={{ ...btn(true), minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}>Review</button>}
                 {l.waits && TAP_LABEL[l.kind] && <>
-                  <button type="button" data-testid={`atlas-tap-${l.kind}`} disabled={busy} onClick={() => (l.kind === "gift" ? setGift(l) : act(`/atlas/actions/${l.id}/yes`))} style={{ ...btn(true), minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}>{TAP_LABEL[l.kind]}</button>
+                  <button type="button" data-testid={`atlas-tap-${l.kind}`} disabled={busy} onClick={() => (CONFIRMS.has(l.kind) ? setGift(l) : act(`/atlas/actions/${l.id}/yes`, { cardToken: l.token }))} style={{ ...btn(true), minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}>{TAP_LABEL[l.kind]}</button>
                   <button type="button" disabled={busy} onClick={() => act(`/atlas/actions/${l.id}/no`)} style={{ ...btn(false), minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}>{l.kind === "held_back" ? "Discard" : "Not now"}</button>
                 </>}
               </span>

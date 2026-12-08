@@ -35,8 +35,16 @@ async function run(st, { query, orgId }) {
   const a = await AG.allGifts(query, orgId);
   const usd = c => require("../money/money").formatCentsPlain(Math.round(c));
   const gifts = `${a.n.toLocaleString("en-US")} ${a.n === 1 ? "gift" : "gifts"}`;
+  // ATLAS-21 item 2: the basis she asked for, and the Counted line that says it (shared/numbers/refunds.js).
+  const RF = require("../../shared/numbers/refunds");
+  const b = RF.withBasis(a.cents, a.refunds), counted = RF.basisLine(b, st.basis, usd);
+  if (st.basis === "gross" && (a.cents || a.n)) {
+    return { line: `Before refunds (gross), ${usd(b.gross)} has been given in ${gifts}, all time. ${counted}`, link: { tab: "reports" },
+      answer: { type: "figure", topic: "total", basis: "gross", parts: [{ label: "Given all time, before refunds", cents: b.gross }, { label: "Refunds", cents: b.returned }, { label: "After refunds (net)", cents: b.net, source: SOURCE }],
+        sources: { raised: SOURCE }, period: { words: "all time" }, giftCount: a.n, definition: AG.SENTENCE } };
+  }
   const line = a.cents || a.n
-    ? `Your lifetime total is ${usd(a.cents)} in ${gifts}, the same figure as Finance's All gifts on file and Reports' All time: ${AG.SENTENCE.charAt(0).toLowerCase()}${AG.SENTENCE.slice(1)} The figure opens the gifts behind it.`
+    ? `Your lifetime total is ${usd(a.cents)} in ${gifts}, the same figure as Finance's All gifts on file and Reports' All time: ${AG.SENTENCE.charAt(0).toLowerCase()}${AG.SENTENCE.slice(1)} The figure opens the gifts behind it. ${counted}`
     : "Nothing has been given yet: no gift is on file.";
   return { line, link: { tab: "reports" },
     answer: { type: "figure", topic: "total", parts: [{ label: "Raised all time", cents: a.cents, source: SOURCE }], sources: { raised: SOURCE },

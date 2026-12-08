@@ -15,6 +15,7 @@
 "use strict";
 const { MONEY, LIVE, GIFT } = require("./money");
 const { ORG_TODAY } = require("./scheduled");
+const RF = require("./refunds");
 
 const DATED = (g = "g") => `(COALESCE(LEFT(${g}.date, 10), '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')`;
 const UNDATED = (g = "g") => `(NOT ${DATED(g)})`;
@@ -29,10 +30,13 @@ async function allGifts(query, orgId) {
   const [r] = await query(
     `SELECT COUNT(*) FILTER (WHERE ${GIFT("g")})::int AS n, COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents,
             COUNT(*) FILTER (WHERE ${GIFT("g")} AND ${UNDATED("g")})::int AS un,
-            COALESCE(SUM(ROUND(g.amount * 100)) FILTER (WHERE ${UNDATED("g")}), 0)::bigint AS uc
+            COALESCE(SUM(ROUND(g.amount * 100)) FILTER (WHERE ${UNDATED("g")}), 0)::bigint AS uc,
+            ${RF.RETURNED_CENTS("g")} AS rc, ${RF.GIFTS_AFFECTED("g")} AS rg, (COUNT(*) FILTER (WHERE g.amount < 0))::int AS rr
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND ${ALL("g", "d")}`, [orgId]);
-  return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, undated: { n: Number(r && r.un) || 0, cents: Number(r && r.uc) || 0 } };
+  // ATLAS-21 item 2: the refunds inside the total, the same rows, so gross is this figure with them added back (refunds.js withBasis).
+  return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, undated: { n: Number(r && r.un) || 0, cents: Number(r && r.uc) || 0 },
+    refunds: { rows: Number(r && r.rr) || 0, gifts: Number(r && r.rg) || 0, cents: Number(r && r.rc) || 0 } };
 }
 
 // The one sentence under an all-time figure: what it counts and where the undated gifts are.

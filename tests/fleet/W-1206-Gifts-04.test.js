@@ -36,7 +36,7 @@ run(async () => {
     body: JSON.stringify({ text: "Rosamund Fenly gave $25 today" }) }).then(x => x.json()).catch(() => ({}));
   const line = (((r && r.request) || {}).lines || []).find(l => l.kind === "gift");
   const sheet = line ? ((await api("POST", `/atlas/actions/${line.id}/yes`, tok, {})).body || {}).sheet : null;
-  const yes = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { confirm: { amount: sheet.amount, date: sheet.date } }) : { status: 0, body: {} };
+  const yes = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { cardToken: line.token, confirm: { amount: sheet.amount, date: sheet.date } }) : { status: 0, body: {} };
   ok("Atlas's Record this gift? with the same $25 asks \"Already on file: $25 from Rosamund Fenly, ….\" and writes nothing",
     !!line && yes.status === 409 && /^Already on file: \$25 from Rosamund Fenly, /.test(yes.body.sentence || "") && (await nR()) === 1, { line: !!line, sheet, status: yes.status, body: yes.body });
 });

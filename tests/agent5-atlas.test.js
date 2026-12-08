@@ -205,7 +205,7 @@ async function reset() {
   const sh5 = bare5.body && bare5.body.sheet;
   ok("§5 ATLAS-15: a tap without a confirm records nothing and shows the confirm step", bare5.status === 409 && none5 === 0 && !!sh5
     && sh5.amount === "$10,000" && sh5.date === today && sh5.donor && sh5.donor.id === "d_a5_uf" && !!(sh5.fund && sh5.fund.name) && /10,000/.test(sh5.source || ""), { status: bare5.status, none5, sh5 });
-  const y5 = await api("POST", `/atlas/actions/${giftLine && giftLine.id}/yes`, tok, { confirm: { amount: sh5 ? sh5.amount : "$10,000", date: today } });
+  const y5 = await api("POST", `/atlas/actions/${giftLine && giftLine.id}/yes`, tok, { cardToken: giftLine && giftLine.token, confirm: { amount: sh5 ? sh5.amount : "$10,000", date: today } });
   const [g] = await q(`SELECT amount, idempotency_key FROM gifts WHERE org_id=$1 AND donor_id='d_a5_uf'`, [ORG]);
   ok("§5 one tap records the $10,000 through the Add Gift route", y5.status === 200 && !!g && Number(g.amount) === 10000 && /^voice:/.test(g.idempotency_key || ""), { y5: y5.body, g });
   const bell5 = (await api("GET", "/atlas/activity", tok)).body;

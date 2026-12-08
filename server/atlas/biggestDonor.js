@@ -26,6 +26,11 @@ function periodOf(rest) {
   if (m) return { kind: "fiscal", which: m[1] === "this" ? 0 : -1 };
   const c = /^(?:in |for |during )?(?:(?:the )?calendar year )?(\d{4})$/.exec(r) || /^(?:in |for |during )?(this|last) calendar year$/.exec(r);
   if (c) return { kind: "calendar", year: c[1] };
+  // ATLAS-21 item 3: any other span a total reads ("this month", "in November", "the past month", "since May 1")
+  // is a ranking over those days (Jarvis: "Who is our biggest donor this month?" was a person named "our biggest
+  // donor this month", "…in November?" a 204-gift list). Its days come from orgTotal.spanOf, the totals' reading.
+  const w = require("./orgTotal").periodOfWords(r);
+  if (w) return { kind: "span", period: w };
   return undefined;
 }
 
@@ -40,7 +45,7 @@ function read(text) {
 
 const others = rows => rows.length ? ` Next: ${rows.map(r => `${r.name} (${usd(r.cents)})`).join(", ")}.` : "";
 
-async function run(st, { get }) {
+async function run(st, { get, query, orgId }) {
   if (!st.period) {
     const r = await get("/donors?sort=lifetime&dir=desc&limit=3");
     const list = r.status < 300 && r.body && Array.isArray(r.body.donors) ? r.body.donors : null;
@@ -57,7 +62,13 @@ async function run(st, { get }) {
   }
   // A period: Reports > Top donors over that span, read as her.
   let qs = "scope=period&limit=3";
-  if (st.period.kind === "calendar") {
+  if (st.period.kind === "span") {
+    const [o] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
+    const today = require("../../shared/numbers/orgTime").orgToday(o || {});   // ORG_TZ_SEAM_OK: the org's today
+    const sp = await require("./orgTotal").spanOf(st.period.period, { org: o, today });
+    if (sp.cant) return { line: sp.cant.replace("raised in it", "given in it") };
+    qs += `&from=${sp.from}&to=${sp.to}`;
+  } else if (st.period.kind === "calendar") {
     const y = /^\d{4}$/.test(String(st.period.year)) ? st.period.year : null;
     qs += `&yearMode=calendar${y ? `&year=${y}` : ""}`;
     if (!y && st.period.year === "last") { const cur = await get("/reports/top-donors?scope=period&limit=1&yearMode=calendar"); const yr = cur.body && cur.body.from ? Number(cur.body.from.slice(0, 4)) - 1 : null; if (yr) qs += `&year=${yr}`; }

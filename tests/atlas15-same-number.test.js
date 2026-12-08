@@ -136,11 +136,11 @@ async function seed() {
   ok("§3 a bare tap writes nothing and answers with the confirm step", bare.status === 409 && (await gifts()).length === before && bare.body.sheet
     && bare.body.sheet.amount === "$6,345.50" && bare.body.sheet.cents === 634550 && bare.body.sheet.date === today && bare.body.sheet.donor.id === bram
     && !!bare.body.sheet.fund && /6,345\.50/.test(bare.body.sheet.source), bare.body);
-  const bad = await api("POST", `/atlas/actions/${g3 && g3.id}/yes`, admin, { confirm: { amount: "six thousand-ish", date: today } });
+  const bad = await api("POST", `/atlas/actions/${g3 && g3.id}/yes`, admin, { cardToken: g3 && g3.token, confirm: { amount: "six thousand-ish", date: today } });
   ok("§3 an amount that isn't money is refused, nothing written", bad.status === 400 && bad.body.error === "bad_amount" && (await gifts()).length === before, bad.body);
-  const late = await api("POST", `/atlas/actions/${g3 && g3.id}/yes`, admin, { confirm: { amount: "$6,345.50", date: civilPlusDays(1) } });
+  const late = await api("POST", `/atlas/actions/${g3 && g3.id}/yes`, admin, { cardToken: g3 && g3.token, confirm: { amount: "$6,345.50", date: civilPlusDays(1) } });
   ok("§3 a date after today is refused", late.status === 400 && late.body.error === "future_date", late.body);
-  const yes = await api("POST", `/atlas/actions/${g3 && g3.id}/yes`, admin, { confirm: { amount: "$6,345.50", date: civilPlusDays(-1) } });
+  const yes = await api("POST", `/atlas/actions/${g3 && g3.id}/yes`, admin, { cardToken: g3 && g3.token, confirm: { amount: "$6,345.50", date: civilPlusDays(-1) } });
   const after = await gifts();
   ok("§3 Confirm writes exactly $6,345.50 on the day she chose, once", yes.status === 200 && after.length === before + 1 && after[after.length - 1][0] === "6345.50" && after[after.length - 1][1].slice(0, 10) === civilPlusDays(-1), { status: yes.status, after });
   const [via] = await q(`SELECT idempotency_key, created_by FROM gifts WHERE org_id=$1 AND donor_id=$2 ORDER BY created_at DESC LIMIT 1`, [ORG, bram]);
