@@ -117,6 +117,16 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   const NOISE = /\/_vercel\/|fonts\.googleapis|\/favicon|\/ai\/stream/;
   page.on("console", m => { if (m.type() === "error" && !NOISE.test((m.location() || {}).url || "") && !/React DevTools/.test(m.text())) errors.push(m.text()); });
   page.on("response", r => { if (r.status() >= 500 && !NOISE.test(r.url())) errors.push(r.status() + " " + r.url()); });
+  // A read the walk's own next page.goto cut off logs "Failed to fetch" on the
+  // next page (CI's slower runner, 2026-12-07 on split-finance-email). Such an
+  // error is forgiven only when a request was aborted by that navigation, one
+  // for one, and the walk names which read it was; any other fetch failure stays red.
+  const cut = [];
+  page.on("requestfailed", x => { if (!NOISE.test(x.url())) cut.push(`${x.method()} ${x.url().replace(/^https?:\/\/[^/]+/, "")} (${(x.failure() || {}).errorText})`); });
+  const walkErrors = () => {
+    let aborted = cut.filter(c => /ERR_ABORTED/.test(c)).length;
+    return errors.filter(e => !(/^TypeError: Failed to fetch$/.test(e) && aborted-- > 0));
+  };
   let loads = 0;
   page.on("load", () => { loads++; });
   await page.addInitScript(([tk, u, o]) => {
@@ -146,7 +156,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   const stale2 = () => require("./lib/stale2Profile")({ page, api, tok, P, person, go, text, until, check, noReload, q, ORG, today });
   if (process.env.STALE1_ONLY === "P") {
     await open(`/app/events`); await stale2();
-    ok("no console error or 5xx on the walk", errors.length === 0, errors.slice(0, 4));
+    ok("no console error or 5xx on the walk", walkErrors().length === 0, { errors: walkErrors().slice(0, 4), cut: cut.slice(0, 4) });
     await browser.close(); await closeDb(); summary(); return;
   }
 
@@ -432,7 +442,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   ok("§9 …and the only new kind of request is the bell's own read plus the Tasks re-read", asked2.filter(a => !/\/atlas\/activity|\/tasks/.test(a)).length <= 2, asked2);
   await page2.close();
 
-  ok("no console error or 5xx on the walk", errors.length === 0, errors.slice(0, 4));
+  ok("no console error or 5xx on the walk", walkErrors().length === 0, { errors: walkErrors().slice(0, 4), cut: cut.slice(0, 4) });
   await browser.close();
   await closeDb();
   summary();
