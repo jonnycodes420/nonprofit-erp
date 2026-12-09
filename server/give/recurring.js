@@ -291,6 +291,13 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
 // the append-only recurring_change_log. Involuntary (card failure) and
 // voluntary (donor chose) churn are SEPARATE rows by design: one is a
 // technical problem you can fix, the other a relationship problem you can't.
+// HONEST-10 item 3: what "Change this month" counts, in one sentence (the card's "?").
+const MON_W = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function waterfallSentence(monthStart) {
+  const [, m, d] = String(monthStart || "").slice(0, 10).split("-").map(Number);
+  const since = m ? `${MON_W[m - 1]} ${d}` : "the first of the month";
+  return `Plans started (New), changed or stopped since ${since}, card and offline, each at its monthly amount. A plan started and stopped in the same month is in both New and Canceled. Plans of people since deleted are left out, as in the monthly total.`;
+}
 app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   // ARCH-1: "this month" is the org's month and its first midnight, not the
@@ -299,8 +306,13 @@ app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
   const mo = orgTime.orgPeriodBounds(tz, "month", 0);
   const [changeRows, cohortRows] = await Promise.all([
     query(
-      `SELECT kind, old_amount, new_amount, sub_interval FROM recurring_change_log
-        WHERE org_id = ? AND ${orgTime.orgDayWindowSql("created_at", "?", "?", null)}`,
+      // HONEST-10 item 3 (fleet: "Recurring 'Change this month' shows New 4 +$70 and Canceled 4 -$70 while the four Dec 6
+      // to 7 plans sum to $62 ... the page states no definition"). Card changes now read the person rule the MRR and the
+      // offline half already read (households.PERSON), so a plan whose person was deleted moves neither, and the
+      // waterfall carries its sentence.
+      `SELECT l.kind, l.old_amount, l.new_amount, l.sub_interval FROM recurring_change_log l
+         JOIN donors d ON d.id = l.donor_id AND d.org_id = l.org_id
+        WHERE l.org_id = ? AND ${require("../../shared/numbers/households").PERSON("d")} AND ${orgTime.orgDayWindowSql("l.created_at", "?", "?", null)}`,
       [orgId, mo.start, tz.timezone]),
     // 12-month sustainer retention: every subscription whose 12-month mark
     // has passed — retained means it was still alive at that mark.
@@ -358,7 +370,7 @@ app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
     atRiskCount: head.pastDue,
     expiringCount: expSoon[0]?.n || 0,
     mrrExpiring: round2(parseFloat(expSoon[0]?.mrr) || 0),
-    waterfall: { monthStart: mo.start, ...buckets, net },
+    waterfall: { monthStart: mo.start, ...buckets, net, definition: waterfallSentence(mo.start) },
     // No cohort → null, never a fake 0% (the empty-state honesty rule).
     retention12: { rate: cohort ? round2((retained / cohort) * 100) : null, cohortSize: cohort, retained },
     // If the sector benchmark is cited anywhere, it is THIS, sourced:
