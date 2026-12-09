@@ -2082,7 +2082,7 @@ async function main() {
     const amount = P2P_AMOUNTS[i];
     const giftId = `g_b72_p2p${i}`;
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,giving_page_id,peer_fundraiser_id,campaign_id,show_name_to_fundraiser,created_by,created_by_name)
-             VALUES ($1,$2,$3,$4,$5,'cash','Card',$6,$7,'camp_b72_5k',$8,'system:stripe','Stripe (online gift)')`,
+             VALUES ($1,$2,$3,$4,$5,'card','Card',$6,$7,'camp_b72_5k',$8,'system:stripe','Stripe (online gift)')`,
       [giftId, ORG, dn.id, amount, dAdd(TODAY, -(i + 2)), P2P_PAGE, f.id, i !== 3]);
     p2pRaised += amount;
     // The soft credit: the fundraiser brought it in. Hard credit stays on the
@@ -4030,7 +4030,7 @@ async function writeAll(client, donors, gifts) {
     batch.forEach((g, k) => {
       const o = k * COLS.length;
       vals.push(`(${COLS.map((_, c) => `$${o + c + 1}`).join(",")})`);
-      const method = g.online ? ["cash", "Card"] : (g.method || ["check", "Check"]);
+      const method = g.online ? ["card", "Card"] : (g.method || ["check", "Check"]);
       const isCard = method[1] === "Card";
       const isCheque = method[1] === "Check";
       const notes = g.notes || (g.online ? "Online gift via the giving page" : null);

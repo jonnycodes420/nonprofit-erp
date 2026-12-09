@@ -232,6 +232,9 @@ const GUARDED_WRITERS = [
   // steps due before their gift; lists system-door gifts with no audit row and imported pledges due Dec 31. Dry run by
   // default; --apply writes parts 1 to 3 through writerDbUrl. org_creo and the demo left out.
   "money2-repair",
+  // MONEY-3: types gifts stored "cash" with a card method as "card" (server/money/giftTypeStored.js). Dry run by default;
+  // --apply writes through writerDbUrl. org_creo and the demo left out (the demo's seed writes "card" now).
+  "money3-card-type-repair",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",
