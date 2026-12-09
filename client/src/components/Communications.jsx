@@ -2181,7 +2181,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                             <div role="menu" data-testid="camp-more-menu"
                               style={{ position: "absolute", right: 0, top: "100%", marginTop: 4, zIndex: 20, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, boxShadow: "0 8px 24px rgba(15,26,18,0.12)", padding: 4, minWidth: 150, display: "flex", flexDirection: "column" }}>
                               <button type="button" role="menuitem" disabled={isReadOnly} onClick={() => { setMoreFor(null); duplicateCampaign(c); }} style={menuItem}>Duplicate</button>
-                              {isAdmin && c.status !== "sending" && (
+                              {(isAdmin ? c.status !== "sending" : (c.status === "draft" && !isReadOnly)) && (   /* HONEST-10: a draft is anyone's to delete */
                                 <button type="button" role="menuitem" data-testid="camp-delete" onClick={() => { setMoreFor(null); deleteCampaign(c); }} style={menuItem}>Delete</button>
                               )}
                             </div>

@@ -193,8 +193,10 @@ async function refreshReconcileDenominator() {
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 172
-function reconciliationHealth() {
+function reconciliationHealth({ withDivergences = false } = {}) {
   return {
+    // HONEST-10 item 1: the status check reads the divergences to name the charges; /health never carries them.
+    ...(withDivergences ? { divergences: reconciliation.divergences || [] } : {}),
     unrecordedCharges: reconciliation.unrecordedCharges,
     orphanGifts: reconciliation.orphanGifts,
     checkedAt: reconciliation.checkedAt,
@@ -206,6 +208,7 @@ function reconciliationHealth() {
     accountsChecked: reconciliation.accountsChecked ?? null,
     accountsErrored: reconciliation.accountsErrored ?? null,
     accountsWithStripe: reconcileAccountsWithStripe,   // BUILD-65 Part 6 — the denominator
+    removedByHand: reconciliation.removedByHand ?? null,   // HONEST-10 item 1: charges whose gift a person removed
   };
 }
 // SPLIT-2 end

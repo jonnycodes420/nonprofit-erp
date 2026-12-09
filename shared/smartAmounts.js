@@ -133,7 +133,7 @@ export const MIN_SAMPLE = 8;
 // The top suggested amount is at most this many times the first one.
 export const MAX_LADDER_SPREAD = 10;
 
-export function ladderFromDistribution(giftCentsList, { count = 4 } = {}) {
+export function ladderFromDistribution(giftCentsList, { count = 4, scope = null } = {}) {
   const sorted = (giftCentsList || []).map(c => Math.round(Number(c) || 0)).filter(c => c > 0).sort((a, b) => a - b);
   if (sorted.length < MIN_SAMPLE) {
     return { amountsCents: null, source: "too_few", sampleSize: sorted.length,
@@ -179,7 +179,8 @@ export function ladderFromDistribution(giftCentsList, { count = 4 } = {}) {
     source: "org_distribution",
     sampleSize: sorted.length,
     medianCents: median,
-    sentence: `Chosen from this organization's own gifts: the middle gift of the last ${sorted.length.toLocaleString("en-US")} was ${dollars(median)}.`,
+    // HONEST-10 item 3: the sentence names its population, so "337" is never read against another screen's count.
+    sentence: `Chosen from this organization's own gifts: the middle of the ${sorted.length.toLocaleString("en-US")} gifts given in the last 24 months${scope === "this form" ? " through this form" : ""} was ${dollars(median)}. Credits, refunds, gifts dated after today and gifts from people since deleted are left out.`,
     defaultIndex: 1,
   };
 }

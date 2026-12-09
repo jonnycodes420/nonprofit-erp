@@ -40,7 +40,7 @@ import GiftForm from "../gifts/GiftForm";   // GIFTS-3: one gift form for New gi
 import { emptyGiftForm, formFromGift } from "../../lib/giftForm";
 import { lifetimeShareWords, sharePercent } from "../../../../shared/lifetimeShare.js";   // MOPUP-1: "under 1% of lifetime"
 import PledgeSchedule, { emptySchedule, scheduleBody } from "../gifts/PledgeSchedule";   // GIFTS-1: one payment or installments
-import { giftTypeLabel, ZERO_GIFT_LABEL } from "../../../../shared/giftWords.js";   // TRUTH-4: the $0 label
+import { giftKindLabel, giftFrequencyLabel, ZERO_GIFT_LABEL } from "../../../../shared/giftWords.js";   // TRUTH-4: the $0 label
 import OfflinePlans from "./OfflinePlans";   // PLEDGES-2: a recurring plan staff record by hand
 import FieldMsg from "../inputs/FieldMsg";
 import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
@@ -382,14 +382,14 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                   <thead>
                     <tr style={{background:T.bg2}}>
-                      {["Date","Amount","Type","Method","Thanked","Receipt","Note",""].map(h=><th key={h} style={{padding:"8px 12px",textAlign:"left",fontWeight:700,color:T.ink3,fontSize:10,borderBottom:"1px solid "+T.bg3}}>{h}</th>)}
+                      {["Date","Amount","Type","How often","Method","Thanked","Receipt","Note",""].map(h=><th key={h} style={{padding:"8px 12px",textAlign:"left",fontWeight:700,color:T.ink3,fontSize:10,borderBottom:"1px solid "+T.bg3}}>{h}</th>)}
                     </tr>
                   </thead>
                   <tbody>
                     {[...giftsFull].sort(compareGifts).map(g=>(   /* POLISH-6: date, then entered, newest first */
                       <tr key={g.id} id={`gift-${g.id}`} data-ph-mask="" style={{borderBottom:"1px solid "+T.bg3}}>
                         {giftEditId===g.id?(
-                          <td colSpan={8} style={{padding:"10px 12px"}}>
+                          <td colSpan={9} style={{padding:"10px 12px"}}>
                             <GiftForm mode="edit" form={giftEditForm} setForm={setGiftEditForm} giftCfDefs={giftCfDefs} saving={giftSaving} error={giftEditErr}
                               onSave={()=>saveGiftEdit(g.id,setGiftEditErr)} onCancel={()=>setGiftEditId(null)} moreOpen={giftEditMore} setMoreOpen={setGiftEditMore}/>
                           </td>
@@ -409,7 +409,8 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               {(()=>{const rc=-giftsFull.filter(x=>x.refund_of===g.id).reduce((n,x)=>n+Math.round(x.amount*100),0);return rc>0?<div data-testid="dp-gift-refunded" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{g.refunded_in_full?"Refunded in full":`Refunded ${fmtFull(rc/100)}, net ${fmtFull(Math.round(g.amount*100-rc)/100)}`}</div>:null;})()}
                               {g.refund_of&&<div data-testid="dp-gift-refund-of" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Refund{(()=>{const o=giftsFull.find(x=>x.id===g.refund_of);return o?` of the ${fmtFull(o.amount)} gift of ${o.date?displayDate(o.date):"no date"}`:"";})()}{g.refund_reason?`: ${g.refund_reason}`:""}</div>}
                               {g.fee>0&&g.amount>0&&<div data-testid="dp-gift-fee-net" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Fee {fmtFull(g.fee)}, net {fmtFull(Math.round((g.amount-g.fee)*100)/100)}</div>}</td>
-                            <td style={{padding:"9px 12px",color:T.ink3}}>{giftTypeLabel(g.type)}</td>
+                            <td data-testid="dp-gift-kind" style={{padding:"9px 12px",color:T.ink3}}>{giftKindLabel(g.type)}</td>
+                            <td data-testid="dp-gift-frequency" style={{padding:"9px 12px",color:T.ink3}}>{giftFrequencyLabel(g)}</td>
                             <td data-testid="dp-gift-method" style={{padding:"9px 12px",color:T.ink3}}>{methodLabel(g.payment_method)}</td>
                             <td style={{padding:"9px 12px",textAlign:"center"}}>{/* FLOWS-14: shared/thankState.js, the lists' rule */}{g.amount<0?<span style={{color:T.ink3,fontSize:12}}>Not a gift</span>:thankState(g)?.key==="refunded"?<span data-testid="dp-gift-refunded-thanks" style={{color:T.ink3,fontSize:12}}>{REFUNDED_WORDS}</span>:thankState(g)?.key==="thanked"?<span style={{display:"inline-flex",flexDirection:"column",alignItems:"center",gap:2}}><span data-testid="dp-gift-thanked" style={{color:T.greenDk,fontSize:13}}>✓</span>{/* NUMBERS-11 item 1 */}{!isReadOnly&&<MarkNotThanked giftId={g.id} onDone={()=>loadGiftsFull()}/>}</span>:<span data-testid="dp-gift-not-thanked" style={{color:T.ink3,fontSize:12}}>Not yet</span>}</td>
                             <td style={{padding:"9px 12px",whiteSpace:"nowrap"}}>

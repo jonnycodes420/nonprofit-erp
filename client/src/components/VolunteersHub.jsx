@@ -1391,7 +1391,7 @@ function HoursReportView({ narrow }) {
         <button data-testid="vol-report-export" onClick={download} style={btnPrimary}>Download for a funder</button>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: narrow ? "1fr" : "1fr 1fr", gap: 14 }}>
-        <Block title="By person" items={data.byPerson} keyOf={r => r.personId} labelOf={r => r.name} def={data.definitions.person} />
+        <Block title="By person" items={data.byPerson} keyOf={r => r.rows} labelOf={r => r.name} def={data.definitions.person} />
         <Block title="By program" items={data.byProgram} keyOf={r => r.program} labelOf={r => r.program} def={data.definitions.program} />
       </div>
       <Block title="By month" items={data.byMonth} keyOf={r => r.month} labelOf={r => r.month} def={data.definitions.total} />

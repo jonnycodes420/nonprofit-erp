@@ -22,7 +22,7 @@ async function wordsChecks({ ok }) {
      && W.giftTypeLabel("some_new_kind") === "Some new kind", [W.giftTypeLabel("pledge_payment"), W.giftTypeLabel("some_new_kind")]);
   const giving = read("client/src/components/profile/GivingTab.jsx");
   ok("§4 the profile's gift row draws the label, not the key under CSS capitalize",
-     giving.includes("{giftTypeLabel(g.type)}") && !/textTransform:"capitalize"}}>\{g\.type/.test(giving));
+     giving.includes("{giftKindLabel(g.type)}") && !/textTransform:"capitalize"}}>\{g\.type/.test(giving));   // HONEST-10: the Type column reads giftKindLabel (giftTypeLabel underneath)
   ok("§4 an earlier sequence's trigger reads \"First gift\" and \"Lapsed\", never the key",
      W.triggerLabel("first_gift") === "First gift" && W.triggerLabel("lapsed") === "Lapsed"
      && /triggerLabel\(id\)/.test(read("client/src/components/Communications.jsx")), [W.triggerLabel("first_gift"), W.triggerLabel("lapsed")]);

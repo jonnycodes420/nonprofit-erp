@@ -26,6 +26,25 @@ export function giftTypeLabel(type) {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : "Cash";
 }
 
+// HONEST-10 item 6 (fleet: Gift History's "Type" column mixed payment type and frequency: "Cash", "One-time" and
+// "Pledge payment" side by side). A gift's type key held either what was given (cash, check, stock) or how often (a
+// form wrote "one-time", a pledge "pledge payment"), never both. Two columns, two words:
+//   giftKindLabel — what was given; a type key that only says how often names no kind ("Not recorded");
+//   giftFrequencyLabel — how often: from a monthly plan (card or offline), a pledge payment, or one-time.
+const FREQUENCY_KEYS = new Set(["one-time", "one_time", "onetime", "once", "recurring", "monthly", "pledge payment", "pledge_payment", "pledge"]);
+export const KIND_NOT_RECORDED = "Not recorded";
+export function giftKindLabel(type) {
+  const k = String(type == null ? "" : type).trim().toLowerCase();
+  if (k && FREQUENCY_KEYS.has(k)) return KIND_NOT_RECORDED;
+  return giftTypeLabel(type);
+}
+export function giftFrequencyLabel(g = {}) {
+  const k = String(g.type == null ? "" : g.type).trim().toLowerCase();
+  if (g.recurring_subscription_id || g.offline_plan_id || k === "recurring" || k === "monthly") return "Recurring";
+  if (g.pledge_id || k === "pledge payment" || k === "pledge_payment" || k === "pledge") return "Pledge payment";
+  return "One-time";
+}
+
 // A sequence's trigger key, as she would say it (the builder's list has its
 // own longer labels; this is for every key, including ones it no longer offers).
 const TRIGGERS = {

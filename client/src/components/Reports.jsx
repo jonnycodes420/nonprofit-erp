@@ -730,6 +730,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
           { key: "giftCount", label: "Gifts", type: "count" },
           { key: "amount", label: "Amount", type: "money" },
         ]} rows={d.byFund} />
+        {d.byFundSentence && <div data-testid="bk-fund-def" style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>{d.byFundSentence}</div>}
         <div data-testid="bk-fund-total" style={{ fontSize: 13, fontWeight: 800, color: T.ink, marginTop: 10, textAlign: "right" }}>
           Total {d.figures?.total ? <RF f={d.figures.total} kind="money" label="Bookkeeper total" /> : fmtFull(Number(d.total))}
         </div>
@@ -828,9 +829,6 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
     {/* PARITY-4: Show me: a plain question becomes a list. */}
     <div style={{ marginBottom: 14 }}><AskBox testid="reports-ask" /></div>
-
-    {/* INT-BUILD-1 Part 6 — meetings per staff member per month. */}
-    <MeetingsByStaffCard hideWhenNone wrapStyle={{ marginBottom: 14 }} />
 
     <div className="reports-layout">
       <ReportsRail groups={groups} active={active} activeLabel={label} onPick={pick} />
@@ -947,5 +945,8 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         </Card>}
       </div>
     </div>
+    {/* INT-BUILD-1 Part 6 — meetings per staff member per month. HONEST-10 item 6 (fleet: the pinned "Meetings by staff
+        member" report sat above every Reports dashboard): a pinned report goes below the dashboard or report she opened. */}
+    <MeetingsByStaffCard hideWhenNone wrapStyle={{ marginTop: 14 }} />
   </div></FigureContext.Provider>;
 }

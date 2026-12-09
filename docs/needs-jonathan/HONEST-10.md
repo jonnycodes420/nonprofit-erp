@@ -1,0 +1,3 @@
+# HONEST-10 · needs Jonathan
+
+- **Run the staging status repair if you want the old days restated** (dry run first; it writes nothing without `--apply`), from the main checkout: `railway run --environment staging --service web -- zsh -c 'DATABASE_URL="$DATABASE_PUBLIC_URL" node scripts/ops/honest10-repair.js'`, then the same with `--apply` after the script name (connections, 25,666 rows from Nov 28 to Dec 7 to quiet, each proven by the sync's own run log) and, only if you agree the walker's own deleted test gifts should not read as an outage, `--apply --stripe` (5,354 Stripe rows, Dec 7 06:48 to Dec 11 15:39 UTC, to up). The page already explains both stretches without it.

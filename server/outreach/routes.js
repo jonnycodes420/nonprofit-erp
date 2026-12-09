@@ -705,12 +705,18 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
   res.json(rows[0]);
 }));
 
-app.delete("/campaigns/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
+// HONEST-10 item 6 (fleet: "The orphaned mailing draft ... has no delete path"). Anyone who can write can start a mailing
+// draft (Reports → Do something → Start a mailing draft), but only an admin could delete one, so once its Undo toast was
+// gone a staff member's own draft had no way out. A DRAFT is now deleted by anyone who can write, into the trash with
+// Undo as before; a campaign past draft (sent, scheduled, waiting for approval) and a fundraising goal stay admin-only.
+app.delete("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // BUILD-56 — a deleted campaign's hero drops to refcount zero: prune it
   // into the retention window (it used to linger live but unreachable) and
   // record the pointer removal.
-  const [ex] = await query("SELECT hero_image_url FROM campaigns WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
+  const [ex] = await query("SELECT hero_image_url, status FROM campaigns WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
   if (!ex) return res.status(404).json({ error: "Not found" }); // BUILD-75 B: a foreign/unknown id answers 404, never a false success — one answer everywhere
+  if (ex.status !== "draft" && req.user.role !== "admin")
+    return res.status(403).json({ error: "admin_only", message: "Only an admin can delete a campaign that is past its draft. A draft can be deleted by anyone who can write." });
   const undoId = await trashRow("campaigns", req.params.id, req);
   if (!undoId) return res.status(404).json({ error: "Not found" });
   if (ex?.hero_image_url) {

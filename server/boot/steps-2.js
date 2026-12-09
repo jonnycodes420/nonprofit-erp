@@ -620,8 +620,11 @@ app.get("/health", (req, res) => res.json(healthBody()));
 const STATUS_SERVICES = [
   { key: "app", label: "The app", says: "A database read, every minute." },
   { key: "signin", label: "Sign-in", says: "Accounts readable and a session token signed and verified, every minute." },
-  { key: "stripe", label: "Stripe gift sync", says: "The reconciliation guard ran recently and found no charge without a gift." },
-  { key: "connections", label: "Other connection syncs", says: "The sync for PayPal, Square and the other giving sources ran recently without an error." },
+  // HONEST-10 item 1: each sentence says what the check MEASURES, never its result. The result is the check's own
+  // stored sentence beside it, so a failing check no longer reads "found no charge without a gift. A charge reached
+  // Stripe without a gift."
+  { key: "stripe", label: "Stripe gift sync", says: "Every hour the reconciliation guard compares the last three days of Stripe charges with Steward's gifts; working means every charge has its gift." },
+  { key: "connections", label: "Other connection syncs", says: "Every six hours the sync for PayPal, Square and the other giving sources runs; working means its latest run finished without an error." },
   { key: "email", label: "Email delivery", says: "Resend is configured and no staff notification is stuck waiting to retry." },
   { key: "jobs", label: "Background jobs", says: "Every scheduled job ran within its window, and the latest run of each succeeded." },
 ];
@@ -671,14 +674,20 @@ app.get("/status/summary", wrap(async (req, res) => {
       `SELECT TO_CHAR(checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
               COUNT(*) FILTER (WHERE state <> 'unknown')::int AS measured,
               COUNT(*) FILTER (WHERE state IN ('up', 'quiet'))::int AS up,   -- HONEST-9 item 3: quiet ran and passed
-              COUNT(*) FILTER (WHERE state = 'down')::int AS down
+              COUNT(*) FILTER (WHERE state = 'down')::int AS down,
+              COUNT(*)::int AS stored   -- HONEST-10 item 1: stored but unmeasured is not "no checks stored"
          FROM status_checks WHERE service=? AND checked_at > NOW() - INTERVAL '90 days' GROUP BY 1 ORDER BY 1`, [s.key]);
+    // HONEST-10 item 1: what the checks that did NOT find it working said, by day, for the card's dip sentences.
+    const causes = await query(
+      `SELECT TO_CHAR(checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, state, detail, COUNT(*)::int AS n
+         FROM status_checks WHERE service=? AND checked_at > NOW() - INTERVAL '14 days' AND state NOT IN ('up', 'quiet')
+        GROUP BY 1, 2, 3`, [s.key]);
     const [first] = await query(`SELECT MIN(checked_at) AS since, MAX(checked_at) AS last_measured,
                                         (SELECT MIN(checked_at) FROM status_checks WHERE service=?) AS first_checked
                                    FROM status_checks WHERE service=? AND state <> 'unknown'`, [s.key, s.key]);
     const measured = days.reduce((a, d) => a + d.measured, 0), up = days.reduce((a, d) => a + d.up, 0);
     services.push({ ...s, state: latest?.state || "unknown", detail: latest?.detail || null, checkedAt: latest?.checked_at || null,
-      days, uptime: measured ? Math.floor((up / measured) * 10000) / 100 : null, measuredChecks: measured,
+      days, causes, uptime: measured ? Math.floor((up / measured) * 10000) / 100 : null, measuredChecks: measured,
       since: first?.since || null, lastMeasuredAt: first?.last_measured || null, firstCheckedAt: first?.first_checked || null });
   }
   const incidents = await query(`SELECT id, title, affected, state, created_at, resolved_at FROM status_incidents
@@ -687,7 +696,12 @@ app.get("/status/summary", wrap(async (req, res) => {
   // HONEST-6 item 1: the heading and each card's unchecked days, worded from the same stored checks the bars draw.
   const SH = require("../admin/statusHeading");
   const lastDay = new Date().toISOString().slice(0, 10);   // the bars are cut in UTC days
-  for (const s of services) s.gap = SH.serviceGapSentence(s, lastDay);
+  const DIPS = require("../admin/statusDips");
+  for (const s of services) {
+    s.gap = SH.serviceGapSentence(s, lastDay);
+    s.dips = DIPS.dipsOf(s.days, s.causes, { lastDay });   // HONEST-10 item 1: every dip says why
+    delete s.causes;
+  }
   SH.markSilent(services, Date.now());   // SAFE-3 item 1: nothing measured in over a day is "Silent for N days"
   const open = incidents.filter(i => !i.resolved_at).length;
   res.set("Cache-Control", "no-store");

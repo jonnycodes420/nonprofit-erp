@@ -825,6 +825,16 @@ async function reportBookkeeper(orgId, p) {
   }
   const byFund = [...byFundMap.values()].sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name))
     .map(f => ({ ...f, amount: bkDollars(f.cents) }));
+  // HONEST-10 item 3 (fleet: "Bookkeeper report fund rows sum to 253 vs 249 gifts (+4 rows, dollars foot exactly)"). A
+  // gift split across funds is in each fund it reached, so the fund counts may add to more than the gifts. Legitimate,
+  // and said in one sentence beside the list, with the numbers that make the difference.
+  const fundRowsCount = byFund.reduce((n, f) => n + f.giftCount, 0);
+  const linesPer = new Map();
+  for (const r of out) if (r.giftId) linesPer.set(r.giftId, (linesPer.get(r.giftId) || 0) + 1);
+  const splitGifts = [...linesPer.values()].filter(n => n > 1).length;
+  const byFundSentence = fundRowsCount > giftCount
+    ? `A gift split across funds is counted in each fund it went to, so these counts add to ${fundRowsCount.toLocaleString("en-US")} for ${giftCount.toLocaleString("en-US")} ${giftCount === 1 ? "gift" : "gifts"} (${splitGifts.toLocaleString("en-US")} split ${splitGifts === 1 ? "gift" : "gifts"}). The dollars are divided, so they add to the total exactly.`
+    : null;
 
   // THE ASSERTION, IN CENTS, BEFORE ANY FILE IS WRITTEN — bookkeeper.js.
   const rowCents = out.reduce((s, r) => s + r.cents, 0);
@@ -872,6 +882,7 @@ async function reportBookkeeper(orgId, p) {
     columns: BOOKKEEPER_COLUMNS,
     rows: out,
     byFund,
+    byFundSentence,
     totalCents: rowCents,
     total: bkDollars(rowCents),
     feeCents,

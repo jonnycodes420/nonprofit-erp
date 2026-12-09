@@ -649,7 +649,8 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-5"
   const priorTotal = vsLast ? vsLast.lastYear : 0;
   // FUNDRAISING-2: live means it can take money: active, and payments connected.
   const [payOrg] = await query("SELECT stripe_connected, stripe_account_id FROM orgs WHERE id = ?", [orgId]);
-  const activePages = orgTakesGifts(payOrg) ? givingPages.filter(p => p.status === "active") : [];
+  const PLV = require("../give/pageLive");   // HONEST-10 item 3: the one rule for "live", which each card's badge draws too
+  const activePages = givingPages.filter(p => PLV.isLivePage(p, payOrg));
 
   // BUILD-16 Part 2 — the goal portfolio + roll-up header replaces the single
   // org goal as the Fundraising Overview centerpiece.
@@ -762,6 +763,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-5"
     givingPages: {
       takesGifts: orgTakesGifts(payOrg),
       count: activePages.length,
+      definition: PLV.LIVE_SENTENCE,
       raised: activePages.reduce((s, p) => s + (parseFloat(p.raised) || 0), 0),
       pages: activePages.map(p => ({ id: p.id, title: p.title, slug: p.slug, goalAmount: p.goal_amount != null ? parseFloat(p.goal_amount) : null, raised: parseFloat(p.raised) || 0 })),
     },

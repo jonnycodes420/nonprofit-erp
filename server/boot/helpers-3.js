@@ -1219,26 +1219,15 @@ async function smartAmountsFor(spec, { orgId, givingPageId, personalToken }) {
   // ladder built on what people gave four years ago is a ladder about a
   // different organisation. Cover-the-fee comes OFF first: what the donor MEANT
   // to give is the number a suggested amount is built from.
-  const rows = await query(
-    `SELECT round((amount - COALESCE(cover_fee_amount,0)) * 100)::bigint AS cents
-       FROM gifts
-      WHERE org_id = ? AND giving_page_id = ?
-        AND date >= (${orgTime.orgTodaySql(orgTime.orgTzSql("gifts.org_id"))} - INTERVAL '24 months')::date::text
-        AND amount > 0
-      ORDER BY date DESC NULLS LAST LIMIT 2000`, [orgId, givingPageId]);
-  let cents = rows.map(r => Number(r.cents));
+  // HONEST-10 item 3: the gifts every count counts (shared/numbers/ladderGifts.js), and the sentence names the span.
+  const LG = require("../../shared/numbers/ladderGifts");
+  let cents = await LG.ladderGiftCents(query, orgId, givingPageId);
   let scope = "this form";
   if (cents.length < S.MIN_SAMPLE) {
-    const orgRows = await query(
-      `SELECT round((amount - COALESCE(cover_fee_amount,0)) * 100)::bigint AS cents
-         FROM gifts
-        WHERE org_id = ?
-          AND date >= (${orgTime.orgTodaySql(orgTime.orgTzSql("gifts.org_id"))} - INTERVAL '24 months')::date::text
-          AND amount > 0
-        ORDER BY date DESC NULLS LAST LIMIT 2000`, [orgId]);
-    if (orgRows.length >= S.MIN_SAMPLE) { cents = orgRows.map(r => Number(r.cents)); scope = "this organization"; }
+    const orgCents = await LG.ladderGiftCents(query, orgId);
+    if (orgCents.length >= S.MIN_SAMPLE) { cents = orgCents; scope = "this organization"; }
   }
-  const dist = S.ladderFromDistribution(cents);
+  const dist = S.ladderFromDistribution(cents, { scope });
   if (!dist.amountsCents) return null;
   return { ...dist, scope };
 }

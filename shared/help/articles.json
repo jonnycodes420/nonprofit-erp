@@ -155,7 +155,7 @@
    {
     "h": "Record a gift",
     "p": [
-     "There is no gift button on the list itself. Open the person, go to \"Gifts & pledges\" and click \"+ Add Gift\". The \"Gift Amount ($)\" box on the new donor card sets their totals only and does not create a dated gift, so record the real gift on their record."
+     "There is no gift button on the list itself. Open the person, go to \"Giving\" and click \"+ Add Gift\". The \"Gift Amount ($)\" box on the new donor card sets their totals only and does not create a dated gift, so record the real gift on their record."
     ]
    },
    {
@@ -744,7 +744,7 @@
     "h": "What you see",
     "p": [
      "The header has their photo, name and stage, any flags such as Do not contact, and three buttons: \"Log a touch\", \"Plan a follow-up\" and \"More ▾\". Below them sit their figures: Lifetime, This year, Last gift, Average gift, their first and largest gift, Last met and Last email. Click any of them to see the rows behind it.",
-     "The tabs are Overview, Gifts & pledges, Asks & pipeline, Conversations, Emails, Tasks, Notes, Funds, Related and Files. Overview has the timeline, giving by year, recent conversations and their household.",
+     "The tabs are Activity, Giving, Conversations, Contact, Emails, Tasks, Notes and Files, with Volunteer after Giving for a volunteer. Giving holds gifts and pledges, the ask, Funds and Asks & pipeline. Activity has the timeline, giving by year, recent conversations and their household.",
      "The rail on the right always shows their next step, contact details, relationship owner, journey and quick actions."
     ]
    },
@@ -760,7 +760,7 @@
    {
     "h": "Record a gift",
     "steps": [
-     "Open \"Gifts & pledges\" and click \"+ Add Gift\".",
+     "Open \"Giving\" and click \"+ Add Gift\".",
      "Enter the amount, date, type and payment method. Pick a campaign or a pledge it fulfills if it has one.",
      "Tick \"Acknowledgement sent\" if you have already thanked them.",
      "Click \"Save\".",
@@ -960,7 +960,7 @@
    {
     "h": "What happens next",
     "p": [
-     "Online gifts through your giving pages are receipted automatically. For a gift you record by hand, click \"Send receipt\" on the gift's row in the donor's Gifts & pledges tab.",
+     "Online gifts through your giving pages are receipted automatically. For a gift you record by hand, click \"Send receipt\" on the gift's row in the donor's Giving tab.",
      "The sample in \"Preview receipt\" is a single gift receipt for a made-up donor, not a year-end statement."
     ]
    },
@@ -1421,7 +1421,7 @@
    {
     "h": "Already thanked them",
     "p": [
-     "Tick \"Acknowledgement sent\" when you add the gift on the donor's Gifts & pledges tab, or tick Ack on the gift row later."
+     "Tick \"Acknowledgement sent\" when you add the gift on the donor's Giving tab, or tick Ack on the gift row later."
     ]
    },
    {
@@ -1511,7 +1511,7 @@
    {
     "h": "One donor at a time",
     "steps": [
-     "Open the donor and go to \"Gifts & pledges\".",
+     "Open the donor and go to \"Giving\".",
      "Click \"Year-end statement\", choose the \"Tax year\", and click \"Generate & email\".",
      "It replaces any earlier statement for that year."
     ]

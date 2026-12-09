@@ -175,7 +175,7 @@ const SITES = [
   ["routes/surveys.js", /orgTodaySql/g, 2, "a survey's audience look-back"],
   ["routes/volunteerScheduling.js", /orgTodaySql/g, 2, "a volunteer's hours this year"],
   ["server/groups/groups.js", /orgTodaySql/g, 1, "a group's no-shows"],
-  ["server.js", /orgTodaySql\(orgTime\.orgTzSql\("gifts\.org_id"\)\)\} - INTERVAL '24 months'/g, 2, "the suggested amounts' 24 months"],
+  ["shared/numbers/ladderGifts.js", /orgTodaySql\(orgTime\.orgTzSql\("g\.org_id"\)\)\} - INTERVAL '24 months'/g, 1, "the suggested amounts' 24 months (HONEST-10 moved it to shared/numbers/)"],
   ["db.js", /orgTodaySql\("g\.org_tz"\)/g, 1, "the grant heads-up trigger"],
   ["server/tasks/routes.js", /inOrgDays\("x\.fin"/g, 1, "the done count's thirty days"],
   ["routes/billing.js", /orgTime\.orgToday\(STEWARD_CAL/g, 1, "Admin metrics' month"],

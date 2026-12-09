@@ -110,7 +110,13 @@ function MovementSummary({ movement }) {
         </div>
       </div>
       <div>
-        <div style={{ fontSize: 10.5, fontWeight: 800, color: T.ink3, marginBottom: 4 }}>Change this month</div>
+        <div style={{ fontSize: 10.5, fontWeight: 800, color: T.ink3, marginBottom: 4 }}>Change this month
+          {/* HONEST-10 item 3: what it counts, from the server (recurring.js waterfallSentence). */}
+          {w.definition && <span tabIndex={0} data-testid="rec-def-change" title={w.definition} aria-label={w.definition}
+            style={{ marginLeft: 5, fontSize: 9, fontWeight: 700, color: T.ink3, border: `1px solid ${T.bg3}`,
+                     borderRadius: 99, width: 13, height: 13, display: "inline-flex", alignItems: "center",
+                     justifyContent: "center", cursor: "help", verticalAlign: "middle" }}>?</span>}
+        </div>
         {row("New", w.new, "+", T.greenDk)}
         {row("Upgraded", w.upgraded, "+", T.greenDk)}
         {row("Resumed", w.resumed, "+", T.greenDk)}
