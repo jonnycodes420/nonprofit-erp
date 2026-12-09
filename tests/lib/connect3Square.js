@@ -72,7 +72,7 @@ async function squareSignIn({ ok, q }) {
           detail: `${EXPIRED_DETAIL} for client_secret ${b.client_secret}` }] });
       if (b.client_secret !== FAKE_SECRET) return send(401, { message: "Not Authorized", type: "service.not_authorized" });
       return send(200, { access_token: "EAAA-connect3-access", refresh_token: "EQAA-connect3-refresh",
-        expires_at: new Date(Date.now() + 30 * 86400e3).toISOString(), expires_in: 30 * 86400,
+        expires_in: 30 * 86400,
         merchant_id: "MLCONNECT3FAKE", token_type: "bearer" });
     });
   });
@@ -95,7 +95,7 @@ async function squareSignIn({ ok, q }) {
     if (j && j.mfaSetupRequired && j.token) {
       const TOTP = require("../../server/auth/totp");
       const st = (await call("POST", "/me/mfa/setup", j.token, {})).body;
-      const en = (await call("POST", "/me/mfa/enable", j.token, { code: TOTP.hotp(st.secret, Math.floor(Date.now() / 30000)) })).body;
+      const en = (await call("POST", "/me/mfa/enable", j.token, { code: TOTP.hotp(st.secret, Math.floor(require("../clock").testNow() / 30000)) })).body;
       return en.token;
     }
     if (!j || !j.token) throw new Error("login failed: " + JSON.stringify(j));
