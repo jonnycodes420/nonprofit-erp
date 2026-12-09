@@ -16,6 +16,7 @@ import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from "rea
 import { apiFetch } from "../api";
 import { T, Modal } from "./shared";
 import { offerUndo } from "./EditHistory";
+import { thanksAnswer } from "../lib/completeTask";   // MONEY-3 item 6
 import { DonorLink, RecordLink } from "./RecordLink";
 import { AskBox } from "./AskPanel";
 import { useStewardTold } from "../lib/stewardTold";
@@ -531,7 +532,9 @@ function ItemCard({ card, today, onMove, isReadOnly, onClose, onNavigate, onChan
         offerUndo({ message: `Marked done: ${it.title}.`, undoAction: async () => { const r = await apiFetch(`${path}/reopen`, { method: "POST", body: "{}" }); onChanged(""); return r; } }, it.title);
       } else if (stepRef.taskId) {
         const path = `/tasks/${encodeURIComponent(stepRef.taskId)}/complete`;
-        await apiFetch(path, { method: "POST", body: JSON.stringify({ done: true }) });
+        const thanks = await thanksAnswer({ taskId: stepRef.taskId });   // MONEY-3 item 6: was the thank-you given another way?
+        if (!thanks) { setBusy(false); return; }
+        await apiFetch(path, { method: "POST", body: JSON.stringify({ ...thanks, done: true }) });
         offerUndo({ listed: true, message: `Marked done: ${it.title}.`, undoAction: async () => { const r = await apiFetch(path, { method: "POST", body: JSON.stringify({ done: false }) }); onChanged(""); return r; } }, it.title);
       } else {
         await apiFetch(`/threads/${stepRef.threadId}/dismiss`, { method: "POST", body: JSON.stringify({ reason: "handled_outside" }) });

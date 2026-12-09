@@ -14,6 +14,7 @@ import { rowFigure } from "../../../../shared/threadFigures";
 import { PutItOnMyCalendar, ThreadDismissMenu } from "../ThreadMenus";
 import { apiFetch } from "../../api";
 import { offerUndo } from "../EditHistory";
+import { thanksAnswer } from "../../lib/completeTask";   // MONEY-3 item 6
 import { GiftStartActions } from "../GiftStartNote";   // JOURNEYS-5: an unfinished gift's note
 
 export function threadReadoutRow({ ro }) {
@@ -215,16 +216,19 @@ export function finishRow({ loadThreads, setConvoFor }) {
     const convo=()=>setConvoFor({donor:{id:t.donorId,name:t.donorName},thread:t});
     // FLOWS-1 item 12: Done marks the step done (it opened Log a call every
     // time); logging a call is the optional link beside it.
+    // MONEY-3 item 6: a thank-you step asks first whether the thank-you went another way (lib/completeTask.js).
+    const thanks=await thanksAnswer(t.kind==="task"&&t.doneRoute?{taskId:decodeURIComponent((/^\/tasks\/([^/]+)\//.exec(t.doneRoute)||[])[1]||"")}:{threadId:t.id});
+    if(!thanks)return;
     if(t.kind!=="task"||!t.doneRoute){
       try{
-        await apiFetch(`/threads/${encodeURIComponent(t.id)}/done`,{method:"POST",body:JSON.stringify({})});
+        await apiFetch(`/threads/${encodeURIComponent(t.id)}/done`,{method:"POST",body:JSON.stringify(thanks)});
         loadThreads();
         offerUndo({listed:true,message:`Done: ${t.nextStep.label}`,undoAction:async()=>{const r=await apiFetch(`/threads/${encodeURIComponent(t.id)}/done`,{method:"POST",body:JSON.stringify({done:false})});loadThreads();return r;}},t.nextStep.label);
       }catch(e){ console.warn("[thread done]",(e&&e.sentence)||(e&&e.message)); loadThreads(); }
       return;
     }
     try{
-      await apiFetch(t.doneRoute,{method:"POST",body:JSON.stringify({done:true})});
+      await apiFetch(t.doneRoute,{method:"POST",body:JSON.stringify({...thanks,done:true})});
       loadThreads();
       offerUndo({listed:true,message:`Done: ${t.nextStep.label}`,undoAction:async()=>{const r=await apiFetch(t.doneRoute,{method:"POST",body:JSON.stringify({done:false})});loadThreads();return r;}},t.nextStep.label);
     }catch(e){ if(e&&e.error==="needs_outcome") convo(); }

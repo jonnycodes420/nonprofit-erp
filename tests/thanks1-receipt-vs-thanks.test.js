@@ -244,6 +244,8 @@ const timeline = async donor => (await one(`SELECT COUNT(*)::int AS n FROM inter
   await require("./lib/money2ThanksChecks").money2Thanks({ ok, api, q, ORG, tok, person, TODAY, dayOffset });
   // §8: MONEY-3 item 2, every refund's draft says why (tests/lib/money3ThanksChecks.js)
   await require("./lib/money3ThanksChecks").money3Thanks({ ok, api, q, ORG, tok, TODAY });
+  // §11 to §13: MONEY-3 item 6, a thank-you's task and its draft move together (tests/lib/money3TaskDraftChecks.js)
+  await require("./lib/money3TaskDraftChecks").money3TaskDraft({ ok, api, q, ORG, tok, TODAY, assertSurfacesAgree });
 
   await closeDb();
   summary();

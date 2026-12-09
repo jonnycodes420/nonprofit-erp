@@ -217,7 +217,12 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
               Finished {journey.templateName} on {new Date(String(on).slice(0,10)+"T12:00:00Z").toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"})}.
             </div>;
           })()}
-          {!isReadOnly&&Array.isArray(journeyList)&&(
+          {/* MONEY-3 item 6 (W151): no journey starts for someone marked deceased (the engine refuses
+              it, server/shared/journeyStart.js), so the rail says so instead of offering one. */}
+          {donor.deceased===true&&!(journey&&journey.status==="active")&&<div data-testid="dp-journey-deceased" style={{fontSize:12.5,color:RAIL.dim,lineHeight:1.55}}>
+            {firstNameOf(donor.name)} is marked deceased, so no journey starts for them. "Undo: they're not deceased" in the header menu puts this back.
+          </div>}
+          {!isReadOnly&&Array.isArray(journeyList)&&donor.deceased!==true&&(
             <div data-testid="dp-rail-add-journey">
               {!(journey&&journey.status==="active")&&<div data-testid="dp-journey-pitch" style={{fontSize:12.5,color:RAIL.dim,lineHeight:1.55,marginBottom:10}}>
                 Plan the next few touches so this person never drifts. Steward puts each step on your Thread the day it's due. Nothing is sent.

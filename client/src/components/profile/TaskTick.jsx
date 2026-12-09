@@ -32,7 +32,7 @@ export function TaskTick({ task, done, canWrite, icon, onNeedsOutcome = null, on
       else {
         const r = await completeTask(task);
         if (r.needsOutcome) { if (onNeedsOutcome) onNeedsOutcome(task); else onSay(r.sentence || ""); }
-        else setShown(true);
+        else if (!r.cancelled) setShown(true);   // MONEY-3: Cancel on "Was she thanked?" leaves it open
       }
     } catch (x) { onSay((x && x.sentence) || errorMessage(x, "That did not save.")); }
     setBusy(false);

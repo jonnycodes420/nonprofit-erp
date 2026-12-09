@@ -8,7 +8,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
-const REPEAT = require("./repeat");
+const REPEAT = require("./repeat"); const TPAIR = require("../thanks/thankPair");   // MONEY-3 item 6: a thank-you's task and draft move together
 const TDONE = require("./threadDone");   // FLOWS-1: every way a repeating task is finished makes its next one
 const ItemRefs = require("../donors/itemRefs");   // THREAD-2: the things a sentence names
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -498,7 +498,7 @@ app.post("/tasks/bulk", requireAuth, checkWriteAccess, wrap(async (req, res) => 
       if (linked && linked.refused) { skipped.push({ id: t.id, title: t.title, sentence: linked.refused.sentence }); continue; }
       if (!linked) await run(`UPDATE tasks SET done=?, completed_at=${done ? "NOW()" : "NULL"}, completed_by_name=?, updated_at=NOW() WHERE id=? AND org_id=?`,
         [done, done ? actor(req).name : null, t.id, orgId]);
-      if (done) await REPEAT.afterDone({ query, run }, orgId, t, (await taskDays(orgId)).today); else await REPEAT.afterUndone({ run }, orgId, t);   // FLOWS-1
+      if (done) await REPEAT.afterDone({ query, run }, orgId, t, (await taskDays(orgId)).today); else await REPEAT.afterUndone({ run }, orgId, t); await TPAIR.onTick({ query, run }, { orgId, taskId: t.id, done, who: actor(req) });   // FLOWS-1; MONEY-3 item 6
     } else if (action === "delete") {
       if (t.link_kind === "next_step" || t.link_kind === "deadline") {
         skipped.push({ id: t.id, title: t.title, sentence: t.link_kind === "deadline" ? "A grant deadline goes when it is taken off the grant." : "A next step goes when it is dismissed on the Thread." });
@@ -563,7 +563,7 @@ app.put("/tasks/:id", requireAuth, checkWriteAccess, require("../forms/refuse").
   // FLOWS-1: a repeating task ticked here comes back, as it does from Tasks
   if (done !== undefined && !!done !== (priorRows[0].done === 1)) {
     if (done) await REPEAT.afterDone({ query, run }, req.user.orgId, priorRows[0], (await taskDays(req.user.orgId)).today);
-    else await REPEAT.afterUndone({ run }, req.user.orgId, priorRows[0]);
+    else await REPEAT.afterUndone({ run }, req.user.orgId, priorRows[0]); await TPAIR.onTick({ query, run }, { orgId: req.user.orgId, taskId: req.params.id, done: done ? 1 : 0, answer: req.body && req.body.thanks, who: actor(req) });   // MONEY-3 item 6
   }
   const rows = await query(
     `SELECT t.*, d.name AS donor_name FROM tasks t
