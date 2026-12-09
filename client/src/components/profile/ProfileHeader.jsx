@@ -18,6 +18,7 @@ import { MarkDeceasedModal, UndoDeceasedModal, DeceasedBanner } from "./Deceased
 import { useVolunteerStatus, markFormer, undoFormer } from "../../lib/volunteerStatus";   // RULES-1 item 7
 import { CallScriptModal, ImpactSummaryModal, ExportDoneModal, openJourneyPicker, downloadPersonData } from "./MoreActions";   // ATLAS-3, ATLAS-4
 import { MergedFromBanner } from "./MergedFromBanner";   // HOUSEHOLD-1 item 5
+import { ErasedBanner } from "./ErasedBanner";   // HONEST-11 item 5
 import { useDonorSince } from "./donorSince";   // PROFILE-4
 import { track } from "../../lib/analyticsDoor";   // ANALYTICS-1
 import { useAtlasScreen } from "../../lib/atlasScreen";   // ATLAS-14: the record open is the one "this donor" means
@@ -108,6 +109,7 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
   const [exported,setExported]=useState(null);   // ATLAS-4: what the export downloaded, said on screen
   const exportData=async()=>{ try{ setExported(await downloadPersonData(donor)); }catch(e){ setExported({error:e?.message||"The export did not download. Try again."}); } };
   return <>
+        <ErasedBanner donor={donor}/>{/* HONEST-11 item 5 */}
         <MergedFromBanner donor={donor} isReadOnly={isReadOnly} onDone={onRecordChanged}/>{/* HOUSEHOLD-1 item 5 */}
         {/* PROFILE-4 · A SHORT HEADER. Back on its own small line; then one row:
             the face (44px), the name in the display face at 26px with its tags

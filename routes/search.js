@@ -26,7 +26,11 @@
 // for real, and a person who was deleted takes their gifts, plans, pledges,
 // meetings, emails and notes out of search with them (every one of those
 // joins the person and asks for deleted_at IS NULL). An archived journey is
-// left out.
+// left out. HONEST-11 item 5: an erased person (TRUTH-2) is found nowhere a
+// person is listed, the same as the Donors list: not as a person, a household
+// member, a plan, a pledge, a meeting, an email, a note, a file or a task.
+// Their gifts stay findable by amount or reference, as anonymous gifts, because
+// the money stays (TRUTH-2); a gift's line names "Erased person".
 //
 // A GET, and it writes nothing.
 //
@@ -97,7 +101,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   T.people = `SELECT id, name, email, phone, kind, person_types, total_giving, gift_count, imported_total, contact_name,
               ${PM.PERSON_MATCH_REASON_SQL} AS match_reason, ${PM.NAME_RANK_SQL} AS name_rank
          FROM donors
-        WHERE org_id = ? AND deleted_at IS NULL
+        WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL
           AND (${PM.PERSON_MATCH_SQL} OR mobile ILIKE ? ${E}
                ${digits.length >= 4 && !amt?.explicit ? "OR regexp_replace(COALESCE(phone,''), '\\D', '', 'g') LIKE ? OR regexp_replace(COALESCE(mobile,''), '\\D', '', 'g') LIKE ?" : ""})
         ORDER BY ${PM.RANK_ORDER_SQL}
@@ -107,13 +111,13 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // "Rafael gift": the person, opened on their gifts.
   if (read.personGifts) {
     T.personGifts = `SELECT id, name, kind, total_giving FROM donors
-        WHERE org_id = ? AND deleted_at IS NULL AND name ILIKE ? ${E}
+        WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND name ILIKE ? ${E}
         ORDER BY total_giving DESC NULLS LAST, id LIMIT ${L}`;
     A.personGifts = [orgId, nameP];
   }
   T.households = `SELECT h.id, h.name, h.primary_donor_id,
-              (SELECT d.id FROM donors d WHERE d.org_id = h.org_id AND d.household_id = h.id AND d.deleted_at IS NULL ORDER BY d.total_giving DESC NULLS LAST, d.id LIMIT 1) AS member_id,
-              (SELECT COUNT(*)::int FROM donors d WHERE d.org_id = h.org_id AND d.household_id = h.id AND d.deleted_at IS NULL) AS members
+              (SELECT d.id FROM donors d WHERE d.org_id = h.org_id AND d.household_id = h.id AND d.deleted_at IS NULL AND d.erased_at IS NULL ORDER BY d.total_giving DESC NULLS LAST, d.id LIMIT 1) AS member_id,
+              (SELECT COUNT(*)::int FROM donors d WHERE d.org_id = h.org_id AND d.household_id = h.id AND d.deleted_at IS NULL AND d.erased_at IS NULL) AS members
          FROM households h WHERE h.org_id = ? AND h.name ILIKE ? ${E} ORDER BY lower(h.name), h.id LIMIT ${L}`;
   A.households = [orgId, p];
   T.campaigns = `SELECT id, name, type, status, goal_amount, start_date FROM campaigns
@@ -149,7 +153,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   A.levels = [orgId, p];
   T.tasks = `SELECT t.id, t.title, t.due, t.donor_id, d.name AS donor_name FROM tasks t
          LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-        WHERE t.org_id = ? AND COALESCE(t.done,0) = 0 AND t.voided_at IS NULL AND (d.id IS NULL OR d.deleted_at IS NULL) AND t.title ILIKE ? ${E}
+        WHERE t.org_id = ? AND COALESCE(t.done,0) = 0 AND t.voided_at IS NULL AND (d.id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) AND t.title ILIKE ? ${E}
         ORDER BY t.due NULLS LAST, t.id LIMIT ${L}`;
   A.tasks = [orgId, p];
     // Saved reports and dashboards: the ones this person may open (shared, or
@@ -171,7 +175,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     // Documents by file name: a file kept on somebody's timeline, and a
   // grant's documents.
   T.files = `SELECT a.id, a.filename AS file_name, a.donor_id, d.name AS donor_name FROM interaction_attachments a
-         JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id AND d.deleted_at IS NULL
+         JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE a.org_id = ? AND a.deleted_at IS NULL AND a.filename ILIKE ? ${E}
         ORDER BY a.created_at DESC, a.id LIMIT ${L}`;
   A.files = [orgId, p];
@@ -185,9 +189,16 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // Gifts: by amount, by the day, by cheque number, or by who gave.
   {
     const checkNo = amt && amt.digits ? "yes" : null;
+    // HONEST-11 item 5: the reference the confirmation gave the donor (G-…), the payment's Stripe id (pi_…), and a
+    // bare number that is a receipt's number, each find their gift.
+    const ref = read.ref || {};
     const wText = orOf([amt ? "g.amount = ?" : null, dayText("g.date"), checkNo ? "g.check_number = ?" : null,
+      checkNo ? "EXISTS (SELECT 1 FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND rc.receipt_number::text = ?)" : null,
+      ref.gift ? "UPPER(LEFT(regexp_replace(g.id, '^g_', ''), 8)) = ?" : null,
+      ref.stripe ? "g.stripe_payment_id = ?" : null,
       words ? `g.check_number ILIKE ? ${E}` : null, words ? `d.name ILIKE ? ${E}` : null]);
-    const w = { args: [...amtArgs, ...dayArgs, ...(checkNo ? [amt.digits] : []), ...(words ? [p, nameP] : [])] };
+    const w = { args: [...amtArgs, ...dayArgs, ...(checkNo ? [amt.digits, amt.digits] : []), ...(ref.gift ? [ref.gift] : []),
+      ...(ref.stripe ? [ref.stripe] : []), ...(words ? [p, nameP] : [])] };
     T.gifts = `SELECT g.id, g.amount, g.date, g.check_number, g.payment_method, g.donor_id, d.name AS donor_name
          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
         WHERE g.org_id = ? AND ${wText}
@@ -196,10 +207,11 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   }
   // Monthly plans: by amount or by who gives.
   {
-    const wText = orOf([amt ? "r.amount = ?" : null, words ? `d.name ILIKE ? ${E}` : null]);
-    const w = { args: [...amtArgs, ...(words ? [nameP] : [])] };
+    const sub = read.ref && read.ref.stripe && read.ref.stripe.startsWith("sub_") ? read.ref.stripe : null;
+    const wText = orOf([amt ? "r.amount = ?" : null, sub ? "r.stripe_subscription_id = ?" : null, words ? `d.name ILIKE ? ${E}` : null]);
+    const w = { args: [...amtArgs, ...(sub ? [sub] : []), ...(words ? [nameP] : [])] };
     T.plans = `SELECT r.id, r.amount, r.interval, r.status, r.donor_id, d.name AS donor_name
-         FROM recurring_subscriptions r JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id AND d.deleted_at IS NULL
+         FROM recurring_subscriptions r JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE r.org_id = ? AND ${wText}
         ORDER BY (r.status = 'canceled'), r.created_at DESC, r.id LIMIT ${L}`;
     A.plans = [orgId, ...w.args];
@@ -211,7 +223,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
       notes ? `pl.notes ILIKE ? ${E}` : null]);
     const w = { args: [...amtArgs, ...dayArgs, ...(words ? [nameP] : []), ...(notes ? [p] : [])] };
     T.pledges = `SELECT pl.id, pl.amount, pl.due_date, pl.status, pl.donor_id, d.name AS donor_name
-         FROM pledges pl JOIN donors d ON d.id = pl.donor_id AND d.org_id = pl.org_id AND d.deleted_at IS NULL
+         FROM pledges pl JOIN donors d ON d.id = pl.donor_id AND d.org_id = pl.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE pl.org_id = ? AND ${wText}
         ORDER BY pl.due_date DESC NULLS LAST, pl.id LIMIT ${L}`;
     A.pledges = [orgId, ...w.args];
@@ -229,7 +241,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     const wText = orOf([dayText("m.date"), words ? `(m.title ILIKE ? ${E} OR m.note ILIKE ? ${E} OR m.location ILIKE ? ${E})` : null]);
     const w = { args: [...dayArgs, ...(words ? [p, p, p] : [])] };
     T.meetings = `SELECT m.id, m.kind, m.title, m.note, m.date, m.location, m.donor_id, d.name AS donor_name
-         FROM (${m.sql}) m JOIN donors d ON d.id = m.donor_id AND d.org_id = ? AND d.deleted_at IS NULL
+         FROM (${m.sql}) m JOIN donors d ON d.id = m.donor_id AND d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE ${wText}
         ORDER BY m.date DESC NULLS LAST, m.id LIMIT ${L}`;
     A.meetings = [...m.args, orgId, ...w.args];
@@ -241,7 +253,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     T.emails = `SELECT i.id, i.date, i.donor_id, d.name AS donor_name, i.logged_by_name,
               COALESCE(NULLIF(i.metadata->>'subject', ''), split_part(i.note, E'\\n', 1)) AS subject,
               i.metadata->>'direction' AS direction
-         FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id AND d.deleted_at IS NULL
+         FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE i.org_id = ? AND i.type = 'email'
           AND (COALESCE(NULLIF(i.metadata->>'subject', ''), split_part(i.note, E'\\n', 1)) ILIKE ? ${E}
                OR (COALESCE(i.metadata->>'direction', '') = 'outbound' AND i.logged_by_name ILIKE ? ${E})
@@ -250,7 +262,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     A.emails = [orgId, p, p, p, p];
     // Notes: by their words.
     T.notes = `SELECT i.id, i.date, i.note, i.donor_id, d.name AS donor_name
-         FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id AND d.deleted_at IS NULL
+         FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE i.org_id = ? AND i.note ILIKE ? ${E}
           -- IMPORT-2: the words of every conversation, not only notes. Calls,
           -- letters, texts and event talk carry what was said, and an imported

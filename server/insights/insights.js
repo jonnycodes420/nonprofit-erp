@@ -848,11 +848,16 @@ const LIBRARY = [
     const items = xs.map(x => {
       const g = x.firstDay, best = addDays(g.date, SECOND_BEST_DAYS), last = addDays(g.date, SECOND_MAX_DAYS);
       const when = best >= ctx.asOf ? windowWords(ctx.asOf, best) : windowWords(ctx.asOf, last);
+      // HONEST-11 item 6: a first gift dated after today (a scheduled gift) has not come in, so nothing says it is at work.
+      const ahead = g.date > ctx.asOf;
       return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: g.amount_cents,
-        what: `First gift of ${money(g.amount_cents)} on ${longDate(g.date)}. Nothing since.`,
+        what: ahead ? `First gift of ${money(g.amount_cents)} set for ${longDate(g.date)}. It hasn't come in yet.`
+                    : `First gift of ${money(g.amount_cents)} on ${longDate(g.date)}. Nothing since.`,
         facts: [["first gift", money(g.amount_cents)], ["first gift date", longDate(g.date)]],
         how: { who: whoFor(x, x.rung), channel: g.amount_cents >= 25000 ? "Call" : "Note", when,
-          say: `${hello(x)}, your first gift in ${monthYear(g.date)} is already at work. Here's one thing it did. Would you give again before the year is out?`,
+          say: ahead
+            ? `${hello(x)}, thank you for your first gift, set for ${monthYear(g.date)}. When it comes in, we'll write to show you one thing it does.`
+            : `${hello(x)}, your first gift in ${monthYear(g.date)} is already at work. Here's one thing it did. Would you give again before the year is out?`,
           ask: x.noAsk ? null : oneAsk(x) } };
     });
     return {

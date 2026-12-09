@@ -491,7 +491,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                             {/* FIX-55: a pledge over years says this year's installments and what is open in all */}
                             {pl.status==="open"&&pl.years>1&&<span data-testid="pledge-money" style={{fontSize:12,color:T.ink2,fontWeight:600}}>{pledgeMoneyWords({dueThisYearCents:Math.round((pl.dueThisYear||0)*100),openCents:Math.round((pl.balance||0)*100),years:pl.years,yearLabel:pl.dueYearLabel},c=>fmtFull(c/100))}</span>}
                             <span style={{background:meta.color+"15",color:meta.color,border:"1px solid "+meta.color+"40",borderRadius:99,padding:"2px 8px",fontSize:10,fontWeight:800}}>{meta.label}</span>
-                            {isOverdue&&<span style={{fontSize:10,fontWeight:800,color:T.gold700}}>{daysOver}d overdue · reminder {Math.min(pl.reminder_step+1,4)}/4 sent</span>}
+                            {isOverdue&&<span data-testid="dp-pledge-overdue" style={{fontSize:10,fontWeight:800,color:T.gold700}}>{daysOver}d overdue{pl.reminderWords?` · ${pl.reminderWords}`:""}</span>}{/* HONEST-11: what really went (server/pledges/reminderWords.js) */}
                           </div>
                           <div style={{fontSize:11,color:T.ink3,marginTop:2}}>{(()=>{const ins=pl.installments||[],nx=ins.length>1&&pl.status==="open"?ins.find(i=>!i.paid):null;   /* GIFTS-1: the next installment, not the first */
                             /* PLEDGES-3: an open pledge says the summary's five values, the banner's own words */
