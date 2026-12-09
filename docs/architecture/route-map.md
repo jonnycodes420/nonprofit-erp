@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1893 routes · 283 screens · 0 Two sources rows
+1894 routes · 283 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -630,6 +630,7 @@ None.
 | `POST /interactions/:id/chips` | `server/donors/interactions.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /interactions/:id/suggest` | `server/donors/interactions.js` | `server/ai/aiClient.js` AI_OFF_MESSAGE(), AiOffError(), anthropicFor() |
 | `DELETE /materials/:id` | `server/donors/relationships.js` | `server/wealth/prospect.js` canSee()<br>→ `shared/numbers/amount.js`, `shared/numbers/giftCount.js`, `shared/numbers/orgTime.js`, `shared/numbers/served.js` |
+| `GET /materials/:id/file` | `server/donors/materialFile.js` | `server/wealth/prospect.js` canSee()<br>→ `shared/numbers/amount.js`, `shared/numbers/giftCount.js`, `shared/numbers/orgTime.js`, `shared/numbers/served.js` |
 | `POST /offline-plans/:id/cancel` | `server/donors/offlinePlans.js` | `server/donors/timelineLine.js` lineMoney(), timelineLine()<br>→ `shared/numbers/orgTime.js` |
 | `POST /offline-plans/:id/convert` | `server/donors/offlinePlans.js` | the handler itself |
 | `POST /offline-plans/:id/payments` | `server/donors/offlinePlans.js` | `server/money/money.js` parseMoneyOrThrow(), toDollars()<br>→ `shared/numbers/amount.js` |
