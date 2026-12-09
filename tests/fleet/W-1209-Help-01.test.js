@@ -4,7 +4,7 @@
 //
 // HONEST-11 item 6. There was no help article on refunds at all, so a card or link that named one could only 404, and
 // "undo a refund" found nothing. "Refunds and chargebacks" (docs/help/refunds-and-chargebacks.md) now says how to record
-// a refund, undo one and what a dispute does; /help/undo-a-refund opens it too, with the article's own canonical address.
+// a refund, undo one and what a dispute does; /help/undo-a-refund and /help/refunds redirect to it.
 // Red on main: no such article, and both slugs were not routes.
 "use strict";
 const path = require("path");
@@ -27,8 +27,11 @@ const { ok, summary } = require("../helpers");
   ok("its other slugs are listed on the article", a && ["undo-a-refund", "refunds"].every(s => (a.aliases || []).includes(s)), a && a.aliases);
   const ix = require("../../support/index.json");
   ok("the support assistant can cite it", ix.passages.some(p => p.link === "/help/refunds-and-chargebacks"));
-  // The site's routes: the marketing route table is ESM with JSON imports; read the build's own source for the alias rule.
-  const src = require("fs").readFileSync(path.join(__dirname, "../../client/src/marketing/routes.js"), "utf8");
-  ok("the site routes an article's other slugs to it, canonical to its own address", /aliases/.test(src) && /canonical: "\/help\/" \+ a\.slug/.test(src));
+  // Its other slugs: the site answers each with a permanent redirect to the article (vercel.json), so a link or a
+  // typed address never 404s and the article keeps one address.
+  const vercel = require("../../vercel.json");
+  for (const al of (a && a.aliases) || []) {
+    ok(`/help/${al} redirects to the article`, (vercel.redirects || []).some(r => r.source === "/help/" + al && r.destination === "/help/refunds-and-chargebacks"));
+  }
   summary();
 })().catch(e => { ok("ran (" + e.message + ")", false); summary(); });

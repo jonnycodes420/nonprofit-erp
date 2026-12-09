@@ -89,8 +89,6 @@ export const ROUTES = [
   { path: "/help", page: "help", title: T("How do I do this in Steward?"), description: "An article for every screen in Steward and for the jobs people come for, searchable. If it is not here, a person answers." },
   ...HELP_ARTICLES.map(a => ({ path: "/help/" + a.slug, page: "helpArticle", slug: a.slug, title: T(a.title), description: a.summary })),
   ...HELP_DOCS.map(a => ({ path: "/help/" + a.slug, page: "helpArticle", slug: a.slug, title: T(a.title), description: a.summary })),
-  // HONEST-11 item 6: an article's other slugs open it ("/help/undo-a-refund" is Refunds and chargebacks).
-  ...HELP_DOCS.flatMap(a => (a.aliases || []).map(al => ({ path: "/help/" + al, page: "helpArticle", slug: a.slug, title: T(a.title), description: a.summary, alias: true, canonical: "/help/" + a.slug }))),
   { path: "/whats-new", page: "whatsNew", title: T("What we shipped lately."), description: "Steward ships improvements every week. Here is the recent list, newest first." },
 
   { path: "/tools", page: "tools", title: T("Free tools, no signup."), description: "Run them on your own numbers. Your file never leaves your browser. Only what you choose to send reaches us." },

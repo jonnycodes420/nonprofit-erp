@@ -185,10 +185,9 @@ for (const r of ROUTES) {
   const html = render(r.path);
   const h = seo.h1s(html);
   if (h.length !== 1) problems.push(`${r.path}: ${h.length} h1 elements`);
-  // HONEST-11: a help article's other slug (r.alias) is the same page on purpose; its canonical names the article's own address.
-  if (!r.alias && seenTitle.has(r.title)) problems.push(`${r.path}: title also on ${seenTitle.get(r.title)}`);
-  if (!r.alias && seenDesc.has(r.description)) problems.push(`${r.path}: description also on ${seenDesc.get(r.description)}`);
-  if (!r.alias) { seenTitle.set(r.title, r.path); seenDesc.set(r.description, r.path); }
+  if (seenTitle.has(r.title)) problems.push(`${r.path}: title also on ${seenTitle.get(r.title)}`);
+  if (seenDesc.has(r.description)) problems.push(`${r.path}: description also on ${seenDesc.get(r.description)}`);
+  seenTitle.set(r.title, r.path); seenDesc.set(r.description, r.path);
   const extra = r.page === "article" ? { article: ARTICLE[r.slug] } : r.page === "glossaryTerm" ? { term: TERM[r.slug] } : r.page === "glossary" ? { terms: GLOSSARY } : {};
   const page = seo.assemblePage(base, r, html, extra);
   const out = r.path === "/" ? path.join(DIST, "index.html") : path.join(DIST, r.path, "index.html");

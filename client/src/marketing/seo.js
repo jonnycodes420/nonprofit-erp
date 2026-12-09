@@ -78,7 +78,7 @@ export function structuredData(route, html, { article, term, terms } = {}) {
 }
 
 export function headTags(route, html, extra) {
-  const url = urlOf(route.canonical || route.path);   // HONEST-11: a help alias names its article's own address
+  const url = urlOf(route.path);
   const ld = structuredData(route, html, extra);
   return [
     `<title>${esc(route.title)}</title>`,
@@ -100,7 +100,7 @@ export function headTags(route, html, extra) {
 }
 
 export function sitemapXml(routes) {
-  const rows = routes.filter(r => !r.alias).map(r => `  <url><loc>${urlOf(r.path)}</loc><lastmod>${r.lastmod || SITE_UPDATED}</lastmod></url>`);
+  const rows = routes.map(r => `  <url><loc>${urlOf(r.path)}</loc><lastmod>${r.lastmod || SITE_UPDATED}</lastmod></url>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.join("\n")}\n</urlset>\n`;
 }
 
