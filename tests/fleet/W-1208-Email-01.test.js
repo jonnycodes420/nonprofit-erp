@@ -20,7 +20,7 @@ run(async () => {
   const staff = login.token;
   const lastYear = Number(civilPlusDays(0).slice(0, 4)) - 1;
   const d = await person(admin, "Lena Lastyear");
-  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_w1208em',$1,$2,50,$3,'cash','test:fleet','Fleet test')`, [ORG, d, `${lastYear}-10-15`]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_w1208em',$1,$2,50,$3,'cash','system:test:fleet','Fleet test')`, [ORG, d, `${lastYear}-10-15`]);
 
   const made = await api("POST", "/report-people/mailing", staff, { spec: { kind: "tab", key: "lybunt", label: "LYBUNT" } });
   ok("setup: the staff member starts a mailing draft from LYBUNT", made.status === 201 && !!made.body.campaignId, made.body);

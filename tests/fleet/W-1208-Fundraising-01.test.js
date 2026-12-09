@@ -15,7 +15,7 @@ run(async () => {
   const tok = await freshOrg(ORG, "Fleet Live Pages Org", {
     sql: "UPDATE orgs SET stripe_connected = true, stripe_account_id = 'acct_fleet_w1208fr01', stripe_charges_enabled = true WHERE id = $1" });
   const page = (id, status, kind, published) => q(`INSERT INTO giving_pages (id,org_id,slug,title,status,page_kind,published_at,created_by,created_by_name)
-    VALUES ($1,$2,$3,$4,$5,$6,${published ? "NOW()" : "NULL"},'test:fleet','Fleet test')`, [id, ORG, id.replace(/_/g, "-"), `Page ${id}`, status, kind]);
+    VALUES ($1,$2,$3,$4,$5,$6,${published ? "NOW()" : "NULL"},'system:test:fleet','Fleet test')`, [id, ORG, id.replace(/_/g, "-"), `Page ${id}`, status, kind]);
   await page("gp_w1208_live", "active", "give", true);
   await page("gp_w1208_arch", "archived", "give", true);
   await page("gp_w1208_draft", "draft", "give", false);

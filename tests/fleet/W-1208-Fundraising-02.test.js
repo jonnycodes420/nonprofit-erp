@@ -16,17 +16,17 @@ run(async () => {
   const live = await person(tok, "Lena Ladder");
   const gone = await person(tok, "Gus Gone");
   const add = (id, donor, amount, date, extra = "") => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name${extra ? ",refunded_in_full" : ""})
-    VALUES ($1,$2,$3,$4,$5,$6,'test:fleet','Fleet test'${extra ? ",true" : ""})`, [id, ORG, donor, amount, date, extra === "soft" ? "soft credit" : "cash"]);
+    VALUES ($1,$2,$3,$4,$5,$6,'system:test:fleet','Fleet test'${extra ? ",true" : ""})`, [id, ORG, donor, amount, date, extra === "soft" ? "soft credit" : "cash"]);
   for (let i = 0; i < 10; i++) await add(`g_w1208fr_l${i}`, live, 25, civilPlusDays(-10 - i));          // counted: ten $25 gifts
   for (let i = 0; i < 6; i++) await add(`g_w1208fr_g${i}`, gone, 500, civilPlusDays(-30 - i));          // a person since deleted
   for (let i = 0; i < 3; i++)                                                                              // dated after today (recordGift's shape)
-    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,scheduled_on,type,created_by,created_by_name) VALUES ($1,$2,$3,900,$4,$4,'cash','test:fleet','Fleet test')`,
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,scheduled_on,type,created_by,created_by_name) VALUES ($1,$2,$3,900,$4,$4,'cash','system:test:fleet','Fleet test')`,
       [`g_w1208fr_f${i}`, ORG, live, civilPlusDays(20 + i)]);
-  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_w1208fr_s',$1,$2,700,$3,'soft credit','test:fleet','Fleet test')`, [ORG, live, civilPlusDays(-5)]);
-  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refunded_in_full,created_by,created_by_name) VALUES ('g_w1208fr_r',$1,$2,800,$3,'cash',true,'test:fleet','Fleet test')`, [ORG, live, civilPlusDays(-6)]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_w1208fr_s',$1,$2,700,$3,'soft credit','system:test:fleet','Fleet test')`, [ORG, live, civilPlusDays(-5)]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refunded_in_full,created_by,created_by_name) VALUES ('g_w1208fr_r',$1,$2,800,$3,'cash',true,'system:test:fleet','Fleet test')`, [ORG, live, civilPlusDays(-6)]);
   await q(`UPDATE donors SET deleted_at = NOW() WHERE id = $1 AND org_id = $2`, [gone, ORG]);
   await q(`INSERT INTO giving_pages (id,org_id,slug,title,status,page_kind,form_config,created_by,created_by_name)
-           VALUES ('gp_w1208fr',$1,'w1208-ladder','Ladder page','active','give','{"smartAmounts":true}'::jsonb,'test:fleet','Fleet test')`, [ORG]);
+           VALUES ('gp_w1208fr',$1,'w1208-ladder','Ladder page','active','give','{"smartAmounts":true}'::jsonb,'system:test:fleet','Fleet test')`, [ORG]);
 
   const r = await api("GET", "/forms/gp_w1208fr/public");
   const amt = r.body && r.body.form && r.body.form.spec && r.body.form.spec.amount || {};

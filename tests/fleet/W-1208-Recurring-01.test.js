@@ -17,8 +17,8 @@ run(async () => {
   const kept = await person(tok, "Kit Kept");
   const gone = await person(tok, "Dov Deleted");
   const gone2 = await person(tok, "Rae Removed");
-  await q(`INSERT INTO offline_recurring_plans (id,org_id,donor_id,amount,frequency,start_date,created_by,created_by_name) VALUES ('orp_w1208_k',$1,$2,25,'monthly',CURRENT_DATE::text,'test:fleet','Fleet test')`, [ORG, kept]);
-  await q(`INSERT INTO offline_recurring_plans (id,org_id,donor_id,amount,frequency,start_date,canceled_at,created_by,created_by_name) VALUES ('orp_w1208_g',$1,$2,15,'monthly',CURRENT_DATE::text,NOW(),'test:fleet','Fleet test')`, [ORG, gone2]);
+  await q(`INSERT INTO offline_recurring_plans (id,org_id,donor_id,amount,frequency,start_date,created_by,created_by_name) VALUES ('orp_w1208_k',$1,$2,25,'monthly',CURRENT_DATE::text,'system:test:fleet','Fleet test')`, [ORG, kept]);
+  await q(`INSERT INTO offline_recurring_plans (id,org_id,donor_id,amount,frequency,start_date,canceled_at,created_by,created_by_name) VALUES ('orp_w1208_g',$1,$2,15,'monthly',CURRENT_DATE::text,NOW(),'system:test:fleet','Fleet test')`, [ORG, gone2]);
   await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status) VALUES ('rsub_w1208',$1,$2,'sub_w1208',10,'month','canceled')`, [ORG, gone]);
   await q(`INSERT INTO recurring_change_log (id,org_id,subscription_id,donor_id,kind,old_amount,new_amount,sub_interval,actor) VALUES
            ('rcl_w1208a',$1,'rsub_w1208',$2,'created',NULL,10,'month','donor'), ('rcl_w1208b',$1,'rsub_w1208',$2,'canceled_voluntary',10,NULL,'month','donor')`, [ORG, gone]);

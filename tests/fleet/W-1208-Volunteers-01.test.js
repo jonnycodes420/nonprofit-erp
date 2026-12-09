@@ -17,7 +17,7 @@ run(async () => {
   const gone = await person(tok, "Ezra Erased");
   for (const d of [kept, gone]) await q(`UPDATE donors SET person_types = '["volunteer"]'::jsonb WHERE id = $1 AND org_id = $2`, [d, ORG]);
   await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role,created_by,created_by_name) VALUES
-           ('vs_w1208_k',$1,$2,$4,2,'usher','test:fleet','Fleet test'), ('vs_w1208_g',$1,$3,$4,3,'usher','test:fleet','Fleet test')`,
+           ('vs_w1208_k',$1,$2,$4,2,'usher','system:test:fleet','Fleet test'), ('vs_w1208_g',$1,$3,$4,3,'usher','system:test:fleet','Fleet test')`,
     [ORG, kept, gone, civilPlusDays(-3)]);
   const er = await api("POST", `/donors/${gone}/erase`, tok, { confirm: "ERASE" });
   ok("setup: the second volunteer is erased", er.status === 200, er.body);

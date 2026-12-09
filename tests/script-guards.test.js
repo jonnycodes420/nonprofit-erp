@@ -224,6 +224,10 @@ const GUARDED_WRITERS = [
   // and open thank-you drafts for gifts over a year older than the draft. Dry run by default; --apply relabels the
   // checks only, through writerDbUrl. No org row is touched. org_creo and the demo left out of the list.
   "honest9-repair",
+  // HONEST-10: status-page checks stored "unknown" for Other connection syncs while the sync passed read "quiet" (from
+  // the sync's run log); with --stripe, Stripe gift sync checks failed only by a gift a person removed read "up". Dry
+  // run by default; --apply writes through writerDbUrl. Only status_checks rows are touched; no org row.
+  "honest10-repair",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",
