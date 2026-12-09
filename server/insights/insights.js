@@ -44,6 +44,7 @@ const RANK_ORDER = ["retain", "second", "upgrade", "major", "planned"];
 const TAGS = require("../../shared/numbers/tags");   // NUMBERS-4: one major rule
 const RHY = require("../../shared/numbers/rhythm");   // STATUS-1: the one rhythm
 const LIFE = require("../../shared/numbers/lifetime");   // MOPUP-2: what counts after a stated total
+const { scheduledOn } = require("../../shared/numbers/scheduled");   // HONEST-11: a gift dated after today is scheduled
 const SECOND_BEST_DAYS = 90, SECOND_MAX_DAYS = 365;
 const OUTCOME_DAYS = 60;
 const LAPSING_MAX_DAYS = 548;   // 18 months
@@ -849,7 +850,7 @@ const LIBRARY = [
       const g = x.firstDay, best = addDays(g.date, SECOND_BEST_DAYS), last = addDays(g.date, SECOND_MAX_DAYS);
       const when = best >= ctx.asOf ? windowWords(ctx.asOf, best) : windowWords(ctx.asOf, last);
       // HONEST-11 item 6: a first gift dated after today (a scheduled gift) has not come in, so nothing says it is at work.
-      const ahead = g.date > ctx.asOf;
+      const ahead = !!scheduledOn(g.date, ctx.asOf);
       return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: g.amount_cents,
         what: ahead ? `First gift of ${money(g.amount_cents)} set for ${longDate(g.date)}. It hasn't come in yet.`
                     : `First gift of ${money(g.amount_cents)} on ${longDate(g.date)}. Nothing since.`,

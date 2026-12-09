@@ -7,6 +7,7 @@
 // "1/4 sent". Each pledge now carries reminderWords (server/pledges/reminderWords.js), and the profile shows only that.
 // Red on main: no reminderWords, and the profile still read reminder_step + 1.
 "use strict";
+const { dayOffset } = require("../clock");
 const fs = require("fs");
 const path = require("path");
 const { ok, api, q } = require("../helpers");
@@ -17,7 +18,7 @@ run(async () => {
   const tok = await freshOrg(ORG, "Fleet Pledge Reminders Org");
   await q(`UPDATE orgs SET pledge_reminder_enabled = false WHERE id = $1`, [ORG]);
   const d = await person(tok, "Pia Pledger");
-  const due = new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10);
+  const due = dayOffset(-40);
   const made = await api("POST", `/donors/${d}/pledges`, tok, { amount: 500, dueDate: due });
   const made2 = await api("POST", `/donors/${d}/pledges`, tok, { amount: 300, dueDate: due });
   const id = made.body && (made.body.id || (made.body.pledge && made.body.pledge.id));

@@ -6,17 +6,18 @@
 // for a gift that had not come in. A first gift dated after today now says it is set for that day and has not come in,
 // and the words to say thank the donor for it ahead. Red on main: the item read "is already at work".
 "use strict";
+const { civilYear, dayOffset } = require("../clock");
 const { ok, api } = require("../helpers");
 const { run, freshOrg, person, give } = require("./lib/org");
 
 const ORG = "org_fleet_w1209in";
 run(async () => {
   const tok = await freshOrg(ORG, "Fleet Future Gift Org");
-  const year = new Date().getUTCFullYear() + 1;
+  const year = civilYear() + 1;
   const ahead = await person(tok, "Fern Futuregift");
   await give(tok, ahead, { amount: 40, date: `${year}-12-01` });
   const past = await person(tok, "Paz Pastgift");
-  const d = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
+  const d = dayOffset(-20);
   await give(tok, past, { amount: 30, date: d });
 
   const r = await api("GET", "/insights", tok);

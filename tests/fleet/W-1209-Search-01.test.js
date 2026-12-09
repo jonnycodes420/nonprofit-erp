@@ -9,6 +9,7 @@
 // person (TRUTH-2) is in no list, and ⌘K listed them: search now leaves them out like the Donors list; their gift stays
 // findable as money. Red on main: G-, pi_ and the receipt number found nothing, and ⌘K listed "Erased person".
 "use strict";
+const { dayOffset } = require("../clock");
 const bcrypt = require("bcryptjs");
 const { ok, api, q, BASE } = require("../helpers");
 const { run, freshOrg, person, give, PASSWORD } = require("./lib/org");
@@ -22,7 +23,7 @@ run(async () => {
   const staff = (await (await fetch(BASE + "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: PASSWORD }) })).json()).token;
 
   const d = await person(admin, "Rhea Reference");
-  const gid = await give(admin, d, { amount: 37.45, date: new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10) });
+  const gid = await give(admin, d, { amount: 37.45, date: dayOffset(-3) });
   const pi = "pi_3Fleet" + gid.slice(-10);
   await q(`UPDATE gifts SET stripe_payment_id = $1 WHERE id = $2 AND org_id = $3`, [pi, gid, ORG]);
   await q(`INSERT INTO receipts (id, org_id, gift_id, donor_id, receipt_number, amount, deductible_amount, snapshot)
@@ -40,7 +41,7 @@ run(async () => {
 
   // An erased person: the one rule, the Donors list's (TRUTH-2).
   const e = await person(admin, "Ezra Erasable");
-  const eg = await give(admin, e, { amount: 61.17, date: new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10) });
+  const eg = await give(admin, e, { amount: 61.17, date: dayOffset(-2) });
   await q(`UPDATE donors SET name = 'Erased person', email = NULL, erased_at = NOW() WHERE id = $1 AND org_id = $2`, [e, ORG]);
   const people = r => ((r.body && r.body.results) || []).filter(x => x.kind === "person").map(x => x.id);
   const list = await api("GET", "/donors?search=Erased&limit=25", admin);
