@@ -23,6 +23,7 @@ const {
   payoutReconcile, query, requireAdmin, requireAuth, run, stripe, toDollars, wrap, writeAuditLog,
 } = ctx;
 let app = routers.r0;
+routers.r0.use(require("./payoutMatch").routers.r0);   // HONEST-11 item 4
 
 // BUILD-87 gave Steward one bookkeeper's export: one row per gift, a fixed
 // column list, and an assertion in cents before a single byte is written.
@@ -737,6 +738,8 @@ const PAYOUT_LINES_TTL = 5 * 60 * 1000;
 // claiming a truncated list adds up.
 const MAX_PAYOUT_LINES = 2000;
 const payoutLinesCache = new Map(); // orgId:payoutId -> { at, data }
+require("./payoutMatch").useCache(payoutLinesCache);   // HONEST-11 item 4: a line recorded as a gift drops its payout from the cache
+require("./payoutMatch").mount(ctx);   // POST /finance/payout-lines/record
 app.get("/finance/payout-lines", requireAuth, wrap(async (req, res) => {
   const { orgId } = req.user;
   const payoutId = String(req.query.payout || "");
