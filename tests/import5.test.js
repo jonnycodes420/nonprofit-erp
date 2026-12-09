@@ -22,6 +22,8 @@
 //      all", each part opening its rows; Dollars in is "given · pledged"; the
 //      gift history's Imports line is its gifts ($571,129.93), not the file's
 //      net ($566,183.93); an undone import says Undone only.
+//   §7 MONEY-2 item 5: a pledge's due date is the file's own date; pledge_total is the pledge when Amount is $0 or
+//      blank (the fleet's workbook, tests/fleet/fixtures/W-1207-Imports-01).
 //   §6 FIX-58, people once: the dinner's gift sheet and its guest list read
 //      "Registered 263" (party places plus declines); Registered is people,
 //      and came / gave add up. Red on main: 9 of 41. FIX-60: on the combined
@@ -355,12 +357,36 @@ async function eventPeople() {
   await undo(tok, jd.importId);
 }
 
+// ── §7 MONEY-2 item 5. A PLEDGE IS DUE ON THE FILE'S OWN DATE; A PLEDGE TOTAL STANDS IN FOR A $0 AMOUNT ─────────
+// Fleet (6 to 7 Dec): "The Pledges sheet import stored due 2027-03-31 and 2027-06-30 both as Dec 31, 2027." And "a $0
+// Amount row with pledge_total 1200 is set aside and pledge_total is ignored." FIX-58's Dec 31 is for a due date
+// counted from the event's day (§4 above, unchanged); a date the file gave is that day.
+// PLANTED (watched red while written): singleDue without its `own` flag → both dates read 2027-12-31.
+async function money2Pledges() {
+  console.log("\n§7 MONEY-2: the file's due dates; pledge_total on a $0 row");
+  const fs = require("fs");
+  const XLSX = require(path.join(__dirname, "..", "client", "node_modules", "xlsx"));
+  const R = await import("../shared/sheetRead.js");
+  const tok = await freshOrg("org_import5_m2", "IMPORT-5 money two pledges (test)");
+  const file = path.join(__dirname, "fleet", "fixtures", "W-1207-Imports-01", "pledges-due-dates.xlsx");
+  const sheets = R.gridsFromWorkbook(XLSX.read(fs.readFileSync(file), { type: "buffer", cellDates: true }), XLSX);
+  const u = (await api("POST", "/sheet-import/understand", tok, { fileName: "pledges-due-dates.xlsx", sheets })).body || {};
+  const p = n => (u.pledges || []).find(x => x.who === n) || {};
+  ok("§7 a pledge is due on the date its row gives (2027-03-31, 2027-06-30), never moved to Dec 31",
+    p("Hesper Vandermeer").dueDate === "2027-03-31" && p("Lucan Ottershaw").dueDate === "2027-06-30"
+      && (p("Lucan Ottershaw").installments || []).every(i => i.dueDate === "2027-06-30"), (u.pledges || []).map(x => [x.who, x.dueDate]));
+  ok("§7 a $0 Amount with pledge_total 1200 is a $1,200 pledge, said so, never set aside",
+    p("Isolde Brackwater").pledgeCents === 120000 && /pledge total \$1,200/.test(p("Isolde Brackwater").why || "")
+      && !(u.setAside || []).some(a => /Brackwater/.test(JSON.stringify(a))), { isolde: p("Isolde Brackwater"), counts: u.counts });
+}
+
 (async () => {
   try {
     await dinner();
     await guests();
     await giftHistory();
     await eventPeople();
+    await money2Pledges();
   } catch (e) { ok("the suite ran to the end", false, e.stack); }
   await closeDb();
   summary();

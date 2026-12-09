@@ -92,9 +92,11 @@ export function RecentChangesPanel({ onClose }) {
             style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 0", borderTop: i ? "1px solid " + T.bg2 : "none", flexWrap: "wrap" }}>
             <div style={{ flex: "1 1 260px", minWidth: 0 }}>
               <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.45, overflowWrap: "anywhere" }}>{r.sentence}</div>
-              <div style={{ fontSize: 11.5, color: T.ink3 }}>{ago(r.at)}{r.until && !done[r.id] ? ` · ${until(r.until)}` : ""}</div>
+              <div style={{ fontSize: 11.5, color: T.ink3 }}>{ago(r.at)}{r.until && !done[r.id] && !r.undoneWords ? ` · ${until(r.until)}` : ""}</div>
             </div>
-            {done[r.id]
+            {r.undoneWords && !done[r.id]
+              ? <span data-testid="recent-change-undone" style={{ fontSize: 12.5, color: T.ink3 }}>{r.undoneWords}</span>
+              : done[r.id]
               ? <span data-testid="recent-change-done" style={{ fontSize: 12.5, color: T.ink3, flex: typeof done[r.id] === "string" ? "1 1 100%" : undefined }}>{typeof done[r.id] === "string" ? done[r.id] : "Put back."}</span>
               : asking === r.id
               ? <div style={{ display: "flex", gap: 8, flex: "1 1 100%", alignItems: "center" }}>

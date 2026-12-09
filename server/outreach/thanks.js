@@ -37,12 +37,13 @@ let app = routers.r0;
 app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const TB_LIST = require("../../shared/numbers/thankBacklog");
+  const NET = require("../../shared/numbers/refunds").NET_AMOUNT;
   const rows = await query(
-    `SELECT t.id, t.donor_id, t.gift_id, t.body, t.voice, t.opened_at, t.created_at,
+    `SELECT t.id, t.donor_id, t.gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
-            g.amount::float AS amount, g.date AS gift_date, f.name AS fund_name, f.public_name AS fund_public, g.fund_id,
+            ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds f.name AS fund_name, f.public_name AS fund_public, g.fund_id,
             -- NUMBERS-10 item 4: the day's other gifts this draft thanks for (ONE-MOVE-1), each by its amount
-            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ag.amount::float, 'fund_id', ag.fund_id) ORDER BY ag.created_at, ag.id)
+            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'fund_id', ag.fund_id) ORDER BY ag.created_at, ag.id)
                FROM gifts ag WHERE ag.org_id = t.org_id AND ag.id = ANY(t.also_gift_ids)) AS also_gifts
        FROM thank_you_drafts t
        JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
@@ -96,6 +97,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
     drafts: rows.map(r => ({ id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,
       donorEmail: r.donor_email || null, amount: r.amount, giftDate: r.gift_date, alsoGifts: r.also_gifts || [],
       fundName: r.fund_name || null, voiceUsed: r.voice, opened: !!r.opened_at,
+      amountNote: r.amount_note || null, amountNoteKind: r.amount_note_kind || null,   // MONEY-2 item 3: what a refund changed
       subject: "Thank you for your gift",   // COMMS-3: Open in my email's subject line
       // POLISH-2: signed by whoever is reading the queue, since she sends it.
       body: draftMod.signThankYou(GT.restateGift(r.body, giftNow(r)), { donorName: r.donor_name, senderName: (me && (BKq.personSignature(me) || me.name)), orgName: org && org.name, voiceUsed: r.voice,

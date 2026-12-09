@@ -447,6 +447,27 @@ async function reset() {
   const c14 = u14.body && u14.body.cards && u14.body.cards[0];
   ok("§12 \"The Capture One, Inc.\" is the org: no warning", !!c14 && !c14.payee, c14 && c14.payee);
 
+  // ── §13 MONEY-2 item 8: a check dated ahead is never thanked before its date ──
+  // Fleet (7 to 8 Dec): "Dec 31 gift due Dec 10; Jan 15 2027 due Dec 10 (36 days early)". Confirm opens the person's
+  // thank step itself (a call for a big gift, openGiftThread otherwise), and both counted from today.
+  // Planted (watched red while written): main's `due: today` in the confirm's call branch → due today, before the gift.
+  console.log("\n§13 a check dated ahead");
+  await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name)
+           VALUES ('d_cap1_ahead',$1,'Peregrine Ashcombe','peregrine@example.org','active','["donor"]'::jsonb,${sys})`, [ORG]);
+  const ahead = nyDay(30);
+  for (const [cents, name] of [[150000, "a call"], [4000, "a thank-you"]]) {
+    await q(`UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='test: next case' WHERE org_id=$1 AND donor_id='d_cap1_ahead' AND closed_at IS NULL`, [ORG]);
+    queued.push([{ ...checkItem(C1) }]);
+    const u15 = await api("POST", "/capture/upload", tok, { files: [{ name: "check-1.png", dataUrl: dataUrl("check-1.png", "image/png") }], source: "photo" });
+    const c15 = u15.body && u15.body.cards && u15.body.cards[0];
+    const y15 = c15 && await api("POST", `/capture/${c15.id}/confirm`, tok, { amountCents: cents, date: ahead, donorId: "d_cap1_ahead", fundId: "f_cap1_gen", kind: "check", logAnyway: true });
+    if (c15) await api("GET", `/capture/${c15.id}/settled`, tok);
+    await drainQueue({ orgId: ORG, timeout: 20000 }).catch(() => null);
+    const [t15] = await q(`SELECT LEFT(due_date, 10) AS due FROM threads WHERE org_id=$1 AND donor_id='d_cap1_ahead' AND closed_at IS NULL`, [ORG]);
+    ok(`§13 ${name} for a check dated ${ahead} is due on or after that day, never before it`,
+      !!y15 && y15.status < 300 && (!t15 || t15.due >= ahead), { status: y15 && y15.status, due: t15 && t15.due, ahead });
+  }
+
   for (const c of await q(`SELECT id FROM capture_items WHERE org_id=$1 AND status='confirmed'`, [ORG])) await api("GET", `/capture/${c.id}/settled`, tok);
   mock.close();
   await reset();

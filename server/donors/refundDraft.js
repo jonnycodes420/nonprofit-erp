@@ -1,0 +1,62 @@
+// server/donors/refundDraft.js · MONEY-2 item 3. A REFUND CHANGES THE THANK-YOU THAT HASN'T GONE YET.
+//
+// Fleet (7 to 8 Dec): "$10 Stripe gift refunded $4: the unsent draft still thanks for $10, and the profile's
+// thank-you step still says $10 received." A refund wrote its negative row, noted the task (refundThanks.js) and
+// left the draft's words as they were written. Now, after a refund of part of a gift, each unsent, unskipped
+// draft that thanks for it (thank_you_drafts.gift_id, or one of the day's also_gift_ids):
+//   · written in Steward's own words (shared/numbers/giftText.js finds its gift clause): the clause is restated
+//     to each gift's amount after refunds, and the draft carries a line saying it changed and why
+//     (amount_note_kind 'restated');
+//   · written by hand (no clause Steward wrote): the words stay hers, and the draft is marked "Amount changed
+//     since you wrote this" with the new amount (amount_note_kind 'changed').
+// A refund in full leaves the draft to the backlog's rule (a gift refunded in full is not thanked).
+// With a refund header (`parent`), each change is a write_effects effect, so Undo refund puts the words back
+// while the draft is unsent (writeEffects.js RESTORABLE.thank_you_drafts).
+"use strict";
+const WE = require("../effects/writeEffects");
+const GT = require("../../shared/numbers/giftText");
+const { NET_AMOUNT } = require("../../shared/numbers/refunds");
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[+m[2] - 1]} ${+m[3]}, ${m[1]}` : ""; };
+const CHANGED = "Amount changed since you wrote this";
+
+// The note a draft carries. `cents` refunded of `giftC`, on `day`, leaving `netC` (all whole cents).
+function noteWords(kind, { cents, giftC, netC, day }) {
+  const what = `${GT.usd(cents)} of the ${GT.usd(giftC)} gift was refunded${day ? ` on ${dayWords(day)}` : ""}`;
+  return kind === "restated"
+    ? `Changed after a refund: ${what}, so this now thanks for ${GT.usd(netC)}.`
+    : `${CHANGED}: ${what}. The gift is now ${GT.usd(netC)}.`;
+}
+
+// After a partial refund of gift `giftId`. db { query, run }; parent: the refund's write_effects header or null.
+async function onPartialRefund(db, { orgId, giftId, cents, giftC, day, parent = null }) {
+  const drafts = await db.query(
+    `SELECT t.id, t.gift_id, t.body, t.amount_note, t.amount_note_kind, t.also_gift_ids
+       FROM thank_you_drafts t
+      WHERE t.org_id = ? AND t.sent_at IS NULL AND t.skipped_at IS NULL
+        AND (t.gift_id = ? OR ? = ANY(COALESCE(t.also_gift_ids, ARRAY[]::text[])))`, [orgId, giftId, giftId]).catch(() => []);
+  let restated = 0, marked = 0;
+  for (const t of drafts) {
+    const ids = [t.gift_id, ...(Array.isArray(t.also_gift_ids) ? t.also_gift_ids : [])];
+    const nets = await db.query(`SELECT g.id, ROUND(${NET_AMOUNT("g")} * 100)::bigint AS c FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, ids]);
+    const byId = new Map(nets.map(r => [r.id, Number(r.c)]));
+    const centsList = ids.map(id => byId.get(id)).filter(c => c != null);
+    const netC = byId.get(giftId);
+    if (netC == null || !centsList.length) continue;
+    const next = GT.restateGift(t.body, { cents: centsList });
+    const kind = next !== t.body ? "restated" : "changed";
+    const note = noteWords(kind, { cents, giftC, netC, day });
+    if (parent) await WE.record(db, parent, { kind: "draft_restated", table: "thank_you_drafts", rowId: t.id,
+      before: { body: t.body, amount_note: t.amount_note == null ? null : t.amount_note, amount_note_kind: t.amount_note_kind == null ? null : t.amount_note_kind } });
+    await db.run("UPDATE thank_you_drafts SET body = ?, amount_note = ?, amount_note_kind = ? WHERE id = ? AND org_id = ? AND sent_at IS NULL",
+      [kind === "restated" ? next : t.body, note, kind, t.id, orgId]);
+    if (kind === "restated") restated++; else marked++;
+  }
+  const n = restated + marked;
+  return { restated, marked,
+    sentence: !n ? "" : restated && !marked ? `Its unsent thank-you now thanks for the amount after the refund.`
+      : `Its unsent thank-you ${n === 1 ? "is" : "are"} marked "${CHANGED}".` };
+}
+
+module.exports = { onPartialRefund, noteWords, CHANGED };

@@ -84,7 +84,7 @@ app.get("/giving-pages", requireAuth, wrap(async (req, res) => {
     // PAGES-1: a membership page's card shows its link; its money is the
     // membership gifts Memberships already counts, so no second figure here.
     if (r.page_kind === MP.KIND) { r.public_url = `/membership-page/${orgRow && orgRow.org_slug}/${r.slug}`; continue; }
-    r.raised_source = { key: "page-raised", params: { page: r.id } };
+    r.raised_source = { key: "page-raised", params: { gpage: r.id } };   // MONEY-2 item 4
     r.raised_amount = (await FS.figureValue(req.user.orgId, r.raised_source)).value;
     // GIVE-EDIT-1: a giving card shows raised, gifts and views like the
     // volunteer card, each opening its rows, and whether edits wait.

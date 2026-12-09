@@ -224,6 +224,10 @@ const GUARDED_WRITERS = [
   // and open thank-you drafts for gifts over a year older than the draft. Dry run by default; --apply relabels the
   // checks only, through writerDbUrl. No org row is touched. org_creo and the demo left out of the list.
   "honest9-repair",
+  // MONEY-2: stamps emptied postings undone, restates unsent drafts still naming a refunded gift's gross, re-dates thank-you
+  // steps due before their gift; lists system-door gifts with no audit row and imported pledges due Dec 31. Dry run by
+  // default; --apply writes parts 1 to 3 through writerDbUrl. org_creo and the demo left out.
+  "money2-repair",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",

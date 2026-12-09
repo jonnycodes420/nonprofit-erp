@@ -16,7 +16,9 @@ module.exports = [
   "page-raised": {
     label: "Raised on this page",
     measure: () => "sum",
-    params: { page: "id:required" },
+    // MONEY-2 item 4 (fleet, 6 to 7 Dec): `gpage`, never `page`. The drawer route keeps `page` for paging,
+    // so the id never reached the source and the dialog said "page is required." with no rows.
+    params: { gpage: "id:required" },
     sentence: () => "Every gift given through this page, at the full amount the donor paid (a processing fee they chose to cover is part of the gift), which is what the page's own progress bar shows.",
     sql: (orgId, p) => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(d.name, 'Someone no longer in Steward') AS name, g.date,
@@ -24,7 +26,7 @@ module.exports = [
                    CASE WHEN COALESCE(g.cover_fee_amount, 0) > 0 THEN 'Gift, fee covered' ELSE 'Gift' END AS detail
               FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE g.org_id = ? AND g.giving_page_id = ? AND (d.id IS NULL OR d.deleted_at IS NULL) AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}`,
-      args: [orgId, p.page],
+      args: [orgId, p.gpage],
     }),
   },
   // GIVE-EDIT-1 · a giving page card's other two numbers. `gpage`, not

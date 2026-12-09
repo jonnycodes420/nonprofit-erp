@@ -15,6 +15,10 @@
 //    surfaces agree, and a second Undo is refused. A gift with a live receipt is refused with whether
 //    that receipt was sent.
 //
+// §6 MONEY-2 item 3: a partial refund rewrites the unsent draft to the amount after refunds, with a line saying why;
+//    a draft in her own words is marked "Amount changed since you wrote this"; the queue and the thank step read net.
+// §7 MONEY-2 item 8: a thank-you is due two days after the later of the gift's date and today, and the step names
+//    the gift's own source (tests/lib/money2ThanksChecks.js).
 // PROVEN ABLE TO FAIL (run against main 5c922c6, red): §1 the profile says thanked after a receipt
 // (thankState reads acknowledgement_sent) and the task's gift reads thanked; §2 the receipt-only gift
 // disagrees (AWAITING says not waiting); §3 the timeline grows by a "Gift removed" note, there is no
@@ -235,6 +239,9 @@ const timeline = async donor => (await one(`SELECT COUNT(*)::int AS n FROM inter
     ok("§5 today's draft never reads 2016", !!d.body && !/2016/.test(d.body) && new RegExp(yr).test(d.body), d.body);
     ok("§5 the 2016 gift is still a gift waiting (nothing was thanked or dropped)", !!old && Number((await one(`SELECT COUNT(*)::int AS n FROM gifts WHERE id=$1 AND thanked_at IS NULL`, [old])).n) === 1);
   }
+
+  // §6 and §7: MONEY-2 items 3 and 8 (tests/lib/money2ThanksChecks.js)
+  await require("./lib/money2ThanksChecks").money2Thanks({ ok, api, q, ORG, tok, person, TODAY, dayOffset });
 
   await closeDb();
   summary();

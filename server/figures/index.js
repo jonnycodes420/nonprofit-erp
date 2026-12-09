@@ -11,6 +11,7 @@ const { SOURCES } = require("./registry");
 // Every source, in the order figureSources.js declared them (Object.keys order is part of the answer).
 const PARTS = [require("./gifts"), require("./donors"), require("./mail"), require("./recurring"), require("./events"), require("./pledges"), require("./grants"), require("./majorGifts"), require("./reports")].flat().sort((a, b) => a[0] - b[0]);
 for (const [, part] of PARTS) Object.assign(SOURCES, part);
+
 /* The declaration the parts were cut from, as it read:
 // SPLIT-2 figureSources.js piece 2
 const SOURCES = {
@@ -22,6 +23,11 @@ const SOURCES = {
 // SPLIT-2 figureSources.js piece 45
 Object.assign(SOURCES, require("../reports/sourceModules")({ FigureParamError, query }));
 // SPLIT-2 end
+// MONEY-2 item 4: the rows route keeps `page` and `pageSize` for paging (GET /figures/:source/rows), so a
+// source param by either name never reaches the source. One declared anywhere refuses boot, not a drawer.
+for (const [key, def] of Object.entries(SOURCES)) for (const k of Object.keys(def.params || {})) {
+  if (k === "page" || k === "pageSize") throw new Error(`figure source ${key} names a param "${k}", which the rows route keeps for paging: call it something else`);
+}
 // SPLIT-2 figureSources.js piece 47
 module.exports = { EVENT_GIFT_MATCH, EVENT_PLEDGE_OPEN, EVENT_FIRST_TIME_SQL, EVENT_SPONSORS_SQL, EVENT_GUEST_GAVE, EVENT_REGISTERED, EVENT_REGISTERED_STATUSES, EVENT_GIVERS_SQL, EVENT_GUEST_LIVE, EVENT_INVITED, EVENT_DECLINED, EVENT_CAME, EVENT_NO_REPLY, EVENT_GUEST_WORDS, sameDatesLastYear, AVERAGE_WORDS, RETENTION_WORDS, RETENTION_SAME_POINT_WORDS, SOURCES, figure, figureValue, allRows, footCheck, historicalGiving, LAPSED_MEMBER_SQL, BOOKKEEPER_EXCLUDED_TYPES, groupFigureValues, figureSentence, sourceDef, FigureParamError, addYears, CONVERSATION_TYPES, giftStartOpenSql, giftStartFinishedSql };
 // SPLIT-2 end

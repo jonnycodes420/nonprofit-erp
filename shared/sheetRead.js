@@ -1002,7 +1002,10 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   // a dinner is never overdue the week after it.
   const pledgeDueDate = answers.pledgeDueDate && /^\d{4}-\d{2}-\d{2}$/.test(answers.pledgeDueDate) ? answers.pledgeDueDate : null;
   const pledgeDueBase = answers.pledgeDue === "event" ? eventDateAnswer : answers.pledgeDue === "choose" ? pledgeDueDate : null;
-  const singleDue = base => !base ? null : answers.pledgeDue === "choose" && base === pledgeDueDate ? base : yearEnd(base);
+  // MONEY-2 item 5 (fleet, 6 to 7 Dec): "The Pledges sheet import stored due 2027-03-31 and 2027-06-30 both as
+  // Dec 31, 2027." A due date the FILE gave (`own`) is that day. Only a day Steward counted from (the event's
+  // date) moves to Dec 31, and a date she chose stays her date.
+  const singleDue = (base, own = false) => !base ? null : own || (answers.pledgeDue === "choose" && base === pledgeDueDate) ? base : yearEnd(base);
   const questions = [];
   const dateGuesses = [], tidier = amountTidier();   // IMPORT-9
   const help = [];
@@ -1390,7 +1393,12 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
 
       // ── layer 3: money
       const amtRaw = get(b, "amount");
-      const amt = moneyOf(amtRaw);
+      let amt = moneyOf(amtRaw);
+      // MONEY-2 item 5 (fleet): "a $0 Amount row with pledge_total 1200 is set aside and pledge_total is ignored."
+      // When Amount is $0 or blank and the row states a pledge total above $0, the total is the pledge.
+      const totalOnRow = role("pledgeTotal") ? moneyOf(get(b, "pledgeTotal")) : null;
+      const fromTotal = (amt === 0 || (amt == null && isBlank(amtRaw))) && totalOnRow != null && totalOnRow > 0;
+      if (fromTotal) amt = totalOnRow;
       tidier.note(t.sheet, b.line, amtRaw, amt);
       for (const m of moneyCols) { const v = moneyOf(cellOf(t, b, m)); if (v != null) { tableSums[m.index] += cents(v); sinceSubtotal[m.index] += cents(v); } }
       if (amt == null) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: isBlank(amtRaw) ? "no amount on this row" : `the amount "${s(amtRaw)}" is not a number` }); continue; }
@@ -1450,7 +1458,8 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       // IMPORT-14: a Type, Gift type or Kind that says pledge, commitment or promise is a pledge, not cash
       const typePledge = !pledgeList && !t.shape && typeSaysPledge(type);   // a known system's export keeps its own pledge rules (IMPORT-12)
       if (typePledge) { paid = false; paidSource = "file"; }
-      if (paidCol) {
+      if (fromTotal) { paid = false; paidSource = "file"; }   // MONEY-2 item 5: a pledge total on a $0 row is a promise
+      if (paidCol && !fromTotal) {
         const yn = yesNo(get(b, "paid"));
         if (yn === true) { paid = true; paidSource = "file"; }
         else if (yn === false) { paid = false; paidSource = "file"; }
@@ -1467,7 +1476,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
             continue;
           }
         }
-      } else if (status) {
+      } else if (status && !fromTotal) {
         if (STATUS_PLEDGE.has(status)) { paid = false; paidSource = "file"; }
         else if (STATUS_PAID.has(status)) { paid = true; paidSource = "file"; }
         else if (yesNo(status) === false) { paid = false; paidSource = "file"; }
@@ -1492,6 +1501,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const totalCol = role("pledgeTotal");
       const multiTotal = totalCol ? moneyOf(get(b, "pledgeTotal")) : null;
       const noteParts = [];
+      if (fromTotal) noteParts.push(`Amount in your file: ${isBlank(amtRaw) ? "blank" : s(amtRaw)}. The pledge total, ${fmt$(cents(totalOnRow))}, is the pledge`);   // MONEY-2 item 5
       if (s(get(b, "note"))) noteParts.push(s(get(b, "note")));
       for (const c of t.cols.filter(x => x.role === "giftNote")) { const v = s(cellOf(t, b, c)); if (v) noteParts.push(`${c.header || `Column ${c.index + 1}`}: ${v}`); }
       const catCell = s(get(b, "category"));
@@ -1534,8 +1544,10 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const dueBase = ownDate || (fromEvent ? yearEnd(pledgeDueBase) : pledgeDueBase);
       if (!ownDate) noteParts.push(dueBase ? `Your file gave no date. Due dates count from ${dueBase}, ${answers.pledgeDue === "choose" ? "the date you chose" : `the end of the event's year (the event was ${pledgeDueBase})`}` : "No set due date");
       if (freq.kind === "multiYear" && freq.years > 1) {
-        const yearly = cents(amt);
-        const total = multiTotal != null && cents(multiTotal) > 0 ? cents(multiTotal) : yearly * freq.years;
+        const total0 = multiTotal != null && cents(multiTotal) > 0 ? cents(multiTotal) : null;
+        // MONEY-2 item 5: when the total stood in for a $0 Amount, a year is the total over the years
+        const yearly = fromTotal && total0 ? Math.round(total0 / freq.years) : cents(amt);
+        const total = total0 != null ? total0 : yearly * freq.years;
         const installments = [];
         let remaining = total;
         for (let k = 0; k < freq.years; k++) {
@@ -1552,8 +1564,8 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       }
       if (!paid) {
         pledges.push({ ...base, note: noteParts.join(". ") || null, kind: "pledge", pledgeCents: cents(amt), years: 1, thisYearCents: cents(amt), paidCents: 0, openCents: cents(amt),
-                       installments: [{ seq: 1, dueDate: singleDue(dueBase), cents: cents(amt), paid: false }],
-                       dueDate: singleDue(dueBase), datedBy: ownDate ? datedBy : (dueBase ? answers.pledgeDue : "none"), why: paidSource === "you" ? "you said not yet paid" : /^pledge$/i.test(methodRaw) ? `Method "Pledge": a promise, not yet paid`
+                       installments: [{ seq: 1, dueDate: singleDue(dueBase, !!ownDate), cents: cents(amt), paid: false }],   // MONEY-2 item 5: the file's own day
+                       dueDate: singleDue(dueBase, !!ownDate), datedBy: ownDate ? datedBy : (dueBase ? answers.pledgeDue : "none"), why: fromTotal ? `Amount ${isBlank(amtRaw) ? "blank" : "$0"}, pledge total ${fmt$(cents(amt))}: a promise, not yet paid` : paidSource === "you" ? "you said not yet paid" : /^pledge$/i.test(methodRaw) ? `Method "Pledge": a promise, not yet paid`
                          : typePledge && !paidCol && !(status && (STATUS_PAID.has(status) || STATUS_PLEDGE.has(status))) ? `${role("type").header || "Type"} "${type}": a promise, not yet paid`
                          : pledgeList && !paidCol ? (t.pledgeSheet ? `Sheet "${t.sheet}": a promise, not yet paid` : `"${t.header[role("amount").index]}": a promise, not yet paid`) : `"${t.header[(paidCol || role("status") || {}).index] || "Status"}" says not yet paid` });
         person.roles.add("pledger");
