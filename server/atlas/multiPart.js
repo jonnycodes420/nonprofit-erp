@@ -43,12 +43,14 @@ function read(text, readOne) {
   const B = require("./briefing").read(text);
   if (B && !ps.some(p => /^(?:who|which|list|show|name|rank)\b/i.test(p))) return null;
   const steps = [];
+  let inCode = 0;
   for (const p of ps) {
     const s = readOne(p);
-    if (s && s.length) steps.push(...s);
+    if (s && s.length) { steps.push(...s); inCode++; }
     else steps.push({ kind: "question", target: p, words: p });
   }
-  return steps;
+  // No part read in code: the grounded split answers it as before (a person's favorite color, a forecast).
+  return inCode ? steps : null;
 }
 
 module.exports = { read, parts };

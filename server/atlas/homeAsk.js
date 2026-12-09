@@ -62,7 +62,8 @@ async function codeAnswer(req, typed, { query, first = false }) {
     const CA = require("./campaignAsk");
     const st = await CA.read(typed, { query, orgId }).catch(() => null);
     const one = Array.isArray(st) ? (st.length === 1 ? st[0] : null) : st;
-    if (one && one.kind === "campaign_ask") { const o = await CA.run(one, { query, orgId, get }); out = { line: o.line }; answer = o.answer || null; }
+    // A campaign she named and the org has; a missing one is Ask's own "no fund called …".
+    if (one && one.kind === "campaign_ask" && one.id) { const o = await CA.run(one, { query, orgId, get }); out = { line: o.line }; answer = o.answer || null; }
   }
   if (!out || !out.line || /^I couldn't read that just now/.test(out.line)) return null;
   return { answered: true, kind: "answer", question: { text: typed }, sentence: out.line, sentenceSource: "template", template: out.line, aiOff: false,
