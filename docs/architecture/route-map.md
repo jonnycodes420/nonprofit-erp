@@ -99,7 +99,7 @@ None.
 | `GET /ops/sales/mailbox` | `server/admin/sales/routesB.js` | `server/admin/sales/calendar.js` NEVER_TOUCHES(), WHAT_IT_READS()<br>`server/admin/sales/email.js` mailboxes(), noReplyDays()<br>`server/shared/oauthFlow.js` oauthEnv() |
 | `POST /ops/sales/mailbox/:id/disconnect` | `server/admin/sales/routesB.js` | `server/admin/sales/email.js` disconnect() |
 | `POST /ops/sales/mailbox/:id/read` | `server/admin/sales/routesB.js` | `server/jobs/jobQueue.js` enqueue() |
-| `POST /ops/sales/mailbox/:provider/complete` | `server/admin/sales/routesB.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/shared/oauthFlow.js` mailboxAddress(), oauthEnv(), stateMatches() |
+| `POST /ops/sales/mailbox/:provider/complete` | `server/admin/sales/routesB.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/shared/oauthFlow.js` mailboxAddress(), oauthEnv(), stateMatches(), tokenEndpoint() |
 | `POST /ops/sales/mailbox/:provider/start` | `server/admin/sales/routesB.js` | `server/shared/oauthFlow.js` oauthEnv(), signState() |
 | `POST /ops/sales/mailbox/delete-captured` | `server/admin/sales/routesB.js` | `server/admin/sales/email.js` deleteCaptured() |
 | `PUT /ops/sales/mailbox/settings` | `server/admin/sales/routesB.js` | `server/admin/sales/model.js` listOf() |
@@ -836,7 +836,7 @@ None.
 | `DELETE /mailbox/never-log/:id` | `server/finance/connections.js` | the handler itself |
 | `GET /meetings/by-staff` | `server/finance/meetings.js` | `server/figures/index.js` figureValue()<br>→ `server/figures/donors.js`, `server/figures/engine.js`, `server/figures/events.js`, `server/figures/gifts.js`, `server/figures/grants.js`, `server/figures/mail.js`, `server/figures/majorGifts.js`, `server/figures/pledges.js`, `server/figures/recurring.js`, `server/figures/registry.js`, `server/figures/reports.js` |
 | `GET /oauth/:provider/callback` | `server/finance/connections.js` | `server/shared/publicUrl.js` oauthLandingUrl() |
-| `POST /oauth/:provider/complete` | `server/finance/connections.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/shared/oauthFlow.js` mailboxAddress(), oauthEnv(), stateMatches() |
+| `POST /oauth/:provider/complete` | `server/finance/connections.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/shared/oauthFlow.js` mailboxAddress(), oauthEnv(), stateMatches(), tokenEndpoint() |
 | `POST /oauth/:provider/disconnect` | `server/finance/connections.js` | the handler itself |
 | `POST /oauth/:provider/start` | `server/finance/connections.js` | `server/shared/oauthFlow.js` oauthEnv(), signState() |
 | `GET /oauth/status` | `server/finance/connections.js` | `server/shared/oauthFlow.js` oauthEnv() |
