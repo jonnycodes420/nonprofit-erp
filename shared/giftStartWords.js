@@ -9,7 +9,30 @@
 //
 // One sentence, read by both of Steward's forms (the three-step form and the
 // one-page form), so the two cannot promise different things.
-export function emailStepSentence(orgName) {
+//
+// MONEY-3 item 4 · THE PAGE PROMISES ONLY WHAT WILL HAPPEN. Fleet: "Form text:
+// 'Your receipt goes here.' Confirmation pages said 'A receipt will be sent to
+// your email.' Settings Tax Receipts reads 'Off'." Whether a receipt is coming is
+// decided once, on the server (`org.receiptsEmailed` in the public page payload:
+// receipts on in Settings AND the receipt mail gate open, coverFeePayload in
+// server/boot/helpers-4.js). Every sentence on the form and the thank-you that
+// mentions a receipt reads `receiptPromised(org)`, one-time and monthly alike:
+// a card processor's own payment email is not a receipt from the organization.
+export function receiptPromised(org) {
+  return !!(org && org.receiptsEmailed === true);
+}
+
+export function emailStepSentence(orgName, { receipts = false } = {}) {
   const org = String(orgName || "").trim() || "this organization";
-  return `Your receipt goes here. If you stop before paying, ${org} sees that a gift was started from this address and may write once to check. You join their records only when a gift goes through.`;
+  return `${receipts ? "Your receipt goes here. " : ""}If you stop before paying, ${org} sees that a gift was started from this address and may write once to check. You join their records only when a gift goes through.`;
+}
+
+// The email step's refusal when the address is not an address.
+export function emailNeededSentence({ receipts = false } = {}) {
+  return receipts ? "Please give an email we can send your receipt to." : "Please give an email address.";
+}
+
+// The thank-you screen's fallback line under "Your gift has been received".
+export function thanksFallbackSentence({ receipts = false } = {}) {
+  return `${receipts ? "A receipt will be sent to your email. " : ""}Thank you for your generosity, it makes a real difference.`;
 }

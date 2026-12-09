@@ -20,7 +20,8 @@ const {
 // editor's preview (GET /giving-pages/:id/page/preview) select the same rows
 // and build the same payload in givingPagePublicPayload, so the component
 // that draws them cannot be handed two different shapes.
-const gpOrgSql = where => `SELECT o.id, o.name, o.org_slug, o.legal_name, o.ein, o.receipt_address, o.stripe_account_id, o.stripe_connected, o.stripe_charges_enabled, o.stripe_refused_at, o.website, o.mission, o.cover_fees_enabled, o.form_upsell_threshold_cents,
+// MONEY-3 item 4: receipts_enabled is read, or coverFeePayload's receiptsEmailed is false on every giving page.
+const gpOrgSql = where => `SELECT o.id, o.name, o.org_slug, o.legal_name, o.ein, o.receipt_address, o.receipts_enabled, o.stripe_account_id, o.stripe_connected, o.stripe_charges_enabled, o.stripe_refused_at, o.website, o.mission, o.cover_fees_enabled, o.form_upsell_threshold_cents,
           o.form_upsell_monthly_cents,
           o.fee_rate_card_pct, o.fee_rate_card_flat_cents,
           o.fee_rate_ach_pct, o.fee_rate_ach_flat_cents, o.fee_rate_ach_cap_cents,

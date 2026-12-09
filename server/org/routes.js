@@ -461,6 +461,11 @@ app.get("/org/setup-status", requireAuth, OS.cached("setup-status"), wrap(async 
     // premise ("keep what you take gifts through").
     { key: "onlineGiving", done: !!org.stripe_account_id || connectedSourceCount > 0 },
     { key: "address", done: !!(org.receipt_address && String(org.receipt_address).trim()) },
+    // MONEY-3 item 4: receipts are a step, and the step names the fields still empty (shared/receiptsReady.js).
+    await import("../../shared/receiptsReady.js").then(R => {
+      const missing = org.receipts_enabled ? [] : R.receiptFieldsMissing(org);
+      return { key: "receipts", done: !!org.receipts_enabled, missing, sentence: R.receiptsStepSentence({ enabled: !!org.receipts_enabled, missing }) };
+    }),
     { key: "givingPage", done: pageRow[0].n > 0 },
     // BUILD-81 — "Turn on your first automation" became "Log your first
     // conversation": it ticks when the first THREAD exists, which only a real
@@ -760,8 +765,10 @@ app.patch("/orgs/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
     // (post-this-request) values, so a request that sets receiptsEnabled:
     // true *and* fills in the missing fields in the same call works.
     const effectiveEnabled = receiptsEnabled !== undefined ? !!receiptsEnabled : existing.receipts_enabled;
-    if (effectiveEnabled && (!effectiveLegalName || !normalizedEin || !effectiveAddress)) {
-      return res.status(400).json({ error: "Legal name, EIN, and receipt address are required before enabling tax receipts." });
+    const RR = await import("../../shared/receiptsReady.js");   // MONEY-3 item 4: the one rule, which names what is missing
+    const stillMissing = RR.receiptFieldsMissing({ legal_name: effectiveLegalName, ein: normalizedEin, receipt_address: effectiveAddress });
+    if (effectiveEnabled && stillMissing.length) {
+      return res.status(400).json({ error: `Legal name, EIN, and receipt address are required before enabling tax receipts. Still needed: ${RR.fieldList(stillMissing)}.`, missing: stillMissing });
     }
 
     await run(
