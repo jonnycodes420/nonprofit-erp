@@ -93,7 +93,7 @@ export default function PrivacyPage() {
         <p style={S.p}>We use the following third-party services to operate Steward:</p>
         <ul style={S.ul}>
           <li style={S.li}><strong>Supabase</strong> database hosting (United States)</li>
-          <li style={S.li}><strong>Railway</strong> backend server hosting (United States)</li>
+          <li style={S.li}><strong>Railway</strong> backend server hosting and storage of the files you upload (United States)</li>
           <li style={S.li}><strong>Vercel</strong> frontend hosting and analytics (United States)</li>
           <li style={S.li}><strong>Stripe</strong> payment processing; governed by <a href="https://stripe.com/privacy" style={S.a} target="_blank" rel="noopener noreferrer">Stripe's Privacy Policy</a></li>
           <li style={S.li}><strong>Resend</strong> transactional email delivery</li>
