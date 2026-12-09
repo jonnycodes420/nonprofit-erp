@@ -11,6 +11,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/finance.js") (scripts/lib/readSource.js).
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { tokenEndpoint } = require("../shared/oauthFlow");   // CONNECT-3: the token swap's local-test seam
 
 const routers = {
   r0: express.Router(),
@@ -216,7 +217,7 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
     clientId: values.clientId, clientSecret: values.clientSecret, codeVerifier: claimed[0].code_verifier });
   let tokens = null;
   try {
-    const r = await fetch(reqSpec.url, { method: "POST",
+    const r = await fetch(tokenEndpoint(reqSpec.url), { method: "POST",
       headers: { ...reqSpec.headers,
         ...(reqSpec.basic ? { Authorization: "Basic " + Buffer.from(reqSpec.basic).toString("base64") } : {}) },
       body: reqSpec.body });
@@ -226,7 +227,7 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
     // connection: the provider answered 502" put an HTTP code on her screen.
     if (!r.ok) {
       console.error(`[oauth] ${key} token endpoint answered ${r.status}`);
-      throw new Error(body?.error_description || body?.error || "the provider did not accept the request");
+      throw new Error(O.providerErrorText(body, { secrets: [values.clientSecret, values.clientId] }));
     }
     tokens = O.readTokens(body);
     if (!tokens) throw new Error("the provider sent no access token");
@@ -495,14 +496,14 @@ async function accessTokenFor(orgId, row, providerKey, { force = false } = {}) {
     clientId: values.clientId, clientSecret: values.clientSecret });
   let fresh;
   try {
-    const r = await fetch(spec.url, { method: "POST",
+    const r = await fetch(tokenEndpoint(spec.url), { method: "POST",
       headers: { ...spec.headers,
         ...(spec.basic ? { Authorization: "Basic " + Buffer.from(spec.basic).toString("base64") } : {}) },
       body: spec.body });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) {
       console.error(`[oauth] ${providerKey} refresh endpoint answered ${r.status}`);
-      throw new Error(body?.error_description || body?.error || "the provider did not accept the request");
+      throw new Error(O.providerErrorText(body, { secrets: [values.clientSecret, values.clientId] }));
     }
     fresh = O.readTokens(body);
     if (!fresh) throw new Error("the provider sent no access token");

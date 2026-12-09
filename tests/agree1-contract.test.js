@@ -149,6 +149,13 @@ const OLD_VERSION = "2026-10-21";
     ok("§4 the Terms page's setup-fee paragraph says what the Agreement says: on an order, added to the first charge",
       /If you sign an order, the fee is added to your first subscription charge, and nothing is charged the day you sign\./.test(terms)
       && /added to your first subscription charge, and nothing is charged the day you sign/.test(flat(md)));
+    // HONEST-10 item 5: the Terms said Railway hosts the database; Privacy, the subprocessor list and the deploy config
+    // say Supabase (production's DATABASE_URL host is Supabase's pooler; Railway runs the app and holds uploaded files).
+    const privacy = read("client/src/pages/PrivacyPage.jsx"), subs = read("shared/subprocessors.js");
+    const dbHost = t => (/<strong>Supabase<\/strong>[\s\S]{0,200}database/.test(t) ? "Supabase" : /<strong>Railway<\/strong>[\s\S]{0,120}database/.test(t) ? "Railway" : "none");
+    ok("§4 HONEST-10: the Terms, the Privacy policy and the subprocessor list name one database host, Supabase",
+      dbHost(terms) === "Supabase" && /PostgreSQL databases hosted by Supabase/.test(privacy) && /name: "Supabase"[^}]*database/.test(subs)
+      && !/<strong>Railway<\/strong><\/td>\s*<td[^>]*>[^<]*database/.test(terms), { terms: dbHost(terms) });
   }
 
   mock.close();

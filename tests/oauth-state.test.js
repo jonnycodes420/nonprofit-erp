@@ -21,6 +21,9 @@
 //   §7  the seal is bound to the org: org A's sealed tokens will not open with
 //       org B's binding, so a row copied between tenants is unreadable rather
 //       than useful
+//   §9–§12  CONNECT-3: Square's sign-in finishes (the code flow: the secret,
+//       no verifier) and a refused swap says the provider's own words, end to
+//       end against a stand-in token endpoint. tests/lib/connect3Square.js.
 //
 // HOW IT WOULD GO RED: compare the state without its signature; drop the
 // org/user check and trust the signature alone (which a replay still carries);
@@ -200,6 +203,9 @@ const cb = (tok, state, code = "the-code") =>
   const plain = String(sealed || "");
   ok("§7 the sealed envelope contains no readable token",
      !plain.includes("a-real-looking-token"), plain.slice(0, 40));
+
+  // ── §9–§12 · CONNECT-3 · SQUARE FINISHES, AND A REFUSAL SAYS WHY ───────
+  await require("./lib/connect3Square").squareSignIn({ ok, q });
 
   for (const o of [A, B]) {
     for (const t of ["oauth_states", "bookkeeping_deposits", "bookkeeping_connections", "giving_sources", "users"])
