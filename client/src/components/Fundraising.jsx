@@ -529,8 +529,7 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
           ariaLabel={`View the gifts ${periodWords}`}
           sub={`${countLabel(period.donorCount, "donor")}`} />
         {pledges && <PledgeTile p={pledges} onOpen={() => onGoto && onGoto("pledges")} />}
-        <StatTile label="Live giving pages" value={gp.count} accent={T.bg3}
-          definition={gp.definition}
+        <StatTile label="Live giving pages" value={gp.count} accent={T.bg3} definition={gp.definition}
           onClick={() => onGoto && onGoto("pages")}
           ariaLabel="View giving pages"
           sub={gp.takesGifts === false ? <span data-testid="fr-pages-why">Connect Stripe to take gifts on your pages</span> : gp.count > 0 ? `${fmtTotal(gp.raised)} raised` : "None can take a gift yet"}
@@ -1349,12 +1348,10 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{p.title}</div>
                 {linked && p.campaign_name && <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Counts toward {p.campaign_name}</span>}
-                {/* HONEST-10 item 3: Live is the server's one rule (pageLive.isLivePage), the same one the overview tile counts. */}
-                {(p.is_live != null ? p.is_live : takesGifts && !isDraftPage(p)) && liveBadge}{p.has_draft && draftBadge}
+                {(p.is_live != null ? p.is_live : takesGifts && !isDraftPage(p)) && liveBadge}{p.has_draft && draftBadge}{/* HONEST-10: Live is pageLive.isLivePage, the tile's rule */}
                 {/* FUNDRAISING-2: never "live" before it can take money. */}
                 {!takesGifts && <span data-testid="page-not-live" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold100, color: T.gold700, border: "1px solid " + T.gold300 }}>Not taking gifts · Connect Stripe</span>}
-                {p.status === "archived" && <span data-testid="page-archived" title="An archived page tells a visitor the form is closed and takes no gift." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Archived · closed</span>}
-                {isDraftPage(p) && <span data-testid="page-draft" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Draft · not taking gifts</span>}<span style={{ marginLeft: "auto" }}><RemoveMenu kind="giving_page" id={p.id} disabled={isReadOnly} onDone={onChanged} items={publishItems(p, onChanged, { takesGifts })} /></span>
+                {p.status === "archived" && <span data-testid="page-archived" title="An archived page tells a visitor the form is closed and takes no gift." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Archived · closed</span>}{isDraftPage(p) && <span data-testid="page-draft" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Draft · not taking gifts</span>}<span style={{ marginLeft: "auto" }}><RemoveMenu kind="giving_page" id={p.id} disabled={isReadOnly} onDone={onChanged} items={publishItems(p, onChanged, { takesGifts })} /></span>
               </div>
               {goal > 0 && p.show_goal !== false && (
                 <Thermometer raised={raised} goal={goal} percent={pct} raisedSource={raisedSource} raisedLabel={linked ? `Raised toward ${p.campaign_name || "the campaign"}` : `Raised on ${p.title}`} />

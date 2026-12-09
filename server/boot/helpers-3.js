@@ -1214,23 +1214,13 @@ async function smartAmountsFor(spec, { orgId, givingPageId, personalToken }) {
   // ladder built on what people gave four years ago is a ladder about a
   // different organisation. Cover-the-fee comes OFF first: what the donor MEANT
   // to give is the number a suggested amount is built from.
-  // HONEST-10 item 3 (fleet: "the second giving page says 'the middle gift of the last 337 was $25' while Posted gifts
-  // are 292 (337 unexplained)"). On staging the 337 held 63 gifts of people since deleted and gifts dated after today.
-  // The ladder now reads a gift the way every count does (shared/numbers/money.js GIFT and LIVE: money above zero, not
-  // a credit, not refunded in full, on or before today, from a person not deleted), and its sentence names the span.
-  const NM = require("../../shared/numbers/money");
-  const LADDER_ROWS = where => `SELECT round((g.amount - COALESCE(g.cover_fee_amount,0)) * 100)::bigint AS cents
-       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? ${where}
-        AND g.date >= (${orgTime.orgTodaySql(orgTime.orgTzSql("g.org_id"))} - INTERVAL '24 months')::date::text
-        AND ${NM.GIFT("g")} AND ${NM.LIVE("d")}
-      ORDER BY g.date DESC NULLS LAST LIMIT 2000`;
-  const rows = await query(LADDER_ROWS("AND g.giving_page_id = ?"), [orgId, givingPageId]);
-  let cents = rows.map(r => Number(r.cents));
+  // HONEST-10 item 3: the gifts every count counts (shared/numbers/ladderGifts.js), and the sentence names the span.
+  const LG = require("../../shared/numbers/ladderGifts");
+  let cents = await LG.ladderGiftCents(query, orgId, givingPageId);
   let scope = "this form";
   if (cents.length < S.MIN_SAMPLE) {
-    const orgRows = await query(LADDER_ROWS(""), [orgId]);
-    if (orgRows.length >= S.MIN_SAMPLE) { cents = orgRows.map(r => Number(r.cents)); scope = "this organization"; }
+    const orgCents = await LG.ladderGiftCents(query, orgId);
+    if (orgCents.length >= S.MIN_SAMPLE) { cents = orgCents; scope = "this organization"; }
   }
   const dist = S.ladderFromDistribution(cents, { scope });
   if (!dist.amountsCents) return null;

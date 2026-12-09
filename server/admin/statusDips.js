@@ -88,7 +88,6 @@ function dipsOf(days, causes, { lastDay, windowDays = DIP_DAYS } = {}) {
 // and the sentence stored for "Stripe gift sync". A charge whose gift a person removed by hand is not a charge
 // Steward failed to record: it is named, and the line stays working.
 function stripeGuardLine(r, { intervalMin = 60, now = Date.now() } = {}) {
-  const usd = n => `$${Number(n || 0).toFixed(2)}`;
   const day = s => { const t = new Date(s); return `${MON[t.getUTCMonth()]} ${t.getUTCDate()}`; };
   if (!r || !r.checkedAt) return { state: "unknown", detail: "Not checked since the last restart." };
   if (now - new Date(r.checkedAt).getTime() > 3 * intervalMin * 60000) return { state: "degraded", detail: "The reconciliation guard is overdue." };
@@ -100,11 +99,11 @@ function stripeGuardLine(r, { intervalMin = 60, now = Date.now() } = {}) {
   const missing = Number(r.unrecordedCharges || 0);
   if (missing > 0) {
     const cw = divs.filter(d => d.kind === "charge_without_gift");
-    const total = cw.reduce((a, d) => a + Number(d.amount || 0), 0);
+    const totalCents = require("../../shared/numbers/money").sumCents(cw);   // the one money sum (charges are never credits)
     const oldest = cw.reduce((m, d) => (d.ageMin != null && (m == null || d.ageMin > m) ? d.ageMin : m), null);
     const since = oldest != null ? ` (the oldest from ${day(now - oldest * 60000)})` : "";
     return { state: "degraded",
-      detail: `${plural(missing, "charge", "charges")} ${cw.length ? `of ${usd(total)} ` : ""}reached Stripe with no gift in Steward${since}; ${missing === 1 ? "it is" : "they are"} being looked at.${removedWords}` };
+      detail: `${plural(missing, "charge", "charges")} ${cw.length ? `of ${require("../money/money").formatCents(totalCents)} ` : ""}reached Stripe with no gift in Steward${since}; ${missing === 1 ? "it is" : "they are"} being looked at.${removedWords}` };
   }
   return { state: "up", detail: removed ? `Every charge has its gift.${removedWords}` : null };
 }
