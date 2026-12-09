@@ -14,7 +14,7 @@ import { rowFigure } from "../../../../shared/threadFigures";
 import { PutItOnMyCalendar, ThreadDismissMenu } from "../ThreadMenus";
 import { apiFetch } from "../../api";
 import { offerUndo } from "../EditHistory";
-import { thanksAnswer } from "../../lib/completeTask";   // MONEY-3 item 6
+// MONEY-3 item 6: thanksAnswer (lib/completeTask) is loaded when Done is pressed, not with Home (perf-app's first-look budget)
 import { GiftStartActions } from "../GiftStartNote";   // JOURNEYS-5: an unfinished gift's note
 
 export function threadReadoutRow({ ro }) {
@@ -217,7 +217,7 @@ export function finishRow({ loadThreads, setConvoFor }) {
     // FLOWS-1 item 12: Done marks the step done (it opened Log a call every
     // time); logging a call is the optional link beside it.
     // MONEY-3 item 6: a thank-you step asks first whether the thank-you went another way (lib/completeTask.js).
-    const thanks=await thanksAnswer(t.kind==="task"&&t.doneRoute?{taskId:decodeURIComponent((/^\/tasks\/([^/]+)\//.exec(t.doneRoute)||[])[1]||"")}:{threadId:t.id});
+    const thanks=await (await import("../../lib/completeTask")).thanksAnswer(t.kind==="task"&&t.doneRoute?{taskId:decodeURIComponent((/^\/tasks\/([^/]+)\//.exec(t.doneRoute)||[])[1]||"")}:{threadId:t.id});
     if(!thanks)return;
     if(t.kind!=="task"||!t.doneRoute){
       try{

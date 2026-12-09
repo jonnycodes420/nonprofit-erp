@@ -16,7 +16,7 @@
 import { apiFetch } from "../api";
 import { offerUndo } from "../components/EditHistory";
 import { fmtDayShort } from "./taskDue";
-import { askConfirm } from "../components/ConfirmDialog";
+// ConfirmDialog is loaded only when a thank-you question is asked (MONEY-3 item 6; Home's first-look budget).
 
 // MONEY-3 item 6: a thank-you's task and its draft move together. Before a thank-you task or Thread step
 // is marked done, ask whether the thank-you went another way (server/thanks/thankPair.js says when to ask and
@@ -27,6 +27,7 @@ export async function thanksAnswer({ taskId = null, threadId = null }) {
   let q = null;
   try { q = await apiFetch(path); } catch { return {}; }
   if (!q || !q.ask) return {};
+  const { askConfirm } = await import("../components/ConfirmDialog");
   const a = await askConfirm({ title: q.title, body: q.sentence, yes: q.yes, alt: q.alt, no: "Cancel" });
   if (a === true) return { thanks: "elsewhere" };
   if (a === "alt") return { thanks: "not_needed" };
