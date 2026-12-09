@@ -730,6 +730,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
           { key: "giftCount", label: "Gifts", type: "count" },
           { key: "amount", label: "Amount", type: "money" },
         ]} rows={d.byFund} />
+        {d.byFundSentence && <div data-testid="bk-fund-def" style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>{d.byFundSentence}</div>}
         <div data-testid="bk-fund-total" style={{ fontSize: 13, fontWeight: 800, color: T.ink, marginTop: 10, textAlign: "right" }}>
           Total {d.figures?.total ? <RF f={d.figures.total} kind="money" label="Bookkeeper total" /> : fmtFull(Number(d.total))}
         </div>

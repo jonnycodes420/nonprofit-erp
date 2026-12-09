@@ -705,6 +705,7 @@ function MonthlyClose() {
                 <span style={{ fontSize:13, fontWeight:700, color:T.ink }}>{fmtFull(f.cents / 100)}</span>
               </div>
             ))}
+            {d.byFundSentence && <div data-testid="close-fund-def" style={{ fontSize:12, color:T.ink3, marginTop:6 }}>{d.byFundSentence}</div>}
           </div>
         )}
 
