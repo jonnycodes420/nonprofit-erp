@@ -180,7 +180,12 @@ const FIELDS = [
     sentence: "The last call, meeting, email or note logged with this person." }),
   F("do_not_contact", "Do not contact", "Communication", { format: "bool", filter: BOOL_OPS, cell: "do_not_contact" }),
   F("do_not_solicit", "Do not ask", "Communication", { format: "bool", filter: BOOL_OPS, cell: "do_not_solicit" }),
-  F("do_not_email", "No email", "Communication", { format: "bool", filter: BOOL_OPS, cell: "do_not_email" }),
+  // HONEST-11 item 5: this is the do-not-email flag, and it said "No email", so a person looking for who has no address
+  // read 0 while 15 had none. The flag says what it is; who has no address is its own filter, beside it.
+  F("do_not_email", "Do not email", "Communication", { format: "bool", filter: BOOL_OPS, cell: "do_not_email",
+    sentence: "People marked not to be emailed. Whether they have an address is a separate filter, No email address." }),
+  F("no_email_address", "No email address", "Communication", { col: false, filter: BOOL_OPS,
+    sentence: "People with no email address on their record. Whether they may be emailed is a separate filter, Do not email." }),
   F("do_not_mail", "No mail", "Communication", { format: "bool", filter: BOOL_OPS, cell: "do_not_mail" }),
   F("do_not_call", "No calls", "Communication", { format: "bool", filter: BOOL_OPS, cell: "do_not_call" }),
   F("opted_out", "Opted out of anything", "Communication", { col: false, filter: BOOL_OPS }),
@@ -463,6 +468,7 @@ async function compileOne(orgId, c, fields) {
       return bool(c.op, `${f.key} IS TRUE`);
     case "introduced_by": case "guest_of": case "brought_in":
       return require("./connections").filterCond(f.key, c.op, v);
+    case "no_email_address": return bool(c.op, "(donors.email IS NULL OR btrim(donors.email) = '')");
     case "opted_out":
       return bool(c.op, "(do_not_contact IS TRUE OR do_not_solicit IS TRUE OR do_not_email IS TRUE OR do_not_mail IS TRUE OR do_not_call IS TRUE)");
     default: return bad(`Steward can't filter by "${c.field}".`);

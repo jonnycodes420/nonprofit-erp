@@ -2,8 +2,8 @@
 //
 // Tabs across the top of the list: All, Mine, No owner and any saved view she
 // pins, in her order (GET/PUT /donors/list-pins, per person). Each tab's count
-// is the list's own read (lib/listFilters.js listQuery, GET /donors) for that
-// tab's filters, so a tab says exactly how many rows it opens. Under the tabs,
+// is the people its filters hold (GET /donors's total for them, listTotal), the
+// Donors tab's own number, read again on every save and every return to the page. Under the tabs,
 // quick filter chips for Owner, Giving this year, Last gift and Tags; each one
 // is a condition in the list's one filter (`where`, or Owner), so the full
 // builder ("More filters") shows and removes them like any other.
@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { FILTER_KEYS } from "../../lib/listFilters";
-import { listQuery, viewFilters, builtInFilters } from "../../../../shared/listQuery.js";
+import { viewFilters, builtInFilters } from "../../../../shared/listQuery.js";
 import { EMPTY_WHERE, whereParam } from "../DonorFilters";
 import { shownTags } from "../../lib/internalLabels";
 import { useLiveRev } from "../../lib/liveRead";
@@ -37,28 +37,28 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
   // on /donors/list-pins, which also counts every tab, so on a large org it opened disabled. It starts on this device's
   // date and takes the org's own today when the read lands.
   const [today, setToday] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
-  const [counts, setCounts] = useState({});
   const [editing, setEditing] = useState(false);
   const [err, setErr] = useState(null);
   const liveRev = useLiveRev("donors.tab-counts", ["person", "gift"]);   // a save anywhere moves the counts
   // her tabs, the org's today and each tab's count, in one read (Donors' first reads carry it: lib/pageReads.js)
   const [served, setServed] = useState({});
-  useEffect(() => { apiFetch("/donors/list-pins").then(r => { setPins(r.pins); if (r.today) setToday(r.today); setServed(r.counts || {}); }).catch(() => setPins(["all", "mine", "no_owner"])); }, [liveRev, reloadKey]);
+  // HONEST-11 item 6 (fleet: "Pinned tab labels frozen at pin time ('All82' while Donors is 83)"): two things made the
+  // tab and the Donors tab disagree. With "Show households together" on, the tabs counted giving units (82 rows) while
+  // the Donors tab counts people (83). And the counts were read only after a save in this browser, so a change made
+  // anywhere else (a teammate, an import, the worker) left them as they were. A tab now says the people it holds, the
+  // same number as the Donors tab (GET /donors/list-pins, listTotal), and reads again whenever the page comes back
+  // into view, as well as after a save.
+  const [seen, setSeen] = useState(0);
+  useEffect(() => {
+    const again = () => { if (document.visibilityState !== "hidden") setSeen(n => n + 1); };
+    window.addEventListener("focus", again); document.addEventListener("visibilitychange", again);
+    return () => { window.removeEventListener("focus", again); document.removeEventListener("visibilitychange", again); };
+  }, []);
+  useEffect(() => { apiFetch("/donors/list-pins").then(r => { setPins(r.pins); if (r.today) setToday(r.today); setServed(r.counts || {}); }).catch(() => setPins(["all", "mine", "no_owner"])); }, [liveRev, reloadKey, seen]);
   const byId = useMemo(() => new Map((views || []).map(v => [v.id, v])), [views]);
   const tabs = (pins || []).map(k => BUILT_IN[k] ? { key: k, label: BUILT_IN[k], f: builtInFilters(k, userId) } : byId.get(k) ? { key: k, label: byId.get(k).name, f: viewFilters(byId.get(k)), view: byId.get(k) } : null).filter(Boolean);
-  const tabSig = tabs.map(t => t.key + ":" + listQuery(t.f).toString()).join("|");
-  // each tab's count: the list's own read for its filters, one row asked for
-  // with "Show households together" on, the list counts giving units, so each tab asks the list's own read
-  useEffect(() => {
-    if (!tabs.length || !unitsOn) return;
-    let live = true;
-    Promise.all(tabs.map(t => {
-      const qs = listQuery(t.f, { units: unitsOn }); qs.set("limit", "1");
-      return apiFetch(`/donors?${qs.toString()}`).then(r => [t.key, unitsOn && r.unitCounts ? r.unitCounts.units : r.total]).catch(() => [t.key, null]);
-    })).then(list => { if (live) setCounts(Object.fromEntries(list)); });
-    return () => { live = false; };
-  }, [tabSig, unitsOn, reloadKey, liveRev]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const shownCounts = unitsOn ? counts : served;
+  const shownCounts = served;
+  const countTitle = unitsOn ? "People in this tab, the same count as the Donors tab. With households together, the list shows a household as one row." : "People in this tab, the same count as the Donors tab.";
 
   const save = next => { setPins(next); apiFetch("/donors/list-pins", { method: "PUT", body: JSON.stringify({ pins: next }) }).then(r => { setPins(r.pins); if (r.counts) setServed(r.counts); }).catch(e => setErr(e.sentence || "The tabs didn't save.")); };
   const move = (i, d) => { const n = pins.slice(); const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; save(n); };
@@ -101,7 +101,7 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
         {tabs.map((t, i) => (
           <span key={t.key} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
             <button type="button" role="tab" aria-selected={activeKey === t.key} data-testid={`donor-tab-${t.view ? "view" : t.key}`} data-tab={t.key} onClick={() => open(t)} style={tab(activeKey === t.key)}>
-              {t.label} <span data-testid="donor-tab-count" style={{ color: T.ink3, fontWeight: 600 }}>{shownCounts[t.key] == null ? "" : Number(shownCounts[t.key]).toLocaleString("en-US")}</span>
+              {t.label} <span data-testid="donor-tab-count" title={countTitle} style={{ color: T.ink3, fontWeight: 600 }}>{shownCounts[t.key] == null ? "" : Number(shownCounts[t.key]).toLocaleString("en-US")}</span>
             </button>
             {editing && <span style={{ display: "inline-flex", gap: 3, marginRight: 10 }}>
               <button type="button" aria-label={`Move ${t.label} left`} disabled={i === 0} onClick={() => move(i, -1)} style={small}>◀</button>

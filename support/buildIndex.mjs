@@ -76,8 +76,10 @@ export function parseHelpDoc(raw, file) {
   }
   for (const s of sections) delete s._brk;
   const screens = String(meta.screens || "").split(",").map(s => s.trim()).filter(Boolean);
+  // HONEST-11 item 6: other slugs a person types or was given for the same article; /help/<alias> opens it.
+  const aliases = String(meta.aliases || "").split(",").map(s => s.trim()).filter(Boolean);
   return {
-    slug: meta.slug, title: meta.title, summary: meta.summary || "", screens,
+    slug: meta.slug, title: meta.title, summary: meta.summary || "", screens, ...(aliases.length ? { aliases } : {}),
     route: meta.route || screenRoute(screens[0]) || null, sections,
   };
 }
@@ -219,8 +221,8 @@ export async function buildIndex() {
 // the app's "?" panel fetches it when opened. So an article written as Markdown
 // has a page and a place in the panel. Built from docs/help/*.md: do not edit by hand.
 export function helpDocsJson() {
-  const docs = readHelpDocs().map(({ slug, title, summary, screens, route, sections }) =>
-    ({ slug, title, summary, screens, route, sections: sections.map(s => ({ h: s.h, ...(s.p.length ? { p: s.p.map(md) } : {}), ...(s.steps.length ? { steps: s.steps.map(md) } : {}) })) }));
+  const docs = readHelpDocs().map(({ slug, title, summary, screens, route, sections, aliases }) =>
+    ({ slug, title, summary, screens, route, ...(aliases ? { aliases } : {}), sections: sections.map(s => ({ h: s.h, ...(s.p.length ? { p: s.p.map(md) } : {}), ...(s.steps.length ? { steps: s.steps.map(md) } : {}) })) }));
   return JSON.stringify(docs, null, 1) + "\n";
 }
 

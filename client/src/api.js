@@ -548,6 +548,7 @@ export function adaptDonor(d) {
     doNotMail:     d.do_not_mail === true,
     doNotEmail:    d.do_not_email === true,
     deceasedDate:  d.deceased_date ?? null,
+    erasedAt:      d.erased_at ?? null,   // HONEST-11 item 5: the profile says an erased record is one
     address:       d.address ?? null,
     address2:      d.address2 ?? null,   // ADDRESS-1: the Edit form's apartment line
     // CONTACT-1: the second email and the mobile a workbook import fills; the

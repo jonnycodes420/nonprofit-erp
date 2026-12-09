@@ -17,7 +17,7 @@
 "use strict";
 const HG = require("../../shared/numbers/householdGiving");
 
-const PREFS = [["do_not_contact", "Do not contact"], ["do_not_email", "No email"], ["do_not_mail", "No mail"], ["do_not_call", "No calls"], ["do_not_solicit", "Do not solicit"]];
+const PREFS = [["do_not_contact", "Do not contact"], ["do_not_email", "Do not email"], ["do_not_mail", "No mail"], ["do_not_call", "No calls"], ["do_not_solicit", "Do not solicit"]];
 const sameAddress = (a, b) => ["address", "city", "zip"].every(k => String(a[k] || "").trim().toLowerCase() === String(b[k] || "").trim().toLowerCase());
 
 // A person's photo URL (signed, as the profile's), or null for initials.

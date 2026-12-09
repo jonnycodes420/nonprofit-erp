@@ -90,7 +90,7 @@ async function shape(query, orgId, donors, q) {
   const columns = [
     ["Household", d => (d.household_id ? nameOf.get(d.household_id) || "" : "")],
     ["Addressee", d => addressee(d)],
-    ["Contact preferences", d => [["do_not_contact", "Do not contact"], ["do_not_email", "No email"], ["do_not_mail", "No mail"], ["do_not_call", "No calls"], ["do_not_solicit", "Do not solicit"]]
+    ["Contact preferences", d => [["do_not_contact", "Do not contact"], ["do_not_email", "Do not email"], ["do_not_mail", "No mail"], ["do_not_call", "No calls"], ["do_not_solicit", "Do not solicit"]]
       .filter(([k]) => yes(d[k])).map(([, w]) => w).join("; ")],
   ];
   return { rows, columns, leftOut };
