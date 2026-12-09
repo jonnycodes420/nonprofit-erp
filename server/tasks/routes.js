@@ -869,7 +869,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
   // is not a follow-up and does not belong on a donor's record.
   const taskRows = await query(
     `SELECT k.id, k.title, k.due, k.type, k.donor_id, k.assigned_to, k.assigned_to_name, k.calendar_event_id,
-            k.created_at, k.source_gift_id, k.gift_start_id, gs.started_at AS gift_started_at, d.name AS donor_name, d.email AS donor_email, d.total_giving, d.gift_count,
+            k.created_at, k.source_gift_id, k.gift_start_id, gs.started_at AS gift_started_at, gs.declined_at AS gift_declined_at, d.name AS donor_name, d.email AS donor_email, d.total_giving, d.gift_count,
             sg.amount AS source_gift_amount, sg.date AS source_gift_date
        FROM tasks k
        JOIN donors d ON d.id = k.donor_id AND d.org_id = k.org_id
@@ -1013,7 +1013,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
         ...ItemRefs.refsNamedIn([k.title], catalog)],
       stepRef: k.calendar_event_id ? { kind: "meeting", id: k.calendar_event_id, donorId: k.donor_id, date: due } : { kind: "task", id: k.id, donorId: k.donor_id },
       // JOURNEYS-5: an unfinished gift reads as what happened, and the step is the note.
-      nextStep: { type: k.type || "task", label: k.gift_start_id ? GIFT_START_NEXT : k.title, due, time: null, originalDue: null },
+      nextStep: { type: k.type || "task", label: k.gift_start_id && !k.gift_declined_at ? GIFT_START_NEXT : k.title, due, time: null, originalDue: null },
       // FIX-33: a meeting's prep and after tasks open the meeting they belong to.
       calendarEventId: k.calendar_event_id || null,
       // FIX-34: Done on a task row finishes THAT task, through its own route,
@@ -1021,7 +1021,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
       // meeting step a prep task belongs to). The row then shows the next step.
       doneRoute: `/tasks/${encodeURIComponent(k.id)}/complete`,
       // JOURNEYS-5: a gift left unfinished; the row opens its drafted note (Send or Dismiss).
-      giftStartId: k.gift_start_id || null,
+      giftStartId: (!k.gift_declined_at && k.gift_start_id) || null,   // MONEY-3: a declined card is a call, not the unfinished-gift note
       overdue: due < today,
       overdueDays: due < today ? (orgTime.daysBetween(due, today) ?? 0) : 0,
       daysOpen: Math.max(0, daysOpen), openedOn,

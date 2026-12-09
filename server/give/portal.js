@@ -719,7 +719,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
     query(
       `SELECT id, donor_id, amount, interval, status, failure_count, paused_at, resume_at,
               canceled_at, stripe_subscription_id, created_at
-       FROM recurring_subscriptions WHERE org_id = ? AND donor_id = ANY(?) ORDER BY created_at DESC`,
+       FROM recurring_subscriptions WHERE org_id = ? AND donor_id = ANY(?) AND status NOT IN ('incomplete','incomplete_expired') ORDER BY created_at DESC`,
       [org.id, donorIds]),
     query(
       `SELECT p.id, p.amount, p.due_date, p.status, p.notes,
@@ -914,7 +914,7 @@ async function portalOwnedSub(req) {
   const donorIds = donors.map(d => d.id);
   if (!donorIds.length) return { error: 404 };
   const [sub] = await query(
-    `SELECT * FROM recurring_subscriptions WHERE id = ? AND org_id = ? AND donor_id = ANY(?)`,
+    `SELECT * FROM recurring_subscriptions WHERE id = ? AND org_id = ? AND donor_id = ANY(?) AND status NOT IN ('incomplete','incomplete_expired')`,
     [req.params.subId, org.id, donorIds]);
   if (!sub) return { error: 404 }; // foreign/unknown → indistinguishable 404 (S-2)
   const donor = donors.find(d => d.id === sub.donor_id) || donors[0];

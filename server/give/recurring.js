@@ -12,6 +12,7 @@ const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored a
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many faces (the portal's numbers are the profile's)
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const SEND_PLAN = require("../mail/sendPlan");   // SENDS-2: more than one person needs the list she saw
+const DECLINED = require("./declinedGift");   // MONEY-3 item 1: a plan whose first card payment was declined
 
 const routers = {
   r1: express.Router(),
@@ -192,6 +193,7 @@ async function staffOwnedSub(req, res) {
       WHERE rs.id = ? AND rs.org_id = ?`,
     [req.params.subId, req.user.orgId]);
   if (!rows.length) { res.status(404).json({ error: "not_found" }); return null; }
+  if (DECLINED.planNeverStarted(rows[0])) { res.status(409).json({ error: "never_started", message: DECLINED.NEVER_STARTED }); return null; }   // MONEY-3 item 1
   return rows[0];
 }
 
@@ -259,6 +261,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
     // at-risk queue is the point of the page.
     const displayStatus =
       s.status === "canceled" ? "canceled"
+        : ["incomplete", "incomplete_expired"].includes(s.status) ? "declined"   // MONEY-3: the first card payment was declined
         : ["past_due", "recovering"].includes(s.status) ? "past_due"
         : s.status === "paused" ? "paused"
         : pending ? "pending"
@@ -320,7 +323,7 @@ app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
       `SELECT COUNT(*)::int AS cohort,
               COUNT(*) FILTER (WHERE canceled_at IS NULL OR canceled_at >= created_at + INTERVAL '12 months')::int AS retained
          FROM recurring_subscriptions
-        WHERE org_id = ? AND created_at <= NOW() - INTERVAL '12 months'`,
+        WHERE org_id = ? AND created_at <= NOW() - INTERVAL '12 months' AND status NOT IN ('incomplete','incomplete_expired')`,
       [orgId]),
   ]);
   const buckets = {

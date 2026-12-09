@@ -41,6 +41,9 @@ const DONATION_WEBHOOK_EVENTS = [
   // "started, not finished" row. Missing on the live endpoint until it is
   // subscribed there (NEEDS-JONATHAN.md).
   "checkout.session.expired",
+  // MONEY-3 item 1: a card declined on Checkout. The only event Stripe sends for it (a monthly gift's has empty
+  // metadata; server/give/declinedGift.js finds the session). Missing on a live endpoint until it is subscribed there.
+  "payment_intent.payment_failed",
 ];
 
 // The PLATFORM BILLING endpoint (/billing/webhook — Steward's own subscription

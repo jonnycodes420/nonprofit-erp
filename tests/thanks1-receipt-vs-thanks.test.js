@@ -242,6 +242,8 @@ const timeline = async donor => (await one(`SELECT COUNT(*)::int AS n FROM inter
 
   // §6 and §7: MONEY-2 items 3 and 8 (tests/lib/money2ThanksChecks.js)
   await require("./lib/money2ThanksChecks").money2Thanks({ ok, api, q, ORG, tok, person, TODAY, dayOffset });
+  // §8: MONEY-3 item 2, every refund's draft says why (tests/lib/money3ThanksChecks.js)
+  await require("./lib/money3ThanksChecks").money3Thanks({ ok, api, q, ORG, tok, TODAY });
 
   await closeDb();
   summary();

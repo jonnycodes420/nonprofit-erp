@@ -366,7 +366,7 @@ async function retention(orgId) {
   const t = await today(orgId);
   const Y = Number(t.slice(0, 4)), md = t.slice(5);
   const now = await retentionCohort(orgId, Y, md), prev = await retentionCohort(orgId, Y - 1, md);
-  const subs = new Set((await query(`SELECT DISTINCT donor_id FROM recurring_subscriptions WHERE org_id = ?`, [orgId])).map(r => r.donor_id));
+  const subs = new Set((await query(`SELECT DISTINCT donor_id FROM recurring_subscriptions WHERE org_id = ? AND status NOT IN ('incomplete','incomplete_expired')`, [orgId])).map(r => r.donor_id));
   const names = new Map((await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL`, [orgId])).map(r => [r.id, r.name]));
   const segs = (C, yr) => {
     const out = {};

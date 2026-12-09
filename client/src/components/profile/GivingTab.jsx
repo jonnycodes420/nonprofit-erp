@@ -327,6 +327,8 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 recovering:  {label:"Recovering",      color:T.gold500},
                 recovered:   {label:"Card fixed",      color:T.greenDk},
                 canceled:    {label:"Canceled",        color:T.ink3},
+                incomplete:  {label:"Card declined, never started", color:T.gold500},   // MONEY-3 item 1
+                incomplete_expired:{label:"Declined, then gave", color:T.ink3},
               };
               const meta=RS_META[recurringSub.status]||{label:recurringSub.status,color:T.ink3};
               const atRisk=["past_due","recovering"].includes(recurringSub.status);

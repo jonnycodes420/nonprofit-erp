@@ -19,6 +19,7 @@ const express = require("express");
 const AC = require("../server/events/auctionCore");
 const ORG_KIND = require("../server/orgs/orgKind");   // ADMIN-CLEAN: real subscription amounts
 const TL = require("../server/donors/timelineLine");   // WIRE-1 rule 2: every act lands on the timeline   // PARITY-2 Part 4: who won, and the split
+const DG = require("../server/give/declinedGift");   // MONEY-3 item 1: a declined card leaves a record
 const { rateLimit } = require("../server/auth/rateLimitStore");   // SCALE-1: shared by every replica
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { sql } = require("../server/db/sql");   // REDTEAM-2: SQL text only from the code
@@ -658,6 +659,11 @@ app.post("/stripe/webhook", (req, res, next) => stripeWebhookRaw(req, res, err =
         }
       }
     }
+
+    // MONEY-3 item 1: a declined card leaves a record a person can follow up on, and a later success on the same
+    // checkout closes it (server/give/declinedGift.js). Nothing here emails the donor.
+    if (event.type === "payment_intent.payment_failed") await DG.recordDeclinedAttempt(event, { stripe });
+    if (event.type === "checkout.session.completed" || event.type === "payment_intent.succeeded") await DG.gaveAfterDecline(event);
 
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;
