@@ -232,6 +232,10 @@ const GUARDED_WRITERS = [
   // steps due before their gift; lists system-door gifts with no audit row and imported pledges due Dec 31. Dry run by
   // default; --apply writes parts 1 to 3 through writerDbUrl. org_creo and the demo left out.
   "money2-repair",
+  // MONEY-3: writes the audit rows MONEY-3 writes for a door's gift (findable by the donor's name and the gift's
+  // reference) and the person a door created, and one-gift postings for online gifts on the books in no posting, for
+  // what came in before. Dry run by default; --apply INSERTs through writerDbUrl. org_creo and demo orgs left out.
+  "money3-audit-backfill",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",

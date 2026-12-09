@@ -15,7 +15,8 @@
 "use strict";
 const M = require("../../middleware/auditTrail");
 const { newId } = require("../shared/newId");
-const { formatCentsPlain: usd, storedCentsOr0 } = require("./money");
+const { storedCentsOr0 } = require("./money");
+const { giftAuditFields, donorCreatedFields } = require("./giftAuditFields");
 
 const DOOR_NAMES = {
   stripe_webhook: "Stripe (online)", giving_page: "Giving page (Stripe)", recurring: "Recurring gift (Stripe)", pos: "Point of sale",
@@ -42,23 +43,34 @@ function systemActor({ door, actorId, actorName }) {
   return { id: `system:${path}`, name: actorName || DOOR_NAMES[path] || "Steward" };
 }
 
+// MONEY-3 item 5: the row names its donor (an id) and the gift's reference, so a name or a payment id finds it
+// (giftAuditFields.js), and the person a door made for the gift gets a row of their own, once. Only a person a
+// system door made in the last day with no row yet: an older one is scripts/ops/money3-audit-backfill.js's.
+async function donorRowIfNew(q, { orgId, donorId, who, req }) {
+  if (!donorId) return false;
+  const [d] = await q(
+    `SELECT d.created_by, d.created_by_name FROM donors d
+      WHERE d.id = ? AND d.org_id = ? AND d.created_by LIKE 'system:%' AND d.created_at > NOW() - INTERVAL '1 day'
+        AND NOT EXISTS (SELECT 1 FROM fin_audit_log a WHERE a.org_id = d.org_id AND a.entity_id = d.id)`, [donorId, orgId]);
+  if (!d) return false;
+  // The person's own maker ("system:stripe-webhook"), named the way a gift from that door is.
+  const by = systemActor({ door: String(d.created_by).replace(/^system:/, "").replace(/-/g, "_"), actorId: d.created_by, actorName: d.created_by_name || who.name });
+  await M.insertAuditRow({ ...donorCreatedFields({ orgId, donorId, who: by }),
+    method: req ? req.method : null, path: req ? (req.originalUrl || req.path || null) : null, status: null, ip: null });
+  return true;
+}
+
 // After recordGift wrote gift `giftId`. `q` is recordGift's query. Never throws: a gift is never lost to its log line.
-async function afterGift(q, { orgId, giftId, donorId, amount, date, door, actorId, actorName, posted }) {
+async function afterGift(q, { orgId, giftId, donorId, amount, date, door, actorId, actorName, posted, reference }) {
   if (requestFiles()) return { filed: "request" };
   const who = systemActor({ door, actorId, actorName });
   const cents = storedCentsOr0(amount);
   const refund = cents < 0;
+  const store = M.auditContext.getStore(), req = store && store.req;
+  try { await donorRowIfNew(q, { orgId, donorId, who, req }); } catch (e) { console.error("[gift] person audit row:", e.message); }
   try {
-    const store = M.auditContext.getStore(), req = store && store.req;
-    await M.insertAuditRow({
-      orgId, actorId: who.id, actorName: who.name, actorKind: "system",
-      action: refund ? "refunded" : "created", entityType: "gift", entityId: giftId,
-      entityLabel: refund ? `${usd(-cents)} refund` : `${usd(cents)} gift`,
-      changes: { amount: cents / 100, date: date || null, door: door || null, donor_id: donorId || null },
-      before: null, after: null,
-      summary: refund ? `Recorded a ${usd(-cents)} refund (${who.name}).` : `Recorded a ${usd(cents)} gift (${who.name}).`,
-      recordCount: 1, method: req ? req.method : null, path: req ? (req.originalUrl || req.path || null) : null, status: null, ip: null,
-    });
+    await M.insertAuditRow({ ...giftAuditFields({ orgId, giftId, donorId, amount, date, door, reference, who }),
+      method: req ? req.method : null, path: req ? (req.originalUrl || req.path || null) : null, status: null, ip: null });
   } catch (e) { console.error("[gift] audit row:", e.message); }
   if (posted && LIVE_POST_DOORS.has(String(door || ""))) {
     try {
@@ -74,4 +86,4 @@ async function afterGift(q, { orgId, giftId, donorId, amount, date, door, actorI
   return { filed: "here", actor: who.id };
 }
 
-module.exports = { afterGift, systemActor, requestFiles, DOOR_NAMES, LIVE_POST_DOORS };
+module.exports = { afterGift, systemActor, requestFiles, giftAuditFields, donorCreatedFields, DOOR_NAMES, LIVE_POST_DOORS };
