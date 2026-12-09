@@ -17,11 +17,11 @@ const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const { browserLegOrSkip } = require("../helpers");
+const { DIST } = require("../lib/dist");
 
 const ORG = "org_c2con4";
 const ADMIN = "admin@c2con4-fixture.org", OFFICER = "officer@c2con4-fixture.org";
 const PASSWORD = "loadtest1234";
-const ROOT = path.join(__dirname, "..", "..");
 const TABLES = ["connection_checks", "gifts", "pos_sales", "giving_sources", "donors", "fin_funds", "users"];
 
 async function reset(q) {
@@ -56,7 +56,6 @@ async function run({ ok, login, api, q }) {
 
   // ── §2 the Manage panel finishes it ────────────────────────────────────
   let chromium = null;
-  const DIST = process.env.STEWARD_DIST ? path.resolve(ROOT, process.env.STEWARD_DIST) : path.join(ROOT, "client", "dist");
   try { ({ chromium } = require(path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright"))); } catch {}
   const why = !chromium ? "Playwright not found" : !fs.existsSync(path.join(DIST, "index.html")) ? "client/dist not built" : "";
   if (!browserLegOrSkip(why, "connect4 §2")) {
