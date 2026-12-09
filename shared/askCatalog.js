@@ -282,6 +282,11 @@ const FILLER = new Set(("how what what's whats is are was were did do does we ou
   "be been currently right now today about stand standing look looking like up who are which ones just only break " +
   "down most more people person donors donor single still outstanding raise doing go going").split(" "));
 
+// ATLAS-22 item 3: a ranking's number in digits or words, and the longest list one answer names.
+const TOP_CAP = 50;
+const TOP_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, "twenty-five": 25, thirty: 30, forty: 40, fifty: 50, hundred: 100 };
+const TOP_WORDS = Object.keys(TOP_NUM).join("|");
+const topNumber = n => TOP_NUM[n] || Number(n);
 const MONTH_RE = new RegExp(`\\b(in |for |during )?(${MONTHS.join("|")}|${MON3.join("|")})\\b( (19|20)\\d{2})?`);
 
 // ctx: { today, funds, campaigns, events, cities }
@@ -362,7 +367,13 @@ export function templatePlan(text, ctx = {}) {
   // LIST-1: a zip ("in 40502", "zip 40502").
   take(/\b(?:in|from|zip(?: code)?|zipcode) (\d{5})\b/g, (m, z) => { rules.zip = z; });
   // The people: "top 20 donors", "who gave for the first time".
-  take(/\b(my |our |the )?top (\d{1,3}) (donors|givers|supporters)\b/g, (m, a, n) => { out.top = Number(n); out.kind = "who"; out.metric = "raised"; });
+  // ATLAS-22 item 3 (Jarvis: "'List our top 5 donors this year' and 'five of them' are refused"): a ranking is read
+  // however it is asked for (list, show me, name, rank), with its number in digits or words, up to the list cap.
+  take(/^\s*(?:list|show me|show|give me|name|rank|tell me)\s+(?=(?:my |our |the )?(?:\d{1,3} |[a-z]+ )?(?:top|biggest|largest|best)\b|(?:the )?(?:donors|givers|supporters|people) who gave the most\b)/g, () => {});
+  take(new RegExp(`(?:,\\s*|\\s)(?:just |only |the )?(?:top )?(\\d{1,3}|${TOP_WORDS}) of them\\b`, "g"), (m, n) => { out.top = topNumber(n); out.kind = "who"; out.metric = "raised"; });
+  take(/\b(?:the )?(?:donors|givers|supporters|people) who gave the most\b/g, () => { out.top = out.top || 10; out.kind = "who"; out.metric = "raised"; });
+  take(new RegExp(`\\b(my |our |the )?(?:top|biggest|largest|best) (\\d{1,3}|${TOP_WORDS}) (donors|givers|supporters)\\b|\\b(my |our |the )?(\\d{1,3}|${TOP_WORDS}) (?:top|biggest|largest|best) (donors|givers|supporters)\\b`, "g"), (m, a, n, c, d, n2) => { out.top = topNumber(n || n2); out.kind = "who"; out.metric = "raised"; });
+  if (out.top > TOP_CAP) say(`a ranking of more than ${TOP_CAP} people (Atlas and Ask list up to ${TOP_CAP}; ask for the top ${TOP_CAP}, or sort the Donors page)`);
   // SWEEP-1: "who are our top donors?" with no number is the top ten
   take(/\b(my |our |the )?(top|biggest|largest|best) (donors|givers|supporters)\b/g, () => { out.top = out.top || 10; out.kind = "who"; out.metric = "raised"; });
   take(/\bwho gave for the first time\b|\bgave for the first time\b/g, () => { out.kind = /\bwho\b/.test(String(text).toLowerCase()) ? "who" : "metric"; out.metric = "new_donor_count"; });
