@@ -90,9 +90,9 @@ function mount(app, { query, run, wrap, door, salesLimiter, whoOf, send }) {
     const spec = O.tokenRequest(key, { code, redirectUri: claimed[0].redirect_uri || values.redirectUri, clientId: values.clientId, clientSecret: values.clientSecret, codeVerifier: claimed[0].code_verifier });
     let tokens = null;
     try {
-      const r = await fetch(spec.url, { method: "POST", headers: { ...spec.headers, ...(spec.basic ? { Authorization: "Basic " + Buffer.from(spec.basic).toString("base64") } : {}) }, body: spec.body });
+      const r = await fetch(FLOW.tokenEndpoint(spec.url), { method: "POST", headers: { ...spec.headers, ...(spec.basic ? { Authorization: "Basic " + Buffer.from(spec.basic).toString("base64") } : {}) }, body: spec.body });
       const b = await r.json().catch(() => ({}));
-      if (!r.ok) { console.error(`[sales-mail] ${key} token endpoint answered ${r.status}`); throw new Error(b?.error_description || b?.error || "the provider did not accept the request"); }
+      if (!r.ok) { console.error(`[sales-mail] ${key} token endpoint answered ${r.status}`); throw new Error(O.providerErrorText(b, { secrets: [values.clientSecret, values.clientId] })); }
       tokens = O.readTokens(b);
       if (!tokens) throw new Error("the provider sent no access token");
     } catch (e) { return res.status(502).json({ error: "exchange_failed", message: `${O.PROVIDERS[key].label} refused to finish the connection: ${e.message}. Nothing was connected.` }); }

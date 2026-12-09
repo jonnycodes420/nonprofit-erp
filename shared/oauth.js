@@ -20,11 +20,19 @@
 // of that org before it stores anything, so a stale or copied callback stores
 // nothing at all. That is the property the one test pins.
 //
-// ── PKCE WHERE THE PROVIDER SUPPORTS IT ───────────────────────────────────
-// Xero and Square both accept PKCE, so the code is useless to anybody who
-// intercepts it without the verifier. Intuit's docs do not offer it for the
-// server-side authorization-code flow, so `pkce: false` there says so rather
-// than sending a challenge that gets ignored.
+// ── PKCE WHERE THE PROVIDER PAIRS IT WITH A SECRET ────────────────────────
+// Xero accepts PKCE alongside the client secret, so the code is useless to
+// anybody who intercepts it without the verifier. Intuit's docs do not offer
+// it for the server-side authorization-code flow, so `pkce: false` there says
+// so rather than sending a challenge that gets ignored.
+//
+// CONNECT-3 — SQUARE IS NOT XERO. Square has two flows and they do not mix:
+// the CODE flow sends the client secret, the PKCE flow sends a code verifier
+// INSTEAD of one. Sending both is a 400 ("the provider did not accept the
+// request" on prod, 7 Dec). Steward is a confidential server that refreshes
+// with the secret and does not rotate refresh tokens, and PKCE refresh tokens
+// are single use and expire in 90 days, so Square is the code flow end to end:
+// no challenge on authorize, the secret and no verifier on the swap.
 //
 // Pure: no DB, no network, no crypto, no clock. The HMAC over the state and
 // the SHA-256 of the verifier are the route's job, because shared/ is bundled
@@ -89,7 +97,8 @@ export const PROVIDERS = {
     // and asking for one would be asking a nonprofit to trust us with their
     // till for no reason.
     scopes: ["PAYMENTS_READ", "ORDERS_READ", "ITEMS_READ", "CUSTOMERS_READ", "MERCHANT_PROFILE_READ"],
-    pkce: true,
+    // CONNECT-3: the code flow, never PKCE. See the note at the top.
+    pkce: false,
     sandboxNote: "Sandbox first. The same five scopes apply to the live app.",
   },
   // ── INT-3 · THE TWO EMAIL TOOLS ─────────────────────────────────────────
@@ -327,7 +336,11 @@ export function tokenRequest(providerKey, { code, redirectUri, clientId, clientS
       body: JSON.stringify(refreshing
         ? { client_id: clientId, client_secret: clientSecret, grant_type: "refresh_token", refresh_token: refreshToken }
         : { client_id: clientId, client_secret: clientSecret, grant_type: "authorization_code",
-            code, redirect_uri: redirectUri, ...(codeVerifier ? { code_verifier: codeVerifier } : {}) }) };
+            code, redirect_uri: redirectUri,
+            // CONNECT-3: only a PKCE grant carries a verifier, and Square's
+            // PKCE grant carries no secret. The registry decides, not whether
+            // an old oauth_states row happens to hold a verifier.
+            ...(p.pkce && codeVerifier ? { code_verifier: codeVerifier } : {}) }) };
   }
   const form = new URLSearchParams(refreshing
     ? { grant_type: "refresh_token", refresh_token: refreshToken }
@@ -346,6 +359,39 @@ export function tokenRequest(providerKey, { code, redirectUri, clientId, clientS
   return { url: p.tokenUrl, basic: `${clientId}:${clientSecret}`,
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
     body: form.toString() };
+}
+
+// ── CONNECT-3 · WHY A PROVIDER REFUSED, IN ITS OWN WORDS ─────────────────
+// Every token swap and refresh used to read `error_description || error`,
+// which is the OAuth spec's shape and not Square's. Square answers
+// `{"errors":[{"detail":"…"}]}`, so its refusals all read as "the provider did
+// not accept the request" and the real reason went nowhere. One reader, every
+// shape: error_description, error, message, then Square's errors[].detail
+// (joined). The status code is the caller's console line, never this text.
+//
+// A SECRET IS NEVER IN THE SENTENCE. A provider has no reason to echo our
+// secret back, but the sentence lands on a customer's screen, so anything the
+// caller names in `secrets` is cut out before it is returned, and the text is
+// one line and bounded.
+export const PROVIDER_REFUSED = "the provider did not accept the request";
+export function providerErrorText(body, { secrets = [] } = {}) {
+  const pick = v => (typeof v === "string" && v.trim()) ? v.trim() : null;
+  let text = null;
+  if (body && typeof body === "object") {
+    const details = Array.isArray(body.errors)
+      ? body.errors.map(e => pick(e?.detail) || pick(e?.message) || pick(e?.code)).filter(Boolean) : [];
+    text = pick(body.error_description)
+      || (typeof body.error === "object" ? pick(body.error?.message) : pick(body.error))
+      || pick(body.message)
+      || (details.length ? details.join("; ") : null);
+  } else text = pick(body);
+  if (!text) return PROVIDER_REFUSED;
+  for (const s of secrets) {
+    if (typeof s === "string" && s.length >= 4) text = text.split(s).join("[hidden]");
+  }
+  text = text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
+  if (text.length > 300) text = text.slice(0, 299).trimEnd() + "…";
+  return text || PROVIDER_REFUSED;
 }
 
 // A token response, normalised. `expiresAt` is computed by the caller from its
@@ -390,4 +436,5 @@ const unb64url = s => {
 export default { PROVIDERS, PROVIDER_KEYS, isProvider, vendorKeyOf, ENV_VARS,
                  PAYPAL_WAITING, PAYPAL_ACTION, PAYPAL_WHY, providerUnavailableSentence,
                  encodeState, decodeState, authorizeUrl, tokenRequest, readTokens,
+                 providerErrorText, PROVIDER_REFUSED,
                  needsRefresh, REFRESH_MARGIN_SECONDS };
