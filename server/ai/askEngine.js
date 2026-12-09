@@ -305,8 +305,29 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
 // The people behind a gift-set answer: the metric's own people when it
 // counts people (new donors are the new donors), else everyone who gave.
 async function whoRows(orgId, plan, rows, span) {
-  if (["new_donor_count", "donor_count", "recaptured_count"].includes(plan.metric)) return (await computeGiftMetric(orgId, plan.metric, rows, span)).rows;
-  return byDonor(rows.filter(NUM.giftCount.isCounted));
+  const who = ["new_donor_count", "donor_count", "recaptured_count"].includes(plan.metric)
+    ? (await computeGiftMetric(orgId, plan.metric, rows, span)).rows : byDonor(rows.filter(NUM.giftCount.isCounted));
+  return netPeople(orgId, plan, who, rows, span);
+}
+// ATLAS-22 item 1 (Jarvis, 8 to 9 Dec: "W76 at $25 (net $20)", "Cornelius Ambersmith at $1,125 this year against his own
+// $1,110 lifetime", "the 12 net December amounts sum to $976; the Atlas roll-up sums to $995"): who gave is decided by the
+// gifts (a refund makes nobody a giver), but what each person gave is their money in the period AFTER refunds, the
+// Donors list's figure: periodAmounts.periodCents (givingBetween.IN_SPAN, the rule of the profile's "donor-gifts-between"
+// and the Donors list's This year). A question with a fund, campaign or other filter nets the same rows inside that filter
+// (money.sumCents over the set, refund rows included). Ranked again by that figure.
+async function netPeople(orgId, plan, who, rows, span) {
+  if (!who.length) return who;
+  const f = plan.filters || {};
+  const filtered = ["fund", "campaign", "event", "payment_method", "donor", "rules"].some(k => f[k] && (k !== "rules" || Object.keys(f.rules).length));
+  let net;
+  if (!filtered) net = await NUM.periodAmounts.periodCents(query, orgId, who.map(p => p.donor_id), { from: span.from, to: span.to }, span.to);
+  else {
+    const by = new Map();
+    for (const r of rows) by.set(r.donor_id, [...(by.get(r.donor_id) || []), r]);
+    net = new Map(who.map(p => [p.donor_id, NUM.money.sumCents(by.get(p.donor_id) || [])]));
+  }
+  return who.map(p => ({ ...p, amount: String(dollars(net.get(p.donor_id) || 0)), k: net.get(p.donor_id) || 0 }))
+    .sort((a, b) => b.k - a.k || String(a.id).localeCompare(String(b.id))).map(({ k, ...p }) => p);
 }
 
 function changeOf(a, b) {

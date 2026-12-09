@@ -17,12 +17,13 @@ const RQ = require("./resume");
 const ORD = { first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, fifth: 5, "5th": 5, sixth: 6, "6th": 6,
   seventh: 7, "7th": 7, eighth: 8, "8th": 8, ninth: 9, "9th": 9, tenth: 10, "10th": 10 };
 const LEAD = "(?:(?:and|so|ok|okay|now)[, ]+)?(?:(?:can you |could you |please )?(?:tell me (?:more |a bit more )?about|more (?:on|about)|who(?:'s| is| was)|brief me on|what about|how about|open|show me|look at|pull up|and)\\s+)?";
-const PICK = new RegExp(`^${LEAD}(?:the\\s+)?(?:(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th|sixth|6th|seventh|7th|eighth|8th|ninth|9th|tenth|10th|last)(?:\\s+(?:one|person|donor|name|on the list|of them))?|(?:number|no\\.?|#)\\s?(\\d{1,2}))(?:\\s+(?:one|on the list|of them|on that list))?$`);
+const PICK = new RegExp(`^${LEAD}(?:the\\s+)?(?:(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th|sixth|6th|seventh|7th|eighth|8th|ninth|9th|tenth|10th|last)(?:\\s+(?:one|person|donor|giver|name|on the list|of them|of those))?|(?:number|no\\.?|#)\\s?(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten))(?:\\s+(?:one|on (?:the|that|this|your) list|in (?:the|that|this|your) list|of them|of those|there))?$`);
+const NUM_WORD = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const norm = t => String(t || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[?!.]+\s*$/, "").replace(/\s+/g, " ").trim();
 
 function listOf(prior) {
   const c = prior && prior.context;
-  return (c && (c.list || c.people) || []).map(p => ({ id: p.donorId || p.id, name: p.name })).filter(p => p.id && p.name);
+  return (c && (c.list || c.lastList || c.people) || []).map(p => ({ id: p.donorId || p.id, name: p.name })).filter(p => p.id && p.name);
 }
 
 function read(text, prior) {
@@ -30,7 +31,7 @@ function read(text, prior) {
   if (!m || !prior) return null;
   const list = listOf(prior);
   if (!list.length) return null;
-  const k = m[1] === "last" ? list.length : m[1] ? ORD[m[1]] : Number(m[2]);
+  const k = m[1] === "last" ? list.length : m[1] ? ORD[m[1]] : NUM_WORD[m[2]] || Number(m[2]);
   const p = list[k - 1];
   if (!p) return [{ kind: "cant_know", line: `My last answer listed ${list.length} ${list.length === 1 ? "person" : "people"}, so there is no number ${k} on it.`, words: text }];
   return [{ kind: "about", who: p.name, exactId: p.id, words: text }];
