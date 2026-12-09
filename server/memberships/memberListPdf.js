@@ -5,6 +5,7 @@
 // produced, every row the screen shows, and what each column means. The rows
 // are listMembers' (./memberList.js), with the screen's filter and sort.
 "use strict";
+const { civilOf } = require("../../shared/numbers/orgTime");   // a stored day is read as its own day, never through a UTC Date
 
 const { renderReportPdf, pdfFilename } = require("../reports/reportPdf");
 
@@ -21,7 +22,7 @@ const COLUMNS = [
 function cellFormatter(displayDate) {
   return (v, type) => {
     if (v == null || v === "") return type === "date" ? "Lifetime" : "";
-    if (type === "date") return displayDate(String(v instanceof Date ? v.toISOString() : v).slice(0, 10));
+    if (type === "date") return displayDate(civilOf(v));
     return String(v);
   };
 }
