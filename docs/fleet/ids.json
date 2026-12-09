@@ -3094,6 +3094,70 @@
    "words": "Other connection syncs stored none Nov 29 to Dec 6 and is still called silent"
   },
   {
+   "id": "W-1207-Finance-01",
+   "status": "fixed",
+   "build": "MONEY-2",
+   "test": "tests/fleet/W-1207-Finance-01.test.js",
+   "words": "After the Wave 16 import was undone through Imports, Finance Recent postings still showed a live Undo on '1,000 gifts, $5,000', '1 gift, $50' and '2 gifts, $55.55'",
+   "why": "an import's undo deleted the posting's ledger rows and never told the batch; a click undid 0 rows. Now a posting is undone when its Undo ran or its last row went (a trigger stamps it), Finance and Recent changes read that one state (postingState.js), and a second Undo is refused in a sentence"
+  },
+  {
+   "id": "W-1207-Audit-01",
+   "status": "fixed",
+   "build": "MONEY-2",
+   "test": "tests/fleet/W-1207-Audit-01.test.js",
+   "words": "The Wave 1 giving-page gift (W1, $25) had no audit row, and giving-page gifts left no Finance Recent postings row (W1, W17, W93)",
+   "why": "the audit middleware files a request under its org and a webhook carries none; recordGift now writes the row when no filed request will (giftAudit.js, system:<path>) and gives a live card gift its own posting"
+  },
+  {
+   "id": "W-1207-Thanks-01",
+   "status": "fixed",
+   "build": "MONEY-2",
+   "test": "tests/fleet/W-1207-Thanks-01.test.js",
+   "words": "After a $20 partial refund of a $50 gift the draft still thanked for $50; W93's panels and queue stayed gross",
+   "why": "a refund never touched the draft and the queue and thank step read the gross amount; refundDraft.js rewrites the unsent draft to the net with a line saying why (or marks her own words), and the readers read net"
+  },
+  {
+   "id": "W-1207-Pages-01",
+   "status": "fixed",
+   "build": "MONEY-2",
+   "test": "tests/fleet/W-1207-Pages-01.test.js",
+   "words": "Clicking the $75 on Walk page mwtwyt8w opened a dialog with only '$75' and 'page is required.'",
+   "why": "the drawer's rows route keeps `page` for paging, so page-raised's own `page` param never arrived; it is `gpage`, and a source naming page or pageSize refuses boot"
+  },
+  {
+   "id": "W-1207-Imports-01",
+   "status": "fixed",
+   "build": "MONEY-2",
+   "test": "tests/fleet/W-1207-Imports-01.test.js",
+   "words": "The Pledges sheet import stored due 2027-03-31 and 2027-06-30 both as Dec 31, 2027; a $0 Amount row with pledge_total 1200 was set aside",
+   "why": "singleDue moved the file's own dates to Dec 31 too, and a $0 Amount was set aside before the pledge total was read; the file's date is kept and pledge_total stands in for a $0 or blank Amount"
+  },
+  {
+   "id": "W-1207-Pipeline-01",
+   "status": "fixed",
+   "build": "MONEY-2",
+   "test": "tests/fleet/W-1207-Pipeline-01.test.js",
+   "words": "'First gift received, qualify this donor' fired on any new gift, including Fenwick's 99th, and did not retract when the gift was deleted",
+   "why": "it read the stored gift_count >= 1; it reads the live counted gifts and fires only at exactly one, and the profile asks again after a gift is added or deleted"
+  },
+  {
+   "id": "W-1208-Refunds-01",
+   "status": "fixed",
+   "build": "MONEY-2",
+   "test": "tests/fleet/W-1208-Refunds-01.test.js",
+   "words": "Undo refund never submitted for card refunds (W17 $10, W93 $4); the dialog stayed open and then said Steward can't take it back",
+   "why": "the profile's button read the gift's stripe_payment_id, which its reader never carried; each refund row now carries the server's own rule (refundUndoState.js): 'Refunded through Stripe on <date>' and record a new gift"
+  },
+  {
+   "id": "W-1208-Thanks-01",
+   "status": "fixed",
+   "build": "MONEY-2",
+   "test": "tests/fleet/W-1208-Thanks-01.test.js",
+   "words": "A thank-you was due today plus 2 days whatever the gift's date (Jan 15 2027 due Dec 10), and the Next step labelled Cash gifts as Stripe",
+   "why": "openGiftThread never read the gift's date and the step named whoever opened the thread; it counts from the later of the gift's date and today (thankDue.js) and names the gift's own source (giftSource.js)"
+  },
+  {
    "id": "W-1208-Status-01",
    "status": "fixed",
    "build": "HONEST-10",

@@ -27,6 +27,7 @@ const express = require("express");
 const { newId } = require("../shared/newId");
 const DF = require("../../shared/numbers/defaultFund");
 const { formatCentsPlain: usd } = require("../money/money");
+const PS = require("./postingState");
 
 const routers = { r1: express.Router() };
 
@@ -65,16 +66,16 @@ function mount(ctx) {
     const [org] = await query("SELECT ledger_posting_enabled FROM orgs WHERE id = ?", [orgId]);
     const off = !!org && org.ledger_posting_enabled === false;
     const { groups, undated } = await groupsFor(query, orgId);
-    const recent = await query(
-      `SELECT id, gift_count, cents, created_at, created_by_name FROM ledger_post_batches
-        WHERE org_id = ? AND undone_at IS NULL ORDER BY created_at DESC LIMIT 5`, [orgId]);
+    // MONEY-2 item 1: live and undone postings, each with the one state (postingState.js)
+    const recent = await PS.recentPostings(query, orgId, { limit: 5 });
     const n = groups.reduce((a, g) => a + g.n, 0), cents = groups.reduce((a, g) => a + g.cents, 0);
     res.json({
       postingOff: off,
       groups: groups.map(g => ({ ...g, amount: g.cents / 100 })),
       waiting: { n, cents, amount: cents / 100 },
       undated: { ...undated, amount: undated.cents / 100 },
-      recent: recent.map(b => ({ id: b.id, n: b.gift_count, cents: Number(b.cents), amount: Number(b.cents) / 100, at: b.created_at, by: b.created_by_name })),
+      recent: recent.map(b => ({ id: b.id, n: b.gift_count, cents: Number(b.cents), amount: Number(b.cents) / 100, at: b.created_at, by: b.created_by_name,
+        words: b.words, undone: b.state.undone, undoneWords: b.state.words })),
       sentence: off
         ? "This organization posts through its accounting system, so Steward does not post gifts to its own books."
         : n
@@ -112,6 +113,8 @@ function mount(ctx) {
           return { status: 409, body: { error: "changed", sentence: `${groupLabel(a.key)} changed since this list was read: it now holds ${mine.length} ${mine.length === 1 ? "gift" : "gifts"} (${usd(c)}). Nothing was posted. Read the list again.` } };
         }
       }
+      // MONEY-2 item 1: a posting of nothing is no posting (it would read as already undone, with no rows)
+      if (!gifts.length) return { status: 409, body: { error: "nothing_waiting", sentence: "Nothing is waiting to post, so nothing was posted." } };
       const ledger = await ctx.ensureOrgLedger(orgId, { heal: true });
       const fallback = await DF.ensureDefaultFund(query, (sql, p) => query(sql, p), orgId) || ledger.genFundId;
       const batchId = newId("lpb");
@@ -139,9 +142,11 @@ function mount(ctx) {
   app.post("/finance/ledger-post/:id/undo", requireAuth, gate, wrap(async (req, res) => {
     const orgId = req.user.orgId, who = actor(req), id = String(req.params.id);
     const out = await withAdvisoryLock("ledgerpost:" + orgId, () => withAmbientTransaction(async () => {
-      const [b] = await query("SELECT * FROM ledger_post_batches WHERE id = ? AND org_id = ? FOR UPDATE", [id, orgId]);
+      const [b] = await query(`SELECT b.*, ${PS.ROWS_LEFT("b")} AS rows_left FROM ledger_post_batches b WHERE b.id = ? AND b.org_id = ? FOR UPDATE`, [id, orgId]);
       if (!b) return { status: 404, body: { error: "not_found", sentence: "That posting is not one of yours." } };
-      if (b.undone_at) return { status: 409, body: { error: "already_undone", sentence: "That posting was already undone." } };
+      // MONEY-2 item 1: undone by its Undo, or emptied by an import's undo or a delete: one state, refused in a sentence
+      const st = PS.postingState(b);
+      if (st.undone) return { status: 409, body: { error: "already_undone", undoneWords: st.words, sentence: st.sentence } };
       const gone = await query(
         `DELETE FROM fin_transactions WHERE org_id = ? AND post_batch_id = ? RETURNING ROUND(amount * 100)::bigint AS c`, [orgId, id]);
       await query("UPDATE ledger_post_batches SET undone_at = NOW(), undone_by = ?, undone_by_name = ? WHERE id = ? AND org_id = ? RETURNING id", [who.id, who.name, id, orgId]);

@@ -41,6 +41,8 @@
 //      tells the pages behind it.
 //   §S4 SAFE-4: a deposit line matching an imported gift (donor, amount, date), typed without ", Inc." or
 //      "The", is "Already on file" and left out; no new person; the truth check after.
+//   §M2 MONEY-2 item 1: an import posted, then undone through Imports: Finance and Recent changes say
+//      "Undone <date>" with no Undo, and a second Undo is refused in a sentence (tests/lib/money2PostingChecks.js).
 //   §FJ FIX-60: the combined Finding Joy workbook (jp-finding-joy-combined-443,
 //      its guest list and gifts in one file) into its own fresh org, against
 //      Jonathan's key (expected-finding-joy.json): 443 rows, 172 attended, 104
@@ -257,6 +259,9 @@ async function main() {
   if (process.env.REAL_SHAPED_ONLY === "T") { await trashMoney(); await closeDb(); summary(); return; }
   if (process.env.REAL_SHAPED_ONLY === "L") { await ledgerOne(); await closeDb(); summary(); return; }
   if (process.env.REAL_SHAPED_ONLY === "H7") { await h7Undo(); await closeDb(); summary(); return; }
+  // MONEY-2 item 1: REAL_SHAPED_ONLY=M2 runs §M2 alone (tests/lib/money2PostingChecks.js); CI runs everything.
+  const m2 = () => require("./lib/money2PostingChecks").money2Postings({ ok, api, q, freshOrg, surfaces });
+  if (process.env.REAL_SHAPED_ONLY === "M2") { await m2(); await closeDb(); summary(); return; }
   // IMPORT-11: REAL_SHAPED_ONLY=I11 runs §I11 alone (tests/lib/import11Checks.js); CI runs everything.
   const i11 = () => require("./lib/import11Checks").import11({ ok, api, q, freshOrg, importJob, surfaces, XLSX, drainQueue });
   if (process.env.REAL_SHAPED_ONLY === "I11") { await i11(); await closeDb(); summary(); return; }
@@ -760,6 +765,7 @@ async function main() {
   await s3();   // SAFE-3 item 2: an unclosed quote never loses a row silently
   await ledgerOne();   // LEDGER-1: one pipeline, Drift's heading, draft text, paged lists
   await h7Undo();   // HONEST-7 item 6: Undo takes every gift it wrote, or names the one it didn't
+  await m2();   // MONEY-2 item 1: one posting, one undo state
 
   await closeDb();
   summary();

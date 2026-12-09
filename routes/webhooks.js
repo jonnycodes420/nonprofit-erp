@@ -1034,6 +1034,9 @@ app.post("/stripe/webhook", (req, res, next) => stripeWebhookRaw(req, res, err =
                   [newId("i"), orgId, g.donor_id, `Refund: $${refunded.toLocaleString()} of an online gift refunded via Stripe, gift adjusted to $${remaining.toLocaleString()}`, today]
                 ).catch(() => {});
               }
+              // MONEY-2 item 3: the unsent thank-you thanks for what the org kept (server/donors/refundDraft.js)
+              await require("../server/donors/refundDraft").onPartialRefund({ query, run }, { orgId, giftId: g.id,
+                cents: Math.round(refunded * 100), giftC: Math.round((refunded + remaining) * 100), day: today }).catch(e => console.error("[stripe] refund draft:", e.message));
               }); // end withAdvisoryLock(gift:…) — partial-refund adjust serialized per gift
               console.log(`[stripe] charge.refunded ${ch.id} — gift ${g.id} adjusted to $${remaining}`);
             }

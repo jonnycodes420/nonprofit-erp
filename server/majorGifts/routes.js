@@ -32,14 +32,18 @@ const {
 function computeMoveSuggestions(donor, ctx = {}) {
   const out = [];
   const stage = donor.stage;
-  const giftCount = Number(donor.gift_count) || 0;
   const lastGift = donor.last_gift_date && donor.last_gift_date !== "" ? donor.last_gift_date : null;
   const daysSinceGift = lastGift ? Math.floor((Date.now() - new Date(lastGift)) / 86400000) : null;
   // FIX-51: the org's civil today, for the one lapse rule (the caller passes it).
   // FIX-60: ctx.pledges (shared/numbers/lapse.js pledgesFor) holds a pledger off lapsing.
   const quietState = lastGift && ctx.today ? lapseRule.lapseState(lastGift, ctx.today, ctx.rhythm || null, ctx.pledges || null) : null;
   // First gift in hand but still parked at prospect → qualify them.
-  if (giftCount >= 1 && stage === "prospect") {
+  // MONEY-2 item 6 (fleet, 6 to 7 Dec): "First gift received" fired on any new gift (Fenwick's 99th) and stayed
+  // after the gift was deleted, because it read the stored count and asked ">= 1". It asks the person's LIVE
+  // counted gifts (shared/numbers/giftCount.js), and only at exactly one: the count went from 0 to 1. A delete
+  // takes it back to 0 and the suggestion goes with it. A caller without the live count suggests nothing.
+  const liveCount = donor.live_gift_count == null ? null : Number(donor.live_gift_count);
+  if (liveCount === 1 && stage === "prospect") {
     out.push({ signal: "first_gift", toStage: "qualify",
       reason: "First gift received, qualify this donor and start cultivating." });
   }
@@ -350,7 +354,8 @@ app.post("/pipeline/:donorId/move", requireAuth, requireCrm, checkWriteAccess, w
 // A read: never changes stage. The officer accepts (→ POST /pipeline/:id/move)
 // or dismisses. Org-scoped; foreign donor → 404.
 app.get("/donors/:id/move-suggestions", requireAuth, wrap(async (req, res) => {
-  const rows = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, req.user.orgId]);
+  const rows = await query(`SELECT d.*, ${require("../../shared/numbers/giftCount").GIFT_COUNT("d")} AS live_gift_count
+                               FROM donors d WHERE d.id=? AND d.org_id=? AND d.deleted_at IS NULL`, [req.params.id, req.user.orgId]);   // MONEY-2 item 6
   if (!rows.length) return res.status(404).json({ error: "Donor not found" });
   const _msToday = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
   res.json({ suggestions: rows[0].deceased === true ? [] : computeMoveSuggestions(rows[0], { today: _msToday, pledges: await require("../../shared/numbers/lapse").pledgesFor(query, req.user.orgId, rows[0].id, _msToday) }) });

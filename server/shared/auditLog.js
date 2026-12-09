@@ -43,7 +43,8 @@ async function auditQuery(req, q0 = req.query) {
     sql += " AND (user_id = ? OR user_name = ? OR user_id IN (SELECT id FROM users WHERE org_id = ? AND (name = ? OR email = ?)))";
     params.push(actor, actor, req.user.orgId, actor, actor);
   }
-  if (entityType) { sql += " AND entity_type = ?"; params.push(entityType); }
+  // MONEY-2 item 2: "ledger post" finds the rows written "ledger_post" before the one spelling
+  if (entityType) { sql += " AND REPLACE(entity_type, '_', ' ') = REPLACE(?, '_', ' ')"; params.push(entityType); }
   if (action) { sql += " AND action = ?"; params.push(action); }
   // FIX-14 Part 2 — BY PERSON OR BY RECORD. A person is everything about
   // them: their own record, and every conversation, step, task and gift that

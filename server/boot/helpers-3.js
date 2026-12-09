@@ -758,7 +758,12 @@ async function openGiftThread(orgId, donorId, { giftId, giftDate, actorId, actor
     const org = await orgTz(orgId);
     const today = orgToday(org);                       // ORG_TZ_SEAM_OK
     const { nextStepSuggestion } = await threadShapeMod();
-    const step = nextStepSuggestion("gift", today);
+    // MONEY-2 item 8 (fleet, 7 to 8 Dec): "Dec 31 gift due Dec 10; Jan 15 2027 due Dec 10 (36 days early)". The
+    // thank-you is due two days after the gift's own date, or two days from today when the gift is older: never
+    // before the gift. The day is the gift row's (a caller's giftDate is only a fallback).
+    const [gd] = giftId ? await query("SELECT LEFT(date::text, 10) AS day FROM gifts WHERE id = ? AND org_id = ?", [giftId, orgId]) : [];
+    const giftDay = (gd && gd.day) || (giftDate ? String(giftDate).slice(0, 10) : null);
+    const step = nextStepSuggestion("gift", require("../../shared/numbers/thankDue").thankFrom(giftDay, today));
     return await withTransaction(client => openThreadTx(client, {
       orgId, donorId, step: { type: step.type, label: step.label, due: step.due },
       openedOn: today, openingGiftId: giftId || null,

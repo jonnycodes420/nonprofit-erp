@@ -228,6 +228,10 @@ const GUARDED_WRITERS = [
   // the sync's run log); with --stripe, Stripe gift sync checks failed only by a gift a person removed read "up". Dry
   // run by default; --apply writes through writerDbUrl. Only status_checks rows are touched; no org row.
   "honest10-repair",
+  // MONEY-2: stamps emptied postings undone, restates unsent drafts still naming a refunded gift's gross, re-dates thank-you
+  // steps due before their gift; lists system-door gifts with no audit row and imported pledges due Dec 31. Dry run by
+  // default; --apply writes parts 1 to 3 through writerDbUrl. org_creo and the demo left out.
+  "money2-repair",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",

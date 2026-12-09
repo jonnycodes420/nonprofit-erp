@@ -419,8 +419,8 @@ function giftsWhere(p, args) {
   // total and not the average: $1,249.14 where $805,672.28 over 645 gifts is $1,249.10.
   if (p.measure === "median" || p.measure === "count") w += ` AND ${require("../../shared/numbers/giftCount").COUNTED("g")}`;
   else w += " AND g.amount <> 0";   // TRUTH-4: a sum's rows are counted rows and refunds; a $0 row is said apart (giftCount.js)
-  if (p.page === "none") w += " AND g.giving_page_id IS NULL";
-  else if (p.page) { w += " AND g.giving_page_id = ?"; args.push(p.page); }
+  if (p.gpage === "none") w += " AND g.giving_page_id IS NULL";   // MONEY-2 item 4: `gpage`, the drawer keeps `page`
+  else if (p.gpage) { w += " AND g.giving_page_id = ?"; args.push(p.gpage); }
   if (p.donor) { w += " AND g.donor_id = ?"; args.push(p.donor); }
   if (p.assigned) { w += " AND d.assigned_to = ?"; args.push(p.assigned); }
   return w;

@@ -12,6 +12,8 @@
 //      refund drops the count and voids the receipt. A Stripe gift asks first,
 //      naming the amount, then refunds in Stripe (mocked) once; Stripe's echo
 //      changes nothing.
+//   §2b MONEY-2 item 7: a refund that went back through Stripe never offers Undo ("Refunded through Stripe on <date>",
+//      and record a new gift to correct it); a cash refund keeps its Undo; the route refuses in the same words.
 //   §3 W-1107-Finance-24: Recurring giving lists offline plans with a Source,
 //      and MRR includes them ($250 monthly + $60 weekly = $510, by hand).
 //   §4 W-1109-Fundraising-35X: the footer's EIN is orgs.ein; the editor's copy
@@ -187,7 +189,7 @@ async function fire(evt) {
   ok("§2 the total nets it out ($420) and the count stays 2", s1.t === 420 && s1.n === 2, s1);
   const rcs = await q(`SELECT receipt_number, amount::float AS a, voided_at IS NOT NULL AS v, void_reason FROM receipts WHERE org_id=$1 AND gift_id=$2 ORDER BY created_at`, [ORG, g500.id]);
   ok("§2 the receipt is voided and reissued for the net $300", rcs.length === 2 && rcs[0].v && /Refunded \$200/.test(rcs[0].void_reason) && !rcs[1].v && rcs[1].a === 300
-    && p1.body.sentence === `Recorded a $200 refund of the $500 gift; $300 remains. Receipt #${rcs[0].receipt_number} is void, and #${rcs[1].receipt_number} for $300 is ready.`, { rcs, s: p1.body.sentence });
+    && p1.body.sentence === `Recorded a $200 refund of the $500 gift; $300 remains. Receipt #${rcs[0].receipt_number} is void, and #${rcs[1].receipt_number} for $300 is ready. Its unsent thank-you now thanks for the amount after the refund.`, { rcs, s: p1.body.sentence });   // MONEY-2 item 3: the draft changed, and the answer says so
   const lst = ((await api("GET", `/donors/${JUNO}/receipts`, tok)).body || []).find(r => !r.voided_at && r.gift_id === g500.id) || {};
   ok("§2 the reissued receipt carries no 'gift changed' flag (the gift's net is $300)", lst.id && !lst.drift, lst);
   const over = await api("POST", `/gifts/${g500.id}/refund`, tok, { amount: 400, date: TODAY, reason: "x" });
@@ -217,6 +219,25 @@ async function fire(evt) {
   const g120now = await one(`SELECT amount::float AS a FROM gifts WHERE id=$1`, [g120.id]);
   ok("§2 Stripe's charge.refunded echo changes nothing (the gift stays $120, its refund $50)", echo === 200 && g120now.a === 120
     && (await one(`SELECT -SUM(amount)::float AS r FROM gifts WHERE refund_of=$1`, [g120.id])).r === 50, { echo, g120now });
+  // §2b MONEY-2 item 7. Fleet (7 to 8 Dec): "Undo refund never submits for card refunds (Waves 26, 33, 42, 101; four
+  // confirmations, two donors). W17 $10 refund and W93 $4 refund: dialog stays open; the W93 attempt added 'That refund
+  // went back to the card through Stripe, and Steward can't take it back from here.' Manual cash refunds undo at once."
+  // The button read the gift's stripe_payment_id, which the profile's reader never carried. Each refund row now says
+  // its own state (GET /donors/:id undo_refund), the route's own rule (shared/numbers/refundUndoState.js).
+  // PLANTED (watched red while written): GivingTab's old guess, fed the rows the profile has, offers Undo on the card refund.
+  if (mock) {
+    const rowsNow = ((await api("GET", `/donors/${JUNO}`, tok)).body || {}).gifts || [];
+    const cardRf = rowsNow.find(r => r.refund_of === g120.id), cashRf = rowsNow.find(r => r.refund_of === g500.id);
+    ok("§2b a refund that went back through Stripe offers no Undo, and says so with how to correct it",
+      !!cardRf && cardRf.undo_refund && cardRf.undo_refund.open === false && cardRf.undo_refund.reason === "stripe_refund"
+      && /^Refunded through Stripe on [A-Z][a-z]{2} \d{1,2}, \d{4}\. The money went back to the card, so it can't be undone here\. To correct it, record a new gift\.$/.test(cardRf.undo_refund.words), cardRf && cardRf.undo_refund);
+    ok("§2b a cash refund keeps its Undo", !!cashRf && cashRf.undo_refund && cashRf.undo_refund.open === true, cashRf && cashRf.undo_refund);
+    const tried = await api("POST", `/refunds/${cardRf.id}/undo`, tok, { reason: "trying anyway" });
+    ok("§2b the server refuses the card refund's undo in the same words", tried.status === 409 && tried.body.error === "stripe_refund" && tried.body.sentence === (cardRf.undo_refund || {}).words, tried.body);
+    const oldGuess = (r, all) => { const o = (all || []).find(x => x.id === r.refund_of); return !(o && o.stripe_payment_id); };
+    const profileRows = rowsNow.map(({ stripe_payment_id, ...rest }) => rest);   // what main's reader kept
+    ok("§2b proven able to fail: main's guess, on the rows its reader kept, offers Undo on the card refund", oldGuess(cardRf, profileRows) === true);
+  }
 
   // ── §3 · RECURRING GIVING ──────────────────────────────────────────────
   console.log("\n— §3 · offline plans on Recurring giving —");
@@ -347,7 +368,7 @@ async function fire(evt) {
     await page.locator('[data-testid="refund-reason"]').fill("Wrong amount keyed");
     await page.locator('[data-testid="refund-save"]').click();
     const done = await txt('[data-testid="refund-done"]');
-    ok("§6 Record a refund by clicks says what it did", done === "Recorded a $30 refund of the $80 gift; $50 remains.", done);
+    ok("§6 Record a refund by clicks says what it did", done === "Recorded a $30 refund of the $80 gift; $50 remains. Its unsent thank-you now thanks for the amount after the refund.", done);
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await page.locator('[data-testid="dp-gift-refunded"]').first().waitFor({ timeout: 10000 }).catch(() => {});
     const lbl = await txt('[data-testid="dp-gift-refunded"]');

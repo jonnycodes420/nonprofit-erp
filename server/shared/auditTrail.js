@@ -105,6 +105,8 @@ function diffFields(before, after) {
 // what makes `/gifts/:id/void` a void, `/donors/:id/merge` a merge and
 // `/campaigns/:id/send` a send, with nothing hand-written anywhere.
 const VERB_PAST = {
+  // MONEY-2 item 2 (fleet: audit filters offered "ye", "at", "no"): an answer is the action, never the thing.
+  yes: "confirmed", no: "declined",
   void: "voided", unvoid: "reinstated", merge: "merged", send: "sent", resend: "resent",
   cancel: "canceled", pause: "paused", resume: "resumed", approve: "approved",
   reject: "rejected", undo: "undone", archive: "archived", restore: "restored",
@@ -126,6 +128,7 @@ const METHOD_ACTION = { POST: "created", PUT: "updated", PATCH: "updated", DELET
 // purpose: every entry here is a line somebody has to maintain, so it only
 // holds cases where the pattern genuinely does not say what happened.
 const ROUTE_OVERRIDES = [
+  [/^\/onboarding\/guided\/at$/,             { entity: "guided setup", action: "moved to a step" }],   // MONEY-2 item 2: not "at"
   [/^\/auth\/login$/,                        { entity: "session", action: "signed in", actionRefused: "sign-in refused", logFailures: true, actorFromBody: "email" }],
   [/^\/auth\/login\/verify$/,                { entity: "session", action: "signed in", actionRefused: "sign-in refused", logFailures: true, actorFromBody: "email" }],
   [/^\/auth\/logout$/,                       { entity: "session", action: "signed out" }],

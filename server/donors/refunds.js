@@ -123,6 +123,9 @@ function mount(ctx) {
       await require("./refundUndo").recordRefund(ctx, { orgId, g, refundId, cents, reason, who, voided, reissued, usd });
       // SAFE-4 item 5: a full refund cancels the gift's waiting thank-you task, a partial one notes it; Undo refund reverses either
       const thanks = await require("./refundThanks").onRefund({ query, run }, { orgId, g, refundId, cents, full, leftCents: netC, day, who });
+      // MONEY-2 item 3: the unsent draft thanks for what is left (or is marked, when the words are hers); Undo refund puts it back
+      const drafted = full ? { sentence: "" } : await require("./refundDraft").onPartialRefund({ query, run },
+        { orgId, giftId: g.id, cents, giftC: toC(g.amount), day, parent: { orgId, kind: "refund", id: refundId, donorId: g.donor_id, who } });
       if (req.audit) { req.audit.entity("gift", g.id, g.donor_name || null); req.audit.action("refunded");
         req.audit.summary(`Refunded ${usd(cents)} of ${g.donor_name || "a donor"}'s ${usd(toC(g.amount))} gift on ${day}. Reason: ${reason}`); }
       return { status: 201, body: {
@@ -130,7 +133,7 @@ function mount(ctx) {
         sentence: [`Recorded a ${usd(cents)} refund of the ${usd(toC(g.amount))} gift${full ? ", refunded in full" : `; ${usd(netC)} remains`}.`,
           g.stripe_payment_id ? `Stripe is refunding ${usd(cents)} to the card.` : null,
           voided ? (reissued ? `Receipt #${voided.number} is void, and #${reissued.number} for ${usd(reissued.cents)} is ready.` : `Receipt #${voided.number} is void.`) : null,
-          thanks.sentence || null].filter(Boolean).join(" "),
+          thanks.sentence || null, drafted.sentence || null].filter(Boolean).join(" "),
       } };
     });
     res.status(out.status).json(out.body);

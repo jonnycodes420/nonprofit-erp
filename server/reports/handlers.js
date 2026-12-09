@@ -291,7 +291,7 @@ async function reportByGroup(orgId, p) {
   // REPORTS-4: a row opens its gifts when one id names it: a fund or a page
   // (or none of them), or a campaign by its id. A campaign known only by an
   // old name on the gift has no id to open by, and says so by not opening.
-  const PARAM = { funds: "fund", campaigns: "campaign", giving_pages: "page" }[p.groupBy];
+  const PARAM = { funds: "fund", campaigns: "campaign", giving_pages: "gpage" }[p.groupBy];
   const base = { from: p.from, to: p.to, ...(p.fundId ? { fund: p.fundId } : {}), ...(p.campaignId ? { campaign: p.campaignId } : {}) };
   const rowSource = r => {
     if (r.key_ids === 1) return { key: "gifts", params: { ...base, [PARAM]: r.key_id } };

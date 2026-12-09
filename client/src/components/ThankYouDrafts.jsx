@@ -159,6 +159,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
                           style={{ color: "inherit" }}>{(d.alsoGifts || []).length ? giftsOnDate(d) : giftOnDate(Math.round(Number(d.amount) * 100), d.giftDate)}</RecordLink>{(d.alsoGifts || []).length > 0 && <span data-testid="ty-draft-also">{`, ${(d.alsoGifts || []).length + 1} gifts on one thank-you`}</span>}{d.fundName ? ` · ${d.fundName}` : ""}
                       </span>
                     </div>
+                    {d.amountNote && <div data-testid="ty-draft-amount-note" role="note" style={{ fontSize: 12.5, color: d.amountNoteKind === "changed" ? T.gold700 : T.ink3, fontWeight: d.amountNoteKind === "changed" ? 700 : 400, marginTop: 2 }}>{d.amountNote}</div>}{/* MONEY-2 item 3: seen without opening the draft */}
                     {!isOpen && <div data-testid="ty-draft-preview" style={{ fontSize: 12.5, color: T.ink3, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{firstLine(d.body)}</div>}
                   </div>
                   <button type="button" data-testid="ty-draft-open" aria-expanded={isOpen} onClick={() => toggle(d)} style={{ ...plain, flexShrink: 0 }}>

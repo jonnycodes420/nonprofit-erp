@@ -132,7 +132,8 @@ function ThankYouRow({ t, donorId }) {
         source={{ key: "gifts", params: { donor: donorId, from: day, to: day } }} />}
       {draft && <Modal onClose={() => setDraft(null)} width={560} title="The thank-you draft">
         {draft.failed ? <div style={{ fontSize: 13, color: T.ink3 }}>The draft could not be loaded just now.</div>
-          : <><div data-testid="dp-rail-thankyou-draft" style={{ fontSize: 14, color: T.ink, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{draft.body}</div>
+          : <>{draft.amountNote && <div data-testid="dp-rail-thankyou-amount-note" role="note" style={{ fontSize: 12.5, color: draft.amountNoteKind === "changed" ? T.gold700 : T.ink3, fontWeight: draft.amountNoteKind === "changed" ? 700 : 400, marginBottom: 6 }}>{draft.amountNote}</div>}{/* MONEY-2 item 3 */}
+            <div data-testid="dp-rail-thankyou-draft" style={{ fontSize: 14, color: T.ink, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{draft.body}</div>
             <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(draft.body || ""); setCopied(true); } catch { setCopied(false); } }}
               style={{ marginTop: 12, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{copied ? "Copied" : "Copy the draft"}</button></>}
       </Modal>}

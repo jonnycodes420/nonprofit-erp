@@ -37,4 +37,20 @@ async function mailboxAddress(providerKey, accessToken) {
   } catch (e) { console.error(`[mailbox] ${providerKey} profile failed:`, e.message); return null; }
 }
 
-module.exports = { signState, stateMatches, oauthEnv, mailboxAddress };
+// CONNECT-3 — A LOCAL-TEST SEAM for the token swap, the GMAIL_API_BASE
+// pattern: when OAUTH_TOKEN_BASE is set, the provider's token URL keeps its
+// path and takes this origin, so a suite can stand in for Square's token
+// endpoint and drive a whole Connect without a network. Railway never sets it,
+// and it is honoured only under TEST_MODE and never on a Railway deployment
+// (RAILWAY_ENVIRONMENT_NAME is always injected there), so a stray variable on
+// staging or prod cannot send a real authorization code somewhere else. A
+// local NODE_ENV=production build can still use it, which is how the fleet's
+// clicks are reproduced against a production client.
+function tokenEndpoint(url) {
+  const base = process.env.OAUTH_TOKEN_BASE;
+  if (!base || process.env.TEST_MODE !== "1" || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_ENVIRONMENT) return url;
+  const u = new URL(url);
+  return String(base).replace(/\/+$/, "") + u.pathname + u.search;
+}
+
+module.exports = { signState, stateMatches, oauthEnv, mailboxAddress, tokenEndpoint };

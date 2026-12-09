@@ -92,8 +92,10 @@ export default function PostToBooks({ isReadOnly, onChanged }) {
             <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3 }}>Recent postings</div>
             {d.recent.map(b => (
               <div key={b.id} data-testid="post-batch" style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", fontSize: 12.5, padding: "6px 0", borderBottom: "1px solid " + T.bg2 }}>
-                <span style={{ color: T.ink }}>{`${b.n.toLocaleString("en-US")} ${b.n === 1 ? "gift" : "gifts"}, ${fmtFull(b.amount)}`}{b.by ? `, by ${b.by}` : ""}</span>
-                {!isReadOnly && <button type="button" data-testid="post-undo" disabled={busy} onClick={() => undo(b.id)} style={btn(false, busy)}>Undo</button>}
+                <span style={{ color: b.undone ? T.ink3 : T.ink }}>{b.words || `${b.n.toLocaleString("en-US")} ${b.n === 1 ? "gift" : "gifts"}, ${fmtFull(b.amount)}`}{b.by ? `, by ${b.by}` : ""}</span>
+                {/* MONEY-2 item 1: one undo state (server/finance/postingState.js): an undone posting says so, with no button */}
+                {b.undone ? <span data-testid="post-undone" style={{ fontSize: 12, color: T.ink3 }}>{b.undoneWords}</span>
+                  : !isReadOnly && <button type="button" data-testid="post-undo" disabled={busy} onClick={() => undo(b.id)} style={btn(false, busy)}>Undo</button>}
               </div>
             ))}
           </div>

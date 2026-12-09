@@ -434,6 +434,19 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
   // (shared/numbers/giftHistoryHead.js); each row says whether it is in the count and the total, and why not.
   { const GH = require("../../shared/numbers/giftHistoryHead"); for (const g of d.gifts) Object.assign(g, GH.rowFlags(g));
     d.gift_history_head = GH.giftHistoryHead(d.gifts); }
+  // MONEY-2 item 7: each refund row says whether its Undo is open, by the route's own rule (refundUndoState.js),
+  // so a refund that went back through Stripe never offers a button the server will refuse.
+  { const US = require("../../shared/numbers/refundUndoState"); const byId = new Map(d.gifts.map(g => [g.id, g]));
+    const refunds = d.gifts.filter(g => g.refund_of);
+    const heads = refunds.length ? await query(
+      `SELECT parent_id, created_at FROM write_effects WHERE org_id = ? AND parent_kind = 'refund' AND kind = 'write' AND parent_id = ANY(?::text[])`,
+      [req.user.orgId, refunds.map(g => g.id)]).catch(() => []) : [];
+    const recorded = new Map(heads.map(h => [h.parent_id, h.created_at]));
+    for (const g of refunds) {
+      const o = byId.get(g.refund_of);
+      const stripe = o ? !!o.stripe_payment_id : !!(await query("SELECT stripe_payment_id FROM gifts WHERE id = ? AND org_id = ?", [g.refund_of, req.user.orgId]))[0]?.stripe_payment_id;
+      g.undo_refund = US.refundUndoState({ stripe, day: g.date ? String(g.date).slice(0, 10) : null, at: recorded.get(g.id) || g.created_at });
+    } }
   d.honored_by = await require("./giftEdit").honoredBy(req.user.orgId, d.id);   // SAFE-2 item 2: gifts given in their honor or memory
   d.matching_gift = lookupMatchingGift(d.employer);
   // BUILD-76 — the donor record shows the drift reason inline; same
@@ -522,7 +535,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
              FROM giving_recurring r JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
             WHERE r.org_id = ? AND r.donor_id = ? AND r.status <> 'ended' AND s.status <> 'disconnected'
             ORDER BY r.amount_cents DESC LIMIT 1`, [orgId, id]),
-    since ? query(`SELECT g.id, g.amount, g.date,
+    since ? query(`SELECT g.id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS amount, g.date,   -- MONEY-2 item 3: thanked for what is left after refunds
                           (SELECT t.id FROM thank_you_drafts t WHERE t.org_id = g.org_id AND t.gift_id = g.id
                               AND t.sent_at IS NULL AND t.skipped_at IS NULL ORDER BY t.created_at DESC LIMIT 1) AS draft_id
                      FROM gifts g

@@ -1231,7 +1231,7 @@ async function mailboxAccessToken(conn, orgId, providerKey) {
       headers: { ...spec.headers, ...(spec.basic ? { Authorization: "Basic " + Buffer.from(spec.basic).toString("base64") } : {}) },
       body: spec.body });
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body?.error || `token endpoint ${r.status}`);
+    if (!r.ok) throw new Error(`token endpoint ${r.status}: ${O.providerErrorText(body, { secrets: [values.clientSecret, values.clientId] })}`);
     const fresh = O.readTokens(body);
     if (!fresh) throw new Error("no access token");
     const { sealBag } = await import("../../shared/secretBox.js");

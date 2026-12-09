@@ -157,7 +157,7 @@ async function tokenFor(ctx, mb) {
     const spec = O.tokenRequest(mb.provider, { refreshToken: bag.refreshToken, clientId: values.clientId, clientSecret: values.clientSecret });
     const r = await fetch(spec.url, { method: "POST", headers: { ...spec.headers, ...(spec.basic ? { Authorization: "Basic " + Buffer.from(spec.basic).toString("base64") } : {}) }, body: spec.body });
     const b = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(b?.error || `token endpoint ${r.status}`);
+    if (!r.ok) throw new Error(`token endpoint ${r.status}: ${O.providerErrorText(b, { secrets: [values.clientSecret, values.clientId] })}`);
     const fresh = O.readTokens(b);
     if (!fresh) throw new Error("no access token");
     await ctx.run(`UPDATE sales_mailboxes SET credentials_sealed = ?, token_expires_at = ?, updated_at = NOW() WHERE id = ?`,

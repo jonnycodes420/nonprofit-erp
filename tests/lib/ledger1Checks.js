@@ -106,7 +106,9 @@ async function ledger1Checks({ orgId, get, q, agree, diffs, skip, today, key }) 
     const drafts = (ty && ty.drafts) || [];
     if (drafts.length) {
       const ids = drafts.flatMap(d => [d.giftId, ...(d.alsoGifts || []).map(a => a.id)]).filter(Boolean);
-      const rows = await q(`SELECT id, amount FROM gifts WHERE org_id = $1 AND id = ANY($2::text[])`, [orgId, ids]);
+      // MONEY-2 item 3: a draft thanks for the gift as it is after refunds (the gift plus its negative refund rows).
+      const rows = await q(`SELECT g.id, g.amount + COALESCE((SELECT SUM(r.amount) FROM gifts r WHERE r.org_id = g.org_id AND r.refund_of = g.id), 0) AS amount
+                              FROM gifts g WHERE g.org_id = $1 AND g.id = ANY($2::text[])`, [orgId, ids]);
       const amt = new Map(rows.map(r => [r.id, cents(r.amount)]));
       const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
       for (const d of drafts) {
