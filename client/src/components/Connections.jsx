@@ -1124,7 +1124,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   // FIX-34 Y: the panel tells this page when a source changed, and the cards
   // are read again, so the card and the tile below it say the same thing.
   const reloadCards = () => apiFetch("/connections").then(setD).catch(() => {});
-  const giving = (k) => renderGivingSources ? renderGivingSources(k, nonce, reloadCards) : null;
+  const giving = (k, only) => renderGivingSources ? renderGivingSources(k, nonce, reloadCards, only) : null;
   for (const c of d.cards || []) {
     let status = statusOf(c);
     let reason = "";
@@ -1141,6 +1141,9 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     // HONEST-4 item 6 (F20): a connected row opens its own panel, its proof and checks first, and
     // the giving-pages setup after; it never opens on Connect.
     const detail = () => <>
+      {/* CONNECT-4: a connected register (Square) is a giving source too; its own tile (locations,
+          Gifts go to, Check now) comes first, then the item mapping and the figures. */}
+      {c.kind === "pos" && c.connected && c.mode !== "file" && giving(null, c.provider)}
       {c.kind === "own_stripe" && !c.connected && paymentsPanel}
       <ConnectionsView key={nonce} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
         mappings={c.kind === "bookkeeping" ? "books" : c.kind === "pos" ? "pos" : null} />
