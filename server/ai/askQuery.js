@@ -25,6 +25,9 @@ const T = { text: "text", money: "money", number: "number", date: "date", bool: 
 const f = (sql, type, label, extra = {}) => ({ sql, type, label, ...extra });
 // WEALTH-1: does a plan read the Wealth Score (a condition, a related condition, a measure, a sort)?
 const usesWealth = plan => JSON.stringify(plan || {}).includes("wealth_score");
+// MONEY-3 item 3 (fleet: "Reports Ask lifetime $180,890.70 vs every screen ... at $180,841.70"): a gift's amount is what is
+// left of it after refunds (shared/numbers/refunds.js NET_AMOUNT), as on every screen, so a partial refund comes off.
+const GIFT_NET = require("../../shared/numbers/refunds").NET_AMOUNT("g");
 
 // ── THE CATALOG ────────────────────────────────────────────────────────────
 // from      the FROM clause; the org condition is `org` (one `?`)
@@ -65,10 +68,10 @@ const ENTITIES = {
       LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id`,
     // NUMBERS-4: a gift is a gift (shared/numbers/money.js GIFT): a credit row is not one.
     org: "g.org_id = ?", base: `d.deleted_at IS NULL AND ${require("../../shared/numbers/money").GIFT("g")}`,
-    person: "g.donor_id", amount: "g.amount",
-    row: { id: "g.id", name: "d.name", date: "LEFT(g.date,10)", amount: "g.amount", detail: "COALESCE(NULLIF(c.name,''), NULLIF(g.campaign,''), fu.name, '')" },
+    person: "g.donor_id", amount: GIFT_NET,
+    row: { id: "g.id", name: "d.name", date: "LEFT(g.date,10)", amount: GIFT_NET, detail: "COALESCE(NULLIF(c.name,''), NULLIF(g.campaign,''), fu.name, '')" },
     fields: {
-      amount: f("g.amount", T.money, "amount"), date: f("LEFT(g.date,10)", T.date, "date"),
+      amount: f(GIFT_NET, T.money, "amount"), date: f("LEFT(g.date,10)", T.date, "date"),
       fund: f("COALESCE(fu.name,'Unrestricted')", T.text, "fund", { values: "fund" }),
       campaign: f("COALESCE(NULLIF(c.name,''), NULLIF(g.campaign,''), '')", T.text, "campaign", { values: "campaign" }),
       event: f("COALESCE(ev.name,'')", T.text, "event", { values: "event" }),

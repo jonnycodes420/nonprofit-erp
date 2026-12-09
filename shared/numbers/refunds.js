@@ -6,6 +6,12 @@
 "use strict";
 const REFUNDED_CENTS_SQL = "SELECT COALESCE(-SUM(ROUND(amount * 100)), 0)::bigint AS c FROM gifts WHERE org_id = ? AND refund_of = ?";
 const NET_AMOUNT = (g = "g") => `(${g}.amount + COALESCE((SELECT SUM(rf.amount) FROM gifts rf WHERE rf.org_id = ${g}.org_id AND rf.refund_of = ${g}.id), 0))`;
+// MONEY-3 item 3 · A REFUND ROW COMES FROM WHERE ITS GIFT CAME FROM. Fleet (8 to 9 Dec): "Profile 'Gifts through Stripe'
+// figure gross ($25) beside the same profile's net header." A card refund is written as its own negative row with no
+// Stripe payment id and no giving page (the refund has no checkout), so a figure that picks gifts by where they came
+// from kept the gift and dropped its refund. `cond` is SQL on alias `og`, the gift row itself or, for a refund row, the
+// gift it refunds; row `g` passes when that gift passes, so a refund always sits in the same place as its gift.
+const AS_ITS_GIFT = (g, cond) => `EXISTS (SELECT 1 FROM gifts og WHERE og.org_id = ${g}.org_id AND og.id = COALESCE(${g}.refund_of, ${g}.id) AND (${cond}))`;
 // $n placeholders for a raw pg caller (the webhook).
 const REFUNDED_CENTS_PG = REFUNDED_CENTS_SQL.replace("org_id = ?", "org_id = $1").replace("refund_of = ?", "refund_of = $2");
 // FLOWS-9: gift ? (org ?) is marked refunded in full exactly when its refunds net it to $0 or less.
@@ -68,5 +74,5 @@ function basisLine(b, basis, fmt = usd) {
     : "Counted: refunds taken off (net), the figure every screen shows. No refund is in these gifts, so net and gross are the same.";
 }
 
-module.exports = { refundsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, REMARK_IN_FULL_SQL,
+module.exports = { refundsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };

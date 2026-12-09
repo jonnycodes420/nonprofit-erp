@@ -113,7 +113,7 @@ module.exports = async function seedParity2P2P({ q, ORG, TODAY, dAdd, candidates
     const giftId = `g_b72_pad${i}`;
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,giving_page_id,peer_fundraiser_id,campaign_id,
                                 show_name_to_fundraiser,show_name_publicly,created_by,created_by_name)
-             VALUES ($1,$2,$3,$4,$5,'cash','Card',$6,$7,$8,$9,$10,'system:stripe','Stripe (online gift)')`,
+             VALUES ($1,$2,$3,$4,$5,'card','Card',$6,$7,$8,$9,$10,'system:stripe','Stripe (online gift)')`,
       [giftId, ORG, dn.id, amount, dAdd(TODAY, -(i % 18) - 1), PAGE, f.id, CAMPAIGN, i % 2 === 0, i % 3 === 0]);
     raised += amount;
     if (f.personId && f.personId !== dn.id) {
@@ -127,7 +127,7 @@ module.exports = async function seedParity2P2P({ q, ORG, TODAY, dAdd, candidates
   for (const [j, amount] of [[0, 100], [1, 250]]) {
     const dn = pool[GIFTS.length + j];
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,giving_page_id,campaign_id,show_name_publicly,created_by,created_by_name)
-             VALUES ($1,$2,$3,$4,$5,'cash','Card',$6,$7,$8,'system:stripe','Stripe (online gift)')`,
+             VALUES ($1,$2,$3,$4,$5,'card','Card',$6,$7,$8,'system:stripe','Stripe (online gift)')`,
       [`g_b72_paddir${j}`, ORG, dn.id, amount, dAdd(TODAY, -(j + 3)), PAGE, CAMPAIGN, j === 0]);
     raised += amount;
   }

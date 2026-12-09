@@ -486,22 +486,23 @@ module.exports = [
       quickbooks: "Every gift from this person that Steward read from your QuickBooks books.",
       plan: "Every gift this monthly plan has charged so far.",
       recurring: "Every gift this schedule in a connected source has brought in so far.",
-    }[p.origin] || "Every gift from this person from this place."),
+    }[p.origin] || "Every gift from this person from this place.") + " A refund of one of these gifts comes off here too, as it does from Lifetime.",   // MONEY-3 item 3
     sql: (orgId, p) => {
       const args = [orgId, p.donor];
-      let w;
-      if (p.origin === "page") { w = " AND g.giving_page_id IS NOT NULL"; if (p.ref) { w += " AND g.giving_page_id = ?"; args.push(p.ref); } }
-      else if (p.origin === "source") { if (!p.ref) throw new FigureParamError("ref names the source."); w = " AND g.giving_page_id IS NULL AND g.giving_source_id = ?"; args.push(p.ref); }
-      else if (p.origin === "stripe") w = " AND g.giving_page_id IS NULL AND g.giving_source_id IS NULL AND g.stripe_payment_id IS NOT NULL";
-      else if (p.origin === "quickbooks") w = " AND g.giving_page_id IS NULL AND g.giving_source_id IS NULL AND g.stripe_payment_id IS NULL AND g.read_from_vendor = 'quickbooks'";
-      else if (p.origin === "plan") { if (!p.ref) throw new FigureParamError("ref names the plan."); w = " AND g.recurring_subscription_id = ?"; args.push(p.ref); }
+      let w;   // MONEY-3 item 3: on alias og, the gift or the gift a refund row refunds (refunds.js AS_ITS_GIFT)
+      if (p.origin === "page") { w = " AND og.giving_page_id IS NOT NULL"; if (p.ref) { w += " AND og.giving_page_id = ?"; args.push(p.ref); } }
+      else if (p.origin === "source") { if (!p.ref) throw new FigureParamError("ref names the source."); w = " AND og.giving_page_id IS NULL AND og.giving_source_id = ?"; args.push(p.ref); }
+      else if (p.origin === "stripe") w = " AND og.giving_page_id IS NULL AND og.giving_source_id IS NULL AND og.stripe_payment_id IS NOT NULL";
+      else if (p.origin === "quickbooks") w = " AND og.giving_page_id IS NULL AND og.giving_source_id IS NULL AND og.stripe_payment_id IS NULL AND og.read_from_vendor = 'quickbooks'";
+      else if (p.origin === "plan") { if (!p.ref) throw new FigureParamError("ref names the plan."); w = " AND og.recurring_subscription_id = ?"; args.push(p.ref); }
       else if (p.origin === "recurring") {
         if (!p.ref) throw new FigureParamError("ref names the schedule.");
-        w = ` AND EXISTS (SELECT 1 FROM giving_recurring r WHERE r.id = ? AND r.org_id = g.org_id AND r.donor_id = g.donor_id
-                           AND r.source_id = g.giving_source_id AND r.recurring_ref = g.provider_recurring_ref)`;
+        w = ` AND EXISTS (SELECT 1 FROM giving_recurring r WHERE r.id = ? AND r.org_id = og.org_id AND r.donor_id = og.donor_id
+                           AND r.source_id = og.giving_source_id AND r.recurring_ref = og.provider_recurring_ref)`;
         args.push(p.ref);
       }
       else throw new FigureParamError("origin is page, source, stripe, quickbooks, plan or recurring.");
+      w = " AND " + require("../../shared/numbers/refunds").AS_ITS_GIFT("g", w.replace(/^ AND /, ""));
       return { sql: DONOR_GIFT_SELECT + w, args, order: "date DESC NULLS LAST, id" };
     },
   },

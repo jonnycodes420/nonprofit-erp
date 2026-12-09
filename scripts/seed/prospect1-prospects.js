@@ -70,7 +70,7 @@ async function seedProspect1(q, ORG, { TODAY, gen = GEN, sch = SCH, who = ["u_b7
                VALUES ($1,$2,$3,$4,$5,'month','active')`, [`rs_pr1_${ORG}_${key}`, ORG, id, `sub_demo_pr1_${ORG}_${key}`, extra.monthly]);
       for (const d of [90, 60, 30]) {
         await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,fund_id,recurring_subscription_id,created_by,created_by_name)
-                 VALUES ($1,$2,$3,$4,$5,'cash','Card',$6,$7,'system:stripe-webhook','Stripe (online)')`,
+                 VALUES ($1,$2,$3,$4,$5,'card','Card',$6,$7,'system:stripe-webhook','Stripe (online)')`,
           [`g_pr1_${ORG}_${++g}`, ORG, id, extra.monthly, ago(TODAY, d), gen, `rs_pr1_${ORG}_${key}`]);
       }
     }

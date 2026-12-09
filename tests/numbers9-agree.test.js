@@ -147,6 +147,7 @@ async function pdfText(buf) {
   // ── §5 and §6 ───────────────────────────────────────────────────────────
   await require("./lib/numbers9/givesThrough").check(ctx);
   await require("./lib/numbers9/thanks").check(ctx);
+  await require("./lib/numbers9/money3").check(ctx);   // MONEY-3 item 3: one net figure everywhere, a card gift typed card
   // NUMBERS-10 items 2 and 4: on §6's fixture (plus a gift from before the window), Home, the thank-you card and
   // the Acknowledgment backlog are one window, one count, one total; the report names the older gift as its own
   // figure; the Gift History header foots (tests/lib/numbers10ThanksChecks.js).

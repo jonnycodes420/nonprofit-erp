@@ -32,6 +32,12 @@ const WAITING = (g = "g", d = "d", since = "?") =>
   `(${AWAITING(g)} AND ${g}.is_sample IS NOT TRUE AND ${d}.is_sample IS NOT TRUE AND ${d}.deleted_at IS NULL
     AND ${g}.date IS NOT NULL AND ${g}.date >= ${since} AND ${g}.date <= ${ORG_TODAY(g)} AND ${DUE(g)})`;
 
+// MONEY-3 item 3 · WHAT A WAITING GIFT IS WORTH: the gift as it is now, after its refunds (refunds.js NET_AMOUNT).
+// Fleet (8 to 9 Dec): "Acknowledgments header total is gross ($27,105.70) while every draft row nets." A draft
+// thanks for what is left after a refund (MONEY-2 item 3), so the backlog's dollars, its rows and the figure that
+// opens them read the same net amount. A gift refunded in full already waits for no thanks (thanks.js AWAITING).
+const AMOUNT = (g = "g") => require("./refunds").NET_AMOUNT(g);
+
 // SQL: gift `g` has a thank-you draft ready (not sent, not skipped).
 const DRAFTED = (g = "g") =>
   `EXISTS (SELECT 1 FROM thank_you_drafts td WHERE td.org_id = ${g}.org_id AND (td.gift_id = ${g}.id OR ${g}.id = ANY(td.also_gift_ids)) AND td.sent_at IS NULL AND td.skipped_at IS NULL)`;   // ONE-MOVE-1: a gift folded into its day's draft is drafted
@@ -47,7 +53,7 @@ const READY = (t = "td", g = "g", d = "d") =>
 // { n, cents, drafted, ready, since } for one org. `ready` is the drafts READY (the headline's number).
 async function backlog(query, orgId, since) {
   const [r] = await query(
-    `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents,
+    `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(${AMOUNT("g")} * 100)), 0)::bigint AS cents,
             COUNT(*) FILTER (WHERE ${DRAFTED("g")})::int AS drafted,
             (SELECT COUNT(*)::int FROM thank_you_drafts td JOIN gifts g ON g.id = td.gift_id AND g.org_id = td.org_id
                JOIN donors d ON d.id = td.donor_id AND d.org_id = td.org_id
@@ -61,7 +67,7 @@ async function backlog(query, orgId, since) {
 // the first 500 listed, and how many there are in all.
 async function waitingOlderThan(query, orgId, since, cutoff) {
   const rows = await query(
-    `SELECT g.id, g.amount, g.date, g.donor_id, d.name, d.address, d.city, d.state, d.zip, d.deceased, f.name AS fund
+    `SELECT g.id, ${AMOUNT("g")} AS amount, g.date, g.donor_id, d.name, d.address, d.city, d.state, d.zip, d.deceased, f.name AS fund
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        LEFT JOIN fin_funds f ON f.id = g.fund_id
       WHERE g.org_id = ? AND ${WAITING("g", "d")} AND g.date <= ?
@@ -76,7 +82,7 @@ async function waitingOlderThan(query, orgId, since, cutoff) {
 // oldest first, `limit` of them from `offset` (no limit: the whole range, for its CSV and PDF).
 async function waitingBetween(query, orgId, from, to, { limit = null, offset = 0 } = {}) {
   return query(
-    `SELECT g.id, g.amount, g.date, g.donor_id, d.name, f.name AS fund, g.anonymous
+    `SELECT g.id, ${AMOUNT("g")} AS amount, g.date, g.donor_id, d.name, f.name AS fund, g.anonymous
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
       WHERE g.org_id = ? AND ${WAITING("g", "d")} AND g.date <= ?
@@ -90,7 +96,7 @@ const EVER = "0001-01-01";
 // NUMBERS-10 item 2: the rows of "Older than the window" (figure source `unthanked-before`,
 // server/outreach/thanksSources.js): waiting gifts of any date before the window's first day.
 const OLDER_ROWS = (orgId, before) => ({
-  sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount, NULL::text AS detail
+  sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(${AMOUNT("g")}::numeric, 2) AS amount, NULL::text AS detail
           FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
          WHERE g.org_id = ? AND ${WAITING("g", "d")} AND g.date < ?`,
   args: [orgId, EVER, before],
@@ -114,4 +120,4 @@ function backlogWords(b, sinceWords, drafts = null) {
   return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${tail}.`;
 }
 
-module.exports = { EVER, READY, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, backlog, backlogWords, SENTENCE };
+module.exports = { AMOUNT, EVER, READY, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, backlog, backlogWords, SENTENCE };
