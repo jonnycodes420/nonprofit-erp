@@ -3236,6 +3236,118 @@
    "test": "tests/fleet/W-1208-Email-01.test.js",
    "words": "The orphaned mailing draft has no delete path",
    "why": "Anyone who can write starts a mailing draft but only an admin could delete it; a draft is now anyone with write access to delete, with Undo"
+  },
+  {
+   "id": "W-1209-Auctions-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Auctions-01.test.js",
+   "words": "Auction winners' draft discard exists only via Communications Drafts",
+   "why": "An archived draft counts as gone on the Auctions page; pending drafts discard there with Undo"
+  },
+  {
+   "id": "W-1209-Connections-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Connections-01.test.js",
+   "words": "Constant Contact and Xero show Needs attention in lists and Connected in detail",
+   "why": "A check never stores the deployment's connecting-off fact; one state on every surface"
+  },
+  {
+   "id": "W-1209-Donors-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Donors-01.test.js",
+   "words": "The No email filter is the do-not-email flag; pinned tab counts frozen at pin time",
+   "why": "Do not email and No email address are two filters; pinned tabs show the Donors tab's people count and re-read on return"
+  },
+  {
+   "id": "W-1209-Events-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Events-01.test.js",
+   "words": "No goal field exists in New or Edit event",
+   "why": "Goal ($) on New and Edit; the card shows the goal as a plain figure"
+  },
+  {
+   "id": "W-1209-Events-02",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Events-02.test.js",
+   "words": "A future-dated event shows Came 0 with 1 of 1 checked in",
+   "why": "The kiosk reads the event figures with the org's today: 0 checked in before the day, early ones named"
+  },
+  {
+   "id": "W-1209-Help-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Help-01.test.js",
+   "words": "Refunds and chargebacks link 404s; the undo-a-refund article is unreachable",
+   "why": "The article exists, is searchable, and the old slugs redirect to it"
+  },
+  {
+   "id": "W-1209-Insights-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Insights-01.test.js",
+   "words": "Future first gift Next move says it is already at work",
+   "why": "A first gift dated after today is scheduled and reads in the future tense"
+  },
+  {
+   "id": "W-1209-Members-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Members-01.test.js",
+   "words": "No staff-side start path for a membership; Print hangs the tab",
+   "why": "Add a member on Memberships and Add a membership on the profile; Download PDF replaces Print"
+  },
+  {
+   "id": "W-1209-Payouts-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Payouts-01.test.js",
+   "words": "A payout line Not a gift on file has no match control",
+   "why": "Record as a gift through recordGift, the charge read from Stripe, never a second gift"
+  },
+  {
+   "id": "W-1209-Pledges-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Pledges-01.test.js",
+   "words": "A pledge shows reminder 1/4 sent while reminders are off",
+   "why": "The reminder line is built from what happened: off, mail off, failed, or N of 4 sent"
+  },
+  {
+   "id": "W-1209-Profile-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Profile-01.test.js",
+   "words": "Profile file names are plain text; Delete is the only control",
+   "why": "The file name opens the file; a row kept by name only says so"
+  },
+  {
+   "id": "W-1209-Reports-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Reports-01.test.js",
+   "words": "The saved-report PDF button does nothing visible",
+   "why": "One download path that says Making the PDF, then names the file or why it failed"
+  },
+  {
+   "id": "W-1209-Search-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Search-01.test.js",
+   "words": "Gift references, pi_ references and erased people in search",
+   "why": "Search finds G- references and Stripe ids; erased people are in no search and their record says so"
+  },
+  {
+   "id": "W-1209-Setup-01",
+   "status": "fixed",
+   "build": "HONEST-11",
+   "test": "tests/fleet/W-1209-Setup-01.test.js",
+   "words": "QuickBooks setup step 7 marked done with no QuickBooks connection",
+   "why": "One QuickBooks rule for Setup, its data and its signals"
   }
  ]
 }
