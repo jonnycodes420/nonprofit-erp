@@ -14,11 +14,16 @@
 const norm = t => String(t || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[?!.]+\s*$/, "").replace(/\s+/g, " ").trim();
 const ASK = /^(?:(?:and|so|ok|okay)[, ]+)?(?:how much|what|show(?: me)?|give me|list|break down|total|which|our|the)\b/;
 const FUND = /\b(?:(?:by|per|for each|each|every|in each|to each) funds?|fund (?:totals?|breakdown|by fund)|which funds? (?:raised|brought in|got|has|had) (?:the )?most|funds? raised)\b/;
+const NAMED = /\b(?:the|our|my)\s+(?!(?:each|every|general|by|per)\b)[a-z0-9'&.-]+(?:\s+[a-z0-9'&.-]+){0,4}\s+fund\b/;
+const EVERY = /\b(?:by|per|for each|each|every|in each|to each|which) funds?\b|\bfund (?:totals?|breakdown)\b|\bfunds\b/;
 const STRIP = /\b(?:how much|has|have|had|did|does|do|what(?:'s| is| are| were)?|show(?: me)?|give me|list|break(?:ing)? down|broken down|total(?:s)?|giving|gifts?|money|raised|raise|brought in|bring in|we|our|the|which|by|per|for each|each|every|in each|to each|funds?|breakdown|most|got|amount|amounts|donations?|been)\b/g;
 
 function read(text) {
   const t = norm(text);
   if (!t || t.length > 120 || !ASK.test(t) || !FUND.test(t) || /\bbalances?\b/.test(t)) return null;
+  // ATLAS-22 item 2: "How much has the Annual Fund raised?" names one fund (campaignAsk.js reads it by any part of its
+  // name); only "each fund", "by fund", "fund totals", "which fund" are every fund. It was refused as the date "annual".
+  if (NAMED.test(t) && !EVERY.test(t)) return null;
   const said = t.replace(STRIP, " ").replace(/[,]/g, " ").replace(/\s+/g, " ").trim();
   return { kind: "fund_totals", said: said || null, words: String(text || "").trim() };
 }

@@ -52,6 +52,21 @@ async function refundsIn(query, orgId, from, to) {
   return { rows: Number(r && r.rows) || 0, gifts: Number(r && r.gifts) || 0, cents: Number(r && r.cents) || 0 };
 }
 
+// ATLAS-22 item 5 (Jarvis: "Refunded-this-year count and total correct (6 rows, $149, though the rows themselves are not
+// listed)") · THE REFUND ROWS THEMSELVES, the same WHERE as refundsIn, newest first: { date, cents (> 0), name, of }
+// where `of` is the refunded gift's own { date, cents } when the row names one. `limit` rows; the count is refundsIn's.
+async function refundRowsIn(query, orgId, from, to, limit = 10) {
+  const { MONEY, LIVE } = require("./money");
+  const rows = await query(
+    `SELECT LEFT(g.date, 10) AS date, -ROUND(g.amount * 100)::bigint AS cents, d.name, d.id AS donor_id,
+            LEFT(o.date, 10) AS of_date, ROUND(o.amount * 100)::bigint AS of_cents
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+       LEFT JOIN gifts o ON o.org_id = g.org_id AND o.id = g.refund_of
+      WHERE g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")} AND g.amount < 0 AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?
+      ORDER BY g.date DESC, g.id LIMIT ?`, [orgId, from, to, Math.max(1, Math.min(50, Number(limit) || 10))]);
+  return rows.map(r => ({ date: r.date, cents: Number(r.cents) || 0, name: r.name, donorId: r.donor_id, of: r.of_date ? { date: r.of_date, cents: Number(r.of_cents) || 0 } : null }));
+}
+
 // ATLAS-21 item 2 · NET AND GROSS, ONE FIGURE EACH. Jarvis (7 to 8 Dec): "Gross 'total amount' path: lifetime
 // $180,835.70 vs Posted net $180,801.70, 'after refunds' returns gross and ignores the qualifier ... Basis not
 // disclosed." Net is the figure every screen shows (Reports' gifts, Finance's All gifts on file: refund rows come
@@ -85,5 +100,5 @@ async function refundsByGift(query, orgId, giftIds) {
        FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, giftIds]);
 }
 
-module.exports = { refundsByGift, refundsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
+module.exports = { refundsByGift, refundsIn, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };
