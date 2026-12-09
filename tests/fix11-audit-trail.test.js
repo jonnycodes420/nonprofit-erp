@@ -634,7 +634,7 @@ async function waitForRow(orgId, pred, label, ms = 4000) {
       !!oh && oh.record_name === "Gift from Orla Pennick" && oh.link && oh.link.donorId === old.id, oh && { record_name: oh.record_name, link: oh.link });
 
     // An online gift from before MONEY-2: no audit row, a person the webhook made with none either.
-    const bpi = "pi_f11bf_" + Date.now().toString(36);
+    const bpi = "pi_f11bf_" + Math.random().toString(36).slice(2, 10);
     await q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name,created_at) VALUES ($1,$2,'Tamsin Greaves','tamsin@f11.invalid','system:stripe-webhook','Stripe (online)',NOW() - INTERVAL '3 days')`,
       [`d_${ORG_A}_bf`, ORG_A]);
     // Written the way the webhook wrote it, inside a request the middleware files, so no row is written now.
@@ -658,7 +658,7 @@ async function waitForRow(orgId, pred, label, ms = 4000) {
         !!gh && gh.user_id === "system:stripe-webhook" && (gh.summary || "").includes(`Stripe payment ${bpi}`) && gh.link && gh.link.donorId === `d_${ORG_A}_bf`
         && gh.changes && gh.changes.backfilled_by === "system:money3-audit-backfill", gh && { user: gh.user_id, summary: gh.summary, link: gh.link });
       ok("§10c …and the person has their row, dated when they were made", hits.some(r => r.entity_type === "donor" && r.entity_id === `d_${ORG_A}_bf`
-        && Date.now() - new Date(r.created_at).getTime() > 2 * 864e5));
+        && testNow() - Date.parse(r.created_at) > 2 * 864e5));
       const [onBooks] = await q(`SELECT COUNT(*)::int AS n, COUNT(f.post_batch_id)::int AS batched, MIN(b.id) AS batch, MIN(b.created_by) AS by
                                    FROM fin_transactions f LEFT JOIN ledger_post_batches b ON b.id = f.post_batch_id AND b.org_id = f.org_id
                                   WHERE f.org_id=$1 AND f.gift_id=$2`, [ORG_A, bgId]);
