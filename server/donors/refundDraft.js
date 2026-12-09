@@ -72,11 +72,7 @@ async function linesFor(db, orgId, drafts) {
   const ids = [...new Set(need.flatMap(t => [t.gift_id, ...(Array.isArray(t.also_gift_ids) ? t.also_gift_ids : [])]).filter(Boolean))];
   const out = new Map();
   if (!ids.length) return out;
-  const rows = await db.query(
-    `SELECT g.id, ROUND(g.amount * 100)::bigint AS gift_c, ROUND(${NET_AMOUNT("g")} * 100)::bigint AS net_c,
-            (SELECT -ROUND(SUM(rf.amount) * 100)::bigint FROM gifts rf WHERE rf.org_id = g.org_id AND rf.refund_of = g.id) AS refunded_c,
-            (SELECT MAX(LEFT(rf.date, 10)) FROM gifts rf WHERE rf.org_id = g.org_id AND rf.refund_of = g.id) AS day
-       FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, ids]).catch(() => []);
+  const rows = await require("../../shared/numbers/refunds").refundsByGift(db.query, orgId, ids).catch(() => []);
   const byId = new Map(rows.map(r => [r.id, r]));
   for (const t of need) {
     const own = [t.gift_id, ...(Array.isArray(t.also_gift_ids) ? t.also_gift_ids : [])].map(id => byId.get(id)).filter(Boolean);

@@ -87,7 +87,7 @@ function assertAgree(label, handledSet, manifest) {
   ok("diff vs a no-dispute-events endpoint = the refund + dispute family",
     JSON.stringify(live.missing) === JSON.stringify(
       ["charge.dispute.closed", "charge.dispute.created", "charge.dispute.funds_reinstated", "charge.dispute.updated",
-       "charge.refunded", "checkout.session.expired", "payment_method.automatically_updated"]),
+       "charge.refunded", "checkout.session.expired", "payment_intent.payment_failed", "payment_method.automatically_updated"]),
     live);
 
   summary();

@@ -1,0 +1,3 @@
+## MONEY-3 · A declined gift is recorded, every refund says why, the thank-you moves with its task (2026-12-09)
+
+1. **Subscribe prod's donation webhook to `payment_intent.payment_failed`** (Stripe dashboard, live mode, Developers, Webhooks, the endpoint ending `/stripe/webhook`, Listen to events on connected accounts, add the event). It is the only event Stripe sends when a card is declined on Checkout. Until it is added, prod records nothing for a declined card and `/health`'s `webhookSubscriptions.missingCount` reads 1. Check afterwards with `node scripts/ops/check-webhook-subscriptions.js --i-know-this-is-prod`.

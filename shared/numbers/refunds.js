@@ -68,5 +68,16 @@ function basisLine(b, basis, fmt = usd) {
     : "Counted: refunds taken off (net), the figure every screen shows. No refund is in these gifts, so net and gross are the same.";
 }
 
-module.exports = { refundsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, REMARK_IN_FULL_SQL,
+// MONEY-3 item 2 · EACH GIFT'S REFUNDS, FOR THE LINE A THANK-YOU DRAFT CARRIES (server/donors/refundDraft.js linesFor).
+// One row per gift id: its cents, its cents after refunds, the cents refunded (>= 0) and the last refund's day.
+async function refundsByGift(query, orgId, giftIds) {
+  if (!giftIds || !giftIds.length) return [];
+  return query(
+    `SELECT g.id, ROUND(g.amount * 100)::bigint AS gift_c, ROUND(${NET_AMOUNT("g")} * 100)::bigint AS net_c,
+            (SELECT COALESCE(-SUM(ROUND(rf.amount * 100)), 0)::bigint FROM gifts rf WHERE rf.org_id = g.org_id AND rf.refund_of = g.id) AS refunded_c,
+            (SELECT MAX(LEFT(rf.date, 10)) FROM gifts rf WHERE rf.org_id = g.org_id AND rf.refund_of = g.id) AS day
+       FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, giftIds]);
+}
+
+module.exports = { refundsByGift, refundsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };
