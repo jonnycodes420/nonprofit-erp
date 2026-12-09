@@ -66,8 +66,9 @@ app.get("/giving-pages", requireAuth, wrap(async (req, res) => {
   // one definition, grants awarded toward it included). The list shows the
   // sources' values, so the number and its rows are one computation.
   const FS = require("../figures");
-  const [orgRow] = await query("SELECT org_slug FROM orgs WHERE id=?", [req.user.orgId]);
+  const [orgRow] = await query("SELECT org_slug, stripe_connected, stripe_account_id, stripe_charges_enabled, stripe_refused_at FROM orgs WHERE id=?", [req.user.orgId]);
   for (const r of rows) {
+    r.is_live = PL.isLivePage(r, orgRow);   // HONEST-10 item 3: the card's Live badge is the overview tile's rule
     // VOL-PAGE-1: a volunteer page shows its views, sign-ups and shifts
     // filled, each opening its rows, where a giving page shows money.
     r.has_draft = !!r.draft_settings || (Array.isArray(r.draft) && JSON.stringify(r.draft) !== JSON.stringify(r.published || null));
