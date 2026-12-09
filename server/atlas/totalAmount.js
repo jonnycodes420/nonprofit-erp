@@ -47,6 +47,12 @@ function read(text, { basisOnly = false } = {}) {
   if (s.basis) {
     const known = require("./lifetimeTotal").read(s.text) || require("./orgTotal").read(s.text);
     if (known) return withBasis(known);
+    // ATLAS-22 item 2 (Jarvis: "'How much did we raise after refunds this year?' answers about refunds only and never states
+    // the raised total"): "this year" or "last year" with a basis is the fiscal year, the reading Ask gives
+    // those words (ATLAS-12), said in words; the total is answered with its refunds beside it, never the refunds alone.
+    const fy = /\b(?:this|last) year\b/.test(s.text) ? s.text.replace(/\b(this|last) year\b/, "$1 fiscal year") : null;
+    const fiscal = fy && require("./orgTotal").read(fy);
+    if (fiscal && fiscal.kind === "period_total" && fiscal.period.kind === "fiscal") return withBasis(fiscal);
   }
   if (basisOnly) return null;
   if (!/\b(?:amount|total|sum)\b/.test(s.text)) return null;

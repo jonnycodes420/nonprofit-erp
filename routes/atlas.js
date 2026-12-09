@@ -536,7 +536,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
   // about the whole org (Ask) and the org's Top 100 read everyone, so they are
   // said once and left out.
   if (require("../server/auth/portfolio").isScoped(req.user)) {
-    const kept = steps.filter(x => x.kind !== "question" && x.kind !== "top100" && x.kind !== "population" && x.kind !== "population_call" && x.kind !== "home_figure" && x.kind !== "campaign_ask" && x.kind !== "period_total" && x.kind !== "retention" && x.kind !== "lifetime_total" && x.kind !== "recurring_trouble" && x.kind !== "year_end" && x.kind !== "thanks_sent" && x.kind !== "waiting_post");   // ATLAS-8, ATLAS-9: the org's lists too
+    const kept = steps.filter(x => x.kind !== "question" && x.kind !== "top100" && x.kind !== "population" && x.kind !== "population_call" && x.kind !== "home_figure" && x.kind !== "campaign_ask" && x.kind !== "period_total" && x.kind !== "retention" && x.kind !== "lifetime_total" && x.kind !== "recurring_trouble" && x.kind !== "year_end" && x.kind !== "thanks_sent" && x.kind !== "waiting_post" && x.kind !== "data_changes");   // ATLAS-22: the org's today   // ATLAS-8, ATLAS-9: the org's lists too
     if (kept.length < steps.length) await logAction(req, { ...base, kind: "refused", state: "refused",
       line: "You see the people assigned to you, so I can only answer about them. Questions about the whole organization are for colleagues who see everyone." });
     steps = kept;
@@ -804,8 +804,8 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         break;
       case "question": {
         // ATLAS-12 item 1: a part of her question that names a population or Home's figure reads the registry, never Ask.
-        const reg12 = RS.read(st.target || st.words, null);
-        if (reg12) { for (const s12 of reg12) await RS.run(s12, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role }); break; }
+        const reg12 = (RS.read(st.target || st.words, null) || []).filter(x => x.kind !== "question");   // ATLAS-22: a reader that hands a question to Ask
+        if (reg12.length) { for (const s12 of reg12) await RS.run(s12, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role }); break; }
         // ATLAS-5: something Steward does not keep is said plainly, at once, with no lookup.
         const ck = AT_.cantKnow(st.target || st.words);
         if (ck) { await log({ kind: "answer", state: "done", line: ck }); break; }
