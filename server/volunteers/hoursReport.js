@@ -16,11 +16,18 @@
 "use strict";
 
 const NO_PROGRAM = "Not assigned to a program";
+// HONEST-10 item 4 (fleet: "'Erased person' still appears in the volunteer ask list and the Hours report (3 hours)").
+// An erased person leaves every list, but the hours they gave were given: they stay in every total, as one line named
+// for what it is, with no name, no email and no link to a record. Every grouping, the rows and the export read it here.
+const ERASED_KEY = "erased";
+const ERASED_LINE = "From people since erased";
 
 // The rows, each logged shift exactly once. `?` placeholders: org, from, to.
 const SHIFT_ROWS = `
   SELECT s.id, s.date, s.hours, round(s.hours * 100)::bigint AS h, s.role, s.via,
-         d.id AS person_id, d.name, d.email,
+         CASE WHEN d.erased_at IS NOT NULL THEN '${ERASED_KEY}' ELSE d.id END AS person_id,
+         CASE WHEN d.erased_at IS NOT NULL THEN '${ERASED_LINE}' ELSE d.name END AS name,
+         CASE WHEN d.erased_at IS NOT NULL THEN NULL ELSE d.email END AS email,
          COALESCE(o1.name, sg.opp_name) AS opportunity,
          COALESCE(NULLIF(o1.program, ''), NULLIF(sg.program, '')) AS opp_program,
          COALESCE(NULLIF(o1.program, ''), NULLIF(sg.program, ''), NULLIF(s.role, ''), '${NO_PROGRAM}') AS program
@@ -63,4 +70,4 @@ function rowsWhere(kind) {
   return null;
 }
 
-module.exports = { NO_PROGRAM, SHIFT_ROWS, groupSql, breakdowns, rowsWhere };
+module.exports = { ERASED_KEY, ERASED_LINE, NO_PROGRAM, SHIFT_ROWS, groupSql, breakdowns, rowsWhere };

@@ -512,7 +512,7 @@ async function volunteers(orgId) {
        EXISTS (SELECT 1 FROM interactions i WHERE i.org_id = d.org_id AND i.donor_id = d.id AND i.type IN ('ask','solicitation'))
          OR EXISTS (SELECT 1 FROM opportunities o WHERE o.org_id = d.org_id AND o.donor_id = d.id) AS asked
      FROM donors d JOIN volunteer_shifts s ON s.person_id = d.id AND s.org_id = d.org_id
-     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.person_types @> '["volunteer"]'::jsonb
+     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.person_types @> '["volunteer"]'::jsonb   -- HONEST-10 item 4: an erased person is asked for nothing
        AND COALESCE(d.deceased,false) = false AND COALESCE(d.do_not_contact,false) = false AND COALESCE(d.do_not_solicit,false) = false
        AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id)
      GROUP BY d.id, d.name, d.assigned_to HAVING SUM(s.hours) > 0`, [Y, orgId]);

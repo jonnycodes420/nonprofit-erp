@@ -1346,19 +1346,25 @@ app.get("/volunteer-hub/report", requireAuth, wrap(async (req, res) => {
   // one set of rows, each logged shift once (server/volunteers/hoursReport.js).
   const { byPerson, byProgram, byMonth } = await HR.breakdowns(query, orgId, from, to);
   const total = byPerson.reduce((a, r) => a + Number(r.h), 0);
+  const named = byPerson.filter(r => r.id !== HR.ERASED_KEY);
+  const erasedRow = byPerson.find(r => r.id === HR.ERASED_KEY);
   res.json({
     from, to,
-    totalHundredths: total, totalHours: total / 100, people: byPerson.length,
-    byPerson: byPerson.map(r => ({ personId: r.id, name: r.name, hours: Number(r.h) / 100, shifts: r.n, rows: "person:" + r.id })),
+    totalHundredths: total, totalHours: total / 100, people: named.length,
+    // HONEST-10 item 4: erased people's hours are one line with no record to open, kept in the total.
+    byPerson: byPerson.map(r => ({ personId: r.id === HR.ERASED_KEY ? null : r.id, erased: r.id === HR.ERASED_KEY || undefined,
+      name: r.name, hours: Number(r.h) / 100, shifts: r.n, rows: "person:" + r.id })),
     byProgram: byProgram.map(r => ({ program: r.program, hours: Number(r.h) / 100, shifts: r.n, rows: "program:" + r.program })),
     byMonth: byMonth.map(r => ({ month: r.month, hours: Number(r.h) / 100, shifts: r.n, rows: "month:" + r.month })),
     definitions: {
       total: `Every hour on a shift dated between ${from} and ${to}, in your organization's time zone. Hours come from a check-out, from the coordinator, from the volunteer's own page, or from an import.`,
       program: "The program of the opportunity the hours were given to (named on the hours, or the shift somebody was checked in to), and the role written on the hours otherwise. Each entry is counted once.",
-      person: "One row per person, whether or not they also give.",
+      person: `One row per person, whether or not they also give.${erasedRow ? ` "${HR.ERASED_LINE}" is the hours of people whose records were erased: the hours stay in the total, their names do not.` : ""}`,
     },
     sentence: total
-      ? `${total / 100} hours from ${byPerson.length} ${byPerson.length === 1 ? "person" : "people"}, between ${from} and ${to}.`
+      ? (erasedRow
+        ? `${total / 100} hours between ${from} and ${to}: ${(total - Number(erasedRow.h)) / 100} from ${named.length} ${named.length === 1 ? "person" : "people"} and ${Number(erasedRow.h) / 100} from people since erased.`
+        : `${total / 100} hours from ${named.length} ${named.length === 1 ? "person" : "people"}, between ${from} and ${to}.`)
       : `No hours are recorded between ${from} and ${to}.`,
   });
 }));
