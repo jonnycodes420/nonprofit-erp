@@ -40,7 +40,7 @@ const RESTORABLE = {
   event_attendees: ["status", "quantity", "level_id", "registration_gift_id", "sponsor_pledge_id", "recognition", "gift_amount"],
   thank_you_drafts: ["body", "amount_note", "amount_note_kind",   // MONEY-2 item 3: a refund's restated draft, put back only while unsent
     "skipped_at", "skipped_by", "skipped_by_name", "retired_reason"],   // MONEY-3 item 6: a draft that left the queue with its task
-  gifts: ["thanked_at", "acknowledgement_sent", "acknowledgement_sent_at", "acknowledged_by", "acknowledged_by_name"],   // MONEY-3 item 6: thanked by the task's Done
+  gifts: ["thanked_at", "acknowledgement_sent", "acknowledgement_sent_at", "acknowledged_by", "acknowledged_by_name"],   // MONEY-3 item 6: thanked by the task's Done; ACK-READ-OK: Undo restores the mark as it was
 };
 
 const UNDO_DAYS = 30;

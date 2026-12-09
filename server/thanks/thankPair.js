@@ -42,8 +42,8 @@ const DRAFT_OPEN = "sent_at IS NULL AND skipped_at IS NULL";
 const DRAFT_SKIP = d => ({ skipped_at: d.skipped_at || null, skipped_by: d.skipped_by || null, skipped_by_name: d.skipped_by_name || null,
   retired_reason: d.retired_reason || null });
 const DRAFT_GIFTS = d => ({ gift_id: d.gift_id, also_gift_ids: d.also_gift_ids || null, amount_note: d.amount_note || null, amount_note_kind: d.amount_note_kind || null });
-const GIFT_BEFORE = g => ({ thanked_at: g.thanked_at || null, acknowledgement_sent: g.acknowledgement_sent === true,
-  acknowledgement_sent_at: g.acknowledgement_sent_at || null, acknowledged_by: g.acknowledged_by || null, acknowledged_by_name: g.acknowledged_by_name || null });
+const GIFT_BEFORE = g => ({ thanked_at: g.thanked_at || null, acknowledgement_sent: g.acknowledgement_sent === true,   // ACK-READ-OK: Undo puts the gift back exactly as it was
+  acknowledgement_sent_at: g.acknowledgement_sent_at || null, acknowledged_by: g.acknowledged_by || null, acknowledged_by_name: g.acknowledged_by_name || null });   // ACK-READ-OK: (the same snapshot)
 
 // Is this a thank-you step? (a thread row, or null)
 const isThankThread = th => !!th && (THANK_TYPES.includes(String(th.next_step_type || "")) || new RegExp(THANK_LABEL, "i").test(String(th.next_step_label || "")));
