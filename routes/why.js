@@ -585,6 +585,11 @@ async function tryQuery(req, typed, previousQuery = null) {
 }
 
 async function askRefuse(req, res, typed, what, C, extra = {}, sentence = null) {
+  // ATLAS-22 item 6: what Atlas answers in code, Ask answers too, the same words (server/atlas/homeAsk.js codeAnswer).
+  if (typed && !extra.top100 && !(req.body && (req.body.person || req.body.plan || req.body.qplan))) {
+    const ca = await require("../server/atlas/homeAsk").codeAnswer(req, typed, { query }).catch(e => { console.error("[ask] atlas bridge:", e.message); return null; });
+    if (ca) { await logQuestion(req.user.orgId, typed, "atlas", true); return res.json(ca); }
+  }
   await logQuestion(req.user.orgId, typed || "(plan)", "ask: refused", false);
   // ASK-3: never a neighbouring list; the three closest questions it can answer.
   const G = await guide();
@@ -987,6 +992,9 @@ async function askHandler(req, res) {
   if (typed && !body.person && !body.plan && !body.qplan) {
     const t = await require("../server/atlas/homeAsk").todayAnswer(req, typed);
     if (t) { await logQuestion(orgId, typed, "today", true); return res.json({ ...t, followUps: [] }); }
+    // ATLAS-22: the words Ask's catalog reads wrong are Atlas's code answer, word for word (homeAsk.codeAnswer).
+    const ca = await require("../server/atlas/homeAsk").codeAnswer(req, typed, { query, first: true }).catch(e => { console.error("[ask] atlas first:", e.message); return null; });
+    if (ca) { await logQuestion(orgId, typed, "atlas", true); return res.json(ca); }
   }
 
   // ASK-3: a question about one person, from the Why and What rail.
