@@ -209,7 +209,7 @@
    "link": "/help/donors",
    "route": "/donors",
    "screen": "donors",
-   "text": "There is no gift button on the list itself. Open the person, go to \"Gifts & pledges\" and click \"+ Add Gift\". The \"Gift Amount ($)\" box on the new donor card sets their totals only and does not create a dated gift, so record the real gift on their record."
+   "text": "There is no gift button on the list itself. Open the person, go to \"Giving\" and click \"+ Add Gift\". The \"Gift Amount ($)\" box on the new donor card sets their totals only and does not create a dated gift, so record the real gift on their record."
   },
   {
    "id": "help:donors:4",
@@ -939,7 +939,7 @@
    "link": "/help/donor-profile",
    "route": "/donors",
    "screen": "profile",
-   "text": "The header has their photo, name and stage, any flags such as Do not contact, and three buttons: \"Log a touch\", \"Plan a follow-up\" and \"More ▾\". Below them sit their figures: Lifetime, This year, Last gift, Average gift, their first and largest gift, Last met and Last email. Click any of them to see the rows behind it.\nThe tabs are Overview, Gifts & pledges, Asks & pipeline, Conversations, Emails, Tasks, Notes, Funds, Related and Files. Overview has the timeline, giving by year, recent conversations and their household.\nThe rail on the right always shows their next step, contact details, relationship owner, journey and quick actions."
+   "text": "The header has their photo, name and stage, any flags such as Do not contact, and three buttons: \"Log a touch\", \"Plan a follow-up\" and \"More ▾\". Below them sit their figures: Lifetime, This year, Last gift, Average gift, their first and largest gift, Last met and Last email. Click any of them to see the rows behind it.\nThe tabs are Activity, Giving, Conversations, Contact, Emails, Tasks, Notes and Files, with Volunteer after Giving for a volunteer. Giving holds gifts and pledges, the ask, Funds and Asks & pipeline. Activity has the timeline, giving by year, recent conversations and their household.\nThe rail on the right always shows their next step, contact details, relationship owner, journey and quick actions."
   },
   {
    "id": "help:donor-profile:2",
@@ -959,7 +959,7 @@
    "link": "/help/donor-profile",
    "route": "/donors",
    "screen": "profile",
-   "text": "1. Open \"Gifts & pledges\" and click \"+ Add Gift\".\n2. Enter the amount, date, type and payment method. Pick a campaign or a pledge it fulfills if it has one.\n3. Tick \"Acknowledgement sent\" if you have already thanked them.\n4. Click \"Save\".\n5. Click \"Send receipt\" on the row to email a tax receipt."
+   "text": "1. Open \"Giving\" and click \"+ Add Gift\".\n2. Enter the amount, date, type and payment method. Pick a campaign or a pledge it fulfills if it has one.\n3. Tick \"Acknowledgement sent\" if you have already thanked them.\n4. Click \"Save\".\n5. Click \"Send receipt\" on the row to email a tax receipt."
   },
   {
    "id": "help:donor-profile:4",
@@ -1199,7 +1199,7 @@
    "link": "/help/settings-tax-receipts",
    "route": "/app/settings?section=receipts",
    "screen": "settings:receipts",
-   "text": "Online gifts through your giving pages are receipted automatically. For a gift you record by hand, click \"Send receipt\" on the gift's row in the donor's Gifts & pledges tab.\nThe sample in \"Preview receipt\" is a single gift receipt for a made-up donor, not a year-end statement."
+   "text": "Online gifts through your giving pages are receipted automatically. For a gift you record by hand, click \"Send receipt\" on the gift's row in the donor's Giving tab.\nThe sample in \"Preview receipt\" is a single gift receipt for a made-up donor, not a year-end statement."
   },
   {
    "id": "help:settings-tax-receipts:3",
@@ -1789,7 +1789,7 @@
    "link": "/help/thank-a-gift",
    "route": null,
    "screen": null,
-   "text": "Tick \"Acknowledgement sent\" when you add the gift on the donor's Gifts & pledges tab, or tick Ack on the gift row later."
+   "text": "Tick \"Acknowledgement sent\" when you add the gift on the donor's Giving tab, or tick Ack on the gift row later."
   },
   {
    "id": "help:thank-a-gift:5",
@@ -1909,7 +1909,7 @@
    "link": "/help/year-end-receipts",
    "route": null,
    "screen": null,
-   "text": "1. Open the donor and go to \"Gifts & pledges\".\n2. Click \"Year-end statement\", choose the \"Tax year\", and click \"Generate & email\".\n3. It replaces any earlier statement for that year."
+   "text": "1. Open the donor and go to \"Giving\".\n2. Click \"Year-end statement\", choose the \"Tax year\", and click \"Generate & email\".\n3. It replaces any earlier statement for that year."
   },
   {
    "id": "help:year-end-receipts:5",
@@ -3347,7 +3347,7 @@
    "link": "/faq",
    "route": null,
    "screen": null,
-   "text": "The one-time setup fee is charged when you sign. Your plan's first charge is thirty days later, and you can cancel before then in two clicks."
+   "text": "On the first-charge date shown on your order. Unless your order names a different date, it is thirty days after signing. With an order, the one-time setup fee is added to that first charge, and nothing is charged the day you sign; on a checkout page without an order, the setup fee is charged that day. Cancel before the first charge, in two clicks, and you pay nothing."
   },
   {
    "id": "faq:9",

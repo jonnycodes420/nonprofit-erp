@@ -342,8 +342,10 @@ Steward pivoted from a full 11-tab nonprofit ERP to a focused **retention/stewar
 
 ## Stack
 - Frontend: React 18 + Vite → deployed on Vercel
-- Backend: Node + Express → deployed on Railway
-- Database: Supabase PostgreSQL
+- Backend: Node + Express → deployed on Railway (the app, the worker and the uploaded-file bucket)
+- Database: Supabase PostgreSQL in production (US East, through Supabase's connection pooler); staging's database is
+  Railway's own Postgres. HONEST-10 read this from the deploy config (the database host name only) on 8 Dec 2026, and
+  the Terms, the Privacy policy and `shared/subprocessors.js` say the same: Supabase holds the database, Railway runs the app.
 - Auth: JWT written directly to localStorage (npe_token, npe_user, npe_org)
 - AI: Anthropic SDK (claude-sonnet-4-6) — used for specific, narrow tasks throughout the app; there is no general-purpose chat interface (see "Strategic pivot" above)
 - Email: Resend HTTP API (noreply@stewardapp.dev)
@@ -360,8 +362,7 @@ Steward pivoted from a full 11-tab nonprofit ERP to a focused **retention/stewar
 ## Required Environment Variables
 ### Backend (Railway)
 - `ANTHROPIC_API_KEY` — claude-sonnet-4-6
-- `SUPABASE_URL` — Supabase project URL
-- `SUPABASE_KEY` — Supabase service role key
+- `DATABASE_URL` — the Postgres connection string (Supabase's pooler in production). The old `SUPABASE_URL` / `SUPABASE_KEY` client is gone: `db.js` talks to Postgres through `pg` (`server/db/pool.js`).
 - `JWT_SECRET` — JWT signing secret
 - `RESEND_API_KEY` — Resend API key for email campaigns
 - `STRIPE_SECRET_KEY` — Stripe secret key used for **DONATION processing** (connected-account charges + `/stripe/webhook`). In production this is a **LIVE** key.
@@ -415,7 +416,7 @@ Decided 2026-07-16 (BUILD-04 Strike 4): use a free external ping service rather 
 - /client/src/api.js — apiFetch, streamAI, adaptData helpers
 - /server.js — Express backend (all routes)
 - /auth.js — auth middleware (requireAuth, requireAdmin)
-- /db.js — Supabase client
+- /db.js — the Postgres pool and query helpers (`pg`, `server/db/`)
 
 ## Key files
 - client/src/components/Donors.jsx — donor list + ALL importers; `DonorImport` is now exported (was module-private) so WelcomePage's onboarding flow can reuse it directly as the import step's centerpiece
