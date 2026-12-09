@@ -697,15 +697,22 @@ app.get("/events/:id/kiosk", requireAuth, wrap(async (req, res) => {
   // EVENTS-3: the count is the event page's own, by party (a household once),
   // from shared/numbers/events.js; the people are said beside it.
   for (const g of guests) g.in = g.status === "attended" || !!g.checked_in_at;
-  const [F] = await require("../../shared/numbers/events").eventFigures(query, orgId, { ids: [event.id] });
+  // HONEST-11 item 2: the count is read with the org's today, as the event page's Came is (HONEST-8: nobody has
+  // come to a day still ahead). Without it a future event read "Came 0" beside "1 of 1 checked in".
+  const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
+  const [F] = await require("../../shared/numbers/events").eventFigures(query, orgId, { ids: [event.id], asOf: today });
+  const dayAhead = !!(F && !F.past);
+  const early = dayAhead ? guests.filter(g => g.in).length : 0;
   const inCount = F ? F.counts.came.parties : 0, expected = F ? F.counts.registered.parties : 0;
   const inPeople = F ? F.counts.came.people : 0, expectedPeople = F ? F.counts.registered.people : 0;
-  const noDoor = guests.filter(g => g.in && !g.checked_in_at).length;
+  const noDoor = dayAhead ? 0 : guests.filter(g => g.in && !g.checked_in_at).length;
   // EVENTS-4 item 3: the search also finds the invited and the waiting (server/events/doorSearch.js).
   const others = await require("./doorSearch").doorOthers(query, orgId, event.id);
   res.json({ event, guests, levels, others, checkedIn: inCount, expected, people: { checkedIn: inPeople, expected: expectedPeople },
     sentence: `${inCount} of ${expected} checked in${expectedPeople !== expected ? ` (${inPeople} of ${expectedPeople} people)` : ""}.`
-      + (noDoor ? ` ${noDoor === inCount ? (noDoor === 1 ? "They were" : "All of them were") : `${noDoor} of them ${noDoor === 1 ? "was" : "were"}`} marked as attending without a time at the door, from an import or by hand.` : "") });
+      + (noDoor ? ` ${noDoor === inCount ? (noDoor === 1 ? "They were" : "All of them were") : `${noDoor} of them ${noDoor === 1 ? "was" : "were"}`} marked as attending without a time at the door, from an import or by hand.` : "")
+      + (early ? ` The event's day hasn't come, so nobody has come yet; ${early === 1 ? "one guest was" : `${early} guests were`} marked in early and will count as came on the day.` : ""),
+    early });
 }));
 
 app.post("/events/:id/check-in", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -910,13 +917,16 @@ app.post("/events", requireAuth, checkWriteAccess, async (req, res) => {
     const orgId = req.user.orgId;
     const { name, eventType, date, endDate, location, description, capacity, cost, goalAmount } = req.body;
     if (!name || !eventType || !date) return res.status(400).json({ error: "name, eventType, date required" });
+    // HONEST-11 item 2: New event carries a goal now; the same rule as Edit's.
+    const goal = goalAmount === undefined || goalAmount === null || goalAmount === "" ? null : Number(goalAmount);
+    if (goal !== null && !(Number.isFinite(goal) && goal >= 0)) return res.status(400).json({ error: "A goal is an amount of zero or more.", code: "bad_goal" });
     const FR = require("../forms/refuse"); if (FR.refuse(res, (await FR.checks()).eventDatesProblem(date, endDate))) return;   // SAFE-5 item 6
     const id = newId("evt");
     await run(
       `INSERT INTO events (id, org_id, name, event_type, date, end_date, location, description, capacity, cost, goal_amount, created_by, created_by_name)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [id, orgId, name, eventType, date, endDate || null, location || null, description || null, capacity || null, parseFloat(cost) || 0,
-       goalAmount === undefined || goalAmount === null || goalAmount === "" ? null : parseFloat(goalAmount) || null,
+       goal || null,
        actor(req).id, actor(req).name]
     );
     // PARITY-2 Part 3: a start and an end time may come with the new event.

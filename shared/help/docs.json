@@ -430,10 +430,17 @@
    {
     "h": "Put someone on a level",
     "steps": [
-     "Open the person's record and find \"Membership\". If they are \"Not a member yet.\", click \"Add a membership\".",
-     "Choose the level and answer \"How was it paid?\".",
-     "Click \"Record membership\". To renew someone, click \"Renew\", then \"Record renewal\".",
+     "On this screen, click \"Add a member\" above the Members list, find the person by name, choose the level and answer \"How was it paid?\", then click \"Record membership\".",
+     "Or open the person's record and find \"Membership\" on the Giving tab. If they are \"Not a member yet.\", click \"Add a membership\", choose the level and answer \"How was it paid?\", then click \"Record membership\". If no level is for sale yet, add one here first.",
+     "To renew someone, open their record and click \"Renew\", then \"Record renewal\".",
      "\"Member card (PDF)\" makes a printable card for them."
+    ]
+   },
+   {
+    "h": "Download the list",
+    "steps": [
+     "Click \"Download PDF\" beside the Members heading for the list as it shows, with the same filter and order: each member, their level, status, when they joined and when it expires.",
+     "\"Directory CSV\" gives the member directory as a spreadsheet."
     ]
    },
    {
@@ -686,6 +693,59 @@
     "h": "What Steward doesn't do here",
     "p": [
      "Steward never changes an amount, a frequency or a card itself: anything that moves money is an invitation the donor completes. Whether a card is updated automatically depends on the card network and on your own Stripe account; a card that is not updated still goes to failed-card recovery. Recurring gifts here are the ones running through your Stripe account; sustainers from an imported file are shown separately as \"Sustainers from your file\"."
+    ]
+   }
+  ]
+ },
+ {
+  "slug": "refunds-and-chargebacks",
+  "title": "Refunds and chargebacks",
+  "summary": "Record a refund on a gift, undo one recorded by mistake, and what Steward does when a card gift is disputed (a chargeback).",
+  "screens": [],
+  "route": "/donors",
+  "aliases": [
+   "undo-a-refund",
+   "refunds",
+   "undo-refund"
+  ],
+  "sections": [
+   {
+    "h": "What a refund does",
+    "p": [
+     "A refund is money that went back to the donor. Steward keeps the gift as it was and adds a refund row under it, with a minus amount. Totals take the refund off. The gift stops counting as a gift only when all of it is refunded. Its receipt is voided, and a new one is made for what is left, if anything is."
+    ]
+   },
+   {
+    "h": "Record a refund",
+    "steps": [
+     "Open the person's record, then the Giving tab.",
+     "On the gift's row, click \"Refund\".",
+     "Type the amount (the whole of what is left, or part), the day, and why.",
+     "Click to record it. For a card gift through Stripe, Steward asks once more, naming the amount, and then the money goes back to the card in Stripe too."
+    ]
+   },
+   {
+    "h": "Undo a refund",
+    "p": [
+     "A refund can be undone for 30 days after it was recorded. A refund that went back to a card through Stripe can't be undone from Steward, because the money already left; the row says so. To correct it, record a new gift."
+    ],
+    "steps": [
+     "Open the person's record, then the Giving tab.",
+     "On the refund row, the one with the minus amount, click \"Undo refund\".",
+     "Say why it is being undone, then click \"Undo refund\".",
+     "The refund row goes and the gift counts again. Its receipt comes back as it was, unless a receipt for this gift already went to the donor since the refund."
+    ]
+   },
+   {
+    "h": "Chargebacks (disputes)",
+    "p": [
+     "When a donor's bank disputes a card gift, Stripe tells Steward. The gift is flagged as disputed and a task is made for your team, but nothing is taken off yet, because the money is only held while the bank decides. If the dispute is lost, the gift comes off the same way a full refund does and its receipt is voided. If it is won, the flag clears and the gift stays."
+    ]
+   },
+   {
+    "h": "What Steward doesn't do here",
+    "p": [
+     "Steward doesn't answer a dispute for you: evidence goes to the bank through your Stripe account. It doesn't email the donor about a refund on its own."
     ]
    }
   ]

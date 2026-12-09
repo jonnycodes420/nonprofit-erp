@@ -18,5 +18,7 @@ export function eventEditForm(event = {}) {
     startTime: timeOf(e.start_time), endTime: timeOf(e.end_time),
     location: e.location || "", description: e.description || "", capacity: e.capacity || "",
     status: e.status, revenue: e.revenue || 0, cost: e.cost || 0, notes: e.notes || "",
+    // HONEST-11 item 2: the goal is edited here too ("" clears it).
+    goalAmount: e.goal_amount == null ? "" : String(e.goal_amount),
   };
 }

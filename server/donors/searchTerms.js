@@ -79,8 +79,21 @@ function readPersonGifts(q) {
   return name.length >= 2 ? name : null;
 }
 
-function readSearch(q) {
-  return { amount: readAmount(q), date: readDate(q), personGifts: readPersonGifts(q) };
+// HONEST-11 item 5: the references Steward tells people to quote. The confirmation page and its email give a donor
+// the gift's own reference ("G-80B4A3C9", server/give/confirmation.js giftRef: the first eight characters of the
+// gift's id), and Stripe's own records name the payment ("pi_3Uk…"). Either one finds its gift.
+//   "G-80B4A3C9" -> { gift: "80B4A3C9" }     "pi_3UkfrD4s…" -> { stripe: "pi_3UkfrD4s…" }
+function readReference(q) {
+  const s = String(q || "").trim();
+  const g = s.match(/^G-([0-9A-Za-z]{8})$/i);
+  if (g) return { gift: g[1].toUpperCase() };
+  const st = s.match(/^((?:pi|ch|py|in|cs|sub|re)_[0-9A-Za-z_]{6,})$/);
+  if (st) return { stripe: st[1] };
+  return null;
 }
 
-module.exports = { readSearch, readDate, readAmount, readPersonGifts };
+function readSearch(q) {
+  return { amount: readAmount(q), date: readDate(q), personGifts: readPersonGifts(q), ref: readReference(q) };
+}
+
+module.exports = { readSearch, readDate, readAmount, readPersonGifts, readReference };

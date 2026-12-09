@@ -15,10 +15,14 @@ Memberships sits under Fundraising, in Campaigns & pages, and has its own entry 
 4. Add a sentence or two for the card on your membership page, then click "Save level".
 
 ## Put someone on a level
-1. Open the person's record and find "Membership". If they are "Not a member yet.", click "Add a membership".
-2. Choose the level and answer "How was it paid?".
-3. Click "Record membership". To renew someone, click "Renew", then "Record renewal".
+1. On this screen, click "Add a member" above the Members list, find the person by name, choose the level and answer "How was it paid?", then click "Record membership".
+2. Or open the person's record and find "Membership" on the Giving tab. If they are "Not a member yet.", click "Add a membership", choose the level and answer "How was it paid?", then click "Record membership". If no level is for sale yet, add one here first.
+3. To renew someone, open their record and click "Renew", then "Record renewal".
 4. "Member card (PDF)" makes a printable card for them.
+
+## Download the list
+1. Click "Download PDF" beside the Members heading for the list as it shows, with the same filter and order: each member, their level, status, when they joined and when it expires.
+2. "Directory CSV" gives the member directory as a spreadsheet.
 
 ## Share your membership page
 1. Click "Copy page link" or "Open page". Your membership page lists every level that is for sale and not hidden, in the order shown here.

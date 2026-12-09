@@ -117,6 +117,16 @@ function reasonsOf(card, facts = {}) {
 
 const isFileCard = c => c.kind === "statements" || c.mode === "file";
 
+// HONEST-11 item 3 (fleet: Constant Contact and Xero read "Needs attention, connecting turned off" in the list and
+// "Connected" in the detail). "Connecting turned off" is a fact about the deployment (the provider's app settings),
+// not about the org's connection, and the process that runs the daily check (the worker) does not hold those
+// settings, so on staging every check stored it while the web process, which does, read the card as fine. The badge
+// rested on the stored check and the sentence under it on the live read. So a check never stores a deployment fact,
+// and a stored one (rows written before this build) is read back without it: the live read, on every request, is
+// the one place that says whether connecting is on.
+const LIVE_ONLY = new Set(["connecting turned off"]);
+const storable = reasons => (reasons || []).filter(r => !LIVE_ONLY.has(String(r)));
+
 // ── THE ONE BADGE ──────────────────────────────────────────────────────────
 // `checks` are this card's newest runs, newest first ({ at, ok, reasons, counts }).
 function badgeOf(card, { reasons = [], checks = [], now = null, example = false } = {}) {
@@ -196,8 +206,10 @@ async function recentChecks(query, orgId, per = 3, { now = null } = {}) {
   const by = {};
   for (const r of rows) {
     const checkedAt = new Date(r.checked_at).toISOString();
-    const chk = { at: checkedAt, ok: r.ok === true,
-      reasons: (Array.isArray(r.reasons) ? r.reasons : []).map(x => liveReason(String(x), { checkedAt, tz, today })),
+    const stored = Array.isArray(r.reasons) ? r.reasons : [];
+    const kept = storable(stored);
+    const chk = { at: checkedAt, ok: r.ok === true || (stored.length > 0 && kept.length === 0),
+      reasons: kept.map(x => liveReason(String(x), { checkedAt, tz, today })),
       counts: r.counts && typeof r.counts === "object" ? r.counts : {} };
     chk.sentence = checkSentence(chk);
     (by[r.card_key] = by[r.card_key] || []).push(chk);
@@ -240,7 +252,7 @@ async function checkOrg(deps, orgId, { now = new Date() } = {}) {
   let n = 0;
   for (const card of body.cards) {
     if (!card.connected || isFileCard(card)) continue;
-    const reasons = card.reasons || [];
+    const reasons = storable(card.reasons);
     await deps.run(
       `INSERT INTO connection_checks (org_id, card_key, checked_at, ok, reasons, counts, created_by, created_by_name)
        VALUES (?, ?, ?::timestamptz, ?, ?::jsonb, ?::jsonb, ?, ?)`,
@@ -279,4 +291,4 @@ function mailboxBadge(p, { demo = false, row = null, now = null } = {}) {
 }
 
 module.exports = { storedReasons, liveReason, ensureCheckTable, mailboxBadge, reasonsOf, badgeOf, countsOf, checkSentence, recentChecks, weekCounts,
-  runChecks, checkOrg, LABEL, DEFINITION, DAY_MS, ACTOR, isFileCard };
+  runChecks, checkOrg, LABEL, DEFINITION, DAY_MS, ACTOR, isFileCard, LIVE_ONLY, storable };

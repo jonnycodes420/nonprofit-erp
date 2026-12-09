@@ -63,7 +63,7 @@ async function read(query, orgId) {
     CONCIERGE.waitingBookingFiles(query, orgId),
     reach(query, orgId),
     safe(query(`SELECT 1 AS y FROM mailbox_connections WHERE org_id = ? AND status <> 'disconnected' LIMIT 1`, [orgId])),
-    safe(query(`SELECT 1 AS y FROM bookkeeping_connections WHERE org_id = ? AND status = 'active' LIMIT 1`, [orgId])),
+    safe(require("./booksLink").quickbooksLink(query, orgId).then(r => [r])),   // HONEST-11: a QuickBooks link, never any books link
   ]);
   const skipped = new Set(list(g && g.skipped).filter(s => ORDER.includes(s)));
   const confirmed = new Set(list(g && g.confirmed).filter(s => CONFIRMED_BY_CONTINUE.has(s)));

@@ -31,6 +31,7 @@ import MergeFunds from "./finance/MergeFunds";   // TRUTH-3: funds are a managed
 import PostToBooks from "./finance/PostToBooks";   // LEDGER-3: a waiting gift can post, with Undo
 import { FinFundCards, Definitions4 } from "./finance/FundCards";   // NUMBERS-8: the fund cards and their dialog, one module
 import { Figure } from "./Figure";   // TRUTH-3: the ledger's three figures open their gifts
+import PayoutLineWho from "./finance/PayoutLineWho";   // HONEST-11 item 4: an unmatched charge records as a gift
 import LedgerFoot from "./finance/LedgerFoot";   // NUMBERS-11 item 3: the gifts in no bucket, so the three foot
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { ConnectionLines, FlowWord } from "./connections/flowParts";   // HONEST-1, HONEST-2
@@ -472,14 +473,15 @@ function PayoutsView({ onNavigate, openId, onOpen }) {
   const s = useStripeSummary();
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
+  const [rev, setRev] = useState(0);   // HONEST-11 item 4: a line recorded as a gift re-reads the payout
   useEffect(() => {
     if (!openId) { setD(null); return; }
-    let alive = true; setD(null); setErr("");
+    let alive = true; if (!rev) setD(null); setErr("");
     apiFetch(`/finance/payout-lines?payout=${encodeURIComponent(openId)}`)
       .then(r => { if (alive) setD(r); })
       .catch(e => { if (alive) setErr(errorMessage(e, "Steward could not open that payout.")); });
     return () => { alive = false; };
-  }, [openId]);
+  }, [openId, rev]);
 
   if (!s) return <Card><div style={{ fontSize:12, color:T.ink3 }}>Checking your Stripe payouts…</div></Card>;
   if (!s.connected) return <ConnectStripeCard onNavigate={onNavigate}/>;
@@ -525,10 +527,7 @@ function PayoutsView({ onNavigate, openId, onOpen }) {
                 <tr key={r.id} data-testid="payout-line" style={{ borderTop:"1px solid "+T.bg3 }}>
                   <td style={{ padding:"8px" }}>{KIND_LABEL[r.kind] || r.kind}</td>
                   <td style={{ padding:"8px" }}>
-                    {r.donorId
-                      ? <DonorLink id={r.donorId} onOpen={onNavigate ? () => onNavigate("donors", { selectDonorId: r.donorId }) : undefined}
-                          data-testid="payout-donor" style={{ color:T.greenMid, fontWeight:700 }}>{r.donorName}</DonorLink>
-                      : <span style={{ color:T.ink3 }}>{r.kind === "fee" ? "Stripe" : "Not a gift on file"}</span>}
+                    <PayoutLineWho r={r} onNavigate={onNavigate} onRecorded={() => setRev(n => n + 1)} />
                   </td>
                   <td style={{ padding:"8px", textAlign:"right" }}>{fmtFull(r.grossCents / 100)}</td>
                   <td style={{ padding:"8px", textAlign:"right", color:T.ink3 }}>{r.feeCents ? fmtFull(-r.feeCents / 100) : ""}</td>

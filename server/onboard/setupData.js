@@ -121,7 +121,7 @@ async function gifts(query, orgId) {
 // QuickBooks and email: the account each is linked as.
 async function connections(query, orgId, userId) {
   const [[qb], mine, anyone, [o]] = await Promise.all([
-    safe(query(`SELECT realm_id, connected_by_name, created_at FROM bookkeeping_connections WHERE org_id = ? AND vendor = 'quickbooks' AND status = 'active' LIMIT 1`, [orgId])),
+    safe(require("./booksLink").quickbooksLink(query, orgId).then(r => [r])),   // HONEST-11: the same rule as the step's done
     safe(query(`SELECT provider, address FROM mailbox_connections WHERE org_id = ? AND user_id = ? AND status <> 'disconnected' ORDER BY provider`, [orgId, userId])),
     safe(query(`SELECT COUNT(*)::int AS n FROM mailbox_connections WHERE org_id = ? AND status <> 'disconnected'`, [orgId])),
     query(`SELECT qbo_sync_enabled FROM orgs WHERE id = ?`, [orgId]),
