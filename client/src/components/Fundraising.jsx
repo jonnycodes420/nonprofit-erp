@@ -97,13 +97,13 @@ function Thermometer({ raised, goal, percent, rawPercent, over, paceState, paceL
 }
 
 // FLOWS-2: a tile with a `source` opens the rows behind its figure, in place.
-function StatTile({ label, value, sub, accent, onClick: go, ariaLabel, source, definition, figure, onOpenPerson, period }) {
+export function StatTile({ label, value, sub, accent, onClick: go, ariaLabel, source, definition, figure, onOpenPerson, period }) {
   const [rowsOpen, setRowsOpen] = useState(false);
   const onClick = source && source.key ? () => setRowsOpen(true) : go;
   return (
     <div {...interactive(onClick, { label: ariaLabel || label })} data-source-key={source && source.key ? source.key : undefined}
       style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", borderLeft: `3px solid ${accent || T.bg3}`, boxShadow: T.shadow, display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-      <span style={{ fontSize: 10, fontWeight: 800, color: T.ink3 }}>{label}</span>
+      <span style={{ fontSize: 10, fontWeight: 800, color: T.ink3 }}>{label}{definition && !(source && source.key) && <span tabIndex={0} data-testid="fr-tile-def" title={definition} aria-label={definition} onClick={e => e.stopPropagation()} style={{ marginLeft: 5, fontSize: 9, fontWeight: 700, border: `1px solid ${T.bg3}`, borderRadius: 99, width: 13, height: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "help" }}>?</span>}</span>{/* HONEST-10b: a tile with no rows panel shows its sentence here */}
       <span style={{ fontSize: 26, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.05, letterSpacing: "-0.02em" }}>{value}</span>
       {sub && <span style={{ fontSize: 12, color: T.ink3, lineHeight: 1.4 }}>{sub}</span>}
       {period && <MoneyPeriod {...period} />}

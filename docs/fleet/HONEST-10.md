@@ -30,7 +30,7 @@
    and /status's Stripe gift sync stays Working, naming the removal. **Off the path:** undo the delete (the toast, or the
    gift's trash). The removal line goes and the gift is simply a gift again.
 3. **(Read only.)** Fundraising → Overview's Live giving pages equals the number of cards marked Live on Campaigns &
-   pages. Hover its "?".
+   pages. Hover its "?". (HONEST-10b drew that "?"; before it, the sentence was in the API only.)
 4. **(Read only.)** Recurring → "Change this month" → hover "?". New and Canceled count only plans whose person is still
    on file.
 5. **(Needs a write: org_stagewalk.)** Volunteers: log 1 hour for a made-up volunteer, erase them (profile → Erase,

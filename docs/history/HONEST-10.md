@@ -50,3 +50,8 @@ origin/main (a detached worktree on its own database) and was red there.
    - "Meetings by staff member" sits below the dashboard or report that is open.
    - A mailing draft started by staff could only be deleted by an admin. Any user who can write can now delete a draft,
      into the trash with Undo; anything past draft stays admin-only.
+
+**HONEST-10b, found by the post-merge staging walk.** The Live giving pages tile's sentence reached the API but not the
+screen: `StatTile` drew a definition only inside its rows panel, and this tile has no rows source. The tile now draws a
+"?" with the sentence whenever it has no panel to hold it. The fleet test renders the real `StatTile` (esbuild, as
+devboard1 does), because an API check could not see the drawn shape; with `StatTile` exported but no "?", it is red.
