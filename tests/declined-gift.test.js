@@ -76,10 +76,13 @@ async function totals() {
 
 (async () => {
   const mock = await stripeMock(), mailSink = await sink();
-  for (const t of ["recurring_subscriptions", "gift_starts", "gifts", "interactions", "fin_transactions", "tasks", "donors", "users"]) {
-    await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
+  const [{ run0 }] = await q("SELECT NOW() AS run0");   // audit rows are append-only: count only this run's
+  // A rerun clears the last run's fixture: every table that references orgs, in passes (they reference each other).
+  const refs = (await q(`SELECT DISTINCT conrelid::regclass::text AS t FROM pg_constraint WHERE contype='f' AND confrelid='orgs'::regclass`)).map(r => r.t);
+  for (let pass = 0; pass < 4; pass++) {
+    for (const t of ["recurring_subscriptions", "gift_starts", ...refs]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
+    if (await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).then(() => true, () => false)) break;
   }
-  await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,stripe_account_id,emails_enabled)
            VALUES ($1,'Declined Gift Org','m3dec',1,'active','growth',$2,true)`, [ORG, ACCT]);
   await q("UPDATE orgs SET onboarded_at=NOW() WHERE id=$1", [ORG]);
@@ -109,7 +112,7 @@ async function totals() {
   ok("recorded: ONE follow-up task, 'Their card was declined on <date>. Reach out?', carrying the start",
     tasks.length === 1 && /^Their card was declined on [A-Z][a-z]+ \d{1,2}, \d{4}\. Reach out\?$/.test(tasks[0].title) && tasks[0].gift_start_id === "gs_m3_month" && tasks[0].done === 0,
     tasks.map(t => t.title));
-  const audit = await q(`SELECT * FROM fin_audit_log WHERE org_id=$1 AND action='declined'`, [ORG]);
+  const audit = await q(`SELECT * FROM fin_audit_log WHERE org_id=$1 AND action='declined' AND created_at >= $2`, [ORG, run0]);
   ok("recorded: ONE audit row, actor system:stripe-webhook, on the person, saying no gift was recorded",
     audit.length === 1 && audit[0].user_id === "system:stripe-webhook" && audit[0].entity_id === pid && /No gift was recorded/.test(audit[0].summary), audit.map(a => [a.user_id, a.summary]));
   const lines = await q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2`, [ORG, pid]);
@@ -126,8 +129,8 @@ async function totals() {
   const [gs2] = await q(`SELECT decline_count, decline_reason FROM gift_starts WHERE id='gs_m3_month'`);
   const again = await q(`SELECT (SELECT COUNT(*)::int FROM tasks WHERE org_id=$1 AND donor_id=$2) t,
                                 (SELECT COUNT(*)::int FROM recurring_subscriptions WHERE org_id=$1 AND donor_id=$2) p,
-                                (SELECT COUNT(*)::int FROM fin_audit_log WHERE org_id=$1 AND action='declined') a,
-                                (SELECT COUNT(*)::int FROM donors WHERE org_id=$1 AND email ILIKE $3) d`, [ORG, pid, NEW_EMAIL]);
+                                (SELECT COUNT(*)::int FROM fin_audit_log WHERE org_id=$1 AND action='declined' AND created_at >= $4) a,
+                                (SELECT COUNT(*)::int FROM donors WHERE org_id=$1 AND email ILIKE $3) d`, [ORG, pid, NEW_EMAIL, run0]);
   ok("a redelivered event changes nothing; a second declined try counts (2) without a second task, plan, row or person",
     gs2.decline_count === 2 && /not enough money/.test(gs2.decline_reason) && again[0].t === 1 && again[0].p === 1 && again[0].a === 1 && again[0].d === 1, { gs2, again: again[0] });
 
