@@ -203,9 +203,15 @@ export default function TermsPage() {
               <td style={S.td}>United States</td>
             </tr>
             <tr>
+              <td style={S.td}><strong>Supabase</strong></td>
+              <td style={S.td}>hosting the Service&apos;s database</td>
+              <td style={S.td}>every record you store in Steward: people, gifts, notes, users and settings, encrypted in transit and at rest</td>
+              <td style={S.td}>United States</td>
+            </tr>
+            <tr>
               <td style={S.td}><strong>Railway</strong></td>
-              <td style={S.td}>hosting the Service and its database</td>
-              <td style={S.td}>everything you store in Steward, encrypted in transit and at rest</td>
+              <td style={S.td}>running the Service, and storing the files you upload</td>
+              <td style={S.td}>everything Steward processes while it runs, its application logs, and uploaded files (photos, check images, logos, grant documents), encrypted in transit and at rest</td>
               <td style={S.td}>United States</td>
             </tr>
             <tr>
