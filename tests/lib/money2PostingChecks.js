@@ -18,7 +18,7 @@ async function money2Postings({ ok, api, q, freshOrg, surfaces }) {
   const tok = await freshOrg(ORG, "Money two postings (test)");
   const one = async (sql, a) => (await q(sql, a))[0] || {};
   const PS = (() => { try { return require("../../server/finance/postingState"); } catch (_) { return null; } })();   // missing on main: that check fails, the rest run
-  const stamp = Date.now().toString(36);
+  const stamp = Math.random().toString(36).slice(2, 10);
   const runId = `imp_m2_${stamp}`;
   const people = ["Wilhelmina Thorncastle", "Bartholomew Quayle"].map((name, i) => ({ name, email: `m2.${i}.${stamp}@money2.invalid` }));
   const imp = await api("POST", "/donors/import-combined", tok, { donors: people,

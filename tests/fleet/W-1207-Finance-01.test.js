@@ -18,7 +18,7 @@ const { freshOrg, run } = require("./lib/org");
 const ORG = "org_fleet_w1207f01";
 run(async () => {
   const tok = await freshOrg(ORG, "Fleet W-1207-Finance-01 (test)");
-  const runId = "imp_fleet_w1207f01_" + Date.now().toString(36);
+  const runId = "imp_fleet_w1207f01_" + Math.random().toString(36).slice(2, 10);
   await api("POST", "/donors/import-combined", tok, { donors: [{ name: "Octavian Merriweather", email: "octavian.m@fleet.invalid" }, { name: "Seraphina Dunleavy", email: "seraphina.d@fleet.invalid" }],
     gifts: [{ donorIndex: 0, amount: 50, date: "2026-12-05", type: "cash", externalId: runId + "a" }, { donorIndex: 1, amount: 5.55, date: "2026-12-05", type: "cash", externalId: runId + "b" }], importId: runId });
   await api("POST", "/imports", tok, { id: runId, name: "wave-16.csv", sourceFilename: "wave-16.csv", shape: "gift_file_with_donors", rowsIn: 2, donorsCreated: 2, giftsCreated: 2, dollars: 55.55 });

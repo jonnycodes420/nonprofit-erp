@@ -31,7 +31,7 @@ function postingState(b) {
 
 // What the batch posted, in words: "1,000 gifts, $5,000" or, for a refund's posting, "1 refund, $4 back".
 function postingWords(b) {
-  const n = Number(b.gift_count) || 0, c = Number(b.cents) || 0;
+  const n = b.gift_count ?? 0, c = b.cents ?? 0;   // numbers: every reader's SELECT casts them (::int, ::float8)
   if (c < 0 && n === 0) return `1 refund, ${usd(-c)} back`;
   return `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"}, ${usd(c)}`;
 }
@@ -39,7 +39,7 @@ function postingWords(b) {
 // The batches Finance and Recent changes show: newest first, live or undone, each with its state.
 async function recentPostings(query, orgId, { limit = 5, by = null, days = null } = {}) {
   const rows = await query(
-    `SELECT b.id, b.gift_count, b.cents, b.created_at, b.created_by, b.created_by_name, b.undone_at, b.undone_by_name, ${ROWS_LEFT("b")} AS rows_left
+    `SELECT b.id, b.gift_count::int AS gift_count, b.cents::float8 AS cents, b.created_at, b.created_by, b.created_by_name, b.undone_at, b.undone_by_name, ${ROWS_LEFT("b")} AS rows_left
        FROM ledger_post_batches b
       WHERE b.org_id = ?${by ? " AND b.created_by = ?" : ""}${days ? ` AND b.created_at > NOW() - INTERVAL '${Number(days)} days'` : ""}
       ORDER BY b.created_at DESC LIMIT ${Number(limit) || 5}`, by ? [orgId, by] : [orgId]);

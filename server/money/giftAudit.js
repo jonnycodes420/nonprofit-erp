@@ -15,7 +15,7 @@
 "use strict";
 const M = require("../../middleware/auditTrail");
 const { newId } = require("../shared/newId");
-const { formatCentsPlain: usd } = require("./money");
+const { formatCentsPlain: usd, storedCentsOr0 } = require("./money");
 
 const DOOR_NAMES = {
   stripe_webhook: "Stripe (online)", giving_page: "Giving page (Stripe)", recurring: "Recurring gift (Stripe)", pos: "Point of sale",
@@ -46,7 +46,7 @@ function systemActor({ door, actorId, actorName }) {
 async function afterGift(q, { orgId, giftId, donorId, amount, date, door, actorId, actorName, posted }) {
   if (requestFiles()) return { filed: "request" };
   const who = systemActor({ door, actorId, actorName });
-  const cents = Math.round((Number(amount) || 0) * 100);
+  const cents = storedCentsOr0(amount);
   const refund = cents < 0;
   try {
     const store = M.auditContext.getStore(), req = store && store.req;
@@ -54,7 +54,7 @@ async function afterGift(q, { orgId, giftId, donorId, amount, date, door, actorI
       orgId, actorId: who.id, actorName: who.name, actorKind: "system",
       action: refund ? "refunded" : "created", entityType: "gift", entityId: giftId,
       entityLabel: refund ? `${usd(-cents)} refund` : `${usd(cents)} gift`,
-      changes: { amount: Number(amount), date: date || null, door: door || null, donor_id: donorId || null },
+      changes: { amount: cents / 100, date: date || null, door: door || null, donor_id: donorId || null },
       before: null, after: null,
       summary: refund ? `Recorded a ${usd(-cents)} refund (${who.name}).` : `Recorded a ${usd(cents)} gift (${who.name}).`,
       recordCount: 1, method: req ? req.method : null, path: req ? (req.originalUrl || req.path || null) : null, status: null, ip: null,
