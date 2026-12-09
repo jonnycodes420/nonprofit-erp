@@ -17,7 +17,7 @@ const http = require("http");
 const bcrypt = require("bcryptjs");
 const Stripe = require("stripe");
 const { BASE, ok, summary, q, closeDb, SINK_PORT, STRIPE_MOCK_PORT } = require("./helpers");
-const { testNow } = require("./clock");
+const { testNow, civilDay } = require("./clock");
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
 const stripeLib = new Stripe("sk_test_dummy");
@@ -69,7 +69,7 @@ async function totals() {
   const RP = require("../shared/numbers/recurringPlans");
   const [g] = await q(`SELECT COUNT(*)::int n, COALESCE(SUM(amount),0)::numeric s FROM gifts WHERE org_id=$1`, [ORG]);
   const [d] = await q(`SELECT COALESCE(SUM(total_giving),0)::numeric t, COALESCE(SUM(gift_count),0)::int c FROM donors WHERE org_id=$1`, [ORG]);
-  const today = new Date(testNow()).toISOString().slice(0, 10);
+  const today = civilDay();
   const h = await RP.recurringHeadline(qq, ORG, today);
   return { gifts: g.n, giftSum: String(g.s), donorTotal: String(d.t), donorCount: d.c, plans: h.plans, monthlyCents: h.monthlyCents };
 }

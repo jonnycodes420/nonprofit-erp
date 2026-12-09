@@ -86,7 +86,7 @@ const MERGE_REFS = [
   ["public_filings", "donor_id"], ["recurring_proposals", "donor_id"], ["recurring_subscriptions", "donor_id"],
   ["screening_results", "donor_id"], ["sequence_enrollments", "donor_id"],
   ["sequence_sends", "donor_id"], ["supporter_links", "person_id"], ["supporter_sessions", "person_id"],
-  ["survey_responses", "donor_id"], ["tasks", "donor_id"], ["thank_you_drafts", "donor_id"], ["threads", "donor_id"],
+  ["survey_responses", "donor_id"], ["gift_starts", "donor_id"], ["tasks", "donor_id"], ["thank_you_drafts", "donor_id"], ["threads", "donor_id"],
   ["tribute_notices", "donor_id"], ["video_thanks", "donor_id"], ["volunteer_applications", "person_id"],
   ["volunteer_credentials", "person_id"], ["volunteer_group_members", "person_id"],
   ["volunteer_groups", "contact_person_id"], ["volunteer_magic_links", "person_id"], ["volunteer_notes", "person_id"],

@@ -658,7 +658,7 @@ app.post("/stripe/webhook", (req, res, next) => stripeWebhookRaw(req, res, err =
         }
       }
     }
-    await DG.onEvent(event, { stripe });   // MONEY-3 item 1: a declined card leaves a record; a later success closes it. Sends nothing.
+    if (event.type === "payment_intent.payment_failed" || DG.closesDecline(event)) await DG.onEvent(event, { stripe });   // MONEY-3 item 1: a declined card leaves a record; a later success closes it. Sends nothing.
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;
       if (session.mode === "subscription") {

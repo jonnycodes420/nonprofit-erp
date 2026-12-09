@@ -203,9 +203,10 @@ async function gaveAfterDecline(event) {
 }
 
 // The one call routes/webhooks.js makes: a declined first payment is recorded; a later success on the same checkout closes it.
+const closesDecline = event => event.type === "checkout.session.completed" || event.type === "payment_intent.succeeded";
 async function onEvent(event, { stripe } = {}) {
   if (event.type === "payment_intent.payment_failed") return recordDeclinedAttempt(event, { stripe });
-  if (event.type === "checkout.session.completed" || event.type === "payment_intent.succeeded") return gaveAfterDecline(event);
+  if (closesDecline(event)) return gaveAfterDecline(event);
 }
 
-module.exports = { onEvent, recordDeclinedAttempt, gaveAfterDecline, planNeverStarted, NEVER_STARTED, reasonWords, ACTOR };
+module.exports = { onEvent, closesDecline, recordDeclinedAttempt, gaveAfterDecline, planNeverStarted, NEVER_STARTED, reasonWords, ACTOR };
