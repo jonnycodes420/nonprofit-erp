@@ -847,7 +847,7 @@ async function reconcileStripeVsGifts() {
   const sinceSec = nowSec - RECONCILE_WINDOW_HOURS * 3600;
   const sinceDate = new Date(sinceSec * 1000).toISOString().slice(0, 10);
   const divergences = [];
-  let unrecorded = 0, orphans = 0, oldestAgeMin = null, accountsChecked = 0, accountsErrored = 0;
+  let unrecorded = 0, orphans = 0, oldestAgeMin = null, accountsChecked = 0, accountsErrored = 0, removedByHand = 0;
   // Only orgs with a connected account can have taken a donation.
   const orgs = await query(
     "SELECT id, stripe_account_id FROM orgs WHERE stripe_account_id IS NOT NULL LIMIT 500");
@@ -904,6 +904,22 @@ async function reconcileStripeVsGifts() {
         const [rev] = await query("SELECT 1 AS x FROM dispute_reversals WHERE org_id=$1 AND stripe_payment_id=$2", [org.id, piId]);
         if (rev) continue;
       }
+      // HONEST-10 item 1 (fleet: "Stripe gift sync collapsed: Dec 7 29.4% of 2844, Dec 8 0% of 1456 ... Health: 1
+      // unrecorded charge, age 1750 min"). Read on staging: both charges were the walker's $10 monthly test gifts,
+      // written by the webhook and then deleted by a person (DELETE /gifts/:id, with its Undo snapshot), so every
+      // sweep for 72 hours called a deliberate removal a missing gift. A removal still on file (not undone) accounts
+      // for the charge; it is counted and named apart, never as unrecorded.
+      if (!giftRows.length) {
+        const [rm] = await query(
+          `SELECT created_at FROM write_effects WHERE org_id=$1 AND parent_kind='gift_delete' AND kind='write' AND undone_at IS NULL
+              AND after->'gift'->>'stripe_payment_id' = $2 ORDER BY created_at DESC LIMIT 1`, [org.id, piId]).catch(() => []);
+        if (rm) {
+          removedByHand++;
+          divergences.push({ kind: "gift_removed_by_person", chargeId: ch.id, paymentIntent: piId, account: acct, orgId: org.id,
+            amount: net / 100, removedAt: new Date(rm.created_at).toISOString() });
+          continue;
+        }
+      }
       if (!giftRows.length) {
         unrecorded++;
         const ageMin = Math.round((nowSec - (ch.created || nowSec)) / 60);
@@ -936,7 +952,7 @@ async function reconcileStripeVsGifts() {
   }
   reconciliation = {
     unrecordedCharges: unrecorded, orphanGifts: orphans, checkedAt: new Date().toISOString(),
-    oldestUnrecordedAgeMin: oldestAgeMin, accountsChecked, accountsErrored, divergences: divergences.slice(0, 50),
+    oldestUnrecordedAgeMin: oldestAgeMin, accountsChecked, accountsErrored, removedByHand, divergences: divergences.slice(0, 50),
   }; __share({ reconciliation });
   reconcileAccountsWithStripe = orgs.length; __share({ reconcileAccountsWithStripe });   // BUILD-65 Part 6 — the denominator, in sync with this sweep
   if (unrecorded > 0) {

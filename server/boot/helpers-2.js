@@ -882,12 +882,10 @@ async function statusCheckOnce() {
     put("signin", "up");
   } catch (e) { put("signin", "down", "Sign-in could not complete its own check."); }
   {
-    const r = reconciliationHealth();
-    const interval = Number(process.env.RECONCILE_INTERVAL_MIN || 60);
-    if (!r.checkedAt) put("stripe", "unknown", "Not checked since the last restart.");
-    else if (Date.now() - new Date(r.checkedAt).getTime() > 3 * interval * 60000) put("stripe", "degraded", "The reconciliation guard is overdue.");
-    else if ((r.unrecordedCharges || 0) > 0) put("stripe", "degraded", "A charge reached Stripe without a gift; it is being looked at.");
-    else put("stripe", "up");
+    // HONEST-10 item 1: one sentence for what the guard found, naming the charges (server/admin/statusDips.js).
+    const line = require("../admin/statusDips").stripeGuardLine(reconciliationHealth({ withDivergences: true }),
+      { intervalMin: Number(process.env.RECONCILE_INTERVAL_MIN || 60) });
+    put("stripe", line.state, line.detail);
   }
   // HONEST-4 item 1 (W-1128-Integrations-N4): the Stripe and giving-source lines say Working only over
   // real activity in a real org, and each states its last real gift read (server/connections/proof.js).

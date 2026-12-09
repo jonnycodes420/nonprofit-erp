@@ -54,11 +54,20 @@ const firstOfAll = services => (services || []).map(s => s.firstCheckedAt).filte
 // One service's sentence about its unchecked days, or null when every day of the window was checked.
 function serviceGapSentence(service, lastDay) {
   const by = new Set((service.days || []).filter(d => d.measured > 0).map(d => d.day));
-  const gaps = gapsOf(checkedWindow(lastDay, service.firstCheckedAt), d => by.has(d));
+  // HONEST-10 item 1: a day whose checks were stored but measured nothing (Other connection syncs, Nov 29 to Dec 6:
+  // stored every minute as "nothing to measure") is not a day with "no checks stored". Days carry `stored`; a caller
+  // that leaves it out gets the old reading (stored = measured).
+  const storedOn = new Set((service.days || []).filter(d => Number(d.stored || 0) > 0 || d.measured > 0).map(d => d.day));
+  const window = checkedWindow(lastDay, service.firstCheckedAt);
+  const gaps = gapsOf(window, d => by.has(d));
   if (!gaps.length) return null;
-  const missing = gaps.reduce((a, g) => a + g.days, 0);
-  const more = gaps.length > 1 ? ` (${missing} of the last ${WINDOW_DAYS} days in all)` : "";
-  return `No checks were stored ${stretchWords(gaps[0], lastDay)}${more}, so those days are left out of the percentage.`;
+  const none = gapsOf(window, d => storedOn.has(d));                          // nothing stored at all
+  const blank = gapsOf(window, d => !(storedOn.has(d) && !by.has(d)));        // stored, none measured
+  const total = g => g.reduce((a, x) => a + x.days, 0);
+  const parts = [];
+  if (none.length) parts.push(`No checks were stored ${stretchWords(none[0], lastDay)}${none.length > 1 ? ` (${total(none)} of the last ${WINDOW_DAYS} days in all)` : ""}`);
+  if (blank.length) parts.push(`${parts.length ? "checks were" : "Checks were"} stored ${stretchWords(blank[0], lastDay)} but none measured anything${blank.length > 1 ? ` (${total(blank)} days in all)` : ""}`);
+  return `${parts.join(", and ")}, so those days are left out of the percentage.`;
 }
 
 // SAFE-3 item 1 · SILENT FOR N DAYS. Fleet: "/status headlines 'Everything is working' while gift sync

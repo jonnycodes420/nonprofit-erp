@@ -181,6 +181,41 @@ const healthRecon = async () => (await api("GET", "/health")).body.reconciliatio
   await q(`DELETE FROM dispute_reversals WHERE org_id=$1`, [ORG]);
   mockCharges = [];
 
+  // ── Scenario 9 — HONEST-10 item 1 (fleet: "Stripe gift sync collapsed: Dec 7 29.4% of 2844, Dec 8 0% of 1456 ...
+  //     Health: 1 unrecorded charge, age 1750 min"). On staging both charges were the walker's $10 monthly test gifts,
+  //     recorded by the webhook and then removed by a person (DELETE /gifts/:id). Stripe still lists the charge, so
+  //     every sweep for 72 hours called the removal a missing gift. Red on main: unrecordedCharges 1. ────────────
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,stripe_payment_id,notes)
+           VALUES ('g_recon_removed',$1,'d_recon',10,$2,'pi_removed','Online payment via Stripe')`, [ORG, today()]);
+  mockCharges = [{ id: "ch_recon_removed", status: "succeeded", amount: 1000, amount_refunded: 0, payment_intent: "pi_removed", created: nowSec() - 25 * 60 }];
+  const del = await api("DELETE", "/gifts/g_recon_removed", token);
+  ok("Scenario 9 setup: the gift is removed through the delete a person uses", del.status === 200, del.status);
+  r = await runReconcile(token);
+  const rm9 = (r.body.divergences || []).find(d => d.kind === "gift_removed_by_person" && d.paymentIntent === "pi_removed");
+  ok("Scenario 9: a charge whose gift a person removed is accounted for, not unrecorded",
+    r.body.unrecordedCharges === 0 && r.body.removedByHand === 1 && !!rm9 && rm9.amount === 10, r.body);
+  h = await healthRecon();
+  ok("…/health counts it apart (removedByHand), and never carries the divergences", h.unrecordedCharges === 0 && h.removedByHand === 1 && !("divergences" in h), h);
+  // The Stripe line says one thing: working, with the removal named (statusDips.stripeGuardLine, the stored sentence).
+  const SD = require("../server/admin/statusDips");
+  const line = SD.stripeGuardLine({ ...h, divergences: r.body.divergences });
+  ok("…and the Stripe gift sync line stays working and names the removal, with no 'without a gift' beside it",
+    line.state === "up" && /removed by a person/.test(line.detail) && !/without a gift/.test(line.detail), line);
+  // Undo puts the gift back: nothing to name.
+  const undo = await api("POST", "/gifts/g_recon_removed/restore", token);
+  r = await runReconcile(token);
+  ok("…after Undo the gift is back and nothing is named", undo.status === 200 && r.body.unrecordedCharges === 0 && r.body.removedByHand === 0, { undo: undo.status, body: r.body });
+  // The guard can still fail: the same charge with its gift gone and no removal on file is unrecorded.
+  await q(`DELETE FROM write_effects WHERE org_id=$1 AND parent_id='g_recon_removed'`, [ORG]).catch(() => {});
+  await q(`DELETE FROM fin_transactions WHERE gift_id='g_recon_removed'`).catch(() => {});
+  await q(`DELETE FROM interactions WHERE gift_id='g_recon_removed'`).catch(() => {});
+  await q(`DELETE FROM gifts WHERE id='g_recon_removed'`);
+  r = await runReconcile(token);
+  const line2 = SD.stripeGuardLine({ ...(await healthRecon()), divergences: r.body.divergences });
+  ok("…while a charge whose gift vanished with no removal on file is still unrecorded, in one sentence",
+    r.body.unrecordedCharges === 1 && line2.state === "degraded" && /^1 charge of \$10\.00 reached Stripe with no gift in Steward/.test(line2.detail) && !/found no charge/.test(line2.detail), line2);
+  mockCharges = [];
+
   if (smock) smock.close();
   await closeDb();
   summary();

@@ -53,6 +53,10 @@ export function Status() {
               <span data-status-word={s.state}>{s.state === "silent" && s.silent ? `${s.silent.words}${s.silent.since ? `, since ${s.silent.since}` : ""}` : STATE_WORDS[s.state]}{s.uptime != null && s.state !== "unknown" && s.state !== "silent" ? ` · ${s.uptime}% since ${new Date(s.since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}</span>
             </div>
             <p style={{ margin: "6px 0 10px", opacity: 0.8 }}>{s.says}{s.detail ? ` ${s.detail}` : ""}{s.gap ? ` ${s.gap}` : ""}</p>
+            {/* HONEST-10 item 1: each dip in the last two weeks, with what its stored checks said. */}
+            {s.dips && s.dips.length > 0 && <ul data-testid="status-dips" style={{ margin: "0 0 10px", paddingLeft: 18, opacity: 0.8 }}>
+              {s.dips.map(x => <li key={x.day + x.kind}>{x.words}</li>)}
+            </ul>}
             <div role="img" aria-label={`${s.label}, last 90 days`} style={{ display: "grid", gridTemplateColumns: "repeat(90, 1fr)", gap: 2 }}>
               {days.map(day => {
                 const x = byDay[day];
