@@ -39,7 +39,7 @@ async function readFacts(query, orgIds) {
     query(`SELECT org_id, MIN(COALESCE(published_at, created_at)) AS t FROM giving_pages WHERE org_id = ANY(?) AND status = 'active' GROUP BY org_id`, ids),
     safe(query(`SELECT org_id FROM portal_settings WHERE org_id = ANY(?) AND COALESCE(logo_url, '') <> ''`, ids)),
     safe(query(`SELECT org_id, provider, MIN(created_at) AS t FROM giving_sources WHERE org_id = ANY(?) AND status = 'active' GROUP BY org_id, provider`, ids)),
-    safe(query(`SELECT org_id, MIN(created_at) AS t FROM bookkeeping_connections WHERE org_id = ANY(?) AND status = 'active' GROUP BY org_id`, ids)),
+    safe(query(require("./booksLink").quickbooksLinksSql(), ids)),   // HONEST-11: connected.quickbooks is a QuickBooks link
     safe(query(`SELECT DISTINCT ON (org_id) org_id, tools FROM setup_runs WHERE org_id = ANY(?) ORDER BY org_id, created_at DESC`, ids)),
     query(`SELECT s.org_id, s.user_id, u.email, u.name, MIN(s.created_at) AS t FROM user_sessions s JOIN users u ON u.id = s.user_id AND u.org_id = s.org_id
             WHERE s.org_id = ANY(?) AND ${PERSON} GROUP BY s.org_id, s.user_id, u.email, u.name`, ids),
