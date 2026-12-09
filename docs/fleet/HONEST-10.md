@@ -51,5 +51,6 @@
 
 **Which checks need a write:** 2, 5 and 6 (org_stagewalk only). The rest are read only.
 
-**The legal half** (Terms and Privacy naming Supabase as the database host) is #702, waiting for Jonathan's
-approval; until it merges, /terms still says Railway hosts the database.
+**The legal half** (Terms and Privacy naming Supabase as the database host) is #702, approved by Jonathan on 9 Dec and
+merged with this build. Click: /terms and /privacy, the subprocessor table names Supabase for the database and Railway for
+the app and uploaded files.
