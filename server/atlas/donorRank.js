@@ -56,6 +56,22 @@ function readThreshold(t) {
   return null;
 }
 
+// ATLAS-22 item 3: the longest ranking one answer names (askCatalog.js TOP_CAP is the same number).
+const CAP = 50;
+const capRefusal = t => ({ kind: "cant_know", line: `I list up to ${CAP} people in one ranking. Ask for the top ${CAP}, or sort the Donors page by Lifetime to see everyone.`, words: t });
+function periodRank(t, n) {
+  if (n > CAP) return capRefusal(t);
+  return n >= 1 ? { kind: "question", target: t, words: t } : null;
+}
+// "show me the donors who gave the most this year, five of them": a ranking by its own words, for Ask's plan.
+const MOST = /^(?:(?:and|so|ok(?:ay)?)[,\s]+)?(?:who are |list |show(?: me)? |give me |name )?(?:the |our )?(?:donors?|givers?|supporters|people) who gave the most\b(.*)$/;
+const OF_THEM = /(?:,\s*|\s)(?:just |only |the )?(?:top )?(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twenty|fifty) of them$/;
+function readMost(t) {
+  const m = MOST.exec(t);
+  if (!m) return null;
+  const k = OF_THEM.exec(m[1] || "");
+  return periodRank(t, k ? (NUMW[k[1]] || Number(k[1])) : 10);
+}
 const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, fifty: 50 };
 const RANK = /^(?:(?:and|so|ok(?:ay)?)[,\s]+)?(?:who(?:'s| is| are| were)?|which (?:donors|people) (?:are|were)|list|show(?: me)?|give me|name|rank|what are|tell me)\s+(?:our|my|the)\s+(?:donors\s+by\s+(?:lifetime\s+)?giving,?\s+)?top\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|twenty|fifty)?\s*(?:donors?|givers?|supporters|funders)\b(.*)$|^rank\s+(?:our|my|the)\s+(?:donors|givers|supporters)\s+by\s+(?:lifetime\s+)?giving(?:,?\s+(?:the\s+)?top\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|twenty|fifty))?(.*)$/;
 const RANK_TAIL = /^(?:,?\s*(?:by lifetime giving|by lifetime|by (?:total )?giving|lifetime|of all time|all[- ]time|ever|overall|in total|so far|to date|right now|now))*$/;
@@ -67,18 +83,23 @@ const WHO_K = "(?:donors?|givers?|supporters|funders|contributors)";
 const RANK2 = new RegExp(`^(?:(?:and|so|ok(?:ay)?)[,\\s]+)?(?:(?:who(?:'s| is| are| were)|what are|list|show(?: me)?|give me|name|tell me|rank)\\s+)?(?:our|my|the)?\\s*(?:${NW}\\s+${BIG}|${BIG}\\s+${NW})\\s+${WHO_K}\\b(.*)$`);
 function readRank2(t) {
   const m = RANK2.exec(t);
-  if (!m || !RANK_TAIL.test(String(m[3] || "").trim())) return null;
+  if (!m) return readMost(t);
   const raw = m[1] || m[2], n = NUMW[raw] || Number(raw);
-  return n >= 1 && n <= 50 ? { kind: "donor_rank", mode: "rank", top: n, words: t } : null;
+  if (!RANK_TAIL.test(String(m[3] || "").trim())) return periodRank(t, n);
+  if (n > CAP) return capRefusal(t);
+  return n >= 1 ? { kind: "donor_rank", mode: "rank", top: n, words: t } : null;
 }
 
 function readRank(t) {
   const m = RANK.exec(t);
   if (!m) return readRank2(t);
   const nRaw = m[1] || m[3], tail = String((m[1] !== undefined || m[2] !== undefined ? m[2] : m[4]) || "").trim();
-  if (!RANK_TAIL.test(tail)) return null;   // a period named: the period's readers answer
   const n = nRaw ? (NUMW[nRaw] || Number(nRaw)) : 10;
-  if (!n || n < 1 || n > 50) return null;
+  // ATLAS-22 item 3: a period named is the period's ranking, Ask's top-N plan (askCatalog.js reads "list our top 5
+  // donors this year" and "top five"), asked as a question; past the cap it is refused with the reason.
+  if (!RANK_TAIL.test(tail)) return periodRank(t, n);
+  if (n > CAP) return capRefusal(t);
+  if (!n || n < 1) return null;
   return { kind: "donor_rank", mode: "rank", top: n, words: t };
 }
 

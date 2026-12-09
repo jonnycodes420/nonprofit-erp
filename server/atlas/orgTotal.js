@@ -30,6 +30,8 @@ const PERIODS = [
   { kind: "calendar", re: /^(?:in|during|for|over) (?:(?:the )?calendar year )?(\d{4})$/ },
   { kind: "calendar", re: /^(?:in |during |for |over )?(this|last) calendar year(?: so far)?$/ },
   { kind: "calendar", re: /^(?:in |during |for |over )?(?:the )?calendar year (\d{4})$/ },
+  { kind: "calendar", re: /^(?:in |during |for |over )?(?:the )?calendar (\d{4})$/ },   // ATLAS-22 item 2: "in calendar 2026"
+  { kind: "after", re: /^after (?!refunds?\b)(?:the end of )?(.{3,30})$/ },   // ATLAS-22 item 2: "raised after November 1": the days after it, to today
   { kind: "fiscal", re: /^(?:in |during |for |over )?(?:so far )?(this|last|the last|previous|prior|the previous|the prior) (?:fiscal year|fy)(?: so far)?$/ },
   { kind: "fiscal", re: /^(?:in |during |for |over )?(?:the )?(?:fy|fiscal year) ?'?(\d{4}|\d{2})$/ },
   { kind: "since", re: /^since (?:the start of |the beginning of )?(.{3,30})$/ },
@@ -41,13 +43,28 @@ const PERIODS = [
 ];
 const COUNT_TOO = /\s*(?:,\s*|;\s*|\s)(?:and\s+|plus\s+|also\s+|with\s+)?(?:how many (?:gifts|donations)(?: (?:have|has|did|were|was) (?:we |they |there |it )?(?:received|receive|get|got|gotten|been made|made|come in|came in|been given|given|had|have))?(?: (?:in|across|over) (?:that|those|it|them))?|(?:the )?(?:number|count) of (?:gifts|donations)|in how many gifts)$/;
 const TIMEY = /\b(?:on|in|during|since|this|last|past|today|tonight|yesterday|week|weekend|month|day|morning|night)\b/;
-const TAIL = /\s+(?:in total|total|so far|altogether|all together|overall|in all|in gifts|in donations|from donors)$/;
+const TAIL = /(?:^|\s+)(?:in total|total|so far|altogether|all together|overall|in all|in gifts|in donations|from donors)$/;
+// ATLAS-22 item 2 (Jarvis: "org-level 'in total' ... refused as unreadable dates"): with nothing left but these words,
+// the question is the lifetime total (lifetimeTotal.js, Finance's All gifts on file). "So far" alone stays Ask's fiscal year.
+const ALL_TIME = /(?:^|\s)(?:in total|total|altogether|all together|overall|in all|ever|of all time|all time|to date|all told)$/;
 const norm = t => String(t || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[?!.]+\s*$/, "").replace(/\s+/g, " ").trim();
+
+// ATLAS-22 item 5 (Jarvis: "'How many gifts did we get this week?' said 6 against a live truth of 5"): a count of gifts in
+// a period is the same `gifts` figure source as the total (Reports' gifts), its counted rows, said with its days in
+// words so the rows it opens are the ones counted. Not reproduced on staging's current rows (the count matched the
+// figure), so the answer now names its span and opens its gifts instead of going through Ask's own plan.
+const COUNT_HEAD = /^(?:(?:and|so|ok|okay)[, ]+)?(?:how many (?:gifts|donations)(?: (?:did|have|has|had) (?:we|the org|the organization) (?:get|got|gotten|receive|received|take in|taken in|had|have)| (?:have|has) (?:we )?(?:come|came) in| (?:came|come) in| (?:were|have been) (?:made|given|received))?|(?:the )?(?:number|count) of (?:gifts|donations)(?: (?:we )?(?:got|received))?)\b/;
 
 // { kind: "period_total", period: { kind, said }, words } or null.
 function read(text) {
   let t = norm(text);
   if (!t || t.length > 120) return null;
+  const c = t.match(COUNT_HEAD);
+  if (c) {
+    const r = t.slice(c[0].length).trim();
+    const p = r ? periodOfWords(r) : null;
+    return p ? { kind: "period_total", period: p, counted: true, countOnly: true, words: String(text || "").trim() } : null;
+  }
   const h = t.match(HEAD);
   if (!h) return null;
   let rest = t.slice(h[0].length).trim();
@@ -55,7 +72,11 @@ function read(text) {
   // the same figure source gives (its rows), said beside the total. "So far" before the period reads as after it.
   const counted = COUNT_TOO.test(rest);
   rest = rest.replace(COUNT_TOO, "").trim().replace(/^so far\s+/, "");
+  rest = rest.replace(/^(?:in total|altogether|all together|overall|in all|all told)\s+(?=\S)/, "");   // "in total in 2026" is 2026
+  const allTime = ALL_TIME.test(rest) || /^(?:ever|all time|of all time|to date|all told)$/.test(rest);
   for (let i = 0; i < 2; i++) rest = rest.replace(TAIL, "").trim();
+  if (/^(?:ever|of all time|all time|to date|all told)$/.test(rest)) rest = "";
+  if (!rest && allTime && !counted) return { kind: "lifetime_total", words: String(text || "").trim() };
   if (!rest) return null;   // no period said: Ask's "how much have we raised" (fiscal year so far)
   for (const p of PERIODS) {
     const m = rest.match(p.re);
@@ -107,6 +128,14 @@ async function spanOf(period, { org, today }) {
     const from = D2.toISOString().slice(0, 10);
     return { from, to: today, words: `in the past ${a === "month" ? "month" : a === "week" ? "week" : a === "year" ? "year" : `${days} days`} (${PW.spanWords(from, today)})` };
   }
+  if (period.kind === "after") {
+    const p = D.periodOf(`from ${period.arg} to ${today}`, today);
+    if (!p || !p.from) return { cant: `I couldn't read "${period.arg}" as a date. Try "after November 1, 2026".` };
+    const d = new Date(`${p.from}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1);
+    const from = d.toISOString().slice(0, 10);
+    if (from > today) return { cant: `${PW.dayWords(p.from)} is today or later, so nothing has been raised after it yet.` };
+    return { from, to: today, words: `after ${PW.dayWords(p.from)} (${PW.spanWords(from, today)})` };
+  }
   if (period.kind === "since") {
     const p = D.periodOf(`from ${period.arg} to ${today}`, today);
     if (!p || !p.from) return { cant: `I couldn't read "${period.arg}" as a date. Try "since September 1, 2026".` };
@@ -147,6 +176,15 @@ async function run(st, { query, orgId }) {
         sources: { raised: source }, period: { from: s.from, to: s.to, words: s.words } } };
   }
   const gifts = st.counted ? ` in ${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"}` : "";   // ATLAS-19 item 4: the same rows, counted
+  if (st.countOnly) {
+    // The figure's rows, counted by the one rule (giftCount.js): a refund row or a gift refunded in full is listed, not counted.
+    const rows = await require("../figures").allRows(orgId, source, {}).catch(() => null);
+    const n = rows ? rows.filter(r => r.counted === true || r.counted === "t").length : Number(f.totalRows) || 0;
+    const line = n
+      ? `You received ${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} ${s.words}, ${usd(cents)} after refunds. Counted: each gift dated in those days, the rows Reports' gifts lists (a refund is not a gift, and a gift refunded in full is not counted); soft and matching credits are left out. The count opens its gifts.`
+      : `No gift is dated ${s.words}.`;
+    return { line, link: { tab: "reports" }, answer: { type: "figure", topic: "gift_count", parts: [{ label: `Gifts ${s.words.replace(/\s*\([^)]*\)$/, "")}`, count: n, source }, { label: "After refunds", cents, source }], sources: { raised: source }, period: { from: s.from, to: s.to, words: s.words } } };
+  }
   const line = cents || n
     ? `You raised ${usd(cents)} ${s.words}${gifts}. Every gift dated in those days counts, leaving out soft and matching credits (recognition, never money); the figure opens the gifts behind it. ${counted}`
     : `Nothing was raised ${s.words}: no gift is dated in those days.`;

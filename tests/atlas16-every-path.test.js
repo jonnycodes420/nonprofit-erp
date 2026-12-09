@@ -663,6 +663,93 @@ function families(S) {
     ok("§9 ATLAS-21: totals net refunds and say their basis, rankings by period, waiting to post, thank-you counts with their period, goal left in any words", bad.length === 0, bad);
   }
 
+  // ── §10 ATLAS-22: Jarvis's quoted prompts (8 to 9 Dec), AI off ─────────────
+  // §8 left partial refunds dated today on a $40 gift ($15 twice), so this month's list has a person whose gross ≠ net.
+  {
+    const MN = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    const today = F.today, tm = Number(today.slice(5, 7)), ty = Number(today.slice(0, 4)), first = `${today.slice(0, 8)}01`;
+    const fig = async (src, params) => (await api("GET", `/figures/${src}/rows?${new URLSearchParams(params)}`, F.tok)).body || {};
+    const figCents = b => Math.round(Number(b.value || 0) * 100);
+    const say = d => `${MN[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
+    const line = async (w, fu, tok = F.tok) => (await ask(tok, w, fu)).lines.join(" ");
+    const answerOf = r => ((r.raw.lines || []).find(l => l.answer && l.answer.people) || {}).answer || {};
+    const askBox = async (w, tok = F.tok) => ((await api("POST", "/ask", tok, { text: w })).body || {}).sentence || "";
+    const basis = async (from, to) => {
+      const [r] = await q(`SELECT COALESCE(SUM(ROUND(g.amount*100)),0)::bigint AS net FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
+         WHERE g.org_id=$1 AND d.deleted_at IS NULL AND COALESCE(g.type,'') NOT IN ('soft_credit','matching')
+           AND (($2::text IS NULL AND (g.date IS NULL OR LEFT(g.date,10) <= $3)) OR LEFT(g.date,10) BETWEEN $2 AND $3)`, [ORG, from, to]);
+      return Number(r.net);
+    };
+    const bad = [];
+
+    // Item 1: a list's per-person figure is the person's net for the period, the same source as the Donors list
+    // (donor-gifts-between). Planted defect: a row that reads the gross ($40 where $10 is left after two $15 refunds).
+    const mon = await ask(F.tok, `Who gave in ${MN[tm - 1]}?`);
+    const ppl = answerOf(mon).people || [];
+    let refunded = 0;
+    for (const p of ppl) {
+      const want = figCents(await fig("donor-gifts-between", { donor: p.donorId, from: first, to: today }));
+      const [g] = await q(`SELECT COALESCE(SUM(ROUND(amount*100)) FILTER (WHERE amount > 0),0)::bigint AS gross FROM gifts WHERE org_id=$1 AND donor_id=$2 AND LEFT(date,10) BETWEEN $3 AND $4 AND COALESCE(type,'') NOT IN ('soft_credit','matching')`, [ORG, p.donorId, first, today]);
+      if (Number(g.gross) !== want) refunded++;
+      if (centsIn(p.amount) !== want) bad.push(`item 1 ${p.name}: the list says ${p.amount}, the Donors list's figure is ${usd(want)}`);
+    }
+    if (!ppl.length || !refunded) bad.push(`item 1 fixture: no one in ${MN[tm - 1]}'s list has a refund (${ppl.length} listed)`);
+
+    // Item 2: date words. "in total" is the lifetime, "in calendar YYYY" the calendar year, "after <date>" the days after it,
+    // "after refunds this year" the fiscal year's net, stated as raised.
+    const finAll = ((await api("GET", "/finance/summary", F.tok)).body.ledgerStatus || {}).all || {};
+    const fyStart = tm >= 7 ? `${ty}-07-01` : `${ty - 1}-07-01`;
+    const after = CLOCK.dayOffset(-20), dayAfter = CLOCK.dayOffset(-19);
+    for (const [w, want] of [["How much have we raised in total?", finAll.cents], [`How much did we raise in calendar ${ty}?`, await basis(`${ty}-01-01`, today)],
+      [`How much did we raise after ${say(after)}?`, await basis(dayAfter, today)], ["How much did we raise after refunds this year?", await basis(fyStart, today)]]) {
+      const l = await line(w); if (centsIn(l) !== want || !/^(?:You raised|Your lifetime total is)/.test(l)) bad.push(`item 2 "${w}": ${l} want ${usd(want)}`);
+    }
+    { const l = await line("How much has the Annual Fund raised?"); if (/can't read "?annual|read "annual"|annual.*(?:a date|as a date)/i.test(l)) bad.push(`item 2 Annual Fund read as a date: ${l}`); }
+
+    // Item 3: limits in digits or words, up to the cap; over it, the cap is said.
+    for (const w of ["List our top 5 donors this year", "Show me the donors who gave the most this year, five of them"]) {
+      const r = await ask(F.tok, w); const n = (answerOf(r).people || []).length;
+      if (n !== 5 || !/top 5/.test(r.lines.join(" "))) bad.push(`item 3 "${w}": ${n} people — ${r.lines.join(" ")}`);
+    }
+    { const top = await ask(F.tok, "Who are our top donors this year?"); const all = answerOf(top).people || [];
+      const r = await ask(F.tok, "Show me five of them", top.id); const got = answerOf(r).people || [];
+      if (got.length !== Math.min(5, all.length) || got.some((p, i) => p.donorId !== all[i].donorId)) bad.push(`item 3 "five of them": ${r.lines.join(" ")}`); }
+    { const l = await line("Who are our top 60 donors this year?"); if (!/up to 50/.test(l)) bad.push(`item 3 over the cap: ${l}`); }
+
+    // Item 4: a follow-up keeps its subject and days; each part of a question in parts answers; ordinals resolve on the last list.
+    { const t = await ask(F.tok, `How much did we raise in ${MN[tm - 1]}?`);
+      const l = await line("And how much of that was refunded?", t.id);
+      const [rf] = await q(`SELECT COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id WHERE g.org_id=$1 AND g.amount < 0 AND d.deleted_at IS NULL AND LEFT(g.date,10) BETWEEN $2 AND $3`, [ORG, first, today]);
+      if (nIn(l, /^([\d,]+) refund rows?/) !== rf.n || !/The rows: /.test(l)) bad.push(`item 4 refunded follow-up: ${l} want ${rf.n} rows`); }
+    { const r = await ask(F.tok, `How much did we raise in ${MN[tm - 1]}, and who gave the most?`);
+      if (r.lines.length < 2 || !/^You raised/.test(r.lines[0]) || !/biggest donor/.test(r.lines[1] || "")) bad.push(`item 4 two parts: ${r.lines.join(" | ")}`); }
+    { const r = await ask(F.tok, "How much did we raise last month? Also, who are our top 3 donors this year?");
+      if (r.lines.length < 2 || !/top 3 donors/.test(r.lines.join(" "))) bad.push(`item 4 "Also,": ${r.lines.join(" | ")}`); }
+    { const second = ppl[1]; const l = await line("Tell me about the second one", mon.id);
+      if (!second || !l.startsWith(second.name)) bad.push(`item 4 ordinal: ${l} want ${second && second.name}`); }
+
+    // Item 5: counts count the right thing.
+    const D = await import("../shared/atlasDates.js"); const wk = D.periodOf("this week", today);
+    const wkRows = await require("../server/figures").allRows(ORG, { key: "gifts", params: { from: wk.from, to: wk.to } }, {});
+    const wkN = wkRows.filter(r => r.counted === true).length;
+    { const l = await line("How many gifts did we get this week?"); if (nIn(l, /^You received ([\d,]+) gifts?/) !== wkN) bad.push(`item 5 week: ${l} want ${wkN}`); }
+    const since = CLOCK.dayOffset(-10), waitN = Number((await fig("unthanked", { since, to: today })).totalRows || 0);
+    { const l = await line(`How many thank-yous since ${say(since)}?`); if (nIn(l, /^([\d,]+) gifts? \(/) !== waitN || !/waiting to be thanked/.test(l)) bad.push(`item 5 thank-yous since: ${l} want ${waitN} waiting`); }
+    { const l = await line("How many gifts were refunded this year?"); if (!/The rows: /.test(l)) bad.push(`item 5 refund rows not listed: ${l}`); }
+
+    // Item 6: today's changes, and the Ask box says what Atlas says for the same words.
+    { const l = await line("What changed in our data today?"); if (!/^(?:Today|Nothing changed today) \(/.test(l)) bad.push(`item 6 today: ${l}`); }
+    for (const w of ["What is waiting to post?", "How much have we raised in total?", "How many gifts did we get this week?"]) {
+      const [a, b] = [(await ask(F.tok, w)).lines[0], await askBox(w)]; if (a !== b) bad.push(`item 6 Ask box "${w}": ${b} — Atlas: ${a}`);
+    }
+    // The officer reads the same org figures.
+    for (const w of ["How much have we raised in total?", "How many gifts did we get this week?", `How many thank-yous since ${say(since)}?`, "List our top 5 donors this year"]) {
+      const [a, o] = [await line(w), await line(w, null, F.off)]; if (a !== o) bad.push(`officer "${w}": ${o} — admin: ${a}`);
+    }
+    for (const b of bad) console.log("    §10 · " + b);
+    ok("§10 ATLAS-22: list rows net, date words, limits, follow-ups and parts, counts, today's changes, the Ask box the same", bad.length === 0, bad);
+  }
+
   // ── §2 AI on: through the plan, the way the 109 was counted ────────────
   const TODAY = F.today;
   const PLANS = [
