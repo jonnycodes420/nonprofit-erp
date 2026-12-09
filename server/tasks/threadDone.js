@@ -15,8 +15,10 @@
 
 const WE = require("../effects/writeEffects");
 const PE = require("../effects/planEffects");
+const TP = require("../thanks/thankPair");
 
 function register(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, advanceCultivationPlan }) {
+  TP.register(app, { query, wrap, requireAuth });   // MONEY-3 item 6: the question a thank-you's Done asks first
   app.post("/threads/:id/done", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const { orgId } = req.user;
     const who = actor(req);
@@ -33,6 +35,7 @@ function register(app, { query, run, wrap, requireAuth, checkWriteAccess, actor,
         if (/threads_one_open|unique/i.test(e.message)) return res.status(409).json({ error: "step_replaced", sentence: "A newer next step is already open for this person, so this one stays done." });
         throw e;
       }
+      await TP.afterUndone(db, orgId, { kind: "thread_done", id: t.id }, who);   // MONEY-3 item 6: its thank-you comes back with it
       await WE.finish(db, orgId, "thread_done", t.id, who, "reopened");
       const kept = WE.keptSentence(back);
       return res.json({ ok: true, reopened: true, journeyBack: back.filter(r => r.ok && r.kind === "journey_completed").length,
@@ -45,6 +48,8 @@ function register(app, { query, run, wrap, requireAuth, checkWriteAccess, actor,
     const parent = { orgId, kind: "thread_done", id: t.id, donorId: t.donor_id, who };
     await WE.begin(db, { ...parent, sentence: `Marked done: ${t.next_step_label}${d && d.name ? ` for ${d.name}` : ""}.`,
       undo: { path: `/threads/${encodeURIComponent(t.id)}/done`, body: { done: false } } });
+    // MONEY-3 item 6: a thank-you step's Done moves its gift and its draft with it (thanks/thankPair.js).
+    await TP.afterDone(db, { orgId, threadId: t.id, answer: req.body && req.body.thanks, who, parent });
     await PE.advanceWithEffects(advanceCultivationPlan, parent, t.id, { actorId: who.id, actorName: who.name })
       .catch(e => console.error("[plan] advance:", e.message));
     res.json({ ok: true, sentence: `Done: ${t.next_step_label}.`, listed: true });   // SENDS-3: Recent changes lists it from the server

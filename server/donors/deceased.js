@@ -8,6 +8,9 @@
 //   · their active sequences stop, stop_reason 'deceased'
 //   · their open next step (the Thread) closes, and so does an open task to
 //     ask or solicit them: "Closed: marked deceased". Other tasks stay.
+//   · MONEY-3 item 6 (fleet W151: "cancels the task but the draft still waits"): a gift's thank-you
+//     task closes with the asks, every open thank-you draft of theirs leaves the queue
+//     (thanks/thankPair.js), and Automatic emails are set to Never. Undo puts all three back.
 //   · if she ticked it, a yearly task to the relationship owner on the
 //     anniversary: "Anniversary of <name>'s passing: a note to <partner>".
 //     A task, never a send.
@@ -17,6 +20,7 @@
 "use strict";
 const express = require("express");
 const { newId } = require("../shared/newId");
+const TP = require("../thanks/thankPair");   // MONEY-3 item 6: a thank-you's task and its draft move together
 
 const routers = { r1: express.Router() };
 
@@ -153,7 +157,21 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
     // Open tasks to ask or solicit them close; the rest stay.
     const open = await queryTx(client, `SELECT id, title, notes FROM tasks WHERE org_id = ? AND donor_id = ? AND done = 0 AND voided_at IS NULL
         AND COALESCE(link_kind, '') <> 'deadline'`, [orgId, donorId]);
-    const askTaskIds = open.filter(isAskTask).map(t => t.id);
+    // MONEY-3 item 6: a gift's thank-you task closes too, with its draft (thanks/thankPair.js): nobody is thanked after a death.
+    const thankIds = new Set((await queryTx(client, `SELECT id FROM tasks t WHERE t.org_id = ? AND t.donor_id = ? AND t.done = 0 AND t.voided_at IS NULL
+        AND ${TP.THANK_TASK("t")}`, [orgId, donorId])).map(t => t.id));
+    const askTaskIds = open.filter(t => isAskTask(t) || thankIds.has(t.id)).map(t => t.id);
+    const txDb = { query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) };
+    const retiredDraftIds = await TP.retireForPerson(txDb, { orgId, donorId, who });
+    // Automatic emails: Never, whatever they were (Undo puts back what they were). Not when a living person shares
+    // the address: the send gate reads Never by address (sendGate.js), so it would silence them too, and deceased is
+    // a person, not an address (people1 §4). The deceased gate refuses every send to this person either way.
+    const [mail] = await queryTx(client, `SELECT d.auto_email, d.auto_email_never FROM donors d WHERE d.id = ? AND d.org_id = ?
+        AND NOT EXISTS (SELECT 1 FROM donors o WHERE o.org_id = d.org_id AND o.id <> d.id AND o.deleted_at IS NULL AND COALESCE(o.deceased, false) = false
+                          AND NULLIF(LOWER(TRIM(d.email)), '') IS NOT NULL AND LOWER(TRIM(o.email)) = LOWER(TRIM(d.email)))`, [donorId, orgId]);
+    const beforeAuto = mail ? { auto_email: mail.auto_email === true, auto_email_never: mail.auto_email_never === true } : null;
+    if (beforeAuto && !beforeAuto.auto_email_never) await runTx(client, `UPDATE donors SET auto_email = false, auto_email_never = true, auto_email_by = ?, auto_email_by_name = ?, auto_email_at = NOW()
+        WHERE id = ? AND org_id = ?`, [who.id, who.name, donorId, orgId]);
     if (askTaskIds.length) await runTx(client, `UPDATE tasks SET done = 1, completed_at = NOW(), completed_by_name = ?, closed_reason = ?, updated_at = NOW()
         WHERE org_id = ? AND id = ANY(?::text[]) AND done = 0`, [who.name, CLOSED_REASON, orgId, askTaskIds]);
 
@@ -173,10 +191,12 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
     }
     const markId = newId("dmark");
     await runTx(client, `INSERT INTO deceased_marks (id, org_id, donor_id, died_on, before_date, closed_task_ids, closed_thread_ids, ended_plan_ids,
-        ended_enrollment_ids, memorial_task_id, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?, ?)`,
+        ended_enrollment_ids, memorial_task_id, retired_draft_ids, before_auto_email, created_by, created_by_name)
+        VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?::jsonb, ?::jsonb, ?, ?)`,
       [markId, orgId, donorId, died.value, d.deceased_date || null, JSON.stringify(askTaskIds), JSON.stringify(closedThreads.map(t => t.id)),
-        JSON.stringify(planIds), JSON.stringify(enr.map(e => e.id)), memorialId, who.id, who.name]);
-    return { markId, planIds, enrollmentIds: enr.map(e => e.id), askTaskIds, closedThreads, memorialId };
+        JSON.stringify(planIds), JSON.stringify(enr.map(e => e.id)), memorialId, JSON.stringify(retiredDraftIds),
+        beforeAuto ? JSON.stringify(beforeAuto) : null, who.id, who.name]);
+    return { markId, planIds, enrollmentIds: enr.map(e => e.id), askTaskIds, closedThreads, memorialId, retiredDraftIds, autoNever: !!beforeAuto && !beforeAuto.auto_email_never };
   });
 
   if (req && req.audit) {
@@ -189,6 +209,8 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
   if (result.planIds.length) parts.push(`${result.planIds.length} journey${result.planIds.length === 1 ? "" : "s"} ended`);
   if (result.enrollmentIds.length) parts.push(`${result.enrollmentIds.length} sequence${result.enrollmentIds.length === 1 ? "" : "s"} stopped`);
   if (result.askTaskIds.length) parts.push(`${result.askTaskIds.length} ask${result.askTaskIds.length === 1 ? "" : "s"} closed`);
+  if (result.retiredDraftIds.length) parts.push(`${result.retiredDraftIds.length === 1 ? "their thank-you draft" : `${result.retiredDraftIds.length} thank-you drafts`} taken out of the queue`);
+  if (result.autoNever) parts.push("automatic emails set to Never");
   const stepN = result.closedThreads.filter(t => !t.plan).length;
   if (stepN) parts.push("their next step closed");
   if (result.memorialId) parts.push("a yearly reminder added");
@@ -209,7 +231,7 @@ async function unmarkDeceased(orgId, donorId, who, req = null) {
     await runTx(client, `UPDATE donors SET deceased = false, deceased_date = ?, deceased_note = NULL, deceased_remind = false,
         deceased_marked_at = NULL, deceased_marked_by = NULL, deceased_marked_by_name = NULL, updated_at = NOW() WHERE id = ? AND org_id = ?`,
       [mark ? mark.before_date : null, donorId, orgId]);
-    let reopened = 0, threadsBack = 0, ended = 0;
+    let reopened = 0, threadsBack = 0, ended = 0, drafts = 0;
     if (mark) {
       const taskIds = mark.closed_task_ids || [];
       if (taskIds.length) reopened = (await runTx(client, `UPDATE tasks SET done = 0, completed_at = NULL, completed_by_name = NULL, closed_reason = NULL, updated_at = NOW()
@@ -224,15 +246,21 @@ async function unmarkDeceased(orgId, donorId, who, req = null) {
       if (mark.memorial_task_id) await runTx(client, `UPDATE tasks SET voided_at = NOW(), voided_reason = ? WHERE id = ? AND org_id = ? AND voided_at IS NULL`,
         ["Undone: not deceased", mark.memorial_task_id, orgId]);
       ended = (mark.ended_plan_ids || []).length;
+      // MONEY-3 item 6: their thank-you drafts wait again, and Automatic emails go back to what they were (while still Never).
+      drafts = await TP.restoreForPerson({ query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) }, { orgId, ids: mark.retired_draft_ids || [] });
+      const ba = mark.before_auto_email;
+      if (ba && !ba.auto_email_never) await runTx(client, `UPDATE donors SET auto_email = ?, auto_email_never = false, auto_email_by = ?, auto_email_by_name = ?, auto_email_at = NOW()
+          WHERE id = ? AND org_id = ? AND auto_email_never = true`, [ba.auto_email === true, who.id, who.name, donorId, orgId]);
       await runTx(client, `UPDATE deceased_marks SET undone_at = NOW(), undone_by = ?, undone_by_name = ? WHERE id = ?`, [who.id, who.name, mark.id]);
     }
-    return { reopened, threadsBack, ended };
+    return { reopened, threadsBack, ended, drafts };
   });
   if (req && req.audit) { req.audit.after({ deceased: false }); req.audit.summary(`Undid marking ${d.name} deceased.`, out); }
   await require("../effects/afterChange").afterChange(orgId, [donorId], { door: "person_flag", recalc: false }).catch(e => console.error("[people-1] after change:", e.message));
   return { body: { ok: true, deceased: false, journeysStillEnded: out.ended,
     sentence: `${d.name} is no longer marked deceased and is back in every list.`
       + (out.reopened ? ` ${out.reopened} ask${out.reopened === 1 ? "" : "s"} reopened.` : "") + (out.threadsBack ? " Their next step is open again." : "")
+      + (out.drafts ? ` ${out.drafts === 1 ? "Their thank-you draft is" : `${out.drafts} thank-you drafts are`} back in the queue.` : "")
       + (out.ended ? ` ${out.ended === 1 ? "The journey" : `The ${out.ended} journeys`} that ended stay${out.ended === 1 ? "s" : ""} ended; start ${out.ended === 1 ? "it" : "them"} again if you want.` : "") } };
 }
 

@@ -30,7 +30,16 @@ const STARTED_BY = `SELECT p.id, p.template_name FROM cultivation_plans p
               AND NOT EXISTS (SELECT 1 FROM gifts og WHERE og.org_id = p.org_id AND og.donor_id = p.donor_id AND og.id <> ? AND og.amount > 0)))`;   // any gift row left, refunded or not: only a gift that is GONE stops it
 
 // In the delete's transaction, before the gift row goes. Answers { tasks, journeys: [names] }.
-async function stopJourneysOfGift(client, orgId, donorId, giftId, who) {
+// MONEY-3 item 6: then the gift's thank-you drafts follow the steps the delete closed (thanks/thankPair.js);
+// `snap` is the delete's snapshot, so its Undo puts them back.
+async function stopJourneysOfGift(client, orgId, donorId, giftId, who, snap = null) {
+  const out = await stopPlans(client, orgId, donorId, giftId, who);
+  const db = { query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) };
+  out.drafts = await require("../thanks/thankPair").onGiftDelete(db, { orgId, giftId, who, snap, closedThreadIds: out.threads || [] });
+  out.tasks -= out.drafts.reopened || 0;   // a thank-you step kept for the day's other gifts was not cancelled, so the sentences don't say it was
+  return out;
+}
+async function stopPlans(client, orgId, donorId, giftId, who) {
   if (!donorId) return { tasks: 0, journeys: [] };
   const plans = await queryTx(client, STARTED_BY, [orgId, donorId, giftId, giftId, giftId]);
   if (!plans.length) return { tasks: 0, journeys: [] };
@@ -56,7 +65,7 @@ async function stopJourneysOfGift(client, orgId, donorId, giftId, who) {
   }
   await runTx(client, `UPDATE cultivation_plans SET status = 'abandoned', closed_at = NOW(), end_reason = 'gift_deleted'
                         WHERE org_id = ? AND id = ANY(?::text[])`, [orgId, ids]);
-  return { tasks, journeys: plans.map(p => p.template_name || "a journey"), openSteps };
+  return { tasks, journeys: plans.map(p => p.template_name || "a journey"), openSteps, threads };
 }
 
 // NUMBERS-10 item 6 (W-1127-Finance-03): "deleting a donor's gifts still leaves the 'Call to say thank

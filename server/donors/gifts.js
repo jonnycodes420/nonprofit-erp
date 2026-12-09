@@ -576,7 +576,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     voidedTaskCount = Number(voided?.changes ?? voided?.rowCount ?? 0) || 0;
     // FLOWS-11 (W-1114-Finance-04X): and the journey the gift started (a past first gift's
     // "Call to say thank you"), its open thank-you voided the same way. One delete path.
-    const stopped = await require("./giftThanks").stopJourneysOfGift(client, req.user.orgId, g.donor_id, req.params.id, actor(req));
+    const stopped = await require("./giftThanks").stopJourneysOfGift(client, req.user.orgId, g.donor_id, req.params.id, actor(req), snap);   // MONEY-3: and its drafts
     voidedTaskCount += stopped.tasks; stoppedJourneys = stopped.journeys;
     // NUMBERS-10 item 6: a cancelled thank-you says so on the timeline; the Undo takes the line away.
     if (snap) snap.cancelLineIds = await require("./giftThanks").cancelLine(client, { orgId: req.user.orgId, g, who: actor(req), tasks: voidedTaskCount, journeys: stoppedJourneys, openSteps: stopped.openSteps || [] });
