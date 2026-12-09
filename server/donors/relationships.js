@@ -31,6 +31,7 @@ routers.r1.use(require("./touchUndo").routers.r1);
 routers.r1.use(require("./quickAdd").routers.r1);
 routers.r1.use(require("./giftAttribution").routers.r1);
 routers.r1.use(require("./householdSplit").routers.r1);   // HOUSEHOLD-1 item 5: split a merged couple into a household
+routers.r1.use(require("./materialFile").routers.r1);   // HONEST-11 item 4: a file on the Files tab opens
 
 function mount(ctx) {
 require("./deceased").mount(ctx);
@@ -41,6 +42,7 @@ require("./touchUndo").mount(ctx);
 require("./quickAdd").mount(ctx);
 require("./giftAttribution").mount(ctx);
 require("./householdSplit").mount(ctx);
+require("./materialFile").mount(ctx);
 const {
   NOT_YOURS, PERSON_ONLY_SENTENCE, UNDO_SECONDS, VH_READY, actor, auditShape, checkWriteAccess, crypto,
   donorPhotoUrl, editStamp, figureSources, insertShift, lastName, mayEditLogged, orgOwns, orgToday, orgTz,
@@ -55,7 +57,7 @@ app.get("/donors/:id/materials", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" }); // BUILD-75 B: the parent must be YOURS before children are answered — even an empty list confirms nothing about another tenant
   // PROSPECT-1 — a prospect brief is for admins and major gifts staff only.
   const mg = await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId);
-  const rows = await query(`SELECT id,org_id,donor_id,file_name,file_type,file_url,notes,uploaded_by,uploaded_at,major_gifts_only FROM donor_materials
+  const rows = await query(`SELECT id,org_id,donor_id,file_name,file_type,file_url,notes,uploaded_by,uploaded_at,major_gifts_only,(file_data IS NOT NULL AND file_data <> '') AS has_file FROM donor_materials
       WHERE donor_id=? AND org_id=?${mg ? "" : " AND COALESCE(major_gifts_only,false) = false"} ORDER BY uploaded_at DESC`, [req.params.id, req.user.orgId]);
   // FIX-45: the photograph of a check is this person's file too. It lives on
   // the gift (gifts.cheque_asset_id, written by To confirm and by "attach the

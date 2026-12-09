@@ -25,6 +25,7 @@ import RemoveMenu, { removeOne, removeMany } from "./RemoveMenu";
 import { UNDONE } from "../lib/recentUndo";
 import { offerUndo } from "./EditHistory";   // EVENTS-4: a recorded winner has an Undo
 import { countLabel } from "../../../shared/countWords.js";
+import { dismissDrafts, DismissX } from "./DraftDismiss";   // HONEST-11 item 4: discard a draft here
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
@@ -316,8 +317,13 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
             <summary style={{ fontSize: 13, color: T.ink, cursor: "pointer", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <span style={{ flex: "1 1 200px" }}>{x.donor_name}: {x.subject}</span>
               {x.status === "sent" ? <span style={{ color: T.ink3, fontSize: 12 }}>Sent</span>
-                : <button style={{ ...btn(true), padding: "4px 12px", fontSize: 12 }} disabled={isReadOnly}
-                    onClick={e => { e.preventDefault(); act(() => sendDraft(x), `Sent to ${x.donor_name}.`); }}>Send</button>}
+                : x.status === "pending_review" && <>
+                  <button style={{ ...btn(true), padding: "4px 12px", fontSize: 12 }} disabled={isReadOnly}
+                    onClick={e => { e.preventDefault(); act(() => sendDraft(x), `Sent to ${x.donor_name}.`); }}>Send</button>
+                  {/* HONEST-11 item 4: discarded here, the same way as in Communications, with Undo */}
+                  {!isReadOnly && <span onClick={e => e.preventDefault()}><DismissX testid="auction-draft-dismiss" label={`Discard the draft to ${x.donor_name}`}
+                    onClick={() => dismissDrafts([{ kind: "milestone", id: x.id }], { onRestored: load }).then(done => { if (done) load(); }).catch(e => setMsg(errorMessage(e, "The draft was not discarded.")))} /></span>}
+                </>}
             </summary>
             <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: 12.5, color: T.ink2, margin: "8px 0 0" }}>{x.body}</pre>
           </details>))}

@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const TL = require("../donors/timelineLine");
+const ML = require("./memberList");   // HONEST-11: the Members list, read once
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -18,7 +19,7 @@ const routers = {
 function mount(ctx) {
 const {
   LAPSED_MEMBER_SQL, MB_READY, actor, checkWriteAccess, enrollMembership, figureSources, mbCents,
-  membershipLevelPayload, processMembershipRenewals, query, renewMembership, requireAdmin, requireAuth,
+  membershipLevelPayload, orgToday, orgTz, processMembershipRenewals, query, renewMembership, requireAdmin, requireAuth,
   resolveOrgBrandTheme, run, runTx, staffWho, uuid, withTransaction, wrap,
 } = ctx;
 let MB = null;
@@ -178,20 +179,8 @@ app.get("/memberships/lapsed", requireAuth, wrap(async (req, res) => {
 
 app.get("/memberships", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const where = ["m.org_id=?"], args = [orgId];
-  if (req.query.status && ["active", "grace", "lapsed", "cancelled"].includes(String(req.query.status))) { where.push("m.status=?"); args.push(String(req.query.status)); }
-  // "Lapsed" means a PERSON who lapsed, once: their latest membership lapsed
-  // and they hold none now (BUILD-101 Part 3 — the same predicate as the
-  // Lapsed list, so the count and the list cannot disagree).
-  if (req.query.status === "lapsed") where.push(LAPSED_MEMBER_SQL);
-  if (req.query.levelId) { where.push("m.level_id=?"); args.push(String(req.query.levelId)); }
-  const dir = req.query.sort === "expiry_desc" ? "DESC" : "ASC";
-  const rows = await query(
-    `SELECT m.id, m.donor_id, d.name AS donor_name, m.status, m.joined_on, m.starts_on, m.expires_on, m.gift_id,
-            l.id AS level_id, l.name AS level_name, l.term,
-            d.your_page_sent_at AS "yourPageSentAt", d.your_page_opened_at AS "yourPageOpenedAt"
-       FROM memberships m JOIN membership_levels l ON l.id=m.level_id JOIN donors d ON d.id=m.donor_id
-      WHERE ${where.join(" AND ")} ORDER BY m.expires_on ${dir} NULLS LAST, d.name LIMIT 1000`, args);
+  // HONEST-11: one reader for the list and its PDF (./memberList.js).
+  const rows = await ML.listMembers(query, orgId, { status: req.query.status, sort: req.query.sort, levelId: req.query.levelId }, LAPSED_MEMBER_SQL);
   // REPORTS-4: each status count is the `members` source's value, so it
   // opens onto the memberships it counts. Before, the counts included deleted
   // people's memberships and the rows did not.
@@ -202,6 +191,23 @@ app.get("/memberships", requireAuth, wrap(async (req, res) => {
   }
   res.json({ members: rows, byStatus, byStatusSource,
     sentence: "Each person counts once per membership. Active and in-grace members hold a current membership; lapsed ones have passed their grace period. Their page says whether they have opened the page that holds their card, their renewal and their receipts." });
+}));
+
+// HONEST-11 item 1: the Members list as a PDF, the same rows and order as the screen
+// (./memberListPdf.js on the reports' one renderer). It replaced a Print button
+// that handed the whole app to the browser's print flow.
+app.get("/memberships/list.pdf", requireAuth, wrap(async (req, res) => {
+  const orgId = req.user.orgId;
+  const status = ML.STATUSES.includes(String(req.query.status || "")) ? String(req.query.status) : "";
+  const rows = await ML.listMembers(query, orgId, { status, sort: req.query.sort, levelId: req.query.levelId }, LAPSED_MEMBER_SQL);
+  const [org] = await query("SELECT id, name, logo_data FROM orgs WHERE id=?", [orgId]);
+  const DD = await import("../../shared/displayDate.js");
+  const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
+  const out = await require("./memberListPdf").renderMemberListPdf({ rows, status, orgName: org ? org.name : "", logo: org ? org.logo_data : null,
+    today, displayDate: DD.displayDate });
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${out.filename}"`);
+  res.end(out.pdf);
 }));
 
 // Cancelling stops a membership; it does not refund the gift (a refund is its

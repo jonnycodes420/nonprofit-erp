@@ -11,7 +11,7 @@
 // totals row summed from the rows in cents, sortable headers with the total
 // kept at the foot, and every person row opening that person.
 import { useState, useEffect, useMemo } from "react";
-import { apiFetch, API } from "../api";
+import { apiFetch } from "../api";
 import { useAnswerFor } from "../lib/liveRead";
 import { T, Card } from "./shared";
 import { errorMessage } from "../lib/domainError";
@@ -24,19 +24,12 @@ import { ScheduleButton } from "./reports/ScheduleDialog";   // REPORTS-6 item 1
 import { PagedReportHead } from "./reports/PagedReportHead";   // POLISH-14 item 6
 import { askAndRemove, offerRemovalUndo } from "../lib/removeThrough";   // SAFE-5 item 5: Delete, with its confirm and Undo
 import { askConfirm } from "./ConfirmDialog";
+import { ReportFiles } from "./reports/ReportFiles";   // HONEST-11 item 4: CSV and PDF that say what happened
 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink };
 const btn = (primary) => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 9,
   padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.white : T.ink, cursor: "pointer" });
 const SUMMED = new Set(["money", "count"]);
-
-async function download(path, name) {
-  const r = await fetch(API + path, { headers: { Authorization: "Bearer " + localStorage.getItem("npe_token") } });
-  if (!r.ok) throw new Error("Could not make the file.");
-  const url = URL.createObjectURL(await r.blob());
-  const a = document.createElement("a"); a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
 
 // ── THE ONE RESULTS TABLE ──────────────────────────────────────────────────
 // cols: { key, label, type, align?, value?(r) raw, render?(r) node, sum?,
@@ -337,9 +330,8 @@ export function ReportRunView({ id, meta, onOpen, onListChanged }) {
             <div data-testid="rb-view-name" style={{ fontSize: 17, fontWeight: 800, color: T.ink }}>{name}</div>
             {question && <div style={{ fontSize: 13, color: T.ink3, marginTop: 2 }}>{question}</div>}
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button style={btn(false)} onClick={() => download(`/saved-reports/${encodeURIComponent(id)}/csv${fileQs ? "?" + fileQs : ""}`, `${name || "report"}.csv`).catch(e => setMsg(e.message))}>CSV</button>
-            <button style={btn(false)} onClick={() => download(`/saved-reports/${encodeURIComponent(id)}/pdf${fileQs ? "?" + fileQs : ""}`, `${name || "report"}.pdf`).catch(e => setMsg(e.message))}>PDF</button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <ReportFiles id={id} name={name} fileQs={fileQs} btnStyle={btn(false)} />{/* HONEST-11: the file comes down and the screen says so */}
             <ScheduleButton target={`report:${id}`} onClosed={onListChanged} />
             {meta && meta.mine && <button type="button" data-testid="rb-view-delete" style={btn(false)} onClick={async () => {
               try {

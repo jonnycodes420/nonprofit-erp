@@ -418,8 +418,8 @@
     "h": "Create an event",
     "steps": [
      "Click \"+ New Event\".",
-     "Fill in \"Event Name\", \"Event Type\" and \"Date\". Add an end date, location, description, capacity and estimated cost if you have them.",
-     "Click \"Create Event →\"."
+     "Fill in \"Event Name\", \"Event Type\" and \"Date\". Add an end date, location, description, capacity, estimated cost and a \"Goal ($)\" if you have them.",
+     "Click \"Create the event\". To set or change the goal later, open the event, click \"Edit event\" and fill in \"Goal ($)\"."
     ]
    },
    {
@@ -442,7 +442,7 @@
     "h": "Afterwards",
     "p": [
      "Click \"✦ Create Follow-up Tasks\" to give every attendee a task. \"Draft a thank-you per sponsor\" puts drafts in Agent for you to review; Steward sends none of them.",
-     "Ticket and sponsorship levels are set in Fundraising, under Campaigns & pages, then Events, not here. The event's goal shows \"None set\" because there is no goal field yet."
+     "Ticket and sponsorship levels are set in Fundraising, under Campaigns & pages, then Events, not here. The event's goal shows \"None set\" until you give it one in \"Goal ($)\" when you create or edit the event; its card then measures Raised against it."
     ]
    }
   ]

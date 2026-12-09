@@ -8,6 +8,21 @@
   "outputDirectory": "client/dist",
   "redirects": [
     {
+      "source": "/help/undo-a-refund",
+      "destination": "/help/refunds-and-chargebacks",
+      "permanent": true
+    },
+    {
+      "source": "/help/refunds",
+      "destination": "/help/refunds-and-chargebacks",
+      "permanent": true
+    },
+    {
+      "source": "/help/undo-refund",
+      "destination": "/help/refunds-and-chargebacks",
+      "permanent": true
+    },
+    {
       "source": "/demo",
       "destination": "/book",
       "permanent": true
