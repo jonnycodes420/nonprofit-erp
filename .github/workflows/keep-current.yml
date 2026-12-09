@@ -19,6 +19,11 @@
 # ones ahead of it instead, so when main's rules include a merge queue this does
 # nothing. Without the queue rule it runs exactly as before.
 #
+# MAIN-FIX · NOT WHEN UP TO DATE IS NOT REQUIRED. The ruleset no longer requires
+# a branch to be up to date (strict_required_status_checks_policy false), and a
+# personal-account repo cannot have a merge queue. A PR behind main merges as it
+# is, so this exits early the same way it does for the merge queue.
+#
 # It uses AUTOMERGE_TOKEN, not GITHUB_TOKEN, for the same reason automerge.yml
 # does: a branch update pushed with GITHUB_TOKEN would not start the PR's CI,
 # so the PR would never go green. No token: it says so and passes.
@@ -56,6 +61,15 @@ jobs:
             --jq '[.[] | select(.type == "merge_queue")] | length')
           if [ "${queue:-0}" != "0" ]; then
             echo "main requires the merge queue, which tests each PR on top of the ones ahead; nothing to rebase."
+            exit 0
+          fi
+          # Not when main does not require a PR to be up to date before it merges
+          # (strict_required_status_checks_policy false): a PR behind main still
+          # merges, so rebasing it here would only restart its CI.
+          strict=$(GH_TOKEN="$READ_TOKEN" gh api "repos/$REPO/rules/branches/main" \
+            --jq '[.[] | select(.type == "required_status_checks") | .parameters.strict_required_status_checks_policy] | any')
+          if [ "$strict" != "true" ]; then
+            echo "main does not require PRs to be up to date before merging; nothing to rebase."
             exit 0
           fi
           # Open PRs into main with auto-merge on, not drafts, not `no-automerge`,

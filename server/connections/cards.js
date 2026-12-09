@@ -4,6 +4,7 @@
 // here unchanged so Home can read the same cards the Settings page reads. Each card then gets its
 // one `flow` from ./status.js. Dependencies come in as arguments, as the routes hand them over.
 "use strict";
+const { needsLocations } = require("./squareLocations.js");   // CONNECT-4
 
 // FIX-34 Y · ONE CONNECTION, ONE STATUS. A giving source is connected when its
 // row is not disconnected. The Connections card and the "Connects directly"
@@ -173,6 +174,8 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
       gifts30: b.gifts30, dollars30Cents: b.cents30, lastGiftDate: b.last,
       figureSource: s ? { key: "connection-gifts", params: { connection: s.id } } : null,
       posFigureSource: isPos && s ? { key: "connection-sales", params: { connection: s.id } } : null,
+      // CONNECT-4: a connected Square with no location chosen reads nothing; its flow names the step.
+      needsLocations: connected && needsLocations(key, s),
     };
     // FIX-10 D — Stripe is not its own card. It is the second half of the one
     // Stripe card, so a customer never has to guess which Stripe to connect.

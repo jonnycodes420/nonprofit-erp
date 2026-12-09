@@ -197,7 +197,7 @@ export function GivingSourceTile({title,logoKey,state,statusLine,note,error,acti
   );
 }
 
-export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onChanged}){
+export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onChanged,only}){
   const [sources,setSources]=useState(null);
   const [providers,setProviders]=useState([]);
   const [credState,setCredState]=useState({ready:true,problem:null});
@@ -329,11 +329,13 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
   const greenBtn={font:"inherit",fontSize:12.5,fontWeight:700,padding:"6px 12px",borderRadius:8,
     border:"none",background:T.green,color:T.white,cursor:"pointer"};
 
+  // CONNECT-4: a connection card's Manage panel draws ONE provider's tile, not the whole manager.
+  const directKeys=only?DIRECT_ORDER.filter(k=>k===only):DIRECT_ORDER;
   const body=(
     <>
-      <div data-testid="gs-intro" style={{fontSize:13,color:T.ink3,marginBottom:18,lineHeight:1.6,maxWidth:600}}>
+      {!only&&<div data-testid="gs-intro" style={{fontSize:13,color:T.ink3,marginBottom:18,lineHeight:1.6,maxWidth:600}}>
         Keep whatever you take gifts through today. Steward reads those gifts onto your donor records and never holds or moves a dollar. You can switch any of this off at any time, and the gifts already read stay where they are.
-      </div>
+      </div>}
 
       {err&&<div data-testid="gs-error" style={{fontSize:12.5,color:T.terra700,marginBottom:14}}>{err}</div>}
 
@@ -347,9 +349,9 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
 
       {/* ── Connects directly ────────────────────────────────────────────── */}
       <section data-testid="gs-group" data-gs-group="direct">
-      {groupHead("Connects directly")}
+      {!only&&groupHead("Connects directly")}
       <div style={grid}>
-        {DIRECT_ORDER.filter(k=>providerByKey[k]).map(k=>{
+        {directKeys.filter(k=>providerByKey[k]).map(k=>{
           const p=providerByKey[k], s=byProvider[k], state=sourceState(s);
           const gifts=s&&s.everChecked?`, ${countLabel(s.giftsThisWeek, "new gift")} this week`:"";
           // An unverified provider says so INSTEAD of the generic line, and
@@ -363,14 +365,21 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
             :"Steward checks every six hours once it is connected.";
           // The SERVER's own sentence, never a code, and never twice.
           const row=state!=="none"&&sayErrorOnce(s)?<span>{s.lastError}</span>:null;
-          return (
-            <div key={k} {...(state!=="none"?{"data-testid":"gs-row"}:{})}>
-              <GivingSourceTile title={p.label} logoKey={k} state={state} statusLine={status} error={row}
-                note={verifying?<span data-testid="gs-verifying-ask">{VERIFYING[k]}</span>:null}
-                openLabel={state==="none"?`Connect ${p.label}`:`${p.label}, ${STATE_LABEL[state].toLowerCase()}`}
-                onOpen={()=>{ if(credState.ready&&isAdmin&&!isReadOnly) startConnect(p); }}
-                actions={state!=="none"?(
-                  <div>
+          const sq=s&&(<>
+                    {k==="square"&&<SquareLocations sourceId={s.id} disabled={isReadOnly||!isAdmin} onSaved={load}/>}
+          </>);
+          const fund=s&&(<>
+                    <div style={{fontSize:11.5,color:T.ink3,marginTop:8}}>
+                      Gifts go to{" "}
+                      <select data-testid="gs-fund" value={s.defaultFundId||""} disabled={isReadOnly||!isAdmin}
+                        onChange={e=>setFund(s.id,e.target.value)}
+                        style={{font:"inherit",fontSize:11.5,padding:"2px 4px",border:"1px solid "+T.bg3,borderRadius:6,background:T.bgCard,color:T.ink}}>
+                        <option value="">Ask me each time</option>
+                        {funds.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+                      </select>
+                    </div>
+          </>);
+          const checkRow=s&&(<>
                     <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
                       <button data-testid="gs-check-now" disabled={busy===s.id||isReadOnly||!isAdmin} onClick={()=>checkNow(s.id)}
                         style={{...greenBtn,cursor:busy===s.id?"wait":"pointer",opacity:(isReadOnly||!isAdmin)?0.5:1}}>
@@ -382,6 +391,8 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
                         Disconnect
                       </button>
                     </div>
+          </>);
+          const lastRun=s&&(<>
                     {s.lastRun&&(
                       <div data-testid="gs-last-run" style={{fontSize:11.5,color:T.ink3,marginTop:8,lineHeight:1.5}}>
                         {s.lastRun.sentence}
@@ -394,16 +405,8 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
                           {s.lastRun.skipped.map((r,i)=><li key={i}>{r.externalId||"A row with no id"}: {r.reason}</li>)}
                         </ul>
                       </details>)}
-                    {k==="square"&&<SquareLocations sourceId={s.id} disabled={isReadOnly||!isAdmin} onSaved={load}/>}
-                    <div style={{fontSize:11.5,color:T.ink3,marginTop:8}}>
-                      Gifts go to{" "}
-                      <select data-testid="gs-fund" value={s.defaultFundId||""} disabled={isReadOnly||!isAdmin}
-                        onChange={e=>setFund(s.id,e.target.value)}
-                        style={{font:"inherit",fontSize:11.5,padding:"2px 4px",border:"1px solid "+T.bg3,borderRadius:6,background:T.bgCard,color:T.ink}}>
-                        <option value="">Ask me each time</option>
-                        {funds.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
-                      </select>
-                    </div>
+          </>);
+          const needs=s&&(<>
                     {(s.needsFund||[]).length>0&&(
                       <div data-testid="gs-needs-fund" style={{fontSize:11.5,color:T.ink,marginTop:8,lineHeight:1.5}}>
                         {s.needsFund.length} gift{s.needsFund.length===1?" is":"s are"} waiting for you to choose a fund:
@@ -418,6 +421,18 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
                             </select>
                           </div>))}
                       </div>)}
+          </>);
+          return (
+            <div key={k} {...(state!=="none"?{"data-testid":"gs-row"}:{})}>
+              <GivingSourceTile title={p.label} logoKey={k} state={state} statusLine={status} error={row}
+                note={verifying?<span data-testid="gs-verifying-ask">{VERIFYING[k]}</span>:null}
+                openLabel={state==="none"?`Connect ${p.label}`:`${p.label}, ${STATE_LABEL[state].toLowerCase()}`}
+                onOpen={()=>{ if(credState.ready&&isAdmin&&!isReadOnly) startConnect(p); }}
+                actions={state!=="none"?(
+                  <div>
+                    {/* CONNECT-4: on a card's own Manage panel (only), the step that finishes setup comes first. */}
+                    {/* CONNECT-4: on a card's own Manage panel (only), the step that finishes setup comes first. */}
+                    {only?<>{sq}{fund}{checkRow}{lastRun}{needs}</>:<>{checkRow}{lastRun}{sq}{fund}{needs}</>}
                   </div>
                 ):null}/>
             </div>
@@ -427,6 +442,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
 
       </section>
 
+      {!only&&<>
       {/* ── Upload a statement ───────────────────────────────────────────── */}
       {/* CASH APP AND VENMO LIVE HERE AND NOWHERE ELSE. Neither has an API
           that reads an account; a tile in the group above would be a promise
@@ -451,6 +467,8 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
       <div data-testid="gs-file-note" style={{fontSize:12.5,color:T.ink3,marginTop:14,lineHeight:1.6,maxWidth:600}}>
         {fileProviders.map(p=>p.label).join(" and ")} have no way for Steward to read an account, so there is nothing to connect. Once a month you drop the statement in on the import screen and Steward reads it.
       </div>
+
+      </>}
 
       {/* ── The panel. THE ONE MODAL SHELL (BUILD-87 F.1). ───────────────── */}
       {connect&&(
@@ -549,6 +567,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
       </div>
     </div>
   );
+  if(only) return <div data-testid="gs-only" data-provider={only} style={{marginBottom:12}}>{body}</div>;
   if(compact) return <div data-testid="gs-page">{body}</div>;
   return (
     <div data-testid="gs-page" style={{background:T.bgCard,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>

@@ -22,6 +22,7 @@
 //   §3  automerge.yml's script: no token passes; no required check, no merge; else merge --auto
 //   §4  keep-current.yml: push to main, one at a time, never cancelled
 //   §5  keep-current.yml's script: oldest first, only auto-merge PRs, a failure does not stop it
+//       (only while main requires PRs to be up to date: strict false or unset lists and rebases nothing)
 //
 // No server and no database. Needs bash and jq (both on the CI runner).
 
@@ -201,7 +202,12 @@ const PRS = JSON.stringify([
 r = runStep(stepK.run, { GH_TOKEN: "", REPO: "example/repo", PRS_JSON: PRS });
 ok(r.code === 0 && r.out.includes("AUTOMERGE_TOKEN not set; merge by hand") && r.calls.length === 0, "no AUTOMERGE_TOKEN: it says so, passes, and calls nothing");
 
-r = runStep(stepK.run, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", PRS_JSON: PRS, RULES_JSON: RULE_ON });
+// MAIN-FIX: keep-current rebases only while main requires a PR to be up to date (strict).
+const RULE_STRICT = JSON.stringify([{ type: "deletion" }, { type: "required_status_checks",
+  parameters: { strict_required_status_checks_policy: true, required_status_checks: [{ context: "test" }] } }]);
+const RULE_NOT_STRICT = JSON.stringify([{ type: "required_status_checks",
+  parameters: { strict_required_status_checks_policy: false, required_status_checks: [{ context: "test" }] } }]);
+r = runStep(stepK.run, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", PRS_JSON: PRS, RULES_JSON: RULE_STRICT });
 const updated = r.calls.filter(c => c.startsWith("pr update-branch")).map(c => Number(c.split(" ")[2]));
 ok(r.code === 0, "the job passes");
 ok(JSON.stringify(updated) === JSON.stringify([31, 35, 40]), `updates only the auto-merge PRs, oldest first (got ${JSON.stringify(updated)})`);
@@ -209,8 +215,13 @@ ok(r.calls.filter(c => !c.startsWith("api repos/example/repo/rules")).every(c =>
 // PIPE-1: while main requires the merge queue, keep-current rebases nothing.
 const kq = runStep(stepK.run, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", PRS_JSON: PRS, RULES_JSON: RULE_QUEUE });
 ok(kq.code === 0 && !kq.calls.some(c => c.startsWith("pr update-branch") || c.startsWith("pr list")), "merge queue required: keep-current lists and rebases nothing");
+// MAIN-FIX: up to date not required (strict false, or no strict at all): a PR behind main merges, so nothing to rebase.
+for (const [rules, why] of [[RULE_NOT_STRICT, "strict false"], [RULE_ON, "strict not set"]]) {
+  const ks = runStep(stepK.run, { GH_TOKEN: "pat-fake", READ_TOKEN: "read-fake", REPO: "example/repo", PRS_JSON: PRS, RULES_JSON: rules });
+  ok(ks.code === 0 && !ks.calls.some(c => c.startsWith("pr update-branch") || c.startsWith("pr list")), `up to date not required (${why}): keep-current lists and rebases nothing`);
+}
 
-r = runStep(stepK.run, { GH_TOKEN: "pat-fake", REPO: "example/repo", PRS_JSON: PRS, FAIL_PRS: "31" });
+r = runStep(stepK.run, { GH_TOKEN: "pat-fake", REPO: "example/repo", PRS_JSON: PRS, FAIL_PRS: "31", RULES_JSON: RULE_STRICT });
 const after = r.calls.filter(c => c.startsWith("pr update-branch")).map(c => Number(c.split(" ")[2]));
 ok(r.code === 0 && JSON.stringify(after) === JSON.stringify([31, 35, 40]), "a PR that cannot update does not stop the others");
 

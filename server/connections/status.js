@@ -143,6 +143,10 @@ function flowOfReal(card, facts = {}) {
   }
 
   // ── A DOOR MONEY COMES IN THROUGH (sources, registers, files, Stripe) ────────────────────
+  // CONNECT-4: Square imports nothing until its donation locations are chosen, so that is the one step.
+  if (card.needsLocations)
+    return out("waiting", "Choose which locations take donations. Until then Steward reads nothing from Square.",
+      { step: check("Choose which locations take donations") });
   if (card.status === "quiet") {
     const noun = card.kind === "pos" ? "sale" : "gift";
     return out("needs_you", quietSentence({ label: card.label, silentDays: card.silentDays, rhythm: card.rhythm, noun }),
