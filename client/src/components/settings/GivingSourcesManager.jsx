@@ -365,6 +365,63 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
             :"Steward checks every six hours once it is connected.";
           // The SERVER's own sentence, never a code, and never twice.
           const row=state!=="none"&&sayErrorOnce(s)?<span>{s.lastError}</span>:null;
+          const sq=s&&(<>
+                    {k==="square"&&<SquareLocations sourceId={s.id} disabled={isReadOnly||!isAdmin} onSaved={load}/>}
+          </>);
+          const fund=s&&(<>
+                    <div style={{fontSize:11.5,color:T.ink3,marginTop:8}}>
+                      Gifts go to{" "}
+                      <select data-testid="gs-fund" value={s.defaultFundId||""} disabled={isReadOnly||!isAdmin}
+                        onChange={e=>setFund(s.id,e.target.value)}
+                        style={{font:"inherit",fontSize:11.5,padding:"2px 4px",border:"1px solid "+T.bg3,borderRadius:6,background:T.bgCard,color:T.ink}}>
+                        <option value="">Ask me each time</option>
+                        {funds.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+                      </select>
+                    </div>
+          </>);
+          const checkRow=s&&(<>
+                    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+                      <button data-testid="gs-check-now" disabled={busy===s.id||isReadOnly||!isAdmin} onClick={()=>checkNow(s.id)}
+                        style={{...greenBtn,cursor:busy===s.id?"wait":"pointer",opacity:(isReadOnly||!isAdmin)?0.5:1}}>
+                        {busy===s.id?"Checking…":"Check now"}
+                      </button>
+                      <button data-testid="gs-disconnect" disabled={busy===s.id||isReadOnly||!isAdmin} onClick={()=>disconnect(s)}
+                        style={{font:"inherit",fontSize:12.5,padding:"6px 10px",borderRadius:8,cursor:"pointer",
+                          background:"none",color:T.ink3,border:"none",opacity:(isReadOnly||!isAdmin)?0.5:1}}>
+                        Disconnect
+                      </button>
+                    </div>
+          </>);
+          const lastRun=s&&(<>
+                    {s.lastRun&&(
+                      <div data-testid="gs-last-run" style={{fontSize:11.5,color:T.ink3,marginTop:8,lineHeight:1.5}}>
+                        {s.lastRun.sentence}
+                        {s.lastRun.feeCents>0&&` Fees ${fmtFull(s.lastRun.feeCents/100)}, so ${fmtFull((s.lastRun.centsCreated-s.lastRun.feeCents)/100)} net.`}
+                      </div>)}
+                    {s.lastRun&&s.lastRun.skipped&&s.lastRun.skipped.length>0&&(
+                      <details data-testid="gs-skipped" style={{fontSize:11.5,color:T.ink3,marginTop:6}}>
+                        <summary style={{cursor:"pointer"}}>{countLabel(s.lastRun.skipped.length, "row")} skipped</summary>
+                        <ul style={{margin:"6px 0 0",paddingLeft:16,lineHeight:1.5}}>
+                          {s.lastRun.skipped.map((r,i)=><li key={i}>{r.externalId||"A row with no id"}: {r.reason}</li>)}
+                        </ul>
+                      </details>)}
+          </>);
+          const needs=s&&(<>
+                    {(s.needsFund||[]).length>0&&(
+                      <div data-testid="gs-needs-fund" style={{fontSize:11.5,color:T.ink,marginTop:8,lineHeight:1.5}}>
+                        {s.needsFund.length} gift{s.needsFund.length===1?" is":"s are"} waiting for you to choose a fund:
+                        {s.needsFund.map(g=>(
+                          <div key={g.giftId} style={{display:"flex",gap:6,alignItems:"center",marginTop:4,flexWrap:"wrap"}}>
+                            <span>{g.donorName||"A donor"}, {fmtFull(g.cents/100)} on {g.date}</span>
+                            <select data-testid="gs-gift-fund" defaultValue="" disabled={isReadOnly||!isAdmin}
+                              onChange={e=>e.target.value&&chooseFund(s.id,g.giftId,e.target.value)}
+                              style={{font:"inherit",fontSize:11.5,padding:"2px 4px",border:"1px solid "+T.bg3,borderRadius:6,background:T.bgCard,color:T.ink}}>
+                              <option value="">Choose a fund</option>
+                              {funds.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+                            </select>
+                          </div>))}
+                      </div>)}
+          </>);
           return (
             <div key={k} {...(state!=="none"?{"data-testid":"gs-row"}:{})}>
               <GivingSourceTile title={p.label} logoKey={k} state={state} statusLine={status} error={row}
@@ -374,103 +431,8 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
                 actions={state!=="none"?(
                   <div>
                     {/* CONNECT-4: on a card's own Manage panel (only), the step that finishes setup comes first. */}
-                    {only?<>
-                    {k==="square"&&<SquareLocations sourceId={s.id} disabled={isReadOnly||!isAdmin} onSaved={load}/>}
-                    <div style={{fontSize:11.5,color:T.ink3,marginTop:8}}>
-                      Gifts go to{" "}
-                      <select data-testid="gs-fund" value={s.defaultFundId||""} disabled={isReadOnly||!isAdmin}
-                        onChange={e=>setFund(s.id,e.target.value)}
-                        style={{font:"inherit",fontSize:11.5,padding:"2px 4px",border:"1px solid "+T.bg3,borderRadius:6,background:T.bgCard,color:T.ink}}>
-                        <option value="">Ask me each time</option>
-                        {funds.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
-                      </select>
-                    </div>
-                    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-                      <button data-testid="gs-check-now" disabled={busy===s.id||isReadOnly||!isAdmin} onClick={()=>checkNow(s.id)}
-                        style={{...greenBtn,cursor:busy===s.id?"wait":"pointer",opacity:(isReadOnly||!isAdmin)?0.5:1}}>
-                        {busy===s.id?"Checking…":"Check now"}
-                      </button>
-                      <button data-testid="gs-disconnect" disabled={busy===s.id||isReadOnly||!isAdmin} onClick={()=>disconnect(s)}
-                        style={{font:"inherit",fontSize:12.5,padding:"6px 10px",borderRadius:8,cursor:"pointer",
-                          background:"none",color:T.ink3,border:"none",opacity:(isReadOnly||!isAdmin)?0.5:1}}>
-                        Disconnect
-                      </button>
-                    </div>
-                    {s.lastRun&&(
-                      <div data-testid="gs-last-run" style={{fontSize:11.5,color:T.ink3,marginTop:8,lineHeight:1.5}}>
-                        {s.lastRun.sentence}
-                        {s.lastRun.feeCents>0&&` Fees ${fmtFull(s.lastRun.feeCents/100)}, so ${fmtFull((s.lastRun.centsCreated-s.lastRun.feeCents)/100)} net.`}
-                      </div>)}
-                    {s.lastRun&&s.lastRun.skipped&&s.lastRun.skipped.length>0&&(
-                      <details data-testid="gs-skipped" style={{fontSize:11.5,color:T.ink3,marginTop:6}}>
-                        <summary style={{cursor:"pointer"}}>{countLabel(s.lastRun.skipped.length, "row")} skipped</summary>
-                        <ul style={{margin:"6px 0 0",paddingLeft:16,lineHeight:1.5}}>
-                          {s.lastRun.skipped.map((r,i)=><li key={i}>{r.externalId||"A row with no id"}: {r.reason}</li>)}
-                        </ul>
-                      </details>)}
-                    {(s.needsFund||[]).length>0&&(
-                      <div data-testid="gs-needs-fund" style={{fontSize:11.5,color:T.ink,marginTop:8,lineHeight:1.5}}>
-                        {s.needsFund.length} gift{s.needsFund.length===1?" is":"s are"} waiting for you to choose a fund:
-                        {s.needsFund.map(g=>(
-                          <div key={g.giftId} style={{display:"flex",gap:6,alignItems:"center",marginTop:4,flexWrap:"wrap"}}>
-                            <span>{g.donorName||"A donor"}, {fmtFull(g.cents/100)} on {g.date}</span>
-                            <select data-testid="gs-gift-fund" defaultValue="" disabled={isReadOnly||!isAdmin}
-                              onChange={e=>e.target.value&&chooseFund(s.id,g.giftId,e.target.value)}
-                              style={{font:"inherit",fontSize:11.5,padding:"2px 4px",border:"1px solid "+T.bg3,borderRadius:6,background:T.bgCard,color:T.ink}}>
-                              <option value="">Choose a fund</option>
-                              {funds.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
-                            </select>
-                          </div>))}
-                      </div>)}
-                    </>:<>
-                    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-                      <button data-testid="gs-check-now" disabled={busy===s.id||isReadOnly||!isAdmin} onClick={()=>checkNow(s.id)}
-                        style={{...greenBtn,cursor:busy===s.id?"wait":"pointer",opacity:(isReadOnly||!isAdmin)?0.5:1}}>
-                        {busy===s.id?"Checking…":"Check now"}
-                      </button>
-                      <button data-testid="gs-disconnect" disabled={busy===s.id||isReadOnly||!isAdmin} onClick={()=>disconnect(s)}
-                        style={{font:"inherit",fontSize:12.5,padding:"6px 10px",borderRadius:8,cursor:"pointer",
-                          background:"none",color:T.ink3,border:"none",opacity:(isReadOnly||!isAdmin)?0.5:1}}>
-                        Disconnect
-                      </button>
-                    </div>
-                    {s.lastRun&&(
-                      <div data-testid="gs-last-run" style={{fontSize:11.5,color:T.ink3,marginTop:8,lineHeight:1.5}}>
-                        {s.lastRun.sentence}
-                        {s.lastRun.feeCents>0&&` Fees ${fmtFull(s.lastRun.feeCents/100)}, so ${fmtFull((s.lastRun.centsCreated-s.lastRun.feeCents)/100)} net.`}
-                      </div>)}
-                    {s.lastRun&&s.lastRun.skipped&&s.lastRun.skipped.length>0&&(
-                      <details data-testid="gs-skipped" style={{fontSize:11.5,color:T.ink3,marginTop:6}}>
-                        <summary style={{cursor:"pointer"}}>{countLabel(s.lastRun.skipped.length, "row")} skipped</summary>
-                        <ul style={{margin:"6px 0 0",paddingLeft:16,lineHeight:1.5}}>
-                          {s.lastRun.skipped.map((r,i)=><li key={i}>{r.externalId||"A row with no id"}: {r.reason}</li>)}
-                        </ul>
-                      </details>)}
-                    {k==="square"&&<SquareLocations sourceId={s.id} disabled={isReadOnly||!isAdmin} onSaved={load}/>}
-                    <div style={{fontSize:11.5,color:T.ink3,marginTop:8}}>
-                      Gifts go to{" "}
-                      <select data-testid="gs-fund" value={s.defaultFundId||""} disabled={isReadOnly||!isAdmin}
-                        onChange={e=>setFund(s.id,e.target.value)}
-                        style={{font:"inherit",fontSize:11.5,padding:"2px 4px",border:"1px solid "+T.bg3,borderRadius:6,background:T.bgCard,color:T.ink}}>
-                        <option value="">Ask me each time</option>
-                        {funds.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
-                      </select>
-                    </div>
-                    {(s.needsFund||[]).length>0&&(
-                      <div data-testid="gs-needs-fund" style={{fontSize:11.5,color:T.ink,marginTop:8,lineHeight:1.5}}>
-                        {s.needsFund.length} gift{s.needsFund.length===1?" is":"s are"} waiting for you to choose a fund:
-                        {s.needsFund.map(g=>(
-                          <div key={g.giftId} style={{display:"flex",gap:6,alignItems:"center",marginTop:4,flexWrap:"wrap"}}>
-                            <span>{g.donorName||"A donor"}, {fmtFull(g.cents/100)} on {g.date}</span>
-                            <select data-testid="gs-gift-fund" defaultValue="" disabled={isReadOnly||!isAdmin}
-                              onChange={e=>e.target.value&&chooseFund(s.id,g.giftId,e.target.value)}
-                              style={{font:"inherit",fontSize:11.5,padding:"2px 4px",border:"1px solid "+T.bg3,borderRadius:6,background:T.bgCard,color:T.ink}}>
-                              <option value="">Choose a fund</option>
-                              {funds.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
-                            </select>
-                          </div>))}
-                      </div>)}
-                    </>}
+                    {/* CONNECT-4: on a card's own Manage panel (only), the step that finishes setup comes first. */}
+                    {only?<>{sq}{fund}{checkRow}{lastRun}{needs}</>:<>{checkRow}{lastRun}{sq}{fund}{needs}</>}
                   </div>
                 ):null}/>
             </div>
