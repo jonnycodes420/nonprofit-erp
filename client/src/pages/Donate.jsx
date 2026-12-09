@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 // GIVE-2 §5 — the one place the gross-up arithmetic lives, shared with the
 // server (`routes/give.js` reads the same module for the charge).
 import * as RATES from "../../../shared/processingRates.js";
-import { emailStepSentence } from "../../../shared/giftStartWords.js";
+import { emailStepSentence, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
 import { useParams } from "react-router-dom";
 import { API } from "../lib/apiBase";   // SPLIT-6
 import { T, fmtMoney } from "./publicTheme";
@@ -822,9 +822,9 @@ export default function Donate({ preview = null }) {
   const giveSpec = givingPage?.form || null;
   // BUILD-102 Part 5 — the thank-you, from the ONE shared function so the editor's
   // preview and the screen a donor actually reaches cannot say different things.
-  // SWEEP-6: Stripe emails a one-time payment's receipt; a recurring one has a
-  // receipt only when the org emails its own.
-  const receiptComing = !recurringBack || org?.receiptsEmailed !== false;
+  // SWEEP-6 / MONEY-3 item 4: a receipt is promised only when the org emails its own
+  // (receipts on in Settings): a processor's payment email is not a receipt from the org.
+  const receiptComing = receiptPromised(org);   // MONEY-3 item 4: one-time and monthly alike, only when receipts are on (giftStartWords.js)
   const thanks = thankYouText(giveSpec ? { thankYou: giveSpec.thankYou } : {}, { orgName: org?.name || "", receiptsEmailed: receiptComing });
 
   // BUILD-102 Part 5 — an optional redirect to the org's own page. THREE SECONDS
@@ -1142,9 +1142,9 @@ export default function Donate({ preview = null }) {
             <>
               <div style={{ fontSize: 24, fontWeight: 800, color: T.ink, fontFamily: th.serif, marginBottom: 8 }}>Thank you.</div>
               <div className="express-done" style={{ fontSize: 14, color: T.ink2, lineHeight: 1.6 }}>{expressDone}</div>
-              <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.6, marginTop: 10 }}>
+              {receiptComing ? <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.6, marginTop: 10 }}>
                 A receipt is on its way to your email.
-              </div>
+              </div> : null}
             </>
           ) : express === false ? (
             <>
@@ -1250,7 +1250,7 @@ export default function Donate({ preview = null }) {
             Your gift to <strong>{org.name}</strong> has been received.
           </div>
           <div className="thanks-fallback" style={{ fontSize: 14, color: T.ink3, maxWidth: 360, lineHeight: 1.6 }}>
-            {receiptComing ? "A receipt will be sent to your email. " : ""}Thank you for your generosity, it makes a real difference.
+            {thanksFallbackSentence({ receipts: receiptComing })}
           </div>
         </>
       )}
@@ -1381,7 +1381,7 @@ export default function Donate({ preview = null }) {
             coverFeesEnabled={!!org?.coverFeesEnabled && giveSpec.showCoverFee !== false}
             upsellThresholdCents={givingPage?.upsellThresholdCents}
             upsellMonthlyCents={givingPage?.upsellMonthlyCents}
-            feeRateSentence={org?.feeRateSentence}
+            feeRateSentence={org?.feeRateSentence} receipts={receiptComing}
             showsRecentGifts={!!peerFundraiser || (Array.isArray(givingPage?.page) && givingPage.page.some(w => w && w.type === "recentgifts"))}
             grossUpCents={grossUpCents}
             submitting={submitting}
@@ -1529,7 +1529,7 @@ export default function Donate({ preview = null }) {
           </div>
           <input type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} style={inp} required />
           <div className="give-email-kept" style={{ fontSize: 12, color: T.ink3, marginTop: 6, lineHeight: 1.5 }}>
-            {emailStepSentence(th.displayName || org?.name)}
+            {emailStepSentence(th.displayName || org?.name, { receipts: receiptComing })}
           </div>
         </div>
 

@@ -28,7 +28,7 @@
 // request cannot buy anything this screen would not have offered.
 
 import { useState, useMemo, useEffect, useRef } from "react";
-import { emailStepSentence } from "../../../shared/giftStartWords.js";
+import { emailStepSentence, emailNeededSentence } from "../../../shared/giftStartWords.js";
 import { upsellFor, upsellSentence, utmFrom } from "../../../shared/formConfig.js";
 // The PUBLIC page's own tokens (BUILD-60: this page is the org's, and the tokens
 // are the audited public set). No raw hex here — the palette census RATCHETS DOWN
@@ -105,6 +105,8 @@ function countFormEvent(apiBase, formId, kind, variant) {
 
 export default function GiveSteps({
   spec, formId, theme: th, coverFeesEnabled, upsellThresholdCents,
+  // MONEY-3 item 4: a receipt is promised only when the org's receipts are on (Donate.jsx, receiptPromised).
+  receipts = false,
   // GIVE-2 §6 — the monthly amount the org suggests (null = a third of the gift).
   upsellMonthlyCents,
   // GIVE-2 §5 — the org's own processing rate, in the org's own words, so the
@@ -259,7 +261,7 @@ export default function GiveSteps({
   function goFromDetails() {
     setStepErr("");
     if (!firstName.trim() || !lastName.trim()) { setStepErr("Please give your name."); return; }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setStepErr("Please give an email we can send your receipt to."); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setStepErr(emailNeededSentence({ receipts })); return; }
     for (const q of spec.details.questions) {
       if (q.required && !String(answers[q.key] ?? "").trim()) { setStepErr(q.label); return; }
     }
@@ -495,7 +497,7 @@ export default function GiveSteps({
           <label style={{ display: "block", marginBottom: 10 }}>
             <span style={{ fontSize: 13, fontWeight: 600 }}>Email</span>
             <input className="give-email" type="email" value={email} onChange={e => setEmail(e.target.value)} style={{ ...inp, marginTop: 4 }} />
-            <span className="give-email-kept" style={{ fontSize: 12, color: MUTED }}>{emailStepSentence(spec.orgName)}</span>
+            <span className="give-email-kept" style={{ fontSize: 12, color: MUTED }}>{emailStepSentence(spec.orgName, { receipts })}</span>
           </label>
 
           {spec.details.employerMatch ? (
