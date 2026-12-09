@@ -36,6 +36,9 @@
 //       connection is deliberately unaffected (db.js says why).
 //   §6  Rows are scoped to the org: org B's log contains nothing of org A's.
 //   §7  No password, token or secret reaches a row, from any route.
+//   §9  MONEY-2 item 2: a gift by any door has its row: a Stripe webhook's (system:stripe-webhook, with its own
+//       Finance posting), a worker's (system:recurring), a person's (the request's one row); the filter names
+//       carry no route fragment and one spelling of each thing.
 //
 // HOW IT WOULD GO RED: unmount the middleware (§2 empties); make a route write
 // its own row again (§3 doubles); drop the append-only trigger (§5); widen
@@ -79,7 +82,13 @@ async function wipe(orgId) {
   const tables = await q(
     `SELECT table_name FROM information_schema.columns
       WHERE table_schema='public' AND column_name='org_id' ORDER BY table_name`);
-  for (const r of tables) await q(`DELETE FROM ${r.table_name} WHERE org_id=$1`, [orgId]).catch(() => {});
+  // Until the org's people are gone: a table a later one points at (donors, before gifts) is refused on a pass, and
+  // a gift's handlers (MONEY-2 §9 records them in this process) can still be writing rows that point at a person.
+  for (let pass = 0; pass < 6; pass++) {
+    for (const r of tables) await q(`DELETE FROM ${r.table_name} WHERE org_id=$1`, [orgId]).catch(() => {});
+    if (!(await q(`SELECT 1 FROM donors WHERE org_id=$1 LIMIT 1`, [orgId])).length) break;
+    await new Promise(r => setTimeout(r, 300));
+  }
   await q(`DELETE FROM orgs WHERE id=$1`, [orgId]).catch(() => {});
 }
 
@@ -508,6 +517,65 @@ async function waitForRow(orgId, pred, label, ms = 4000) {
     const [plStill] = await q(`SELECT COUNT(*)::int AS n FROM pledges WHERE id=$1`, [plId]);
     ok("§8b a pledge with a payment applied cannot be deleted, and says why", refused.status === 409
       && /payments? applied/.test(refused.body.sentence || "") && plStill.n === 1, { status: refused.status, body: refused.body });
+  }
+
+  // ── §9 · MONEY-2 item 2: EVERY GIFT IS AUDITED, BY WHICHEVER DOOR ────────
+  // Fleet (6 to 7 Dec): "The Wave 1 giving page gift (W1, $25, Dec 6, 11:34 PM) has NO audit log row." And (7 to 8
+  // Dec): "Giving-page gifts leave no audit row and no Finance Recent postings row (W1, W17, W93)." A webhook carries
+  // no person and no org, so the middleware filed nothing; a worker has no request at all.
+  // PLANTED (watched red while written): drop the afterGift call in recordGift (server/boot/helpers-1.js) and the
+  // webhook and worker rows below are missing.
+  {
+    const crypto = require("crypto");
+    const stripeLib = require("stripe");
+    const shareCtx = require("../server/boot/share").ctx;
+    await q(`UPDATE orgs SET stripe_account_id='acct_f11audit_a', stripe_connected=true WHERE id=$1`, [ORG_A]);
+    await q(`INSERT INTO giving_pages (id,org_id,slug,title,status) VALUES ($1,$2,'w1-walk','Walk page w1','active') ON CONFLICT (id) DO NOTHING`, [`gp_${ORG_A}`, ORG_A]);
+    const pi = "pi_f11_" + crypto.randomBytes(6).toString("hex");
+    const payload = JSON.stringify({ id: "evt_" + pi, type: "payment_intent.succeeded", account: "acct_f11audit_a",
+      data: { object: { id: pi, object: "payment_intent", amount: 2500, amount_received: 2500, currency: "usd", receipt_email: "wren.halloway@f11.invalid",
+        metadata: { donor_name: "Wren Halloway", donor_email: "wren.halloway@f11.invalid", giving_page_id: `gp_${ORG_A}` } } } });
+    const sig = stripeLib.webhooks.generateTestHeaderString({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET });
+    const hook = await fetch(M + "/stripe/webhook", { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": sig }, body: payload });
+    let pg = null;
+    for (let i = 0; i < 40 && !pg; i++) { [pg] = await q(`SELECT id FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2`, [ORG_A, pi]); if (!pg) await new Promise(r => setTimeout(r, 150)); }
+    ok("§9 the $25 giving-page gift comes in by Stripe's webhook", hook.status === 200 && !!pg, { status: hook.status });
+    if (pg) {
+      const row = await waitForRow(ORG_A, r => r.entity_type === "gift" && r.entity_id === pg.id, "§9 the giving-page gift has its audit row");
+      ok("§9 …filed by system:stripe-webhook, as 'Recorded a $25 gift'", !!row && row.user_id === "system:stripe-webhook" && row.actor_kind === "system" && /^Recorded a \$25 gift/.test(row.summary || ""), row && { user: row.user_id, summary: row.summary });
+      const [b] = await q(`SELECT b.id, b.gift_count, b.cents::int AS cents, b.created_by FROM ledger_post_batches b JOIN fin_transactions f ON f.post_batch_id = b.id AND f.org_id = b.org_id WHERE b.org_id=$1 AND f.gift_id=$2`, [ORG_A, pg.id]);
+      const recent = ((await mfetch("GET", "/finance/ledger-post", token)).body || {}).recent || [];
+      ok("§9 …and its Finance posting: Recent postings lists '1 gift, $25' with Undo", !!b && b.cents === 2500 && b.created_by === "system:stripe-webhook"
+        && recent.some(x => x.id === b.id && x.words === "1 gift, $25" && x.undone === false), { b, recent: recent.map(x => [x.words, x.undone]) });
+    }
+    // A worker (a recurring charge, a giving source's read): no request at all.
+    const [dn] = await q(`SELECT id FROM donors WHERE org_id=$1 AND deleted_at IS NULL ORDER BY created_at LIMIT 1`, [ORG_A]);
+    const w = await shareCtx.recordGift({ orgId: ORG_A, donorId: dn.id, amount: 40, date: "2026-12-01", type: "recurring", door: "recurring", thankYou: false });
+    const wrow = w && w.gift ? await waitForRow(ORG_A, r => r.entity_type === "gift" && r.entity_id === w.gift.id, "§9 a worker's gift has its audit row") : null;
+    ok("§9 …filed by system:recurring", !!wrow && wrow.user_id === "system:recurring", wrow && wrow.user_id);
+    // A person's gift: the request's one row, never a second.
+    const hand = await mfetch("POST", `/donors/${dn.id}/gifts`, token, { amount: 15, date: "2026-12-02", type: "one-time" });
+    const hid = hand.body && (hand.body.gift ? hand.body.gift.id : hand.body.id);
+    await waitForRow(ORG_A, r => r.entity_id === hid, "§9 a person's gift has its row");
+    const handRows = (await rowsFor(ORG_A)).filter(r => r.entity_id === hid);
+    ok("§9 a person's gift is one row, the request's, filed by the person", handRows.length === 1 && handRows[0].user_id === `u_${ORG_A}_admin`, handRows.map(r => [r.user_id, r.action]));
+
+    // The filter names (fleet: "odd fragments ('ye', 'at', 'no') and duplicate pairs (ledger post / ledger_post)").
+    for (const [i, t] of ["ye", "at", "no", "ledger_post", "ledger post"].entries())
+      await q(`INSERT INTO fin_audit_log (id,org_id,user_id,user_name,actor_kind,action,entity_type,changes) VALUES ($1,$2,'u_x','Old row','user','created',$3,'{}'::jsonb)`, [`al_f11_old${i}`, ORG_A, t]);
+    const facets = ((await mfetch("GET", "/audit/log", token)).body || {}).facets || {};
+    const types = facets.entityTypes || [];
+    ok("§9 the audit filter offers no fragment ('ye', 'at', 'no') and one 'ledger post'", !types.some(t => ["ye", "at", "no", "ledger_post"].includes(t)) && types.filter(t => t === "ledger post").length === 1, types);
+    const lp = ((await mfetch("GET", "/audit/log?entityType=" + encodeURIComponent("ledger post"), token)).body || {}).rows || [];
+    ok("§9 …and 'ledger post' finds the rows written either way", lp.filter(r => /al_f11_old[34]/.test(r.id)).length === 2, lp.map(r => r.id));
+    ok("§9 a route ending in yes or no names the answer as the action, never the thing",
+      A.describeRoute("POST", "/atlas/actions/:id/yes").action === "confirmed" && A.describeRoute("POST", "/voice/memos/:id/cards/:cid/no").action === "declined"
+      && A.describeRoute("POST", "/onboarding/guided/at").entity === "guided setup");
+    // Proven able to fail: the request a webhook arrives in is one the middleware does not file.
+    const GA = (() => { try { return require("../server/money/giftAudit"); } catch (_) { return null; } })();   // missing on main
+    const files = req => !!GA && require("../middleware/auditTrail").auditContext.run({ req }, () => GA.requestFiles());
+    ok("§9 proven able to fail: a webhook's request (no person, no org) is not filed by the middleware; a person's is",
+      files({ method: "POST", path: "/stripe/webhook" }) === false && files({ user: { orgId: ORG_A, userId: "u" } }) === true);
   }
 
   await wipe(ORG_A);

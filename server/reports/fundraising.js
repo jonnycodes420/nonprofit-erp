@@ -691,9 +691,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-5"
     const best = inYear.sort((a, b) => b.raisedCents - a.raisedCents)[0];
     if (best) leadEvent = await N.eventStory(orgId, best.id);
   }
-  const methodWord = g => g.giving_page_id ? "Online form" : g.stripe_payment_id ? "Stripe"
-    : (/^(check|card|cash|ach|daf|stock)$/i.test(String(g.payment_method || "").trim()) ? (/^(ach|daf)$/i.test(g.payment_method.trim()) ? g.payment_method.trim().toUpperCase()
-      : g.payment_method.trim()[0].toUpperCase() + g.payment_method.trim().slice(1).toLowerCase()) : null);
+  const methodWord = require("../../shared/numbers/giftSource").giftSourceWord;   // MONEY-2 item 8: the one rule, also the thank step's
   res.json({
     undated: undatedRow && undatedRow.n ? { count: undatedRow.n, words: require("../numbers/numbers").undatedWords(undatedRow.n), source: { key: "undated-gifts", params: {} } } : null,
     yearMode,

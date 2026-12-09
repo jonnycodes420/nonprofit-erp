@@ -25,6 +25,7 @@ const express = require("express");
 const WE = require("../effects/writeEffects");
 const PAIRS = require("./refundPairs");
 const RF = require("../../shared/numbers/refunds");
+const UNDO_STATE = require("../../shared/numbers/refundUndoState");
 
 const routers = { r1: express.Router() };
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -58,12 +59,11 @@ function mount(ctx) {
         WHERE r.id = ? AND r.org_id = ? AND r.refund_of IS NOT NULL`, [id, orgId]);
     return r || null;
   }
+  // MONEY-2 item 7: the one rule (shared/numbers/refundUndoState.js), also what the profile's row shows.
   function refusal(r) {
     if (!r) return { status: 404, body: { error: "not_found", sentence: "That refund is no longer on file." } };
-    if (r.gift_stripe) return { status: 409, body: { error: "stripe_refund", sentence: "That refund went back to the card through Stripe, and Steward can't take it back from here." } };
-    const at = r.recorded_at || r.created_at;
-    if (at && Date.now() - new Date(at).getTime() > WE.UNDO_DAYS * 864e5) return { status: 409, body: { error: "too_old", sentence: `A refund can be undone for ${WE.UNDO_DAYS} days. This one is older, so it stays.` } };
-    return null;
+    const st = UNDO_STATE.refundUndoState({ stripe: !!r.gift_stripe, day: r.date, at: r.recorded_at || r.created_at });
+    return st.open ? null : { status: 409, body: { error: st.reason, sentence: st.words } };
   }
 
   app.post("/refunds/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {

@@ -155,7 +155,7 @@ export function threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, m
             {/* Who logged it, then who owns it — and one name when they are
                 the same person, which in a one-officer shop they always are.
                 "Mike · Mike" is the software talking to itself. */}
-            {[firstNameOf(t.lastTouch?.actor),firstNameOf(t.owner?.name)]
+            {[t.lastTouch?.source||firstNameOf(t.lastTouch?.actor),firstNameOf(t.owner?.name)]
               .filter((n,i,a)=>n&&a.indexOf(n)===i).map(n=>` · ${n}`).join("")}
             {/* A deferred step says so, and says what it was first promised
                 for. Moving the due date without saying you moved it would be

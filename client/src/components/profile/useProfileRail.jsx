@@ -50,7 +50,7 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                               late", not that plus "day 4" plus "Overdue Oct 10". */}
                           {it.lastTouch?.line?<>&ldquo;{it.lastTouch.line}&rdquo;</>:thankStep(it)?<span data-testid="dp-step-thank-gifts">For {afterMove.thankWords}</span>:it.lastTouch?.kind==="gift"&&it.lastTouch.amount!=null?<>{fmtFull(it.lastTouch.amount)} received</>:(it.overdue&&/^(Overdue |\d+ days? late)/i.test(it.rank?.why||"")?null:it.rank?.why||null)}
                           {it.lastTouch?.date&&it.kind!=="task"?<> · {displayDateShort(it.lastTouch.date,new Date())}</>:null}
-                          {it.lastTouch?.actor?<> · {firstNameOf(it.lastTouch.actor)}</>:null}
+                          {it.lastTouch?.source?<> · {it.lastTouch.source}</>:it.lastTouch?.actor?<> · {firstNameOf(it.lastTouch.actor)}</>:null}{/* MONEY-2 item 8: a gift says its own source */}
                           {it.overdue?null:<>{" · "}{it.daysOpen>=1?`day ${it.daysOpen}`:"opened today"}</>}
                           {" "}
                           <span style={{fontWeight:700,color:it.overdue?T.gold700:T.greenDk}}>

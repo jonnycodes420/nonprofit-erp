@@ -334,6 +334,8 @@ function mount(ctx) {
     rows.push(...await require("../server/outreach/skippedThanks").recentRows(query, orgId, userId));   // SAFE-4 item 1: a skipped thank-you, with Undo
     // UNDO-1: a refund, a tick, a Done, a touch that closed a step: each write with side effects, and its Undo.
     rows.push(...await require("../server/effects/writeEffects").recentRows(query, orgId, userId));
+    // MONEY-2 item 1: her postings to the books, with Finance's one undo state (server/finance/postingState.js).
+    rows.push(...await require("../server/finance/postingState").recentChangeRows(query, orgId, userId, LIST_DAYS));
     // POLISH-11: a volunteer marked former (or paused, or active again), undone for a day.
     rows.push(...await require("../server/volunteers/statusChanges").recentRows(query, orgId, userId));
     for (const d of added) {

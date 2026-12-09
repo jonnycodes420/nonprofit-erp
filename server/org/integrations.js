@@ -181,6 +181,9 @@ const AUDIT_COVERAGE = "Every change anyone makes in Steward: gifts, pledges and
   + "keys and settings; and every action an agent took and who approved it. Rows cannot be edited or "
   + "removed, and they are kept for at least seven years.";
 
+// MONEY-2 item 2: names older rows took from a route's last word ("/atlas/actions/:id/yes" read as "ye").
+// New rows name these properly (server/shared/auditTrail.js); the filter does not offer the fragments.
+const AUDIT_FRAGMENTS = new Set(["ye", "no", "at"]);
 app.get("/audit/log", requireAuth, requireAdmin, wrap(async (req, res) => {
   const rows = await auditQuery(req);
   // The filter choices come from the rows that exist, so a dropdown never
@@ -200,7 +203,9 @@ app.get("/audit/log", requireAuth, requireAdmin, wrap(async (req, res) => {
     timezone: await orgTzName(req.user.orgId),
     rows: await auditDescribe(rows, req.user.orgId),
     facets: {
-      entityTypes: (facets?.types || []).filter(Boolean).sort(),
+      // MONEY-2 item 2: one name per thing (old rows wrote "ledger_post" beside "ledger post"), and no route fragment
+      entityTypes: [...new Set((facets?.types || []).filter(Boolean).map(t => String(t).replace(/_/g, " ").trim()))]
+        .filter(t => !AUDIT_FRAGMENTS.has(t)).sort(),
       actions: (facets?.actions || []).filter(Boolean).sort(),
       actors: (facets?.actors || []).filter(Boolean).sort(),
     },

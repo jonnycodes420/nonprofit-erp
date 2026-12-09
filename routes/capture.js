@@ -398,10 +398,11 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(async (req,
         const tz = await orgTz(orgId);
         const today = orgToday(tz);                                   // ORG_TZ_SEAM_OK
         const label = `Call to thank for the ${K.cents$(cents)} gift`;
-        const opened = await withTransaction(cl => openThreadTx(cl, { orgId, donorId, step: { type: "thank", label, due: today },
+        const callOn = require("../shared/numbers/thankDue").thankFrom(String(date || "").slice(0, 10), today);   // MONEY-2 item 8: never before the gift's day
+        const opened = await withTransaction(cl => openThreadTx(cl, { orgId, donorId, step: { type: "thank", label, due: callOn },
           openedOn: today, openingGiftId: giftId, actorId: who.id, actorName: who.name }));
         if (!opened) await run(`UPDATE threads SET next_step_type='thank', next_step_label=?, due_date=? WHERE org_id=? AND donor_id=? AND closed_at IS NULL`,
-          [label, today, orgId, donorId]);
+          [label, callOn, orgId, donorId]);
       } else {
         await openGiftThread(orgId, donorId, { giftId, actorId: who.id, actorName: who.name }).catch(() => {});
       }
