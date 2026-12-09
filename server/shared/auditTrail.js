@@ -413,7 +413,9 @@ function auditDonorId(row) {
   const t = String(row.entity_type || "");
   if (/^(donor|person|people|organisation|organization|stage)$/.test(t) && !/^user_/.test(String(row.entity_id || ""))) return row.entity_id || null;
   const ctx = (row.changes && row.changes.record) || {};
-  return (row.after && row.after.donor_id) || (row.before && row.before.donor_id) || ctx.donor_id || null;
+  // MONEY-3 item 5: a gift a door logged before the row named its donor in `record` kept it at changes.donor_id.
+  const giftDonor = /^(gift|refund)$/.test(t) && row.changes && typeof row.changes.donor_id === "string" ? row.changes.donor_id : null;
+  return (row.after && row.after.donor_id) || (row.before && row.before.donor_id) || ctx.donor_id || giftDonor || null;
 }
 // Every person a row names, by id, so the log can look their names up in one
 // read: the donor it is about, both sides of a relationship, and the members

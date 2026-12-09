@@ -39,6 +39,9 @@
 //   §9  MONEY-2 item 2: a gift by any door has its row: a Stripe webhook's (system:stripe-webhook, with its own
 //       Finance posting), a worker's (system:recurring), a person's (the request's one row); the filter names
 //       carry no route fragment and one spelling of each thing.
+//   §10 MONEY-3 item 5: the online gift's row is found by the donor's name and by its Stripe reference, names the
+//       donor, opens them; the person the webhook made has their own row; a second Undo of its posting is refused in
+//       a sentence; a MONEY-2-shaped row reads the same; scripts/ops/money3-audit-backfill.js writes what came before.
 //
 // HOW IT WOULD GO RED: unmount the middleware (§2 empties); make a route write
 // its own row again (§3 doubles); drop the append-only trigger (§5); widen
@@ -547,6 +550,39 @@ async function waitForRow(orgId, pred, label, ms = 4000) {
       const recent = ((await mfetch("GET", "/finance/ledger-post", token)).body || {}).recent || [];
       ok("§9 …and its Finance posting: Recent postings lists '1 gift, $25' with Undo", !!b && b.cents === 2500 && b.created_by === "system:stripe-webhook"
         && recent.some(x => x.id === b.id && x.words === "1 gift, $25" && x.undone === false), { b, recent: recent.map(x => [x.words, x.undone]) });
+
+      // §10 · MONEY-3 item 5: THE ROW CAN BE FOUND. Fleet (8 to 9 Dec): "The audit row exists (actor 'Stripe (online)')
+      // but cannot be found by donor name search, there is no donor-creation row, and no gift reference appears anywhere
+      // to search by." PLANTED (red on main 34a6d949, watched while written): the name search, the reference search, the
+      // link to the donor and the person's own row all fail there.
+      const [gd] = await q(`SELECT donor_id FROM gifts WHERE id=$1`, [pg.id]);
+      const byName = ((await mfetch("GET", "/audit/log?q=" + encodeURIComponent("Halloway"), token)).body || {}).rows || [];
+      const hit = byName.find(r => r.entity_type === "gift" && r.entity_id === pg.id);
+      ok("§10 searching the donor's name ('Halloway') finds the online gift's row", !!hit, byName.map(r => [r.entity_type, r.user_id]));
+      ok("§10 …the row names the donor ('Gift from Wren Halloway') and its link opens that donor, on the gift",
+        !!hit && hit.record_name === "Gift from Wren Halloway" && hit.link && hit.link.tab === "donors" && hit.link.donorId === gd.donor_id && hit.link.giftId === pg.id,
+        hit && { record_name: hit.record_name, link: hit.link });
+      const byRef = ((await mfetch("GET", "/audit/log?q=" + encodeURIComponent(pi), token)).body || {}).rows || [];
+      ok("§10 …the gift's Stripe reference is in its sentence and finds it", byRef.some(r => r.entity_id === pg.id && (r.summary || "").includes(`Stripe payment ${pi}`)),
+        byRef.map(r => r.summary));
+      const scoped = ((await mfetch("GET", "/audit/log?person=" + encodeURIComponent(gd.donor_id), token)).body || {}).rows || [];
+      ok("§10 …and 'Only this person' on that donor lists it", scoped.some(r => r.entity_id === pg.id), scoped.map(r => r.entity_type));
+      const made = (await rowsFor(ORG_A)).filter(r => r.entity_id === gd.donor_id && r.action === "created");
+      ok("§10 the person the webhook created has a row of their own, once, filed by system:stripe-webhook",
+        made.length === 1 && made[0].user_id === "system:stripe-webhook" && made[0].entity_type === "donor" && !made[0].entity_label,
+        made.map(r => [r.user_id, r.entity_type, r.entity_label]));
+      ok("§10 …and it reads as the person, found by their name too", byName.some(r => r.entity_type === "donor" && r.entity_id === gd.donor_id));
+      // The officer role: the log stays owners' and admins' (FIX-11), the wider name search included.
+      const staffTok = (await mfetch("POST", "/auth/login", null, { email: "staff-b@f11.local", password: "loadtest1234" })).body.token;
+      const asStaff = await mfetch("GET", "/audit/log?q=" + encodeURIComponent("Halloway"), staffTok);
+      ok("§10 …a staff member (the officer role) is refused the log, the name search with it", !!staffTok && asStaff.status === 403 && !(asStaff.body && asStaff.body.rows), asStaff.status);
+
+      // §10b · "No refusal sentence exists anywhere" for a second Undo: the posting's Undo, then a second from a stale screen.
+      const u1 = await mfetch("POST", `/finance/ledger-post/${encodeURIComponent(b.id)}/undo`, token, {});
+      const u2 = await mfetch("POST", `/finance/ledger-post/${encodeURIComponent(b.id)}/undo`, token, {});
+      ok("§10b undoing the online gift's posting works once, and a second Undo is refused in a sentence",
+        u1.status === 200 && u2.status === 409 && u2.body.error === "already_undone" && /^That posting was already undone on [A-Z][a-z]{2} \d{1,2}, \d{4}\. Nothing changed\.$/.test(u2.body.sentence || ""),
+        { first: [u1.status, u1.body && u1.body.sentence], second: [u2.status, u2.body] });
     }
     // A worker (a recurring charge, a giving source's read): no request at all.
     const [dn] = await q(`SELECT id FROM donors WHERE org_id=$1 AND deleted_at IS NULL ORDER BY created_at LIMIT 1`, [ORG_A]);
@@ -576,6 +612,65 @@ async function waitForRow(orgId, pred, label, ms = 4000) {
     const files = req => !!GA && require("../middleware/auditTrail").auditContext.run({ req }, () => GA.requestFiles());
     ok("§9 proven able to fail: a webhook's request (no person, no org) is not filed by the middleware; a person's is",
       files({ method: "POST", path: "/stripe/webhook" }) === false && files({ user: { orgId: ORG_A, userId: "u" } }) === true);
+  }
+
+  // ── §10c · MONEY-3 item 5: THE GIFTS THAT CAME IN BEFORE ─────────────────
+  // "Pre-build online gifts (W1, W17, W18, W76, W93) were NOT backfilled." Two shapes are on staging: MONEY-2's row
+  // (its donor only at changes.donor_id), read as it stands; and an online gift with no row at all, which
+  // scripts/ops/money3-audit-backfill.js writes (dry run first, then --apply, then nothing left).
+  {
+    const { Pool } = require("pg");
+    const shareCtx = require("../server/boot/share").ctx;
+    const MW = require("../middleware/auditTrail");
+    const BF = (() => { try { return require("../scripts/ops/money3-audit-backfill"); } catch (_) { return null; } })();   // missing on main
+    // A MONEY-2-shaped row: the donor at changes.donor_id only.
+    const [old] = await q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name) VALUES ($1,$2,'Orla Pennick','orla@f11.invalid','system:test-f11','Test') RETURNING id`, [`d_${ORG_A}_old`, ORG_A]);
+    await q(`INSERT INTO fin_audit_log (id,org_id,user_id,user_name,actor_kind,action,entity_type,entity_id,entity_label,changes,summary)
+             VALUES ('al_f11_m2shape',$1,'system:stripe-webhook','Stripe (online)','system','created','gift','g_f11_m2shape','$10 gift',$2::jsonb,'Recorded a $10 gift (Stripe (online)).')`,
+      [ORG_A, JSON.stringify({ amount: 10, date: "2026-12-06", door: "stripe_webhook", donor_id: old.id })]);
+    const oldHits = ((await mfetch("GET", "/audit/log?q=Pennick", token)).body || {}).rows || [];
+    const oh = oldHits.find(r => r.id === "al_f11_m2shape");
+    ok("§10c a row MONEY-2 wrote (donor only at changes.donor_id) is found by the donor's name and opens them, without a repair",
+      !!oh && oh.record_name === "Gift from Orla Pennick" && oh.link && oh.link.donorId === old.id, oh && { record_name: oh.record_name, link: oh.link });
+
+    // An online gift from before MONEY-2: no audit row, a person the webhook made with none either.
+    const bpi = "pi_f11bf_" + Date.now().toString(36);
+    await q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name,created_at) VALUES ($1,$2,'Tamsin Greaves','tamsin@f11.invalid','system:stripe-webhook','Stripe (online)',NOW() - INTERVAL '3 days')`,
+      [`d_${ORG_A}_bf`, ORG_A]);
+    // Written the way the webhook wrote it, inside a request the middleware files, so no row is written now.
+    const wrote = await MW.auditContext.run({ req: { auditForOrgId: ORG_A } }, () => shareCtx.recordGift({ orgId: ORG_A, donorId: `d_${ORG_A}_bf`, amount: 18,
+      date: "2026-12-06", type: "one-time", door: "stripe_webhook", actorId: "system:stripe-webhook", actorName: "Stripe (online)", stripePaymentId: bpi, thankYou: false }));
+    const bgId = wrote && wrote.gift && wrote.gift.id;
+    ok("§10c (fixture) an online gift with no audit row, from a person the webhook made with none", !!bgId
+      && !(await rowsFor(ORG_A)).some(r => r.entity_id === bgId || r.entity_id === `d_${ORG_A}_bf`));
+    ok("§10c the backfill script exists (scripts/ops/money3-audit-backfill.js)", !!BF);
+    if (BF && bgId) {
+      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: false });
+      const lines = [];
+      const dry = await BF.run(pool, { org: ORG_A, log: l => lines.push(l) });
+      ok("§10c its dry run lists the gift and the person, and writes nothing", dry.gifts >= 1 && dry.people >= 1
+        && lines.some(l => l.includes(bgId)) && lines.some(l => l.includes(`d_${ORG_A}_bf`)) && !(await rowsFor(ORG_A)).some(r => r.entity_id === bgId), lines);
+      ok("§10c …and names nobody (ids and counts only)", !lines.some(l => /Tamsin|Greaves|tamsin@/.test(l)));
+      await BF.run(pool, { org: ORG_A, apply: true, log: () => {} });
+      const hits = ((await mfetch("GET", "/audit/log?q=Greaves", token)).body || {}).rows || [];
+      const gh = hits.find(r => r.entity_id === bgId);
+      ok("§10c after --apply the gift's row is found by the donor's name, names its Stripe payment, dated when the gift came in",
+        !!gh && gh.user_id === "system:stripe-webhook" && (gh.summary || "").includes(`Stripe payment ${bpi}`) && gh.link && gh.link.donorId === `d_${ORG_A}_bf`
+        && gh.changes && gh.changes.backfilled_by === "system:money3-audit-backfill", gh && { user: gh.user_id, summary: gh.summary, link: gh.link });
+      ok("§10c …and the person has their row, dated when they were made", hits.some(r => r.entity_type === "donor" && r.entity_id === `d_${ORG_A}_bf`
+        && Date.now() - new Date(r.created_at).getTime() > 2 * 864e5));
+      const [onBooks] = await q(`SELECT COUNT(*)::int AS n, COUNT(f.post_batch_id)::int AS batched, MIN(b.id) AS batch, MIN(b.created_by) AS by
+                                   FROM fin_transactions f LEFT JOIN ledger_post_batches b ON b.id = f.post_batch_id AND b.org_id = f.org_id
+                                  WHERE f.org_id=$1 AND f.gift_id=$2`, [ORG_A, bgId]);
+      const recent = ((await mfetch("GET", "/finance/ledger-post", token)).body || {}).recent || [];
+      ok("§10c …its ledger rows (on the books, in no posting) are one posting by system:stripe-webhook, listed '1 gift, $18' with Undo",
+        onBooks.n > 0 && onBooks.batched === onBooks.n && onBooks.by === "system:stripe-webhook" && dry.postings >= 1
+        && recent.some(x => x.id === onBooks.batch && x.words === "1 gift, $18" && x.undone === false),
+        { onBooks, dryPostings: dry.postings, recent: recent.map(x => [x.id, x.words, x.undone]) });
+      const again = await BF.run(pool, { org: ORG_A, log: () => {} });
+      ok("§10c a second run finds nothing left to write", again.gifts === 0 && again.people === 0 && again.postings === 0, again);
+      await pool.end();
+    }
   }
 
   await wipe(ORG_A);

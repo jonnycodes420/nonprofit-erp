@@ -49,11 +49,12 @@ async function auditQuery(req, q0 = req.query) {
   // FIX-14 Part 2 — BY PERSON OR BY RECORD. A person is everything about
   // them: their own record, and every conversation, step, task and gift that
   // carries their id. A record is one entity id exactly.
+  // MONEY-3 item 5: and a gift a door wrote before the row named its donor in `record` (changes.donor_id).
   if (q0.person) {
     sql += ` AND (entity_id = ? OR after_fields->>'donor_id' = ? OR before_fields->>'donor_id' = ?
-                  OR changes->'record'->>'donor_id' = ?)`;
+                  OR changes->'record'->>'donor_id' = ? OR changes->>'donor_id' = ?)`;
     const pid = String(q0.person);
-    params.push(pid, pid, pid, pid);
+    params.push(pid, pid, pid, pid, pid);
   }
   if (q0.record) { sql += " AND entity_id = ?"; params.push(String(q0.record)); }
   if (from) { sql += ` AND ${inOrgDays("created_at", "org_id", "?", null)}`; params.push(from); }
@@ -68,9 +69,13 @@ async function auditQuery(req, q0 = req.query) {
     sql += ` AND (entity_label ILIKE ? OR user_name ILIKE ? OR entity_id = ? OR summary ILIKE ?
                   OR after_fields::text ILIKE ? OR before_fields::text ILIKE ?
                   OR entity_id IN (SELECT id FROM donors WHERE org_id = ? AND erased_at IS NULL AND name ILIKE ?)
+                  OR COALESCE(after_fields->>'donor_id', before_fields->>'donor_id', changes->'record'->>'donor_id', changes->>'donor_id')
+                     IN (SELECT id FROM donors WHERE org_id = ? AND erased_at IS NULL AND name ILIKE ?)
                   OR user_id IN (SELECT id FROM users WHERE org_id = ? AND (name ILIKE ? OR email ILIKE ?)))`;
+    // MONEY-3 item 5: a row ABOUT the person (their gift, task, conversation) is found by their name, not only
+    // their own record. The fleet searched an online gift's donor and found nothing.
     const like = "%" + String(search).trim() + "%";
-    params.push(like, like, String(search).trim(), like, like, like, req.user.orgId, like, req.user.orgId, like, like);
+    params.push(like, like, String(search).trim(), like, like, like, req.user.orgId, like, req.user.orgId, like, req.user.orgId, like, like);
   }
   sql += " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?";
   params.push(limit, offset);
@@ -92,6 +97,8 @@ function auditRecordLink(r) {
   }
   if (/^user_/.test(String(id))) return { tab: "settings", section: "team" };
   if (/^(donor|person|people|organisation|organization|stage)$/.test(t)) return { tab: "donors", donorId: id };
+  // MONEY-3 item 5: a gift opens its donor, on that gift; with no donor on the row, the gift alone as before.
+  if (/^(gift|refund)$/.test(t) && donorId) return { tab: "donors", donorId, giftId: id, anchor: "gift-" + id };
   if (/^(gift|pledge|receipt|refund|soft credit)$/.test(t)) return { tab: "donors", giftId: id };
   if (/^(user|invite|role)$/.test(t)) return { tab: "settings", section: "team" };
   if (/^(fund|account|transaction|budget)$/.test(t)) return { tab: "finance", recordId: id };
