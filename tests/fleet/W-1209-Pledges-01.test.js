@@ -1,6 +1,6 @@
 // fleet: "A pledge shows 'reminder 1/4 sent' while pledge reminders are off: say what really happened."
 // fixed by: HONEST-11
-// inputs: an org with pledge reminders turned off and an overdue pledge no reminder ever went for (reminder_step 0); a second overdue pledge with two reminders sent; GET /donors/:id/pledges
+// inputs: an org with pledge reminders turned off (then on with its donor email off, then both on) and an overdue pledge no reminder ever went for (reminder_step 0); a second overdue pledge with two reminders sent; GET /donors/:id/pledges
 //
 // HONEST-11 item 6. The profile drew "reminder {min(step + 1, 4)}/4 sent" from pledges.reminder_step, but the reminder
 // job moves the step on only after a reminder really goes, so the step is the count sent: a pledge none went for read
@@ -31,9 +31,12 @@ run(async () => {
   ok("it says no reminder was sent because reminders are off", !!a && a.reminderWords === "No reminder sent: pledge reminders are off", a && a.reminderWords);
   ok("the one two went for says two went, and that no more will", !!b && /^2 of 4 reminders sent; pledge reminders are off now/.test(b.reminderWords || ""), b && b.reminderWords);
 
-  await q(`UPDATE orgs SET pledge_reminder_enabled = true WHERE id = $1`, [ORG]);
+  await q(`UPDATE orgs SET pledge_reminder_enabled = true, emails_enabled = false WHERE id = $1`, [ORG]);
+  const off = ((await api("GET", `/donors/${d}/pledges`, tok)).body || []).find(p => p.id === id);
+  ok("with reminders on but the org's donor email off, it says that is why none went", !!off && off.reminderWords === "No reminder sent: this organization's emails to donors are off", off && off.reminderWords);
+  await q(`UPDATE orgs SET emails_enabled = true, onboarded_at = COALESCE(onboarded_at, NOW()) WHERE id = $1`, [ORG]);
   const on = ((await api("GET", `/donors/${d}/pledges`, tok)).body || []).find(p => p.id === id);
-  ok("with reminders on and none sent yet, it says none yet", !!on && on.reminderWords === "No reminder sent yet", on && on.reminderWords);
+  ok("with reminders and email on and none sent yet, it says none yet", !!on && on.reminderWords === "No reminder sent yet", on && on.reminderWords);
 
   const src = fs.readFileSync(path.join(__dirname, "..", "..", "client/src/components/profile/GivingTab.jsx"), "utf8");
   ok("the profile no longer counts reminders from reminder_step", !/reminder_step/.test(src) && /reminderWords/.test(src));

@@ -656,8 +656,10 @@ app.get("/donors/:id/pledges", requireAuth, wrap(async (req, res) => {
   const pledgeToday = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK · DEFINE-1: overdue against the org's own day
   const PD = require("./pledgeDelete"), paysBy = await PD.paymentsByPledge(query, req.user.orgId, rows.map(r => r.id));   // NUMBERS-10
   // HONEST-11 item 6: which reminders really went, read from the pledge and the org's switch (server/pledges/reminderWords.js).
-  const [remOrg] = await query(`SELECT pledge_reminder_enabled FROM orgs WHERE id = ?`, [req.user.orgId]);
+  const [remOrg] = await query(`SELECT * FROM orgs WHERE id = ?`, [req.user.orgId]);
   const { reminderWords } = require("../pledges/reminderWords");
+  const MP = require("../mail/mailPolicy");
+  const remMail = MP.orgMailDecision(remOrg, MP.categoryOf("pledge_reminder"), "pledge_reminder");
   res.json(rows.map(r => {
     const paid = round2(parseFloat(r.paid_amount) || 0);
     const amount = round2(parseFloat(r.amount) || 0);
@@ -684,7 +686,7 @@ app.get("/donors/:id/pledges", requireAuth, wrap(async (req, res) => {
       // the open-pledge figure opens Fundraising's own rows for this person
       openSource: { key: "pledges-open", params: { donor: r.donor_id } },
       deleteRefusal: PD.deleteRefusal(r, paysBy.get(r.id)),   // NUMBERS-10 item 6: said before the confirm, never after it
-      reminderWords: reminderWords({ step: r.reminder_step, enabled: remOrg ? remOrg.pledge_reminder_enabled !== false : true,
+      reminderWords: reminderWords({ step: r.reminder_step, enabled: remOrg ? remOrg.pledge_reminder_enabled !== false : true, mailOff: remMail.send ? null : remMail.reason,
         failedAt: r.reminder_failed_at, error: r.reminder_error, imported: !!r.import_id, isMatch: !!r.is_match }),
     };
   }));

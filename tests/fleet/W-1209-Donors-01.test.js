@@ -1,10 +1,14 @@
-// fleet: "The 'No email' filter is really the do-not-email flag (0 matches) while 15 donors have no email address": rename it and add the real one.
+// fleet: "The 'No email' filter is really the do-not-email flag (0 matches) while 15 donors have no email address": rename it and add the real one. ·
+//        "Pinned tab labels frozen at pin time ('All82' while Donors is 83) with no rename or refresh control": live counts.
 // fixed by: HONEST-11
 // inputs: three people (an address, no address, an address marked do-not-email); GET /donors/list-setup's fields; GET /donors with where={no_email_address yes} and {do_not_email yes}, admin and staff
 //
 // HONEST-11 item 5. The Donors list's Communication filter named "No email" was the do_not_email flag, so asking who
 // has no address read 0. The flag is now "Do not email", and "No email address" is its own filter. Red on main: the
 // label was "No email" and no_email_address was refused.
+// Item 6: with "Show households together" on, the pinned tabs counted giving units (82) beside the Donors tab's people
+// (83), and read their counts only after a save in this browser. The tabs now show the people count list-pins serves
+// (the Donors tab's own) and read it again when the page comes back into view. Red on main: the tab drew unit counts.
 "use strict";
 const bcrypt = require("bcryptjs");
 const { ok, api, q, BASE } = require("../helpers");
@@ -34,6 +38,18 @@ run(async () => {
     const r = await api("GET", "/donors?limit=50&where=" + encodeURIComponent(where), tok);
     return { status: r.status, ids: ((r.body && (r.body.donors || r.body.rows)) || []).map(x => x.id) };
   };
+  // Item 6: two of them share a household, so units (2) and people (3) differ.
+  const hh = await api("POST", "/households", admin, { name: "The Has-Noa Household", memberIds: [has, none] });
+  if (hh.status >= 300) await q(`INSERT INTO households (id, org_id, name, created_by, created_by_name) VALUES ('hh_w1209do', $1, 'The Has-Noa Household', 'system:test:fleet', 'Fleet test')`, [ORG])
+    .then(() => q(`UPDATE donors SET household_id = 'hh_w1209do' WHERE id = ANY($1) AND org_id = $2`, [[has, none], ORG]));
+  for (const [who, tok] of [["the admin", admin], ["a staff member", staff]]) {
+    const pins = await api("GET", "/donors/list-pins", tok);
+    const all = await api("GET", "/donors?limit=1&roleCounts=1", tok);
+    ok(`${who}: the All tab's count is the people the list holds`, pins.status === 200 && Number(pins.body.counts.all) === Number(all.body.total), { pins: pins.body.counts, total: all.body.total });
+  }
+  const tabsSrc = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "client/src/components/donors/PinnedTabs.jsx"), "utf8");
+  ok("the pinned tabs draw the served people count, never a units count of their own", !/unitCounts/.test(tabsSrc) && /const shownCounts = served;/.test(tabsSrc));
+  ok("the pinned tabs read their counts again when the page comes back into view", /visibilitychange/.test(tabsSrc) && /\[liveRev, reloadKey, seen\]/.test(tabsSrc));
   for (const [who, tok] of [["the admin", admin], ["a staff member", staff]]) {
     const n = await ids(tok, "no_email_address");
     ok(`${who}: No email address lists exactly the person with no address`, n.status === 200 && n.ids.length === 1 && n.ids[0] === none, n);
