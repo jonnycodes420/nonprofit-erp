@@ -33,7 +33,7 @@ run(async () => {
   const { eventEditForm } = await import(path.join(ROOT, "client/src/lib/eventEditForm.js"));
   const opened = await api("GET", `/events/${id}`, staff);   // what the event page holds when Edit event opens
   const form = eventEditForm(opened.body && (opened.body.event || opened.body));
-  ok("the Edit event dialog opens with the goal", form.goalAmount === "12500", form);
+  ok("the Edit event dialog opens with the goal", Number(form.goalAmount) === 12500, form);
   const changed = await api("PUT", `/events/${id}`, staff, { ...form, goalAmount: "15000" });
   ok("Edit event changes the goal", changed.status === 200 && Number(changed.body.goal_amount) === 15000, changed.body && changed.body.goal_amount);
   const cleared = await api("PUT", `/events/${id}`, staff, { ...eventEditForm(changed.body), goalAmount: "" });
@@ -41,9 +41,9 @@ run(async () => {
 
   // The screens and the help.
   const src = fs.readFileSync(path.join(ROOT, "client/src/components/Events.jsx"), "utf8");
-  ok("New event has a Goal field that it sends", /data-testid="ev-new-goal"/.test(src) && /goalAmount: form\.goalAmount/.test(src));
+  ok("New event has a Goal field that it sends", /<EventGoalInput value={form.goalAmount}/.test(src) && /goalAmount: form\.goalAmount/.test(src));
   ok("Edit event has a Goal field", /\["goalAmount", "Goal \(\$\)", "number"\]/.test(src));
-  ok("the card draws the goal as a figure, not a disabled button", /!rowsKey \? \(/.test(src));
+  ok("the card draws the goal as a figure, not a disabled button", /onOpen={rowsKey && onOpenRows/.test(src) && !/disabled={!rowsKey}/.test(src));
   const help = fs.readFileSync(path.join(ROOT, "shared/help/articles.json"), "utf8");
   ok("the help no longer says there is no goal field, and names the one there is", !/there is no goal field/.test(help) && help.includes('\\"Goal ($)\\"'));
 });

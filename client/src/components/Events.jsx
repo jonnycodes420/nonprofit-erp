@@ -22,7 +22,8 @@ import { EventVolunteerTeam } from "./events/EventVolunteerTeam";   // VOL-3: an
 import { useLive } from "../lib/liveRead";   // STALE-1, FRESH-2   // COUNTS-1: every panel re-reads the guest rows
 import RecordGiftDialog from "./gifts/RecordGiftDialog";   // GIFTS-1: a gift for this event, from its page
 import { eventStatus } from "../../../shared/eventStatus.js";
-import { eventEditForm } from "../lib/eventEditForm.js";   // WALKB-2: the dialog opens with the date
+import { eventEditForm } from "../lib/eventEditForm.js";
+import { EventCardFigure, EventGoalInput } from "./events/EventCardFigure";   // HONEST-11: no rows, no button; New event's goal   // WALKB-2: the dialog opens with the date
 import EventRemoveButton, { AttendeeLabel } from "./events/EventRemoveButton.jsx";   // WALKB-2
 import { orgTodayCivil } from "../lib/orgToday";   // MOPUP-1: the org's day
 import { GuestOfPicker } from "./events/GuestOfPicker";   // CONNECT-1: "Guest of…" when a guest is added
@@ -165,8 +166,7 @@ function NewEventPanel({ onSave, onClose }) {
           <div><label style={LBL}>Capacity</label><input type="number" value={form.capacity} onChange={set("capacity")} placeholder="Max guests" style={INP} /></div>
           <div><label style={LBL}>Est. Cost ($)</label><input type="number" value={form.cost} onChange={set("cost")} placeholder="0" style={INP} /></div>
         </div>
-        {/* HONEST-11 item 2: the goal the event's card and report measure Raised against. */}
-        <div><label style={LBL} htmlFor="ev-new-goal">Goal ($)</label><input id="ev-new-goal" data-testid="ev-new-goal" type="number" min="0" value={form.goalAmount} onChange={set("goalAmount")} placeholder="What this event is aiming to raise" style={INP} /></div>
+        <EventGoalInput value={form.goalAmount} onChange={set("goalAmount")} labelStyle={LBL} inputStyle={INP} />{/* HONEST-11 item 2 */}
 
         {/* SWEEP-4: the button said nothing and did nothing without a date */}
         {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink }}>{err}</div>}
@@ -235,23 +235,9 @@ function EventCard({ event, onManage, onAddAttendees, onOpenRows }) {
                 <Figure variant="inline" kind="money" value={money.raised} label={`${event.name}, raised`} definition={sentence} source={money.sources.raised} why={false} />
               </div>
             </div>
-          ) : !rowsKey ? (
-            // HONEST-11 item 2: the goal opens no rows, so it is a figure, not a disabled button.
-            <div key={label} data-testid={"ev-card-" + label.toLowerCase()} title={sentence}
-              style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 9px", textAlign: "left" }}>
-              <div style={{ fontSize: 9.5, fontWeight: 800, color: T.ink3 }}>{label}</div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.25 }}>{value}</div>
-            </div>
-          ) : (
-            <button key={label} data-testid={"ev-card-" + label.toLowerCase()} title={sentence}
-              onClick={e => { e.stopPropagation(); if (rowsKey && onOpenRows) onOpenRows(event, rowsKey, label, sentence); }}
-              disabled={!rowsKey}
-              style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 9px",
-                       textAlign: "left", fontFamily: "inherit", cursor: rowsKey ? "pointer" : "default" }}>
-              <div style={{ fontSize: 9.5, fontWeight: 800, color: T.ink3 }}>{label}</div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.25 }}>{value}</div>
-            </button>
-          ))}
+          ) : <EventCardFigure key={label} label={label} value={value} sentence={sentence}
+              onOpen={rowsKey && onOpenRows ? () => onOpenRows(event, rowsKey, label, sentence) : null} />
+          )}
         </div>
         {money && (money.pledgedCents || money.laterCents) ? <EventRaised e={money} showName={false} style={{ fontSize: 12, color: T.ink3, marginBottom: 10 }} /> : null}
 

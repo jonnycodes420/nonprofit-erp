@@ -76,7 +76,7 @@ export function AddMemberForm({ levels, onDone, onCancel }) {
       {err && <div role="alert" style={{ fontSize: 12, color: T.ink }}>{err}</div>}
       <div style={{ display: "flex", gap: 6 }}>
         <button style={{ ...primaryBtn, opacity: who ? 1 : 0.5, cursor: who ? "pointer" : "not-allowed" }} disabled={!who || saving}
-          onClick={save} data-testid="add-member-save">{saving ? "Saving…" : "Record membership"}</button>
+          title={who ? undefined : "Find the person first"} onClick={save} data-testid="add-member-save">{saving ? "Saving…" : "Record membership"}</button>
         <button style={quietBtn} onClick={onCancel}>Cancel</button>
       </div>
     </div>
