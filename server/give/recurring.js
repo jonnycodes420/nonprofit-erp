@@ -11,8 +11,7 @@ const express = require("express");
 const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many faces (the portal's numbers are the profile's)
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
-const SEND_PLAN = require("../mail/sendPlan");   // SENDS-2: more than one person needs the list she saw
-const DECLINED = require("./declinedGift");   // MONEY-3 item 1: a plan whose first card payment was declined
+const SEND_PLAN = require("../mail/sendPlan"); const DECLINED = require("./declinedGift");   // SENDS-2: more than one person needs the list she saw   // MONEY-3 item 1: DECLINED, a plan whose first card payment was declined
 
 const routers = {
   r1: express.Router(),
@@ -192,8 +191,7 @@ async function staffOwnedSub(req, res) {
        JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id
       WHERE rs.id = ? AND rs.org_id = ?`,
     [req.params.subId, req.user.orgId]);
-  if (!rows.length) { res.status(404).json({ error: "not_found" }); return null; }
-  if (DECLINED.planNeverStarted(rows[0])) { res.status(409).json({ error: "never_started", message: DECLINED.NEVER_STARTED }); return null; }   // MONEY-3 item 1
+  if (!rows.length) { res.status(404).json({ error: "not_found" }); return null; } if (DECLINED.planNeverStarted(rows[0])) { res.status(409).json({ error: "never_started", message: DECLINED.NEVER_STARTED }); return null; }   // MONEY-3 item 1: a declined plan never started
   return rows[0];
 }
 
@@ -260,8 +258,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
     // action > active. A failing card outranks a pending proposal — the
     // at-risk queue is the point of the page.
     const displayStatus =
-      s.status === "canceled" ? "canceled"
-        : ["incomplete", "incomplete_expired"].includes(s.status) ? "declined"   // MONEY-3: the first card payment was declined
+      s.status === "canceled" ? "canceled" : ["incomplete", "incomplete_expired"].includes(s.status) ? "declined"   // MONEY-3: the first card payment was declined
         : ["past_due", "recovering"].includes(s.status) ? "past_due"
         : s.status === "paused" ? "paused"
         : pending ? "pending"
