@@ -301,8 +301,10 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
     setMatUploading(true);
     try{
       let file_data=null,file_url=null;
+      // HONEST-11 item 4: a file over 1 MB used to save its name and no copy, a row with nothing to open. Say so instead.
+      if(file.size>=1024*1024){window.alert(`${file.name} is over 1 MB, so it was not saved. Steward keeps files up to 1 MB on a person's page; attach a smaller copy or a link.`);setMatUploading(false);return;}
       // FLOWS-1: read as a data URL (spreading a file's bytes into one call overflowed past ~100 KB, and nothing saved)
-      if(file.size<1024*1024)file_data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result||"").replace(/^data:[^,]*,/,""));r.onerror=()=>no(new Error("That file could not be read."));r.readAsDataURL(file);});
+      file_data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result||"").replace(/^data:[^,]*,/,""));r.onerror=()=>no(new Error("That file could not be read."));r.readAsDataURL(file);});
       await apiFetch(`/donors/${donor.id}/materials`,{method:"POST",body:JSON.stringify({
         file_name:file.name,file_type:file.type||"application/octet-stream",
         file_data,file_url,notes:matNote,

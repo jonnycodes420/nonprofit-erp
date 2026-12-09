@@ -44,6 +44,11 @@ const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: ever
 
 const routers = { r0: express.Router() };
 const COOKIE_PREFIX = "stw_auc_";
+// HONEST-11 item 4 (fleet: the winners' draft could be discarded only from Communications, Drafts). Discarding a draft
+// anywhere archives it (server/drafts/dismiss.js, status 'archived'); this page read only 'dismissed' as gone, so a
+// draft discarded in Communications stayed here with a Send button and held its place against preparing it again.
+// A dismissed or archived draft is gone from this page, and the page discards through the same /drafts/dismiss.
+const GONE_DRAFT = "('dismissed', 'archived')";
 const TITLE_MAX = 160, DESC_MAX = 4000, CAT_MAX = 60, PHOTOS_MAX = PIC.PHOTOS_MAX;   // FIX-41: five, the first is the main one
 
 // The words a redirect may carry back to the public page. A code, never
@@ -334,7 +339,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
   const drafts = await query(
     `SELECT m.id, m.donor_id, d.name AS donor_name, m.subject, m.body, m.status, m.sent_at, m.milestone_key
        FROM milestone_drafts m LEFT JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id
-      WHERE m.org_id=? AND m.milestone_key IN (?, ?) AND m.status <> 'dismissed'
+      WHERE m.org_id=? AND m.milestone_key IN (?, ?) AND m.status NOT IN ${GONE_DRAFT}
       ORDER BY m.created_at DESC`, [orgId, `auction-closing:${a.id}`, `auction-winner:${a.id}`]);
   for (const it of items) {
     if (it.winner && !it.paidGiftId) it.winner.mailBlocked = await winnerMailBlock(orgId, it.winner.email);
@@ -525,7 +530,7 @@ app.post("/auction-items/:id/in-kind", requireAuth, checkWriteAccess, wrap(async
 // has a draft for this auction's note is skipped.
 async function writeDrafts(req, a, key, people, compose) {
   const orgId = req.user.orgId, who = actor(req);
-  const have = new Set((await query(`SELECT donor_id FROM milestone_drafts WHERE org_id=? AND milestone_key=? AND status <> 'dismissed'`,
+  const have = new Set((await query(`SELECT donor_id FROM milestone_drafts WHERE org_id=? AND milestone_key=? AND status NOT IN ${GONE_DRAFT}`,
     [orgId, key])).map(r => r.donor_id));
   let made = 0;
   for (const p of people) {
