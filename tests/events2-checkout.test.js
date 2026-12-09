@@ -70,7 +70,7 @@ const settle = (ms = 900) => new Promise(r => setTimeout(r, ms));
 
 async function reset() {
   const CHILD = ["event_seat_holds", "event_waitlist", "event_attendees", "event_levels", "events",
-    "memberships", "membership_levels", "receipts", "fin_audit_log", "fin_transactions", "gifts",
+    "memberships", "membership_levels", "receipts", "fin_audit_log", "fin_transactions", "ledger_post_batches", "gifts",
     "interactions", "notification_sends", "recurring_subscriptions", "tasks", "threads"];
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"])
