@@ -29,7 +29,8 @@ async function run(st, { query, orgId }) {
   const [o] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
   const today = require("../../shared/numbers/orgTime").orgToday(o || {});   // ORG_TZ_SEAM_OK: the org's today
   let s;
-  if (!st.said || /^(?:ever|all time|all-time|lifetime|to date)$/.test(st.said)) s = { from: "0001-01-01", to: today, words: "on file, all time" };
+  if (st.span && st.span.from) s = { from: st.span.from, to: st.span.to > today ? today : st.span.to, words: st.span.words || "in those days" };   // ATLAS-22 item 4: "of that" is the answer before's days
+  else if (!st.said || /^(?:ever|all time|all-time|lifetime|to date)$/.test(st.said)) s = { from: "0001-01-01", to: today, words: "on file, all time" };
   else {
     s = await require("./orgTotal").spanOf({ kind: "dates", said: st.said }, { org: o, today });
     if (s.cant) return { line: s.cant };
@@ -38,8 +39,14 @@ async function run(st, { query, orgId }) {
   const r = await RF.refundsIn(query, orgId, s.from, s.to);
   const usd = c => require("../money/money").formatCentsPlain(Math.round(c));
   const rowsW = `${r.rows.toLocaleString("en-US")} refund ${r.rows === 1 ? "row" : "rows"}`;
+  // ATLAS-22 item 5: the rows themselves, newest first (refunds.js refundRowsIn, the same rows refundsIn counts).
+  const SHOWN = 10;
+  const list = r.rows ? await RF.refundRowsIn(query, orgId, s.from, s.to, SHOWN) : [];
+  const day = d => require("../../shared/numbers/orgTime").formatCivil(d);
+  const each = list.map(x => `${day(x.date)}, ${x.name}, ${usd(x.cents)}${x.of ? ` back on the ${usd(x.of.cents)} gift of ${day(x.of.date)}` : ""}`).join("; ");
+  const rowsLine = list.length ? ` The ${r.rows > list.length ? `${list.length} newest` : r.rows === 1 ? "row" : "rows"}: ${each}${r.rows > list.length ? `; and ${r.rows - list.length} more` : ""}.` : "";
   const line = r.rows
-    ? `${rowsW} ${s.words}, ${usd(r.cents)} returned, on ${RF.affectedWords(r.gifts)}. Counted: each refund row is a gift's money going back out (a full refund or a part of one), the rows Finance lists; it comes off every total, and a refund is never a gift itself.`
+    ? `${rowsW} ${s.words}, ${usd(r.cents)} returned, on ${RF.affectedWords(r.gifts)}.${rowsLine} Counted: each refund row is a gift's money going back out (a full refund or a part of one), the rows Finance lists; it comes off every total, and a refund is never a gift itself.`
     : `No refunds ${s.words}. Counted: refund rows, the rows Finance lists when money goes back out on a gift.`;
   return { line, link: { tab: "finance" }, answer: { type: "figure", topic: "refunds", count: r.rows, cents: r.cents, gifts: r.gifts, period: { from: s.from, to: s.to, words: s.words },
     // ATLAS-20b: a figure answer is drawn from its parts (AtlasAnswer.jsx); without them the panel had nothing to draw and fell over.

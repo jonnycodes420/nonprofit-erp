@@ -291,7 +291,16 @@ async function priorContext({ query, orgId, userId, followsId, parse }) {
   if (!last && ids.length) { const [d] = await query("SELECT id, name FROM donors WHERE id=? AND org_id=?", [ids[ids.length - 1], orgId]); if (d) last = { id: d.id, name: d.name }; }
   const people = list ? list.people.map(p => ({ id: p.donorId, name: p.name })) : last ? [last] : [];
   const topic = answers.some(a => a && a.topic === "campaign") ? "campaign" : null;   // ATLAS-12 item 3: "and the Gala?" stays on campaigns
-  return { id: m.id, onPage: last, topic, context: { ...(last ? { lastPerson: last } : {}), people, ...(list ? { list: list.people.map(p => ({ donorId: p.donorId, name: p.name })) } : {}) } };
+  // ATLAS-22 item 4: "how much of that was refunded?" keeps the answer's days; "the third one" after a brief resolves
+  // against the newest list in the conversation (listBack.js walks the chain back), not only the answer just above.
+  const withPeriod = answers.find(a => a && a.period && a.period.from && a.period.to);
+  const period = withPeriod ? { from: withPeriod.period.from, to: withPeriod.period.to, words: withPeriod.period.words || null } : null;
+  let lastList = null;
+  if (!list) {
+    const found = await require("./listBack").latestWithPeople(query, orgId, (read.atlas || {}).follows, parse).catch(() => null);
+    if (found && Array.isArray(found.answer.people)) lastList = found.answer.people.map(p => ({ donorId: p.donorId, name: p.name }));
+  }
+  return { id: m.id, onPage: last, topic, ...(period ? { period } : {}), context: { ...(last ? { lastPerson: last } : {}), people, ...(list ? { list: list.people.map(p => ({ donorId: p.donorId, name: p.name })) } : {}), ...(lastList ? { lastList } : {}) } };
 }
 
 module.exports = { periodTotalWords, matchWindow, LINK_CHOICES, recordFirstLine, publicAnswer, priorContext, listAnswer, answerPeople, groupName, personAnswer, unrecordedAmount, linkKind, LINK_WORD, MAX_IDS, SHOWN };

@@ -21,8 +21,10 @@ const plural = (k, one, many) => `${n(k)} ${Number(k) === 1 ? one : many}`;
 async function run(st, { query, orgId }) {
   const OT = require("../../shared/numbers/orgTime");
   const [o] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
-  const today = OT.orgToday(o || {});   // ORG_TZ_SEAM_OK: the org's today, never UTC's
-  const from = OT.addDays(today, -6);
+  const today = st.today || OT.orgToday(o || {});   // ORG_TZ_SEAM_OK: the org's today, never UTC's (dataChanges.js may name yesterday)
+  const days = st.days === 1 ? 1 : 7;   // ATLAS-22 item 6: "what changed today?" is the same read for the org's today (dataChanges.js)
+  const from = OT.addDays(today, -(days - 1));
+  const when = days === 1 ? "today" : "in the last seven days";
   const F = require("../figures");
   const span = { from, to: today };
   const gifts = { key: "gifts", params: span }, added = { key: "people-added", params: span }, thanked = { key: "thanks-marked", params: span },
@@ -33,7 +35,7 @@ async function run(st, { query, orgId }) {
   const giftN = (grows || []).filter(r => r.counted === true || r.counted === "t").length;
   const addedN = Number(av.totalRows) || 0, thankedN = Number(tv.totalRows) || 0, ranN = Number(rv.totalRows) || 0, undoneN = Number(uv.totalRows) || 0;
   const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
-  const words = `${OT.formatCivil(from)} to ${OT.formatCivil(today)}`;
+  const words = days === 1 ? OT.formatCivil(today) : `${OT.formatCivil(from)} to ${OT.formatCivil(today)}`;
   const bits = [
     `${plural(giftN, "gift", "gifts")} recorded, ${usd(cents)}`,
     `${plural(addedN, "person", "people")} added`,
@@ -43,13 +45,13 @@ async function run(st, { query, orgId }) {
   ];
   const quiet = !giftN && !cents && !addedN && !thankedN && !ranN && !undoneN;
   const line = quiet
-    ? `Nothing changed in the last seven days (${words}): no gift dated in them, no one added, no thank-you sent and no import run.`
-    : `In the last seven days (${words}): ${bits.join("; ")}. Gifts count by the day they're dated; each number opens its rows.`;
+    ? `Nothing changed ${when} (${words}): no gift dated ${days === 1 ? "today" : "in them"}, no one added, no thank-you sent and no import run.`
+    : `${days === 1 ? "Today" : "In the last seven days"} (${words}): ${bits.join("; ")}. Gifts count by the day they're dated; each number opens its rows.`;
   return {
     line, link: { tab: "reports" },
-    answer: { type: "figure", topic: "week", period: { from, to: today, words },
+    answer: { type: "figure", topic: days === 1 ? "today" : "week", period: { from, to: today, words },
       parts: [
-        { label: "Gifts dated this week", cents, source: gifts },
+        { label: days === 1 ? "Gifts dated today" : "Gifts dated this week", cents, source: gifts },
         { label: "People added", count: addedN, source: added },
         { label: "Thank-yous marked sent", count: thankedN, source: thanked },
         { label: "Imports run", count: ranN, source: ran },

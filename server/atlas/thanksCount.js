@@ -22,12 +22,18 @@ const norm = t => String(t || "").toLowerCase().replace(/[’‘`]/g, "'").repla
 const TY = "(?:thank-yous?|thank-you (?:notes|letters|emails|cards)|thanks|acknowledg(?:e)?ments)";
 const SENT = new RegExp(`^(?:(?:and|so|ok(?:ay)?)[, ]+)?(?:how many|what number of|(?:what(?:'s| is) )?(?:the )?(?:number|count) of) (?:${TY}|gifts) (?:have|did|has) (?:we|you|i|the team|our team) (?:sent|send|written|write|mailed|mail|done|do|thanked|marked(?: as)? sent)(?: out)?(?:\\s+(.*))?$`);
 const OWED = new RegExp(`^(?:(?:and|so|ok(?:ay)?)[, ]+)?(?:how many ${TY}(?: (?:do we (?:owe|have(?: to (?:do|write|send))?|need to (?:do|write|send))|are (?:there|owed|due|outstanding|left)|have we got))?|what(?:'s| is) (?:our|the) thank-you (?:count|number|total)|(?:our |the )?thank-you count)$`);
+const BARE = new RegExp(`^(?:(?:and|so|ok(?:ay)?)[, ]+)?how many ${TY}(?: (?:are|have been)? ?(?:waiting|owed|due|outstanding))?\\s+(since .{3,40})$`);
 const ALL = /^(?:so far|ever|all time|in total|to date|altogether|overall)?$/;
 
 function read(text) {
   const t = norm(text);
   if (!t || t.length > 120) return null;
   if (OWED.test(t)) return { kind: "thanks_sent", owed: true, words: String(text || "").trim() };
+  // ATLAS-22 item 5 (Jarvis: "'How many thank-yous since November 23?' answers '2 conversations match' (stewardship
+  // conversations) instead of 224 waiting"): a thank-you count with a "since" and no verb is the waiting queue from that
+  // day (thankBacklog.js, the unthanked figure), with the thank-yous sent since then beside it, each said as which.
+  const b = BARE.exec(t);
+  if (b) { const period = require("./orgTotal").periodOfWords(b[1]); if (period && period.kind === "since") return { kind: "thanks_sent", owed: true, period, words: String(text || "").trim() }; }
   const m = SENT.exec(t);
   if (!m) return null;
   const rest = (m[1] || "").trim();
@@ -43,6 +49,16 @@ async function run(st, { query, orgId }) {
   const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);
   const sinceWords = OT.formatCivil(since);
   const link = { tab: "fundraising", section: "acknowledgments" };
+  if (st.owed && st.period) {
+    const s = await require("./orgTotal").spanOf(st.period, { org: o, today });
+    if (s.cant) return { line: s.cant.replace("nothing has been raised since then", "nothing can be waiting since then") };
+    const TB = require("../../shared/numbers/thankBacklog");
+    const w = await TB.backlog(query, orgId, s.from);
+    const k = Number((await require("../figures").figureValue(orgId, { key: "thanks-marked", params: { from: s.from, to: s.to } }, {})).totalRows) || 0;
+    return { line: `${n(w.n)} ${w.n === 1 ? "gift" : "gifts"} (${usd(w.cents)}) dated ${s.words} ${w.n === 1 ? "is" : "are"} waiting to be thanked. ${TB.SENTENCE} Sent in the same days: ${n(k)} ${k === 1 ? "gift" : "gifts"} marked thanked, counted on the day each was marked.`, link,
+      answer: { type: "figure", topic: "thanks", parts: [{ label: `Waiting to be thanked, dated ${s.words.replace(/\s*\([^)]*\)$/, "")}`, cents: w.cents, count: w.n, source: { key: "unthanked", params: { since: s.from, to: today } } },
+        { label: `Thanked ${s.words.replace(/\s*\([^)]*\)$/, "")}`, count: k, source: { key: "thanks-marked", params: { from: s.from, to: s.to } } }] } };
+  }
   if (st.owed) {
     const TB = require("../../shared/numbers/thankBacklog");
     const [w, all] = await Promise.all([TB.backlog(query, orgId, since), TB.backlog(query, orgId, "0001-01-01")]);
