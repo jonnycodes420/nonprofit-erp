@@ -75,8 +75,9 @@ only if the two rows do not foot to the net.
 - Settings › Tax Receipts.
 
 **Clicks:**
-1. With receipts off, open the giving page and continue to the email step. There is no receipt line. On `?donated=true`
-   there is no receipt sentence.
+1. With receipts off, open the giving page and continue to the email step: no receipt line. On `?donated=true` (one-time)
+   the only receipt words are "Stripe will email you a receipt for the payment."; on a monthly thank-you (`&r=1`) there are
+   none.
 2. Home shows "Turn on tax receipts", with "Still needed: legal name, EIN and receipt address."
 3. Off-path: in Settings, fill only the legal name.
    - Enable stays off, and the line names the EIN and the receipt address.

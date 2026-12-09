@@ -156,7 +156,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
         <div style={lbl}>Custom message (optional)</div>
         <textarea value={form.receiptCustomMessage} onChange={e=>setForm(f=>({...f,receiptCustomMessage:e.target.value}))} placeholder="A warm line or two for {{donor_name}}, added to every receipt." rows={3} style={{...inp,resize:"vertical",marginBottom:6}} disabled={!isAdmin||isReadOnly}/>
 
-        {!canEnable&&<div style={{fontSize:12,color:T.gold700,background:T.gold100,borderRadius:8,padding:"8px 12px",marginBottom:12}} data-testid="receipts-missing">Legal name, EIN, and receipt address are all required before receipts can be enabled. {receiptsStepSentence({ missing: receiptsMissing })}</div>}
+        {!canEnable&&<div style={{fontSize:12,color:T.gold700,background:T.gold100,borderRadius:8,padding:"8px 12px",marginBottom:12}} data-testid="receipts-missing">{`Legal name, EIN, and receipt address are all required before receipts can be enabled. ${receiptsStepSentence({ missing: receiptsMissing })}`}</div>}
 
         {saveErr&&<div style={{fontSize:12,color:T.terra700,background:T.terra100,borderRadius:8,padding:"8px 12px",marginBottom:12}}>{saveErr}</div>}
 

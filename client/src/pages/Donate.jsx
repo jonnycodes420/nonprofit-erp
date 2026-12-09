@@ -1250,7 +1250,7 @@ export default function Donate({ preview = null }) {
             Your gift to <strong>{org.name}</strong> has been received.
           </div>
           <div className="thanks-fallback" style={{ fontSize: 14, color: T.ink3, maxWidth: 360, lineHeight: 1.6 }}>
-            {thanksFallbackSentence({ receipts: receiptComing })}
+            {thanksFallbackSentence({ receipts: receiptComing, stripeReceipt: !recurringBack })}
           </div>
         </>
       )}

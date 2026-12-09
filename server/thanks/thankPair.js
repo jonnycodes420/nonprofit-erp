@@ -164,9 +164,16 @@ async function onGiftDelete(db, { orgId, giftId, who, snap, closedThreadIds = []
   for (const d of drafts) {
     const also = (d.also_gift_ids || []).filter(id => id !== giftId);
     if (d.gift_id === giftId && !also.length) continue;
+    // A draft names one gift (unique per org): move it only to a gift with no draft of its own. A gift that has one is
+    // already thanked by it, so with none free this draft goes with the removed gift, as a lone gift's does.
+    let own = d.gift_id, rest = also;
+    if (d.gift_id === giftId) {
+      const taken = new Set((await db.query("SELECT gift_id FROM thank_you_drafts WHERE org_id=? AND gift_id = ANY(?::text[])", [orgId, also])).map(r => r.gift_id));
+      own = also.find(id => !taken.has(id));
+      if (!own) continue;
+      rest = also.filter(id => id !== own);
+    }
     if (snap) (snap.thankDrafts = snap.thankDrafts || []).push({ id: d.id, before: DRAFT_GIFTS(d) });
-    const own = d.gift_id === giftId ? also[0] : d.gift_id;
-    const rest = d.gift_id === giftId ? also.slice(1) : also;
     const note = gone ? `Changed after a gift was removed: the ${GT_USD(toC(gone.amount))} gift${gone.date ? ` of ${dayWords(gone.date)}` : ""} is no longer on file, so this no longer thanks for it.` : null;
     await db.run(`UPDATE thank_you_drafts SET gift_id=?, also_gift_ids=?::text[], amount_note=COALESCE(?, amount_note), amount_note_kind=COALESCE(?, amount_note_kind)
                    WHERE id=? AND org_id=? AND ${DRAFT_OPEN}`, [own, rest, note, note ? "restated" : null, d.id, orgId]);

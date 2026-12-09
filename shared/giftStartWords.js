@@ -32,7 +32,10 @@ export function emailNeededSentence({ receipts = false } = {}) {
   return receipts ? "Please give an email we can send your receipt to." : "Please give an email address.";
 }
 
-// The thank-you screen's fallback line under "Your gift has been received".
-export function thanksFallbackSentence({ receipts = false } = {}) {
-  return `${receipts ? "A receipt will be sent to your email. " : ""}Thank you for your generosity, it makes a real difference.`;
+// The thank-you screen's fallback line under "Your gift has been received". With the org's receipts off, a one-time
+// card gift still gets Stripe's own payment receipt (checkout sets receipt_email; SWEEP-6), said as Stripe's, never
+// as the organization's or Steward's. A monthly checkout has no Stripe receipt, so it says nothing.
+export function thanksFallbackSentence({ receipts = false, stripeReceipt = false } = {}) {
+  const line = receipts ? "A receipt will be sent to your email. " : stripeReceipt ? "Stripe will email you a receipt for the payment. " : "";
+  return `${line}Thank you for your generosity, it makes a real difference.`;
 }

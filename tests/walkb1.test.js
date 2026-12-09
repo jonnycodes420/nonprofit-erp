@@ -250,10 +250,13 @@ const person = (id, name, f = {}) => q(
   ok("§8 a receipt is promised only when the page payload says receipts are emailed",
     call(GW.receiptPromised, { receiptsEmailed: false }) === false && call(GW.receiptPromised, {}) === false && call(GW.receiptPromised, { receiptsEmailed: true }) === true);
   const words = o => [call(GW.emailStepSentence, "Lanternmoor Harbor Trust", o), call(GW.emailNeededSentence, o), call(GW.thanksFallbackSentence, o)].map(s => String(s || ""));
+  const promise = /A receipt will be sent|Your receipt goes here|send your receipt to|receipt is on its way/;
   ok("§8 with receipts off, the email step, its refusal and the thank-you say nothing about a receipt",
     words(off).every(s => s && !/receipt/i.test(s)), words(off));
+  const stripeOnly = call(GW.thanksFallbackSentence, { receipts: false, stripeReceipt: true });
+  ok("§8 with receipts off, a one-time thank-you names Stripe's payment receipt as Stripe's, and promises none from the org",
+    /^Stripe will email you a receipt for the payment\./.test(String(stripeOnly || "")) && !promise.test(String(stripeOnly || "")), stripeOnly);
   ok("§8 with receipts on, the promise returns", /Your receipt goes here/.test(words(on)[0]) && /receipt/.test(words(on)[1]) && /A receipt will be sent/.test(words(on)[2]), words(on));
-  const promise = /A receipt will be sent|Your receipt goes here|send your receipt to|receipt is on its way/;
   const unguarded = ["Donate.jsx", "GiveSteps.jsx"].flatMap(f => src(f).split("\n").map((l, i) => ({ f, i: i + 1, l })))
     .filter(x => promise.test(x.l) && !/receiptComing\s*\?/.test(x.l) && !/^\s*\/\//.test(x.l));
   const multi = /\{receiptComing \? <div[^]*?A receipt is on its way/.test(src("Donate.jsx"));
@@ -309,8 +312,8 @@ const person = (id, name, f = {}) => q(
       /Your receipt goes here/.test(onSeen.form) && /receipt/i.test(onSeen.thanks), { form: onSeen.form, thanks: onSeen.thanks.slice(0, 300) });
     await api("PATCH", `/orgs/${ORG}`, tok, { receiptsEnabled: false });
     const offSeen = await seen();
-    ok("§8 browser, receipts off: the email step and the thank-you say nothing about a receipt",
-      /If you stop before paying/.test(offSeen.form) && !/receipt/i.test(offSeen.form) && /Thank you/.test(offSeen.thanks) && !/receipt/i.test(offSeen.thanks),
+    ok("§8 browser, receipts off: the email step and the thank-you promise no receipt from the org (Stripe's own is named as Stripe's)",
+      /If you stop before paying/.test(offSeen.form) && !/receipt/i.test(offSeen.form) && /Thank you/.test(offSeen.thanks) && !promise.test(offSeen.thanks) && !/receipt/i.test(offSeen.thanks.replace("Stripe will email you a receipt for the payment.", "")),
       { form: offSeen.form, thanks: offSeen.thanks.slice(0, 300) });
     await browser.close();
   }
