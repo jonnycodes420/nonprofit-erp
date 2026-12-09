@@ -76,10 +76,6 @@ async function person(name, kind = "individual") {
        bk.giftCount === 1 && bk.balanced === true && !bk.exportRefused && bk.totalCents === 50000, { giftCount: bk.giftCount, balanced: bk.balanced, refused: bk.exportRefused });
     const fundTotals = Object.fromEntries((bk.byFund || []).map(f => [f.name, f.cents]));
     ok("§1 the totals by fund read $300 Food Pantry and $200 General", fundTotals["Food Pantry"] === 30000 && fundTotals[general.name] === 20000, bk.byFund);
-    // HONEST-10 item 3 (W-1208-Bookkeeper-01): the fund counts add to 2 for 1 gift, and the list says why.
-    ok("§1 HONEST-10: the fund counts add to more than the gifts, and one sentence says it is the split",
-       bk.giftCount === 1 && (bk.byFund || []).reduce((n, f) => n + f.giftCount, 0) === 2
-       && /counted in each fund it went to, so these counts add to 2 for 1 gift \(1 split gift\)\. The dollars are divided/.test(bk.byFundSentence || ""), bk.byFundSentence);
     const csv = await fetch(`${BASE}/reports/bookkeeper?from=${month.from}&to=${month.to}&format=csv`,
       { headers: { Authorization: `Bearer ${tok}` } }).then(r => r.text()).catch(() => "");
     const csvRows = csv.split(/\r?\n/).filter(l => l.includes(giftId));

@@ -3092,6 +3092,86 @@
    "build": "HONEST-9",
    "test": "tests/fleet/W-1207-Status-01.test.js",
    "words": "Other connection syncs stored none Nov 29 to Dec 6 and is still called silent"
+  },
+  {
+   "id": "W-1208-Status-01",
+   "status": "fixed",
+   "build": "HONEST-10",
+   "test": "tests/fleet/W-1208-Status-01.test.js",
+   "words": "Stripe gift sync collapsed to 0% and its guard text contradicted itself; Other connection syncs stored nothing measured Nov 29 to Dec 6",
+   "why": "The two charges were the walker deleting its own test gifts; the guard now names a gift a person removed instead of counting it missing, says one thing, and /status says why each day dipped"
+  },
+  {
+   "id": "W-1208-Billing-01",
+   "status": "fixed",
+   "build": "HONEST-10",
+   "test": "tests/fleet/W-1208-Billing-01.test.js",
+   "words": "Order summary said $249 a month, $2,490 a year with no rule, beside $207.50 a month in the body",
+   "why": "The band words say ten months price for twelve months and the month it works out to; the price is unchanged"
+  },
+  {
+   "id": "W-1208-Fundraising-01",
+   "status": "fixed",
+   "build": "HONEST-10",
+   "test": "tests/fleet/W-1208-Fundraising-01.test.js",
+   "words": "Fundraising overview says Live giving pages 1 while 2 pages are live",
+   "why": "The list drew Live on archived pages; the tile and each badge read one rule (pageLive.isLivePage) and the tile says what it counts"
+  },
+  {
+   "id": "W-1208-Fundraising-02",
+   "status": "fixed",
+   "build": "HONEST-10",
+   "test": "tests/fleet/W-1208-Fundraising-02.test.js",
+   "words": "The giving page ladder said the middle gift of the last 337 while Posted gifts are 292",
+   "why": "The ladder counted deleted people and future gifts; it reads GIFT and LIVE and its sentence names the span and what is left out"
+  },
+  {
+   "id": "W-1208-Recurring-01",
+   "status": "fixed",
+   "build": "HONEST-10",
+   "test": "tests/fleet/W-1208-Recurring-01.test.js",
+   "words": "Change this month New 4 +$70 and Canceled 4 -$70 while the plans sum to $62, with no definition",
+   "why": "The card half counted plans of deleted people; both halves read the monthly total person rule and the card carries its sentence"
+  },
+  {
+   "id": "W-1208-Bookkeeper-01",
+   "status": "fixed",
+   "build": "HONEST-10",
+   "test": "tests/fleet/W-1208-Bookkeeper-01.test.js",
+   "words": "Bookkeeper report fund rows sum to 253 vs 249 gifts with no sentence saying why",
+   "why": "Legitimate: a split gift is in each fund it went to; the by-fund list now says so with the numbers"
+  },
+  {
+   "id": "W-1208-Volunteers-01",
+   "status": "fixed",
+   "build": "HONEST-10",
+   "test": "tests/fleet/W-1208-Volunteers-01.test.js",
+   "words": "Erased person still appears in the volunteer ask list and the Hours report",
+   "why": "Both lists left out deleted people, not erased ones; erased people leave both, and their hours stay as From people since erased"
+  },
+  {
+   "id": "W-1208-Help-01",
+   "status": "fixed",
+   "build": "HONEST-10",
+   "test": "tests/fleet/W-1208-Help-01.test.js",
+   "words": "The help article calls the profile tab Gifts & pledges; the tab is Giving",
+   "why": "Five articles and the tab list predated PROFILE-2; they name the Giving tab and the profile own tabs"
+  },
+  {
+   "id": "W-1208-Donors-01",
+   "status": "fixed",
+   "build": "HONEST-10",
+   "test": "tests/fleet/W-1208-Donors-01.test.js",
+   "words": "Gift History Type column mixes payment type and frequency",
+   "why": "Two columns: Type (what was given) and How often (one-time, recurring, pledge payment)"
+  },
+  {
+   "id": "W-1208-Email-01",
+   "status": "fixed",
+   "build": "HONEST-10",
+   "test": "tests/fleet/W-1208-Email-01.test.js",
+   "words": "The orphaned mailing draft has no delete path",
+   "why": "Anyone who can write starts a mailing draft but only an admin could delete it; a draft is now anyone with write access to delete, with Undo"
   }
  ]
 }
