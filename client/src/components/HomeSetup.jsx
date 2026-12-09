@@ -26,6 +26,8 @@ export const SETUP_ITEM_META = {
   // Square, presses it, and hits a wall.
   onlineGiving: { label: "Set up online giving",         why: "connect a card processor for your Steward giving pages, and connect the places you already take gifts so Steward sees them", cta: "Set up",  nav: ["settings", { section: "connections", focus: "giving" }] },
   address:    { label: "Add your mailing address",       why: "goes in every email footer (CAN-SPAM) and clears the reminder banner",         cta: "Add",     nav: ["settings", { section: "receipts" }] },
+  // MONEY-3 item 4: the server's sentence names the fields still empty (shared/receiptsReady.js), shown in place of `why`.
+  receipts:   { label: "Turn on tax receipts",           why: "fill in your legal name, EIN and receipt address, then online gifts get a receipt by email", cta: "Set up", nav: ["settings", { section: "receipts" }] },
   givingPage: { label: "Publish a giving page",          why: "a shareable page your donors can give through today",                          cta: "Publish", nav: ["settings", { section: "giving" }] },
   // BUILD-81 — the automation item is gone (it ticked on a fresh org that had
   // done nothing). Logging a conversation is the real first act: it opens a
@@ -106,7 +108,7 @@ export function SetupChecklist({ status, onNavigate, isAdmin, onSetCardState, ba
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{meta.label}</span>
                 <span style={{ display: "block", fontSize: 11.5, color: T.ink3, lineHeight: 1.45 }}>
-                  {giftGap ? `${(item.count||0).toLocaleString()} donors are on file with $0 of giving: an import that dropped every dollar isn't done. Re-import with the gift columns mapped.` : (detailLine ? `${detailLine}. ${meta.why}` : meta.why)}
+                  {giftGap ? `${(item.count||0).toLocaleString()} donors are on file with $0 of giving: an import that dropped every dollar isn't done. Re-import with the gift columns mapped.` : (detailLine ? `${detailLine}. ${meta.why}` : (item.sentence || meta.why))}
                 </span>
               </span>
               <span style={{ fontSize: 12, fontWeight: 700, color: T.green600, whiteSpace: "nowrap" }}>{giftGap ? "Re-import" : meta.cta} →</span>
@@ -227,15 +229,17 @@ export function SetupRailCard({ status, onNavigate, isAdmin, onSetCardState }) {
           {done.length} done</div>}
         {todo.map(item => {
           const meta = SETUP_ITEM_META[item.key];
-          return (
-            <div key={item.key} data-testid="setup-rail-step" title={meta.why}
+          return (<div key={item.key}>
+            <div data-testid="setup-rail-step" title={item.sentence || meta.why}
               style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 0", borderTop: "1px solid " + T.bg2, minWidth: 0 }}>
               <span aria-hidden style={{ width: 16, height: 16, borderRadius: "50%", border: "1.5px solid " + T.bg3, flexShrink: 0 }} />
               <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{meta.label}</span>
               <button type="button" onClick={() => go(onNavigate, item)} aria-label={`${meta.label}: ${meta.why}`} style={{ ...RAIL_LINK, fontSize: 12.5 }}>
                 {item.key === "donors" && item.needsGiftConfirm ? "Re-import" : meta.cta} →</button>
             </div>
-          );
+            {/* MONEY-3 item 4: the receipts step names the fields still empty, not only on hover */}
+            {item.key === "receipts" && item.sentence ? <div data-testid="setup-rail-receipts" style={{ fontSize: 11.5, color: T.ink3, lineHeight: 1.45, padding: "0 0 7px 24px" }}>{item.sentence}</div> : null}
+          </div>);
         })}
       </div>}
     </div>

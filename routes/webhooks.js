@@ -18,7 +18,7 @@
 const express = require("express");
 const AC = require("../server/events/auctionCore");
 const ORG_KIND = require("../server/orgs/orgKind");   // ADMIN-CLEAN: real subscription amounts
-const TL = require("../server/donors/timelineLine");   // WIRE-1 rule 2: every act lands on the timeline   // PARITY-2 Part 4: who won, and the split
+const TL = require("../server/donors/timelineLine"); const DG = require("../server/give/declinedGift");   // WIRE-1 rule 2: every act lands on the timeline   // PARITY-2 Part 4: who won, and the split   // MONEY-3 item 1: DG, a declined card
 const { rateLimit } = require("../server/auth/rateLimitStore");   // SCALE-1: shared by every replica
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { sql } = require("../server/db/sql");   // REDTEAM-2: SQL text only from the code
@@ -658,7 +658,7 @@ app.post("/stripe/webhook", (req, res, next) => stripeWebhookRaw(req, res, err =
         }
       }
     }
-
+    if (event.type === "payment_intent.payment_failed" || DG.closesDecline(event)) await DG.onEvent(event, { stripe });   // MONEY-3 item 1: a declined card leaves a record; a later success closes it. Sends nothing.
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;
       if (session.mode === "subscription") {

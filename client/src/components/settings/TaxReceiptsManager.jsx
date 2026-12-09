@@ -7,6 +7,7 @@ import { T, SectionLabel } from "../shared";
 import { MailTypeSwitches } from "../MailTypes";
 import { plural } from "../../../../shared/countWords.js";
 import { isPlaceholderEin, PLACEHOLDER_EIN_WARNING } from "../../../../shared/placeholderCopy.js";
+import { receiptFieldsMissing, receiptsStepSentence } from "../../../../shared/receiptsReady.js";   // MONEY-3 item 4: the one rule
 import { receiptBadge } from "../../lib/receiptBadge";
 import { useMailTypes } from "../../lib/mailTypes";
 import SignatureField from "../letters/SignatureField";   // LETTERS-1: the receipt signer's signature on letters
@@ -50,7 +51,8 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
     }).catch(()=>setLoaded(true));
   },[]);
 
-  const canEnable=form.legalName.trim()&&form.ein.trim()&&form.receiptAddress.trim();
+  const receiptsMissing=receiptFieldsMissing(form);   // MONEY-3 item 4: the same rule the server and Home's checklist read
+  const canEnable=receiptsMissing.length===0;
 
   async function save(overrideEnabled){
     setSaving(true); setSaveErr(""); setSaveMsg("");
@@ -154,7 +156,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
         <div style={lbl}>Custom message (optional)</div>
         <textarea value={form.receiptCustomMessage} onChange={e=>setForm(f=>({...f,receiptCustomMessage:e.target.value}))} placeholder="A warm line or two for {{donor_name}}, added to every receipt." rows={3} style={{...inp,resize:"vertical",marginBottom:6}} disabled={!isAdmin||isReadOnly}/>
 
-        {!canEnable&&<div style={{fontSize:12,color:T.gold700,background:T.gold100,borderRadius:8,padding:"8px 12px",marginBottom:12}}>Legal name, EIN, and receipt address are all required before receipts can be enabled.</div>}
+        {!canEnable&&<div style={{fontSize:12,color:T.gold700,background:T.gold100,borderRadius:8,padding:"8px 12px",marginBottom:12}} data-testid="receipts-missing">{`Legal name, EIN, and receipt address are all required before receipts can be enabled. ${receiptsStepSentence({ missing: receiptsMissing })}`}</div>}
 
         {saveErr&&<div style={{fontSize:12,color:T.terra700,background:T.terra100,borderRadius:8,padding:"8px 12px",marginBottom:12}}>{saveErr}</div>}
 

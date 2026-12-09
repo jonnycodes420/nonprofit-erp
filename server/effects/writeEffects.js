@@ -24,7 +24,8 @@ const { newId } = require("../shared/newId");
 
 // SAFE-4: p2p_turned_off and fundraiser_hidden (Turn off peer-to-peer), task_voided and task_noted (a refund's thank-you task).
 const KINDS = new Set(["receipt_voided", "receipt_issued", "plan_advanced", "journey_completed", "step_closed", "step_opened", "attendee_quantity",
-  "p2p_turned_off", "fundraiser_hidden", "task_voided", "task_noted", "draft_restated"]);   // MONEY-2 item 3: a refund restates the draft
+  "p2p_turned_off", "fundraiser_hidden", "task_voided", "task_noted", "draft_restated",   // MONEY-2 item 3: a refund restates the draft
+  "gift_thanked", "draft_retired"]);   // MONEY-3 item 6: a thank-you task's Done thanks the gift and takes its draft out (thanks/thankPair.js)
 
 // table → the columns a reverse may put back. Nothing else is ever written.
 const RESTORABLE = {
@@ -37,7 +38,9 @@ const RESTORABLE = {
   giving_pages: ["p2p_enabled"],   // SAFE-4: Turn off peer-to-peer
   peer_fundraisers: ["status"],    // SAFE-4: its supporter pages, unpublished with it
   event_attendees: ["status", "quantity", "level_id", "registration_gift_id", "sponsor_pledge_id", "recognition", "gift_amount"],
-  thank_you_drafts: ["body", "amount_note", "amount_note_kind"],   // MONEY-2 item 3: a refund's restated draft, put back only while unsent
+  thank_you_drafts: ["body", "amount_note", "amount_note_kind",   // MONEY-2 item 3: a refund's restated draft, put back only while unsent
+    "skipped_at", "skipped_by", "skipped_by_name", "retired_reason"],   // MONEY-3 item 6: a draft that left the queue with its task
+  gifts: ["thanked_at", "acknowledgement_sent", "acknowledgement_sent_at", "acknowledged_by", "acknowledged_by_name"],   // MONEY-3 item 6: thanked by the task's Done; ACK-READ-OK: Undo restores the mark as it was
 };
 
 const UNDO_DAYS = 30;

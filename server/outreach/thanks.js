@@ -39,7 +39,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const TB_LIST = require("../../shared/numbers/thankBacklog");
   const NET = require("../../shared/numbers/refunds").NET_AMOUNT;
   const rows = await query(
-    `SELECT t.id, t.donor_id, t.gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind,
+    `SELECT t.id, t.donor_id, t.gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind, t.also_gift_ids,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
             ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds f.name AS fund_name, f.public_name AS fund_public, g.fund_id,
             -- NUMBERS-10 item 4: the day's other gifts this draft thanks for (ONE-MOVE-1), each by its amount
@@ -51,6 +51,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = t.org_id
       WHERE t.org_id = ? AND ${TB_LIST.READY("t", "g", "d")}   -- IMPORT-14: the backlog's READY (PEOPLE-1's deleted and deceased stay out)
       ORDER BY g.amount DESC, t.created_at ASC`, [orgId]);
+  const refundLines = await require("../donors/refundDraft").linesFor({ query }, orgId, rows);   // MONEY-3 item 2: every refund says why
   const [org] = await query("SELECT name, voice_samples FROM orgs WHERE id=?", [orgId]);
   const BKq = await import("../../shared/brandKit.js");
   const [me] = await query(`SELECT ${BKq.SIGN_COLUMNS} FROM users WHERE id=? AND org_id=?`, [req.user.userId, orgId]);
@@ -97,7 +98,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
     drafts: rows.map(r => ({ id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,
       donorEmail: r.donor_email || null, amount: r.amount, giftDate: r.gift_date, alsoGifts: r.also_gifts || [],
       fundName: r.fund_name || null, voiceUsed: r.voice, opened: !!r.opened_at,
-      amountNote: r.amount_note || null, amountNoteKind: r.amount_note_kind || null,   // MONEY-2 item 3: what a refund changed
+      amountNote: r.amount_note || (refundLines.get(r.id) || {}).note || null, amountNoteKind: r.amount_note_kind || (refundLines.get(r.id) || {}).kind || null,   // MONEY-2 item 3 / MONEY-3 item 2: what a refund changed
       subject: "Thank you for your gift",   // COMMS-3: Open in my email's subject line
       // POLISH-2: signed by whoever is reading the queue, since she sends it.
       body: draftMod.signThankYou(GT.restateGift(r.body, giftNow(r)), { donorName: r.donor_name, senderName: (me && (BKq.personSignature(me) || me.name)), orgName: org && org.name, voiceUsed: r.voice,

@@ -40,6 +40,8 @@ const STATUS_META = {
   // the 7 days it is Waiting, and its sentence (the pill's title) says a person has that long to record the gift.
   waiting: { label: "Waiting on a gift", color: T.gold700, bg: T.gold100, border: T.gold300 },
   canceled: { label: "Canceled", color: T.ink3, bg: T.bg2, border: T.bg3 },
+  // MONEY-3 item 1: the first card payment was declined, so the plan never started and nothing is in Stripe.
+  declined: { label: "Card declined, never started", color: T.gold700, bg: T.gold100, border: T.gold300 },
 };
 
 // FIX-2 finding 10 — the one formatter, never a Date in some timezone.
@@ -163,7 +165,7 @@ function ActionsMenu({ sub, isReadOnly, onAction }) {
   }, [open]);
   const items = [];
   const push = (key, label, opts = {}) => items.push({ key, label, ...opts });
-  if (sub.status !== "canceled") {
+  if (sub.status !== "canceled" && !["incomplete", "incomplete_expired"].includes(sub.status)) {
     if (["active", "recovered"].includes(sub.status)) {
       push("propose", "Propose a change…", { gated: true });
       push("pause", "Pause", { gated: true });
@@ -724,7 +726,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
       const q = search.trim().toLowerCase();
       rows = rows.filter(s => (s.donorName || "").toLowerCase().includes(q) || (s.donorEmail || "").toLowerCase().includes(q));
     }
-    const STATUS_ORDER = { past_due: 0, waiting: 1, pending: 1, paused: 2, active: 3, canceled: 4 };
+    const STATUS_ORDER = { past_due: 0, waiting: 1, pending: 1, paused: 2, active: 3, declined: 4, canceled: 5 };
     const cmp = {
       status: (a, b) => (STATUS_ORDER[a.displayStatus] ?? 9) - (STATUS_ORDER[b.displayStatus] ?? 9),
       donor: (a, b) => (a.donorName || "").localeCompare(b.donorName || ""),
@@ -796,6 +798,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
           <option value="active">Active</option>
           <option value="paused">Paused</option>
           <option value="pending">Pending donor action</option>
+          <option value="declined">Card declined, never started</option>
           <option value="canceled">Canceled</option>
         </select>
         <span data-testid="rec-past-due-def" style={{ fontSize: 11.5, color: T.ink3, maxWidth: 360 }}>Past due: a card that failed, or an offline payment more than 7 days past its date. Waiting: an offline payment inside those 7 days, not yet recorded.</span>
@@ -845,7 +848,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
                     {/* HONEST-4 item 4: the card, and when and by whom (the bank or the donor) it was last updated */}
                     {s.cardLine && <div data-testid="rec-card-line" style={{ fontSize: 11.5, color: T.ink3, whiteSpace: "normal" }}>{s.cardLine.words}</div>}</td>
                   <td style={{ padding: "10px 10px" }} title={s.stateSentence || undefined}><StatusPill status={s.displayStatus} /></td>
-                  <td data-testid="rec-next" style={{ padding: "10px 10px", fontSize: 12.5, color: T.ink3, whiteSpace: "nowrap" }}>{s.displayStatus === "canceled" ? (s.canceledOn ? `Canceled ${fmtDate(s.canceledOn)}` : "Stopped") : s.displayStatus === "paused" ? "Paused" : fmtDate(s.nextChargeAt)}</td>
+                  <td data-testid="rec-next" style={{ padding: "10px 10px", fontSize: 12.5, color: T.ink3, whiteSpace: "nowrap" }}>{s.displayStatus === "canceled" ? (s.canceledOn ? `Canceled ${fmtDate(s.canceledOn)}` : "Stopped") : s.displayStatus === "paused" ? "Paused" : s.displayStatus === "declined" ? "No charge: never started" : fmtDate(s.nextChargeAt)}</td>
                   <td style={{ padding: "10px 10px", fontSize: 12.5, color: T.ink3, whiteSpace: "nowrap" }}>{fmtDate(s.startedAt)}</td>
                   <td style={{ padding: "10px 10px", textAlign: "right", fontSize: 12.5, color: T.ink2, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                     {s.linkedGiftCount > 0 ? `${fmtFull(s.totalGiven)} · ${s.linkedGiftCount}` : "No gifts yet"}

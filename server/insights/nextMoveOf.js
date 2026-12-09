@@ -31,7 +31,9 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   }
   // THANKS-1 item 4: with no move, the step the rules still give (thank the newest gift), or why none.
   const unit = r.units.find(u => u.ids.includes(d.id)) || null;
-  const after = !move && d.deceased !== true ? await require("./afterMove").afterMove(query, orgId, unit ? unit.ids : [d.id], d.id) : null;
+  // MONEY-3 item 6 (W151): for someone marked deceased the line says why nothing is suggested, never "thank them".
+  const after = d.deceased === true ? { deceased: true, why: "Marked deceased: Steward suggests no thank-you, ask or touch for them. Their giving history stays." }
+    : !move ? await require("./afterMove").afterMove(query, orgId, unit ? unit.ids : [d.id], d.id) : null;
   // ONE-MOVE-1 item 2: another household member's gift is named as theirs, never thanked in this person's name
   if (after && after.giverId && after.giverId !== d.id) after.household = { line: `Household: thank ${after.giver || "them"} for the ${after.amount} gift on ${after.day}.`,
     note: `The gift is ${after.giver || "another household member"}'s. It shows here because you are in one household.` };

@@ -161,6 +161,7 @@ function mount(app, ctx) {
       }
       for (const row of s.timeline || []) await db.run("INSERT INTO interactions SELECT * FROM jsonb_populate_record(NULL::interactions, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify(row)]);
       const keptThreads = await reopenWhatItStopped(db, orgId, s);
+      await require("../thanks/thankPair").restoreAfterDelete(db, orgId, s);   // MONEY-3 item 6: the drafts it changed or retired, as they were
       // NUMBERS-10 item 6: the line that said its thank-you was cancelled goes, as the thank-you comes back.
       // SAFE-3 item 6: the "Gift deleted" line and, when one was pending, "Thank-you cancelled" (cancelLineId: before SAFE-3)
       for (const lineId of [].concat(s.cancelLineIds || [], s.cancelLineId || [])) await db.run("DELETE FROM interactions WHERE org_id = ? AND id = ?", [orgId, lineId]);

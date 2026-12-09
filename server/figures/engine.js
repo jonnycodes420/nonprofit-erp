@@ -233,7 +233,7 @@ function giftStartFinishedSql(a) {
             ORDER BY g.created_at LIMIT 1)`;
 }
 function giftStartOpenSql(a) {
-  return `${a}.dismissed_at IS NULL AND (${a}.expired_at IS NOT NULL OR ${a}.started_at < NOW() - INTERVAL '60 minutes')
+  return `${a}.dismissed_at IS NULL AND (${a}.expired_at IS NOT NULL OR ${a}.declined_at IS NOT NULL OR ${a}.started_at < NOW() - INTERVAL '60 minutes')
           AND ${giftStartFinishedSql(a)} IS NULL`;
 }
 const STATUS_WORD = `CASE s.status WHEN 'active' THEN 'Giving' WHEN 'recovered' THEN 'Giving again after a failed card'

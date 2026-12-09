@@ -397,6 +397,7 @@ async function recordGift(o) {
   }
   if (!fundId && !fundRefused && o.defaultFund !== false) fundId = await orgUnrestrictedFundId(orgId);
   const paymentMethod = String(o.paymentMethod || "").trim() || GIFT_METHOD_UNKNOWN;
+  const giftType = require("../money/giftTypeStored").storedGiftType(o.type, paymentMethod);   // MONEY-3 item 3: a card gift is not typed cash
 
   const cols = ["id", "org_id", "donor_id", "amount", "date", "type", "campaign", "campaign_id",
                 "notes", "fund_id", "payment_method", "pledge_id", "external_id", "idempotency_key",
@@ -451,7 +452,7 @@ async function recordGift(o) {
                 "property_description", "stock_shares", "stock_ticker",
                 // GIFTS-3: the donor asked not to be named for this gift (still theirs).
                 "anonymous"];
-  const vals = [giftId, orgId, o.donorId, amount, date, o.type || "cash", o.campaign || "",
+  const vals = [giftId, orgId, o.donorId, amount, date, giftType, o.campaign || "",
                 o.campaignId || null, o.notes || "", fundId, paymentMethod, o.pledgeId || null,
                 o.externalId || null, o.idempotencyKey || null, o.stripePaymentId || null,
                 o.givingPageId || null, o.peerFundraiserId || null, o.coverFeeAmount || 0,
@@ -491,7 +492,7 @@ async function recordGift(o) {
   // tried again when it fails, never a call here that logs and moves on.
   const ev = OUTBOX.rowFor(orgId, "gift.recorded", {
     giftId, donorId: o.donorId, amount, cents: Math.round(amount * 100), fundId, campaignId: o.campaignId || null,
-    importId: o.importId || null, type: o.type || "cash", recurring: o.recurring === true,
+    importId: o.importId || null, type: giftType, recurring: o.recurring === true,
     recurringSubscriptionId: o.recurringSubscriptionId || null, fundName: o.fundName || null, source: o.source || null,
     door: o.door || "gift_form", history: o.history === true, oldHistory, thankedElsewhere, fromImport,
     thankYou: o.thankYou !== false, afterChange: o.afterChange !== false,
@@ -682,7 +683,7 @@ async function recordGift(o) {
   // is gift_count reaching 1, "lapsed return" is a lapsed status at the moment
   // this gift landed. Then the event is ready and is relayed onto the queue.
   // MONEY-2 item 2: the gift's audit row when no filed request will write one (a webhook, a worker), and its posting.
-  await require("../money/giftAudit").afterGift(query, { orgId, giftId, donorId: o.donorId, amount, date, door: o.door || o.source || null, actorId, actorName, posted });
+  await require("../money/giftAudit").afterGift(query, { orgId, giftId, donorId: o.donorId, amount, date, door: o.door || o.source || null, actorId, actorName, posted, reference: o.stripePaymentId || o.externalId || null });
   // FIX-45/57: a caller a person is waiting on (To confirm) passes
   // `deferTriggers`, and the relay waits for its start(), after the answer.
   const [after] = await query(

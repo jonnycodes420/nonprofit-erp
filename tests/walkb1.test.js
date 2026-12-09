@@ -239,6 +239,85 @@ const person = (id, name, f = {}) => q(
     await browser.close();
   }
 
+  // ── §8 MONEY-3 item 4: the giving page promises only what will happen ──
+  // Fleet: "Form text: 'Your receipt goes here.' Confirmation pages said 'A receipt will be sent to your email.'
+  // Settings Tax Receipts reads 'Off', legal name, EIN, and receipt address are empty." Red on main: the words had
+  // no receipts switch, the one-time thank-you promised a receipt whatever Settings said, and Home's checklist had
+  // no receipts step.
+  const GW = await imp("shared", "giftStartWords.js");
+  const RR = await imp("shared", "receiptsReady.js");
+  const off = { receipts: false }, on = { receipts: true };
+  ok("§8 a receipt is promised only when the page payload says receipts are emailed",
+    call(GW.receiptPromised, { receiptsEmailed: false }) === false && call(GW.receiptPromised, {}) === false && call(GW.receiptPromised, { receiptsEmailed: true }) === true);
+  const words = o => [call(GW.emailStepSentence, "Lanternmoor Harbor Trust", o), call(GW.emailNeededSentence, o), call(GW.thanksFallbackSentence, o)].map(s => String(s || ""));
+  const promise = /A receipt will be sent|Your receipt goes here|send your receipt to|receipt is on its way/;
+  ok("§8 with receipts off, the email step, its refusal and the thank-you say nothing about a receipt",
+    words(off).every(s => s && !/receipt/i.test(s)), words(off));
+  const stripeOnly = call(GW.thanksFallbackSentence, { receipts: false, stripeReceipt: true });
+  ok("§8 with receipts off, a one-time thank-you names Stripe's payment receipt as Stripe's, and promises none from the org",
+    /^Stripe will email you a receipt for the payment\./.test(String(stripeOnly || "")) && !promise.test(String(stripeOnly || "")), stripeOnly);
+  ok("§8 with receipts on, the promise returns", /Your receipt goes here/.test(words(on)[0]) && /receipt/.test(words(on)[1]) && /A receipt will be sent/.test(words(on)[2]), words(on));
+  const unguarded = ["Donate.jsx", "GiveSteps.jsx"].flatMap(f => src(f).split("\n").map((l, i) => ({ f, i: i + 1, l })))
+    .filter(x => promise.test(x.l) && !/receiptComing\s*\?/.test(x.l) && !/^\s*\/\//.test(x.l));
+  const multi = /\{receiptComing \? <div[^]*?A receipt is on its way/.test(src("Donate.jsx"));
+  ok("§8 neither form writes a receipt promise outside the one switch", unguarded.every(x => multi && /A receipt is on its way to your email\.$/.test(x.l.trim())) && !/!recurringBack \|\|/.test(src("Donate.jsx")),
+    unguarded.map(x => `${x.f}:${x.i}`));
+
+  // Onboarded, with donor mail on, so the receipt mail gate is open and only the receipts switch decides.
+  await q(`UPDATE orgs SET receipts_enabled=false, legal_name=NULL, ein=NULL, receipt_address=NULL, onboarded_at=NOW(), emails_enabled=true WHERE id=$1`, [ORG]);
+  await new Promise(r => setTimeout(r, 5500));   // the mail gate keeps an org's row for 5 s (orgMailGateCache, routes/email.js)
+  const pubOff = await api("GET", `/org/${SLUG}/giving-page/${made.body.slug}/public`, null);
+  ok("§8 receipts off: the giving page's payload says no receipt is emailed", pubOff.status === 200 && pubOff.body.org && pubOff.body.org.receiptsEmailed === false, pubOff.body.org && pubOff.body.org.receiptsEmailed);
+  const stepOf = b => ((b && b.items) || []).find(i => i.key === "receipts");
+  const s0 = stepOf((await api("GET", "/org/setup-status", tok)).body);
+  ok("§8 Home's setup checklist names receipts as a step, with the exact fields missing",
+    !!s0 && s0.done === false && JSON.stringify(s0.missing) === JSON.stringify(["legal name", "EIN", "receipt address"])
+    && /legal name, EIN and receipt address/.test(s0.sentence || ""), s0);
+  const refused = await api("PATCH", `/orgs/${ORG}`, tok, { legalName: "Lanternmoor Harbor Trust, Inc.", receiptsEnabled: true });
+  ok("§8 turning receipts on with fields empty is refused, naming what is still needed",
+    refused.status === 400 && JSON.stringify(refused.body.missing) === JSON.stringify(["EIN", "receipt address"]) && /Still needed: EIN and receipt address/.test(refused.body.error || ""), refused.body);
+  await api("PATCH", `/orgs/${ORG}`, tok, { legalName: "Lanternmoor Harbor Trust, Inc.", ein: "83-2741956", receiptAddress: "4 Quay Lane, Salem, MA 01970" });
+  const s1 = stepOf((await api("GET", "/org/setup-status", tok)).body);
+  ok("§8 with the fields in but receipts still off, the step says to turn them on", s1 && s1.done === false && s1.missing.length === 0 && /Turn receipts on/.test(s1.sentence || ""), s1);
+  const turnedOn = await api("PATCH", `/orgs/${ORG}`, tok, { receiptsEnabled: true });
+  const s2 = stepOf((await api("GET", "/org/setup-status", tok)).body);
+  const pubOn = await api("GET", `/org/${SLUG}/giving-page/${made.body.slug}/public`, null);
+  ok("§8 receipts on: the step is done and the payload says a receipt is emailed",
+    turnedOn.status === 200 && s2 && s2.done === true && pubOn.body.org && pubOn.body.org.receiptsEmailed === true, { status: turnedOn.status, step: s2, emailed: pubOn.body.org && pubOn.body.org.receiptsEmailed });
+  ok("§8 the readiness rule reads a Settings form and a database row alike",
+    JSON.stringify(call(RR.receiptFieldsMissing, { legalName: " ", ein: "83-2741956", receiptAddress: "" })) === JSON.stringify(["legal name", "receipt address"])
+    && JSON.stringify(call(RR.receiptFieldsMissing, { legal_name: "X", ein: "83-2741956", receipt_address: "Y" })) === "[]");
+
+  // The browser: the page a donor sees, off then on (the fleet's own clicks: the email step, then the thank-you).
+  if (!browserLegOrSkip(why7, "(§8 browser leg)")) {
+    const { chromium } = require(PW);
+    const browser = await chromium.launch();
+    const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } });
+    const seen = async () => {
+      const out = {};
+      await page.goto(`${APP}/give/${SLUG}/${made.body.slug}`, { waitUntil: "networkidle", timeout: 60000 });
+      await page.getByText(/If you stop before paying/).first().waitFor({ timeout: 4000 }).catch(async () => {
+        const amt = page.locator("button", { hasText: /^\$\d/ }).first(); if (await amt.count()) await amt.click().catch(() => {});
+        const go = page.getByRole("button", { name: /continue|next/i }).first(); if (await go.count()) await go.click().catch(() => {});
+      });
+      await page.getByText(/If you stop before paying/).first().waitFor({ timeout: 8000 }).catch(() => {});
+      out.form = (await page.getByText(/If you stop before paying/).first().textContent().catch(() => "")) || "";
+      await page.goto(`${APP}/give/${SLUG}/${made.body.slug}?donated=true`, { waitUntil: "networkidle", timeout: 60000 });
+      await page.locator(".thanks-fallback, .thanks-own-words").first().waitFor({ timeout: 10000 }).catch(() => {});
+      out.thanks = (await page.locator("body").innerText().catch(() => "")) || "";
+      return out;
+    };
+    const onSeen = await seen();
+    ok("§8 browser, receipts on: the email step and the thank-you promise a receipt",
+      /Your receipt goes here/.test(onSeen.form) && /receipt/i.test(onSeen.thanks), { form: onSeen.form, thanks: onSeen.thanks.slice(0, 300) });
+    await api("PATCH", `/orgs/${ORG}`, tok, { receiptsEnabled: false });
+    const offSeen = await seen();
+    ok("§8 browser, receipts off: the email step and the thank-you promise no receipt from the org (Stripe's own is named as Stripe's)",
+      /If you stop before paying/.test(offSeen.form) && !/receipt/i.test(offSeen.form) && /Thank you/.test(offSeen.thanks) && !promise.test(offSeen.thanks) && !/receipt/i.test(offSeen.thanks.replace("Stripe will email you a receipt for the payment.", "")),
+      { form: offSeen.form, thanks: offSeen.thanks.slice(0, 300) });
+    await browser.close();
+  }
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); try { await closeDb(); } catch {} process.exit(1); });

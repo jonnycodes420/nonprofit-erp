@@ -179,7 +179,7 @@ async function wipe() {
   ok("§7 after: the confirmation shows the amount, the org's name and a reference the donor can quote",
     done.status === 200 && done.body.landed === true && done.body.sentence === "Your gift of $75.00 to Started Org has been received." && /^(G-[0-9A-F]{8}|\S+)$/.test(done.body.reference || ""), done.body);
   const none = await conf("cs_nobody");
-  ok("§7 a session nobody started finds nothing, and says so", none.status === 404 && /email receipt/.test(none.body.sentence), none.body);
+  ok("§7 a session nobody started finds nothing, and says so (points to the statement; MONEY-3 item 4: no receipt promised)", none.status === 404 && /card or bank statement/.test(none.body.sentence || "") && !/receipt/i.test(none.body.sentence || ""), none.body);
 
   await wipe();
   if (sink) sink.close();

@@ -59,4 +59,30 @@ async function onPartialRefund(db, { orgId, giftId, cents, giftC, day, parent = 
       : `Its unsent thank-you ${n === 1 ? "is" : "are"} marked "${CHANGED}".` };
 }
 
-module.exports = { onPartialRefund, noteWords, CHANGED };
+// MONEY-3 item 2 · EVERY REFUND SAYS WHY, HOWEVER AND WHENEVER IT CAME. Fleet (9 Dec): "The explanation line exists
+// ONLY for manual refunds ... Card-refund drafts (W76, W93, W17) net silently." The queue restates every draft to its
+// gift's amount after refunds when it is read (server/outreach/thanks.js), so a draft with no stored note netted
+// without a word: a refund made before MONEY-2 reached the server, a draft written after its gift was refunded, or a
+// refund Stripe reported on a gift whose draft came later. The line is now the same function's words wherever the
+// draft is read: a stored note (onPartialRefund, which can also say the words were hers) wins; otherwise it is made
+// here from the refund rows, card or manual alike. `drafts`: [{ id, gift_id, also_gift_ids, body, amount_note }].
+// Returns Map(draftId -> { note, kind }) for the drafts that need one.
+async function linesFor(db, orgId, drafts) {
+  const need = (drafts || []).filter(t => !t.amount_note);
+  const ids = [...new Set(need.flatMap(t => [t.gift_id, ...(Array.isArray(t.also_gift_ids) ? t.also_gift_ids : [])]).filter(Boolean))];
+  const out = new Map();
+  if (!ids.length) return out;
+  const rows = await require("../../shared/numbers/refunds").refundsByGift(db.query, orgId, ids).catch(() => []);
+  const byId = new Map(rows.map(r => [r.id, r]));
+  for (const t of need) {
+    const own = [t.gift_id, ...(Array.isArray(t.also_gift_ids) ? t.also_gift_ids : [])].map(id => byId.get(id)).filter(Boolean);
+    const r = own.find(x => Number(x.refunded_c) > 0 && Number(x.net_c) > 0);
+    if (!r) continue;
+    // Steward's own words carry a gift clause the queue restates; words with none are hers and stay as written.
+    const kind = GT.restateGift(t.body, { cents: own.map(() => 1) }) !== t.body ? "restated" : "changed";
+    out.set(t.id, { kind, note: noteWords(kind, { cents: Number(r.refunded_c), giftC: Number(r.gift_c), netC: Number(r.net_c), day: r.day }) });
+  }
+  return out;
+}
+
+module.exports = { onPartialRefund, linesFor, noteWords, CHANGED };

@@ -647,7 +647,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     const provider = o.origin === "source" ? (s ? s.provider : "source") : o.origin;
     const label = o.origin === "page" ? "A giving page" : o.origin === "source" ? (RAIL_PROVIDER_WORD[provider] || (s && s.display_name) || "A connected source")
       : RAIL_PROVIDER_WORD[o.origin];
-    return { provider, label, count: f.totalRows, total: f.value, source };
+    return { provider, label, count: o.n, total: f.value, source };   // MONEY-3 item 3: the total nets its refund rows; the count is gifts, not rows
   }));
   connected.sort((a, b) => b.total - a.total);
 

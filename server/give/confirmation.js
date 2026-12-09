@@ -48,7 +48,7 @@ function mount(app, { query, wrap, donateLimiter }) {
   app.get("/give/:orgSlug/confirmation", donateLimiter, wrap(async (req, res) => {
     res.set("Cache-Control", "no-store");
     const c = await confirmationOf(query, req.params.orgSlug, req.query.s);
-    if (!c) return res.status(404).json({ error: "not_found", sentence: "This page could not find that gift. Your email receipt is your proof of it." });
+    if (!c) return res.status(404).json({ error: "not_found", sentence: "This page could not find that gift. The charge on your card or bank statement is your proof of it." });   // MONEY-3 item 4: no receipt promised
     res.json(c);
   }));
 }

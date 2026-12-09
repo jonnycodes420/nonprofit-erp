@@ -16,16 +16,35 @@
 import { apiFetch } from "../api";
 import { offerUndo } from "../components/EditHistory";
 import { fmtDayShort } from "./taskDue";
+// ConfirmDialog is loaded only when a thank-you question is asked (MONEY-3 item 6; Home's first-look budget).
+
+// MONEY-3 item 6: a thank-you's task and its draft move together. Before a thank-you task or Thread step
+// is marked done, ask whether the thank-you went another way (server/thanks/thankPair.js says when to ask and
+// in what words). Answers { thanks } for the Done's body ({} when there is nothing to ask), or null when she
+// cancelled. A question that can't be read never blocks the tick: the server then means "thanked".
+export async function thanksAnswer({ taskId = null, threadId = null }) {
+  const path = taskId ? `/tasks/${encodeURIComponent(taskId)}/thanks-pair` : `/threads/${encodeURIComponent(threadId)}/thanks-pair`;
+  let q = null;
+  try { q = await apiFetch(path); } catch { return {}; }
+  if (!q || !q.ask) return {};
+  const { askConfirm } = await import("../components/ConfirmDialog");
+  const a = await askConfirm({ title: q.title, body: q.sentence, yes: q.yes, alt: q.alt, no: "Cancel" });
+  if (a === true) return { thanks: "elsewhere" };
+  if (a === "alt") return { thanks: "not_needed" };
+  return null;
+}
 
 // "Done: Ask about the gala?" keeps its own mark; only a bare title gets a full stop.
 export const doneWords = title => `Done: ${String(title || "").trim()}${/[.?!]$/.test(String(title || "").trim()) ? "" : "."}`;
 
-export const completeCall = (id, done) =>
-  apiFetch(`/tasks/${encodeURIComponent(id)}/complete`, { method: "POST", body: JSON.stringify({ done }) });
+export const completeCall = (id, done, extra = {}) =>
+  apiFetch(`/tasks/${encodeURIComponent(id)}/complete`, { method: "POST", body: JSON.stringify({ ...extra, done }) });
 
 export async function completeTask(t, { after = null, undo = true } = {}) {
   let row;
-  try { row = await completeCall(t.id, true); }
+  const thanks = await thanksAnswer({ taskId: t.id });
+  if (!thanks) return { cancelled: true };
+  try { row = await completeCall(t.id, true, thanks); }
   catch (e) {
     if (e && e.error === "needs_outcome") return { needsOutcome: true, kind: e.kind || null, sentence: e.sentence || null };
     throw e;
