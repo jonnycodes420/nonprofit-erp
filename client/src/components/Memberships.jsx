@@ -23,6 +23,7 @@ import { displayDate } from "../../../shared/displayDate";
 import { isPlainLeftClick } from "../lib/appUrls";
 import PhotoField from "./PhotoField";
 import { displayOrgDate } from "../lib/orgDay";
+import { AddMemberForm } from "./AddMember";   // HONEST-11 item 1: a member is added from Memberships too
 
 const STATUS_LABEL = { active: "Active", grace: "Grace", lapsed: "Lapsed", cancelled: "Cancelled", renewed: "Renewed" };
 const STATUS_COLOR = { active: T.greenDk, grace: T.gold500, lapsed: T.ink3, cancelled: T.ink3, renewed: T.ink3 };
@@ -63,8 +64,9 @@ export function MembershipPanel({ donor, isReadOnly, onChanged, bare = false }) 
   // An org that sells no memberships sees nothing here.
   // PROFILE-1 (header): `bare` is the About card's cell, which carries its own
   // heading, so the panel draws only its value and its one link.
+  // HONEST-11 item 1: with no level for sale, the cell says why there is no Add, rather than nothing.
   if (!data || (!data.memberships.length && !levels.length)) return bare && data
-    ? <div data-testid="membership-panel" data-empty="1" style={{ fontSize: 13, color: T.ink3 }}>Not a member yet.</div> : null;
+    ? <div data-testid="membership-panel" data-empty="1" style={{ fontSize: 13, color: T.ink3 }}>Not a member yet.{!isReadOnly && <span data-testid="membership-no-level"> No level is for sale: add one on Memberships first.</span>}</div> : null;
   const cur = data.current;
   // One form, two acts: joining (no current membership) or renewing the one
   // they hold. A renewal's new term starts the day after the old one ends.
@@ -98,7 +100,7 @@ export function MembershipPanel({ donor, isReadOnly, onChanged, bare = false }) 
       {!bare && <span style={{ fontSize: 10, fontWeight: 800, color: T.ink3 }}>Membership</span>}
       <span style={{ fontSize: bare ? 13 : 12.5, color: T.ink3 }}>Not a member yet.</span>
       {!isReadOnly && levels.length > 0 && <button style={bare ? aboutLink : { ...quietBtn, marginLeft: "auto" }} data-testid="membership-add"
-        onClick={() => setForm({ levelId: levels[0].id, paymentMethod: "", key: newKey() })}>{bare ? "Add" : "Add a membership"}</button>}
+        onClick={() => setForm({ levelId: levels[0].id, paymentMethod: "", key: newKey() })}>Add a membership</button>}
       {msg && <div style={{ fontSize: 12, color: T.ink3, width: "100%" }}>{msg}</div>}
     </div>
   );
@@ -174,6 +176,8 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
   const [settings, setSettings] = useState(null);
   const [lapsed, setLapsed] = useState(null);
   const [cover, setCover] = useState(null);   // FIX-41
+  const [adding, setAdding] = useState(false);   // HONEST-11: the Add a member form
+  const [memberMsg, setMemberMsg] = useState("");
   const loadLevels = () => apiFetch("/membership-levels").then(r => setLevels(r.levels || [])).catch(() => setLevels([]));
   const loadList = () => {
     const qs = new URLSearchParams(); if (status) qs.set("status", status); if (sort === "expiry_desc") qs.set("sort", "expiry_desc");
@@ -357,13 +361,21 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
       <section>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
           <h3 style={{ margin: 0, fontSize: 16, color: T.ink }}>Members{status ? ` · ${STATUS_LABEL[status]}` : ""}</h3>
+          {!isReadOnly && !adding && (
+            <button style={quietBtn} data-testid="member-add" onClick={() => { setMemberMsg(""); setAdding(true); }}>Add a member</button>)}
           <button style={{ ...quietBtn, marginLeft: "auto" }} data-testid="directory-csv"
             onClick={() => openAuthed("/reports/members-directory?format=csv", "members-directory.csv", { download: true }).catch(e => setMsg(errorMessage(e, "The directory could not be made.")))}>Directory CSV</button>
-          <button style={quietBtn} onClick={() => window.print()}>Print</button>
+          {/* HONEST-11 item 1: a PDF of this list, the way a report downloads, in place of the browser's print flow. */}
+          <button style={quietBtn} data-testid="members-pdf"
+            onClick={() => { const qs = new URLSearchParams(); if (status) qs.set("status", status); if (sort === "expiry_desc") qs.set("sort", "expiry_desc");
+              openAuthed("/memberships/list.pdf?" + qs.toString(), "members.pdf", { download: true }).catch(e => setMemberMsg(errorMessage(e, "The PDF could not be made."))); }}>Download PDF</button>
           <select value={sort} onChange={e => setSort(e.target.value)} style={inp} aria-label="Sort by expiry">
             <option value="expiry_asc">Expiring soonest</option><option value="expiry_desc">Expiring latest</option>
           </select>
         </div>
+        {adding && <AddMemberForm levels={levels} onCancel={() => setAdding(false)}
+          onDone={sentence => { setAdding(false); setMemberMsg(sentence); loadList(); loadLevels(); }} />}
+        {memberMsg && !adding && <div role="status" data-testid="members-msg" style={{ fontSize: 12, color: T.ink3, margin: "0 0 8px" }}>{memberMsg}</div>}
         {status === "lapsed" && lapsed && (
           <div data-testid="lapsed-members" title={lapsed.sentence} style={{ overflowX: "auto" }}>
             {!lapsed.members.length && <div style={{ fontSize: 13, color: T.ink3 }}>No lapsed members. When a membership passes its grace period, the person appears here.</div>}
@@ -388,7 +400,7 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
                   </tr>))}</tbody>
               </table>)}
           </div>)}
-        {status !== "lapsed" && !list.members.length && <div style={{ fontSize: 13, color: T.ink3 }}>No members{status ? ` who are ${STATUS_LABEL[status].toLowerCase()}` : " yet"}. Add a membership from a person's record.</div>}
+        {status !== "lapsed" && !list.members.length && <div style={{ fontSize: 13, color: T.ink3 }}>No members{status ? ` who are ${STATUS_LABEL[status].toLowerCase()}` : " yet"}. Click "Add a member" to add one.</div>}
         <div style={{ overflowX: "auto" }}>
           {status !== "lapsed" && list.members.length > 0 && (
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>

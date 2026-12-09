@@ -111,7 +111,7 @@ function NewEventPanel({ onSave, onClose }) {
   const [err, setErr] = useState("");
   const [form, setForm] = useState({
     name: "", eventType: "gala", date: (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date()),   // her today, not London's
-    endDate: "", location: "", description: "", capacity: "", cost: "",
+    endDate: "", location: "", description: "", capacity: "", cost: "", goalAmount: "",
   });
   const [saving, setSaving] = useState(false);
   const set = k => e => setForm(p => ({ ...p, [k]: e.target.value }));
@@ -131,6 +131,7 @@ function NewEventPanel({ onSave, onClose }) {
           description: form.description || null,
           capacity: form.capacity ? parseInt(form.capacity) : null,
           cost: form.cost ? parseFloat(form.cost) : 0,
+          goalAmount: form.goalAmount === "" ? null : form.goalAmount,   // HONEST-11 item 2
         }),
       });
       onSave(evt);
@@ -164,6 +165,8 @@ function NewEventPanel({ onSave, onClose }) {
           <div><label style={LBL}>Capacity</label><input type="number" value={form.capacity} onChange={set("capacity")} placeholder="Max guests" style={INP} /></div>
           <div><label style={LBL}>Est. Cost ($)</label><input type="number" value={form.cost} onChange={set("cost")} placeholder="0" style={INP} /></div>
         </div>
+        {/* HONEST-11 item 2: the goal the event's card and report measure Raised against. */}
+        <div><label style={LBL} htmlFor="ev-new-goal">Goal ($)</label><input id="ev-new-goal" data-testid="ev-new-goal" type="number" min="0" value={form.goalAmount} onChange={set("goalAmount")} placeholder="What this event is aiming to raise" style={INP} /></div>
 
         {/* SWEEP-4: the button said nothing and did nothing without a date */}
         {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink }}>{err}</div>}
@@ -231,6 +234,13 @@ function EventCard({ event, onManage, onAddAttendees, onOpenRows }) {
               <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.25 }}>
                 <Figure variant="inline" kind="money" value={money.raised} label={`${event.name}, raised`} definition={sentence} source={money.sources.raised} why={false} />
               </div>
+            </div>
+          ) : !rowsKey ? (
+            // HONEST-11 item 2: the goal opens no rows, so it is a figure, not a disabled button.
+            <div key={label} data-testid={"ev-card-" + label.toLowerCase()} title={sentence}
+              style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 9px", textAlign: "left" }}>
+              <div style={{ fontSize: 9.5, fontWeight: 800, color: T.ink3 }}>{label}</div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.25 }}>{value}</div>
             </div>
           ) : (
             <button key={label} data-testid={"ev-card-" + label.toLowerCase()} title={sentence}
@@ -1799,10 +1809,11 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
               ["capacity", "Capacity", "number"],
               ["cost", "Cost ($)", "number"],
               ["revenue", "Revenue ($)", "number"],
+              ["goalAmount", "Goal ($)", "number"],   // HONEST-11 item 2
             ].map(([k, lbl, type]) => (
               <div key={k} style={{ marginBottom: 12 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 4 }}>{lbl}</div>
-                <input type={type} value={editForm[k] || ""} onChange={e => setEditForm(f => ({ ...f, [k]: e.target.value }))}
+                <input type={type} aria-label={lbl} data-testid={"ev-edit-" + k} value={editForm[k] || ""} onChange={e => setEditForm(f => ({ ...f, [k]: e.target.value }))}
                   style={{ width: "100%", background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "9px 12px", fontSize: 13, color: T.ink, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }}
                 />
               </div>

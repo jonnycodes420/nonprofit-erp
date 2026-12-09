@@ -2,7 +2,7 @@
  "about": "SUPPORT-1 · built by support/buildIndex.mjs from Steward's own sources. Do not edit by hand.",
  "counts": {
   "help": 202,
-  "helpdoc": 122,
+  "helpdoc": 123,
   "faq": 16,
   "feature": 40,
   "messaging": 4,
@@ -529,7 +529,7 @@
    "link": "/help/events",
    "route": "/app/events",
    "screen": "events",
-   "text": "1. Click \"+ New Event\".\n2. Fill in \"Event Name\", \"Event Type\" and \"Date\". Add an end date, location, description, capacity and estimated cost if you have them.\n3. Click \"Create Event →\"."
+   "text": "1. Click \"+ New Event\".\n2. Fill in \"Event Name\", \"Event Type\" and \"Date\". Add an end date, location, description, capacity, estimated cost and a \"Goal ($)\" if you have them.\n3. Click \"Create the event\". To set or change the goal later, open the event, click \"Edit event\" and fill in \"Goal ($)\"."
   },
   {
    "id": "help:events:3",
@@ -559,7 +559,7 @@
    "link": "/help/events",
    "route": "/app/events",
    "screen": "events",
-   "text": "Click \"✦ Create Follow-up Tasks\" to give every attendee a task. \"Draft a thank-you per sponsor\" puts drafts in Agent for you to review; Steward sends none of them.\nTicket and sponsorship levels are set in Fundraising, under Campaigns & pages, then Events, not here. The event's goal shows \"None set\" because there is no goal field yet."
+   "text": "Click \"✦ Create Follow-up Tasks\" to give every attendee a task. \"Draft a thank-you per sponsor\" puts drafts in Agent for you to review; Steward sends none of them.\nTicket and sponsorship levels are set in Fundraising, under Campaigns & pages, then Events, not here. The event's goal shows \"None set\" until you give it one in \"Goal ($)\" when you create or edit the event; its card then measures Raised against it."
   },
   {
    "id": "help:grants:0",
@@ -2576,10 +2576,20 @@
    "link": "/help/memberships",
    "route": "/app/fundraising?fr=members",
    "screen": "memberships",
-   "text": "1. Open the person's record and find \"Membership\". If they are \"Not a member yet.\", click \"Add a membership\".\n2. Choose the level and answer \"How was it paid?\".\n3. Click \"Record membership\". To renew someone, click \"Renew\", then \"Record renewal\".\n4. \"Member card (PDF)\" makes a printable card for them."
+   "text": "1. On this screen, click \"Add a member\" above the Members list, find the person by name, choose the level and answer \"How was it paid?\", then click \"Record membership\".\n2. Or open the person's record and find \"Membership\" on the Giving tab. If they are \"Not a member yet.\", click \"Add a membership\", choose the level and answer \"How was it paid?\", then click \"Record membership\". If no level is for sale yet, add one here first.\n3. To renew someone, open their record and click \"Renew\", then \"Record renewal\".\n4. \"Member card (PDF)\" makes a printable card for them."
   },
   {
    "id": "helpdoc:memberships:4",
+   "source": "helpdoc",
+   "title": "Memberships",
+   "heading": "Download the list",
+   "link": "/help/memberships",
+   "route": "/app/fundraising?fr=members",
+   "screen": "memberships",
+   "text": "1. Click \"Download PDF\" beside the Members heading for the list as it shows, with the same filter and order: each member, their level, status, when they joined and when it expires.\n2. \"Directory CSV\" gives the member directory as a spreadsheet."
+  },
+  {
+   "id": "helpdoc:memberships:5",
    "source": "helpdoc",
    "title": "Memberships",
    "heading": "Share your membership page",
@@ -2589,7 +2599,7 @@
    "text": "1. Click \"Copy page link\" or \"Open page\". Your membership page lists every level that is for sale and not hidden, in the order shown here.\n2. \"Copy join link\" gives you the link to send someone who wants to join."
   },
   {
-   "id": "helpdoc:memberships:5",
+   "id": "helpdoc:memberships:6",
    "source": "helpdoc",
    "title": "Memberships",
    "heading": "Follow up on renewals and lapsed members",
@@ -2599,7 +2609,7 @@
    "text": "1. A renewal thread opens a set number of days before a membership expires, and an expired one stays in grace for a set number of days, then lapses. You choose both numbers on this screen.\n2. Steward drafts the renewal note; nothing is sent until a person sends it.\n3. Filter by \"Lapsed\" to see people whose most recent membership has lapsed and who hold none now."
   },
   {
-   "id": "helpdoc:memberships:6",
+   "id": "helpdoc:memberships:7",
    "source": "helpdoc",
    "title": "Memberships",
    "heading": "What the numbers mean",
@@ -2609,7 +2619,7 @@
    "text": "Active, Grace and Lapsed members: each person counts once per membership. Active and in-grace members hold a current membership; lapsed ones have passed their grace period. Click a count to see the people.\nYears as a member: the membership terms they held.\nStill gives: a gift that was not a membership payment, so someone can be a lapsed member and a current donor at once.\nTheir page: whether the member has opened their own page, which holds their card, their renewal and their receipts.\n\"Directory CSV\" downloads the member list for a spreadsheet."
   },
   {
-   "id": "helpdoc:memberships:7",
+   "id": "helpdoc:memberships:8",
    "source": "helpdoc",
    "title": "Memberships",
    "heading": "What Steward doesn't do here",

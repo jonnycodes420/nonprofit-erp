@@ -430,10 +430,17 @@
    {
     "h": "Put someone on a level",
     "steps": [
-     "Open the person's record and find \"Membership\". If they are \"Not a member yet.\", click \"Add a membership\".",
-     "Choose the level and answer \"How was it paid?\".",
-     "Click \"Record membership\". To renew someone, click \"Renew\", then \"Record renewal\".",
+     "On this screen, click \"Add a member\" above the Members list, find the person by name, choose the level and answer \"How was it paid?\", then click \"Record membership\".",
+     "Or open the person's record and find \"Membership\" on the Giving tab. If they are \"Not a member yet.\", click \"Add a membership\", choose the level and answer \"How was it paid?\", then click \"Record membership\". If no level is for sale yet, add one here first.",
+     "To renew someone, open their record and click \"Renew\", then \"Record renewal\".",
      "\"Member card (PDF)\" makes a printable card for them."
+    ]
+   },
+   {
+    "h": "Download the list",
+    "steps": [
+     "Click \"Download PDF\" beside the Members heading for the list as it shows, with the same filter and order: each member, their level, status, when they joined and when it expires.",
+     "\"Directory CSV\" gives the member directory as a spreadsheet."
     ]
    },
    {
