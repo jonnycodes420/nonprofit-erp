@@ -9,6 +9,7 @@
 "use strict";
 const bcrypt = require("bcryptjs");
 const { ok, api, q, login } = require("../helpers");
+const { testNow, RealDate } = require("../clock");
 const { run, freshOrg, person, PASSWORD } = require("./lib/org");
 
 const ORG = "org_fleet_w1209au01";
@@ -17,8 +18,8 @@ run(async () => {
   const email = `staff-${ORG}@fleet.test`;
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Olu Officer','staff')`, ["u_staff_" + ORG, ORG, email, bcrypt.hashSync(PASSWORD, 4)]);
   const staff = await login(email, PASSWORD);
-  const now = Date.now();
-  const local = t => new Date(t).toISOString().slice(0, 16);   // "YYYY-MM-DDTHH:MM", a day either side of now in any zone
+  const now = testNow();
+  const local = t => new RealDate(t).toISOString().slice(0, 16);   // "YYYY-MM-DDTHH:MM", a day either side of now in any zone
   const made = await api("POST", "/auctions", admin, { title: "Lantern Night Silent Auction",
     opensLocal: local(now - 86400e3), closesLocal: local(now + 3 * 86400e3) });
   ok("setup: an auction is made", made.status === 200 && !!made.body.id, made.body);
