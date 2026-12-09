@@ -43,6 +43,8 @@ export const BANDS = Object.freeze([
 // Ten months for twelve.
 export const ANNUAL_MONTHS = 10;
 export const annualUsd = monthlyUsd => monthlyUsd * ANNUAL_MONTHS;
+// HONEST-10 item 2: the yearly price in words, wherever a yearly price is shown beside a monthly one.
+export const ANNUAL_WORDS = `${['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'][ANNUAL_MONTHS] || ANNUAL_MONTHS} months' price for twelve months`;
 
 // Above the top band there is no computed price: Jonathan quotes it and sets
 // it on /ops. A real state with a name, never a missing band.
@@ -67,7 +69,13 @@ export function bandWords(band) {
   if (!band) return null;
   if (band.id === QUOTE.id) return `${QUOTE.label}: the price is set with Steward`;
   const usd = n => "$" + n.toLocaleString("en-US");
-  return `${band.label}: ${usd(band.monthlyUsd)} a month, ${usd(annualUsd(band.monthlyUsd))} a year`;
+  // HONEST-10 item 2 (fleet: "'$249 a month, $2,490 a year', which is arithmetically inconsistent ($249 x 12 =
+  // $2,988)"). It is the agreement: a year costs ten months' price for twelve. The sentence says so, with the month
+  // that works out to, so the order's body ("$207.50 a month") and its summary read as one price.
+  const yearCents = annualUsd(band.monthlyUsd) * 100;
+  const perMonth = Math.round(yearCents / 12);
+  const cents = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  return `${band.label}: ${usd(band.monthlyUsd)} a month, or ${usd(annualUsd(band.monthlyUsd))} a year (${ANNUAL_WORDS}, about ${cents(perMonth)} a month)`;
 }
 
 // The two cadences, by the word a person reads and the word in a plan value

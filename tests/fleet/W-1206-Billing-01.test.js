@@ -40,5 +40,5 @@ run(async () => {
   ok("the walk's yearly order for an org with 212 records is at its own band: $2,490 a year, never the next band's $3,990",
     r.ok && ctx.quote.tier_id === "r500" && r.quoteCents === 249000 && r.quoteCents !== 399000, { r, quote: ctx.quote });
   ok("Billing's words for the order's band and the org's band are one rung each, with both cadences",
-    P.bandWords(P.bandById("r2500")) === "501 to 2,500 records: $399 a month, $3,990 a year" && P.bandWords(band) === "Up to 500 records: $249 a month, $2,490 a year");
+    P.bandWords(P.bandById("r2500")) === "501 to 2,500 records: $399 a month, or $3,990 a year (ten months' price for twelve months, about $332.50 a month)" && P.bandWords(band) === "Up to 500 records: $249 a month, or $2,490 a year (ten months' price for twelve months, about $207.50 a month)");
 });

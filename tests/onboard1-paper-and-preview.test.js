@@ -205,8 +205,8 @@ async function mkUser(id, org, email, role = "admin", superAdmin = false) {
   await q(`UPDATE start_links SET tier_id='r2500' WHERE id=$1`, [made.body.id]);
   const agr2 = (await api("GET", "/billing/agreement", admP)).body.agreement || {};
   ok("§4 HONEST-8 an order written for the next band says so in words, and that the org's records are in a different band",
-    agr2.orderBand && agr2.orderBand.words === "501 to 2,500 records: $399 a month, $3,990 a year" && agr2.bandsDiffer === true
-      && agr2.currentBand.words === "Up to 500 records: $249 a month, $2,490 a year", agr2);
+    agr2.orderBand && agr2.orderBand.words === "501 to 2,500 records: $399 a month, or $3,990 a year (ten months' price for twelve months, about $332.50 a month)" && agr2.bandsDiffer === true
+      && agr2.currentBand.words === "Up to 500 records: $249 a month, or $2,490 a year (ten months' price for twelve months, about $207.50 a month)", agr2);
   await q(`UPDATE start_links SET tier_id=$2 WHERE id=$1`, [made.body.id, lk.tier_id]);
   // HONEST-9 item 4 (fleet: "The Band section counts 71 records while the order paragraph says 138 records"): a contact
   // with no gift is a person and not a record. The order line counts what the Band section counts. Red on main: 2 and 1.
