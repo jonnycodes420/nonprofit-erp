@@ -179,7 +179,9 @@ async function events4FreeNoStripe() {
   await api("POST", `/events/${E4}/attendees`, tok, { name: "Ina Invited", email: "ina.invited@example.test" });
   const kiosk2 = await api("GET", `/events/${E4}/kiosk`, tok);
   ok("§EVENTS-4 check-in search finds an invited-only guest (not in the expected count)",
-    (kiosk2.body?.others?.invited || []).some(x => x.email === "ina.invited@example.test") && kiosk2.body.expected === 2 && kiosk2.body.checkedIn === 1,
+    // HONEST-11 item 2: the event is 20 days ahead, so Ida's early check-in is not yet a came. The count is the event
+    // page's Came (0, HONEST-8), and the sentence names her as marked in early.
+    (kiosk2.body?.others?.invited || []).some(x => x.email === "ina.invited@example.test") && kiosk2.body.expected === 2 && kiosk2.body.checkedIn === 0 && kiosk2.body.early === 1,
     JSON.stringify(kiosk2.body?.others || null).slice(0, 300));
   const before = await q(`SELECT COUNT(*)::int n FROM donors WHERE org_id=$1 AND LOWER(email)='ina.invited@example.test'`, [O4]);
   const walk = await api("POST", `/events/${E4}/attendees`, tok, { name: "Ina I.", email: "INA.INVITED@example.test" });
