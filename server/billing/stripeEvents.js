@@ -54,6 +54,9 @@ const BILLING_WEBHOOK_EVENTS = [
   "invoice.payment_failed",
   "customer.subscription.updated",
   "customer.subscription.deleted",
+  // CLOSE-1: a close link's Checkout that expired unpaid, so its HubSpot deal gets a note. Missing on a live
+  // endpoint until it is subscribed there (docs/needs-jonathan/CLOSE-1.md); the HubSpot sync's own check covers the gap.
+  "checkout.session.expired",
 ];
 
 // Diff a manifest against a live endpoint's subscribed event list.

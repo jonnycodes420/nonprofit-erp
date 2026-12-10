@@ -139,6 +139,7 @@ start_server() {
   GIVEBUTTER_API_BASE="http://localhost:$cal/givebutter/v1" ZEFFY_API_BASE="http://localhost:$cal/zeffy/api/v1" \
   SQUARE_API_BASE="http://localhost:$cal/square/v2" \
   CONSTANT_CONTACT_API_BASE="http://localhost:$cal/constantcontact/v3" \
+  HUBSPOT_API_BASE="http://localhost:$cal/hubspot" HUBSPOT_PRIVATE_APP_TOKEN=hs_test_local \
   node server.js >"$SERVER_LOG" 2>&1 &
   echo $!
 }
@@ -227,6 +228,7 @@ export MAILCHIMP_MOCK_PORT="$cal"
 # CONNECT-2: Givebutter, Zeffy, Square and Constant Contact stand-ins share it
 # too, each under its own path (tests/connect2/).
 export CONSTANT_CONTACT_MOCK_PORT="$cal"
+export HUBSPOT_MOCK_PORT="$cal"   # CLOSE-1: the HubSpot stand-in (tests/close1-hubspot.test.js)
 # FIX-15 — the two suites that boot server.js IN-PROCESS (tenant-matrix,
 # fix11-audit-trail) used fixed ports, :5697 and :5698, which two worktrees'
 # batteries both bound. Suites run serially inside a shard, so both share the

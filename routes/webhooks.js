@@ -1915,6 +1915,7 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
     "checkout.session.completed", "invoice.payment_succeeded",
     "invoice.payment_failed", "customer.subscription.updated",
     "customer.subscription.deleted",
+    "checkout.session.expired",   // CLOSE-1: a close link that expired unpaid, for its HubSpot deal
   ]);
   if (!HANDLED.has(event.type)) return res.json({ received: true, ignored: event.type });
 
@@ -1975,6 +1976,13 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
         if (payer) await run(`UPDATE orgs SET setup_fee_cents=?, setup_fee_paid_at=NOW() WHERE id=? AND setup_fee_paid_at IS NULL`,
           [Math.round(setupUsd * 100), payer]);
       }
+      // CLOSE-1 item 4: a close link a HubSpot deal asked for tells its deal it
+      // was won. Stripe's word, after the org exists; never Steward's guess.
+      if (obj.metadata?.closeLinkId) await require("../server/billing/hubspotClose").onCheckoutCompleted(obj);
+    } else if (event.type === "checkout.session.expired") {
+      // CLOSE-1: an unpaid close link expired. Marked on the row; a HubSpot
+      // deal gets a note and stays where it is.
+      if (obj.metadata?.closeLinkId) await require("../server/billing/hubspotClose").onCheckoutExpired(obj);
     } else if (event.type === "invoice.payment_succeeded") {
       // FIX-32: the $0 invoice Stripe issues when a trial STARTS is not a
       // payment. Reading it as one flipped a brand-new org from trialing to

@@ -48,6 +48,7 @@ const JOB_WRITES = {
   deliverWebhooks:                   "delivers a queued webhook to the org's endpoint",
   retryFailedNotifications:          "retries a notification that failed to send",
   processRecordBands:                "notes an org over its band two months running, and moves a band price only with the owner's yes",
+  syncHubspotCloses:                 "CLOSE-1: mints a close link for a HubSpot deal in \"Send close link\" (close_links, stamped system:hubspot-close) and writes the link and Stripe's outcome back to the deal; no org's data changes",
   expireAtlasGroups:                 "TIDY-1: removes a list Atlas made over 30 days ago that nobody renamed, pinned or used in a campaign (the people stay)",
 };
 
