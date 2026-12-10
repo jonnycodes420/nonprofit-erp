@@ -242,6 +242,23 @@ async function membershipEmbedLeg(token, pw) {
       }
       await ctx.close();
     }
+    // The welcome's way back comes from the address bar: a hand-crafted javascript: address never becomes a link.
+    const em = await call("GET", "/memberships/embed", token);
+    const slug = em.body && em.body.orgSlug;
+    if (slug) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+      const page = await ctx.newPage();
+      const bad = encodeURIComponent("javascript://example.org/%0Aalert(document.domain)");
+      await page.goto(`${APP}/give/${slug}?joined=1&back=${bad}`, { waitUntil: "load", timeout: 60000 });
+      await page.getByText("Welcome").first().waitFor({ timeout: 30000 }).catch(() => {});
+      const hrefs = await page.locator('[data-testid="joined-back"]').evaluateAll(els => els.map(e => e.getAttribute("href")));
+      step("10 the welcome never turns a hand-crafted javascript: address into its Back link", !hrefs.some(h => /^\s*javascript:/i.test(h || "")),
+        `Back link href: ${JSON.stringify(hrefs)}`);
+      await page.goto(`${APP}/give/${slug}?joined=1&back=${encodeURIComponent("https://example.org/join?x=1#top")}`, { waitUntil: "load", timeout: 60000 });
+      const good = await page.locator('[data-testid="joined-back"]').first().getAttribute("href", { timeout: 30000 }).catch(() => null);
+      step("10 …and a real page elsewhere is offered, without its fragment", good === "https://example.org/join?x=1", `Back link href: ${good}`);
+      await ctx.close();
+    }
   } catch (e) { step("10 the membership leg ran to the end", false, e.message.slice(0, 160)); }
   finally {
     if (browser) await browser.close().catch(() => {});

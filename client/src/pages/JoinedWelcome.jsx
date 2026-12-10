@@ -10,7 +10,15 @@ import { useEffect, useState } from "react";
 import { T } from "./publicTheme";
 import { displayDate } from "../../../shared/displayDate";
 
-const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+// `back` arrives in the address bar, so anyone can hand-craft it. The server cleans it before Stripe
+// sees it (cleanBack), and the page cleans it again here: only an http(s) page elsewhere, rebuilt from
+// its parts (no credentials, no fragment), never a javascript: or data: address and never Steward's own.
+function safeBack(raw) {
+  let u; try { u = new URL(String(raw || "")); } catch { return null; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  if (u.username || u.password || u.origin === window.location.origin) return null;
+  return { href: `${u.protocol}//${u.host}${u.pathname}${u.search}`, host: u.hostname.replace(/^www\./, "") };
+}
 
 export default function JoinedWelcome({ api, orgSlug, orgName, th, sessionId, back, receiptComing }) {
   const [c, setC] = useState(null);
@@ -28,7 +36,7 @@ export default function JoinedWelcome({ api, orgSlug, orgName, th, sessionId, ba
   }, [api, orgSlug, sessionId]);
 
   const name = orgName;
-  const backHost = back ? hostOf(back) : "";
+  const backTo = safeBack(back);
   const dates = !c ? null
     : !c.landed ? "Your membership is being set up. This page shows it in a few seconds."
     : c.expiresOn ? `Member from ${displayDate(c.startsOn)} through ${displayDate(c.expiresOn)}${c.autoRenews ? ", and it renews by itself" : ""}.`
@@ -50,8 +58,8 @@ export default function JoinedWelcome({ api, orgSlug, orgName, th, sessionId, ba
         <a href={`/you/${encodeURIComponent(orgSlug)}`} style={{ color: th.primary, fontWeight: 700 }}>Open your page</a>{" "}
         and we will email a link to the address you paid with.
       </div>
-      {backHost && (
-        <a data-testid="joined-back" href={back} rel="noopener" style={{ color: th.primary, fontWeight: 700, fontSize: 15 }}>Back to {backHost}</a>)}
+      {backTo && (
+        <a data-testid="joined-back" href={backTo.href} rel="noopener" style={{ color: th.primary, fontWeight: 700, fontSize: 15 }}>Back to {backTo.host}</a>)}
     </div>
   );
 }
