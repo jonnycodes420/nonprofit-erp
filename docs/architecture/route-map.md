@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1899 routes · 285 screens · 0 Two sources rows
+1903 routes · 286 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1399,10 +1399,13 @@ None.
 |---|---|---|
 | `GET /donors/:id/memberships` | `server/memberships/routes.js` | the handler itself |
 | `POST /donors/:id/memberships` | `server/memberships/routes.js` | the handler itself |
+| `GET /embed-demo.html` | `server/memberships/embed.js` | the handler itself |
+| `GET /give/:orgSlug/membership-confirmation` | `server/memberships/embed.js` | the handler itself |
 | `GET /membership-levels` | `server/memberships/routes.js` | the handler itself |
 | `POST /membership-levels` | `server/memberships/routes.js` | the handler itself |
 | `DELETE /membership-levels/:id` | `server/memberships/routes.js` | the handler itself |
 | `PUT /membership-levels/:id` | `server/memberships/routes.js` | the handler itself |
+| `PUT /membership-levels/:id/highlight` | `server/memberships/embed.js` | the handler itself |
 | `PUT /membership-levels/order` | `server/memberships/routes.js` | the handler itself |
 | `GET /memberships` | `server/memberships/routes.js` | `server/figures/engine.js` LAPSED_MEMBER_SQL()<br>`server/figures/index.js` figureValue()<br>`server/memberships/memberList.js` listMembers()<br>→ `server/figures/donors.js`, `server/figures/events.js`, `server/figures/gifts.js`, `server/figures/grants.js`, `server/figures/mail.js`, `server/figures/majorGifts.js`, `server/figures/pledges.js`, `server/figures/recurring.js`, `server/figures/registry.js`, `server/figures/reports.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /memberships/:id/cancel` | `server/memberships/routes.js` | `server/memberships/cancel.js` load(), question() |
@@ -1410,6 +1413,7 @@ None.
 | `GET /memberships/:id/card.pdf` | `server/memberships/routes.js` | `server/memberships/memberCard.js` renderMemberCardPdf() |
 | `POST /memberships/:id/renew` | `server/memberships/routes.js` | the handler itself |
 | `POST /memberships/:id/uncancel` | `server/memberships/routes.js` | `server/memberships/cancel.js` uncancel() |
+| `GET /memberships/embed` | `server/memberships/embed.js` | `server/give/takesGifts.js` orgTakesGifts()<br>`server/shared/publicUrl.js` publicAppUrl() |
 | `GET /memberships/lapsed` | `server/memberships/routes.js` | `server/figures/engine.js` LAPSED_MEMBER_SQL()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /memberships/list.pdf` | `server/memberships/routes.js` | `server/figures/engine.js` LAPSED_MEMBER_SQL(), orgTz()<br>`server/memberships/memberList.js` listMembers()<br>`server/memberships/memberListPdf.js` renderMemberListPdf()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /memberships/run-sweep` | `server/memberships/routes.js` | the handler itself |
@@ -1586,9 +1590,9 @@ None.
 | `GET /org/:orgSlug/giving-page/:pageSlug/public` | `server/org/publicPages.js` | `server/give/examplePage.js` isDemo()<br>`server/give/notOpenBrand.js` notOpenBrandFull()<br>`server/give/pageLive.js`<br>`server/give/stripeRefusal.js` notTakingBody()<br>`server/give/takesGifts.js` orgLinked(), orgTakesGifts() |
 | `GET /org/:orgSlug/giving-page/:pageSlug/team/:teamSlug/public` | `server/org/publicPages.js` | the handler itself |
 | `GET /org/:orgSlug/giving-page/:pageSlug/teams` | `server/org/publicPages.js` | the handler itself |
-| `GET /org/:orgSlug/membership-page/:pageSlug/public` | `server/org/publicPages.js` | `server/figures/engine.js` orgTz()<br>`server/memberships/membershipPage.js` memberCount()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `GET /org/:orgSlug/membership-page/:pageSlug/public` | `server/org/publicPages.js` | `server/figures/engine.js` orgTz()<br>`server/memberships/embed.js` joinState()<br>`server/memberships/membershipPage.js` memberCount()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /org/:orgSlug/membership/:levelId/public` | `server/org/publicPages.js` | the handler itself |
-| `GET /org/:orgSlug/memberships/public` | `server/org/publicPages.js` | the handler itself |
+| `GET /org/:orgSlug/memberships/public` | `server/org/publicPages.js` | `server/memberships/embed.js` joinState() |
 | `GET /org/:orgSlug/public` | `server/org/publicPages.js` | `server/give/examplePage.js` isDemo()<br>`server/give/notOpenBrand.js` notOpenBrandFull()<br>`server/give/stripeRefusal.js` notTakingBody()<br>`server/give/takesGifts.js` orgLinked(), orgTakesGifts() |
 | `GET /org/:orgSlug/volunteer-page/:pageSlug/public` | `server/org/publicPages.js` | `server/figures/engine.js` orgTz()<br>`server/volunteers/volunteerPage.js` pageData()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/index.js`, `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `PATCH /org/ai-settings` | `server/org/routes.js` | the handler itself |
@@ -2438,7 +2442,8 @@ None.
 | `client/src/components/majorGifts/Top100.jsx` | `DELETE /top100/members/:donorId`, `GET /search`, `GET /top100`, `PATCH /top100`, `POST /top100/members/:donorId/rank`, `POST /top100/members`, `POST /top100/ranks` |
 | `client/src/components/MediaPicker.jsx` | `GET /media` |
 | `client/src/components/MeetingPanels.jsx` | `GET /donors/:id/pledges`, `POST /calendar/events/:id/cancel`, `POST /calendar/events/:id/log`, `POST /calendar/events/:id/move`, `POST /calendar/events/:id/suggest`, `POST /donors/:id/book-visit`, `POST /donors/:id/gifts`, `POST /donors/:id/pledges`, `POST /interactions/:id/chips`, `POST /interactions/:id/suggest`, `POST /mailbox/forget` |
-| `client/src/components/Memberships.jsx` | `DELETE /membership-levels/:id`, `GET /donors/:id/memberships`, `GET /membership-levels`, `GET /memberships/:id/cancel`, `GET /memberships/lapsed`, `GET /memberships`, `GET /org/membership-settings`, `GET /pictures/:kind/:id`, `POST /donors/:id/memberships`, `POST /membership-levels`, `POST /memberships/:id/cancel`, `POST /memberships/:id/renew`, `PUT /membership-levels/:id`, `PUT /membership-levels/order`, `PUT /org/membership-settings`, `PUT /pictures/:kind/:id` |
+| `client/src/components/Memberships.jsx` | `DELETE /membership-levels/:id`, `GET /donors/:id/memberships`, `GET /membership-levels`, `GET /memberships/:id/cancel`, `GET /memberships/lapsed`, `GET /memberships`, `GET /org/membership-settings`, `GET /pictures/:kind/:id`, `POST /donors/:id/memberships`, `POST /membership-levels`, `POST /memberships/:id/cancel`, `POST /memberships/:id/renew`, `PUT /membership-levels/:id/highlight`, `PUT /membership-levels/:id`, `PUT /membership-levels/order`, `PUT /org/membership-settings`, `PUT /pictures/:kind/:id` |
+| `client/src/components/MembershipSetup.jsx` | `GET /memberships/embed`, `GET /org/menu`, `PUT /org/menu` |
 | `client/src/components/MetricBreakdownPanel.jsx` | `DELETE /groups/:id`, `GET /figures/:source/people`, `GET /figures/:source/rows`, `GET /groups/:id`, `GET /groups`, `PATCH /groups/:id`, `POST /groups/:id/members`, `POST /groups` |
 | `client/src/components/MorningBrief.jsx` | `GET /calendar/to-log`, `GET /calendar/today`, `GET /search`, `POST /calendar/events/:id/dismiss`, `POST /calendar/events/:id/people` |
 | `client/src/components/MorningEmailPreview.jsx` | `GET /me/morning-email`, `POST /me/morning-email/test` |

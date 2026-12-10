@@ -23,7 +23,8 @@ import { displayDate } from "../../../shared/displayDate";
 import { isPlainLeftClick } from "../lib/appUrls";
 import PhotoField from "./PhotoField";
 import { displayOrgDate } from "../lib/orgDay";
-import { AddMemberForm } from "./AddMember";   // HONEST-11 item 1: a member is added from Memberships too
+import { AddMemberForm } from "./AddMember";
+import MembershipSetup from "./MembershipSetup";   // MEMBERS-3: the steps to a live page, and the line for the org's website   // HONEST-11 item 1: a member is added from Memberships too
 
 const STATUS_LABEL = { active: "Active", grace: "Grace", lapsed: "Lapsed", cancelled: "Cancelled", renewed: "Renewed" };
 const STATUS_COLOR = { active: T.greenDk, grace: T.gold500, lapsed: T.ink3, cancelled: T.ink3, renewed: T.ink3 };
@@ -217,6 +218,12 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
       setMsg(hidden ? `${l.name} is off the membership page. Its own join link still works.` : `${l.name} is back on the membership page.`); loadLevels(); }
     catch (e) { setMsg(errorMessage(e, "That did not save.")); }
   };
+  // MEMBERS-3 item 4: the one level the page sets apart. Admin-only on the server too.
+  const setHighlight = async (l, on) => {
+    setMsg("");
+    try { const r = await apiFetch(`/membership-levels/${l.id}/highlight`, { method: "PUT", body: JSON.stringify({ highlighted: on }) }); setMsg(r.sentence || ""); loadLevels(); }
+    catch (e) { setMsg(errorMessage(e, "That did not save.")); }
+  };
   const move = async (i, dir) => {
     const ids = levels.map(x => x.id);
     const j = i + dir; if (j < 0 || j >= ids.length) return;
@@ -230,6 +237,8 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
   const by = list.byStatus || {};
   return (
     <div data-testid="members-view" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      <MembershipSetup where="members" isAdmin={isAdmin} isReadOnly={isReadOnly} refreshKey={levels.map(l => `${l.id}${l.active}${l.hidden}`).join()}
+        onAddLevel={() => setDraft({ name: "", price: "", fmv: "", term: "12_months", scope: "individual", benefits: "", description: "" })} />
       {/* SEND-GATE-2: renewals send nothing on their own; a renewal note is a journey step. */}
       <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>Steward doesn't email renewals on its own. A renewal note goes as a journey step, or as a draft you send.
         <MailTypeSwitches keys={["journey_steps"]} from="memberships" /></div>
@@ -272,13 +281,7 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
             <button style={quietBtn} data-testid="level-add" onClick={() => setDraft({ name: "", price: "", fmv: "", term: "12_months", scope: "individual", benefits: "", description: "" })}>Add a level</button>)}
         </div>
         {pageUrl && levels.some(l => l.active && !l.hidden) && (
-          <div data-testid="membership-page-link" style={{ fontSize: 13, color: T.ink2, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
-            <span>Your membership page lists every level that is for sale and not hidden, in this order.</span>
-            <a href={pageUrl} target="_blank" rel="noopener noreferrer" style={{ color: T.greenDk, fontWeight: 700, fontSize: 12 }}>Open page</a>
-            <button style={{ background: "transparent", border: "none", color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 }}
-              data-testid="membership-page-copy"
-              onClick={async () => { try { await navigator.clipboard.writeText(pageUrl); setMsg(`Link copied: ${pageUrl}`); } catch { setMsg(pageUrl); } }}>Copy page link</button>
-          </div>)}
+          <div style={{ fontSize: 13, color: T.ink2, marginBottom: 8 }}>Your membership page lists every level that is for sale and not hidden, in this order.</div>)}
         {!levels.length && !draft && (
           <div style={{ fontSize: 13, color: T.ink3 }}>No levels yet. Add one with its price, its term and the value of what members receive, and receipts will state the deductible part.</div>)}
         {levels.map((l, i) => {
@@ -301,6 +304,9 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
                   try { await navigator.clipboard.writeText(url); setMsg(`Link copied: ${url}`); } catch { setMsg(url); } }}>Copy join link</button>}
               {!isReadOnly && l.active && (
                 <button style={linkBtn} data-testid="level-hide" onClick={() => setHidden(l, !l.hidden)}>{l.hidden ? "Show on page" : "Hide from page"}</button>)}
+              {isAdmin && !isReadOnly && l.active && !l.hidden && (
+                <button style={{ ...linkBtn, color: l.highlighted ? T.ink : T.greenDk }} data-testid="level-highlight" aria-pressed={!!l.highlighted}
+                  onClick={() => setHighlight(l, !l.highlighted)}>{l.highlighted ? "Highlighted · undo" : "Highlight"}</button>)}
               <RemoveMenu kind="membership_level" id={l.id} disabled={isReadOnly || !isAdmin || !l.active} onDone={loadLevels} />
               {!isReadOnly && (
                 <button style={linkBtn} data-testid="level-edit"

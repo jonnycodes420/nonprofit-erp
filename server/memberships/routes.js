@@ -25,6 +25,9 @@ const {
 let MB = null;
 MB_READY.then(m => { MB = m; });
 let app = routers.r1;
+// MEMBERS-3: the membership page on the org's own website (the embed line, the setup steps,
+// the highlighted level, the welcome's facts after Stripe, staging's demo host page).
+require("./embed").mount(app, ctx);
 
 app.get("/membership-levels", requireAuth, wrap(async (req, res) => {
   await MB_READY;

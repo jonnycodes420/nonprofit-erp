@@ -91,9 +91,10 @@ export function PageBlock({ w, ctx = {} }) {
       return (
         <section data-testid="block-memberlevels" style={{ marginBottom: 18 }}>
           {w.heading && <h2 style={h2}>{w.heading}</h2>}
+          {ctx.pageData.join && ctx.pageData.join.open === false && <div role="status" data-testid="membership-closed" style={{ fontSize: 15, marginBottom: 12, textAlign: "center" }}>{ctx.pageData.join.sentence}</div>}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 14 }}>
             {levels.map(l => (
-              <LevelCard key={l.id} l={l} th={lth} card={{ ...card }} orgSlug={ctx.orgSlug} prefill={null} mine={null} isMember={false} />
+              <LevelCard key={l.id} l={l} th={lth} card={{ ...card }} orgSlug={ctx.orgSlug} prefill={null} mine={null} isMember={false} closed={ctx.pageData.join && ctx.pageData.join.open === false} />
             ))}
           </div>
           <div style={{ fontSize: 12, color: MUTED, marginTop: 12, lineHeight: 1.5, textAlign: "center" }}>

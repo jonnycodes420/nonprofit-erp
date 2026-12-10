@@ -509,6 +509,7 @@ const donateHandler = async (req, res) => {
   // /give-settings/payment-methods` reads the account's capabilities so the org
   // can SEE what will appear, and it is a report, never a gate.
   // TRUTH-3: the donor sees the charity's name on Stripe's page and statement (server/give/checkoutName.js).
+  const memBack = memLevel ? require("../memberships/embed").cleanBack(req.body.backTo) : null;   // MEMBERS-3
   const CHECKOUT_ID = require("./checkoutName").checkoutIdentity(orgPublic, { oneTime: !isRecurring });
   const sessionParams = {
     ...CHECKOUT_ID.session,
@@ -533,8 +534,10 @@ const donateHandler = async (req, res) => {
       ? `${frontendUrl}${returnPath}?gave=1`
       // SWEEP-6: a membership comes back to a welcome, not to "your gift",
       // and a recurring checkout says so (it has no Stripe receipt_email).
+      // MEMBERS-3 item 3: and with the session, so the welcome shows the membership it bought,
+      // and the page it was framed on (cleanBack), so the welcome can offer the way back.
       : memLevel
-      ? `${frontendUrl}${returnPath}?joined=1${isRecurring ? "&r=1" : ""}`
+      ? `${frontendUrl}${returnPath}?joined=1${isRecurring ? "&r=1" : ""}&s={CHECKOUT_SESSION_ID}${memBack ? "&back=" + encodeURIComponent(memBack) : ""}`
       : `${frontendUrl}${returnPath}?donated=true${isRecurring ? "&r=1" : ""}&s={CHECKOUT_SESSION_ID}`,   // HONEST-9 item 1: the confirmation finds its gift
     cancel_url: `${frontendUrl}${returnPath}`,
     ...(isRecurring

@@ -139,6 +139,32 @@ Read this when you touch memberships, levels, renewals or member benefits.
   by its subscription or by its own Renew button; the sweep still writes grace and lapsed from the
   dates, with the org's one grace period. (PARITY-2)
 
+### MEMBERS-3 — the membership page on the org's own website
+- **One pasted line puts the levels on another site: `<script src="…/embed.js" data-memberships="<orgSlug>">`,
+  optional `data-level`.** It frames `/embed/memberships/:orgSlug` in the giving form's sandbox, with
+  the one-way height message checked by origin and source. The frame adds no listener and never
+  reads the host page. The line is built by `embedLine` (server/memberships/embed.js) from
+  `publicAppUrl()`, never typed by a screen. (MEMBERS-3)
+- **The public levels read lists only this org's for-sale, on-show levels; `?level=` must be one of
+  them or the read is a 404.** A hidden level is still sold by its own `?membership=` link
+  (PARITY-2), never by the embed. `tests/members3-embed.test.js` plants both defects. (MEMBERS-3)
+- **Inside a frame, Join opens Stripe in the TOP window** (`window.top`, the sandbox's
+  allow-top-navigation-by-user-activation). Stripe's Checkout cannot draw inside a frame, so a
+  frame navigation is a dead end. If the browser refuses, a "Continue to secure payment" link with
+  `target=_top` appears; Share's plain iframe gets the same behaviour. (MEMBERS-3)
+- **Whether Join can work is ONE rule, `joinState`: Stripe takes payments (`orgTakesGifts`) and a
+  level is for sale.** The public page says it in one supporter sentence and draws no Join button;
+  the staff screen says the same in one staff sentence naming the step. Never let a supporter fill
+  a form to learn the org cannot take payment. (MEMBERS-3)
+- **The welcome after Stripe reads the membership through the session id on the return address
+  (`s=`), from the org's own connected account, scoped by org and level, and returns no person
+  data.** `back=` (the framed page) is kept only as an http(s) address, never Steward's own origin,
+  never with credentials or a fragment (`cleanBack`). (MEMBERS-3)
+- **One highlighted level per org (`membership_levels.highlighted`), set by an admin.** The public
+  card wears the org's brand colour and a "Recommended" badge; nothing else changes about it. (MEMBERS-3)
+- **`/embed-demo.html` is served only when `STEWARD_ENV=staging`**, a made-up host page the fleet and
+  the staging walk (leg 10) frame the walk org on. Everywhere else it is a 404. (MEMBERS-3)
+
 ## Gotchas
 - **Generate a renewal-window fixture from today.** The window is a fact about today, so a fixed-date
   file goes stale. (BUILD-101 Part 6)
@@ -165,3 +191,6 @@ Read this when you touch memberships, levels, renewals or member benefits.
 - `routes/supporter.js` — "Your page"; `shared/supporterPage.js` (what shows, and every sentence),
   `shared/passCode.js` (the one QR), `memberCard.js` (the card PDF)
 - `tests/members2-isolation.test.js` — a link opens one person's page and nobody else's
+- `server/memberships/embed.js` — `joinState`, `embedLine`, `cleanBack`, the welcome read, the highlight route, `/embed-demo.html`
+- `client/src/pages/EmbeddedMemberships.jsx` (the framed page), `JoinedWelcome.jsx` (after Stripe), `components/MembershipSetup.jsx` (the four steps + "Put it on your website", on Members and Settings › Giving Pages)
+- `tests/members3-embed.test.js` — the embed lists only this org's for-sale levels; another org's level, a hidden level and a tampered price are refused
