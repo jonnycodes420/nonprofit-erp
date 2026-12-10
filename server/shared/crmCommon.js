@@ -331,6 +331,7 @@ function membershipLevelPayload(l, counts = null) {
     // PARITY-2 Part 1: the card's words, whether it is on the public page,
     // where it sorts, and the one frequency it may renew on by itself.
     description: l.description || "", hidden: l.hidden === true, position: Number(l.position) || 0,
+    highlighted: l.highlighted === true,   // MEMBERS-3: the one level the page sets apart
     priceSuffix: MB ? MB.TERM_PRICE_SUFFIX[l.term] || "" : "",
     autoRenewFrequency: MB ? MB.autoRenewFrequency(l.term) : null,
     fmvSentence: MB ? MB.fmvSentence({ priceCents, fmvCents }) : null, counts };

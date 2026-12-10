@@ -57,6 +57,7 @@ export function QrCodeBlock({url,filenameBase}){
   function printQR(){
     if(!qrDataUrl)return;
     const w=window.open("","_blank","width=600,height=700");
+    if(!w)return;
     w.document.write(`<!DOCTYPE html><html><head><title>Donation QR</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
@@ -67,9 +68,13 @@ export function QrCodeBlock({url,filenameBase}){
 </style></head><body>
 <img src="${qrDataUrl}"/>
 <p>Scan to give</p>
-<script>window.onload=()=>{setTimeout(()=>{window.print();},400)}<\/script>
 </body></html>`);
     w.document.close();
+    // The print is asked for from here, not by a script written into the window: the app's
+    // Content-Security-Policy refuses inline script there, so that one never ran (MEMBERS-3).
+    const go=()=>{ try { w.focus(); w.print(); } catch { /* the window was closed */ } };
+    const img=w.document.querySelector("img");
+    if(img && !img.complete) img.addEventListener("load",()=>setTimeout(go,100),{once:true}); else setTimeout(go,100);
   }
 
   return(

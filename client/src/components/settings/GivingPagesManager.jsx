@@ -7,6 +7,7 @@ import { removeOne } from "../RemoveMenu";
 import { MailTypeSwitches } from "../MailTypes";
 import { editPageHref } from "../../lib/appUrls";
 import { QrCodeBlock, EmbedCodeBlock } from "../ShareBlocks";
+import MembershipSetup from "../MembershipSetup";   // MEMBERS-3
 import { fmtDollars } from "./TaxReceiptsManager";
 import { fundDisplayName } from "../../../../shared/giftWords.js";   // FLOWS-15 item 4
 
@@ -383,6 +384,9 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
   const inp={width:"100%",boxSizing:"border-box",border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 12px",fontSize:14,color:T.ink,background:T.bg,outline:"none",marginBottom:14,fontFamily:"inherit"};
 
   return(
+    <>
+    {/* MEMBERS-3 item 6: memberships, from nothing to a live page on the org's website, findable from Settings. */}
+    <div style={{marginBottom:16}}><MembershipSetup where="settings" isAdmin={isAdmin} isReadOnly={isReadOnly}/></div>
     <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
         <SectionLabel>Giving Pages</SectionLabel>
@@ -649,5 +653,6 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
         </Modal>
       )}
     </div>
+    </>
   );
 }

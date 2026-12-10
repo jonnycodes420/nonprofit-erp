@@ -51,6 +51,7 @@ const Donate             = React.lazy(() => import("./pages/Donate"));
 const VolunteerPage      = React.lazy(() => import("./pages/VolunteerPage")); // VOL-PAGE-1
 // BUILD-102 Part 4 — the form inside an org's own website, addressed by form ID.
 const EmbeddedForm       = React.lazy(() => import("./pages/EmbeddedForm"));
+const EmbeddedMemberships = React.lazy(() => import("./pages/EmbeddedMemberships"));   // MEMBERS-3
 const ManageFundraiser   = React.lazy(() => import("./pages/ManageFundraiser"));
 const Portal             = React.lazy(() => import("./pages/Portal")); // BUILD-45 donor portal (public, white-label)
 const PortalEditor       = React.lazy(() => import("./pages/PortalEditor")); // BUILD-54 §4 — staff-session edit mode, sample data only
@@ -392,6 +393,8 @@ function Root() {
           {/* BUILD-102 Part 4 — what embed.js points its iframe at. Public, and
               deliberately NOT under /give: an embed is addressed by form ID, so
               the org pastes one line and never has to know its own slugs. */}
+          {/* MEMBERS-3 — embed.js's second mode: an org's membership levels on its own site. */}
+          <Route path="/embed/memberships/:orgSlug" element={<EmbeddedMemberships />} />
           <Route path="/embed/:formId" element={<EmbeddedForm />} />
           {/* VOL-PAGE-1 — a volunteer page, built like a giving page. Not under
               /volunteer: those paths are the API's server-rendered pages. */}
