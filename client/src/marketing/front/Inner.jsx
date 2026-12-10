@@ -1,6 +1,7 @@
 // LANDING-6 items 3, 4 and 5 · WHO WE ARE (/about), HOW WE HELP (/how-we-help) and THE STEWARD
 // WAY (/steward-way). Every word, photo and crop is the approved prototype's.
 import { useEffect, useRef, useState } from "react";
+import { TEAM_FRONT } from "../data/team.js";   // the founder bio lives with the team data
 import { Link } from "react-router-dom";
 import { Pic } from "./pics";
 import Voices from "./Voices";
@@ -29,12 +30,6 @@ const VALUES = [
   ["People first, never institutional.", "The habit of the organization never outranks the person in front of you."],
   ["Real needs over assumptions.", "We listen before we build, and we build what you actually need."],
   ["Walking alongside, not selling to.", "We'd rather be the friend who's still there next year."],
-];
-export const TEAM_FRONT = [
-  { name: "Jonathan Atkinson", role: "Founder", src: "/team/founder.webp", color: "/team/founder-color.webp", alt: "Portrait of Jonathan, Steward's founder",
-    bio: "Jonathan has a heart for nonprofits and the work of development. From Wilmore, Kentucky, he leads the product, stays close to every partner, and comes home to his wife, Anna Belle, and their dog, Poppy." },
-  { name: "Wes Doyle", role: "Director of partnerships", src: "/team/strategist.webp", color: "/team/strategist-color.webp", alt: "Portrait of Wes, Steward's director of partnerships", pos: "50% 8%",
-    bio: "From Lexington, Kentucky, Wes felt called to serve nonprofits. With a communication degree from Asbury University, he learns your organization, brings your records over and makes sure no relationship gets lost." },
 ];
 
 // Hovering a black and white portrait fades it to colour. The colour file is asked for on the first

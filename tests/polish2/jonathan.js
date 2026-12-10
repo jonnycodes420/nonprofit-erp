@@ -68,6 +68,8 @@ const ALLOWED_FILES = new Set([
 const ALLOWED_TEXT = {
   // The marketing CTA into the booking page, which is a call with him by name.
   "client/src/marketing/lib.jsx": /^Book a 20-minute call with Jonathan\./,
+  // LANDING-6: /book's description says whose calendar the visitor picks a time on (the booking page).
+  "client/src/marketing/routes.js": /Pick a time on Jonathan's calendar\.$/,
 };
 function allowedText(rel, text) {
   const re = ALLOWED_TEXT[rel];

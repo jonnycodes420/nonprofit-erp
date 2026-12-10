@@ -7,6 +7,7 @@
 // and none of it goes in the repo (the repo is public; customer names never go in it).
 import { useCallback, useEffect, useState } from "react";
 import { API, apiFetch } from "../../api";
+import { countLabel } from "../../../../shared/countWords.js";
 
 const INK = "#0F1A12", WHITE = "#FFFFFF", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
 const BOX = { background: WHITE, border: `1px solid ${INK}1f`, borderRadius: 12, padding: "16px 18px", marginBottom: 14 };
@@ -57,7 +58,7 @@ export default function SitePartnersView() {
 
   return <div data-testid="site-partners" style={{ color: INK, maxWidth: 900 }}>
     <p style={{ margin: "0 0 14px", fontSize: 14 }}>
-      {empty ? "The site shows no “In their words” section: there is no quote and no logo." : `On the site now, on Home and The Steward way: ${data.shown ? "the quote" : "no quote"} and ${data.logos.length} logo${data.logos.length === 1 ? "" : "s"}.`}
+      {empty ? "The site shows no “In their words” section: there is no quote and no logo." : `On the site now, on Home and The Steward way: ${data.shown ? "the quote" : "no quote"} and ${countLabel(data.logos.length, "logo")}.`}
       {" "}Use made-up partners to test; real ones only with the partner's yes.</p>
 
     <section style={BOX} aria-label="The quote">

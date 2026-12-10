@@ -16,3 +16,12 @@ export const TEAM = [
 // (Founder only would also want the "advisors" sentence on /leadership, the
 // homepage Leadership band and the /leadership route description reworded.)
 export const LEADERSHIP_SHOWN = TEAM;
+
+// LANDING-6: the two people on Who we are (/about), word for word from the prototype. Black and white
+// portraits; a colour file beside each (…-color.webp) fades in on hover once it exists.
+export const TEAM_FRONT = [
+  { name: "Jonathan Atkinson", role: "Founder", src: "/team/founder.webp", color: "/team/founder-color.webp", alt: "Portrait of Jonathan, Steward's founder",
+    bio: "Jonathan has a heart for nonprofits and the work of development. From Wilmore, Kentucky, he leads the product, stays close to every partner, and comes home to his wife, Anna Belle, and their dog, Poppy." },
+  { name: "Wes Doyle", role: "Director of partnerships", src: "/team/strategist.webp", color: "/team/strategist-color.webp", alt: "Portrait of Wes, Steward's director of partnerships", pos: "50% 8%",
+    bio: "From Lexington, Kentucky, Wes felt called to serve nonprofits. With a communication degree from Asbury University, he learns your organization, brings your records over and makes sure no relationship gets lost." },
+];
