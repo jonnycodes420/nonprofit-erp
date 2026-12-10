@@ -15,6 +15,7 @@ import { T } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { orgNavLayout, setNavVisible, flattenNav } from "../lib/navGroups";
 import { QrCodeBlock } from "./ShareBlocks";
+import { countLabel } from "../../../shared/countWords.js";
 
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px" };
 const linkBtn = { background: "transparent", border: "none", color: T.greenDk, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: 0, fontFamily: "inherit" };
@@ -77,7 +78,7 @@ export default function MembershipSetup({ where = "members", isAdmin = false, is
           {where === "settings" && <a href={MEMBERS_HREF} style={{ ...linkBtn, textDecoration: "none" }} data-testid="setup-open-members">Open Memberships</a>}
         </Step>
         <Step testid="setup-levels" done={e.levelsForSale > 0}
-          label={e.levelsForSale > 0 ? `${e.levelsForSale} level${e.levelsForSale === 1 ? "" : "s"} for sale` : "No level for sale yet"}>
+          label={e.levelsForSale > 0 ? `${countLabel(e.levelsForSale, "level")} for sale` : "No level for sale yet"}>
           {e.levelsForSale === 0 && (onAddLevel && canEdit
             ? <button type="button" style={linkBtn} data-testid="setup-add-level" onClick={onAddLevel}>Add a level</button>
             : <a href={MEMBERS_HREF} style={{ ...linkBtn, textDecoration: "none" }} data-testid="setup-add-level">{canEdit ? "Add a level" : "Open Memberships"}</a>)}
