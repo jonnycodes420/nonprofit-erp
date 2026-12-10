@@ -209,7 +209,7 @@ async function tellOne(linkId, setup) {
       if (!orgId) {
         await run(`UPDATE close_links SET hubspot_outcome='paid_no_org' WHERE id=?`, [row.id]);
         await noteOnce(row.hubspot_deal_id, "paid_no_org", `Stripe says the Checkout for this deal's close link completed on ${formatChargeDate(row.checkout_completed_at)}, `
-          + `but Steward made no organization (the contact email already has an account). The deal stays where it is; Jonathan resolves it on /ops.`);
+          + `but Steward made no organization (the contact email already has an account). The deal stays where it is until it is resolved on /ops.`);
         return "paid_no_org";
       }
       const paid = storedCentsOr0(row.checkout_paid_usd) / 100;
