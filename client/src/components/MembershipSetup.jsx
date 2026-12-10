@@ -15,6 +15,7 @@ import { T } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { orgNavLayout, setNavVisible, flattenNav } from "../lib/navGroups";
 import { QrCodeBlock } from "./ShareBlocks";
+import { useChanged } from "../lib/changes";
 import { countLabel } from "../../../shared/countWords.js";
 
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px" };
@@ -42,6 +43,8 @@ export default function MembershipSetup({ where = "members", isAdmin = false, is
     apiFetch("/org/menu").then(setMenu).catch(() => setMenu(null));
   };
   useEffect(load, [refreshKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // A level added, hidden or highlighted, or Stripe connected, in this tab or another, re-reads the steps.
+  useChanged(["org", "totals"], () => load());
   if (!e) return msg ? <div style={{ ...box, fontSize: 13, color: T.ink3 }}>{msg}</div> : null;
 
   const groups = menu ? orgNavLayout(menu.layout) : null;
