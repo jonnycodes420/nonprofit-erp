@@ -13,7 +13,7 @@ async function run(pool) {
   await pool.query(`ALTER TABLE close_links ADD COLUMN IF NOT EXISTS hubspot_pipeline_id TEXT`);
   // What Stripe said happened, and when HubSpot was told: 'won' or 'expired'.
   // `hubspot_told_at` is the claim that makes a redelivered webhook a no-op.
-  await pool.query(`ALTER TABLE close_links ADD COLUMN IF NOT EXISTS checkout_paid_cents BIGINT`);
+  await pool.query(`ALTER TABLE close_links ADD COLUMN IF NOT EXISTS checkout_paid_usd NUMERIC(12,2)`);
   await pool.query(`ALTER TABLE close_links ADD COLUMN IF NOT EXISTS checkout_completed_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE close_links ADD COLUMN IF NOT EXISTS expired_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE close_links ADD COLUMN IF NOT EXISTS hubspot_outcome TEXT`);

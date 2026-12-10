@@ -33,7 +33,7 @@ function listFields(r) {
     hubspot: r.hubspot_deal_id ? {
       dealId: r.hubspot_deal_id, dealName: r.hubspot_deal_name || null, ownerName: r.hubspot_owner_name || null,
       outcome: r.hubspot_outcome || null, toldAt: r.hubspot_told_at || null,
-      paidUsd: r.checkout_paid_cents == null ? null : Number(r.checkout_paid_cents) / 100,
+      paidUsd: r.checkout_paid_usd == null ? null : require("../money/money").storedCentsOr0(r.checkout_paid_usd) / 100,
     } : null,
   };
 }

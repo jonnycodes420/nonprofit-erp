@@ -481,3 +481,11 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - Settings → Team shows **What each role can do** (`settings/RoleTable.jsx`): view, edit, trash, bulk edit, export,
   send, per role, from `shared/viewOnly.js` `ROLE_CAN`, which says what the server's gates allow. A viewer's Export
   cell reads the org's switch, live.
+
+## CLOSE-1 · a HubSpot deal gets its close link from Steward (2026-12-09)
+
+- A close is made one way. `server/billing/closeMint.js` (`mintCloseLink`) is the body of `POST /admin/close-links`; the /ops route and the HubSpot deal sync both call it. Never a second copy of the price check, the refusals or the Checkout parameters.
+- A deal in the HubSpot stage "Send close link" asks for a link through four deal properties: `steward_plan` (a band from `shared/pricing.js`), `steward_billing` (monthly or yearly), `steward_contact_email` and `steward_org_name` (or `steward_org_id` for an org already in Steward). The price is the plan's list price. A deal's `amount` is never read, and no discount comes from HubSpot: a discounted close is an /ops close.
+- One link per deal: `close_links.hubspot_deal_id` is unique and rides the same INSERT. A refusal or a missing property is a note on the deal, once per problem (`hubspot_deal_notes`). Writes are stamped `system:hubspot-close`. Steward sends the prospect nothing.
+- The deal hears the outcome from Stripe: the billing webhook's `checkout.session.completed` moves it to its pipeline's won stage with `steward_org_id` and `steward_amount_paid` (what Checkout collected at signing). `checkout.session.expired` leaves it in place with a note. `close_links.hubspot_told_at` is the claim that makes a redelivery a no-op. A failed HubSpot write is retried by the next sync.
+- `tests/close1-hubspot.test.js` holds it against a local HubSpot fake.

@@ -25,6 +25,7 @@ const { closePlan, planAmountUsd, planInterval, formatChargeDate, usd } = requir
 const { computeTrialEnd } = require("./trialEnd");
 const PRICING = require("./pricing");
 const { query, run } = require("../db/query");
+const { storedCentsOr0 } = require("../money/money");   // a stored cents column, read once
 
 const ACTOR = Object.freeze({ id: "system:hubspot-close", name: "system:hubspot-close" });
 const SEND_STAGE_LABEL = "Send close link";
@@ -211,7 +212,7 @@ async function tellOne(linkId, setup) {
           + `but Steward made no organization (the contact email already has an account). The deal stays where it is; Jonathan resolves it on /ops.`);
         return "paid_no_org";
       }
-      const paid = Number(row.checkout_paid_cents || 0) / 100;
+      const paid = storedCentsOr0(row.checkout_paid_usd) / 100;
       const s = setup || await ensureSetup();
       const won = s.wonStage[row.hubspot_pipeline_id] || "closedwon";
       await api.updateDeal(row.hubspot_deal_id, { dealstage: won, steward_org_id: orgId, steward_amount_paid: String(paid) });
@@ -233,9 +234,9 @@ async function onCheckoutCompleted(session) {
   if (!id) return null;
   const [row] = await query(
     `UPDATE close_links SET checkout_completed_at=COALESCE(checkout_completed_at, NOW()),
-            checkout_paid_cents=COALESCE(checkout_paid_cents, ?)
+            checkout_paid_usd=COALESCE(checkout_paid_usd, ?)
       WHERE id=? AND hubspot_deal_id IS NOT NULL RETURNING id`,
-    [session.amount_total != null ? Math.round(Number(session.amount_total)) : 0, id]);
+    [session.amount_total != null ? session.amount_total / 100 : 0, id]);   // Stripe gives cents; the column holds dollars
   if (!row || !api.configured()) return null;
   // Not awaited: the webhook answers Stripe now, and HubSpot hears in the
   // background. A failed tell is retried by the next sync.

@@ -113,7 +113,7 @@ async function fireBilling(id, type, object) {
   const r = await fetch(BASE + "/billing/webhook", { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": header }, body: payload });
   return { status: r.status, body: await r.json().catch(() => ({})) };
 }
-const until = async (fn, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await new Promise(r => setTimeout(r, 100)); } return false; };
+const until = async (fn, tries = 60) => { for (let i = 0; i < tries; i++) { if (await fn()) return true; await new Promise(r => setTimeout(r, 100)); } return false; };
 
 async function reset() {
   const made = await q(`SELECT org_id FROM close_links WHERE hubspot_deal_id LIKE 'c1test_%' OR contact_email LIKE 'ed-c1%@example.org'`).catch(() => []);
