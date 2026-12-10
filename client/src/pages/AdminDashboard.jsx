@@ -13,6 +13,7 @@ import AdminOpsNav from "./ops/AdminOpsNav";
 import StartLinkPanel from "../components/admin/StartLinkPanel";   // ONBOARD-1
 import OrdersToSign from "../components/admin/OrdersToSign";   // ORDER-1 item 5
 import OrgMenuPanel from "../components/admin/OrgMenuPanel";
+import { HubspotSyncLine, HubspotSource, linkStatusWords } from "../components/admin/HubspotCloses";   // CLOSE-1
 import BackgroundWorkSwitch from "../components/admin/BackgroundWorkSwitch";   // BGWORK-1   // NAV-1 (menu): an org's sidebar and Major Gifts tabs
 
 const API = import.meta.env.VITE_API_URL || "https://nonprofit-erp-production.up.railway.app";
@@ -1713,6 +1714,7 @@ function CloseDeal({ target = null, onClearTarget = () => {} }) {
           same object: one close link. The SOURCE column is what tells them
           apart, and the estimate beside it is the size the org said it was. */}
       <div style={{ ...SH, marginTop: 32 }}>Links handed out, and signups</div>
+      {data && <HubspotSyncLine status={data.hubspot} closeFetch={closeFetch} onDone={load} A={A} />}
       {!data ? <div style={{ color: A.muted, fontSize: 13 }}>Loading…</div> :
         (data.links || []).length === 0 ? <div style={{ color: A.muted, fontSize: 13 }}>No close link has been created yet.</div> : (
           <div style={{ background: A.card, border: `1px solid ${A.border}`, borderRadius: 10, overflow: "hidden" }}>
@@ -1733,7 +1735,7 @@ function CloseDeal({ target = null, onClearTarget = () => {} }) {
                       {l.contactEmail}
                     </td>
                     <td data-testid="cl-source" style={{ padding: "10px 14px", fontSize: 12.5, color: A.secondary }}>
-                      {l.signupSource === "public"
+                      {l.hubspot ? <HubspotSource link={l} A={A} /> : l.signupSource === "public"
                         ? <span style={{ background: A.greenPale, border: `1px solid ${A.greenChip}`, color: A.green, borderRadius: 6, padding: "2px 7px", fontSize: 11, fontWeight: 700 }}>Signed up</span>
                         : <span>{l.createdByName || "Console"}</span>}
                       {l.estimatedDonors != null && (
@@ -1743,7 +1745,7 @@ function CloseDeal({ target = null, onClearTarget = () => {} }) {
                       )}
                     </td>
                     <td style={{ padding: "10px 14px", fontSize: 12.5, color: A.secondary }}>{l.plan}</td>
-                    <td style={{ padding: "10px 14px", fontSize: 12.5, color: l.status === "completed" ? A.green : A.secondary }}>{l.status === "completed" ? "Signed" : "Waiting"}</td>
+                    <td style={{ padding: "10px 14px", fontSize: 12.5, color: l.status === "completed" ? A.green : A.secondary }}>{linkStatusWords(l)}</td>
                     <td style={{ padding: "10px 14px", fontSize: 12.5, color: A.secondary }}>{fmtDate(l.createdAt)}</td>
                     <td style={{ padding: "10px 14px", fontSize: 12.5 }}>
                       <a href={l.url} target="_blank" rel="noreferrer" style={{ color: A.green }}>open</a>

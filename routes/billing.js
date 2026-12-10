@@ -1166,11 +1166,7 @@ app.post("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, 
     body: req.body, actor: { id: req.user.userId, name: req.user.email } });
   res.status(out.status).json(out.json);
 }));
-require("../server/billing/closeMint").configure({
-  query, run, billingStripe, billingCustomerColumn, validateOrgClose, validateCloseLink,
-  planAmountUsd, planInterval, handleBillingConfigError, mintSigninKey, checkoutSessionParams,
-  publicAppUrl, signinSuccessUrl, computeTrialEnd,
-});
+require("../server/billing/hubspotRoutes").mount(app, { ...ctx, handleBillingConfigError, mintSigninKey, signinSuccessUrl });   // CLOSE-1: configures closeMint; the HubSpot sync's /ops routes
 
 // ── GTM-1b 1 · WHAT THE PRODUCT SAYS ABOUT YOUR BAND ──────────────────────
 // One read, for the banner and for Settings → Billing. It does NOT recount on
@@ -1766,7 +1762,9 @@ app.get("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, r
       // names, it put one that was already here onto a plan.
       targetOrgId: r.target_org_id || null,
       targetOrgName: r.target_org_name || null,
+      ...require("../server/billing/hubspotRoutes").listFields(r),   // CLOSE-1: the deal, its owner, expiry and what HubSpot was told
     })),
+    hubspot: require("../server/billing/hubspotClose").status(),
   });
 }));
 const LEGACY_CANCEL_LINKS_UNTIL = Date.parse("2026-11-29T00:00:00Z");

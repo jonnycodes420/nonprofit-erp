@@ -82,6 +82,15 @@ if (!backgroundTicksDisabled()) {
     () => require("../server/connections/checks").runChecks({ query, run, orgTz, orgToday, orgTime })), 6 * 60 * 1000);
 }
 
+// ── CLOSE-1 · A HUBSPOT DEAL IN "SEND CLOSE LINK" GETS ITS LINK ───────────
+// Every three minutes, and only where HUBSPOT_PRIVATE_APP_TOKEN is set. Mints
+// through the one close path (server/billing/closeMint.js), once per deal, and
+// tells HubSpot anything Stripe has said since. Writes no org's data.
+if (!backgroundTicksDisabled() && require("../server/billing/hubspotApi").configured()) {
+  every("syncHubspotCloses", 3 * 60 * 1000, () => recordTick("syncHubspotCloses",
+    async () => ({ detail: JSON.stringify(await require("../server/billing/hubspotClose").sync()), orgs: [] })), 2 * 60 * 1000);
+}
+
 // ── INT-5 · WEBHOOK DELIVERY ───────────────────────────────────────────────
 // Every minute, because a "recurring gift failed" that arrives six hours late
 // is not the same product as one that arrives now. It rides the existing tick
