@@ -1,14 +1,13 @@
 // LANDING-2 · the Why Steward menu and the Company pages: the case for
-// retention, moving, who it's for, security, about, leadership, partners,
-// contact, and Book a call.
-import { rich, Hero, Crumbs, Block, Ui, Cards, FaqS, Incl, Steps, FinalCta, Related, StatBand, QuoteBand, People, Portrait, Pill, Tick, Icon, A, Prose } from "../lib";
+// retention, moving, who it's for, security, leadership, partners and contact.
+// (LANDING-6: About is the front door's Who we are, front/Inner.jsx.)
+import { Hero, Crumbs, Block, Ui, Cards, FaqS, Incl, Steps, FinalCta, Related, StatBand, QuoteBand, People, Portrait, Pill, Icon, A, Prose } from "../lib";
 import { AUD, AUDIENCE_SLUGS } from "../data/audiences";
-import { SRC, SRC_ALL } from "../data/research";
+import { SRC_ALL } from "../data/research";
 // Contact keeps the founder's real portrait: never a stock photograph of a person.
 import { TEAM } from "../data/team";
-import { PILLAR, FEELING, VISION, VISION_ABOUT } from "../data/messaging";
+import { PILLAR, VISION } from "../data/messaging";
 import { LEGAL_ENTITY_NAME, LEGAL_ENTITY_ADDRESS, LEGAL_ENTITY_STATE } from "../../../../shared/legalEntity.js";
-import { FIRST_CHARGE_PROMISE } from "../data/firstCharge";   // HONEST-7 item 1
 
 const PLACE = LEGAL_ENTITY_ADDRESS.city + ", " + LEGAL_ENTITY_STATE;
 
@@ -222,93 +221,6 @@ export function Security() {
     <Incl eb="New in October" h="Added <b>this month.</b>" list={SECURE_2} />
     <Incl eb="On the roadmap" h="Coming <b>next.</b>" list={["Data processing agreement, once an attorney has read the draft", "Independent penetration test"]} />
     <FaqS items={[["Where is our data stored?", "In a Postgres database managed by Supabase, with automatic backups handled by the provider. Uploaded files are kept in the app's storage on Railway."], ["Do you sell or share donor data?", "No. Your donor list is never used for anyone else or pooled with other organizations' lists, and our AI provider doesn't train on it."], ["Can we get our data out?", "Yes, any time, in a standard format. An admin can export everything, including after you cancel."], ["Who else touches our data?", "Every company that receives any of it is listed, with what it gets and why, at stewardapp.dev/subprocessors."], ["What happens if something goes wrong?", "If an incident affects your data, we tell you within 72 hours what happened, what it touched and what we did about it."], ["Has Steward been reviewed?", "An internal security review of the whole application in October 2026. An independent penetration test is planned as our customer base grows."]]} />
-    <FinalCta />
-  </>;
-}
-
-export function About() {
-  return <>
-    <Crumbs list={[["Company"], ["About"]]} />
-    <section className="hero phero"><div className="wrap hero-g solo">
-      <div>
-        <div className="eyebrow">About Steward</div>
-        <h1 className="mix h-xl">{rich(PILLAR[6].h)}</h1>
-        <p className="lede">{VISION_ABOUT}</p>
-        <div className="ctas"><Pill href="/book">Book a call</Pill></div>
-      </div>
-    </div></section>
-
-    <section style={{ paddingTop: 0 }}><div className="wrap"><div className="mission">
-      <span className="eyebrow">How we work with you</span>
-      <p>{PILLAR[6].p}</p>
-    </div></div></section>
-
-    <section><div className="wrap about-g">
-      <div><div className="eyebrow">Why we exist</div><h2 className="mix h-l" style={{ marginTop: 22 }}>Donors don't leave in anger. <b>They drift.</b></h2></div>
-      <div className="prose">
-        <p>Across the sector, fewer than half of last year's donors give again, and most first-time donors never make a second gift. Almost none of them decided to leave. A card expired. A thank-you came late. A visit kept getting pushed to next month.</p>
-        <p>Large organizations hire data teams to catch that drift. Small ones find out at year end, when the moment has passed. Steward puts the handful of people worth a call on the Home screen every morning, with the reason in plain words and a person named on the next step.</p>
-        <p className="srcnote">Retention figures: <A href={SRC.fep25[1]}>{SRC.fep25[0]}</A> · <A href={SRC.fep24[1]}>{SRC.fep24[0]}</A></p>
-      </div>
-    </div></section>
-
-    <section className="pricing"><div className="wrap">
-      <div className="eyebrow">What we believe</div>
-      <h2 className="mix h-l" style={{ marginTop: 22 }}>Six things <b>we won't compromise on.</b></h2>
-      <div className="beliefs">
-        {[["Calm over clever", "One clear next step beats a dashboard of forty charts. If a screen doesn't help someone decide what to do, it doesn't ship."],
-          ["Every number opens", "A total you can't trace is a total nobody trusts. Click any figure in Steward and see the gifts and people behind it."],
-          ["People send, software helps", "The Agent drafts and organizes, then waits. Nothing reaches a donor until a person decides it should."],
-          ["Honest by default", "Your price comes from one call with the founder, in writing before you sign. Month to month, or yearly if you prefer. Only claims that are true today, and a plain label on anything that isn't built yet."],
-          ["Your data is yours", "Export everything whenever you like, in a standard format. Leave and we delete it on request. No lock-in, ever."],
-          ["No cut of your gifts", "Steward never takes a percentage of a donation. Your processor's card fee is the only fee on a gift."]]
-          .map((b, i) => <div className="belief" key={b[0]}><span className="bn">{(i < 9 ? "0" : "") + (i + 1)}</span><h4>{b[0]}</h4><p>{b[1]}</p></div>)}
-      </div>
-    </div></section>
-
-    <section><div className="wrap">
-      <div className="eyebrow">Who we build for</div>
-      <h2 className="mix h-l" style={{ marginTop: 22 }}>Teams of one to five, <b>with missions bigger than their budgets.</b></h2>
-      <div className="who-g">
-        {[["Development directors", "who carry a portfolio, run the gala and write the appeal in the same week."],
-          ["Executive directors", "who are also the fundraiser, the bookkeeper's contact and the board's first call."],
-          ["Volunteer coordinators", "who need hours for the grant report and a thank-you list by Friday."],
-          ["Board members", "who want numbers they can trust and a list of people to call."]]
-          .map(w => <div key={w[0]}><b>{w[0]}</b><p>{w[1]}</p></div>)}
-      </div>
-      <p style={{ marginTop: 30 }}><A href="/for" style={{ fontWeight: 700, color: "var(--emerald)" }}>See who Steward is for →</A></p>
-    </div></section>
-
-    <section style={{ paddingTop: 0 }}><div className="wrap">
-      <Block tint="emerald-tint" h="How we build."
-        p="Small releases, every week, each one tested before it reaches you. Every change is recorded in the audit log, and every release is listed on our What's new page. When we get something wrong we say so and fix it."
-        sh="Built with the people who use it."
-        sp="Every feature starts from a real nonprofit's week: a gala that needed seating, a bookkeeper who needed a clean file, a director who couldn't find the inbox button."
-        ui={<Ui t="What's new" k="spark" rows={[["1", "Audit log for everything", "Every change, with the before and after", "Shipped", "c"], ["2", "Grouped sidebar", "Navigation by job, and a Customize option", "Shipped", "c"], ["3", "Connections and watching", "A warning the day a tool goes quiet", "Shipped", "c"]]} />} />
-    </div></section>
-
-    <section className="pricing"><div className="wrap">
-      <div className="eyebrow">Our promises to customers</div>
-      <h2 className="mix h-m" style={{ marginTop: 22 }}>What you can <b>hold us to.</b></h2>
-      <div className="incl">
-        {["A real person answers your email", "Your move done with you, checked to the cent", FIRST_CHARGE_PROMISE,
-          "No platform fee on any gift",
-          "Export everything, any time", "Plain warning before any price change", "We never sell or share donor data"]
-          .map(x => <span key={x}><Tick />{x}</span>)}
-      </div>
-    </div></section>
-
-    <section><div className="wrap about-facts">
-      {[["Based in", "Wilmore, Kentucky"], ["Built for", "Teams of one to five"], ["Company", "Steward Software LLC"], ["Funded by", "Angel investment"]]
-        .map(f => <div key={f[0]}><span>{f[0]}</span><b>{f[1]}</b></div>)}
-    </div></section>
-
-    <Cards eb="Keep exploring" h="More about <b>Steward.</b>" list={[
-      ["/leadership", "Leadership", "The founder and advisors behind Steward.", "people"],
-      ["/security", "Security and trust", "What we protect, and how.", "audit"],
-      ["/whats-new", "What's new", "Every improvement we ship.", "spark"],
-      ["/partners", "Partner with us", "Bring Steward to the nonprofits you advise.", "hand"],
-      ["/contact", "Contact", "Email goes straight to the founder.", "inbox"]]} />
     <FinalCta />
   </>;
 }

@@ -1,0 +1,39 @@
+/* LANDING-6 item 8 · /login in the marketing look (prototype's Log in view). Scoped under .lgx.
+   The marketing palette exception covers this page (docs/decisions/design-system.md). */
+.lgx{--ink:#0A120C;--ink2:#0F1A12;--gold:#C9A84C;--cream:#F0EDE6;--mute:#A9B5AD;color-scheme:dark;
+  position:relative;min-height:100vh;background:var(--ink);color:var(--cream);font-family:'DM Sans',system-ui,sans-serif;overflow:hidden}
+.lgx .sf{font-family:'DM Serif Display',Georgia,serif;font-weight:400;letter-spacing:-.01em}
+.lgx em.g{font-style:italic;color:var(--gold)}
+.lgx .lg-top{position:absolute;z-index:3;top:0;left:0;right:0;padding:22px 32px}
+.lgx .lg-top a{color:#FFFFFF;text-decoration:none;font-size:26px}
+.lgx .lg-bgs img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.08);transition:opacity 1.6s ease,transform 7s linear}
+.lgx .lg-bgs img.on{opacity:1;transform:scale(1)}
+.lgx::before{content:"";position:absolute;inset:0;z-index:1;background:radial-gradient(ellipse at 50% 55%,rgba(10,18,12,.55),rgba(10,18,12,.9) 75%)}
+.lgx .lg-main{position:relative;z-index:2;min-height:100vh;display:grid;place-items:center;padding:120px 20px 60px;box-sizing:border-box}
+.lgx .lgc{width:min(440px,100%);text-align:center}
+.lgx .lgc h1{font-size:clamp(44px,5vw,64px);line-height:1;margin:0 0 12px;color:#FFFFFF}
+.lgx .lgc .sub{color:#D5DCD7;margin:0 0 34px;font-size:16px}
+.lgx .lgf{text-align:left;background:rgba(15,26,18,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:24px;padding:32px;box-shadow:inset 0 0 0 1px rgba(240,237,230,.14),0 30px 80px rgba(0,0,0,.45)}
+.lgx .lgf form{display:flex;flex-direction:column;gap:16px}
+.lgx .lgf label{display:block;font-size:14px;font-weight:500;color:var(--cream);margin:0 0 6px}
+.lgx .lgf input:not([type=checkbox]){width:100%;box-sizing:border-box;min-height:48px;padding:0 16px;border-radius:12px;border:1px solid rgba(240,237,230,.18);background:rgba(10,18,12,.55);color:var(--cream);font:16px 'DM Sans',sans-serif;outline:none}
+.lgx .lgf input::placeholder{color:#7F8B83}
+.lgx .lgf input:focus{border-color:var(--gold)}
+.lgx .lgf a,.lgx .lgf .linkish{color:var(--mute);font-size:14px;text-decoration:none;background:none;border:0;padding:0;cursor:pointer;font-family:inherit;text-align:left}
+.lgx .lgf a:hover,.lgx .lgf .linkish:hover{color:var(--gold)}
+.lgx .lgf .row2{display:flex;justify-content:flex-end;margin:6px 0 0}
+.lgx .lgf .hint{font-size:13px;color:var(--mute);line-height:1.5}
+.lgx .lgf .check{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--cream);margin-top:10px}
+.lgx .lgf code{font-size:13px;word-break:break-all;color:var(--cream)}
+.lgx .lgf .codes{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-family:ui-monospace,Menlo,monospace;font-size:15px}
+.lgx .lgf .note{background:rgba(13,92,58,.35);border:1px solid rgba(46,122,80,.6);border-radius:10px;padding:10px 14px;font-size:14px;color:var(--cream);margin-bottom:16px}
+.lgx .lgf .err{background:#F6E3DD;border:1px solid #EAC6B8;border-radius:10px;padding:10px 14px;font-size:14px;color:#8A3A24}
+.lgx .lgf button.go{width:100%;min-height:52px;border:0;border-radius:999px;background:var(--gold);color:var(--ink);font:600 16px 'DM Sans',sans-serif;cursor:pointer;transition:background .3s}
+.lgx .lgf button.go:hover{background:var(--cream)}
+.lgx .lgf button.go:disabled{opacity:.7;cursor:not-allowed}
+.lgx .lgf button.quiet{width:100%;min-height:44px;border-radius:999px;border:1px solid rgba(240,237,230,.25);background:none;color:var(--cream);font:500 15px 'DM Sans',sans-serif;cursor:pointer}
+.lgx .lgn{margin-top:22px;color:var(--mute);font-size:15px}
+.lgx .lgn a{color:var(--gold)}
+.lgx .demo{margin-top:16px;font-size:12px;color:var(--mute)}
+.lgx a:focus-visible,.lgx button:focus-visible,.lgx input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+@media (prefers-reduced-motion: reduce){.lgx .lg-bgs img{transition:none;transform:none}}

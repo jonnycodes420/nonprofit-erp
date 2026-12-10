@@ -184,3 +184,31 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   - `stewardship_debt` — donors weighted by (days since last meaningful contact) × (giving significance), summed across the portfolio. Up = donors are going quiet relative to what they've given.
   - `first_touch_delay` — average days between a donor's first gift and their first personal (non-gift) touch. Up = new donors waiting longer for a human response.
   Both are computed live on every `GET /metrics/stewardship-summary` call (never served stale-only) and featured as a headline number on the home screen (Dashboard.jsx), not buried in a stat grid. When building the next feature that's really answering an anxiety rather than reporting a fact, reach for this pattern — a real formula + a trend — before reaching for a plain count or dollar total.
+
+## Marketing site (LANDING-6)
+
+Read this when you touch `client/src/marketing/` or `/login`.
+
+- **The four-colour rule is the app's, unchanged.** The marketing site (stewardapp.dev's public pages)
+  and the `/login` page use their own palette, decided by Jonathan on 9 Dec 2026:
+  ink `#0A120C` (the bands alternate with `#0F1A12`), cream `#F0EDE6`, emerald `#0D5C3A`, deep green
+  `#2E7A50`, gold `#C9A84C`, muted text `#A9B5AD`.
+- **The brand guard is scoped, not loosened.** `tests/brand-allowlist.test.js` skips `client/src/marketing/`
+  only (`SCOPED_OUT`), and asserts that the app's components and pages are still scanned. `/login` is
+  covered because its look lives in `marketing/front/LoginLook.jsx` and `login.css`; `LoginPage.jsx`
+  itself holds no colour.
+- **Type:** DM Serif Display (italics carry the gold emphasis) and DM Sans, self-hosted from
+  `client/public/fonts/`. No Google Fonts, on any page.
+- **The wordmark is the word "Steward"**, and it cycles white → gold → deep green.
+- **One shell:** `marketing/front/Shell.jsx` draws the nav (Who we are, How we help, The Steward way;
+  then Book a conversation and, at the far right, Log in), the page fade (a 460px circle of three
+  photos under "Steward" in a thin gold ring, ~0.36s in and ~0.26s out; once per session, ~1.3s,
+  before the first page), the magnetic Book buttons and the footer. `prefers-reduced-motion` turns all of it off.
+- **Every "Book a conversation" goes to `/book`,** which books through the SlotPicker adapter
+  (`booking/slots.jsx`). With no live times the card opens SlotPicker inline with name and email filled
+  in; this overrides HONEST-4 item 7's "never the embed".
+- **No customer's name, words or logo in the repo.** "In their words" reads `/public/site-partners`, which a
+  super-admin fills on `/ops → Site partners`; it hides on every page when empty. Only a figure marked
+  there counts up.
+- **Photos:** `marketing/front/pics.jsx` lists each 2x crop with the widths on disk; `srcset` never asks a
+  file to fill a slot wider than itself. Credits are in `assets/stock/LICENSES.md`, "The website's crops".

@@ -23,7 +23,7 @@ import { ARTICLES } from "./articles/index.js";
 import { GLOSSARY, GLOSSARY_UPDATED } from "./data/glossary.js";
 import HELP_ARTICLES from "../../../shared/help/articles.json" with { type: "json" };   // SPLIT-6: help is data
 import HELP_DOCS from "../../../shared/help/docs.json" with { type: "json" };   // SUPPORT-1: docs/help/*.md
-import { PILLAR, VISION, UNDER } from "./data/messaging.js";
+import { PILLAR, VISION } from "./data/messaging.js";
 
 // Titles drop the headline markup. The copy uses only <b>, <em> and <br>.
 const plain = s => s.replace(/<\/?(?:b|em|br)\s*\/?>/g, "");
@@ -31,13 +31,19 @@ const T = h => "Steward · " + plain(h);
 // A search snippet: the whole sentence when it fits, else cut at a word.
 const clip = (s, n = 158) => s.length <= n ? s : s.slice(0, s.lastIndexOf(" ", n - 1)).replace(/[,;:]$/, "") + "…";
 
-export const HOME_TITLE = "Steward · Raise more from the people who already believe in you";
+export const HOME_TITLE = "Steward · Steward your relationships, resources and time";
 // A page that opens with a pillar is titled "<page> · <the pillar>".
 const P = (name, n) => name + " · " + PILLAR[n].t.replace(/\.$/, "");
 
 export const ROUTES = [
+  // LANDING-6: the front door. Home, then the four tabs: Who we are, How we help, The Steward way
+  // and Talk with us (/book). Every other page left the nav and stays here, live and in the sitemap.
   { path: "/", page: "home", title: HOME_TITLE,
-    description: UNDER + " The institutional memory of generosity, for small nonprofits." },
+    description: "Steward serves the nonprofits that serve others, with a donor CRM, coaching and training, so your mission can thrive and no relationship falls through the cracks." },
+  { path: "/how-we-help", page: "howWeHelp", title: "Steward · How we help · We come alongside you",
+    description: "A state-of-the-art CRM with a managed, white-glove migration, plus coaching and training, shaped around what your community needs to thrive." },
+  { path: "/steward-way", page: "stewardWay", title: "Steward · The Steward way · We listen first",
+    description: "How we coach and how we teach: an assessment, the process, a growth plan of your own, and walking it with you. Best practices and design thinking for nonprofits." },
 
   { path: "/platform", page: "platform", title: T("One calm place for the whole office."), description: "Donors, gifts, events, volunteers, email and month end, on one record that watches itself. Steward tells you who needs you each morning, and every number opens to the people behind it." },
   { path: "/crm", page: "crm", title: P("Steward CRM", 1), description: PILLAR[1].short + " When you ask why, it shows the reasons in dollars." },
@@ -68,11 +74,11 @@ export const ROUTES = [
   { path: "/subprocessors", page: "subprocessors", title: T("Who else touches your data."), description: "Every company that receives your organization's or your donors' information when you use Steward, what it gets and why." },
   { path: "/your-data", page: "yourData", title: T("Your data, and your donors' data."), description: "How to take everything with you, answer a donor who asks what you hold, and erase a donor who asks to be forgotten." },
   { path: "/dpa", page: "dpa", title: T("Data processing agreement."), description: "Our data processing agreement, published once an attorney has reviewed it." },
-  { path: "/about", page: "about", title: P("About Steward", 6), description: PILLAR[6].short + " Questions reach the founder, by email or on a call." },
+  { path: "/about", page: "about", title: "Steward · Who we are · Helping you steward what has been entrusted to you", description: "Our vision, what we believe and who you'll work with: Steward serves nonprofits through software, coaching and training, from Wilmore, Kentucky." },
   { path: "/partners", page: "partners", title: T("Bring Steward to the nonprofits you advise."), description: "Fundraising consultants, coaches and agencies refer and set up Steward for their clients. Partners earn a share of revenue and get a direct line to the founder." },
   { path: "/contact", page: "contact", title: T("Talk to a person."), description: "Questions about Steward, a move, pricing or a partnership. Email goes straight to the founder." },
   // ONBOARD-4 item 3: the website's one action. /demo (the old form) redirects here (vercel.json, and main.jsx for a click inside the app).
-  { path: "/book", page: "book", title: "Steward · Book a call · Bring one question about your donors", description: "Book a 20-minute call with the person who built Steward. Bring your donor file and one question about it; pricing and setup come on the call." },
+  { path: "/book", page: "book", title: "Steward · Book a conversation · Talk with us", description: "Sit with us for half an hour. Tell us about your people, and we'll tell you honestly how we can serve you. Pick a time on Jonathan's calendar." },
 
   { path: "/resources", page: "resources", title: T("Learn from people who've done the work."), description: "Guides, templates, free tools and the research behind them, for development teams of one to five." },
   { path: "/guides", page: "guides", title: T("Practical guides for small teams."), description: "Plans you can run this month, written for a development office of one to five people." },

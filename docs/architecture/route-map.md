@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1903 routes · 286 screens · 0 Two sources rows
+1909 routes · 286 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1993,6 +1993,17 @@ None.
 | `GET /sheets/board-reports` | `routes/sheets.js` | the handler itself |
 | `POST /sheets/board-reports` | `routes/sheets.js` | the handler itself |
 | `POST /sheets/read` | `routes/sheets.js` | the handler itself |
+
+## site
+
+| Route | Registered in | Computed by |
+|---|---|---|
+| `GET /ops/site-partners` | `server/site/sitePartnerRoutes.js` | `server/site/sitePartners.js` opsView() |
+| `POST /ops/site-partners/logos` | `server/site/sitePartnerRoutes.js` | `server/site/sitePartners.js` addLogo() |
+| `DELETE /ops/site-partners/logos/:id` | `server/site/sitePartnerRoutes.js` | `server/site/sitePartners.js` removeLogo() |
+| `PUT /ops/site-partners/quote` | `server/site/sitePartnerRoutes.js` | `server/site/sitePartners.js` saveQuote() |
+| `GET /public/site-partners` | `server/site/sitePartnerRoutes.js` | `server/site/sitePartners.js` publicView() |
+| `GET /public/site-partners/logos/:file` | `server/site/sitePartnerRoutes.js` | `server/site/sitePartners.js` logoPng() |
 
 ## stockPhotos
 

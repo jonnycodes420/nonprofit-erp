@@ -137,15 +137,23 @@ const EXCLUDE = new Set([
   "components/Events.jsx", "components/Board.jsx", "components/Volunteers.jsx",
   "components/Programs.jsx", "components/AnnualFund.jsx",
 ]);
+// LANDING-6 (Jonathan, 9 Dec): the marketing site (client/src/marketing/) has its own palette and
+// is out of this guard's scope; its colours are recorded in docs/decisions/design-system.md,
+// "Marketing site (LANDING-6)". The app's four-colour rule is unchanged: every other file under
+// client/src is still scanned, and the guard below proves the app is still in scope.
+const SCOPED_OUT = /^marketing\//;
 const files = [];
 (function walk(dir) {
   for (const f of fs.readdirSync(path.join(ROOT, "src", dir))) {
     const rel = dir ? dir + "/" + f : f;
     const full = path.join(ROOT, "src", rel);
     if (fs.statSync(full).isDirectory()) walk(rel);
-    else if (/\.(jsx|js|css)$/.test(f) && !EXCLUDE.has(rel)) files.push(rel);
+    else if (/\.(jsx|js|css)$/.test(f) && !EXCLUDE.has(rel) && !SCOPED_OUT.test(rel)) files.push(rel);
   }
 })("");
+
+ok("LANDING-6: only client/src/marketing/ is scoped out; the app (components, pages, ops) is still scanned",
+  files.includes("components/shared.jsx") && files.includes("pages/OpsPage.jsx") && files.some(f => f.startsWith("components/")) && !files.some(f => f.startsWith("marketing/")));
 
 // ── 5) The allowlist check ──
 const violations = [];

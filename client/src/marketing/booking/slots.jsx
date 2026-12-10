@@ -32,6 +32,17 @@ export function slotsUrl({ name, email }, host) {
   return u.toString();
 }
 
+// LANDING-6: the tool's own calendar link with what she typed filled in, for the new-tab fallback
+// beside "Times didn't load" (only the provider's own links are prefilled; anything else is unchanged).
+export function prefilled(link, { name, email }) {
+  let u = null;
+  try { u = new URL(link); } catch { return link; }
+  if (u.origin !== BOOKING.origin) return link;
+  if (name) u.searchParams.set("name", name);
+  if (email) u.searchParams.set("email", email);
+  return u.toString();
+}
+
 // The provider says when a time was booked; the page only thanks her. Nothing is written from it.
 function useBooked(onBooked) {
   useEffect(() => {

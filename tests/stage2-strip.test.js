@@ -81,7 +81,7 @@ async function look(page, url) {
       await page.goto(APP + "/", { waitUntil: "load" });
       await page.waitForSelector("#steward-staging-strip");
       await page.mouse.wheel(0, 1500); await page.waitForTimeout(300);
-      const cover = await page.evaluate(() => { const h = document.querySelector(".mk .hdr"); const s = document.getElementById("steward-staging-strip"); return h && { hdrTop: Math.round(h.getBoundingClientRect().top), stripBottom: Math.round(s.getBoundingClientRect().bottom) }; });
+      const cover = await page.evaluate(() => { const h = document.querySelector(".fd.nav, .mk .hdr"); const s = document.getElementById("steward-staging-strip"); return h && { hdrTop: Math.round(h.getBoundingClientRect().top), stripBottom: Math.round(s.getBoundingClientRect().bottom) }; });
       ok("§2 scrolled, the site's header sits below the strip, not under it", cover && cover.hdrTop >= cover.stripBottom && cover.stripBottom === 24, cover);
       await page.evaluate(() => { document.title = "A page's own title"; });
       await page.waitForTimeout(50);
