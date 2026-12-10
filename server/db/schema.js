@@ -120,6 +120,7 @@ async function runSchemaInit(pool) {
   await require("./ddl/safe3").run(pool);   // SAFE-3: Stripe's refusal on the org, Mark sent batches
   await require("./ddl/safe4").run(pool);   // SAFE-4: who skipped a thank-you; a membership cancelled at term end
   await require("./ddl/money3thanks").run(pool);   // MONEY-3 item 6: why a draft left with its task; what a deceased mark retired
+  await require("./ddl/members3").run(pool);   // MEMBERS-3: the one highlighted membership level
 // SPLIT-2 db.js piece 49
 }
 // SPLIT-2 end

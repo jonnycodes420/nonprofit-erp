@@ -156,7 +156,8 @@ app.get("/org/:orgSlug/volunteer-page/:pageSlug/public", donateLimiter, wrap(asy
 app.get("/org/:orgSlug/membership-page/:pageSlug/public", donateLimiter, wrap(async (req, res) => {
   await MB_READY;
   const MP = require("../memberships/membershipPage");
-  const [org] = await query(`SELECT o.id, o.name, o.org_slug, ${GIVE_THEME_COLS} FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.org_slug = ?`,
+  const [org] = await query(`SELECT o.id, o.name, o.org_slug, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
+            ${GIVE_THEME_COLS} FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.org_slug = ?`,
     [req.params.orgSlug]);
   if (!org) return res.status(404).json({ error: "not_found", message: "This page could not be found." });
   const [page] = await query(`SELECT id, title, slug, published, image_url, image_meta, design FROM giving_pages
@@ -168,7 +169,9 @@ app.get("/org/:orgSlug/membership-page/:pageSlug/public", donateLimiter, wrap(as
   res.json({ org: { id: org.id, name: String(org.display_name || "").trim() || org.name, slug: org.org_slug },
     theme: await pageBrand(org), page: { id: page.id, title: page.title, slug: page.slug, pageTheme: await pageThemeOf(page),
       cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null }, widgets,
-    data: { levels: levels.map(publicLevelPayload), members: showsCount ? { count: await MP.memberCount(org.id), sentence: MP.MEMBER_SENTENCE } : null } });
+    data: { levels: levels.map(publicLevelPayload),
+      join: (({ open, sentence }) => ({ open, sentence }))(require("../memberships/embed").joinState(org, levels.length, String(org.display_name || "").trim() || org.name)),   // MEMBERS-3
+      members: showsCount ? { count: await MP.memberCount(org.id), sentence: MP.MEMBER_SENTENCE } : null } });
 }));
 // The brand a page draws with, and the footer's facts. A placeholder EIN never
 // reaches a public page (WALKB-1).
@@ -556,7 +559,8 @@ function publicLevelPayload(l) {
   const p = membershipLevelPayload(l);
   return { id: p.id, name: p.name, price: p.price, fmv: p.fmv, deductible: p.deductible, term: p.term, termLabel: p.termLabel,
            priceSuffix: p.priceSuffix, description: p.description, scope: p.scope, benefits: p.benefits,
-           autoRenew: !!p.autoRenewFrequency, autoRenewFrequency: p.autoRenewFrequency, picture: p.picture };
+           autoRenew: !!p.autoRenewFrequency, autoRenewFrequency: p.autoRenewFrequency, picture: p.picture,
+           highlighted: l.highlighted === true };   // MEMBERS-3: the admin's one highlighted level
 }
 
 // PARITY-2 Part 1: THE MEMBERSHIP PAGE (`/give/:orgSlug?memberships`). Every
@@ -565,15 +569,25 @@ function publicLevelPayload(l) {
 app.get("/org/:orgSlug/memberships/public", wrap(async (req, res) => {
   await MB_READY;
   const [org] = await query(
-    `SELECT o.id, o.name, ps.membership_cover, ${GIVE_THEME_COLS} FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.org_slug=?`,
+    `SELECT o.id, o.name, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
+            ps.membership_cover, ${GIVE_THEME_COLS} FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.org_slug=?`,
     [req.params.orgSlug]);
   if (!org) return res.status(404).json({ error: "Not found" });
-  const levels = await query(
+  const all = await query(
     `SELECT * FROM membership_levels WHERE org_id=? AND active IS NOT FALSE AND hidden IS NOT TRUE
       ORDER BY position, price, name`, [org.id]);
-  res.json({ orgName: String(org.display_name || "").trim() || org.name, slug: req.params.orgSlug,
+  // MEMBERS-3: `?level=<id>` (the embed line's data-level) narrows the page to ONE level, and only
+  // to one this org has for sale and on show. Another org's id, a hidden one or a retired one is
+  // refused here, by the server, never left to the page to filter.
+  const want = req.query.level ? String(req.query.level) : null;
+  const levels = want ? all.filter(l => l.id === want) : all;
+  if (want && !levels.length) return res.status(404).json({ error: "Not found" });
+  const orgName = String(org.display_name || "").trim() || org.name;
+  res.json({ orgName, slug: req.params.orgSlug,
     theme: giveThemePayload(org), portalSignIn: org.portal_enabled === true,
     cover: org.membership_cover || null,   // FIX-41: the membership page's cover photo
+    // MEMBERS-3 item 5: Join is drawn only when it can work; otherwise one sentence says why.
+    join: (({ open, sentence }) => ({ open, sentence }))(require("../memberships/embed").joinState(org, all.length, orgName)),
     levels: levels.map(publicLevelPayload) });
 }));
 }

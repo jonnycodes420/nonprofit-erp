@@ -34,7 +34,8 @@ import PortalBanner, { PORTAL_HEADER_RATIO } from "../components/PortalBanner";
 // said once and read by this page AND the editor's preview of it.
 import { resolvePageTheme } from "../../../shared/pageTheme.js";
 import { PageNotOpen } from "./OrgBrandHeader";   // FLOWS-13 item 2: "Not open yet" still says whose page it is
-import { GiftConfirmation } from "./GiftConfirmation";   // HONEST-9 item 1: the amount, the org and a reference
+import { GiftConfirmation } from "./GiftConfirmation";
+import JoinedWelcome from "./JoinedWelcome";   // MEMBERS-3 item 3: the membership, the card and Your page   // HONEST-9 item 1: the amount, the org and a reference
 import { ProgressBar, ExampleNote } from "./giveParts";   // HONEST-3: the bar moved out; the demo's example line
 import { layoutFor, storyParagraphs, impactFor as designImpact, trustLines, waysLines, READ_MORE_AFTER } from "../../../shared/givingPageDesign.js";
 
@@ -890,7 +891,7 @@ export default function Donate({ preview = null }) {
     const params = new URLSearchParams(window.location.search);
     if (params.get("donated") === "true" || params.get("joined") === "1") {
       setDonated(true); setGiftSession(params.get("s") || "");
-      setJoined(params.get("joined") === "1");
+      setJoined(params.get("joined") === "1" ? { back: params.get("back") || "" } : false);   // MEMBERS-3: and where they came from
       setRecurringBack(params.get("r") === "1");
       window.history.replaceState({}, "", basePath);
     }
@@ -1236,10 +1237,7 @@ export default function Donate({ preview = null }) {
           wants to know next: that a receipt is coming. */}
       {!joined && giftSession ? <GiftConfirmation api={API} orgSlug={orgSlug} sessionId={giftSession} color={T.ink} /> : null}
       {joined ? (
-        <div className="thanks-joined" style={{ fontSize: 16, color: T.ink2, maxWidth: 420, lineHeight: 1.6 }}>
-          You are a member of <strong>{org.name}</strong>. Thank you for joining.
-          {receiptComing ? " Your receipt is on its way to your email, and it says how much of the membership is tax-deductible." : ""}
-        </div>
+        <JoinedWelcome api={API} orgSlug={orgSlug} orgName={org.name} th={th} sessionId={giftSession} back={joined.back} receiptComing={receiptComing} />
       ) : thanks.fromTheOrg ? (
         <div className="thanks-own-words" style={{ fontSize: 16, color: T.ink2, maxWidth: 420, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
           {thanks.message}

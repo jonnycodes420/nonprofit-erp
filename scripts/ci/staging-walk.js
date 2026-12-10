@@ -23,6 +23,10 @@
 //                      (Typing card 4242 on Stripe's page is not automated: it challenges a robot browser.)
 //                      Always cleaned up after (the Checkout expired, any subscription canceled, the test
 //                      customer deleted, the walk org's billing columns back to the snapshot), pass or fail
+//  10. a membership     MEMBERS-3: the staging-only host page (API /embed-demo.html, another origin) pastes
+//      on another site  the one embed line for the walk org; its levels draw inside the frame at 1440 and
+//                       390, and Join (a made-up supporter) opens Stripe's Checkout in the TOP window, never
+//                       inside the frame. Nothing is paid. A level the walk made for this is removed after.
 //
 // It writes only to the walk org (made-up people, seeded by scripts/ops/staging-seed.js),
 // never to the demo org Muse walks. It REFUSES to walk anything whose /health
@@ -191,10 +195,58 @@ async function main() {
     // 9. ORDER-3: an order, the whole way, in Stripe test mode
     await orderLeg(token, page);
     await orderLegNewOrg(token, page);   // ORDER-4: the same, for an organization that never used Steward
+    await membershipEmbedLeg(token, pw);   // MEMBERS-3: the membership levels framed on another site
   } finally { if (browser) await browser.close().catch(() => {}); }
 
   // 8. GATE-1: the role checks, as the officer (staff without Major Gifts)
   await officerChecks(pw);
+}
+
+// 10. MEMBERS-3 · THE MEMBERSHIP PAGE ON ANOTHER SITE. An anonymous supporter, in a browser of their own.
+async function membershipEmbedLeg(token, pw) {
+  if (!pw) { step("10 a membership page on another site: the browser is there", false, "no browser"); return; }
+  const lv = await call("GET", "/membership-levels", token);
+  const forSale = ((lv.body && lv.body.levels) || []).filter(l => l.active && !l.hidden);
+  let made = null;
+  if (!forSale.length) {
+    const c = await call("POST", "/membership-levels", token, { name: "Walk Friend", price: 25, fmv: 0, term: "12_months", scope: "individual", benefits: ["A made-up benefit"] });
+    if (!step("10 the walk org has a level for sale", c.status === 201 && c.body && c.body.id, `POST /membership-levels answered ${c.status}`)) return;
+    made = c.body.id;
+  }
+  let browser = null;
+  try {
+    browser = await pw.chromium.launch();
+    for (const width of [1440, 390]) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, serviceWorkers: "block" });
+      const page = await ctx.newPage(); const trouble = [];
+      page.on("pageerror", e => trouble.push("threw: " + e.message.slice(0, 140)));
+      await page.goto(API + "/embed-demo.html", { waitUntil: "load", timeout: 60000 });
+      const frame = page.frameLocator('iframe[data-steward-form^="memberships:"]');
+      const cards = frame.locator('[data-testid="membership-card"]');
+      await cards.first().waitFor({ timeout: 30000 }).catch(() => {});
+      const n = await cards.count();
+      const h = await page.locator('iframe[data-steward-form^="memberships:"]').first().evaluate(el => parseInt(el.style.height, 10) || 0).catch(() => 0);
+      step(`10 the levels draw inside a frame on another site at ${width}`, n > 0 && h >= 120 && !trouble.length,
+        `${n} level cards, the frame ${h}px tall${trouble.length ? "; " + trouble[0] : ""}`);
+      if (width === 1440 && n > 0) {
+        const card = cards.first();
+        await card.locator('[data-testid="membership-join"]').click();
+        await card.locator('input[aria-label="First name"]').fill("Walk");
+        await card.locator('input[aria-label="Last name"]').fill("Supporter");
+        await card.locator('input[aria-label="Email"]').fill(`walk.member+${(SHA || "local").slice(0, 7)}@walk.staging.invalid`);
+        const nav = page.waitForRequest(r => /checkout\.stripe\.com/.test(r.url()) && r.isNavigationRequest(), { timeout: 30000 }).catch(() => null);
+        await card.locator('button[type="submit"]').click();
+        const r = await nav;
+        step("10 Join opens Stripe's Checkout in the top window, not inside the frame", !!r && r.frame() === page.mainFrame(),
+          !r ? "no navigation to Stripe after Pay" : "Stripe was opened inside the frame, where it cannot draw");
+      }
+      await ctx.close();
+    }
+  } catch (e) { step("10 the membership leg ran to the end", false, e.message.slice(0, 160)); }
+  finally {
+    if (browser) await browser.close().catch(() => {});
+    if (made) { const d = await call("DELETE", `/membership-levels/${made}`, token); step("10 cleanup: the walk's level is removed", d.status === 200, `DELETE answered ${d.status}`); }
+  }
 }
 
 async function messyImport(token) {
@@ -407,7 +459,7 @@ async function officerChecks(pw) {
 function summaryLine(list) {
   const failed = list.filter(s => !s.ok);
   if (!list.length) return "The walk did not run.";
-  if (!failed.length) return `All ${list.length} checks passed: sign in, Home, a profile, a gift, imports and their undo, a report, an order${skips.length ? `; skipped: ${skips.map(x => x.name.replace(/^\d+ /, "")).join(", ")}` : list.some(s => /^8 /.test(s.name)) ? ", the officer's roles" : ""}.`.slice(0, 140);
+  if (!failed.length) return `All ${list.length} checks passed: sign in, Home, a profile, a gift, imports and their undo, a report, an order, a framed membership page${skips.length ? `; skipped: ${skips.map(x => x.name.replace(/^\d+ /, "")).join(", ")}` : list.some(s => /^8 /.test(s.name)) ? ", the officer's roles" : ""}.`.slice(0, 140);
   return `${failed.length} of ${list.length} failed. First: ${failed[0].name}: ${failed[0].why}`.slice(0, 140);
 }
 
@@ -422,4 +474,4 @@ if (require.main === module) {
       process.exit(ok ? 0 : 1);
     });
 }
-module.exports = { summaryLine, csvGrid };
+module.exports = { summaryLine, csvGrid, membershipEmbedLeg, steps };

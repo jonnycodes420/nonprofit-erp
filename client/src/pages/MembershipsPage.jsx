@@ -35,13 +35,23 @@ function fmtPrice(n) {
 }
 const RENEW_WORD = { annual: "each year", monthly: "each month" };
 
+// MEMBERS-3 item 3: inside ANY frame (embed.js's, or the plain iframe code from
+// Share), Stripe's page must open at the TOP: Stripe refuses to draw inside a
+// frame, and a supporter was left looking at a grey skeleton. A frame may move
+// the top window on the supporter's own click (`allow-top-navigation-by-user-
+// activation`); if a browser refuses anyway, the card shows a link to tap.
+const framed = () => { try { return window.top !== window.self; } catch { return true; } };
+// Where "Back to …" on the welcome points: the host page as the browser told the
+// frame (document.referrer, usually the origin). Never read from the host page.
+const hostPage = () => { try { return framed() && document.referrer ? document.referrer : ""; } catch { return ""; } };
+
 function deductibleSentence(l) {
   return l.fmv > 0
     ? `${fmtPrice(l.fmv)} of each payment is the value of what members receive, so ${fmtPrice(l.deductible)} is tax-deductible.`
     : "All of it is tax-deductible.";
 }
 
-export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember }) {
+export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, closed = false }) {
   const [open, setOpen] = useState(false);
   const [firstName, setFirstName] = useState(prefill?.firstName || "");
   const [lastName, setLastName] = useState(prefill?.lastName || "");
@@ -49,6 +59,7 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember }) {
   const [autoRenew, setAutoRenew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [manual, setManual] = useState("");   // MEMBERS-3: the tap-to-continue link when the browser held the top
   // A signed-in visitor's own details arrive after the page has drawn.
   useEffect(() => {
     if (!prefill) return;
@@ -70,10 +81,13 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember }) {
     try {
       const r = await fetch(`${API}/donate/${orgSlug}`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ membershipLevelId: l.id, firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(),
-          frequency: autoRenew && l.autoRenewFrequency ? l.autoRenewFrequency : "once" }) });
+          frequency: autoRenew && l.autoRenewFrequency ? l.autoRenewFrequency : "once", backTo: hostPage() || undefined }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "Something went wrong.");
-      window.location.href = j.url;
+      if (!framed()) { window.location.href = j.url; return; }
+      try { window.top.location.href = j.url; } catch { /* the browser refused: the link below */ }
+      // Navigating the top unloads this frame. If we are still here, the browser held it.
+      setTimeout(() => { setManual(j.url); setBusy(false); }, 1500);
     } catch (e2) { setErr(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
   }
 
@@ -82,9 +96,13 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember }) {
   const btn = { background: th.button, color: th.buttonFg, border: "none", borderRadius: 10, padding: "12px 16px", minHeight: 44,
                 fontSize: 15, fontWeight: 700, cursor: busy ? "wait" : "pointer", fontFamily: th.sans, width: "100%" };
   return (
-    <div data-testid="membership-card" data-level={l.id}
-      style={{ ...card, padding: 22, display: "flex", flexDirection: "column", gap: 10, minWidth: 0,
-               border: mine ? `2px solid ${th.primary}` : card.border }}>
+    <div data-testid="membership-card" data-level={l.id} data-highlighted={l.highlighted ? "1" : undefined}
+      style={{ ...card, padding: 22, display: "flex", flexDirection: "column", gap: 10, minWidth: 0, position: "relative",
+               border: mine || l.highlighted ? `2px solid ${th.primary}` : card.border,
+               boxShadow: l.highlighted ? "0 10px 30px rgba(15,26,18,0.10)" : card.boxShadow }}>
+      {l.highlighted && !mine && (
+        <span data-testid="membership-recommended" style={{ position: "absolute", top: -12, left: 20, background: th.button, color: th.buttonFg, borderRadius: 999,
+          padding: "3px 12px", fontSize: 11.5, fontWeight: 700, letterSpacing: "0.02em", lineHeight: "18px" }}>Recommended</span>)}
       {l.picture && <div style={{ width: 96 }}><Picture value={l.picture} alt={l.name} ratio="1 / 1" radius={10} width={240} testid="level-picture" /></div>}
       <div style={{ fontSize: 22, color: T.ink, fontFamily: th.serif, lineHeight: 1.2 }}>{l.name}</div>
       <div style={{ fontSize: 15, color: T.ink }}>
@@ -99,11 +117,16 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember }) {
         </div>)}
       {l.description ? <div style={{ fontSize: 15, color: T.ink2, lineHeight: 1.55 }}>{l.description}</div> : null}
       {l.benefits.length > 0 && (
-        <ul style={{ margin: 0, paddingLeft: 20, fontSize: 14, color: T.ink, lineHeight: 1.6 }}>
-          {l.benefits.map((b, i) => <li key={i}>{b}</li>)}
+        <ul style={{ margin: 0, padding: 0, listStyle: "none", fontSize: 14, color: T.ink, lineHeight: 1.55, display: "flex", flexDirection: "column", gap: 4 }}>
+          {l.benefits.map((b, i) => (
+            <li key={i} style={{ display: "flex", gap: 8 }}><span aria-hidden="true" style={{ color: th.primary, fontWeight: 700 }}>✓</span><span>{b}</span></li>))}
         </ul>)}
       <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: "auto" }}>{deductibleSentence(l)}</div>
-      {(lifetimeHeld || (mine && mine.autoRenew)) ? null : !open ? (
+      {(lifetimeHeld || (mine && mine.autoRenew) || closed) ? null : manual ? (
+        <a data-testid="membership-continue" href={manual} target="_top" rel="noopener" style={{ ...btn, textAlign: "center", textDecoration: "none", boxSizing: "border-box" }}>
+          Continue to secure payment
+        </a>
+      ) : !open ? (
         <button type="button" data-testid="membership-join" onClick={() => setOpen(true)} style={btn}>
           {actionLabel}
         </button>
@@ -162,6 +185,7 @@ export default function MembershipsPage({ orgSlug, th, BASE, card, portalBase, s
   if (err) return <div style={BASE}><div style={{ ...card, padding: 28, color: T.ink }}>{err}</div></div>;
   if (!data) return <div style={BASE}><div style={{ color: T.ink3, fontSize: 14 }}>Loading…</div></div>;
   const mine = me?.membership || null;
+  const closed = !!(data.join && data.join.open === false);   // MEMBERS-3 item 5
   const pageUrl = `${window.location.origin}/give/${orgSlug}?memberships`;
   return (
     <div style={BASE}>
@@ -184,13 +208,15 @@ export default function MembershipsPage({ orgSlug, th, BASE, card, portalBase, s
           </p>
           <div style={{ marginTop: 12, display: "flex", justifyContent: "center" }}>{signIn}</div>
         </div>
+        {closed && data.levels.length > 0 && (
+          <div data-testid="membership-closed" role="status" style={{ ...card, padding: "14px 18px", color: T.ink, textAlign: "center", marginBottom: 16, fontSize: 15 }}>{data.join.sentence}</div>)}
         {!data.levels.length ? (
-          <div style={{ ...card, padding: 24, color: T.ink, textAlign: "center" }}>Memberships are not open right now.</div>
+          <div data-testid="membership-closed" style={{ ...card, padding: 24, color: T.ink, textAlign: "center" }}>{(data.join && data.join.sentence) || "Memberships are not open right now."}</div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 16, alignItems: "stretch" }}>
             {data.levels.map(l => (
               <LevelCard key={l.id} l={l} th={th} card={card} orgSlug={orgSlug} prefill={me?.prefill || null}
-                mine={mine && mine.levelId === l.id ? mine : null} isMember={!!mine} />))}
+                mine={mine && mine.levelId === l.id ? mine : null} isMember={!!mine} closed={closed} />))}
           </div>
         )}
         {mine && !data.levels.some(l => l.id === mine.levelId) && (

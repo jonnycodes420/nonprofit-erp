@@ -4,6 +4,13 @@
  *
  *   <script src="https://www.stewardapp.dev/embed.js" data-form="gp_xxx"></script>
  *
+ * MEMBERS-3 · AND A SECOND MODE, the org's membership levels (optionally one level):
+ *
+ *   <script src="https://www.stewardapp.dev/embed.js" data-memberships="org-slug" data-level="mbl_xxx"></script>
+ *
+ * Same frame, same sandbox, same one-way height message and the same two checks
+ * on it. Only the address framed and the id the height message carries differ.
+ *
  * It creates a SANDBOXED iframe where the script tag stands, points it at
  * Steward's own origin, and lets it size itself to its content.
  *
@@ -33,13 +40,17 @@
   if (!tag) {
     // A bundler or a tag manager can strip currentScript. Fall back to the last
     // matching script on the page, which is this one while it is still running.
-    var all = document.querySelectorAll("script[data-form]");
+    var all = document.querySelectorAll("script[data-form], script[data-memberships]");
     tag = all.length ? all[all.length - 1] : null;
   }
   if (!tag) return;
 
-  var formId = tag.getAttribute("data-form");
-  if (!formId || !/^[A-Za-z0-9_-]{1,64}$/.test(formId)) {
+  var ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+  var orgSlug = tag.getAttribute("data-memberships");
+  var levelId = tag.getAttribute("data-level");
+  // The id the frame's height message must carry: the form id, or "memberships:<org>".
+  var formId = orgSlug ? "memberships:" + orgSlug : tag.getAttribute("data-form");
+  if (orgSlug ? (!ID_RE.test(orgSlug) || (levelId && !ID_RE.test(levelId))) : (!formId || !ID_RE.test(formId))) {
     // A malformed id renders nothing at all rather than a broken box on somebody
     // else's page. It is a paste error and the Settings screen is where it is fixed.
     return;
@@ -73,8 +84,16 @@
   } catch (e) { tags = ""; }
 
   var frame = document.createElement("iframe");
-  frame.src = origin + "/embed/" + encodeURIComponent(formId) + tags;
-  frame.title = "Donation form";
+  if (orgSlug) {
+    // The level rides as its own parameter, after the tags, so a host page's UTM
+    // keys and the level never collide.
+    var lv = levelId ? (tags ? "&" : "?") + "level=" + encodeURIComponent(levelId) : "";
+    frame.src = origin + "/embed/memberships/" + encodeURIComponent(orgSlug) + tags + lv;
+    frame.title = "Membership levels";
+  } else {
+    frame.src = origin + "/embed/" + encodeURIComponent(formId) + tags;
+    frame.title = "Donation form";
+  }
   frame.loading = "lazy";
   frame.setAttribute("scrolling", "no");
   // THE SANDBOX. `allow-scripts` and `allow-same-origin` are what the form needs
