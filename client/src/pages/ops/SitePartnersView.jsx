@@ -73,7 +73,7 @@ export default function SitePartnersView() {
       <label style={LBL} htmlFor="sp-who">Who said it</label>
       <input id="sp-who" value={q.who} onChange={e => setQ({ ...q, who: e.target.value })} placeholder="First name, organization" style={INP} />
       <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
-        <button style={{ ...BTN, opacity: busy ? 0.7 : 1 }} disabled={busy || !goldOk} onClick={() => saveQuote(q)} data-testid="sp-save">Save the quote</button>
+        <button style={{ ...BTN, opacity: busy ? 0.7 : 1 }} disabled={busy || !goldOk} title={!goldOk ? "The gold words must be the quote's last words" : undefined} onClick={() => saveQuote(q)} data-testid="sp-save">Save the quote</button>
         {data.shown && <button style={SOFT} disabled={busy} onClick={() => saveQuote({ words: "", gold: "", who: "", figure: "" })} data-testid="sp-clear">Take the quote off the site</button>}
         {msg && <span role="status" style={{ fontSize: 12.5 }}>{msg}</span>}
       </div>
@@ -94,7 +94,7 @@ export default function SitePartnersView() {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 10, alignItems: "end" }}>
         <div><label style={LBL} htmlFor="sp-file">Logo file</label><input id="sp-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" onChange={e => setFile(e.target.files && e.target.files[0])} style={{ fontSize: 13 }} /></div>
         <div><label style={LBL} htmlFor="sp-alt">Alt text (the partner's name, as a screen reader says it)</label><input id="sp-alt" value={alt} onChange={e => setAlt(e.target.value)} style={INP} /></div>
-        <button style={{ ...BTN, opacity: busy || !file || alt.trim().length < 3 ? 0.6 : 1 }} disabled={busy || !file || alt.trim().length < 3} onClick={upload} data-testid="sp-upload">Upload</button>
+        <button style={{ ...BTN, opacity: busy || !file || alt.trim().length < 3 ? 0.6 : 1 }} disabled={busy || !file || alt.trim().length < 3} title={!file ? "Choose a logo file first" : alt.trim().length < 3 ? "Write the alt text first" : undefined} onClick={upload} data-testid="sp-upload">Upload</button>
       </div>
       {upMsg && <p role="status" style={{ fontSize: 12.5, margin: "8px 0 0" }}>{upMsg}</p>}
     </section>
