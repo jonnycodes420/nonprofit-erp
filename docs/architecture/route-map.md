@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1908 routes · 286 screens · 0 Two sources rows
+1909 routes · 286 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -302,11 +302,12 @@ None.
 | Route | Registered in | Computed by |
 |---|---|---|
 | `GET /admin/billing-diagnostic` | `routes/billing.js` | the handler itself |
-| `GET /admin/close-links` | `routes/billing.js` | `server/billing/closeLink.js` CLOSE_PLANS(), planAmountUsd()<br>→ `shared/numbers/orgTime.js` |
+| `GET /admin/close-links` | `routes/billing.js` | `server/billing/closeLink.js` CLOSE_PLANS(), planAmountUsd(), planInterval()<br>`server/billing/hubspotClose.js` status()<br>`server/billing/hubspotRoutes.js` listFields()<br>→ `shared/numbers/orgTime.js` |
 | `POST /admin/close-links` | `routes/billing.js` | `server/billing/closeMint.js` mintCloseLink() |
 | `GET /admin/data-integrity` | `routes/billing.js` | the handler itself |
 | `POST /admin/data-integrity/fix` | `routes/billing.js` | the handler itself |
 | `POST /admin/debug/sentry-test` | `routes/billing.js` | the handler itself |
+| `POST /admin/hubspot-close/run` | `server/billing/hubspotRoutes.js` | `server/billing/hubspotClose.js` status(), sync() |
 | `POST /admin/jobs/:id/retry` | `routes/billing.js` | `server/jobs/jobQueue.js` retry() |
 | `GET /admin/jobs/failed` | `routes/billing.js` | `server/jobs/jobQueue.js` deadJobs(), refreshHealth() |
 | `GET /admin/lost-and-found` | `routes/billing.js` | the handler itself |
@@ -2270,7 +2271,7 @@ None.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `POST /billing/webhook` | `routes/webhooks.js` | `server/admin/sales/quotes.js` cardSaved()<br>`server/billing/billingPlans.js` BILLING_PLAN_VALUES(), planFromSubscription()<br>`server/onboard/startComplete.js` onCheckoutCompleted()<br>`server/orgs/orgKind.js` monthlyCentsFromSubscription()<br>→ `shared/numbers/amount.js` |
+| `POST /billing/webhook` | `routes/webhooks.js` | `server/admin/sales/quotes.js` cardSaved()<br>`server/billing/billingPlans.js` BILLING_PLAN_VALUES(), planFromSubscription()<br>`server/billing/hubspotClose.js` onCheckoutCompleted(), onCheckoutExpired()<br>`server/onboard/startComplete.js` onCheckoutCompleted()<br>`server/orgs/orgKind.js` monthlyCentsFromSubscription()<br>→ `shared/numbers/amount.js` |
 | `POST /inbound-email` | `routes/webhooks.js` | `routes/grantMail.js` bccAttachmentLoader(), bccMessageId(), routeToFunderGrant()<br>`server/figures/engine.js` orgTz()<br>`server/money/capture.js`<br>`server/money/money.js`<br>`server/shared/clientSafe.js` privacyFor(), recordHold(), screenForStore()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/defaultFund.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /mailchimp/webhook/:secret` | `routes/webhooks.js` | the handler itself |
 | `POST /mailchimp/webhook/:secret` | `routes/webhooks.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |

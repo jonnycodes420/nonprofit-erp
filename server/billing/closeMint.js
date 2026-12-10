@@ -16,8 +16,14 @@ const { newId } = require("../shared/newId");
 let D = null;
 function configure(deps) { D = deps; }
 const configured = () => !!D;
+// CLOSE-1: the platform-billing Stripe client the close path uses, for the HubSpot sync's expiry check.
+const stripe = () => (D && D.billingStripe) || null;
 
-async function mintCloseLink({ body, actor }) {
+// CLOSE-1 item 2: `hubspot` is the deal a HubSpot-minted link belongs to
+// ({ dealId, dealName, ownerName, pipelineId }). It rides the same INSERT, so
+// close_links_one_per_hubspot_deal refuses a second link for one deal at the
+// moment the row is written. The /ops route passes none.
+async function mintCloseLink({ body, actor, hubspot = null }) {
   if (!D) throw new Error("closeMint: not configured (routes/billing.js mount() has not run)");
   const { query, run, billingStripe, billingCustomerColumn, validateOrgClose, validateCloseLink,
           planAmountUsd, planInterval, handleBillingConfigError, mintSigninKey, checkoutSessionParams,
@@ -186,10 +192,13 @@ async function mintCloseLink({ body, actor }) {
   try {
     const session = await billingStripe.checkout.sessions.create(params);
     await run(
-      `INSERT INTO close_links (id, org_name, contact_email, plan, stripe_session_id, checkout_url, created_by, created_by_name, target_org_id, signin_key_hash)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO close_links (id, org_name, contact_email, plan, stripe_session_id, checkout_url, created_by, created_by_name, target_org_id, signin_key_hash,
+                                hubspot_deal_id, hubspot_deal_name, hubspot_owner_name, hubspot_pipeline_id)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [closeLinkId, orgName, contactEmail, plan.id, session.id, session.url, actor.id, actor.name, targetOrg ? targetOrg.id : null,
-       targetOrg ? null : signin.hash]
+       targetOrg ? null : signin.hash,
+       hubspot ? String(hubspot.dealId) : null, hubspot ? hubspot.dealName || null : null,
+       hubspot ? hubspot.ownerName || null : null, hubspot ? hubspot.pipelineId || null : null]
     );
     console.log(`[close-link] ${closeLinkId} created for ${orgName} (${contactEmail}) on ${plan.id} by ${actor.name}`
       + (targetOrg ? ` - EXISTING org ${targetOrg.id}` : ""));
@@ -212,4 +221,4 @@ async function mintCloseLink({ body, actor }) {
   return out;
 }
 
-module.exports = { configure, configured, mintCloseLink };
+module.exports = { configure, configured, stripe, mintCloseLink };

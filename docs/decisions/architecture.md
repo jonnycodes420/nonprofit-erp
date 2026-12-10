@@ -380,6 +380,8 @@ Steward pivoted from a full 11-tab nonprofit ERP to a focused **retention/stewar
 - `STEWARD_CREDENTIAL_KEY` — **required before any organisation can connect a giving source** (BUILD-89S 89a). At least 32 characters (`openssl rand -base64 32`); seals provider API keys at rest with AES-256-GCM bound to the org id. **There is no fallback and no plaintext path**: unset, `seal()` throws, the connect route answers 503 and nothing is written, so the feature is unavailable rather than insecure. `GET /giving-sources/providers` reports `credentialsReady`. **Rotating it orphans every stored credential** — every source must be disconnected and connected again (no re-seal path yet; `BLOCKED-build89a.md`).
 - `RECOVERY_SECRET` — optional; signs the donor card-update link token (see "Recurring gift recovery"). Falls back to `JWT_SECRET` if unset — not a hard requirement to add, just lets that token family be rotated independently later
 
+- `HUBSPOT_PRIVATE_APP_TOKEN` — optional; a HubSpot private app token with deal read and write (CLOSE-1). Set, the worker reads deals in the stage "Send close link" every three minutes and mints their close links (`server/billing/hubspotClose.js`). Unset, nothing is read. `HUBSPOT_API_BASE` is the test stand-in seam (tests/shard.sh points it at the calendar mock's port under `/hubspot`); never set it on Railway.
+
 ### Frontend (Vercel / client/vercel.json)
 - `VITE_API_URL` — Railway backend URL
 - `VITE_SENTRY_DSN` — client error reporting (build-time; baked into the bundle, not a runtime secret)

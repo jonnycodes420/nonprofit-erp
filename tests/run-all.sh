@@ -39,6 +39,7 @@
 #        GIVEBUTTER_API_BASE=http://localhost:5618/givebutter/v1 \
 #        ZEFFY_API_BASE=http://localhost:5618/zeffy/api/v1 SQUARE_API_BASE=http://localhost:5618/square/v2 \
 #        CONSTANT_CONTACT_API_BASE=http://localhost:5618/constantcontact/v3 \
+#        HUBSPOT_API_BASE=http://localhost:5618/hubspot HUBSPOT_PRIVATE_APP_TOKEN=hs_test_local \
 #        node server.js
 #      (FIX-11 Part 5: the three INBOUND_EMAIL_* values turn the BCC webhook on;
 #      without them fix11-inbound-resend SKIPS, and a suite that skips is
