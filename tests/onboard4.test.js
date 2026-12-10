@@ -111,7 +111,8 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
     const book = seo.assemblePage(base, ROUTES.find(r => r.path === "/book"), render("/book"), {});
     const home = render("/"), pricingPage = render("/pricing");
     const LINE = "Pricing depends on the size of your donor file and comes with hands-on setup. We&#x27;ll walk you through it on a call.";
-    ok("§2 where the price was, the one line and Book a call (Home and /pricing)", [home, pricingPage].every(h => h.includes(LINE) && /href="\/book"[^>]*>(<i><\/i>)?Book a call/.test(h)), null);
+    // LANDING-6: Home is the front door and says no price; the one line stays on /pricing.
+    ok("§2 where the price was, the one line and Book a call (/pricing), and no price line on Home", pricingPage.includes(LINE) && /href="\/book"[^>]*>(<i><\/i>)?Book a call/.test(pricingPage) && !home.includes(LINE) && /href="\/book"[^>]*>Book a conversation/.test(home), null);
     const links = ROUTES.filter(r => !["article", "glossaryTerm", "helpArticle", "guide", "feature", "audience"].includes(r.page)).flatMap(r => [...render(r.path).matchAll(/href="(\/signup|\/demo|\/invitation)[^"]*"/g)].map(m => r.path + " → " + m[1]));
     ok("§2 no page links to /signup, /demo or /invitation", links.length === 0, links.slice(0, 6));
     ok("§2 /book is a prerendered page with the form and no price", /data-book-form/.test(book) && findPrices(book, rules).length === 0);
@@ -179,9 +180,10 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
     process.env.NODE_ENV = "production";
     const { render } = await import(path.join(CLIENT, "dist-prerender", "prerender.mjs"));
     const bookHtml = render("/book");
-    ok("§4 the quote is absent while showTestimonial is false", /export const showTestimonial = false;/.test(cfgSrc)
-      && !/executive director/.test(bookHtml) && !/data-book-quote/.test(bookHtml), null);
-    ok("§4 the nav says How it works, not Pricing", />How it works</.test(bookHtml) && !/>Pricing</.test(bookHtml));
+    // LANDING-6: no customer words in the repo; /book carries no quote at all.
+    ok("§4 no customer quote in the repo or on /book", !/showTestimonial|CUSTOMER_QUOTE/.test(cfgSrc)
+      && !/executive director/i.test(bookHtml) && !/data-book-quote|data-quote="customer"/.test(bookHtml), null);
+    ok("§4 the nav says Who we are, How we help and The Steward way, not Pricing", />Who we are</.test(bookHtml) && />How we help</.test(bookHtml) && />The Steward way</.test(bookHtml) && !/>Pricing</.test(bookHtml));
 
     // The times and the last click, against a stand-in for Calendly (in this process, made-up slots).
     const TIMES = require("../server/admin/sales/calendlyTimes");
@@ -261,7 +263,11 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
         const pg = await b.newPage({ viewport: { width: w, height: h } });
         await pg.route("**/public/book/times*", r => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ source: "calendly", days }) }));
         await pg.goto(APP + "/book", { waitUntil: "load" });
+        // LANDING-6: the card asks who first; "See open times" then shows the days on the card.
+        await pg.fill("#book-name", "Pat Example").catch(() => {}); await pg.fill("#book-email", "pat@example.org").catch(() => {});
+        await pg.click("[data-book-button]").catch(() => {});
         await pg.waitForSelector("[data-book-slot]", { timeout: 15000 }).catch(() => {});
+        await pg.click("[data-book-slot]").catch(() => {});
         const box = await pg.locator("[data-book-button]").boundingBox().catch(() => null);
         out[`${w}x${h}`] = box ? Math.round(box.y + box.height) : null;
         await pg.close();

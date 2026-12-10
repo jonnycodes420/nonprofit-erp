@@ -139,20 +139,18 @@ export const ROBOTS = `User-agent: *\nAllow: /\n${ROBOTS_DISALLOW.map(p => "Disa
 
 // The built index.html with its generic title and social tags taken out, so
 // each page can put its own in. The untouched file is kept as app.html.
-const FONTS = "https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&family=DM+Serif+Display:ital@0;1&display=swap";
 export function pageShell(shell) {
   const base = shell.replace(/\s*<title>[^<]*<\/title>/, "").replace(/\s*<meta (?:property="og:|name="twitter:)[^>]*>/g, "");
   if (!base.includes('<div id="root"></div>')) throw new Error("prerender: the built index.html has no empty #root");
   return base;
 }
 
-// One finished page: its head, the fonts without blocking the first paint
-// (Site.jsx sees data-mk-fonts, does not add them twice, and switches them
-// from print to all: SECURE-2's CSP runs no inline onload handler), the white
-// marketing ground, and the rendered page inside #root.
+// One finished page: its head, the ink marketing ground (LANDING-6) and the
+// rendered page inside #root. The fonts are the app's own, already inline in
+// the shell (scripts/prerender.mjs writes <style data-app-fonts>): no Google Fonts.
 export function assemblePage(base, route, html, extra) {
   return base
-    .replace("</head>", `    ${headTags(route, html, extra)}\n    <link rel="stylesheet" href="${FONTS.replace(/&/g, "&amp;")}" data-mk-fonts media="print" />\n  </head>`)
-    .replace(/<body style="background:#0f1a12">/, '<body style="background:#FFFFFF">')
+    .replace("</head>", `    ${headTags(route, html, extra)}\n  </head>`)
+    .replace(/<body style="background:#0f1a12">/, '<body style="background:#0A120C">')
     .replace('<div id="root"></div>', `<div id="root">${html}</div>`);
 }

@@ -17,9 +17,10 @@ import NumbersCard from "./ops/NumbersCard";   // NUMBERS-6
 import SalesView from "./ops/sales/SalesView";   // SALES-1
 import PricingView from "./ops/PricingView";   // PRICING-2
 import { InvariantsCard, FleetVerdictsCard } from "./ops/GateCards";   // GATE-1
+import SitePartnersView from "./ops/SitePartnersView";   // LANDING-6: the website's "In their words"
 
 const INK = "#0F1A12", CREAM = "#F0EDE6", EMERALD = "#0D5C3A";
-const TABS = [["machine", "Machine"], ["sales", "Sales"], ["pricing", "Pricing"], ["onboarding", "Onboarding"], ["map", "Map"], ["journey", "Journey"], ["flow", "How it works"]];
+const TABS = [["machine", "Machine"], ["sales", "Sales"], ["pricing", "Pricing"], ["partners", "Site partners"], ["onboarding", "Onboarding"], ["map", "Map"], ["journey", "Journey"], ["flow", "How it works"]];
 const TAB_IDS = TABS.map(t => t[0]);
 const NOT_FOR = "This page is for Steward's super-admins.";
 // What each tab reads, and what it says when it cannot.
@@ -56,7 +57,7 @@ export default function OpsPage() {
     .catch(e => setGot(g => ({ ...g, [id]: { data: g[id] && g[id].data, error: e && e.status === 404 ? NOT_FOR : SOURCES[id][1] } }))), []);
 
   useEffect(() => {
-    if (tab === "sales" || tab === "pricing") return undefined;   // SALES-1, PRICING-2: these tabs read their own
+    if (tab === "sales" || tab === "pricing" || tab === "partners") return undefined;   // SALES-1, PRICING-2, LANDING-6: these tabs read their own
     const tick = () => (tab === "machine" ? load() : loadTab(tab));
     tick();
     const t = setInterval(tick, 120000);
@@ -98,6 +99,7 @@ export default function OpsPage() {
       {tabs}
       {tab === "sales" ? <SalesView />
         : tab === "pricing" ? <PricingView />
+        : tab === "partners" ? <SitePartnersView />
         : tab === "map" ? <MapView data={g.data || null} error={g.error || null} onMark={onMark} onShot={openShot} />
         : tab === "onboarding" ? <OnboardingView data={g.data || null} error={g.error || null} onReload={() => loadTab("onboarding")} />
         : tab === "journey" ? <JourneyView data={g.data || null} error={g.error || null} />

@@ -370,9 +370,9 @@ async function reset(org) {
     await shot("signed-out");
     const email = page.locator("input[type=email]"), pass = page.locator("input[type=password]");
     ok("§5 sign-out lands on a working sign-in page (main, on prod: a solid blank page)",
-      await email.isVisible() && await pass.isVisible() && await page.getByRole("button", { name: /Sign In/ }).isVisible() && !(await page.evaluate(() => localStorage.getItem("npe_token"))), page.url());
+      await email.isVisible() && await pass.isVisible() && await page.getByRole("button", { name: /Sign in/i }).isVisible() && !(await page.evaluate(() => localStorage.getItem("npe_token"))), page.url());
     await email.fill(A.email); await pass.fill("loadtest1234");
-    await page.getByRole("button", { name: /Sign In/ }).click();
+    await page.getByRole("button", { name: /Sign in/i }).click();
     await page.waitForURL(u => !/\/login/.test(String(u)), { timeout: 20000 });
     ok("§5 ...and signing in from it works", !!(await page.evaluate(() => localStorage.getItem("npe_token"))), page.url());
   });

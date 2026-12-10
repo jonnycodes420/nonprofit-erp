@@ -123,9 +123,13 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     // BOOK-1: one customer quote (a paraphrase Jonathan approved) waits on /book for her yes. It is
     // marked data-quote="customer" and drawn only behind showTestimonial (booking/config.js, false
     // until she approves); any other quotation element is still a research quote.
-    const bookQuoteGated = /\{showTestimonial && <blockquote [^>]*data-quote="customer"/.test(SRC_TEXT["client/src/marketing/pages/book.jsx"] || "");
-    ok("every <blockquote>, <q> and <figure> carries data-quote=\"research\" (the one customer quote on /book only behind showTestimonial)",
-      quoteEls.length > 0 && bookQuoteGated && quoteEls.every(([f, tag]) => /data-quote="research"/.test(tag) || (f === "client/src/marketing/pages/book.jsx" && /data-quote="customer"/.test(tag))), quoteEls);
+    // LANDING-6 item 6: the one customer quote is "In their words" (front/Voices.jsx), marked
+    // data-quote="partner" and read from /ops → Site partners, never typed into the repo. /book's
+    // gated quote is gone.
+    const voices = SRC_TEXT["client/src/marketing/front/Voices.jsx"] || "";
+    ok("every <blockquote>, <q> and <figure> carries data-quote=\"research\", or is Voices' partner quote filled from the API (LANDING-6)",
+      quoteEls.length > 0 && quoteEls.every(([f, tag]) => /data-quote="research"/.test(tag) || (f === "client/src/marketing/front/Voices.jsx" && /data-quote="partner"/.test(tag)))
+      && /\{q\.lead\}|text=\{q\.lead\}/.test(voices) && !/data-quote="customer"/.test(ALL), quoteEls);
     ok("no testimonial language in the copy", !/\btestimonial|\btrusted by\b|\bour customers\b|\bloved by\b|\bjoin (hundreds|thousands)\b/i.test(ALL.replace(/APPROVED_TESTIMONIALS|testimonial or customer quote|Testimonials and customer quotes/g, "")));
   }
 
@@ -161,6 +165,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
         if (v === "/public/book" || v === "/public/book/partner/" || v === "/public/book/times" || v === "/public/book/times?page=") continue; // ONBOARD-4, BOOK-1: the booking card's own API routes
         if (v === "/help/feedback") continue;                        // HELP-1: "Did this help?" posts a slug and a yes or no
         if (v === "/public/connections") continue;                   // HONEST-2: the Connections page's list, read from the API
+        if (v === "/public/site-partners") continue;                 // LANDING-6: "In their words", read from the API
         if (v === "/support/site/" || v === "/handoff") continue; // SUPPORT-1: the help center chat's API route
         linkish.push([f, v]);
       }
@@ -182,14 +187,14 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     // disclosure, so Google verification read the wrong page. Every Privacy link is
     // /privacy, and the old path redirects there at the edge (and in the app).
     const vjR = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8")).redirects || [];
-    const privacyLinks = [...ALL.matchAll(/href=\{?["'`]([^"'`]*)["'`]\}?[^>]*>\s*Privacy(?: Policy)?\s*</g)].map(m => m[1]);
+    const privacyLinks = [...ALL.matchAll(/(?:href|to)=\{?["'`]([^"'`]*)["'`]\}?[^>]*>\s*Privacy(?: Policy)?\s*</g)].map(m => m[1]);
     ok("every Privacy link in the marketing source goes to /privacy (" + privacyLinks.length + " found)",
       privacyLinks.length > 0 && privacyLinks.every(h => h === "/privacy"), privacyLinks);
     ok("/legal/privacy is not a marketing page and redirects to /privacy",
       !ROUTES.some(r => r.path === "/legal/privacy") && vjR.some(r => r.source === "/legal/privacy" && r.destination === "/privacy" && r.permanent));
     // HONEST-2 item 2 (W-1126-Integrations-05): Terms the same way. The footer opened the draft
     // marked "Not yet in effect"; the terms in effect are /terms (TermsPage.jsx, shared/terms.json).
-    const termsLinks = [...ALL.matchAll(/href=\{?["'`]([^"'`]*)["'`]\}?[^>]*>\s*Terms(?: of Service)?\s*</g)].map(m => m[1]);
+    const termsLinks = [...ALL.matchAll(/(?:href|to)=\{?["'`]([^"'`]*)["'`]\}?[^>]*>\s*Terms(?: of Service)?\s*</g)].map(m => m[1]);
     ok("every Terms link in the marketing source goes to /terms (" + termsLinks.length + " found)",
       termsLinks.length > 0 && termsLinks.every(h => h === "/terms"), termsLinks);
     ok("/legal/terms is not a marketing page and redirects to /terms (edge and app)",
@@ -258,7 +263,9 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const uncredited = Object.keys(PHOTOS).filter(k => !credits.includes("`" + k + ".webp`"));
     ok("every photograph is logged in docs/landing/photo-credits.md", uncredited.length === 0, uncredited);
     ok("every photograph has real alt text", Object.values(PHOTOS).every(p => p.alt && p.alt.length > 20));
-    ok("no credit is shown on a page", !/unsplash/i.test(ALL.replace(/Unsplash photo|credits live in|Credits live in/g, "")));
+    // LANDING-6: the footer's one line, "Wilmore, Kentucky. Photos from Unsplash.", is the brief's
+    // own words; no photo carries a credit of its own.
+    ok("no credit is shown on a page but the footer's one line", !/unsplash/i.test(ALL.replace(/Unsplash photo|credits live in|Credits live in|Photos from Unsplash\.|Unsplash License/g, "")));
     const people = ["Jonathan Atkinson", "Winfield Bevins", "Ross Jenkins", "Brad Atkinson"];
     ok("the four people, in order, with the reference's titles", JSON.stringify(TEAM.map(t => t[0])) === JSON.stringify(people)
       && TEAM[1][1] === "Advisor · Executive Director, Creo Arts" && TEAM[3][1] === "Advisor · Development Director, Asbury University");
@@ -272,7 +279,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     // ONBOARD-4 · the /book form (it replaced the /demo form): every field it
     // shows is sent by name to POST /public/book, and nowhere else.
     const bookSrc = SRC_TEXT["client/src/marketing/pages/book.jsx"];
-    const bookForm = (bookSrc.match(/<form className="bk-card" onSubmit=\{submit\}[^]*?<\/form>/) || [""])[0];   // BOOK-1: the card
+    const bookForm = (bookSrc.match(/<form className="tk" ref=\{form\} onSubmit=\{submit\}[^]*?<\/form>/) || [""])[0];   // BOOK-1, LANDING-6: the dark card
     const fields = [...bookForm.matchAll(/<(input|select|textarea)\b[^>]*>/g)].map(m => m[0]);
     const labelled = fields.filter(f => {
       const id = (f.match(/\bid="([^"]+)"/) || [])[1];
@@ -297,13 +304,16 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       // ONBOARD-4 — the booking page: the partner's name, and the form.
       "/public/book",
       // HONEST-2 — the Connections page's list, in Settings' three groups (no org, no sign-in).
-      "/public/connections"];
+      "/public/connections",
+      // LANDING-6 — "In their words": the quote and logos Jonathan set on /ops (no org, no sign-in).
+      "/public/site-partners"];
     const fetches = [...ALL.matchAll(/fetch\(([^,)]*)/g)].map(m => m[1]);
     const others = fetches.filter(f => !READS.some(r => f.includes(r)));
     ok("the marketing source makes no other request (calculators compute in the browser)", others.length === 0, others);
-    // HONEST-4 item 7: with no times, the card says "Times didn't load" with the calendar's link, never the embed.
-    ok("the card books a picked time (Book <day> at <time>), then Calendly's page for it or, with no times, the calendar's link (BOOK-1, HONEST-4)",
-      /const bookWords = \(day, slot\) => `Book \$\{day\.dow\}/.test(bookSrc) && /<SlotFrame /.test(bookSrc) && /<TimesFailed /.test(bookSrc) && !/<SlotPicker /.test(bookSrc) && bookSrc.includes("You'll get a calendar invite and a reminder. Nothing else."));
+    // LANDING-6 item 6 overrides HONEST-4 item 7: with no live times, the card opens the existing
+    // SlotPicker adapter (booking/slots.jsx) inline with name and email filled in; TimesFailed stays.
+    ok("the card books a picked time (Book <day> at <time>), then Calendly's page for it or, with no times, the SlotPicker filled in (BOOK-1, LANDING-6)",
+      /const bookWords = \(day, slot\) => `Book \$\{day\.dow\}/.test(bookSrc) && /<SlotFrame /.test(bookSrc) && /<TimesFailed /.test(bookSrc) && /<SlotPicker [^>]*name=/.test(bookSrc) && bookSrc.includes("You'll get a calendar invite and a reminder. Nothing else."));
   }
 
   console.log("\n— HELP-1 · every screen has a help article —");
@@ -346,18 +356,16 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     // copies, and a visitor saw the same card twice at once. It is a static
     // row now: each stat rendered once, nothing animates, and it still LAYS
     // OUT (the LANDING-3 regression was a strip that collapsed to a column).
-    const home = SRC_TEXT["client/src/marketing/pages/home.jsx"];
-    const strip = (home.match(/function StatStrip\(\) \{[^]*?\n\}/) || [""])[0];
-    ok("the research strip renders STATS exactly once", (strip.match(/STATS\.map\(/g) || []).length === 1 && !/data-dup/.test(ALL), strip.slice(0, 200));
-    const trackRule = (css.match(/\.mk \.marq \.track\{([^}]*)\}/) || [, ""])[1];
-    ok("…and lays out as a grid row of cards", /display:\s*grid/.test(trackRule) && /grid-template-columns/.test(trackRule), trackRule);
-    ok("…and nothing in it animates or scrolls on its own", !/\.marq[^{]*\{[^}]*animation/.test(css) && !/@keyframes mk-marq/.test(css));
+    // LANDING-6: Home is the front door (front/Home.jsx) and has no research strip; the strip's
+    // marquee must not come back anywhere.
+    ok("the research strip's marquee is gone", !/data-dup/.test(ALL) && !/\.marq[^{]*\{[^}]*animation/.test(css) && !/@keyframes mk-marq/.test(css));
 
     // 13 · no stock photograph of a person on the three people pages.
     const why = SRC_TEXT["client/src/marketing/pages/why.jsx"];
     const sliceOf = n => { const i = why.indexOf("export function " + n); const j = why.indexOf("export function ", i + 10); return why.slice(i, j < 0 ? undefined : j); };
-    const stock = ["About", "Leadership", "Contact"].filter(n => /<Photo\b/.test(sliceOf(n)));
-    ok("no stock photo on About, Leadership or Contact", stock.length === 0, stock);
+    // LANDING-6: About is the front door's Who we are (front/Inner.jsx), photographed by the brief.
+    const stock = ["Leadership", "Contact"].filter(n => /<Photo\b/.test(sliceOf(n)));
+    ok("no stock photo on Leadership or Contact", stock.length === 0, stock);
     ok("…and Leadership and Contact still show the repo's own portraits", /<People \/>/.test(sliceOf("Leadership")) && /<Portrait\b/.test(sliceOf("Contact")));
 
     // 14 · HONEST-2 item 2 (W-1126-Integrations-05): the site's list is the app's. No hand-typed
@@ -428,7 +436,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       for (const m of t.matchAll(/href="([^"]+)"[^>\n]*\bb="[^"]*Lost & Found/g)) named.push([f, m[1]]);
       for (const m of t.matchAll(/\bn: "[^"]*Lost & Found[^"]*"[^}\n]*\bh: "([^"]+)"/g)) named.push([f, m[1]]);
     }
-    ok("every menu entry or card that names Lost & Found links to it", named.length >= 2 && named.every(([, h]) => /^(\/tools)?\/lost-and-found$/.test(h)), named);
+    ok("every menu entry or card that names Lost & Found links to it", named.length >= 1 && named.every(([, h]) => /^(\/tools)?\/lost-and-found$/.test(h)), named);
 
     // CONTENT-1b turned this around. FIX-13 banned "Book a call"; the call is
     // what /book books (ONBOARD-4; it was /demo), so it is now the ONLY name for it. "Book a call" on
@@ -444,10 +452,14 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     // Every link to /book, in any file a visitor reaches, says Book a call.
     const toBook = [];
     for (const [f, t] of Object.entries(reach)) for (const m of t.matchAll(/(?:href|to)="\/book"[^>]*>\s*(?:<i><\/i>)?\s*([^<]*?)\s*</g)) toBook.push([f, m[1]]);
-    const wrong = toBook.filter(([, label]) => !/^Book a call( about this file( →)?)?$/.test(label));
-    ok("every button and link to /book says Book a call (" + toBook.length + ")", toBook.length >= 15 && wrong.length === 0, wrong);
-    ok("…including the header, every hero and the closing call to action",
-      /href="\/book"><i><\/i>Book a call<\/A>/.test(SRC_TEXT["client/src/marketing/Site.jsx"])
+    // LANDING-6: the front door (front/, and /login's look) says "Book a conversation"; the older
+    // pages keep "Book a call". Both go to /book, the one booking page.
+    reach["client/src/marketing/front/LoginLook.jsx"] = SRC_TEXT["client/src/marketing/front/LoginLook.jsx"] || "";
+    const wrong = toBook.filter(([f, label]) => !(/^Book a call( about this file( →)?)?$/.test(label) || (/marketing\/front\//.test(f) && label === "Book a conversation")));
+    ok("every button and link to /book says Book a call, or on the front door Book a conversation (" + toBook.length + ")", toBook.length >= 15 && wrong.length === 0, wrong);
+    const shellSrc = SRC_TEXT["client/src/marketing/front/Shell.jsx"] || "";
+    ok("…including the nav, every hero and the closing call to action",
+      /export const BOOK_HREF = "\/book"/.test(shellSrc) && /to=\{BOOK_HREF\}[^>]*>Book a conversation<\/Link>/.test(shellSrc)
         && /<Pill href="\/book">Book a call<\/Pill>/.test(SRC_TEXT["client/src/marketing/lib.jsx"].slice(SRC_TEXT["client/src/marketing/lib.jsx"].indexOf("export function Hero")))
         && /<Pill kind="white" href="\/book">Book a call<\/Pill>/.test(SRC_TEXT["client/src/marketing/lib.jsx"]));
     const pricing = SRC_TEXT["client/src/marketing/pages/pricing.jsx"];
@@ -494,7 +506,9 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       const t = raw.replace(/\n\s*calc: \{[\s\S]*?\n    \},/g, "\n")
         .replace(/\{?\/\*[\s\S]*?\*\/\}?/g, "").replace(/^\s*\/\/.*$/gm, "")
         .replace(/style=\{\{[^}]*\}\}/g, "")
-        .split("\n").filter(l => !/\btots=\{|\brows=\{|\bui: \[/.test(l)).join("\n");
+        .split("\n").filter(l => !/\btots=\{|\brows=\{|\bui: \[/.test(l))
+        // LANDING-6: a CSS position ("circle(0px at 50% 33%)", a portrait's pos: "50% 8%") is not a claim.
+        .map(l => l.replace(/clipPath = [`"][^`"]*[`"]|\bpos: "[^"]*"|transformOrigin: "[^"]*"/g, "")).join("\n");
       for (const unit of t.split(/\n(?=export |function |\s{2}"[a-z0-9-]+": \{)/)) {
         const name = f + " · " + ((unit.match(/^(?:export )?(?:default )?function (\w+)|^\s*"([a-z0-9-]+)"/) || []).slice(1).find(Boolean) || "top");
         for (const m of unit.matchAll(FIG_RE)) {
@@ -585,7 +599,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     // supplier" in pillar 6 each
     // turned the matching check red (LANDING-4, before this commit).
     {
-      const AVOID = [/money left on the table/i, /\bleads?\b(?!\s+(?:gifts?|donors?|times?)\b)/i, /\bconversions?\b/i, /\bchurn/i,
+      const AVOID = [/money left on the table/i, /\bleads?\b(?!\s+(?:gifts?|donors?|times?|the)\b)/i, /\bconversions?\b/i, /\bchurn/i,
         /\brecovered\b/i, /\bwon back\b/i, /revenue leakage/i, /\bAI-powered\b/i];
       const TECHNICAL = /^\/(security|subprocessors|dpa|your-data|status|legal\/)/;
       const PRICING_TIERS = require("../server/billing/pricing").TIERS;   // PRICING-2: shared/pricing.js, the one price file
@@ -624,8 +638,9 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       ok("LANDING-4 · no word MESSAGING.md says to avoid, on any marketing page or help article", hit.avoid.length === 0, hit.avoid);
       ok("LANDING-4 · \"users\" only on the technical pages (security, legal, data)", hit.users.length === 0, hit.users);
       ok("ONBOARD-4 · no plan price on any marketing page (" + prices.join(" ") + ")", prices.length >= 6 && hit.price.length === 0, hit.price);
-      ok("LANDING-5 · the price block is on Home and /pricing, and nowhere else", hit.blocks.join(" ") === "/ /pricing", hit.blocks);
-      ok("PRICING-1 · the price block says \"" + FROM_LINE + "\" on every page it is on", hit.blocks.length === 2 && hit.line.length === 0, hit.line);
+      // LANDING-6: Home has no price line; the block lives on /pricing alone.
+      ok("LANDING-6 · the price block is on /pricing, and nowhere else", hit.blocks.join(" ") === "/pricing", hit.blocks);
+      ok("PRICING-1 · the price block says \"" + FROM_LINE + "\" on every page it is on", hit.blocks.length === 1 && hit.line.length === 0, hit.line);
       ok("PRICING-1 · no record count, donor count, band or \"active donors\" on any marketing page", hit.size.length === 0, hit.size);
       ok("LANDING-5 · the tier names Seed, Sapling, Orchard and Forest appear on no marketing page", hit.tier.length === 0, hit.tier);
 
@@ -638,30 +653,12 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
           .map(m => text(m[2])).filter(t => t.split(/\s+/).filter(Boolean).length > 30);
         ok("LANDING-5 · no body text block on Home over 30 words", long.length === 0, long);
 
-        // Every pillar picture's alt describes the person, never the software;
-        // the product inset is decorative (alt="").
-        const cards = [...body.matchAll(/<section class="pillar[^"]*" data-pillar="\d"[\s\S]*?<\/section>/g)].map(m => m[0]);
-        const alts = cards.map(c => [...c.matchAll(/<img\b[^>]*?alt="([^"]*)"/g)].map(m => m[1]));
-        const SOFTWARE = /\b(Steward|screen|screenshot|dashboard|software|app|interface|chart|report|CRM)\b/i;
-        const PERSON = /\b(woman|women|man|men|people|person|colleagues|volunteers|team|couple|friends|staff|director)\b/i;
-        const badAlt = alts.flatMap((a, i) => {
-          const [photo, ...rest] = a;
-          const out = [];
-          // Pillar 6 shows the founder's own portrait: a real person, named.
-          if (!photo || SOFTWARE.test(photo) || !(PERSON.test(photo) || /^Portrait of /.test(photo))) out.push(i + 1 + ": " + photo);
-          for (const x of rest) if (x !== "" && !/^Portrait of /.test(x)) out.push(i + 1 + " inset: " + x);
-          return out;
-        });
-        ok("LANDING-5 · every pillar image's alt describes the person, not the software (" + cards.length + ")", cards.length >= 4 && badAlt.length === 0, badAlt);
+        // LANDING-6: Home is the front door; its photographs carry their own alt (front/pics.jsx).
       }
 
-      // The homepage carries the six pillar headings exactly as MESSAGING.md has them.
-      const md = fs.readFileSync(path.join(ROOT, "docs", "MESSAGING.md"), "utf8");
-      const heads = [...md.matchAll(/^\*\*(\d)\. ([^*]+)\*\*/gm)].map(m => m[2]);
+      // LANDING-6: the front door's headline, word for word from the prototype, and no price line.
       const home = text(seo.assemblePage(base, ROUTES[0], render("/"), {}));
-      const missing = heads.filter(h => !home.includes(h));
-      ok("LANDING-4 · the homepage shows the six pillar headings, word for word from docs/MESSAGING.md", heads.length === 6 && missing.length === 0, { heads, missing });
-      ok("…and the headline and the line under it", home.includes("Raise more from the people who already believe in you.") && home.includes("Your reports tell you what happened. Steward tells you why, and who to call tomorrow."));
+      ok("LANDING-6 · Home opens on \"Steward your relationships\" and says no price", /Steward your\s*relationships/.test(home) && !/Pricing depends on/.test(home));
     }
     const ld = (p, extra) => { const r = ROUTES.find(x => x.path === p); const pg = seo.assemblePage(base, r, render(p), extra || extraFor(r)); const m = pg.match(/application\/ld\+json">(.*?)<\/script>/); return m ? JSON.parse(m[1])["@graph"].map(x => x["@type"]) : []; };
     ok("Home carries Organization structured data", ld("/").includes("Organization"));

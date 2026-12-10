@@ -48,3 +48,23 @@ Every row is one photo, checked on its own page (FIX-60). **Photo ID** is the Un
 | outdoors/green-woods.jpg | outdoors | Michael Krahn | 5G2G59V6IXg | https://unsplash.com/photos/5G2G59V6IXg | Unsplash License | 2026-10-30 | 03ae078e07c607df07ef07ef07ef05e705eb05e703ef03cf005f019f01df00ff | Sunlight in a green woodland |
 | outdoors/shaded-path.jpg | outdoors | Tim Mossholder | 9UjEyzA6pP4 | https://unsplash.com/photos/9UjEyzA6pP4 | Unsplash License | 2026-10-30 | 147610760a4603ce114e310e196e9e3e338e82e6453e40ff6a9dc19f639d661c | A path between green trees |
 | outdoors/red-earth-trail.jpg | outdoors | Grant Durr | vY62Ee_LpdQ | https://unsplash.com/photos/vY62Ee_LpdQ | Unsplash License | 2026-10-30 | 44fe44fe6ef66afc68fc68ee68ee68f660eb68e940ec40fee1f6e0ff40fe21ff | A trail through tall pines |
+
+
+## The website's crops (LANDING-6)
+
+The marketing site (stewardapp.dev) draws these photos from 2x crops Jonathan approved in the LANDING-6 prototype, served as WebP at 640, 1280, 1920 and the crop's full width (`client/src/marketing/front/pics.jsx`). Each crop is of the stock file named in its row, under that file's license and credit; the check above still runs on the stock files themselves. The team portraits in `client/public/team/` are Steward's own photos, not stock.
+
+| Crop | Stock source | Photographer | Photo ID | Source | License |
+|---|---|---|---|---|---|
+| `client/public/front/arttable-*.webp` | arts/art-table.jpg | Liana S | 2lAF0SmCEKM | https://unsplash.com/photos/2lAF0SmCEKM | Unsplash License |
+| `client/public/front/chapel-*.webp` | faith/wooden-chapel.jpg | Debby Hudson | sgdyBq6kheQ | https://unsplash.com/photos/cathedral-interior-sgdyBq6kheQ | Unsplash License |
+| `client/public/front/dawn-*.webp` | animals/horses-at-dawn.jpg | Janko Ferlič | -pP8Yy3ARaU | https://unsplash.com/photos/silhouette-of-horses-on-field-during-sunset--pP8Yy3ARaU | Unsplash License |
+| `client/public/front/first-*.webp` | arts/first-painting.jpg | Mike Fox | Ym301WfcEkE | https://unsplash.com/photos/Ym301WfcEkE | Unsplash License |
+| `client/public/front/glass-*.webp` | faith/stained-glass-light.jpg | Daniel McCullough | yJj-x3bBSao | https://unsplash.com/photos/stained-glass-installed-in-wall-yJj-x3bBSao | Unsplash License |
+| `client/public/front/meadow-*.webp` | animals/horses-meadow-mountains.jpg | Holly Mandarich | kCpCd6oQTCw | https://unsplash.com/photos/group-of-horses-standing-on-field-kCpCd6oQTCw | Unsplash License |
+| `client/public/front/outdoor-*.webp` | arts/painting-outdoors.jpg | Jade Stephens | WhVO1xKiDVw | https://unsplash.com/photos/WhVO1xKiDVw | Unsplash License |
+| `client/public/front/paint-*.webp` | community/painting-together.jpg | Amélie Aronson | sh-pZunoprQ | https://unsplash.com/photos/sh-pZunoprQ | Unsplash License |
+| `client/public/front/service-*.webp` | faith/sunday-service.jpg | Josh Applegate | ToKSfdmznKg | https://unsplash.com/photos/people-sitting-on-chair-in-church-ToKSfdmznKg | Unsplash License |
+| `client/public/front/signin-*.webp` | community/volunteer-sign-in.jpg | Vitaly Gariev | x2j6lj09DhM | https://unsplash.com/photos/x2j6lj09DhM | Unsplash License |
+| `client/public/front/sort-*.webp` | food/sorting-donations.jpg | Joel Muniz | 3k3l2brxmwQ | https://unsplash.com/photos/volunteers-sorting-canned-food-donations-3k3l2brxmwQ | Unsplash License |
+| `client/public/front/swing-*.webp` | kids/rope-swing.jpg | Annie Spratt | fBrGckWLQ0Q | https://unsplash.com/photos/boy-holding-on-swing-bench-fBrGckWLQ0Q | Unsplash License |
