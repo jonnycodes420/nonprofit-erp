@@ -10,7 +10,7 @@
     "client/src/pages/AdminDashboard.jsx": 2007,
     "client/src/pages/Donate.jsx": 2043,
     "routes/agent.js": 3401,
-    "routes/billing.js": 3050,
+    "routes/billing.js": 2908,
     "routes/volunteerScheduling.js": 2496,
     "routes/webhooks.js": 3078,
     "scripts/ci/seed-demo.js": 4191,
