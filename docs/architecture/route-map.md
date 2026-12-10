@@ -303,7 +303,7 @@ None.
 |---|---|---|
 | `GET /admin/billing-diagnostic` | `routes/billing.js` | the handler itself |
 | `GET /admin/close-links` | `routes/billing.js` | `server/billing/closeLink.js` CLOSE_PLANS(), planAmountUsd()<br>→ `shared/numbers/orgTime.js` |
-| `POST /admin/close-links` | `routes/billing.js` | `server/billing/closeLink.js` checkoutSessionParams(), planAmountUsd(), validateCloseLink(), validateOrgClose()<br>`server/billing/trialEnd.js` computeTrialEnd()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
+| `POST /admin/close-links` | `routes/billing.js` | `server/billing/closeMint.js` mintCloseLink() |
 | `GET /admin/data-integrity` | `routes/billing.js` | the handler itself |
 | `POST /admin/data-integrity/fix` | `routes/billing.js` | the handler itself |
 | `POST /admin/debug/sentry-test` | `routes/billing.js` | the handler itself |
