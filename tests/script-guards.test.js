@@ -243,6 +243,10 @@ const GUARDED_WRITERS = [
   // people with a draft waiting or Automatic emails on. Dry run by default; --apply writes through writerDbUrl,
   // stamped system:money3-thanks-repair. org_creo and the demo left out.
   "money3-thanks-repair",
+  // HONEST-12 item 4: drafts Mark not thanked brought back while their thank-you task stayed done; --apply opens the
+  // task or step again. Dry run by default; --apply writes through writerDbUrl, stamped system:honest12-thanks-repair.
+  // org_creo and the demo left out.
+  "honest12-thanks-repair",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",
