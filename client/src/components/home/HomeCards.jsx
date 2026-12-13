@@ -89,7 +89,7 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
           {planned.count > 0 && <div><button type="button" style={{ ...NAME, ...BIG, fontWeight: 400 }} onClick={onSeePlanned} data-testid="home-planned-count">{planned.count.toLocaleString("en-US")}</button>
             <div style={DEF}>{planned.count === 1 ? "shows a sign" : "show a sign"} worth a conversation</div></div>}
         </div>
-        <p style={{ ...DEF, marginTop: 10 }}>{planned.definition}</p>
+        <p style={{ ...DEF, marginTop: 10 }}>{planned.count > 0 ? planned.definition : planned.onFileSentence}</p>
         <div style={{ marginTop: 6 }}>
           {planned.top.map(p => (
             <div key={p.donorId} style={LI}><DonorLink id={p.donorId} onOpen={() => openProfile(p.donorId)} className="attn-donor-name" style={{ ...NAME, textDecoration: "none" }}>{p.name}</DonorLink>

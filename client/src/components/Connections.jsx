@@ -19,6 +19,7 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../api";
 import { T, Card } from "./shared";
+import { displayDate } from "../../../shared/displayDate.js";
 import { errorMessage } from "../lib/domainError";
 import { InboxConnectCard, useMailbox } from "./InboxConnect";
 import QboSync from "./QboSync";
@@ -52,11 +53,8 @@ const goTo = anchor => setTimeout(() => {
 }, 450);
 const dotOf = c => c.flow ? FLOW_DOT[c.flow.state] : DOT[c.status];
 
-const shortDate = v => {
-  if (!v) return "never";
-  const s = String(v).slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : String(v);
-};
+// MONEY-5: a date reads "Dec 13, 2026" (shared/displayDate.js), never "2026-12-13".
+const shortDate = v => (v ? displayDate(String(v).slice(0, 10)) || String(v) : "never");
 
 // ── INT-POS · THE ITEM MAPPING ─────────────────────────────────────────────
 // A register cannot tell a donation from a drink, so the organisation does,
@@ -889,7 +887,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                 <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginBottom: 8 }}>{rows.definition}</div>
                 {(rows.rows || []).slice(0, 40).map(r => (
                   <div key={r.id} data-testid="connection-row" style={{ display: "flex", gap: 10, fontSize: 12.5, color: T.ink, padding: "3px 0", alignItems: "baseline" }}>
-                    <span style={{ color: T.ink3, width: 86 }}>{r.date}</span>
+                    <span style={{ color: T.ink3, width: 96 }}>{shortDate(r.date)}</span>
                     <span style={{ flex: 1, minWidth: 0 }}>{r.donorName}</span>
                     {/* MONEY-5 item 1: the charge this row was paid under, so a payout can be tied to it here */}
                     {r.stripePaymentId && <span data-testid="connection-row-payment" title="Stripe payment id"
