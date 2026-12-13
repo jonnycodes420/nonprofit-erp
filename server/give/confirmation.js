@@ -6,6 +6,9 @@
 // same org, same page, same email, written on or after the start. The donor reads the amount, the org's name and a
 // reference they can quote: the receipt number once the receipt is issued, else the gift's own reference.
 //
+// HONEST-12 item 2: and whether STRIPE will email its own receipt (`stripeReceipt`), asked of Stripe about this
+// session (server/give/stripeReceipt.js); the thank-you names Stripe's receipt only when this says so.
+//
 // It is a GET and writes nothing. Before the webhook lands it answers `landed: false` with the amount the donor chose,
 // and the page asks again for a few seconds. The session id is the donor's own secret; nothing about the person is sent
 // back (no name, no email).
@@ -14,14 +17,15 @@
 "use strict";
 
 const { storedCents, toDollars, formatCents } = require("../money/money");
+const { stripeReceiptFor } = require("./stripeReceipt");
 const usd = cents => formatCents(cents || 0);
 // The gift's own reference, for when no receipt is issued yet (or the org does not email receipts).
 const giftRef = id => "G-" + String(id || "").replace(/^g_/, "").slice(0, 8).toUpperCase();
 
-async function confirmationOf(query, orgSlug, sessionId) {
+async function confirmationOf(query, orgSlug, sessionId, stripe = null) {
   const sid = String(sessionId || "").slice(0, 200);
   if (!sid) return null;
-  const [o] = await query(`SELECT id, name FROM orgs WHERE org_slug = ?`, [String(orgSlug || "")]);
+  const [o] = await query(`SELECT id, name, stripe_account_id FROM orgs WHERE org_slug = ?`, [String(orgSlug || "")]);
   if (!o) return null;
   const [st] = await query(`SELECT id, giving_page_id, amount, email, started_at FROM gift_starts WHERE org_id = ? AND checkout_session_id = ? LIMIT 1`, [o.id, sid]);
   if (!st) return null;
@@ -38,16 +42,17 @@ async function confirmationOf(query, orgSlug, sessionId) {
     landed: !!g, orgName: o.name, amount, amountWords: usd(cents),
     reference: g ? (g.receipt_number ? String(g.receipt_number) : giftRef(g.id)) : null,
     referenceKind: g ? (g.receipt_number ? "receipt" : "gift") : null,
+    stripeReceipt: await stripeReceiptFor(stripe, sid, o.stripe_account_id),
     sentence: g
       ? `Your gift of ${usd(cents)} to ${o.name} has been received.`
       : `Your gift of ${usd(cents)} to ${o.name} is going through. This page finds it in a few seconds.`,
   };
 }
 
-function mount(app, { query, wrap, donateLimiter }) {
+function mount(app, { query, wrap, donateLimiter, stripe = null }) {
   app.get("/give/:orgSlug/confirmation", donateLimiter, wrap(async (req, res) => {
     res.set("Cache-Control", "no-store");
-    const c = await confirmationOf(query, req.params.orgSlug, req.query.s);
+    const c = await confirmationOf(query, req.params.orgSlug, req.query.s, stripe);
     if (!c) return res.status(404).json({ error: "not_found", sentence: "This page could not find that gift. The charge on your card or bank statement is your proof of it." });   // MONEY-3 item 4: no receipt promised
     res.json(c);
   }));

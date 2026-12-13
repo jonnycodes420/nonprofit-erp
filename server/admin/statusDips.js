@@ -40,6 +40,23 @@ function mainReason(rows) {
   return [...by.entries()].sort((a, b) => b[1] - a[1])[0] || [null, 0];
 }
 
+// HONEST-12 item 3 · THE BAR SAYS WHAT THE SENTENCE SAYS. Fleet: "The text says Dec 2 to 5 checks 'were stored every
+// day' while the same days' chart tooltips say 'no checks stored,' for both Stripe gift sync and Other connection
+// syncs." The page drew each bar's words from `measured` alone, so a day whose checks were all stored as "nothing to
+// measure" read as a day with none stored. One reading of a day's stored row, here, gives both the dip sentences'
+// kind and the bar's words; /status/summary sends the words with the day and the page draws them as they come.
+function dayKind(d) {
+  const measured = Number((d && d.measured) || 0), up = Number((d && d.up) || 0), stored = Number((d && d.stored) || 0);
+  if (measured > 0) return up < measured ? "dip" : "working";
+  return stored > 0 ? "blank" : "none";
+}
+function barWords(d) {
+  const k = dayKind(d);
+  if (k === "dip" || k === "working") return `${pct(Number(d.up || 0), Number(d.measured))} of ${plural(Number(d.measured), "check", "checks")} working`;
+  if (k === "blank") return `${plural(Number(d.stored), "check", "checks")} stored, none measured anything`;
+  return "no checks stored";
+}
+
 // [{ day, words }] newest first: one sentence per dipped day (or per stretch of days with one reason).
 //   - a dip: some checks measured and fewer than all found it working;
 //   - a blank: checks were stored but none measured anything (every one 'unknown').
@@ -51,12 +68,12 @@ function dipsOf(days, causes, { lastDay, windowDays = DIP_DAYS } = {}) {
   for (const d of [...(days || [])].sort((a, b) => (a.day < b.day ? -1 : 1))) {
     if (from && d.day < from) continue;
     const rows = causeByDay.get(d.day) || [];
-    const measured = Number(d.measured || 0), up = Number(d.up || 0), stored = Number(d.stored || 0);
-    if (measured > 0 && up < measured) {
+    const measured = Number(d.measured || 0), up = Number(d.up || 0), stored = Number(d.stored || 0), kind = dayKind(d);
+    if (kind === "dip") {
       const bad = rows.filter(r => r.state !== "unknown");
       const [reason, n] = mainReason(bad.length ? bad : rows);
       items.push({ day: d.day, kind: "dip", reason, words: `${pct(up, measured)} of ${plural(measured, "check", "checks")} found it working${reason ? `; ${n0(n)} said: "${reason}"` : ""}` });
-    } else if (measured === 0 && stored > 0) {
+    } else if (kind === "blank") {
       const [reason] = mainReason(rows);
       items.push({ day: d.day, kind: "blank", reason, words: `${plural(stored, "check was", "checks were")} stored and none measured anything${reason ? `; they said: "${reason}"` : ""}` });
     }
@@ -108,4 +125,4 @@ function stripeGuardLine(r, { intervalMin = 60, now = Date.now() } = {}) {
   return { state: "up", detail: removed ? `Every charge has its gift.${removedWords}` : null };
 }
 
-module.exports = { dipsOf, reasonOf, stripeGuardLine, DIP_DAYS };
+module.exports = { dipsOf, reasonOf, stripeGuardLine, dayKind, barWords, DIP_DAYS };

@@ -9,7 +9,7 @@
 const bcrypt = require("bcryptjs");
 const http = require("http");
 const Stripe = require("stripe");
-const { ok, summary, q, closeDb, login, api, BASE, SINK_PORT } = require("./helpers");
+const { ok, summary, q, closeDb, login, api, BASE, SINK_PORT, STRIPE_MOCK_PORT } = require("./helpers");
 
 const ORG = "org_p4gs", ACCT = "acct_p4gs", ADMIN = "director@p4gs.local";
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
@@ -180,6 +180,45 @@ async function wipe() {
     done.status === 200 && done.body.landed === true && done.body.sentence === "Your gift of $75.00 to Started Org has been received." && /^(G-[0-9A-F]{8}|\S+)$/.test(done.body.reference || ""), done.body);
   const none = await conf("cs_nobody");
   ok("§7 a session nobody started finds nothing, and says so (points to the statement; MONEY-3 item 4: no receipt promised)", none.status === 404 && /card or bank statement/.test(none.body.sentence || "") && !/receipt/i.test(none.body.sentence || ""), none.body);
+
+  // §7b HONEST-12 item 2 (fleet: "With Receipts verified Off in both Settings and Giving Pages, a fresh $10 test gift
+  // (ref G-E84C847E) still produced the confirmation line 'Stripe will email you a receipt for the payment.'"). Stripe
+  // emails its receipt only for a LIVE payment carrying receipt_email (docs.stripe.com/receipts); the confirmation asks
+  // Stripe about the session and says `stripeReceipt` only then. Red on main: no stripeReceipt at all, and the page said
+  // Stripe's line for every one-time return (Donate.jsx `stripeReceipt: !recurringBack`).
+  const SESS = {
+    cs_p4gs_conf: { livemode: false, mode: "payment", payment_intent: { id: "pi_p4gs_conf", receipt_email: C } },   // the fleet's: a test-mode gift
+    cs_p4gs_live: { livemode: true, mode: "payment", payment_intent: { id: "pi_p4gs_live", receipt_email: "lin@p4gs.test" } },
+    cs_p4gs_noaddr: { livemode: true, mode: "payment", payment_intent: { id: "pi_p4gs_noaddr", receipt_email: null } },
+    cs_p4gs_month: { livemode: true, mode: "subscription", payment_intent: null },
+  };
+  const asked = [];
+  const mock = await new Promise(resolve => {
+    const srv = http.createServer((req, res) => {
+      const m = /^\/v1\/checkout\/sessions\/([^/?]+)/.exec(req.url); res.setHeader("Content-Type", "application/json");
+      if (req.method === "GET" && m && SESS[m[1]]) { asked.push({ id: m[1], account: req.headers["stripe-account"], expand: /expand/.test(req.url) }); return res.end(JSON.stringify({ id: m[1], object: "checkout.session", ...SESS[m[1]] })); }
+      res.statusCode = 404; res.end(JSON.stringify({ error: { message: "No such checkout.session" } }));
+    });
+    srv.on("error", () => resolve(null)); srv.listen(STRIPE_MOCK_PORT, () => resolve(srv));
+  });
+  ok("§7b the Stripe stand-in is up", !!mock, STRIPE_MOCK_PORT);
+  for (const [id, sid, em] of [["gs_p4gs_live", "cs_p4gs_live", "lin@p4gs.test"], ["gs_p4gs_noaddr", "cs_p4gs_noaddr", "nia@p4gs.test"], ["gs_p4gs_month", "cs_p4gs_month", "mo@p4gs.test"]])
+    await q(`INSERT INTO gift_starts (id, org_id, checkout_session_id, amount, frequency, email, started_at, created_by, created_by_name)
+             VALUES ($1, $2, $3, 10, 'once', $4, NOW() - INTERVAL '1 minute', 'system:test', 'test')`, [id, ORG, sid, em]);
+  const testMode = await conf("cs_p4gs_conf");
+  ok("§7b the fleet's case: a test-mode one-time gift says Stripe sends no receipt", testMode.status === 200 && testMode.body.stripeReceipt === false, testMode.body);
+  const live = await conf("cs_p4gs_live");
+  ok("§7b a live one-time payment with a receipt address: Stripe sends one, and the confirmation says so", live.status === 200 && live.body.stripeReceipt === true, live.body);
+  ok("§7b Stripe was asked on the org's own account, with the payment expanded",
+    asked.some(a => a.id === "cs_p4gs_live" && a.account === ACCT && a.expand), asked);
+  const noAddr = await conf("cs_p4gs_noaddr"), month = await conf("cs_p4gs_month");
+  ok("§7b no receipt address, or a monthly checkout: no Stripe receipt is said", noAddr.body.stripeReceipt === false && month.body.stripeReceipt === false, { noAddr: noAddr.body, month: month.body });
+  const n0 = asked.length; await conf("cs_p4gs_live");
+  ok("§7b the page's repeat reads ask Stripe once per session", asked.length === n0, asked.length - n0);
+  if (mock) mock.close();
+  const fs = require("fs"), path = require("path"), csrc = f => fs.readFileSync(path.join(__dirname, "..", "client", "src", "pages", f), "utf8");
+  ok("§7b the thank-you names Stripe's receipt only from the confirmation's answer, never from 'not monthly'",
+    !/stripeReceipt:\s*!recurringBack/.test(csrc("Donate.jsx")) && /c\.stripeReceipt && !receiptComing/.test(csrc("GiftConfirmation.jsx")));
 
   await wipe();
   if (sink) sink.close();
