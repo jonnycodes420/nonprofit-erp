@@ -47,6 +47,13 @@ template sentences. Every future build is checked against this.
   guess. The rows are `buildDonorFilter`'s, so the answer, the `show-me` figure, the export and a Group saved
   from it are the same people. Every list carries "not deceased". Logged as topic `show me`. The model never
   writes SQL and never sees a row. `tests/parity4-show-me.test.js`. (PARITY-4)
+- **"This year" is the org's year in every answer shape, said with its months.** Lists, thresholds, totals and
+  rankings read "this year" and "last year" through `askCatalog.resolvePeriod` with the org's start month
+  (`server/atlas/thisYear.js`, showMe's `yearSpans`); a numbered year ("in 2026") is the calendar year. (ATLAS-23)
+- **An Ask reply is drawn by one rule.** Whatever reader answers (Ask's catalog, Atlas's code readers through
+  `homeAsk.askShape`), the reply carries `sentenceParts` and `counted`, and `shared/askDrawable.js` decides whether it
+  has a sentence; with none the panel says the answer didn't come through and offers Try again, never "Answer
+  ready". A name alone and a briefing on a campaign are read in code, in Atlas and in Ask alike. (ATLAS-23)
 - **No statistic without a source.** Every number in an answer is the org's own. Never quote another
   company's research as Steward's, and never name a competitor in the product or site. (WHY-1)
 

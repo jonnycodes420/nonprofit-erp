@@ -59,10 +59,10 @@ function read(text, all) {
 const CONTACT = new Set(["call", "meeting", "email", "visit", "ask", "text", "letter", "stewardship", "event", "volunteer"]);
 const KIND = { call: "a call", meeting: "a meeting", email: "an email", visit: "a visit", ask: "an ask", text: "a text", letter: "a letter",
   stewardship: "a thank-you", event: "an event they came to", volunteer: "a volunteer shift" };
-function summary({ name, first, isOrg, giftCount, lifetime, lastAmount, lastDay, since, rhythm, convs, next, day }) {
+function summary({ name, first, isOrg, giftCount, lifetime, lastAmount, lastDay, since, rhythm, convs, next, day, yearWords = "" }) {
   const who = isOrg ? `${name} is an organization on file` : `${name} is ${giftCount ? `a donor${since ? ` since ${day(since)}` : ""}` : "on file as a contact"}`;
   const shape = giftCount
-    ? `${who}, and has given ${lifetime} across ${giftCount} ${giftCount === 1 ? "gift" : "gifts"}${rhythm ? `, ${rhythm}` : ""}, most recently ${lastAmount} on ${day(lastDay)}.`
+    ? `${who}, and has given ${lifetime} across ${giftCount} ${giftCount === 1 ? "gift" : "gifts"}${rhythm ? `, ${rhythm}` : ""}, most recently ${lastAmount} on ${day(lastDay)}${yearWords ? `, ${yearWords}` : ""}.`
     : `${who} and has not given yet.`;
   const talk = (convs || []).find(c => CONTACT.has(c.type));
   const contact = talk ? `The last conversation was ${KIND[talk.type] || "a conversation"} on ${day(talk.date)}.` : "No conversation logged yet.";
@@ -70,4 +70,4 @@ function summary({ name, first, isOrg, giftCount, lifetime, lastAmount, lastDay,
   return `${shape} ${contact} ${move}`;
 }
 
-module.exports = { read, summary, CONTACT };
+module.exports = { read, summary, CONTACT, LEAD, EVENT, TAIL };

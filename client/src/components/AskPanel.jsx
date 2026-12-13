@@ -19,6 +19,7 @@ import { DonorLink, RecordLink } from "./RecordLink";
 import { WhyAnswerBody } from "./WhyAnswer";
 import { errorMessage } from "../lib/domainError";
 import { orgTodayPlus } from "../lib/orgToday";   // MOPUP-1: pre-filled dates are the org's day
+import { drawable, NOT_THROUGH } from "../../../shared/askDrawable.js";   // ATLAS-23 item 1
 
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
 const CHIP = { background: T.white, color: T.greenDk, border: "1px solid " + T.bg3, borderRadius: 999, padding: "6px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
@@ -66,14 +67,15 @@ export function AskPanel({ first, scope, isReadOnly, onClose, onStepTaken }) {
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
   const lastPlan = () => { for (let i = thread.length - 1; i >= 0; i--) if (thread[i].a && thread[i].a.plan) return thread[i].a.plan; return null; };
-  const send = async (q, prev) => {
+  // ATLAS-23 item 1: `again` asks the last question once more in its own turn (Try again).
+  const send = async (q, prev, again = false) => {
     setBusy(true);
-    setThread(t => [...t, { q, a: null }]);
+    setThread(t => (again ? t.map((x, i) => (i === t.length - 1 ? { q, prev, a: null } : x)) : [...t, { q, prev, a: null }]));
     try {
       const a = await ask({ text: q, previous: prev || null, ...(scope ? { scope } : {}) });
-      setThread(t => t.map((x, i) => (i === t.length - 1 ? { q, a } : x)));
+      setThread(t => t.map((x, i) => (i === t.length - 1 ? { q, prev, a } : x)));
     } catch (e) {
-      setThread(t => t.map((x, i) => (i === t.length - 1 ? { q, err: errorMessage(e, "Steward could not work that out just now.") } : x)));
+      setThread(t => t.map((x, i) => (i === t.length - 1 ? { q, prev, err: errorMessage(e, "Steward could not work that out just now.") } : x)));
     }
     setBusy(false);
   };
@@ -103,11 +105,15 @@ export function AskPanel({ first, scope, isReadOnly, onClose, onStepTaken }) {
           {thread.map((x, i) => (
             <div key={i} data-testid="ask-turn" ref={i === thread.length - 1 ? lastTurnRef : null} style={{ display: "flex", flexDirection: "column", gap: 10, scrollMarginTop: 8 }}>
               <div data-testid="ask-question" style={{ alignSelf: "flex-end", maxWidth: "85%", background: T.bg, borderRadius: 12, padding: "8px 12px", fontSize: 14, color: T.ink }}>{x.q}</div>
-              {/* POLISH-4: a refusal is labelled as one, never "Answer ready" */}
-              {i === thread.length - 1 && (x.a || x.err) && !busy && <div role="status" data-testid="ask-ready" style={{ ...LABEL, color: x.a && x.a.refused || x.err ? T.ink3 : T.greenDk }}>{x.a && x.a.refused || x.err ? "No answer" : "Answer ready"}</div>}
+              {/* POLISH-4: a refusal is labelled as one, never "Answer ready". ATLAS-23 item 1: nor is a reply with no sentence. */}
+              {i === thread.length - 1 && (x.a || x.err) && !busy && <div role="status" data-testid="ask-ready" style={{ ...LABEL, color: x.a && (x.a.refused || !drawable(x.a)) || x.err ? T.ink3 : T.greenDk }}>{x.a && (x.a.refused || !drawable(x.a)) || x.err ? "No answer" : "Answer ready"}</div>}
               {x.err && <div style={{ fontSize: 14, color: T.ink2 }}>{x.err}</div>}
               {!x.a && !x.err && <div style={{ fontSize: 14, color: T.ink3 }}>Working it out from your own records…</div>}
-              {x.a && <AskAnswer answer={x.a} isReadOnly={isReadOnly} onAsk={followUp} onStepTaken={onStepTaken} last={i === thread.length - 1} />}
+              {x.a && !drawable(x.a) && <div data-testid="ask-not-through" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: 14, color: T.ink2 }}>
+                {NOT_THROUGH}
+                {i === thread.length - 1 && <button type="button" data-testid="ask-try-again" disabled={busy} style={CHIP} onClick={() => send(x.q, x.prev, true)}>Try again</button>}
+              </div>}
+              {x.a && drawable(x.a) && <AskAnswer answer={x.a} isReadOnly={isReadOnly} onAsk={followUp} onStepTaken={onStepTaken} last={i === thread.length - 1} />}
             </div>
           ))}
           <div ref={endRef} />
@@ -177,7 +183,10 @@ export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = fa
   return (
     <div data-testid="ask-answer" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div data-testid="ask-sentence" style={{ fontSize: compact ? 15 : 17, lineHeight: 1.5, color: T.ink, fontFamily: "'Fraunces', Georgia, serif" }}>
-        {(answer.sentenceParts || []).map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <F key={i} fig={figs[p.fig]} />))}
+        {/* ATLAS-23 item 1: an answer Atlas's readers wrote comes as one sentence; it is drawn as written. */}
+        {Array.isArray(answer.sentenceParts) && answer.sentenceParts.length
+          ? answer.sentenceParts.map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <F key={i} fig={figs[p.fig]} />))
+          : <span>{answer.sentence}</span>}
       </div>
       {answer.restatement && <div style={{ fontSize: 12.5, color: T.ink3 }}>Read as: {answer.restatement}</div>}
 
@@ -235,8 +244,8 @@ export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = fa
           Steward has no gifts for that stretch. Your old system's report said <F fig={o} /> ({o.note.replace(/^From your old system: /, "").replace(/\. Kept beside.*$/, "")}), kept beside Steward's numbers and never added into them.
         </div>
       ))}
-      <div data-testid="ask-counted" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>Counted: {answer.counted}</div>
-      {!inRail && <div>
+      {answer.counted && <div data-testid="ask-counted" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>Counted: {answer.counted}</div>}
+      {!inRail && answer.planWords && <div>
         <button type="button" data-testid="ask-show-plan" onClick={() => setShowPlan(v => !v)}
           style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
           {showPlan ? "Hide how Steward read this" : "How Steward read this"}</button>

@@ -21,6 +21,7 @@
 // House style for the words: no colons, no em dashes.
 
 import { US_STATES, stateCode } from "./usStates.js";
+import { resolvePeriod } from "./askCatalog.js";   // ATLAS-23 item 3: "this year" is the org's year, the one rule every answer reads
 
 export const SHOW_KEYS = [
   "role", "level", "lifecycle", "retained", "given", "volunteer", "volActive", "household",
@@ -68,7 +69,13 @@ function norm(text) {
   return String(text || "").replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim();
 }
 const ymd = (y, m, d) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-function yearRange(y) { return [ymd(y, 1, 1), ymd(y, 12, 31)]; }
+function calendarYear(y) { return [ymd(y, 1, 1), ymd(y, 12, 31)]; }
+// { this, last }: the org's year and the one before it, each { from, to, label }, or null without a today.
+function yearSpans(ctx = {}) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ctx.today || ""))) return null;
+  const c = { today: ctx.today, fyStartMonth: Number(ctx.fyStartMonth) || 1 };
+  return { this: resolvePeriod({ kind: "this_year" }, c), last: resolvePeriod({ kind: "last_year" }, c) };
+}
 
 // The words that may be left over without meaning anything.
 const FILLER = new Set(("show me list find pull up give get all our the a an of who whom that which have has had " +
@@ -88,6 +95,10 @@ export function templateSpec(text, ctx = {}) {
   const rules = {};
   const thisYear = Number(String(ctx.today || "").slice(0, 4)) || new Date().getUTCFullYear();
   const yearOf = w => (w === "this year" ? thisYear : w === "last year" ? thisYear - 1 : Number(w));
+  // ATLAS-23 item 3 (W38, A64): "this year" and "last year" are the org's year (ctx.fyStartMonth, the Settings answer),
+  // the span resolvePeriod gives the top 5 and the totals; a year she numbers ("in 2026") is that calendar year.
+  const spans = yearSpans(ctx);
+  const yearRange = w => (spans && w === "this year" ? [spans.this.from, spans.this.to] : spans && w === "last year" ? [spans.last.from, spans.last.to] : calendarYear(yearOf(w)));
   const take = (re, fn) => { s = s.replace(re, (...m) => { fn(...m); return " "; }); };
   const YEAR = "(this year|last year|(?:19|20)\\d{2})";
 
@@ -193,7 +204,7 @@ export function templateSpec(text, ctx = {}) {
   take(/\b(who'?ve|who have|have|has)? ?given before\b/g, () => { rules.given = "ever"; });
   // Nothing in a year: "but not this year", "nothing this year", "haven't given this year".
   take(new RegExp(`\\b(but )?(not|nothing|no gift|no gifts|(hasn't|haven't|has not|have not|didn't|did not) (given|gave|give|donated))( yet)? (in )?${YEAR}( yet)?\\b`, "g"),
-    (m, a, b, c, d, e, f, y) => { const r = yearRange(yearOf(y)); rules.notGaveFrom = r[0]; rules.notGaveTo = r[1]; });
+    (m, a, b, c, d, e, f, y) => { const r = yearRange(y); rules.notGaveFrom = r[0]; rules.notGaveTo = r[1]; });
   // Gave over an amount, to an event: "gave over $1,000 to the gala".
   take(/\b(gave|given|give|donated)? ?(over|more than|above) \$?([\d,]+(?:\.\d{1,2})?)( dollars)?\b/g,
     (m, g, o, n) => { rules.gaveOver = String(Number(String(n).replace(/,/g, ""))); });
@@ -202,7 +213,7 @@ export function templateSpec(text, ctx = {}) {
   // replace overwrote the `s = pre` inside it, so "every donor in Marblehead
   // who gave more than $5,000 this year" lost "in Marblehead" without a word
   // and the Agent planned for 76 people instead of 9.
-  if (rules.gaveOver !== undefined) s = s.replace(new RegExp(`^(.*?)\\b(in |during )?${YEAR}\\b`), (m, pre, i, y) => { const r = yearRange(yearOf(y)); rules.gaveFrom = r[0]; rules.gaveTo = r[1]; return pre + " "; });
+  if (rules.gaveOver !== undefined) s = s.replace(new RegExp(`^(.*?)\\b(in |during )?${YEAR}\\b`), (m, pre, i, y) => { const r = yearRange(y); rules.gaveFrom = r[0]; rules.gaveTo = r[1]; return pre + " "; });
   // ATLAS-20 item 2: "who gave more than $500 in November" is the amount summed in that month (the last November on
   // or before today), never a city called November. Jarvis: "'Who gave more than $500 in November?' also returned
   // nobody"; the filter read "in all, in November". "In total", "in all" and "in their lifetime" add no window.
@@ -232,7 +243,7 @@ export function templateSpec(text, ctx = {}) {
   });
   // Gave in a year: "gave last year", "gave in 2025", "donated this year".
   take(new RegExp(`\\b(gave|given|donated|giving|gift|gifts)( to us)? (in |during )?${YEAR}\\b`, "g"),
-    (...m) => { const r = yearRange(yearOf(m[4])); rules.gaveFrom = r[0]; rules.gaveTo = r[1]; });
+    (...m) => { const r = yearRange(m[4]); rules.gaveFrom = r[0]; rules.gaveTo = r[1]; });
   take(/\b(monthly|every month|recurring monthly)( donors?| givers?| gifts?| giving)?\b/g, () => { rules.monthly = "1"; });
   // WIRE-1: the list rules a plain question can name.
   take(/\b(?:with |who have |who made |who've made )?(?:an )?open pledges?\b|\bwith a pledge\b/g, () => { rules.hasPledge = "1"; });
@@ -363,10 +374,16 @@ export function specTool() {
     },
   };
 }
+// ATLAS-23 item 3: the model is told the org's year by its dates, the same span the templates use.
+function yearPromptWords(ctx) {
+  const ys = yearSpans(ctx);
+  if (!ys) return `"This year" and "last year" are calendar years.`;
+  return `"This year" is ${ys.this.from} to ${ys.this.to} and "last year" is ${ys.last.from} to ${ys.last.to} (the organization's own year). Only a year number (2026) is the calendar year.`;
+}
 export function specPrompt(question, ctx = {}) {
   const ev = (ctx.events || []).slice(0, 40).map(e => `${e.id}: ${e.name}${e.date ? ` (${String(e.date).slice(0, 10)})` : ""}`).join("\n") || "(none)";
   return `Turn this question about a nonprofit's supporters into donor list filters, using the filter_spec tool.\n` +
-    `Today is ${ctx.today}. "This year" and "last year" are calendar years.\n` +
+    `Today is ${ctx.today}. ${yearPromptWords(ctx)}\n` +
     `The org's events (id: name):\n${ev}\n` +
     `The org's campaigns (id: name):\n${(ctx.campaigns || []).slice(0, 60).map(c => `${c.id}: ${c.name}`).join("\n") || "(none)"}\n\nQuestion: ${question}`;
 }
@@ -433,7 +450,11 @@ export function filterWords(rules = {}, ctx = {}) {
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const lastDay = f => new Date(Date.UTC(+f.slice(0, 4), +f.slice(5, 7), 0)).getUTCDate();
   const WHOLE_MONTH = (f, t) => f && t && f.slice(0, 7) === t.slice(0, 7) && f.slice(8) === "01" && +t.slice(8, 10) === lastDay(f);
-  const span = (f, t) => (WHOLE_YEAR(f, t) ? `in ${f.slice(0, 4)}`
+  // ATLAS-23 item 3: the org's year is said as every answer says it, "this year (Jul 2026 – Jun 2027)".
+  const ys = yearSpans(ctx);
+  const inner = l => l.replace(/ \((.+)\)$/, ", $1");   // said inside the sentence's own brackets: "this year, Jul 2026 – Jun 2027"
+  const span = (f, t) => (ys && f === ys.this.from && t === ys.this.to ? inner(ys.this.label) : ys && f === ys.last.from && t === ys.last.to ? inner(ys.last.label)
+    : WHOLE_YEAR(f, t) ? `in ${f.slice(0, 4)}`
     : WHOLE_MONTH(f, t) ? `in ${MONTHS[+f.slice(5, 7) - 1]} ${f.slice(0, 4)}`
     : `from ${f ? dayWords(f) : "the start"} to ${t ? dayWords(t) : "today"}`);
   const LIFE = { new: "gave for the first time in the last 12 months", current: "gave in the last 12 months, as they have every year",
