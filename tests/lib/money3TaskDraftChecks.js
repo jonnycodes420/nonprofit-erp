@@ -52,15 +52,43 @@ async function money3TaskDraft({ ok, api, q, ORG, tok, TODAY, assertSurfacesAgre
   ok("§11 'No thank-you needed': the draft leaves the queue and the gift stays not thanked", !(await thanked(gR)) && dR3.retired_reason === "not_needed"
     && !(await queueIds()).includes(dR.id), dR3);
   await api("POST", `/tasks/${tR.id}/complete`, tok, { done: false });
-  // The Thread's Done carries no answer: it means thanked, and its reopen takes it back.
+  // HONEST-12 item 4 (fleet: "Mark task done clears the draft without asking 'were they thanked?'"): a Done with no
+  // answer (the profile rail's Mark done sent {}) is refused with the question, and nothing moves. Red on main: 200,
+  // the gift thanked and the draft out, unasked.
   const ivo = await person("Ivo Castellane");
   const gI = await gift(ivo, { amount: 45 });
-  const thI = await openStep(ivo);
-  const tdone = await api("POST", `/threads/${thI.id}/done`, tok, {});
+  const thI = await openStep(ivo), dI0 = await draftOf(gI);
+  const bare = await api("POST", `/threads/${thI.id}/done`, tok, {});
+  const dIb = await draftOf(gI);
+  ok("§11 HONEST-12: a step's Done with no answer is refused with the question, and nothing moves", bare.status === 409 && bare.body
+    && bare.body.error === "needs_thanks" && bare.body.question && bare.body.question.title === "Was Ivo thanked?" && !(await thanked(gI))
+    && !dIb.skipped_at && !!(await openStep(ivo)).id, { status: bare.status, body: bare.body, dIb });
+  const tBare = await api("POST", `/tasks/${tR.id}/complete`, tok, { done: true });
+  ok("§11 HONEST-12: …and so is a task's", tBare.status === 409 && tBare.body && tBare.body.error === "needs_thanks"
+    && (await one(`SELECT done FROM tasks WHERE id=$1`, [tR.id])).done === 0, { status: tBare.status, body: tBare.body });
+  const tdone = await api("POST", `/threads/${thI.id}/done`, tok, { thanks: "elsewhere" });
   const dI = await draftOf(gI);
-  ok("§11 the Thread's Done thanks the gift and takes its draft out", tdone.status === 200 && (await thanked(gI)) && dI.retired_reason === "thanked_elsewhere", { status: tdone.status, dI });
+  ok("§11 the Thread's Done, answered, thanks the gift and takes its draft out", tdone.status === 200 && (await thanked(gI)) && dI.retired_reason === "thanked_elsewhere", { status: tdone.status, dI });
   await api("POST", `/threads/${thI.id}/done`, tok, { done: false });
   ok("§11 …and reopening the step puts both back", !(await thanked(gI)) && !(await draftOf(gI)).skipped_at);
+  // HONEST-12 item 4: "undoing via Mark not thanked restores the draft but not the task, while Mark sent undo restores
+  // both." Mark not thanked takes the Done back the way the Done's Undo does: the step and its task open again, the
+  // draft waits again. Red on main: the draft came back and the step stayed closed.
+  await api("POST", `/threads/${thI.id}/done`, tok, { thanks: "elsewhere" });
+  const nt = await api("POST", `/gifts/${gI}/not-thanked`, tok, {});
+  const dIn = await draftOf(gI), stIn = await openStep(ivo);
+  ok("§11 HONEST-12: Mark not thanked after the step's Done opens the step again and puts the draft back", nt.status === 200 && !(await thanked(gI))
+    && stIn.id === thI.id && !dIn.skipped_at && !dIn.retired_reason && (await queueIds()).includes(dI0.id) && /task is open again/.test((nt.body && nt.body.sentence) || ""),
+    { nt: nt.body, stIn, dIn });
+  const tIn = await stepTask(ivo);
+  ok("§11 HONEST-12: …and its task is open too", tIn.done === 0, tIn);
+  // The same through the task's tick (Tasks, the profile's Tasks tab, the Calendar).
+  await api("POST", `/tasks/${tR.id}/complete`, tok, { done: true, thanks: "elsewhere" });
+  const nt2 = await api("POST", `/gifts/${gR}/not-thanked`, tok, {});
+  const dR4 = await draftOf(gR);
+  ok("§11 HONEST-12: Mark not thanked after the task's tick opens the task again and puts the draft back", nt2.status === 200 && !(await thanked(gR))
+    && (await one(`SELECT done FROM tasks WHERE id=$1`, [tR.id])).done === 0 && !dR4.skipped_at && !dR4.retired_reason && (await queueIds()).includes(dR.id),
+    { nt2: nt2.body, dR4 });
 
   // ── §12 W150: a pledge payment deleted keeps the day's draft and its step together ──
   const LOR = await person("Lorne Abbeywood");

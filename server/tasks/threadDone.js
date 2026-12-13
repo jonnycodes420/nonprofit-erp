@@ -16,10 +16,11 @@
 const WE = require("../effects/writeEffects");
 const PE = require("../effects/planEffects");
 const TP = require("../thanks/thankPair");
+const DONE_UNDO = require("../thanks/doneUndo");   // HONEST-12 item 4: a Done asks first; Mark not thanked takes it back
 
 function register(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, advanceCultivationPlan }) {
   TP.register(app, { query, wrap, requireAuth });   // MONEY-3 item 6: the question a thank-you's Done asks first
-  app.post("/threads/:id/done", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  app.post("/threads/:id/done", requireAuth, checkWriteAccess, DONE_UNDO.askFirst("thread"), wrap(DONE_UNDO.door("thread_done", async (req, res) => {
     const { orgId } = req.user;
     const who = actor(req);
     const db = { query, run };
@@ -53,7 +54,7 @@ function register(app, { query, run, wrap, requireAuth, checkWriteAccess, actor,
     await PE.advanceWithEffects(advanceCultivationPlan, parent, t.id, { actorId: who.id, actorName: who.name })
       .catch(e => console.error("[plan] advance:", e.message));
     res.json({ ok: true, sentence: `Done: ${t.next_step_label}.`, listed: true });   // SENDS-3: Recent changes lists it from the server
-  }));
+  })));
 }
 
 module.exports = { register };

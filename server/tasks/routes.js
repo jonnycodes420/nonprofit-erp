@@ -8,7 +8,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
-const REPEAT = require("./repeat"); const TPAIR = require("../thanks/thankPair");   // MONEY-3 item 6: a thank-you's task and draft move together
+const REPEAT = require("./repeat"); const TPAIR = require("../thanks/thankPair"); const DONE_UNDO = require("../thanks/doneUndo");   // HONEST-12 item 4   // MONEY-3 item 6: a thank-you's task and draft move together
 const TDONE = require("./threadDone");   // FLOWS-1: every way a repeating task is finished makes its next one
 const ItemRefs = require("../donors/itemRefs");   // THREAD-2: the things a sentence names
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -576,7 +576,7 @@ app.put("/tasks/:id", requireAuth, checkWriteAccess, require("../forms/refuse").
 }));
 
 // One-click complete/reopen — the primary Tasks action (write-gated).
-app.post("/tasks/:id/complete", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.post("/tasks/:id/complete", requireAuth, checkWriteAccess, DONE_UNDO.askFirst("task"), wrap(DONE_UNDO.door("task_done", async (req, res) => {
   const done = req.body.done === false ? 0 : 1;
   const orgId = req.user.orgId;
   const ts = await taskShapeMod();
@@ -667,7 +667,7 @@ app.post("/tasks/:id/complete", requireAuth, checkWriteAccess, wrap(async (req, 
   if (done === 1) { const nid = await REPEAT.afterDone({ query, run }, orgId, t, (await taskDays(orgId)).today); if (nid) next = await readTask(orgId, nid); }
   else await REPEAT.afterUndone({ run }, orgId, t);
   res.json({ ...(await readTask(orgId, t.id)), next, listed: done === 1 });   // SENDS-3: Recent changes lists the tick from the server
-}));
+})));
 
 // FIX-34 · A THANK-YOU TASK DOES THE THANKING. The task's Thank-you button
 // opens the draft for THAT gift (the task's source gift, else the person's
