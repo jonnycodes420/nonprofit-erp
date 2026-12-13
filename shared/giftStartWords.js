@@ -35,7 +35,10 @@ export function emailNeededSentence({ receipts = false } = {}) {
 // The thank-you screen's fallback line under "Your gift has been received". With the org's receipts off, a one-time
 // card gift still gets Stripe's own payment receipt (checkout sets receipt_email; SWEEP-6), said as Stripe's, never
 // as the organization's or Steward's. A monthly checkout has no Stripe receipt, so it says nothing.
+// HONEST-12 item 2: Stripe's own receipt is named only when Stripe says it will send one (server/give/stripeReceipt.js,
+// read by the confirmation): a test-mode payment, or a checkout Stripe could not be asked about, says nothing.
+export const STRIPE_RECEIPT_SENTENCE = "Stripe will email you a receipt for the payment.";
 export function thanksFallbackSentence({ receipts = false, stripeReceipt = false } = {}) {
-  const line = receipts ? "A receipt will be sent to your email. " : stripeReceipt ? "Stripe will email you a receipt for the payment. " : "";
+  const line = receipts ? "A receipt will be sent to your email. " : stripeReceipt ? STRIPE_RECEIPT_SENTENCE + " " : "";
   return `${line}Thank you for your generosity, it makes a real difference.`;
 }

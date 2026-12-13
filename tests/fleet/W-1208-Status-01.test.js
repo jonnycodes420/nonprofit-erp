@@ -14,7 +14,7 @@
 // days that stored thousands, and there were no dip sentences at all.
 "use strict";
 const path = require("path");
-const { ok, api } = require("../helpers");
+const { ok, api, q } = require("../helpers");
 const { run } = require("./lib/org");
 const ROOT = path.join(__dirname, "..", "..");
 
@@ -50,12 +50,39 @@ run(async () => {
   ok("days with nothing stored and days that measured nothing are each named for what they were",
     both === "No checks were stored Nov 20 to Nov 24, and checks were stored Nov 29 to Dec 6 but none measured anything, so those days are left out of the percentage.", both);
 
+  // HONEST-12 item 3 (fleet, 10 Dec): "The text says Dec 2 to 5 checks 'were stored every day' while the same days'
+  // chart tooltips say 'no checks stored,' for both Stripe gift sync and Other connection syncs." The bar's words now
+  // come from the same reading of the day's row as the dip sentence (statusDips.barWords), sent with the day. Red on
+  // main: no barWords, and the page drew "no checks stored" for any day that measured nothing.
+  ok("HONEST-12: a day that stored checks and measured nothing reads as stored on its bar, as its sentence says",
+    typeof D.barWords === "function" && D.barWords({ day: "2026-12-02", measured: 0, up: 0, down: 0, stored: 2880 }) === "2,880 checks stored, none measured anything",
+    typeof D.barWords === "function" && D.barWords({ day: "2026-12-02", measured: 0, up: 0, down: 0, stored: 2880 }));
+  ok("HONEST-12: every blank day in a stretch the sentence names has a bar that says checks were stored",
+    typeof D.barWords === "function" && cDays.filter(d => d.day >= "2026-11-29" && d.day <= "2026-12-06").every(d => /checks stored, none measured/.test(D.barWords(d))));
+  ok("HONEST-12: a measured day's bar reads the dip sentence's own percentage; an empty day says none was stored",
+    typeof D.barWords === "function" && D.barWords(stripeDays[1]) === "29.4% of 2,844 checks working" && D.barWords({ day: "2026-12-01", measured: 0, up: 0, stored: 0 }) === "no checks stored");
+  const pageSrc = require("fs").readFileSync(path.join(ROOT, "client", "src", "marketing", "pages", "trust.jsx"), "utf8");
+  ok("HONEST-12: the /status page draws each bar's words as the server sends them, never from `measured` alone",
+    /x && x\.words \? `\$\{fmtDay\(day\)\}: \$\{x\.words\}`/.test(pageSrc) && !/x && x\.measured \? `\$\{fmtDay/.test(pageSrc));
+
   // The live page: the standing sentences describe the check, and every card carries its dips.
-  const s = await api("GET", "/status/summary");
+  // HONEST-12 item 3, through the route: one day of Other connection syncs that stored checks and measured nothing
+  // (40 days back, so no other day of the window is touched), removed again below.
+  const MARK = "HONEST-12 fleet test: nothing to measure.";
+  await q(`INSERT INTO status_checks (service, state, detail, checked_at)
+           SELECT 'connections', 'unknown', $1, date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - INTERVAL '40 days' + (n || ' minutes')::interval
+             FROM generate_series(1, 3) n`, [MARK]);
+  const blankDay = (await q(`SELECT TO_CHAR((NOW() AT TIME ZONE 'UTC') - INTERVAL '40 days', 'YYYY-MM-DD') AS d`))[0].d;
+  const s = await api("GET", "/status/summary").finally(() => q(`DELETE FROM status_checks WHERE detail = $1`, [MARK]));
+  const blankRow = ((((s.body && s.body.services) || []).find(x => x.key === "connections") || {}).days || []).find(d => d.day === blankDay);
+  ok("HONEST-12: /status/summary sends that day's bar as stored, not as 'no checks stored'",
+    !!blankRow && blankRow.measured === 0 && Number(blankRow.stored) >= 3 && /^\d+ checks stored, none measured anything$/.test(blankRow.words || ""), blankRow);
   const by = k => (s.body && s.body.services || []).find(x => x.key === k) || {};
   ok("Stripe gift sync's standing sentence says what the guard compares, never that it found nothing",
     /compares the last three days of Stripe charges/.test(by("stripe").says || "") && !/found no charge/.test(by("stripe").says || ""), by("stripe").says);
   ok("Other connection syncs' standing sentence says what is measured, never that it ran without an error",
     /working means its latest run finished without an error/.test(by("connections").says || "") && !/ran recently/.test(by("connections").says || ""), by("connections").says);
+  ok("HONEST-12: every stored day on every card carries its bar's words", s.status === 200 && s.body.services.every(x => (x.days || []).every(d => typeof d.words === "string" && d.words)),
+    s.body && s.body.services && s.body.services.map(x => [x.key, (x.days || []).slice(-2)]));
   ok("every card carries its dip sentences (an array, maybe empty)", s.status === 200 && s.body.services.every(x => Array.isArray(x.dips)), s.body && s.body.services && s.body.services.map(x => [x.key, x.dips]));
 });
