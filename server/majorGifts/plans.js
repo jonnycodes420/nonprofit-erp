@@ -30,8 +30,16 @@ let app = routers.r1;
 
 app.get("/donors/:id/planned-gifts", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" }); // BUILD-75 B: the parent must be YOURS before children are answered — even an empty list confirms nothing about another tenant
-  const rows = await query("SELECT * FROM planned_gifts WHERE donor_id=? AND org_id=? ORDER BY created_at DESC", [req.params.id, req.user.orgId]);
+  // MONEY-5 item 3: the date is the civil day it was indicated, never a moment at UTC midnight.
+  const rows = await query("SELECT *, to_char(date_indicated, 'YYYY-MM-DD') AS date_indicated FROM planned_gifts WHERE donor_id=? AND org_id=? ORDER BY created_at DESC", [req.params.id, req.user.orgId]);
   res.json(rows);
+}));
+
+// MONEY-5 item 3: what this person has on file, from the one function (plannedOnFile.js). The profile's
+// About and its Planned Giving card both read this.
+app.get("/donors/:id/planned", requireAuth, wrap(async (req, res) => {
+  if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" });
+  res.json(await require("./plannedOnFile").plannedFor(query, req.user.orgId, req.params.id));
 }));
 
 app.post("/donors/:id/planned-gifts", requireAuth, wrap(async (req, res) => {
@@ -52,7 +60,7 @@ app.post("/donors/:id/planned-gifts", requireAuth, wrap(async (req, res) => {
   if (!donorCheck[0].planned_giving) {
     await run("UPDATE donors SET planned_giving=true WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   }
-  const rows = await query("SELECT * FROM planned_gifts WHERE id=?", [id]);
+  const rows = await query("SELECT *, to_char(date_indicated, 'YYYY-MM-DD') AS date_indicated FROM planned_gifts WHERE id=?", [id]);
   // Log interaction
   try {
     const userRow = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
@@ -78,7 +86,7 @@ app.put("/planned-gifts/:id", requireAuth, wrap(async (req, res) => {
      date_indicated!==undefined?date_indicated:pg.date_indicated, notes!==undefined?notes:pg.notes,
      req.params.id, req.user.orgId]
   );
-  const rows = await query("SELECT * FROM planned_gifts WHERE id=?", [req.params.id]);
+  const rows = await query("SELECT *, to_char(date_indicated, 'YYYY-MM-DD') AS date_indicated FROM planned_gifts WHERE id=?", [req.params.id]);
   res.json(rows[0]);
 }));
 

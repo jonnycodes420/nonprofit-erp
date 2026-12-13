@@ -47,10 +47,12 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
   // `giving_source_id IS NULL` with a Stripe payment id is the org's OWN
   // Stripe — money taken through Steward's own donation path, which is a
   // connection like any other and was the one nothing ever said anything about.
+  // MONEY-5 item 1: counted by the rule the rows behind the figure read (connectionGifts.js).
+  const CG = require("./connectionGifts");
   const giftRows = await query(
-    `SELECT giving_source_id, stripe_payment_id, date::text AS d,
-            (amount * 100)::bigint AS cents
-       FROM gifts WHERE org_id=? AND date >= ? AND amount > 0`, [orgId, orgTime.addDays(today, -C.RHYTHM_WINDOW_DAYS)]);
+    `SELECT g.giving_source_id, g.stripe_payment_id, g.date::text AS d,
+            (g.amount * 100)::bigint AS cents
+       FROM gifts g WHERE g.org_id=? AND g.date >= ? AND ${CG.KEPT("g")}`, [orgId, orgTime.addDays(today, -C.RHYTHM_WINDOW_DAYS)]);
   const bucket = new Map();
   const put = (key, r) => {
     let b = bucket.get(key);

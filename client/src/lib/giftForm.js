@@ -8,8 +8,8 @@
 //
 // Money stays a string in the form: the amount box is filled from the gift's
 // cents ("123.45"), never from a float a browser may print as 123.4499969482422.
-import { orgTodayCivil } from "./orgToday";
-import { emptyFund, fundFromGift, fundBody } from "../components/gifts/FundField";
+import { orgTodayCivil } from "./orgToday.js";
+import { emptyFund, fundFromGift, fundBody } from "./fundChoice.js";   // MONEY-5: plain JS, so a suite can load the form
 import { methodValue } from "../../../shared/giftMethods.js";
 
 // A dollar amount as the amount box shows it: whole cents, two places.

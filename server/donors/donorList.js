@@ -135,6 +135,8 @@ const FIELDS = [
     sentence: "Slipping: past their own usual time, lapsing, or far below last year. Moving up: their last 12 months are at least 1.5 times the 12 before." }),
   F("planned", "Planned-gift signals", "Giving", { col: false, filter: BOOL_OPS,
     sentence: "A gift of stock, an IRA or investment distribution, a donor-advised fund or foundation gift, a memorial or honor gift, or 5 or more years in a row." }),
+  // MONEY-5 item 3: a planned gift ON FILE, the profile's and Home's rule (server/majorGifts/plannedOnFile.js).
+  F("planned_on_file", "Planned gift on file", "Giving", { col: false, filter: BOOL_OPS, sentence: require("../majorGifts/plannedOnFile").ON_FILE_SENTENCE }),
   // FLOWS-2: one rule (shared/numbers/givesMonthly.js), and these are its words.
   F("monthly", "Gives monthly", "Giving", { col: false, filter: BOOL_OPS, sentence: require("../../shared/numbers/givesMonthly").SENTENCE }),
   F("fund", "Gave to a fund", "Giving", { col: false, filter: SEL_OPS }),
@@ -425,6 +427,10 @@ async function compileOne(orgId, c, fields) {
     case "level": return sel() ? { rules: { level: sel() } } : needSel();
     case "lapse": return sel() === "lapsing" ? { rules: { lapsing: "1" } } : sel() === "lapsed" ? { rules: { lifecycle: "lapsed" } } : needSel();
     case "lifecycle": return sel() ? { rules: { lifecycle: sel() } } : needSel();
+    case "planned_on_file": {
+      const has = require("../majorGifts/plannedOnFile").HAS_PLANNED("donors");
+      return { sql: c.op === "yes" ? has : `NOT ${has}`, args: [] };
+    }
     case "rung": case "ladder_status": case "planned": {
       // computed, not stored: the engine's answer for today, as a set of ids
       if (c.field !== "planned" && !sel()) return needSel();

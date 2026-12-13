@@ -888,9 +888,12 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
               {!rows ? <div style={{ fontSize: 12.5, color: T.ink3 }}>Loading…</div> : <>
                 <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginBottom: 8 }}>{rows.definition}</div>
                 {(rows.rows || []).slice(0, 40).map(r => (
-                  <div key={r.id} style={{ display: "flex", gap: 10, fontSize: 12.5, color: T.ink, padding: "3px 0" }}>
+                  <div key={r.id} data-testid="connection-row" style={{ display: "flex", gap: 10, fontSize: 12.5, color: T.ink, padding: "3px 0", alignItems: "baseline" }}>
                     <span style={{ color: T.ink3, width: 86 }}>{r.date}</span>
                     <span style={{ flex: 1, minWidth: 0 }}>{r.donorName}</span>
+                    {/* MONEY-5 item 1: the charge this row was paid under, so a payout can be tied to it here */}
+                    {r.stripePaymentId && <span data-testid="connection-row-payment" title="Stripe payment id"
+                      style={{ color: T.ink3, fontSize: 11.5, fontFamily: "ui-monospace,Menlo,monospace", wordBreak: "break-all" }}>{r.stripePaymentId}</span>}
                     <span style={{ fontWeight: 700 }}>{money(r.amountCents)}</span>
                   </div>))}
                 <div style={{ display: "flex", gap: 10, fontSize: 12.5, borderTop: "1px solid " + T.bg3,

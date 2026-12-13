@@ -187,6 +187,8 @@ app.post("/giving-pages", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
     if (pic) await run(`UPDATE giving_pages SET image_url = ?, image_meta = ?::jsonb WHERE id = ? AND org_id = ?`,
       [pic.url, JSON.stringify({ alt: pic.alt, fx: pic.fx, fy: pic.fy, stock: true }), id, req.user.orgId]);
   }
+  // MONEY-5 item 2: a peer-to-peer campaign is a row in the one campaigns list too.
+  if (p2pEnabled === true && !campaignId) await require("./p2pCampaign").ensureP2pCampaign({ query, run, newId, actor: actor(req) }, req.user.orgId, id);
   const rows = await query("SELECT *, 0 AS raised_amount FROM giving_pages WHERE id=?", [id]);
   res.status(201).json(rows[0]);
 }));
@@ -260,6 +262,13 @@ app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(a
       req.params.id, req.user.orgId,
     ]
   );
+  // MONEY-5 item 2: peer-to-peer turned on for a page with no campaign and no gifts yet gets its campaign
+  // row. A page that already took gifts is left to scripts/ops/money5-p2p-campaigns.js (its gifts carry no
+  // campaign, so attaching one here would move its public bar).
+  if (req.body.p2pEnabled === true && existing.p2p_enabled !== true && !existing.campaign_id && campaignId === undefined) {
+    const [had] = await query(`SELECT 1 FROM gifts WHERE giving_page_id = ? AND org_id = ? LIMIT 1`, [req.params.id, req.user.orgId]);
+    if (!had) await require("./p2pCampaign").ensureP2pCampaign({ query, run, newId, actor: actor(req) }, req.user.orgId, req.params.id);
+  }
   const rows = await query(
     `SELECT gp.*, COALESCE((SELECT SUM(amount) FROM gifts WHERE giving_page_id = gp.id AND ${NOT_DELETED("gifts")}), 0) AS raised_amount
      FROM giving_pages gp WHERE gp.id=?`,

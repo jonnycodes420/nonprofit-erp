@@ -11,14 +11,13 @@ import { apiFetch } from "../../api";
 import { T, fmtFull } from "../shared";
 import { FundBadge } from "../FundName";
 import { fundDisplayName, FUND_RESTRICTED_BADGE } from "../../../../shared/giftWords.js";   // FLOWS-15 item 4
+import { emptyFund, emptyFundLabel } from "../../lib/fundChoice";
 
 const base = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box" };
 const cents = x => { const n = Number(String(x == null ? "" : x).replace(/[$,\s]/g, "")); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
 
-export const emptyFund = () => ({ fund_id: "", split: false, lines: [] });
-export const fundFromGift = g => (Array.isArray(g.fund_lines) && g.fund_lines.length
-  ? { fund_id: g.fund_id || "", split: true, lines: g.fund_lines.map(l => ({ fundId: l.fundId, amount: String(Number(l.amount)) })) }
-  : { fund_id: g.fund_id || "", split: false, lines: [] });
+// MONEY-5 item 5: the box's words and its body live in lib/fundChoice.js (plain JS, read by the suite too).
+export { emptyFund, fundFromGift, fundBody } from "../../lib/fundChoice";
 
 export function fundLinesProblem(amount, v) {
   if (!v || !v.split) return null;
@@ -33,13 +32,7 @@ export function fundLinesProblem(amount, v) {
   return null;
 }
 
-// The body the gift routes take: { fund_id } or { fundLines }.
-export function fundBody(v, { editing = false } = {}) {
-  if (v && v.split) return { fundLines: v.lines.map(l => ({ fundId: l.fundId, amount: Number(l.amount) })) };
-  return editing ? { fund_id: (v && v.fund_id) || "", fundLines: null } : { fund_id: (v && v.fund_id) || "" };
-}
-
-export default function FundField({ value, onChange, amount, style, testid = "gift-fund", compact = false }) {
+export default function FundField({ value, onChange, amount, style, testid = "gift-fund", compact = false, editing = false }) {
   const [funds, setFunds] = useState([]);
   useEffect(() => { apiFetch("/finance/funds").then(r => setFunds(Array.isArray(r) ? r : [])).catch(() => setFunds([])); }, []);
   const v = value || emptyFund();
@@ -53,13 +46,13 @@ export default function FundField({ value, onChange, amount, style, testid = "gi
   const opt = f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>;
   const open = funds.filter(f => !f.restricted), held = funds.filter(f => f.restricted);
   const fundOpts = held.length ? <>{open.map(opt)}<optgroup label={FUND_RESTRICTED_BADGE}>{held.map(opt)}</optgroup></> : funds.map(opt);
-  const chosen = funds.find(f => f.id === (v.fund_id || (def && def.id)));
+  const chosen = funds.find(f => f.id === (v.fund_id || (!editing && def && def.id)));   // MONEY-5: an edit with no fund has none
 
   if (!v.split) return (
     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", ...(style || {}) }}>
       <select aria-label="Fund" value={v.fund_id || ""} onChange={e => set({ fund_id: e.target.value })} data-testid={testid}
         style={{ ...base, ...pad, flex: "1 1 180px", minWidth: 0 }}>
-        <option value="">{def ? `Fund: ${def.name} (your default)` : "Fund: your default"}</option>
+        <option value="">{emptyFundLabel(def, { editing })}</option>
         {fundOpts}
       </select>
       {chosen && chosen.restricted && <FundBadge />}

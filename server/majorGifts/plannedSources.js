@@ -4,7 +4,16 @@
 "use strict";
 
 module.exports = function plannedSources() {
+  const PO = require("./plannedOnFile");
   return {
+    // MONEY-5 item 3: Home's "N on file", the people plannedOnFile.js says hold a planned gift.
+    "planned-on-file": {
+      label: "Planned gifts on file",
+      measure: () => "count",
+      params: {},
+      sentence: () => PO.ON_FILE_SENTENCE,
+      sql: orgId => PO.onFileRowsSql(orgId),
+    },
     "planned-bequests": {
       label: "Told you you're in their will",
       measure: () => "count",
