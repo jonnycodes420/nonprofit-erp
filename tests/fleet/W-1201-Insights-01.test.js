@@ -23,6 +23,18 @@ run(async () => {
   const same = [{ name: "Ada Fern", lead: "x1" }, { name: "Ada Fern", lead: "x2" }];
   INS.sameNamesApart(same, new Map([["x1", { city: "Salem" }], ["x2", { city: "Salem" }]]));
   ok("two records in one city fall back to 'record 1 of 2'", same[0].name === "Ada Fern (record 1 of 2)" && same[1].name === "Ada Fern (record 2 of 2)", same.map(i => i.name));
+  // HONEST-12 item 6 (fleet, 10 Dec: "Ledger Recheck One is four distinct duplicate records at $2,686.20 each with the same
+  // email ... The Home label '(record 1 of 2)' is wrong, four exist."). The label counts every record of the name in the
+  // org, not only those on the card. Red on main: "(record 1 of 2)".
+  const four = new Map(["r1", "r2", "r3", "r4"].map(id => [id, { id, name: "Ledger Recheck One", email: "recheck@fleet.invalid" }]));
+  const onCard = [{ name: "Ledger Recheck One", lead: "r1", cents: 268620 }, { name: "Ledger Recheck One", lead: "r2", cents: 268620 }];
+  INS.sameNamesApart(onCard, four);
+  ok("four records of one name read 'record 1 of 4' and 'record 2 of 4', even with two on the card",
+    onCard[0].name === "Ledger Recheck One (record 1 of 4)" && onCard[1].name === "Ledger Recheck One (record 2 of 4)", onCard.map(i => i.name));
+  ok("and say three other records have the name", /^3 other records have this name\./.test(onCard[0].sameName || ""), onCard[0].sameName);
+  const alone = [{ name: "Ledger Recheck One", lead: "r3", cents: 268620 }];
+  INS.sameNamesApart(alone, four);
+  ok("one of the four alone on a card still says which of four it is", alone[0].name === "Ledger Recheck One (record 3 of 4)", alone[0].name);
   // Review lists a row per gift: two gifts of ONE record are not two records (CI insights §M, Dec 3).
   const oneRecord = [{ name: "Orla Brine", lead: "y1" }, { name: "Orla Brine", lead: "y1" }];
   INS.sameNamesApart(oneRecord, new Map([["y1", { city: "Salem" }]]));

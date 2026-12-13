@@ -601,12 +601,27 @@ function orgStats(U, gifts, asOf, dataEnd, reviewed, lastDated) {
 // with one name are two rows of a card, and read as one person listed twice. Each now carries what tells it apart
 // (its city, else its email) and says that another record has the same name, so a merge is one click away in
 // Data health rather than a guess.
+// Each org's records by name, built once per people map (a 25,000-person org has many cards to finish).
+const NAME_INDEX = new WeakMap();
+function namesOf(personById) {
+  if (!NAME_INDEX.has(personById)) {
+    const m = new Map();
+    for (const p of personById.values()) { const k = String(p.name || "").trim().toLowerCase(); if (k) m.set(k, [...(m.get(k) || []), p.id]); }
+    NAME_INDEX.set(personById, m);
+  }
+  return NAME_INDEX.get(personById);
+}
 function sameNamesApart(items, personById) {
   const byName = new Map();
   for (const it of items) { const k = String(it.name || "").trim().toLowerCase(); if (k) byName.set(k, [...(byName.get(k) || []), it]); }
   for (const group of byName.values()) {
     // A card can list one record more than once (Review is a row per gift): only distinct records are "same name".
-    const leads = [...new Set(group.map(it => it.lead))];
+    // HONEST-12 item 6: and the count is every record of that name in the org, not only the ones on this card
+    // (four records at $2,686.20 read "record 1 of 2" when two of them were on the card).
+    const onCard = [...new Set(group.map(it => it.lead))];
+    const named = String(group[0].name || "").trim().toLowerCase();
+    const inOrg = (personById && namesOf(personById).get(named)) || [];
+    const leads = [...inOrg, ...onCard.filter(l => !inOrg.includes(l))];
     if (leads.length < 2) continue;
     const tag = lead => { const p = personById && personById.get(lead); return p ? String(p.city || p.email || "").trim() : ""; };
     const tags = leads.map(tag);
@@ -984,14 +999,22 @@ const LIBRARY = [
         const facts = [["pledged", money(p.cents)], ["paid", money(p.paid)], ["still to come", money(p.balance)]];
         if (multi) for (const [k, i] of inst.entries()) facts.push([`${i.due_date ? i.due_date.slice(0, 4) : "Undated"} installment`, `${money(i.cents)}${leftOf[k].left <= 0 ? " (paid)" : leftOf[k].left * 100 < i.cents ? ` (${money(Math.round(leftOf[k].left * 100))} left)` : ""}`]);
         const due = (dueNow[0] && dueNow[0].due_date) || p.due_date && ymd(p.due_date);
+        // HONEST-12 item 5: the letter asks for the NEXT installment, the one shared/numbers/pledges.js's summaryOf
+        // names (what is left on the earliest one the payments have not covered). It said "This year's part is $500"
+        // of a $500 pledge paid $125 a month: every installment due this fiscal year, summed, as if one were due.
+        const nextK = multi ? inst.findIndex((i, k) => leftOf[k].left > 0) : -1;
+        const next = nextK >= 0 ? { cents: Math.min(Math.round(leftOf[nextK].left * 100), p.balance), face: inst[nextK].cents, due: inst[nextK].due_date } : null;
+        const nextWords = !next ? "" : next.cents < next.face
+          ? `${money(next.cents)} is left on your next installment of ${money(next.face)}${next.due ? `, due ${longDate(next.due)}` : ""}.`
+          : `Your next installment is ${money(next.cents)}${next.due ? `, due ${longDate(next.due)}` : ""}.`;
         items.push({ key: x.key + ":" + p.id, unit: x.key, pledgeId: p.id, still: p.balance, name: x.name, ids: x.ids, lead: x.lead, cents: nowCents || p.balance, multi,
           what: `Pledged ${money(p.cents)}: ${money(p.paid)} received, ${money(p.balance)} still to come.${multi && nowCents ? ` ${money(nowCents)} is due this year.` : ""}${openOf(x)}`,
           installments: inst.map((i, k) => ({ year: i.due_date ? i.due_date.slice(0, 4) : null, due: i.due_date, cents: i.cents, paid: leftOf[k].left <= 0 })),
           facts,
           how: { who: whoFor(x, x.rung), channel: p.balance >= 100000 ? "Call" : "Letter",
             when: due && due > ctx.asOf ? windowWords(addDays(due, -14) > ctx.asOf ? addDays(due, -14) : ctx.asOf, due) : windowWords(ctx.asOf, addDays(ctx.asOf, 14)),
-            say: `${hello(x)}, thank you again for your pledge of ${money(p.cents)}. ${multi ? `This year's part is ${money(nowCents)}.` : ""} Is there a way of giving that's easiest for you?`.replace(/\s+/g, " "),
-            ask: { cents: nowCents || p.balance, words: `Collect ${money(nowCents || p.balance)}${multi ? `: this year's installment of the ${money(p.cents)} pledge` : ": the pledge as promised"}.`, rule: "A pledge is collected as promised; nothing new is asked." } } });
+            say: `${hello(x)}, thank you again for your pledge of ${money(p.cents)}. ${nextWords} Is there a way of giving that's easiest for you?`.replace(/\s+/g, " "),
+            ask: { cents: next ? next.cents : p.balance, words: `Collect ${money(next ? next.cents : p.balance)}${next ? `: the next installment of the ${money(p.cents)} pledge` : ": the pledge as promised"}.`, rule: "A pledge is collected as promised; nothing new is asked." } } });
       }
     }
     if (!items.length) return null;
