@@ -3348,6 +3348,14 @@
    "test": "tests/fleet/W-1209-Setup-01.test.js",
    "words": "QuickBooks setup step 7 marked done with no QuickBooks connection",
    "why": "One QuickBooks rule for Setup, its data and its signals"
+  },
+  {
+   "id": "W-1210-Settings-01",
+   "status": "fixed",
+   "build": "HONEST-12",
+   "test": "tests/fleet/W-1210-Settings-01.test.js",
+   "words": "Changing the donor label (donors to supporters) does not persist: the preset and typing both revert on reload, and even the page's Save button, which shows 'Saved.' and survives an immediate reload, reverts after navigating to Donors and back. The Donors page never showed 'supporters' anywhere.",
+   "evidence": ".claude/reports/HONEST-12.md"
   }
  ]
 }
