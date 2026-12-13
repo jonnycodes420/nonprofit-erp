@@ -718,3 +718,25 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
 - **A field's history reads the audit trail and nothing new.** The trail keeps no copy of a person's name, email,
   phone or address (FIX-12); History says who changed it, when and from where, and says plainly that the values are
   not kept. Never add those values to the audit log to fill the gap.
+
+## SAFE-7 · an erased person is reached by nothing (2026-12-13)
+
+- **The server refuses, once.** `middleware/erasedGuard.js`, mounted right after `express.json` above every router,
+  answers any POST/PUT/PATCH/DELETE that names an erased person (path `/donors/:id/…`, `/people/:id/…`, `/drift/:id/…`,
+  `/pipeline/:id/move`, `/funders/:id…`, `/recurring/:id/resend`, `/sequences/tracked/:id/enroll/:id`,
+  `/top100/members/:id…`, `/custom-fields/kept-raw/:id`, or a body's `donor_id`/`donorId`/`person_id`/`personId`/
+  `relatedDonorId`/the plural lists/`person.donor`) with 410 and `server/erasure/erased.js` `REFUSAL`. A new route is
+  covered by default. Open on purpose: reads, `POST /donors/:id/erase`, the trash (delete, restore, purge), the books by
+  their own ids (`/gifts/…`, `/pledges/…`, `/receipts/…`, `/finance/…`, `/refunds/…`), and `/atlas`, `/ask`,
+  `/report-builder/run`, which answer for themselves. A route that sends to a person by name and email only must also
+  send the person's id (the payment link does since SAFE-7).
+- **Describing an erased person** (Atlas, Reports Ask, Brief me, Next move) says `ONLY`: "This person was erased on
+  <date>." and no fact. No name lookup finds them (`shared/numbers/pickable.js` `NOT_ERASED`).
+- **No suggestion points at them:** insights moves (`insights.js` strips erased ids from every card but the gift
+  review), the week's five, the thank-you backlog (`thankBacklog.js` `WAITING`), thank-you drafts and Thread steps,
+  workflows, and journeys' audiences. Their gifts stay in every money figure (TRUTH-2).
+- **The profile** for an erased record is `profile/ErasedProfile.jsx`, chosen at `Donors.jsx`'s one profile door:
+  the banner, "Their gifts stay in your totals because your books must keep them.", "Never included: this person was
+  erased." and Back. No control and no figure; the rail stays.
+- Erasure closes what was still waiting (unsent journey email, give links, video thanks, the week's five, journey skip
+  lines, portal links). Older rows: `scripts/ops/safe7-erased-leftovers.js` (dry run; `--apply`).

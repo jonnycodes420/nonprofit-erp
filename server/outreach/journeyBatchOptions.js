@@ -16,7 +16,7 @@
 async function loadFacts(query, orgId, ids) {
   if (!ids.length) return { people: [], plans: [] };
   const [people, plans] = await Promise.all([
-    query(`SELECT id, deceased, do_not_contact, do_not_solicit FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL`, [orgId, ids]),
+    query(`SELECT id, deceased, do_not_contact, do_not_solicit FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, ids]),
     query(`SELECT p.donor_id, p.template_id, p.priority, COALESCE(ct.exclusive, false) AS exclusive
              FROM cultivation_plans p LEFT JOIN cultivation_templates ct ON ct.id = p.template_id AND ct.org_id = p.org_id
             WHERE p.org_id=? AND p.status='active' AND p.donor_id = ANY(?::text[])`, [orgId, ids]),

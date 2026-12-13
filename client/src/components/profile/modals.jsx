@@ -433,7 +433,7 @@ function GiftLinkModal({donor,orgName,onClose}){
   const[sendErr,setSendErr]=useState("");
 
   useEffect(()=>{
-    apiFetch("/stripe/donation-page",{method:"POST",body:JSON.stringify({donorName:donor.name,donorEmail:donor.email})})
+    apiFetch("/stripe/donation-page",{method:"POST",body:JSON.stringify({donorId:donor.id,donorName:donor.name,donorEmail:donor.email})})
       .then(r=>{setUrl(r.url);setEmailBody(b=>b.replace("PAYMENT_LINK",r.url));})
       .catch(e=>setErr(errorMessage(e, "Could not create payment link")))
       .finally(()=>setLoading(false));

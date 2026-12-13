@@ -17,6 +17,8 @@
 const { recordAiFallback } = require("../server/ai/aiClient");   // AGENT-3: no silent fallbacks
 const express = require("express");
 const WHY = require("../server/ai/why");
+const ER = require("../server/erasure/erased");   // SAFE-7 item 3: an erased person is answered with the erasure only
+const { NOT_ERASED } = require("../shared/numbers/pickable");   // SAFE-7 item 4: no name finds an erased person
 const AW = require("../server/ai/appealWhy");
 const P = require("../server/wealth/prospect");
 const GR = require("../server/groups/groups");
@@ -606,6 +608,8 @@ async function personAnswer(req, res, { donor, intent, campaign, typed }) {
   const Sx = await shape();
   const G = await guide();
   const orgId = req.user.orgId;
+  // SAFE-7 item 3: an erased person is answered with the erasure and no facts, whichever door asked.
+  { const at = await ER.erasedAt(orgId, donor); if (at) return res.json({ answered: true, ...ER.erasedAnswer(at), question: { key: "person", text: typed || "" }, reasons: [] }); }
   if (intent === "stopped") { req.body = { key: "stopped", donor, ...(typed ? { text: typed } : {}) }; return whyAskHandler(req, res); }
   if (intent === "done") return personActivity(req, res, { donor, typed });
   if (intent === "talked") return personTalked(req, res, { donor, typed });
@@ -816,12 +820,16 @@ async function candidatesFor(orgId, ids) {
   return rows.map(r => ({ donorId: r.id, name: r.name, city: r.city || "", lastGift: last.get(r.id) || null }));
 }
 async function resolvePerson(orgId, text, context, G) {
-  const people = Array.isArray(context && context.people) ? context.people.filter(p => p && p.id && p.name).slice(0, 60) : [];
+  const people0 = Array.isArray(context && context.people) ? context.people.filter(p => p && p.id && p.name).slice(0, 60) : [];
+  // SAFE-7 item 4: a person erased since the thread named them is nobody a follow-up can mean.
+  const gone = await ER.erasedAmong(people0.map(p => p.id).concat(context && context.lastPerson && context.lastPerson.id ? [context.lastPerson.id] : []), orgId);
+  const people = people0.filter(p => !gone.has(p.id));
+  if (context && context.lastPerson && gone.has(context.lastPerson.id)) context = { ...context, lastPerson: null };
   const lc = String(text || "").toLowerCase();
   // A full name, in the thread and then on file.
   const inThread = people.filter(p => p.name.length > 3 && lc.includes(p.name.toLowerCase()));
   if (inThread.length) return { kind: "one", donor: inThread.sort((a, b) => b.name.length - a.name.length)[0] };
-  const full = await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND LENGTH(name) > 3
+  const full = await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND ${NOT_ERASED("")} AND LENGTH(name) > 3
       AND POSITION(LOWER(name) IN LOWER(?)) > 0 ORDER BY LENGTH(name) DESC LIMIT 6`, [orgId, String(text || "")]);
   if (full.length) {
     const best = full.filter(d => d.name.length === full[0].name.length && d.name.toLowerCase() === full[0].name.toLowerCase());
@@ -832,7 +840,7 @@ async function resolvePerson(orgId, text, context, G) {
   for (const seq of (String(text || "").match(/\b[A-Z][A-Za-z'&.-]*(?:,?\s+(?:[A-Z][A-Za-z'&.-]*|&|and|of))+/g) || [])) {
     const head = seq.split(/\s+/)[0].replace(/[^A-Za-z0-9]/g, "");
     if (head.length < 3) continue;
-    const cands = await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND name ILIKE ? ORDER BY name, id LIMIT 50`, [orgId, `%${head}%`]);
+    const cands = await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND ${NOT_ERASED("")} AND name ILIKE ? ORDER BY name, id LIMIT 50`, [orgId, `%${head}%`]);
     const hits = require("../server/atlas/orgNames").matches(seq.replace(/\s+(?:and|of)$/i, ""), cands);
     if (hits.length === 1) return { kind: "one", donor: hits[0] };
     if (hits.length > 1) return { kind: "many", ids: hits.map(h => h.id), word: seq };
@@ -849,7 +857,7 @@ async function resolvePerson(orgId, text, context, G) {
     const hits = people.filter(p => { const w = part(p.name); return w[0] === t || w[w.length - 1] === t; });
     if (hits.length === 1) return { kind: "one", donor: hits[0] };
     if (hits.length > 1) return { kind: "many", ids: hits.map(h => h.id), word: tok };
-    const rows = await query(`SELECT d.id, d.name, COUNT(*) OVER () AS n FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL
+    const rows = await query(`SELECT d.id, d.name, COUNT(*) OVER () AS n FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND ${NOT_ERASED("d")}
         AND (LOWER(split_part(d.name, ' ', 1)) = ? OR LOWER(regexp_replace(d.name, '^.* ', '')) = ?)
         ORDER BY ${NUMBERS.lastGift.LAST_DATE("d")} DESC NULLS LAST, d.name LIMIT 6`, [orgId, t, t]);   // NUMBERS-4: the one last gift
     if (rows.length === 1) return { kind: "one", donor: rows[0] };
@@ -999,8 +1007,10 @@ async function askHandler(req, res) {
 
   // ASK-3: a question about one person, from the Why and What rail.
   if (body.person && typeof body.person === "object") {
-    const [d] = await query(`SELECT id, name FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [String(body.person.donor || ""), orgId]);
+    const [d] = await query(`SELECT id, name, erased_at FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [String(body.person.donor || ""), orgId]);
     if (!d) return res.status(404).json({ error: "Donor not found" });
+    // SAFE-7 item 3: whatever is asked about an erased person, the answer is the erasure and no facts.
+    if (d.erased_at) return res.json({ answered: true, ...ER.erasedAnswer(d.erased_at), question: { key: "person", text: typed || "" }, reasons: [] });
     const intent = String(body.person.intent || "");
     const campaign = body.person.campaign ? String(body.person.campaign) : null;
     if (["ask", "next", "changed", "stopped", "done", "talked"].includes(intent)) return personAnswer(req, res, { donor: d.id, intent, campaign, typed });

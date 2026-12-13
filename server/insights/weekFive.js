@@ -108,9 +108,11 @@ function doneBy(row, { gifts, talks, outcomes }) {
 function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, deckFor, asOfFor }) {
   // NUMBERS-13 item 4: Reopen on the five and on the moves browser (server/insights/reopenMoves.js).
   require("./reopenMoves").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, weekStartOf, asOfFor });
-  const own = async (orgId, userId) => new Set((await query(`SELECT id FROM donors WHERE org_id=? AND assigned_to=? AND deleted_at IS NULL`, [orgId, userId])).map(r => r.id));
+  const own = async (orgId, userId) => new Set((await query(`SELECT id FROM donors WHERE org_id=? AND assigned_to=? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, userId])).map(r => r.id));
   const stored = (orgId, userId, weekOf) => query(`SELECT id, donor_id, rank, move, state, outcome, called_on::text AS called_on, replaced_by FROM home_week_five
-      WHERE org_id=? AND user_id=? AND week_of=? ORDER BY rank, created_at`, [orgId, userId, weekOf]);
+      WHERE org_id=? AND user_id=? AND week_of=?
+        AND NOT EXISTS (SELECT 1 FROM donors e WHERE e.id = home_week_five.donor_id AND e.org_id = home_week_five.org_id AND e.erased_at IS NOT NULL)   -- SAFE-7 item 5
+      ORDER BY rank, created_at`, [orgId, userId, weekOf]);
 
   // TRUST-3 item 3: record id → the person it is. Records that share an email are one person; one read for the deck.
   async function personOf(orgId, deck) {

@@ -181,7 +181,7 @@ None.
 | `POST /agent/drafts/:id/from-template` | `routes/agent.js` | `server/mail/emailCompose.js` templateFor(), templateTextFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
 | `POST /agent/drafts/:id/restore` | `routes/agent.js` | `server/mail/emailCompose.js` templateFor()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js` |
 | `GET /agent/instructions` | `routes/agent.js` | the handler itself |
-| `POST /agent/instructions` | `routes/agent.js` | `routes/why.js` talkedAnswer()<br>`server/ai/aiClient.js` anthropicFor()<br>`server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/index.js`, `server/figures/registry.js`, `shared/numbers/answerUnit.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/index.js`, `shared/numbers/lapseRule.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `POST /agent/instructions` | `routes/agent.js` | `routes/why.js` talkedAnswer()<br>`server/ai/aiClient.js` anthropicFor()<br>`server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/index.js`, `server/figures/registry.js`, `shared/numbers/answerUnit.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/index.js`, `shared/numbers/lapseRule.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pickable.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /agent/instructions/:id/confirm` | `routes/agent.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /agent/instructions/:id/discard` | `routes/agent.js` | the handler itself |
 | `POST /agent/instructions/:id/pause` | `routes/agent.js` | the handler itself |
@@ -1939,7 +1939,7 @@ None.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `GET /search` | `routes/search.js` | `server/auth/portfolio.js` visibleSql()<br>`server/donors/meetings.js` meetingsSql()<br>`server/donors/personMatch.js` foldedPattern(), matchReasonWords(), personMatchReasonSql(), personMatchSql(), rankArgs()<br>`server/donors/searchTerms.js` readSearch()<br>`server/reports/oldReports.js`<br>`shared/numbers/isDonor.js` typesOnRead()<br>→ `shared/numbers/donorLabel.js`, `shared/numbers/events.js` |
+| `GET /search` | `routes/search.js` | `server/auth/portfolio.js` visibleSql()<br>`server/donors/meetings.js` meetingsSql()<br>`server/donors/personMatch.js` foldedPattern(), matchReasonWords(), personMatchReasonSql(), personMatchSql(), rankArgs()<br>`server/donors/searchTerms.js` readSearch()<br>`server/reports/oldReports.js`<br>`shared/numbers/isDonor.js` typesOnRead()<br>`shared/numbers/pickable.js` NOT_ERASED()<br>→ `shared/numbers/donorLabel.js`, `shared/numbers/events.js` |
 
 ## setup
 

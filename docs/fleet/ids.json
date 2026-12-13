@@ -3348,6 +3348,14 @@
    "test": "tests/fleet/W-1209-Setup-01.test.js",
    "words": "QuickBooks setup step 7 marked done with no QuickBooks connection",
    "why": "One QuickBooks rule for Setup, its data and its signals"
+  },
+  {
+   "id": "W-1213-Erased-01",
+   "status": "fixed",
+   "build": "SAFE-7",
+   "test": "tests/fleet/W-1213-Erased-01.test.js",
+   "words": "An erased person is reachable and actionable through the profile, top search, the report builder, Reports Ask, and Atlas",
+   "why": "One server check refuses every write or send naming an erased person (410); Atlas, Ask and Brief me say only that they were erased; no search, report or suggestion finds them; the profile shows the erasure and one line about the money"
   }
  ]
 }
