@@ -33,7 +33,7 @@ async function ensureP2pCampaign({ query, run, newId, actor }, orgId, pageId) {
     `INSERT INTO campaigns (id, org_id, name, type, subject, body, status, segment, goal_amount, end_date, goal_category,
                             recipient_count, open_count, donor_facing_name, created_by, created_by_name)
      VALUES (?,?,?,?,'','','draft','{}',?,?::date,'project',0,0,?,?,?)   -- the goal-campaign shape /fundraising/campaigns writes`,
-    [id, orgId, String(p.title).trim(), CAMPAIGN_TYPE, p.goal_amount == null ? null : Number(p.goal_amount), p.ends_on || null,
+    [id, orgId, String(p.title).trim(), CAMPAIGN_TYPE, p.goal_amount, p.ends_on || null,
      String(p.title).trim(), actor.id, actor.name]);
   // Attached only if nobody attached one meanwhile; the loser's row is removed so no orphan is listed.
   const won = await query(`UPDATE giving_pages SET campaign_id = ?, updated_at = NOW() WHERE id = ? AND org_id = ? AND campaign_id IS NULL RETURNING id`,

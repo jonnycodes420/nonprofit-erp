@@ -69,7 +69,7 @@
     "server/give/pages.js": 5,
     "server/give/portal.js": 3,
     "server/give/recurring.js": 5,
-    "server/give/sources.js": 3,
+    "server/give/sources.js": 2,
     "server/groups/groups.js": 2,
     "server/imports/combined.js": 1,
     "server/imports/gifts.js": 1,

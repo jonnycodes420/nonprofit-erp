@@ -48,7 +48,7 @@
     "server/give/pages.js": 4,
     "server/give/portal.js": 5,
     "server/give/recurring.js": 6,
-    "server/give/sources.js": 3,
+    "server/give/sources.js": 2,
     "server/grants/routes.js": 2,
     "server/groups/groups.js": 2,
     "server/home/callsToMake.js": 2,

@@ -261,7 +261,7 @@ app.get("/connections/:id/gifts", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const today = orgToday(await orgTz(orgId));                       // ORG_TZ_SEAM_OK
   const since = orgTime.addDays(today, -30);
-  const CG = require("../connections/connectionGifts");   // MONEY-5 item 1: the one rule the card counts by
+  const CG = require("../../shared/numbers/connectionGifts");   // MONEY-5 item 1: the one rule the card counts by
   if (req.params.id !== CG.OWN) {
     const [s] = await query("SELECT id FROM giving_sources WHERE id=? AND org_id=?", [req.params.id, orgId]);
     if (!s) return res.status(404).json({ error: "Not found" });

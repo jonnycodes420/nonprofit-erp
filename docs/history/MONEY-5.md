@@ -6,8 +6,8 @@ Brief of 13 Dec 2026. Report: `.claude/reports/MONEY-5.md` (main checkout). Clas
 - **The Stripe panel (item 1).** `GET /connections/:id/gifts` selected `g.fee_amount`, a column that never existed
   (it is `processor_fee_amount`), so every click on the card's "15 gifts, $260.00" button was a 500 (staging logs,
   Dec 11 to 13, org_stagewalk). The card and the panel also had two ideas of "a gift": the card counted refund rows'
-  parents and deleted people's gifts; the panel would not have. Both now read `server/connections/connectionGifts.js`
-  (KEPT: amount above 0, the person not deleted), and each row carries its Stripe payment id. So does the gift on the
+  parents and deleted people's gifts; the panel would not have. Both now read `shared/numbers/connectionGifts.js`
+  (KEPT: money.js GIFT, and the person not deleted), and each row carries its Stripe payment id. So does the gift on the
   profile.
 - **Adding a fundraiser (item 2).** SAFE-2 made every new giving page a Draft, and the add-fundraiser route still read
   only `status='active'`. The six peer-to-peer campaigns the fleet made from the tab in org_stagewalk on Dec 11

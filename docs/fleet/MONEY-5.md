@@ -18,8 +18,8 @@ that is a FAIL.
 3. Off-path checks:
    - Delete a person who gave online in the last 30 days, then open the panel again. The button and the panel both drop
      that person's gift, and they still agree.
-   - Refund one of the gifts. The gift stays on the panel at its amount (the refund row is not a gift), and the button
-     still agrees with the panel.
+   - Refund part of one gift. It stays on the panel at its amount (the refund row is not a gift). Refund another in
+     full: it leaves both the button and the panel. Either way the two still agree.
    - Sign in as the officer. The panel reads the same.
 
 ## 2 · A peer-to-peer campaign is a campaign everywhere
@@ -92,8 +92,8 @@ that is a FAIL.
 
 ## What could have broken nearby
 
-- The Connections card's 30-day count now leaves out deleted people's gifts and refund rows, so the button's number can
-  drop slightly from what it showed before.
+- The Connections card's 30-day count now uses the one gift rule (no deleted people's gifts, no gift refunded in full, no
+  soft-credit or future-dated row), so the button's number can drop slightly from what it showed before.
 - Giving pages: a new peer-to-peer page creates a campaigns row. Watch Fundraising's goal list and the year's campaign
   totals for a duplicate.
 - The profile rail is one read with each fact guarded. Watch the Contact card, Coming up and Connected.
