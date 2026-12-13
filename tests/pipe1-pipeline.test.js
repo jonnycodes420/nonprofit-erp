@@ -69,7 +69,9 @@ const jobIf = blk => { const m = /^    if: (.*(?:\n      .*)*)/m.exec(blk); retu
     ok(`${j} runs only on a push to main (never from the queue)`, /github\.event_name == 'push'/.test(jobIf(jobBlock(ci, j))), jobIf(jobBlock(ci, j)));
   }
   ok("a docs-only PR's queue run skips the battery too (base from merge_group)",
-    /github\.event_name == 'merge_group'/.test(jobBlock(ci, "tree-check")) && /github\.event\.merge_group\.base_sha/.test(jobBlock(ci, "tree-check")));
+    // FASTLANE-1: the classifier moved to scripts/ci/change-lane.js, which reads merge_group's base the same way
+    /node scripts\/ci\/change-lane\.js/.test(jobBlock(ci, "tree-check")) && /ev === "merge_group"/.test(fs.readFileSync(path.join(ROOT, "scripts/ci/change-lane.js"), "utf8"))
+      && /github\.event\.merge_group\.base_sha/.test(jobBlock(ci, "tree-check")));
   const am = WF("automerge.yml"), kc = WF("keep-current.yml");
   ok("automerge: with a merge_queue rule on main, a green PR joins the queue (no method flag)",
     /select\(\.type == "merge_queue"\)/.test(am) && /gh pr merge --auto "\$PR_URL"/.test(am));

@@ -61,11 +61,17 @@ function endLabel(spec) {
 // deploy-staging, right before it deploys: hold or go.
 // `released` is true when the release workflow has marked this commit released
 // (after the window, or forced): its re-run must deploy whatever the clock says.
-function decideHold({ now, window, released = false }) {
+// FASTLANE-1: `frontendOnly` (change-lane.js --since-health) says only the marketing
+// site or docs changed since the commit staging's web serves. Inside the window that
+// merge is NOT held: its static frontend deploys now (backend: false), and web and
+// worker, which would restart under the walk, follow with the release after it.
+function decideHold({ now, window, released = false, frontendOnly = false }) {
   const w = parseWindow(window);
-  if (released) return { hold: false, line: "Released by deploy-staging-release; deploying now." };
-  if (!inWindow(now, w)) return { hold: false, line: `Outside the walk window (${w.spec}); deploying now.` };
-  return { hold: true, until: endLabel(w),
+  if (released) return { hold: false, backend: true, line: "Released by deploy-staging-release; deploying now." };
+  if (!inWindow(now, w)) return { hold: false, backend: true, line: `Outside the walk window (${w.spec}); deploying now.` };
+  if (frontendOnly) return { hold: false, backend: false, until: endLabel(w),
+    line: `Inside the walk window, but only the marketing site changed since staging's web: the frontend deploys now; web and worker follow after ${endLabel(w)}.` };
+  return { hold: true, backend: false, until: endLabel(w),
     line: `Holding the staging deploy until ${endLabel(w)} so the overnight walk isn't interrupted.` };
 }
 
