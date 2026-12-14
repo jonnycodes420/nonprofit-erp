@@ -611,7 +611,7 @@ async function pairBody(req) {
     query("SELECT id, name FROM households WHERE org_id=? AND id = ANY(?)", [req.user.orgId, [A.household_id, B.household_id].filter(Boolean)]).catch(() => []),
     judge(A, B), movingCounts(req.user.orgId, A.id), movingCounts(req.user.orgId, B.id),
     require("../server/dataHealth/pairOwners").ownersByName(query, req.user.orgId, [A.assigned_to, B.assigned_to]),
-    require("../server/dataHealth/sameGifts").sameGifts(query, req.user.orgId, A.id, B.id)]);   // ATLAS-24 item 5
+    require("../shared/numbers/sameGifts").sameGifts(query, req.user.orgId, A.id, B.id)]);   // ATLAS-24 item 5
   return {
     keptId: kept.id, otherId: other.id,
     records: { [A.id]: A, [B.id]: B },
@@ -628,7 +628,7 @@ async function pairBody(req) {
     lifetimeCents: { [A.id]: cents(A.total_giving), [B.id]: cents(B.total_giving) },
     // ATLAS-24 item 5: the gifts both records hold (one amount on one day), and Lifetime if each is one gift entered twice.
     sameGifts: shared,
-    ifOneCents: shared.length ? require("../server/dataHealth/sameGifts").ifOneCents(cents(A.total_giving) + cents(B.total_giving), shared) : null,
+    ifOneCents: shared.length ? require("../shared/numbers/sameGifts").ifOneCents(cents(A.total_giving) + cents(B.total_giving), shared) : null,
     undoDays: UNDO_DAYS,
   };
 }

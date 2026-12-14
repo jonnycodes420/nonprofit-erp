@@ -11,6 +11,7 @@
 // gift days (gaveFrom, gaveTo), each person's money in that window (shared/numbers/periodAmounts.js periodCents, the
 // rows Reports reads), not their lifetime. The window rides on the answer, so Atlas's list says the same amount.
 "use strict";
+const { storedCentsOr0 } = require("../money/money");
 const MAX = 5000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = d => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;
@@ -38,7 +39,7 @@ async function people(req, { query, orgId, whereSql, params, rows, count, rules,
     const key = of ? [...g].sort()[0] : r.id;
     if (seen.has(key)) continue;
     seen.add(key);
-    const life = Math.round(Number(r.total_giving || 0) * 100);
+    const life = storedCentsOr0(r.total_giving);
     out.push({ donorId: r.id, name: r.name, cents: period ? period.get(r.id) || 0 : life, lifetimeCents: life, amountWords: w ? w.words : "lifetime",
       records: g.length, recordIds: g, ...(g.length > 1 ? { duplicate: SAME.filedAs({ records: g.length }) } : {}) });
   }
