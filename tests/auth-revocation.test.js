@@ -118,7 +118,10 @@ const read = p => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
   const prof = await fetch(BASE + "/donors/d_authrev", { headers: auth2 });
   ok("the profile's read is no-store while signed in", prof.status === 200 && prof.headers.get("cache-control") === "no-store", [prof.status, prof.headers.get("cache-control")]);
   const posted = await fetch(BASE + "/report-builder/run", { method: "POST", headers: { ...auth2, "Content-Type": "application/json" }, body: JSON.stringify({ definition: { entity: "people", columns: ["name"] } }) });
-  ok("…and so is a POST that answers with donors", posted.headers.get("cache-control") === "no-store", posted.headers.get("cache-control"));
+  // A POST answer is reusable only with explicit freshness (RFC 9111); none is ever sent. Not no-store: an unread
+  // no-store POST body stays in flight in Chrome (SAFE-8, page-budget), so reads are where no-store lives.
+  const fresh = [posted.headers.get("cache-control"), posted.headers.get("expires"), posted.headers.get("content-location")];
+  ok("…and a POST that answers with donors carries no freshness, so nothing reuses it", posted.status === 200 && !/max-age|public|immutable/i.test(fresh[0] || "") && !fresh[1] && !fresh[2], [posted.status, ...fresh]);
   const out = await fetch(BASE + "/auth/logout", { method: "POST", headers: { ...auth2, "Content-Type": "application/json" }, body: "{}" });
   const afterOut = await fetch(BASE + "/donors/d_authrev", { headers: auth2 });
   ok("after sign-out the profile is refused, and the refusal is no-store too", out.status < 300 && afterOut.status === 401 && afterOut.headers.get("cache-control") === "no-store", [out.status, afterOut.status, afterOut.headers.get("cache-control")]);

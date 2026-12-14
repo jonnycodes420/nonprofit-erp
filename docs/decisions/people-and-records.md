@@ -762,7 +762,7 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   can't see it).
 - **The export manifest** says how many people were left out because they were erased (`exportFooting.zipFooting`
   `erasedLeftOut`, and `erased_left_out` on `X-Steward-Export-Counts`). donors.csv has no Erased column any more.
-- **Sign-out leaves nothing behind:** every API answer is `no-store` whatever its method (`middleware/noStore.js`),
-  the app shell is `no-store` (vercel.json), and `client/src/lib/signOutClear.js` is the one clear for both doors out
+- **Sign-out leaves nothing behind:** every API read is `no-store` (`middleware/noStore.js`, GET and HEAD: an unread
+  no-store POST body stays in flight in Chrome, and a POST answer is never reused anyway), the app shell is `no-store` (vercel.json), and `client/src/lib/signOutClear.js` is the one clear for both doors out
   (the token, the Ask rail's conversation, the mic's asks, kept reads, the service worker's copies) plus a `pageshow`
   check that sends a page restored by Back after sign-out to /login.

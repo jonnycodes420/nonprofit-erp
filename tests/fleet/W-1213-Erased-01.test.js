@@ -254,5 +254,5 @@ async function safe8(tok, d, keep, sh) {
   // §10 · item 5's server half: answers that carry donor data are never kept (the browser half is tests/auth-revocation).
   const pr = await fetch(`${require("../helpers").BASE}/donors/${keep}`, { headers: { Authorization: "Bearer " + tok } });
   const ap = await fetch(`${require("../helpers").BASE}/report-builder/run`, { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ definition: { entity: "gifts", columns: ["donor"] } }) });
-  ok("§10 a profile read and a POST that answers with donors are both no-store", pr.headers.get("cache-control") === "no-store" && ap.headers.get("cache-control") === "no-store", [pr.headers.get("cache-control"), ap.headers.get("cache-control")]);
+  ok("§10 a profile read is no-store, and a POST that answers with donors carries no freshness", pr.headers.get("cache-control") === "no-store" && !/max-age|public|immutable/i.test(ap.headers.get("cache-control") || "") && !ap.headers.get("expires"), [pr.headers.get("cache-control"), ap.headers.get("cache-control")]);
 }

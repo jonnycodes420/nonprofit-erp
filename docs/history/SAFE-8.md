@@ -16,13 +16,17 @@ production build of origin/main: the profile came back whole, signed out (`pages
 **What changed.** One rule for a row's person (`shared/numbers/giftPerson.js`), applied in the figure engine's one
 place and in the readers with their own SQL; queues and people exports leave erased people out; Atlas's questions and
 bell lines read without them; shifts are hours with no Edit or Remove; the export says how many were left out;
-sign-out clears through one function, every answer and the app shell are no-store, and a restored page goes to
+sign-out clears through one function, every read and the app shell are no-store, and a restored page goes to
 sign-in. Rules: `docs/decisions/people-and-records.md` "SAFE-8".
 
 **Tests.** Extended `tests/fleet/W-1213-Erased-01.test.js` (§6 to §11) and `tests/auth-revocation.test.js` (§4).
 Planted: `giftPerson.js` reading the name and id (and `hideErasedRows` a no-op) turned 7 checks red (the four gift
 surfaces, the shift, the hours, gifts.csv). Against origin/main the suite was 45 passed / 16 failed, the auth suite red
 on the POST header, the shell header and the client clear. With the fix 68/68 and 24/24.
+
+**What CI caught.** no-store on every method left the AI stream's unread 503 in flight in Chrome, so page-budget and the
+browser flows never settled and four shards hit 45 minutes. noStore stays GET/HEAD; a POST answer carries no freshness.
+The truth check's export key counted erased people (TRUTH-2); it now matches the exports, which leave them out.
 
 **Not moved.** The other inline `erased_at IS NULL` fragments stay as they are; the calendar's person rows are not in
 this brief.

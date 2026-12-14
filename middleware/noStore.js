@@ -11,10 +11,12 @@
 // Mounted above every router, beside the one audit write.
 "use strict";
 
-// SAFE-8 item 5: every answer, whatever its method (a POST to Atlas or the report builder carries donor data too).
+// GET and HEAD only. SAFE-8 tried every method and found that a no-store POST answer whose body the page never
+// reads (the AI stream's 503) stays in flight in Chrome, so pages never settle. A POST answer is never reused for a
+// later load without explicit freshness (RFC 9111), which no route sends, so reads are where a page can be kept.
 function noStore() {
   return function noStoreMw(req, res, next) {
-    res.setHeader("Cache-Control", "no-store");
+    if (req.method === "GET" || req.method === "HEAD") res.setHeader("Cache-Control", "no-store");
     next();
   };
 }
