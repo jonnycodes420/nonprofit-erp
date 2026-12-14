@@ -197,11 +197,13 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   // HOME-7 item 3: Planned giving, the deck's own Planned tab (its count is the tab's), the top three
   // with their sign, and the people whose record holds a bequest (profile, Giving, Planned giving).
   async function plannedOf(orgId, ctx) {
-    const t = ((ctx.deck && ctx.deck.tabs) || []).find(x => x.key === "planned");
-    if (!t || !t.count) return null;
-    const [b] = await query(`SELECT COUNT(DISTINCT pg.donor_id)::int AS n FROM planned_gifts pg JOIN donors d ON d.id = pg.donor_id AND d.org_id = pg.org_id
-                              WHERE pg.org_id=? AND pg.type='bequest' AND d.deleted_at IS NULL`, [orgId]).catch(() => [{ n: 0 }]);
-    return { count: t.count, definition: PLANNED_SENTENCE, bequests: Number(b && b.n) || 0, bequestSource: { key: "planned-bequests", params: {} },
+    // MONEY-5 item 3: the card shows whenever a planned gift is on file (plannedOnFile.js, the rule the
+    // profile's About and its Planned Giving card read), not only when the Planned tab has signs.
+    const t = ((ctx.deck && ctx.deck.tabs) || []).find(x => x.key === "planned") || { count: 0, moves: [] };
+    const po = await require("../majorGifts/plannedOnFile").plannedForOrg(query, orgId);
+    if (!t.count && !po.people) return null;
+    return { count: t.count || 0, definition: PLANNED_SENTENCE, bequests: po.bequests, bequestSource: po.bequestSource,
+      onFile: po.people, onFileSource: po.source, onFileSentence: po.sentence,
       top: (t.moves || []).slice(0, 3).map(m => ({ donorId: m.lead, name: m.name, sign: String(m.what || "").replace(/^Signals: /, "").replace(/\.\s*\$[\d,]+ given in all\.$/, "") })) };
   }
 

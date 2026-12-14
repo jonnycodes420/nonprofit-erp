@@ -210,6 +210,29 @@ const addDays = require("../shared/numbers/orgTime").addDays;
   const unfooted = (p2p.teams || []).filter(t => t.members !== (p2p.fundraisers || []).filter(f => f.teamId === t.id && f.status === "active").length);
   ok("§4 each team card counts exactly the rows that carry its name", unfooted.length === 0 && cardOf(tA) && cardOf(tA).members === 1, (p2p.teams || []).map(t => `${t.name} ${t.members}`));
   void fa;
+  // MONEY-5 item 2: a peer-to-peer campaign is a campaign everywhere, and a Draft one takes fundraisers.
+  // Fleet (11 Dec): "'That campaign could not be found.' 10 times tonight … P2P campaigns never appear in
+  // the goal campaigns list." Every campaign made from the tab is born a Draft (SAFE-2) and the route read
+  // only published pages; and the tab made a page, never a campaign. Red on main: a 404 and no campaign.
+  {
+    const d = await api("POST", "/giving-pages", tok, { title: "Harbour Lights Swim", goalAmount: 8000, p2pEnabled: true });
+    const D = d.body.id;
+    const add = await api("POST", `/giving-pages/${D}/fundraisers`, tok, { name: "Ottoline Brack", email: `ottoline-${run}@flows18.invalid`, personalGoalAmount: 400 });
+    ok("§MONEY-5 a Draft peer-to-peer campaign takes a fundraiser (staging: \"That campaign could not be found.\")",
+      d.body.status === "draft" && add.status === 201, { page: d.body.status, add: add.status, body: add.body });
+    const [cmp] = await q(`SELECT c.id, c.name, c.goal_amount FROM campaigns c JOIN giving_pages gp ON gp.campaign_id = c.id WHERE gp.id = $1`, [D]);
+    const listed = (await api("GET", "/fundraising/campaigns", tok)).body;
+    const rows = Array.isArray(listed) ? listed : (listed && (listed.campaigns || listed.rows)) || [];
+    ok("§MONEY-5 the peer-to-peer campaign is a row in the one campaigns list, with its name and goal",
+      !!cmp && cmp.name === "Harbour Lights Swim" && Number(cmp.goal_amount) === 8000 && rows.some(r => r.id === cmp.id), { cmp, listed: rows.map(r => r.name) });
+    const again = await api("PUT", `/giving-pages/${D}`, tok, { p2pEnabled: true });
+    ok("§MONEY-5 saving the page again makes no second campaign", again.status === 200
+      && (await q(`SELECT COUNT(*)::int n FROM campaigns WHERE org_id = (SELECT org_id FROM giving_pages WHERE id=$1) AND name='Harbour Lights Swim'`, [D]))[0].n === 1);
+    await api("PUT", `/giving-pages/${D}`, tok, { status: "archived" });
+    const arch = await api("POST", `/giving-pages/${D}/fundraisers`, tok, { name: "Piet Calloway", email: `piet-${run}@flows18.invalid` });
+    ok("§MONEY-5 an archived campaign says it is archived, not that it could not be found", arch.status === 409 && /archived/i.test(arch.body.error || ""), arch.body);
+  }
+
   // SAFE-4 item 3: Turn off peer-to-peer unpublishes its supporter pages and the team cards still foot (0 active);
   // Undo puts every page back and the cards read as before. Red on main: POST /giving-pages/:id/p2p/off is a 404.
   const off = await api("POST", `/giving-pages/${P1}/p2p/off`, tok);

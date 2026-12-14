@@ -95,7 +95,12 @@ export function useProfileActions({ donor, orgTeam, onReassign, setShowReassign,
   // A card whose fact is missing is not drawn; a failed read draws one line.
   const [railData,setRailData]=useState(null);
   const [railErr,setRailErr]=useState(false);
-  const loadRail=()=>apiFetch(`/donors/${donor.id}/rail`).then(r=>{setRailData(r||null);setRailErr(false);}).catch(()=>setRailErr(true));
+  // MONEY-5 item 4: a failed read is tried once more before the line shows, and a read for a person
+  // the screen has left never lands. The server names any one fact it could not read (r.unavailable);
+  // the rest still draw.
+  const railFor=useRef(donor.id);railFor.current=donor.id;
+  const loadRail=(again=true)=>{const id=donor.id;return apiFetch(`/donors/${id}/rail`).then(r=>{if(railFor.current!==id)return;setRailData(r||null);setRailErr(false);})
+    .catch(()=>{if(railFor.current!==id)return;if(again)return new Promise(ok=>setTimeout(ok,1200)).then(()=>loadRail(false));setRailErr(true);});};
   loadRailRef.current=loadRail;
   useEffect(()=>{setRailData(null);loadRail();
   // eslint-disable-next-line react-hooks/exhaustive-deps

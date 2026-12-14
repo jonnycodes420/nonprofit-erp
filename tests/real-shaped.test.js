@@ -308,6 +308,9 @@ async function main() {
   // SAFE-6 items 2 to 4: REAL_SHAPED_ONLY=S6G runs §S6 (the gift doors) alone (tests/lib/safe6GiftDoors.js).
   const s6g = () => require("./lib/safe6GiftDoors").safe6GiftDoors({ ok, api, q, freshOrg, surfaces });
   if (process.env.REAL_SHAPED_ONLY === "S6G") { await s6g(); await closeDb(); summary(); return; }
+  // MONEY-5 items 3 and 4: REAL_SHAPED_ONLY=M5 runs the two profiles alone (tests/lib/money5ProfileChecks.js).
+  const m5 = () => require("./lib/money5ProfileChecks").money5Profiles({ ok, api, q, freshOrg });
+  if (process.env.REAL_SHAPED_ONLY === "M5") { await m5(); await closeDb(); summary(); return; }
   const ORG = "org_hs1real";
   const tok = await freshOrg(ORG, "Real-shaped (test)");
   const gSheets = await sheetsOf("jp-gift-history-287.xlsx");
@@ -766,6 +769,7 @@ async function main() {
   await ledgerOne();   // LEDGER-1: one pipeline, Drift's heading, draft text, paged lists
   await h7Undo();   // HONEST-7 item 6: Undo takes every gift it wrote, or names the one it didn't
   await m2();   // MONEY-2 item 1: one posting, one undo state
+  await m5();   // MONEY-5 items 3 and 4: the soft-credited and bequest profiles load every fact; a planned gift on file everywhere
 
   await closeDb();
   summary();

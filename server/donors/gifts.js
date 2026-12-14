@@ -415,6 +415,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // is safe without this (both requests carry the same amount → they converge);
   // the torn state needs two DIFFERENT target amounts, i.e. two concurrent
   // editors — a P1 coherence race, not P0 single-user corruption.
+  const fundMoved = fund_id !== undefined && (fund_id || null) !== (g.fund_id || null);   // MONEY-5 item 5
   const rows = await withAdvisoryLock(`gift:${req.params.id}`, async () => {
     await run(
       `UPDATE gifts SET amount=?,date=?,type=?,campaign=?,campaign_id=?,event_id=?,notes=?,fund_id=?,payment_method=?,
@@ -450,7 +451,9 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
       // NUMBERS-2: a fund cleared on the gift moves its ledger stamp to the
       // general fund, where recordGift puts a gift with no fund (the old
       // COALESCE kept the money in the fund that was cleared).
-      [newAmt, newDate, fund_id !== undefined ? (fund_id || (await ensureOrgLedger(req.user.orgId, { heal: true })).genFundId) : null, req.params.id, req.user.orgId]
+      // MONEY-5 item 5: only a fund she CHANGED moves the stamp. An untouched save of a gift with no fund
+      // sends its empty fund back, and that is not a choice of the default fund.
+      [newAmt, newDate, fundMoved ? (fund_id || (await ensureOrgLedger(req.user.orgId, { heal: true })).genFundId) : null, req.params.id, req.user.orgId]
     );
     // F-5: an amount edit on a pledge-linked payment changes the pledge's paid
     // total — recompute (may fulfill, may reopen; canceled never resurrected).

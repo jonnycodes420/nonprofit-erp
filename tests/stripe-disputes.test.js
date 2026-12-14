@@ -13,7 +13,7 @@
 //   • charge.dispute.closed / lost — reversed exactly like a full refund
 //     (receipt voided, ledger stamp + gift removed, donor total recalced).
 
-const { ok, summary, q, closeDb, BASE } = require("./helpers");
+const { ok, summary, q, closeDb, BASE, api, login } = require("./helpers");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
@@ -179,6 +179,41 @@ async function seedGift(orgId, donorId, piId, amount) {
   {
     const g = await q(`SELECT id FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2`, [orgId, pi3]);
     ok("reinstated: redelivery makes no duplicate gift", g.length === 1, g.length);
+  }
+
+  // ── §6 MONEY-5 item 1: the Stripe card's "N gifts, $X in the last 30 days" opens on its rows ──
+  // Fleet (11 Dec): Settings → Connections → Stripe → Manage → the $260 button opened on "Internal server
+  // error". The panel read a column that does not exist (g.fee_amount). Red on main: a 500. Now the panel
+  // foots to the card, gift for gift and cent for cent (a refund row and a deleted gift on neither), and
+  // each row and the gift itself carry the Stripe payment id.
+  console.log("\n§6 MONEY-5: the Stripe card's gifts open on their rows");
+  {
+    const email = `${orgId}@test.local`;
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Ida Varga','admin')`,
+      ["u_" + orgId, orgId, email, require("bcryptjs").hashSync("loadtest1234", 4)]);
+    const tok = await login(email, "loadtest1234");
+    const goneDonor = "d_disp_" + uniq();   // a deleted person's gift is on neither (FIX-52)
+    await q(`INSERT INTO donors (id,org_id,name,email,total_giving,gift_count) VALUES ($1,$2,'Gone Donor','gone@x.org',0,0)`, [goneDonor, orgId]);
+    const goneId = await seedGift(orgId, goneDonor, "pi_gone_" + uniq(), 40);
+    await q(`UPDATE donors SET deleted_at=NOW() WHERE id=$1`, [goneDonor]);
+    const cs = (await api("GET", "/connections", tok)).body;
+    const card = (Array.isArray(cs) ? cs : (cs.cards || cs.connections || [])).find(c => c.id === "own_stripe");
+    const panel = await api("GET", "/connections/own_stripe/gifts", tok);
+    ok("§6 the panel opens (no 500)", panel.status === 200, { status: panel.status, body: panel.body });
+    const rows = (panel.body && panel.body.rows) || [];
+    ok("§6 the panel foots to the card: same count, same cents", card && card.gifts30 > 0 && rows.length === card.gifts30
+      && rows.reduce((t, r) => t + r.amountCents, 0) === card.dollars30Cents && panel.body.totalCents === card.dollars30Cents,
+      { card: card && { n: card.gifts30, c: card.dollars30Cents }, rows: rows.length, cents: panel.body && panel.body.totalCents });
+    ok("§6 every row carries its Stripe payment id, and the deleted person's gift is on no row",
+      rows.length > 0 && rows.every(r => /^pi_/.test(r.stripePaymentId || "")) && !rows.some(r => r.id === goneId), rows.map(r => r.stripePaymentId));
+    const dg = (await api("GET", `/donors/${donorId}`, tok)).body;   // the profile's gift read (useProfilePipeline loadGiftsFull)
+    const list = (dg && dg.gifts) || [];
+    ok("§6 the gift's own record carries the payment id the profile shows", list.some(g => g.id === rows[0].id && g.stripe_payment_id === rows[0].stripePaymentId),
+      list.slice(0, 3).map(g => ({ id: g.id, pi: g.stripe_payment_id })));
+    const gt = fs.readFileSync(path.join(__dirname, "..", "client", "src", "components", "profile", "GivingTab.jsx"), "utf8");
+    ok("§6 the profile's gift row draws the payment id", gt.includes('data-testid="dp-gift-stripe-payment"'), "GivingTab.jsx");
+    await q(`DELETE FROM user_sessions WHERE user_id=$1`, ["u_" + orgId]).catch(() => {});
+    await q(`DELETE FROM users WHERE id=$1`, ["u_" + orgId]).catch(() => {});
   }
 
   // cleanup
