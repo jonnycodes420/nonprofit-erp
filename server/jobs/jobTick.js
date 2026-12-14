@@ -26,6 +26,8 @@ let alert = null;   // opsAlert, handed over at boot (helpers-3); absent in a ba
 
 function setAlert(fn) { alert = typeof fn === "function" ? fn : null; }
 function current() { const s = als.getStore(); return s ? s.name : null; }
+// AUDIT-3: orgs whose tasks the running job changed, noted by server/db/jobActor.js from the task trigger.
+function noteOrgs(ids) { const s = als.getStore(); if (s) for (const id of ids) s.orgs.add(id); }
 
 async function tick(name, fn) {
   // The same job already inside its own tick (a hand call to recordTick in a
@@ -43,16 +45,20 @@ async function tick(name, fn) {
   const id = newId("tick");
   await run(`INSERT INTO tick_log (id,name) VALUES (?,?)`, [id, name]).catch(() => {});
   try {
-    const raw = await als.run({ name }, () => fn());
+    const store = { name, orgs: new Set() };
+    const raw = await als.run(store, () => fn());
     const r = JA.normalizeJobResult(raw);
     await run(`UPDATE tick_log SET finished_at=NOW(), ok=TRUE, detail=? WHERE id=?`,
       [r.detail ? r.detail.slice(0, 300) : null, id]).catch(() => {});
     // ONE ROW PER ORG THE JOB CHANGED, through the insert the request
     // middleware uses, so a job's row and a person's row read alike.
-    if (kind === "writes" && r.orgs.length) {
+    // A job that returns no org list (25 of them, docs/decisions/agent-and-ai.md) still leaves its row in
+    // every org whose tasks it changed: the task trigger noted them as it wrote.
+    const orgs = [...new Set([...r.orgs, ...store.orgs])];
+    if (kind === "writes" && orgs.length) {
       const M = require("../../middleware/auditTrail");
       const who = JA.jobActor(name);
-      for (const orgId of r.orgs.slice(0, 2000)) {
+      for (const orgId of orgs.slice(0, 2000)) {
         await M.insertAuditRow({
           orgId, actorId: who.id, actorName: who.name, actorKind: "system",
           action: "ran", entityType: "background job", entityId: name,
@@ -74,4 +80,4 @@ async function tick(name, fn) {
   }
 }
 
-module.exports = { tick, current, setAlert };
+module.exports = { tick, current, noteOrgs, setAlert };

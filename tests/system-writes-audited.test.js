@@ -15,6 +15,8 @@
 //   §C a person pressing "run it now" on a job is a "background job" row, old route-word rows included, and
 //      the filter offers no type nothing can fill ("sweep", "run auto lapse").
 //   §D every periodic job is classified, and the seam refuses one that is not.
+//   §E a job that closes a task through its Thread step, or deletes one, has its rows (server/db/jobActor.js
+//      carries the job on its statements; the task trigger writes them), and its run row with no org list.
 //
 // Planted defect (PR): closeTasks with its insertAuditRow removed. §A's "every row it wrote has an audit
 // row" and the Who-filter assertions go red; restored, green. On main §A is red outright (the task is
@@ -124,6 +126,37 @@ const taskSnap = async () => Object.fromEntries((await q(
     [ORG, mirror.id, markB]))[0];
   ok("§B the Thread's task has a row by the journey that opened it", !!rowB && rowB.user_id === "system:journey" && rowB.entity_type === "task" && rowB.action === "created",
      { mirror, rowB });
+
+  // ── §E A JOB THAT CHANGES A TASK THROUGH ITS THREAD, OR DELETES ONE ─────
+  // Most jobs never touch tasks: they close a Thread step (journeys, the mailbox read, auto-send) and the
+  // database mirrors it, or they purge a person's rows (the trash). Inside the job those statements carry it
+  // (server/db/jobActor.js) and the task trigger writes the row. The job returns no org list, so its "ran"
+  // row comes from the orgs the trigger noted. A person's own close carries nothing and writes no job row.
+  const { run: dbRun } = require("../db");
+  await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,created_by,created_by_name)
+           VALUES ($1,$2,$3,'follow_up','A3 thank them',$4,$4,'u_audit3t','Audit Admin'),
+                  ($5,$2,$6,'follow_up','A3 person closes',$4,$4,'u_audit3t','Audit Admin')`, [`th_a3e_${run}`, ORG, R("aside"), T, `th_a3p_${run}`, R("decline")]);
+  await q(`INSERT INTO tasks (id,org_id,title,due,priority,type,done,donor_id,created_by,created_by_name)
+           VALUES ($1,$2,'A3 old reminder',$3,'low','todo',0,$4,'u_audit3t','Audit Admin')`, [`t_a3x_${run}`, ORG, T, R("aside")]);
+  const [{ m: markE }] = await q(`SELECT NOW() AS m`);
+  await JT.tick("runJourneySweep", async () => {
+    await dbRun(`UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='A3 replaced by the next step' WHERE id=? AND org_id=?`, [`th_a3e_${run}`, ORG]);
+    await dbRun(`DELETE FROM tasks WHERE id=? AND org_id=?`, [`t_a3x_${run}`, ORG]);
+    return 1;   // a count, as the journey sweep returns: no org list
+  });
+  await dbRun(`UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='A3 done by hand' WHERE id=? AND org_id=?`, [`th_a3p_${run}`, ORG]);   // a person's, outside any job
+  const [mirE] = await q(`SELECT id, done FROM tasks WHERE thread_id=$1`, [`th_a3e_${run}`]);
+  const [mirP] = await q(`SELECT id FROM tasks WHERE thread_id=$1`, [`th_a3p_${run}`]);
+  const rowsE = await q(`SELECT entity_id, user_id, user_name, action, entity_type FROM fin_audit_log WHERE org_id=$1 AND created_at >= $2`, [ORG, markE]);
+  const JOURNEY = "system:job:runJourneySweep";
+  ok("§E the step a job closed: its task is closed, with a row by the job",
+     mirE && mirE.done === 1 && rowsE.some(a => a.entity_id === mirE.id && a.action === "closed" && a.user_id === JOURNEY), { mirE, rowsE });
+  ok("§E the task a job deleted has a row by the job", rowsE.some(a => a.entity_id === `t_a3x_${run}` && a.action === "deleted" && a.user_id === JOURNEY), rowsE);
+  ok("§E the job returned no orgs and still has its 'ran' row here", rowsE.some(a => a.entity_type === "background job" && a.user_id === JOURNEY), rowsE);
+  ok("§E a person's own close writes no system row", !rowsE.some(a => mirP && a.entity_id === mirP.id), rowsE);
+  const byJourney = await api("GET", `/audit/log?actor=${encodeURIComponent("Steward (background job: runJourneySweep)")}&limit=500`, tok);
+  ok("§E the journey job's Who filter finds both", ["closed", "deleted"].every(a => (byJourney.body.rows || []).some(r => r.action === a)),
+     (byJourney.body.rows || []).map(r => [r.entity_id, r.action]));
 
   // ── §C THE FILTERS FIND SYSTEM WORK ─────────────────────────────────────
   const [{ m: markC }] = await q(`SELECT NOW() AS m`);

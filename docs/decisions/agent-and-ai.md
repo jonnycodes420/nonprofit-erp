@@ -403,3 +403,82 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   /data-health/duplicates`, never a new rule; `server/atlas/sameName.js`), shows each group once at its first record
   with "filed as N records, see Data Health", and never adds two records' amounts. "Counted once each" only when true.
 - Year-end is the Year-end card's own read (`GET /home/cards` → `yearEnd`, `server/atlas/yearEnd.js`).
+
+## AUDIT-3 · Every background job that writes is a system actor with a line in the audit (2026-12-14)
+
+**The rule.** A periodic job is registered with `jobQueue.define` (or `every` in routes/jobs.js, which calls it).
+`define` runs it through `server/jobs/jobTick.js` `tick`, the one seam, which does four things:
+- It refuses a job that is not classified in `jobAudit.js` as JOB_WRITES or JOB_READS_ONLY.
+- It writes a `tick_log` row.
+- It writes one "background job · ran" audit row, by `system:job:<name>`, for each org the job changed.
+- It makes `jobTick.current()` the job for everything the job does.
+
+**Tasks.** Every change a job makes to a person's tasks has its own audit row, by `system:job:<name>`, whichever
+statement made it. Inside a job, `server/db/query.js` runs every write to `tasks`, `threads` or `grant_milestones`
+with `steward.actor` set for that statement (`server/db/jobActor.js`). The trigger `trg_task_system_audit`
+(`server/db/ddl/builds/2026-12-14-audit3.js`) then writes the row for each task it opens, closes, voids, reopens,
+renames or deletes, and notes the org. So a job that returns no org list still gets its "ran" row there. A task
+any `system:` creator opens outside a job (the webhook, a journey step) gets its row from the same trigger.
+
+**Closing.** A job never voids or deletes a task a person can see. It closes it with
+`server/tasks/systemTasks.js` `closeTasks(orgId, ids, reason)`, which sets `closed_reason "Closed by <job>: <why>"`
+(shown in Done and on the task) and writes its own audit row with the reason. A person's Reopen clears the reason.
+
+**Run now.** A person pressing a job's Run now (`POST …/run`, `…/run-*`, `…/sweep`) is the record type
+"background job", action "ran by hand", by that person (`server/shared/auditTrail.js`). Rows written before
+AUDIT-3 read the same way (`auditLog.js` `JOB_RUN_TYPE_SQL`).
+
+**Where the seam does not reach yet (for the next build that touches each):**
+- Statements sent on a raw `pool.query` or `client.query`.
+- `queryTx` on an `onThePool` client.
+- Enqueued handlers (`jobQueue.handle`: mailboxSync, journeyBatch, importRecent, the `handler:*` lanes). Each
+  follows a person's own audited write, except mailboxSync, which `syncMailboxes` fans out.
+
+The census below shows the actor on the job's other rows. Tasks are covered for every job by the rule above.
+
+### The census of writing jobs (AUDIT-3, read from the code on 14 Dec)
+
+"Orgs" is whether the job's return hands the seam an `orgs` array. "Noted" means the task trigger supplies the
+orgs for task changes when the job hands none.
+
+| Job | Writes | Actor on its rows | Orgs | Note |
+|---|---|---|---|---|
+| giftStartSteps | tasks (opens; closes with a reason) | `system:job:giftStartSteps` | array | the job from item 1; voided tasks before AUDIT-3 |
+| sweepQuietConnections | tasks (admin task), giving_sources; notifies | `system:giving-source` | array | |
+| processUnansweredMail | threads or an admin task | `system:mailbox/needs-reply` | array | |
+| processAuctionUnpaid | threads, auction_items | `system:auction-unpaid` | array | |
+| processSmartMoves, processSmartMovesNightly | donors.stage, moves, interactions | moves "Steward (automatic)" (officer_id null); interactions name only | array | **gap:** no `created_by` on its interactions |
+| runConnectionChecks | connection_checks | `system:connections/checks` | array | |
+| processQboAutoSync | gift_bookkeeping_syncs | `system:qbo/auto-sync` | array | |
+| processReportSchedules | report sends; sends | `system:report-schedules` | array | |
+| processRecordBands | org_record_months, orgs plan | none | array | **gap:** no actor on the orgs row |
+| expireAtlasGroups | deletes audiences | (delete) | array | |
+| syncHubspotCloses | close_links | `system:hubspot-close` | `[]` on purpose | platform org only |
+| processGivingSources | gifts (recordGift: its own audit rows), threads | `system:giving-source`, `system:auto` | count | noted |
+| processGrantMilestones | threads, grant_milestones | `system:auto` | count | noted; the milestone trigger swaps the task (its rows show it) |
+| processMembershipRenewals | memberships, threads | `system:auto` / `system:membership-lapsed` | count | noted; **gap:** no actor on memberships status |
+| processPledgeInstallmentReminders | threads, pledge_installments | `system:auto` | count | noted |
+| runJourneySweep | plans, steps, threads, interactions, drafts | `system:journey` | count | noted |
+| processJourneyAutoSends | journey_sends, threads (close); sends | `system:journey-auto` | count | noted; its own row per send |
+| processTrackedSequences | enrollments, sends, interactions; sends | `system:sequence` | count | |
+| processEmailMarketing | marketing tables, donors flags, interactions | `system:email-marketing/<provider>` | count | |
+| deliverWebhooks, retryFailedNotifications | delivery rows; sends | none | count | outbound only |
+| trashAutoEmpty | purges people (tasks, threads, gifts …) | `system:trash/auto-empty` | count | its own row per person; noted for tasks |
+| atlasQuestionsExpire | voice_memos, atlas_actions | `system:atlas/expire-questions` | count | |
+| processDunning | subscriptions, recovery events, threads; sends | `system:auto` on threads | none | noted |
+| processWorkflowSweeps | workflow_runs, tasks, tags, drafts | `system:workflow:<recipe>` | none | noted |
+| processQboAutoRead | gifts via recordGift | `system:qbo/auto-read` | none | recordGift's rows |
+| processXeroAutoSync | gift_bookkeeping_syncs | `system:xero/auto-sync` | none | |
+| processScheduledCampaigns | campaigns, recipients, interactions; sends | the campaign's creator or `system:auto` | none | the send a person scheduled |
+| processCardExpiry | subscriptions, recovery events; sends | none | none | **gap:** no actor |
+| processPledgeReminders | pledges, interactions; sends | none | none | **gap:** interactions without `created_by` |
+| processSequences | enrollments, interactions, reminders, drafts | none | none | **gap:** interactions/drafts without `created_by` |
+| processThreadNudges, processStepReminders, processDigests | digest_sends; sends to staff | none | none | staff mail only |
+| processSavedReportSchedule, processBoardPackSchedule | send rows; sends | none | none | staff mail only |
+| runVolunteerRemindersTick | milestone_drafts (drafts only) | `system:volunteer-reminders` | none | sends nothing |
+| syncMailboxes | enqueues mailboxSync | (the handler: `system:mailbox/<provider>/<user>`) | none | the handler is not under the seam |
+| checkTrialExpiry | orgs.subscription_status | none | none | **gap:** no actor |
+| salesMailboxRead | sales_* | `system:sales-mail` | none | platform org; `job` payload never passed |
+
+The **gaps** are rows other than tasks that carry no actor. They are listed for the build that next touches each job,
+and they are not fixed here: AUDIT-3's invariant is tasks.
