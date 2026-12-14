@@ -32,7 +32,7 @@ __boot.register(c => {
   if ("getThemeAsset" in c) getThemeAsset = c.getThemeAsset;
   if ("money" in c) money = c.money;
   if ("newId" in c) newId = c.newId;
-  if ("opsAlert" in c) opsAlert = c.opsAlert;
+  if ("opsAlert" in c) { opsAlert = c.opsAlert; require("../jobs/jobTick").setAlert(c.opsAlert); }   // AUDIT-3: queue-run jobs alert too
   if ("orgTime" in c) orgTime = c.orgTime;
   if ("orgToday" in c) orgToday = c.orgToday;
   if ("orgTz" in c) orgTz = c.orgTz;
@@ -1343,48 +1343,11 @@ async function computeRecoveryRate(orgId) {
 // which is the honest answer for most runs of most sweeps.
 async function recordTick(name, fn) {
   if (!dbReady) await DB_READY;   // HARDEN-1: never before the schema is migrated
-  const JA = require("../jobs/jobAudit");
-  const kind = JA.jobKind(name);
-  if (!kind) {
-    const msg = `Background job "${name}" is not classified in jobAudit.js. `
-      + `Add it to JOB_WRITES (and return its orgs) or to JOB_READS_ONLY with the reason.`;
-    console.error("[tick] REFUSED:", msg);
-    throw new Error(msg);
-  }
-  const id = newId("tick");
-  await run(`INSERT INTO tick_log (id,name) VALUES (?,?)`, [id, name]).catch(() => {});
-  try {
-    const raw = await fn();
-    const r = JA.normalizeJobResult(raw);
-    await run(`UPDATE tick_log SET finished_at=NOW(), ok=TRUE, detail=? WHERE id=?`,
-      [r.detail ? r.detail.slice(0, 300) : null, id]).catch(() => {});
-    // ONE ROW PER ORG THE JOB CHANGED. Written through the same insert the
-    // request middleware uses, so a job's row and a person's row are the same
-    // kind of row and the screen shows them together.
-    if (kind === "writes" && r.orgs.length) {
-      const M = require("../../middleware/auditTrail");
-      const who = JA.jobActor(name);
-      for (const orgId of r.orgs.slice(0, 2000)) {
-        await M.insertAuditRow({
-          orgId, actorId: who.id, actorName: who.name, actorKind: "system",
-          action: "ran", entityType: "background job", entityId: name,
-          entityLabel: JA.JOB_WRITES[name] || name,
-          changes: r.counts || {}, before: null, after: null,
-          summary: r.summary || r.detail || null, recordCount: null,
-          method: null, path: `job:${name}`, status: null, ip: null,
-        }).catch(e => console.error(`[tick] ${name}: audit row for ${orgId}:`, e.message));
-      }
-    }
-    return raw;
-  } catch (e) {
-    await run(`UPDATE tick_log SET finished_at=NOW(), ok=FALSE, error=? WHERE id=?`,
-      [String(e && e.message || e).slice(0, 400), id]).catch(() => {});
-    // A TICK FAILURE IS AN ALERT, not just a row. It is one of the three things
-    // the brief says Jonathan hears about.
-    opsAlert("tick_failed", `Background job "${name}" failed`,
-      `${name} threw: ${String(e && e.message || e).slice(0, 400)}`).catch(() => {});
-    throw e;
-  }
+  // AUDIT-3: the seam itself lives in server/jobs/jobTick.js, under the queue,
+  // so a job registered straight on jobQueue.define passes it too.
+  const JT = require("../jobs/jobTick");
+  JT.setAlert(opsAlert);
+  return JT.tick(name, fn);
 }
 // SPLIT-2 end
 

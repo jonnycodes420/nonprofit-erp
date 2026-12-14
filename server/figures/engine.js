@@ -662,15 +662,29 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
     if (zeroOnFile) agg.zero = Number(((await query(zeroOnFile.sql, zeroOnFile.args))[0] || {}).n) || 0;
   }
   const { value, cents } = valueOf(measure, agg);
+  const shaped = pageRows.map(r => shapeRow(r, dd)), extras = require("../reports/giftRows").answerExtras(agg, r => shapeRow(r, dd));   // FLOWS-11: listedRows, notCounted
+  await hideErased(orgId, shaped, extras);   // SAFE-8: an erased person's gift is an anonymous gift, their shift an erased volunteer's
   return {
     key, params: p, measure, amountKind: def.amountKind || "money", label: def.label, sentence: def.sentence(p, dd),
     value, cents, blank: null,
-    rows: pageRows.map(r => shapeRow(r, dd)), page, pageSize, totalRows: Number(agg.pagedRows ?? agg.n) || 0,
-    ...require("../reports/giftRows").answerExtras(agg, r => shapeRow(r, dd)),   // FLOWS-11: listedRows, notCounted
+    rows: shaped, page, pageSize, totalRows: Number(agg.pagedRows ?? agg.n) || 0,
+    ...extras,
     ...(measure === "per_gift" || countsGifts ? { giftCount: Number(agg.g) || 0 } : {}),
     ...(agg.people != null ? { people: agg.people } : {}),
     ...(agg.zero ? { alsoOnFile: { zero: agg.zero, sentence: require("../../shared/numbers/giftCount").alsoOnFile(agg.zero) } } : {}),
   };
+}
+
+// SAFE-8 item 1 and 3 · THE ONE PLACE A FIGURE ROW GETS ITS PERSON. Every figure's rows (Home's Recent gifts, every
+// drawer, Atlas's lists, each figure's CSV) pass here: a row naming an erased person keeps its amount and loses its
+// name and its link (shared/numbers/giftPerson.js). One indexed read by id, and none when no row names a person.
+async function hideErased(orgId, rows, extras) {
+  const GP = require("../../shared/numbers/giftPerson");
+  const lists = [rows, extras && extras.notCounted && extras.notCounted.rows].filter(Array.isArray);
+  const ids = new Set(); for (const l of lists) GP.personIdsOf(l, ids);
+  if (!ids.size) return;
+  const erased = new Set((await query(`SELECT id FROM donors WHERE org_id = ? AND id = ANY(?) AND erased_at IS NOT NULL`, [orgId, [...ids]])).map(r => r.id));
+  for (const l of lists) GP.hideErasedRows(l, erased);
 }
 
 function medianOf(xs) {

@@ -3,6 +3,8 @@
 // system our prospects run (tests/fixtures/import/systems-full/, made up by its
 // make.cjs, its answer key computed from the model it writes, never by the
 // reader) goes into a fresh org and every figure agrees with the file.
+// @no-retry: one run is ~18 minutes, so a retry pushes its shard past the 45-minute job limit and the shard dies;
+// it is quarantined (tests/quarantine.json), so its first-run failure is reported yellow without the retry.
 //
 //   §1 per system, through the routes the import screen calls: the file reads
 //      as that system's export with no column question, every row is

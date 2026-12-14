@@ -574,6 +574,15 @@ function ItemCard({ card, today, onMove, isReadOnly, onClose, onNavigate, onChan
     } catch (e) { setErr((e && e.sentence) || errorMessage(e, "That did not delete.")); }
     setBusy(false);
   };
+  // FORMS-1 item 4: a meeting comes off the calendar here, as on the profile, with Undo (lib/cancelMeeting.js).
+  const cancelMeeting = async () => {
+    setBusy(true); setErr("");
+    const r = await (await import("../lib/cancelMeeting")).cancelMeeting(it, onChanged).catch(e => ({ error: (e && e.sentence) || errorMessage(e, "That meeting was not cancelled.") }));
+    if (r && r.error) setErr(r.error); else if (r && r.done) onClose();
+    setBusy(false);
+  };
+  const cancelBtn = !isReadOnly && it.type === "meeting" && !it.happened && !it.logged && it.ref && it.ref.calendarEventId && String(it.id).startsWith("meeting:")
+    ? <button type="button" data-testid="cal-card-cancel-meeting" style={chip} disabled={busy} onClick={cancelMeeting}>Cancel meeting</button> : null;
   const delBtn = !isReadOnly && it.type === "step" && it.ref && it.ref.taskId && !it.ref.threadId
     ? <button type="button" data-testid="cal-card-delete" style={chip} disabled={busy} onClick={del}>Delete</button> : null;
   const doneBtn = !isReadOnly && !it.done ? <><button type="button" data-testid="cal-card-done" style={btn} disabled={busy} onClick={done}>{busy ? "Saving…" : "Mark done"}</button>{delBtn}</> : null;
@@ -624,7 +633,7 @@ function ItemCard({ card, today, onMove, isReadOnly, onClose, onNavigate, onChan
           <TimeInput hours aria-label="New time" value={resched.time} onChange={e => setResched({ ...resched, time: e.target.value })} style={chip} />
           <button type="button" data-testid="cal-card-reschedule-save" style={btn} onClick={reschedule}>Move it</button>
         </div>}
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>{action}<button type="button" style={chip} onClick={onClose}>Close</button></div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>{action}{cancelBtn}<button type="button" style={chip} onClick={onClose}>Close</button></div>
       </div>
     </Modal>
   );

@@ -241,7 +241,10 @@ async function showMe(req, res, typed, preset = null) {
     query(`SELECT COUNT(*)::int AS c FROM donors WHERE ${f.whereSql}`, f.params),
   ]);
   await logQuestion(req.user.orgId, typed, "show me", true);
-  const count = Number(cnt.c) || 0;
+  // ATLAS-24 item 3: people, not records, and the window's money when the filters name one (server/atlas/showMePeople.js).
+  const SP = await require("../server/atlas/showMePeople").people(req, { query, orgId, whereSql: f.whereSql, params: f.params, rows, count: Number(cnt.c) || 0,
+    rules: chk.rules, words: SM.filterWords(chk.rules, ctx), today: ctx.today });
+  const count = SP.count;
   // FIX-27 Part 2b · "and what should I ask them?" Each person carries the
   // suggested ask from their own gifts (engagement.suggestedAsk, the profile's
   // own) and, for a viewer allowed to see it, their Room to give word. The
@@ -265,12 +268,14 @@ async function showMe(req, res, typed, preset = null) {
     withAsk: asking,
     askStep: asking ? { label: "Plan the ask", dueIn: 14, sentence: "Planning an ask adds a step to that person's Thread, due in two weeks. Nothing is sent." } : null,
     answered: true, kind: "list", question: { key: "show", text: typed }, specSource, aiOff,
-    rules: chk.rules, words: SM.filterWords(chk.rules, ctx), sentence: SM.listSentence(count, rows.map(r => r.name), SM.filterWords(chk.rules, ctx)),
+    rules: chk.rules, words: SM.filterWords(chk.rules, ctx),
+    sentence: SM.listSentence(count, SP.people.map(p => p.name), SM.filterWords(chk.rules, ctx)) + (SP.doubled ? ` They are filed as ${SP.records.toLocaleString("en-US")} records: some look like one person filed more than once (possible duplicates, merge? in Data Health).` : ""),
     // FIX-44: the same people every other Ask answer carries, so a list
     // answer names its people wherever an answer is read (issue #209).
-    people: rows.map(r => ({ donorId: r.id, name: r.name, cents: Math.round(Number(r.total_giving || 0) * 100) })), peopleCount: count,
+    // ATLAS-24 item 3: each person once, with the window's money when the filters name one.
+    people: SP.people, peopleCount: count, records: SP.records, ...(SP.window ? { window: SP.window } : {}),
     count, countSource: { key: "show-me", params: { rules: JSON.stringify(chk.rules) } },
-    countDefinition: "Everyone on file these filters find today, the same rows the Donors list shows for them.",
+    countDefinition: `Everyone on file these filters find today, the same rows the Donors list shows for them, each person once (one name and one email, or a pair in Data Health, is one person)${SP.window ? `; each amount is what they gave ${SP.window.words}, refunds taken off` : ""}.`,
     groupSentence: GR.rulesSentence(chk.rules),
     rows: rows.map(r => {
       const a = asks.get(r.id), w = room.get(r.id);
@@ -552,6 +557,9 @@ async function runQueryPlan(req, plan, typed, source) {
     return { answered: false, refused: true, kind: "answer", sentence: require("../server/wealth/access").REFUSAL.sentence, question: { text: typed }, followUps: [] };
   }
   const today = orgToday(await orgTz(req.user.orgId));
+  // ATLAS-24 item 2: a count in a screen family is the screen's (server/atlas/askBridge.js), in the box as in Atlas.
+  const br = await require("../server/atlas/askBridge").answer(req, plan, typed, { query, today }).catch(e => { console.error("[ask] bridge:", e.message); return null; });
+  if (br) { if (source !== "replay") await logQuestion(req.user.orgId, typed || "(query)", `query: ${plan.entity} (screen)`, !br.refused); return br; }
   const r = await AQ.runQuery(req.user.orgId, plan, today);
   if (source !== "replay") await logQuestion(req.user.orgId, typed || "(query)", `query: ${plan.entity}`, true);
   const a = queryAnswerShape(plan, r);

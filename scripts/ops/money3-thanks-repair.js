@@ -44,6 +44,7 @@ async function main() {
          JOIN gifts g ON g.org_id = t.org_id AND g.id = COALESCE(t.thanks_gift_id, t.source_gift_id, th.opening_gift_id)
          JOIN thank_you_drafts d ON d.org_id = t.org_id AND (d.gift_id = g.id OR g.id = ANY(COALESCE(d.also_gift_ids, ARRAY[]::text[]))) AND ${OPEN("d")}
         WHERE t.done = 1 AND t.voided_at IS NULL AND ${NOT_KEPT("t")} AND ${AWAITING("g")}
+          AND d.retired_reason IS NULL   -- HONEST-12 item 4: a draft Mark not thanked brought back is hers (honest12-thanks-repair.js)
           AND (t.thanks_gift_id IS NOT NULL OR (t.source_gift_id IS NOT NULL AND t.created_by = 'system:workflow:instant_gift_thanks')
                OR (th.id IS NOT NULL AND ${THANK_STEP("th")}))
         ORDER BY t.org_id, t.id`)).rows;

@@ -40,6 +40,7 @@ VH_READY.then(m => { VH = m; });
 const COORD = "volunteer_coordinator";
 const SERVED_RULE = require("../shared/numbers/served");   // VOL-3 item 4: hours count on or before today
 const VSTATUS = require("../shared/numbers/volunteerStatus");   // VOL-3 item 1: Active, Paused, Former
+const GIFT_PERSON = require("../shared/numbers/giftPerson");   // SAFE-8 item 3: an erased volunteer's shift is hours, not a person
 let app = routers.r0;
 function verifyVolunteerToken(token) {
   const [b, sig] = String(token || "").split(".");
@@ -55,7 +56,7 @@ function verifyVolunteerToken(token) {
 // PARITY-3 — change a logged shift: its date, its hours (as hours, hours and
 // minutes, or a start and end time), its opportunity and its note. The audit
 // write records before and after; nothing here writes an audit row itself.
-app.patch("/volunteer-shifts/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.patch("/volunteer-shifts/:id", requireAuth, checkWriteAccess, require("../server/volunteers/erasedShift").refuseErasedShift, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [cur] = await query("SELECT * FROM volunteer_shifts WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!cur) return res.status(404).json({ error: "Not found" });
@@ -87,7 +88,7 @@ app.patch("/volunteer-shifts/:id", requireAuth, checkWriteAccess, wrap(async (re
 
 // TRASH-1 item 3: a volunteer's hours go to the trash through the one remove
 // (removal.js, kind "volunteer_hours"), and Undo brings them back.
-app.delete("/volunteer-shifts/:id", requireAuth, wrap(async (req, res) =>
+app.delete("/volunteer-shifts/:id", requireAuth, require("../server/volunteers/erasedShift").refuseErasedShift, wrap(async (req, res) =>
   require("./removal").removeThrough(req, res, "volunteer_hours", req.params.id)));
 
 // The volunteer's page. A GET renders and CHANGES NOTHING (mail clients and
@@ -928,7 +929,7 @@ app.get("/volunteer-hub/givers", requireAuth, wrap(async (req, res) => {
 app.get("/volunteer-hub/shifts", requireAuth, wrap(async (req, res) => {
   const limit = Math.max(1, Math.min(200, parseInt(req.query.limit, 10) || 50));
   const rows = await query(
-    `SELECT s.id, s.person_id, d.name AS person_name, s.date, s.hours, s.role, s.via,
+    `SELECT s.id, ${GIFT_PERSON.PERSON_ID("d", "s.person_id")} AS person_id, ${GIFT_PERSON.PERSON_NAME("d", "d.name", "hours")} AS person_name, ${GIFT_PERSON.PERSON_ERASED("d")} AS erased, s.date, s.hours, s.role, s.via,   -- SAFE-8 item 3
             COALESCE(NULLIF(u.name, ''), s.created_by_name) AS created_by_name
        FROM volunteer_shifts s JOIN donors d ON d.id = s.person_id AND d.org_id = s.org_id AND d.deleted_at IS NULL
        LEFT JOIN users u ON u.id = s.created_by AND u.org_id = s.org_id

@@ -3,6 +3,7 @@
 // readSource("db.js"), which puts the pieces back in order.
 const { pool, LIMITS, once, onceNoJit } = require("./pool");
 const { toQuery } = require("./sql");   // REDTEAM-2
+const JOB_ACTOR = require("./jobActor");   // AUDIT-3: a background job's writes to tasks carry the job
 
 // SPLIT-2 db.js piece 14
 
@@ -141,9 +142,10 @@ async function query(sql, params = []) {
   }
   if (TEST_LATENCY_MS) await roundTrip();
   noteTrip();
-  if (!tx) return (await once(pool, pgSql, params)).rows;
+  const job = JOB_ACTOR.actorFor(pgSql);   // AUDIT-3: a job's write to tasks carries the job (server/db/jobActor.js)
+  if (!tx) return (await (job ? JOB_ACTOR.onceAs(job, pgSql, params) : once(pool, pgSql, params))).rows;
   LIMITS.guard();
-  try { return (await tx.query(pgSql, params)).rows; } catch (e) { throw LIMITS.translate(e); }
+  try { if (job) await JOB_ACTOR.stampTx(tx, job); const r = await tx.query(pgSql, params); if (job) await JOB_ACTOR.afterTx(tx); return r.rows; } catch (e) { throw LIMITS.translate(e); }
 }
 // REPORTS-SPEED-2: query() for one big read that must not be JIT-compiled
 // (server/db/pool.js onceNoJit). Inside an ambient transaction it is query().
@@ -165,9 +167,10 @@ async function run(sql, params = []) {
   let i = 0;
   const pgSql = sql.replace(/\?/g, () => `$${++i}`);
   const tx = ambient();
-  if (!tx) return { changes: (await once(pool, pgSql, params)).rowCount };
+  const job = JOB_ACTOR.actorFor(pgSql);   // AUDIT-3
+  if (!tx) return { changes: (await (job ? JOB_ACTOR.onceAs(job, pgSql, params) : once(pool, pgSql, params))).rowCount };
   LIMITS.guard();
-  try { return { changes: (await tx.query(pgSql, params)).rowCount }; } catch (e) { throw LIMITS.translate(e); }
+  try { if (job) await JOB_ACTOR.stampTx(tx, job); const r = await tx.query(pgSql, params); if (job) await JOB_ACTOR.afterTx(tx); return { changes: r.rowCount }; } catch (e) { throw LIMITS.translate(e); }
 }
 // SPLIT-2 end
 // SPLIT-2 db.js piece 27
@@ -281,6 +284,8 @@ function queryTx(client, sql, params = []) {
   [sql, params] = toQuery(sql, params);   // REDTEAM-2: a Sql brings its own values (server/db/sql.js)
   let i = 0;
   const pgSql = sql.replace(/\?/g, () => `$${++i}`);
+  const job = JOB_ACTOR.actorFor(pgSql);   // AUDIT-3: inside a job's transaction, its task writes carry the job
+  if (job) return JOB_ACTOR.stampTx(client, job).then(() => client.query(pgSql, params)).then(async r => { await JOB_ACTOR.afterTx(client); return r.rows; });
   return client.query(pgSql, params).then(r => r.rows);
 }
 // SPLIT-2 end
@@ -289,6 +294,8 @@ function runTx(client, sql, params = []) {
   [sql, params] = toQuery(sql, params);   // REDTEAM-2: a Sql brings its own values (server/db/sql.js)
   let i = 0;
   const pgSql = sql.replace(/\?/g, () => `$${++i}`);
+  const job = JOB_ACTOR.actorFor(pgSql);   // AUDIT-3: inside a job's transaction, its task writes carry the job
+  if (job) return JOB_ACTOR.stampTx(client, job).then(() => client.query(pgSql, params)).then(async r => { await JOB_ACTOR.afterTx(client); return ({ changes: r.rowCount }); });
   return client.query(pgSql, params).then(r => ({ changes: r.rowCount }));
 }
 // SPLIT-2 end

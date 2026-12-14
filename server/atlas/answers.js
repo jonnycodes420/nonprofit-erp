@@ -82,7 +82,8 @@ async function listAnswer({ ask, query, orgId, asHer, req, today = null }) {
   const byId = new Map(rows.map(r => [r.id, r]));
   const why = sharedReason(ask);
   const day0 = today || new Date().toISOString().slice(0, 10);
-  const w = matchWindow(ask.qplan || ask.plan, day0);
+  // ATLAS-24 item 3: Show me's filters carry their own window (server/atlas/showMePeople.js).
+  const w = matchWindow(ask.qplan || ask.plan, day0) || (ask.window && ask.window.from && ask.window.to && ask.window.words ? ask.window : null);
   const matched = w ? await PA.periodCents(query, orgId, shown.map(p => p.donorId), w, day0).catch(e => { console.error("[atlas] matched:", e.message); return null; }) : null;
   // ATLAS-9 item 4 (Jarvis, 23 Nov: "a $19,049 donor reads as an $80 donor"): a ranking by what each
   // gave in a period ("top donors this year") carries each person's own period total, the figure its

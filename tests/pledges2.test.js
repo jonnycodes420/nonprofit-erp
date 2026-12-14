@@ -122,8 +122,22 @@ const instRows = id => q(`SELECT seq, LEFT(due_date::text,10) AS due, ROUND(amou
   const mv = (await api("GET", `/insights/donor/${CORA}`, tok)).body || {};
   const say = (mv.move && mv.move.item && mv.move.item.how && mv.move.item.how.say) || "";
   ok("Next move is the pledge to collect", mv.move && mv.move.kind === "pledges", mv.move && mv.move.kind);
-  ok("it says this year's part is $150 after $150 was paid", /This year's part is \$150\b/.test(say), say);
-  ok("it never says $100 is this year's part", !/This year's part is \$100\b/.test(say), say);
+  // HONEST-12 item 5: the letter names the next installment (what is left on it), never a sum of the year's.
+  ok("it says $50 is left on the next $100 installment after $150 was paid", /\$50 is left on your next installment of \$100, due /.test(say), say);
+  ok("it never says a year's part", !/year's part/.test(say), say);
+
+  // ── §2c · HONEST-12 item 5: THE LETTER ASKS FOR ONE INSTALLMENT ───────────
+  // Fleet (10 Dec): "the next move letter says 'this year's part is $500' when the installment is $125". A $500
+  // pledge paid $125 a month, all four inside this fiscal year: the letter and its ask name $125, the next one.
+  // Red on main: "This year's part is $500." and "Collect $500".
+  console.log("\n— §2c · one installment, not the year —");
+  const MOSS = await person("d_pl2_moss", "Moss Penhallow");
+  const monthly = [0, 31, 62, 92].map(d => ({ dueDate: plusDays(d), amount: 125 }));
+  await api("POST", `/donors/${MOSS}/pledges`, tok, { amount: 500, dueDate: TODAY, installments: monthly });
+  const mvM = (await api("GET", `/insights/donor/${MOSS}`, tok)).body || {};
+  const itM = (mvM.move && mvM.move.item) || {}, sayM = (itM.how && itM.how.say) || "", askM = (itM.how && itM.how.ask) || {};
+  ok("§2c the letter names the $125 installment", mvM.move && mvM.move.kind === "pledges" && /Your next installment is \$125, due /.test(sayM) && !/\$500\./.test(sayM.replace(/pledge of \$500\./, "")), sayM);
+  ok("§2c the ask is the $125 installment, not $500", Math.round(Number(askM.cents)) === 12500 && /^Collect \$125: the next installment of the \$500 pledge\.$/.test(askM.words || ""), askM);
 
   // ── §2b · THANKS-1 item 4: A SECOND GIFT GETS A NEXT MOVE ─────────────────
   // The fleet (23 Nov, prod): a $25 second gift retired "First gift, no second yet" and the
@@ -198,6 +212,17 @@ const instRows = id => q(`SELECT seq, LEFT(due_date::text,10) AS due, ROUND(amou
      !!woRow && /can't be deleted/.test(woRow.deleteRefusal || "") && /already written off/.test(woRow.deleteRefusal || ""), woRow && woRow.deleteRefusal);
   ok("§4b NUMBERS-10 the delete refuses with that same sentence, and the pledge is still there",
      woDel.status === 409 && woDel.body.sentence === (woRow && woRow.deleteRefusal) && !!(await pledgeOf(tok, DELL, PL5)), { status: woDel.status, body: woDel.body });
+  // HONEST-12 item 5 (fleet: "The delete-with-payment dialog says '6 payments' when 3 gift records exist"): a gift
+  // that pays an installment is one payment, not one for the gift and one for the installment. Red on main: "6 payments".
+  const TRIO = await person("d_pl2_trio", "Tamsin Rookwood");
+  const PL7 = (await api("POST", `/donors/${TRIO}/pledges`, tok, { amount: 400, dueDate: TODAY, installments: sched })).body.id;
+  for (let k = 0; k < 3; k++) await api("POST", `/donors/${TRIO}/gifts`, tok, { amount: 100, date: TODAY, pledgeId: PL7, idempotencyKey: crypto.randomUUID() });
+  const trioGifts = Number((await q(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND pledge_id=$2`, [ORG, PL7]))[0].n);
+  const trioPaid = Number((await q(`SELECT COUNT(*)::int n FROM pledge_installments WHERE pledge_id=$1 AND paid_gift_id IS NOT NULL`, [PL7]))[0].n);
+  const trioRow = await pledgeOf(tok, TRIO, PL7);
+  const trioDel = await api("DELETE", `/pledges/${PL7}`, tok);
+  ok("§4c HONEST-12 fixture: three gifts, each paying an installment", trioGifts === 3 && trioPaid === 3, { trioGifts, trioPaid });
+  ok("§4c HONEST-12 the delete dialog counts 3 payments, never 6", /it has 3 payments applied/.test((trioRow && trioRow.deleteRefusal) || "") && trioDel.status === 409 && trioDel.body.sentence === trioRow.deleteRefusal, trioRow && trioRow.deleteRefusal);
   const unwo = await api("PUT", `/pledges/${PL5}`, tok, { status: "open" });
   ok("Undo (back to open) needs no confirm and restores it", unwo.status === 200 && (await q(`SELECT status FROM pledges WHERE id=$1`, [PL5]))[0].status === "open", unwo.status);
 

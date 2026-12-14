@@ -15,6 +15,13 @@
 //                  thanked, canceled plans) is refused, never counted another way:
 //                  "I can't count that the way your screens do yet."
 // Filtered counts of people ("donors in Mobile") are the query's own figures and stay with it.
+//
+// ATLAS-24 items 1, 2 and 4 (Jarvis, 13 to 14 Dec): "Atlas and Ask both answer 119 emailable people against Audiences
+// 84 email donors"; "Ask overdue reads 158 against Tasks Overdue 99"; "1 membership in grace where the Memberships
+// surface shows Grace 0". Two more families: people with an email address (whatever else the plan adds of the
+// do-not-email kind) are Communications → Audience's Email part (reachAsk.js); memberships by status are the
+// Memberships page's count (membersAsk.js). And Home's Ask box runs this same bridge on every plan it answers
+// (askBridge.js), so the box and the panel say one number for one question.
 "use strict";
 
 const REFUSAL = "I can't count that the way your screens do yet.";
@@ -49,6 +56,29 @@ function lybuntShape(plan) {
   return { calendar: calendarYear(a) && calendarYear(b), year: yr(b[0]) };
 }
 
+// ATLAS-24 item 1: { donors } when the plan is "an email on file" plus only reach rules; else null.
+const REACH_RULES = new Set(["do_not_email", "do_not_contact", "deceased", "email_unreachable", "do_not_solicit"]);
+function emailShape(where) {
+  let email = false, donors = false;
+  for (const c of where || []) {
+    if (!c) return null;
+    if (c.field === "email" && (c.op === "not_empty" || c.op === "is_set" || c.op === "exists")) { email = true; continue; }
+    if (REACH_RULES.has(c.field) && c.value === false) continue;
+    if (c.field === "person_types" && /donor/i.test(String(c.value))) { donors = true; continue; }
+    return null;
+  }
+  return email ? { donors } : null;
+}
+// ATLAS-24 item 4: the one status a memberships plan names (the page's words), "refuse" for any other filter, null for none.
+const MEMBER_WORDS = { active: "active", current: "active", grace: "grace", lapsed: "lapsed", expired: "lapsed", cancelled: "cancelled", canceled: "cancelled" };
+function memberStatus(where) {
+  const w = where || [];
+  if (!w.length) return null;
+  if (w.length !== 1 || w[0].field !== "status" || !["eq", "contains", "is"].includes(w[0].op)) return "refuse";
+  const k = String(w[0].value || "").toLowerCase().replace(/[^a-z]/g, "");
+  return MEMBER_WORDS[k] || "refuse";
+}
+
 // The screen step a plan is, or null. `body`: POST /ask's answer; `today`: the org's day.
 function stepOf(body, { today, words }) {
   if (!body || typeof body !== "object") return null;
@@ -77,7 +107,16 @@ function stepOf(body, { today, words }) {
         const f = fieldsOf(qp.where);
         if (!f.length) return { kind: "screen_count", family: "people", which: "everyone", words, via: "plan" };
         if (f.length === 1 && f[0] === "person_types" && /donor/i.test(String(qp.where[0].value))) return { kind: "screen_count", family: "people", which: "donors", words, via: "plan" };
+        // ATLAS-24 item 1: an email on file, and nothing beyond the reach rules (do not email or contact, deceased,
+        // donor): Communications → Audience's Email part.
+        const em = emailShape(qp.where);
+        if (em) return { kind: "reach_email", count: true, donorsWord: em.donors, words, via: "plan" };
       }
+    }
+    if (qp.entity === "memberships" && !(qp.related || []).length && qp.measure && COUNTS.has(qp.measure.fn) && !qp.groupBy) {
+      const st = memberStatus(qp.where);
+      if (st === "refuse") return { refuse: true };
+      if (st) return { kind: "members_count", status: st, words, via: "plan" };
     }
     return null;
   }

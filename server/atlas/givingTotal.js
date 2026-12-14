@@ -44,11 +44,15 @@ function parseGivingQuestion(words) {
   return null;
 }
 const NOT_A_NAME = /^(?:they|them|we|you|he|she|it|everyone|everybody|people|donors|our donors|the board|all|anyone)$/i;
+// ATLAS-24 item 6: ", Inc." and ", Jr." belong to the name before them ("Fenwick Holdings, Inc." is one name, never
+// "Fenwick Holdings" and a person called "Inc.").
+const SUFFIX = /,\s*(inc|llc|l\.l\.c|ltd|co|corp|corporation|company|lp|llp|pllc|pc|plc|jr|sr|ii|iii|iv|esq|md|phd)(\.?)(?=\s|$|['’]s\b)/gi;
 function splitNames(s) {
   return String(s || "")
     .replace(/\b(?:both|together|combined|altogether|in total|each|so far)\b/gi, " ")
+    .replace(SUFFIX, (m0, w, dot) => `\u0001${w}${dot}`)
     .split(/\s*(?:,|&|\band\b|\bplus\b)\s*/i)
-    .map(x => x.replace(/^(?:the\s+)?/i, "").replace(/'s$/i, "").replace(/\s+/g, " ").trim())
+    .map(x => x.replace(/\u0001/g, ", ").replace(/^(?:the\s+)?/i, "").replace(/'s$/i, "").replace(/\s+/g, " ").trim())
     .filter(x => x && !NOT_A_NAME.test(x));
 }
 

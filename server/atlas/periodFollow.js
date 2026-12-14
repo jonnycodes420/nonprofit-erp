@@ -36,7 +36,7 @@ async function countAnswer(what, prior, { orgId }) {
   const { storedCentsOr0 } = require("../money/money");
   const counted = rows.filter(r => storedCentsOr0(r.amount) > 0);
   const gifts = counted.length;
-  const donors = new Set(counted.map(r => r.donorId || `name:${r.name || r.detail || ""}`)).size;
+  const donors = new Set(counted.map(r => r.donorId || r.countKey || `name:${r.name || r.detail || ""}`)).size;
   const cents = p.cents;
   const when = p.words ? ` ${p.words}` : "";
   const same = `The same gifts as my last answer${when ? `, the same period (${p.words.replace(/^(?:in|from|between)\s+/, "")})` : ""}.`;

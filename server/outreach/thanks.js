@@ -209,7 +209,7 @@ app.post("/thank-yous/:id/unskip", requireAuth, checkWriteAccess, wrap(async (re
 // NUMBERS-11 item 1: "Mark not thanked" on the gift's row, for good (giftNotThanked.js).
 const giftNotThanked = require("./giftNotThanked").makeNotThanked({ query, run, unsend: unsendThankYou });
 app.post("/gifts/:id/not-thanked", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const r = await giftNotThanked(req.user.orgId, req.params.id, actor(req));
+  const r = await giftNotThanked(req.user.orgId, req.params.id, actor(req), req);   // HONEST-12 item 4: its task comes back too
   if (req.audit && r.status === 200) { req.audit.entity("gift", req.params.id); req.audit.after({ thanked: false, draftsBack: r.body.draftsBack }); }
   res.status(r.status).json(r.body);
 }));
