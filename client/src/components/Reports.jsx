@@ -426,16 +426,19 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
     let dead = false;
     setLoading(true); setErr("");
     const url = DIGEST_REPORTS.includes(active) ? `/digests/preview?${paramsStr}` : `/reports/${active}?${paramsStr}`;
+    // POOL-2 item 3: a stored answer said to be stale is being refreshed in the background; it is
+    // asked for again, quietly, every few seconds (five times at most) until the new one is in.
+    let timer = null;
+    function again(n) {
+      if (n > 5) return;
+      timer = setTimeout(() => apiFetch(url).then(d => { if (dead) return; setData({ key: active, params: paramsStr, d }); if (d && d.storedAnswer && d.storedAnswer.stale) again(n + 1); }).catch(() => {}), 3000);
+    }
     apiFetch(url)
       // Tag the payload with the report key it belongs to — between
       // switching reports and the effect firing there's one render where
       // `data` still holds the previous report's shape.
       .then(d => { if (!dead) { setData({ key: active, params: paramsStr, d }); setLoading(false); } if (!dead && d && d.storedAnswer && d.storedAnswer.stale) again(1); })
       .catch(e => { if (!dead) { setErr(e.message); setLoading(false); } });
-    // POOL-2 item 3: a stored answer said to be stale is being refreshed in the background; it is
-    // asked for again, quietly, every few seconds (five times at most) until the new one is in.
-    let timer = null;
-    const again = n => { if (n > 5) return; timer = setTimeout(() => apiFetch(url).then(d => { if (dead) return; setData({ key: active, params: paramsStr, d }); if (d && d.storedAnswer && d.storedAnswer.stale) again(n + 1); }).catch(() => {}), 3000); };
     return () => { dead = true; clearTimeout(timer); };
   }, [active, isTab, paramsStr, customIncomplete, presetPending]);
 
