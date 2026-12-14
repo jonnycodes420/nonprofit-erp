@@ -33,13 +33,14 @@ import numbersServed from "./numbers/served.js";   // RULES-1: hours count once 
 import numbersThanks from "./numbers/thanks.js";   // THANKS-1: the one thank-you rule
 import numbersRecurring from "./numbers/recurringPlans.js";   // NUMBERS-13 item 2: the plans the headline counts
 import numbersHouseholds from "./numbers/households.js";
+import numbersPickable from "./numbers/pickable.js";   // SAFE-7 item 4: an erased person is in no people report (the rule Everyone uses)
 import { MAILING_ADDRESS_SQL } from "./mailingAddress.js";   // ASKS-1: the street and the whole mailing address
 
 export const ENTITIES = {
   people: {
     label: "People",
     from: "donors d",
-    base: ["d.deleted_at IS NULL", "d.is_sample IS NOT TRUE"],
+    base: ["d.deleted_at IS NULL", numbersPickable.NOT_ERASED("d"), "d.is_sample IS NOT TRUE"],
     orgCol: "d.org_id",
     person: "d.id",   // FIX-2 B: the person a row opens (never a column, never in a file)
     fields: {
@@ -205,7 +206,7 @@ export const ENTITIES = {
   proposals: {
     label: "Proposals",
     from: "opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id LEFT JOIN fin_funds f ON f.id = o.fund_id AND f.org_id = o.org_id",
-    base: ["d.deleted_at IS NULL", "d.is_sample IS NOT TRUE"],
+    base: ["d.deleted_at IS NULL", numbersPickable.NOT_ERASED("d"), "d.is_sample IS NOT TRUE"],
     orgCol: "o.org_id",
     person: "d.id",   // FIX-2 B: the person a row opens (never a column, never in a file)
     fields: {
@@ -230,7 +231,7 @@ export const ENTITIES = {
   interactions: {
     label: "Conversations and notes",
     from: "interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id",
-    base: ["d.deleted_at IS NULL"],
+    base: ["d.deleted_at IS NULL", numbersPickable.NOT_ERASED("d")],
     orgCol: "i.org_id",
     person: "d.id",   // FIX-2 B: the person a row opens (never a column, never in a file)
     fields: {

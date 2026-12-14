@@ -261,25 +261,12 @@ app.get("/connections/:id/gifts", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const today = orgToday(await orgTz(orgId));                       // ORG_TZ_SEAM_OK
   const since = orgTime.addDays(today, -30);
-  const own = req.params.id === "own_stripe";
-  if (!own) {
+  const CG = require("../../shared/numbers/connectionGifts");   // MONEY-5 item 1: the one rule the card counts by
+  if (req.params.id !== CG.OWN) {
     const [s] = await query("SELECT id FROM giving_sources WHERE id=? AND org_id=?", [req.params.id, orgId]);
     if (!s) return res.status(404).json({ error: "Not found" });
   }
-  const rows = await query(
-    `SELECT g.id, g.date::text AS date, g.amount, g.fee_amount, d.id AS donor_id, d.name AS donor_name
-       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id=? AND g.date >= ? AND g.amount > 0
-        AND ${own ? "g.giving_source_id IS NULL AND g.stripe_payment_id IS NOT NULL" : "g.giving_source_id = ?"}
-      ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 500`,
-    own ? [orgId, since] : [orgId, since, req.params.id]);
-  const totalCents = rows.reduce((t, r) => t + Math.round(Number(r.amount) * 100), 0);
-  res.json({
-    rows: rows.map(r => ({ id: r.id, date: r.date, amountCents: Math.round(Number(r.amount) * 100),
-      feeCents: Math.round(Number(r.fee_amount || 0) * 100), donorId: r.donor_id, donorName: r.donor_name })),
-    count: rows.length, totalCents,
-    definition: "Every gift Steward recorded through this connection in the last thirty days, newest first. It adds up to the figure on the card, to the cent.",
-  });
+  res.json(await CG.connectionGiftRows(query, orgId, req.params.id, since));
 }));
 
 // FIX-9 Part A.5 — the SALES behind a register's figure. Every number opens,

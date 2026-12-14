@@ -127,7 +127,9 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               const cell={minWidth:0,display:"flex",flexDirection:"column",gap:6,padding:"12px 14px"};
               const head={fontSize:10,fontWeight:800,color:T.ink3};
               const link={background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12.5,fontWeight:700,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit",alignSelf:"flex-start"};
-              const anyPg=DESIGNATION_OPTS.some(([k])=>hasDesignation(k));
+              // MONEY-5 item 3: what is on file is the planned gifts themselves, then the marks (plannedOnFile.js's rule).
+              const pgLines=[...(plannedGifts||[]).map(pg=>pg.words).filter(Boolean),...DESIGNATION_OPTS.filter(([k])=>hasDesignation(k)).map(([,l])=>l)];
+              const anyPg=pgLines.length>0, anyMark=DESIGNATION_OPTS.some(([k])=>hasDesignation(k));
               return <section data-testid="dp-about" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:14,overflow:"hidden"}}>
                 <div style={{padding:"12px 14px 0",fontSize:10,fontWeight:800,color:T.ink3}}>{String(donor.name||"").trim()?`About ${firstNameOf(donor.name)||donor.name}`:"About"}</div>
                 <div className="dp-about-grid" style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))"}}>
@@ -142,8 +144,8 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                   </div>
                   <div data-testid="dp-planned-giving" style={{...cell,borderLeft:"1px solid "+T.bg3}}>
                     <span style={head}>Planned giving</span>
-                    <span style={{fontSize:13,color:anyPg?T.ink:T.ink3}}>{anyPg?DESIGNATION_OPTS.filter(([k])=>hasDesignation(k)).map(([,l])=>l).join(", "):"Nothing noted"}</span>
-                    {!isReadOnly&&!pgOpen&&<button type="button" data-testid="dp-planned-giving-add" style={link} onClick={()=>setPgOpen(true)}>{anyPg?"Change":"Add"}</button>}
+                    <span data-testid="dp-planned-giving-words" style={{fontSize:13,color:anyPg?T.ink:T.ink3}}>{anyPg?pgLines.join("; "):"Nothing noted"}</span>
+                    {!isReadOnly&&!pgOpen&&<button type="button" data-testid="dp-planned-giving-add" style={link} onClick={()=>setPgOpen(true)}>{anyMark?"Change":"Add"}</button>}
                     {pgOpen&&<div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                       {DESIGNATION_OPTS.map(([k,label])=>{const on=hasDesignation(k);return(
                         <button key={k} onClick={()=>!isReadOnly&&toggleDesignation(k)} disabled={isReadOnly}
@@ -410,7 +412,9 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               {/* MONEY-4: a refunded gift says so beside its amount; a refund row names the gift it refunds. */}
                               {(()=>{const rc=-giftsFull.filter(x=>x.refund_of===g.id).reduce((n,x)=>n+Math.round(x.amount*100),0);return rc>0?<div data-testid="dp-gift-refunded" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{g.refunded_in_full?"Refunded in full":`Refunded ${fmtFull(rc/100)}, net ${fmtFull(Math.round(g.amount*100-rc)/100)}`}</div>:null;})()}
                               {g.refund_of&&<div data-testid="dp-gift-refund-of" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Refund{(()=>{const o=giftsFull.find(x=>x.id===g.refund_of);return o?` of the ${fmtFull(o.amount)} gift of ${o.date?displayDate(o.date):"no date"}`:"";})()}{g.refund_reason?`: ${g.refund_reason}`:""}</div>}
-                              {g.fee>0&&g.amount>0&&<div data-testid="dp-gift-fee-net" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Fee {fmtFull(g.fee)}, net {fmtFull(Math.round((g.amount-g.fee)*100)/100)}</div>}</td>
+                              {g.fee>0&&g.amount>0&&<div data-testid="dp-gift-fee-net" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Fee {fmtFull(g.fee)}, net {fmtFull(Math.round((g.amount-g.fee)*100)/100)}</div>}
+                              {/* MONEY-5 item 1: the Stripe charge behind the gift, to tie a payout to it without leaving the record */}
+                              {g.stripe_payment_id&&!g.refund_of&&<div data-testid="dp-gift-stripe-payment" title="Stripe payment id" style={{fontSize:11,fontWeight:400,color:T.ink3,wordBreak:"break-all"}}>Stripe {g.stripe_payment_id}</div>}</td>
                             <td data-testid="dp-gift-kind" style={{padding:"9px 12px",color:T.ink3}}>{giftKindLabel(g.type)}</td>
                             <td data-testid="dp-gift-frequency" style={{padding:"9px 12px",color:T.ink3}}>{giftFrequencyLabel(g)}</td>
                             <td data-testid="dp-gift-method" style={{padding:"9px 12px",color:T.ink3}}>{methodLabel(g.payment_method)}</td>
@@ -534,7 +538,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
                 <div style={{fontSize:12,fontWeight:700,color:T.ink,display:"flex",alignItems:"center",gap:7}}>
                   Planned Giving
-                  {donor.plannedGiving&&<span style={{background:T.green100,color:T.greenDk,border:"1px solid "+T.green200,borderRadius:99,padding:"2px 8px",fontSize:10,fontWeight:700}}>Indicated</span>}
+                  {plannedGifts.length>0&&<span style={{background:T.green100,color:T.greenDk,border:"1px solid "+T.green200,borderRadius:99,padding:"2px 8px",fontSize:10,fontWeight:700}}>On file</span>}
                 </div>
                 <button onClick={()=>setAddPgOpen(v=>!v)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"5px 10px",color:T.ink3,fontSize:11,cursor:"pointer"}}>+ Add</button>
               </div>
@@ -557,9 +561,10 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                   {plannedGifts.map(pg=>(
                     <div key={pg.id} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:10}}>
                       <div>
-                        <div style={{fontSize:13,fontWeight:700,color:T.greenDk,textTransform:"capitalize"}}>{(pg.type||"").replace(/_/g," ")}</div>
-                        {pg.estimated_value&&<div style={{fontSize:12,color:T.ink3,marginTop:2}}>Est. {fmtFull(pg.estimated_value)}</div>}
-                        {pg.date_indicated&&<div style={{fontSize:11,color:T.ink3,marginTop:1}}>Indicated {pg.date_indicated}</div>}
+                        <div style={{fontSize:13,fontWeight:700,color:T.greenDk}}>{pg.typeWords||(pg.type||"").replace(/_/g," ")}</div>
+                        {pg.estimatedValue>0&&<div style={{fontSize:12,color:T.ink3,marginTop:2}}>Est. {fmtFull(pg.estimatedValue)}</div>}
+                        {/* MONEY-5 item 3: a civil day in words, never the column as the driver hands it */}
+                        {pg.dateWords&&<div data-testid="dp-planned-date" style={{fontSize:11,color:T.ink3,marginTop:1}}>Indicated {pg.dateWords}</div>}
                         {pg.notes&&<div style={{fontSize:12,color:T.ink3,marginTop:3,lineHeight:1.4}}>{pg.notes}</div>}
                       </div>
                       <button onClick={()=>deletePlannedGift(pg.id)} style={{background:"none",border:"none",color:T.terracotta,fontSize:12,cursor:"pointer",flexShrink:0,padding:"2px 4px"}}>×</button>

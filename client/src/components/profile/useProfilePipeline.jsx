@@ -149,7 +149,8 @@ export function useProfilePipeline({ givingOpen, donor, setDesignations, refresh
   },[touchKey]);
 
   const loadPlannedGifts=()=>{
-    apiFetch(`/donors/${donor.id}/planned-gifts`).then(rows=>setPlannedGifts(Array.isArray(rows)?rows:[])).catch(()=>{});
+    // MONEY-5 item 3: the one answer (server/majorGifts/plannedOnFile.js) the About cell and the card both read.
+    apiFetch(`/donors/${donor.id}/planned`).then(r=>setPlannedGifts(Array.isArray(r&&r.gifts)?r.gifts:[])).catch(()=>{});
   };
 
   const loadPledges=()=>{

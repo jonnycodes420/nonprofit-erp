@@ -75,9 +75,11 @@ function SpreadsheetImport(props) { return <Suspense fallback={null}><Spreadshee
 // Memberships, Volunteers and meeting panels the profile draws). A /donors/:id
 // link has it preloaded by app.html (scripts/prerender.mjs PAGE_CHUNKS). Until
 // it is in, the profile says what it says while a record loads.
+const ErasedProfileCode = lazy(() => retryImport(() => import("./profile/ErasedProfile")).then(m => ({ default: m.ErasedProfile })));   // SAFE-7: its own small chunk
 const DonorProfileCode = lazy(() => retryImport(() => import("./DonorProfile")).then(m => ({ default: m.DonorProfile })));
 const PROFILE_CODE_LOADING = <div data-testid="person-loading" role="status" aria-live="polite" style={{padding:"40px 24px",textAlign:"center",color:T.ink3,fontSize:14}}>Loading this person…</div>;
-function DonorProfile(props) { return <Suspense fallback={PROFILE_CODE_LOADING}><DonorProfileCode {...props}/></Suspense>; }
+// SAFE-7 items 2 and 6: an erased record shows the erasure, never the controls. One flag, at the one door every profile opens through.
+function DonorProfile(props) { if (props.donor && props.donor.erasedAt) return <Suspense fallback={PROFILE_CODE_LOADING}><ErasedProfileCode donor={props.donor} onClose={props.onClose}/></Suspense>; return <Suspense fallback={PROFILE_CODE_LOADING}><DonorProfileCode {...props}/></Suspense>; }
 function OldReportsImport(props) { return <Suspense fallback={null}><OldReportsImportCode {...props}/></Suspense>; }
 // The grant import's file reader, loaded when a file is picked (it reads the file asynchronously anyway).
 const parseFileToSheets = (...a) => import("./import/reader").then(m => m.parseFileToSheets(...a));

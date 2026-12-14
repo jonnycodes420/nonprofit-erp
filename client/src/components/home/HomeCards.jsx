@@ -79,14 +79,17 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
         </div>
       </section>}
       {planned && <section className="home-card" data-testid="home-planned">
-        <Head title="Planned giving" link={`See all ${planned.count.toLocaleString("en-US")}`} onLink={onSeePlanned} />
+        <Head title="Planned giving" link={planned.count > 0 ? `See all ${planned.count.toLocaleString("en-US")}` : null} onLink={onSeePlanned} />
         <div style={{ display: "flex", gap: 28, flexWrap: "wrap", marginTop: 12 }}>
+          {/* MONEY-5 item 3: the planned gifts on file, the profile's own rule (server/majorGifts/plannedOnFile.js) */}
+          {planned.onFile > 0 && <div data-testid="home-planned-on-file"><span style={BIG}><Figure variant="inline" value={planned.onFile} label="Planned gifts on file" definition={planned.onFileSentence} source={planned.onFileSource} figureKey="home-planned-on-file" why={false} /></span>
+            <div style={DEF}>{planned.onFile === 1 ? "has a planned gift" : "have a planned gift"} on file</div></div>}
           {planned.bequests > 0 && <div><span style={BIG}><Figure variant="inline" value={planned.bequests} label="Told you you're in their will" source={planned.bequestSource} figureKey="home-bequests" why={false} /></span>
             <div style={DEF}>{planned.bequests === 1 ? "has" : "have"} told you you're in their will</div></div>}
-          <div><button type="button" style={{ ...NAME, ...BIG, fontWeight: 400 }} onClick={onSeePlanned} data-testid="home-planned-count">{planned.count.toLocaleString("en-US")}</button>
-            <div style={DEF}>{planned.count === 1 ? "shows a sign" : "show a sign"} worth a conversation</div></div>
+          {planned.count > 0 && <div><button type="button" style={{ ...NAME, ...BIG, fontWeight: 400 }} onClick={onSeePlanned} data-testid="home-planned-count">{planned.count.toLocaleString("en-US")}</button>
+            <div style={DEF}>{planned.count === 1 ? "shows a sign" : "show a sign"} worth a conversation</div></div>}
         </div>
-        <p style={{ ...DEF, marginTop: 10 }}>{planned.definition}</p>
+        <p style={{ ...DEF, marginTop: 10 }}>{planned.count > 0 ? planned.definition : planned.onFileSentence}</p>
         <div style={{ marginTop: 6 }}>
           {planned.top.map(p => (
             <div key={p.donorId} style={LI}><DonorLink id={p.donorId} onOpen={() => openProfile(p.donorId)} className="attn-donor-name" style={{ ...NAME, textDecoration: "none" }}>{p.name}</DonorLink>

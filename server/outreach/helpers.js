@@ -343,16 +343,16 @@ async function yearlyAudienceIds(orgId, tf = {}) {
     if (!g) return [];
     const ids = await GR.memberIds(orgId, g);
     if (!ids.length) return [];
-    return (await query(`SELECT id FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND is_sample IS NOT TRUE ORDER BY id`,
+    return (await query(`SELECT id FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL AND is_sample IS NOT TRUE ORDER BY id`,
       [orgId, ids])).map(r => r.id);
   }
   if (who === "stage") {
     if (!tf.stage) return [];
-    return (await query(`SELECT id FROM donors WHERE org_id=? AND deleted_at IS NULL AND is_sample IS NOT TRUE AND lower(stage)=lower(?) ORDER BY id`,
+    return (await query(`SELECT id FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND is_sample IS NOT TRUE AND lower(stage)=lower(?) ORDER BY id`,
       [orgId, String(tf.stage)])).map(r => r.id);
   }
   if (who === "open_pledge") {
-    return (await query(`SELECT d.id FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE
+    return (await query(`SELECT d.id FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.is_sample IS NOT TRUE
         AND EXISTS (SELECT 1 FROM pledges p WHERE p.org_id=d.org_id AND p.donor_id=d.id AND p.status='open' AND p.is_shell IS NOT TRUE)
       ORDER BY d.id`, [orgId])).map(r => r.id);
   }

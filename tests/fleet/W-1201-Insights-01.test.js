@@ -35,6 +35,11 @@ run(async () => {
   const alone = [{ name: "Ledger Recheck One", lead: "r3", cents: 268620 }];
   INS.sameNamesApart(alone, four);
   ok("one of the four alone on a card still says which of four it is", alone[0].name === "Ledger Recheck One (record 3 of 4)", alone[0].name);
+  // SAFE-7 met HONEST-12: an erased record is not one of the records with the name (it can't be merged or named).
+  const withErased = new Map([...four].map(([id, p]) => [id, id === "r4" ? { ...p, erased_at: "2026-12-13" } : { ...p }]));
+  const three = [{ name: "Ledger Recheck One", lead: "r1", cents: 268620 }];
+  INS.sameNamesApart(three, withErased);
+  ok("an erased record of the name is not counted: 'record 1 of 3'", three[0].name === "Ledger Recheck One (record 1 of 3)" && /^2 other records/.test(three[0].sameName || ""), [three[0].name, three[0].sameName]);
   // Review lists a row per gift: two gifts of ONE record are not two records (CI insights §M, Dec 3).
   const oneRecord = [{ name: "Orla Brine", lead: "y1" }, { name: "Orla Brine", lead: "y1" }];
   INS.sameNamesApart(oneRecord, new Map([["y1", { city: "Salem" }]]));

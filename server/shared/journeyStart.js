@@ -80,7 +80,7 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
 
   const [donor] = await query(
     `SELECT id, name, assigned_to, assigned_to_name, deceased, do_not_contact, do_not_solicit, birth_month, birth_day FROM donors
-      WHERE id=? AND org_id=? AND deleted_at IS NULL`, [donorId, orgId]);
+      WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [donorId, orgId]);
   if (!donor) return { started: false, reason: "donor_not_found" };
   // JOURNEYS-4 · NEVER ENTERED, BY ANY DOOR. Somebody who has died, or who
   // asked not to be contacted, is not put in a journey by a rule or a button.
@@ -396,7 +396,7 @@ function journeyEventKey(triggerKey, opts = {}, today = "") {
 async function donorInAudience(orgId, donorId, audience = {}) {
   const a = audienceClauses(audience, "d");
   if (a.sql) {
-    const rows = await query(`SELECT 1 FROM donors d WHERE d.id=? AND d.org_id=? AND d.deleted_at IS NULL${a.sql}`,
+    const rows = await query(`SELECT 1 FROM donors d WHERE d.id=? AND d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL${a.sql}`,
       [donorId, orgId, ...a.params]);
     if (!rows.length) return false;
   }

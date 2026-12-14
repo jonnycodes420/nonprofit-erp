@@ -256,6 +256,40 @@ async function person(name) {
     && JSON.stringify(pf.amount.amountsCents) === JSON.stringify([2500, 5000, 10000, 25000]),
     { s: setForm.status, e: setForm.body && setForm.body.error, f: pf && { c: pf.configured, a: pf.amount } });
 
+  // ── §6 MONEY-5 item 5: editing a gift never moves its fund ─────────────────
+  // Fleet (11 to 12 Dec): "The gift Edit form pre-selects the default fund on a no fund gift, so saving an
+  // untouched edit would assign General Operating." The form's own functions draw the box and build the
+  // body (client/src/lib/fundChoice.js, giftForm.js); the gift and its ledger stamp read the same after an
+  // untouched save. Red on main: fundChoice.js does not exist, and the box said "Fund: General Operating
+  // (your default)". Planted defect: an editing fundBody that sends the default's id turns §6 red.
+  {
+    const FC = await import(path.join(__dirname, "..", "client", "src", "lib", "fundChoice.js"));
+    const GF = await import(path.join(__dirname, "..", "client", "src", "lib", "giftForm.js"));
+    ok("§6 the edit form's empty choice reads \"No fund\"; a new gift's still names the default",
+      FC.emptyFundLabel({ name: "General Operating" }, { editing: true }) === "No fund"
+      && FC.emptyFundLabel({ name: "General Operating" }) === "Fund: General Operating (your default)");
+    const ffSrc = src("client/src/components/gifts/FundField.jsx"), gfSrc = src("client/src/components/gifts/GiftForm.jsx");
+    ok("§6 the form draws that label (FundField reads emptyFundLabel; the edit form passes editing)",
+      /emptyFundLabel\(def, \{ editing \}\)/.test(ffSrc) && /testid=\{edit \? "gift-edit-fund" : "gift-fund"\}[^>]*editing=\{edit\}/.test(gfSrc));
+    const nell = await person("Nell Abernathy-Quist");
+    const made = await api("POST", `/donors/${nell}/gifts`, tok, { amount: 40, date: TODAY, payment_method: "check" });
+    const gid = made.body.gift.id;
+    await q(`UPDATE gifts SET fund_id = NULL WHERE id = $1`, [gid]);   // a no-fund gift, as an import or an older form leaves it
+    const pz = await api("POST", `/donors/${nell}/gifts`, tok, { amount: 25, date: TODAY, payment_method: "check", fund_id: pantryId });
+    const pid2 = pz.body.gift.id;
+    const state = async id => ({ fund: (await q(`SELECT fund_id FROM gifts WHERE id=$1`, [id]))[0].fund_id,
+      ledger: (await q(`SELECT fund_id FROM fin_transactions WHERE gift_id=$1 ORDER BY id`, [id])).map(r => r.fund_id).join(",") });
+    for (const [id, what] of [[gid, "a no-fund gift"], [pid2, "a Food Pantry gift"]]) {
+      const before = await state(id);
+      const g = ((await api("GET", `/donors/${nell}`, tok)).body.gifts || []).find(x => x.id === id);
+      const body = GF.giftBody(GF.formFromGift(g), { editing: true });
+      const put = await api("PUT", `/gifts/${id}`, tok, body);
+      const after = await state(id);
+      ok(`§6 an untouched save of ${what} changes neither its fund nor its ledger stamp`, put.status === 200 && before.fund === after.fund && before.ledger === after.ledger,
+        { put: put.status, before, after, sent: body.fund_id });
+    }
+  }
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });

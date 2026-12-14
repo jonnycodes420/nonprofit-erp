@@ -512,8 +512,12 @@ function computeInsights(input) {
   const ctx = { asOf, dataEnd, thisYear, fyStart, fyEnd, line, coverage, stats, importName, reviewed, outcomes: indexOutcomes(input.outcomes, asOf), linksDismissed: input.linksDismissed || new Set(),
     personById: new Map(people.map(p => [p.id, p])) };   // HONEST-6 item 4: what tells two same-named records apart
   const cards = [];
+  // SAFE-7 item 5: no move points at an erased person. Their gifts stay in every unit's money (the books keep them);
+  // the move leaves them out, and a move that was only about them is not made. Reviewing a row's gift-ness is the books.
+  const erasedIds = new Set(people.filter(p => p.erased_at).map(p => p.id));
   for (const make of LIBRARY) {
     const c = make(U, ctx, { gifts, people, units, unitOf });
+    if (c && erasedIds.size && c.kind !== "review") c.items = c.items.map(i => Array.isArray(i.ids) && i.ids.some(id => erasedIds.has(id)) ? { ...i, ids: i.ids.filter(id => !erasedIds.has(id)) } : i).filter(i => !Array.isArray(i.ids) || i.ids.length);
     if (c && c.items.length) cards.push(finishCard(c, ctx));
   }
   const live = cards.filter(c => c.items.length);
@@ -606,7 +610,8 @@ const NAME_INDEX = new WeakMap();
 function namesOf(personById) {
   if (!NAME_INDEX.has(personById)) {
     const m = new Map();
-    for (const p of personById.values()) { const k = String(p.name || "").trim().toLowerCase(); if (k) m.set(k, [...(m.get(k) || []), p.id]); }
+    // SAFE-7: an erased (or trashed) record is not one of "the records with this name": it can't be merged or named.
+    for (const p of personById.values()) { if (p.erased_at || p.deleted_at) continue; const k = String(p.name || "").trim().toLowerCase(); if (k) m.set(k, [...(m.get(k) || []), p.id]); }
     NAME_INDEX.set(personById, m);
   }
   return NAME_INDEX.get(personById);

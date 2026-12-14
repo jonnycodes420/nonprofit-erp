@@ -79,7 +79,7 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
       <div style={{ fontSize: 11, color: T.ink3, marginBottom: 8, lineHeight: 1.4 }}>Which goal this counts toward. It updates that campaign's thermometer live.</div>
       <AttributionField kind="appeal" value={f.appeal || null} sticky={same("appeal", f.appeal)} campaignId={(f.campaign && f.campaign.id) || null} compact={edit} testid={tid + "-appeal"} onChange={pickAttr("appeal")} onTyped={typed("appeal")} style={{ marginBottom: 8 }} />
       <AttributionField kind="page" value={f.page || null} sticky={same("page", f.page)} compact={edit} testid={tid + "-page"} onChange={pickAttr("page")} onTyped={typed("page")} style={{ marginBottom: 8 }} />
-      <FundField value={f.fund} amount={f.amount} onChange={v => set({ fund: v })} testid={edit ? "gift-edit-fund" : "gift-fund"} compact={edit} style={{ marginBottom: 8 }} />
+      <FundField value={f.fund} amount={f.amount} onChange={v => set({ fund: v })} testid={edit ? "gift-edit-fund" : "gift-fund"} compact={edit} editing={edit} style={{ marginBottom: 8 }} />
       <EventField value={f.eventId || ""} onChange={id => set({ eventId: id })} testid={edit ? "gift-edit-event" : undefined} style={{ marginBottom: 8 }} />
       {!edit && open.length > 0 && (
         <select value={f.pledgeId || ""} onChange={e => set({ pledgeId: e.target.value })} style={{ ...inp, border: "1px solid " + T.terracotta + "50", marginBottom: 8 }}>

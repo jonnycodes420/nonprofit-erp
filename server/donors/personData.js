@@ -51,7 +51,10 @@ const DELETE_BY_DONOR = ["interactions", "threads", "thank_you_drafts", "milesto
   "sequence_enrollments", "sequence_sends", "gift_duplicate_questions", "import_merges", "donor_account_links",
   "portal_audit_log",
   // PROSPECT-1 — screening results and a public filing looked up for them.
-  "screening_results", "public_filings"];
+  "screening_results", "public_filings",
+  // SAFE-7 item 5 — what was still waiting to reach them or point at them: a video thank-you and its public link,
+  // a give or change-card link not yet used, this week's five, and a journey's "skipped" line that names them.
+  "video_thanks", "recurring_proposals", "home_week_five", "journey_start_skips"];
 
 async function exportPerson(orgId, donorId) {
   const one = async (sql, args) => { try { return await query(sql, args); } catch (e) { if (/does not exist/.test(e.message)) return []; throw e; } };
@@ -128,6 +131,9 @@ async function erasePerson(orgId, donorId) {
       await step(`DELETE FROM ${t} WHERE org_id=$1 AND person_id=$2`, [orgId, donorId]);
     await step(`DELETE FROM volunteer_applications WHERE org_id=$1 AND (person_id=$2 OR lower(email) = ANY($3::text[]))`, [orgId, donorId, emails]);
     await step(`DELETE FROM agent_writes WHERE org_id=$1 AND entity_id=$2`, [orgId, donorId]);
+    // SAFE-7 item 5: a journey email still waiting to go is closed; one already sent keeps its row, without its words.
+    await step(`DELETE FROM journey_sends WHERE org_id=$1 AND donor_id=$2 AND sent_at IS NULL`, [orgId, donorId]);
+    await step(`UPDATE journey_sends SET subject=NULL, reason=NULL, error=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
     // Meetings: they leave every meeting; a meeting with nobody else in it goes.
     await step(`UPDATE calendar_events SET person_ids=array_remove(person_ids,$2), title='Meeting', note=NULL, next_step=NULL, location=NULL
                 WHERE org_id=$1 AND $2=ANY(person_ids) AND cardinality(person_ids) > 1`, [orgId, donorId]);
@@ -135,6 +141,9 @@ async function erasePerson(orgId, donorId) {
     if (emails.length) {
       await step(`DELETE FROM inbound_email_unmatched WHERE org_id=$1 AND lower(from_email) = ANY($2)`, [orgId, emails]);
       await step(`DELETE FROM notification_failures WHERE org_id=$1 AND lower(recipient_email) = ANY($2)`, [orgId, emails]);
+      // SAFE-7 item 5: a one-tap giving or portal link sent to their address stops working; an unfinished gift is let go.
+      await step(`UPDATE portal_magic_links SET superseded_at=NOW() WHERE org_id=$1 AND lower(email) = ANY($2) AND used_at IS NULL AND superseded_at IS NULL`, [orgId, emails]);
+      await step(`DELETE FROM gift_starts WHERE org_id=$1 AND lower(email) = ANY($2)`, [orgId, emails]);
     }
     if (d.photo_asset_id) await step(`DELETE FROM portal_assets WHERE org_id=$1 AND id=$2`, [orgId, d.photo_asset_id]);
 
