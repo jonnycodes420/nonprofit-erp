@@ -593,6 +593,8 @@ app.get("/data-health/pair", requireAuth, wrap(async (req, res) => {
 }));
 async function pairBody(req) {
   const { a, b } = req.query;
+  // ATLAS-24 item 5: a record is never compared with itself.
+  if (!a || !b || String(a) === String(b)) return { status: 400, json: { error: "Choose two different people.", sentence: "Choose two different people." } };
   const rows = await query("SELECT * FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL", [req.user.orgId, [String(a), String(b)]]);
   const A = rows.find(d => d.id === a), B = rows.find(d => d.id === b);
   if (!A || !B) return { status: 404, json: { error: "Donor not found" } };
@@ -605,10 +607,11 @@ async function pairBody(req) {
     : new Date(A.created_at) <= new Date(B.created_at);
   const kept = keepA ? A : B, other = keepA ? B : A;
   // SPEED-2: the reads leave together (FLOWS-6: the owners by name, server/dataHealth/pairOwners.js)
-  const [households, judged, movingA, movingB, users] = await Promise.all([
+  const [households, judged, movingA, movingB, users, shared] = await Promise.all([
     query("SELECT id, name FROM households WHERE org_id=? AND id = ANY(?)", [req.user.orgId, [A.household_id, B.household_id].filter(Boolean)]).catch(() => []),
     judge(A, B), movingCounts(req.user.orgId, A.id), movingCounts(req.user.orgId, B.id),
-    require("../server/dataHealth/pairOwners").ownersByName(query, req.user.orgId, [A.assigned_to, B.assigned_to])]);
+    require("../server/dataHealth/pairOwners").ownersByName(query, req.user.orgId, [A.assigned_to, B.assigned_to]),
+    require("../shared/numbers/sameGifts").sameGifts(query, req.user.orgId, A.id, B.id)]);   // ATLAS-24 item 5
   return {
     keptId: kept.id, otherId: other.id,
     records: { [A.id]: A, [B.id]: B },
@@ -623,6 +626,10 @@ async function pairBody(req) {
     crossHousehold: !!A.household_id && !!B.household_id && A.household_id !== B.household_id,
     moving: { [A.id]: movingA, [B.id]: movingB },
     lifetimeCents: { [A.id]: cents(A.total_giving), [B.id]: cents(B.total_giving) },
+    // ATLAS-24 item 5: the gifts both records hold (one amount on one day), and Lifetime if each is one gift entered twice.
+    sameGifts: shared,
+    ifOneCents: shared.length ? require("../shared/numbers/sameGifts").ifOneCents(cents(A.total_giving) + cents(B.total_giving), shared) : null,
+    undoDays: UNDO_DAYS,
   };
 }
 
