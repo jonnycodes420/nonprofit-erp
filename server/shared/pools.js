@@ -99,11 +99,19 @@ function onPinned(pinned, text, values) {
 // What /health says about this process's connections, from pg's own counters
 // (no query): the main pool passed in, and the set-wise pool (0 open until its
 // first read).
+function poolSignalsNow() {
+  const PS = require("../perf/poolSignals");
+  PS.start(LIMITS.stats);
+  return PS.read(LIMITS.stats());
+}
 function stats(main) {
   return { max: POOL_MAX, total: main.totalCount, idle: main.idleCount, waiting: main.waitingCount,
     set: { max: SET_POOL_MAX, total: _setPool ? _setPool.totalCount : 0 }, name: PROCESS_NAME,
     // LOAD-1: waits for a connection that gave up, statements stopped at their limit, reads cancelled.
-    limits: LIMITS.stats(), perRequest: { max: PER_REQUEST_MAX, peak: LIMITS.stats().perRequestPeak, waits: LIMITS.stats().capWaits, overCap: LIMITS.stats().overCap },
+    limits: LIMITS.stats(), perRequest: { max: PER_REQUEST_MAX, peak: LIMITS.stats().perRequestPeak, waits: LIMITS.stats().capWaits, overCap: LIMITS.stats().overCap,
+      personPeak: LIMITS.stats().personPeak },
+    // POOL-2 item 1: each wait counter per minute beside its running total, and the sentence that says which is normal.
+    waits: poolSignalsNow(),
     // REPORTS-SPEED-2: the report lane's places (server/shared/reportLane.js).
     reportLane: require("./reportLane").stats() };
 }

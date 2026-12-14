@@ -47,6 +47,10 @@ export function adaptGrant(g) {
 import { API } from "./lib/apiBase";   // SPLIT-6: the address alone, so the giving page needs nothing else here
 export { API };
 
+// POOL-2 item 2: one id for this tab, so the bundles one page sends at once share one set of
+// connections on the server (requestLimits.sharePlaces), and two people, or two tabs, never do.
+const TAB_ID = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : `t${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+
 export const getToken = () => localStorage.getItem("npe_token");
 
 // NUMBERS-8 item 3 (W-1125-Fundraising-02): a request sent with no token (this tab was signed out
@@ -357,6 +361,7 @@ export function landed(path) {
   return p ? p.then(() => {}, () => {}) : Promise.resolve();
 }
 
+const retriesOnRead = (method) => { const m = String(method || "GET").toUpperCase(); return m === "GET" || m === "HEAD"; };
 async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, tokenRetried = false) {
   const token = getToken();
   // ACCESS-2B: someone who sees only their own people asks only their open
@@ -369,10 +374,16 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
     ...options,
     headers: {
       "Content-Type": "application/json",
+      "X-Steward-Tab": TAB_ID,
       ...(token && { Authorization: `Bearer ${token}` }),
       ...options.headers,
     },
-  }).catch(e => { throw abortIfLeaving(e); });   // FLAKE-3: cut off by leaving the page is an AbortError
+  }).catch(e => {
+    const out = abortIfLeaving(e);   // FLAKE-3: cut off by leaving the page is an AbortError
+    // POOL-2 item 4: a read that never reached Steward (not one the page or its caller let go) says so on the page.
+    if (out && out.name !== "AbortError" && !(options.signal && options.signal.aborted) && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "unreachable")).catch(() => {});
+    throw out;
+  });
   portfolioAfter(res);   // ACCESS-2B
   if (meta) meta.changed = res.headers.get("X-Steward-Changed");   // LIVE-2: what the write changed, by topic
   if (!res.ok) {
@@ -404,6 +415,8 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
       const B = await import("./lib/busyRetry.js");
       if (B.isBusyAnswer(res.status, err) && B.retriesOnBusy(options.method)) { await B.waitBeforeRetry(); return apiFetchNow(path, options, 1, meta, tokenRetried); }
     }
+    // POOL-2 item 4: busy again after its one retry: the page says "Steward is busy", never an empty list (lib/busyPage.js).
+    if (busyTries === 1 && res.status === 503 && err && err.code === "busy" && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "busy")).catch(() => {});
     // FLOWS-16 item 6: the route's sentence, never a bare code ("nothing_to_publish"). The code stays on e.error.
     const said = bodySentence(err);
     throw Object.assign(new Error(said), { status: res.status, ...err, message: said });

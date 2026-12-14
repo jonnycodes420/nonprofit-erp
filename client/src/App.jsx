@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useRef, lazy, Suspense, Fragment } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { tabHref, parseAppUrl } from "./lib/appUrls";
 import { RecordLink } from "./components/RecordLink";
@@ -9,6 +9,7 @@ import IdleGuard from "./components/IdleGuard";   // SECURE-2 item 7
 import { Camera } from "lucide-react";
 import { useAuth } from "./main";
 import { T, activeMark, GlobalStyles, ErrorBoundary, PhotoContext, FirstRunWelcome } from "./components/shared";
+import BusyNotice from "./components/BusyNotice";   // POOL-2 item 4
 import { CAPTURE_CHANGED } from "./components/CheckSnap";   // SWEEP-6: the same event, without To confirm in the shell
 // SHELVED — voice capture works but unproven adoption assumption, revisit later.
 // Code intact, re-enable by uncommenting (see showVoiceMemo state, header
@@ -353,6 +354,7 @@ function AppShell() {
   // the target tab is already active (e.g. top-bar search for a grant while
   // on the Grants tab). Plain nav (no opts) never remounts.
   const [navNonce,setNavNonce]=useState(0);
+  const [busyRetry,setBusyRetry]=useState(0);   // POOL-2 item 4: Try again on the busy notice re-opens the page
   const navigateTo=(t,opts,how)=>{
     // SAFE-EDIT-1 item 2: an edit with changes is never left without a question, whatever moved
     // (Back, a rail link, a card's link). "Keep editing" after Back puts the address back.
@@ -1101,6 +1103,9 @@ function AppShell() {
           usable and switching tabs (resetKey=tab) recovers — instead of a black
           screen. The shell itself is wrapped app-level in the App export below. */}
     <ErrorBoundary label={tab} resetKey={tab} onHome={()=>setTab("dashboard")}>
+    {/* POOL-2 item 4: a read still busy after its retry puts "Steward is busy" and Try again where the page was. */}
+    <BusyNotice key={tab} onRetry={()=>setBusyRetry(n=>n+1)}>
+    <Fragment key={busyRetry}>
     <Suspense fallback={<SkeletonPage/>}>
       {/* POLISH-3: what Atlas waits on is a card in Home's For you today (HomeLead), not a strip above it. */}
       {tab==="dashboard"&&<Dashboard data={data} setData={setData} onNavigate={navigateTo} isReadOnly={isReadOnly} surface="home"/>}
@@ -1158,6 +1163,8 @@ function AppShell() {
       {tab==="portal"&&<DonorPortalHub auth={auth} isReadOnly={isReadOnly} onNavigate={navigateTo}/>}
       {tab==="settings"&&<Settings key={navNonce} auth={auth} logout={logout} initialSection={settingsIntent?.section} initialFocus={settingsIntent?.focus} onNavigate={navigateTo}/>}
     </Suspense>
+    </Fragment>
+    </BusyNotice>
     </ErrorBoundary>
     </div>
     </div>{/* /app-main */}

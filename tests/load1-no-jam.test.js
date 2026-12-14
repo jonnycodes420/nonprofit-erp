@@ -143,6 +143,25 @@ let child = null;
   // minutes sent "Steward is returning server errors" with no real 5xx. Red on
   // main: noteServerError counted every route error, a 499 too.
   ok(`at least 25 abandoned reads (${abandonedLines}) send no 5xx burst alert (${burstAlerts - alertsBefore})`, abandonedLines >= 25 && burstAlerts === alertsBefore, { abandonedLines, alerts: burstAlerts - alertsBefore });
+
+  // ── §4 · POOL-2: one tab's shared places never deadlock ────────────────
+  // One tab's bundles share five places (requestLimits.sharePlaces). A request inside a held
+  // connection (a transaction, an advisory lock) that asks for one more statement waits at the
+  // front of the queue, and went past the cap only when every place in use was a held callback.
+  // With places shared, the other four can be other requests' plain statements waiting in
+  // Postgres for this one's lock: it waited for them, they waited for it, until the limit.
+  // On CI that held a page's first reads, /me among them, for 30 s (list3-gaps; the smoke
+  // walk's /app/pipeline drew nothing for 8 s). Red before the fix: the holder answers 503 at
+  // the limit. Green: all five answer 200 well inside it.
+  console.log("\n§4 one tab: a held connection's next statement, four reads waiting on its lock");
+  const key = "tab-" + RUN;
+  const t4 = performance.now();
+  const holder = fetch(`${BASE}/test/shared-lock/hold?key=${key}&ms=400`, { headers: auth(tc) }).then(async r => ({ status: r.status, ms: Math.round(performance.now() - t4) }));
+  await sleep(150);
+  const waiters = Array.from({ length: 4 }, () => fetch(`${BASE}/test/shared-lock/wait?key=${key}`, { headers: auth(tc) }).then(r => r.status));
+  const [h4, ...w4] = await Promise.all([holder, ...waiters]);
+  ok(`the holder's next statement went ahead: 200 in ${h4.ms} ms, inside the ${LIMIT_MS} ms limit`, h4.status === 200 && h4.ms < LIMIT_MS - 500, h4);
+  ok("…and the four reads waiting on its lock answered 200", w4.every(s => s === 200), w4);
 })().catch(e => ok("suite ran", false, e.stack)).finally(async () => {
   if (child) { child.kill("SIGTERM"); await new Promise(r => { child.once("exit", r); setTimeout(r, 8000); }); }
   // A killed server's statements keep running in Postgres: cancel every
