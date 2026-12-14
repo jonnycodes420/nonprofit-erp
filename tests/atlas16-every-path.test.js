@@ -28,6 +28,11 @@
 //   §7  ATLAS-19: a person filed as three records is ranked and counted once and said so; year-end is the Year-end
 //       card's figure; "so far" with "how many gifts" answers both; three fresh phrasings per shape. §2 adds the model
 //       path: a plan that adds up gifts is a screen's figure or the closest one, said so (closestFigure.js).
+//   §12 ATLAS-24: one person counts once, in Atlas, Ask and every count Steward shows: emailable is Communications →
+//       Audience's Email, the Ask box's overdue is the Tasks page's, a ranking and a "this year" threshold list each
+//       person once at the period's amounts (a dismissed identical pair too), grace is the Memberships page's, the
+//       duplicate finder never pairs a record with itself and the merge compare names the identical gift, and "how much
+//       of that was this year?" keeps the person. §2 adds the model path for emailable, grace and the Ask box's overdue.
 // Planted defects (each turns a section red): the plan bridge off (routes/atlas.js PB.stepOf returning null) is
 // §2's 109; a calendar-year LYBUNT (populationAsk TWO_YEARS removed) is §1's LYBUNT; recurring.csv from the card
 // table alone is §3's 0 rows; CF.guard returning null (routes/atlas.js) is §2's ATLAS-19 lines; sameName.collapse
@@ -412,7 +417,7 @@ function families(S) {
     const rank = async w => { const r = await ask(F.tok, w); const ans = ((r.raw.lines || []).find(l => l.answer) || {}).answer || {}; return { line: r.lines[0] || "", names: (ans.people || []).map(x => x.name) }; };
     const t5 = await rank("Who are our top 5 donors?");
     ok("§7 item 2: \"Who are our top 5 donors?\" is five distinct people, the one filed three times said once and said so",
-      t5.names.length === 5 && new Set(t5.names).size === 5 && (t5.line.match(/Quentin Ledgerwood/g) || []).length === 1 && /Quentin Ledgerwood \(\$2,686\.20, filed as 3 records, see Data Health\)/.test(t5.line), t5);
+      t5.names.length === 5 && new Set(t5.names).size === 5 && (t5.line.match(/Quentin Ledgerwood/g) || []).length === 1 && /Quentin Ledgerwood \(\$2,686\.20, filed as 3 records, possible duplicate, merge\? \(Data Health\)\)/.test(t5.line), t5);
     const th = await rank("Which donors gave more than $1,000 in their lifetime?");
     ok("§7 item 2: a threshold with a person filed three times never says \"counted once each\"; the records are the Donors filter's, the people are said",
       !/counted once each/.test(th.line) && nIn(th.line, /^([\d,]+) records have lifetime giving over \$1,000/) === over1k && nIn(th.line, /They are ([\d,]+) people/) === over1k - 2 && new Set(th.names).size === th.names.length, { th, over1k });
@@ -788,7 +793,8 @@ function families(S) {
     // Item 3: one conversation, one "this year": the threshold and the top 5 say the same span, the org's year.
     const T = await import("../shared/askCatalog.js");
     const yr = T.resolvePeriod({ kind: "this_year" }, { today, fyStartMonth: 7 });
-    const [cnt] = await q(`SELECT COUNT(*)::int AS n FROM (SELECT g.donor_id FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
+    // ATLAS-24 item 3: people, not records: one name and one email is one person (Quentin, filed three times in §7).
+    const [cnt] = await q(`SELECT COUNT(DISTINCT LOWER(x.name) || '|' || LOWER(COALESCE(x.email, x.donor_id)))::int AS n FROM (SELECT g.donor_id, MIN(d.name) AS name, MIN(d.email) AS email FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
         WHERE g.org_id=$1 AND d.deleted_at IS NULL AND COALESCE(g.type,'') NOT IN ('soft_credit','matching') AND LEFT(g.date,10) BETWEEN $2 AND $3
         GROUP BY g.donor_id HAVING SUM(g.amount) > 100) x`, [ORG, yr.from, yr.to]);
     { const th = await ask(F.tok, "Which donors gave more than $100 this year?");
@@ -817,6 +823,95 @@ function families(S) {
     ok("§11 ATLAS-23: the Ask box draws Atlas's answer, a campaign brief, one \"this year\", a bare name's totals", bad.length === 0, bad);
   }
 
+  // ── §12 ATLAS-24: one person counts once, in Atlas, Ask and every count Steward shows (Jarvis, 13 to 14 Dec), AI off ─────
+  // Planted defects (each turns §12 red): reachAsk.read returning null and planBridge's emailShape returning null (item 1,
+  // the query's own count); askBridge.answer returning null (item 2, the Ask box's plan count); sameName.identical
+  // returning [] (item 3, the dismissed pair listed twice); showMePeople's period off (item 3, lifetime under "this
+  // year"); membersAsk.read returning null (item 4); pickFollow.ofThat returning null (item 6, the org's year total);
+  // findPairs without its one-record guard (item 5, a record paired with itself).
+  {
+    const bad = [];
+    const box = async (body, tok = F.tok) => (await api("POST", "/ask", tok, typeof body === "string" ? { text: body } : body)).body || {};
+    const made = async (name, extra = {}) => { const r = await api("POST", "/donors", F.tok, { name, ...extra }); const id = r.body && (r.body.id || (r.body.donor && r.body.donor.id)); if (!id) throw new Error("§12 person: " + JSON.stringify(r.body).slice(0, 200)); return id; };
+    const gift = async (id, amount, date) => api("POST", `/donors/${id}/gifts`, F.tok, { type: "one-time", amount, date, method: "check" });
+    // The walk org's Ledger pair: one name, one email, one $2,686.20 gift each on one day, and the pair dismissed in
+    // Data Health ("Not a duplicate"), the way the walk account dismissed its pairs each day.
+    const day = CLOCK.dayOffset(-6);
+    const m1 = await made("Marisol Ledgerly", { email: "marisol.ledgerly@fixture.invalid" });
+    const m2 = await made("Marisol Ledgerly", { email: "marisol.ledgerly@fixture.invalid" });
+    for (const id of [m1, m2]) await gift(id, 2686.20, day);
+    const dis = await api("POST", "/data-health/pairs/dismiss", F.tok, { a: m1, b: m2 });
+    // A record whose second email and mobile repeat its first (a merge keeps the other record's email as the second).
+    await made("Tamsin Echoway", { email: "tamsin.echoway@fixture.invalid", email2: "Tamsin.Echoway@fixture.invalid", phone: "251-555-0142", mobile: "(251) 555-0142" });
+    // People with an email who never gave (a volunteer, a contact): Ask's query counted them as emailable.
+    await made("Vela Nonsuch", { email: "vela.nonsuch@fixture.invalid" });
+    // A grace membership on a person then deleted: the Memberships page counts 0, Ask's query counted 1.
+    const gm = await made("Wystan Gracewell", { email: "wystan.gracewell@fixture.invalid" });
+    await q(`INSERT INTO membership_levels (id,org_id,name,price,fmv,term) VALUES ('lvl_a24',$1,'Friend',50,0,'12_months')`, [ORG]);
+    await q(`INSERT INTO memberships (id,org_id,donor_id,level_id,joined_on,starts_on,expires_on,status) VALUES ('mem_a24',$1,$2,'lvl_a24',$3,$3,$4,'grace')`, [ORG, gm, CLOCK.dayOffset(-380), CLOCK.dayOffset(-15)]);
+    await api("DELETE", `/donors/${gm}`, F.tok);
+    // Fenwick gave last fiscal year too, so "this year" and lifetime differ (the walk org's $26,175 against $146,425).
+    const FY = require("../shared/numbers/fiscalYear");
+    const fy = FY.fiscalYear({ timezone: "America/New_York", vocabulary_json: JSON.stringify({ fiscal_year_start_month: 7 }) }, 0);
+    const lastFy = `${Number(fy.start.slice(0, 4)) - 1}${fy.start.slice(4, 8)}15`;
+    await gift(F.P.Fenwick, 1000, lastFy);
+    ok("§12 the fixture: the Ledger pair is dismissed in Data Health and Fenwick gave last year", dis.status < 300, dis.body);
+
+    // Item 1: "How many people can I email?" is Communications → Audience's Email part, Atlas and the Ask box alike.
+    const au = (await api("GET", "/communications/audience", F.tok)).body || {};
+    const em = ((au.reach || {}).parts || []).find(p => p.id === "email") || {};
+    for (const w of ["How many people can I email?", "How many donors have an email address?", "How many emailable people do we have?"]) {
+      const a = await ask(F.tok, w), b = await box(w);
+      const na = nIn(a.lines[0], /^([\d,]+) of your [\d,]+ donors|^All ([\d,]+) donors/), nb = nIn(b.sentence, /^([\d,]+) of your [\d,]+ donors|^All ([\d,]+) donors/);
+      if (na !== em.count || nb !== em.count || !(a.lines[0] || "").includes(`Email ${em.count}`) || na > au.donorTotal) bad.push(`item 1 "${w}": Atlas ${a.lines[0]} — Ask ${b.sentence} — Audience Email ${em.count} of ${au.donorTotal}`);
+    }
+    // Item 2: the Ask box's plan for overdue tasks is the Tasks page's Overdue, and its Counted line says what it counted.
+    const tc = (await api("GET", "/tasks/counts?scope=mine", F.tok)).body || {};
+    const odPlan = { entity: "tasks", where: [{ field: "done", op: "is", value: false }, { field: "due", op: "lt", value: F.today }], related: [], measure: { fn: "count", field: null }, groupBy: null, list: false, sort: null, limit: 10 };
+    const od = await box({ text: "How many overdue tasks are there?", qplan: odPlan });
+    if (nIn(od.sentence, /^([\d,]+) tasks? (?:is|are) overdue/) !== tc.overdue || !/deleted person's tasks are left out/.test(od.counted || "")) bad.push(`item 2 Ask box overdue: ${od.sentence} | counted ${od.counted} — Tasks Overdue ${tc.overdue}`);
+    for (const w of ["How many overdue tasks are there?", "How many tasks are overdue?"]) { const b = await box(w); if (nIn(b.sentence, /^([\d,]+) tasks? (?:is|are) overdue/) !== tc.overdue) bad.push(`item 2 Ask box "${w}": ${b.sentence} — Tasks Overdue ${tc.overdue}`); }
+    // Item 3: a ranking lists each person once (the dismissed pair too), saying "possible duplicate, merge?".
+    const rk = await ask(F.tok, "Who are our top 5 donors?");
+    const ppl = (((rk.raw.lines || []).find(l => l.answer) || {}).answer || {}).people || [];
+    const nm = ppl.map(p => p.name);
+    if (nm.length !== 5 || new Set(nm).size !== 5 || (rk.lines[0].match(/Marisol Ledgerly/g) || []).length !== 1 || !/Marisol Ledgerly \(\$2,686\.20, filed as 2 records, possible duplicate, merge\?/.test(rk.lines[0]) || /\$5,372\.40/.test(rk.lines[0])) bad.push(`item 3 top 5: ${rk.lines[0]}`);
+    // Item 3: a "this year" threshold lists this year's amounts, each person once.
+    const [fw] = await q(`SELECT ROUND(SUM(g.amount) * 100)::bigint c FROM gifts g WHERE g.org_id=$1 AND g.donor_id=$2 AND LEFT(g.date,10) >= $3 AND LEFT(g.date,10) <= $4 AND g.amount > 0`, [ORG, F.P.Fenwick, fy.start, F.today]);
+    for (const w of ["Who gave over 1000 this year?", "Which donors gave more than $1,000 this year?"]) {
+      const th = await ask(F.tok, w), tl = th.lines.join(" ");
+      const tp = (((th.raw.lines || []).find(l => l.answer) || {}).answer || {}).people || [];
+      const fen = tp.find(p => /^Fenwick Holdings, Inc\./.test(p.name)) || {};
+      const said = centsIn(fen.amount || fen.reason || "");
+      if (said !== Number(fw.c) || (tl.match(/Marisol Ledgerly/g) || []).length > 1 || tp.filter(p => p.name === "Marisol Ledgerly").length !== 1 || tp.filter(p => p.name === "Quentin Ledgerwood").length !== 1) bad.push(`item 3 "${w}": Fenwick shows ${fen.amount || fen.reason} want ${usd(Number(fw.c))} this year — ${tl} — ${tp.map(p => p.name).join(", ")}`);
+    }
+    // Item 4: memberships in grace are the Memberships page's Grace (a deleted person's membership is not counted).
+    const ms = (await api("GET", "/memberships", F.tok)).body || {};
+    for (const w of ["How many memberships are in grace?", "How many members are in their grace period?"]) {
+      const a = await ask(F.tok, w), b = await box(w);
+      const want = (ms.byStatus || {}).grace;
+      const na = /^No membership is/.test(a.lines[0] || "") ? 0 : nIn(a.lines[0], /^([\d,]+) memberships? (?:is|are)/);
+      if (na !== want || !(a.lines[0] || "").includes(`Grace ${want}`) || !String(b.sentence || "").includes(`Grace ${want}`)) bad.push(`item 4 "${w}": Atlas ${a.lines[0]} — Ask ${b.sentence} — page Grace ${want}`);
+    }
+    // Item 5: the duplicate finder never pairs a record with itself; the merge dialog names the identical gift and
+    // never promises the doubled total as certain.
+    const du = (await api("GET", "/data-health/duplicates", F.tok)).body || {};
+    const self = (du.pairs || []).filter(p => (p.a || (p.left || {}).id) === (p.b || (p.right || {}).id));
+    if (self.length) bad.push(`item 5 a record paired with itself: ${JSON.stringify(self).slice(0, 200)}`);
+    const pb = (await api("GET", `/data-health/pair?a=${m1}&b=${m2}`, F.tok)).body || {};
+    if (!(pb.sameGifts || []).length || pb.sameGifts[0].cents !== 268620 || pb.ifOneCents !== pb.lifetimeCents[m1] + pb.lifetimeCents[m2] - 268620 || pb.undoDays !== 30) bad.push(`item 5 merge compare: ${JSON.stringify({ same: pb.sameGifts, ifOne: pb.ifOneCents, life: pb.lifetimeCents, undo: pb.undoDays })}`);
+    const selfPair = await api("GET", `/data-health/pair?a=${m1}&b=${m1}`, F.tok);
+    if (selfPair.status !== 400) bad.push(`item 5 a record compared with itself: ${selfPair.status}`);
+    // Item 6: "How much of that was this year?" after one person's total is that person's this year, never the org's.
+    const f1 = await ask(F.tok, "How much has Fenwick Holdings, Inc. given?");
+    const f2 = await ask(F.tok, "How much of that was this year?", f1.id);
+    if (centsIn(f2.lines[0]) !== Number(fw.c) || !/^Fenwick Holdings, Inc\./.test(f2.lines[0] || "") || /couldn't find Inc/.test(f1.lines.join(" "))) bad.push(`item 6: ${f1.lines[0]} → ${f2.lines[0]} want Fenwick's ${usd(Number(fw.c))}`);
+    // The officer reads the same figures.
+    for (const w of ["How many people can I email?", "How many memberships are in grace?", "Who are our top 5 donors?"]) { const [a, o] = [(await ask(F.tok, w)).lines[0], (await ask(F.off, w)).lines[0]]; if (a !== o) bad.push(`officer "${w}": ${o} — admin: ${a}`); }
+    for (const b of bad) console.log("    §12 · " + b);
+    ok("§12 ATLAS-24: emailable is Audience's, overdue is Tasks', a ranking and a threshold count each person once at the headline's period, grace is Memberships', no self-pair, \"that\" keeps the person", bad.length === 0, bad);
+  }
+
   // ── §2 AI on: through the plan, the way the 109 was counted ────────────
   const TODAY = F.today;
   const PLANS = [
@@ -824,6 +919,9 @@ function families(S) {
     [/past their due|deadline|overdue/i, { answerable: true, entity: "tasks", where: [{ field: "done", op: "is", value: false }, { field: "due", op: "lt", value: TODAY }], measure: { fn: "count" } }],
     [/thank you note|acknowledgment letter/i, { answerable: true, entity: "gifts", where: [{ field: "thanked", op: "is", value: false }], measure: { fn: "count" } }],
     [/standing orders/i, { answerable: true, entity: "recurring", where: [], measure: { fn: "count" } }],
+    // ATLAS-24 items 1 and 4: the plans Ask made for the 119 emailable and the 1 in grace.
+    [/reach by email/i, { answerable: true, entity: "people", where: [{ field: "email", op: "not_empty", value: null }, { field: "do_not_email", op: "is", value: false }, { field: "do_not_contact", op: "is", value: false }, { field: "deceased", op: "is", value: false }], related: [], measure: { fn: "count_people", field: null }, groupBy: null }],
+    [/sitting in grace/i, { answerable: true, entity: "memberships", where: [{ field: "status", op: "contains", value: "grace" }], related: [], measure: { fn: "count", field: null }, groupBy: null }],
     // ATLAS-19 item 1: the plan adds up gift rows itself; Atlas says a screen's figure instead (closestFigure.js).
     [/checks? from the general pot/i, { answerable: true, entity: "gifts", where: [{ field: "payment_method", op: "eq", value: "check" }, { field: "date", op: "last_days", value: 30 }], measure: { fn: "sum", field: "amount" } }],
     [/everything we have ever pulled in/i, { answerable: true, entity: "gifts", where: [], measure: { fn: "sum", field: "amount" } }],
@@ -899,6 +997,18 @@ function families(S) {
     // ATLAS-21 item 6: a model read that runs out of time says so plainly, the same each time; never "AI is off", never nothing.
     const slow = []; for (let i = 0; i < 2; i++) slow.push((await ask(F.tok, "Wibble the flanges slowly for the trustees", null, B2)).lines.join(" "));
     ok("§9 ATLAS-21 item 6: AI on, a read past its time says it ran out of time, the same line both times", /ran out of time/.test(slow[0]) && slow[0] === slow[1] && !/AI is off/.test(slow[0]), slow);
+    // ATLAS-24 items 1, 2, 4, AI on: the model's plan, in Atlas and in Home's Ask box, is the screen's figure.
+    { const a24 = [];
+      const au2 = (await api("GET", "/communications/audience", F.tok)).body || {}, em2 = ((au2.reach || {}).parts || []).find(p => p.id === "email") || {};
+      const ms2 = ((await api("GET", "/memberships", F.tok)).body || {}).byStatus || {};
+      const bx = async w => (await (await fetch(B2 + "/ask", { method: "POST", headers: { authorization: `Bearer ${F.tok}`, "content-type": "application/json" }, body: JSON.stringify({ text: w }) })).json().catch(() => ({})));
+      for (const w of ["how many folks could I reach by email?"]) { const a = await ask(F.tok, w, null, B2), b = await bx(w);
+        if (!(a.lines[0] || "").includes(`Email ${em2.count}`) || !String(b.sentence || "").includes(`Email ${em2.count}`)) a24.push(`emailable "${w}": Atlas ${a.lines[0]} — Ask ${b.sentence} — Audience ${em2.count}`); }
+      for (const w of ["how many memberships are sitting in grace right now?"]) { const a = await ask(F.tok, w, null, B2), b = await bx(w);
+        if (!(a.lines[0] || "").includes(`Grace ${ms2.grace}`) || !String(b.sentence || "").includes(`Grace ${ms2.grace}`)) a24.push(`grace "${w}": Atlas ${a.lines[0]} — Ask ${b.sentence} — page ${ms2.grace}`); }
+      for (const w of ["how many to-dos are past their due date?"]) { const b = await bx(w);
+        if (nIn(b.sentence, /^([\d,]+) tasks? (?:is|are) overdue/) !== S2.mine.overdue) a24.push(`overdue Ask box "${w}": ${b.sentence} — Tasks ${S2.mine.overdue}`); }
+      ok("§2 ATLAS-24: AI on, emailable, grace and overdue are the screens' figures in Atlas and in the Ask box", a24.length === 0, a24); }
     const cal = await ask(F.tok, "how many people gave in the previous calendar year and nothing in this calendar year?", null, B2);
     ok("§2 LYBUNT planned by calendar years: the screen's fiscal list first, then the calendar years, each said",
       nIn(cal.lines[0], /^You named calendar years\.[^.]*\. ([\d,]+) (?:person is|people are) LYBUNT/) === S2.lybunt && /calendar year/.test(cal.lines[1] || ""), cal.lines);
