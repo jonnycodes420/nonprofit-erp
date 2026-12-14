@@ -76,12 +76,17 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
   const[aiMap,setAiMap]=useState({});const[loadingKey,setLoadingKey]=useState(null);
   const[notes,setNotes]=useState(grant.notes||"");const[savingNotes,setSavingNotes]=useState(false);
   const[editing,setEditing]=useState(false);
-  const[ef,setEf]=useState({
-    funder:grant.funder,program:grant.program,amount:grant.amount,received:grant.received||0,
-    status:normalizeStatus(grant.status)||grant.status,deadline:grant.deadline||"",reportDue:grant.reportDue||"",officer:grant.officer||"",
-    description:grant.description||"",requirements:grant.requirements||"",
-    campaignId:grant.campaignId||"",
+  // FORMS-1 item 5: the Edit form is filled from the grant as it stands when Edit is pressed, and its Status
+  // follows the grant's one stage (Move Stage, the board, an Undo), so the two controls never disagree and a
+  // Save from Edit can't put back the stage the form opened with.
+  const efOf=g=>({
+    funder:g.funder,program:g.program,amount:g.amount,received:g.received||0,
+    status:normalizeStatus(g.status)||g.status,deadline:g.deadline||"",reportDue:g.reportDue||"",officer:g.officer||"",
+    description:g.description||"",requirements:g.requirements||"",
+    campaignId:g.campaignId||"",
   });
+  const[ef,setEf]=useState(()=>efOf(grant));
+  useEffect(()=>{setEf(p=>({...p,status:normalizeStatus(grant.status)||grant.status}));},[grant.status]);
   const[interactions,setInteractions]=useState([]);
   // Goal'd fundraising campaigns for the optional "counts toward" link — an
   // awarded grant's amount can attribute to a campaign (attribution FIX).
@@ -210,7 +215,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
         </div>
         <div style={{display:"flex",gap:6,flexShrink:0}}>
           {grant.funderId&&onOpenFunder&&<button onClick={()=>onOpenFunder(grant.funderId)} data-testid="grant-open-funder" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:13,cursor:"pointer"}}>Funder</button>}
-          <button onClick={()=>setEditing(true)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Edit</button>
+          <button onClick={()=>{setEf(efOf(grant));setEditing(true);}} data-testid="grant-edit-open" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Edit</button>
           {isAdmin&&<button onClick={()=>onDelete(grant.id)} style={{background:"transparent",border:"1px solid "+T.terracotta,borderRadius:8,padding:"7px 14px",color:T.terracotta,fontSize:13,cursor:"pointer"}}>Delete</button>}
         </div>
       </div>

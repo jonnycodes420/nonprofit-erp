@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { T } from "../shared";
+import LeaveGuarded from "../inputs/LeaveGuarded";   // FORMS-1 item 1
 
 export function OrgNameCard({ org, isAdmin, isReadOnly, onSaved }) {
   const [name, setName] = useState(org && org.name || "");
@@ -35,6 +36,8 @@ export function OrgNameCard({ org, isAdmin, isReadOnly, onSaved }) {
     } catch (e) { setMsg(errorMessage(e, "The name didn't save. Try again.")); }
     setBusy(false);
   };
+  // FORMS-1 item 1: Cancel and Escape ask first when she has typed; Back, a section and a refresh ask too.
+  const stopEditing = () => { setEditing(false); setName(shown); setMsg(""); };
   const field = { width: "100%", maxWidth: 420, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, color: T.ink, fontFamily: "inherit" };
   const btn = primary => ({ background: primary ? T.greenDk : "transparent", color: primary ? T.white : T.ink2, border: primary ? "none" : "1px solid " + T.bg3,
     borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 700, cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 });
@@ -42,17 +45,17 @@ export function OrgNameCard({ org, isAdmin, isReadOnly, onSaved }) {
     <div data-testid="settings-org-name">
       <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 6 }}>Organization</div>
       {editing ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <LeaveGuarded onClose={stopEditing} data-testid="settings-org-name-form" style={{ display: "flex", flexDirection: "column", gap: 8 }}>{leave => <>
           <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <span style={{ fontSize: 12, color: T.ink2 }}>Organization name</span>
             <input data-testid="settings-org-name-input" value={name} onChange={e => setName(e.target.value)} maxLength={200} autoFocus style={field}
-              onKeyDown={e => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }} />
+              onKeyDown={e => { if (e.key === "Enter") save(); }} />
           </label>
           <div style={{ display: "flex", gap: 8 }}>
             <button type="button" data-testid="settings-org-name-save" style={btn(true)} disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button>
-            <button type="button" style={btn(false)} disabled={busy} onClick={() => { setEditing(false); setName(shown); setMsg(""); }}>Cancel</button>
+            <button type="button" data-testid="settings-org-name-cancel" style={btn(false)} disabled={busy} onClick={leave}>Cancel</button>
           </div>
-        </div>
+        </>}</LeaveGuarded>
       ) : (
         <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
           <div data-testid="settings-org-name-text" style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{shown}</div>

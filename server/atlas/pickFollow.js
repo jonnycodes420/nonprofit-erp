@@ -37,10 +37,26 @@ function read(text, prior) {
   return [{ kind: "about", who: p.name, exactId: p.id, words: text }];
 }
 
+// ATLAS-24 item 6 (Jarvis, 13 to 14 Dec): "'How much of that was this year?' answered the org FY total $57,656.70 instead
+// of Fenwick's $26,175." Reproduced on staging (e97d16e, the walker) after "How much has Fenwick Holdings given?". "That"
+// is the last answer's subject: after one person's giving, a part of it in a period is that person's giving then.
+const PERIOD_WORDS = "(?:this|last|the last|previous|prior) (?:fiscal |calendar )?(?:year|month|quarter|fy)|(?:calendar year |fiscal year |fy ?)?'?\\d{4}|(?:in |during )?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:,? \\d{4})?|year to date|ytd|so far this year";
+const OF_THAT = new RegExp(`^(?:(?:and|so|ok|okay|now)[, ]+)?(?:how much|what part|what portion|what share|how many dollars) of (?:that|it|this|those|the total) (?:was|is|came|were|was given|was raised)(?: in| during)? (${PERIOD_WORDS})$`, "i");
+function ofThat(text, prior) {
+  const m = OF_THAT.exec(String(text || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[?!.]+\s*$/, "").replace(/\s+/g, " ").trim());
+  if (!m) return null;
+  const who = RQ.personInConversation(prior);
+  if (!who || !who.name) return null;
+  const period = /^(?:in |during )/.test(m[1]) ? m[1] : /^(?:this|last|the last|previous|prior|so far|year to date|ytd)\b/.test(m[1]) ? m[1] : `in ${m[1]}`;
+  return { text: `How much did ${who.name} give ${period}?`, person: { id: who.id, name: who.name } };
+}
+
 // A giving question with a pronoun, after an answer about one person.
 const PRONOUN = /\b(they|them|he|she|him|her|their|his)\b/i;
 const GIVING = /\b(?:how much|what|did|has|have|total|give|gave|given|donate|donated|giving)\b/i;
 function pronoun(text, prior) {
+  const of = ofThat(text, prior);   // ATLAS-24 item 6
+  if (of) return of;
   const t = String(text || "");
   if (!PRONOUN.test(t) || !GIVING.test(t) || !/\b(?:give|gave|given|donate|donated|giving)\b/i.test(t)) return null;
   const who = RQ.personInConversation(prior);
@@ -50,4 +66,4 @@ function pronoun(text, prior) {
   return said === t ? null : { text: said, person: { id: who.id, name: who.name } };
 }
 
-module.exports = { read, pronoun, PICK };
+module.exports = { read, pronoun, ofThat, PICK };

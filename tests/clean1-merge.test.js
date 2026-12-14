@@ -17,6 +17,8 @@
 //   §4  undo puts back both people and every row in every table, byte for byte
 //   §5  a merge that would leave one person with two current memberships is
 //       refused, and refusing changes nothing
+//   §6  ATLAS-24: two records holding one identical gift: Compare names it, says
+//       Lifetime if it is one gift and the 30-day Undo; the merge keeps both
 //
 // HOW IT WOULD GO RED. Add a table with a donor_id to db.js and leave it out
 // of MERGE_REFS (§1). Drop a table from MERGE_REFS (§2: its planted row still
@@ -333,6 +335,29 @@ async function reset() {
   ok("two current memberships: the merge is refused with a sentence", refused.status === 409 && /membership/i.test(rj.sentence || ""), `${refused.status} ${JSON.stringify(rj)}`);
   const afterRefuse = await snapshot();
   ok("and refusing changed nothing", JSON.stringify(beforeRefuse) === JSON.stringify(afterRefuse));
+
+  // §6 ATLAS-24 item 5 ─────────────────────────────────────────────────────
+  // Jarvis (13 to 14 Dec): "The merge dialog promises $5,372.40 by doubling two identical $2,686.20 Ledger gifts".
+  // Two records, one $2,686.20 gift each on one day: Compare names the gift both hold, says Lifetime if it is one
+  // gift entered twice, and says the Undo; the merge itself still keeps every gift (it foots), and a record is never
+  // compared with itself.
+  const F2 = "dn_c1m_ledger1", G2 = "dn_c1m_ledger2";
+  await q(`INSERT INTO donors (id,org_id,name,email,created_at,updated_at) VALUES ($1,$3,'Ledger Twofold','ledger.twofold@example.org',NOW() - INTERVAL '30 days',NOW()),
+             ($2,$3,'Ledger Twofold','ledger.twofold@example.org',NOW() - INTERVAL '20 days',NOW())`, [F2, G2, ORG]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('g_c1m_l1',$1,$2,2686.20,'2026-11-29','cash'),('g_c1m_l2',$1,$3,2686.20,'2026-11-29','cash')`, [ORG, F2, G2]);
+  await q(`UPDATE donors SET total_giving=2686.20, gift_count=1 WHERE id = ANY($1::text[])`, [[F2, G2]]);
+  const pr = await (await fetch(BASE + `/data-health/pair?a=${F2}&b=${G2}`, { headers: H })).json().catch(() => ({}));
+  ok("§6 Compare names the gift both records hold ($2,686.20 on 2026-11-29), Lifetime if it is one gift ($2,686.20), and the 30-day Undo",
+    (pr.sameGifts || []).length === 1 && pr.sameGifts[0].cents === 268620 && pr.sameGifts[0].date === "2026-11-29" && pr.ifOneCents === 268620 && pr.undoDays === 30, { same: pr.sameGifts, ifOne: pr.ifOneCents, undo: pr.undoDays });
+  const prOther = await (await fetch(BASE + `/data-health/pair?a=${A}&b=${C}`, { headers: H })).json().catch(() => ({}));
+  ok("§6 two records with no gift in common name none", Array.isArray(prOther.sameGifts) && prOther.sameGifts.length === 0 && prOther.ifOneCents == null, { same: prOther.sameGifts });
+  const selfCmp = await fetch(BASE + `/data-health/pair?a=${F2}&b=${F2}`, { headers: H });
+  ok("§6 a record is never compared with itself (400, \"Choose two different people.\")", selfCmp.status === 400, selfCmp.status);
+  const lm = await fetch(BASE + "/data-health/merge", { method: "POST", headers: H, body: JSON.stringify({ keptId: F2, mergedId: G2 }) });
+  const lmj = await lm.json().catch(() => ({}));
+  ok("§6 the merge keeps both gifts (nothing is dropped on a guess): $5,372.40 on file, footed", lm.status === 201 && await giftCents(F2) === 537240 && lmj.lifetime && lmj.lifetime.keptAfterCents === 537240, { status: lm.status, lifetime: lmj.lifetime });
+  const lu = await fetch(BASE + `/data-health/merges/${lmj.mergeId}/undo`, { method: "POST", headers: H, body: "{}" });
+  ok("§6 and it undoes", lu.status === 200 && await giftCents(F2) === 268620 && await giftCents(G2) === 268620, lu.status);
 
   // Leave nothing behind for the next suite or the demo seed to trip on.
   await wipe();
