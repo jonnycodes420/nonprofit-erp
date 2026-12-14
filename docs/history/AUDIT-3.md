@@ -33,7 +33,7 @@ write. The numbering is the brief's to settle.
   task opened, closed, voided, reopened, renamed or deleted, and notes the org, so a job that returns no org list
   still gets its "ran" row. A task any `system:` creator opens outside a job (the webhook, a journey) is covered
   by the same trigger. The census of all 41 writing jobs is in `docs/decisions/agent-and-ai.md`.
-- **Run now is a background job.** `/…/run`, `/…/run-*` and `/…/sweep` POSTs are typed "background job", "ran by
-  hand". Old rows read the same way, and the filter no longer offers "sweep" or "run auto lapse".
+- **Run now is a background job.** `/…/run`, `/…/run-*` and `/…/sweep` POSTs are typed "background job", action
+  "ran", by the person who pressed it. Old rows read the same way, and the filter no longer offers "sweep" or "run auto lapse".
 - **Repair.** `scripts/ops/audit3-voided-by-jobs-readonly.js` counts, by org, the tasks the old sweep voided and the
   system-opened tasks with no audit row. Read only. Putting old voided tasks into Done is left to REPAIR-1.

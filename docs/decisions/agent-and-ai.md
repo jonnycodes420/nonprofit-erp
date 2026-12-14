@@ -425,7 +425,7 @@ any `system:` creator opens outside a job (the webhook, a journey step) gets its
 (shown in Done and on the task) and writes its own audit row with the reason. A person's Reopen clears the reason.
 
 **Run now.** A person pressing a job's Run now (`POST …/run`, `…/run-*`, `…/sweep`) is the record type
-"background job", action "ran by hand", by that person (`server/shared/auditTrail.js`). Rows written before
+"background job", action "ran", by that person (`server/shared/auditTrail.js`). Rows written before
 AUDIT-3 read the same way (`auditLog.js` `JOB_RUN_TYPE_SQL`).
 
 **Where the seam does not reach yet (for the next build that touches each):**

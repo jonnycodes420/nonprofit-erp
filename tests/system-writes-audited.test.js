@@ -162,7 +162,7 @@ const taskSnap = async () => Object.fromEntries((await q(
   const [{ m: markC }] = await q(`SELECT NOW() AS m`);
   const hand = await api("POST", "/gift-starts/sweep", tok, {});
   const [handRow] = await q(`SELECT entity_type, action FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE '/gift-starts/sweep%' AND created_at >= $2`, [ORG, markC]);
-  ok("§C 'run it now' is a background job, run by hand", hand.status === 200 && !!handRow && handRow.entity_type === "background job" && handRow.action === "ran by hand", handRow);
+  ok("§C 'run it now' is a background job the person ran", hand.status === 200 && !!handRow && handRow.entity_type === "background job" && handRow.action === "ran", handRow);
   // A row written before AUDIT-3 named the route's last word.
   await q(`INSERT INTO fin_audit_log (id,org_id,user_id,actor_kind,action,entity_type,request_method,request_path,status_code,created_at)
            VALUES ($1,$2,'u_audit3t','user','created','run auto lapse','POST','/pipeline/run-auto-lapse',200,NOW())`, [`al_a3old_${run}`, ORG]);
@@ -170,7 +170,7 @@ const taskSnap = async () => Object.fromEntries((await q(
   const types = all.body.facets.entityTypes || [];
   ok("§C the filter offers no type nothing can fill ('sweep', 'run auto lapse')", types.includes("background job") && !types.includes("sweep") && !types.includes("run auto lapse"), types);
   const old = await api("GET", "/audit/log?entityType=background%20job&limit=500", tok);
-  ok("§C and the old row is found as a background job", (old.body.rows || []).some(r => r.id === `al_a3old_${run}` && r.entity_type === "background job"));
+  ok("§C and the old row is found as a background job", (old.body.rows || []).some(r => r.id === `al_a3old_${run}` && r.entity_type === "background job" && r.action === "ran"));
 
   // ── §D EVERY PERIODIC JOB PASSES THE SEAM ───────────────────────────────
   const JA = require("../server/jobs/jobAudit");

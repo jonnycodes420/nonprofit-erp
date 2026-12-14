@@ -62,7 +62,7 @@ async function tick(name, fn) {
         await M.insertAuditRow({
           orgId, actorId: who.id, actorName: who.name, actorKind: "system",
           action: "ran", entityType: "background job", entityId: name,
-          entityLabel: JA.JOB_WRITES[name] || name,
+          entityLabel: String(JA.JOB_WRITES[name] || name).replace(/^[A-Z0-9]+(?:-[A-Z0-9]+)*:\s*/, ""),   // a customer reads this: no brief names
           changes: (r.countsByOrg && r.countsByOrg[orgId]) || r.counts || {}, before: null, after: null,
           summary: (r.summaryByOrg && r.summaryByOrg[orgId]) || r.summary || r.detail || null, recordCount: null,
           method: null, path: `job:${name}`, status: null, ip: null,

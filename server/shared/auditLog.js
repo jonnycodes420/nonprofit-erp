@@ -33,7 +33,8 @@ const {
 // way, everywhere the type is read: the column, the filter and the filter's choices.
 const JOB_RUN_TYPE_SQL = `(CASE WHEN request_method = 'POST' AND request_path NOT LIKE '/report-builder/%'
     AND split_part(request_path, chr(63), 1) ~ '/(run|run-[a-z-]+|sweep)$' THEN 'background job' ELSE entity_type END)`;   // chr(63): the query helper reads a literal question mark as a parameter
-const AUDIT_COLS = `id, created_at, user_id, user_name, actor_kind, action, ${JOB_RUN_TYPE_SQL} AS entity_type, entity_id,
+const JOB_RUN_ACTION_SQL = JOB_RUN_TYPE_SQL.replace("'background job' ELSE entity_type", "'ran' ELSE action");   // an old row's "created" reads "ran"
+const AUDIT_COLS = `id, created_at, user_id, user_name, actor_kind, ${JOB_RUN_ACTION_SQL} AS action, ${JOB_RUN_TYPE_SQL} AS entity_type, entity_id,
   entity_label, summary, record_count, request_method, request_path, status_code, changes,
   before_fields, after_fields`;
 

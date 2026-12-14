@@ -51,7 +51,7 @@ const JOB_WRITES = {
   syncHubspotCloses:                 "CLOSE-1: mints a close link for a HubSpot deal in \"Send close link\" (close_links, stamped system:hubspot-close) and writes the link and Stripe's outcome back to the deal; no org's data changes",
   expireAtlasGroups:                 "TIDY-1: removes a list Atlas made over 30 days ago that nobody renamed, pinned or used in a campaign (the people stay)",
   // AUDIT-3: the jobs registered straight on jobQueue.define, which passed no seam until now.
-  giftStartSteps:                    "JOURNEYS-5: opens a task for a gift started on the org's form and not finished, and closes it (into Done, with the reason) when a gift comes or someone sets it aside",
+  giftStartSteps:                    "opens a task for a gift started on the org's form and not finished, and closes it (into Done, with the reason) when a gift comes or someone sets it aside",
   runJourneySweep:                   "advances each person on a journey to their next step, opening the step on their Thread (and so its task)",
   processJourneyAutoSends:           "sends a journey email step an admin turned on to send itself, one audit row per send",
   processPledgeReminders:            "emails a pledge reminder the org turned on and notes it on the pledge",
@@ -82,7 +82,7 @@ const JOB_READS_ONLY = {
   checkWebhookSubscriptions: "asks Stripe and the giving sources whether their webhooks still point here, for /health",
   moveFallbackAssets:     "moves an upload's bytes from the database fallback to the bucket; the pointer and the picture stay the same",
   purgeExpiredAssets:     "destroys the bytes of an image nothing has pointed to for 90 days (asset_purge_log keeps the line)",
-  numberCheckNightly:     "NUMBERS-1: reads every screen's numbers and records which disagree; it changes none",
+  numberCheckNightly:     "reads every screen's numbers and records which disagree; it changes none",
   opsBoardRefresh:        "recomputes Steward's own /ops board",
   onboardingRecompute:    "recomputes where each new org is in its setup, for Steward's own board",
   orgSummaryCheck:        "compares each org's stored summary with a fresh count and stores the fresh one",
