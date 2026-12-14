@@ -20,7 +20,8 @@
 const { query, run } = require("../../db");
 const { newId } = require("../shared/newId");
 
-const ACTOR = { id: "system:gift-unfinished", name: "Steward (unfinished gift)" };
+// AUDIT-3: the job's own actor, so the audit's "Who" filter for it finds every task it opened or closed.
+const ACTOR = require("../jobs/jobAudit").jobActor("giftStartSteps");
 const OPEN_FOR = "1 day";        // "didn't finish within a day"
 const LOOK_BACK = "14 days";     // a start older than this is not raised as new
 
@@ -45,6 +46,7 @@ async function sweep(orgId = null) {
   const orgs = orgId ? [{ id: orgId }]
     : await query(`SELECT DISTINCT org_id AS id FROM gift_starts WHERE started_at >= NOW() - INTERVAL '${LOOK_BACK}'`);
   let opened = 0, closed = 0;
+  const changed = new Set();
   for (const o of orgs) {
     // Raise: open for a day, a person on file, no note about this form yet, no step for it yet.
     const due = await query(
@@ -70,18 +72,27 @@ async function sweep(orgId = null) {
            VALUES (?,?,?,?,?,?,0,?,?,?,NOW(),?,?,?) ON CONFLICT DO NOTHING`,
           [newId("t"), o.id, stepTitle(r), today, "medium", "email", r.donor_id, r.assigned_to || null, r.assigned_to_name || null,
            ACTOR.id, ACTOR.name, r.id]);
-        if (ins && ins.changes) opened++;
+        if (ins && ins.changes) { opened++; changed.add(o.id); }
       }
     }
-    // Settle: a step whose start is no longer open (a gift came, someone set it aside) goes.
-    const gone = await run(
-      `UPDATE tasks k SET voided_at = NOW(), voided_reason = 'gift_start_settled', updated_at = NOW()
-         FROM gift_starts s
-        WHERE k.org_id = ? AND k.gift_start_id = s.id AND s.org_id = k.org_id AND k.done = 0 AND k.voided_at IS NULL
+    // Settle: a step whose start is no longer open (a gift came, someone set it aside) is CLOSED,
+    // never voided (AUDIT-3): it moves to Done with the reason, and the audit has a row for it.
+    const gone = await query(
+      `SELECT k.id, (${GS.giftStartFinishedSql("s")}) IS NOT NULL AS gave, s.dismissed_at IS NOT NULL AS set_aside
+         FROM tasks k JOIN gift_starts s ON s.id = k.gift_start_id AND s.org_id = k.org_id
+        WHERE k.org_id = ? AND COALESCE(k.done, 0) = 0 AND k.voided_at IS NULL
           AND s.note_sent_at IS NULL AND NOT (${GS.giftStartOpenSql("s")})`, [o.id]);
-    closed += (gone && gone.changes) || 0;
+    const ST = require("../tasks/systemTasks");
+    const by = { gave: [], aside: [], other: [] };
+    for (const g of gone) by[g.gave ? "gave" : g.set_aside ? "aside" : "other"].push(g.id);
+    const n = (await ST.closeTasks(o.id, by.gave, "a gift came from them after it was opened", ACTOR)).length
+      + (await ST.closeTasks(o.id, by.aside, "someone set the unfinished gift aside", ACTOR)).length
+      + (await ST.closeTasks(o.id, by.other, "the gift it was about is no longer open", ACTOR)).length;
+    if (n) { closed += n; changed.add(o.id); }
   }
-  return { orgs: orgs.length, opened, closed };
+  // jobTick writes one "background job" row per org this changed.
+  return { orgs: [...changed], opened, closed, scanned: orgs.length,
+           detail: `${opened} opened, ${closed} closed`, counts: { opened, closed } };
 }
 
 // The note was sent (by a person): the step is done, by them.

@@ -129,6 +129,10 @@ const METHOD_ACTION = { POST: "created", PUT: "updated", PATCH: "updated", DELET
 // holds cases where the pattern genuinely does not say what happened.
 const ROUTE_OVERRIDES = [
   [/^\/onboarding\/guided\/at$/,             { entity: "guided setup", action: "moved to a step" }],   // MONEY-2 item 2: not "at"
+  // AUDIT-3: a person pressing "run it now" on a background job (/gift-starts/sweep, /pipeline/run-auto-lapse,
+  // /journeys/run-sweep …). The route's last word read as the thing ("sweep", "run auto lapse"), so the audit's
+  // "background job" filter missed them and offered two types nothing else could fill. It is the job, run by hand.
+  [/^(?!\/report-builder\/)\/.*\/(run|run-[a-z-]+|sweep)$/, { entity: "background job", action: "ran by hand" }],
   [/^\/auth\/login$/,                        { entity: "session", action: "signed in", actionRefused: "sign-in refused", logFailures: true, actorFromBody: "email" }],
   [/^\/auth\/login\/verify$/,                { entity: "session", action: "signed in", actionRefused: "sign-in refused", logFailures: true, actorFromBody: "email" }],
   [/^\/auth\/logout$/,                       { entity: "session", action: "signed out" }],
