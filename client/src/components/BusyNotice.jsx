@@ -2,9 +2,13 @@
 //
 // App renders this above each page and keys it on the page. When one of the
 // page's reads stays busy after its one retry (lib/busyPage.js), the notice
-// shows with Try again. In the page's first OPENING_MS the page itself is hidden
-// behind it, because what it drew is missing, not empty; after that (a poll on
-// an open page) the page stays and the notice sits above it. Try again
+// shows with Try again. When Steward said busy in the page's first OPENING_MS,
+// the page itself is hidden behind it, because what it drew is missing, not
+// empty. A read that never reached Steward (a dropped connection, an edge 503
+// without CORS headers) leaves the page showing with the notice above it: one
+// failed read is often a part the page already survives (the profile's rail,
+// tests/hotfix1-profile.test.js §10 and §11), and hiding it would make the blank
+// page this notice exists to prevent. After the opening, the page always stays. Try again
 // re-opens the page (onRetry: App re-mounts it) and asks every read afresh.
 import { useEffect, useRef, useState } from "react";
 import { BUSY_EVENT, SAID } from "../lib/busyPage";
@@ -17,7 +21,7 @@ export default function BusyNotice({ onRetry, children }) {
   useEffect(() => {
     const on = (e) => {
       const kind = (e && e.detail && e.detail.kind) || "busy";
-      setBusy(b => b || { kind, hide: Date.now() - opened.current < OPENING_MS });
+      setBusy(b => b || { kind, hide: kind === "busy" && Date.now() - opened.current < OPENING_MS });
     };
     window.addEventListener(BUSY_EVENT, on);
     return () => window.removeEventListener(BUSY_EVENT, on);
@@ -33,7 +37,7 @@ export default function BusyNotice({ onRetry, children }) {
             <div style={{ color: "#0F1A12", opacity: 0.75, fontSize: 13.5, lineHeight: 1.55, marginTop: 4 }}>
               {busy.hide
                 ? "This page didn't finish loading, so what it shows would be missing, not empty. Nothing you saved is lost."
-                : "Part of this page didn't refresh just now. Nothing you saved is lost."}
+                : "Part of this page didn't load just now, so something may be missing from it, not empty. Nothing you saved is lost."}
             </div>
           </div>
           <button type="button" data-testid="busy-try-again" onClick={retry}
