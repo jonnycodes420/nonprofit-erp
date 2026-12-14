@@ -1434,7 +1434,7 @@ async function donorScreensSayNothingWrong(browser) {
   console.log("smoke-walk");
   // SWEEP-6: SMOKE_LEG=<a leg below> runs that one leg alone (how a leg's red on main is watched).
   const live2WriteLeg = b => require("./lib/live2WriteLeg")(b, { ok, q: require("./helpers").q, api, APP, BASE });   // LIVE-2: screens move from what a write changed
-  const LEGS = { donorScreensSayNothingWrong, givingSideAndPhoneSayNothingWrong, commsScreensSayNothingWrong, moneyScreensSayNothingWrong, eventsAndPledgesSayNothingWrong, homeSaysNothingWrong, live2WriteLeg, ...require("./lib/numbers13Walk").legs({ api, ok, APP, path, ROOT }), ...require("./lib/dialogLeave").legs({ api, ok, APP, DEMO }), ...require("./lib/safe6GiftAsk").legs({ api, ok, APP, DEMO }) };   // NUMBERS-13; SAFE-5 item 4; SAFE-6
+  const LEGS = { donorScreensSayNothingWrong, givingSideAndPhoneSayNothingWrong, commsScreensSayNothingWrong, moneyScreensSayNothingWrong, eventsAndPledgesSayNothingWrong, homeSaysNothingWrong, live2WriteLeg, ...require("./lib/numbers13Walk").legs({ api, ok, APP, path, ROOT }), ...require("./lib/dialogLeave").legs({ api, ok, APP, DEMO }), ...require("./lib/safe6GiftAsk").legs({ api, ok, APP, DEMO }), ...require("./lib/busyNoticeLeg").legs({ api, ok, APP, DEMO }) };   // NUMBERS-13; SAFE-5 item 4; SAFE-6; POOL-2 item 4
   if (process.env.SMOKE_LEG) { const b = await chromium.launch(); await LEGS[process.env.SMOKE_LEG](b); await b.close(); await closeDb(); return summary("smoke-walk"); }
   const login = await api("POST", "/auth/login", null, DEMO);
   if (login.status !== 200) {
@@ -1881,9 +1881,6 @@ async function donorScreensSayNothingWrong(browser) {
     trouble = [];
   }
 
-  // POOL-2 item 4: a Donors list read still busy after its retry says Steward is busy, never its empty state.
-  trouble = []; await require("./lib/busyNoticeLeg").busyNeverBlank(page, { APP, ok }); trouble = [];
-
   // FIX-25 · DELETE A MEETING, THEN UNDO. A tester deleted a meeting and saw no
   // Undo. The walk deletes one of the demo's meetings from its profile, needs
   // the toast on screen, presses Undo, and needs the same row back by its id,
@@ -1931,7 +1928,7 @@ async function donorScreensSayNothingWrong(browser) {
   await commsScreensSayNothingWrong(browser);
   await donorScreensSayNothingWrong(browser);
   await homeSaysNothingWrong(browser);   // SWEEP-1
-  for (const leg of ["live2WriteLeg", "numbers13", "safe5Dialogs", "safe6GiftAsk"]) await LEGS[leg](browser);   // NUMBERS-13: every /app/* address typed, the Transactions foot, Home's Today, Thread and Undo; SAFE-5: no dialog traps her
+  for (const leg of ["live2WriteLeg", "numbers13", "safe5Dialogs", "safe6GiftAsk", "busyNeverBlank"]) await LEGS[leg](browser);   // NUMBERS-13: every /app/* address typed, the Transactions foot, Home's Today, Thread and Undo; SAFE-5: no dialog traps her; POOL-2: busy is never blank
   await require("./lib/deadControlWalk").everyControlAnswers(browser, { auth, api, password: DEMO.password, APP, ok, tabs: want, donorId: three[0] && three[0].id, profileTabs: PROFILE_TABS });   // GUARD-1: last, its clicks write
 
   // SECURE-2 item 5: the policy is really served (so a clean walk means

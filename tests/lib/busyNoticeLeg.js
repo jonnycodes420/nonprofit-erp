@@ -1,4 +1,4 @@
-// tests/lib/busyNoticeLeg.js · smoke-walk's POOL-2 item 4 leg (moved here: smoke-walk is at its size line).
+// tests/lib/busyNoticeLeg.js · POOL-2 item 4, run by tests/smoke-walk.test.js (SMOKE_LEG=busyNeverBlank).
 //
 // POOL-2 item 4 · A BLANK PAGE NEVER STANDS FOR "BUSY". The fleet, 14 Dec: "Donors
 // empty state while 99 donors exist". The Donors list read answers 503 busy (and
@@ -32,4 +32,15 @@ async function busyNeverBlank(page, { APP, ok }) {
   ok("§busy Try again, once there is room, draws the list", back && !(await notice.count()));
 }
 
-module.exports = { busyNeverBlank };
+// The leg as smoke-walk's LEGS take it: its own browser context, signed in as the demo.
+function legs({ api, ok, APP, DEMO }) {
+  return { busyNeverBlank: async browser => {
+    const auth = (await api("POST", "/auth/login", null, DEMO)).body;
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+    await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+      [auth.token, JSON.stringify(auth.user), JSON.stringify(auth.org)]);
+    try { await busyNeverBlank(await ctx.newPage(), { APP, ok }); } finally { await ctx.close(); }
+  } };
+}
+
+module.exports = { busyNeverBlank, legs };
