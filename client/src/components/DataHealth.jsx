@@ -364,7 +364,13 @@ export function CompareModal({ pair, onClose, onMerged, undoWhere = "below" }) {
       <KeptHeads kept={K} other={O} lifetimeCents={d.lifetimeCents} />
       <div data-testid="merge-sentence" style={{ fontSize: 13, color: T.ink, marginBottom: 10 }}>{keptSentence(resultingName(), keptId, O)} In each row below, the value on the left is the kept record's.</div>
       {d.crossHousehold && <div style={{ background: T.gold100, border: "1px solid " + T.gold300, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: T.ink, marginBottom: 10 }}>These two are in different households. Check that they are one person before you merge.</div>}
-      <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 6 }}>Lifetime giving after the merge: {fmtMoney(d.lifetimeCents[keptId] + d.lifetimeCents[otherId])}. {moving} Both emails and phones are kept.</div>
+      {/* ATLAS-24 item 5: two gifts of one amount on one day are named, and the total is never promised as certain. */}
+      {(d.sameGifts || []).length ? (
+        <div data-same-gifts style={{ fontSize: 12.5, color: T.ink2, background: T.gold50, border: `1px solid ${T.gold300}`, borderRadius: 6, padding: "6px 9px", marginBottom: 6 }}>
+          Both records hold {d.sameGifts.length === 1 ? "a gift" : `${d.sameGifts.length} gifts`} of the same amount on the same day: {d.sameGifts.slice(0, 3).map(g => `${fmtMoney(g.cents)} on ${displayDate(g.date)}`).join(", ")}{d.sameGifts.length > 3 ? ` and ${d.sameGifts.length - 3} more` : ""}. {d.sameGifts.length === 1 ? "It may be one gift entered twice." : "They may be gifts entered twice."} Merging keeps every gift, so Lifetime would be {fmtMoney(d.lifetimeCents[keptId] + d.lifetimeCents[otherId])}; if {d.sameGifts.length === 1 ? "it is one gift" : "each is one gift"}, it is {fmtMoney(d.ifOneCents)}. After merging, delete the extra copy from the person's Gifts.
+        </div>
+      ) : null}
+      <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 6 }}>{(d.sameGifts || []).length ? "Lifetime with every gift kept" : "Lifetime giving after the merge"}: {fmtMoney(d.lifetimeCents[keptId] + d.lifetimeCents[otherId])}. {moving} Both emails and phones are kept. You can undo the merge for {d.undoDays || 30} days.</div>
       {differing.length === 0 && <div style={{ fontSize: 13, color: T.ink3 }}>Every field already agrees.</div>}
       {differing.map(f => (
         <div key={f.key} style={{ padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>

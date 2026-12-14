@@ -69,9 +69,11 @@ async function move({ query, run, actor }, req, res, c, { startsAt, endsAt }) {
 // POST /calendar/events/:id/cancel for a meeting kept in Steward.
 async function cancel({ query, run, actor }, req, res, c) {
   const who = actor(req);
-  await ME().revertMeeting(c.id, { actorId: who.id, actorName: await actorName(query, req, who) });
-  await run(`DELETE FROM calendar_events WHERE id=? AND org_id=?`, [c.id, req.user.orgId]);
-  return res.json({ ok: true, sentence: "Cancelled. The prep and follow-up are closed and the next step is back to what it was." });
+  const name = await actorName(query, req, who);
+  await ME().revertMeeting(c.id, { actorId: who.id, actorName: name });
+  // FORMS-1 item 4: moved to the trash, not deleted, so the Calendar's Undo can put it back (meetingCancel.js).
+  const undoId = await require("./meetingCancel").trashMeeting(req.user.orgId, c.id, { id: who.id, name });
+  return res.json({ ok: true, undoId, sentence: "Cancelled. The prep and follow-up are closed and the next step is back to what it was." });
 }
 
 module.exports = { PROVIDER, book, move, cancel, actionKeyOf, keptInSteward, DEMO_NO_INVITE };

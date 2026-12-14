@@ -36,6 +36,7 @@ import UndoRefundDialog from "../gifts/UndoRefundDialog";   // UNDO-1: Undo refu
 import MarkNotThanked from "../gifts/MarkNotThanked";   // NUMBERS-11 item 1
 import { displayOrgDateShort } from "../../lib/orgDay";
 import { methodLabel } from "../../../../shared/giftMethods.js";   // GIFTS-3: one name per method, blank = Not set
+import LeaveGuarded from "../inputs/LeaveGuarded";   // FORMS-1 item 1
 import GiftForm from "../gifts/GiftForm";   // GIFTS-3: one gift form for New gift and Edit
 import { emptyGiftForm, formFromGift } from "../../lib/giftForm";
 import { lifetimeShareWords, sharePercent } from "../../../../shared/lifetimeShare.js";   // MOPUP-1: "under 1% of lifetime"
@@ -307,7 +308,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                   </button>
                 )}
                 {!isReadOnly&&<button type="button" data-testid="dp-snap-check" onClick={()=>openCheckSnap({donor:{id:donor.id,name:donor.name},camera:true})} style={{background:T.white,border:"1px solid "+T.ink,borderRadius:8,padding:"6px 12px",color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer"}}>Snap a check</button>}
-                <button onClick={()=>setAddGiftOpen(v=>!v)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>+ Add Gift</button>
+                <button onClick={()=>setAddGiftOpen(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>+ Add Gift</button>
               </div>
             </div>
 
@@ -454,10 +455,11 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
             <div>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
                 <div style={{fontSize:12,fontWeight:700,color:T.ink}}>Pledges</div>
-                <button onClick={()=>setAddPledgeOpen(v=>!v)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"5px 10px",color:T.ink3,fontSize:11,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.5:1}}>+ Add Pledge</button>
+                <button onClick={()=>setAddPledgeOpen(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"5px 10px",color:T.ink3,fontSize:11,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.5:1}}>+ Add Pledge</button>
               </div>
               <div style={{marginTop:-6,marginBottom:8}}><MailTypeSwitches keys={["pledge_reminder"]} from="pledges"/></div>
-              {addPledgeOpen&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"14px",marginBottom:10}}>
+              {/* FORMS-1 item 1: Cancel, Escape, Back and a refresh ask before her typing goes; "+ Add Pledge" only opens it */}
+              {addPledgeOpen&&<LeaveGuarded onClose={()=>setAddPledgeOpen(false)} data-testid="dp-add-pledge-form" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"14px",marginBottom:10}}>{leavePledge=><>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:8}}>
                   <input value={pledgeForm.amount} onChange={e=>setPledgeForm(p=>({...p,amount:e.target.value}))} placeholder="Pledged amount ($)" type="number" data-testid="dp-pledge-amount" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none"}} {...pledgeReq.field("amount")}/>
                   <FieldMsg {...pledgeReq.msg("amount")}/>
@@ -478,9 +480,9 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 <input value={pledgeForm.notes} onChange={e=>setPledgeForm(p=>({...p,notes:e.target.value}))} placeholder="Notes (optional)" style={{width:"100%",background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none",boxSizing:"border-box",marginBottom:8}}/>
                 <div style={{display:"flex",gap:8}}>
                   <button onClick={()=>{if(pledgeReq.check([["amount",Number(pledgeForm.amount)>0,"Type the amount pledged."],["due",!!pledgeForm.dueDate,"Pick when it is due."]]))addPledge();}} disabled={pledgeSaving} data-testid="dp-pledge-save" style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
-                  <button onClick={()=>setAddPledgeOpen(false)} style={{background:T.bg,border:"none",borderRadius:8,padding:"7px 12px",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
+                  <button onClick={leavePledge} data-testid="dp-add-pledge-cancel" style={{background:T.bg,border:"none",borderRadius:8,padding:"7px 12px",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
                 </div>
-              </div>}
+              </>}</LeaveGuarded>}
               {pledges.length===0?<div style={{fontSize:12,color:T.ink3,fontStyle:"italic"}}>No pledges on file</div>:(
                 <div style={{display:"flex",flexDirection:"column",gap:6}}>
                   {pledges.map(pl=>{
@@ -504,14 +506,14 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                             if(pl.status==="open"&&pl.summary&&pl.summary.words)return <span data-testid="dp-pledge-row-words">{pl.summary.words}{Number(pl.unpaidCount)>1?` · ${countLabel(pl.unpaidCount,"installment")} left`:""}</span>;
                             return nx?`Next due ${displayDate(nx.dueDate)} · ${countLabel(Number.isFinite(pl.unpaidCount)?pl.unpaidCount:ins.filter(i=>!i.paid).length,"installment")} left`:`Due ${displayDate(pl.due_date)}`;   /* PLEDGES-2: the rail's count (unpaidCount), not every row */})()}{pl.campaign_id?(()=>{const c=campaigns.find(x=>x.id===pl.campaign_id);return c?` · counts toward ${c.name}`:"";})():""}</div>
                           {pl.notes&&<div style={{fontSize:12,color:T.ink3,marginTop:3,lineHeight:1.4}}>{pl.notes}</div>}
-                          {pledgeEdit&&pledgeEdit.id===pl.id&&<div data-testid="pledge-edit" style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
+                          {pledgeEdit&&pledgeEdit.id===pl.id&&<LeaveGuarded onClose={()=>setPledgeEdit(null)} data-testid="pledge-edit" style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>{leaveEdit=><>
                             <input aria-label="Amount" value={pledgeEdit.amount} onChange={e=>setPledgeEdit({...pledgeEdit,amount:e.target.value})} style={{width:100,border:"1px solid "+T.bg3,borderRadius:7,padding:"6px 8px",fontSize:12}}/>
                             <div style={{flexBasis:"100%"}}><PledgeSchedule testid="pledge-edit-schedule" value={pledgeEdit.sched} amount={pledgeEdit.amount}
                               onChange={sc=>setPledgeEdit({...pledgeEdit,sched:sc,dueDate:sc.firstDue})}/></div>
                             <input aria-label="Note" value={pledgeEdit.notes} onChange={e=>setPledgeEdit({...pledgeEdit,notes:e.target.value})} placeholder="Note" style={{flex:"1 1 140px",border:"1px solid "+T.bg3,borderRadius:7,padding:"6px 8px",fontSize:12}}/>
                             <button onClick={savePledgeEdit} style={{background:T.greenDk,border:"none",borderRadius:7,padding:"6px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
-                            <button onClick={()=>setPledgeEdit(null)} style={{background:"none",border:"none",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
-                          </div>}
+                            <button onClick={leaveEdit} data-testid="pledge-edit-cancel" style={{background:"none",border:"none",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
+                          </>}</LeaveGuarded>}
                         </div>
                         <div style={{display:"flex",gap:6,alignItems:"center",flexShrink:0}}>
                           {pl.status==="open"&&<>

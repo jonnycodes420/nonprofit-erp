@@ -113,7 +113,8 @@ const where = (cents, inclusive) => ({ conditions: [{ field: "lifetime", op: "gt
 const filterWords = (cents, inclusive) => inclusive ? `lifetime giving of ${usd(cents)} or more` : `lifetime giving over ${usd(cents)}`;
 const SHOWN = 10;
 
-async function run(st, { get }) {
+async function run(st, { get, query, orgId }) {
+  const db = { query, orgId };   // ATLAS-24 item 3: one name and one email are one person (sameName.identical)
   if (st.mode === "threshold") {
     const w = encodeURIComponent(JSON.stringify(where(st.cents, st.inclusive)));
     const r = await get(`/donors?where=${w}&sort=lifetime&dir=desc&limit=500`);
@@ -123,7 +124,7 @@ async function run(st, { get }) {
     const fw = filterWords(st.cents, st.inclusive);
     if (!total) return { line: `No one has ${fw}. That is the Donors page's Lifetime filter, one row per person; a single gift that size is a different question.`, link: { tab: "people" } };
     // ATLAS-19 item 2: Data Health's likely duplicates are one person here, said once, and the count says so.
-    const g = await SAME.collapse(list.map(d => ({ donorId: d.id, name: d.name, cents: storedCentsOr0(d.total_giving) })), get);
+    const g = await SAME.collapse(list.map(d => ({ donorId: d.id, name: d.name, cents: storedCentsOr0(d.total_giving) })), get, db);
     const people = g.rows.map(x => ({ ...x, reason: [`Lifetime ${usd(x.cents)}`, SAME.filedAs(x)].filter(Boolean).join(" · "), lifetime: `Lifetime ${usd(x.cents)}` }));
     const shown = people.slice(0, SHOWN);
     const name = x => `${x.name} (${usd(x.cents)}${x.records > 1 ? `, ${SAME.filedAs(x)}` : ""})`;
@@ -131,14 +132,14 @@ async function run(st, { get }) {
     const doubled = people.some(x => x.records > 1), whole = list.length >= total;
     const n = doubled && whole ? people.length : total;
     const head = doubled && whole
-      ? `${total.toLocaleString("en-US")} records have ${fw}, the Donors page's Lifetime filter. They are ${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}: Data Health calls some of them the same person filed more than once (${SAME.filedSentence(people)}), so each is listed once`
+      ? `${total.toLocaleString("en-US")} records have ${fw}, the Donors page's Lifetime filter. They are ${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}: some of them look like the same person filed more than once (${SAME.filedSentence(people)}), so each is listed once`
       : `${total.toLocaleString("en-US")} ${total === 1 ? "person has" : "people have"} ${fw}, ${g.grouped && !doubled && whole ? "counted once each" : "one row per record"}, the Donors page's Lifetime filter`;
     return {
       line: `${head}: ${names}${n > 3 ? `, and ${n - 3} more` : ""}. People and organizations are counted alike; a single gift that size is a different question.`,
       link: { tab: "people" },
       answer: { type: "list", unit: "people", count: n, more: Math.max(0, n - shown.length), people: shown, ids: people.map(x => x.donorId), offset: 0,
         filter: fw, countSentence: doubled && whole ? `${n.toLocaleString("en-US")} ${n === 1 ? "person has" : "people have"} ${fw}, filed as ${total.toLocaleString("en-US")} records.` : `${total.toLocaleString("en-US")} ${total === 1 ? "person has" : "people have"} ${fw}.`,
-        definition: `People with ${fw}: the profile's Lifetime (imported totals plus every gift since, refunds taken off). Records Data Health calls the same person are listed once, at the record's own Lifetime.` },
+        definition: `People with ${fw}: the profile's Lifetime (imported totals plus every gift since, refunds taken off). Records that look like one person (one name and one email, or a pair in Data Health) are listed once, at the record's own Lifetime.` },
     };
   }
   // ATLAS-19 item 2: read past the top N, so N distinct people fill it when someone is filed twice.
@@ -147,15 +148,15 @@ async function run(st, { get }) {
   if (!list) return { line: "I couldn't read the Donors page just now, so I won't guess. Sort it by Lifetime for the ranking." };
   const given = list.map(d => ({ donorId: d.id, name: d.name, cents: storedCentsOr0(d.total_giving) })).filter(x => x.cents > 0);
   if (!given.length) return { line: "No one has given yet, so there is no ranking. The Donors page sorted by Lifetime will show it once gifts are recorded.", link: { tab: "people" } };
-  const rows = (await SAME.collapse(given, get)).rows.slice(0, st.top);
+  const rows = (await SAME.collapse(given, get, db)).rows.slice(0, st.top);
   const people = rows.map((x, i) => ({ ...x, reason: [`#${i + 1} · Lifetime ${usd(x.cents)}`, SAME.filedAs(x)].filter(Boolean).join(" · "), lifetime: `Lifetime ${usd(x.cents)}` }));
   const doubled = rows.some(x => x.records > 1);
   return {
-    line: `Your top ${rows.length} ${rows.length === 1 ? "donor" : "donors"} by lifetime giving, the Donors page sorted by Lifetime: ${rows.map((x, i) => `${i + 1}. ${x.name} (${usd(x.cents)}${x.records > 1 ? `, ${SAME.filedAs(x)}` : ""})`).join(", ")}.${rows.length < st.top ? ` Only ${rows.length} ${rows.length === 1 ? "person has" : "people have"} given.` : ""}${doubled ? " A person Data Health calls one person filed more than once is ranked once, at the record's own Lifetime." : ""} Lifetime is the ranking unless you name a period, like "this fiscal year".`,
+    line: `Your top ${rows.length} ${rows.length === 1 ? "donor" : "donors"} by lifetime giving, the Donors page sorted by Lifetime: ${rows.map((x, i) => `${i + 1}. ${x.name} (${usd(x.cents)}${x.records > 1 ? `, ${SAME.filedAs(x)}` : ""})`).join(", ")}.${rows.length < st.top ? ` Only ${rows.length} ${rows.length === 1 ? "person has" : "people have"} given.` : ""}${doubled ? " A person who looks filed more than once (one name and one email, or a pair in Data Health) is ranked once, at the record's own Lifetime: merge them in Data Health if they are one person." : ""} Lifetime is the ranking unless you name a period, like "this fiscal year".`,
     link: { tab: "people" },
     answer: { type: "list", unit: "people", count: rows.length, more: 0, people, ids: rows.map(x => x.donorId), offset: 0, filter: "lifetime giving, largest first",
       countSentence: `Top ${rows.length} by lifetime giving, largest first.`,
-      definition: "Ranked by lifetime giving (imported totals plus every gift since, refunds taken off), the Donors page's Lifetime sort: people and organizations alike. Records Data Health calls the same person are ranked once." },
+      definition: "Ranked by lifetime giving (imported totals plus every gift since, refunds taken off), the Donors page's Lifetime sort: people and organizations alike. Records that look like one person (one name and one email, or a pair in Data Health) are ranked once." },
   };
 }
 

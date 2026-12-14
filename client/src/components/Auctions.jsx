@@ -26,6 +26,7 @@ import { UNDONE } from "../lib/recentUndo";
 import { offerUndo } from "./EditHistory";   // EVENTS-4: a recorded winner has an Undo
 import { countLabel } from "../../../shared/countWords.js";
 import { dismissDrafts, DismissX } from "./DraftDismiss";   // HONEST-11 item 4: discard a draft here
+import DateTimeInput from "./inputs/DateTimeInput";   // FORMS-1 item 6: typed digits, not the browser's datetime-local
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
@@ -192,8 +193,8 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
       <Card style={{ padding: "16px 18px" }}>
         <div style={h}>When bidding happens</div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <label style={lab}>Opens<input type="datetime-local" style={inp} value={times.opensLocal} onChange={e => setTimes(t => ({ ...t, opensLocal: e.target.value }))} /></label>
-          <label style={lab}>Closes<input type="datetime-local" style={inp} value={times.closesLocal} onChange={e => setTimes(t => ({ ...t, closesLocal: e.target.value }))} /></label>
+          <label style={lab}>Opens<DateTimeInput aria-label="Opens" testid="auction-opens" style={inp} value={times.opensLocal} onChange={e => setTimes(t => ({ ...t, opensLocal: e.target.value }))} /></label>
+          <label style={lab}>Closes<DateTimeInput aria-label="Closes" testid="auction-closes" style={inp} value={times.closesLocal} onChange={e => setTimes(t => ({ ...t, closesLocal: e.target.value }))} /></label>
           <button style={btn(false)} disabled={isReadOnly} onClick={() => act(() => apiFetch(`/auctions/${id}`, { method: "PUT", body: JSON.stringify(times) }), "Times saved.")}>Save times</button>
           <button style={btn(false)} disabled={isReadOnly} onClick={() => act(() => apiFetch(`/auctions/${id}`, { method: "PUT", body: JSON.stringify({ status: a.status === "archived" ? "active" : "archived" }) }),
             a.status === "archived" ? "The page is live again." : "Archived: the public page is down. Bids and winners are kept.")}>
@@ -378,8 +379,8 @@ export function AuctionsView({ donors = [], isReadOnly, onNavigate, eventId = ""
                 <option value="">On its own</option>
                 {(list?.events || []).map(ev => <option key={ev.id} value={ev.id}>{ev.name}</option>)}
               </select></label>
-            <label style={lab}>Bidding opens<input type="datetime-local" style={inp} value={nf.opensLocal} onChange={e => setNf(x => ({ ...x, opensLocal: e.target.value }))} /></label>
-            <label style={lab}>Bidding closes<input type="datetime-local" style={inp} value={nf.closesLocal} onChange={e => setNf(x => ({ ...x, closesLocal: e.target.value }))} /></label>
+            <label style={lab}>Bidding opens<DateTimeInput aria-label="Bidding opens" testid="auction-new-opens" style={inp} value={nf.opensLocal} onChange={e => setNf(x => ({ ...x, opensLocal: e.target.value }))} /></label>
+            <label style={lab}>Bidding closes<DateTimeInput aria-label="Bidding closes" testid="auction-new-closes" style={inp} value={nf.closesLocal} onChange={e => setNf(x => ({ ...x, closesLocal: e.target.value }))} /></label>
           </div>
           <label style={{ ...lab, marginTop: 10 }}>What it is for<textarea style={{ ...inp, minHeight: 60 }} value={nf.description} onChange={e => setNf(x => ({ ...x, description: e.target.value }))} /></label>
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
