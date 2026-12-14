@@ -243,6 +243,10 @@ const GUARDED_WRITERS = [
   // people with a draft waiting or Automatic emails on. Dry run by default; --apply writes through writerDbUrl,
   // stamped system:money3-thanks-repair. org_creo and the demo left out.
   "money3-thanks-repair",
+  // MONEY-5: gives each peer-to-peer page with no campaign its campaigns row (server/give/p2pCampaign.js) and attributes
+  // the page's unattributed gifts to it; lists one-fund gifts whose ledger stamp names another fund. Dry run by default;
+  // --apply writes part 1 through writerDbUrl, stamped system:money5-repair. org_creo and the demo left out.
+  "money5-repair",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",
