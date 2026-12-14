@@ -29,8 +29,12 @@ async function answer(req, plan, typed, { query, today }) {
     if (ans && Array.isArray(ans.people)) people = people.concat(ans.people);
   }
   if (!lines.length || /^I couldn't read/.test(lines[0])) return null;
-  return HA.askShape(lines.join(" "), people, { question: { text: typed }, qplan: plan, bridged: st.kind || "screen", reasons: [],
+  const out = HA.askShape(lines.join(" "), people, { question: { text: typed }, qplan: plan, bridged: st.kind || "screen", reasons: [],
     who: people.filter(p => p && p.donorId).map(p => ({ donorId: p.donorId, name: p.name, reason: p.reason || "" })), step: null, followUps: [] });
+  // The headline is a count, and its definition is the Counted line (populations.countDefinition reads it; Atlas
+  // adds it only when the sentence doesn't already say it).
+  out.figures = { value: { kind: "count", label: "", definition: out.counted } };
+  return out;
 }
 
 module.exports = { answer };
