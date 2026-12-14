@@ -1881,37 +1881,8 @@ async function donorScreensSayNothingWrong(browser) {
     trouble = [];
   }
 
-  // POOL-2 item 4 · A BLANK PAGE NEVER STANDS FOR "BUSY". The fleet, 14 Dec: "Donors
-  // empty state while 99 donors exist". The Donors list read answers 503 busy (and
-  // busy again on its one retry, as a full pool does): the page must say Steward is
-  // busy and offer Try again, never draw its empty state; Try again, once the pool
-  // has room, draws the list. Red on main: the list drew "The list didn't load" over
-  // an empty table and no notice.
-  {
-    trouble = [];
-    const listRead = /\/donors\?[^/]*$/;
-    let refused = 0;
-    await page.route(u => u.pathname === "/donors" && listRead.test(u.pathname + u.search), async r => {
-      if (r.request().method() !== "GET") return r.continue();   // the CORS preflight goes through
-      refused++;
-      await r.fulfill({ status: 503, contentType: "application/json", headers: { "Retry-After": "1", "Access-Control-Allow-Origin": new URL(APP).origin, "Access-Control-Allow-Credentials": "true", "Vary": "Origin" },
-        body: JSON.stringify({ error: "Steward is busy, try again.", code: "busy", sentence: "Steward is busy, try again." }) });
-    });
-    await page.goto(`${APP}/donors`, { waitUntil: "domcontentloaded", timeout: 45000 }).catch(e => trouble.push("navigation: " + e.message.slice(0, 120)));
-    const notice = page.locator('[data-testid="busy-notice"]');
-    const said = await notice.waitFor({ timeout: 12000 }).then(() => true).catch(() => false);
-    const seen = await page.evaluate(() => {
-      const main = document.querySelector(".app-content") || document.body;
-      return { text: (main.innerText || "").slice(0, 400), empty: /No one here yet|No donors yet|Add your first donor|didn't load|\b0 donors\b/i.test(main.innerText || "") };
-    });
-    ok("§busy the Donors list still busy after its retry: the page says Steward is busy and offers Try again", said && refused >= 2 && /Steward is busy/.test(seen.text), { refused, said, text: seen.text.slice(0, 200) });
-    ok("§busy …and draws no empty state that reads like no donors", !seen.empty, seen.text.slice(0, 200));
-    await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {});
-    if (said) await page.locator('[data-testid="busy-try-again"]').click();
-    const back = await page.waitForFunction(() => document.querySelectorAll(".app-content a[href^='/donors/']").length > 0, null, { timeout: 15000 }).then(() => true).catch(() => false);
-    ok("§busy Try again, once there is room, draws the list", back && !(await notice.count()));
-    trouble = [];
-  }
+  // POOL-2 item 4: a Donors list read still busy after its retry says Steward is busy, never its empty state.
+  trouble = []; await require("./lib/busyNoticeLeg").busyNeverBlank(page, { APP, ok }); trouble = [];
 
   // FIX-25 · DELETE A MEETING, THEN UNDO. A tester deleted a meeting and saw no
   // Undo. The walk deletes one of the demo's meetings from its profile, needs
