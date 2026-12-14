@@ -25,6 +25,7 @@ import TributeFields from "./TributeFields";   // THANKS-1 item 5
 import SameAsLast from "./SameAsLast";
 import { unpickedProblem } from "../../lib/giftForm";
 import { NEGATIVE_GIFT_SENTENCE } from "../../lib/amountCheck";   // INPUT-1
+import { useFormLeave } from "../../lib/formLeave";   // FORMS-1 item 1
 
 const TYPES = ["cash", "check", "credit_card", "stock", "in_kind", "matching", "other"];
 
@@ -46,10 +47,12 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
   const cover = !edit && f.pledgeId && pledgeCoverWords ? pledgeCoverWords(open.find(x => x.id === f.pledgeId), f.amount) : "";
   const hasExtras = !!(f.sc || f.trib || f.match || f.tribType);
   const amountSaid = error === NEGATIVE_GIFT_SENTENCE;   // INPUT-1: said under the Amount, not at the foot of the form
+  // FORMS-1 item 1: Cancel, Escape, Back and a refresh ask before her typing goes (lib/formLeave.js).
+  const { leave, guardProps } = useFormLeave(onCancel);
 
   return (
-    <div data-testid={edit ? "gift-edit-form" : "dp-add-gift-form"} data-mode={mode}
-      ref={edit ? undefined : el => { if (el && !el.dataset.shown) { el.dataset.shown = "1"; el.scrollIntoView({ block: "center" }); } }}
+    <div data-testid={edit ? "gift-edit-form" : "dp-add-gift-form"} data-mode={mode} data-form-guard="" onKeyDown={guardProps.onKeyDown}
+      ref={el => { guardProps.ref.current = el; if (!edit && el && !el.dataset.shown) { el.dataset.shown = "1"; el.scrollIntoView({ block: "center" }); } }}
       style={edit ? { padding: "4px 0" } : { background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "16px" }}>
       <div style={{ fontSize: 12, fontWeight: 700, color: T.ink, marginBottom: 10 }}>{edit ? "Edit gift" : "New Gift"}</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8, marginBottom: 8 }}>
@@ -127,7 +130,7 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
       <div style={{ display: "flex", gap: 8 }}>
         <button type="button" onClick={onSave} disabled={saving || !!problem} data-testid={edit ? "gift-edit-save" : "dp-add-gift-save"}
           style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: edit ? "6px 12px" : "8px 16px", color: T.white, fontSize: fs, fontWeight: 700, cursor: "pointer", opacity: (saving || problem) ? 0.5 : 1, fontFamily: "inherit" }}>Save</button>
-        <button type="button" onClick={onCancel} data-testid={edit ? "gift-edit-cancel" : "dp-add-gift-cancel"}
+        <button type="button" onClick={leave} data-testid={edit ? "gift-edit-cancel" : "dp-add-gift-cancel"}
           style={{ background: T.bg, border: "none", borderRadius: 8, padding: edit ? "6px 12px" : "8px 14px", color: T.ink3, fontSize: fs, cursor: "pointer", fontFamily: "inherit" }}>Cancel</button>
       </div>
     </div>

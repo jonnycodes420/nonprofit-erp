@@ -33,7 +33,9 @@ const RESTORABLE = new Set(["interactions", "threads", "tasks", "donor_relations
   "pledges", "opportunities", "households",
   // FIX-22: the deletes that used to sit behind a browser confirm and had no
   // way back. Each is now moved aside and offered for Undo instead.
-  "planned_gifts", "donor_materials", "impact_metrics", "event_attendees", "saved_dashboards", "campaigns"]);
+  "planned_gifts", "donor_materials", "impact_metrics", "event_attendees", "saved_dashboards", "campaigns",
+  // FORMS-1 item 4: a meeting kept in Steward, cancelled from the Calendar (server/tasks/meetingCancel.js).
+  "calendar_events"]);
 // FIX-14 Part 2b — WHAT GOES WITH A ROW. Some rows take other rows with them
 // when they are deleted (a pledge's instalments cascade, a household's members
 // are unlinked, a calendar meeting points at its logged conversation). The
