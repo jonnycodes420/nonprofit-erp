@@ -39,7 +39,7 @@ function ciHasCeilings() {
   // FLAKE-1: the step runs scripts/ci/install-playwright.sh, which caps every
   // attempt (the system packages under `sudo timeout`, so a hung apt-get dies
   // with it) and tries three times; the browsers AND their .debs are cached.
-  const step = /- name: Install Playwright \+ Chromium\n\s+timeout-minutes: \d+\n(?:\s+env:\n(?:\s{10}.*\n)+)?\s+run: bash scripts\/ci\/install-playwright\.sh \d+\.\d+\.\d+\n/.exec(yml);
+  const step = /- name: Install Playwright \+ Chromium\n(?:\s+id: [\w-]+\n)?\s+timeout-minutes: \d+\n(?:\s+env:\n(?:\s{10}.*\n)+)?\s+run: bash scripts\/ci\/install-playwright\.sh \d+\.\d+\.\d+\n/.exec(yml);
   ok("§F the Playwright install has its own ceiling", !!step);
   const inst = fs.readFileSync(path.join(__dirname, "..", "scripts", "ci", "install-playwright.sh"), "utf8");
   ok("§F each install attempt is capped and retried up to three times", !!step && /ATTEMPTS="\$\{PW_INSTALL_ATTEMPTS:-3\}"/.test(inst)
