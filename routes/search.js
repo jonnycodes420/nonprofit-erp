@@ -43,6 +43,7 @@ const express = require("express");
 const { readSearch } = require("../server/donors/searchTerms");
 const { meetingsSql } = require("../server/donors/meetings");
 const PM = require("../server/donors/personMatch");   // LIST-2: who a search for a person finds
+const { NOT_ERASED } = require("../shared/numbers/pickable");   // SAFE-7 item 4: an erased person's gift is found by no search
 
 const routers = { r0: express.Router() };
 const PER_KIND = 5;      // shown in a group: three; one more says "see all"
@@ -200,7 +201,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     const w = { args: [...amtArgs, ...dayArgs, ...(checkNo ? [amt.digits, amt.digits] : []), ...(ref.gift ? [ref.gift] : []),
       ...(ref.stripe ? [ref.stripe] : []), ...(words ? [p, nameP] : [])] };
     T.gifts = `SELECT g.id, g.amount, g.date, g.check_number, g.payment_method, g.donor_id, d.name AS donor_name
-         FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
+         FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND ${NOT_ERASED("d")}
         WHERE g.org_id = ? AND ${wText}
         ORDER BY g.date DESC NULLS LAST, g.created_at DESC, g.id LIMIT ${L}`;
     A.gifts = [orgId, ...w.args];

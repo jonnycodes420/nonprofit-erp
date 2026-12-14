@@ -29,7 +29,7 @@ const { DUE, ORG_TODAY } = require("./scheduled");
 
 // SQL: gift `g` of person `d` waits to be thanked; `since` is a bound placeholder for the start day.
 const WAITING = (g = "g", d = "d", since = "?") =>
-  `(${AWAITING(g)} AND ${g}.is_sample IS NOT TRUE AND ${d}.is_sample IS NOT TRUE AND ${d}.deleted_at IS NULL
+  `(${AWAITING(g)} AND ${g}.is_sample IS NOT TRUE AND ${d}.is_sample IS NOT TRUE AND ${d}.deleted_at IS NULL AND ${d}.erased_at IS NULL
     AND ${g}.date IS NOT NULL AND ${g}.date >= ${since} AND ${g}.date <= ${ORG_TODAY(g)} AND ${DUE(g)})`;
 
 // MONEY-3 item 3 · WHAT A WAITING GIFT IS WORTH: the gift as it is now, after its refunds (refunds.js NET_AMOUNT).

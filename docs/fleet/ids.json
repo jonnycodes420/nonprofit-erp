@@ -3356,6 +3356,14 @@
    "test": "tests/fleet/W-1210-Reports-01.test.js",
    "words": "Reports Ask returns an empty Answer ready with a bare Counted: for the lifetime question",
    "why": "The bridge answers in the panel's shape, and the panel never says Answer ready over a reply with no sentence"
+  },
+  {
+   "id": "W-1213-Erased-01",
+   "status": "fixed",
+   "build": "SAFE-7",
+   "test": "tests/fleet/W-1213-Erased-01.test.js",
+   "words": "An erased person is reachable and actionable through the profile, top search, the report builder, Reports Ask, and Atlas",
+   "why": "One server check refuses every write or send naming an erased person (410); Atlas, Ask and Brief me say only that they were erased; no search, report or suggestion finds them; the profile shows the erasure and one line about the money"
   }
  ]
 }

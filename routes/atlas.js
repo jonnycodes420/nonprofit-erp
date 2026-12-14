@@ -123,7 +123,7 @@ async function people(orgId, req) {
   const v = require("../server/auth/portfolio").visibleSql(req, "d");
   return query(`SELECT d.id, d.name, d.household_id, h.name AS household, h.primary_donor_id, d.total_giving
                   FROM donors d LEFT JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id
-                 WHERE d.org_id=? AND d.deleted_at IS NULL AND COALESCE(d.is_sample,false) = false${v.sql} ORDER BY d.total_giving DESC NULLS LAST, d.id LIMIT 20000`, [orgId, ...v.args]);
+                 WHERE d.org_id=? AND d.deleted_at IS NULL AND ${NOT_ERASED("d")} AND COALESCE(d.is_sample,false) = false${v.sql} ORDER BY d.total_giving DESC NULLS LAST, d.id LIMIT 20000`, [orgId, ...v.args]);
 }
 async function resolvePerson(orgId, said, all) {
   const raw = String(said || "").replace(/[’]/g, "'").replace(/'s$/i, "").replace(/^(mr|mrs|ms|dr)\.?\s+/i, "").trim();
@@ -230,6 +230,10 @@ async function logAction(req, a) {
      "system:atlas", atlasName(), who.id, who.name, RS.auditQuestion(req.atlasQuestion)]);   // ATLAS-8 item 6: what she asked
   return id;
 }
+const ER = require("../server/erasure/erased");   // SAFE-7 item 3: an erased person is answered with the erasure only
+const { NOT_ERASED } = require("../shared/numbers/pickable");   // SAFE-7 item 4: no name finds an erased person
+// SAFE-7 item 3: a question about the person on screen (no other name in it): brief me, tell me about, her, them, this person.
+const ERASED_ASK = /\b(brief|tell me|about (her|him|them)|who is|what do (i|we) know|next (move|step)|draft|write|email|call|text|thank|invite|ask (her|him|them)|her|him|them|their|she|he|they|this (person|donor|record))\b/i;
 const CT = require("../server/atlas/cardToken");   // ATLAS-21 item 1: Not now is a hard no
 function actionOut(r) {
   return { id: r.id, requestId: r.request_id, kind: r.kind, state: r.state, line: r.line, donorId: r.donor_id, place: r.place, placeId: r.place_id,
@@ -954,14 +958,19 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   PG.set(req, "Reading what you asked");
   req.atlasQuestion = text;   // ATLAS-8 item 6: kept on every line this request writes
   // SPEED-3: the four reads before the model are independent, so they go at once.
-  const [[org], tz, onPage0, prior] = await Promise.all([
+  let [[org], tz, onPage0, prior] = await Promise.all([
     query("SELECT agent_paused_at FROM orgs WHERE id=?", [orgId]),
     orgTz(orgId),
-    req.body.donorId ? query("SELECT id, name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [String(req.body.donorId), orgId]).then(r => r[0] || null) : null,
+    req.body.donorId ? query("SELECT id, name, erased_at FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [String(req.body.donorId), orgId]).then(r => r[0] || null) : null,
     // ATLAS-3 · Tell me more: the request before this one carries who it was about.
     AN.priorContext({ query, orgId, userId: actor(req).id, followsId: req.body.followsId, parse: j }),
   ]);
   if (org && org.agent_paused_at) return res.status(503).json({ error: "paused", sentence: `${atlasName()} is paused for this organization, so I did nothing.` });
+  // SAFE-7 item 3: on an erased person's record, a question about them ("brief me", "tell me about her") is answered
+  // with the erasure and no facts; any other question is asked as if no record were open.
+  let erasedOnPage = null;
+  if (onPage0 && onPage0.erased_at) { erasedOnPage = onPage0; onPage0 = null; }
+  const erasedLine = erasedOnPage && ERASED_ASK.test(text) ? ER.ONLY(await ER.erasedAt(orgId, erasedOnPage.id)) : null;
   const today = await atlasToday(orgId, tz);
   // ATLAS-14: the hard lines, a question about the screen, and a fix, read in code before anything else.
   const ic = await IC.read(req, text, req.body, { query, run, actor, today, org: (await query("SELECT vocabulary_json FROM orgs WHERE id=?", [orgId]))[0] || {} });
@@ -985,15 +994,15 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-7: a group ask ("every donor who gave over 1000 … in my top 100 … a journey") is read in code, never as one person.
   // ACCESS-4: a question about a page the asker can't open (billing, the Major Gifts page) is refused in one sentence.
   const pageNo = require("../server/auth/roleRules").atlasRefusal(text, req.user);
-  const inCtx = !pageNo && ic && ic.steps ? ic.steps : null;
-  const group = pageNo || inCtx ? null : await GA.read(text);
+  const inCtx = !erasedLine && !pageNo && ic && ic.steps ? ic.steps : null;
+  const group = erasedLine || pageNo || inCtx ? null : await GA.read(text);
   // FLOWS-13 item 6 (W-1114-Atlas-23): what code answers for certain is known before any model is
   // asked. ATLAS-6's shapes (a setting, a thing not kept, a forecast, an amount) and a question that
   // names nothing Steward keeps (server/atlas/noSource.js) skip the model's read and the lookup loop.
   // ATLAS-8: "list them" after an answer, LYBUNT, Home's figures: rows a screen already holds.
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk). ATLAS-17: another org named (otherOrg.js).
-  const other = pageNo || inCtx || group ? null : await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) });
-  const early = pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : fp && fp.ask ? [{ kind: "cant_know", line: fp.ask, words: text }] : inCtx ? inCtx : group ? null : other ? [other] : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
+  const other = erasedLine || pageNo || inCtx || group ? null : await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) });
+  const early = erasedLine ? [{ kind: "cant_know", line: erasedLine, words: text }] : pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : fp && fp.ask ? [{ kind: "cant_know", line: fp.ask, words: text }] : inCtx ? inCtx : group ? null : other ? [other] : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
     || await CA.readBrief(text, { query, orgId, all: await all.catch(() => []) })   // ATLAS-23 item 2: a briefing on a campaign or fund
     || (SN.read(text) ? [SN.read(text)] : null) || BA.read(text, await all.catch(() => [])) || require("../server/atlas/bareName").read(text, await all.catch(() => []))   // ATLAS-23 item 4: a name alone
     || await answeredInCode(orgId, text, { today, all }));
