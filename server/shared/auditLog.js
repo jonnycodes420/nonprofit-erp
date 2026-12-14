@@ -27,7 +27,14 @@ const {
 // log names who signed in, whose role changed and who downloaded a donor file.
 // Showing it to everybody would turn an accountability record into a
 // surveillance feed.
-const AUDIT_COLS = `id, created_at, user_id, user_name, actor_kind, action, entity_type, entity_id,
+// AUDIT-3: a person pressing "run it now" on a background job was written with the route's last word
+// as its record type ("sweep", "run auto lapse"), so the "background job" filter missed it. New rows are
+// named "background job" (server/shared/auditTrail.js ROUTE_OVERRIDES); this reads the old ones the same
+// way, everywhere the type is read: the column, the filter and the filter's choices.
+const JOB_RUN_TYPE_SQL = `(CASE WHEN request_method = 'POST' AND request_path NOT LIKE '/report-builder/%'
+    AND split_part(request_path, chr(63), 1) ~ '/(run|run-[a-z-]+|sweep)$' THEN 'background job' ELSE entity_type END)`;   // chr(63): the query helper reads a literal question mark as a parameter
+const JOB_RUN_ACTION_SQL = JOB_RUN_TYPE_SQL.replace("'background job' ELSE entity_type", "'ran' ELSE action");   // an old row's "created" reads "ran"
+const AUDIT_COLS = `id, created_at, user_id, user_name, actor_kind, ${JOB_RUN_ACTION_SQL} AS action, ${JOB_RUN_TYPE_SQL} AS entity_type, entity_id,
   entity_label, summary, record_count, request_method, request_path, status_code, changes,
   before_fields, after_fields`;
 
@@ -44,7 +51,7 @@ async function auditQuery(req, q0 = req.query) {
     params.push(actor, actor, req.user.orgId, actor, actor);
   }
   // MONEY-2 item 2: "ledger post" finds the rows written "ledger_post" before the one spelling
-  if (entityType) { sql += " AND REPLACE(entity_type, '_', ' ') = REPLACE(?, '_', ' ')"; params.push(entityType); }
+  if (entityType) { sql += ` AND REPLACE(${JOB_RUN_TYPE_SQL}, '_', ' ') = REPLACE(?, '_', ' ')`; params.push(entityType); }
   if (action) { sql += " AND action = ?"; params.push(action); }
   // FIX-14 Part 2 — BY PERSON OR BY RECORD. A person is everything about
   // them: their own record, and every conversation, step, task and gift that
@@ -158,7 +165,7 @@ async function auditDescribe(rows, orgId) {
   const people = await auditPeople(rows, orgId);
   return rows.map(r => auditRowOut(r, people));
 }
-return { AUDIT_COLS, auditDescribe, auditPeople, auditQuery, auditRowOut };
+return { AUDIT_COLS, JOB_RUN_TYPE_SQL, auditDescribe, auditPeople, auditQuery, auditRowOut };
 }
 
 module.exports = { mount };

@@ -285,7 +285,7 @@ async function main() {
   console.log(`[identity] ${BASE} → product=${health.product} database=${health.database}`);
 
   const client = new Client({ connectionString: DB, ssl: /localhost|127\.0\.0\.1/.test(DB) ? false : { rejectUnauthorized: false } });
-  await client.connect();
+  await client.connect(); await client.query("SET steward.seeding = 'on'");   // AUDIT-3: fiction, not work: the task audit trigger skips a seed's session
   const [{ current_database: dbName }] = (await client.query("SELECT current_database()")).rows;
 
   const refuse = msg => { console.error(`\nREFUSED: ${msg}\n`); process.exit(1); };
