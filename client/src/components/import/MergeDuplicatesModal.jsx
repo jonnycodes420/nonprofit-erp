@@ -27,7 +27,7 @@ export function MergeDuplicatesModal({onClose,onMerged,isReadOnly}){
     if(!primaryId||busy)return;
     const others=group.donors.filter(d=>d.id!==primaryId);
     const keep=group.donors.find(d=>d.id===primaryId);
-    if(!window.confirm(`Merge ${countLabel(others.length, "record")} into "${keep.name}"? Their gifts, notes, and history move to the kept record; the duplicate${others.length!==1?"s go":" goes"} to trash.`))return;
+    if(!window.confirm(`Merge ${countLabel(others.length, "record")} into "${keep.name}"? Their gifts, notes, and history move to the kept record; the duplicate${others.length!==1?"s go":" goes"} to trash. You can undo ${others.length!==1?"each merge":"the merge"} for 30 days under Data health → Recent merges.`))return;   // ATLAS-24 item 5: the one merge, with its Undo said
     setBusy(true);setErr("");
     try{
       for(const o of others){

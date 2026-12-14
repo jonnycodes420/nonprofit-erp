@@ -64,10 +64,11 @@ const dropRate = phrase => String(phrase || "").replace(/\s*\(\d+% kept against 
 // Before /ask refuses, the question is read by Atlas's code readers (rowsSteps.read, then campaignAsk) and, when one
 // answers it whole, that answer is Ask's, word for word: the two boxes say the same thing for the same words.
 const BRIDGE = new Set(["waiting_post", "fund_totals", "refunds", "thanks_sent", "week_changes", "data_changes", "period_total", "lifetime_total",
-  "biggest_donor", "year_end", "gift_list", "no_email", "screen_count", "population", "retention", "donor_rank", "recurring_trouble", "home_figure"]);
+  "biggest_donor", "year_end", "gift_list", "no_email", "screen_count", "population", "retention", "donor_rank", "recurring_trouble", "home_figure", "reach_email", "members_count"]);
 // Read first, before Ask's own catalog: the words Ask's catalog read wrong (ATLAS-22 items 2, 5, 6): "today's changes" (it
 // said "no readout yet"), "in total" (it said this year), a calendar year, "after <date>", a gift count, thank-yous since.
-const FIRST = st => st.kind === "data_changes" || st.kind === "lifetime_total" || (st.kind === "thanks_sent" && st.period)
+// ATLAS-24 items 1 and 4: who she can email and a membership status, before the catalog counts them its own way.
+const FIRST = st => st.kind === "data_changes" || st.kind === "lifetime_total" || st.kind === "reach_email" || st.kind === "members_count" || (st.kind === "thanks_sent" && st.period)
   || (st.kind === "period_total" && (st.countOnly || /^(?:calendar|after)$/.test(st.period && st.period.kind)));
 async function codeAnswer(req, typed, { query, first = false }) {
   const orgId = req.user.orgId, get = selfGet(req);

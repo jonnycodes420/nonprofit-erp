@@ -26,6 +26,7 @@ import { useWriteRev, GROUP_WRITES } from "../lib/writeRev";
 import { EMPTY_AUDIENCE, audienceEmpty, figureCount } from "../lib/emptyAudience";   // FLOWS-3: no email to nobody
 // SPLIT-6: the small controls other screens draw live in groups/GroupPickers.jsx.
 import { LightningMark, ProfileGroups, AddToGroup, SaveAsGroup } from "./groups/GroupPickers";
+import RenameGroup from "./groups/RenameGroup";   // FORMS-1 item 3
 export { LightningMark, ProfileGroups, AddToGroup, SaveAsGroup };
 
 const ACTION = T.greenDk;
@@ -300,6 +301,7 @@ export function GroupPage({ groupId, onBack, onOpenPerson, isReadOnly, onNavigat
   const [err, setErr] = useState("");
   const [level, setLevel] = useState("all");
   const [editing, setEditing] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const load = useCallback(() => {
     apiFetch(`/groups/${groupId}`).then(d => { setData(d); setErr(""); }).catch(e => setErr(errorMessage(e, "This group did not load.")));
   }, [groupId]);
@@ -326,8 +328,13 @@ export function GroupPage({ groupId, onBack, onOpenPerson, isReadOnly, onNavigat
         {g.description && <p style={{ fontSize: 14, color: T.ink2, margin: "0 0 4px" }}>{g.description}</p>}
         <p style={{ fontSize: 13, color: T.ink3, margin: "0 0 12px", lineHeight: 1.55 }}>{g.sentence}</p>
         <GroupReportDrift groupId={g.id} drift={data.drift} isReadOnly={isReadOnly} onRefreshed={load} />
-        {g.kind === "dynamic" && !isReadOnly && !editing && (
-          <button type="button" data-testid="group-edit-rule-open" style={{ ...quiet, marginBottom: 12 }} onClick={() => setEditing(true)}>Edit the rule</button>
+        {/* FORMS-1 item 3: the name and description can be changed (groups/RenameGroup.jsx) */}
+        {renaming && <RenameGroup group={g} onCancel={() => setRenaming(false)} onSaved={() => { setRenaming(false); load(); }} />}
+        {!isReadOnly && !editing && !renaming && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+            <button type="button" data-testid="group-rename-open" style={quiet} onClick={() => setRenaming(true)}>Edit name</button>
+            {g.kind === "dynamic" && <button type="button" data-testid="group-edit-rule-open" style={quiet} onClick={() => setEditing(true)}>Edit the rule</button>}
+          </div>
         )}
         {editing && <EditRule group={g} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
         {/* WIRE-1: every Group can feed a Communication and a Journey. Both
