@@ -698,7 +698,6 @@ export default function Donate({ preview = null }) {
   const [giftSession, setGiftSession] = useState("");   // HONEST-9 item 1: the Checkout session Stripe sent back
   const [cardUpdated, setCardUpdated] = useState(false);
   const [joined, setJoined] = useState(false);   // SWEEP-6: back from a membership checkout
-  const [recurringBack, setRecurringBack] = useState(false);   // SWEEP-6: back from a recurring checkout (r=1)
   const [showStartFundraiser, setShowStartFundraiser] = useState(false);
   // PARITY-2 Part 2: the peer-to-peer block of the page payload (null on a
   // page that is not peer-to-peer), and which team "Join a team" picked.
@@ -892,7 +891,6 @@ export default function Donate({ preview = null }) {
     if (params.get("donated") === "true" || params.get("joined") === "1") {
       setDonated(true); setGiftSession(params.get("s") || "");
       setJoined(params.get("joined") === "1" ? { back: params.get("back") || "" } : false);   // MEMBERS-3: and where they came from
-      setRecurringBack(params.get("r") === "1");
       window.history.replaceState({}, "", basePath);
     }
     if (params.get("card_updated") === "true") {
@@ -1235,7 +1233,7 @@ export default function Donate({ preview = null }) {
           than the software, so it replaces Steward's sentence rather than sitting
           under it. With nothing written, the fallback says the one thing a donor
           wants to know next: that a receipt is coming. */}
-      {!joined && giftSession ? <GiftConfirmation api={API} orgSlug={orgSlug} sessionId={giftSession} color={T.ink} /> : null}
+      {!joined && giftSession ? <GiftConfirmation api={API} orgSlug={orgSlug} sessionId={giftSession} color={T.ink} receiptComing={receiptComing} /> : null}
       {joined ? (
         <JoinedWelcome api={API} orgSlug={orgSlug} orgName={org.name} th={th} sessionId={giftSession} back={joined.back} receiptComing={receiptComing} />
       ) : thanks.fromTheOrg ? (
@@ -1248,7 +1246,7 @@ export default function Donate({ preview = null }) {
             Your gift to <strong>{org.name}</strong> has been received.
           </div>
           <div className="thanks-fallback" style={{ fontSize: 14, color: T.ink3, maxWidth: 360, lineHeight: 1.6 }}>
-            {thanksFallbackSentence({ receipts: receiptComing, stripeReceipt: !recurringBack })}
+            {thanksFallbackSentence({ receipts: receiptComing })}{/* HONEST-12 item 2: Stripe's receipt is named by GiftConfirmation, only when Stripe sends one */}
           </div>
         </>
       )}

@@ -63,7 +63,8 @@ export function BoardPackRecipientsCard({orgId,isAdmin,isReadOnly,focused,onNavi
                     color:T.ink,fontSize:12,fontWeight:700,cursor:locked?"not-allowed":"pointer"}}>Remove</button>
         </div>
       ))}
-      <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginTop:14}}>
+      {/* FORMS-1 item 1: an address typed and not yet added holds Back and a refresh (lib/dirtyGuard.js) */}
+      <div data-form-guard="" style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginTop:14}}>
         <input type="email" aria-label="Add a staff or board address" placeholder="name@example.org" value={adding}
           onChange={e=>setAdding(e.target.value)} disabled={locked}
           onKeyDown={e=>{ if(e.key==="Enter"){ e.preventDefault(); add(); } }}

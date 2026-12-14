@@ -414,7 +414,7 @@ app.get("/volunteer-hub/groups/:id", requireAuth, wrap(async (req, res) => {
             (SELECT MAX(vs.date)::text FROM volunteer_shifts vs
                WHERE vs.org_id=d.org_id AND vs.person_id=d.id AND ${SERVED_RULE.SERVED("vs", grpToday)}) AS last_shift
        FROM donors d
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.id IN (
+      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.id IN (   -- SAFE-8: an erased person is in no list or export
         SELECT m.person_id FROM volunteer_group_members m WHERE m.org_id=? AND m.group_id=?
         UNION
         SELECT su.person_id FROM volunteer_signups su
@@ -471,7 +471,7 @@ app.get("/volunteer-hub/groups/:id/csv", requireAuth, wrap(async (req, res) => {
             (SELECT MAX(vs.date)::text FROM volunteer_shifts vs
                WHERE vs.org_id=d.org_id AND vs.person_id=d.id AND ${SERVED_RULE.SERVED("vs", grpToday)}) AS last_shift
        FROM donors d
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.id IN (
+      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.id IN (   -- SAFE-8: an erased person is in no list or export
         SELECT m.person_id FROM volunteer_group_members m WHERE m.org_id=? AND m.group_id=?
         UNION
         SELECT su.person_id FROM volunteer_signups su

@@ -50,6 +50,18 @@ const JOB_WRITES = {
   processRecordBands:                "notes an org over its band two months running, and moves a band price only with the owner's yes",
   syncHubspotCloses:                 "CLOSE-1: mints a close link for a HubSpot deal in \"Send close link\" (close_links, stamped system:hubspot-close) and writes the link and Stripe's outcome back to the deal; no org's data changes",
   expireAtlasGroups:                 "TIDY-1: removes a list Atlas made over 30 days ago that nobody renamed, pinned or used in a campaign (the people stay)",
+  // AUDIT-3: the jobs registered straight on jobQueue.define, which passed no seam until now.
+  giftStartSteps:                    "opens a task for a gift started on the org's form and not finished, and closes it (into Done, with the reason) when a gift comes or someone sets it aside",
+  runJourneySweep:                   "advances each person on a journey to their next step, opening the step on their Thread (and so its task)",
+  processJourneyAutoSends:           "sends a journey email step an admin turned on to send itself, one audit row per send",
+  processPledgeReminders:            "emails a pledge reminder the org turned on and notes it on the pledge",
+  processSequences:                  "sends the next email of a sequence the org turned on",
+  runVolunteerRemindersTick:         "emails a volunteer a reminder before their shift",
+  syncMailboxes:                     "queues each connected mailbox's read, which logs the person's emails on their timeline",
+  trashAutoEmpty:                    "deletes for good what sat in an org's trash past its 30 days, one audit row per record",
+  atlasQuestionsExpire:              "closes an Atlas question nobody answered for a week, with a line in the bell",
+  checkTrialExpiry:                  "moves an org whose trial ended to read-only and tells its admin",
+  salesMailboxRead:                  "reads Steward's own sales mailbox into the sales board; no org's data changes",
 };
 
 // Jobs that only read, compute or clean up after themselves. Nothing here
@@ -66,6 +78,18 @@ const JOB_READS_ONLY = {
   snapshotMetrics:        "writes a metric snapshot of figures already computed",
   runDataHealthNightly:   "CLEAN-1: counts what Data health shows and stores the counts; it suggests, and no donor field changes",
   recomputeScores:        "ENGAGE-1: recomputes the engagement and generosity scores from gifts and touches already on file; no field a person entered changes",
+  // AUDIT-3: the jobs registered straight on jobQueue.define, which passed no seam until now.
+  checkWebhookSubscriptions: "asks Stripe and the giving sources whether their webhooks still point here, for /health",
+  moveFallbackAssets:     "moves an upload's bytes from the database fallback to the bucket; the pointer and the picture stay the same",
+  purgeExpiredAssets:     "destroys the bytes of an image nothing has pointed to for 90 days (asset_purge_log keeps the line)",
+  numberCheckNightly:     "reads every screen's numbers and records which disagree; it changes none",
+  opsBoardRefresh:        "recomputes Steward's own /ops board",
+  onboardingRecompute:    "recomputes where each new org is in its setup, for Steward's own board",
+  orgSummaryCheck:        "compares each org's stored summary with a fresh count and stores the fresh one",
+  refreshStoredDrift:     "recomputes who is drifting from gifts already on file",
+  reengageSnapshot:       "keeps the day's re-engage list, once per org a day",
+  snapshotAllOrgMetrics:  "writes a metric snapshot of figures already computed",
+  storedReportsNightly:   "recomputes the stored Retention, Annual and SYBUNT reports from gifts on file",
 };
 
 function jobKind(name) {

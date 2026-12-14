@@ -22,7 +22,7 @@ async function moreRows(prior, { query, orgId }) {
     const by = new Map();
     for (const r of rows) {
       const cents = Math.round(Number(r.amount) * 100) || 0;
-      const k = r.donorId || `name:${r.name || r.detail || "other"}`;
+      const k = r.donorId || r.countKey || `name:${r.name || r.detail || "other"}`;
       const x = by.get(k) || { donorId: r.donorId || null, name: r.name || r.detail || "Other", cents: 0, n: 0 };
       x.cents += cents; if (cents > 0) x.n++;
       by.set(k, x);

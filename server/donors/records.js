@@ -579,7 +579,7 @@ const RESTORE_WITH = {
 const TRASH_ENTITY = { interactions: "interaction", threads: "next step", tasks: "task", donor_relationships: "relationship",
   pledges: "pledge", opportunities: "proposal", households: "household",
   planned_gifts: "planned_gift", donor_materials: "material", impact_metrics: "impact_metric",
-  event_attendees: "event_attendee", saved_dashboards: "saved_dashboard", campaigns: "campaign" };
+  event_attendees: "event_attendee", saved_dashboards: "saved_dashboard", campaigns: "campaign", calendar_events: "meeting" };
 
 // HARDEN-1: THE UNDO OF A BULK DELETE IS ONE STEP, like the delete. The toast
 // used to put people back ten requests at a time; a dropped network (or a
@@ -640,6 +640,11 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
     throw e;
   }
   const [row] = await query(sql`SELECT * FROM ${sql.id(t.table_name, RESTORABLE)} WHERE id = ${t.record_id} AND org_id = ${req.user.orgId}`);
+  // FORMS-1 item 4: a meeting put back on the calendar takes effect again (prep, follow-up, next step).
+  if (row && t.table_name === "calendar_events") {
+    const who = actor(req);
+    await require("../tasks/meetingCancel").restored(row, who).catch(e => console.error("[restore] meeting:", e.message));
+  }
   // FRESH-5: what Undo put back on a person goes through the one after-change step, as its delete did (trash.js).
   if (row && row.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [row.donor_id], { door: t.table_name === "pledges" ? "pledge" : "logged_touch", recalc: false })
     .catch(e => console.error(`[restore] after-change (${t.table_name}):`, e.message));

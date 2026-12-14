@@ -340,6 +340,7 @@ function TaskRow({ t, today, picked, onPick, onTick, onOpen, onAbout, action, on
           {t.recur && <span>{recurPhrase(t.recur)}</span>}
           {t.link_kind === "next_step" && <span>A next step on the Thread</span>}
           {t.snooze_reason && !t.done && <span>Snoozed: {t.snooze_reason}</span>}
+          {t.done && t.closed_reason && <span data-testid="task-closed-reason">{t.closed_reason}</span>}
           {Array.isArray(t.checklist) && t.checklist.length > 0 && <span>{t.checklist.filter(i => i.done).length} of {t.checklist.length} done</span>}
         </div>
       </div>

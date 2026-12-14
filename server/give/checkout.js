@@ -630,7 +630,7 @@ const donateHandler = async (req, res) => {
 };
 let app = routers.r1;
 app.post("/donate/:orgSlug", donateLimiter, wrap(donateHandler));
-require("./confirmation").mount(app, { query, wrap, donateLimiter });   // HONEST-9 item 1: amount, org and reference
+require("./confirmation").mount(app, { query, wrap, donateLimiter, stripe });   // HONEST-9 item 1: amount, org and reference
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  PARITY-4 Part 2 · GIFTS STARTED BUT NOT FINISHED

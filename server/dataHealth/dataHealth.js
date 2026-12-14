@@ -238,9 +238,13 @@ function findPairs(rows, { orgId, dismissed = new Set(), near = null, familiesDi
       if (!m.has(k)) m.set(k, []);
       m.get(k).push(d);
     }
-    for (const list of m.values()) {
+    for (const list0 of m.values()) {
+      // ATLAS-24 item 5 (Jarvis, 12 and 13 Dec: "Duplicate pairs are records paired with themselves"): a record whose two
+      // emails or two phones are one value (a merge keeps the losing email as the second one) sits in its own bucket
+      // twice; it is one record, and a record is never its own duplicate.
+      const list = [...new Map(list0.map(d => [d.id, d])).values()];
       if (list.length < 2 || list.length > 50) continue;   // a shared office line is not 50 duplicates
-      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) candidates.add(pairKey(list[i].id, list[j].id));
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (list[i].id !== list[j].id) candidates.add(pairKey(list[i].id, list[j].id));
     }
   };
   block(d => RV.ownEmails(d, shared).map(e => "e:" + e));

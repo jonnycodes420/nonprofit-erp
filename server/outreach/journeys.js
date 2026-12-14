@@ -844,19 +844,19 @@ app.get("/journeys/:id/rows", requireAuth, wrap(async (req, res) => {
 const JOURNEY_ROW_SQL = {
   entered: `SELECT d.id, d.name, p.applied_on AS entered
               FROM cultivation_plans p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
-             WHERE p.org_id=? AND p.template_id=? AND d.deleted_at IS NULL
+             WHERE p.org_id=? AND p.template_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
              ORDER BY p.applied_on DESC`,
   exited: `SELECT d.id, d.name, p.applied_on AS entered, p.replaced_reason AS reason
              FROM cultivation_plans p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
-            WHERE p.org_id=? AND p.template_id=? AND p.status='abandoned' AND d.deleted_at IS NULL
+            WHERE p.org_id=? AND p.template_id=? AND p.status='abandoned' AND d.deleted_at IS NULL AND d.erased_at IS NULL
             ORDER BY p.closed_at DESC NULLS LAST`,
   completed: `SELECT d.id, d.name, p.applied_on AS entered
                 FROM cultivation_plans p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
-               WHERE p.org_id=? AND p.template_id=? AND p.status='done' AND d.deleted_at IS NULL
+               WHERE p.org_id=? AND p.template_id=? AND p.status='done' AND d.deleted_at IS NULL AND d.erased_at IS NULL
                ORDER BY p.closed_at DESC NULLS LAST`,
   inIt: `SELECT d.id, d.name, p.applied_on AS entered
            FROM cultivation_plans p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
-          WHERE p.org_id=? AND p.template_id=? AND p.status='active' AND d.deleted_at IS NULL
+          WHERE p.org_id=? AND p.template_id=? AND p.status='active' AND d.deleted_at IS NULL AND d.erased_at IS NULL
           ORDER BY p.applied_on DESC`,
   onTime: `SELECT DISTINCT d.id, d.name
              FROM cultivation_plan_steps st
@@ -887,7 +887,7 @@ const JOURNEY_ROW_SQL = {
   // on its day, with the reason on the row.
   skippedOnDate: `SELECT d.id, d.name, s.sentence AS reason, s.on_day AS entered
                     FROM journey_start_skips s JOIN donors d ON d.id=s.donor_id AND d.org_id=s.org_id
-                   WHERE s.org_id=? AND s.template_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
+                   WHERE s.org_id=? AND s.template_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.erased_at IS NULL
                    ORDER BY s.on_day DESC, d.name`,
   // A SECOND GIFT WITHIN TWELVE MONTHS OF ENTERING. Not "because of" — after.
   secondGift: `SELECT DISTINCT d.id, d.name, p.applied_on AS entered

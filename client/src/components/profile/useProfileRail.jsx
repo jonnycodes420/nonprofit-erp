@@ -95,7 +95,7 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                           {/* FLOWS-6 (W-1110-Donors-35X): Mark done marks it done, in one click (Home's
                               rule since FLOWS-1, server/tasks/threadDone.js). It opened Log a touch, whose
                               proposed "Follow up" closed this step and opened its twin. */}
-                          <button onClick={async()=>{try{await apiFetch(`/threads/${it.id}/done`,{method:"POST",body:"{}"});}catch(e){window.alert(errorMessage(e,"That step could not be marked done."));}loadDpThread();}} disabled={isReadOnly} data-testid="dp-mark-done"
+                          <button onClick={async()=>{/* HONEST-12 item 4: asks "Was X thanked?" first, with Undo (lib/completeTask.js, loaded on press) */try{await (await import("../../lib/completeTask")).doneStep({threadId:it.id,label:it.nextStep.label});}catch(e){window.alert(errorMessage(e,"That step could not be marked done."));}loadDpThread();}} disabled={isReadOnly} data-testid="dp-mark-done"
                             style={{background:T.white,border:"1.5px solid "+T.ink,borderRadius:9,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.5:1}}>Mark done</button>
                           {!isReadOnly&&<button type="button" data-testid="dp-log-too" onClick={()=>setConvoOpen(true)} style={{background:"none",border:"none",padding:"4px 2px",color:T.ink3,fontSize:11.5,textDecoration:"underline",textUnderlineOffset:2,cursor:"pointer",whiteSpace:"nowrap",fontFamily:"inherit"}}>Log a touch too</button>}
                           <button onClick={()=>snoozeThread(it)} disabled={isReadOnly||snoozing===it.id} data-testid="dp-snooze"
