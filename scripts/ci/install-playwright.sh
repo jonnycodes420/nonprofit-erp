@@ -22,6 +22,14 @@
 #      as root, signals its whole process group), and dpkg is repaired before
 #      the next try.
 #   4. Up to three attempts, each one logged. Only the third failure fails.
+#   5. (main-fix #731, 14 Dec) The cache refreshes itself. It was saved once per
+#      image under one key and only on a miss, so when Ubuntu shipped security
+#      updates (libgcc/libstdc++ 14.2.0-4ubuntu2~24.04.2) every shard of every
+#      run fetched 110 MB of 221 MB from the mirror again, the mirror stalled an
+#      attempt (exit 124), the install took 8 minutes, and a 36-minute shard
+#      overran its 45-minute job (DEAD, twice on 6470361b). Now, when apt had to
+#      download anything, this writes `fresh=true` and `hash=` (the .deb set) to
+#      $GITHUB_OUTPUT, and ci.yml saves that set under a key naming its hash.
 #
 # usage: bash scripts/ci/install-playwright.sh <version>
 # env:   PLAYWRIGHT_DIR (the package goes here), PLAYWRIGHT_BROWSERS_PATH,
@@ -95,9 +103,13 @@ for i in $(seq 1 "$ATTEMPTS"); do
   echo "::group::Playwright $VER, attempt $i of $ATTEMPTS"
   if attempt; then
     echo "::endgroup::"
-    # What apt fetched, kept for the next run's cache (ci.yml saves $DEBS).
+    # What apt fetched, kept for the next run's cache (ci.yml saves $DEBS when it is new).
     cp -n /var/cache/apt/archives/*.deb "$DEBS"/ 2>/dev/null || true
-    log "installed on attempt $i; $(find "$DEBS" -maxdepth 1 -name '*.deb' | wc -l | tr -d ' ') .deb files kept for the cache"
+    n_now=$(find "$DEBS" -maxdepth 1 -name '*.deb' | wc -l | tr -d ' ')
+    hash=$(find "$DEBS" -maxdepth 1 -name '*.deb' -exec basename {} \; | LC_ALL=C sort | sha256sum | cut -c1-16)
+    fresh=false; [ "$n_now" -gt "$n_cached" ] && fresh=true
+    log "installed on attempt $i; $n_now .deb files kept for the cache ($((n_now - n_cached)) new; set $hash)"
+    if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "fresh=$fresh" >> "$GITHUB_OUTPUT"; echo "hash=$hash" >> "$GITHUB_OUTPUT"; fi
     log "playwright $(node -p "require('$DIR/node_modules/playwright/package.json').version")"
     exit 0
   fi

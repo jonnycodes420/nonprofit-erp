@@ -59,6 +59,11 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   SKIP into a red suite. Before GTM-1a, `smoke-walk` asserted 104 things on a laptop and 0 in CI —
   and `smoke-walk` is the only coverage screens have. Every deploy for months went out on a battery
   that had never opened a page. (GTM-1a)
+- **Playwright's system packages (.deb) cache refreshes itself.** `install-playwright.sh` says `fresh=true` and
+  the set's hash when apt had to download anything, and ci.yml saves under `pw-debs-…-v2-<hash>`; every restore
+  goes by prefix, newest first. One fixed key saved only on a miss went stale when Ubuntu shipped security
+  updates: each shard fetched 110 MB from a mirror that stalls, the install took 8 minutes, and a 36-minute
+  shard overran its 45-minute job (DEAD twice on 6470361b). (main-fix #731)
 - **Only a LEG skip excuses a suite from the count ratchet.** `shard-combine.js` reads
   `legSkips`, written by `tests/shard.sh` from the `[leg-skip]` marker, not every line containing
   the word SKIP. It used to be the latter, and `smoke-walk` prints one informational SKIP per tab
