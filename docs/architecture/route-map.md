@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1910 routes · 285 screens · 0 Two sources rows
+1910 routes · 286 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -525,7 +525,7 @@ None.
 | `GET /billing/records-gap` | `server/donors/recordsGapRoute.js` | `shared/numbers/recordsGap.js` countsSql(), gapOf(), gapSentence()<br>→ `shared/numbers/everyone.js`, `shared/numbers/isDonor.js`, `shared/numbers/records.js` |
 | `GET /briefs/:runId` | `server/donors/interactions.js` | the handler itself |
 | `GET /briefs/:runId/pdf` | `server/donors/interactions.js` | the handler itself |
-| `POST /deleted-records/:id/restore` | `server/donors/records.js` | `server/donors/personTrash.js` bringPeopleBack()<br>`server/effects/afterChange.js` afterChange()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js` |
+| `POST /deleted-records/:id/restore` | `server/donors/records.js` | `server/donors/personTrash.js` bringPeopleBack()<br>`server/effects/afterChange.js` afterChange()<br>`server/tasks/meetingCancel.js` restored()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js` |
 | `POST /deleted-records/restore-people` | `server/donors/records.js` | `server/donors/personTrash.js` bringPeopleBack() |
 | `DELETE /donor-relationships/:id` | `server/donors/relationships.js` | the handler itself |
 | `PUT /donor-relationships/:id` | `server/donors/relationships.js` | `server/donors/connections.js` isConnectType()<br>→ `server/figures/index.js`, `shared/numbers/broughtIn.js` |
@@ -2413,6 +2413,7 @@ None.
 | `client/src/components/GroupReportDrift.jsx` | `POST /groups/:id/refresh-from-report` |
 | `client/src/components/Groups.jsx` | `DELETE /groups/:id`, `GET /groups/:id`, `GET /groups/starters/:key`, `GET /groups/starters`, `GET /groups`, `PATCH /groups/:id`, `POST /groups/:id/members/remove`, `POST /groups/:id/pin`, `POST /groups/starters/:key`, `POST /groups` |
 | `client/src/components/groups/GroupPickers.jsx` | `DELETE /groups/:id`, `GET /donors/:id/groups`, `GET /groups/:id`, `GET /groups`, `PATCH /groups/:id`, `POST /groups/:id/members/remove`, `POST /groups/:id/members`, `POST /groups` |
+| `client/src/components/groups/RenameGroup.jsx` | `DELETE /groups/:id`, `GET /groups/:id`, `PATCH /groups/:id` |
 | `client/src/components/HelpPanel.jsx` | `POST /help/feedback` |
 | `client/src/components/HistoryImport.jsx` | `DELETE /interactions/:id/attachments`, `POST /history-import/commit`, `POST /history-import/preview`, `POST /imports/:id/reverse`, `POST /interactions/:id/attachments` |
 | `client/src/components/home/driftSection.jsx` | `POST /drift/:donorId/done` |
