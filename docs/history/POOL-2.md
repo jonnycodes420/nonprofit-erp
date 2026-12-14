@@ -44,11 +44,26 @@ stored reports computed on the request.
    their empty state: Donors showed "0 donors" and "No one here yet" under an "All 9,755" tab (reproduced on main's
    build with the read answered busy twice). api.js now announces a read that stays busy or never reaches Steward
    (lib/busyPage.js), and App's page frame (components/BusyNotice.jsx) shows "Steward is busy" or "Steward couldn't
-   be reached" with Try again, in the page's place while it is opening. A 503 without CORS headers (Railway's edge
+   be reached" with Try again. Only a confirmed busy hides the page while it opens; a read that never reached Steward
+   shows the notice above the page, because one failed read is often a part the page survives (the profile's rail:
+   hiding it broke tests/hotfix1-profile.test.js §11 on CI, red twice, then green). A 503 without CORS headers (Railway's edge
    sends those) reaches the browser as "Failed to fetch": that case now says "couldn't be reached". The smoke walk's leg
    is tests/lib/busyNoticeLeg.js.
-5. **The nightly load on the branch:** see the PR and the report.
+   The truth check (tests/lib/surfacesAgree.js) reads a stored report again while it says it is being brought up
+   to date, as Reports does, and compares the current answer: import2-history's undo read Reports' annual report
+   stale on CI's first run. Planted (stored-serve not asking for the refresh): 29 figures disagree, and stay stale,
+   because an undo sends no event; it is the read's own ask that brings them current.
+5. **The nightly load.** Not green, on main or on the branch. Eight CI runs on 14 Dec, same runner, same job:
+   main e97d16e twice, the branch four times, the branch with stored-serve off once. Main's own two runs differ more
+   than any pair (profile p95 1,181 and 2,038 ms; busy answers 0 and 13; pool full 5.9% and 16.4%). SYBUNT is the
+   one clear change: main 2,091 and 3,705 ms, stored-serve off 2,297, the branch 814 and 679. What still fails on
+   both: profile open p95 over 1.5 s, POST gifts, and reports that are not stored (Non-cash, Bookkeeper, LYBUNT).
+   The first two versions of this branch made the load worse, and the load is what showed it: a refresh in the web
+   (every route about twice as slow) and places shared per person (the load's two staff on one sign-in).
 
 ## Not done
 
-The pool was not raised (the brief's rule). See docs/needs-jonathan/POOL-2.md for what the load says about it.
+The pool was not raised (the brief's rule), and the load does not say more connections are needed: busy answers
+went from 0 to 13 between two runs of the same commit, so the misses are the runner's speed and the routes' own
+cost, not the pool's size. The failing steps are the next brief's: the profile open's two reads, the gift write,
+and the reports that are not stored.
