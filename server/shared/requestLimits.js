@@ -308,10 +308,6 @@ function shared(fn) {
   return scopes.run(sc, fn);
 }
 
-// POOL-2 item 3: work a request starts and does not hold (a stored report's
-// refresh): run outside every request scope, as background work, so it takes
-// no place of the request's, no limit, and is never cancelled with it.
-function outside(fn) { return scopes.exit(() => holdingStore.exit(() => backgroundHolding.exit(fn))); }
 
 // A route that needs a named longer limit from here on (LONGER covers most).
 function useLimit(name) {
@@ -359,5 +355,5 @@ function memoFor() { const sc = live(); return sc && sc.memo ? sc.memo : null; }
 
 // TEST_MODE harnesses read the peaks for a window of their own.
 function resetPeaks() { counters.heldMs = 0; counters.perRequestPeak = 0; counters.personPeak = 0; counters.poolPeak = 0; counters.capWaits = 0; counters.overCap = 0; }
-module.exports = { outside, sharePlaces, peopleSharing: () => people.size, memoize, memoFor, holding, resetPeaks, answerError, cancelWith, DEFAULT_MS, NAMED, LONGER, limitFor, TOO_LONG, WAIT_MS, BUSY, RESERVE, middleware, checkout, release, translate, guard, useLimit, shared,
+module.exports = { sharePlaces, peopleSharing: () => people.size, memoize, memoFor, holding, resetPeaks, answerError, cancelWith, DEFAULT_MS, NAMED, LONGER, limitFor, TOO_LONG, WAIT_MS, BUSY, RESERVE, middleware, checkout, release, translate, guard, useLimit, shared,
   cancelPool, live, stats: () => ({ ...counters }), isCancel };

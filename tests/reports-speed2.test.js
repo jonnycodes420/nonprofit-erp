@@ -283,7 +283,9 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
     const r = await getS(path);
     await q(`DELETE FROM org_summary WHERE org_key = $1 AND key = $2`, [S3, keyOf(path)]);
     const fresh = await getS(path);
-    if (r.stored || fresh.body !== r.body) notFresh.push(`straight into the table: ${path} ${r.stored ? "served from the store" : firstDiff(fresh.body, r.body)}`);
+    // POOL-2: the first read asks the refresh, which recomputes all four, so the later ones may come from the
+    // store already current; what may never happen is an answer that differs from the fresh one.
+    if (fresh.body !== r.body) notFresh.push(`straight into the table: ${path} ${r.stored ? "served from the store, " : ""}${firstDiff(fresh.body, r.body)}`);
   }
   console.log(`   after each gift, current again in ${refreshMs.join(", ")} ms; served from the store: Annual ${hits["/reports/annual"]} of ${GIFTS}, SYBUNT ${hits["/reports/sybunt"]} of ${GIFTS}`);
   const rate = (hits["/reports/annual"] + hits["/reports/sybunt"]) / (2 * GIFTS);

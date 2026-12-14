@@ -183,24 +183,18 @@ function cached(name, { perUser = true, when = null, reads = null } = {}) {
       const key = keyFor(name, req, perUser);
       const today = deps.orgToday(await deps.orgTz(orgId));   // ORG_TZ_SEAM_OK
       if (!req[FRESH]) {
-        const hit = await query(
-          `SELECT s.body FROM org_summary s
-            WHERE s.org_key = ? AND s.key = ? AND s.computed_for = ?
-              AND (s.valid_until IS NULL OR s.valid_until > NOW())
-              AND s.snap_xmin >= COALESCE((SELECT f.xid FROM org_changes_floor f WHERE f.org_key = s.org_key), '0'::xid8)
-              AND NOT ${CHANGED_SINCE("s")}`,
-          [orgId, key, today]);
-        if (hit.length) {
+        const hit = await storedNow(orgId, key, today);
+        if (hit != null) {
           stats.hits++;
           res.set("X-Org-Summary", "stored");
           res.type("application/json");
-          return res.send(hit[0].body);
+          return res.send(hit);
         }
       }
       stats.misses++;
       // POOL-2 item 3: a stored report (one that names the tables it reads) is never computed on the
       // person's request: she reads what is stored, said to be stale, and it refreshes in the background.
-      if (reads && !req[FRESH] && await require("../reports/storedServe").serve({ req, res, orgId, key })) return;
+      if (reads && !req[FRESH] && await require("../reports/storedServe").serve({ req, res, orgId, key, today })) return;
       const [{ x }] = await query(`SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS x`);
       const t0 = Date.now();
       const json = res.json.bind(res);
@@ -234,6 +228,19 @@ function cached(name, { perUser = true, when = null, reads = null } = {}) {
 
 // Recompute one stored answer through the route itself, as the person it was
 // stored for (an internal token that never leaves this process).
+// The stored answer, if it is current: today's, within its valid_until, and
+// nothing it reads changed since (POOL-2: storedServe asks this too).
+async function storedNow(orgId, key, today) {
+  const hit = await query(
+    `SELECT s.body FROM org_summary s
+      WHERE s.org_key = ? AND s.key = ? AND s.computed_for = ?
+        AND (s.valid_until IS NULL OR s.valid_until > NOW())
+        AND s.snap_xmin >= COALESCE((SELECT f.xid FROM org_changes_floor f WHERE f.org_key = s.org_key), '0'::xid8)
+        AND NOT ${CHANGED_SINCE("s")}`,
+    [orgId, key, today]);
+  return hit.length ? hit[0].body : null;
+}
+
 async function computeFresh(row) {
   const userId = row.user_id || (await query(
     `SELECT id FROM users WHERE org_id = ? AND deactivated_at IS NULL ORDER BY (role = 'admin') DESC, created_at LIMIT 1`, [row.org_key]))[0]?.id;
@@ -341,4 +348,4 @@ async function housekeep(orgId) {
 }
 function addDaysUtc(n) { const d = new Date(Date.now() + n * 86400000); return d.toISOString().slice(0, 10); }
 
-module.exports = { configure, cached, installTriggers, refreshOrg, scheduleRefresh, checkAll, housekeep, computeFresh, changedSince, stats, FRESH, UNWATCHED };
+module.exports = { configure, cached, storedNow, installTriggers, refreshOrg, scheduleRefresh, checkAll, housekeep, computeFresh, changedSince, stats, FRESH, UNWATCHED };

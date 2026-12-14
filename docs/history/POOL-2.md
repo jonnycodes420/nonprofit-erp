@@ -27,12 +27,16 @@ stored reports computed on the request.
    at 1:19:30, and `GET /donors` closed after 142 ms at 1:25:05.
 3. **Stored reports computed on the request.** A stale stored answer (any change to a table it reads) was recomputed
    on the person's request, 1.9 s each for SYBUNT on the load's 25,000-person org: that was the nightly's p95 miss
-   (31 of 38 SYBUNT asks stored, the other 7 computed). Now server/reports/storedServe.js serves the stored answer
-   with a `storedAnswer` note (stale, computedAt, a sentence) and an `X-Org-Summary: stale` header, and refreshes it in
-   the background (requestLimits.outside: no request place, no limit, not cancelled with the request). A report whose
-   last computation took 400 ms or less waits up to 1.5 s for that refresh, so small orgs read the new figure at once;
-   an ask never stored waits for its first computation. Reports shows "Updating: these figures are from …" and asks
-   again every 3 s until the new answer is in.
+   (31 of 38 SYBUNT asks stored, the other 7 computed). Now server/reports/storedServe.js serves today's stored answer
+   with a `storedAnswer` note (stale, computedAt, a sentence) and `X-Org-Summary: stale`, and asks the worker's
+   refresh for the org (storedRefresh.schedule, folded to one waiting). A report whose last computation took 400 ms or
+   less waits up to 1.5 s for that refresh by reading the store, so small orgs read the new figure at once. Reports
+   shows "Updating: these figures are from …" and asks again every 3 s until the new answer is in.
+   **The first version was wrong, and the load caught it.** It recomputed the answer in the web process
+   (orgSummary.computeFresh runs the route as an in-process request with five places of its own) beside the worker's
+   own refresh of the same answers. The branch's nightly load got about twice as slow on every route, with ten busy
+   answers and the pool full 14.7% of the run against main's 4.8%. A background refresh in the web is still a web
+   request. The web now reads and asks; only the worker computes.
 4. **A blank page stood for "busy".** A read still busy after its one retry reached each screen's catch, and most drew
    their empty state: Donors showed "0 donors" and "No one here yet" under an "All 9,755" tab (reproduced on main's
    build with the read answered busy twice). api.js now announces a read that stays busy or never reaches Steward
