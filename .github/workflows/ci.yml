@@ -91,6 +91,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PUSH_CLASS: ${{ steps.d.outputs.class }}
+          BEFORE: ${{ github.event.before }}
         run: node scripts/ci/tree-already-passed.js
         # The script writes tree/skip/trusted to $GITHUB_OUTPUT and a line to
         # $GITHUB_STEP_SUMMARY saying which run it trusted, or why it did not.

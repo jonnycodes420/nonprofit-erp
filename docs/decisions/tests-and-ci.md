@@ -29,6 +29,8 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   guards, semgrep and the marketing job all passed. On the push to main, `tree-already-passed.js`
   trusts a run only when that run's lane covers the push (the battery covers everything, the
   marketing lane covers marketing and docs, docs covers docs), read from the run's own jobs.
+  A marketing or docs run tested only the change, so it is trusted only when main's own run for the
+  commit the push sits on (`github.event.before`) passed; otherwise main runs the battery.
   docs-only is unchanged. `tests/change-lane.test.js` holds the rule.
 - **A marketing-only merge is not held overnight (FASTLANE-1).** `deploy-staging` asks
   `change-lane.js --since-health` what changed since the commit staging's web serves. When that is
