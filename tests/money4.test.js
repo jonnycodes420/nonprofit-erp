@@ -438,6 +438,30 @@ async function fire(evt) {
     await page.goto(`${APP}/dashboard`).catch(() => {});
     await new Promise(r => setTimeout(r, 800));
     ok("§6 N11 leaving the page (closing the tab, a typed address) with a half-filled New Event asks first (beforeunload)", unloadAsked && /\/app\/events/.test(page.url()), page.url());
+    // FORMS-1 item 1 (fleet passes 66, 108, 146d): the profile's Record a gift lost a typed amount on a refresh. Its
+    // guard took the first 400 ms after opening as "what it opened with" (lib/formDirty.js), so an amount typed at
+    // once was never a change. The form is now a guarded box (lib/formLeave.js): any keystroke in it counts.
+    // Planted defect: "refresh with a typed amount leaves without asking".
+    // Leave the half-filled New Event behind (accept its question), then the gift form's refresh is dismissed again.
+    let acceptUnload = true;
+    page.removeAllListeners("dialog");
+    page.on("dialog", d => { if (d.type() === "beforeunload") unloadAsked = true; (acceptUnload ? d.accept() : d.dismiss()).catch(() => {}); });
+    await page.goto(`${APP}/dashboard`, { waitUntil: "networkidle" }).catch(() => {});
+    acceptUnload = false; unloadAsked = false;
+    const IVY = await person("d_m4t_forms1", "Ivy Formsby");
+    await page.goto(`${APP}/donors/${IVY}`, { waitUntil: "networkidle" });
+    await page.locator("button,[role=tab]", { hasText: /^Giving/ }).first().click();
+    await page.locator("button", { hasText: "+ Add Gift" }).first().click({ timeout: 15000 });
+    const amt = page.locator('[data-testid="dp-gift-amount"]').first();
+    await amt.fill("250", { timeout: 5000 });   // at once, as the fleet types
+    await page.reload().catch(() => {});
+    await new Promise(r => setTimeout(r, 800));
+    ok("§6 FORMS-1 refresh with a typed amount in Record a gift asks first (beforeunload)", unloadAsked, page.url());
+    const still = await amt.inputValue({ timeout: 3000 }).catch(() => null);
+    await page.locator("button", { hasText: /^Cancel$/ }).first().click().catch(() => {});
+    const askedCancel = await page.getByText("Leave without saving?", { exact: true }).first().waitFor({ timeout: 4000 }).then(() => true, () => false);
+    ok("§6 FORMS-1 Cancel on Record a gift with a typed amount asks 'Leave without saving?'", still === "250" && askedCancel, { still, askedCancel });
+    if (askedCancel) await page.getByRole("button", { name: "Keep editing", exact: true }).click();
   } finally { await browser.close(); }
   if (mock) mock.close();
   await closeDb();
