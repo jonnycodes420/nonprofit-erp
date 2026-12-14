@@ -12,7 +12,10 @@ const { ok } = require("../helpers");
 const { run } = require("./lib/org");
 
 run(async () => {
-  const src = fs.readFileSync(path.join(__dirname, "..", "..", "client", "src", "marketing", "pages", "why.jsx"), "utf8");
-  ok("/about no longer says prices are on the website", !/Prices on the website/i.test(src));
-  ok("/about's Honest by default says how a price is given: one call, in writing before signing", /Your price comes from one call with the founder, in writing before you sign\./.test(src));
+  // LANDING-6 (#714) moved /about to front/Inner.jsx (FrontAbout) and says how a price is given on /pricing.
+  const read = (...p) => fs.readFileSync(path.join(__dirname, "..", "..", "client", "src", "marketing", ...p), "utf8");
+  const about = read("front", "Inner.jsx"), pricing = read("pages", "pricing.jsx");
+  ok("/about still draws from front/Inner.jsx", /export function FrontAbout|export const FrontAbout/.test(about) && /What we believe/.test(about));
+  ok("/about no longer says prices are on the website", !/Prices on the website/i.test(about));
+  ok("/pricing says how a price is given: on the call, in writing before signing", /you see the price in writing before you sign\./.test(pricing));
 });
