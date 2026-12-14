@@ -379,7 +379,9 @@ async function reset() {
   // stored total now locks the person in a transaction before it is rewritten
   // (server/donors/donorSummary.js), which is BEGIN, the FOR UPDATE and COMMIT:
   // 48 every run. Without them two gifts at once lost one from the stored total.
-  ok(`§9 the answer waits on the gift, its draft and the card only: at most 48 statements (${n9})`, n9 <= 48, n9);
+  // SAFE-7 (13 Dec): 48 -> 49. The erased-person check (middleware/erasedGuard.js) reads the person the confirm
+  // names once, by id, before any write: one indexed statement, the cost of refusing a write to an erased record.
+  ok(`§9 the answer waits on the gift, its draft and the card only: at most 49 statements (${n9})`, n9 <= 49, n9);
   await api("GET", `/capture/${oc.id}/settled`, tok);
   // SIGNAL-1: the group's starting line comes from the after-change step on the
   // queue, and the confirm was a raw fetch, so drain the queue before reading it.

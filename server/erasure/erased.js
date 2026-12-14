@@ -12,11 +12,11 @@
 const { query } = require("../../db");
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-// The day, as the profile's banner writes it (client lib/money fmtDay): "Dec 10, 2026".
-function erasedDay(at) {
-  if (!at) return "";
-  const s = at instanceof Date ? at.toISOString() : String(at);
-  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+// The day, as the profile's banner writes it (client lib/money fmtDay): "Dec 10, 2026". `day` is the org's own day
+// of the erasure, YYYY-MM-DD, read in SQL (erasedAmong's `day`), never through a Date in this process's zone.
+function erasedDay(day) {
+  if (!day) return "";
+  const m = String(day).match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return "";
   return `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}`;
 }
@@ -30,24 +30,27 @@ const GIFTS_KEPT = "Their gifts stay in your totals because your books must keep
 // Automatic emails, where the radio was.
 const NEVER_INCLUDED = "Never included: this person was erased.";
 
-// The erased_at of the people among `ids` who are erased, in `orgId` (or by id alone when the org is not
-// known yet: ids are random and unique across orgs). A Map id -> erased_at; empty when none is.
+// The day each of `ids` was erased, for those who are: a Map id -> "YYYY-MM-DD" (the org's own day), and the org
+// each belongs to on `.orgs`. ONE indexed read: by id alone (ids are random and unique across orgs), so a write
+// that names no erased person costs one statement; `orgId`, when given, keeps only that org's people.
+const DAY = `to_char(d.erased_at AT TIME ZONE COALESCE(NULLIF(o.timezone, ''), 'America/New_York'), 'YYYY-MM-DD')`;
 async function erasedAmong(ids, orgId) {
   const list = [...new Set((ids || []).filter(x => typeof x === "string" && x.length > 2 && x.length < 80))];
-  if (!list.length) return new Map();
-  const rows = orgId
-    ? await query(`SELECT id, erased_at FROM donors WHERE id = ANY(?) AND org_id = ? AND erased_at IS NOT NULL`, [list, orgId])
-    : await query(`SELECT id, erased_at FROM donors WHERE id = ANY(?) AND erased_at IS NOT NULL`, [list]);
-  return new Map(rows.map(r => [r.id, r.erased_at]));
+  const out = new Map(); out.orgs = new Map();
+  if (!list.length) return out;
+  const rows = await query(`SELECT d.id, d.org_id, ${DAY} AS day FROM donors d LEFT JOIN orgs o ON o.id = d.org_id
+                             WHERE d.id = ANY(?) AND d.erased_at IS NOT NULL`, [list]);
+  for (const r of rows) if (!orgId || r.org_id === orgId) { out.set(r.id, r.day); out.orgs.set(r.id, r.org_id); }
+  return out;
 }
 
-// One person: their erased_at, or null.
+// One person: the day they were erased, or null.
 async function erasedAt(orgId, id) {
   const m = await erasedAmong([id], orgId);
   return m.size ? [...m.values()][0] : null;
 }
 
 // The answer an erased person gets from a surface that describes people (Atlas, Ask, Brief me, Next move).
-const erasedAnswer = at => ({ erased: true, erasedAt: at, sentence: ONLY(at), message: ONLY(at) });
+const erasedAnswer = day => ({ erased: true, erasedOn: day, sentence: ONLY(day), message: ONLY(day) });
 
 module.exports = { erasedDay, ONLY, REFUSAL, GIFTS_KEPT, NEVER_INCLUDED, erasedAmong, erasedAt, erasedAnswer };

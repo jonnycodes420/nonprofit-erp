@@ -964,7 +964,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // with the erasure and no facts; any other question is asked as if no record were open.
   let erasedOnPage = null;
   if (onPage0 && onPage0.erased_at) { erasedOnPage = onPage0; onPage0 = null; }
-  const erasedLine = erasedOnPage && ERASED_ASK.test(text) ? ER.ONLY(erasedOnPage.erased_at) : null;
+  const erasedLine = erasedOnPage && ERASED_ASK.test(text) ? ER.ONLY(await ER.erasedAt(orgId, erasedOnPage.id)) : null;
   const today = await atlasToday(orgId, tz);
   // ATLAS-14: the hard lines, a question about the screen, and a fix, read in code before anything else.
   const ic = await IC.read(req, text, req.body, { query, run, actor, today, org: (await query("SELECT vocabulary_json FROM orgs WHERE id=?", [orgId]))[0] || {} });

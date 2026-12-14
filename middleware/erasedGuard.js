@@ -87,14 +87,17 @@ function erasedGuard() {
       if (isOpen(req.method, path)) return next();
       const ids = personIdsOf(req.method, path, req.body);
       if (!ids.length) return next();
-      // Scoped to the session's org when there is one, so another org's id is never told apart from a missing one.
+      // One read, by id. Only when it finds an erased person is the session's org asked, so another org's id is
+      // never told apart from a missing one (a request with no session is answered for the id alone).
+      const found = await ER.erasedAmong(ids);
+      if (!found.size) return next();
       const orgId = await require("../server/auth/auth").sessionOrgOf(req).catch(() => null);
-      const erased = await ER.erasedAmong(ids, orgId);
-      if (!erased.size) return next();
-      const at = [...erased.values()][0];
+      const ours = orgId ? [...found.keys()].filter(id => found.orgs.get(id) === orgId) : [...found.keys()];
+      if (!ours.length) return next();
+      const at = found.get(ours[0]);
       if (req.audit) req.audit.skip("erased");   // nothing was written
       const sentence = DESCRIBE.test(path) ? ER.ONLY(at) : ER.REFUSAL(at);
-      return res.status(410).json({ error: "erased", code: "erased", erased: true, erasedAt: at, message: sentence, sentence });
+      return res.status(410).json({ error: "erased", code: "erased", erased: true, erasedOn: at, message: sentence, sentence });
     } catch (e) { next(e); }
   };
 }

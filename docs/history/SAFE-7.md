@@ -31,3 +31,8 @@ rule or the same inline fragment beside the query they guard.
 
 **Test.** `tests/fleet/W-1213-Erased-01.test.js`. Planted: the guard's first line `return next();` turned all 19
 route assertions red (17 passed, 23 failed); restored, 40 passed.
+
+**CI, first run.** Three things this build caused, fixed in the same PR: the erased day was read through a Date
+(now `to_char(erased_at AT TIME ZONE <org zone>)` in SQL); capture's confirm budget went 48 → 50 (the guard now costs
+one indexed read by id, and the session's org is asked only when an erased row is found; budget 48 → 49, said beside
+it); the erased view put the profile's marker in the Donors chunk (it is its own lazy chunk now).

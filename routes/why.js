@@ -1010,7 +1010,7 @@ async function askHandler(req, res) {
     const [d] = await query(`SELECT id, name, erased_at FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [String(body.person.donor || ""), orgId]);
     if (!d) return res.status(404).json({ error: "Donor not found" });
     // SAFE-7 item 3: whatever is asked about an erased person, the answer is the erasure and no facts.
-    if (d.erased_at) return res.json({ answered: true, ...ER.erasedAnswer(d.erased_at), question: { key: "person", text: typed || "" }, reasons: [] });
+    if (d.erased_at) return res.json({ answered: true, ...ER.erasedAnswer(await ER.erasedAt(orgId, d.id)), question: { key: "person", text: typed || "" }, reasons: [] });
     const intent = String(body.person.intent || "");
     const campaign = body.person.campaign ? String(body.person.campaign) : null;
     if (["ask", "next", "changed", "stopped", "done", "talked"].includes(intent)) return personAnswer(req, res, { donor: d.id, intent, campaign, typed });

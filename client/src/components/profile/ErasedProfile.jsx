@@ -14,8 +14,8 @@ import { T } from "../shared";
 import { ErasedBanner } from "./ErasedBanner";
 import { ERASED_LABEL } from "../../../../shared/erasedLabel";
 
-// The rail's ground and label, as ProfileRail.jsx draws them. Not imported from there: this renders from the Donors
-// list's own chunk (Donors.jsx), and ProfileRail would pull the whole profile's code into it.
+// The rail's ground and label, as ProfileRail.jsx draws them. Not imported from there: this chunk loads alone
+// (Donors.jsx), and ProfileRail would pull the whole profile's code into it.
 const RAIL = { bg: T.railGreen, text: `var(--rail-text,${T.inkInverse})` };
 const LABEL = { margin: "0 0 8px", fontSize: 12.5, fontWeight: 700, fontVariantCaps: "small-caps", letterSpacing: "0.04em", color: T.gold500, lineHeight: 1.3 };
 const Section = ({ title, testid, children }) => <section data-testid={testid} style={{ padding: "0 0 16px" }}><h4 style={LABEL}>{title}</h4>{children}</section>;
