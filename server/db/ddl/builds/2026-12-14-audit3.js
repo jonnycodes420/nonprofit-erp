@@ -7,7 +7,8 @@
 // request, and is written from some twenty places. So the database records it, once, where every
 // one of them lands: a task inserted with a `system:` creator gets one fin_audit_log row, by that
 // creator, naming the task and its person (changes.record.donor_id, which the audit's person filter
-// reads). Seeded and sample rows are left out: they are fixtures, not work.
+// reads). Seeded and sample rows are left out: they are fixtures, not work (`system:seed…`, `is_sample`, and a
+// session the demo seed marks with `steward.seeding`).
 //
 // A job that closes, voids, reopens or deletes a task does it through some forty statements (most of
 // them closing a Thread step, which the Thread's trigger mirrors onto the task). Inside a background
@@ -28,7 +29,8 @@ async function run(pool) {
       line TEXT;
     BEGIN
       IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
-      IF r.is_sample IS TRUE THEN RETURN NULL; END IF;
+      -- Fixtures, not work: sample rows, and a seed's own session (scripts/ci/seed-demo.js sets it).
+      IF r.is_sample IS TRUE OR current_setting('steward.seeding', true) = 'on' THEN RETURN NULL; END IF;
       IF TG_OP = 'INSERT' THEN
         IF who IS NULL AND NEW.created_by LIKE 'system:%' AND NEW.created_by NOT LIKE 'system:seed%' THEN
           who := NEW.created_by; who_name := COALESCE(NEW.created_by_name, 'Steward');
