@@ -22,6 +22,9 @@ const DOUBLED = /\b([A-Za-z][A-Za-z'’+-]*)\b([\s,;:]+)\1\b/gi;
 // "Walla Walla", a name: both capitalized with only a space between is left alone.
 const isName = (all, gap) => /^\s+$/.test(gap) && all.split(/\s+/).every(w => /^[A-Z]/.test(w));
 
+// "1." "2." … in a numbered list starts the next person's item: a sentence said again there ("Nothing since.") is that
+// person's own fact, not a repeat (ATLAS-23's today list; tests/ask2-plans.test.js §4).
+const isItemMark = p => /^\d{1,2}\.$/.test(String(p || "").trim());
 const keyOf = s => String(s || "").toLowerCase().replace(/[^a-z0-9$%+ ]+/g, " ").replace(/\s+/g, " ").trim();
 // "Donors: each person with …" → its definition part; null for a sentence that isn't one.
 const definitionKey = s => { const m = /^[^:.!?]{1,60}:\s+(.{20,})$/.exec(String(s || "").trim()); return m ? keyOf(m[1]) : null; };
@@ -38,6 +41,7 @@ function tidyLine(line, said = { defs: new Set() }) {
   const parts = foldDoubled(text).split(SENTENCES);
   const seen = new Set(), kept = [];
   for (const p of parts) {
+    if (isItemMark(p)) { for (const k of [...seen]) if (!k.startsWith("def:")) seen.delete(k); kept.push(p); continue; }
     const k = keyOf(p), d = definitionKey(p);
     if (k && seen.has(k)) continue;                 // the same sentence twice in one line
     if (d && (seen.has("def:" + d) || said.defs.has(d))) continue;   // a definition said already
@@ -58,6 +62,7 @@ function repeatsIn(lines) {
     for (const m of String(line).matchAll(DOUBLED)) if (!isName(m[0], m[2])) out.push(`doubled word: "${m[0]}"`);
     const inLine = new Set();
     for (const p of line.split(SENTENCES)) {
+      if (isItemMark(p)) { inLine.clear(); continue; }
       const k = keyOf(p), d = definitionKey(p);
       if (k && inLine.has(k)) out.push(`sentence twice: "${p}"`);
       if (d && defs.has(d)) out.push(`definition twice: "${p}"`);

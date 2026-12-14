@@ -41,7 +41,7 @@ const pad = n => String(n).padStart(2, "0");
   const back = k => { const d = new Date(Date.UTC(Y, now.getUTCMonth(), now.getUTCDate() - k)); const s = d.toISOString().slice(0, 10); return s < `${Y}-01-01` ? `${Y}-01-01` : s; };
 
   const ago = k => new Date(Date.UTC(Y, now.getUTCMonth(), now.getUTCDate() - k)).toISOString().slice(0, 10);   // not held to this year
-  for (const t of ["question_log", "recurring_subscriptions", "gifts", "events", "campaigns", "fin_funds", "donors", "user_sessions", "users"])
+  for (const t of ["voice_memos", "atlas_actions", "agent_instructions", "question_log", "recurring_subscriptions", "gifts", "events", "campaigns", "fin_funds", "donors", "user_sessions", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
   // FIX-49: Ask's "this year" and "last year" are the org's own year. The
@@ -236,7 +236,7 @@ const pad = n => String(n).padStart(2, "0");
   } finally {
     child.kill();
     mock.close();
-    for (const t of ["question_log", "recurring_subscriptions", "gifts", "events", "campaigns", "fin_funds", "donors", "user_sessions", "users"])
+    for (const t of ["voice_memos", "atlas_actions", "agent_instructions", "question_log", "recurring_subscriptions", "gifts", "events", "campaigns", "fin_funds", "donors", "user_sessions", "users"])
       await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
     await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
     summary();
