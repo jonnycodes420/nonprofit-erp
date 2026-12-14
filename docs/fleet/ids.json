@@ -3364,6 +3364,14 @@
    "test": "tests/fleet/W-1213-Erased-01.test.js",
    "words": "An erased person is reachable and actionable through the profile, top search, the report builder, Reports Ask, and Atlas",
    "why": "One server check refuses every write or send naming an erased person (410); Atlas, Ask and Brief me say only that they were erased; no search, report or suggestion finds them; the profile shows the erasure and one line about the money"
+  },
+  {
+   "id": "W-1210-Settings-01",
+   "status": "fixed",
+   "build": "HONEST-12",
+   "test": "tests/fleet/W-1210-Settings-01.test.js",
+   "words": "Changing the donor label (donors to supporters) does not persist: the preset and typing both revert on reload, and even the page's Save button, which shows 'Saved.' and survives an immediate reload, reverts after navigating to Donors and back. The Donors page never showed 'supporters' anywhere.",
+   "evidence": ".claude/reports/HONEST-12.md"
   }
  ]
 }

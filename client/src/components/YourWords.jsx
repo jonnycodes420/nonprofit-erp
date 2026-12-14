@@ -14,6 +14,7 @@ import { T, activeMark, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { VOCAB_DEFAULTS, MONTH_NAMES } from "../../../shared/vocabulary";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import { useDirtyGuard } from "../lib/dirtyGuard";
 
 export function YourWords({ mode = "settings", onDone, onClose }) {
   const firstRun = mode === "first-run";
@@ -22,9 +23,13 @@ export function YourWords({ mode = "settings", onDone, onClose }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState(false);
+  // HONEST-12 item 1 (W-1210-Settings-01): a preset pressed or a word typed is not saved until Save, and a reload
+  // or a rail link threw it away without a word. What the server holds is `held`; anything else asks first.
+  const [held, setHeld] = useState(null);
+  useDirtyGuard(!firstRun && held !== null && JSON.stringify(v) !== JSON.stringify(held));
 
   useEffect(() => {
-    apiFetch("/org/vocabulary").then(r => { setData(r); setV({ ...VOCAB_DEFAULTS, ...r.vocabulary }); }).catch(() => {});
+    apiFetch("/org/vocabulary").then(r => { const now = { ...VOCAB_DEFAULTS, ...r.vocabulary }; setData(r); setV(now); setHeld(now); }).catch(() => {});
   }, []);
 
   const set = (k, val) => { setV(p => ({ ...p, [k]: val })); setSaved(false); };
@@ -36,6 +41,7 @@ export function YourWords({ mode = "settings", onDone, onClose }) {
     try {
       const body = skip ? { skip: true } : v;
       const r = await apiFetch("/org/vocabulary", { method: "PUT", body: JSON.stringify(body) });
+      if (!skip) { const now = { ...VOCAB_DEFAULTS, ...r.vocabulary }; setV(now); setHeld(now); }
       setSaved(true);
       onDone?.(r.vocabulary);
       if (firstRun) onClose?.();

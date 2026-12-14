@@ -27,11 +27,7 @@ export async function thanksAnswer({ taskId = null, threadId = null }) {
   let q = null;
   try { q = await apiFetch(path); } catch { return {}; }
   if (!q || !q.ask) return {};
-  const { askConfirm } = await import("../components/ConfirmDialog");
-  const a = await askConfirm({ title: q.title, body: q.sentence, yes: q.yes, alt: q.alt, no: "Cancel" });
-  if (a === true) return { thanks: "elsewhere" };
-  if (a === "alt") return { thanks: "not_needed" };
-  return null;
+  return askThanks(q);
 }
 
 // "Done: Ask about the gala?" keeps its own mark; only a bare title gets a full stop.
@@ -40,12 +36,18 @@ export const doneWords = title => `Done: ${String(title || "").trim()}${/[.?!]$/
 export const completeCall = (id, done, extra = {}) =>
   apiFetch(`/tasks/${encodeURIComponent(id)}/complete`, { method: "POST", body: JSON.stringify({ ...extra, done }) });
 
-export async function completeTask(t, { after = null, undo = true } = {}) {
+export async function completeTask(t, { after = null, undo = true, answered = null } = {}) {
   let row;
-  const thanks = await thanksAnswer({ taskId: t.id });
+  const thanks = answered || await thanksAnswer({ taskId: t.id });
   if (!thanks) return { cancelled: true };
   try { row = await completeCall(t.id, true, thanks); }
   catch (e) {
+    // HONEST-12 item 4: the question could not be read first; the server's refusal carries it.
+    if (e && e.error === "needs_thanks" && e.question) {
+      const again = await askThanks(e.question);
+      if (!again) return { cancelled: true };
+      return completeTask(t, { after, undo, answered: again });
+    }
     if (e && e.error === "needs_outcome") return { needsOutcome: true, kind: e.kind || null, sentence: e.sentence || null };
     throw e;
   }
@@ -56,4 +58,33 @@ export async function completeTask(t, { after = null, undo = true } = {}) {
     undoAction: async () => { const r = await completeCall(t.id, false); if (after) await after(); return r; },
   }, t.title);
   return { ok: true, row };
+}
+
+// HONEST-12 item 4 (fleet: "Mark task done clears the draft without asking 'were they thanked?'"). The profile
+// rail's Mark done posted the step's Done with no answer, so the server read "thanked" and took the draft out
+// unasked. Every Done on a next step comes here: the question first, then the Done, with the same Undo as Home's.
+// The server refuses an unanswered Done on a thank-you that waits (409 needs_thanks, server/thanks/doneUndo.js);
+// if the question could not be read first, that refusal carries it, and it is asked then.
+export async function doneStep({ threadId, label, after = null }) {
+  const path = `/threads/${encodeURIComponent(threadId)}/done`;
+  let thanks = await thanksAnswer({ threadId });
+  if (!thanks) return { cancelled: true };
+  let r;
+  try { r = await apiFetch(path, { method: "POST", body: JSON.stringify(thanks) }); }
+  catch (e) {
+    if (!(e && e.error === "needs_thanks" && e.question)) throw e;
+    thanks = await askThanks(e.question);
+    if (!thanks) return { cancelled: true };
+    r = await apiFetch(path, { method: "POST", body: JSON.stringify(thanks) });
+  }
+  if (after) await after();
+  offerUndo({ listed: true, message: `Done: ${label}`,
+    undoAction: async () => { const u = await apiFetch(path, { method: "POST", body: JSON.stringify({ done: false }) }); if (after) await after(); return u; } }, label);
+  return { ok: true, row: r };
+}
+
+async function askThanks(q) {
+  const { askConfirm } = await import("../components/ConfirmDialog");
+  const a = await askConfirm({ title: q.title, body: q.sentence, yes: q.yes, alt: q.alt, no: "Cancel" });
+  return a === true ? { thanks: "elsewhere" } : a === "alt" ? { thanks: "not_needed" } : null;
 }

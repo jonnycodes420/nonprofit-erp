@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1910 routes · 286 screens · 0 Two sources rows
+1910 routes · 285 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -437,7 +437,7 @@ None.
 | `GET /legal/dpa` | `server/boot/steps-2.js` | the handler itself |
 | `GET /legal/dpa.pdf` | `server/boot/steps-2.js` | the handler itself |
 | `GET /ready` | `server/boot/steps-2.js` | the handler itself |
-| `GET /status/summary` | `server/boot/steps-2.js` | `server/admin/statusDips.js` dipsOf()<br>`server/admin/statusHeading.js` firstOfAll(), heartbeatOf(), markSilent(), serviceGapSentence(), statusHeading()<br>→ `shared/numbers/money.js` |
+| `GET /status/summary` | `server/boot/steps-2.js` | `server/admin/statusDips.js` barWords(), dipsOf()<br>`server/admin/statusHeading.js` firstOfAll(), heartbeatOf(), markSilent(), serviceGapSentence(), statusHeading()<br>→ `shared/numbers/money.js` |
 
 ## dataHealth
 
@@ -2102,7 +2102,7 @@ None.
 | `GET /threads/:id/calendar` | `server/tasks/routes.js` | the handler itself |
 | `GET /threads/:id/calendar.ics` | `server/tasks/routes.js` | the handler itself |
 | `POST /threads/:id/dismiss` | `server/tasks/routes.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `POST /threads/:id/done` | `server/tasks/threadDone.js` | `server/effects/planEffects.js` advanceWithEffects(), reverseForThread()<br>`server/effects/writeEffects.js` begin(), finish(), keptSentence()<br>`server/thanks/thankPair.js` afterDone(), afterUndone()<br>→ `shared/numbers/giftText.js`, `shared/numbers/refunds.js`, `shared/numbers/thanks.js` |
+| `POST /threads/:id/done` | `server/tasks/threadDone.js` | `server/effects/planEffects.js` advanceWithEffects(), reverseForThread()<br>`server/effects/writeEffects.js` begin(), finish(), keptSentence()<br>`server/thanks/doneUndo.js` askFirst(), door()<br>`server/thanks/thankPair.js` afterDone(), afterUndone()<br>→ `shared/numbers/giftText.js`, `shared/numbers/refunds.js`, `shared/numbers/thanks.js` |
 | `GET /threads/health` | `server/tasks/routes.js` | the handler itself |
 | `POST /threads/plan` | `server/tasks/routes.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 
@@ -2502,7 +2502,6 @@ None.
 | `client/src/components/profile/useProfileFiles.jsx` | `DELETE /materials/:id`, `DELETE /threads/:id`, `POST /donors/:id/your-page-link`, `POST /threads/:id/dismiss`, `PUT /threads/:id` |
 | `client/src/components/profile/useProfileGiving.jsx` | `DELETE /gifts/:id`, `DELETE /planned-gifts/:id`, `DELETE /pledges/:id`, `GET /campaigns`, `GET /donors/:id/journey-preview`, `GET /donors/:id/materials`, `GET /donors/:id/memberships`, `GET /donors/:id/plan`, `GET /donors/:id/planned-gifts`, `GET /donors/:id/pledges`, `GET /donors/:id/receipts`, `GET /fundraising/campaigns`, `GET /gifts/:id/custom-fields`, `GET /gifts/:id/extras`, `GET /journeys`, `POST /campaigns`, `POST /donors/:id/gifts`, `POST /donors/:id/materials`, `POST /donors/:id/memberships`, `POST /donors/:id/plan`, `POST /donors/:id/planned-gifts`, `POST /donors/:id/pledges`, `POST /fundraising/campaigns`, `POST /journeys/:id/apply`, `POST /journeys`, `POST /pledges/:id/resend`, `POST /receipts/:id/void`, `PUT /gifts/:id/custom-fields`, `PUT /gifts/:id/extras`, `PUT /gifts/:id`, `PUT /planned-gifts/:id`, `PUT /pledges/:id` |
 | `client/src/components/profile/useProfilePipeline.jsx` | `DELETE /donors/:id/designations/:kind`, `DELETE /donors/:id`, `DELETE /households/:id`, `DELETE /interactions/:id`, `GET /donors/:id/designations`, `GET /donors/:id/fund-affinity`, `GET /donors/:id/journeys`, `GET /donors/:id/materials`, `GET /donors/:id/plan`, `GET /donors/:id/planned`, `GET /donors/:id/pledges`, `GET /donors/:id`, `GET /households/:id`, `GET /households`, `POST /donors/:id/designations`, `POST /donors/:id/interactions`, `POST /donors/:id/materials`, `POST /donors/:id/plan`, `POST /donors/:id/pledges`, `POST /households`, `POST /pipeline/add`, `PUT /donors/:id`, `PUT /households/:id`, `PUT /interactions/:id` |
-| `client/src/components/profile/useProfileRail.jsx` | `POST /threads/:id/done` |
 | `client/src/components/profile/useProfileRecord.jsx` | `DELETE /donor-relationships/:id`, `DELETE /donors/:id`, `GET /custom-fields`, `GET /donors/:id/custom-fields`, `GET /donors/:id/events`, `GET /donors/:id/relationship`, `GET /donors/:id/relationships`, `GET /donors/:id`, `GET /sequences`, `GET /threads`, `POST /custom-fields`, `POST /donors/:id/erase`, `POST /donors/:id/relationships`, `POST /donors/:id/score`, `POST /sequences`, `PUT /donor-relationships/:id`, `PUT /donors/:id/custom-fields`, `PUT /donors/:id` |
 | `client/src/components/ProfileRail.jsx` | `GET /donors/:id/blocked-mail`, `GET /thank-yous`, `POST /donors/:id/auto-email`, `POST /donors/:id/blocked-mail/:bid/send`, `POST /thank-yous/:id/opened` |
 | `client/src/components/ProfileStatus.jsx` | `GET /donors/:id/status` |

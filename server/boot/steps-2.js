@@ -700,6 +700,7 @@ app.get("/status/summary", wrap(async (req, res) => {
   for (const s of services) {
     s.gap = SH.serviceGapSentence(s, lastDay);
     s.dips = DIPS.dipsOf(s.days, s.causes, { lastDay });   // HONEST-10 item 1: every dip says why
+    for (const d of s.days) d.words = DIPS.barWords(d);    // HONEST-12 item 3: the bar's words, from the rule the dips read
     delete s.causes;
   }
   SH.markSilent(services, Date.now());   // SAFE-3 item 1: nothing measured in over a day is "Silent for N days"

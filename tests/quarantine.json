@@ -21,7 +21,7 @@
   },
   {
    "suite": "import-systems",
-   "cause": "\"Totals agree, 1 differ\": a per-line read probably runs before the import's queued recent gifts are written; needs the queue drained before the check, unconfirmed (5 retry-only passes in the 14 days to Dec 7)",
+   "cause": "\"Totals agree, 1 differ\" (5 retry-only passes in the 14 days to Dec 7). Read on Dec 13 (run 49208715112, §2 donorperfect): Steward's side was right ($6,430,325.26, the file's §1 total) and the check page's Your file side over-read by $599,413.78, so it is the file-side figure, not the recent-gift queue. Tagged @no-retry: its ~18-minute retry overran the 45-minute shard",
    "added": "2026-12-07",
    "until": "2026-12-21"
   },

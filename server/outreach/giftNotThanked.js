@@ -15,20 +15,26 @@
 const { THANKED_BOX_SET, thankedBoxArgs } = require("../donors/giftThankedBox");
 
 function makeNotThanked({ query, run, unsend }) {
-  return async function notThanked(orgId, giftId, who) {
+  return async function notThanked(orgId, giftId, who, req = null) {
     const [g] = await query("SELECT id, donor_id, amount, thanked_at FROM gifts WHERE id=? AND org_id=?", [giftId, orgId]);
     if (!g || !(Number(g.amount) > 0)) return { status: 404, body: { error: "Gift not found" } };
     const drafts = await query(
-      `SELECT id, sent_at, skipped_at FROM thank_you_drafts
+      `SELECT id, sent_at, skipped_at, retired_reason FROM thank_you_drafts
         WHERE org_id=? AND (gift_id=? OR ? = ANY(also_gift_ids)) AND (sent_at IS NOT NULL OR skipped_at IS NOT NULL)`,
       [orgId, giftId, giftId]);
+    // HONEST-12 item 4: a draft that a task's or step's Done took out of the queue comes back with that task or step,
+    // as the Done's own Undo brings it back (thanks/doneUndo.js): the task opens again, not only the draft.
+    const back = req ? await require("../thanks/doneUndo").reopenDones({ query }, req, drafts.filter(d => !d.sent_at && d.retired_reason).map(d => d.id))
+      : { reopened: 0, kept: [] };
     for (const d of drafts) {
       if (d.sent_at) await unsend(orgId, d.id, { anyAge: true });
-      else await run("UPDATE thank_you_drafts SET skipped_at=NULL WHERE id=? AND org_id=? AND sent_at IS NULL", [d.id, orgId]);
+      else await run("UPDATE thank_you_drafts SET skipped_at=NULL, skipped_by=NULL, skipped_by_name=NULL, retired_reason=NULL WHERE id=? AND org_id=? AND sent_at IS NULL", [d.id, orgId]);
     }
     await run(`UPDATE gifts SET ${THANKED_BOX_SET} WHERE id=? AND org_id=?`, [...thankedBoxArgs(false, who), giftId, orgId]);
     return { status: 200, body: { ok: true, giftId, draftsBack: drafts.length, donorId: g.donor_id,
-      sentence: drafts.length ? "Marked not thanked. Its thank-you is waiting again." : "Marked not thanked." } };
+      reopened: back.reopened,
+      sentence: (drafts.length ? `Marked not thanked. Its thank-you is waiting again${back.reopened ? ", and its task is open again" : ""}.` : "Marked not thanked.")
+        + (back.kept.length ? " " + back.kept.join(" ") : "") } };
   };
 }
 

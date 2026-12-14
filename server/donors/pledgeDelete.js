@@ -12,11 +12,13 @@
 "use strict";
 
 // SQL: payments applied to pledge rows, by pledge (args: org, org, pledge ids). A payment is a gift
-// naming the pledge, or a paid installment.
-const PAID_N_SQL = `SELECT x.pledge_id, SUM(x.n)::int AS n FROM (
-    SELECT pledge_id, COUNT(*)::int AS n FROM gifts WHERE org_id = ? AND pledge_id = ANY(?::text[]) GROUP BY pledge_id
-    UNION ALL
-    SELECT pledge_id, COUNT(*)::int FROM pledge_installments WHERE org_id = ? AND pledge_id = ANY(?::text[]) AND paid_gift_id IS NOT NULL GROUP BY pledge_id
+// naming the pledge, or a paid installment. HONEST-12 item 5: one gift is one payment, counted once. A gift
+// that pays an installment both names the pledge and is the installment's paid_gift_id, so the two counts
+// were added and three gifts read "6 payments". An installment paid by a gift that is gone still counts.
+const PAID_N_SQL = `SELECT x.pledge_id, COUNT(DISTINCT x.gift_id)::int AS n FROM (
+    SELECT pledge_id, id AS gift_id FROM gifts WHERE org_id = ? AND pledge_id = ANY(?::text[])
+    UNION
+    SELECT pledge_id, paid_gift_id FROM pledge_installments WHERE org_id = ? AND pledge_id = ANY(?::text[]) AND paid_gift_id IS NOT NULL
   ) x GROUP BY x.pledge_id`;
 
 // The sentence that says why this pledge stays, or null when it can be deleted.
