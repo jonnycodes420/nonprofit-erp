@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1910 routes · 286 screens · 0 Two sources rows
+1912 routes · 286 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1967,6 +1967,8 @@ None.
 | `GET /pictures/:kind/:id` | `server/shared/pictures.js` | the handler itself |
 | `PUT /pictures/:kind/:id` | `server/shared/pictures.js` | `routes/stockPhotos.js` isStockUrl() |
 | `POST /pictures/upload` | `server/shared/pictures.js` | the handler itself |
+| `GET /test/shared-lock/hold` | `server/shared/testPlants.js` | the handler itself |
+| `GET /test/shared-lock/wait` | `server/shared/testPlants.js` | the handler itself |
 | `GET /test/slow-sql` | `server/shared/testPlants.js` | the handler itself |
 
 ## sheetImport

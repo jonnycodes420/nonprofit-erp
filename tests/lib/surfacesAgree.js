@@ -171,9 +171,14 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   // up to twice, a second apart. A busy answer is the server saying "not now", never a disagreement.
   const pause = ms => new Promise(r => setTimeout(r, ms));
   const isBusy = (status, body) => status === 503 && !!body && body.code === "busy";
+  // POOL-2 item 3: a stored report answered "being brought up to date" (storedAnswer.stale: its stored
+  // figures, while the worker recomputes them) is read again, as Reports does, until it is current. The
+  // stale one says so on the page; what is compared is the answer once it is current.
+  const isStale = (body) => !!body && !!body.storedAnswer && body.storedAnswer.stale === true;
   const get = async (path) => {
-    for (let i = 0; ; i++) {
+    for (let i = 0, stale = 0; ; i++) {
       const r = await H.api("GET", path, token);
+      if (isStale(r.body) && stale < 20) { stale++; i--; await pause(1000); continue; }
       if (!isBusy(r.status, r.body) || i >= 2) return r.body;
       await pause(1000);
     }
