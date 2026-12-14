@@ -1172,7 +1172,9 @@ async function givingSideAndPhoneSayNothingWrong(browser) {
     const said = await walk(PUBLIC, w, false);
     if (w === 390) {
       ok("§sweep6 after a monthly checkout, an org that does not email receipts is not made to promise one", !/receipt/i.test(said["thank-you, monthly"] || ""), (said["thank-you, monthly"] || "").slice(0, 200));
-      ok("§sweep6 after a one-time gift the thank-you still says a receipt is coming (Stripe sends one)", /receipt/i.test(said["thank-you, one-time"] || ""), (said["thank-you, one-time"] || "").slice(0, 200));
+      // HONEST-12: the Stripe receipt line shows only when Steward has asked Stripe and Stripe will send one;
+      // a thank-you with no checkout session to ask promises nothing (tests/parity4-started.test.js §7b holds the yes case).
+      ok("§sweep6 after a one-time gift with no checkout session to ask, the thank-you promises no receipt", /Your gift to/.test(said["thank-you, one-time"] || "") && !/receipt/i.test(said["thank-you, one-time"] || ""), (said["thank-you, one-time"] || "").slice(0, 200));
       ok("§sweep6 a membership checkout comes back to a welcome to membership, not to \"your gift\"",
          /You are a member of/.test(said["welcome, membership"] || "") && !/Your gift to/i.test(said["welcome, membership"] || "") && !/receipt/i.test(said["welcome, membership"] || ""), (said["welcome, membership"] || "").slice(0, 200));
     }
