@@ -113,7 +113,7 @@ export function FrontHelp() {
       <article className="card c1" style={{ "--i": 0 }} data-rv>
         <div className="txt">
           <h3 className="sf">The CRM</h3>
-          <p>A state-of-the-art CRM with every donor, gift and conversation in one place. Each morning Steward names the few people who need you today, with the reason beside every name.</p>
+          <p>A state-of-the-art CRM with every donor, gift and conversation in one place. Every morning Steward names the few people who need you today, with the reason beside every name.</p>
           <ul><li>A managed, white-glove migration: we move your records in for you</li><li>Thank-you notes and receipts drafted, sent by you</li><li>Reports your board can read in a minute</li></ul>
         </div>
         <div className="vis">

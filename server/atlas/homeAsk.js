@@ -14,15 +14,34 @@ const selfGet = req => async path => {
   return { status: r.status, body };
 };
 
+// ATLAS-23 item 1 · ONE SHAPE FOR AN ANSWER ATLAS'S CODE WROTE. Reports' Ask panel draws `sentenceParts` and `counted`;
+// this bridge sent `sentence` alone, so "What is our lifetime total giving, all time?" showed "Answer ready" over nothing
+// and a bare "Counted:" (Jarvis, 9 to 10 Dec). The line is Atlas's, word for word: its sentence first, and what it says
+// after "Counted:" is the answer's Counted line. A line that states no count of its own says whose reader it is.
+// ATLAS-23 item 3: and it says what "this year" is (thisYear.js), the span every answer in the conversation uses.
+const COUNTED_SAID = "The same reader the Atlas panel uses, from the rows on your screens.";
+const yearSaid = async req => {
+  const y = await require("./thisYear").yearSpan(require("../../db").query, req.user.orgId).catch(() => null);
+  return y ? `"This year" is ${y.label.replace(/^this year \((.+)\)$/, "$1")}, your organization's year. ` : "";
+};
+function askShape(line, people, extra = {}) {
+  const at = String(line).indexOf(" Counted: ");
+  const head = at > 0 ? String(line).slice(0, at) : String(line), tail = at > 0 ? String(line).slice(at + 10).trim() : "";
+  const { yearWords = "", ...rest } = extra;
+  extra = rest;
+  return { answered: true, kind: "answer", sentence: line, sentenceParts: [head], figures: {}, counted: tail || `${yearWords}${COUNTED_SAID}`,
+    people: (people || []).filter(p => p && p.donorId).map(p => ({ donorId: p.donorId, name: p.name, cents: 0 })), sentenceSource: "template", template: line, aiOff: false, ...extra };
+}
+
 // /ask: "What should I do today?" as an Ask answer ({ answered, sentence, who }), or null when it isn't that question.
 async function todayAnswer(req, typed) {
   const T = require("./todayAsk");
   if (!T.read(typed)) return null;
   const out = await T.run({ kind: "today_plan" }, { get: selfGet(req) });
   const people = (out.answer && out.answer.people) || [];
-  return { answered: true, kind: "answer", question: { text: typed }, sentence: out.line, sentenceSource: "template", template: out.line, aiOff: false,
+  return askShape(out.line, people, { yearWords: await yearSaid(req), question: { text: typed },
     reasons: [], who: people.map(p => ({ donorId: p.donorId, name: p.name, reason: p.reason })), step: null,
-    cantSee: "Steward proposes; nothing here is done until you do it." };
+    cantSee: "Steward proposes; nothing here is done until you do it." });
 }
 
 // /why/ask retention: the sentence is retentionAsk's (the Reports figure with its definition, a year earlier by the
@@ -60,15 +79,38 @@ async function codeAnswer(req, typed, { query, first = false }) {
     await require("./rowsSteps").run(steps[0], { log, save: async (id, ans) => { answer = ans; }, get, query, orgId, parse: x => (typeof x === "string" ? JSON.parse(x) : x), role: req.user.role });
   } else if (!steps) {
     const CA = require("./campaignAsk");
-    const st = await CA.read(typed, { query, orgId }).catch(() => null);
+    const st = (await CA.read(typed, { query, orgId }).catch(() => null)) || (await CA.readBrief(typed, { query, orgId }).catch(() => null));   // ATLAS-23 item 2
     const one = Array.isArray(st) ? (st.length === 1 ? st[0] : null) : st;
     // A campaign she named and the org has; a missing one is Ask's own "no fund called …".
     if (one && one.kind === "campaign_ask" && one.id) { const o = await CA.run(one, { query, orgId, get }); out = { line: o.line }; answer = o.answer || null; }
   }
   if (!out || !out.line || /^I couldn't read that just now/.test(out.line)) return null;
-  return { answered: true, kind: "answer", question: { text: typed }, sentence: out.line, sentenceSource: "template", template: out.line, aiOff: false,
-    reasons: [], who: (answer && Array.isArray(answer.people) ? answer.people : []).map(p => ({ donorId: p.donorId, name: p.name, reason: p.reason || p.amount || "" })),
-    step: null, atlas: answer ? { type: answer.type, topic: answer.topic || null } : null, followUps: [] };
+  const people = answer && Array.isArray(answer.people) ? answer.people : [];
+  return askShape(out.line, people, { yearWords: await yearSaid(req), question: { text: typed },
+    reasons: [], who: people.map(p => ({ donorId: p.donorId, name: p.name, reason: p.reason || p.amount || "" })),
+    step: null, atlas: answer ? { type: answer.type, topic: answer.topic || null } : null, followUps: [] });
 }
 
-module.exports = { todayAnswer, retentionSentence, dropRate, selfGet, codeAnswer };
+// ATLAS-23 item 4 on the Ask box: a name alone is Atlas's "Tell me about" answer (bareName.js), word for word, or
+// several people each with their lifetime. Null when the words aren't a name on file.
+async function nameAnswer(req, typed, { query }) {
+  const BN = require("./bareName");
+  const words = BN.nameWords(typed);
+  if (!words) return null;
+  const orgId = req.user.orgId, vis = require("../auth/portfolio").visibleSql(req, "d");
+  const like = `%${String(words).replace(/[\\%_]/g, m => "\\" + m)}%`;
+  const all = await query(`SELECT d.id, d.name FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.name ILIKE ?${vis.sql} LIMIT 200`, [orgId, like, ...vis.args]);
+  const st = BN.read(typed, all);
+  if (!st) return null;
+  if (st[0].kind === "bare_name") {
+    const o = await BN.runMany(st[0], { query, orgId });
+    return askShape(o.line, o.answer.people, { yearWords: await yearSaid(req), question: { text: typed }, reasons: [], who: [], step: null, atlas: { type: "choices", topic: "person" }, followUps: o.answer.options.map(x => x.ask) });
+  }
+  const OT = require("../../shared/numbers/orgTime");
+  const [o] = await query(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
+  const pa = await require("./answers").personAnswer({ query, orgId, donorId: st[0].exactId, today: OT.orgToday(o || {}) });   // ORG_TZ_SEAM_OK
+  if (!pa) return null;
+  return askShape(pa.spoke, [{ donorId: pa.donorId, name: pa.name }], { yearWords: await yearSaid(req), question: { text: typed }, reasons: [], who: [], step: null, atlas: { type: "person", topic: null }, followUps: [] });
+}
+
+module.exports = { nameAnswer, todayAnswer, retentionSentence, dropRate, selfGet, codeAnswer, askShape, COUNTED_SAID };

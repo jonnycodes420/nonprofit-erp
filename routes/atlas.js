@@ -793,6 +793,12 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
             : `I couldn't link ${first(nm(id))} and ${first(nm(st.otherId))}: ${(r.body && r.body.error) || "it did not go through"}.` });
         break;
       }
+      case "bare_name": {   // ATLAS-23 item 4: several people by the name she said, each with their lifetime
+        const o23 = await require("../server/atlas/bareName").runMany(st, { query, orgId });
+        const aid23 = await log({ kind: "answer", state: "done", line: o23.line });
+        if (o23.answer) await saveAnswer(orgId, m.id, aid23, o23.answer);
+        break;
+      }
       case "campaign_ask": {   // ATLAS-11 item 1: Home's own card for the goal she named
         const o11 = await CA.run(st, { query, orgId, get: p => asHer(req, "GET", p) });
         const aid11 = await log({ kind: "answer", state: "done", line: o11.line, ...(o11.link ? { link: o11.link } : {}) });
@@ -988,7 +994,9 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk). ATLAS-17: another org named (otherOrg.js).
   const other = pageNo || inCtx || group ? null : await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) });
   const early = pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : fp && fp.ask ? [{ kind: "cant_know", line: fp.ask, words: text }] : inCtx ? inCtx : group ? null : other ? [other] : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
-    || (SN.read(text) ? [SN.read(text)] : null) || BA.read(text, await all.catch(() => [])) || await answeredInCode(orgId, text, { today, all }));
+    || await CA.readBrief(text, { query, orgId, all: await all.catch(() => []) })   // ATLAS-23 item 2: a briefing on a campaign or fund
+    || (SN.read(text) ? [SN.read(text)] : null) || BA.read(text, await all.catch(() => [])) || require("../server/atlas/bareName").read(text, await all.catch(() => []))   // ATLAS-23 item 4: a name alone
+    || await answeredInCode(orgId, text, { today, all }));
   const read = group ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: [group], code: true }
     : early ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: early, code: true }
     : await readSteps(orgId, text, { today, onPage: onPage ? onPage.name : null, gateP: req.atlasCtx.gate });

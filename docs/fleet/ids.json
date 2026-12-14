@@ -3348,6 +3348,14 @@
    "test": "tests/fleet/W-1209-Setup-01.test.js",
    "words": "QuickBooks setup step 7 marked done with no QuickBooks connection",
    "why": "One QuickBooks rule for Setup, its data and its signals"
+  },
+  {
+   "id": "W-1210-Reports-01",
+   "status": "fixed",
+   "build": "ATLAS-23",
+   "test": "tests/fleet/W-1210-Reports-01.test.js",
+   "words": "Reports Ask returns an empty Answer ready with a bare Counted: for the lifetime question",
+   "why": "The bridge answers in the panel's shape, and the panel never says Answer ready over a reply with no sentence"
   }
  ]
 }

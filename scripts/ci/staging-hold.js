@@ -3,6 +3,7 @@
 // window, hold instead (scripts/lib/stagingWindow.js says why and how).
 //
 // Writes `deploy=true|false` to $GITHUB_OUTPUT and one line to the job summary.
+// Writes `backend=true|false` too (FASTLANE-1): false when only the frontend goes now.
 // On a hold it marks the commit `staging/deploy` pending "Held until 3:15 AM ET",
 // which /ops's Ship card lists. A commit that deploy-staging-release has marked
 // `staging/deploy` "Released …" deploys whatever the clock says (that is its
@@ -35,14 +36,16 @@ if (require.main === module) {
   if (!REPO || !SHA) { console.error("staging-hold: GITHUB_REPOSITORY and GITHUB_SHA are required"); process.exit(2); }
   const now = process.env.STAGING_HOLD_NOW ? new Date(process.env.STAGING_HOLD_NOW) : new Date();
   let d;
-  try { d = W.decideHold({ now, window: process.env.STAGING_WALK_WINDOW, released: released() }); }
+  const frontendOnly = process.env.FRONTEND_ONLY === "true";   // FASTLANE-1 (change-lane.js --since-health)
+  try { d = W.decideHold({ now, window: process.env.STAGING_WALK_WINDOW, released: released(), frontendOnly }); }
   catch (e) { console.error(`::error::${e.message}`); process.exit(1); }
   say(d.line);
-  if (d.hold) {
+  if (d.hold || !d.backend) {
     const url = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${REPO}/actions/runs/${process.env.GITHUB_RUN_ID || ""}`;
     try { gh(`repos/${REPO}/statuses/${SHA}`, "-f", "state=pending", "-f", `context=${W.HELD_CONTEXT}`,
-      "-f", `description=Held until ${d.until} (overnight walk)`, "-f", `target_url=${url}`); }
+      "-f", `description=${d.hold ? "Held" : "Frontend deployed; web and worker held"} until ${d.until} (overnight walk)`, "-f", `target_url=${url}`); }
     catch (e) { console.log(`could not mark the commit held (${String(e.message).split("\n")[0]}); the release still finds it`); }
   }
   output("deploy", d.hold ? "false" : "true");
+  output("backend", d.backend ? "true" : "false");
 }
