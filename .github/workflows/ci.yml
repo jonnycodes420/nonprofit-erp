@@ -446,7 +446,11 @@ jobs:
     runs-on: ubuntu-24.04
     # FLAKE-1: 45, not 25, so the Playwright step's three attempts fit inside
     # the job; a shard that installs on the first try takes what it always did.
-    timeout-minutes: 45
+    # 70, not 45: a shard now runs 30-41 min, and a retry of smoke-walk (~20 min)
+    # or fleet (~15) ran past 45. The job was cancelled before it wrote a result,
+    # so the gate saw DEAD and could not name the suite or apply its quarantine
+    # (#729 run 49212249639 shard 3, main 6470361b shard 4 on quarantined fleet).
+    timeout-minutes: 70
     needs: [tree-check, plan]
     if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing'
     strategy:
