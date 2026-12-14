@@ -842,7 +842,8 @@ function families(S) {
     for (const id of [m1, m2]) await gift(id, 2686.20, day);
     const dis = await api("POST", "/data-health/pairs/dismiss", F.tok, { a: m1, b: m2 });
     // A record whose second email and mobile repeat its first (a merge keeps the other record's email as the second).
-    await made("Tamsin Echoway", { email: "tamsin.echoway@fixture.invalid", email2: "Tamsin.Echoway@fixture.invalid", phone: "251-555-0142", mobile: "(251) 555-0142" });
+    const te = await made("Tamsin Echoway", { email: "tamsin.echoway@fixture.invalid", phone: "251-555-0142" });
+    await q(`UPDATE donors SET email2='Tamsin.Echoway@fixture.invalid', mobile='(251) 555-0142' WHERE id=$1 AND org_id=$2`, [te, ORG]);   // the shape a merge leaves
     // People with an email who never gave (a volunteer, a contact): Ask's query counted them as emailable.
     await made("Vela Nonsuch", { email: "vela.nonsuch@fixture.invalid" });
     // A grace membership on a person then deleted: the Memberships page counts 0, Ask's query counted 1.
