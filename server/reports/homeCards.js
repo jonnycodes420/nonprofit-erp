@@ -81,7 +81,7 @@ async function recentGifts(query, orgId, today) {
     // (server/figures/engine.js shapeRow: donorId, not donor_id), so every link here carried no person and opened Donors.
     return { id: r.id, donorId: r.donorId || r.donor_id || null, name: r.name, date: civil(r.date), cents: Math.round(Number(r.amount) * 100), fund: r.detail || null,
       how: s.monthly ? "Monthly" : s.method ? String(s.method).replace(/^./, c => c.toUpperCase()) : null,
-      status: s.waiting === false ? "Thanked" : s.receipted ? "Receipted" : "To thank" };
+      status: r.erased ? null : s.waiting === false ? "Thanked" : s.receipted ? "Receipted" : "To thank" };   // SAFE-8: no thank-you waits for an erased person
   }).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   // TRUST-3 item 2: `gifts` was rows.length, the page size (50), shown as the tab's count. It is the figure's own total now.
   return { n: f ? (f.totalRows != null ? f.totalRows : rows.length) : 0, gifts: f ? (f.totalRows != null ? f.totalRows : rows.length) : 0, cents: f ? Math.round(Number(f.value || 0) * 100) : 0, source,

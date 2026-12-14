@@ -125,6 +125,7 @@ function useNarrow() {
 // /app/volunteers?volunteer=<id>, so it opens in a new tab as well as here.
 const volunteerHref = id => tabHref("volunteers", { volunteerId: id });
 function VolLink({ p, onOpen, style }) {
+  if (!p.id) return <span style={{ ...style, cursor: "default" }} data-testid="vol-erased">{p.name}</span>;   // SAFE-8: an erased volunteer's hours open no one
   return <RecordLink to={volunteerHref(p.id)} onOpen={() => onOpen(p)} data-record-link="volunteer" style={style}>{p.name}</RecordLink>;
 }
 
@@ -424,7 +425,7 @@ function ShiftsView({ roster, narrow, isReadOnly, onChanged, onOpen }) {
                 <span style={{ fontWeight: 700, color: T.ink }}>{s.hours} h</span>
                 <span style={{ color: T.ink }}>{s.role || ""}</span>
                 <span style={{ color: T.ink3 }}>Logged by {via(s)}</span>
-                {!isReadOnly ? <ShiftRowActions s={s} onRemove={remove} onSaved={() => { setMsg("Shift changed."); load(); onChanged(); }} /> : <span />}
+                {!isReadOnly && !s.erased ? <ShiftRowActions s={s} onRemove={remove} onSaved={() => { setMsg("Shift changed."); load(); onChanged(); }} /> : <span />}
               </>}
             </div>
           ))}

@@ -41,8 +41,10 @@ async function openQuestions(query, orgId, userId, limit = 10) {
   const { STALE_SQL } = require("./resume");
   const rows = await query(`SELECT id, text, read, created_at FROM voice_memos WHERE org_id=? AND created_by=? AND source LIKE 'atlas%' AND status='needs_answers'
                               AND NOT (${STALE_SQL}) ORDER BY created_at DESC LIMIT ?`, [orgId, userId, limit]);
-  return rows.map(m => {
-    const qs = ((j(m.read) || {}).atlas || {}).questions || [];
+  // SAFE-8 item 2: a choice that is an erased person is no choice, and a request left asking nothing is not waiting.
+  const kept = await require("./erasedQuestions").questionsWithoutErased(query, orgId, rows);
+  return rows.filter(m => kept.get(m.id).length || !(((j(m.read) || {}).atlas || {}).questions || []).length).map(m => {
+    const qs = kept.get(m.id);
     const asked = qs.map(x => x.sentence).filter(Boolean).join(" ") || "A question";
     return { id: `q_${m.id}`, requestId: m.id, kind: "question", state: "waiting", waits: true, undoable: false, by: null,
       line: `${asked} You asked: "${String(m.text).slice(0, 80)}${String(m.text).length > 80 ? "…" : ""}"`, link: null, at: m.created_at, seenAt: null };

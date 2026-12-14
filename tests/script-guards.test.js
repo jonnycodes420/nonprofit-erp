@@ -65,6 +65,9 @@ const GUARDED_WRITERS = [
   // unsent journey mail, links, the week's five, notes and contact put back). Ids and counts only. Dry run by
   // default (READ ONLY); --apply closes them through writerDbUrl. Jonathan runs it on prod; never at deploy.
   "safe7-erased-leftovers",
+  // SAFE-8 — Atlas questions and bell lines still waiting on an erased person from before SAFE-8 (ids only). Dry run by
+  // default (READ ONLY); --apply dismisses them through writerDbUrl. Jonathan runs it on prod; never at deploy.
+  "safe8-erased-queues",
   // SALES-5 — lists won deals whose four prices disagree (ids and cents only). Dry run by default;
   // --deal <id> --apply sets that one deal's value through writerDbUrl, stamped. Jonathan runs it; never at deploy.
   "sales5-price-check",

@@ -740,3 +740,29 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   erased." and Back. No control and no figure; the rail stays.
 - Erasure closes what was still waiting (unsent journey email, give links, video thanks, the week's five, journey skip
   lines, portal links). Older rows: `scripts/ops/safe7-erased-leftovers.js` (dry run; `--apply`).
+
+## SAFE-8 · an erased person appears nowhere (2026-12-14)
+
+- **A row that carries their money or hours keeps it and loses them.** `shared/numbers/giftPerson.js` is the rule:
+  SQL `PERSON_NAME(d)` / `PERSON_ID(d)` / `PERSON_FIELD(d, expr)` for a reader that joins the person, and
+  `hideErasedRows` for rows already read. A gift, ledger line, pledge or receipt says **"Anonymous gift"** (the gift
+  form's `ANON_MARK`) with no person id; a shift says **"Erased volunteer"**. The amount, date and fund stay, so every
+  total is what it was.
+- **The one place a figure row gets its person** is `server/figures/engine.js` `hideErased`, after `shapeRow`: Home's
+  Recent gifts, every drawer, Atlas's lists and each figure's CSV. Readers with their own SQL use the fragments:
+  Finance Transactions (`ledgerLines.js`), the report builder's gifts, pledges and recurring, Fundraising's recent
+  gifts, the exports. An anonymized figure row carries `erased: true` and a `countKey` so a count of givers stays put.
+- **No link without an id:** `DonorLink` renders plain text when `id` is empty, everywhere it is used.
+- **A list of people or a queue leaves them out** (`NOT_ERASED`): donors.csv, the JSON and full exports' people, the
+  Donors export, a volunteer group's list and CSV, Tasks and their counts, journey rows. Atlas's waiting questions drop
+  erased choices at read time and a question left with none is not waiting; bell lines about them are not listed
+  (`server/atlas/erasedQuestions.js`). Older rows: `scripts/ops/safe8-erased-queues.js` (dry run; `--apply`).
+- **Shifts:** `/volunteer-hub/shifts` marks the row `erased`; Records shows no Edit or Remove, and
+  `server/volunteers/erasedShift.js` refuses PATCH and DELETE with 410 (neither route names a person, so the guard
+  can't see it).
+- **The export manifest** says how many people were left out because they were erased (`exportFooting.zipFooting`
+  `erasedLeftOut`, and `erased_left_out` on `X-Steward-Export-Counts`). donors.csv has no Erased column any more.
+- **Sign-out leaves nothing behind:** every API answer is `no-store` whatever its method (`middleware/noStore.js`),
+  the app shell is `no-store` (vercel.json), and `client/src/lib/signOutClear.js` is the one clear for both doors out
+  (the token, the Ask rail's conversation, the mic's asks, kept reads, the service worker's copies) plus a `pageshow`
+  check that sends a page restored by Back after sign-out to /login.

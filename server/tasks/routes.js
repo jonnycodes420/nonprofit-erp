@@ -195,7 +195,7 @@ async function readTasks(orgId, { where = "", params = [], days }) {
        FROM tasks t ${TASK_JOINS}
       WHERE t.org_id = ? AND t.voided_at IS NULL
         -- WIRE-1: a deleted person's tasks go with them (and come back on Undo).
-        AND (t.donor_id IS NULL OR d.deleted_at IS NULL) ${where}
+        AND (t.donor_id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) ${where}   -- SAFE-8: an erased person's task is in no list
       ORDER BY CASE t.priority WHEN 'high' THEN 0 ELSE 1 END, t.due ASC NULLS LAST, t.due_time ASC NULLS LAST, t.created_at DESC`,
     [days.today, days.today, days.week, orgId, ...params]);
   return rows.map(t => ({ ...t, kind: ts.kindOf(t), kindChosen: t.kind || null, about: taskAbout(t) }));
@@ -230,7 +230,7 @@ async function taskCounts(orgId, scope) {
     `SELECT v, COUNT(*)::int AS n FROM (
        SELECT ${taskViewSql} AS v, t.done, COALESCE(t.completed_at, t.updated_at, t.created_at) AS fin, t.org_id AS oid
          FROM tasks t LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-        WHERE t.org_id = ? AND t.voided_at IS NULL AND (t.donor_id IS NULL OR d.deleted_at IS NULL) ${scope.sql}) x
+        WHERE t.org_id = ? AND t.voided_at IS NULL AND (t.donor_id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) ${scope.sql}) x
       WHERE v <> 'done' OR ${inOrgDays("x.fin", "x.oid", "?", null)}   -- CLOCK-1: the same window as the list
       GROUP BY v`,
     [days.today, days.today, days.week, orgId, ...scope.params, days.monthAgo]);

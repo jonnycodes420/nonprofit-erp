@@ -108,7 +108,8 @@ const GIFT_KIND_WORDS = {
   no_person: k => `${n(k, "gift", "gifts")} whose person record is gone`,
 };
 const GIFT_KINDS = ["posted", "waiting", "refunded", "scheduled", "refund", "zero", "credit", "no_person"];
-function zipFooting({ donors = [], gifts = [] } = {}) {
+// SAFE-8 item 4: `erasedLeftOut` people were erased and are in no file; their gifts are in gifts.csv as anonymous gifts.
+function zipFooting({ donors = [], gifts = [], erasedLeftOut = 0 } = {}) {
   const everyone = donors.filter(d => !d.erased_at && !d.archived_at).length;
   const archived = donors.filter(d => !d.erased_at && d.archived_at).length;
   const erased = donors.filter(d => d.erased_at).length;
@@ -116,12 +117,13 @@ function zipFooting({ donors = [], gifts = [] } = {}) {
   const dParts = [archived && `${n(archived, "archived record", "archived records")}`, erased && `${n(erased, "erased record", "erased records")} (the name kept, the details gone)`].filter(Boolean);
   const donorsLine = `donors.csv: ${n(donors.length, "row", "rows")}. Everyone counts ${everyone.toLocaleString("en-US")}`
     + (dParts.length ? `; this file also holds ${listWords(dParts)}, which Everyone leaves out` : ", and so does this file")
-    + `.${sample ? ` ${n(sample, "row is", "rows are")} sample data, marked in the Sample data column.` : ""} People in Trash are not in it.`;
+    + `.${sample ? ` ${n(sample, "row is", "rows are")} sample data, marked in the Sample data column.` : ""} People in Trash are not in it.`
+    + (erasedLeftOut ? ` ${n(erasedLeftOut, "person was", "people were")} left out because they were erased; their gifts are in gifts.csv as anonymous gifts, so totals still match.` : "");
   const by = {};
   for (const g of gifts) { const k = g.file_kind || "waiting"; by[k] = (by[k] || 0) + 1; }
   const gParts = GIFT_KINDS.filter(k => by[k]).map(k => GIFT_KIND_WORDS[k](by[k]));
   const giftsLine = `gifts.csv: ${n(gifts.length, "row", "rows")}${gParts.length ? `: ${listWords(gParts)}` : ""}. Gifts of people in Trash are not in it. The Counts as column says which each row is.`;
-  return { donorsLine, giftsLine, everyone, archived, erased, byKind: by };
+  return { donorsLine, giftsLine, everyone, archived, erased, erasedLeftOut, byKind: by };
 }
 const GIFT_KIND_LABEL = { posted: "Posted gift", waiting: "Gift not posted yet", refunded: "Gift refunded in full", scheduled: "Scheduled gift",
   refund: "Refund", zero: "$0 row", credit: "Soft or matching credit", no_person: "Gift, person record gone" };

@@ -17,6 +17,7 @@
 // stays the books' (the fund filter and a fund's lines still foot to its balance); `gift_fund_id` is the gift's.
 "use strict";
 const { LEDGER_FUND_ROWS, GIFT_FUND_ROWS } = require("../../shared/numbers/fundLines");
+const GP = require("../../shared/numbers/giftPerson");   // SAFE-8: who a gift line names
 
 // The words for a gift row whose gift names no fund, and the sentence beside them.
 const NO_FUND_WORDS = "No fund";
@@ -32,10 +33,10 @@ async function transactionLines(query, orgId, { year, fund, account, donor } = {
   if (account) { where += " AND ft.account_id = ?"; args.push(account); }
   if (donor) { where += " AND ft.donor_id = ?"; args.push(donor); }
   const rows = await query(
-    `SELECT ft.id, ft.org_id, ft.date, ft.description, ft.vendor_donor, l.amount, ft.type, ft.account_id,
+    `SELECT ft.id, ft.org_id, ft.date, ft.description, ${GP.PERSON_NAME("ed", "ft.vendor_donor")} AS vendor_donor, l.amount, ft.type, ft.account_id,
             l.fund_id, CASE WHEN g.id IS NOT NULL THEN gf.fund_id ELSE l.fund_id END AS gift_fund_id,
             (g.id IS NOT NULL) AS is_gift_row, bf.name AS booked_fund_name,
-            ft.notes, ft.receipt_url, ft.created_at, ft.is_sample, ft.donor_id, ft.source, ft.gift_id, ft.grant_id,
+            ft.notes, ft.receipt_url, ft.created_at, ft.is_sample, ${GP.PERSON_ID("ed", "ft.donor_id")} AS donor_id, ft.source, ft.gift_id, ft.grant_id,
             ft.created_by, ft.created_by_name,
             a.code AS account_code, a.name AS account_name, a.type AS account_type,
             f.name AS fund_name, f.restricted AS fund_restricted,
@@ -44,6 +45,7 @@ async function transactionLines(query, orgId, { year, fund, account, donor } = {
        FROM ${LEDGER_FUND_ROWS("?")} l
        JOIN fin_transactions ft ON ft.id = l.id AND ft.org_id = l.org_id
        LEFT JOIN accounts a ON a.id = ft.account_id
+       LEFT JOIN donors ed ON ed.id = ft.donor_id AND ed.org_id = ft.org_id   -- SAFE-8: an erased person's line is an anonymous gift
        LEFT JOIN gifts g ON g.id = ft.gift_id AND g.org_id = ft.org_id
        LEFT JOIN ${GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id AND (gf.fund_id IS NOT DISTINCT FROM l.fund_id
             OR NOT EXISTS (SELECT 1 FROM gift_fund_lines gl2 WHERE gl2.gift_id = g.id AND gl2.org_id = g.org_id))

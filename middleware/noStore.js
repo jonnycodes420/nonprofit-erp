@@ -11,9 +11,10 @@
 // Mounted above every router, beside the one audit write.
 "use strict";
 
+// SAFE-8 item 5: every answer, whatever its method (a POST to Atlas or the report builder carries donor data too).
 function noStore() {
   return function noStoreMw(req, res, next) {
-    if (req.method === "GET" || req.method === "HEAD") res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Cache-Control", "no-store");
     next();
   };
 }
