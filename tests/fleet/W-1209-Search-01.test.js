@@ -49,7 +49,8 @@ run(async () => {
   ok("setup: the Donors list leaves the erased record out", !listIds.includes(e), listIds);
   ok("⌘K leaves the erased record out too", !people(await api("GET", "/search?q=Erased", admin)).includes(e));
   ok("…for a staff member as well", !people(await api("GET", "/search?q=Erased", staff)).includes(e));
-  ok("their gift is still money, found by its amount", gifts(await api("GET", "/search?q=" + encodeURIComponent("$61.17"), admin)).includes(eg));
+  // SAFE-7 item 4 (fleet: "Top search returns the erased $5 gift"): their gift is found by no search. It stays in Posted and every total.
+  ok("their gift is found by no search (SAFE-7)", !gifts(await api("GET", "/search?q=" + encodeURIComponent("$61.17"), admin)).includes(eg));
   const byId = await api("GET", `/donors/${e}`, admin);
   ok("the record still opens by its link, marked erased", byId.status === 200 && !!byId.body.erased_at, byId.status);
 });

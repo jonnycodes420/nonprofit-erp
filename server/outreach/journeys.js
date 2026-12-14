@@ -542,7 +542,7 @@ async function applySplit(orgId, t, days, audience, joinOthers = true) {
   const J = await journeyMod();
   const asks = J.journeyAsks(t.steps);
   const [people, plans] = await Promise.all([
-    query(`SELECT id, name, deceased, do_not_contact, do_not_solicit FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL`, [orgId, ids]),
+    query(`SELECT id, name, deceased, do_not_contact, do_not_solicit FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, ids]),
     query(`SELECT p.donor_id, p.template_id, p.template_name, p.priority, COALESCE(ct.exclusive, false) AS exclusive
              FROM cultivation_plans p LEFT JOIN cultivation_templates ct ON ct.id = p.template_id AND ct.org_id = p.org_id
             WHERE p.org_id=? AND p.status='active' AND p.donor_id = ANY(?::text[])`, [orgId, ids]),
@@ -887,7 +887,7 @@ const JOURNEY_ROW_SQL = {
   // on its day, with the reason on the row.
   skippedOnDate: `SELECT d.id, d.name, s.sentence AS reason, s.on_day AS entered
                     FROM journey_start_skips s JOIN donors d ON d.id=s.donor_id AND d.org_id=s.org_id
-                   WHERE s.org_id=? AND s.template_id=? AND d.deleted_at IS NULL
+                   WHERE s.org_id=? AND s.template_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
                    ORDER BY s.on_day DESC, d.name`,
   // A SECOND GIFT WITHIN TWELVE MONTHS OF ENTERING. Not "because of" — after.
   secondGift: `SELECT DISTINCT d.id, d.name, p.applied_on AS entered
@@ -949,7 +949,7 @@ async function yearlySkipFigure(orgId, t) {
   if (t.trigger_key !== "yearly_date") return {};
   const J = await journeyMod();
   const rows = await query(`SELECT s.reason FROM journey_start_skips s JOIN donors d ON d.id=s.donor_id AND d.org_id=s.org_id
-                             WHERE s.org_id=? AND s.template_id=? AND d.deleted_at IS NULL`, [orgId, t.id]);
+                             WHERE s.org_id=? AND s.template_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [orgId, t.id]);
   const by = {};
   for (const r of rows) by[r.reason] = (by[r.reason] || 0) + 1;
   const why = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([reason, n]) => ({ reason, count: n, sentence: J.skipLine(reason, n) + "." }));
@@ -978,7 +978,7 @@ async function qualifyingDonorsByTrigger(orgId, t, days, audience = {}) {
   if (trigger === "first_gift") {
     return await query(
       `SELECT d.id FROM donors d
-        WHERE d.org_id=? AND d.deleted_at IS NULL
+        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
           AND (SELECT COUNT(*) FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id) = 1
           AND EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id
                         AND g.date IS NOT NULL AND g.date <> '' AND g.date::date >= ${cut})${a.sql}`,
@@ -989,14 +989,14 @@ async function qualifyingDonorsByTrigger(orgId, t, days, audience = {}) {
     if (!need) return [];
     return await query(
       `SELECT DISTINCT d.id FROM donors d JOIN gifts g ON g.donor_id=d.id AND g.org_id=d.org_id
-        WHERE d.org_id=? AND d.deleted_at IS NULL
+        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
           AND g.date IS NOT NULL AND g.date <> '' AND g.date::date >= ${cut}
           AND ROUND(g.amount*100) >= ?${a.sql}`, [orgId, need, ...a.params]);
   }
   if (trigger === "new_volunteer") {
     return await query(
       `SELECT DISTINCT d.id FROM donors d JOIN volunteers v ON v.person_id=d.id AND v.org_id=d.org_id
-        WHERE d.org_id=? AND d.deleted_at IS NULL AND v.created_at >= NOW() - (? || ' days')::interval${a.sql}`,
+        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND v.created_at >= NOW() - (? || ' days')::interval${a.sql}`,
       [orgId, String(days), ...a.params]).catch(() => []);
   }
   // FIX-4 1c — the two new triggers. Both are states with a DATE on them, so
@@ -1006,7 +1006,7 @@ async function qualifyingDonorsByTrigger(orgId, t, days, audience = {}) {
       `SELECT DISTINCT d.id FROM donors d
          JOIN event_attendees ea ON ea.donor_id=d.id AND ea.org_id=d.org_id
          JOIN events e ON e.id=ea.event_id
-        WHERE d.org_id=? AND d.deleted_at IS NULL
+        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
           AND lower(coalesce(ea.status,'')) = 'attended'
           AND COALESCE(e.date::date, ${orgDateOfSql("ea.created_at", orgTzSql("d.org_id"))}) >= ${cut}${a.sql}`,
       [orgId, ...a.params]).catch(() => []);
@@ -1015,7 +1015,7 @@ async function qualifyingDonorsByTrigger(orgId, t, days, audience = {}) {
     return await query(
       `SELECT DISTINCT d.id FROM donors d
          JOIN memberships m ON m.donor_id=d.id AND m.org_id=d.org_id
-        WHERE d.org_id=? AND d.deleted_at IS NULL
+        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
           AND m.status IN ('active','grace')
           AND m.joined_on IS NOT NULL AND m.joined_on <> '' AND m.joined_on::date >= ${cut}${a.sql}`,
       [orgId, ...a.params]).catch(() => []);

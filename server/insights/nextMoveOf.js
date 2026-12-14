@@ -11,7 +11,7 @@ const D = require("./insightsData");
 
 // { preparing, result, move, after, unit } for `donorId` as of `asOf` (YYYY-MM-DD). `opts` go to insightsFor.
 async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
-  const [d] = await query("SELECT id, deceased FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, orgId]);
+  const [d] = await query("SELECT id, deceased FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [donorId, orgId]);   // SAFE-7: an erased person has no next move
   if (!d) return { missing: true };
   const got = await D.insightsFor(orgId, asOf, opts);
   // ATLAS-13 item 3: the rail's Next step doesn't wait on Insights, so the brief doesn't either.

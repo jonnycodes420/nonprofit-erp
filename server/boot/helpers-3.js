@@ -751,9 +751,9 @@ async function openGiftThread(orgId, donorId, { giftId, giftDate, actorId, actor
   try {
     const [d] = await query(
       `SELECT id, assigned_to, assigned_to_name FROM donors
-        WHERE id = ? AND org_id = ? AND deleted_at IS NULL
+        WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL
           AND is_sample IS NOT TRUE AND deceased IS NOT TRUE AND do_not_contact IS NOT TRUE
-          AND (kind IS NULL OR kind = 'person')`, [donorId, orgId]);
+          AND (kind IS NULL OR kind = 'person')`, [donorId, orgId]);   // SAFE-7: no step opens for an erased person
     if (!d) return null;
     const org = await orgTz(orgId);
     const today = orgToday(org);                       // ORG_TZ_SEAM_OK
@@ -850,9 +850,9 @@ async function openSustainerLapseThread(orgId, donorId, { amount = null, interva
   try {
     const [d] = await query(
       `SELECT id, assigned_to, assigned_to_name FROM donors
-        WHERE id = ? AND org_id = ? AND deleted_at IS NULL
+        WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL
           AND is_sample IS NOT TRUE AND deceased IS NOT TRUE AND do_not_contact IS NOT TRUE
-          AND (kind IS NULL OR kind = 'person')`, [donorId, orgId]);
+          AND (kind IS NULL OR kind = 'person')`, [donorId, orgId]);   // SAFE-7: no step opens for an erased person
     if (!d) return null;
     const org = await orgTz(orgId);
     const today = orgToday(org);                       // ORG_TZ_SEAM_OK

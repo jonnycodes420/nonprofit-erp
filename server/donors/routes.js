@@ -525,6 +525,12 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   const horizon = plus(60);
   const since = await orgStewardStart(orgId);
   const val = s => figureSources.figureValue(orgId, s);
+  // MONEY-5 item 4: each fact is read on its own. One that fails is named in `unavailable` and the
+  // others still show (the rail said "Some of this person's facts could not be loaded" and showed none).
+  const unavailable = [];
+  const fact = (name, fallback) => p => Promise.resolve(p).catch(e => { unavailable.push(name); console.error(`[rail] ${name}:`, e.message); return fallback; });
+  const safe = async (name, fn, fallback) => { try { return await fn(); } catch (e) { unavailable.push(name); console.error(`[rail] ${name}:`, e.message); return fallback; } };
+  const RAIL_FACTS = ["rhythm", "recurring", "recurring", "thank-yous", "events", "meetings", "journey steps", "volunteering", "connected", "contact"];
   const [rhy, subs, srcRec, unthanked, events, meetingsAhead, steps, vh, origins, suppressed] = await Promise.all([
     query(`SELECT rhythm, expected_next FROM donor_rhythm WHERE org_id = ? AND donor_id = ?`, [orgId, id]),
     query(`SELECT id, amount, interval, status, TO_CHAR(current_period_end, 'YYYY-MM-DD') AS next_charge
@@ -566,8 +572,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
              FROM gifts g WHERE g.org_id = ? AND g.donor_id = ?
               AND (g.giving_page_id IS NOT NULL OR g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL OR g.read_from_vendor = 'quickbooks')
             GROUP BY 1, 2`, [orgId, id]),
-    d.email ? query(`SELECT 1 AS y FROM email_suppressions WHERE LOWER(email) = LOWER(?) AND (org_id = ? OR org_id IS NULL) LIMIT 1`, [d.email, orgId]) : [],
-  ]);
+    d.email ? query(`SELECT 1 AS y FROM email_suppressions WHERE LOWER(email) = LOWER(?) AND (org_id = ? OR org_id IS NULL) LIMIT 1`, [d.email, orgId]) : [],  ].map((p, k) => fact(RAIL_FACTS[k], [])(p)));
   const lifetimeSrc = { key: "donor-lifetime", params: { donor: id } };
 
   // GIVING RHYTHM, said once. STATUS-1: the expected next gift and whether it
@@ -579,6 +584,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   let rhythm = null;
   const r = rhy[0];
   const DR = require("../../shared/numbers/drift");
+  await safe("rhythm", async () => {
   const gsR = await query(`SELECT LEFT(g.date,10) AS date, g.amount::text AS amount FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) <= ? AND ${require("../../shared/numbers/money").MONEY("g")}`, [orgId, id, today]);
   const aR = DR.assessDrift(gsR.map(g => ({ date: g.date, amount: Number(g.amount) })), today);
   const name = aR && aR.basis ? DR.rhythmOf(aR) : (r ? r.rhythm : "none");
@@ -593,6 +599,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     rhythm = { sentence: said, expectedNext: nextGift, dueNow: !!(aR && aR.dueNow), late: !!aR.late, source: lifetimeSrc };
     rhythm = await require("./rhythmUnit").rhythmForUnit(query, orgId, id, rhythm, today);   // FLOWS-6: the tag's giving unit
   }
+  }, null);
 
   // RECURRING: a monthly plan Steward charges, else a schedule in a source.
   let recurring = null;
@@ -636,10 +643,11 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     source: ATTACH.volunteerHours(id, "lifetime") } : null;
 
   // CONNECTED: one card per place their gifts came from.
+  const connected = await safe("connected", async () => {
   const srcIds = [...new Set(origins.filter(o => o.origin === "source" && o.ref).map(o => o.ref))];
   const srcNames = srcIds.length ? await query(`SELECT id, provider, display_name FROM giving_sources WHERE org_id = ? AND id = ANY(?)`, [orgId, srcIds]) : [];
   const nameOf = Object.fromEntries(srcNames.map(s => [s.id, s]));
-  const connected = await Promise.all(origins.filter(o => o.origin).map(async o => {
+  const rows = await Promise.all(origins.filter(o => o.origin).map(async o => {
     const params = { donor: id, origin: o.origin, ...(o.origin === "source" ? { ref: o.ref } : {}) };
     const source = { key: "donor-gifts-from", params };
     const f = await val(source);
@@ -649,7 +657,8 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
       : RAIL_PROVIDER_WORD[o.origin];
     return { provider, label, count: o.n, total: f.value, source };   // MONEY-3 item 3: the total nets its refund rows; the count is gifts, not rows
   }));
-  connected.sort((a, b) => b.total - a.total);
+  return rows.sort((a, b) => b.total - a.total);
+  }, []);
 
   // CONTACT: how to reach them, and every flag that says not to, plainly.
   // CONTACT-1: the address line is shared/contactDetails.js addressLine, the
@@ -673,7 +682,8 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   res.json({ today, rhythm, recurring, thankYous, thankYousSource: thankYous.length ? thankYousSource : null,
     comingUp: comingUp.slice(0, 6), volunteering, connected, contact,
     // WEALTH-1: the Contact card's Wealth Score row, only for someone who may see it (null otherwise).
-    wealth: await require("../wealth/profileRow").forViewer(req, d.id) });
+    wealth: await safe("wealth score", () => require("../wealth/profileRow").forViewer(req, d.id), null),
+    unavailable: [...new Set(unavailable)] });
 }));
 
 // FLOWS-3: the body is server/donors/addPerson.js, the one way a person is

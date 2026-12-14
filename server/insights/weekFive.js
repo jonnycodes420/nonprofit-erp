@@ -108,9 +108,11 @@ function doneBy(row, { gifts, talks, outcomes }) {
 function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, deckFor, asOfFor }) {
   // NUMBERS-13 item 4: Reopen on the five and on the moves browser (server/insights/reopenMoves.js).
   require("./reopenMoves").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, weekStartOf, asOfFor });
-  const own = async (orgId, userId) => new Set((await query(`SELECT id FROM donors WHERE org_id=? AND assigned_to=? AND deleted_at IS NULL`, [orgId, userId])).map(r => r.id));
+  const own = async (orgId, userId) => new Set((await query(`SELECT id FROM donors WHERE org_id=? AND assigned_to=? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, userId])).map(r => r.id));
   const stored = (orgId, userId, weekOf) => query(`SELECT id, donor_id, rank, move, state, outcome, called_on::text AS called_on, replaced_by FROM home_week_five
-      WHERE org_id=? AND user_id=? AND week_of=? ORDER BY rank, created_at`, [orgId, userId, weekOf]);
+      WHERE org_id=? AND user_id=? AND week_of=?
+        AND NOT EXISTS (SELECT 1 FROM donors e WHERE e.id = home_week_five.donor_id AND e.org_id = home_week_five.org_id AND e.erased_at IS NOT NULL)   -- SAFE-7 item 5
+      ORDER BY rank, created_at`, [orgId, userId, weekOf]);
 
   // TRUST-3 item 3: record id → the person it is. Records that share an email are one person; one read for the deck.
   async function personOf(orgId, deck) {
@@ -197,11 +199,13 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   // HOME-7 item 3: Planned giving, the deck's own Planned tab (its count is the tab's), the top three
   // with their sign, and the people whose record holds a bequest (profile, Giving, Planned giving).
   async function plannedOf(orgId, ctx) {
-    const t = ((ctx.deck && ctx.deck.tabs) || []).find(x => x.key === "planned");
-    if (!t || !t.count) return null;
-    const [b] = await query(`SELECT COUNT(DISTINCT pg.donor_id)::int AS n FROM planned_gifts pg JOIN donors d ON d.id = pg.donor_id AND d.org_id = pg.org_id
-                              WHERE pg.org_id=? AND pg.type='bequest' AND d.deleted_at IS NULL`, [orgId]).catch(() => [{ n: 0 }]);
-    return { count: t.count, definition: PLANNED_SENTENCE, bequests: Number(b && b.n) || 0, bequestSource: { key: "planned-bequests", params: {} },
+    // MONEY-5 item 3: the card shows whenever a planned gift is on file (plannedOnFile.js, the rule the
+    // profile's About and its Planned Giving card read), not only when the Planned tab has signs.
+    const t = ((ctx.deck && ctx.deck.tabs) || []).find(x => x.key === "planned") || { count: 0, moves: [] };
+    const po = await require("../majorGifts/plannedOnFile").plannedForOrg(query, orgId);
+    if (!t.count && !po.people) return null;
+    return { count: t.count || 0, definition: PLANNED_SENTENCE, bequests: po.bequests, bequestSource: po.bequestSource,
+      onFile: po.people, onFileSource: po.source, onFileSentence: po.sentence,
       top: (t.moves || []).slice(0, 3).map(m => ({ donorId: m.lead, name: m.name, sign: String(m.what || "").replace(/^Signals: /, "").replace(/\.\s*\$[\d,]+ given in all\.$/, "") })) };
   }
 

@@ -1232,6 +1232,7 @@ async function fireWorkflows(orgId, trigger, ctx) {
   if (!org) return { ran };
   const donorRows = ctx.donorId ? await query("SELECT * FROM donors WHERE id=? AND org_id=?", [ctx.donorId, orgId]) : [];
   const donor = donorRows[0] || null;
+  if (donor && donor.erased_at) return { ran };   // SAFE-7 item 5: no workflow acts on an erased person (no task, no mail)
 
   for (const wf of wfs) {
     const conditions = asJson(wf.conditions, []);

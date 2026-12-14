@@ -202,8 +202,12 @@ app.post("/giving-pages/:id/fundraisers", requireAuth, requireAdmin, checkWriteA
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) return res.status(400).json({ error: "That email does not look right." });
   if (String(name).trim().length > 200 || String(email).trim().length > 320) return res.status(400).json({ error: "The name or email is too long." });
   if (personalGoalAmount && (!Number.isFinite(parseFloat(personalGoalAmount)) || parseFloat(personalGoalAmount) <= 0)) return res.status(400).json({ error: "The goal must be a positive number." });
-  const [page] = await query("SELECT id, slug, title, p2p_enabled FROM giving_pages WHERE id=? AND org_id=? AND status='active'", [req.params.id, orgId]);
+  // MONEY-5 item 2: a Draft campaign takes fundraisers too (every campaign made from the tab is born a
+  // Draft); an archived one says so instead of "could not be found".
+  const PC = require("../give/p2pCampaign");
+  const [page] = await query("SELECT id, slug, title, p2p_enabled, status FROM giving_pages WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!page) return res.status(404).json({ error: "That campaign could not be found." });
+  if (!PC.TAKES_FUNDRAISERS.includes(page.status)) return res.status(409).json({ error: PC.ARCHIVED_SENTENCE, code: "archived" });
   if (page.p2p_enabled !== true) return res.status(400).json({ error: "Turn peer-to-peer on for this campaign first." });
   let teamId = null;
   if (req.body.teamId) {

@@ -593,7 +593,7 @@ function sourceErrorSentence(e, source) {
 async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null, type = "cash", reason = "gift", force = false, replace = false, tribute = null }) {
   const [d] = await query(
     `SELECT id, name, kind, salutation, spouse_name, deceased, do_not_contact, is_sample FROM donors
-      WHERE id=? AND org_id=? AND deleted_at IS NULL`, [donorId, orgId]);
+      WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [donorId, orgId]);   // SAFE-7: no draft to an erased person
   if (!d) return null;
   if (d.is_sample) return null;
   if (d.deceased || d.do_not_contact) return null;

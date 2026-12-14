@@ -61,6 +61,10 @@ const GUARDED_WRITERS = [
   // removed, and live schedules of deleted reports (ids only). Dry run by default (READ ONLY);
   // --apply clears both through writerDbUrl. Jonathan runs it on prod; never at deploy.
   "safe5-leftovers",
+  // SAFE-7 — rows still pointing at an erased person from before SAFE-7 (open tasks, threads, drafts, journeys,
+  // unsent journey mail, links, the week's five, notes and contact put back). Ids and counts only. Dry run by
+  // default (READ ONLY); --apply closes them through writerDbUrl. Jonathan runs it on prod; never at deploy.
+  "safe7-erased-leftovers",
   // SALES-5 — lists won deals whose four prices disagree (ids and cents only). Dry run by default;
   // --deal <id> --apply sets that one deal's value through writerDbUrl, stamped. Jonathan runs it; never at deploy.
   "sales5-price-check",
@@ -243,6 +247,10 @@ const GUARDED_WRITERS = [
   // people with a draft waiting or Automatic emails on. Dry run by default; --apply writes through writerDbUrl,
   // stamped system:money3-thanks-repair. org_creo and the demo left out.
   "money3-thanks-repair",
+  // MONEY-5: gives each peer-to-peer page with no campaign its campaigns row (server/give/p2pCampaign.js) and attributes
+  // the page's unattributed gifts to it; lists one-fund gifts whose ledger stamp names another fund. Dry run by default;
+  // --apply writes part 1 through writerDbUrl, stamped system:money5-repair. org_creo and the demo left out.
+  "money5-repair",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",
