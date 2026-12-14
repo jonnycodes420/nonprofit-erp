@@ -250,7 +250,8 @@ async function requestOut(orgId, id) {
   const lines = rows.map(r => ({ ...actionOut(r), ...(saved[r.id] ? { answer: AN.publicAnswer(saved[r.id]) } : {}) }));
   const waiting = lines.filter(l => l.waits).length;
   const AT_ = await AT();
-  return { id: m.id, text: m.text, status: m.status, ai: m.ai, questions: m.status === "needs_answers" ? (read.atlas && read.atlas.questions) || [] : [],
+  const asks = m.status === "needs_answers" ? (await require("../server/atlas/erasedQuestions").questionsWithoutErased(query, orgId, [m])).get(m.id) : [];   // SAFE-8: no erased person is a choice
+  return { id: m.id, text: m.text, status: m.status, ai: m.ai, questions: asks,
     lines, waiting, spoke: m.status === "needs_answers" ? (read.atlas && read.atlas.spoke) || "" : (read.atlas && read.atlas.spoke) || RS.spokeOver(AT_.spokeFor(lines, waiting), lines),   // ATLAS-8: never "found" over a can't   // MONEY-3: "Here's what I found." over an answer
     timings: read.atlas && read.atlas.timings, undoneAt: m.undone_at, follows: (read.atlas && read.atlas.follows) || null,   // ATLAS-3: the request this one followed
     proposal: read.atlas && read.atlas.proposal ? read.atlas.proposal : null,   // SENDS-1: what Save will write, or what it wrote
@@ -1418,6 +1419,7 @@ app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const waitingRows = await query(`SELECT * FROM atlas_actions WHERE org_id=? AND waits=true AND state='waiting'`, [orgId]);
   // ATLAS-15 item 2: the count and the list are one set: every waiting line is listed, however old.
   const seenIds = new Set(recent.map(r => r.id));
+  await require("../server/atlas/erasedQuestions").dropErasedLines(query, orgId, recent, waitingRows);   // SAFE-8 item 2: no line about an erased person
   const rows = [...recent, ...waitingRows.filter(r => !seenIds.has(r.id))].sort((x, y) => new Date(y.created_at) - new Date(x.created_at) || String(y.id).localeCompare(String(x.id)));
   const [settled, asking, mentioned] = await Promise.all([settledElsewhere(orgId, waitingRows), WT.openQuestions(query, orgId, actor(req).id),
     require("../server/mail/emailTogether").openMentions(query, orgId, actor(req).id)]);   // ATLAS-5: her open questions wait too; BUILDER-3: and comments that @mention her

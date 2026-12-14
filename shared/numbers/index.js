@@ -33,6 +33,7 @@ module.exports = {
   fundLines: require("./fundLines"),   // GIFTS-2
   goalPledges: require("./goalPledges"),   // GIFTS-2
   donorLabel: require("./donorLabel"),   // WALKB-2
+  giftPerson: require("./giftPerson"),   // SAFE-8: who a gift or shift row names once the person was erased
   bunt: require("./bunt"),   // TRUTH-2
   journeyCounts: require("./journeyCounts"),   // FLOWS-20
   draftFigures: require("./draftFigures"),   // TRUTH-2

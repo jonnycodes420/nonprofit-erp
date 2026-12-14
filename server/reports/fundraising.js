@@ -567,7 +567,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-5"
     require("../numbers/numbers").vsLastYear(orgId, cur.start, cur.end, today),
     periodGiving({ from: wk.start, to: wk.end }),
     query(
-      `SELECT g.id, g.amount, g.date, g.stripe_payment_id, g.giving_page_id, g.payment_method, g.campaign, g.donor_id, d.name AS donor_name,
+      `SELECT g.id, g.amount, g.date, g.stripe_payment_id, g.giving_page_id, g.payment_method, g.campaign, ${NUMBERS.giftPerson.PERSON_ID("d", "g.donor_id")} AS donor_id, ${NUMBERS.giftPerson.PERSON_NAME("d")} AS donor_name,   -- SAFE-8
               ev.name AS event_name
          FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id
          LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id

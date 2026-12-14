@@ -15,8 +15,9 @@ if (import.meta.env.VITE_SENTRY_DSN) {
 }
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { apiFetch, API, handleAuthFailure } from "./api";
+import { apiFetch, API, handleAuthFailure, forgetReads } from "./api";
 import { installSignedOutTab } from "./lib/signedOutTab";   // SAFE-3 item 4
+import { clearSignedIn, markSignedIn, installBackAfterSignOut } from "./lib/signOutClear";   // SAFE-8 item 5
 import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHere } from "./lib/orgBinding";
 import { installCommitGuard } from "./lib/commitGuard";
 import { installCopyFallback } from "./lib/copyFallback";   // GUARD-1: a copy the browser refuses still copies
@@ -131,6 +132,7 @@ const APP_PATHS = /^\/(app|dashboard|donors)(\/|$)/;
 // in another tab is heard here (lib/orgBinding.js). Before anything renders.
 installOrgBinding(API);
 installSignedOutTab(handleAuthFailure);   // SAFE-3 item 4: signing out in one tab signs out every tab
+installBackAfterSignOut();   // SAFE-8 item 5: Back after sign-out shows the sign-in page, never the page that was up
 installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
 // HARDEN-1: only a click on a commit button commits (lib/commitGuard.js).
 installCommitGuard();
@@ -154,6 +156,7 @@ function AuthProvider({ children }) {
     catch { return null; }
   });
   const login = (data) => {
+    markSignedIn();   // SAFE-8
     localStorage.setItem("npe_token", data.token);
     localStorage.setItem("npe_user", JSON.stringify(data.user));
     localStorage.setItem("npe_org",  JSON.stringify(data.org));
@@ -172,9 +175,7 @@ function AuthProvider({ children }) {
     // SEC-1 — end this session on the server too, so the token is dead and the
     // session leaves the list. Best effort: signing out never waits on it.
     const ended = localStorage.getItem("npe_token") ? apiFetch("/auth/logout", { method: "POST", body: "{}" }).catch(() => {}) : Promise.resolve();
-    localStorage.removeItem("npe_token");
-    localStorage.removeItem("npe_user");
-    localStorage.removeItem("npe_org");
+    clearSignedIn({ forgetReads });   // SAFE-8 item 5: the token, the Ask rail's conversation, the mic's asks, every kept read
     setPageOrg(null, { user: null });
     forgetAnalytics();
     // FLOWS-1 item 6: sign-out landed on a solid blank page (the ink body with

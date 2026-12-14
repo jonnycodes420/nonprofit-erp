@@ -34,6 +34,7 @@ import numbersThanks from "./numbers/thanks.js";   // THANKS-1: the one thank-yo
 import numbersRecurring from "./numbers/recurringPlans.js";   // NUMBERS-13 item 2: the plans the headline counts
 import numbersHouseholds from "./numbers/households.js";
 import numbersPickable from "./numbers/pickable.js";   // SAFE-7 item 4: an erased person is in no people report (the rule Everyone uses)
+import numbersGiftPerson from "./numbers/giftPerson.js";   // SAFE-8 item 1: an erased person's gift is an anonymous gift, with no link
 import { MAILING_ADDRESS_SQL } from "./mailingAddress.js";   // ASKS-1: the street and the whole mailing address
 
 export const ENTITIES = {
@@ -82,9 +83,9 @@ export const ENTITIES = {
     // FLOWS-9 (W-1113-Finance-27X): a gifts report's Count is the gifts (giftCount.js COUNTED); a refund row and a gift refunded in full are listed, not counted.
     countSql: `COUNT(*) FILTER (WHERE ${numbersMoney.GIFT("g")})`,
     orgCol: "g.org_id",
-    person: "d.id",   // FIX-2 B: the person a row opens (never a column, never in a file)
+    person: numbersGiftPerson.PERSON_ID("d"),   // SAFE-8: none for an erased person · FIX-2 B: the person a row opens (never a column, never in a file)
     fields: {
-      donor:           { label: "Donor", sql: "d.name", type: "text" },
+      donor:           { label: "Donor", sql: numbersGiftPerson.PERSON_NAME("d"), type: "text" },
       amount:          { label: "Amount", sql: "g.amount", type: "money", sum: true },
       date:            { label: "Date", sql: "g.date", type: "date" },
       month:           { label: "Month", sql: "LEFT(g.date,7)", type: "text", groupOnly: true },
@@ -120,9 +121,9 @@ export const ENTITIES = {
     from: "pledges p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id",
     base: ["d.deleted_at IS NULL"],
     orgCol: "p.org_id",
-    person: "d.id",   // FIX-2 B: the person a row opens (never a column, never in a file)
+    person: numbersGiftPerson.PERSON_ID("d"),   // SAFE-8: none for an erased person · FIX-2 B: the person a row opens (never a column, never in a file)
     fields: {
-      donor:     { label: "Donor", sql: "d.name", type: "text" },
+      donor:     { label: "Donor", sql: numbersGiftPerson.PERSON_NAME("d"), type: "text" },
       amount:    { label: "Pledged", sql: "p.amount", type: "money", sum: true },
       paid:      { label: "Paid", sql: numbersPledges.PAID_OF("p"), type: "money", sum: true },
       remaining: { label: "Still to come", sql: `GREATEST(p.amount - ${numbersPledges.PAID_OF("p")}, 0)`, type: "money", sum: true },
@@ -138,9 +139,9 @@ export const ENTITIES = {
     from: `${numbersRecurring.PLANS()} rs JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id`,
     base: [numbersHouseholds.PERSON("d")],
     orgCol: "rs.org_id",
-    person: "d.id",   // FIX-2 B: the person a row opens (never a column, never in a file)
+    person: numbersGiftPerson.PERSON_ID("d"),   // SAFE-8: none for an erased person · FIX-2 B: the person a row opens (never a column, never in a file)
     fields: {
-      donor:         { label: "Donor", sql: "d.name", type: "text" },
+      donor:         { label: "Donor", sql: numbersGiftPerson.PERSON_NAME("d"), type: "text" },
       monthly:       { label: "A month", sql: "rs.monthly", type: "money", sum: true },
       amount:        { label: "Amount", sql: "rs.amount", type: "money", sum: true },
       interval:      { label: "Every", sql: "rs.every", type: "text" },

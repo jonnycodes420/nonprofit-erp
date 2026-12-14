@@ -352,11 +352,10 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       ["Re-engage's badge (/donors/counts)", counts && counts.reengage],
       ["Re-engage's rows (/donors/summaries)", Array.isArray(sums.rows) && sums.total <= 500 ? sums.rows.filter(d => d.reengage === true).length : undefined],
     ]);
-    // TRUTH-2: the org's whole-data exports keep an erased record (it is what
-    // holds their gifts, as anonymous gifts, so the books foot); no screen
-    // counts it as a person.
+    // SAFE-8 (was TRUTH-2): the org's whole-data exports leave an erased person
+    // out; their gifts stay in gifts.csv as anonymous gifts, so the books foot.
     agree("records in the org's exports", [
-      ["the key (live, not sample, an erased record too)", key.people + key.erasedIds.length],
+      ["the key (live, not sample, never erased)", key.people],
       ["the workbook export (/org/export)", workbook && Array.isArray(workbook.donors) ? workbook.donors.length : undefined],
       ["the export zip's donors.csv", zipDonors ? parseCsv(zipDonors[1]).length : undefined],
     ]);
