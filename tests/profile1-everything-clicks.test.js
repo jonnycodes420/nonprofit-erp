@@ -169,8 +169,8 @@ function inventory() {
   const b = await open(h, "§browser");
   if (b) {
     const { browser, APP, signedIn } = b;
-    // PROFILE-3: the profile's parts live in components/profile/ too.
-    const src = ["client/src/components", "client/src/components/profile"].flatMap(dir => fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith(".jsx"))
+    // PROFILE-3: the profile's parts live in components/profile/ too; its group picker in components/groups/ (#696).
+    const src = ["client/src/components", "client/src/components/profile", "client/src/components/groups"].flatMap(dir => fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith(".jsx"))
       .map(f => fs.readFileSync(path.join(ROOT, dir, f), "utf8"))).join("\n");
     const { ctx, page } = await signedIn(ADMIN);
     const errors = [];
