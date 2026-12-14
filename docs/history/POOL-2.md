@@ -67,3 +67,11 @@ The pool was not raised (the brief's rule), and the load does not say more conne
 went from 0 to 13 between two runs of the same commit, so the misses are the runner's speed and the routes' own
 cost, not the pool's size. The failing steps are the next brief's: the profile open's two reads, the gift write,
 and the reports that are not stored.
+
+## The CI red three times over: one tab's places deadlocked
+
+The smoke walk's `/app/majorgifts` and `/app/pipeline` checks drew nothing for 8 s on CI three runs running (never locally), and on the third run list3-gaps waited 30 s on `GET /me`. Main's own red at the time (6470361b, shard 4 dead twice) was a different thing, the fleet suite's retry running past the shard's 45 minutes, with no smoke walk and no `/me` on it.
+
+The cause was item 2's sharing. A statement asked inside a held connection (a transaction, an advisory lock) waits at the front of the queue, and went past the cap only when every place in use was a held callback, which made sense when every place was the same request's. With a tab's bundles sharing five places, the other four could be other bundles' plain statements waiting in Postgres for this one's lock. Each waited for the other until the limit. On a fast laptop the window almost never opens. On CI's slow runner it held a page's first reads.
+
+Fix: on a tab's shared places, a nested statement never waits (`takePlace`, `nested && pl.person` goes ahead past the cap). A request's own places still queue as before. `tests/load1-no-jam.test.js` §4 builds exactly that shape with two TEST_MODE routes (`/test/shared-lock/hold` and `/wait`, behind `STEWARD_TEST_SLOW_SQL`). Red before: the holder answered at 3,170 ms past the 3,000 ms limit, and all four waiters got 503. Green after: 200 in 412 ms, and all four got 200. profile-speed1 §3 still holds one tab to 5 connections (14/14). A throwaway draft PR (#737) ran CI with the sharing switched off as the control.

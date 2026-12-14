@@ -156,6 +156,11 @@ function takePlace(sc, wait, go, nested) {
   grant.nested = nested;
   grant.over = () => { if (wait.settled) return; wait.over = true; counters.overCap++; go(); };
   if (pl.used < PER_REQUEST()) return void grant();
+  // POOL-2: on a tab's shared places, a statement asked inside a held connection never waits.
+  // The places it would wait for can be other requests' statements waiting in Postgres for
+  // this one's lock: each waited for the other until the limit (load1-no-jam §4; on CI, a
+  // page's /me held for 30 s). Only a request's own places are safe to wait on.
+  if (nested && pl.person) return void grant.over();
   counters.capWaits++;
   if (nested) pl.queue.unshift(grant); else pl.queue.push(grant);
   if (nested) unstick(sc);

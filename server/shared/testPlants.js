@@ -27,6 +27,30 @@ function plant(app, { testMode, requireAuth, wrap, query, run, newId }) {
       await query(`SELECT pg_sleep(?) AS slept`, [Math.min(120, Number(req.query.s) || 60)]);
       res.json({ ok: true });
     }));
+    // POOL-2 · two requests sharing one set of places (as one tab's bundles do), where one
+    // holds a connection and an advisory lock and asks for one more statement (a nested wait),
+    // while the others' statements wait in Postgres for its lock. tests/load1-no-jam.test.js §4.
+    const LIMITS = require("./requestLimits");
+    const { withClient } = require("../../db");
+    const share = (req) => LIMITS.sharePlaces(`test:${req.user.orgId}:${String(req.query.key || "k").slice(0, 40)}`);
+    const lockOf = (req) => `pool2-test:${req.user.orgId}:${String(req.query.key || "k").slice(0, 40)}`;
+    app.get("/test/shared-lock/hold", requireAuth, wrap(async (req, res) => {
+      share(req);
+      const t0 = Date.now();
+      await withClient(async (c) => {
+        await c.query(`SELECT pg_advisory_lock(hashtext($1))`, [lockOf(req)]);
+        try {
+          await new Promise(r => setTimeout(r, Math.min(2000, Number(req.query.ms) || 400)));
+          await query(`SELECT 1 AS nested`);   // a statement asked while this connection is held
+        } finally { await c.query(`SELECT pg_advisory_unlock(hashtext($1))`, [lockOf(req)]); }
+      });
+      res.json({ ok: true, ms: Date.now() - t0 });
+    }));
+    app.get("/test/shared-lock/wait", requireAuth, wrap(async (req, res) => {
+      share(req);
+      await query(`SELECT pg_advisory_lock(hashtext(?)) AS l, pg_advisory_unlock(hashtext(?)) AS u`, [lockOf(req), lockOf(req)]);
+      res.json({ ok: true });
+    }));
   }
 }
 
