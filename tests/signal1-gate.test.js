@@ -157,7 +157,8 @@ const ok1 = n => ({ n, conclusion: "success", start: T(10, n), end: T(11, n) });
   const yaml = (() => { try { return require("js-yaml"); } catch { return require(path.join(ROOT, "client", "node_modules", "js-yaml")); } })();
   const ci = yaml.load(fs.readFileSync(path.join(ROOT, ".github", "workflows", "ci.yml"), "utf8"));
   const step = ci.jobs.combine.steps.find(s => /merge-report\.js/.test(s.run || ""));
-  ok(ci.jobs.combine.name === "test" && step && /--collect/.test(step.run) && /--history/.test(step.run) && /needs\.shard\.result/.test(JSON.stringify(step.env)) && step.if === "always()",
+  ok(ci.jobs.combine.name === "test" && step && /--collect/.test(step.run) && /--history/.test(step.run) && /needs\.shard\.result/.test(JSON.stringify(step.env)) && /^always\(\)( && needs\.tree-check\.outputs\.lane != 'marketing')?$/.test(step.if || ""),
+    // FASTLANE-1: the merge report runs on every run but the marketing lane's, which has no shards
     "the `test` job runs the merge report on every run, over every attempt, with the matrix's own result");
 
   fs.rmSync(TMP, { recursive: true, force: true });

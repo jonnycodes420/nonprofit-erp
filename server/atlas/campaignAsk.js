@@ -165,6 +165,42 @@ async function read(text, { query, orgId }) {
   return [{ kind: "campaign_ask", none: closest(asked.words, items), said: asked.words, words: text }];
 }
 
+// ATLAS-23 item 2 · A CAMPAIGN IS A CAMPAIGN. Jarvis (10 Dec): "'Brief me on the Annual Fund' treats the topic as a
+// person and says not found though the Annual Fund 2026 campaign is real ($250)." A briefing's topic is matched against
+// the org's campaigns, appeals and funds before anyone on file is looked up, by the same words "how is X doing" uses
+// (matchNamed: whole, a prefix, the year left out). Of several (Annual Fund 2025 and 2026), the one whose dates hold
+// today, the goal Home counts as running; still several, she is asked which. A person whose whole name is the topic
+// stays a person unless a campaign has that exact name too. The brief is the campaign's card, and its donors.
+async function readBrief(text, { query, orgId, all = [] }) {
+  const BA = require("./briefAsk");
+  const m = String(text || "").replace(/\s+/g, " ").trim().match(BA.LEAD);
+  if (!m) return null;
+  const said = m[1].replace(BA.EVENT, "").replace(BA.TAIL, "").replace(/^(?:the|our)\s+/i, "").trim();
+  if (norm(said).length < 3) return null;
+  const items = await namedThings(query, orgId);
+  let hits = matchNamed(said, items);
+  if (!hits.length) return null;
+  if (!hits.some(h => h.exact) && BA.read(text, all)) return null;   // a person on file by these words
+  if (hits.length > 1) {
+    const today = require("../../shared/numbers/orgTime").orgToday(((await query(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]))[0]) || {});
+    const cs = await query(`SELECT id, LEFT(start_date::text, 10) AS s, LEFT(end_date::text, 10) AS e FROM campaigns WHERE org_id = ? AND id = ANY(?::text[])`, [orgId, hits.map(h => h.id)]);
+    const holds = new Set(cs.filter(c => c.s && c.s <= today && (!c.e || c.e >= today)).map(c => c.id));
+    const now = hits.filter(h => holds.has(h.id));
+    if (now.length === 1) hits = now;
+  }
+  if (hits.length === 1) return [{ kind: "campaign_ask", id: hits[0].id, of: hits[0].kind, name: hits[0].name, brief: true, words: text }];
+  return [{ kind: "campaign_ask", choose: hits.slice(0, 4).map(h => ({ id: h.id, of: h.kind, name: h.name })), said, words: text }];
+}
+
+// The people who gave to a campaign: the goal-raised figure's own rows (the gifts Fundraising opens), each person once.
+async function campaignDonors(orgId, campaignId) {
+  const rows = await require("../figures").allRows(orgId, { key: "goal-raised", params: { campaign: campaignId } }, {}).catch(() => null);
+  if (!rows) return null;
+  const ids = new Set(rows.filter(r => r && r.type !== "grant" && (r.donor_id || r.donorId)).map(r => r.donor_id || r.donorId));
+  return ids.size;
+}
+const peopleWords = n => (n === 1 ? "1 donor has" : `${n.toLocaleString("en-US")} donors have`);
+
 // Runs the step: { line, answer, link }.
 async function run(st, { query, orgId, get }) {
   if (st.none) {
@@ -193,16 +229,23 @@ async function run(st, { query, orgId, get }) {
     // ATLAS-12 item 3: the one line Home's goal card makes (goalAsk.cardLine): raised of the goal, what is left, pace, days.
     const c = require("./goalAsk").cardLine(g.name, card);
     const goalP = (card.also || []).find(a => a.key === "goal");
-    return { line: `${c.line} The same figures as Home and Fundraising.`,
+    const donorsLine = st.brief ? await briefDonors(orgId, st) : "";
+    return { line: `${c.line}${donorsLine} The same figures as Home and Fundraising.`,
       answer: { type: "figure", topic: "campaign", campaignId: st.id, parts: [{ label: "Raised", cents: c.raised }, { label: "Goal", cents: c.goal }, { label: "Left", cents: c.left }], sources: { raised: card.source, goal: goalP && goalP.source } },
       link: { tab: "fundraising" } };
   }
   // A campaign or appeal with no goal: what it has raised (the goal-raised source, which opens its gifts).
   const f = await require("../figures").figureValue(orgId, { key: "goal-raised", params: { campaign: st.id } }, {}).catch(() => null);
   const cents = f && f.value != null ? Math.round(Number(f.value) * 100) : null;
+  const donorsLine = st.brief && cents != null ? await briefDonors(orgId, st) : "";
   return { line: cents == null ? `I couldn't read ${st.name}'s figures just now. Fundraising has it.`
-    : `${st.name} has raised ${dollars(cents)}. It has no goal set, so there's no percent or pace to give.`,
+    : `${st.name} has raised ${dollars(cents)}. It has no goal set, so there's no percent or pace to give.${donorsLine}`,
     ...(cents == null ? {} : { answer: { type: "figure", topic: "campaign", campaignId: st.id, parts: [{ label: "Raised", cents }], sources: { raised: { key: "goal-raised", params: { campaign: st.id } } } } }), link: { tab: "fundraising" } };
 }
 
-module.exports = { read, run, readCampaignAsk, matchNamed, nameScore, closest, norm };
+async function briefDonors(orgId, st) {
+  const n = await campaignDonors(orgId, st.id);
+  return n == null ? "" : n ? ` ${peopleWords(n)} given to it.` : " No one has given to it yet.";
+}
+
+module.exports = { read, readBrief, run, readCampaignAsk, matchNamed, nameScore, closest, norm, campaignDonors };

@@ -750,6 +750,73 @@ function families(S) {
     ok("§10 ATLAS-22: list rows net, date words, limits, follow-ups and parts, counts, today's changes, the Ask box the same", bad.length === 0, bad);
   }
 
+  // ── §11 ATLAS-23: Jarvis's quoted prompts (9 to 10 Dec), AI off ───────────
+  // Planted defects (each turns §11 red): homeAsk.askShape without sentenceParts/counted (item 1, today's empty
+  // "Answer ready"); campaignAsk.readBrief returning null (item 2, "I couldn't find the Annual Fund"); showMe's
+  // yearSpans returning null (item 3, calendar 2026 beside the fiscal top 5); bareName.read returning null (item 4,
+  // "Start with Fenwick Holdings, Inc. Last gave $25").
+  {
+    const today = F.today, ty = Number(today.slice(0, 4));
+    const AD = await import("../shared/askDrawable.js");
+    const box = async (w, tok = F.tok) => (await api("POST", "/ask", tok, { text: w })).body || {};
+    const drawn = a => (Array.isArray(a.sentenceParts) ? a.sentenceParts.map(p => (typeof p === "string" ? p : "#")).join("").trim() : "");
+    const LIFE = require("../shared/numbers/lifetime").LIFETIME("d");
+    const bad = [];
+    // Two Annual Funds, last year's and this one (dates hold today), the walk org's shape; this one raised $250 from two people.
+    await q(`INSERT INTO campaigns (id,org_id,name,type,status,goal_amount,start_date,end_date) VALUES
+               ('cmp_a23_af0',$1,$2,'appeal','draft',15000,$3::date,$4::date), ('cmp_a23_af1',$1,$5,'appeal','draft',20000,$6::date,$7::date)`,
+      [ORG, `Annual Fund ${ty - 1}`, `${ty - 1}-01-01`, `${ty - 1}-12-31`, `Annual Fund ${ty}`, `${ty}-01-01`, `${ty}-12-31`]);
+    const g1 = await api("POST", `/donors/${F.P.Cosima}/gifts`, F.tok, { type: "one-time", amount: 150, date: CLOCK.dayOffset(-2), method: "check" });
+    const g2 = await api("POST", `/donors/${F.P.Dorian}/gifts`, F.tok, { type: "one-time", amount: 100, date: CLOCK.dayOffset(-2), method: "check" });
+    await q(`UPDATE gifts SET campaign_id='cmp_a23_af1' WHERE org_id=$1 AND id = ANY($2::text[])`, [ORG, [(g1.body.gift || g1.body).id, (g2.body.gift || g2.body).id]]);
+    // Two people share a surname (a bare name with several matches).
+    const h2 = await api("POST", "/donors", F.tok, { name: "Hollis Brackwater", email: "hollis.brackwater@fixture.invalid" });
+    const hid2 = h2.body && (h2.body.id || (h2.body.donor && h2.body.donor.id));
+    await api("POST", `/donors/${hid2}/gifts`, F.tok, { type: "one-time", amount: 45, date: CLOCK.dayOffset(-30), method: "check" });
+
+    // Item 1: Reports' Ask box draws a sentence and a Counted line for the lifetime question, Atlas's words.
+    for (const w of ["What is our lifetime total giving, all time?", "Brief me on the Annual Fund", "Fenwick"]) {
+      const [a, at] = [await box(w), await ask(F.tok, w)];
+      if (!(a.answered && AD.drawable(a) && drawn(a).length && String(a.counted || "").trim() && a.sentence === at.lines[0] && at.lines[0].startsWith(drawn(a))))
+        bad.push(`item 1 Ask box "${w}": drew "${drawn(a)}" counted "${a.counted || ""}" — Atlas: ${at.lines[0]}`);
+    }
+    // Item 2: a briefing's topic is the org's campaign: raised, goal and donors, never a person not found.
+    for (const w of ["Brief me on the Annual Fund", "Tell me about the Annual Fund", "Give me a briefing on our Annual Fund"]) {
+      const l = (await ask(F.tok, w)).lines.join(" ");
+      if (!new RegExp(`^Annual Fund ${ty}\\b`).test(l) || !/\$250\b/.test(l) || !/\$20,000\b/.test(l) || !/\b2 donors have given to it\b/.test(l) || /couldn't find|Add them first/.test(l)) bad.push(`item 2 "${w}": ${l}`);
+    }
+    // Item 3: one conversation, one "this year": the threshold and the top 5 say the same span, the org's year.
+    const T = await import("../shared/askCatalog.js");
+    const yr = T.resolvePeriod({ kind: "this_year" }, { today, fyStartMonth: 7 });
+    const [cnt] = await q(`SELECT COUNT(*)::int AS n FROM (SELECT g.donor_id FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
+        WHERE g.org_id=$1 AND d.deleted_at IS NULL AND COALESCE(g.type,'') NOT IN ('soft_credit','matching') AND LEFT(g.date,10) BETWEEN $2 AND $3
+        GROUP BY g.donor_id HAVING SUM(g.amount) > 100) x`, [ORG, yr.from, yr.to]);
+    { const th = await ask(F.tok, "Which donors gave more than $100 this year?");
+      const top = await ask(F.tok, "List our top 5 donors this year", th.id);
+      const tl = th.lines.join(" "), pl = top.lines.join(" ");
+      const yspan = yr.label.replace(/^this year \((.+)\)$/, "$1");   // "Jul 2026 – Jun 2027", said by both
+      if (!/this year/.test(tl) || !tl.includes(yspan) || new RegExp(`in ${ty}\\b`).test(tl) || !pl.includes(yr.label)) bad.push(`item 3 one "this year": threshold "${tl}" — top 5 "${pl}" — want ${yr.label}`);
+      if (nIn(tl, /^([\d,]+|One|Two|Three|Four|Five|Six|Seven|Eight|Nine) (?:people|person) match/) !== cnt.n && !(cnt.n < 10 && new RegExp(`^${["No","One","Two","Three","Four","Five","Six","Seven","Eight","Nine"][cnt.n]} (?:people|person) match`).test(tl))) bad.push(`item 3 threshold count: ${tl} want ${cnt.n}`);
+      const bx = await box("Which donors gave more than $100 this year?");
+      if (!String(bx.sentence || "").includes(yspan)) bad.push(`item 3 Ask box threshold: ${bx.sentence}`); }
+    // Item 4: a bare name is "Tell me about": lifetime, this year, last gift, next step; several matches each with a lifetime.
+    { const t0 = performance.now(); const r = await ask(F.tok, "Fenwick"); const ms = performance.now() - t0;
+      const [lf] = await q(`SELECT ROUND(${LIFE} * 100)::bigint c FROM donors d WHERE d.id=$1`, [F.P.Fenwick]);
+      const l = r.lines[0] || "";
+      if (!/^Fenwick Holdings, Inc\. is /.test(l) || centsIn(l) !== Number(lf.c) || !l.includes(yr.label) || !/most recently \$/.test(l) || !/(?:Next|There is no next step)/.test(r.lines.join(" "))) bad.push(`item 4 bare "Fenwick": ${r.lines.join(" | ")} want lifetime ${usd(Number(lf.c))}`);
+      if (ms > 5000) bad.push(`item 4 bare "Fenwick" took ${Math.round(ms)}ms`);
+      const about = await ask(F.tok, "Tell me about Fenwick Holdings, Inc.");
+      if (about.lines[0] !== l) bad.push(`item 4 bare name is not "Tell me about": ${l} — ${about.lines[0]}`); }
+    { const l = (await ask(F.tok, "Brackwater")).lines.join(" ");
+      if (!/^2 people on file match "Brackwater": /.test(l) || !/Euphemia Brackwater \(lifetime \$[\d,]+\)/.test(l) || !/Hollis Brackwater \(lifetime \$45\)/.test(l)) bad.push(`item 4 several: ${l}`); }
+    // The officer reads the same answers.
+    for (const w of ["Brief me on the Annual Fund", "Which donors gave more than $100 this year?", "Fenwick"]) {
+      const [a, o] = [(await ask(F.tok, w)).lines[0], (await ask(F.off, w)).lines[0]]; if (a !== o) bad.push(`officer "${w}": ${o} — admin: ${a}`);
+    }
+    for (const b of bad) console.log("    §11 · " + b);
+    ok("§11 ATLAS-23: the Ask box draws Atlas's answer, a campaign brief, one \"this year\", a bare name's totals", bad.length === 0, bad);
+  }
+
   // ── §2 AI on: through the plan, the way the 109 was counted ────────────
   const TODAY = F.today;
   const PLANS = [

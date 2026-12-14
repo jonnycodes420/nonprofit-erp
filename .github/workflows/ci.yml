@@ -66,34 +66,36 @@ jobs:
       skip: ${{ steps.t.outputs.skip }}
       trusted: ${{ steps.t.outputs.trusted }}
       docs_only: ${{ steps.d.outputs.docs_only }}
+      lane: ${{ steps.d.outputs.lane }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      # FASTLANE-1 · CLASSIFY ONCE. scripts/ci/change-lane.js reads the changed paths
+      # and says docs, marketing or full, with one summary line saying why
+      # (docs/decisions/tests-and-ci.md, "The marketing lane"):
+      #   docs       ARCH-1's docs-only PR, unchanged: every path is under docs/ or
+      #              ends in .md, the guards answer alone and `test` reads as skipped.
+      #   marketing  every path is the marketing site (client/src/marketing/**,
+      #              client/public/front|team|fonts/**, assets/stock/**) or docs: the
+      #              guards, semgrep and the `marketing` job run, and `test` judges them.
+      #   full       anything else: the battery, exactly as before.
+      # On a PR and a queue run the base is the PR's (or the queue entry's); on a
+      # push it is the commit before the push, and a docs-only push whose tree was
+      # not tested runs the battery, as it always did.
+      - id: d
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/ci/change-lane.js
       - id: t
         env:
           GH_TOKEN: ${{ github.token }}
+          PUSH_CLASS: ${{ steps.d.outputs.class }}
         run: node scripts/ci/tree-already-passed.js
         # The script writes tree/skip/trusted to $GITHUB_OUTPUT and a line to
         # $GITHUB_STEP_SUMMARY saying which run it trusted, or why it did not.
-      # ARCH-1 · A PR THAT CHANGES ONLY DOCS RUNS THE GUARDS, NOT THE BATTERY.
-      # Every changed path is under docs/ or ends in .md: nothing the battery
-      # runs has changed, so the guards job (lint, TDZ, the arch-check, the
-      # image-size check) answers alone and `test` reads as skipped. Only on a
-      # pull_request; a push to main is already handled by the tree check.
-      # PIPE-1: a merge-queue run of a docs-only PR skips it the same way.
-      - id: d
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-        run: |
-          changed=$(git diff --name-only "$BASE_SHA"...HEAD)
-          other=$(printf '%s\n' "$changed" | grep -v -E '^docs/|\.md$' | grep . || true)
-          if [ -n "$changed" ] && [ -z "$other" ]; then
-            echo "docs_only=true" >> "$GITHUB_OUTPUT"
-            echo "Docs-only PR: the battery is skipped; the guards still run." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
-          fi
+        # FASTLANE-1: it trusts a run only when that run's lane covers this push
+        # (a marketing-lane run vouches for a marketing-only push, never more).
 
   # ── CHORE-2 · THE GUARDS THAT ARE NOT SUITES ──────────────────────────────
   # Lint, the TDZ scan and the dependency audit are one-shot checks of the
@@ -262,6 +264,126 @@ jobs:
       - name: Semgrep SQL gate (no baseline; any new SQL finding fails)
         run: bash scripts/ci/semgrep-sql-gate.sh
 
+  # ── FASTLANE-1 · THE MARKETING LANE ──────────────────────────────────────
+  # Runs instead of plan + shard when change-lane.js says every changed path is the
+  # marketing site or docs. The website cannot move money, touch donor data or send
+  # mail, so the battery buys it nothing; this job proves what it CAN break:
+  #   · the client builds the real way (build-local-dist.sh: brand guard, ESLint,
+  #     vite build, the prerender, the no-public-prices check);
+  #   · tests/onboard4.test.js: the public pages as the crawler gets them, /book and
+  #     the no-price checks, against a real server;
+  #   · scripts/ci/marketing-pages.js loads /, /about (Who we are), /how-we-help,
+  #     /steward-way and /book in Chromium and fails on a blank page, an error
+  #     boundary or a console error.
+  # The guards and semgrep run beside it, and `test` (combine) is green only when all
+  # three passed. Target: under six minutes.
+  marketing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: [tree-check]
+    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.lane == 'marketing'
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: steward
+          POSTGRES_PASSWORD: steward
+          POSTGRES_DB: steward_marketing
+        ports:
+          - 5544:5432
+        options: >-
+          --health-cmd "pg_isready -U steward"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://steward:steward@localhost:5544/steward_marketing
+      DB_SSL: disable
+      JWT_SECRET: local-test-secret
+      PORT: "5601"
+      TEST_MODE: "1"
+      SESSION_CACHE_TTL_MS: "0"
+      RESEND_API_KEY: re_dummy_local
+      RESEND_BASE_URL: http://localhost:5602
+      DEMO_SMTP_FROM: noreply@stewardapp.dev
+      STRIPE_SECRET_KEY: sk_test_dummy
+      STRIPE_WEBHOOK_SECRET: whsec_localtest
+      STEWARD_CREDENTIAL_KEY: ci-only-throwaway-credential-key-0123456789
+      FOUNDER_EMAIL: jonathan@stewardapp.dev
+      DISABLE_BACKGROUND_TICKS: "1"
+      CORS_ORIGIN: http://localhost:4173
+      PLAYWRIGHT_DIR: ${{ github.workspace }}/.playwright
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
+      REQUIRE_BROWSER: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+      # The same node_modules and Playwright caches the shards read (main fills them).
+      - name: node_modules cache key
+        id: nm-keys
+        run: echo "key=node-modules-${ImageOS:-ubuntu}-node$(node -p 'process.versions.node.split(".")[0]')-${{ hashFiles('package-lock.json', 'client/package-lock.json') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore node_modules (server + client)
+        id: nm-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            client/node_modules
+          key: ${{ steps.nm-keys.outputs.key }}
+      - name: Install deps (locked)
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        run: npm ci && npm ci --prefix client
+      - name: Playwright cache keys
+        id: pw-keys
+        run: |
+          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
+          echo "browsers=playwright-${ImageOS:-ubuntu}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            .playwright
+            .playwright-browsers
+          key: ${{ steps.pw-keys.outputs.browsers }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: .playwright-debs
+          key: ${{ steps.pw-keys.outputs.debs }}
+          restore-keys: pw-debs-
+      - name: Install Playwright + Chromium
+        timeout-minutes: 15
+        env:
+          PW_DEB_CACHE: ${{ github.workspace }}/.playwright-debs
+        run: bash scripts/ci/install-playwright.sh 1.61.1
+      - name: Boot the server (its own database)
+        run: |
+          nohup node server.js > /tmp/marketing-server.log 2>&1 &
+          for i in $(seq 1 90); do
+            curl -sf --max-time 3 http://localhost:5601/health >/dev/null && { echo "server up after ${i}s"; break; }
+            [ "$i" = "90" ] && { echo "::error::the server did not answer /health in 90 s"; tail -40 /tmp/marketing-server.log; exit 1; }
+            sleep 1
+          done
+      # Never a bare vite build: this runs the brand guard, ESLint, the prerender and
+      # the no-public-prices check, exactly as Vercel's build does.
+      - name: Build the client the real way (brand guard, prerender, no-price check)
+        run: bash scripts/ops/build-local-dist.sh
+      - name: Serve the built client on :4173
+        run: |
+          API=http://localhost:5601 PORT=4173 nohup node scripts/ci/local-preview.js > /tmp/marketing-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf --max-time 3 http://localhost:4173/ >/dev/null && break; sleep 1; done
+      - name: The public pages, /book and the no-price checks (onboard4)
+        run: node tests/onboard4.test.js
+      - name: The marketing pages load in Chromium
+        run: node scripts/ci/marketing-pages.js
+      - name: Server log on failure
+        if: failure()
+        run: tail -80 /tmp/marketing-server.log /tmp/marketing-preview.log || true
+
   # ── CI-2 · THE PLAN, WRITTEN ONCE ─────────────────────────────────────────
   # Which suites go in which shard, from the cached suite timings (ARCH-1's
   # .generated/, never committed). Planned ONCE and handed to every matrix job
@@ -273,7 +395,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: [tree-check]
-    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true'
+    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing'
     env:
       SHARDS: "6"
     steps:
@@ -326,7 +448,7 @@ jobs:
     # the job; a shard that installs on the first try takes what it always did.
     timeout-minutes: 45
     needs: [tree-check, plan]
-    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true'
+    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing'
     strategy:
       fail-fast: false
       matrix:
@@ -600,7 +722,7 @@ jobs:
     name: test
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    needs: [tree-check, guards, semgrep, plan, shard]
+    needs: [tree-check, guards, semgrep, plan, shard, marketing]
     if: always() && needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true'
     # FLAKE-4: pull-requests: write is for the flaky list's PR comment, and nothing else.
     permissions:
@@ -609,22 +731,37 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
+      # FASTLANE-1 · ON THE MARKETING LANE `test` IS GREEN ONLY WHEN the guards, semgrep and
+      # the marketing job all passed, and every step after this one (which reads the
+      # battery's shards, and there are none) is skipped. On every other run it is the
+      # battery's gate, unchanged. The merge queue reads it the same way.
       - name: The plan and guards ran
+        env:
+          LANE: ${{ needs.tree-check.outputs.lane }}
         run: |
+          if [ "$LANE" = "marketing" ]; then
+            echo "marketing lane · guards: ${{ needs.guards.result }} · semgrep: ${{ needs.semgrep.result }} · marketing: ${{ needs.marketing.result }}"
+            [ "${{ needs.guards.result }}" = "success" ] && [ "${{ needs.semgrep.result }}" = "success" ] && [ "${{ needs.marketing.result }}" = "success" ] \
+              || { echo "::error::the guards or the marketing job did not pass, so the marketing lane is not green"; exit 1; }
+            echo "**test: GREEN (marketing lane)**: the guards, semgrep and the marketing job passed; the battery did not run because only the marketing site or docs changed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           echo "guards: ${{ needs.guards.result }} · semgrep: ${{ needs.semgrep.result }} · plan: ${{ needs.plan.result }} · shards: ${{ needs.shard.result }}"
           [ "${{ needs.guards.result }}" = "success" ] && [ "${{ needs.semgrep.result }}" = "success" ] && [ "${{ needs.plan.result }}" = "success" ] \
             || { echo "::error::the guards or the plan did not pass, so the battery is not green"; exit 1; }
       - uses: actions/download-artifact@v4
+        if: needs.tree-check.outputs.lane != 'marketing'
         with:
           name: shard-plan
           path: /tmp/plan
       - uses: actions/download-artifact@v4
+        if: needs.tree-check.outputs.lane != 'marketing'
         with:
           pattern: shard-[0-9]*
           path: /tmp/steward-shards
           merge-multiple: true
       - name: Every suite, one summary
-        if: always()
+        if: always() && needs.tree-check.outputs.lane != 'marketing'
         env:
           SUITE_LOG_DIR: /tmp/steward-shards/logs
         run: |
@@ -636,14 +773,14 @@ jobs:
       # pass is RED in the merge report below, unless the suite is quarantined.
       - name: Suites that passed only on their retry
         id: flaky
-        if: always()
+        if: always() && needs.tree-check.outputs.lane != 'marketing'
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           node scripts/ci/flaky-list.js --in /tmp/steward-shards --shards 6 --out /tmp/flaky/flaky.json --comment /tmp/flaky/comment.md
           if [ -s /tmp/flaky/comment.md ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && needs.tree-check.outputs.lane != 'marketing'
         with:
           name: flaky
           path: /tmp/flaky/flaky.json
@@ -651,13 +788,13 @@ jobs:
           overwrite: true
           retention-days: 14
       - name: Every suite ran exactly once
-        if: always()
+        if: always() && needs.tree-check.outputs.lane != 'marketing'
         run: SHARD_RESULTS=/tmp/steward-shards SHARD_COUNT=6 node tests/every-test-runs.test.js
       # THE COUNT RATCHET. A suite can go green by asserting less, so the
       # per-suite pass counts are compared against audit/suite-counts.json and
       # a DROP fails the build.
       - name: No suite may assert less than it did
-        if: always()
+        if: always() && needs.tree-check.outputs.lane != 'marketing'
         env:
           REQUIRE_BROWSER: "1"
         run: node scripts/ci/shard-combine.js --in /tmp/steward-shards --shards 6 --baseline audit/suite-counts.json
@@ -671,13 +808,13 @@ jobs:
       # the step summary and, on a red or a quarantine, a PR comment.
       - name: The merge report (every suite, every shard, first run)
         id: report
-        if: always()
+        if: always() && needs.tree-check.outputs.lane != 'marketing'
         env:
           GH_TOKEN: ${{ github.token }}
           SHARD_RESULT: ${{ needs.shard.result }}
         run: node scripts/ci/merge-report.js --collect --history /tmp/run-history --in /tmp/steward-shards --shards 6 --shard-result "$SHARD_RESULT" --md /tmp/merge-report/report.md --json /tmp/merge-report/report.json
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && needs.tree-check.outputs.lane != 'marketing'
         with:
           name: merge-report
           path: /tmp/merge-report/
@@ -685,7 +822,7 @@ jobs:
           overwrite: true
           retention-days: 30
       - name: Post the merge report on the PR
-        if: always() && github.event_name == 'pull_request'
+        if: always() && github.event_name == 'pull_request' && needs.tree-check.outputs.lane != 'marketing'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -701,7 +838,7 @@ jobs:
       # failed is not this PR's fault: GitHub re-queues that entry, so the PR is still in the
       # queue a minute later and nothing is posted.
       - name: Tell an ejected PR which suite
-        if: always() && github.event_name == 'merge_group'
+        if: always() && github.event_name == 'merge_group' && needs.tree-check.outputs.lane != 'marketing'
         env:
           GH_TOKEN: ${{ github.token }}
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
@@ -724,13 +861,13 @@ jobs:
       # and as an artifact, which main's `timings` job carries into main's cache
       # when the tree check skips the battery after a squash.
       - name: Save suite timings
-        if: always() && hashFiles('.generated/suite-timings.json') != ''
+        if: always() && hashFiles('.generated/suite-timings.json') != '' && needs.tree-check.outputs.lane != 'marketing'
         uses: actions/cache/save@v4
         with:
           path: .generated/suite-timings.json
           key: suite-timings-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('.generated/suite-timings.json') != ''
+        if: always() && hashFiles('.generated/suite-timings.json') != '' && needs.tree-check.outputs.lane != 'marketing'
         with:
           name: suite-timings
           path: .generated/suite-timings.json
@@ -1115,16 +1252,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/deploy-turnstile.js --job deploy-staging --live-health "$STAGING_API_URL/health"
+      # FASTLANE-1 · what changed between the commit staging's web serves and this one.
+      # Only the marketing site or docs (frontend_only=true) is what lets the hold below
+      # deploy the static frontend inside the walk window instead of holding it.
+      - name: What changed since staging's web (FASTLANE-1)
+        id: since
+        if: steps.turn.outputs.deploy == 'true'
+        run: node scripts/ci/change-lane.js --since-health "$STAGING_API_URL/health"
       # STAGE-3 · inside the overnight walk window (STAGING_WALK_WINDOW, default
       # 23:30-03:15 America/New_York) deploy nothing: say so, mark the commit
       # held, finish. deploy-staging-release.yml re-runs this job for the latest
       # held merge after the window (or at once when forced). Never a sleep.
+      # FASTLANE-1: a merge that changed only the marketing site since staging's web is
+      # not held. Inside the window its frontend deploys now and web and worker (which
+      # would restart under the walk) wait for the release, which re-runs this job;
+      # outside the window it deploys web, worker and frontend like any merge.
       - name: Hold during the overnight walk (STAGE-3)
         id: hold
         if: steps.turn.outputs.deploy == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           STAGING_WALK_WINDOW: ${{ vars.STAGING_WALK_WINDOW }}
+          FRONTEND_ONLY: ${{ steps.since.outputs.frontend_only }}
         run: node scripts/ci/staging-hold.js
       - name: The walk on this commit is pending
         if: steps.hold.outputs.deploy == 'true'
@@ -1132,7 +1281,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh api "repos/${{ github.repository }}/statuses/$GITHUB_SHA" -f state=pending -f context=staging/walk -f description="Deploying to staging" -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" >/dev/null
       - name: Install Railway CLI
-        if: steps.hold.outputs.deploy == 'true'
+        if: steps.hold.outputs.deploy == 'true' && steps.hold.outputs.backend == 'true'
         run: |
           for i in 1 2 3; do
             npm install -g @railway/cli && break
@@ -1143,7 +1292,7 @@ jobs:
         if: steps.hold.outputs.deploy == 'true'
         run: printf '%s' "$GITHUB_SHA" > .build-sha
       - name: Deploy staging's web and worker
-        if: steps.hold.outputs.deploy == 'true'
+        if: steps.hold.outputs.deploy == 'true' && steps.hold.outputs.backend == 'true'
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_STAGING_TOKEN }}
         run: |
@@ -1162,8 +1311,11 @@ jobs:
             --build-env BUILD_SHA="$GITHUB_SHA" --build-env VITE_API_URL="$STAGING_API_URL" \
             --build-env VITE_STEWARD_ENV=staging
       - name: Staging serves this commit (web, worker, frontend), and says it is staging
-        if: steps.hold.outputs.deploy == 'true'
+        if: steps.hold.outputs.deploy == 'true' && steps.hold.outputs.backend == 'true'
         run: node scripts/ci/wait-live.js --sha "$GITHUB_SHA" --api "$STAGING_API_URL" --worker --env staging --frontend "$STAGING_APP_URL" --minutes 6
+      - name: Staging's frontend serves this commit (web and worker follow the walk window)
+        if: steps.hold.outputs.deploy == 'true' && steps.hold.outputs.backend != 'true'
+        run: node scripts/ci/wait-live.js --sha "$GITHUB_SHA" --frontend "$STAGING_APP_URL" --minutes 6
       - name: A failed staging deploy is a failed walk
         if: failure()
         env:

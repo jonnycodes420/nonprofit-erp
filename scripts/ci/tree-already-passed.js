@@ -20,10 +20,27 @@
 //     battery. A skip that is wrong is a deploy of untested code, so every
 //     failure mode here falls the safe way.
 //
+//   · FASTLANE-1: only a run whose LANE covers this push. A run that took the
+//     marketing lane (guards + the marketing job, no battery) vouches for a push
+//     that changed only the marketing site or docs; a docs-only run vouches for
+//     docs; only a run whose battery shards passed vouches for anything else.
+//     PUSH_CLASS (change-lane.js's `class` for this push) says what changed; it
+//     is `full` when unset. The lane marker is read from the run's own jobs.
+//
 // It writes `tree`, `skip` and `trusted` to $GITHUB_OUTPUT, and one line to
 // $GITHUB_STEP_SUMMARY saying which run it trusted or why it did not.
 const { execFileSync } = require("child_process");
 const fs = require("fs");
+const { covers } = require("./change-lane");
+
+// The lane a successful run took, from its jobs: the battery's shards passed → full;
+// else the marketing job passed → marketing; else only the guards ran → docs.
+function runLane(jobs) {
+  const passed = name => (jobs || []).some(j => name(j.name || "") && j.conclusion === "success");
+  if (passed(n => /^shard\b/.test(n))) return "full";
+  if (passed(n => n === "marketing")) return "marketing";
+  return "docs";
+}
 
 const out = (k, v) => { if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); };
 const summary = line => { if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + "\n"); };
@@ -35,7 +52,10 @@ const summary = line => { if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const isSha = v => typeof v === "string" && /^[0-9a-f]{7,40}$/.test(v);
 
+if (require.main !== module) { module.exports = { runLane }; return; }
+
 const tree = git("rev-parse", "HEAD^{tree}");
+const PUSH_CLASS = ["docs", "marketing", "full"].includes(process.env.PUSH_CLASS) ? process.env.PUSH_CLASS : "full";
 out("tree", tree);
 
 const runFull = why => {
@@ -67,6 +87,7 @@ if (!repo || !token) runFull("no API credentials to check previous runs with");
   catch (e) { runFull(`could not list previous runs (${e.message})`); return; }
 
   const mine = Number(process.env.GITHUB_RUN_ID || 0);
+  const lanesSeen = [];
   for (const run of runs.workflow_runs || []) {
     if (run.id === mine) continue;
     const sha = run.head_sha;
@@ -80,10 +101,15 @@ if (!repo || !token) runFull("no API credentials to check previous runs with");
       try { theirTree = (await api(`/git/commits/${sha}`)).tree.sha; } catch { continue; }
     }
     if (theirTree !== tree) continue;
+    let lane;
+    try { lane = runLane((await api(`/actions/runs/${run.id}/jobs?filter=latest&per_page=100`)).jobs); }
+    catch { continue; }
+    if (!covers(lane, PUSH_CLASS)) { lanesSeen.push(`${run.id} (${lane} lane)`); continue; }
     out("skip", "true"); out("trusted", String(run.id));
-    console.log(`Tree ${tree} already passed in run ${run.id} (${sha.slice(0, 12)}, ${run.head_branch}).`);
-    summary(`Battery skipped: tree \`${tree.slice(0, 12)}\` already passed in run ${run.id} (commit \`${sha.slice(0, 12)}\` on \`${run.head_branch}\`).`);
+    console.log(`Tree ${tree} already passed in run ${run.id} (${sha.slice(0, 12)}, ${run.head_branch}, ${lane} lane; this push is ${PUSH_CLASS}).`);
+    summary(`Battery skipped: tree \`${tree.slice(0, 12)}\` already passed in run ${run.id} (commit \`${sha.slice(0, 12)}\` on \`${run.head_branch}\`, ${lane} lane, which covers this ${PUSH_CLASS} push).`);
     return;
   }
-  runFull(`no successful run has tested tree ${tree.slice(0, 12)}`);
+  runFull(lanesSeen.length ? `tree ${tree.slice(0, 12)} passed only in a lane that does not cover this ${PUSH_CLASS} push: run ${lanesSeen.join(", ")}`
+    : `no successful run has tested tree ${tree.slice(0, 12)}`);
 })().catch(e => runFull(`the check itself failed (${e.message})`));

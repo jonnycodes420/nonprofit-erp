@@ -272,7 +272,7 @@ async function agentFindPeople(orgId, text, today, { client = null } = {}) {
     query(`SELECT id, name, date::text AS date FROM events WHERE org_id = ? ORDER BY date DESC NULLS LAST LIMIT 200`, [orgId]),
     query(`SELECT id, name, start_date::text AS "startDate" FROM campaigns WHERE org_id = ? ORDER BY start_date DESC NULLS LAST LIMIT 200`, [orgId]),
   ]);
-  const ctx = { today, events, campaigns };
+  const ctx = { today, events, campaigns, fyStartMonth: (await require("../server/atlas/thisYear").yearCtx(query, orgId)).fyStartMonth };   // ATLAS-23 item 3
   let spec = SM.templateSpec(who, ctx);
   // The model's form is asked only when her words name something the people
   // rows cannot show (a campaign, an event, an ask); every other instruction

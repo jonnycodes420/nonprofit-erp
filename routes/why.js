@@ -205,7 +205,7 @@ async function showMe(req, res, typed, preset = null) {
     query(`SELECT id, name, date::text AS date FROM events WHERE org_id = ? ORDER BY date DESC NULLS LAST LIMIT 200`, [orgId]),
     query(`SELECT id, name, start_date::text AS "startDate" FROM campaigns WHERE org_id = ? ORDER BY start_date DESC NULLS LAST LIMIT 200`, [orgId]),
   ]);
-  const ctx = { today, events, campaigns };
+  const ctx = { today, events, campaigns, fyStartMonth: (await require("../server/atlas/thisYear").yearCtx(query, orgId)).fyStartMonth };   // ATLAS-23 item 3
   let spec = preset, specSource = "template", aiOff = false;
   // HARDEN-1: a question the donor list's own filters read in full (preset)
   // is answered from them exactly; the model is not asked.
@@ -1000,6 +1000,9 @@ async function askHandler(req, res) {
   if (typed && !body.person && !body.plan && !body.qplan) {
     const t = await require("../server/atlas/homeAsk").todayAnswer(req, typed);
     if (t) { await logQuestion(orgId, typed, "today", true); return res.json({ ...t, followUps: [] }); }
+    // ATLAS-23 item 4: a name alone is Atlas's "Tell me about" answer, the same words (homeAsk.nameAnswer).
+    const na = await require("../server/atlas/homeAsk").nameAnswer(req, typed, { query }).catch(e => { console.error("[ask] atlas name:", e.message); return null; });
+    if (na) { await logQuestion(orgId, typed, "atlas", true); return res.json(na); }
     // ATLAS-22: the words Ask's catalog reads wrong are Atlas's code answer, word for word (homeAsk.codeAnswer).
     const ca = await require("../server/atlas/homeAsk").codeAnswer(req, typed, { query, first: true }).catch(e => { console.error("[ask] atlas first:", e.message); return null; });
     if (ca) { await logQuestion(orgId, typed, "atlas", true); return res.json(ca); }
@@ -1104,7 +1107,7 @@ async function askHandler(req, res) {
   // own filters read every word of a who/which question, that filter is the
   // exact answer and the list of people is what she asked for.
   if (!raw && typed && /^\s*(who|which)\b/i.test(typed) && !Sx.matchQuestion(typed) && SM.isShowMe(typed)) {
-    const ts = SM.templateSpec(typed, { today: ctx.today, events: ctx.events, campaigns: ctx.campaigns });
+    const ts = SM.templateSpec(typed, { today: ctx.today, events: ctx.events, campaigns: ctx.campaigns, fyStartMonth: ctx.fyStartMonth });   // ATLAS-23 item 3
     if (Object.keys(ts.rules).length && !ts.unsupported) return showMe(req, res, typed, ts);
   }
   const RECOMMEND = /^\s*why\b|\b(should|could|ought to|need to|needs?|about to|at risk|likely to|going to)\b|\bwho (do|can) i (call|ask|thank)\b/i;
