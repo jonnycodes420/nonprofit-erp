@@ -14,6 +14,29 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   if it has actually left the queue: an entry behind a failed one is re-queued, not ejected).
   `keep-current.yml` exits when main has a `merge_queue` rule and is the fallback if it is removed.
   Builds don't merge main in to stay current; only for a real conflict.
+- **A marketing-only change skips the battery and takes the marketing lane (FASTLANE-1).** A change
+  is **marketing-only** when every changed path (both sides of a rename) is under
+  `client/src/marketing/**`, `client/public/front/**`, `client/public/team/**`,
+  `client/public/fonts/**`, `assets/stock/**`, `docs/**` or is any `*.md`, and nothing else. One path
+  outside that list (a server file, `client/src/pages/**`, `/login`, `shared/**`, a workflow,
+  `package.json` or a lockfile) means the full battery, exactly as before; `/login` is deliberately not
+  in the lane because it signs customers in. `scripts/ci/change-lane.js` is the one classifier (docs,
+  marketing or full, with a summary line saying why) for a PR, a queue run and a push to main;
+  every doubt (no base, no paths, an unreadable diff) says full. On `marketing` the guards and semgrep
+  run, plus the `marketing` job (build-local-dist.sh with the brand guard and prerender,
+  `tests/onboard4.test.js`, and `scripts/ci/marketing-pages.js` loading `/`, `/about`, `/how-we-help`,
+  `/steward-way` and `/book` in Chromium); `plan` and `shard` skip, and `test` is green only when the
+  guards, semgrep and the marketing job all passed. On the push to main, `tree-already-passed.js`
+  trusts a run only when that run's lane covers the push (the battery covers everything, the
+  marketing lane covers marketing and docs, docs covers docs), read from the run's own jobs.
+  docs-only is unchanged. `tests/change-lane.test.js` holds the rule.
+- **A marketing-only merge is not held overnight (FASTLANE-1).** `deploy-staging` asks
+  `change-lane.js --since-health` what changed since the commit staging's web serves. When that is
+  only the marketing site or docs, STAGE-3's hold does not apply: inside the walk window the static
+  frontend deploys at once and web and worker (which would restart under the walk) wait for the
+  release, which re-runs the job after the window; outside the window it deploys web, worker and
+  frontend like any merge, so Ship's card (it needs all three on one commit) is never left behind.
+  Everything else keeps the hold. Prod still moves only on Ship.
 - **Every check a ruleset might require runs on `merge_group` (QUEUE-1).** A required check that
   never reports on the queue's commit stalls the queue forever. `ci.yml` (`test`) and `codeql.yml`
   run there. `invariants/approved` is a commit status judged on the PR's head *before* it can enter
