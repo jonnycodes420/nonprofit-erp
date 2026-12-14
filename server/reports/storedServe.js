@@ -20,8 +20,10 @@
 //
 // A report that is quick to work out (its last computation took QUICK_MS or
 // less) waits up to WAIT_FRESH_MS for the worker's refresh to land, reading the
-// store a few times (one small statement each, no connection held between), so
-// a small org reads the new figure, not a note, a moment after a gift.
+// store twice (one small statement each, no connection held between), so a small
+// org on a quiet day reads the new figure, not a note, a moment after a gift. The
+// wait is short: at 1.5 s, Three-year and Year over year spent it whole on the
+// nightly load, where the worker's refresh is slow, and their p95 rose to 1.55 s.
 //
 // Served only when today's row is stale because something it reads changed. An
 // answer never stored today, or one past its valid_until, is computed as before
@@ -30,7 +32,7 @@
 const { query } = require("../../db");
 
 const QUICK_MS = Math.max(0, Number(process.env.STORED_QUICK_MS) || 400);
-const WAIT_FRESH_MS = Math.max(0, Number(process.env.STORED_WAIT_FRESH_MS) || 1500);
+const WAIT_FRESH_MS = Math.max(0, Number(process.env.STORED_WAIT_FRESH_MS) || 300);
 const LOOK_EVERY_MS = 150;
 const stats = { stale: 0, waitedFresh: 0, asked: 0 };
 const pause = ms => new Promise(r => setTimeout(r, ms).unref());

@@ -94,8 +94,11 @@ const app = routers.r0;
 // { "<path>": { status, body } }, each body the route's own text.
 async function answer(req, res, paths) {
   require("../server/shared/requestLimits").memoize();   // PROFILE-SPEED-1: the parts share one answer per statement
-  // POOL-2 item 2: this person's bundles share one set of PER_REQUEST places (requestLimits.sharePlaces).
-  require("../server/shared/requestLimits").sharePlaces(req.user && (req.user.userId || req.user.id) ? `${req.user.orgId}:${req.user.userId || req.user.id}` : null);
+  // POOL-2 item 2: one tab's bundles share one set of PER_REQUEST places (requestLimits.sharePlaces):
+  // the same person, the same tab (client api.js sends X-Steward-Tab). No tab id, nothing shared.
+  const tab = String(req.get("x-steward-tab") || "").slice(0, 64);
+  const who = req.user && (req.user.userId || req.user.id);
+  require("../server/shared/requestLimits").sharePlaces(tab && who ? `${req.user.orgId}:${who}:${tab}` : null);
   const out = new Array(paths.length);
   const timing = [];   // Server-Timing: how long each read took, for the load harness
   // ACCESS-2B: someone who sees only their own people has most routes closed;

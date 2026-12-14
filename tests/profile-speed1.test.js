@@ -240,15 +240,16 @@ async function oneHome() {
   const tok = (await api("POST", "/auth/login", null, { email: `admin@${BIG.slug}.load`, password: "loadtest1234" })).body.token;
   ok("§3 the 10,000-person org signs in", !!tok);
   const statuses = [];
-  const bundle = paths => fetch(`${BASE}/home/bundle?` + paths.map(p => "p=" + enc(p)).join("&"), { headers: { authorization: `Bearer ${tok}` } })
+  // One tab, as client/src/api.js sends it: its bundles share one set of places (keyed by org, user and tab).
+  const bundle = paths => fetch(`${BASE}/home/bundle?` + paths.map(p => "p=" + enc(p)).join("&"), { headers: { authorization: `Bearer ${tok}`, "x-steward-tab": "ps1-tab-1" } })
     .then(async r => { statuses.push(r.status); await r.arrayBuffer(); });
   await bundle(["/org"]);   // the first connects are not the measure
   await api("POST", "/perf/peaks/reset", tok);
   for (let round = 0; round < 3; round++) await Promise.all(HOME_BUNDLES.map(bundle));
   const p = (await api("GET", "/perf/peaks", tok)).body || {};
-  console.log(`   one person opening Home three times: the pool's peak ${p.poolPeak} of ${p.poolMax}, her bundles' peak ${p.personPeak}, cap ${p.perRequestMax}`);
+  console.log(`   one person opening Home three times in one tab: the pool's peak ${p.poolPeak} of ${p.poolMax}, her bundles' peak ${p.personPeak}, cap ${p.perRequestMax}`);
   ok("§3 every bundle Home sends answered 200", statuses.length === 1 + 3 * HOME_BUNDLES.length && statuses.every(s => s === 200), statuses);
-  ok(`§3 one person's Home bundles held at most ${p.perRequestMax} connections at once together, and never the whole pool`,
+  ok(`§3 one tab's Home bundles held at most ${p.perRequestMax} connections at once together, and never the whole pool`,
     p.perRequestMax === 5 && p.personPeak >= 1 && p.personPeak <= p.perRequestMax && p.poolPeak < p.poolMax, p);
 }
 

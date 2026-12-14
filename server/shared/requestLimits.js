@@ -127,8 +127,10 @@ function unstick(sc) {
 // PER_REQUEST places, so one person opening Home held all ten of the web's
 // connections (staging, 14 Dec, 1:15 to 1:30 AM: GET /home/bundle, most at once 10,
 // every five-minute window) and everyone else's reads waited behind her. A
-// bundle now takes its places from its person's one set (sharePlaces below), so
-// together they hold PER_REQUEST at most, like one request.
+// bundle now takes its places from its tab's one set (sharePlaces below, keyed by
+// org, user and the tab id the client sends), so together they hold PER_REQUEST
+// at most, like one request. Keyed by person alone, two staff on one sign-in (the
+// nightly load's shape) shared five places and every bundle of theirs slowed.
 const people = new Map();   // person key -> places shared by that person's bundles
 function sharePlaces(personKey) {
   const sc = live();

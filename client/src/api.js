@@ -46,6 +46,10 @@ export function adaptGrant(g) {
 import { API } from "./lib/apiBase";   // SPLIT-6: the address alone, so the giving page needs nothing else here
 export { API };
 
+// POOL-2 item 2: one id for this tab, so the bundles one page sends at once share one set of
+// connections on the server (requestLimits.sharePlaces), and two people, or two tabs, never do.
+const TAB_ID = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : `t${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+
 export const getToken = () => localStorage.getItem("npe_token");
 
 // NUMBERS-8 item 3 (W-1125-Fundraising-02): a request sent with no token (this tab was signed out
@@ -369,6 +373,7 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
     ...options,
     headers: {
       "Content-Type": "application/json",
+      "X-Steward-Tab": TAB_ID,
       ...(token && { Authorization: `Bearer ${token}` }),
       ...options.headers,
     },

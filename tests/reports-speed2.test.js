@@ -283,15 +283,17 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
     const r = await getS(path);
     await q(`DELETE FROM org_summary WHERE org_key = $1 AND key = $2`, [S3, keyOf(path)]);
     const fresh = await getS(path);
-    // POOL-2: the first read asks the refresh, which recomputes all four, so the later ones may come from the
-    // store already current; what may never happen is an answer that differs from the fresh one.
-    if (fresh.body !== r.body) notFresh.push(`straight into the table: ${path} ${r.stored ? "served from the store, " : ""}${firstDiff(fresh.body, r.body)}`);
+    // POOL-2: a stale stored answer is served saying so (storedAnswer.stale) while the worker refreshes it,
+    // and the first read's refresh may make the later ones current. What may never happen is an answer that
+    // differs from the fresh one without saying so.
+    const said = r.status === 200 && /^\{"storedAnswer":\{"stale":true/.test(r.body);
+    if (!said && fresh.body !== r.body) notFresh.push(`straight into the table: ${path} ${r.stored ? "served from the store, " : ""}${firstDiff(fresh.body, r.body)}`);
   }
   console.log(`   after each gift, current again in ${refreshMs.join(", ")} ms; served from the store: Annual ${hits["/reports/annual"]} of ${GIFTS}, SYBUNT ${hits["/reports/sybunt"]} of ${GIFTS}`);
   const rate = (hits["/reports/annual"] + hits["/reports/sybunt"]) / (2 * GIFTS);
   ok("§3 after a gift, Annual and SYBUNT are served from a current stored answer on 95% or more of asks (the refresh, nobody asking)", rate >= 0.95, { hits, rate });
   ok("§3 every stored report is current again within 2 s of each gift, without a read", staleAfter.length === 0, staleAfter.slice(0, 6));
-  ok("§3 Annual, SYBUNT, Three-year and Year over year after a gift (the form, and one written straight into the table) are the fresh answer, byte for byte", notFresh.length === 0, notFresh.slice(0, 4));
+  ok("§3 Annual, SYBUNT, Three-year and Year over year after a gift (the form, and one written straight into the table) are the fresh answer, byte for byte, or say they are being brought up to date", notFresh.length === 0, notFresh.slice(0, 4));
   ok("§3 and Annual's answer moved with each gift (the comparison is not of an unchanged answer)", unmoved.length === 0, unmoved);
 
   summary();

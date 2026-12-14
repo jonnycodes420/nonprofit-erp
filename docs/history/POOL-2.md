@@ -20,8 +20,10 @@ stored reports computed on the request.
    (the next web holder, `GET /donors/:id/status`, 13). Opening Home sends four or five bundles at once (boot, shell,
    deck, rail, first reads), and each could hold five connections, so one person opening Home could take all ten.
    Reproduced locally: profile-speed1 §3 (one person's Home bundles, three times) peaked the pool at 10 of 10 on main.
-   Fixed: a person's bundles share one set of five places (requestLimits.sharePlaces, called by the bundle's
-   answer()); §3 now peaks at 5 for her and 7 for the pool.
+   Fixed: one tab's bundles share one set of five places (requestLimits.sharePlaces, called by the bundle's
+   answer(), keyed by org, user and the X-Steward-Tab id client/src/api.js sends); §3 now peaks at 5 for the tab and
+   7 for the pool. Keyed by person alone (the first version), the nightly load's two staff on one sign-in shared five
+   places and every bundle of theirs slowed (Home bundle p95 139 → 302 ms, profile open 1,359 → 1,776 ms).
    Railway's request log for the window is sampled (about a quarter of the requests), so the absence of 503s in it
    proves nothing; it did hold two 499s matching the fleet's screens: the Home bundle's preflight closed by the browser
    at 1:19:30, and `GET /donors` closed after 142 ms at 1:25:05.
@@ -30,7 +32,8 @@ stored reports computed on the request.
    (31 of 38 SYBUNT asks stored, the other 7 computed). Now server/reports/storedServe.js serves today's stored answer
    with a `storedAnswer` note (stale, computedAt, a sentence) and `X-Org-Summary: stale`, and asks the worker's
    refresh for the org (storedRefresh.schedule, folded to one waiting). A report whose last computation took 400 ms or
-   less waits up to 1.5 s for that refresh by reading the store, so small orgs read the new figure at once. Reports
+   less waits up to 300 ms for that refresh by reading the store (at 1.5 s, Three-year and Year over year spent the
+   whole wait on the load and their p95 rose to 1.55 s), so small orgs read the new figure at once. Reports
    shows "Updating: these figures are from …" and asks again every 3 s until the new answer is in.
    **The first version was wrong, and the load caught it.** It recomputed the answer in the web process
    (orgSummary.computeFresh runs the route as an in-process request with five places of its own) beside the worker's
