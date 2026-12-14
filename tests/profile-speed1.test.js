@@ -35,6 +35,15 @@
 //     → §2's per-request peak red.
 //   * the 13 separate calls back: PS1_SHAPE=many (the first screen asked for
 //     read by read) → §2's pool share red.
+//   * POOL-2: each bundle with places of its own again (homeBundle.js not
+//     calling requestLimits.sharePlaces) → §3 red: one person opening Home held
+//     all ten connections (main 9d9e8f3: the pool's peak 10 of 10).
+//
+//   §3  ONE PERSON OPENING HOME NEVER HOLDS THE POOL (POOL-2 item 2). The five
+//       bundles the browser sends at once when Home opens (the boot's, the
+//       shell's, the deck's, the rail's and the first reads'), three times over
+//       for one person: together they hold at most five connections, and the
+//       pool always keeps room for someone else.
 //
 // Standard scratch stack (tests/README.md), booted with TEST_MODE=1. Sends nothing.
 // battery: last — §2 is load-shaped (a 10,000-person org, 20 s of profile opens) and measures the pool, so it goes after the rest of its shard.
@@ -217,6 +226,32 @@ async function keepItFast(sameTok) {
     run.perOpen > 0 && ratio < HELD_RATIO_MAX, { run: { perOpen: run.perOpen, heldMs: run.peaks.heldMs, opens: run.opens.length, pool: run.pool }, main: { perOpen: base.perOpen, heldMs: base.peaks.heldMs, opens: base.opens.length, pool: base.pool } });
 }
 
+// POOL-2 §3: Home's bundles as client/src/lib/bootReads.js and Dashboard.jsx send them, at once.
+const HOME_BUNDLES = [
+  ["/org", "/grants", "/volunteers", "/tasks", "/board", "/financials", "/billing/status"],
+  ["/billing/donor-band", "/atlas/status", "/me/nav-layout", "/people/photos", "/capture/count", "/status/summary",
+    "/org/sample-data-status", "/org/welcome", "/atlas/activity", "/changelog/hidden", "/thank-yous/clock", "/me/mfa"],
+  ["/home/five", "/home/lead", "/home/cards"],
+  ["/mail-types", "/mail-types/status", "/home/owners", "/calendar/today", "/home/calls"],
+  ["/impact", "/fundraising/overview", "/drift", "/dashboard/today", "/donors/counts", "/tasks/counts", "/insights",
+    "/reports/giving-summary", "/goals/active", "/donors/stage-counts", "/dashboard/my-stats", "/metrics/stewardship-summary"],
+];
+async function oneHome() {
+  const tok = (await api("POST", "/auth/login", null, { email: `admin@${BIG.slug}.load`, password: "loadtest1234" })).body.token;
+  ok("§3 the 10,000-person org signs in", !!tok);
+  const statuses = [];
+  const bundle = paths => fetch(`${BASE}/home/bundle?` + paths.map(p => "p=" + enc(p)).join("&"), { headers: { authorization: `Bearer ${tok}` } })
+    .then(async r => { statuses.push(r.status); await r.arrayBuffer(); });
+  await bundle(["/org"]);   // the first connects are not the measure
+  await api("POST", "/perf/peaks/reset", tok);
+  for (let round = 0; round < 3; round++) await Promise.all(HOME_BUNDLES.map(bundle));
+  const p = (await api("GET", "/perf/peaks", tok)).body || {};
+  console.log(`   one person opening Home three times: the pool's peak ${p.poolPeak} of ${p.poolMax}, her bundles' peak ${p.personPeak}, cap ${p.perRequestMax}`);
+  ok("§3 every bundle Home sends answered 200", statuses.length === 1 + 3 * HOME_BUNDLES.length && statuses.every(s => s === 200), statuses);
+  ok(`§3 one person's Home bundles held at most ${p.perRequestMax} connections at once together, and never the whole pool`,
+    p.perRequestMax === 5 && p.personPeak >= 1 && p.personPeak <= p.perRequestMax && p.poolPeak < p.poolMax, p);
+}
+
 async function loadShape(tok, shape) {
   let seed = 4242;
   const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -260,8 +295,11 @@ async function loadShape(tok, shape) {
 module.exports = { PEOPLE, lifetimeCents, BIG };
 if (require.main === module) {
   (async () => {
-    const tok = await sameAnswers();
-    await keepItFast(tok);
+    if (process.env.PS1_ONLY !== "3") {   // PS1_ONLY=3: §3 alone, on an org §2 has already seeded
+      const tok = await sameAnswers();
+      await keepItFast(tok);
+    }
+    await oneHome();
     summary();
     await closeDb();
   })().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });

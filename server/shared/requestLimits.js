@@ -53,7 +53,7 @@ const abandoned = () => Object.assign(new Error("The request was closed before i
 const isCancel = (e) => !!e && e.code === "57014";
 
 const scopes = new AsyncLocalStorage();
-const counters = { busyAnswers: 0, backgroundWaits: 0, checkoutTimeouts: 0, statementTimeouts: 0, cancelled: 0, capWaits: 0, overCap: 0, perRequestPeak: 0, poolPeak: 0, heldMs: 0 };   // heldMs: PROFILE-SPEED-1, web requests' connection time
+const counters = { busyAnswers: 0, backgroundWaits: 0, checkoutTimeouts: 0, statementTimeouts: 0, cancelled: 0, capWaits: 0, overCap: 0, perRequestPeak: 0, personPeak: 0, poolPeak: 0, heldMs: 0 };   // heldMs: PROFILE-SPEED-1, web requests' connection time
 
 // SCALE-6 item 2 · THE LAST TWO CONNECTIONS ARE THE WEB'S. In the web process, work
 // outside any request (a background tick, an after-change pass once the answer has
@@ -121,9 +121,36 @@ function unstick(sc) {
   if (pl.holders < pl.used) return;
   for (const g of pl.queue.filter(g => g.nested)) { pl.queue.splice(pl.queue.indexOf(g), 1); g.over(); }
 }
+// POOL-2 item 2 · ONE PERSON'S BUNDLES SHARE ONE SET OF PLACES. Opening Home sends
+// four or five bundles at once (the boot's, the shell's, the deck's, the rail's,
+// the first reads': client/src/lib/bootReads.js), and each one could hold
+// PER_REQUEST places, so one person opening Home held all ten of the web's
+// connections (staging, 14 Dec, 1:15 to 1:30 AM: GET /home/bundle, most at once 10,
+// every five-minute window) and everyone else's reads waited behind her. A
+// bundle now takes its places from its person's one set (sharePlaces below), so
+// together they hold PER_REQUEST at most, like one request.
+const people = new Map();   // person key -> places shared by that person's bundles
+function sharePlaces(personKey) {
+  const sc = live();
+  if (!sc || !personKey || sc.personKey) return false;
+  if (sc.places && (sc.places.used > 0 || sc.places.queue.length)) return false;   // already holding its own: left as it is
+  let pl = people.get(personKey);
+  if (!pl) people.set(personKey, pl = { used: 0, holders: 0, queue: [], refs: 0, person: true });
+  pl.refs++;
+  sc.places = pl; sc.personKey = personKey;
+  return true;
+}
+const forgetPerson = (key, pl) => { if (pl.refs <= 0 && pl.used <= 0 && !pl.queue.length && people.get(key) === pl) people.delete(key); };
+function leavePerson(sc) {
+  const key = sc.personKey;
+  if (!key) return;
+  sc.personKey = null;
+  const pl = sc.places;
+  if (pl && pl.person) { pl.refs--; forgetPerson(key, pl); }
+}
 function takePlace(sc, wait, go, nested) {
   const pl = placesOf(sc);
-  const grant = () => { if (wait.settled) return false; pl.used++; wait.place = true; go(); return true; };
+  const grant = () => { if (wait.settled) return false; pl.used++; if (pl.person && pl.used > counters.personPeak) counters.personPeak = pl.used; wait.place = true; go(); return true; };
   grant.nested = nested;
   grant.over = () => { if (wait.settled) return; wait.over = true; counters.overCap++; go(); };
   if (pl.used < PER_REQUEST()) return void grant();
@@ -135,6 +162,7 @@ function givePlace(sc) {
   const pl = placesOf(sc);
   pl.used--;
   while (pl.queue.length && pl.used < PER_REQUEST()) if (pl.queue.shift()()) break;
+  if (pl.person && pl.refs <= 0) for (const [k, v] of people) if (v === pl) forgetPerson(k, pl);
 }
 
 // The scope a query is running in, while its request is still being answered.
@@ -178,8 +206,8 @@ function middleware(cancelBackend) {
     const name = limitFor(req.path);
     const sc = { limitMs: NAMED[name], limitName: name, read: req.method === "GET" || req.method === "HEAD", route: req.method + " " + req.path,
       closed: false, done: false, timedOut: false, held: new Set(), waiting: new Set(), cancelling: null, req };
-    res.on("finish", () => { sc.done = true; HOLD.settle(sc); });
-    res.on("close", () => { if (!res.writableFinished && sc.read) close(sc, cancelBackend); sc.done = true; HOLD.settle(sc); });
+    res.on("finish", () => { sc.done = true; HOLD.settle(sc); leavePerson(sc); });
+    res.on("close", () => { if (!res.writableFinished && sc.read) close(sc, cancelBackend); sc.done = true; HOLD.settle(sc); leavePerson(sc); });
     // A route that caught the timeout itself and answered 500 with its message
     // still answers 503: the sentence is the same, and the status says "again".
     const json = res.json.bind(res);
@@ -280,6 +308,11 @@ function shared(fn) {
   return scopes.run(sc, fn);
 }
 
+// POOL-2 item 3: work a request starts and does not hold (a stored report's
+// refresh): run outside every request scope, as background work, so it takes
+// no place of the request's, no limit, and is never cancelled with it.
+function outside(fn) { return scopes.exit(() => holdingStore.exit(() => backgroundHolding.exit(fn))); }
+
 // A route that needs a named longer limit from here on (LONGER covers most).
 function useLimit(name) {
   if (!NAMED[name]) throw new Error(`requestLimits: no limit named ${name}`);
@@ -325,6 +358,6 @@ function memoize() { const sc = live(); if (sc && sc.read && !sc.memo) sc.memo =
 function memoFor() { const sc = live(); return sc && sc.memo ? sc.memo : null; }
 
 // TEST_MODE harnesses read the peaks for a window of their own.
-function resetPeaks() { counters.heldMs = 0; counters.perRequestPeak = 0; counters.poolPeak = 0; counters.capWaits = 0; counters.overCap = 0; }
-module.exports = { memoize, memoFor, holding, resetPeaks, answerError, cancelWith, DEFAULT_MS, NAMED, LONGER, limitFor, TOO_LONG, WAIT_MS, BUSY, RESERVE, middleware, checkout, release, translate, guard, useLimit, shared,
+function resetPeaks() { counters.heldMs = 0; counters.perRequestPeak = 0; counters.personPeak = 0; counters.poolPeak = 0; counters.capWaits = 0; counters.overCap = 0; }
+module.exports = { outside, sharePlaces, peopleSharing: () => people.size, memoize, memoFor, holding, resetPeaks, answerError, cancelWith, DEFAULT_MS, NAMED, LONGER, limitFor, TOO_LONG, WAIT_MS, BUSY, RESERVE, middleware, checkout, release, translate, guard, useLimit, shared,
   cancelPool, live, stats: () => ({ ...counters }), isCancel };
