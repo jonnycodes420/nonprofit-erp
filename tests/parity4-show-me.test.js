@@ -66,7 +66,9 @@ async function orgCounts() {
   }
   for (const t of ["audiences", "interactions", "opportunities", "gifts", "campaigns", "donors", "user_sessions", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,'Show Me Fixture','show-me-p4',1,'active','team','UTC')`, [ORG]);
+  // ATLAS-23 item 3: "this year" and "last year" are the org's year. The rows below are worked out by calendar years,
+  // so this org's year starts in January (an org that never says gets July).
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,vocabulary_json) VALUES ($1,'Show Me Fixture','show-me-p4',1,'active','team','UTC',$2)`, [ORG, JSON.stringify({ fiscal_year_start_month: 1 })]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_p4show',$1,'staff@p4show.local',$2,'Show Staff','admin')`, [ORG, bcrypt.hashSync("loadtest1234", 10)]);
   // a: gave last year, nothing this year        -> IN
   // b: gave last year and this year             -> out
@@ -159,7 +161,7 @@ async function orgCounts() {
     ok("§1 AI off: the model was not asked", captured.length === before, `${captured.length} vs ${before}`);
     ok("§1 AI off: exactly the hand-built rows", JSON.stringify(ids(a1.rows || [])) === JSON.stringify(ids(hand)), JSON.stringify(ids(a1.rows || [])));
     ok("§1 the count is the rows", a1.count === hand.length, String(a1.count));
-    ok("§1 the filters in words", (a1.words || []).join(" · ") === `Gave in ${Y - 1} · nothing in ${Y} · leaving out anyone marked deceased`, (a1.words || []).join(" · "));
+    ok("§1 the filters in words", (a1.words || []).join(" · ") === `Gave last year, Jan – Dec ${Y - 1} · nothing this year, Jan – Dec ${Y} · leaving out anyone marked deceased`, (a1.words || []).join(" · "));
     const p = new URLSearchParams(a1.countSource ? a1.countSource.params : {});
     const fig = await (await fetch(`${B}/figures/${a1.countSource && a1.countSource.key}/rows?${p}`, { headers: H })).json();
     ok("§1 the count opens the same rows", JSON.stringify(ids(fig.rows || [])) === JSON.stringify(ids(hand)) && fig.totalRows === hand.length, JSON.stringify(fig).slice(0, 300));

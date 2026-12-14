@@ -142,8 +142,12 @@ async function personAnswer({ query, orgId, donorId, today, more = false }) {   
   const BR = require("./briefReads");
   const [convs, aboutLines] = await Promise.all([BR.lastConversations(query, orgId, donorId, more ? 10 : 3, today), BR.aboutFacts(query, orgId, donorId)]);
   const n = Number(d.gift_count) || 0;
+  // ATLAS-23 items 3 and 4: what they gave this year, the org's year (thisYear.js) by the Donors list's net (periodAmounts).
+  const yr = n ? await require("./thisYear").yearSpan(query, orgId) : null;
+  const yrCents = yr ? (await require("../../shared/numbers/periodAmounts").periodCents(query, orgId, [donorId], yr, yr.today)).get(donorId) || 0 : 0;
+  const yrWords = yr ? (yrCents > 0 ? `and ${usd(yrCents)} of it ${yr.label}` : `and nothing yet ${yr.label}`) : "";
   const giving = n
-    ? `${first} has given ${usd(toCents(d.total_giving))} across ${n} ${n === 1 ? "gift" : "gifts"}, most recently ${usd(toCents(d.last_gift_amount))} on ${day(d.last_gift_date)}.${d.donor_since ? ` Donor since ${day(String(d.donor_since).slice(0, 10))}.` : ""}`
+    ? `${first} has given ${usd(toCents(d.total_giving))} across ${n} ${n === 1 ? "gift" : "gifts"}, most recently ${usd(toCents(d.last_gift_amount))} on ${day(d.last_gift_date)}, ${yrWords}.${d.donor_since ? ` Donor since ${day(String(d.donor_since).slice(0, 10))}.` : ""}`
     : `${first} has no gifts on record yet.`;
   const about = String(d.about_them || "").trim();
   const TYPE = BR.TYPE;
@@ -185,7 +189,7 @@ async function personAnswer({ query, orgId, donorId, today, more = false }) {   
   else if (d.do_not_contact) facts.unshift({ kind: "care", line: `${d.name} is marked do not contact.`, link: { tab: "donor", donorId } });
   // ATLAS-12 item 6: a brief opens as a brief: who they are and their giving shape, the last conversation, the next move.
   const opening = more ? null : require("./briefAsk").summary({ name: d.name, first, isOrg: d.kind === "organisation", giftCount: n,
-    lifetime: usd(toCents(d.total_giving)), lastAmount: usd(toCents(d.last_gift_amount)), lastDay: d.last_gift_date, since: d.donor_since ? String(d.donor_since).slice(0, 10) : null,
+    lifetime: usd(toCents(d.total_giving)), lastAmount: usd(toCents(d.last_gift_amount)), lastDay: d.last_gift_date, yearWords: yrWords, since: d.donor_since ? String(d.donor_since).slice(0, 10) : null,
     rhythm: n >= 3 ? await rhythmWords(query, orgId, donorId, today).catch(() => "") : "", convs, next: moveLine || step ? nexts[0].line : null, day });
   // ATLAS-13 item 2: every line a whole sentence, or its template sentence, never a fragment (briefWhole.js).
   const whole = W.wholeFacts(facts);

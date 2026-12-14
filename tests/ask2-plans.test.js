@@ -215,6 +215,24 @@ const pad = n => String(n).padStart(2, "0");
         { answered: a.answered, src: a.planSource, got: f && f.value, want, sentence: a.sentence });
     }
     ok("§3 …and the windows differ in the fixture (6 weeks is not 90 days)", cameBackSince(fromDays(42)).length !== cameBackSince(fromDays(90)).length);
+
+    // ATLAS-23 item 1 (Jarvis, 9 to 10 Dec, five times and 3 of 3): Reports' Ask box said "Answer ready" over an empty
+    // answer and a bare "Counted:" for the lifetime question, while Atlas answered it. The box draws `sentenceParts`
+    // and `counted` (AskPanel.jsx AskAnswer); the reply Atlas's reader made carried `sentence` alone.
+    // Planted defect: homeAsk.askShape without sentenceParts/counted (today's reply) turns §4 red.
+    console.log("\n— §4 · ATLAS-23: the lifetime question on Reports' Ask box —");
+    const AD = await import("../shared/askDrawable.js");
+    ok("§4 the rule: a reply whose sentence is empty is not drawable (never \"Answer ready\")",
+      !AD.drawable({ answered: true, kind: "answer", sentenceParts: [], counted: "" }) && !AD.drawable({ answered: true, kind: "answer", sentenceParts: ["  "] }) && AD.drawable({ answered: true, kind: "answer", sentenceParts: ["You raised $5."] }));
+    for (const text of ["What is our lifetime total giving, all time?", "What should I do today?"]) {
+      const a = await (await fetch(B + "/ask", { method: "POST", headers: H, body: JSON.stringify({ text }) })).json();
+      const at = await (await fetch(B + "/atlas", { method: "POST", headers: H, body: JSON.stringify({ text }) })).json();
+      const atLine = String(((((at.request || {}).lines) || [])[0] || {}).line || "");
+      const drawn = Array.isArray(a.sentenceParts) ? a.sentenceParts.map(p => (typeof p === "string" ? p : "#")).join("").trim() : "";
+      ok(`§4 "${text}": the box draws a sentence and a Counted line, and its words are Atlas's`,
+        a.answered === true && a.kind === "answer" && drawn.length > 0 && String(a.counted || "").trim().length > 0 && AD.drawable(a) && atLine.length > 0 && atLine.startsWith(drawn) && a.sentence === atLine,
+        { drawn, counted: a.counted, sentence: a.sentence, atLine });
+    }
   } finally {
     child.kill();
     mock.close();
