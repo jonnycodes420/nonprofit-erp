@@ -7,9 +7,9 @@
 - **Reports → Retention, Annual, SYBUNT, Three-year, Year over year, and the Giving summary:** right after a change, a
   slow report may show its last figures with a line "Updating: these figures are from <time>, and something has
   changed since. The new ones appear here in a moment.", then the new figures replace them by themselves.
-- **Home:** opening Home holds at most five database connections for one person, however many of its reads go at once.
+- **Home:** opening Home holds at most five database connections for one browser tab, however many of its reads go at once (the browser sends an `X-Steward-Tab` id with every request).
 - **`/health` → `pool.waits`:** each wait counter per minute beside its total, a `state` (warming, normal, people
-  waited) and one sentence saying which counter is normal and which is a problem. `pool.perRequest.personPeak` is new.
+  waited) and one sentence saying which counter is normal and which is a problem. `pool.perRequest.personPeak` (the most one tab's bundles held) is new.
 
 **Clicks to try for the next three nights:**
 1. **(Read only, Harborlight.)** Open `/health` twice, a minute or more apart. `pool.waits.perMinute.capWaits` is a
@@ -30,7 +30,7 @@
    (no panel stuck on its skeleton past 10 seconds).
 
 **What could have broken nearby:** every page reached through the shell (the notice wraps them all), the Home
-bundles and the profile's two bundles (their reads now share five connections per person), Home's Giving summary
+bundles and the profile's two bundles (their reads now share five connections per tab; two tabs, or two people, never share), Home's Giving summary
 card and the Dashboard's (they read the same stored Giving summary, which can carry the Updating note's field), the
 nightly stored-report pass and the per-org summary refresh (the same store).
 
