@@ -98,7 +98,8 @@ async function answer(req, res, paths) {
   // the same person, the same tab (client api.js sends X-Steward-Tab). No tab id, nothing shared.
   const tab = String(req.get("x-steward-tab") || "").slice(0, 64);
   const who = req.user && (req.user.userId || req.user.id);
-  require("../server/shared/requestLimits").sharePlaces(tab && who ? `${req.user.orgId}:${who}:${tab}` : null);
+  // EXPERIMENT (throwaway, never merged): sharing off
+  void tab; void who;
   const out = new Array(paths.length);
   const timing = [];   // Server-Timing: how long each read took, for the load harness
   // ACCESS-2B: someone who sees only their own people has most routes closed;
