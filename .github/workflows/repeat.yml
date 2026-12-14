@@ -90,7 +90,7 @@ jobs:
       - name: Playwright cache keys
         id: pw-keys
         run: |
-          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
+          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit-v2" >> "$GITHUB_OUTPUT"
           # The browsers are built for one Ubuntu; the key names the runner image (CI-PIN-2404).
           echo "browsers=playwright-${ImageOS:-ubuntu}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
       - name: Restore Playwright (package + browsers)
@@ -105,7 +105,9 @@ jobs:
         with:
           path: .playwright-debs
           key: ${{ steps.pw-keys.outputs.debs }}
-          restore-keys: pw-debs-
+          restore-keys: |
+            ${{ steps.pw-keys.outputs.debs }}-
+            pw-debs-
       - name: Install Playwright + Chromium
         timeout-minutes: 35
         env:

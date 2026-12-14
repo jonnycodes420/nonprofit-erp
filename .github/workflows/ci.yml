@@ -343,7 +343,7 @@ jobs:
       - name: Playwright cache keys
         id: pw-keys
         run: |
-          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
+          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit-v2" >> "$GITHUB_OUTPUT"
           echo "browsers=playwright-${ImageOS:-ubuntu}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v4
         with:
@@ -355,7 +355,9 @@ jobs:
         with:
           path: .playwright-debs
           key: ${{ steps.pw-keys.outputs.debs }}
-          restore-keys: pw-debs-
+          restore-keys: |
+            ${{ steps.pw-keys.outputs.debs }}-
+            pw-debs-
       - name: Install Playwright + Chromium
         timeout-minutes: 15
         env:
@@ -447,7 +449,11 @@ jobs:
     runs-on: ubuntu-24.04
     # FLAKE-1: 45, not 25, so the Playwright step's three attempts fit inside
     # the job; a shard that installs on the first try takes what it always did.
-    timeout-minutes: 45
+    # 70, not 45: a shard now runs 30-41 min, and a retry of smoke-walk (~20 min)
+    # or fleet (~15) ran past 45. The job was cancelled before it wrote a result,
+    # so the gate saw DEAD and could not name the suite or apply its quarantine
+    # (#729 run 49212249639 shard 3, main 6470361b shard 4 on quarantined fleet).
+    timeout-minutes: 70
     needs: [tree-check, plan]
     if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing'
     strategy:
@@ -626,7 +632,7 @@ jobs:
       - name: Playwright cache keys
         id: pw-keys
         run: |
-          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
+          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit-v2" >> "$GITHUB_OUTPUT"
           # The browsers are built for one Ubuntu; the key names the runner image (CI-PIN-2404).
           echo "browsers=playwright-${ImageOS:-ubuntu}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
       - name: Restore Playwright (package + browsers)
@@ -644,13 +650,16 @@ jobs:
         with:
           path: .playwright-debs
           key: ${{ steps.pw-keys.outputs.debs }}
-          restore-keys: pw-debs-
+          restore-keys: |
+            ${{ steps.pw-keys.outputs.debs }}-
+            pw-debs-
       # FIX-34 gave this step its own ceiling; FIX-48 made apt wait for its
       # lock. FLAKE-1: scripts/ci/install-playwright.sh caps every attempt
       # (the system packages under `sudo timeout`, so a hung apt-get dies with
       # it), repairs dpkg between attempts, launches both browsers to prove
       # them, and tries three times before the step fails.
       - name: Install Playwright + Chromium
+        id: pw-install
         timeout-minutes: 35
         env:
           PW_DEB_CACHE: ${{ github.workspace }}/.playwright-debs
@@ -664,13 +673,15 @@ jobs:
             .playwright
             .playwright-browsers
           key: ${{ steps.pw-keys.outputs.browsers }}
+      # main-fix #731: saved whenever apt had to download (Ubuntu moved on), under a key naming the
+      # .deb set, so the next run restores the newest set by prefix and fetches nothing.
       - name: Save Playwright's system packages (.deb)
-        if: steps.pw-debs.outputs.cache-hit != 'true'
+        if: steps.pw-install.outputs.fresh == 'true'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: .playwright-debs
-          key: ${{ steps.pw-keys.outputs.debs }}
+          key: ${{ steps.pw-keys.outputs.debs }}-${{ steps.pw-install.outputs.hash }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -952,7 +963,7 @@ jobs:
       - name: Playwright cache keys
         id: pw-keys
         run: |
-          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
+          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit-v2" >> "$GITHUB_OUTPUT"
           # The browsers are built for one Ubuntu; the key names the runner image (CI-PIN-2404).
           echo "browsers=playwright-${ImageOS:-ubuntu}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
       - name: Is the browser cache there?
@@ -964,15 +975,17 @@ jobs:
             .playwright-browsers
           key: ${{ steps.pw-keys.outputs.browsers }}
           lookup-only: true
-      - name: Are the system packages there?
-        id: pw-debs
+      # main-fix #731: the newest .deb set, by prefix; the install says whether apt had to add to it.
+      - name: The newest system packages
         uses: actions/cache/restore@v4
         with:
           path: .playwright-debs
           key: ${{ steps.pw-keys.outputs.debs }}
-          lookup-only: true
+          restore-keys: |
+            ${{ steps.pw-keys.outputs.debs }}-
+            pw-debs-
       - name: Install Playwright + Chromium + WebKit
-        if: steps.pw-cache.outputs.cache-hit != 'true' || steps.pw-debs.outputs.cache-hit != 'true'
+        id: pw-install
         timeout-minutes: 35
         run: bash scripts/ci/install-playwright.sh 1.61.1
       - if: steps.pw-cache.outputs.cache-hit != 'true'
@@ -982,11 +995,12 @@ jobs:
             .playwright
             .playwright-browsers
           key: ${{ steps.pw-keys.outputs.browsers }}
-      - if: steps.pw-debs.outputs.cache-hit != 'true'
+      - if: steps.pw-install.outputs.fresh == 'true'
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: .playwright-debs
-          key: ${{ steps.pw-keys.outputs.debs }}
+          key: ${{ steps.pw-keys.outputs.debs }}-${{ steps.pw-install.outputs.hash }}
 
   # ── STAGE-1 · WHICH LANE THIS MERGE TAKES ───────────────────────────────
   # Only once the repo variable STAGING_ENABLED is 'true'. `staging` (the
@@ -1353,7 +1367,7 @@ jobs:
       - name: Playwright cache keys
         id: pw-keys
         run: |
-          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
+          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit-v2" >> "$GITHUB_OUTPUT"
           # The browsers are built for one Ubuntu; the key names the runner image (CI-PIN-2404).
           echo "browsers=playwright-${ImageOS:-ubuntu}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v4
@@ -1366,7 +1380,9 @@ jobs:
         with:
           path: .playwright-debs
           key: ${{ steps.pw-keys.outputs.debs }}
-          restore-keys: pw-debs-
+          restore-keys: |
+            ${{ steps.pw-keys.outputs.debs }}-
+            pw-debs-
       - name: Install Playwright + Chromium
         timeout-minutes: 35
         run: bash scripts/ci/install-playwright.sh 1.61.1
