@@ -195,7 +195,7 @@ async function readTasks(orgId, { where = "", params = [], days }) {
        FROM tasks t ${TASK_JOINS}
       WHERE t.org_id = ? AND t.voided_at IS NULL
         -- WIRE-1: a deleted person's tasks go with them (and come back on Undo).
-        AND (t.donor_id IS NULL OR d.deleted_at IS NULL) ${where}
+        AND (t.donor_id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) ${where}   -- SAFE-8: an erased person's task is in no list
       ORDER BY CASE t.priority WHEN 'high' THEN 0 ELSE 1 END, t.due ASC NULLS LAST, t.due_time ASC NULLS LAST, t.created_at DESC`,
     [days.today, days.today, days.week, orgId, ...params]);
   return rows.map(t => ({ ...t, kind: ts.kindOf(t), kindChosen: t.kind || null, about: taskAbout(t) }));
@@ -230,7 +230,7 @@ async function taskCounts(orgId, scope) {
     `SELECT v, COUNT(*)::int AS n FROM (
        SELECT ${taskViewSql} AS v, t.done, COALESCE(t.completed_at, t.updated_at, t.created_at) AS fin, t.org_id AS oid
          FROM tasks t LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-        WHERE t.org_id = ? AND t.voided_at IS NULL AND (t.donor_id IS NULL OR d.deleted_at IS NULL) ${scope.sql}) x
+        WHERE t.org_id = ? AND t.voided_at IS NULL AND (t.donor_id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) ${scope.sql}) x
       WHERE v <> 'done' OR ${inOrgDays("x.fin", "x.oid", "?", null)}   -- CLOCK-1: the same window as the list
       GROUP BY v`,
     [days.today, days.today, days.week, orgId, ...scope.params, days.monthAgo]);
@@ -496,7 +496,7 @@ app.post("/tasks/bulk", requireAuth, checkWriteAccess, wrap(async (req, res) => 
       if (t.done === done) continue;
       const linked = await linkedTaskChange(req, t.id, { done });
       if (linked && linked.refused) { skipped.push({ id: t.id, title: t.title, sentence: linked.refused.sentence }); continue; }
-      if (!linked) await run(`UPDATE tasks SET done=?, completed_at=${done ? "NOW()" : "NULL"}, completed_by_name=?, updated_at=NOW() WHERE id=? AND org_id=?`,
+      if (!linked) await run(`UPDATE tasks SET done=?, completed_at=${done ? "NOW()" : "NULL"}, completed_by_name=?, closed_reason=${done ? "closed_reason" : "NULL"}, updated_at=NOW() WHERE id=? AND org_id=?`,
         [done, done ? actor(req).name : null, t.id, orgId]);
       if (done) await REPEAT.afterDone({ query, run }, orgId, t, (await taskDays(orgId)).today); else await REPEAT.afterUndone({ run }, orgId, t); await TPAIR.onTick({ query, run }, { orgId, taskId: t.id, done, who: actor(req) });   // FLOWS-1; MONEY-3 item 6
     } else if (action === "delete") {
@@ -656,7 +656,7 @@ app.post("/tasks/:id/complete", requireAuth, checkWriteAccess, DONE_UNDO.askFirs
   const fresh = viaConversation ? (await query("SELECT done FROM tasks WHERE id=? AND org_id=?", [t.id, orgId]))[0] : null;
   const linked = fresh && fresh.done === 1 ? { ok: true } : await linkedTaskChange(req, t.id, { done });
   if (linked && linked.refused) return res.status(409).json(linked.refused);
-  if (!linked) await run("UPDATE tasks SET done=?, updated_at=NOW() WHERE id=? AND org_id=?", [done, t.id, orgId]);
+  if (!linked) await run("UPDATE tasks SET done=?, closed_reason=CASE WHEN ?::int = 0 THEN NULL ELSE closed_reason END, updated_at=NOW() WHERE id=? AND org_id=?", [done, done, t.id, orgId]);
   if (done !== (t.done ? 1 : 0)) await require("./taskTickEffects").afterTick({ query, run, actor, advanceCultivationPlan }, req, t, done);   // UNDO-1 item 3
   await run(`UPDATE tasks SET completed_at=${done ? "COALESCE(completed_at, NOW())" : "NULL"}, completed_by_name=? WHERE id=? AND org_id=?`,
     [done ? actor(req).name : null, t.id, orgId]);
@@ -744,7 +744,7 @@ app.post("/tasks/:id/thank/undo", requireAuth, checkWriteAccess, wrap(async (req
   const ids = Array.isArray(req.body && req.body.draftIds) ? req.body.draftIds.map(String) : [];
   if (ids.length) await run("UPDATE thank_you_drafts SET sent_at=NULL WHERE org_id=? AND id = ANY(?)", [orgId, ids]);
   const linked = await linkedTaskChange(req, t.id, { done: 0 });
-  if (!linked) await run("UPDATE tasks SET done=0, completed_at=NULL, completed_by_name=NULL, updated_at=NOW() WHERE id=? AND org_id=?", [t.id, orgId]);
+  if (!linked) await run("UPDATE tasks SET done=0, completed_at=NULL, completed_by_name=NULL, closed_reason=NULL, updated_at=NOW() WHERE id=? AND org_id=?", [t.id, orgId]);
   res.json({ ok: true, task: await readTask(orgId, t.id) });
 }));
 

@@ -18,7 +18,7 @@ const routers = {
 
 function mount(ctx) {
 const {
-  API_KEY_PREFIX, AUDIT_COLS, CF_ENTITIES, INBOUND_EMAIL_DOMAIN, INBOUND_EMAIL_ENABLED, actor, apiLimiter,
+  API_KEY_PREFIX, AUDIT_COLS, JOB_RUN_TYPE_SQL, CF_ENTITIES, INBOUND_EMAIL_DOMAIN, INBOUND_EMAIL_ENABLED, actor, apiLimiter,
   auditDescribe, auditPeople, auditQuery, auditRowOut, cfEvent, cfShape, checkWriteAccess, crypto,
   emitWebhook, hashApiKey, inboundMod, loadCfDefs, mergeCustomValues, orgOwns, orgToday, orgTz, orgTzName,
   query, recordGift, requireAdmin, requireAuth, run, syncGmail, uuid, validateCustomFields, wrap,
@@ -190,7 +190,7 @@ app.get("/audit/log", requireAuth, requireAdmin, wrap(async (req, res) => {
   // offers a type this organisation has never produced.
   const [facets] = await query(
     `SELECT
-       (SELECT COALESCE(JSON_AGG(DISTINCT entity_type), '[]') FROM fin_audit_log WHERE org_id=? AND entity_type IS NOT NULL) AS types,
+       (SELECT COALESCE(JSON_AGG(DISTINCT ${JOB_RUN_TYPE_SQL}), '[]') FROM fin_audit_log WHERE org_id=? AND entity_type IS NOT NULL) AS types,   -- AUDIT-3: a hand-run job reads as one
        (SELECT COALESCE(JSON_AGG(DISTINCT action),      '[]') FROM fin_audit_log WHERE org_id=? AND action IS NOT NULL) AS actions,
        (SELECT COALESCE(JSON_AGG(DISTINCT n), '[]') FROM (
           SELECT user_name AS n FROM fin_audit_log WHERE org_id=? AND user_name IS NOT NULL

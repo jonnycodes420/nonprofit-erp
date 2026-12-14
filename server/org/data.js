@@ -9,6 +9,8 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only here
+const ERASED = require("../../shared/numbers/pickable");   // SAFE-8: an erased person is in no export
+const GIFT_PERSON = require("../../shared/numbers/giftPerson");   // SAFE-8: their gifts are anonymous gifts
 
 const routers = {
   r1: express.Router(),
@@ -383,20 +385,20 @@ app.get("/org/export", requireAuth, requireAdmin, wrap(async (req, res) => {
   };
 
   const [donors, gifts, pledges, grants, txns, events, attendees, campaigns, interactions, volunteers, board, tasks] = await Promise.all([
-    query("SELECT * FROM donors WHERE org_id=? AND deleted_at IS NULL ORDER BY name", [orgId]),
-    query("SELECT g.*, d.name as donor_name FROM gifts g LEFT JOIN donors d ON d.id=g.donor_id WHERE g.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC", [orgId]),
-    query("SELECT pg.*, d.name as donor_name FROM planned_gifts pg LEFT JOIN donors d ON d.id=pg.donor_id WHERE pg.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY pg.created_at DESC", [orgId]),
+    query(`SELECT * FROM donors WHERE org_id=? AND deleted_at IS NULL AND ${ERASED.NOT_ERASED("")} ORDER BY name`, [orgId]),   // SAFE-8: an erased person is in no export
+    query("SELECT g.*, " + GIFT_PERSON.PERSON_NAME("d") + " as donor_name FROM gifts g LEFT JOIN donors d ON d.id=g.donor_id WHERE g.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC", [orgId]),
+    query("SELECT pg.*, " + GIFT_PERSON.PERSON_NAME("d") + " as donor_name FROM planned_gifts pg LEFT JOIN donors d ON d.id=pg.donor_id WHERE pg.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY pg.created_at DESC", [orgId]),
     query("SELECT * FROM grants WHERE org_id=? ORDER BY deadline", [orgId]),
     query(`SELECT * FROM fin_transactions WHERE org_id=? AND ${require("../../shared/numbers/money").LEDGER_NOT_TRASHED("fin_transactions")} ORDER BY date DESC NULLS LAST`, [orgId]),   // TRASH-1; HONEST-8: a scheduled gift's row is still exported
     query("SELECT * FROM events WHERE org_id=? ORDER BY date DESC NULLS LAST", [orgId]),
-    query("SELECT ea.*, d.name as donor_name, e.name as event_name FROM event_attendees ea LEFT JOIN donors d ON d.id=ea.donor_id LEFT JOIN events e ON e.id=ea.event_id WHERE ea.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY ea.created_at DESC", [orgId]),
+    query("SELECT ea.*, d.name as donor_name, e.name as event_name FROM event_attendees ea LEFT JOIN donors d ON d.id=ea.donor_id LEFT JOIN events e ON e.id=ea.event_id WHERE ea.org_id=? AND (d.id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) ORDER BY ea.created_at DESC", [orgId]),
     query("SELECT * FROM campaigns WHERE org_id=? ORDER BY created_at DESC", [orgId]),
     // SECURE-3: the org's own export is its whole record, so a synced email is
     // opened through the one reader, as it was in the clear before sealing.
-    query("SELECT i.*, d.name as donor_name FROM interactions i LEFT JOIN donors d ON d.id=i.donor_id WHERE i.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY i.date DESC NULLS LAST", [orgId]).then(rs => SEALED_MAIL.openInteractions(rs)),
+    query("SELECT i.*, d.name as donor_name FROM interactions i LEFT JOIN donors d ON d.id=i.donor_id WHERE i.org_id=? AND (d.id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) ORDER BY i.date DESC NULLS LAST", [orgId]).then(rs => SEALED_MAIL.openInteractions(rs)),
     query("SELECT * FROM volunteers WHERE org_id=? ORDER BY name", [orgId]),
     query("SELECT * FROM board_members WHERE org_id=? ORDER BY name", [orgId]),
-    query("SELECT t.*, d.name as donor_name FROM tasks t LEFT JOIN donors d ON d.id=t.donor_id WHERE t.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY t.due", [orgId]),
+    query("SELECT t.*, d.name as donor_name FROM tasks t LEFT JOIN donors d ON d.id=t.donor_id WHERE t.org_id=? AND (d.id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) ORDER BY t.due", [orgId]),
   ]);
 
   const donorsEnriched = donors.map(d => ({ ...d, custom_fields: liveCf(d, cfDonorDefs) }));
@@ -458,7 +460,8 @@ app.get("/org/export/full", requireAuth, requireAdmin, wrap(async (req, res) => 
             `"withheld":${JSON.stringify("Passwords, sign-in secrets, tokens, key fingerprints and stored receipt PDFs are left out; the receipts themselves are in the tables.")},"tables":{`);
   let first = true, total = 0;
   for (const t of tables) {
-    const rows = await query(`SELECT * FROM "${t.replace(/"/g, "")}" WHERE org_id=?`, [orgId]);
+    // SAFE-8 item 4: an erased person is in no export; the tables that hold their money keep it, by an id that names no one.
+    const rows = await query(`SELECT * FROM "${t.replace(/"/g, "")}" WHERE org_id=?${t === "donors" ? ` AND ${ERASED.NOT_ERASED("")}` : ""}`, [orgId]);
     res.write(`${first ? "" : ","}${JSON.stringify(t)}:${JSON.stringify(rows.map(strip))}`);
     first = false; total += rows.length;
   }
@@ -480,9 +483,11 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
   const cfGiftDefs = await loadCfDefs("gift", orgId);
   const { renderCustomValue } = await cfShape();
 
-  const [donors, gifts, interactions, grants, pledges, plannedGifts, recurring, givingPages, peerFundraisers, receipts] = await Promise.all([
-    query("SELECT * FROM donors WHERE org_id=? AND deleted_at IS NULL ORDER BY name", [orgId]),
-    query(`SELECT g.*, d.name AS donor_name, d.email AS donor_email,
+  // SAFE-8 item 4: an erased person is no row of any file; their gifts, pledges and receipts are anonymous gifts
+  // (shared/numbers/giftPerson.js), and the README says how many people were left out.
+  const [donors, gifts, interactions, grants, pledges, plannedGifts, recurring, givingPages, peerFundraisers, receipts, [erasedOut]] = await Promise.all([
+    query(`SELECT * FROM donors WHERE org_id=? AND deleted_at IS NULL AND ${ERASED.NOT_ERASED("")} ORDER BY name`, [orgId]),
+    query(`SELECT g.*, ${GIFT_PERSON.PERSON_NAME("d")} AS donor_name, ${GIFT_PERSON.PERSON_FIELD("d", "d.email")} AS donor_email,
              f.name AS fund_name, COALESCE(c.name, g.campaign) AS campaign_name,
              gp.title AS giving_page_title, pf.name AS peer_fundraiser_name,
              ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked,   -- THANKS-1
@@ -496,12 +501,12 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
            WHERE g.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [orgId]),
     query(`SELECT i.*, d.name AS donor_name, d.email AS donor_email, i.metadata->>'direction' AS direction
            FROM interactions i LEFT JOIN donors d ON d.id=i.donor_id
-           WHERE i.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY i.date DESC NULLS LAST`, [orgId]),
+           WHERE i.org_id=? AND (d.id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) ORDER BY i.date DESC NULLS LAST`, [orgId]),
     query("SELECT * FROM grants WHERE org_id=? ORDER BY deadline", [orgId]),
-    query(`SELECT p.*, d.name AS donor_name, d.email AS donor_email
+    query(`SELECT p.*, ${GIFT_PERSON.PERSON_NAME("d")} AS donor_name, ${GIFT_PERSON.PERSON_FIELD("d", "d.email")} AS donor_email
            FROM pledges p LEFT JOIN donors d ON d.id=p.donor_id
            WHERE p.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY p.due_date`, [orgId]),
-    query(`SELECT pg.*, d.name AS donor_name, d.email AS donor_email
+    query(`SELECT pg.*, ${GIFT_PERSON.PERSON_NAME("d")} AS donor_name, ${GIFT_PERSON.PERSON_FIELD("d", "d.email")} AS donor_email
            FROM planned_gifts pg LEFT JOIN donors d ON d.id=pg.donor_id
            WHERE pg.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY pg.created_at DESC`, [orgId]),
     require("./recurringExport").recurringRows(query, orgId, date),   // ATLAS-16 item 5: card and offline plans, recurringPlans.js
@@ -516,9 +521,10 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
            WHERE pf.org_id=? ORDER BY pf.created_at DESC`, [orgId]),
     query(`SELECT r.receipt_number, r.type, r.tax_year, r.amount, r.deductible_amount,
              r.sent_to, r.sent_at, r.voided_at, r.void_reason, r.created_at,
-             d.name AS donor_name, d.email AS donor_email, g.date AS gift_date
+             ${GIFT_PERSON.PERSON_NAME("d")} AS donor_name, ${GIFT_PERSON.PERSON_FIELD("d", "d.email")} AS donor_email, g.date AS gift_date
            FROM receipts r LEFT JOIN donors d ON d.id=r.donor_id LEFT JOIN gifts g ON g.id=r.gift_id
            WHERE r.org_id=? ORDER BY r.created_at DESC`, [orgId]),
+    query(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NOT NULL`, [orgId]),
   ]);
 
   const joinTags = t => { try { return (Array.isArray(t) ? t : JSON.parse(t || "[]")).join("|"); } catch { return String(t || ""); } };
@@ -533,7 +539,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
       ["Assigned to", "assigned_to_name"], ["Planned giving", "planned_giving"],
       ["Wealth score", "wealth_score"], ["Capacity tier", "capacity_tier"],
       ["Tags", r => joinTags(r.tags)], ["Notes", "notes"], ["Sample data", "is_sample"], ["Created", "created_at"],
-      ["Archived", r => (r.archived_at ? "Yes" : "")], ["Erased", r => (r.erased_at ? "Yes" : "")],   // HONEST-7 item 3: what Everyone leaves out
+      ["Archived", r => (r.archived_at ? "Yes" : "")],   // HONEST-7 item 3: what Everyone leaves out (SAFE-8: an erased person is no row at all)
       ...cfDonorDefs.map(f => [f.label, r => renderCustomValue(f, (r.custom_fields || {})[f.key])]),
     ], donors),
     "gifts.csv": toCsv([
@@ -602,7 +608,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
     // HONEST-7 item 3 (fleet: "donors.csv 137 rows against Everyone 135", "gifts.csv 291 against ... 287 posted"):
     // what each file holds beside the screen that counts it, from the files' own rows.
     "What the two big files hold:",
-    ...(f => [`  ${f.donorsLine}`, `  ${f.giftsLine}`])(require("../../shared/numbers/exportFooting").zipFooting({ donors, gifts })),
+    ...(f => [`  ${f.donorsLine}`, `  ${f.giftsLine}`])(require("../../shared/numbers/exportFooting").zipFooting({ donors, gifts, erasedLeftOut: erasedOut.n })),
     "",
   ].join("\n");
 
@@ -620,7 +626,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
   // screen reports the same numbers the zip contains. Exposed for CORS, or the
   // browser hands the page a response it cannot read the header of.
   res.setHeader("X-Steward-Export-Counts", JSON.stringify(
-    Object.fromEntries(Object.entries(counts).map(([k, rows]) => [k, rows.length]))));
+    { ...Object.fromEntries(Object.entries(counts).map(([k, rows]) => [k, rows.length])), erased_left_out: erasedOut.n }));   // SAFE-8
   res.setHeader("X-Steward-Export-Filename", filename);
   res.setHeader("Access-Control-Expose-Headers", "X-Steward-Export-Counts, X-Steward-Export-Filename");
   const archive = new ZipArchive({ zlib: { level: 9 } });

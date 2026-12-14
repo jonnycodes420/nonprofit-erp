@@ -69,7 +69,7 @@ export function TaskSheet({ t, team = [], onClose, onChanged, onError, onFinish,
         </div>
       </div>}>
       <fieldset disabled={!!isReadOnly} style={{ border: "none", margin: 0, padding: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>
-        {done && <div data-testid="sheet-done-line" style={{ fontSize: 12.5, color: T.ink3 }}>This task is done. You can still add notes{isReadOnly ? "" : ", or Reopen it"}.</div>}
+        {done && <div data-testid="sheet-done-line" style={{ fontSize: 12.5, color: T.ink3 }}>{t.closed_reason ? `${t.closed_reason}. ` : ""}This task is done. You can still add notes{isReadOnly ? "" : ", or Reopen it"}.</div>}
         {linked
           ? <div style={{ fontSize: 12.5, color: T.ink3 }}>{t.link_kind === "next_step" ? "This is a next step on the Thread. Its day moves the step too." : "This is a grant deadline. Its day moves the deadline too."}</div>
           : <label style={lbl}>Task<input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} data-testid="sheet-title" style={inp} /></label>}

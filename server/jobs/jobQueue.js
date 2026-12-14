@@ -115,7 +115,11 @@ const runsJobs = () => role() !== "web";
 // deploy's backlog; with STEWARD_PROCESS=web, nobody ever). FIX-47 moved the
 // queued slot to each boot; GUARDS-1 takes it off the queue. Each web replica
 // then makes its own read-only calls, which is the price of a true answer.
-function define(name, { everyMs, firstMs = null, perBoot = false, run: fn, long = false, timeoutMs = null }) {
+function define(name, { everyMs, firstMs = null, perBoot = false, run: raw, long = false, timeoutMs = null }) {
+  // AUDIT-3: every periodic job passes the one seam (tick_log, its class in
+  // jobAudit.js, one audit row per org it changed). Registering a job is
+  // enough; it no longer has to remember recordTick.
+  const fn = () => require("./jobTick").tick(name, raw);
   schedules.set(name, { everyMs, firstMs: firstMs == null ? everyMs : firstMs, perBoot, local: false, run: fn });
   ensured.delete(name);   // SCALE-5: its schedule row is written on the next pass
   if (long) longNames.add(name);   // SCALE-4

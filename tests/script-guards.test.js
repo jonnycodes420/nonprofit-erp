@@ -65,6 +65,9 @@ const GUARDED_WRITERS = [
   // unsent journey mail, links, the week's five, notes and contact put back). Ids and counts only. Dry run by
   // default (READ ONLY); --apply closes them through writerDbUrl. Jonathan runs it on prod; never at deploy.
   "safe7-erased-leftovers",
+  // SAFE-8 — Atlas questions and bell lines still waiting on an erased person from before SAFE-8 (ids only). Dry run by
+  // default (READ ONLY); --apply dismisses them through writerDbUrl. Jonathan runs it on prod; never at deploy.
+  "safe8-erased-queues",
   // SALES-5 — lists won deals whose four prices disagree (ids and cents only). Dry run by default;
   // --deal <id> --apply sets that one deal's value through writerDbUrl, stamped. Jonathan runs it; never at deploy.
   "sales5-price-check",
@@ -405,6 +408,8 @@ const PROD_READONLY = [
   "import14-funds-and-restores-readonly",
   // TYPES-1: counts, by org, rows stored before TYPES-1 that break its type rules, and sheet imports whose refunds were set aside; READ ONLY, no --apply.
   "types1-census-readonly",
+  // AUDIT-3: counts, by org, tasks the old unfinished-gift sweep voided out of sight and system-opened tasks with no audit row; READ ONLY, no --apply.
+  "audit3-voided-by-jobs-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
   "atlas21-negative-writes-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.

@@ -1,6 +1,7 @@
 import { errorMessage, isProgrammerError } from "./lib/domainError";
 import { setOrgTimezone } from "./lib/orgToday";
 import { saveDrafts } from "./lib/idleDraft";
+import { clearSignedIn } from "./lib/signOutClear";   // SAFE-8 item 5
 import { inSupport, leaveSupport } from "./lib/supportSession";   // FIX-57
 import { bundlePath } from "./lib/homeReads";   // PERF-2
 import { announce, kindsOfWrite, onAnyChange } from "./lib/changes";   // STALE-1: one refresh, everywhere
@@ -124,9 +125,7 @@ export function handleAuthFailure(code) {
   // FIX-57: a support session that ended (closed, two hours, or the org
   // turned support access off) goes back to the super-admin's own console.
   if (inSupport() && leaveSupport()) return;
-  localStorage.removeItem("npe_token");
-  localStorage.removeItem("npe_user");
-  localStorage.removeItem("npe_org");
+  clearSignedIn({ keepDrafts: code === "session_idle", forgetReads });   // SAFE-8 item 5: nothing of the session stays behind
   const msg = AUTH_MESSAGES[code] || AUTH_FALLBACK_MESSAGE;
   try { sessionStorage.setItem("steward_auth_message", msg); } catch {}
   if (!window.location.pathname.startsWith("/login")) {
@@ -274,6 +273,8 @@ const forgetLists = (w) => { for (const fn of writeHooks) { try { fn(w || {}); }
 // the worker's marks on the bell's read) forgets what is held exactly as a
 // write does, so the views that re-read for it are not handed the old answer
 // (the Tasks badge's kept count did that for 60 seconds after Atlas added one).
+// SAFE-8 item 5: sign-out forgets every read this page kept.
+export function forgetReads() { writeGen++; kept.clear(); parked.clear(); handed.clear(); inFlight.clear(); }
 onAnyChange(c => { if (c.source !== "write") { writeGen++; kept.clear(); parked.clear(); handed.clear(); forgetLists({ path: null, method: "TOLD", phase: "after" }); } });   // STALE-2: and the answer just handed over (a re-read inside 1.5 s was given it back)
 
 // HOME-7: a write that changes nothing any screen shows (its answer says X-Steward-Changed: none),

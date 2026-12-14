@@ -89,13 +89,16 @@ async function wipe(orgId) {
   // Structural: `recordTick` is not exported, so the refusal is asserted at
   // the one place that decides it. Driving it would mean booting a server with
   // a fabricated job in it.
+  // AUDIT-3: the seam moved under the queue, into server/jobs/jobTick.js; recordTick calls it.
+  const seamSrc = fs.readFileSync(path.join(__dirname, "..", "server", "jobs", "jobTick.js"), "utf8");
+  ok("§2 recordTick is the seam (it hands every job to jobTick.tick)", /JT\.tick\(name, fn\)/.test(serverSrc));
   ok("§2 an unclassified name has no kind", JA.jobKind("somethingNobodyClassified") === null);
   ok("§2 …and recordTick refuses rather than running it",
-    /is not classified in jobAudit\.js/.test(serverSrc) && /throw new Error\(msg\)/.test(serverSrc),
-    { found: /is not classified/.test(serverSrc) });
+    /is not classified in jobAudit\.js/.test(seamSrc) && /throw new Error\(msg\)/.test(seamSrc),
+    { found: /is not classified/.test(seamSrc) });
   ok("§2 …before the job's own function is called",
-    serverSrc.indexOf("not classified in jobAudit.js") < serverSrc.indexOf("const raw = await fn()"),
-    { refusalAt: serverSrc.indexOf("not classified in jobAudit.js"), callAt: serverSrc.indexOf("const raw = await fn()") });
+    seamSrc.indexOf("not classified in jobAudit.js") > 0 && seamSrc.indexOf("not classified in jobAudit.js") < seamSrc.indexOf("const raw = await als.run"),
+    { refusalAt: seamSrc.indexOf("not classified in jobAudit.js"), callAt: seamSrc.indexOf("const raw = await als.run") });
 
   // ── §3 · A WRITING JOB LEAVES ONE ROW PER ORG ──────────────────────────
   // The shapes `recordTick` reads, asserted on the pure normaliser so the
@@ -115,9 +118,9 @@ async function wipe(orgId) {
     JA.jobActor("processDunning"));
   // And the runner really does write one row per org, read out of the seam.
   ok("§3 recordTick writes a row for each org a writing job reports",
-    /for \(const orgId of r\.orgs/.test(serverSrc) && /insertAuditRow/.test(serverSrc));
+    /for \(const orgId of orgs\.slice/.test(seamSrc) && /insertAuditRow/.test(seamSrc));
   ok("§3 …and writes none for a read-only job",
-    /if \(kind === "writes" && r\.orgs\.length\)/.test(serverSrc));
+    /if \(kind === "writes" && orgs\.length\)/.test(seamSrc));
 
   // ── §5 and §6 · THE AGENT IS THE ACTOR, THE PERSON APPROVED IT ─────────
   await wipe(ORG);

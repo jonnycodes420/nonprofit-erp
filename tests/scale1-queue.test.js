@@ -166,6 +166,9 @@ const settled = (keys) => waitFor(async () => {
 
   // §5 Five processes ask the scheduler at once: one enqueue.
   await reset();
+  // AUDIT-3: every periodic job passes the seam, which runs only a classified job.
+  Object.assign(require("../server/jobs/jobAudit").JOB_READS_ONLY,
+    { testProbe: "a scale1 probe", testBootProbe: "a scale1 probe", testSlotProbe: "a scale1 probe" });
   JQ.define("testProbe", { everyMs: 60 * 60 * 1000, firstMs: 0, run: async () => {} });
   await Promise.all(Array.from({ length: 5 }, () => JQ.scheduleDue()));
   await Promise.all(Array.from({ length: 5 }, () => JQ.scheduleDue()));

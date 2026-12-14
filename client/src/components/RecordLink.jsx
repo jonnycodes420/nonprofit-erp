@@ -54,7 +54,9 @@ export function RecordLink({ to, onOpen, style, children, ...rest }) {
 
 // The donor's name, linking to their profile. `data-donor-link` is what the
 // clickability guard looks for.
+// SAFE-8: no person id, no link (an erased person's gift row carries none: shared/numbers/giftPerson.js).
 export function DonorLink({ id, onOpen, children, ...rest }) {
+  if (!id) return <span className={rest.className} style={rest.style} data-testid={rest["data-testid"]}>{children}</span>;
   return <RecordLink to={donorHref(id)} onOpen={onOpen} data-donor-link={id} {...rest}>{children}</RecordLink>;
 }
 

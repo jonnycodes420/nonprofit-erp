@@ -87,8 +87,9 @@ const read = p => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
     (apiSrc.match(/res\.status === 401[^\n]*/g) || []).slice(0, 3));
   ok("there is no allowlist of auth codes left to fall behind",
     !/AUTH_ERROR_CODES/.test(apiSrc) && !/function isAuthError/.test(apiSrc));
+  // SAFE-8: both doors out clear through one function (lib/signOutClear.js), which takes the token.
   ok("the session is cleared from storage, not merely redirected away from",
-    /handleAuthFailure[\s\S]{0,400}removeItem\("npe_token"\)/.test(apiSrc));
+    /handleAuthFailure[\s\S]{0,500}clearSignedIn\(/.test(apiSrc) && /const LOCAL = \["npe_token", "npe_user", "npe_org"/.test(read("client/src/lib/signOutClear.js")));
   ok("every code the server can send has words a person can act on, or a fallback",
     /AUTH_MESSAGES/.test(apiSrc) && /AUTH_FALLBACK_MESSAGE/.test(apiSrc));
   // And the screen: a sign-out must not be painted as an outage.
@@ -102,6 +103,35 @@ const read = p => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
     leavingAt > 0 && outageAt > 0 && leavingAt < outageAt, { leavingAt, outageAt });
   ok("…and the streaming path follows the same rule",
     /res\.status === 401 && token\)[\s\S]{0,200}handleAuthFailure/.test(apiSrc.slice(apiSrc.indexOf("streamAI"))));
+
+  // ── §4 · SAFE-8 item 5: SIGN-OUT LEAVES NOTHING BEHIND ───────────────────
+  // fleet (13 to 14 Dec): "Sign out from the Fenwick profile, press Back once, and the full cached profile renders with
+  // lifetime giving, soft credit, and next step intact, no sign-in ... The Atlas conversation also persists across
+  // sign-out." PLANTED: noStore back to GET-only, the app shell back to no-cache, or clearSignedIn without the Ask
+  // rail's key turns this red. (The Back itself, in a browser with its back/forward cache on: W-1213-Erased-01 §11.)
+  console.log("\n— §4 · sign-out leaves nothing behind —");
+  await q(`UPDATE users SET sessions_valid_after = NOW() - INTERVAL '1 day', deactivated_at = NULL WHERE id='u_authrev'`);
+  await q(`INSERT INTO donors (id,org_id,name,created_by,created_by_name) VALUES ('d_authrev',$1,'Fenna Rook','system:test','Test') ON CONFLICT (id) DO NOTHING`, [ORG]);
+  const l2 = await (await fetch(BASE + "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "authrev@test.local", password: "loadtest1234" }) })).json();
+  const auth2 = { Authorization: "Bearer " + l2.token };
+  const prof = await fetch(BASE + "/donors/d_authrev", { headers: auth2 });
+  ok("the profile's read is no-store while signed in", prof.status === 200 && prof.headers.get("cache-control") === "no-store", [prof.status, prof.headers.get("cache-control")]);
+  const posted = await fetch(BASE + "/report-builder/run", { method: "POST", headers: { ...auth2, "Content-Type": "application/json" }, body: JSON.stringify({ definition: { entity: "people", columns: ["name"] } }) });
+  // A POST answer is reusable only with explicit freshness (RFC 9111); none is ever sent. Not no-store: an unread
+  // no-store POST body stays in flight in Chrome (SAFE-8, page-budget), so reads are where no-store lives.
+  const fresh = [posted.headers.get("cache-control"), posted.headers.get("expires"), posted.headers.get("content-location")];
+  ok("…and a POST that answers with donors carries no freshness, so nothing reuses it", posted.status === 200 && !/max-age|public|immutable/i.test(fresh[0] || "") && !fresh[1] && !fresh[2], [posted.status, ...fresh]);
+  const out = await fetch(BASE + "/auth/logout", { method: "POST", headers: { ...auth2, "Content-Type": "application/json" }, body: "{}" });
+  const afterOut = await fetch(BASE + "/donors/d_authrev", { headers: auth2 });
+  ok("after sign-out the profile is refused, and the refusal is no-store too", out.status < 300 && afterOut.status === 401 && afterOut.headers.get("cache-control") === "no-store", [out.status, afterOut.status, afterOut.headers.get("cache-control")]);
+  const vercel = JSON.parse(read("vercel.json"));
+  const shell = (vercel.headers || []).find(h => (h.has || []).some(x => x.key === "accept" && /text\/html/.test(x.value)));
+  ok("the app shell (every page's HTML) is no-store", !!shell && shell.headers.some(h => h.key === "Cache-Control" && h.value === "no-store"), shell);
+  const clr = read("client/src/lib/signOutClear.js"), mainSrc = read("client/src/main.jsx");
+  ok("sign-out clears the Ask rail's conversation and the mic's asks, and forgets every kept read",
+    /"steward_ask_thread"/.test(clr) && /"steward_mic_asks"/.test(clr) && /clearSignedIn\(\{ forgetReads \}\)/.test(mainSrc));
+  ok("a page put back by Back after sign-out goes to the sign-in page", /installBackAfterSignOut\(\)/.test(mainSrc) && /e\.persisted/.test(clr) && /location\.replace\("\/login"\)/.test(clr));
 
   for (const t of ["fin_audit_log", "gifts", "donors", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
