@@ -113,7 +113,7 @@ function stepOf(body, { today, words }) {
         if (em) return { kind: "reach_email", count: true, donorsWord: em.donors, words, via: "plan" };
       }
     }
-    if (qp.entity === "memberships" && !(qp.related || []).length) {
+    if (qp.entity === "memberships" && !(qp.related || []).length && qp.measure && COUNTS.has(qp.measure.fn) && !qp.groupBy) {
       const st = memberStatus(qp.where);
       if (st === "refuse") return { refuse: true };
       if (st) return { kind: "members_count", status: st, words, via: "plan" };
