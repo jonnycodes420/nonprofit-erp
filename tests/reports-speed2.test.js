@@ -302,7 +302,9 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
   // The org's stored answers are locked by this test, so no refresh can land. The gift still answers, its person's
   // profile shows it and the new Lifetime at once, and a stored report says it is being brought up to date.
   {
-    const D = `d_${S3}_11`, AMOUNT = 4321.09;
+    const D = `d_${S3}_11`, AMOUNT = 61.07;   // an ordinary gift: one far above their usual is asked about first (409)
+    await api("POST", `/donors/${D}/gifts`, tok3, { amount: 60, date: day(0), type: "cash", payment_method: "check" });   // the seed wrote no stored total
+    await new Promise(r => setTimeout(r, 500));
     for (const path of STORED4) await getS(path);
     const life = async () => (await api("GET", `/donors/${D}`, tok3)).body;
     const before = Number((await life()).lifetime_giving ?? (await life()).total_giving);
@@ -318,7 +320,7 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
       sinceGift = (await currentKeys()).size;
     } finally { await held.query("ROLLBACK"); await held.end(); }
     ok("§4 a gift answers while every stored report is still waiting to be recomputed", (g.status === 200 || g.status === 201) && sinceGift === 0, { status: g.status, current: sinceGift });
-    ok("§4 and the person's profile shows the gift and their new Lifetime at once", gifts.includes("4321.09") && Math.round((after - before) * 100) === 432109, { before, after });
+    ok("§4 and the person's profile shows the gift and their new Lifetime at once", gifts.includes("61.07") && Math.round((after - before) * 100) === 6107, { before, after });
     ok("§4 and the bookkeeper's gifts are read from the store, said to be out of date, not worked out on the request", ly.status === 200 && /^\{"storedAnswer":\{"stale":true/.test(ly.body), { status: ly.status, start: String(ly.body).slice(0, 80) });
   }
 
