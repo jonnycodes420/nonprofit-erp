@@ -419,7 +419,7 @@ app.get("/dashboard/home", requireAuth, OS.cached("dashboard-home"), wrap(async 
     mScope ? query(
       `SELECT COALESCE(SUM(target_amount),0) AS ask, COUNT(*) AS cnt
          FROM opportunities WHERE org_id=? AND status='open'
-           AND donor_id IN (SELECT id FROM donors WHERE org_id=? AND deleted_at IS NULL AND ${owner})`, oppParams) : nullQ,
+           AND donor_id IN (SELECT id FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND ${owner})`, oppParams) : nullQ,
   ]);
   const multiOfficer = (distinctOfficers[0]?.c || 0) >= 2;
   const tRow = taskRows[0] || {};
@@ -494,7 +494,7 @@ app.get("/dashboard/home", requireAuth, OS.cached("dashboard-home"), wrap(async 
   const monthStart = pledgeToday.slice(0, 7) + "-01", monthEnd = pledgeToday.slice(0, 7) + "-31";
   const [expRow] = await query(
     `SELECT COUNT(*)::int AS n FROM memberships m JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id
-      WHERE m.org_id=? AND m.status IN ('active','grace') AND m.expires_on BETWEEN ? AND ? AND d.deleted_at IS NULL`,
+      WHERE m.org_id=? AND m.status IN ('active','grace') AND m.expires_on BETWEEN ? AND ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`,
     [orgId, monthStart, monthEnd]);
   // BUILD-100 (grants) Part 7 — grant deadlines inside Home's window, counted
   // through grantMilestones' ONE window so this and the Deadlines screen's line

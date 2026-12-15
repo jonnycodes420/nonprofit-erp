@@ -35,6 +35,19 @@ async function erase2Org(ORG, tok) {
   await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,owner_id,owner_name,created_by,created_by_name)
            VALUES ($1,$2,$3,'call','Thank Tobias Fennimore',$4,$4,$5,'Fenna Fleetwood','system:test','test')`, [`th_e2_${ORG}`, ORG, maud, today, `u_${ORG}`]);
   await q(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body) VALUES ($1,$2,$3,$4,'Dear Tobias, thank you.')`, [`ty_e2_${ORG}`, ORG, maud, g70]);
+  // and what a count of people can still count: an ask, a journey run and a night at an event, one each for Maud and Tobias.
+  const journey = `ct_e2_${ORG}`;
+  await q(`INSERT INTO cultivation_templates (id,org_id,name,trigger_key,steps,journey_enabled,ever_enabled,created_by,created_by_name) VALUES ($1,$2,'Major giving','by_hand','[{"type":"thank","draft":null,"label":"Call them","offsetDays":3}]'::jsonb,true,true,'system:test','test')`, [journey, ORG]);
+  await q(`INSERT INTO events (id,org_id,name,event_type,date,created_by,created_by_name) VALUES ($1,$2,'Lantern Walk','other',$3,'system:test','test')`, [`ev_e2_${ORG}`, ORG, today]);
+  for (const [k, id] of [["t", before], ["m", maud]]) {
+    await q(`INSERT INTO opportunities (id,org_id,donor_id,name,target_amount,status,proposal_stage,officer_id,expected_close,created_by,created_by_name)
+             VALUES ($1,$2,$3,'Roof',1000,'open','asked',$4,$5,'system:test','test')`, [`op_${k}_${ORG}`, ORG, id, `u_${ORG}`, today]);
+    await q(`INSERT INTO event_attendees (id,event_id,org_id,donor_id,name,status) VALUES ($1,$2,$3,$4,$5,'attended')`,
+      [`at_${k}_${ORG}`, `ev_e2_${ORG}`, ORG, id, k === "m" ? "Maud Ellery" : "Erased person"]);
+    await q(`INSERT INTO cultivation_plans (id,org_id,donor_id,template_id,template_name,applied_on,created_by,created_by_name) VALUES ($1,$2,$3,$4,'Welcome',$5,'system:test','test')`,
+      [`cp_${k}_${ORG}`, ORG, maud, journey, today]);
+    await q(`UPDATE cultivation_plans SET donor_id=$2 WHERE id=$1`, [`cp_${k}_${ORG}`, id]);
+  }
   for (const t of ["threads", "tasks", "thank_you_drafts"]) await q(`UPDATE ${t} SET donor_id=$2 WHERE org_id=$1 AND donor_id=$3`, [ORG, before, maud]);
   await meet("both", "Coffee", [before, keep]); await meet("gone", "Walk the site", [before]);
   const email = `staff-${ORG}@fleet.test`;
@@ -59,6 +72,7 @@ function surfaces(f) {
     ["Finance gift detail file", "GET", `/reports/bookkeeper?from=${month}-01&to=${f.today}&format=csv`],
     ["Finance transactions", "GET", `/finance/transactions?year=${y}`],
     ["Donors", "GET", "/donors?limit=100"], ["Donors search", "GET", "/search?q=Erased"],
+    ["Proposals", "GET", "/proposals"], ["Major gifts", "GET", "/major-gifts/dashboard"], ["Journeys", "GET", "/journeys"], ["Events", "GET", "/events"],
     ["Volunteer hours", "GET", `/volunteer-hub/report?from=${month}-01&to=${f.today}`],
   ];
 }

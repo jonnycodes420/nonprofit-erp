@@ -62,6 +62,9 @@ run(async () => {
   const rows = Array.isArray(listed.body) ? listed.body : listed.body.donors || listed.body.rows || [];
   ok("§3 Donors lists the two people on file", rows.length === 2, rows.length);
   const three = await api("GET", "/reports/three-year", tok);
+  const props = (await api("GET", "/proposals", tok)).body, mg = (await api("GET", "/major-gifts/dashboard", tok)).body;
+  const asks = (props.proposals || props.rows || props).length, jr = ((await api("GET", "/journeys", tok)).body.journeys || []).find(j => j.entered);
+  ok("§3 one ask, one journey entry: the totals count the rows their lists show", asks === 1 && mg.proposalCount === 1 && mg.tiles.pipeline.count === 1 && jr && jr.entered === 1, { asks, counted: mg.proposalCount, pipeline: mg.tiles && mg.tiles.pipeline, jr: jr && jr.entered });
   ok("§3 the comparison lists one giver and keeps every dollar of both years", (three.body.rows || []).filter(r => r.id).length === 1 && /115/.test(JSON.stringify(three.body)), JSON.stringify(three.body).slice(0, 600));
   const sa = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "after two erasures" });
   ok("§3 the truth check: every surface agrees with the key", sa.ok, sa.diffs);

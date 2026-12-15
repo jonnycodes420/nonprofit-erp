@@ -660,20 +660,20 @@ async function reportSolicitations(orgId, p) {
   const officers = await query("SELECT id, name, portfolio_color FROM users WHERE org_id=? ORDER BY name", [orgId]);
   const openByOfficer = await query(
     `SELECT officer_id, COUNT(*)::int AS cnt, COALESCE(SUM(target_amount),0) AS amt
-     FROM opportunities WHERE org_id=? AND status='open' GROUP BY officer_id`, [orgId]);
+     FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND status='open' GROUP BY officer_id`, [orgId]);
   const madeByOfficer = await query(
     `SELECT officer_id, COUNT(*)::int AS cnt, COALESCE(SUM(target_amount),0) AS amt
-     FROM opportunities WHERE org_id=? AND ${inOrgDays("created_at", "org_id", "?", "?")} GROUP BY officer_id`,
+     FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND ${inOrgDays("created_at", "org_id", "?", "?")} GROUP BY officer_id`,
     [orgId, p.from, p.to]);
   const wonByOfficer = await query(
     `SELECT officer_id, COUNT(*)::int AS cnt, COALESCE(SUM(gift_amount),0) AS amt
-     FROM opportunities WHERE org_id=? AND status='won' AND ${inOrgDays("closed_at", "org_id", "?", "?")} GROUP BY officer_id`,
+     FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND status='won' AND ${inOrgDays("closed_at", "org_id", "?", "?")} GROUP BY officer_id`,
     [orgId, p.from, p.to]);
   // Lost asks decided in the window — the OTHER half of the win-rate denominator.
   // Symmetric with won (marking an ask lost stamps closed_at=NOW(), like won).
   const lostByOfficer = await query(
     `SELECT officer_id, COUNT(*)::int AS cnt, COALESCE(SUM(target_amount),0) AS amt
-     FROM opportunities WHERE org_id=? AND status='lost' AND ${inOrgDays("closed_at", "org_id", "?", "?")} GROUP BY officer_id`,
+     FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND status='lost' AND ${inOrgDays("closed_at", "org_id", "?", "?")} GROUP BY officer_id`,
     [orgId, p.from, p.to]);
   const idx = rows => Object.fromEntries(rows.map(r => [r.officer_id, r]));
   const op = idx(openByOfficer), md = idx(madeByOfficer), wn = idx(wonByOfficer), ls = idx(lostByOfficer);

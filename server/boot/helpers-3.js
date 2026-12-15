@@ -911,7 +911,7 @@ async function computeThreadHealth(orgId, { days = 30 } = {}) {
   const outcome = row.outcome_count || 0;
   const [{ n: open } = { n: 0 }] = await query(
     `SELECT COUNT(*)::int AS n FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-      WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL`, [orgId]);
+      WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [orgId]);
   return {
     windowDays: days, open,
     closed: row.closed_count || 0,

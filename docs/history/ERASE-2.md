@@ -9,6 +9,9 @@ asked. So this build asked every read instead of every reported screen.
   now the `erased-name` ratchet in `scripts/ci/arch-check.js`.
 - **The counts.** The lower number of each fleet pair was right. An erased person is in no count of people (TRUTH-2);
   Home and Reports had that rule and Atlas's plans counted rows of gifts by person.
+- **The truth check on a 1,200-person org found what the crawl could not.** A crawl sees names; a count has none. The
+  Journeys list said 5 entered over 4 rows and Major gifts totalled an ask its list left out. The fixture holds one of
+  each now, and the key (`tests/keys/truthKey.js`, `surfacesAgree.js`) leaves erased guests and runs out too.
 - **Home's stored deck** kept naming an erased funder: its fingerprint had nothing in it that an erasure changes. It
   counts erasures now, and `server/insights/erasedMoves.js` filters a stored answer on read.
 - **The work that opened after the erasure** came from some twenty places, a moment after a gift. The rule sits where

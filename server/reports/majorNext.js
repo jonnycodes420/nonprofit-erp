@@ -21,11 +21,11 @@ async function majorNext(query, orgId, today, limit = 3) {
   const [asks, moves] = await Promise.all([
     query(`SELECT o.donor_id, o.proposal_stage, o.target_amount, to_char(o.expected_close, 'YYYY-MM-DD') AS close_on
              FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-            WHERE o.org_id = ? AND d.deleted_at IS NULL AND o.proposal_stage = ANY(?::text[])`, [orgId, P.OPEN_STAGE_KEYS]),
+            WHERE o.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND o.proposal_stage = ANY(?::text[])`, [orgId, P.OPEN_STAGE_KEYS]),
     query(`SELECT DISTINCT ON (t.donor_id) t.donor_id, t.touch_type, t.title, LEFT(t.due, 10) AS due
              FROM tasks t JOIN care_plans cp ON cp.id = t.care_plan_id AND cp.org_id = t.org_id
                           JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-            WHERE t.org_id = ? AND d.deleted_at IS NULL AND t.done = 0 AND t.voided_at IS NULL AND NULLIF(t.due, '') IS NOT NULL
+            WHERE t.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND t.done = 0 AND t.voided_at IS NULL AND NULLIF(t.due, '') IS NOT NULL
             ORDER BY t.donor_id, t.due ASC, t.id`, [orgId]),
   ]);
   const people = new Map();

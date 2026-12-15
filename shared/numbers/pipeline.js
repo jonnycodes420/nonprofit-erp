@@ -104,7 +104,7 @@ async function closedThisYear(query, orgId, { start, end }) {
   const [r] = await query(
     `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(COALESCE(o.gift_amount, o.target_amount) * 100)), 0)::bigint AS cents
        FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-      WHERE o.org_id = ? AND d.deleted_at IS NULL AND o.status = 'won'
+      WHERE o.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND o.status = 'won'
         AND ${orgTime.orgDayWindowSql("o.closed_at", orgTime.orgTzSql("o.org_id"), "?", "?")}`, [orgId, start, end]);
   const n = Number(r && r.n) || 0, cents = Number(r && r.cents) || 0;
   return { n, cents, definition: CLOSED_DEFINITION, words: closedWords(n) };

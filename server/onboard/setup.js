@@ -514,7 +514,7 @@ const STEPS = {
       const more = await query(`SELECT x.id, x.name, x.last, x.cents FROM (
           SELECT d.id, d.name, LEFT(${N.lastGift.LAST_DATE("d")}, 10) AS last, ROUND(${N.lifetime.LIFETIME("d")} * 100)::bigint AS cents
             FROM donors d
-           WHERE d.org_id=? AND d.deleted_at IS NULL AND COALESCE(d.deceased,false)=false AND COALESCE(d.do_not_contact,false)=false) x
+           WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(d.deceased,false)=false AND COALESCE(d.do_not_contact,false)=false) x
          WHERE x.last < ? AND x.last >= ?
          ORDER BY x.cents DESC LIMIT 10`, [ctx.orgId, `${yr}-01-01`, `${yr - 1}-01-01`]);
       for (const m of more) {

@@ -566,7 +566,7 @@ async function second(orgId) {
   const rows = await query(`SELECT d.id, d.name, MIN(LEFT(g.date,10)) AS first, SUM(g.amount)::text AS s, COUNT(*)::int AS n,
        BOOL_OR(${require("../../shared/numbers/thanks").THANKED("g")}) AS thanked
      FROM donors d JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id AND ${NUMBERS.money.GIFT("g")}
-     WHERE d.org_id = ? AND d.deleted_at IS NULL AND COALESCE(d.deceased,false) = false AND COALESCE(d.do_not_contact,false) = false
+     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(d.deceased,false) = false AND COALESCE(d.do_not_contact,false) = false
        AND COALESCE(d.kind,'') NOT IN ('organisation','anonymous')
      GROUP BY d.id, d.name HAVING COUNT(*) = 1 AND MIN(LEFT(g.date,10)) >= ?`, [orgId, since]);
   const called = rows.length ? new Set((await query(`SELECT DISTINCT i.donor_id FROM interactions i WHERE i.org_id = ? AND i.donor_id = ANY(?) AND i.type IN ('call','meeting')`,
@@ -682,7 +682,7 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
   // NUMBERS-4: their lifetime is the one rule (shared/numbers/lifetime.js:
   // the old system's total in, refunds off, credit rows out).
   const [d] = await query(`SELECT d.id, d.name, d.assigned_to, d.assigned_to_name, d.email, ROUND(${NUMBERS.lifetime.LIFETIME("d")} * 100)::bigint AS lifetime_cents
-     FROM donors d WHERE d.org_id = ? AND d.id = ? AND d.deleted_at IS NULL`, [orgId, donor || ""]);
+     FROM donors d WHERE d.org_id = ? AND d.id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [orgId, donor || ""]);
   if (!d) return null;
   const t = await today(orgId);
   const H = await homeNote();

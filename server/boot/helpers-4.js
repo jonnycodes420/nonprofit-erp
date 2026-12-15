@@ -859,13 +859,13 @@ async function composeOfficerMonthly(orgId, win, officer) {
   const PV = require("../../shared/numbers/portfolioValue");
   const { start, end } = win;
   const [made] = await query(
-    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(target_amount),0) AS amt FROM opportunities WHERE org_id=? AND officer_id=? AND ${orgTime.orgDayWindowSql("created_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
+    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(target_amount),0) AS amt FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND officer_id=? AND ${orgTime.orgDayWindowSql("created_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
     [orgId, officer.id, start, end]);
   const [movesMade] = await query(
     `SELECT COUNT(*)::int AS cnt FROM moves WHERE org_id=? AND officer_id=? AND ${orgTime.orgDayWindowSql("created_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
     [orgId, officer.id, start, end]);
   const [won] = await query(
-    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(gift_amount),0) AS amt FROM opportunities WHERE org_id=? AND officer_id=? AND status='won' AND ${orgTime.orgDayWindowSql("closed_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
+    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(gift_amount),0) AS amt FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND officer_id=? AND status='won' AND ${orgTime.orgDayWindowSql("closed_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
     [orgId, officer.id, start, end]);
   const [portfolio] = await query(
     // FLOWS-13: not an erased person's stored total (shared/numbers/portfolioValue.js)

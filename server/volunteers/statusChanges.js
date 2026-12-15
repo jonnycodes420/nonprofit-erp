@@ -9,7 +9,7 @@ const VR = require("./volunteerRecord");
 
 async function recentRows(query, orgId, userId) {
   const rows = await query(`SELECT r.person_id, r.status, r.prev_status, r.status_changed_at, d.name
-                              FROM volunteer_records r JOIN donors d ON d.id = r.person_id AND d.org_id = r.org_id AND d.deleted_at IS NULL
+                              FROM volunteer_records r JOIN donors d ON d.id = r.person_id AND d.org_id = r.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
                              WHERE r.org_id = ? AND r.status_by = ? AND r.prev_status IS NOT NULL
                                AND r.status_changed_at > NOW() - (? || ' hours')::interval
                              ORDER BY r.status_changed_at DESC LIMIT 50`, [orgId, userId, String(VR.STATUS_UNDO_HOURS)]).catch(e => {

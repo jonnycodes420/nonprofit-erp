@@ -217,7 +217,7 @@ async function agentReadPeople(orgId, { limit = 400, ids = null } = {}) {
             d.last_gift_date, d.last_gift_amount, d.deceased, d.do_not_contact, d.is_sample, d.person_types,
             d.first_gift_date, d.phone, d.household_id, d.assigned_to, d.assigned_to_name
        FROM donors d
-      WHERE d.org_id = ? AND d.deleted_at IS NULL
+      WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
         AND (?::text[] IS NULL OR d.id = ANY(?::text[]))
       ORDER BY d.total_giving DESC NULLS LAST, d.id
       LIMIT ?`, [orgId, only, only, Math.min(Number(limit) || 400, 1000)]);

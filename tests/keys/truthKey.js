@@ -196,7 +196,7 @@ function computeKey(rows, opts = {}) {
   // ── events ──
   const events = {};
   const CAME = a => a.status === "attended" || (a.checkedIn && !["cancelled", "canceled", "declined"].includes(a.status || "invited"));
-  const att = (rows.attendance || []).filter(a => !a.person || live.has(a.person));
+  const att = (rows.attendance || []).filter(a => !a.person || (live.has(a.person) && !live.get(a.person).erased));   // ERASE-2: an erased guest is on no list
   // Gave at an event: a hard gift above zero, or a pledge not cancelled, made
   // there, by the person or anyone in their household (a couple's row is one
   // party: one gave, the row gave).
