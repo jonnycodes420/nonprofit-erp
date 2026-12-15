@@ -31,4 +31,4 @@ Move only. `shared/importShape.js` (4,551 lines) is an index now; its 170 statem
 - **The proof** is `scripts/once/split5-import-diff.js`: every fixture and 100 of TYPES-1's generated files through a
   main server and a branch server, comparing what the reader returns, the preview, the receipt and every row written.
   The receipt names ten people picked at random to check by hand, so `split5-same-ids.js` gives both servers the same
-  random sequence; without it two runs of the same code differ. Its output is `docs/architecture/split-5-diff.txt`.
+  random sequence; without it two runs of the same code differ. Its output is `docs/architecture/split-5-diff-importShape.txt`.
