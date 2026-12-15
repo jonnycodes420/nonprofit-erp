@@ -8,6 +8,7 @@
 //   person_gifts   "List every gift Fenwick gave this year", "What gifts did Fenwick give in November?",
 //                  "Show me Fenwick's gifts": the person resolved as every name is (resolveAll, "Which one?")
 //   gift_list      "Show me gifts over $10,000", "gifts of more than $500 this year": each a single gift above it
+//   ATLAS-25: a range of amounts or "anonymous" is giftFilter.js's read, run here with its filter
 // Both read the `gifts` figure source (Reports' gifts, its rows and their sum), with the period read the way a total's
 // is (orgTotal.spanOf), and with no period said: every gift on file to today. The rows are listed, and the figure opens
 // them, footing to the cent.
@@ -40,7 +41,8 @@ function read(text) {
   // ATLAS-21 item 2: "List the gifts in December" is every gift in those days (Jarvis: an Ask list of 33 people's gross
   // amounts that summed past the month's $936). The `gifts` source's rows and net sum, the month's own figure.
   const b = BARE.exec(t);
-  if (b && require("./orgTotal").periodOfWords(b[1])) return { kind: "gift_list", said: b[1].trim(), words: String(text || "").trim() };
+  // ATLAS-25: an amount among the words ("between $10 and $25 this week") is giftFilter.js's; never read past.
+  if (b && !/\$|\bdollars\b/i.test(b[1]) && require("./orgTotal").periodOfWords(b[1])) return { kind: "gift_list", said: b[1].trim(), words: String(text || "").trim() };
   for (const re of PERSON_FORMS) {
     const m = re.exec(t);
     if (!m) continue;
@@ -61,7 +63,8 @@ async function run(st, { query, orgId }) {
     s = await require("./orgTotal").spanOf({ kind: "dates", said: st.said.toLowerCase() }, { org: o, today });
     if (s.cant) return { line: s.cant };
   }
-  const params = { from: s.from, to: s.to, order: "amount", ...(st.kind === "person_gifts" ? { donor: st.donorId } : st.overCents ? { over: String(st.overCents) } : {}) };
+  const GF = require("./giftFilter");   // ATLAS-25 item 2
+  const params = { from: s.from, to: s.to, order: "amount", ...(st.kind === "person_gifts" ? { donor: st.donorId } : st.overCents ? { over: String(st.overCents) } : st.filter ? GF.paramsOf(st.filter) : {}) };
   const source = { key: "gifts", params };
   const F = require("../figures");
   const f = await F.figure(orgId, source, {}, { page: 1, pageSize: SHOW });
@@ -69,14 +72,16 @@ async function run(st, { query, orgId }) {
   const MO = require("../money/cents");
   const usd = c => MO.formatCentsPlain(Math.round(c));
   const rows = (f.rows || []).filter(r => MO.storedCentsOr0(r.amount) > 0 && r.counted !== false);
+  const said = st.filter ? { anon: st.filter.anon ? "anonymous " : "", amount: GF.amountWords(st.filter, usd) } : null;
+  const kindOf = k => `${said.anon}${k === 1 ? "gift" : "gifts"}${said.amount ? ` ${said.amount}` : ""}`;   // "anonymous gifts of $10 to $25"
   const n = !st.overCents && st.kind === "gift_list" && f.giftCount != null ? Number(f.giftCount) : rows.length < SHOW ? rows.length : Number(f.totalRows) || rows.length;
   const total = f.cents != null ? Math.round(f.cents) : MO.storedCentsOr0(f.value);   // figure(): whole cents already
   const who = st.kind === "person_gifts" ? (rows[0] && rows[0].name) || st.who : null;
-  const bare = st.kind === "gift_list" && !st.overCents;
-  const what = st.kind === "person_gifts" ? `${who} gave` : bare ? "You received" : `Gifts of more than ${usd(st.overCents)}, each on its own,`;
+  const bare = st.kind === "gift_list" && !st.overCents && !st.filter;
+  const what = st.kind === "person_gifts" ? `${who} gave` : bare || said ? "You received" : `Gifts of more than ${usd(st.overCents)}, each on its own,`;
   if (!rows.length) {
     const when = s.from === "1900-01-01" ? "on file" : `dated ${s.words}`;
-    return { line: st.kind === "person_gifts" ? `${st.who} has no gift ${when}.` : bare ? `No gift is ${when}.` : `No single gift of more than ${usd(st.overCents)} is ${when}.`,
+    return { line: st.kind === "person_gifts" ? `${st.who} has no gift ${when}.` : said ? `No ${kindOf(1)} is ${when}.` : bare ? `No gift is ${when}.` : `No single gift of more than ${usd(st.overCents)} is ${when}.`,
       link: st.kind === "person_gifts" ? { tab: "donor", donorId: st.donorId, section: "giving" } : { tab: "reports" } };
   }
   const day = d => require("../../shared/numbers/orgTime").formatCivil(String(d).slice(0, 10));
@@ -85,13 +90,13 @@ async function run(st, { query, orgId }) {
   // nothing is "listed below": the panel draws the figure, and the figure opens every gift.
   const more = n > 5 ? `, and ${(n - 5).toLocaleString("en-US")} more` : "";
   // ATLAS-21 item 2: a list of the org's gifts says its basis (shared/numbers/refunds.js), the same figure as the period's total.
-  let counted = "";
+  let counted = said ? ` ${GF.countedWords(st.filter)}` : "";
   if (bare) { const RF = require("../../shared/numbers/refunds"); counted = ` ${RF.basisLine(RF.withBasis(total, await RF.refundsIn(query, orgId, s.from, s.to)), "net", usd)}`; }
-  const line = `${what} ${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} ${s.words}, ${usd(total)} in all${st.kind === "person_gifts" || bare ? ", refunds taken off" : ""}: ${`${each.join("; ")}${more}`.replace(/\.$/, "")}. Largest first; the figure opens every gift behind it.${counted}`;
+  const line = `${what} ${n.toLocaleString("en-US")} ${said ? kindOf(n) : n === 1 ? "gift" : "gifts"} ${s.words}, ${usd(total)} in all${st.kind === "person_gifts" || bare || (said && st.filter.anon && st.filter.minCents == null && st.filter.maxCents == null) ? ", refunds taken off" : ""}: ${`${each.join("; ")}${more}`.replace(/\.$/, "")}. Largest first; the figure opens every gift behind it.${counted}`;
   return {
     line,
     link: st.kind === "person_gifts" ? { tab: "donor", donorId: st.donorId, section: "giving" } : { tab: "reports" },
-    answer: { type: "figure", topic: "gifts", parts: [{ label: st.kind === "person_gifts" ? `${who}'s gifts ${s.words}` : bare ? `Gifts ${s.words}` : `Gifts over ${usd(st.overCents)} ${s.words}`, cents: total, source }],
+    answer: { type: "figure", topic: "gifts", parts: [{ label: st.kind === "person_gifts" ? `${who}'s gifts ${s.words}` : bare ? `Gifts ${s.words}` : said ? `${kindOf(2).replace(/^./, c => c.toUpperCase())} ${s.words}` : `Gifts over ${usd(st.overCents)} ${s.words}`, cents: total, source }],
       sources: { gifts: source }, period: { from: s.from, to: s.to, words: s.words }, count: n, unit: "gifts",
       people: rows.filter(r => !r.erased).map(r => ({ donorId: r.donor_id, name: r.name, reason: `${usd(MO.storedCentsOr0(r.amount))} on ${day(r.date)}${r.detail ? ` · ${r.detail}` : ""}` })) },
   };

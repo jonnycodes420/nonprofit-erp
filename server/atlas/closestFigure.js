@@ -53,6 +53,8 @@ function guard(body, { words, today } = {}) {
   const where = qp.where || [], related = qp.related || [];
   const span = qp.entity === "gifts" ? spanOf(where, today) : null;
   const onlyDates = qp.entity === "gifts" && where.every(c => c && c.field === "date") && !related.length && !qp.groupBy && fn !== "avg" && !(span && span.unread);
+  // ATLAS-25 item 2: what each campaign raised is the Campaigns page's cards (campaignCount.js), however it was asked.
+  if (qp.entity === "gifts" && fn === "sum" && qp.groupBy && qp.groupBy.field === "campaign" && !where.length && !related.length) return [{ kind: "campaign_rank", top: Number(qp.limit) >= 1 ? Number(qp.limit) : 5, words, via: "plan" }];
   if (onlyDates && span) return [{ kind: "period_total", period: { kind: "span", from: span.from || "0001-01-01", to: span.to, said: "" }, counted: fn === "count", words, via: "plan" }];
   if (onlyDates) return [{ kind: "lifetime_total", words, via: "plan" }];
   return [{ kind: "closest_figure", span: span && !span.unread ? span : null, words, via: "plan" }];

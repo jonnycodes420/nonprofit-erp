@@ -165,7 +165,7 @@ async function resolvePerson(orgId, said, all) {
   if (byNick.length) return opts(byNick);
   const byLast = parsed.filter(x => x.n.last === w).map(x => x.p);
   if (byLast.length) return opts(byLast);
-  const byShort = SN.orgShort(w, all);   // ATLAS-18 item 4: "Fenwick" is "Fenwick Holdings, Inc."
+  const short = SN.orgShort(w, all), byShort = short.length ? short : SN.leadWord(w, all);   // ATLAS-18 item 4: "Fenwick" is "Fenwick Holdings, Inc."; ATLAS-25: "W402" is "W402 Permutation Probe"
   if (byShort.length) return opts(byShort);
   const close = parsed.filter(x => near(w, x.n.first) || near(w, x.n.last)).map(x => x.p);
   // A near miss is always a question, even when only one record is close.

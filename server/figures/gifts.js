@@ -7,6 +7,7 @@
 // outside the pieces only wire the files together.
 "use strict";
 const { SCHED_DUE, NOT_CREDIT, inOrgDays, orgDayOf, money, FUND_LINES, THANKED_AT_G, FigureParamError, giftStartOpenSql, giftsWhere, topGiversSql, firstGiftDate, addYears, figure } = require("./engine");
+const GIFT_RANGE = require("./giftRange");   // ATLAS-25
 // Each piece is [its place in the original order, its sources].
 module.exports = [
 [3, {
@@ -45,8 +46,8 @@ module.exports = [
     // sentence below does not mention it. It is mapped through a FIXED
     // allowlist two lines down and is never interpolated into the SQL; a word
     // this source does not know falls back to the default order.
-    params: { from: "date:required", to: "date:required", fund: "id", campaign: "id", restricted: "bool", donor: "id", assigned: "id", measure: "measure", order: "word", group: "id", online: "bool", gpage: "id", bookkeeper: "bool", over: "id" },   // ATLAS-20: over = whole cents, a single gift above it
-    sentence: (p, dd) => `${p.measure === "mean" ? "The total of every" : p.measure === "median" ? "The middle amount of every counted" : "Every"} gift dated ${dd(p.from)} to ${dd(p.to)}${p.fund === "none" ? " with no fund named" : p.fund ? " to this fund" : ""}${p.campaign ? " in this campaign" : ""}${p.gpage === "none" ? " not through a giving page" : p.gpage ? " through this giving page" : ""}${p.online === true ? " paid online: through a giving page, Stripe or a connected giving source" : p.online === false ? " not paid online: recorded by hand or imported from another system" : ""}, leaving out soft and matching credits (recognition, never money)${p.restricted === true ? " to a restricted fund" : p.restricted === false ? " that is unrestricted" : ""}${p.donor ? " from this person" : ""}${p.group ? " from the people in this group" : ""}${/^\d{1,12}$/.test(String(p.over || "")) ? `, each a single gift of more than ${require("../money/cents").formatCentsPlain(Number(p.over))} (refund rows not listed)` : ""}${p.measure === "mean" ? ", refunds taken off on their day, divided by how many of them are counted gifts: the total over the gift count, so the three always agree" : ""}.`,
+    params: { from: "date:required", to: "date:required", fund: "id", campaign: "id", restricted: "bool", donor: "id", assigned: "id", measure: "measure", order: "word", group: "id", online: "bool", gpage: "id", bookkeeper: "bool", over: "id", min: "id", max: "id", anon: "bool" },   // ATLAS-20: over = whole cents, a single gift above it; ATLAS-25: min and max the same, both included; anon = anonymous gifts
+    sentence: (p, dd) => `${p.measure === "mean" ? "The total of every" : p.measure === "median" ? "The middle amount of every counted" : "Every"} gift dated ${dd(p.from)} to ${dd(p.to)}${p.fund === "none" ? " with no fund named" : p.fund ? " to this fund" : ""}${p.campaign ? " in this campaign" : ""}${p.gpage === "none" ? " not through a giving page" : p.gpage ? " through this giving page" : ""}${p.online === true ? " paid online: through a giving page, Stripe or a connected giving source" : p.online === false ? " not paid online: recorded by hand or imported from another system" : ""}, leaving out soft and matching credits (recognition, never money)${p.restricted === true ? " to a restricted fund" : p.restricted === false ? " that is unrestricted" : ""}${p.donor ? " from this person" : ""}${p.group ? " from the people in this group" : ""}${/^\d{1,12}$/.test(String(p.over || "")) ? `, each a single gift of more than ${require("../money/cents").formatCentsPlain(Number(p.over))} (refund rows not listed)` : ""}${GIFT_RANGE.words(p)}${p.anon === true ? `, ${require("../../shared/numbers/anonymousGifts").ANON_SENTENCE}` : ""}${p.measure === "mean" ? ", refunds taken off on their day, divided by how many of them are counted gifts: the total over the gift count, so the three always agree" : ""}.`,
     // TRUTH-1: money is hard credit only, in every total this source makes
     // (Board, Home's pace, Reports): a soft or matching credit row is
     // recognition (creditTypes.js) and was summed here into the year's giving.
@@ -55,6 +56,8 @@ module.exports = [
       let where = giftsWhere(p, args);
       // ATLAS-20 item 4: "Show me gifts over $10,000": each gift on its own above the amount (whole cents), never a refund row.
       if (/^\d{1,12}$/.test(String(p.over || ""))) { where += " AND g.amount > 0 AND ROUND(g.amount * 100) > ?::bigint"; args.push(String(p.over)); }
+      where += GIFT_RANGE.sql(p, args);   // ATLAS-25 item 2: gifts in a range of amounts
+      if (p.anon === true) where += ` AND ${require("../../shared/numbers/anonymousGifts").ANON_GIFT_SQL("g", "d")}`;
       // PARITY-1 Part D — the board pack's group filter: members only.
       if (p.group) {
         const GR = require("../groups/groups");

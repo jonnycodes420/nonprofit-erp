@@ -33,6 +33,10 @@
 //       person once at the period's amounts (a dismissed identical pair too), grace is the Memberships page's, the
 //       duplicate finder never pairs a record with itself and the merge compare names the identical gift, and "how much
 //       of that was this year?" keeps the person. §2 adds the model path for emailable, grace and the Ask box's overdue.
+//   §13 ATLAS-25: the briefings (lapsed, major, memberships, a person by the first word of their name) and the counting
+//       questions (a range of amounts, dates, anonymous, campaigns active and ranked, events, members) in both modes
+//       and both roles, and a sign-in that starts an empty conversation (tests/lib/atlasFoots.js). Planted: active
+//       campaigns counted by campaigns.status.
 // Planted defects (each turns a section red): the plan bridge off (routes/atlas.js PB.stepOf returning null) is
 // §2's 109; a calendar-year LYBUNT (populationAsk TWO_YEARS removed) is §1's LYBUNT; recurring.csv from the card
 // table alone is §3's 0 rows; CF.guard returning null (routes/atlas.js) is §2's ATLAS-19 lines; sameName.collapse
@@ -927,6 +931,9 @@ function families(S) {
     [/checks? from the general pot/i, { answerable: true, entity: "gifts", where: [{ field: "payment_method", op: "eq", value: "check" }, { field: "date", op: "last_days", value: 30 }], measure: { fn: "sum", field: "amount" } }],
     [/everything we have ever pulled in/i, { answerable: true, entity: "gifts", where: [], measure: { fn: "sum", field: "amount" } }],
     [/pulled in over the past fortnight/i, { answerable: true, entity: "gifts", where: [{ field: "date", op: "between", value: [CLOCK.dayOffset(-13), TODAY] }], measure: { fn: "sum", field: "amount" } }],
+    // ATLAS-25 item 2: the plans that said 3 active campaigns (the stored status) and 13 events (every row).
+    [/fundraising drives/i, { answerable: true, entity: "campaigns", where: [{ field: "status", op: "eq", value: "active" }], related: [], measure: { fn: "count", field: null }, groupBy: null }],
+    [/get-togethers/i, { answerable: true, entity: "events", where: [], related: [], measure: { fn: "count", field: null }, groupBy: null }],
     [/calendar year/i, { answerable: true, entity: "people", where: [], related: [{ entity: "gifts", where: [{ field: "date", op: "between", value: [`${Number(TODAY.slice(0, 4)) - 1}-01-01`, `${Number(TODAY.slice(0, 4)) - 1}-12-31`] }] }, { entity: "gifts", none: true, where: [{ field: "date", op: "between", value: [`${TODAY.slice(0, 4)}-01-01`, `${TODAY.slice(0, 4)}-12-31`] }] }], measure: { fn: "count" } }],
   ];
   const model = http.createServer((req, res) => {
@@ -1013,6 +1020,21 @@ function families(S) {
     const cal = await ask(F.tok, "how many people gave in the previous calendar year and nothing in this calendar year?", null, B2);
     ok("§2 LYBUNT planned by calendar years: the screen's fiscal list first, then the calendar years, each said",
       nIn(cal.lines[0], /^You named calendar years\.[^.]*\. ([\d,]+) (?:person is|people are) LYBUNT/) === S2.lybunt && /calendar year/.test(cal.lines[1] || ""), cal.lines);
+    // ── §13 ATLAS-25: briefings and counting questions, AI off and on, as the admin and as the officer ──
+    { const FT = require("./lib/atlasFoots"), O25 = "org_atlas25", G = await FT.freshFoots(O25, { q, login }), F25 = await FT.seedFoots(G.tok, O25, { api, q }), a25 = [];
+      for (const [label, tok, base] of [["AI off, admin", G.tok, BASE], ["AI off, officer", G.off, BASE], ["AI on, admin", G.tok, B2], ["AI on, officer", G.off, B2]])
+        a25.push(...await FT.footProblems(ask, { api, q, org: O25, tok, base, F: F25, label }));
+      for (const w of ["how many fundraising drives have we got on the go?", "how many get-togethers are on the books?"]) {
+        const want = /drives/.test(w) ? `${(await api("GET", "/fundraising/goals", G.tok)).body.rollup.activeGoalCount} campaigns are active` : "You have 6 events";
+        const l = (await ask(G.tok, w, null, B2)).lines.join(" "); if (!l.startsWith(want)) a25.push(`AI on, the model's plan "${w}": ${l} — want ${want}`); }
+      for (const b of a25) console.log("    §13 · " + b);
+      ok("§13 ATLAS-25: four briefings and the range, anonymous, campaign, event and membership counts are their screens' figures, AI off and on, admin and officer", a25.length === 0, a25.slice(0, 6));
+      // Item 3: a sign-in starts an empty conversation; the same sign-in keeps its own; another person's is never shown.
+      const conv = async t => (((await api("GET", "/atlas/conversation", t)).body || {}).requests || []).length;
+      const t1 = await login(FT.USERS.admin, FT.PASSWORD), at0 = await conv(t1);
+      await ask(t1, "How many events do we have?"); const kept = await conv(t1);
+      await api("POST", "/auth/logout", t1, {}); const t2 = await login(FT.USERS.admin, FT.PASSWORD), after = await conv(t2), t3 = await login(FT.USERS.officer, FT.PASSWORD), other = await conv(t3);
+      ok("§13 ATLAS-25 item 3: a new sign-in opens an empty conversation, the same sign-in keeps its own", at0 === 0 && kept === 1 && after === 0 && other === 0, { at0, kept, after, other }); }
   } finally { child.kill(); model.close(); }
 
   await closeDb();

@@ -261,6 +261,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/allGifts.js": "every gift on file, dated or not",
   "shared/numbers/amount.js": "reads an amount from text, to the cent",
   "shared/numbers/anniversary.js": "the day a giving anniversary falls on",
+  "shared/numbers/anonymousGifts.js": "which gifts are anonymous: marked so, or given with no name",
   "shared/numbers/answerUnit.js": "the unit an Atlas answer's figure carries",
   "shared/numbers/ask.js": "the suggested ask",
   "shared/numbers/atRisk.js": "the money at risk when someone stops giving",

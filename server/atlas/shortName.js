@@ -19,6 +19,15 @@ function orgShort(word, all) {
   return (all || []).filter(p => p && p.name && /,|\b(?:inc|llc|ltd|corp|co|company|foundation|trust|holdings|group|fund|church|partners)\b/i.test(p.name) && ON.key(p.name).split(" ")[0] === w);
 }
 
+// ATLAS-25 item 1: the first whole word of a name, whatever it is made of. "W402" is "W402 Permutation Probe": the name
+// parser leaves out a word with a digit in it, so one such word was nobody's first name, last name or short form, and
+// "Brief me on W402" said no one was on file. Two are both offered, never one picked.
+function leadWord(word, all) {
+  const w = ON.key(word);
+  if (!w || w.includes(" ") || w.length < 3) return [];
+  return (all || []).filter(p => p && p.name && ON.key(p.name).split(" ")[0] === w);
+}
+
 // Plural nouns that are not a family: "show me the donors" is a list, not the Donor family.
 const STOP = /^(?:donors|people|gifts|tasks|numbers|results|details|campaigns|events|funds|appeals|reports|totals|figures|plans|pledges|grants|members|volunteers|contacts|records|notes|drafts|emails|thanks|thank-yous|names|lists|groups|households|organizations|organisations|orgs|supporters|givers|funders|lapsed|lybunts|sybunts|rows|dates|months|years|weeks|days|journeys|sequences|pages|forms|steps|calls|meetings|letters|receipts|numbers|basics|others|rest|ones|newcomers|regulars|majors|sustainers|monthlies|recurrings)$/i;
 const FAMILY = /^(?:the\s+)?([a-z][a-z'-]+?)(?:\s+family|\s+household|(?<=[^s])s|(?<=s)es)$/i;
@@ -48,4 +57,4 @@ function notFoundLine(who, fallback) {
   return f && !STOP.test(f + "s") ? `No one named ${cap(f)} is on file, so I didn't open anyone.` : fallback;
 }
 
-module.exports = { orgShort, familyOf, familyIn, read, notFoundLine };
+module.exports = { orgShort, leadWord, familyOf, familyIn, read, notFoundLine };
