@@ -23,6 +23,10 @@ Some organizations serve people whose families are also donors, such as a therap
 1. Click the number of health details held back this month. Each one shows who and when, never what.
 2. A held sentence is replaced on the stored email with the line "Mentioned a health matter. Open it in your mailbox."
 
+## See what Atlas and AI send
+1. The card "Atlas and AI" lists what Atlas and Steward's other AI features send to Anthropic, an AI company, and says that a voice recording goes to OpenAI to be turned into text.
+2. It also says whether AI is on for your organization. An admin can click "Turn it off in Your Data", which opens the one switch for all of it. With AI off, none of it is sent.
+
 ## What the numbers mean
 - **People marked as clients**: people who are never brought in from Gmail or Outlook, never logged from the BCC address, never a capture card and never a memo.
 - **Health details held back this month**: sentences about a person's health that Steward replaced with one neutral line before storing the email.
