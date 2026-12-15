@@ -381,7 +381,7 @@ app.get("/volunteer-hub/groups", requireAuth, wrap(async (req, res) => {
   await READY;
   const rows = await query(
     `SELECT g.*, (SELECT COUNT(DISTINCT person_id) FROM volunteer_signups su
-                   WHERE su.group_id=g.id AND su.status <> 'cancelled')::int AS people
+                   WHERE su.group_id=g.id AND su.status <> 'cancelled' AND ${require("../shared/numbers/giftPerson").NOT_ERASED_ID("su.person_id")})::int AS people
        FROM volunteer_groups g WHERE g.org_id=? ORDER BY g.name`, [req.user.orgId]);
   res.json({ groups: rows.map(g => ({ id: g.id, name: g.name, kind: g.kind, people: g.people })),
     kinds: VS.GROUP_KINDS,

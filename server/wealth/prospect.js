@@ -116,7 +116,9 @@ async function roomToGive(orgId, donorIds = null, q = query) {
   const RT = await rtg();
   const facts = await loadFacts(orgId, donorIds, q);
   const out = new Map();
-  for (const [id, f] of facts) out.set(id, { ...RT.assess(f), screening: f.screening });
+  // ERASE-2: an erased person's gifts are money, and nobody's room to give.
+  const gone = new Set((await q(`SELECT id FROM donors WHERE org_id = ? AND erased_at IS NOT NULL`, [orgId])).map(r => r.id));
+  for (const [id, f] of facts) if (!gone.has(id)) out.set(id, { ...RT.assess(f), screening: f.screening });
   return out;
 }
 

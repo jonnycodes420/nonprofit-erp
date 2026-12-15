@@ -25,7 +25,7 @@ const civil = d => String(d || "").slice(0, 10);   // callers select the day as 
 
 async function load(query, orgId, id) {
   const [m] = await query(
-    `SELECT m.*, m.expires_on::text AS expires_text, l.name AS level_name, d.name AS donor_name,
+    `SELECT m.*, m.expires_on::text AS expires_text, l.name AS level_name, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.name")} AS donor_name,
             (SELECT COUNT(*)::int FROM recurring_subscriptions rs WHERE rs.org_id = m.org_id AND rs.donor_id = m.donor_id
                AND rs.membership_level_id = m.level_id AND rs.status IN ('active','recovered','past_due','recovering')) AS auto_renew
        FROM memberships m JOIN membership_levels l ON l.id = m.level_id AND l.org_id = m.org_id

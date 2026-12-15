@@ -55,7 +55,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
       `SELECT g.id, g.donor_id, g.amount, g.date, g.tribute_type, g.tribute_name, f.name AS fund, g.quid_pro_quo_value, g.deductible_amount,
               ev.name AS event_name, cp.name AS campaign_name,
               d.name, d.kind, d.salutation, d.address, d.address2, d.city, d.state, d.zip, d.country, d.deceased, d.do_not_contact
-         FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+         FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id = g.donor_id AND d.org_id = g.org_id
          LEFT JOIN fin_funds f ON f.id = g.fund_id
          LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id
          LEFT JOIN campaigns cp ON cp.id = g.campaign_id AND cp.org_id = g.org_id

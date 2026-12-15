@@ -249,7 +249,7 @@ app.get("/journeys/suggest-big-gift", requireAuth, wrap(async (req, res) => {
   const suggested = Math.max(step, Math.round(p90 / step) * step);
   const DDp = await import("../../shared/displayDate.js");
   const rows = await query(
-    `SELECT g.id, g.amount::float amount, g.date, d.id AS donor_id, d.name AS donor_name
+    `SELECT g.id, g.amount::float amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
       WHERE g.org_id=? AND g.amount >= ? AND d.deleted_at IS NULL
       ORDER BY g.amount DESC LIMIT 200`, [orgId, suggested]);
@@ -430,7 +430,7 @@ app.get("/journeys/:id/affects", requireAuth, wrap(async (req, res) => {
     `SELECT d.id, d.name, p.applied_on,
             (SELECT COUNT(*) FROM cultivation_plan_steps s WHERE s.plan_id=p.id AND s.status='pending')::int pending,
             (SELECT MIN(s.due_date) FROM cultivation_plan_steps s WHERE s.plan_id=p.id AND s.status='pending') next_due
-       FROM cultivation_plans p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+       FROM cultivation_plans p JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
       WHERE p.org_id=? AND p.template_id=? AND p.status='active' AND d.deleted_at IS NULL
       ORDER BY d.name LIMIT 500`, [orgId, t.id]);
   const movable = rows.filter(r => Number(r.pending) > 0);
@@ -701,7 +701,7 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
   const today = orgToday(await orgTz(orgId));                           // ORG_TZ_SEAM_OK
   const [live] = await query(
     `SELECT p.id, p.applied_on, d.id AS donor_id, d.name
-       FROM cultivation_plans p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+       FROM cultivation_plans p JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
       WHERE p.org_id=? AND p.template_id=? AND p.status='active' AND d.deleted_at IS NULL
       ORDER BY p.applied_on DESC LIMIT 1`, [orgId, t.id]);
   if (live) {
@@ -861,14 +861,14 @@ const JOURNEY_ROW_SQL = {
   onTime: `SELECT DISTINCT d.id, d.name
              FROM cultivation_plan_steps st
              JOIN cultivation_plans p ON p.id=st.plan_id
-             JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+             JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
             WHERE p.org_id=? AND p.template_id=? AND st.status='done'
               AND st.closed_at IS NOT NULL AND ${orgDateOfSql("st.closed_at", orgTzSql("p.org_id"))} <= st.due_date::date
             ORDER BY d.name`,
   late: `SELECT DISTINCT d.id, d.name
            FROM cultivation_plan_steps st
            JOIN cultivation_plans p ON p.id=st.plan_id
-           JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+           JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
           WHERE p.org_id=? AND p.template_id=?
             AND ((st.status='done' AND ${orgDateOfSql("st.closed_at", orgTzSql("p.org_id"))} > st.due_date::date)
                  OR (st.status IN ('open','pending') AND st.due_date::date < ${orgTodaySql(orgTzSql("p.org_id"))}))
@@ -880,7 +880,7 @@ const JOURNEY_ROW_SQL = {
                    ${orgDateOfSql("st.closed_at", orgTzSql("p.org_id"))}::text AS skipped_on
               FROM cultivation_plan_steps st
               JOIN cultivation_plans p ON p.id=st.plan_id
-              JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+              JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
              WHERE p.org_id=? AND p.template_id=? AND st.status='skipped'
              ORDER BY d.name, p.applied_on, st.seq`,
   // DATES-1 · somebody in a yearly-date journey's audience who did not start
@@ -892,7 +892,7 @@ const JOURNEY_ROW_SQL = {
   // A SECOND GIFT WITHIN TWELVE MONTHS OF ENTERING. Not "because of" — after.
   secondGift: `SELECT DISTINCT d.id, d.name, p.applied_on AS entered
                  FROM cultivation_plans p
-                 JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+                 JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
                 WHERE p.org_id=? AND p.template_id=? AND d.deleted_at IS NULL
                   AND EXISTS (SELECT 1 FROM gifts g
                                WHERE g.donor_id=d.id AND g.org_id=d.org_id

@@ -58,7 +58,7 @@ async function touchRows(q, orgId, today, donorId = null) {
   const m = meetingsSql(orgId, { from, to: today, held: true, eachPerson: true, people: ids });   // LOAD-2: only theirs
   const mRows = await q(
     `SELECT m.id, m.donor_id, m.date, m.kind, m.title FROM (${m.sql}) m JOIN donors d ON d.id = m.donor_id AND d.org_id = ?
-      WHERE d.deleted_at IS NULL${dF}`, [...m.args, orgId, ...dA]);
+      WHERE d.deleted_at IS NULL AND d.erased_at IS NULL${dF}`, [...m.args, orgId, ...dA]);
   for (const r of mRows) push("meetings", r, w.TOUCH_POINTS.meetings.points, r.kind === "calendar" ? `Calendar: ${r.title || "Meeting"}` : "Meeting, logged");
   // FIX-33: a meeting BOOKED is staff reaching out and the person saying yes,
   // dated the day it was booked. It counts as a meeting at BOOKED_POINTS until
@@ -66,7 +66,7 @@ async function touchRows(q, orgId, today, donorId = null) {
   // is cancelled (meetingEffects.js marks the booking line cancelled).
   const booked = await q(
     `SELECT i.id, i.donor_id, LEFT(i.date, 10) AS date FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id
-      WHERE i.org_id = ? AND d.deleted_at IS NULL AND i.type = 'note' AND i.metadata->>'kind' = 'meeting_booked'
+      WHERE i.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND i.type = 'note' AND i.metadata->>'kind' = 'meeting_booked'
         AND COALESCE(i.metadata->>'cancelled', 'false') <> 'true' AND LEFT(i.date, 10) BETWEEN ? AND ?${dF}`,
     [orgId, from, today, ...dA]);
   for (const r of booked) push("meetings", r, w.BOOKED_POINTS, "Meeting booked");
@@ -77,7 +77,7 @@ async function touchRows(q, orgId, today, donorId = null) {
 
   const calls = await q(
     `SELECT i.id, i.donor_id, LEFT(i.date, 10) AS date FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id
-      WHERE i.org_id = ? AND d.deleted_at IS NULL AND i.type LIKE 'call%' AND LEFT(i.date, 10) BETWEEN ? AND ?${dF}`,
+      WHERE i.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND i.type LIKE 'call%' AND LEFT(i.date, 10) BETWEEN ? AND ?${dF}`,
     [orgId, from, today, ...dA]);
   for (const r of calls) push("calls", r, w.TOUCH_POINTS.calls.points, "Call");
 
@@ -85,7 +85,7 @@ async function touchRows(q, orgId, today, donorId = null) {
   // sync's own timeline lines are not replies and are counted under email.
   const replies = await q(
     `SELECT i.id, i.donor_id, LEFT(i.date, 10) AS date FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id
-      WHERE i.org_id = ? AND d.deleted_at IS NULL AND i.type = 'email' AND i.metadata->>'direction' = 'inbound'
+      WHERE i.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND i.type = 'email' AND i.metadata->>'direction' = 'inbound'
         AND COALESCE(i.created_by, '') NOT LIKE 'system:email-marketing%' AND LEFT(i.date, 10) BETWEEN ? AND ?${dF}`,
     [orgId, from, today, ...dA]);
   for (const r of replies) push("replies", r, w.TOUCH_POINTS.replies.points, "Email reply");
@@ -93,20 +93,20 @@ async function touchRows(q, orgId, today, donorId = null) {
   const events = await q(
     `SELECT a.id, a.donor_id, e.date::text AS date, e.name FROM event_attendees a
        JOIN events e ON e.id = a.event_id JOIN donors d ON d.id = a.donor_id AND d.org_id = e.org_id
-      WHERE e.org_id = ? AND d.deleted_at IS NULL AND (a.status = 'attended' OR a.checked_in_at IS NOT NULL)
+      WHERE e.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND (a.status = 'attended' OR a.checked_in_at IS NOT NULL)
         AND e.date BETWEEN ?::date AND ?::date${dF}`, [orgId, from, today, ...dA]);
   for (const r of events) push("events", r, w.TOUCH_POINTS.events.points, `Attended ${r.name || "an event"}`);
 
   const shifts = await q(
     `SELECT s.id, s.person_id AS donor_id, LEFT(s.date, 10) AS date, s.hours FROM volunteer_shifts s
        JOIN donors d ON d.id = s.person_id AND d.org_id = s.org_id
-      WHERE s.org_id = ? AND d.deleted_at IS NULL AND LEFT(s.date, 10) BETWEEN ? AND ?${dF}`, [orgId, from, today, ...dA]);
+      WHERE s.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND LEFT(s.date, 10) BETWEEN ? AND ?${dF}`, [orgId, from, today, ...dA]);
   for (const r of shifts) push("volunteering", r, w.TOUCH_POINTS.volunteering.points, `Volunteer shift${r.hours ? `, ${Number(r.hours)} hours` : ""}`);
 
   const email = await q(
     `SELECT a.id, a.donor_id, (a.occurred_at AT TIME ZONE 'UTC')::date::text AS date, a.clicked, c.name FROM email_marketing_activity a
        JOIN email_marketing_campaigns c ON c.id = a.campaign_id JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
-      WHERE a.org_id = ? AND d.deleted_at IS NULL AND (a.opened OR a.clicked) AND a.occurred_at IS NOT NULL
+      WHERE a.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND (a.opened OR a.clicked) AND a.occurred_at IS NOT NULL
         AND (a.occurred_at AT TIME ZONE 'UTC')::date BETWEEN ?::date AND ?::date${dF}`, [orgId, from, today, ...dA]);
   for (const r of email) push("email", r, r.clicked ? w.TOUCH_POINTS.email.points : w.OPEN_POINTS, `${r.clicked ? "Clicked" : "Opened"} ${r.name || "a newsletter"}`);
 
@@ -118,7 +118,7 @@ async function touchRows(q, orgId, today, donorId = null) {
   const surveys = !hasSurveys ? [] : await q(
     `SELECT r.id, r.donor_id, (r.submitted_at AT TIME ZONE 'UTC')::date::text AS date, s.title FROM survey_responses r
        JOIN surveys s ON s.id = r.survey_id JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id
-      WHERE r.org_id = ? AND d.deleted_at IS NULL AND r.donor_id IS NOT NULL
+      WHERE r.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND r.donor_id IS NOT NULL
         AND (r.submitted_at AT TIME ZONE 'UTC')::date BETWEEN ?::date AND ?::date${dF}`, [orgId, from, today, ...dA]);
   for (const r of surveys) push("surveys", r, w.TOUCH_POINTS.surveys.points, `Answered ${r.title || "a survey"}`);
 
@@ -132,7 +132,7 @@ async function touchRows(q, orgId, today, donorId = null) {
                      (pf.created_at AT TIME ZONE 'UTC')::date::text) AS date,
             (SELECT COALESCE(SUM(g.amount), 0)::text FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND g.amount > 0) AS raised
        FROM peer_fundraisers pf JOIN donors d ON d.id = pf.person_id AND d.org_id = pf.org_id
-      WHERE pf.org_id = ? AND d.deleted_at IS NULL${dF}
+      WHERE pf.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL${dF}
         AND (pf.status = 'active' OR EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND g.amount > 0))`,
     [orgId, ...dA]);
   for (const r of pages) {
@@ -147,7 +147,7 @@ async function touchRows(q, orgId, today, donorId = null) {
   const tickets = await q(
     `SELECT a.id, a.donor_id, LEAST(e.date::date, (a.created_at AT TIME ZONE 'UTC')::date, ?::date)::text AS date, e.name FROM event_attendees a
        JOIN events e ON e.id = a.event_id AND e.org_id = a.org_id JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
-      WHERE a.org_id = ? AND d.deleted_at IS NULL AND a.status IN ('registered','confirmed') AND a.checked_in_at IS NULL
+      WHERE a.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND a.status IN ('registered','confirmed') AND a.checked_in_at IS NULL
         AND LEAST(e.date::date, (a.created_at AT TIME ZONE 'UTC')::date, ?::date) >= ?::date${dF}`, [today, orgId, today, from, ...dA]);
   for (const r of tickets) push("tickets", r, w.TOUCH_POINTS.tickets.points, `Ticket for ${r.name || "an event"}`);
 
@@ -157,7 +157,7 @@ async function touchRows(q, orgId, today, donorId = null) {
        FROM auction_bidders b JOIN auction_bids x ON x.bidder_id = b.id AND x.org_id = b.org_id
        JOIN auctions a ON a.id = b.auction_id AND a.org_id = b.org_id
        JOIN donors d ON d.id = b.donor_id AND d.org_id = b.org_id
-      WHERE b.org_id = ? AND d.deleted_at IS NULL${dF}
+      WHERE b.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL${dF}
       GROUP BY b.id, b.donor_id, a.title
      HAVING MAX((x.created_at AT TIME ZONE 'UTC')::date) >= ?::date`, [today, orgId, ...dA, from]);
   for (const r of bids) push("auctions", r, w.TOUCH_POINTS.auctions.points, `${r.n} ${r.n === 1 ? "bid" : "bids"} in ${r.title || "an auction"}`);
@@ -167,7 +167,7 @@ async function touchRows(q, orgId, today, donorId = null) {
     `SELECT m.id, m.donor_id, LEFT(COALESCE(m.starts_on, m.joined_on), 10) AS date, l.name FROM memberships m
        JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
        LEFT JOIN membership_levels l ON l.id = m.level_id AND l.org_id = m.org_id
-      WHERE m.org_id = ? AND d.deleted_at IS NULL AND m.status <> 'cancelled'
+      WHERE m.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND m.status <> 'cancelled'
         AND LEFT(COALESCE(m.starts_on, m.joined_on), 10) BETWEEN ? AND ?${dF}`, [orgId, from, today, ...dA]);
   for (const r of members) push("memberships", r, w.TOUCH_POINTS.memberships.points, `Membership${r.name ? `, ${r.name}` : ""}`);
 
@@ -186,12 +186,12 @@ async function givingRows(q, orgId, donorId = null) {
   const gifts = (await q(
     `SELECT g.id, g.donor_id, LEFT(g.date, 10) AS date, g.amount::text AS amount FROM gifts g
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date IS NOT NULL AND g.date <> '' AND ${require("../../shared/numbers/money").MONEY("g")}${dF}`, [orgId, ...dA]))
+      WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> '' AND ${require("../../shared/numbers/money").MONEY("g")}${dF}`, [orgId, ...dA]))
     .map(r => ({ id: String(r.id), donor_id: r.donor_id, date: civil(r.date), cents: cents(r.amount) }));
   const subs = (await q(
     `SELECT s.id, s.donor_id, s.amount::text AS amount, s.interval, s.created_at FROM recurring_subscriptions s
        JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id
-      WHERE s.org_id = ? AND d.deleted_at IS NULL AND s.status = 'active'${dF}`, [orgId, ...dA]))
+      WHERE s.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND s.status = 'active'${dF}`, [orgId, ...dA]))
     .map(r => ({ id: String(r.id), donor_id: r.donor_id, date: civil(r.created_at), cents: cents(r.amount), interval: r.interval }));
   return { gifts, subs };
 }
@@ -404,7 +404,7 @@ async function scoreAgainst(id, p, pop, today) {
 }
 
 async function scoreOrg(q, orgId, today) {
-  const people = (await q(`SELECT id FROM donors WHERE org_id = ? AND deleted_at IS NULL`, [orgId])).map(r => r.id);
+  const people = (await q(`SELECT id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId])).map(r => r.id);
   const per = await rawsOf(q, orgId, today, people, { whole: true });
   const pop = await populationOf([...per.values()].map(valuesOf));
   const out = [];
@@ -428,7 +428,7 @@ async function storedPopulation(q, orgId) {
     `SELECT s.donor_id,
             (SELECT COALESCE(SUM((e->>'raw')::numeric), 0) FROM jsonb_array_elements(COALESCE(s.parts->'engagement', '[]'::jsonb)) e)::float8 AS eng,
             (SELECT jsonb_object_agg(g->>'key', (g->>'raw')::float8) FROM jsonb_array_elements(COALESCE(s.parts->'generosity', '[]'::jsonb)) g) AS gen
-       FROM donor_scores s JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id AND d.deleted_at IS NULL
+       FROM donor_scores s JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
       WHERE s.org_id = ?`, [orgId]);
   const w = await weights();
   const by = new Map(rows.map(r => {
@@ -457,7 +457,7 @@ function putIn(sorted, v) {
 async function scorePeople(q, orgId, today, donorIds) {
   const want = [...new Set((donorIds || []).filter(Boolean))];
   if (!want.length) return { scores: [], gone: [] };
-  const live = (await q(`SELECT id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND id = ANY(?)`, [orgId, want])).map(r => r.id);
+  const live = (await q(`SELECT id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND id = ANY(?)`, [orgId, want])).map(r => r.id);
   const per = await rawsOf(q, orgId, today, live);
   const { by, pop } = await storedPopulation(q, orgId);
   const w = await weights();

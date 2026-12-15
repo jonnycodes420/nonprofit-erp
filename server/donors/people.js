@@ -53,7 +53,7 @@ let app = routers.r1;
 // writes a score row.
 app.get("/donors/:id/scores", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [d] = await query("SELECT id, name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, orgId]);
+  const [d] = await query("SELECT id, name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Not found" });
   let [row] = await query("SELECT * FROM donor_scores WHERE org_id=? AND donor_id=?", [orgId, d.id]);
   // FRESH-4 item 3: a row the queue is about to rewrite for this person is scored on the fly too
@@ -270,7 +270,7 @@ app.get("/geocode/status", requireAuth, wrap(async (req, res) => {
   const cfg = geocode.providerConfig();
   const rows = await query(
     `SELECT COALESCE(geocode_status, 'pending') AS s, COUNT(*)::int AS c
-       FROM donors WHERE org_id = ? AND deleted_at IS NULL GROUP BY 1`, [req.user.orgId]);
+       FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL GROUP BY 1`, [req.user.orgId]);
   const counts = Object.fromEntries(geocode.GEOCODE_STATUSES.map(s => [s, 0]));
   for (const r of rows) counts[r.s] = (counts[r.s] || 0) + r.c;
   res.json({ provider: cfg.name, reason: cfg.reason || null, counts,
@@ -394,7 +394,7 @@ app.put("/people/:id/roles", requireAuth, checkWriteAccess, wrap(async (req, res
   const on = req.body?.on === true;
   if (!PEOPLE_ROLES.includes(role)) return res.status(400).json(UNKNOWN_ROLE);
   const [row] = await query(
-    `SELECT id, name, email, kind, person_types, gift_count FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
+    `SELECT id, name, email, kind, person_types, gift_count FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`,
     [req.params.id, req.user.orgId]);
   if (!row) return res.status(404).json({ error: "Person not found" });
 
@@ -540,7 +540,7 @@ app.post("/photos/bulk", requireAuth, checkWriteAccess, wrap(async (req, res) =>
   // two files race each other onto the same person.
   const people = (await query(
     `SELECT id, name, email, external_donor_id, external_donor_ids
-       FROM donors WHERE org_id=? AND deleted_at IS NULL`, [orgId]))
+       FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId]))
     .map(r => ({
       id: r.id, name: r.name, email: r.email,
       externalId: r.external_donor_id,

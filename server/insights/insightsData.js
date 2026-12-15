@@ -25,7 +25,7 @@ async function rowsFor(orgId) {
                   CASE WHEN imported_import_id IS NOT NULL THEN ROUND(COALESCE(imported_last_gift_amount, 0) * 100)::bigint ELSE 0 END AS stated_last_cents,
                   CASE WHEN imported_import_id IS NOT NULL THEN LEFT(imported_first_gift_date::text, 10) END AS stated_first,
                   CASE WHEN imported_import_id IS NOT NULL THEN LEFT(imported_last_gift_date::text, 10) END AS stated_last
-             FROM donors WHERE org_id=? AND deleted_at IS NULL AND COALESCE(is_sample,false)=false`, [orgId]),
+             FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(is_sample,false)=false`, [orgId]),
     query(`SELECT id, name FROM households WHERE org_id=?`, [orgId]),
     query(`SELECT g.id, g.donor_id, g.amount, g.date::text AS date, g.memo, g.notes, g.campaign, g.payment_method, g.gift_type, g.type,
                   g.tribute_type, g.tribute_name, g.import_id, g.pledge_id, e.name AS event_name,
@@ -99,8 +99,8 @@ async function fingerprint(orgId) {
   const [f] = await query(`SELECT
       (SELECT COUNT(*)::text || ':' || COALESCE(SUM(amount),0)::text || ':' || COALESCE(MAX(created_at)::text,'') FROM gifts WHERE org_id=?) AS g,
       (SELECT COUNT(*)::text || ':' || COALESCE(MAX(updated_at)::text,'') FROM pledges WHERE org_id=?) AS p,
-      -- ONE-MOVE-1: a person moved to the trash (or back) changes the answer, whatever updated_at says
-      (SELECT COUNT(*)::text || ':' || COALESCE(MAX(updated_at)::text,'') || ':' || COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)::text FROM donors WHERE org_id=?) AS d,
+      -- ONE-MOVE-1: a person moved to the trash (or back) changes the answer, whatever updated_at says; ERASE-2: so does an erasure
+      (SELECT COUNT(*)::text || ':' || COALESCE(MAX(updated_at)::text,'') || ':' || COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)::text || ':' || COUNT(erased_at)::text FROM donors WHERE org_id=?) AS d,
       (SELECT COUNT(*)::text FROM insight_outcomes WHERE org_id=?) || ':' || (SELECT COUNT(*)::text FROM insight_reviews WHERE org_id=?)
         || ':' || (SELECT COUNT(*)::text FROM insight_links WHERE org_id=?) AS i,
       -- FLOWS-4 (W-1109-Atlas-11X): the settings Insights reads (Giving levels,

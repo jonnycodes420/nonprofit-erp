@@ -69,14 +69,14 @@ async function computeRetentionRate(orgId, { year = null, gifts, userId, startMo
     next: yearDays(year + 1).from, fiscalStartMonth: sm };
   let assignedIds = null;
   if (userId) {
-    const assignedRows = await query("SELECT id FROM donors WHERE org_id = ? AND assigned_to = ? AND deleted_at IS NULL", [orgId, userId]);
+    const assignedRows = await query("SELECT id FROM donors WHERE org_id = ? AND assigned_to = ? AND deleted_at IS NULL AND erased_at IS NULL", [orgId, userId]);
     assignedIds = new Set(assignedRows.map(r => r.id));
   }
   let thisYearDonorIds, prevYearDonorIds, firstGiftDate;
   if (!gifts) {
     const [pairs, [first]] = await Promise.all([
       query(`SELECT g.donor_id, (g.date >= ?) AS cur FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-              WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${NUMBERS.money.GIFT("g")}
+              WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${NUMBERS.money.GIFT("g")}
                 AND ((g.date >= ? AND g.date <= ?) OR (g.date >= ? AND g.date <= ?))
               GROUP BY 1, 2`, [cur.from, orgId, prev.from, prev.to, cur.from, curTo]),
       query(`SELECT MIN(LEFT(date, 10) COLLATE "C") AS first FROM gifts
@@ -88,7 +88,8 @@ async function computeRetentionRate(orgId, { year = null, gifts, userId, startMo
     prevYearDonorIds = new Set(kept.filter(r => !r.cur).map(r => r.donor_id));
     firstGiftDate = first?.first || null;
   } else {
-  let allGifts = gifts.filter(g => NUMBERS.money.isGift(g) && !g.deleted_at);
+  const erased = new Set((await query("SELECT id FROM donors WHERE org_id = ? AND erased_at IS NOT NULL", [orgId])).map(r => r.id));   // TRUTH-2: no giver
+  let allGifts = gifts.filter(g => NUMBERS.money.isGift(g) && !g.deleted_at && !erased.has(g.donor_id));
   if (assignedIds) allGifts = allGifts.filter(g => assignedIds.has(g.donor_id));
   const d10 = g => String(g.date || "").slice(0, 10);
   thisYearDonorIds = new Set(allGifts.filter(g => d10(g) >= cur.from && d10(g) <= curTo).map(g => g.donor_id));

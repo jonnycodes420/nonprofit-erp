@@ -89,7 +89,7 @@ async function throughSummary(query, orgId, orgDonorId) {
   const [r] = await query(
     `WITH ct AS (SELECT * FROM ${CREDITED_THROUGH()} c WHERE c.through_id = ?)
      SELECT COALESCE((SELECT SUM(ROUND(g.amount * 100)) FROM gifts g WHERE g.org_id = ? AND g.id IN (SELECT ct.gift_id FROM ct)), 0)::bigint AS cents,
-            (SELECT COUNT(DISTINCT ct.person_id) FROM ct)::int AS people`,
+            (SELECT COUNT(DISTINCT ct.person_id) FROM ct WHERE ${require("./giftPerson").NOT_ERASED_ID("ct.person_id")})::int AS people`,
     [orgId, orgId, orgDonorId, orgId]);
   return { cents: Number(r && r.cents) || 0, people: Number(r && r.people) || 0 };
 }

@@ -11,7 +11,7 @@ const STATUSES = ["active", "grace", "lapsed", "cancelled"];
 // opts: { status, sort, levelId } as the screen sends them. `lapsedSql` is
 // figureSources.LAPSED_MEMBER_SQL (the Lapsed count's own predicate).
 async function listMembers(query, orgId, opts = {}, lapsedSql) {
-  const where = ["m.org_id=?"], args = [orgId];
+  const where = ["m.org_id=?", "d.erased_at IS NULL"], args = [orgId];
   const status = STATUSES.includes(String(opts.status || "")) ? String(opts.status) : "";
   if (status) { where.push("m.status=?"); args.push(status); }
   // "Lapsed" means a PERSON who lapsed, once: their latest membership lapsed

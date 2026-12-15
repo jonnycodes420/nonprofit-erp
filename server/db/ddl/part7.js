@@ -600,7 +600,7 @@ async function run7(pool) {
         DELETE FROM tasks WHERE milestone_id = NEW.id AND org_id = NEW.org_id;
         RETURN NEW;
       END IF;
-      SELECT gr.officer_id, gr.created_by, gr.is_sample, gr.funder_donor_id, COALESCE(d.name, gr.funder) AS funder_name, o.grant_headsup_days,
+      SELECT gr.officer_id, gr.created_by, gr.is_sample, ${require("../../../shared/numbers/giftPerson").PERSON_FIELD("d", "gr.funder_donor_id")} AS funder_donor_id, ${require("../../../shared/numbers/giftPerson").PERSON_NAME("d", "COALESCE(d.name, gr.funder)", "grant")} AS funder_name, o.grant_headsup_days,
              COALESCE(NULLIF(o.timezone, ''), '${orgTime.DEFAULT_TZ}') AS org_tz
         INTO g
         FROM grants gr

@@ -20,7 +20,7 @@ const auditWords = (count, name) => batchSentence(count, name).replace(/^Marked/
 
 async function recentRows(query, orgId, userId) {
   const rows = await query(
-    `SELECT t.sent_batch_id AS id, COUNT(*)::int AS n, MAX(t.sent_at) AS at, MIN(d.name) AS name
+    `SELECT t.sent_batch_id AS id, COUNT(*)::int AS n, MAX(t.sent_at) AS at, MIN(${require("../../shared/numbers/giftPerson").PERSON_NAME("d")}) AS name
        FROM thank_you_drafts t LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
       WHERE t.org_id = ? AND t.sent_by = ? AND t.sent_batch_id IS NOT NULL AND t.sent_at > NOW() - INTERVAL '${UNDO_WINDOW_MINUTES} minutes'
       GROUP BY t.sent_batch_id ORDER BY MAX(t.sent_at) DESC LIMIT 20`, [orgId, userId]);

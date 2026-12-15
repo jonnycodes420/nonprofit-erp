@@ -221,7 +221,7 @@ async function call(query, orgId, today, insightsFor) {
 
 // A real gift of hers for the sample receipt and letter: her latest, with its donor.
 async function sampleGift(query, orgId) {
-  const [g] = await query(`SELECT g.id, g.amount, g.date, d.name AS donor FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+  const [g] = await query(`SELECT g.id, g.amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                             WHERE g.org_id = ? AND ${MONEY("g")} AND d.deleted_at IS NULL AND COALESCE(g.is_sample, false) = false
                             ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 1`, [orgId]);
   return g ? { id: g.id, amountCents: Math.round(Number(g.amount) * 100), date: g.date, donor: g.donor } : null;

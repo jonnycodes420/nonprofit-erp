@@ -504,7 +504,7 @@ app.get("/portfolio/unassigned-prospects", requireAuth, wrap(async (req, res) =>
   const rows = await query(
     `SELECT id, name, email, kind, total_giving, gift_count, last_gift_date, stage, suggested_stage
        FROM donors
-      WHERE org_id=? AND deleted_at IS NULL AND assigned_to IS NULL
+      WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND assigned_to IS NULL
         AND pending_assignee_invite_id IS NULL
         AND is_sample IS NOT TRUE AND COALESCE(deceased,false) = false
         AND round(COALESCE(total_giving,0)::numeric * 100) >= ?
@@ -512,7 +512,7 @@ app.get("/portfolio/unassigned-prospects", requireAuth, wrap(async (req, res) =>
       LIMIT ?`, [orgId, thresholdCents, limit]);
   const [c] = await query(
     `SELECT COUNT(*)::int AS n FROM donors
-      WHERE org_id=? AND deleted_at IS NULL AND assigned_to IS NULL
+      WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND assigned_to IS NULL
         AND pending_assignee_invite_id IS NULL
         AND is_sample IS NOT TRUE AND COALESCE(deceased,false) = false
         AND round(COALESCE(total_giving,0)::numeric * 100) >= ?`, [orgId, thresholdCents]);
@@ -729,15 +729,15 @@ app.get("/major-gifts/dashboard", requireAuth, wrap(async (req, res) => {
                   COUNT(*)::int AS open_n,
                   COUNT(*) FILTER (WHERE t.due_date < ?)::int AS overdue_n
              FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-            WHERE t.org_id=? AND t.closed_at IS NULL AND d.deleted_at IS NULL
+            WHERE t.org_id=? AND t.closed_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
               AND (t.snoozed_until IS NULL OR t.snoozed_until <= ?)
             GROUP BY 1 ORDER BY 2 DESC`, [today, orgId, today]),
     query("SELECT COUNT(*)::int AS n FROM users WHERE org_id=?", [orgId]),
     query(`SELECT COUNT(*)::int AS n FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-            WHERE o.org_id=? AND d.deleted_at IS NULL`, [orgId]),
+            WHERE o.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [orgId]),
     // HOME-7: how many people the open asks are with (Home's Major gifts card reads this tile)
     query(`SELECT COUNT(DISTINCT o.donor_id)::int AS n FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-            WHERE o.org_id=? AND d.deleted_at IS NULL AND o.proposal_stage = ANY(?::text[])`, [orgId, P.OPEN_STAGE_KEYS]),
+            WHERE o.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND o.proposal_stage = ANY(?::text[])`, [orgId, P.OPEN_STAGE_KEYS]),
   ]);
 
   const byStage = P.PROPOSAL_STAGES.map(s => {

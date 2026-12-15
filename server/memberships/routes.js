@@ -171,7 +171,7 @@ app.get("/memberships/lapsed", requireAuth, wrap(async (req, res) => {
                AND NOT EXISTS (SELECT 1 FROM memberships x WHERE x.org_id=g.org_id AND x.gift_id=g.id)) AS last_gift_date
        FROM memberships m
        JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
-       JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id AND d.deleted_at IS NULL
+       JOIN donors d ON d.erased_at IS NULL AND d.id=m.donor_id AND d.org_id=m.org_id AND d.deleted_at IS NULL
       WHERE m.org_id=? AND m.status='lapsed' AND ${LAPSED_MEMBER_SQL}
       ORDER BY lapsed_on DESC, d.name LIMIT 1000`, [orgId]);
   res.json({

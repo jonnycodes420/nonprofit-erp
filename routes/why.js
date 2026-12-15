@@ -401,6 +401,8 @@ require("../server/jobs/bootGate").need("ask", Promise.all([askCat(), shape(), s
 // org-scoped, and writes the sentence itself: every number in it is a figure
 // with the source "query", which opens the same rows. Nothing is written but
 // the question log.
+// ERASE-2: the record a sentence names. An erased person's gift is said as what it is, never as a name.
+const nameSaid = r => (r.erased ? require("../shared/numbers/giftPerson").ANON_GIFT_SAID : r.name);
 const qsrc = (plan, cell) => ({ key: "query", params: { plan: JSON.stringify(plan), cell } });
 function queryAnswerShape(plan, r) {
   const E = AQ.ENTITIES[plan.entity];
@@ -431,7 +433,7 @@ function queryAnswerShape(plan, r) {
     const top = (r.list || [])[0];
     figures.value = fig(r.value, "value", words);
     parts.push(`The ${kindOf === "date" ? (m.fn === "max" ? "latest" : "earliest") : m.fn === "max" ? "largest" : "smallest"} ${fd.label} is `, { fig: "value" },
-      top ? `, ${top.name}${top.date && kindOf !== "date" ? ` on ${AQ.dayWords(String(top.date).slice(0, 10))}` : ""}${tail}.` : `${tail}.`);
+      top ? `, ${nameSaid(top)}${top.date && kindOf !== "date" ? ` on ${AQ.dayWords(String(top.date).slice(0, 10))}` : ""}${tail}.` : `${tail}.`);
   } else if (m.fn === "sum") {
     figures.value = fig(r.value, "value", words);
     figures.n = countFig(r.rows, "value", `${E.plural} counted`);
@@ -443,7 +445,7 @@ function queryAnswerShape(plan, r) {
   } else {
     figures.value = { ...fig(r.value, "value", words), kind: "count" };
     parts.push({ fig: "value" }, ` ${noun}${tail ? (r.value === 1 ? " matches" : " match") + tail : " on file"}`,
-      r.list && r.list[0] && plan.list ? `; ${r.list[0].name} first.` : ".");
+      r.list && r.list[0] && plan.list ? `; ${nameSaid(r.list[0])} first.` : ".");
   }
   const table = plan.groupBy && r.groups ? {
     dimension: plan.groupBy.bucket ? plan.groupBy.bucket : E.fields[plan.groupBy.field].label, compareLabel: null,

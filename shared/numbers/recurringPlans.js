@@ -63,7 +63,7 @@ async function recurringHeadline(query, orgId, today) {
   const [r] = await query(
     `SELECT COUNT(*) FILTER (WHERE p.running)::int AS plans,
             COALESCE(SUM(ROUND(p.monthly * 100)) FILTER (WHERE p.running), 0)::bigint AS monthly_c,
-            COUNT(DISTINCT p.donor_id) FILTER (WHERE p.running)::int AS people,
+            COUNT(DISTINCT p.donor_id) FILTER (WHERE p.running AND ${require("./giftPerson").NOT_ERASED_ID("p.donor_id")})::int AS people,
             COUNT(*) FILTER (WHERE p.standing = 'charging')::int AS charging,
             COUNT(*) FILTER (WHERE p.standing = 'past due')::int AS past_due,
             COUNT(*) FILTER (WHERE p.standing = 'offline')::int AS offline,

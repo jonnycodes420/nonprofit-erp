@@ -76,7 +76,7 @@ async function plannedEmails(ctx, orgId, days) {
   if (!org || org.pledge_reminder_enabled !== false) {
     for (const r of await query(
       `SELECT p.id, p.donor_id, d.name, p.amount, p.due_date, p.first_overdue_at, p.next_reminder_at, COALESCE(p.reminder_step, 0) AS step
-         FROM pledges p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
+         FROM pledges p JOIN donors d ON d.erased_at IS NULL AND d.id = p.donor_id AND d.org_id = p.org_id
         WHERE p.org_id = ? AND p.status = 'open' AND COALESCE(p.is_match,false) = false AND p.import_id IS NULL
           AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE AND d.email IS NOT NULL
           AND ((p.first_overdue_at IS NOT NULL AND p.next_reminder_at IS NOT NULL) OR (p.first_overdue_at IS NULL AND p.due_date::date < ?::date))`,

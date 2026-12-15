@@ -338,7 +338,7 @@ async function composeWeeklyOrgPart(orgId, monday) {
       ORDER BY s.last12 DESC NULLS LAST, d.name`,
     [...st.args, orgId, "lapsed", orgTime.addDays(lastMon, -lapseRule.LAPSED_DAYS), orgTime.addDays(lastSun, -lapseRule.LAPSED_DAYS)]);
   const pledges = await query(
-    `SELECT i.id, i.due_date, i.amount, d.id AS donor_id, d.name AS donor_name, d.email AS donor_email
+    `SELECT i.id, i.due_date, i.amount, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "d.id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, d.email AS donor_email
        FROM pledge_installments i JOIN pledges p ON p.id = i.pledge_id AND p.org_id = i.org_id
        JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
       WHERE i.org_id = ? AND i.paid_gift_id IS NULL AND d.deleted_at IS NULL AND COALESCE(p.status, 'open') = 'open'
@@ -537,7 +537,7 @@ async function composeStepReminders(orgId, today) {
   return await query(
     `SELECT t.id, t.donor_id, d.name AS donor_name, d.email AS donor_email, t.next_step_label, t.due_date, t.due_time,
             t.owner_id, t.owner_name, t.created_by, t.opened_on
-       FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
+       FROM threads t JOIN donors d ON d.erased_at IS NULL AND d.id = t.donor_id AND d.org_id = t.org_id
       WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL
         AND t.due_time IS NOT NULL AND t.due_date = ?
         AND (t.snoozed_until IS NULL OR t.snoozed_until <= ?)
@@ -941,7 +941,7 @@ async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true }
   const stored = DRIFT_STORE_OFF() ? [] : await query(
     `SELECT s.donor_id, s.assessment, s.yesterday_high, s.pledge_recent, s.refused_rows
        FROM donor_drift s JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id
-      WHERE s.org_id = ? AND s.computed_for = ? AND d.deleted_at IS NULL${idFilter}`,
+      WHERE s.org_id = ? AND s.computed_for = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL${idFilter}`,
     [orgId, today, ...(ids ? [ids] : [])]);
   const out = new Map();
   for (const r of stored) {

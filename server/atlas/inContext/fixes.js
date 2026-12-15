@@ -149,7 +149,7 @@ async function deposit(c) {
   if (!cents) return { line: "How much was the deposit? Say the amount on the slip, to the cent." };
   if (require("../../auth/portfolio").isScoped(c.req.user)) return { line: "You see the people assigned to you, so a deposit, which holds everyone's gifts, is for a colleague who sees everyone." };
   const ND = require("../../finance/notYetDeposited");
-  const open = (await c.query(`SELECT g.id, g.date, g.payment_method, ROUND(g.amount * 100)::bigint AS cents, d.name
+  const open = (await c.query(`SELECT g.id, g.date, g.payment_method, ROUND(g.amount * 100)::bigint AS cents, ${require("../../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${ND.SQL("g")} ORDER BY g.date, g.id LIMIT 400`, [c.orgId]))
     .map(r => ({ id: r.id, date: String(r.date || "").slice(0, 10), method: r.payment_method, cents: Number(r.cents), name: r.name }));

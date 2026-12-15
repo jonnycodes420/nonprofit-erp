@@ -26,7 +26,7 @@
 const { query, withTransaction } = require("../../db");
 const SEALED_MAIL = require("../mail/sealedMail");
 
-const ERASED_NAME = "Erased person";
+const ERASED_NAME = require("../../shared/numbers/giftPerson").STORED_ERASED_NAME;
 
 // The donors columns that describe the person. Set to NULL, except the few
 // with NOT NULL or JSON shapes, which get an empty value.

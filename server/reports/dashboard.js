@@ -338,7 +338,7 @@ app.get("/dashboard/my-stats", requireAuth, wrap(async (req, res) => {
     // NUMBERS-3: this fiscal year TO TODAY, money only (shared/numbers/givingBetween.js).
     query(`SELECT COALESCE(SUM(g.amount),0)::text as total FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id WHERE g.org_id=? AND d.assigned_to=? AND d.deleted_at IS NULL AND ${NUMBERS.givingBetween.IN_SPAN("g")}`, [orgId, userId, fyStart, today]),
     query(`SELECT ${NUMBERS.portfolioValue.VALUE("d")} as total FROM donors d WHERE d.org_id=? AND d.assigned_to=? AND d.stage NOT IN ('lapsed','closed') AND ${NUMBERS.portfolioValue.IN_PORTFOLIO("d")}`, [orgId, userId]),
-    query("SELECT COUNT(*) as cnt FROM donors WHERE org_id=? AND assigned_to=? AND stage='lapsed' AND deleted_at IS NULL", [orgId, userId]),
+    query("SELECT COUNT(*) as cnt FROM donors WHERE org_id=? AND assigned_to=? AND stage='lapsed' AND deleted_at IS NULL AND erased_at IS NULL", [orgId, userId]),
     // Org-wide (not user-scoped) signals for the Home dashboard's empty-state
     // copy: distinguishes "you have real donor/gift history but genuinely
     // haven't logged any outreach yet" (show explanatory first-run copy)
@@ -549,13 +549,13 @@ app.get("/dashboard/my-stats/moves/breakdown", requireAuth, wrap(async (req, res
     query(
       `SELECT i.id, i.donor_id, d.name AS donor_name, i.date, i.type FROM interactions i
        JOIN donors d ON d.id = i.donor_id
-       WHERE i.org_id=? AND i.created_by=? AND i.type IN ${MEANINGFUL_CONTACT_TYPES} AND i.date>=? AND d.deleted_at IS NULL
+       WHERE i.org_id=? AND i.created_by=? AND i.type IN ${MEANINGFUL_CONTACT_TYPES} AND i.date>=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
        ORDER BY i.date DESC NULLS LAST LIMIT ?`,
       [orgId, userId, fyStart, PAGE_SIZE]
     ),
     query(
       `SELECT COUNT(*) as cnt FROM interactions i JOIN donors d ON d.id=i.donor_id
-       WHERE i.org_id=? AND i.created_by=? AND i.type IN ${MEANINGFUL_CONTACT_TYPES} AND i.date>=? AND d.deleted_at IS NULL`,
+       WHERE i.org_id=? AND i.created_by=? AND i.type IN ${MEANINGFUL_CONTACT_TYPES} AND i.date>=? AND d.deleted_at IS NULL AND d.erased_at IS NULL`,
       [orgId, userId, fyStart]
     ),
   ]);
@@ -580,7 +580,7 @@ app.get("/dashboard/my-stats/gifts/breakdown", requireAuth, wrap(async (req, res
   const PAGE_SIZE = 50;
   const [rows, totalRow] = await Promise.all([
     query(
-      `SELECT g.id, g.donor_id, d.name AS donor_name, g.date, g.amount FROM gifts g
+      `SELECT g.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, g.date, g.amount FROM gifts g
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        WHERE g.org_id=? AND d.assigned_to=? AND ${NUMBERS.givingBetween.IN_SPAN("g")} AND d.deleted_at IS NULL
        ORDER BY g.amount DESC LIMIT ?`,
@@ -640,12 +640,12 @@ app.get("/dashboard/my-stats/lapsed/breakdown", requireAuth, wrap(async (req, re
   const [rows, countRow] = await Promise.all([
     query(
       `SELECT id, name, total_giving, last_gift_date FROM donors
-       WHERE org_id=? AND assigned_to=? AND stage='lapsed' AND deleted_at IS NULL
+       WHERE org_id=? AND assigned_to=? AND stage='lapsed' AND deleted_at IS NULL AND erased_at IS NULL
        ORDER BY total_giving DESC LIMIT ?`,
       [orgId, userId, PAGE_SIZE]
     ),
     query(
-      "SELECT COUNT(*) as cnt FROM donors WHERE org_id=? AND assigned_to=? AND stage='lapsed' AND deleted_at IS NULL",
+      "SELECT COUNT(*) as cnt FROM donors WHERE org_id=? AND assigned_to=? AND stage='lapsed' AND deleted_at IS NULL AND erased_at IS NULL",
       [orgId, userId]
     ),
   ]);
@@ -726,7 +726,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     -- conversations are in the person's org). Without it this read every
     -- org's interactions, 2.6M rows on the load database: 560 ms -> 67 ms.
     LEFT JOIN interactions i ON i.donor_id = d.id AND i.org_id = d.org_id AND i.type <> ALL(?::text[])
-    WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.stage NOT IN ('prospect','lapsed')
+    WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.stage NOT IN ('prospect','lapsed')
       AND ${solicitableSql("d")} AND ${donorOnly("d")} AND ${namedOrGivingSql("d")} ${scopeClause}
     GROUP BY d.id, d.name, d.total_giving, d.last_gift_date, d.last_gift_amount, d.stage
     -- IMPORT-2: NO HISTORY YET IS NOT COLD. A person with no conversation on
@@ -741,7 +741,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     query(`
     SELECT id, name, total_giving, last_gift_date
     FROM donors d
-    WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.stage = 'lapsed'
+    WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.stage = 'lapsed'
       AND ${solicitableSql("d")} AND ${donorOnly("d")}
       AND d.imported_sustainer IS NOT TRUE ${scopeClause}
     ORDER BY total_giving DESC
@@ -767,7 +767,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
       SELECT g.id AS gift_id, g.amount, g.date, d.id AS donor_id, d.name AS donor_name, d.total_giving
       FROM gifts g
       JOIN donors d ON d.id = g.donor_id AND g.org_id = d.org_id   -- SCALE-2: the tenant rule, as above
-      WHERE d.org_id = ? AND d.deleted_at IS NULL
+      WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
         AND g.amount >= 250
         AND (g.acknowledgement_sent = false OR g.acknowledgement_sent IS NULL)   -- ACK-READ-OK: the tax-receipt bucket reads the IRS mark itself
         AND (g.is_sample IS NOT TRUE)
@@ -783,7 +783,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
       FROM receipts r
       LEFT JOIN gifts g ON g.id = r.gift_id
       JOIN donors d ON d.id = r.donor_id
-      WHERE r.org_id = ? AND d.deleted_at IS NULL AND r.type = 'gift' AND r.voided_at IS NULL
+      WHERE r.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND r.type = 'gift' AND r.voided_at IS NULL
         AND (g.id IS NULL OR r.amount != g.amount OR (r.snapshot->>'giftDateRaw') != g.date)
         ${scopeClause}
       LIMIT 5
@@ -793,7 +793,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     SELECT t.id, t.title, t.due, t.priority AS task_priority, t.type AS task_type, t.donor_id, d.name AS donor_name, d.total_giving
     FROM tasks t
     JOIN donors d ON d.id = t.donor_id
-    WHERE t.org_id = ? AND d.deleted_at IS NULL AND done=0 AND t.voided_at IS NULL AND t.due <= ? ${scopeClause}
+    WHERE t.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND done=0 AND t.voided_at IS NULL AND t.due <= ? ${scopeClause}
       AND COALESCE(t.link_kind, '') <> 'next_step'   -- FIX-31: a next step is already in this queue as its thread
     ORDER BY t.due ASC
     LIMIT 5
@@ -803,7 +803,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     SELECT md.id AS draft_id, md.donor_id, md.subject, md.created_at, d.name AS donor_name, d.total_giving
     FROM milestone_drafts md
     JOIN donors d ON d.id = md.donor_id
-    WHERE md.org_id = ? AND d.deleted_at IS NULL AND md.status = 'pending_review' ${scopeClause}
+    WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' ${scopeClause}
     ORDER BY md.created_at DESC
     LIMIT 5
   `, [orgId, ...scopeParams]),
@@ -812,7 +812,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     SELECT md.id AS draft_id, md.donor_id, d.name AS donor_name, d.total_giving
     FROM milestone_drafts md
     JOIN donors d ON d.id = md.donor_id
-    WHERE md.org_id = ? AND d.deleted_at IS NULL AND md.status = 'pending_review' AND md.milestone_key = 'at_risk' ${scopeClause}
+    WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' AND md.milestone_key = 'at_risk' ${scopeClause}
     ORDER BY md.created_at DESC
     LIMIT 10
   `, [orgId, ...scopeParams]),
@@ -821,7 +821,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     SELECT nr.id AS reminder_id, nr.donor_id, nr.talking_points, nr.created_at, d.name AS donor_name, d.total_giving
     FROM note_reminders nr
     JOIN donors d ON d.id = nr.donor_id
-    WHERE nr.org_id = ? AND d.deleted_at IS NULL AND nr.status = 'pending' ${scopeClause}
+    WHERE nr.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND nr.status = 'pending' ${scopeClause}
     ORDER BY nr.created_at DESC
     LIMIT 5
   `, [orgId, ...scopeParams]),
@@ -829,7 +829,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     query(`
     SELECT rs.donor_id, rs.stripe_subscription_id, rs.amount, rs.interval, d.name AS donor_name, d.total_giving
     FROM recurring_subscriptions rs
-    JOIN donors d ON d.id = rs.donor_id
+    JOIN donors d ON d.erased_at IS NULL AND d.id = rs.donor_id
     WHERE rs.org_id = ? AND d.deleted_at IS NULL AND rs.status IN ('past_due','recovering') ${scopeClause}
     ORDER BY rs.amount DESC NULLS LAST
     LIMIT 5
@@ -840,7 +840,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
            d.name AS donor_name, d.total_giving,
            rs.amount, rs.interval
     FROM portal_audit_log pal
-    JOIN donors d ON d.id = pal.donor_id AND d.org_id = pal.org_id AND d.deleted_at IS NULL
+    JOIN donors d ON d.id = pal.donor_id AND d.org_id = pal.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
     LEFT JOIN recurring_subscriptions rs ON rs.id = (pal.meta->>'subId') AND rs.org_id = pal.org_id
     WHERE pal.org_id = ? AND pal.action IN ('recurring_cancel','recurring_pause')
       AND pal.created_at > NOW() - INTERVAL '7 days' ${scopeClause}
@@ -851,7 +851,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     query(`
     SELECT d.id, d.name, d.employer, d.total_giving, d.last_gift_amount, d.last_gift_date
     FROM donors d
-    WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.employer IS NOT NULL AND d.employer <> ''
+    WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.employer IS NOT NULL AND d.employer <> ''
       AND ${solicitableSql("d")} AND ${donorOnly("d")} AND d.last_gift_date >= ? ${scopeClause}
     ORDER BY d.last_gift_date DESC NULLS LAST
     LIMIT 30
@@ -1107,7 +1107,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
   // SCALE-2: whether each person is still on file (in this org, not deleted),
   // so Home no longer needs the whole donor list, or a second request, to
   // hide a row nothing can act on (a task row is not filtered by deleted_at).
-  const onFile = new Set((await query(`SELECT id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND id = ANY(?)`,
+  const onFile = new Set((await query(`SELECT id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND id = ANY(?)`,
     [orgId, top.map(i => i.donorId).filter(Boolean)])).map(r => r.id));
   for (const i of top) i.onFile = !!i.donorId && onFile.has(i.donorId);
   res.json(top);
@@ -1155,7 +1155,7 @@ app.get("/dashboard/retention/breakdown", requireAuth, OS.cached("retention-brea
   if (nonRetainedIds.length) {
     const donorRows = await query(
       `SELECT id, name, last_gift_amount, last_gift_date FROM donors
-       WHERE org_id = ? AND deleted_at IS NULL AND id IN (${nonRetainedIds.map(() => "?").join(",")})`,
+       WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND id IN (${nonRetainedIds.map(() => "?").join(",")})`,
       [orgId, ...nonRetainedIds]
     );
     // SCALE-1: each date is read once, not once per comparison; the comparator
@@ -1184,23 +1184,23 @@ app.get("/dashboard/retention/breakdown", requireAuth, OS.cached("retention-brea
 app.get("/dashboard", requireAuth, wrap(async (req, res) => {
   const { orgId } = req.user;
   const urgentTasks = await query(
-    "SELECT * FROM tasks WHERE org_id=? AND done=0 AND voided_at IS NULL AND priority='high' ORDER BY due ASC LIMIT 5",
+    `SELECT * FROM tasks WHERE ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("tasks.donor_id")} AND org_id=? AND done=0 AND voided_at IS NULL AND priority='high' ORDER BY due ASC LIMIT 5`,
     [orgId]
   );
-  const upcomingDeadlines = await query(
+  const upcomingDeadlines = await require("../../shared/numbers/giftPerson").hideErasedFunders(query, orgId, await query(
     "SELECT * FROM grants WHERE org_id=? AND status!='closed' ORDER BY deadline ASC LIMIT 5",
     [orgId]
-  );
+  ));
   const recentInteractions = (await query(
     `SELECT i.*, d.name as donor_name FROM interactions i
      JOIN donors d ON d.id = i.donor_id
-     WHERE i.org_id=? ORDER BY i.date DESC NULLS LAST LIMIT 10`,
+     WHERE d.erased_at IS NULL AND i.org_id=? ORDER BY i.date DESC NULLS LAST LIMIT 10`,
     [orgId]
   )).map(SEALED_MAIL.stubInteraction);   // SECURE-3: an org-wide list gets the line
   // FIX-49: the one lapse rule, on the org's day (it read a status nothing wrote).
   const lapsedRule = require("../../shared/numbers/lapse").sql("lapsed", "LEFT(last_gift_date, 10)", orgToday(await orgTz(orgId)), "donors.id");   // ORG_TZ_SEAM_OK (FIX-60: a pledge holds them)
   const lapsedDonors = await query(
-    `SELECT * FROM donors WHERE org_id=? AND deleted_at IS NULL AND COALESCE(gift_count, 0) > 0
+    `SELECT * FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(gift_count, 0) > 0
         AND last_gift_date ~ '^\\d{4}-\\d{2}-\\d{2}' AND ${lapsedRule.sql} ORDER BY last_gift_date ASC LIMIT 5`,
     [orgId, ...lapsedRule.args]
   );

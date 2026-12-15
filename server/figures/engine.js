@@ -633,7 +633,7 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
   const dd = d => DD.displayDate(d);
   let agg, pageRows, countsGifts = false;   // FLOWS-9: a source whose rows carry `counted`
   if (def.js) {
-    const all = await def.js(orgId, p, deps);
+    const all = await withoutErased(orgId, measure, await def.js(orgId, p, deps));
     const sum = all.reduce((s, r) => s + (money.toCents(String(r.amount ?? "0")) ?? 0), 0);
     const avg = all.length ? all.reduce((s, r) => s + (Number(r.amount) || 0), 0) / all.length : 0;
     agg = { n: all.length, g: all.filter(r => Number(r.amount) > 0).length, s: String(money.toDollars(sum)), a: avg, m: String(medianOf(all.map(r => Number(r.amount) || 0))) };
@@ -645,7 +645,7 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
     // an ESM module knows (the open proposal stages) awaits it here. Awaiting
     // a plain object is a no-op, so every existing source is untouched.
     const built = await def.sql(orgId, p);
-    const { sql, args, order, zeroOnFile } = built;
+    const { sql, args, order, zeroOnFile } = peopleOnly(orgId, measure, built);
     countsGifts = !!built.countsGifts;
     // SCALE-1: the total and the page are independent reads; one parallel batch.
     // POLISH-1: g is the rows that are gifts (above zero), for per_gift.
@@ -679,6 +679,21 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
     ...(agg.people != null ? { people: agg.people } : {}),
     ...(agg.zero ? { alsoOnFile: { zero: agg.zero, sentence: require("../../shared/numbers/giftCount").alsoOnFile(agg.zero) } } : {}),
   };
+}
+
+// ERASE-2 item 3 (TRUTH-2) · A COUNT NEVER COUNTS AN ERASED PERSON, AND ITS ROWS NEVER LIST ONE. Any figure that is not
+// money (a count, an average of days) leaves out the rows that are only about an erased person, in the same statement that
+// counts them, so the count and the rows stay one set. A sum, an average gift or a median keeps every gift.
+const MONEY_MEASURES = new Set(["sum", "per_gift", "mean", "median"]);
+function peopleOnly(orgId, measure, built) {
+  if (MONEY_MEASURES.has(measure) || built.countsGifts) return built;
+  return { ...built, sql: require("../../shared/numbers/giftPerson").WITHOUT_ERASED(built.sql), args: [...built.args, orgId] };
+}
+async function withoutErased(orgId, measure, rows) {
+  const GP = require("../../shared/numbers/giftPerson");
+  if (MONEY_MEASURES.has(measure) || !(rows || []).some(r => r && (r.people || (r.donor_id && !GP.keepsRow(r.type))))) return rows;
+  const erased = new Set((await query(`SELECT id FROM donors WHERE org_id = ? AND erased_at IS NOT NULL`, [orgId])).map(r => r.id));
+  return GP.dropErased(rows, erased);
 }
 
 // SAFE-8 item 1 and 3 · THE ONE PLACE A FIGURE ROW GETS ITS PERSON. Every figure's rows (Home's Recent gifts, every
@@ -855,7 +870,7 @@ async function groupFigureValues(orgId, m, sources) {
   });
   const sql = `
     WITH m AS MATERIALIZED (${m.sql}),
-         mem AS MATERIALIZED (SELECT d.id FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.id IN (SELECT id FROM m)),
+         mem AS MATERIALIZED (SELECT d.id FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.id IN (SELECT id FROM m)),
          gx AS MATERIALIZED (SELECT LEFT(g.date,10) AS day, g.amount AS raw, ROUND(g.amount::numeric, 2) AS amount,
                                     LOWER(TRIM(COALESCE(g.type,''))) = ANY(?::text[]) AS credit
                                FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id

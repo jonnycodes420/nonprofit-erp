@@ -662,7 +662,7 @@ __share({ MEANINGFUL_CONTACT_TYPES });
 // suggested outreach, ask-automations) while stewardship thank-yous and
 // transactional mail may continue. One excluded donor reaching one
 // actionable surface is a bug (tests/import-messy.test.js §4).
-const solicitableSql = (a = "d") => `${a}.deceased IS NOT TRUE AND ${a}.do_not_contact IS NOT TRUE AND ${a}.do_not_solicit IS NOT TRUE`;
+const solicitableSql = (a = "d") => `${a}.erased_at IS NULL AND ${a}.deceased IS NOT TRUE AND ${a}.do_not_contact IS NOT TRUE AND ${a}.do_not_solicit IS NOT TRUE`;
 // SPLIT-2 end
 __share({ solicitableSql });
 // SPLIT-2 server.js piece 745

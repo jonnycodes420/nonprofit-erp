@@ -248,7 +248,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     const m = /^(\d{5}):(\d{1,3}(?:\.\d+)?)$/.exec(String(q.zipMiles));
     if (!m) return { badStatus: true, badFilter: "Within miles takes a zip and a number of miles." };
     const [c] = await query(`SELECT AVG(latitude) AS lat, AVG(longitude) AS lng FROM donors
-      WHERE org_id = ? AND deleted_at IS NULL AND latitude IS NOT NULL AND left(COALESCE(zip,''),5) = ?`, [orgId, m[1]]);
+      WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND latitude IS NOT NULL AND left(COALESCE(zip,''),5) = ?`, [orgId, m[1]]);
     if (!c || c.lat == null) return { badStatus: true, badFilter: `Steward hasn't placed any address in ${m[1]} on the map yet, so it can't measure from there.` };
     where.push(`latitude IS NOT NULL AND 3958.8 * 2 * asin(sqrt(power(sin(radians(latitude - ?) / 2), 2)
                 + cos(radians(?)) * cos(radians(latitude)) * power(sin(radians(longitude - ?) / 2), 2))) <= ?`);
@@ -411,7 +411,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   // Reports' "Top donors, lifetime" ranks (imported totals included).
   if (q.topTenth === "1") {
     where.push(`id IN (SELECT t.id FROM (SELECT x.id, ROW_NUMBER() OVER (ORDER BY COALESCE(x.total_giving,0) DESC, x.id) AS rn, COUNT(*) OVER () AS n
-                         FROM donors x WHERE x.org_id = ? AND x.deleted_at IS NULL AND COALESCE(x.total_giving,0) > 0) t
+                         FROM donors x WHERE x.org_id = ? AND x.deleted_at IS NULL AND x.erased_at IS NULL AND COALESCE(x.total_giving,0) > 0) t
                  WHERE t.rn <= CEIL(t.n / 10.0))`);
     params.push(orgId);
   }
@@ -820,7 +820,7 @@ async function memberSql(orgId, group, depth = 0) {
     return {
       sql: `SELECT gm.donor_id AS id FROM group_members gm
               JOIN donors gd ON gd.id = gm.donor_id AND gd.org_id = gm.org_id
-             WHERE gm.org_id = ? AND gm.group_id = ? AND gd.deleted_at IS NULL AND gd.archived_at IS NULL`,
+             WHERE gm.org_id = ? AND gm.group_id = ? AND gd.deleted_at IS NULL AND gd.erased_at IS NULL AND gd.archived_at IS NULL`,
       args: [orgId, group.id],
     };
   }
@@ -828,7 +828,7 @@ async function memberSql(orgId, group, depth = 0) {
   // REPORTS-6: kept in step with a report, so its members are the report's people now.
   if (group.rules && group.rules.report) {
     const ids = await require("../reports/reportPeople").idsForRule(orgId, group.rules.report);
-    return { sql: `SELECT donors.id FROM donors WHERE donors.org_id = ? AND donors.deleted_at IS NULL AND donors.archived_at IS NULL AND donors.id = ANY(?::text[])`, args: [orgId, ids] };
+    return { sql: `SELECT donors.id FROM donors WHERE donors.org_id = ? AND donors.deleted_at IS NULL AND donors.erased_at IS NULL AND donors.archived_at IS NULL AND donors.id = ANY(?::text[])`, args: [orgId, ids] };
   }
   const f = await buildDonorFilter(orgId, group.rules || {}, { depth, hideArchived: true });
   if (f.badRole || f.badStatus) return NOBODY;

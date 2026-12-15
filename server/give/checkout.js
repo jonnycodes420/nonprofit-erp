@@ -266,7 +266,7 @@ const donateHandler = async (req, res) => {
   let fundraiserName = "";
   if (peerFundraiserId) {
     const fRow = await query(
-      `SELECT pf.slug, pf.name, pf.giving_page_id FROM peer_fundraisers pf
+      `SELECT pf.slug, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.giving_page_id FROM peer_fundraisers pf
        JOIN giving_pages gp ON gp.id = pf.giving_page_id
        WHERE pf.id=? AND pf.status='active' AND gp.org_id=? AND gp.status='active'`,
       [peerFundraiserId, org.id]

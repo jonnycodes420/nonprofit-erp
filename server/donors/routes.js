@@ -231,7 +231,7 @@ app.get("/donors/custom-field-values/all", requireAuth, wrap(async (req, res) =>
   // BUILD-78: values live on the donor row (JSONB, keyed by the immutable
   // field key), so this is one column read — no EAV join, no pivot.
   const rows = await query(
-    "SELECT id, custom_fields FROM donors WHERE org_id = ? AND deleted_at IS NULL AND custom_fields IS NOT NULL",
+    "SELECT id, custom_fields FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND custom_fields IS NOT NULL",
     [req.user.orgId]
   );
   res.json(rows.map(r => ({ donorId: r.id, values: r.custom_fields || {} })));
@@ -413,12 +413,12 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
             (SELECT a.name FROM appeals a WHERE a.id = g.appeal_id AND a.org_id = g.org_id) AS appeal_name,
             (SELECT c.name FROM campaigns c WHERE c.id = g.campaign_id AND c.org_id = g.org_id) AS campaign_name,
             (SELECT gp.title FROM giving_pages gp WHERE gp.id = g.giving_page_id AND gp.org_id = g.org_id) AS giving_page_title,
-            (SELECT pf.name FROM peer_fundraisers pf WHERE pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id) AS peer_fundraiser_name,
+            (SELECT ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} FROM peer_fundraisers pf WHERE pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id) AS peer_fundraiser_name,
             ${require("../../shared/numbers/scheduled").SCHEDULED("g")} AS scheduled,   -- TRUTH-6: dated after today, not counted yet
             ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked,   -- THANKS-1: the thank-you, never the receipt
             ${require("../../shared/numbers/thanks").RECEIPT_JSON("g")} AS receipt,   -- THANKS-1: the receipt, its own fact
             -- LEDGER-1: who this gift is soft-credited to, so the row says "Soft credit to …"
-            (SELECT COALESCE(json_agg(json_build_object('donorId', sd.id, 'name', sd.name, 'amount', sc.amount) ORDER BY sd.name), '[]'::json)
+            (SELECT COALESCE(json_agg(json_build_object('donorId', ${require("../../shared/numbers/giftPerson").PERSON_ID("sd")}, 'name', ${require("../../shared/numbers/giftPerson").PERSON_NAME("sd")}, 'amount', sc.amount) ORDER BY sd.name), '[]'::json)
                FROM gift_soft_credits sc JOIN donors sd ON sd.id = sc.donor_id AND sd.org_id = sc.org_id AND sd.deleted_at IS NULL
               WHERE sc.gift_id = g.id AND sc.org_id = g.org_id) AS soft_credit_to,
             -- GIFTS-2: a gift split across funds carries its lines, largest first

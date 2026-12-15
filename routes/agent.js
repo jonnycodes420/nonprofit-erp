@@ -316,7 +316,7 @@ async function agentReadGifts(orgId, win, ids = null) {
   const only = Array.isArray(ids) && ids.length ? ids.map(String) : null;
   return query(
     `SELECT g.id, g.donor_id, g.amount, g.date, d.name AS donor_name, d.deceased, d.do_not_contact, d.is_sample
-       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+       FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL AND COALESCE(g.is_sample, false) = false
         AND g.amount > 0 AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?
         AND (?::text[] IS NULL OR g.donor_id = ANY(?::text[]))
@@ -2524,14 +2524,14 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
   const ty = await query(
     `SELECT t.id, t.donor_id, t.body, t.created_at, d.name, d.kind, d.funder_type
        FROM thank_you_drafts t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-      WHERE t.org_id=? AND t.sent_at IS NULL AND t.skipped_at IS NULL AND d.deleted_at IS NULL
+      WHERE t.org_id=? AND t.sent_at IS NULL AND t.skipped_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
       ORDER BY t.created_at ASC LIMIT 200`, [orgId]);
   for (const t of ty) items.push({ kind: "thank_you", id: t.id, createdAt: t.created_at, donorId: t.donor_id,
     title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(t.body) });
   const tn = await query(
     `SELECT t.id, t.donor_id, t.tribute_type, t.honouree_name, t.notify_name, t.body, t.created_at, d.name
        FROM tribute_notices t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-      WHERE t.org_id=? AND t.status='waiting' AND d.deleted_at IS NULL ORDER BY t.created_at ASC LIMIT 200`, [orgId]);
+      WHERE t.org_id=? AND t.status='waiting' AND d.deleted_at IS NULL AND d.erased_at IS NULL ORDER BY t.created_at ASC LIMIT 200`, [orgId]);
   for (const t of tn) items.push({ kind: "tribute_notice", id: t.id, createdAt: t.created_at, donorId: t.donor_id,
     title: `A tribute notice: ${t.tribute_type === "honour" || t.tribute_type === "honor" ? "in honor of" : "in memory of"} ${t.honouree_name}`,
     who: `From ${t.name}${t.notify_name ? ", to " + t.notify_name : ""}`, body: G.plainText(t.body) });
@@ -2539,7 +2539,7 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
     `SELECT t.id, t.donor_id, t.next_step_label, t.draft_note, t.created_at, d.name
        FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
       WHERE t.org_id=? AND t.closed_at IS NULL AND t.draft_note IS NOT NULL AND t.draft_note <> ''
-        AND d.deleted_at IS NULL ORDER BY t.created_at ASC LIMIT 200`, [orgId]);
+        AND d.deleted_at IS NULL AND d.erased_at IS NULL ORDER BY t.created_at ASC LIMIT 200`, [orgId]);
   for (const t of th) items.push({ kind: "renewal_note", id: t.id, createdAt: t.created_at, donorId: t.donor_id,
     title: G.plainText(t.next_step_label), who: t.name, body: G.plainText(t.draft_note) });
   // AGENTS-1 — a draft says which of the six wrote it, through the instruction
@@ -2549,7 +2549,7 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
     `SELECT a.id, a.donor_id, a.subject, a.body, a.created_at, a.instruction_id, a.purpose, a.gift_ids, d.name, i.persona
        FROM agent_drafts a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
        LEFT JOIN agent_instructions i ON i.id = a.instruction_id AND i.org_id = a.org_id
-      WHERE a.org_id=? AND a.status='pending' AND d.deleted_at IS NULL ORDER BY a.created_at ASC LIMIT 200`, [orgId]);
+      WHERE a.org_id=? AND a.status='pending' AND d.deleted_at IS NULL AND d.erased_at IS NULL ORDER BY a.created_at ASC LIMIT 200`, [orgId]);
   const renderedAd = await require("../server/drafts/render").renderDrafts(orgId, ad);   // TRUTH-3: figures filled today
   for (const a of renderedAd) items.push({ kind: "agent_draft", id: a.id, createdAt: a.created_at, donorId: a.donor_id,
     instructionId: a.instruction_id || null, purpose: a.purpose || null, subject: a.subject || "",
@@ -2847,14 +2847,14 @@ async function retroactiveCount(orgId, triggerKey) {
   if (triggerKey === "first_gift") {
     const [r] = await query(
       `SELECT COUNT(*)::int AS n FROM donors d
-        WHERE d.org_id = ? AND d.deleted_at IS NULL AND ${donorOnly("d")}
+        WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${donorOnly("d")}
           AND d.first_gift_date IS NOT NULL AND d.first_gift_date::date >= (${since})::date`, [orgId]);
     return r ? r.n : 0;
   }
   if (triggerKey === "first_recurring") {
     const [r] = await query(
       `SELECT COUNT(DISTINCT donor_id)::int AS n FROM recurring_subscriptions
-        WHERE org_id = ? AND created_at >= ${since}`, [orgId]);
+        WHERE ${require("../shared/numbers/giftPerson").NOT_ERASED_ID("recurring_subscriptions.donor_id")} AND org_id = ? AND created_at >= ${since}`, [orgId]);
     return r ? r.n : 0;
   }
   if (triggerKey === "added_volunteer") {

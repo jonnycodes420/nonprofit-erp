@@ -98,15 +98,15 @@ async function dismissed({ query }, orgId) {
   const rows = await query(`
     SELECT 'milestone' AS kind, m.id, m.donor_id, d.name AS donor_name, m.subject, m.archived_at, m.archived_by_name
       FROM milestone_drafts m LEFT JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
-     WHERE m.org_id = ? AND m.status = 'archived' AND m.archived_at IS NOT NULL
+     WHERE m.org_id = ? AND m.status = 'archived' AND m.archived_at IS NOT NULL AND d.erased_at IS NULL
     UNION ALL
     SELECT 'agent', a.id, a.donor_id, d.name, a.subject, a.archived_at, a.archived_by_name
       FROM agent_drafts a LEFT JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
-     WHERE a.org_id = ? AND a.status = 'archived' AND a.archived_at IS NOT NULL
+     WHERE a.org_id = ? AND a.status = 'archived' AND a.archived_at IS NOT NULL AND d.erased_at IS NULL
     UNION ALL
     SELECT 'thank_you', t.id, t.donor_id, d.name, NULL::text, t.archived_at, t.archived_by_name
       FROM thank_you_drafts t LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-     WHERE t.org_id = ? AND t.archived_at IS NOT NULL AND t.sent_at IS NULL
+     WHERE t.org_id = ? AND t.archived_at IS NOT NULL AND t.sent_at IS NULL AND d.erased_at IS NULL
      ORDER BY archived_at DESC LIMIT 200`, [orgId, orgId, orgId]);
   return rows.map(r => ({ kind: r.kind, id: r.id, donorId: r.donor_id, who: r.donor_name || "Someone no longer on file",
     subject: r.subject || "", archivedAt: r.archived_at, by: r.archived_by_name || null }));

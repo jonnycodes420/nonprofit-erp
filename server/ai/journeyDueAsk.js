@@ -33,7 +33,7 @@ const rangeWords = (from, to, today) => from === to ? `on ${dayWords(from, today
 
 const STEPS_SQL = `SELECT st.id, st.label, LEFT(st.due_date::text, 10) AS due, d.id AS donor_id, d.name AS donor_name
      FROM cultivation_plan_steps st JOIN cultivation_plans p ON p.id = st.plan_id AND p.org_id = st.org_id
-     JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id AND d.deleted_at IS NULL
+     JOIN donors d ON d.erased_at IS NULL AND d.id = p.donor_id AND d.org_id = p.org_id AND d.deleted_at IS NULL
     WHERE st.org_id = ? AND st.closed_at IS NULL AND COALESCE(st.status, 'open') NOT IN ('done','skipped')
       AND st.due_date IS NOT NULL AND LEFT(st.due_date::text, 10) >= ? AND LEFT(st.due_date::text, 10) <= ?`;
 

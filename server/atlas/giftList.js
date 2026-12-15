@@ -80,7 +80,7 @@ async function run(st, { query, orgId }) {
       link: st.kind === "person_gifts" ? { tab: "donor", donorId: st.donorId, section: "giving" } : { tab: "reports" } };
   }
   const day = d => require("../../shared/numbers/orgTime").formatCivil(String(d).slice(0, 10));
-  const each = rows.slice(0, 5).map(r => `${usd(MO.storedCentsOr0(r.amount))} on ${day(r.date)}${st.kind === "gift_list" ? (r.erased ? " from someone since erased (kept as an anonymous gift)" : ` from ${r.name}`) : ""}`);   // SAFE-8
+  const each = rows.slice(0, 5).map(r => `${usd(MO.storedCentsOr0(r.amount))} on ${day(r.date)}${st.kind === "gift_list" ? (r.erased ? `: ${require("../../shared/numbers/giftPerson").ANON_GIFT_SAID}` : ` from ${r.name}`) : ""}`);   // SAFE-8
   // ATLAS-20c: "more" counts the gifts, never the page (88 gifts said "and 20 more" when 25 were read), and says
   // nothing is "listed below": the panel draws the figure, and the figure opens every gift.
   const more = n > 5 ? `, and ${(n - 5).toLocaleString("en-US")} more` : "";

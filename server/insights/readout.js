@@ -209,7 +209,7 @@ async function stoppedRecurring(orgId, { asOf, today }) {
         WHERE org_id=? AND amount > 0
           AND (type ILIKE '%recurr%' OR type ILIKE '%monthly%' OR recurring_subscription_id IS NOT NULL OR provider_recurring_ref IS NOT NULL))
      SELECT r.donor_id, r.id, r.date, r.amount FROM r
-       JOIN donors d ON d.id = r.donor_id AND d.org_id = ? AND d.deleted_at IS NULL
+       JOIN donors d ON d.id = r.donor_id AND d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
       WHERE r.rn = 1 AND r.n >= 2 AND r.date::date < ?::date AND r.date::date >= ?::date`,
     [orgId, orgId, gap, from]);
   const out = rows.map(r => ({ donorId: r.donor_id, giftId: r.id, date: String(r.date).slice(0, 10), cents: cents(r.amount), how: "no monthly gift" }));

@@ -159,7 +159,7 @@ async function buildDonorListFilter(req) {
 const LIVE_PLAN_STATUSES = GR.ACTIVE_RECURRING_STATUSES.concat(["paused"]);
 async function livePlansFor(orgId, ids) {
   return query(
-    `SELECT rs.id, rs.donor_id, rs.amount, rs.interval, d.name FROM recurring_subscriptions rs
+    `SELECT rs.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "rs.donor_id")} AS donor_id, rs.amount, rs.interval, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name FROM recurring_subscriptions rs
        JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id
       WHERE rs.org_id = ? AND rs.donor_id = ANY(?::text[]) AND rs.status = ANY(?::text[])
       ORDER BY d.name, rs.id`, [orgId, ids, LIVE_PLAN_STATUSES]);

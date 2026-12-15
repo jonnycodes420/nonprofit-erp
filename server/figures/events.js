@@ -126,7 +126,7 @@ module.exports = [
     sentence: () => "Every gift given through this fundraiser's own page, added up to the cent. Hard credit stays with each donor.",
     sql: (orgId, p) => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(gd.name, 'A supporter') AS name, g.date,
-                   ROUND(g.amount::numeric, 2) AS amount, 'Peer-to-peer page: ' || pf.name AS detail
+                   ROUND(g.amount::numeric, 2) AS amount, 'Peer-to-peer page: ' || ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS detail
               FROM gifts g JOIN peer_fundraisers pf ON pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id
               LEFT JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
              WHERE g.org_id = ? AND pf.id = ? AND g.amount > 0`,

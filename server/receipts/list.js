@@ -30,7 +30,7 @@ function mount(ctx) {
     }
     const [{ n }] = await query(`SELECT COUNT(*)::int AS n FROM receipts r LEFT JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id WHERE ${where}`, args);
     const rows = await query(
-      `SELECT r.id, r.donor_id, d.name AS donor_name, r.gift_id, r.type, r.tax_year, r.receipt_number, r.amount, r.deductible_amount,
+      `SELECT r.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "r.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, r.gift_id, r.type, r.tax_year, r.receipt_number, r.amount, r.deductible_amount,
               r.sent_to, r.sent_at, r.voided_at, r.void_reason, r.created_at, (r.pdf_data IS NOT NULL) AS has_pdf, ${DR.DRIFT_COLUMNS},
               ${RP.ORG_ADDRESS_IN_DONOR_BLOCK_SQL("r")} AS org_address_in_donor_block, ((r.snapshot::jsonb -> 'nonCash') IS NOT NULL) AS non_cash
          FROM receipts r LEFT JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id ${DR.DRIFT_JOIN("r")}

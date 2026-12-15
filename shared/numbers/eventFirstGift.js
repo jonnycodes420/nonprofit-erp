@@ -26,7 +26,7 @@ const EVENT_FIRST_TIME_SQL = `WITH e AS (SELECT * FROM events WHERE org_id = ? A
   SELECT * FROM (
     SELECT f.donor_id, d.name, f.amount::float AS amount, f.date, f.id AS gift_id
       FROM first f CROSS JOIN e
-      JOIN donors d ON d.id = f.donor_id AND d.org_id = f.org_id AND d.deleted_at IS NULL
+      JOIN donors d ON d.erased_at IS NULL AND d.id = f.donor_id AND d.org_id = f.org_id AND d.deleted_at IS NULL
      WHERE ${EVENT_GIFT_MATCH("f", "e")}
        AND (${IMPORTED_FIRST("d")} IS NULL OR LEFT(${IMPORTED_FIRST("d")}, 10) >= LEFT(f.date::text, 10))) ft
   ORDER BY amount DESC, name`;

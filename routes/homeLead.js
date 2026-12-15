@@ -85,7 +85,7 @@ async function readFacts(req, nowMs) {
             (SELECT MAX(p.amount) FROM gifts p WHERE p.org_id=g.org_id AND p.donor_id=g.donor_id AND p.id<>g.id AND p.date <= g.date) AS prior_max,
             (SELECT COUNT(*) FROM gifts p WHERE p.org_id=g.org_id AND p.donor_id=g.donor_id AND p.id<>g.id AND p.date <= g.date)::int AS prior_count,
             t.id AS draft_id, t.body AS draft
-       FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
+       FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id=g.donor_id AND d.org_id=g.org_id
        LEFT JOIN thank_you_drafts t ON t.org_id=g.org_id AND t.gift_id=g.id AND t.sent_at IS NULL AND t.skipped_at IS NULL
       WHERE g.org_id=? AND g.import_id IS NULL AND g.is_sample IS NOT TRUE AND g.amount > 0
         AND NOT ${require("../shared/numbers/thanks").THANKED("g")}   -- THANKS-1: a receipt is not a thank-you
@@ -141,7 +141,7 @@ async function readFacts(req, nowMs) {
   // ── A failed monthly card.
   const failedCards = (await query(
     `SELECT s.id, s.donor_id, s.amount, s.interval, COALESCE(s.dunning_step,0) AS step, d.name FROM recurring_subscriptions s
-       JOIN donors d ON d.id=s.donor_id AND d.org_id=s.org_id
+       JOIN donors d ON d.erased_at IS NULL AND d.id=s.donor_id AND d.org_id=s.org_id
       WHERE s.org_id=? AND s.status IN ('past_due','recovering') AND d.deleted_at IS NULL${M}
       ORDER BY s.amount DESC LIMIT 1`, [orgId, ...Ma]))
     .map(s => ({ subId: s.id, donorId: s.donor_id, donorName: s.name, amount: num(s.amount), interval: s.interval || "month", dunningStep: num(s.step) }));
@@ -174,7 +174,7 @@ async function readFacts(req, nowMs) {
       // FIX-60: somebody who has pledged since is not lapsed (lapseRule.js).
       const _seasonHold = require("../shared/numbers/lapse").holdSql("d.id", today);
       const lapsedRows = await query(
-        `SELECT d.id, d.name, SUM(g.amount) AS amount FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
+        `SELECT d.id, d.name, SUM(g.amount) AS amount FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id=g.donor_id AND d.org_id=g.org_id
           WHERE g.org_id=? AND g.date >= ? AND g.date <= ? AND ${require("../shared/numbers/money").MONEY("g")} AND d.deleted_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE${M}
             AND NOT EXISTS (SELECT 1 FROM gifts n WHERE n.org_id=g.org_id AND n.donor_id=g.donor_id AND ${require("../shared/numbers/money").GIFT("n")} AND n.date >= ? AND n.date <= ?)
             AND NOT ${_seasonHold.sql}

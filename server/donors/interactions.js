@@ -248,7 +248,7 @@ async function briefRowsFor(orgId, donorId) {
   }
   // SOFT CREDITS (BUILD-98 Part 1) — gifts that were somebody else's money.
   for (const sc of await query(
-    `SELECT sc.id, sc.role, g.id AS gift_id, g.amount, g.date, d.name AS giver
+    `SELECT sc.id, sc.role, g.id AS gift_id, g.amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS giver
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id

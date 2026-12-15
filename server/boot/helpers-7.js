@@ -105,7 +105,7 @@ async function processPledgeReminders({ orgId = null } = {}) {   // TRUST-1: a r
     // FIX-45: a demo org's pledges and a sample person's are never picked:
     // the mail gate used to refuse them every hour, forever (orgSendsSql).
     const rows = await query(
-      `SELECT p.*, d.name AS donor_name, d.email AS donor_email
+      `SELECT p.*, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, d.email AS donor_email
        FROM pledges p
        JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
        JOIN orgs o ON o.id = p.org_id

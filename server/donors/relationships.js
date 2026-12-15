@@ -202,7 +202,7 @@ app.get("/households/:id", requireAuth, wrap(async (req, res) => {
   if (!view) return res.status(404).json({ error: "Household not found" });
   // Combined giving history — all members' gifts merged, newest first
   const gifts = await query(
-    `SELECT g.id, g.donor_id, d.name AS donor_name, g.amount, g.date, g.type, g.campaign
+    `SELECT g.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "g.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, g.amount, g.date, g.type, g.campaign
      FROM gifts g JOIN donors d ON d.id = g.donor_id
      WHERE d.household_id=? AND g.org_id=? AND d.deleted_at IS NULL
      ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [req.params.id, req.user.orgId]);

@@ -1017,7 +1017,7 @@ async function moveHeldFacts(orgId, importId) {
     // longer lined up and the headline stopped claiming a match it had.
     `SELECT COALESCE(NULLIF(d.external_donor_id,''), NULLIF(d.email,''), d.name) k, d.name,
             COALESCE(SUM(ROUND(g.amount*100)),0)::bigint cents, COUNT(g.*)::int gifts
-       FROM gifts g JOIN donors d ON d.id=g.donor_id
+       FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id=g.donor_id
       WHERE g.org_id=? AND g.import_id = ANY(?) AND d.deleted_at IS NULL
       GROUP BY 1,2 ORDER BY cents DESC, d.name ASC LIMIT 25`, [orgId, importId]);
   return {

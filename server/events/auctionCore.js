@@ -43,16 +43,17 @@ const TOP_BIDS_SQL = `
 
 // Every item of one auction with its high bid, its bid count and whether it
 // is closed (by the DATABASE clock). Arguments: orgId, auctionId (x2).
+const GP = require("../../shared/numbers/giftPerson");   // ERASE-2: who gave an item, when they were erased
 const ITEM_STATE_SQL = `
   WITH top AS (${TOP_BIDS_SQL}),
        n AS (SELECT item_id, COUNT(*)::int AS bids FROM auction_bids WHERE org_id = ? AND auction_id = ? GROUP BY item_id)
-  SELECT i.id, i.auction_id, i.title, i.description, i.category, i.photos, i.donor_id,
+  SELECT i.id, i.auction_id, i.title, i.description, i.category, i.photos, ${GP.PERSON_ID("dd", "i.donor_id")} AS donor_id,
          i.fmv::text AS fmv, i.starting_bid::text AS starting_bid, i.bid_increment::text AS bid_increment,
          i.buy_now::text AS buy_now, i.position, i.closed_at, i.in_kind_gift_id, i.paid_gift_id, i.paid_at, i.paid_payment_id,
          i.retired_at, i.unassigned_at,
-         dd.name AS donor_name,
+         ${GP.PERSON_NAME("dd")} AS donor_name,
          top.bid_id, top.bidder_id, top.amount::text AS high_amount, top.created_at AS high_at, top.buy_now AS bought_now,
-         bd.name AS bidder_name, bd.email AS bidder_email, bd.bidder_number, bd.donor_id AS bidder_donor_id,
+         ${GP.BIDDER("name")} AS bidder_name, ${GP.BIDDER("email")} AS bidder_email, bd.bidder_number, ${GP.BIDDER("donor_id")} AS bidder_donor_id,
          COALESCE(n.bids, 0) AS bid_count,
          (LEAST(a.closes_at, COALESCE(i.closed_at, a.closes_at)) <= NOW()) AS closed,
          (a.opens_at > NOW()) AS not_open

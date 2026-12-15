@@ -155,7 +155,7 @@ app.get("/surveys/:id/export.csv", requireAuth, wrap(async (req, res) => {
   const qs = S.allQuestions(shape(r));
   const resp = await query(
     `SELECT r.*, d.name AS donor_name, d.email AS donor_email FROM survey_responses r
-       LEFT JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id WHERE r.survey_id=? AND r.org_id=? ORDER BY r.submitted_at`,
+       LEFT JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id AND d.erased_at IS NULL WHERE r.survey_id=? AND r.org_id=? ORDER BY r.submitted_at`,
     [r.id, req.user.orgId]);
   // REDTEAM-1: an answer is typed by anyone on the public page; the guard is shared.
   const cell = v => require("../server/shared/csvCell").csvCell(Array.isArray(v) ? v.join("; ") : v);

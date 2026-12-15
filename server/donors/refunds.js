@@ -36,7 +36,7 @@ function mount(ctx) {
 
   async function ownGift(req) {
     const [g] = await query(
-      `SELECT g.*, d.name AS donor_name FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      `SELECT g.*, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
         WHERE g.id=? AND g.org_id=?`, [req.params.id, req.user.orgId]);
     return g || null;
   }

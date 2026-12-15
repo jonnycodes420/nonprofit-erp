@@ -270,7 +270,7 @@ app.post("/tasks/parse", requireAuth, wrap(async (req, res) => {
   for (const [sp, name] of tries) {
     if (name.length < 3) continue;
     const rows = await query(
-      `SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL
+      `SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL
           AND (LOWER(name) = LOWER(?) OR LOWER(name) LIKE LOWER(?) OR LOWER(name) LIKE LOWER(?))
         ORDER BY (LOWER(name) = LOWER(?)) DESC, name LIMIT 5`,
       [req.user.orgId, name, name + " %", "% " + name, name]);
@@ -848,7 +848,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
        JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
        LEFT JOIN interactions i ON i.id = t.opening_interaction_id
        LEFT JOIN gifts g ON g.id = t.opening_gift_id
-      WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL
+      WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
         ${donorId ? "AND t.donor_id = ?" : ""} ${ownerClause}${vis.sql}
       ORDER BY t.due_date ASC, t.opened_on ASC`,
     [...(donorId ? [orgId, donorId, ...ownerParams] : [orgId, ...ownerParams]), ...vis.args]);
@@ -875,7 +875,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
        JOIN donors d ON d.id = k.donor_id AND d.org_id = k.org_id
        LEFT JOIN gifts sg ON sg.id = k.source_gift_id AND sg.org_id = k.org_id
        LEFT JOIN gift_starts gs ON gs.id = k.gift_start_id AND gs.org_id = k.org_id
-      WHERE k.org_id = ? AND k.done = 0 AND k.voided_at IS NULL AND k.donor_id IS NOT NULL AND d.deleted_at IS NULL
+      WHERE k.org_id = ? AND k.done = 0 AND k.voided_at IS NULL AND k.donor_id IS NOT NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
         AND k.due IS NOT NULL AND k.due <> ''
         -- FIX-31: a next step's own task IS the thread row above, and a deadline
         -- whose follow-up thread is open is that thread; each shows once.
@@ -1101,7 +1101,7 @@ async function calendarEventForThread(orgId, threadId) {
     `SELECT t.id, t.next_step_label, t.next_step_type, t.due_date, t.due_time,
             d.id AS donor_id, d.name AS donor_name
        FROM threads t JOIN donors d ON d.id = t.donor_id
-      WHERE t.id = ? AND t.org_id = ?`, [threadId, orgId]);
+      WHERE t.id = ? AND t.org_id = ? AND d.erased_at IS NULL`, [threadId, orgId]);
   if (!t) return null;
   const [org] = await query(`SELECT name FROM orgs WHERE id = ?`, [orgId]);
   const tzName = await orgTzName(orgId);
@@ -1231,7 +1231,7 @@ app.post("/threads/:id/dismiss", requireAuth, wrap(async (req, res) => {
 app.post("/donors/:id/threads", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { orgId, userId } = req.user;
   const [donor] = await query(
-    "SELECT id, name, assigned_to, assigned_to_name FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL",
+    "SELECT id, name, assigned_to, assigned_to_name FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL",
     [req.params.id, orgId]);
   if (!donor) return res.status(404).json({ error: "Donor not found" });
 
@@ -1304,7 +1304,7 @@ app.post("/threads/plan", requireAuth, checkWriteAccess, wrap(async (req, res) =
   // REDTEAM-2: the ids as one bound array, not a placeholder list built into the text.
   const donors = await query(
     `SELECT id, name, assigned_to, assigned_to_name FROM donors
-      WHERE org_id = ? AND deleted_at IS NULL AND id = ANY(?::text[])`, [orgId, ids]);
+      WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND id = ANY(?::text[])`, [orgId, ids]);
   const byId = new Map(donors.map(d => [d.id, d]));
   const openAlready = new Set((await query(
     `SELECT donor_id FROM threads WHERE org_id = ? AND closed_at IS NULL AND donor_id = ANY(?::text[])`,
@@ -1434,7 +1434,7 @@ app.get("/note-reminders", requireAuth, wrap(async (req, res) => {
     `SELECT nr.*, d.name AS donor_name, d.email AS donor_email, ${require("../../shared/numbers/lifetime").LIFETIME("d")} AS donor_total_giving
      FROM note_reminders nr
      JOIN donors d ON d.id = nr.donor_id AND d.org_id = nr.org_id
-     WHERE nr.org_id = ? AND nr.status = ?
+     WHERE d.erased_at IS NULL AND nr.org_id = ? AND nr.status = ?
      ORDER BY nr.created_at DESC`,
     [req.user.orgId, status]
   );

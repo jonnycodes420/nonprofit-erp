@@ -15,7 +15,7 @@ const GAVE_IN = (d = "d") => `EXISTS (SELECT 1 FROM gifts rg WHERE rg.org_id = $
 async function retention(query, orgId, cur, prior) {
   const [r] = await query(
     `SELECT COUNT(*) FILTER (WHERE ${GAVE_IN("d")})::int AS kept, COUNT(*)::int AS prior
-       FROM donors d WHERE d.org_id = ? AND ${LIVE("d")} AND ${GAVE_IN("d")}`,
+       FROM donors d WHERE d.org_id = ? AND ${LIVE("d")} AND d.erased_at IS NULL AND ${GAVE_IN("d")}`,
     [cur.from, cur.to, orgId, prior.from, prior.to]);
   return { retained: r.kept, prior: r.prior, rate: r.prior ? r.kept / r.prior : null };
 }

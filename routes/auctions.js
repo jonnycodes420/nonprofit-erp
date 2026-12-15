@@ -333,13 +333,13 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
     };
   });
   const bidders = await query(
-    `SELECT bd.id, bd.name, bd.email, bd.phone, bd.bidder_number, bd.donor_id, bd.created_at,
+    `SELECT bd.id, ${require("../shared/numbers/giftPerson").BIDDER("name")} AS name, ${require("../shared/numbers/giftPerson").BIDDER("email")} AS email, ${require("../shared/numbers/giftPerson").BIDDER("phone")} AS phone, bd.bidder_number, ${require("../shared/numbers/giftPerson").BIDDER("donor_id")} AS donor_id, bd.created_at,
             (SELECT COUNT(*)::int FROM auction_bids b WHERE b.bidder_id=bd.id AND b.org_id=bd.org_id) AS bids
        FROM auction_bidders bd WHERE bd.org_id=? AND bd.auction_id=? ORDER BY bd.bidder_number`, [orgId, a.id]);
   const drafts = await query(
     `SELECT m.id, m.donor_id, d.name AS donor_name, m.subject, m.body, m.status, m.sent_at, m.milestone_key
        FROM milestone_drafts m LEFT JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id
-      WHERE m.org_id=? AND m.milestone_key IN (?, ?) AND m.status NOT IN ${GONE_DRAFT}
+      WHERE m.org_id=? AND d.erased_at IS NULL AND m.milestone_key IN (?, ?) AND m.status NOT IN ${GONE_DRAFT}
       ORDER BY m.created_at DESC`, [orgId, `auction-closing:${a.id}`, `auction-winner:${a.id}`]);
   for (const it of items) {
     if (it.winner && !it.paidGiftId) it.winner.mailBlocked = await winnerMailBlock(orgId, it.winner.email);
@@ -371,7 +371,7 @@ app.post("/auctions/:id/items", requireAuth, checkWriteAccess, wrap(async (req, 
   if (!a) return res.status(404).json({ error: "Not found" });
   const { out, errors } = readItem(req.body || {});
   if (out.donorId) {
-    const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [out.donorId, orgId]);
+    const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [out.donorId, orgId]);
     if (!d) errors.push("That donor is not one of yours.");
   }
   if (errors.length) return res.status(400).json({ error: errors.join(" "), errors });
@@ -413,7 +413,7 @@ app.put("/auction-items/:id", requireAuth, checkWriteAccess, wrap(async (req, re
     }
   }
   if (out.donorId) {
-    const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [out.donorId, orgId]);
+    const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [out.donorId, orgId]);
     if (!d) errors.push("That donor is not one of yours.");
   }
   if (errors.length) return res.status(400).json({ error: errors.join(" "), errors });
@@ -446,7 +446,7 @@ app.post("/auction-items/:id/winner", requireAuth, checkWriteAccess, wrap(async 
   const item = await loadItem(orgId, req.params.id);
   if (!item) return res.status(404).json({ error: "Not found" });
   if (item.paid_at || item.paid_gift_id) return res.status(409).json({ error: "This item is already paid for, so its winner stays as it is." });
-  const [d] = await query(`SELECT id, name, email, phone FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [String(req.body?.donorId || ""), orgId]);
+  const [d] = await query(`SELECT id, name, email, phone FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [String(req.body?.donorId || ""), orgId]);
   if (!d) return res.status(404).json({ error: "That person is not one of yours." });
   const email = String(d.email || "").trim().toLowerCase();
   if (!email) return res.status(400).json({ error: `${d.name} has no email on file. A winner needs one for the pay link; add it on their record first.` });
@@ -499,7 +499,7 @@ app.post("/auction-items/:id/in-kind", requireAuth, checkWriteAccess, wrap(async
   if (!item.donor_id) return res.status(400).json({ error: "Say who donated it first: an in-kind gift is on somebody's record." });
   const fmvC = AC.cents(item.fmv) || 0;
   if (fmvC <= 0) return res.status(400).json({ error: "Enter its fair market value first: an in-kind gift is recorded at that value." });
-  const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [item.donor_id, orgId]);
+  const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [item.donor_id, orgId]);
   if (!d) return res.status(400).json({ error: "The donor on this item is no longer on file." });
   const a = await loadAuction(orgId, item.auction_id);
   const who = actor(req);
@@ -556,7 +556,7 @@ app.post("/auctions/:id/closing-note", requireAuth, checkWriteAccess, wrap(async
   const tz = await tzOf(orgId);
   const brand = await resolveOrgBrandTheme(orgId).catch(() => null);
   const orgName = (brand && brand.displayName) || "us";
-  const bidders = await query(`SELECT donor_id AS "donorId", name FROM auction_bidders WHERE org_id=? AND auction_id=?`, [orgId, a.id]);
+  const bidders = await query(`SELECT donor_id AS "donorId", name FROM auction_bidders WHERE org_id=? AND auction_id=? AND ${require("../shared/numbers/giftPerson").NOT_ERASED_ID("donor_id")}`, [orgId, a.id]);
   const url = `${publicAppUrl()}/auction/${a.public_slug}`;
   const closes = new Date(a.closes_at).toLocaleString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", timeZoneName: "short" });
   const made = await writeDrafts(req, a, `auction-closing:${a.id}`, bidders, p => ({
@@ -846,7 +846,7 @@ app.post("/auction/:slug/register", donateLimiter, express.urlencoded({ extended
   // has heard of becomes a person typed "other": they are not a donor until
   // they pay, and recordGift makes them one on the same row when they do.
   const sys = AC.SYS_PUBLIC;
-  const [known] = await query(`SELECT id FROM donors WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 1`, [a.org_id, email]);
+  const [known] = await query(`SELECT id FROM donors WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL AND erased_at IS NULL ORDER BY created_at ASC LIMIT 1`, [a.org_id, email]);
   let donorId = known && known.id;
   if (!donorId) {
     donorId = newId("d");

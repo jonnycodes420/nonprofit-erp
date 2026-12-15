@@ -42,14 +42,14 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
     jobs.push(query(
       `SELECT ce.id, ce.title, ce.provider, ce.booked_in_steward, ce.owner_user_id, u.name AS owner_name, ce.location, ce.person_ids,
               (SELECT COALESCE(json_agg(json_build_object('id', cd.id, 'name', cd.name)), '[]'::json) FROM donors cd
-                WHERE cd.org_id = ce.org_id AND cd.id = ANY(ce.candidate_ids) AND cd.deleted_at IS NULL) AS candidates,
+                WHERE cd.org_id = ce.org_id AND cd.id = ANY(ce.candidate_ids) AND cd.deleted_at IS NULL AND cd.erased_at IS NULL) AS candidates,
               to_char(ce.starts_at AT TIME ZONE ?, 'YYYY-MM-DD"T"HH24:MI') AS s, to_char(ce.ends_at AT TIME ZONE ?, 'YYYY-MM-DD"T"HH24:MI') AS e,
               to_char(ce.starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS si, to_char(ce.ends_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS ei,
               d.id AS donor_id, d.name AS donor_name, d.last_gift_date, d.last_gift_amount, ce.interaction_id, ce.logged_at
          FROM calendar_events ce
          LEFT JOIN users u ON u.id = ce.owner_user_id AND u.org_id = ce.org_id
-         LEFT JOIN donors d ON d.org_id = ce.org_id AND d.id = ce.person_ids[1] AND d.deleted_at IS NULL
-        WHERE ce.org_id = ? AND ce.dismissed_at IS NULL
+         LEFT JOIN donors d ON d.org_id = ce.org_id AND d.id = ce.person_ids[1] AND d.deleted_at IS NULL AND d.erased_at IS NULL
+        WHERE ce.org_id = ? AND ce.dismissed_at IS NULL AND ${require("../../shared/numbers/giftPerson").MEETING_STANDS("ce")}
           AND (ce.starts_at AT TIME ZONE ?)::date <= ?::date AND (ce.ends_at AT TIME ZONE ?)::date >= ?::date
           AND (?::text IS NULL OR ce.owner_user_id = ?)`,
       [tz, tz, orgId, tz, to, tz, from, owner, owner]).then(rows => rows.forEach(r => out.push({
@@ -68,7 +68,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
     // A meeting logged on the timeline (a conversation that happened) shows on its day.
     jobs.push(query(
       `SELECT i.id, i.date, i.note, i.created_by, i.metadata->>'calendar_event_id' AS calendar_event_id, d.id AS donor_id, d.name AS donor_name
-         FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id AND d.deleted_at IS NULL
+         FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE i.org_id = ? AND i.type = 'meeting' AND LEFT(i.date, 10) >= ? AND LEFT(i.date, 10) <= ?
           AND (?::text IS NULL OR i.created_by = ?)`,
       [orgId, from, to, owner, owner]).then(rows => rows.forEach(r => out.push({
@@ -81,7 +81,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
     jobs.push(query(
       `SELECT t.id, t.next_step_label, t.next_step_type, t.due_date, t.due_time, t.calendar_event_id, t.owner_id, t.owner_name, d.id AS donor_id, d.name AS donor_name,
               (SELECT k.id FROM tasks k WHERE k.thread_id = t.id AND k.org_id = t.org_id) AS task_id
-         FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id AND d.deleted_at IS NULL
+         FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE t.org_id = ? AND t.closed_at IS NULL AND t.due_date IS NOT NULL AND LEFT(t.due_date::text, 10) >= ? AND LEFT(t.due_date::text, 10) <= ?
           AND (t.snoozed_until IS NULL OR t.snoozed_until::date <= t.due_date::date)
           AND (?::text IS NULL OR t.owner_id = ?)`,
@@ -101,7 +101,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
           -- FIX-31: a next step's or a deadline's own task is drawn once, as that step or deadline.
           AND COALESCE(t.link_kind, '') NOT IN ('next_step', 'deadline')
           AND t.due IS NOT NULL AND LEFT(t.due::text, 10) >= ? AND LEFT(t.due::text, 10) <= ?
-          AND (?::text IS NULL OR t.assigned_to = ?)`,
+          AND (t.donor_id IS NULL OR d.erased_at IS NULL) AND (?::text IS NULL OR t.assigned_to = ?)`,
       [orgId, from, to, owner, owner]).then(rows => rows.forEach(r => {
         const day = String(r.due).slice(0, 10);
         out.push({ id: `task:${r.id}`, type: "step", title: r.title, start: day, end: day, allDay: true, ownerId: r.assigned_to, ownerName: r.assigned_to_name || "",
@@ -113,7 +113,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
     // through the deadline's own route, which moves its follow-up with it.
     jobs.push(query(
       `SELECT m.id, m.kind, m.label, m.due_date, m.grant_id, m.thread_id, m.state, m.completed_by_name, g.program, g.officer_id, u.name AS officer_name,
-              COALESCE(d.name, g.funder) AS funder_name, d.id AS donor_id
+              ${require("../../shared/numbers/giftPerson").PERSON_NAME("d", "COALESCE(d.name, g.funder)", "grant")} AS funder_name, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id
          FROM grant_milestones m JOIN grants g ON g.id = m.grant_id AND g.org_id = m.org_id
          LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
          LEFT JOIN users u ON u.id = g.officer_id AND u.org_id = g.org_id
@@ -135,7 +135,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
     // (a report with a milestone is already on the calendar as that milestone).
     jobs.push(query(
       `SELECT r.id, r.title, r.due_date, r.grant_id, g.program, g.officer_id, u.name AS officer_name,
-              COALESCE(d.name, g.funder) AS funder_name, d.id AS donor_id
+              ${require("../../shared/numbers/giftPerson").PERSON_NAME("d", "COALESCE(d.name, g.funder)", "grant")} AS funder_name, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id
          FROM grant_reports r JOIN grants g ON g.id = r.grant_id AND g.org_id = r.org_id
          LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
          LEFT JOIN users u ON u.id = g.officer_id AND u.org_id = g.org_id
@@ -178,7 +178,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
     jobs.push(query(
       `SELECT st.id, st.label, st.due_date::text AS due, st.owner_id, st.owner_name, st.thread_id, d.id AS donor_id, d.name AS donor_name
          FROM cultivation_plan_steps st JOIN cultivation_plans p ON p.id = st.plan_id AND p.org_id = st.org_id
-         JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id AND d.deleted_at IS NULL
+         JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE st.org_id = ? AND st.closed_at IS NULL AND COALESCE(st.status, 'open') NOT IN ('done','skipped')
           AND st.due_date IS NOT NULL AND LEFT(st.due_date::text, 10) >= ? AND LEFT(st.due_date::text, 10) <= ?
           AND (?::text IS NULL OR st.owner_id = ? OR p.owner_id = ?)`,
@@ -206,7 +206,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
     // or at its face amount; its line says the pledge's five values.
     const P = require("../../shared/numbers/pledges");
     jobs.push(query(
-      `SELECT oi.id, oi.due, oi.left_amount AS amount, d.id AS donor_id, d.name AS donor_name,
+      `SELECT oi.id, oi.due, oi.left_amount AS amount, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name,
               ${P.SUMMARY_WORDS_SQL("p.amount", "COALESCE(pp.paid, 0)")} AS words
          FROM (${P.OPEN_INSTALLMENTS_SQL}) oi
          JOIN pledges p ON p.id = oi.pledge_id AND p.org_id = ?
@@ -215,7 +215,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
          ${P.NEXT_INSTALLMENT("p")}
         WHERE oi.due >= ? AND oi.due <= ?
        UNION ALL
-       SELECT p.id, LEFT(p.due_date::text, 10), ROUND(GREATEST(p.amount - COALESCE(pp.paid, 0), 0)::numeric, 2), d.id, d.name,
+       SELECT p.id, LEFT(p.due_date::text, 10), ROUND(GREATEST(p.amount - COALESCE(pp.paid, 0), 0)::numeric, 2), ${require("../../shared/numbers/giftPerson").PERSON_ID("d")}, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")},
               ${P.SUMMARY_WORDS_SQL("p.amount", "COALESCE(pp.paid, 0)").replace(/nx\.next_left/g, "NULL::numeric").replace(/nx\.next_due/g, "NULL::text")}
          FROM pledges p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id AND d.deleted_at IS NULL
          LEFT JOIN ${P.PAID_BY_PLEDGE} pp ON pp.pledge_id = p.id
@@ -236,7 +236,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
   if (want.has("membership")) {
     jobs.push(query(
       `SELECT m.id, m.expires_on, m.status, l.name AS level_name, d.id AS donor_id, d.name AS donor_name
-         FROM memberships m JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id AND d.deleted_at IS NULL
+         FROM memberships m JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
          LEFT JOIN membership_levels l ON l.id = m.level_id AND l.org_id = m.org_id
         WHERE m.org_id = ? AND m.status IN ('active','grace') AND m.expires_on IS NOT NULL
           AND LEFT(m.expires_on, 10) >= ? AND LEFT(m.expires_on, 10) <= ?`,
@@ -292,19 +292,19 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
     jobs.push(Promise.all([
       query(`SELECT to_char((now() AT TIME ZONE ?)::date, 'YYYY-MM-DD') AS today`, [tz]),
       query(
-        `SELECT rs.id, rs.amount, rs.interval, to_char(rs.current_period_end AT TIME ZONE ?, 'YYYY-MM-DD') AS next, d.id AS donor_id, d.name AS donor_name
+        `SELECT rs.id, rs.amount, rs.interval, to_char(rs.current_period_end AT TIME ZONE ?, 'YYYY-MM-DD') AS next, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
            FROM recurring_subscriptions rs JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND d.deleted_at IS NULL
           WHERE rs.org_id = ? AND rs.status IN ('active','recovering','recovered') AND rs.current_period_end IS NOT NULL
             AND (rs.current_period_end AT TIME ZONE ?)::date <= ?::date AND ${ownerOk}`,
         [tz, orgId, tz, to, owner, owner]),
       query(
-        `SELECT rs.id, rs.amount, rs.interval, to_char(COALESCE(rs.last_failed_at, rs.first_failed_at) AT TIME ZONE ?, 'YYYY-MM-DD') AS day, d.id AS donor_id, d.name AS donor_name
+        `SELECT rs.id, rs.amount, rs.interval, to_char(COALESCE(rs.last_failed_at, rs.first_failed_at) AT TIME ZONE ?, 'YYYY-MM-DD') AS day, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
            FROM recurring_subscriptions rs JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND d.deleted_at IS NULL
           WHERE rs.org_id = ? AND rs.status = 'past_due' AND COALESCE(rs.last_failed_at, rs.first_failed_at) IS NOT NULL
             AND (COALESCE(rs.last_failed_at, rs.first_failed_at) AT TIME ZONE ?)::date BETWEEN ?::date AND ?::date AND ${ownerOk}`,
         [tz, orgId, tz, from, to, owner, owner]),
       query(
-        `SELECT rs.id, rs.amount, rs.card_brand, rs.card_last4, rs.card_exp_month, rs.card_exp_year, d.id AS donor_id, d.name AS donor_name
+        `SELECT rs.id, rs.amount, rs.card_brand, rs.card_last4, rs.card_exp_month, rs.card_exp_year, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
            FROM recurring_subscriptions rs JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND d.deleted_at IS NULL
           WHERE rs.org_id = ? AND rs.status IN ('active','recovering','recovered','past_due') AND rs.card_exp_month IS NOT NULL AND rs.card_exp_year IS NOT NULL
             AND make_date(rs.card_exp_year, rs.card_exp_month, 1) + INTERVAL '1 month' - INTERVAL '1 day' BETWEEN ?::date AND ?::date AND ${ownerOk}`,
@@ -339,7 +339,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
   }
   if (want.has("birthday")) {
     jobs.push(query(
-      `SELECT id, name, birth_month, birth_day FROM donors WHERE org_id = ? AND deleted_at IS NULL AND deceased IS NOT TRUE
+      `SELECT id, name, birth_month, birth_day FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND deceased IS NOT TRUE
           AND birth_month IS NOT NULL AND birth_day IS NOT NULL`, [orgId]).then(rows => {
         const years = [...new Set([from.slice(0, 4), to.slice(0, 4)])];
         for (const r of rows) for (const y of years) {

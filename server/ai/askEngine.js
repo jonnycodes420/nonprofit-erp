@@ -37,7 +37,7 @@ async function askContext(orgId) {
     query(`SELECT id, name, start_date::text AS "startDate" FROM campaigns WHERE org_id = ? AND sent_at IS NULL AND COALESCE(subject,'') = ''
             ORDER BY start_date DESC NULLS LAST, name`, [orgId]),
     query("SELECT id, name, date::text AS date FROM events WHERE org_id = ? ORDER BY date DESC NULLS LAST", [orgId]),
-    query(`SELECT DISTINCT trim(city) AS city FROM donors WHERE org_id = ? AND deleted_at IS NULL AND COALESCE(trim(city),'') <> '' LIMIT 2000`, [orgId]),
+    query(`SELECT DISTINCT trim(city) AS city FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(trim(city),'') <> '' LIMIT 2000`, [orgId]),
   ]);
   return { orgId, today, fyStartMonth: orgTime.orgFiscalStartMonth(tz), funds, campaigns, events,
     cities: cities.map(c => c.city), ruleKeys: GR.RULE_KEYS, normalizeRules: GR.normalizeRules };
@@ -62,7 +62,7 @@ async function giftSet(orgId, plan, span) {
     where += ` AND g.donor_id IN (SELECT id FROM donors WHERE ${df.whereSql})`; args.push(...df.params);
   }
   return query(
-    `SELECT g.id, g.donor_id, d.name, g.date::text AS date, ROUND(g.amount::numeric, 2)::text AS amount,
+    `SELECT g.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, ${require("../../shared/numbers/giftPerson").PERSON_ERASED("d")} AS erased, g.date::text AS date, ROUND(g.amount::numeric, 2)::text AS amount,
             COALESCE(fu.name, 'Unrestricted') AS fund, COALESCE(c.name, NULLIF(g.campaign, ''), 'No campaign') AS campaign,
             COALESCE(e.name, 'No event') AS event, COALESCE(NULLIF(g.payment_method, ''), 'Not recorded') AS payment_method,
             COALESCE(gs.display_name, 'Entered in Steward') AS source,
@@ -107,6 +107,7 @@ const asRow = (r, detail) => ({ id: r.id, type: "gift", donor_id: r.donor_id, na
 function byDonor(rows) {
   const m = new Map();
   for (const r of rows) {
+    if (!r.donor_id) continue;   // ERASE-2: an erased person's gift is money, and nobody's row
     const x = m.get(r.donor_id) || { id: r.donor_id, type: "person", donor_id: r.donor_id, name: r.name, date: r.date, c: 0, n: 0 };
     x.c += cents(r.amount); x.n++; if (String(r.date) > String(x.date)) x.date = r.date;
     m.set(r.donor_id, x);
@@ -270,7 +271,7 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
         definition: "What these people gave in the period, added up.", source: src("top") };
     }
   }
-  if (plan.metric === "largest_gift" && v.rows[0]) out.largestFrom = v.rows[0].name;
+  if (plan.metric === "largest_gift" && v.rows[0]) out.largestFrom = v.rows[0].donor_id ? v.rows[0].name : require("../../shared/numbers/giftPerson").ANON_GIFT_SAID;
   out.scope = scopeWords(plan, ctx);
   if ((plan.filters || {}).donor) {
     const [d] = await query("SELECT name FROM donors WHERE org_id = ? AND id = ?", [orgId, plan.filters.donor]);
@@ -421,7 +422,7 @@ async function firstYearRetention(orgId, today) {
     // is their money, a refund taken off (money.js), not left out.
     `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, (MIN(g.date) FILTER (WHERE g.amount > 0))::text AS date, ROUND(${NUM.money.MONEY_SUM("g")}::numeric,2)::text AS amount, 'First gave ' || ${last} AS detail
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND ${NUM.money.LIVE("d")} AND ${NUM.money.MONEY("g")}
+      WHERE g.org_id = ? AND ${NUM.money.LIVE("d")} AND d.erased_at IS NULL AND ${NUM.money.MONEY("g")}
       GROUP BY d.id, d.name HAVING MIN(g.date) FILTER (WHERE g.amount > 0) >= ? AND MIN(g.date) FILTER (WHERE g.amount > 0) <= ?`, [orgId, `${last}-01-01`, `${last}-12-31`]);
   const ids = prior.map(p => p.id);
   const kept = ids.length ? await query(

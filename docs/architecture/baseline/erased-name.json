@@ -1,0 +1,31 @@
+{
+  "check": "erased-name",
+  "what": "an erased person's stored name written outside shared/numbers/giftPerson.js, or a query naming a person on a gift, hours or work row without asking whether they were erased",
+  "counts": {
+    "routes/billing.js": 1,
+    "routes/emailsSent.js": 1,
+    "routes/grantMail.js": 1,
+    "routes/grantReports.js": 1,
+    "routes/removal.js": 1,
+    "routes/volunteerScheduling.js": 11,
+    "server/donors/giftEdit.js": 1,
+    "server/donors/giftOnFile.js": 1,
+    "server/donors/interactions.js": 1,
+    "server/events/auctionImport.js": 1,
+    "server/figures/grants.js": 1,
+    "server/give/recurring.js": 1,
+    "server/grants/funders.js": 1,
+    "server/memberships/memberList.js": 1,
+    "server/memberships/routes.js": 1,
+    "server/onboard/weekNotes.js": 1,
+    "server/outreach/thanks.js": 1,
+    "server/removal/removal.js": 2,
+    "server/tasks/dupThanks.js": 1,
+    "server/tasks/routes.js": 2,
+    "server/volunteers/eventTeam.js": 1,
+    "shared/erasedLabel.js": 1,
+    "shared/numbers/pledges.js": 1,
+    "shared/numbers/softThrough.js": 1,
+    "shared/numbers/taskDue.js": 1
+  }
+}

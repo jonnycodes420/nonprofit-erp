@@ -36,9 +36,9 @@ const gpPageSql = where => `SELECT gp.*, f.name AS fund_name, c.name AS campaign
        -- PARITY-2 Part 2: THE DONOR COUNT BESIDE THE BAR, over the SAME rows
        -- the bar sums (the page's, or its campaign's when it counts toward
        -- one): each person once, however many gifts they made.
-       (SELECT COUNT(DISTINCT donor_id)::int FROM gifts WHERE giving_page_id = gp.id AND amount > 0 AND ${NOT_DELETED("gifts")}) AS page_donors,
+       (SELECT COUNT(DISTINCT donor_id)::int FROM gifts WHERE giving_page_id = gp.id AND amount > 0 AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("gifts.donor_id")} AND ${NOT_DELETED("gifts")}) AS page_donors,
        CASE WHEN gp.campaign_id IS NOT NULL THEN
-         (SELECT COUNT(DISTINCT g.donor_id)::int FROM gifts g WHERE g.org_id = gp.org_id AND g.amount > 0 AND ${CAMPAIGN_GIFT_MATCH("g", "c")})
+         (SELECT COUNT(DISTINCT g.donor_id)::int FROM gifts g WHERE g.org_id = gp.org_id AND g.amount > 0 AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("g.donor_id")} AND ${CAMPAIGN_GIFT_MATCH("g", "c")})
        END AS campaign_donors
      FROM giving_pages gp
      LEFT JOIN fin_funds f ON f.id = gp.fund_id
@@ -96,7 +96,7 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
   // extra logic, and this is just the same SUM one level down, grouped by
   // fundraiser. Live every call, never cached, same rule as raised_amount.
   const fundraiserRows = await query(
-    `SELECT pf.id, pf.name, pf.slug,
+    `SELECT pf.id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.slug,
        COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${NOT_DELETED("gifts")}), 0) AS raised_amount
      FROM peer_fundraisers pf
      WHERE pf.giving_page_id = ? AND pf.status = 'active'

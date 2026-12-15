@@ -45,7 +45,7 @@ const EVENT_GIFT_MATCH = (g = "g", e = "e") =>
    AND ${MONEY(g)}
    AND NOT EXISTS (SELECT 1 FROM donors dx WHERE dx.id = ${g}.donor_id AND dx.org_id = ${g}.org_id AND dx.deleted_at IS NOT NULL)`;
 const EVENT_GUEST_LIVE = (a = "a") =>
-  `NOT EXISTS (SELECT 1 FROM donors dx WHERE dx.id = ${a}.donor_id AND dx.org_id = ${a}.org_id AND dx.deleted_at IS NOT NULL)`;
+  `NOT EXISTS (SELECT 1 FROM donors dx WHERE dx.id = ${a}.donor_id AND dx.org_id = ${a}.org_id AND (dx.deleted_at IS NOT NULL OR dx.erased_at IS NOT NULL))`;
 const EVENT_INVITED = (a = "a") => `COALESCE(${a}.status, 'invited') NOT IN ('cancelled','canceled')`;
 const EVENT_DECLINED = (a = "a") => `${a}.status = 'declined'`;
 const EVENT_CAME = (a = "a") => `(${a}.status = 'attended' OR (${a}.checked_in_at IS NOT NULL AND COALESCE(${a}.status, 'invited') NOT IN ('cancelled','canceled','declined')))`;
@@ -138,7 +138,7 @@ async function eventFigures(query, orgId, { ids = null, from = null, to = null, 
                    UNION
                    SELECT e.id, p.donor_id FROM events e JOIN pledges p ON p.org_id = e.org_id AND p.event_id = e.id AND p.status <> 'cancelled'
                     WHERE e.org_id = ?${where}) x
-             JOIN donors d ON d.id = x.donor_id AND d.org_id = ? AND ${LIVE("d")}
+             JOIN donors d ON d.id = x.donor_id AND d.org_id = ? AND ${LIVE("d")} AND d.erased_at IS NULL
              LEFT JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id`, [...args, ...args, orgId]),
   ]);
   const byEvent = new Map(events.map(e => [e.id, { ev: e, parties: new Map() }]));

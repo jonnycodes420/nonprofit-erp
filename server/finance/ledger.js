@@ -792,7 +792,7 @@ app.get("/finance/payout-lines", requireAuth, wrap(async (req, res) => {
     // Org-scoped by the gift's own org_id: a payment intent id that happens to
     // sit on another org's gift links to nothing here.
     const rows = await query(
-      `SELECT g.id, g.stripe_payment_id, g.donor_id, g.amount, d.name AS donor_name
+      `SELECT g.id, g.stripe_payment_id, g.amount, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
          FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
         WHERE g.org_id = ? AND g.stripe_payment_id = ANY(?::text[])`, [orgId, pis]);
     for (const r of rows) giftsByPi[r.stripe_payment_id] = {

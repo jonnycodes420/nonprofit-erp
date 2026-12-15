@@ -117,7 +117,7 @@ const KINDS = {
   },
   volunteer_hours: {
     noun: "hours entry", table: "volunteer_shifts", people: false,
-    load: (q, orgId, id) => q1(q, `SELECT s.*, s.date::text AS date, d.name AS person_name FROM volunteer_shifts s LEFT JOIN donors d ON d.id=s.person_id AND d.org_id=s.org_id
+    load: (q, orgId, id) => q1(q, `SELECT s.*, s.date::text AS date, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d", "d.name", "hours")} AS person_name FROM volunteer_shifts s LEFT JOIN donors d ON d.id=s.person_id AND d.org_id=s.org_id
                                     WHERE s.id=? AND s.org_id=?`, [id, orgId]),
     label: r => `${Number(r.hours)} hours on ${hoursDay(r.date)}`,
     title: r => `Delete ${hoursWords(r)} on ${hoursDay(r.date)}${r.person_name ? ` for ${r.person_name}` : ""}?`,

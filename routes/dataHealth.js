@@ -343,7 +343,7 @@ function eventPairCounts(rows) {
 // day of the year moves to Dec 31 of its own year, the way an import dates it
 // now. A pledge already moved, or whose event falls on Dec 31, is left alone.
 const PLEDGE_EVENT_DAY_SQL = `
-  SELECT p.id, p.donor_id, d.name AS donor_name, p.amount, p.due_date AS pledge_due, ev.name AS event_name,
+  SELECT p.id, p.donor_id, ${require("../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, p.amount, p.due_date AS pledge_due, ev.name AS event_name,
          to_char(ev.date, 'YYYY-MM-DD') AS event_day,
          json_agg(json_build_object('id', i.id, 'seq', i.seq, 'due', LEFT(i.due_date::text, 10), 'paid', i.paid_gift_id IS NOT NULL) ORDER BY i.seq) AS inst
     FROM pledges p
@@ -351,7 +351,7 @@ const PLEDGE_EVENT_DAY_SQL = `
     JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id AND d.deleted_at IS NULL
     JOIN pledge_installments i ON i.pledge_id = p.id AND i.org_id = p.org_id
    WHERE p.org_id = ? AND p.status = 'open' AND to_char(ev.date, 'MM-DD') <> '12-31' AND p.id = ANY(COALESCE(?::text[], ARRAY[p.id]))
-   GROUP BY p.id, d.name, ev.name, ev.date
+   GROUP BY p.id, d.name, d.erased_at, ev.name, ev.date
   HAVING MIN(LEFT(i.due_date::text, 10)) FILTER (WHERE i.seq = 1) = to_char(ev.date, 'YYYY-MM-DD')
    ORDER BY d.name, p.id`;
 async function pledgeEventDayRows(orgId, onlyIds = null) {

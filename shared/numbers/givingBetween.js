@@ -54,7 +54,7 @@ async function givingBetweenByPerson(query, orgId, { from, to, today, visible = 
   const v = visible && visible.sql ? visible : { sql: "", args: [] };
   const rows = await query(
     `SELECT d.id, d.name, COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents
-       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+       FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND ${LIVE("d")} AND ${IN_SPAN("g")}${v.sql}
       GROUP BY d.id, d.name HAVING COALESCE(SUM(ROUND(g.amount * 100)), 0) > 0
       ORDER BY cents DESC, d.id LIMIT ${Math.max(1, Math.min(100, Number(limit) || 5))}`, [orgId, s.from, s.to, ...v.args]);

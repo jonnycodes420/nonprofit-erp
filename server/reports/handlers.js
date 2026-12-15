@@ -346,20 +346,20 @@ async function reportBuntList(orgId, p, kind) {
             ROUND(${NUMBERS.lifetime.LIFETIME_JOINED("d")}, 2) AS total_giving, d.last_gift_date, d.last_gift_amount,
             COALESCE(ga.ly_sum, 0) AS prior_year_total, ga.ly_from AS last_year_from, ga.ly_to AS last_year_to
        FROM donors d JOIN ${syb.sql} ga ON ga.donor_id = d.id LEFT JOIN ${NUMBERS.lifetime.LIFETIME_SET} lt ON lt.donor_id = d.id
-      WHERE d.org_id = ? AND d.deleted_at IS NULL AND ${B.LIVE_PERSON("d")}
+      WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${B.LIVE_PERSON("d")}
       ORDER BY 5 DESC, d.id`, [...syb.args, orgId, orgId]) : fast ? await query(
     `SELECT d.id, d.name, d.email, d.assigned_to_name,
             ROUND(${NUMBERS.lifetime.LIFETIME_JOINED("d")}, 2) AS total_giving, d.last_gift_date, d.last_gift_amount,   -- NUMBERS-9 item 4: the profile's Lifetime, live
             COALESCE(ga.prior_sum, 0) AS prior_year_total, ?::text AS last_year_from, ?::text AS last_year_to
        FROM donors d JOIN ${fast.sql} ga ON ga.donor_id = d.id LEFT JOIN ${NUMBERS.lifetime.LIFETIME_SET} lt ON lt.donor_id = d.id
-      WHERE d.org_id = ? AND d.deleted_at IS NULL AND ${B.LIVE_PERSON("d")}
+      WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${B.LIVE_PERSON("d")}
       ORDER BY 5 DESC, d.id`,
     [prior.from, prior.to, ...fast.args, orgId, orgId]) : await query(
     `SELECT d.id, d.name, d.email, d.assigned_to_name,
             ROUND(${NUMBERS.lifetime.LIFETIME("d")}, 2) AS total_giving, d.last_gift_date, d.last_gift_amount,   -- NUMBERS-9 item 4: the profile's Lifetime, live
             ${NUMBERS.givingBetween.LAST_YEAR_SUM("d")} AS prior_year_total, ly.f AS last_year_from, ly.t AS last_year_to
      FROM donors d ${NUMBERS.givingBetween.LAST_YEAR_JOIN("d")}
-     WHERE d.org_id = ? AND d.deleted_at IS NULL
+     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
        AND ${bp0.sql}
      ORDER BY 5 DESC, d.id`,
     // LEDGER-1: each person's amount is what they gave in the last year they
@@ -515,11 +515,11 @@ async function reportThreeYear(orgId, p) {
   const YEAR_SUM = NUMBERS.givingBetween.SPAN_SUM_OF_MONEY("g");
   const rows = await query(
     `SELECT t.* FROM (
-       SELECT d.id, d.name, d.email, d.assigned_to_name, s.y0, s.y1, s.y2
+       SELECT ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.email")} AS email, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.assigned_to_name")} AS assigned_to_name, s.y0, s.y1, s.y2
          FROM (SELECT g.donor_id, ${YEAR_SUM} AS y0, ${YEAR_SUM} AS y1, ${YEAR_SUM} AS y2
                  FROM (SELECT g.donor_id, g.amount, g.date COLLATE "C" AS date FROM gifts g WHERE g.org_id = ? AND ${NUMBERS.givingBetween.IN_SPAN("g")} OFFSET 0) g GROUP BY g.donor_id) s
          JOIN donors d ON d.id = s.donor_id AND d.org_id = ?
-        WHERE d.deleted_at IS NULL
+        WHERE d.deleted_at IS NULL   -- ERASE-2: an erased person's years stay, as anonymous gifts with no one to open, so the columns foot
         ORDER BY d.id) t
      ORDER BY (t.y0 + t.y1 + t.y2) DESC`,
     [y0.from, y0.to, y1.from, y1.to, y2.from, y2.to, orgId, y2.from, y0.to, orgId]);
@@ -646,7 +646,7 @@ async function reportSolicitations(orgId, p) {
   const stageRows = await query(
     `SELECT d.stage AS stage, COUNT(*)::int AS cnt, COALESCE(SUM(o.target_amount),0) AS ask
      FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-     WHERE o.org_id = ? AND o.status = 'open' AND d.deleted_at IS NULL
+     WHERE o.org_id = ? AND o.status = 'open' AND d.deleted_at IS NULL AND d.erased_at IS NULL
      GROUP BY d.stage`, [orgId]);
   const stageMap = Object.fromEntries(stageRows.map(r => [r.stage, r]));
   let openTotal = 0, weightedTotal = 0;
@@ -702,7 +702,7 @@ async function reportSolicitations(orgId, p) {
               (SELECT MAX(m.created_at) FROM moves m WHERE m.org_id=d.org_id AND m.donor_id=d.id AND m.to_stage=d.stage),
               d.updated_at, d.created_at))::int) AS stage_age
      FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-     WHERE o.org_id = ? AND o.status='open' AND d.deleted_at IS NULL
+     WHERE o.org_id = ? AND o.status='open' AND d.deleted_at IS NULL AND d.erased_at IS NULL
      ORDER BY stage_age DESC LIMIT 25`, [orgId]);
   // Attribution FIX — open PLEDGES alongside open asks: both are
   // committed-but-unpaid forward-looking money (the ask-vs-gift model), so the
@@ -737,8 +737,8 @@ async function reportBookkeeper(orgId, p) {
 
   const rows = await query(
     `SELECT LEFT(g.date, 10) AS date,
-            d.name AS donor_name,
-            g.donor_id AS donor_id,
+            ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name,
+            ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id,
             g.amount AS amount,
             COALESCE(f.name, '') AS fund,
             COALESCE(g.payment_method, '') AS payment_method,
@@ -763,7 +763,7 @@ async function reportBookkeeper(orgId, p) {
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
        LEFT JOIN receipts r ON r.gift_id = g.id AND r.org_id = g.org_id AND r.type = 'gift' AND r.voided_at IS NULL
       WHERE ${where}
-      ORDER BY g.date, LOWER(d.name), g.id`, params);
+      ORDER BY g.date, LOWER(${require("../../shared/numbers/giftPerson").PERSON_NAME("d")}), g.id`, params);
 
   // The grand total, asked of the DATABASE — a second, independent answer to
   // the same question, and the thing the row sum is checked against. It is
@@ -1164,7 +1164,7 @@ async function reportGrantDeadlines(orgId, p = {}) {
   const days = Number.isFinite(Number(p.days)) ? Math.max(1, Math.min(730, Number(p.days))) : 90;
   const leadDays = await orgLeadDays(orgId);
   const rows = await query(
-    `SELECT m.*, g.program, g.status, g.funder, g.officer_id, d.name AS funder_name, u.name AS officer_name
+    `SELECT m.*, g.program, g.status, g.funder, g.officer_id, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}, u.name AS officer_name
        FROM grant_milestones m
        JOIN grants g ON g.id = m.grant_id AND g.org_id = m.org_id
        LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
@@ -1240,7 +1240,7 @@ async function reportMembersDirectory(orgId) {
   const rows = await query(
     `SELECT d.name, d.email, d.phone, l.name AS level, m.status, m.joined_on, m.expires_on
        FROM memberships m JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
-       JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id AND d.deleted_at IS NULL
+       JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
       WHERE m.org_id=? AND m.status IN ('active','grace') ORDER BY d.name`, [orgId]);
   return { rows, sentence: "Everyone who holds a membership now, active or in grace." };
 }
@@ -1249,8 +1249,8 @@ async function reportMembersByLevel(orgId) {
   const fy = reportYearBounds(reportCurrentYear("fiscal", yo), "fiscal", orgTime.orgFiscalStartMonth(yo));   // ORG_TZ_SEAM_OK
   const rows = await query(
     `SELECT l.id, l.name, l.price,
-            (SELECT COUNT(*)::int FROM memberships m WHERE m.org_id=l.org_id AND m.level_id=l.id AND m.status IN ('active','grace')) AS current,
-            (SELECT COUNT(*)::int FROM memberships m WHERE m.org_id=l.org_id AND m.level_id=l.id AND m.status='lapsed' AND ${LAPSED_MEMBER_SQL}) AS lapsed,
+            (SELECT COUNT(*)::int FROM memberships m WHERE m.org_id=l.org_id AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("m.donor_id")} AND m.level_id=l.id AND m.status IN ('active','grace')) AS current,
+            (SELECT COUNT(*)::int FROM memberships m WHERE m.org_id=l.org_id AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("m.donor_id")} AND m.level_id=l.id AND m.status='lapsed' AND ${LAPSED_MEMBER_SQL}) AS lapsed,
             (SELECT ${NUMBERS.givingBetween.SPAN_CENTS("g")} FROM gifts g JOIN memberships m ON m.gift_id=g.id AND m.org_id=g.org_id
                JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
               WHERE g.org_id=l.org_id AND m.level_id=l.id) AS revenue_cents
@@ -1266,7 +1266,7 @@ async function reportMembersExpiring(orgId) {
   const rows = await query(
     `SELECT d.name, d.email, l.name AS level, m.status, m.expires_on, d.id AS donor_id
        FROM memberships m JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
-       JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id AND d.deleted_at IS NULL
+       JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
       WHERE m.org_id=? AND m.status IN ('active','grace') AND m.expires_on BETWEEN ? AND ?
       ORDER BY m.expires_on, d.name`, [orgId, today, orgTime.addDays(today, 60)]);
   return { from: today, to: orgTime.addDays(today, 60), rows, sentence: "Memberships held now that expire in the next 60 days." };
@@ -1276,7 +1276,7 @@ async function reportMembersLapsed(orgId) {
     `SELECT d.name, d.email, l.name AS level, COALESCE(m.status_changed_on, m.expires_on) AS lapsed_on, d.id AS donor_id,
             (SELECT COUNT(*)::int FROM memberships t WHERE t.org_id=m.org_id AND t.donor_id=m.donor_id AND t.status IN ('active','grace','lapsed','renewed')) AS years
        FROM memberships m JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
-       JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id AND d.deleted_at IS NULL
+       JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
       WHERE m.org_id=? AND m.status='lapsed' AND ${LAPSED_MEMBER_SQL}
       ORDER BY lapsed_on DESC, d.name`, [orgId]);
   return { rows, sentence: "People whose most recent membership lapsed and who hold none now." };
@@ -1325,7 +1325,7 @@ const c2d = c => (Number(c) / 100).toFixed(2);
 // cannot show different figures.
 async function reportP2PFundraisers(orgId) {
   const rows = await query(
-    `SELECT gp.title AS campaign, t.name AS team, pf.name, pf.status,
+    `SELECT gp.title AS campaign, t.name AS team, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.status,
             pf.personal_goal_amount AS goal,
             COALESCE((SELECT SUM(g.amount) FROM gifts g WHERE g.peer_fundraiser_id=pf.id AND g.amount > 0),0)::float AS raised,
             COALESCE((SELECT COUNT(*) FROM gifts g WHERE g.peer_fundraiser_id=pf.id AND g.amount > 0),0)::int AS gifts

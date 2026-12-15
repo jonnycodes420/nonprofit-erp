@@ -27,7 +27,7 @@ const VIEW_SQL = `CASE
     WHEN LEFT(t.due, 10) <= ? THEN 'upcoming'
     ELSE 'later' END`;
 // Live: not voided, and its person (if any) not deleted. Needs `d` joined on t.donor_id.
-const LIVE_SQL = `t.voided_at IS NULL AND (t.donor_id IS NULL OR d.deleted_at IS NULL)`;
+const LIVE_SQL = `t.voided_at IS NULL AND (t.donor_id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL))`;
 // Whose: "mine" (an admin's holds the unowned too) or one staff member's.
 const MINE = isAdmin => isAdmin ? "(t.assigned_to = ? OR t.assigned_to IS NULL)" : "t.assigned_to = ?";
 

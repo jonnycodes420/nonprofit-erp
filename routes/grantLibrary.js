@@ -128,7 +128,7 @@ async function who(req) {
 async function today(orgId) { return orgToday(await orgTz(orgId)); }
 async function grantRow(orgId, id) {
   const [g] = await query(
-    `SELECT g.id, g.program, g.funder, g.funder_donor_id, g.outcomes, g.status, d.name AS funder_name, d.funder_interests
+    `SELECT g.id, g.program, g.funder, g.funder_donor_id, g.outcomes, g.status, ${require("../shared/numbers/giftPerson").GRANT_FUNDER("g")}, d.funder_interests
        FROM grants g LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
       WHERE g.id = ? AND g.org_id = ?`, [id, orgId]);
   return g || null;
@@ -139,14 +139,14 @@ async function pieceRow(orgId, id) {
 }
 async function reportRow(orgId, id) {
   const [r] = await query(
-    `SELECT r.*, g.program, g.funder, g.funder_donor_id, d.name AS funder_name
+    `SELECT r.*, g.program, g.funder, g.funder_donor_id, ${require("../shared/numbers/giftPerson").GRANT_FUNDER("g")}
        FROM grant_reports r JOIN grants g ON g.id = r.grant_id AND g.org_id = r.org_id
        LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
       WHERE r.id = ? AND r.org_id = ?`, [id, orgId]);
   return r || null;
 }
 async function funderRow(orgId, id) {
-  const [d] = await query(`SELECT id, name FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [id, orgId]);
+  const [d] = await query(`SELECT id, name FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL`, [id, orgId]);
   return d || null;
 }
 // Pieces in the order the person picked them; anything not theirs is dropped.
@@ -159,7 +159,7 @@ async function piecesInOrder(orgId, ids) {
 }
 const SENDS_SQL = `
   SELECT s.*, lv.title AS lib_title, l.title AS piece_title, gd.file_name AS doc_file_name,
-         gr.title AS report_title, gr.version AS report_version, g.program, g.funder, d.name AS funder_name
+         gr.title AS report_title, gr.version AS report_version, g.program, g.funder, ${require("../shared/numbers/giftPerson").GRANT_FUNDER("g")}
     FROM grant_sends s
     JOIN grants g ON g.id = s.grant_id AND g.org_id = s.org_id
     LEFT JOIN donors d ON d.id = s.funder_donor_id AND d.org_id = s.org_id
@@ -318,7 +318,7 @@ app.get("/grants/:id/reports", requireAuth, wrap(async (req, res) => {
   const g = await grantRow(orgId, req.params.id);
   if (!g) return res.status(404).json({ error: "Grant not found" });
   const rows = await query(
-    `SELECT r.*, g.program, g.funder, d.name AS funder_name
+    `SELECT r.*, g.program, g.funder, ${require("../shared/numbers/giftPerson").GRANT_FUNDER("g")}
        FROM grant_reports r JOIN grants g ON g.id = r.grant_id AND g.org_id = r.org_id
        LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
       WHERE r.org_id = ? AND r.grant_id = ?
@@ -543,7 +543,7 @@ app.get("/funders/:id/reports", requireAuth, wrap(async (req, res) => {
   const f = await funderRow(orgId, req.params.id);
   if (!f) return res.status(404).json({ error: "Funder not found" });
   const rows = await query(
-    `SELECT r.*, g.program, g.funder, d.name AS funder_name
+    `SELECT r.*, g.program, g.funder, ${require("../shared/numbers/giftPerson").GRANT_FUNDER("g")}
        FROM grant_reports r JOIN grants g ON g.id = r.grant_id AND g.org_id = r.org_id
        LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
       WHERE r.org_id = ? AND g.funder_donor_id = ? AND r.status = 'submitted'

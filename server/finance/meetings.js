@@ -253,7 +253,7 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
   // the employer (gifts.match_employer_id); on the employer's record each one
   // is a timeline line labelled as matched, opening the employee.
   const matchedGifts = await query(
-    `SELECT g.id, g.amount::float AS amount, LEFT(g.date::text,10) AS date, g.donor_id, d.name AS donor_name, g.match_pledge_id
+    `SELECT g.id, g.amount::float AS amount, LEFT(g.date::text,10) AS date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, g.match_pledge_id
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
       WHERE g.org_id=? AND g.match_employer_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [orgId, donorId]).catch(() => []);
   res.json({
@@ -277,7 +277,7 @@ async function composeTodayMeetings(orgId, userId, { withLogged = false } = {}) 
   const { tz, today } = await meetingTz(orgId);
   const rows = await query(
     `SELECT c.*, u.name AS owner_name FROM calendar_events c LEFT JOIN users u ON u.id = c.owner_user_id
-      WHERE c.org_id=? AND c.owner_user_id=? AND (c.starts_at AT TIME ZONE ?)::date = ?::date
+      WHERE ${require("../../shared/numbers/giftPerson").MEETING_STANDS("c")} AND c.org_id=? AND c.owner_user_id=? AND (c.starts_at AT TIME ZONE ?)::date = ?::date
       ORDER BY c.starts_at`, [orgId, userId, tz, today]);
   let logged = [];
   if (withLogged) {
@@ -286,7 +286,7 @@ async function composeTodayMeetings(orgId, userId, { withLogged = false } = {}) 
     logged = (await query(`SELECT * FROM (${sql}) m WHERE m.kind = 'logged' ORDER BY m.id`, args)).filter(m => !fromCal.has(m.id));
   }
   const ids = [...new Set([...rows.flatMap(r => [...(r.person_ids || []), ...(r.candidate_ids || [])]), ...logged.map(m => m.donor_id)])];
-  const names = ids.length ? Object.fromEntries((await query(`SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?)`, [orgId, ids])).map(r => [r.id, r.name])) : {};
+  const names = ids.length ? Object.fromEntries((await query(`SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?) AND erased_at IS NULL`, [orgId, ids])).map(r => [r.id, r.name])) : {};
   const out = [];
   for (const r of rows) {
     const people = (r.person_ids || []).map(id => ({ id, name: names[id] })).filter(p => p.name);
@@ -316,11 +316,11 @@ app.get("/calendar/today", requireAuth, wrap(async (req, res) => {
 app.get("/calendar/to-log", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const rows = await query(
-    `SELECT c.* FROM calendar_events c WHERE c.org_id=? AND c.owner_user_id=? AND c.logged_at IS NULL AND c.dismissed_at IS NULL
+    `SELECT c.* FROM calendar_events c WHERE ${require("../../shared/numbers/giftPerson").MEETING_STANDS("c")} AND c.org_id=? AND c.owner_user_id=? AND c.logged_at IS NULL AND c.dismissed_at IS NULL
         AND c.ends_at <= NOW() AND c.ends_at >= NOW() - INTERVAL '7 days' ORDER BY c.ends_at DESC LIMIT 10`,
     [orgId, req.user.userId]);
   const ids = [...new Set(rows.flatMap(r => r.person_ids || []))];
-  const names = ids.length ? Object.fromEntries((await query(`SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?)`, [orgId, ids])).map(r => [r.id, r.name])) : {};
+  const names = ids.length ? Object.fromEntries((await query(`SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?) AND erased_at IS NULL`, [orgId, ids])).map(r => [r.id, r.name])) : {};
   res.json({ meetings: rows.map(r => eventOut(r, { people: (r.person_ids || []).map(id => ({ id, name: names[id] })).filter(p => p.name) })) });
 }));
 
@@ -597,7 +597,7 @@ app.post("/calendar/events/:id/cancel", requireAuth, checkWriteAccess, wrap(asyn
 app.post("/calendar/events/:id/people", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const c = await ownMeeting(req, res); if (!c) return;
   const donorId = String(req.body?.donorId || "");
-  const [d] = await query(`SELECT id, name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [donorId, req.user.orgId]);
+  const [d] = await query(`SELECT id, name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [donorId, req.user.orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   const ids = [...new Set([...(c.person_ids || []), d.id])];
   await run(`UPDATE calendar_events SET person_ids=?, candidate_ids='{}', matched_by='person', updated_at=NOW() WHERE id=? AND org_id=?`,
@@ -633,7 +633,7 @@ app.get("/calendar/items", requireAuth, wrap(async (req, res) => {
     `SELECT t.id, t.title, t.assigned_to_name, d.id AS donor_id, d.name AS donor_name FROM tasks t
        LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
       WHERE t.org_id = ? AND COALESCE(t.done::text, '0') NOT IN ('1', 'true') AND t.voided_at IS NULL AND COALESCE(t.is_sample, false) = false
-        AND COALESCE(t.due, '') = '' AND (t.donor_id IS NULL OR d.deleted_at IS NULL) AND (?::text IS NULL OR t.assigned_to = ?)
+        AND COALESCE(t.due, '') = '' AND (t.donor_id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) AND (?::text IS NULL OR t.assigned_to = ?)
       ORDER BY t.created_at DESC LIMIT 25`, [orgId, owner, owner]) : [];
   res.json({ items, undated: undated.map(r => ({ taskId: r.id, title: r.title, ownerName: r.assigned_to_name || "", donorId: r.donor_id || null, donorName: r.donor_name || null })), today: orgToday(tzRow), timezone: tz, timezoneConfirmed: !!tzRow.timezone_confirmed_at, types: CAL.TYPES, defaultOn: CAL.DEFAULT_ON, staff: staffList });
 }));
@@ -707,7 +707,7 @@ app.get("/calendar/first-sync", requireAuth, wrap(async (req, res) => {
     if (p) look.push({ kind: "meeting", donorId: p.id, name: p.name, startsAt: soon.starts_at, action: "Open the brief" });
   }
   const [waiting] = await query(
-    `SELECT i.donor_id, d.name, MAX(i.date) AS last_in, COUNT(*)::int AS n FROM interactions i JOIN donors d ON d.id=i.donor_id AND d.org_id=i.org_id
+    `SELECT i.donor_id, d.name, MAX(i.date) AS last_in, COUNT(*)::int AS n FROM interactions i JOIN donors d ON d.erased_at IS NULL AND d.id=i.donor_id AND d.org_id=i.org_id
       WHERE i.org_id=? AND i.type='email' AND i.metadata->>'direction'='inbound' AND i.metadata->>'logged_by'=? AND d.deleted_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM interactions o WHERE o.org_id=i.org_id AND o.donor_id=i.donor_id AND o.type='email'
                           AND o.metadata->>'direction'='outbound' AND o.date >= i.date)

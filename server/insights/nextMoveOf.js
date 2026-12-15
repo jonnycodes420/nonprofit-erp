@@ -19,12 +19,12 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   let move = d.deceased === true ? null : r.moveOf(d.id);
   if (move && move.item && move.item.pledgeId) {
     // ONE-MOVE-1: a pledge whose person is in the trash drives nobody's move (until the stored answer rebuilds)
-    const [live] = await query("SELECT p.status FROM pledges p JOIN donors pd ON pd.id = p.donor_id AND pd.org_id = p.org_id WHERE p.id=? AND p.org_id=? AND pd.deleted_at IS NULL", [move.item.pledgeId, orgId]);
+    const [live] = await query("SELECT p.status FROM pledges p JOIN donors pd ON pd.id = p.donor_id AND pd.org_id = p.org_id WHERE p.id=? AND p.org_id=? AND pd.deleted_at IS NULL AND pd.erased_at IS NULL", [move.item.pledgeId, orgId]);
     if (!live || live.status !== "open") move = null;
   }
   // ONE-MOVE-1 item 2: a move made from the household's giving says so on each member, and names only the living
   if (move && move.item && (move.item.ids || []).length > 1) {
-    const ids = (await query("SELECT id FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL", [orgId, move.item.ids])).map(r => r.id);
+    const ids = (await query("SELECT id FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL AND erased_at IS NULL", [orgId, move.item.ids])).map(r => r.id);
     if (!ids.includes(d.id)) move = null;
     else if (ids.length > 1) move = { ...move, household: { ids, sentence: "A household move: it comes from the giving of everyone in the household, not only this person's." } };
   }

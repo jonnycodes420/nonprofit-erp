@@ -19,7 +19,7 @@ function mount(ctx) {
 
   const read = (orgId, ids) => ids.length ? query(
     `SELECT md.*, d.name AS donor_name, d.email AS donor_email
-       FROM milestone_drafts md JOIN donors d ON d.id = md.donor_id AND d.org_id = md.org_id
+       FROM milestone_drafts md JOIN donors d ON d.erased_at IS NULL AND d.id = md.donor_id AND d.org_id = md.org_id
       WHERE md.org_id = ? AND md.id = ANY(?) ORDER BY md.created_at, md.id`, [orgId, ids]) : Promise.resolve([]);
   const fp = d => SEND_PLAN.fingerprint(d.subject, d.body, d.status, d.donor_id, d.donor_email, d.reviewed_at ? 1 : 0);
 
