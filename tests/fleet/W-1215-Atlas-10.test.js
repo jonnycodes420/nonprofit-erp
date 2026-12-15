@@ -23,6 +23,7 @@ run(async () => {
   ok("that row is their total and their gifts, and says how it is filed", marsh[0] && centsIn(marsh[0].amount) === 70000 && /4 gifts/.test(marsh[0].amount) && /filed as 3 records/.test(text(marsh[0])), marsh);
   ok("a person with three gifts is one row: $60 in 3 gifts", wren.length === 1 && centsIn(wren[0].amount) === 6000 && /3 gifts/.test(wren[0].amount), wren);
   ok("two people who only share a name stay two rows", namesakes.every(id => people.some(p => p.donorId === id)), people);
+  ok("and each of them says which one they are", /a\.hale@/.test(text(people.find(p => p.donorId === namesakes[0]))) && /b\.hale@/.test(text(people.find(p => p.donorId === namesakes[1]))), people);
   ok("the list counts its own rows, and the answer says why the two counts differ", list.count === people.length && people.length === 4 && /^6 people gave/.test(r.lines[0].line) && /4 people/.test(r.lines[0].line), { count: list.count, line: r.lines[0].line });
   const sum = people.reduce((n, p) => n + centsIn(p.amount), 0), raised = (await api("POST", "/ask", tok, { text: "How much did we raise this year?" })).body;
   ok("the rows foot to what was raised", sum === 77000 && Math.round(raised.figures.value.value * 100) === sum, { sum, raised: raised.sentence });

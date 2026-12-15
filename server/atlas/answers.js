@@ -81,11 +81,12 @@ async function listAnswer({ ask, query, orgId, asHer, req, today = null }) {
   ids = once.ids;
   const shown = once.people.slice(0, SHOWN), every = shown.flatMap(p => p.recordIds);
   const rows = shown.length ? await query(
-    `SELECT id, last_gift_amount, last_gift_date FROM donors WHERE org_id=? AND id = ANY(?::text[])`, [orgId, every]) : [];
+    `SELECT id, city, email, last_gift_amount, last_gift_date FROM donors WHERE org_id=? AND id = ANY(?::text[])`, [orgId, every]) : [];
   const life = await PA.lifetimeCents(query, orgId, every);
   const sum = (m, p) => p.recordIds.reduce((n, id) => n + ((m && m.get(id)) || 0), 0);
   // The last gift is the latest of their records'.
   const byId = new Map(shown.map(p => [p.donorId, rows.filter(r => p.recordIds.includes(r.id)).sort((a, b) => String(b.last_gift_date || "").localeCompare(String(a.last_gift_date || "")))[0]]));
+  const tells = require("./onePerson").apart(shown, id => rows.find(r => r.id === id));
   const why = sharedReason(ask);
   const day0 = today || new Date().toISOString().slice(0, 10);
   // ATLAS-24 item 3: Show me's filters carry their own window (server/atlas/showMePeople.js).
@@ -101,10 +102,11 @@ async function listAnswer({ ask, query, orgId, asHer, req, today = null }) {
     people: shown.map(p => {
       const r = byId.get(p.donorId) || {};
       const last = toCents(r.last_gift_amount) > 0 && r.last_gift_date ? `last gift ${usd(toCents(r.last_gift_amount))} on ${day(r.last_gift_date)}` : "no gift on record";
+      const who = tells.has(p.donorId) ? ` (${tells.get(p.donorId)})` : "";
       const filed = p.records > 1 ? `, ${require("./sameName").filedAs(p)}` : "";
-      const lifetime = `Lifetime ${usd(sum(life, p))}${filed}`;
+      const lifetime = `Lifetime ${usd(sum(life, p))}${filed}${who}`;
       const m = matched && sum(matched, p), k = matched ? sum(counts, p) : Number(p.gifts) || 0;
-      const inGifts = k > 0 ? ` in ${require("./onePerson").giftsWords(k)}` : "";
+      const inGifts = k > 0 ? `, ${require("./onePerson").giftsWords(k)}` : "";
       if (pw && Number.isFinite(Number(p.cents))) { const a4 = `${usd(Math.round(Number(p.cents)))} ${pw}${inGifts}`; return { donorId: p.donorId, name: p.name, amount: a4, lifetime, reason: `${a4}; ${lifetime}` }; }
       // The matched amount first; with no window to read, what they last gave.
       if (m > 0) return { donorId: p.donorId, name: p.name, amount: `${usd(m)} ${w.words}${inGifts}`, lifetime, reason: `${usd(m)} ${w.words}${inGifts}; ${lifetime}` };

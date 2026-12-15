@@ -43,6 +43,17 @@ function idsOnce(ids, first, groups) {
   for (const g of groups || []) for (const id of g) lead.set(id, g[0]);
   return [...new Set([...first, ...ids].map(id => lead.get(id) || id))];
 }
+// Two people on one list with one name: what tells each apart (the city, else the email), as Home's cards say it. Map id -> words.
+function apart(people, recordOf) {
+  const by = new Map(), out = new Map(), key = p => String(p.name || "").trim().toLowerCase();
+  for (const p of people) by.set(key(p), [...(by.get(key(p)) || []), p.donorId]);
+  for (const ids of by.values()) {
+    if (ids.length < 2) continue;
+    const tags = ["city", "email"].map(f => ids.map(id => String((recordOf(id) || {})[f] || "").trim())).find(t => t.every(Boolean) && new Set(t).size === t.length);
+    ids.forEach((id, i) => out.set(id, tags ? tags[i] : `${i + 1} of ${ids.length} with this name`));
+  }
+  return out;
+}
 const giftsWords = k => `${n(k)} ${Number(k) === 1 ? "gift" : "gifts"}`;
 
 
@@ -58,7 +69,7 @@ async function listOnce({ people, ids, count, groups }, db) {
   for (const p of people) {
     const g = of.get(p.donorId);
     const had = seen.get(g);
-    if (had) { had.cents = (Number(had.cents) || 0) + (Number(p.cents) || 0); if (p.gifts) had.gifts = (had.gifts || 0) + p.gifts; continue; }
+    if (had) { had.cents = (had.cents || 0) + (p.cents || 0); if (p.gifts) had.gifts = (had.gifts || 0) + p.gifts; continue; }
     const row = { ...p, records: g.length, recordIds: g };
     seen.set(g, row); rows.push(row);
   }
@@ -74,7 +85,7 @@ async function listOnce({ people, ids, count, groups }, db) {
 async function askPeople(AQ, db, plan, a, today) {
   const ranked = ["min", "max"].includes(plan.measure.fn);
   const rows = (ranked ? [] : await AQ.listRows(db.orgId, { ...plan, groupBy: null }, today, { limit: 5000 })).filter(r => r.donor_id)
-    .map(r => ({ donorId: r.donor_id, name: r.name, cents: Math.round(Number(r.amount || 0) * 100), gifts: plan.entity === "gifts" ? Number(r.detail_n) || 1 : null }));
+    .map(r => ({ donorId: r.donor_id, name: r.name, cents: require("../money/cents").storedCentsOr0(r.amount), gifts: plan.entity === "gifts" ? Number(r.detail_n) || 1 : null }));
   if (!rows.length) return null;
   const firstRow = new Map();
   for (const r of rows) {
@@ -107,4 +118,4 @@ async function askPeople(AQ, db, plan, a, today) {
   };
 }
 
-module.exports = { fold, note, groupsOf, idsOnce, giftsWords, listOnce, askPeople };
+module.exports = { fold, note, groupsOf, idsOnce, giftsWords, apart, listOnce, askPeople };

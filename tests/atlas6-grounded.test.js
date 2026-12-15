@@ -332,9 +332,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const rep9 = await api("GET", "/reports/top-donors", tok9);
   const usd9 = n => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
   const want9 = new Map((rep9.body.rows || []).map(r => [r.id, `${usd9(r.total)} this year`]));
-  const topBad = ((top9 && top9.answer.people) || []).filter(p => want9.get(p.donorId) !== p.amount).map(p => `${p.name}: ${p.amount} vs ${want9.get(p.donorId)}`);
+  const topBad = ((top9 && top9.answer.people) || []).filter(p => want9.get(p.donorId) !== String(p.amount).replace(/, \d+ gifts?$/, "")).map(p => `${p.name}: ${p.amount} vs ${want9.get(p.donorId)}`);
   ok("§7 each top donor's figure is Reports > Top donors' for the year, labelled (Hugo: $30,080 this year, never his $80 last gift)",
-    !!top9 && top9.answer.people.length === want9.size && !topBad.length && top9.answer.people[0].amount === "$30,080 this year", topBad.length ? topBad : top9 && top9.answer.people);
+    !!top9 && top9.answer.people.length === want9.size && !topBad.length && top9.answer.people[0].amount === "$30,080 this year, 2 gifts", topBad.length ? topBad : top9 && top9.answer.people);
   // Item 5: the line the dialog says is the one shared line Settings and the Home Thread draw.
   const off9 = await ask9("How many lapsed donors do we have?");
   ok("§7 reading off: the dialog's line is shared/atlasReading.js's, the one Settings > Atlas and the Home Thread draw", off9.readingOff === (await import("../shared/atlasReading.js")).READING_OFF);

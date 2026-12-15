@@ -148,8 +148,8 @@ async function footProblems(ask, { api, q, org, tok, base, F, label }) {
   { const w = "Who gave this year?", r = await ask(tok, w, null, base), people = (((r.raw.lines || []).find(x => x.answer && x.answer.people) || {}).answer || {}).people || [];
     const names = people.map(p => p.name), amountOf = n => String((people.find(p => p.name === n) || {}).amount || "");
     if (names.length !== 4 || new Set(names).size !== names.length) say(w, names.join(", "), "four people, each once");
-    if (!amountOf("Ledger Marshwood").startsWith("$500 ") || !/ in 2 gifts$/.test(amountOf("Ledger Marshwood"))) say(`${w}, the person filed twice`, amountOf("Ledger Marshwood"), "$500 in 2 gifts");
-    if (!amountOf("Q407 Permutation Larkspur").startsWith("$87.50 ") || !/ in 5 gifts$/.test(amountOf("Q407 Permutation Larkspur"))) say(`${w}, the person with five gifts`, amountOf("Q407 Permutation Larkspur"), "$87.50 in 5 gifts"); }
+    if (!amountOf("Ledger Marshwood").startsWith("$500 ") || !/, 2 gifts$/.test(amountOf("Ledger Marshwood"))) say(`${w}, the person filed twice`, amountOf("Ledger Marshwood"), "$500 in 2 gifts");
+    if (!amountOf("Q407 Permutation Larkspur").startsWith("$87.50 ") || !/, 5 gifts$/.test(amountOf("Q407 Permutation Larkspur"))) say(`${w}, the person with five gifts`, amountOf("Q407 Permutation Larkspur"), "$87.50 in 5 gifts"); }
 
   // Home's Ask box gives the same figure, AI off and on.
   const { BASE } = require("../helpers");
