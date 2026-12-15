@@ -330,6 +330,9 @@ const SELF_REFUSING = [
   // FUNDRAISING-2 — the Fundraising walk org (real-shaped files) and its screenshots, on the LOCAL stack.
       // SWEEP-2 — the Donors, Data health and imports walk org (real-shaped files), on the LOCAL stack.
   "sweep2-walk-org",
+  // SPLIT-5 — imports every fixture into two LOCAL servers (main's and the branch's) and compares them, and the
+  // preload that gives both servers the same random ids.
+  "split5-import-diff", "split5-same-ids",
   // BUILD-75 B.1 — the route-inventory walker. BOOTS server.js (schema init
   // runs), so it hard-refuses any non-loopback DATABASE_URL outright.
   "build75-route-inventory", "seed-loadtest",

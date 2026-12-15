@@ -199,6 +199,7 @@ async function side() {
 }
 
 async function main() {
+  for (const k of ["main-base", "branch-base", "main-db", "branch-db"]) if (!/^(https?:\/\/|postgres(ql)?:\/\/[^@/]*@?)(localhost|127\.0\.0\.1)[:/]/.test(arg(k, ""))) throw new Error(`Refusing to run: --${k} must be localhost`);
   const work = arg("work", fs.mkdtempSync(path.join(os.tmpdir(), "split5-")));
   const run = n => new Promise((res, rej) => {
     const dir = path.join(work, n); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
