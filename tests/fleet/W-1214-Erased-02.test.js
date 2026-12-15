@@ -7,6 +7,7 @@
 // reads the figures Home and Reports read, and those leave erased people out. Red on main: Atlas counted 3 givers for 1.
 "use strict";
 const { api, ok, q } = require("../helpers");
+const { dayOffset } = require("../clock");
 const { freshOrg, run } = require("./lib/org");
 const { erase2Org } = require("../lib/erase2Fixture");
 const { assertSurfacesAgree } = require("../lib/surfacesAgree");
@@ -20,10 +21,11 @@ run(async () => {
     const got = await asked(text);
     ok(`Atlas, "${text}": ${want}`, got === want, got);
   }
-  const cold = await api("GET", `/figures/no-recent-meeting/rows?since=${f.lastYear}`, tok);
+  // since tomorrow: nobody can have been met, whatever hour this runs (the fixture's meeting is today at 16:00 UTC)
+  const cold = await api("GET", `/figures/no-recent-meeting/rows?since=${dayOffset(1)}`, tok);
   const everyone = (await q(`SELECT COUNT(*)::int AS n FROM donors d WHERE d.org_id=$1 AND ${require("../../shared/numbers/everyone").EVERYONE("d")}`, [ORG]))[0].n;
   ok("Everyone is the two people on file", everyone === 2, everyone);
-  ok("No meeting since last year is those two, never more than Everyone", cold.status === 200 && cold.body.totalRows === 2 && !f.erased.some(id => JSON.stringify(cold.body).includes(id)), JSON.stringify(cold.body).slice(0, 300));
+  ok("No meeting is those two, never more than Everyone", cold.status === 200 && cold.body.totalRows === 2 && !f.erased.some(id => JSON.stringify(cold.body).includes(id)), JSON.stringify(cold.body).slice(0, 300));
   const [m] = await q(`SELECT SUM(amount)::float AS m FROM gifts WHERE org_id=$1 AND date=$2`, [ORG, f.today]);
   const raised = await asked("How much have we raised this month?");
   ok("their gifts stay in the money: $115 this month", m.m === 115 && raised === 115, { m: m.m, raised });
