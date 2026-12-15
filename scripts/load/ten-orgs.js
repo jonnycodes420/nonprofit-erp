@@ -80,8 +80,15 @@ async function seed() {
     try { await pool.query("ANALYZE"); break; }
     catch (e) { if (e.code !== "40P01" || i >= 5) throw e; console.log(`  ANALYZE deadlocked with a background index build; trying again (${i})`); await new Promise(r => setTimeout(r, 2000 * i)); }
   }
+  console.log(await cleanPages(pool));
   console.log(`seeded ${ORGS.length} orgs in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
   await pool.end();
+}
+// LOAD-2: how much of the two big tables Postgres has marked clean. An index alone answers a read only where it has, and
+// the whole-org passes are 3 to 7 times slower where it hasn't (a per-person sum on 150,000 gifts: 197 ms or 1,468).
+async function cleanPages(pool) {
+  const { rows } = await pool.query(`SELECT relname, relpages, relallvisible FROM pg_class WHERE relname IN ('gifts', 'donors') AND relkind = 'r' ORDER BY 1`);
+  return "pages marked clean: " + rows.map(r => `${r.relname} ${r.relallvisible} of ${r.relpages}`).join(", ");
 }
 // What seedOrg leaves out: journeys (a cultivation plan with three steps for
 // one person in twenty), and the stored scores and rhythm every list reads.
@@ -152,7 +159,8 @@ const OTHER_REPORTS = ["giving-summary", "deposits", "non-cash", "by-group", "sy
   "annual", "solicitations", "bookkeeper", "grant-deadlines", "grant-restricted", "members-directory", "members-by-level",
   "members-expiring", "members-lapsed", "members-new-renewed", "membership-revenue", "p2p-fundraisers", "p2p-teams"];
 // The reports served from the per-org store (server/reports/storedReports.js KEYS, and giving-summary).
-const STORED_REPORTS = ["retention", "annual", "sybunt", "three-year", "year-over-year", "giving-summary"];
+// LOAD-2: LYBUNT, the bookkeeper's gifts, Deposits and Non-cash are stored now too, so they are warmed with the others.
+const STORED_REPORTS = ["retention", "annual", "sybunt", "three-year", "year-over-year", "giving-summary", "lybunt", "bookkeeper", "deposits", "non-cash"];
 const pick = (arr, r) => arr[Math.floor(r() * arr.length)];
 const routeOf = (path) => (/\/bundle\?/.test(path) ? path.split("?")[0] + (path.includes(encodeURIComponent("/status")) ? " (above the fold)" : " (below the fold)") : path.split("?")[0]).replace(/\/org_ten\d+_[a-z]+\d+/g, "/:id").replace(/\/(d|g|i|t)_[0-9a-f]{8,}/g, "/:id");
 

@@ -70,8 +70,21 @@ async function patternOf(query, orgId, donorId, except = null) {
            orgGifts: r && r.gifts != null ? Number(r.gifts) : 0 };
 }
 
+// LOAD-2 item 3 · ANSWERED FROM ONE GIFT, NOT EVERY GIFT. farOutside asks nothing of a gift under ORG_TIMES the org's
+// largest, so one live money gift above a tenth of this one settles it. patternOf reads every gift the org has, three
+// times (788 of the 815 ms of recording a gift on a 25,000-person org), and now runs only for a gift that may be asked about.
+async function withinPattern(query, orgId, cents, except = null) {
+  const c = Math.abs(Number(cents) || 0);
+  const r = await query(   // the first bound is for the (org_id, amount) index; the second is farOutside's own test, in cents
+    `SELECT 1 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = ? AND g.amount > ?::numeric AND ROUND(100 * g.amount) * ${ORG_TIMES} > ?::numeric AND ${MONEY("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?) LIMIT 1`,
+    [orgId, String(Math.max(0, c / (100 * ORG_TIMES) - 0.01)), String(c), except, except]);
+  return r.length > 0;
+}
+
 // The form's question, or null: { code, sentence } for a 409.
 async function askFor(query, { orgId, donorId, cents, except = null }) {
+  if (await withinPattern(query, orgId, cents, except)) return null;
   const p = await patternOf(query, orgId, donorId, except);
   const f = farOutside({ cents, ...p });
   return f ? { error: "far_outside", code: "far_outside", sentence: sentence(f), ...p } : null;

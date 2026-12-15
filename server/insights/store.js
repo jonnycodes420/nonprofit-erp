@@ -35,6 +35,7 @@
 "use strict";
 const { query, run } = require("../../db");
 const JQ = require("../jobs/jobQueue");
+const PP = require("./peopleParts");   // LOAD-2: the answer cut up by person
 
 const BUILD_DEBOUNCE_MS = () => Number(process.env.INSIGHTS_BUILD_DEBOUNCE_MS ?? 1500);
 const TEST_WAIT_MS = () => Number(process.env.INSIGHTS_TEST_WAIT_MS ?? 30000);
@@ -54,6 +55,7 @@ function ensure() {
         PRIMARY KEY (org_id, as_of))`);
     // SECURE-3: locked like every public table (dbLock re-checks on each boot).
     await query(`ALTER TABLE stored_insights ENABLE ROW LEVEL SECURITY`);
+    await PP.ensure();
     await require("./deckMoves").ensureColumn();   // MOPUP-3
   })().catch(e => { ready = null; throw e; }));
 }
@@ -80,9 +82,13 @@ async function build(orgId, asOf = null) {
   const ms = Date.now() - t0;
   // MOPUP-3: the deck's move count beside the body, for Home's first paint on a phone (deckMoves.js).
   const moves = require("./deckMoves").countOf(result);
-  await run(`INSERT INTO stored_insights (org_id, as_of, fingerprint, body, built_at, ms, deck_moves) VALUES (?,?,?,?,NOW(),?,?)
-             ON CONFLICT (org_id, as_of) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, body = EXCLUDED.body, built_at = NOW(), ms = EXCLUDED.ms, deck_moves = EXCLUDED.deck_moves`,
-    [orgId, day, key, body, ms, moves]);
+  // LOAD-2: the answer and its parts by person, one statement, so a part's built_at is the answer's or it isn't read.
+  const pieces = PP.cut(result), P = PP.insertSql(pieces);
+  await run(`WITH main AS (INSERT INTO stored_insights (org_id, as_of, fingerprint, body, built_at, ms, deck_moves) VALUES (?,?,?,?,NOW(),?,?)
+             ON CONFLICT (org_id, as_of) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, body = EXCLUDED.body, built_at = NOW(), ms = EXCLUDED.ms, deck_moves = EXCLUDED.deck_moves
+             RETURNING org_id, as_of, built_at) ${P.sql}`,
+    [orgId, day, key, body, ms, moves, ...P.args]);
+  await PP.tidy(orgId, day, pieces.length - 1, asOf ? "" : shiftDay(day, -KEEP_DAYS));
   if (!asOf) await run(`DELETE FROM stored_insights WHERE org_id = ? AND as_of < ?`, [orgId, shiftDay(day, -KEEP_DAYS)]);
   stats.builds++; stats.lastMs = ms;
   return { orgId, asOf: day, ms, bytes: body.length };
@@ -141,7 +147,32 @@ async function storedRow(orgId, day) {
 
 // THE READ. { result, stale, preparing, sentence? }. `waitMs`: how long to wait
 // for a queued build to land (0 in production reads).
-async function read(orgId, asOf, { waitMs = 0, explicitDay = false } = {}) {
+async function read(orgId, asOf, opts = {}) {
+  const { row, stale } = await current(orgId, asOf, opts);
+  return answer(row, stale, row && await parsed(orgId, row));
+}
+// LOAD-2: some people's lines of it, read from their parts ({ ...read's, result: peopleParts.shape }).
+async function readPeople(orgId, asOf, ids, opts = {}) {
+  const { row, stale } = await current(orgId, asOf, opts);
+  if (!row || !ids.length) return answer(row, stale, row && PP.fromParts([{ people: {} }], []));
+  const bodies = await PP.partsFor(orgId, row, ids);
+  if (bodies) return answer(row, stale, PP.fromParts(bodies, ids));
+  stats.wholeReads++;
+  const whole = await parsed(orgId, row);
+  return answer(row, stale, whole && PP.fromWhole(whole, ids));
+}
+// LOAD-2: the answer without its cards and units (Home's read of the deck).
+async function readHead(orgId, asOf, opts = {}) {
+  const { row, stale } = await current(orgId, asOf, opts);
+  return answer(row, stale, row && (await PP.headOf(orgId, row) || await parsed(orgId, row)));
+}
+function answer(row, stale, result) {
+  if (!result) { stats.preparing++; return { result: null, stale: false, preparing: true, sentence: PREPARING }; }
+  stats.reads++;
+  return { result, stale, preparing: false, builtAt: row.built_at, builtFrom: row.built_from };
+}
+// The stored answer's row and whether it is stale, asking for a build when it is.
+async function current(orgId, asOf, { waitMs = 0, explicitDay = false } = {}) {
   let key = await fingerprint(orgId);
   let row = await storedRow(orgId, asOf);
   const fresh = r => !!r && r.as_of === asOf && r.fingerprint === key;
@@ -163,10 +194,7 @@ async function read(orgId, asOf, { waitMs = 0, explicitDay = false } = {}) {
       }
     }
   }
-  const result = row && await parsed(orgId, row);
-  if (!result) { stats.preparing++; return { result: null, stale: false, preparing: true, sentence: PREPARING }; }
-  stats.reads++;
-  return { result, stale: !fresh(row), preparing: false, builtAt: row.built_at, builtFrom: row.built_from };
+  return { row, stale: !fresh(row) };
 }
 
 // After her click on an Insights button: queue the build now and wait for it
@@ -175,6 +203,6 @@ async function refreshAndWait(orgId, asOf, { waitMs = Number(process.env.INSIGHT
   return read(orgId, asOf, { waitMs, explicitDay }).catch(e => { console.error("[insights] refresh:", e.message); return null; });
 }
 
-const stats = { builds: 0, lastMs: null, reads: 0, staleReads: 0, preparing: 0 };
+const stats = { builds: 0, lastMs: null, reads: 0, staleReads: 0, preparing: 0, wholeReads: 0 };
 
-module.exports = { ensure, fingerprint, build, schedule, read, refreshAndWait, stats, PREPARING, TEST_WAIT_MS };
+module.exports = { ensure, fingerprint, build, schedule, read, readPeople, readHead, refreshAndWait, stats, PREPARING, TEST_WAIT_MS };

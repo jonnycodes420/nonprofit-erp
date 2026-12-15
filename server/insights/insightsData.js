@@ -127,13 +127,27 @@ async function insightsFor(orgId, asOf, { explicitDay = false } = {}) {
   const wait = String(process.env.TEST_MODE || "") === "1" ? STORE.TEST_WAIT_MS() : 0;
   return STORE.read(orgId, asOf, { waitMs: wait, explicitDay });
 }
+// LOAD-2: the same read for some people only (peopleParts.js: their units and moves), and for the deck alone.
+const waitOf = STORE => (String(process.env.TEST_MODE || "") === "1" ? STORE.TEST_WAIT_MS() : 0);
+async function insightsForPeople(orgId, asOf, ids, { explicitDay = false } = {}) {
+  const STORE = require("./store");
+  return STORE.readPeople(orgId, asOf, ids, { waitMs: waitOf(STORE), explicitDay });
+}
+async function insightsDeck(orgId, asOf, { explicitDay = false } = {}) {
+  const STORE = require("./store");
+  return STORE.readHead(orgId, asOf, { waitMs: waitOf(STORE), explicitDay });
+}
 // donorId -> { rung, status, planned, signals } for the list and the profile
 // (empty while the org's first Insights are being prepared)
-async function ladderMap(orgId, asOf) {
+async function ladderMap(orgId, asOf, ids = null) {
+  if (ids) {   // LOAD-2: a page's people, from their parts
+    const p = (await insightsForPeople(orgId, asOf, ids)).result;
+    return new Map(p ? ids.filter(id => p.unitOf(id)).map(id => [id, p.unitOf(id)]) : []);
+  }
   const r = (await insightsFor(orgId, asOf)).result;
   const out = new Map();
   if (r) for (const u of r.units) for (const id of u.ids) out.set(id, u);
   return out;
 }
 
-module.exports = { rowsFor, fingerprint, computeFor, insightsFor, ladderMap };
+module.exports = { rowsFor, fingerprint, computeFor, insightsFor, insightsForPeople, insightsDeck, ladderMap };

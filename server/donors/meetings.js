@@ -46,13 +46,16 @@ const ORG_TODAY = alias => `TO_CHAR(NOW() AT TIME ZONE ${TZ_OF(alias)}, 'YYYY-MM
 //   eachPerson  without a donor, one row per person on a calendar meeting
 //           (for "when did we last meet each person"); otherwise a calendar
 //           meeting is one row, under the first person on it
+//   people  with eachPerson: only these people's meetings (LOAD-2: the profile asked for every meeting the org
+//           held in two years to show one person's); a calendar meeting still gives a row per person on it
 // Returns { sql, args } for a subquery with columns:
 //   id, kind ('calendar'|'logged'), donor_id, title, note, date, starts_at,
 //   ends_at, location, staff_id, who, held, interaction_type
-function meetingsSql(orgId, { donor = null, staff = null, from = null, to = null, held = null, eachPerson = false } = {}) {
+function meetingsSql(orgId, { donor = null, staff = null, from = null, to = null, held = null, eachPerson = false, people = null } = {}) {
   const ca = [orgId], ia = [orgId];
   let wc = "", wi = "";
   if (donor) { wc += " AND ? = ANY(c.person_ids)"; ca.push(donor); wi += " AND i.donor_id = ?"; ia.push(donor); }
+  if (people) { wc += " AND c.person_ids && ?::text[]"; ca.push(people); wi += " AND i.donor_id = ANY(?::text[])"; ia.push(people); }
   if (staff) { wc += " AND c.owner_user_id = ?"; ca.push(staff); wi += " AND i.created_by = ?"; ia.push(staff); }
   if (from) { wc += ` AND ${CAL_DATE} >= ?`; ca.push(from); wi += " AND i.date >= ?"; ia.push(from); }
   if (to) { wc += ` AND ${CAL_DATE} <= ?`; ca.push(to); wi += " AND i.date <= ?"; ia.push(to); }
@@ -156,7 +159,7 @@ async function lastContactsFor(orgId, donorIds) {
   const out = new Map();
   if (!ids.length) return out;
   const { EVENT_CAME } = require("../../shared/numbers/events");
-  const m = meetingsSql(orgId, { held: true, eachPerson: true });
+  const m = meetingsSql(orgId, { held: true, eachPerson: true, people: ids });
   const [talk, came, met] = await Promise.all([query(
     `SELECT DISTINCT ON (i.donor_id) i.donor_id, i.type, 'logged' AS kind, LEFT(i.date, 10) AS date
        FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id

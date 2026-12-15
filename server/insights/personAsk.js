@@ -10,7 +10,6 @@
 // and gives no amount. Only a person with no move falls back to engagement.suggestedAsk,
 // which also keeps the monthly ask ("ask about monthly giving") it alone sizes.
 "use strict";
-const I = require("./insights");
 const D = require("./insightsData");
 
 // The move's ask in engagement.suggestedAsk's shape, so every screen can show either.
@@ -39,12 +38,12 @@ async function changedSince(query, orgId, donorIds, since) {
 // donorId -> the ask (or null), for several people, from one read of the org's Insights.
 async function asksFor(query, orgId, donorIds, asOf) {
   const out = new Map();
-  const got = await D.insightsFor(orgId, asOf).catch(() => ({ preparing: true }));
+  const got = await D.insightsForPeople(orgId, asOf, donorIds).catch(() => ({ preparing: true }));
   if (got.preparing || !got.result) return { preparing: true, asks: out };
   const moved = got.stale ? await changedSince(query, orgId, donorIds, got.builtFrom || got.builtAt).catch(() => new Set(donorIds)) : new Set();
   for (const id of donorIds) {
     if (moved.has(id)) continue;
-    const m = I.nextMoveFor(got.result, id);
+    const m = got.result.moveOf(id);
     if (m) out.set(id, { move: m, ask: askOfMove(m) });
   }
   return { preparing: false, asks: out };
