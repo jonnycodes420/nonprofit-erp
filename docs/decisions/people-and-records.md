@@ -782,7 +782,8 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
 - **A name typed on a row is still a name:** `grants.funder` (`GRANT_TYPED`, `hideErasedFunders`), `auction_bidders`
   (`BIDDER`), `peer_fundraisers` (`FUNDRAISER_NAME`).
 - **Nothing opens for them.** `steward_erased_stays_closed` (`server/db/ddl/builds/2026-12-15-erase2.js`) stores a task,
-  Thread step, thank-you, milestone draft or journey inserted for an erased person closed, by `system:erase-2`. Rows from
-  before: `scripts/ops/erase2-open-work.js`.
+  Thread step, thank-you, milestone draft or journey inserted for an erased person closed, by `system:erase-2`. It reads the
+  person `FOR KEY SHARE`, so it waits for an erasure still being saved (ERASE-2b); don't make that a plain read. Rows from
+  before: `scripts/ops/erase2-open-work.js`, which also takes their words out.
 - **A stored answer names people too.** Anything cached (Home's deck) has erasures in its fingerprint and filters on read.
 - **The guard:** `erased-name` in arch-check (`node scripts/ci/erased-name.js [file]` lists the lines). It only goes down.

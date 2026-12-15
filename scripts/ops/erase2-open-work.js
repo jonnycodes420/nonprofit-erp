@@ -12,6 +12,7 @@
 //   journeys          journeys still running
 //   grant_tasks       open tasks (a grant's deadline, a report) whose title holds an erased funder's stored name:
 //                     the task stays open and its title reads "Anonymous funder"
+// Closing one also takes its words out (a draft can still open "Dear" and the old name): ERASE-2b.
 // The money (gifts, pledges, receipts, ledger) is never touched: the books keep it.
 //
 // Dry run by default, in one READ ONLY transaction. --apply runs in one transaction, by `system:erase-2`, with one audit
@@ -27,17 +28,17 @@
 const crypto = require("crypto");
 const { Pool } = require("pg");
 const GP = require("../../shared/numbers/giftPerson");
-const { REASON } = require("../../server/db/ddl/builds/2026-12-15-erase2");
+const { REASON, TITLE } = require("../../server/db/ddl/builds/2026-12-15-erase2");
 
 const SKIP_ORGS = ["org_creo", "org_b72demo"];
 const ACTOR = { id: "system:erase-2", name: "Steward (erased people)" };
 const arg = name => { const a = process.argv.find(x => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : null; };
 
 const OPEN = {   // [table, what makes a row open, what closing it writes]
-  tasks: ["tasks", "COALESCE(x.done, 0) = 0 AND x.voided_at IS NULL", "done = 1, completed_at = NOW(), completed_by_name = 'Steward', closed_reason = $3, updated_at = NOW()"],
-  threads: ["threads", "x.closed_at IS NULL", "closed_at = NOW(), close_kind = 'dismissed', close_reason = $3"],
-  thank_yous: ["thank_you_drafts", "x.sent_at IS NULL AND x.skipped_at IS NULL", "skipped_at = NOW(), skipped_by = 'system:erase-2', skipped_by_name = 'Steward', retired_reason = 'erased'"],
-  drafts: ["milestone_drafts", "x.sent_at IS NULL AND x.archived_at IS NULL", "status = 'archived', archived_at = NOW(), archived_by = 'system:erase-2', archived_by_name = 'Steward'"],
+  tasks: ["tasks", "COALESCE(x.done, 0) = 0 AND x.voided_at IS NULL", `done = 1, completed_at = NOW(), completed_by_name = 'Steward', closed_reason = $3, updated_at = NOW(), title = '${TITLE}', notes = NULL`],
+  threads: ["threads", "x.closed_at IS NULL", `closed_at = NOW(), close_kind = 'dismissed', close_reason = $3, next_step_label = '${TITLE}', draft_note = NULL, followon_type = NULL, followon_label = NULL, followon_due = NULL`],
+  thank_yous: ["thank_you_drafts", "x.sent_at IS NULL AND x.skipped_at IS NULL", "skipped_at = NOW(), skipped_by = 'system:erase-2', skipped_by_name = 'Steward', retired_reason = 'erased', body = ''"],
+  drafts: ["milestone_drafts", "x.sent_at IS NULL AND x.archived_at IS NULL", "status = 'archived', archived_at = NOW(), archived_by = 'system:erase-2', archived_by_name = 'Steward', body = '', subject = ''"],
   journeys: ["cultivation_plans", "x.status = 'active'", "status = 'abandoned', closed_at = NOW(), end_reason = $3"],
 };
 const FIND = kind => `SELECT x.org_id, x.id, x.donor_id FROM ${OPEN[kind][0]} x JOIN donors d ON d.id = x.donor_id AND d.org_id = x.org_id

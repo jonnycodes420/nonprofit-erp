@@ -9,6 +9,7 @@
 //   §2  the gifts stay as anonymous gifts: in the file, the ledger and the month's money
 //   §3  people counts leave them out, the same on Atlas, Home, Reports and Donors; then the truth check
 //   §4  work that starts after the erasure is stored closed, by system:erase-2
+//   §4b work that lands while the erasure is being saved (ERASE-2b)
 //   §5  scripts/ops/erase2-open-work.js: the dry run counts and writes nothing; --apply closes; twice finds nothing
 //   §6  in the browser: Home, Tasks, Calendar, Reports comparison, Donors
 //
@@ -19,8 +20,9 @@
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
+const { Client } = require("pg");
 const { api, ok, q, browserLegOrSkip } = require("./helpers");
-const { freshOrg, run, PASSWORD, wait } = require("./fleet/lib/org");
+const { freshOrg, run, person, give, PASSWORD, wait } = require("./fleet/lib/org");
 const { erase2Org, surfaces, leak, NAMED } = require("./lib/erase2Fixture");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const { DIST } = require("./lib/dist");
@@ -75,6 +77,30 @@ run(async () => {
   const [late] = await q(`SELECT t.done, t.title, (h.closed_at IS NOT NULL) AS closed, h.next_step_label AS step FROM tasks t, threads h WHERE t.id='t_e2_late' AND h.id='th_e2_late'`);
   ok("§4 a task and a Thread step that land after the erasure are stored closed, with no name", late.done === 1 && late.closed && !NAMED.test(late.title + late.step), late);
 
+  // ERASE-2b: work that lands WHILE the erasure is being saved. On staging a thank-you landed 66 ms after the erasure
+  // began and before it was saved, so it was kept open, "Dear ..." and all. Here the erasure is held open on purpose.
+  const live = await person(tok, "Tobias Fennimore"), giftLive = await give(tok, live, { amount: 1, date: f.lastYear });
+  await wait(900);
+  for (const t of ["thank_you_drafts", "tasks", "threads"]) await q(`DELETE FROM ${t} WHERE org_id=$1 AND donor_id=$2`, [ORG, live]);
+  const held = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });
+  await held.connect();
+  let saved = false, landedFirst = 0;
+  try {
+    await held.query("BEGIN"); await held.query(`SELECT id FROM donors WHERE id=$1 FOR UPDATE`, [live]);
+    const after = p => p.then(() => { if (!saved) landedFirst++; });
+    const during = [
+      after(q(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body) VALUES ('ty_e2b',$1,$2,$3,'Dear Tobias, thank you.')`, [ORG, live, giftLive])),
+      after(q(`INSERT INTO tasks (id,org_id,donor_id,title,due,done,created_by,created_by_name) VALUES ('t_e2b',$1,$2,'Thank Tobias Fennimore',$3,0,'system:test','test')`, [ORG, live, f.today])),
+      after(q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,owner_id,owner_name,created_by) VALUES ('th_e2b',$1,$2,'call','Thank Tobias',$3,$3,$4,'x','system:test')`, [ORG, live, f.today, `u_${ORG}`])),
+    ];
+    await wait(600);
+    await held.query(`UPDATE donors SET name='Erased person', erased_at=NOW() WHERE id=$1`, [live]);
+    saved = true; await held.query("COMMIT"); await Promise.all(during);
+  } finally { await held.end(); }
+  const [race] = await q(`SELECT y.skipped_at IS NOT NULL AS ty, y.body, t.done, t.title, h.closed_at IS NOT NULL AS th, h.next_step_label AS step FROM thank_you_drafts y, tasks t, threads h WHERE y.id='ty_e2b' AND t.id='t_e2b' AND h.id='th_e2b'`);
+  ok("§4b a thank-you, a task and a Thread step that land while the erasure is being saved wait for it, then are stored closed with no name",
+    landedFirst === 0 && race.ty && race.done === 1 && race.th && !NAMED.test(race.body + race.title + race.step), { landedFirst, race });
+
   // §5
   const script = (...a) => execFileSync(process.execPath, [path.join(__dirname, "..", "scripts/ops/erase2-open-work.js"), `--org=${ORG}`, ...a], { encoding: "utf8", env: process.env });
   const open = async () => (await q(`SELECT (SELECT COUNT(*)::int FROM tasks WHERE org_id=$1 AND donor_id=ANY($2) AND COALESCE(done,0)=0 AND voided_at IS NULL) AS tasks,
@@ -85,6 +111,9 @@ run(async () => {
     && !NAMED.test(dry) && JSON.stringify(await open()) === JSON.stringify(was), { was, dry });
   const did = script("--apply"), now = await open();
   ok("§5 --apply closes all of it and leaves the money", now.tasks + now.threads + now.thanks === 0 && /^applied: /m.test(did), { now, did });
+  const [words] = await q(`SELECT (SELECT string_agg(title||COALESCE(notes,''),' ') FROM tasks WHERE org_id=$1 AND donor_id=ANY($2)) || (SELECT string_agg(next_step_label||COALESCE(draft_note,''),' ') FROM threads WHERE org_id=$1 AND donor_id=ANY($2))
+      || (SELECT string_agg(body,' ') FROM thank_you_drafts WHERE org_id=$1 AND donor_id=ANY($2)) AS w`, [ORG, f.erased]);
+  ok("§5 and takes the old name out of what it closes", !NAMED.test(words.w), words);
   const [al] = await q(`SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND user_id='system:erase-2' AND action='closed'`, [ORG]);
   ok("§5 each close is in the audit log, by system:erase-2", al.n >= was.tasks + 2, al);
   ok("§5 run again, it finds nothing", /dry run: tasks 0, threads 0, thank_yous 0, drafts 0, journeys 0, grant_tasks 0\./.test(script()));
