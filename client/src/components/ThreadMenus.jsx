@@ -4,7 +4,7 @@
 // today") and Put it on my calendar. Moved verbatim (BUILD-81, BUILD-94).
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
-import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
+import { downloadFile } from "../lib/downloadLater";   // HOUSE-2: it always says what happened
 import { T } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { DISMISS_REASONS, addCivilDays } from "../../../shared/threadShape";
