@@ -197,9 +197,9 @@ async function dismissedKeys(orgId, kind) {
 // health (shared/nearNames.js). It is an ES module, so it is loaded once here
 // and handed to the pure rules.
 const NN = () => import("../shared/nearNames.js");
-async function pairsAndFamilies(orgId, people) {
+async function pairsAndFamilies(orgId, people, { sure = false } = {}) {
   const { nearDuplicate } = await NN();
-  return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate,
+  return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate, sure,
     dismissed: await dismissedKeys(orgId, "pair"), familiesDismissed: await dismissedKeys(orgId, "family"),
     linked: new Set((await query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id = ? AND relationship_type IN ('spouse', 'partner')`, [orgId]))
       .map(r => (r.donor_id_a < r.donor_id_b ? `${r.donor_id_a}|${r.donor_id_b}` : `${r.donor_id_b}|${r.donor_id_a}`))) });
@@ -1451,7 +1451,7 @@ const SQ = { app, query, run, runTx, withTransaction, requireAuth, checkWriteAcc
 require("../server/dataHealth/suggestionRoutes").mount(SQ);
 module.exports.suggestionsFor = SQ.suggestionsFor;   // DATA-1 item 2: the import receipt's count
 require("../server/atlas/sameName").readPairsWith(async orgId =>   // ATLAS-26: Atlas's lists group by the pairs Data Health is sure of.
-  (await duplicatePairs(orgId, await livePeople(orgId))).filter(p => p.confidence === "high"));   // one that only shares a name may be two people
+  (await pairsAndFamilies(orgId, await livePeople(orgId), { sure: true })).pairs.filter(p => p.confidence === "high"));   // one that only shares a name may be two people
 module.exports.afterImport = afterImport;
 module.exports.recheckSoon = recheckSoon;
 module.exports.runDataHealth = runDataHealth;

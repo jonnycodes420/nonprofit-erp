@@ -35,6 +35,14 @@ run(async () => {
     const of = n => rows.filter(p => p.name === n);
     ok(`${what} has each person once, with their total`, rows.length === 4 && a.peopleCount === 4 && of("Ledger Marshwood").length === 1 && of("Ledger Marshwood")[0].cents === 70000 && of("Wren Tolliver").length === 1 && of("Wren Tolliver")[0].cents === 6000, rows);
   }
+  // The lists compare people on a shared email, phone or address only (findPairs sure: true). Those are all of Data Health's high pairs.
+  const DH = require("../../server/dataHealth/dataHealth"), { nearDuplicate: near } = await import("../../shared/nearNames.js");
+  const P = (id, name, x = {}) => ({ id, org_id: "o", name, gift_count: 1, first_gift_date: today, last_gift_date: today, ...x });
+  const home = { address: "12 Lantern Row", city: "Midway", state: "KY", zip: "40347" };
+  const folk = [P("a", "Ada Marsh", { email: "x@f.invalid" }), P("b", "Ada Marsh", { email: "x@f.invalid" }), P("c", "Bo Teller", { phone: "859-555-0142" }), P("d", "Bo Teller", { phone: "(859) 555-0142" }),
+    P("e", "Cy Penn", home), P("f", "Cy Penn", home), P("g", "Di Roe", { email: "g@f.invalid" }), P("h", "Di Roe", { email: "h@f.invalid" }), P("i", "Ed Vane", { household_id: "hh" }), P("j", "Ed Vane", { household_id: "hh" })];
+  const keys = o => DH.findPairs(folk, { orgId: "o", near, ...o }).pairs.filter(x => x.confidence === "high").map(x => x.key).sort().join();
+  ok("the quick comparison finds every high pair Data Health does", keys({ sure: true }) === keys({}) && keys({}).split(",").length === 3, { sure: keys({ sure: true }), all: keys({}) });
   const opened = await api("GET", `/atlas/actions/${r.lines[0].id}/list`, tok);
   ok("Open list opens the same rows", opened.status === 200 && opened.body.count === people.length, opened.body);
 });
