@@ -439,7 +439,7 @@
    {
     "h": "Download the list",
     "steps": [
-     "Click \"Download PDF\" beside the Members heading for the list as it shows, with the same filter and order: each member, their level, status, when they joined and when it expires.",
+     "Click \"Download PDF\" beside the Members heading for the list as it shows, with the same filter and order: each member, their level, status, when they joined and when it expires, or the day it was canceled.",
      "\"Directory CSV\" gives the member directory as a spreadsheet."
     ]
    },
@@ -620,6 +620,13 @@
     "steps": [
      "Click the number of health details held back this month. Each one shows who and when, never what.",
      "A held sentence is replaced on the stored email with the line \"Mentioned a health matter. Open it in your mailbox.\""
+    ]
+   },
+   {
+    "h": "See what Atlas and AI send",
+    "steps": [
+     "The card \"Atlas and AI\" lists what Atlas and Steward's other AI features send to Anthropic, an AI company, and says that a voice recording goes to OpenAI to be turned into text.",
+     "It also says whether AI is on for your organization. An admin can click \"Turn it off in Your Data\", which opens the one switch for all of it. With AI off, none of it is sent."
     ]
    },
    {
