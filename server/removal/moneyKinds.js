@@ -14,7 +14,7 @@
 //   choice(att)       two ways forward, e.g. keep a grant's gift on the funder
 //   ownerOrAdmin      the person who entered it, or an admin (gifts, pledges, grants)
 "use strict";
-const { formatCentsPlain: usd } = require("../money/money");
+const { formatCentsPlain: usd } = require("../money/cents");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const hoursDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[+m[2] - 1]} ${+m[3]}, ${m[1]}` : String(d || ""); };
 const hoursWords = r => `${Number(r.hours)} ${Number(r.hours) === 1 ? "hour" : "hours"}`;

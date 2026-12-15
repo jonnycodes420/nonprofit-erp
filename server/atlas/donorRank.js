@@ -15,9 +15,9 @@
 //                biggestDonor.js makes), unless a period is named (then the period's readers answer).
 // Each answer says its filter in words ("lifetime giving of $1,000 or more").
 "use strict";
-const { storedCentsOr0 } = require("../money/money");
+const { storedCentsOr0 } = require("../money/cents");
 const SAME = require("./sameName");   // ATLAS-19 item 2
-const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
+const usd = c => require("../money/cents").formatCentsPlain(Math.round(c || 0));
 const tidy = s => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[?.!]+\s*$/, "").replace(/\s+/g, " ").trim();
 
 const WHO = "(?:which|what|who|list|show(?: me)?|find|give me|how many)\\s+(?:of\\s+)?(?:our\\s+|the\\s+|my\\s+|all\\s+)?(?:donors?|people|supporters|givers|funders|folks)?";

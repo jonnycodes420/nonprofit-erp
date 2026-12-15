@@ -380,13 +380,13 @@ __share({ TL });
 // of storage goes through here, and nothing else in this file converts between
 // dollars and cents. See money.js for why the eight Math.round() sites this
 // replaces were each a chance to be wrong in the same direction.
-const { toCents, toDollars, parseMoneyOrThrow, hasCents } = require("../money/money");
+const { toCents, toDollars, parseMoneyOrThrow, hasCents } = require("../money/cents");
 // SPLIT-2 end
 __share({ toCents, toDollars, parseMoneyOrThrow, hasCents });
 // SPLIT-2 server.js piece 52
 // The same seam, as a namespace — BUILD-87 Part 1's stored-import invariant
 // reads several of its helpers at once and naming them one by one buys nothing.
-const money = require("../money/money");
+const money = require("../money/cents");
 // SPLIT-2 end
 __share({ money });
 // SPLIT-2 server.js piece 53

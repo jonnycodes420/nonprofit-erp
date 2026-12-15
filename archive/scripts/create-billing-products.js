@@ -22,11 +22,11 @@
 // Usage (TEST first — always). Prefers STRIPE_BILLING_SECRET_KEY (the platform-
 // billing key), falling back to STRIPE_SECRET_KEY — so it provisions prices with
 // the SAME key the running server's billing client uses:
-//   STRIPE_BILLING_SECRET_KEY=sk_test_… node scripts/once/create-billing-products.js
+//   STRIPE_BILLING_SECRET_KEY=sk_test_… node archive/scripts/create-billing-products.js
 //   # then paste the printed STRIPE_PRICE_* lines into your env and redeploy
 //
 // Go-live (only after the full test-mode flow is green):
-//   STRIPE_BILLING_SECRET_KEY=sk_live_… node scripts/once/create-billing-products.js --live
+//   STRIPE_BILLING_SECRET_KEY=sk_live_… node archive/scripts/create-billing-products.js --live
 
 const { billingStripeKey } = require("../../server/billing/stripeKeys");
 const key = billingStripeKey();

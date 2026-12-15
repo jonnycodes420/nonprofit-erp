@@ -120,7 +120,7 @@ function stripeGuardLine(r, { intervalMin = 60, now = Date.now() } = {}) {
     const oldest = cw.reduce((m, d) => (d.ageMin != null && (m == null || d.ageMin > m) ? d.ageMin : m), null);
     const since = oldest != null ? ` (the oldest from ${day(now - oldest * 60000)})` : "";
     return { state: "degraded",
-      detail: `${plural(missing, "charge", "charges")} ${cw.length ? `of ${require("../money/money").formatCents(totalCents)} ` : ""}reached Stripe with no gift in Steward${since}; ${missing === 1 ? "it is" : "they are"} being looked at.${removedWords}` };
+      detail: `${plural(missing, "charge", "charges")} ${cw.length ? `of ${require("../money/cents").formatCents(totalCents)} ` : ""}reached Stripe with no gift in Steward${since}; ${missing === 1 ? "it is" : "they are"} being looked at.${removedWords}` };
   }
   return { state: "up", detail: removed ? `Every charge has its gift.${removedWords}` : null };
 }

@@ -7,7 +7,7 @@
 // same amount on the same day) and says what Lifetime would be if it is one gift, before she merges.
 "use strict";
 const { GIFT } = require("./money");
-const { storedCentsOr0 } = require("../../server/money/money");
+const { storedCentsOr0 } = require("../../server/money/cents");
 
 // [{ cents, date, a, b }]: an amount on a day both records hold, and how many times each holds it.
 async function sameGifts(query, orgId, a, b) {

@@ -6,7 +6,7 @@
 // that answer's own figure (its source and its period, kept on the answer) and says which period it used.
 "use strict";
 
-const usd = cents => require("../money/money").formatCentsPlain(cents || 0);
+const usd = cents => require("../money/cents").formatCentsPlain(cents || 0);
 const n = x => Number(x || 0).toLocaleString("en-US");
 const COUNT = /^(?:(?:and|so|ok(?:ay)?|then)[,\s]+)?(?:how many|what(?:'s| is| was) the (?:number|count) of|number of|count\b(?: of)?)\s+(gifts?|donations?|donors?|givers?|people|persons)(?:\s+(?:was|is|were|are|made up|in|behind|gave|gave to|made|did|does)(?:\s+(?:that|it|those|this|them|they|in it|that total|the total|to it))?)?(?:\s+(?:total|in all|altogether|then))?$/i;
 const tidy = s => String(s || "").replace(/[’]/g, "'").replace(/[?.!]+\s*$/, "").replace(/\s+/g, " ").trim();
@@ -33,7 +33,7 @@ async function countAnswer(what, prior, { orgId }) {
   const rows = await require("../figures").allRows(orgId, p.source, {}).catch(() => null);
   if (!rows) return { line: "I couldn't read the gifts behind my last answer just now, so I won't guess a count." };
   // The gifts behind the figure, counted (a refund row is not a gift); the dollars are the figure already said.
-  const { storedCentsOr0 } = require("../money/money");
+  const { storedCentsOr0 } = require("../money/cents");
   const counted = rows.filter(r => storedCentsOr0(r.amount) > 0);
   const gifts = counted.length;
   const donors = new Set(counted.map(r => r.donorId || r.countKey || `name:${r.name || r.detail || ""}`)).size;
@@ -78,7 +78,7 @@ async function personAnswer(mode, what, prior, { query, orgId }) {
   }
   const rows = await require("../figures").allRows(orgId, source, {}).catch(() => null);
   if (!rows) return { line: `I couldn't read ${p.name}'s gifts just now; their record has every one.`, link };
-  const { storedCentsOr0 } = require("../money/money");
+  const { storedCentsOr0 } = require("../money/cents");
   const shown = rows.slice(0, 8).map(r => { const c = storedCentsOr0(r.amount); return `${c < 0 ? `a ${usd(-c)} refund` : usd(c)}${r.date ? ` on ${require("../../shared/numbers/orgTime").formatCivil(String(r.date).slice(0, 10))}` : ""}`; });
   const more = rows.length > shown.length ? `, and ${n(rows.length - shown.length)} more on their record` : "";
   return { line: `${p.name}'s gifts, newest first: ${shown.join(", ")}${more}. That is ${same}`, answer, link };

@@ -171,7 +171,7 @@ async function connect(c, o, adminId) {
     [`gs_${o.slug}`, o.id, sealBag({ apiKey: `gb-load-${o.slug}` }, { aad: o.id })]);
 }
 
-// HARDEN-2: tests/perf-app.spec.js seeds its one org with this same seedOrg.
+// HARDEN-2: tests/perf-app.test.js seeds its one org with this same seedOrg.
 module.exports = { seedOrg, pool };
 if (require.main === module) (async () => {
   const t0 = Date.now();

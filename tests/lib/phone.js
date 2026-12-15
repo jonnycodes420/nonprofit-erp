@@ -1,5 +1,5 @@
 // tests/lib/phone.js: HARDEN-2. The phone the speed budgets are held to, in
-// one place (tests/perf-giving.spec.js, tests/perf-app.spec.js).
+// one place (tests/perf-giving.test.js, tests/perf-app.test.js).
 //
 // Lighthouse's mobile profile (Moto G Power) applied as Lighthouse's own
 // "devtools" throttling applies it, because Playwright throttles per request:

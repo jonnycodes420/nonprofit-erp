@@ -11,7 +11,7 @@
 // gift days (gaveFrom, gaveTo), each person's money in that window (shared/numbers/periodAmounts.js periodCents, the
 // rows Reports reads), not their lifetime. The window rides on the answer, so Atlas's list says the same amount.
 "use strict";
-const { storedCentsOr0 } = require("../money/money");
+const { storedCentsOr0 } = require("../money/cents");
 const MAX = 5000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = d => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;

@@ -22,7 +22,7 @@
 // This file holds no SQL. scripts/ci/arch-check.js `atlas-counts` keeps server/atlas/ from growing a
 // count query of its own.
 "use strict";
-const usd = cents => require("../money/money").formatCentsPlain(Math.round(cents || 0));
+const usd = cents => require("../money/cents").formatCentsPlain(Math.round(cents || 0));
 const n = x => Number(x || 0).toLocaleString("en-US");
 const plural = (k, one, many) => `${n(k)} ${Number(k) === 1 ? one : many}`;
 

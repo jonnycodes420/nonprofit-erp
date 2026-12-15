@@ -10,7 +10,7 @@
 // Pure: no database. Read by server/money/giftAudit.js (a gift as it is written) and by
 // scripts/ops/money3-audit-backfill.js (the online gifts written before), so both write the same row.
 "use strict";
-const { formatCentsPlain: usd, storedCentsOr0 } = require("./money");
+const { formatCentsPlain: usd, storedCentsOr0 } = require("./cents");
 
 function refWords(reference) {
   if (!reference) return "";

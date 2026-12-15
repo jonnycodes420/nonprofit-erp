@@ -58,7 +58,7 @@ const SLOT_DIR = process.env.AFFECTED_SLOT_DIR || `/tmp/steward-affected-${proce
 const TIMINGS = path.resolve(ROOT, flag("timings", process.env.SHARD_TIMINGS || ".generated/suite-timings.json"));
 // Files that every suite leans on: a change here makes every suite relevant.
 const BROAD = /^(db\.js|server\.js|auth\.js|tests\/helpers\.js|tests\/run-all\.sh|tests\/shard\.sh|package(-lock)?\.json|middleware\/.*|shared\/numbers\/.*)$/;
-const IGNORE = /^(_briefs\/|docs\/|audit\/|\.claude\/|.*\.md$)/;
+const IGNORE = /^(_briefs\/|archive\/|docs\/|audit\/|\.claude\/|.*\.md$)/;
 const TIERS = ["own", "import", "pin", "route", "name", "broad"];
 const GENERIC = new Set(["index", "utils", "util", "helpers", "helper", "shared", "server", "routes", "route", "test", "tests", "spec", "lib", "main", "config", "client", "src", "components", "pages", "scripts", "the", "and"]);
 

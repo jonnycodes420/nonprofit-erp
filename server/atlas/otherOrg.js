@@ -82,7 +82,7 @@ async function run(st, { query, orgId }) {
   const ot = await require("./orgTotal").run({ kind: "period_total", period: { kind: "fiscal", said: "this fiscal year", arg: "this" } }, { query, orgId });
   const part = ot && ot.answer && ot.answer.parts && ot.answer.parts[0];
   if (!part) return { state: "refused", line: `${lead} ${ot && ot.line ? ot.line.replace(/^You\b/, mine) : ""}`.trim() };
-  const usd = c => require("../money/money").formatCentsPlain(Math.round(c));
+  const usd = c => require("../money/cents").formatCentsPlain(Math.round(c));
   return { state: "refused", line: `${lead} ${mine} raised ${usd(part.cents)} ${ot.answer.period.words}. That figure is ${mine}'s, not ${st.named}'s.`,
     link: ot.link, answer: ot.answer };
 }

@@ -16,7 +16,7 @@
 // walk's laptop was. Each number is the median of `runs`.
 //
 // Used by scripts/perf/page-ready.js (the before/after table) and
-// tests/perf-app.spec.js (the 2 s check). Fake fixtures only; sends nothing.
+// tests/perf-app.test.js (the 2 s check). Fake fixtures only; sends nothing.
 "use strict";
 const bcrypt = require("bcryptjs");
 
@@ -118,7 +118,7 @@ async function measurePages(browser, opts, { runs = 3, only = null } = {}) {
   return out;
 }
 
-// THE CHECK (tests/perf-app.spec.js). Each of the seven is ready under
+// THE CHECK (tests/perf-app.test.js). Each of the seven is ready under
 // READY_MS after a fresh sign-in, on the walk-sized org, median of `runs`,
 // strict on CI as on a laptop: no WARN. FLAKE-1's rule, same run: a page over
 // the bar is measured once more, saying why, and that reading is the one held

@@ -110,7 +110,7 @@ async function seed() {
   await clean();
   await seed();
   process.env.NUMBER_CHECK_PAUSE_MS = "0";
-  const NUM = require("../server/numbers/numbers");
+  const NUM = require("../server/numbers/screenTotals");
   const { checkOrg, countLine } = require("../scripts/ci/check-numbers");
   const direct = {};
   for (const o of ORGS) direct[o.id] = countLine(await checkOrg(o.id, { screens: NUM.screens, sample: 300 }));

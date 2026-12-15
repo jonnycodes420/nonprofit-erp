@@ -33,7 +33,7 @@ const SOURCE = { key: "gifts-all", params: {} };
 async function run(st, { query, orgId }) {
   const AG = require("../../shared/numbers/allGifts");
   const a = await AG.allGifts(query, orgId);
-  const usd = c => require("../money/money").formatCentsPlain(Math.round(c));
+  const usd = c => require("../money/cents").formatCentsPlain(Math.round(c));
   const gifts = `${a.n.toLocaleString("en-US")} ${a.n === 1 ? "gift" : "gifts"}`;
   // ATLAS-21 item 2: the basis she asked for, and the Counted line that says it (shared/numbers/refunds.js).
   const RF = require("../../shared/numbers/refunds");

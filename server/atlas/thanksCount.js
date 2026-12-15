@@ -14,7 +14,7 @@
 //           (shared/numbers/thankBacklog.js), since the day the org started with Steward (Home and Acknowledgments'
 //           window, reportHooks.thanksSince), and the same rule all time beside it when the two differ.
 "use strict";
-const MO = require("../money/money");
+const MO = require("../money/cents");
 const usd = c => MO.formatCentsPlain(Math.round(c || 0));
 const n = x => Number(x || 0).toLocaleString("en-US");
 const norm = t => String(t || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[?!.]+\s*$/, "").replace(/\bthank[- ]?you\b/g, "thank-you").replace(/\s+/g, " ").trim();

@@ -16,7 +16,7 @@
 //   GET /give/:orgSlug/confirmation?s=<checkout session id>
 "use strict";
 
-const { storedCents, toDollars, formatCents } = require("../money/money");
+const { storedCents, toDollars, formatCents } = require("../money/cents");
 const { stripeReceiptFor } = require("./stripeReceipt");
 const usd = cents => formatCents(cents || 0);
 // The gift's own reference, for when no receipt is issued yet (or the org does not email receipts).

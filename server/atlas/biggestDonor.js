@@ -10,9 +10,9 @@
 //   a period ("this year", "last fiscal year", "in 2025")   GET /reports/top-donors   Reports > Top donors
 // Neither read filters by kind: a person and an organization are both rows in `donors`, ranked by one figure.
 "use strict";
-const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
+const usd = c => require("../money/cents").formatCentsPlain(Math.round(c || 0));
 const n = x => Number(x || 0).toLocaleString("en-US");
-const { storedCentsOr0 } = require("../money/money");
+const { storedCentsOr0 } = require("../money/cents");
 
 const LEAD = /^(?:(?:and|so|ok(?:ay)?|hey|atlas)[,\s]+)?(?:who(?:'s| is| was| are| were)?|which (?:donor|person|supporter|giver|organi[sz]ation) (?:is|was|has been)|name)\s+(?:our|my|the)\s+(?:single\s+)?(?:biggest|largest|top|best|most generous|number one|#1|no\.? ?1)\s+(?:donor|giver|supporter|funder|contributor)\b(.*)$/;
 const MOST = /^(?:(?:and|so|ok(?:ay)?)[,\s]+)?who\s+(?:has\s+)?(?:given|gave|gives|donated|donates|contributed)\s+(?:us\s+)?(?:the\s+)?most(?:\s+money)?\b(.*)$/;

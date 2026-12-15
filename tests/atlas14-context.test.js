@@ -174,7 +174,7 @@ const cents = v => Math.round(Number(v) * 100);
     const picked = ["d_atl14_c0", "d_atl14_c1", "d_atl14_c2"];
     const { R } = await ask(admin, "How much have these 3 given?", { page: "donors", list: { ids: picked.concat(["d_atl14_c3"]), selectedIds: picked } });
     const want = (await q(`SELECT ROUND(SUM(total_giving)*100)::bigint AS c FROM donors WHERE id = ANY($1::text[])`, [picked]))[0].c;
-    const money = require("../server/money/money");
+    const money = require("../server/money/cents");
     ok("§6 \"these 3\" are the rows picked, and their Lifetime is the Donors list's own, added", /^The 3 people you picked have given /.test((R.lines[0] || {}).line || "") && R.lines[0].line.includes(money.formatCentsPlain(Number(want))), R.lines.map(l => l.line));
     const p = { from: "2026-01-01", to: today, fund: "f_atl14_gen" };
     const live = await figure(admin, p);

@@ -116,7 +116,7 @@ async function facetLine(key, { get, query, orgId, role }) {
       const o = await require("./orgTotal").run({ kind: "period_total", period }, { query, orgId });
       const part = o && o.answer && o.answer.parts && o.answer.parts[0];
       if (!part) return o && o.line && !/couldn't/.test(o.line) ? { label, line: `${label}: ${firstSentence(o.line)}` } : cant;
-      const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
+      const usd = c => require("../money/cents").formatCentsPlain(Math.round(c || 0));
       return { label, line: `${label}: ${usd(part.cents)} ${o.answer.period.words}.`, link: o.link };
     }
     if (key.startsWith("money:")) {
@@ -125,7 +125,7 @@ async function facetLine(key, { get, query, orgId, role }) {
       const part = o && o.answer && o.answer.parts && o.answer.parts[0];
       const lab = `Money ${o && o.answer && o.answer.period ? String(o.answer.period.words).replace(/\s*\([^)]*\)\s*$/, "") : said}`;
       if (!part) return o && o.line ? { label: lab, line: `${lab}: ${firstSentence(o.line)}`, cant: /couldn't/.test(o.line) } : cant;
-      const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
+      const usd = c => require("../money/cents").formatCentsPlain(Math.round(c || 0));
       return { label: lab, line: `${lab}: ${usd(part.cents)} (${o.answer.period.words.replace(/^.*?\(([^)]*)\)\s*$/, "$1")}).`, link: o.link, answer: o.answer };
     }
     if (key === "year_end") {

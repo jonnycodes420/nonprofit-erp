@@ -10,7 +10,7 @@
 // it. An org that posts through its accounting system says so. When QuickBooks is on, its own Pending list (GET
 // /qbo/pending) is said beside it, as its own figure: the two lists are different things (Steward's books vs QuickBooks).
 "use strict";
-const MO = require("../money/money");
+const MO = require("../money/cents");
 const usd = c => MO.formatCentsPlain(Math.round(c || 0));
 const n = x => Number(x || 0).toLocaleString("en-US");
 
