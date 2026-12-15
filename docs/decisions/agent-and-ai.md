@@ -482,3 +482,7 @@ orgs for task changes when the job hands none.
 
 The **gaps** are rows other than tasks that carry no actor. They are listed for the build that next touches each job,
 and they are not fixed here: AUDIT-3's invariant is tasks.
+
+## HONEST-13 · The Privacy tab says what goes to a model (2026-12-15)
+- A new kind of data sent to a model adds its line to `shared/aiDisclosure.js` in the same commit, and stays in step with
+  `shared/subprocessors.js`. The card names Atlas, Anthropic and OpenAI, and links the one switch in Your Data.

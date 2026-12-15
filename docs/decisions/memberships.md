@@ -194,3 +194,9 @@ Read this when you touch memberships, levels, renewals or member benefits.
 - `server/memberships/embed.js` — `joinState`, `embedLine`, `cleanBack`, the welcome read, the highlight route, `/embed-demo.html`
 - `client/src/pages/EmbeddedMemberships.jsx` (the framed page), `JoinedWelcome.jsx` (after Stripe), `components/MembershipSetup.jsx` (the four steps + "Put it on your website", on Members and Settings › Giving Pages)
 - `tests/members3-embed.test.js` — the embed lists only this org's for-sale levels; another org's level, a hidden level and a tampered price are refused
+
+## HONEST-13 · When a membership ends, in one wording (2026-12-15)
+- **A canceled membership has no expiry.** Every surface that shows the end of a membership reads `endWords` (`shared/membership.js`) with
+  the day from `server/memberships/canceledOn.js`; none prints `expires_on` for a canceled row.
+- **No renewal reminder outlives a cancel.** `server/memberships/stopReminders.js` closes the open renewal step, voids its task and stops the
+  "Membership ending soon" journey; the cancel's Undo puts each back. Canceling at term end does the same.
