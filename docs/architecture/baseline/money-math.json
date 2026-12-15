@@ -128,7 +128,7 @@
     "shared/reportBuilder.js": 1,
     "shared/roomToGive.js": 2,
     "shared/setupFiles.js": 1,
-    "shared/sheetRead.js": 13,
+    "shared/sheetRead/plan.js": 13,
     "shared/sheetReadLines.js": 1,
     "sources/givebutter.js": 1,
     "sources/index.js": 1,

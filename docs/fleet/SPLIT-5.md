@@ -1,7 +1,7 @@
 # SPLIT-5 · For the fleet
 
-SPLIT-5 moves the code that reads an imported file into smaller modules: one part per job in `shared/importShape/`, one
-module per source system in `shared/importShape/systems/`. It is a move only: no question, sentence, figure or row
+SPLIT-5 moves the code that reads an imported file into smaller modules: one part per job in `shared/importShape/` and
+`shared/sheetRead/`, one module per source system in `shared/importShape/systems/`. It is a move only: no question, sentence, figure or row
 changed. Every fixture file was read and imported by main and by the branch, and the preview, the receipt and the rows
 were the same. A difference you find on these screens is a regression from the move, so please report it.
 
@@ -43,6 +43,14 @@ None on purpose. These screens read the code that moved:
   from the repo. Right: the preview says "Read as a Bloomerang Transactions export." and asks nothing about its columns.
   Do the same with `quickbooks-sales-by-customer.csv`: "Read as a QuickBooks Sales by Customer export." Cancel both
   without importing (the off-path step): nothing is added to Donors.
+
+- **SPLIT-5-F4 (half 2; reads only, no upload).** Settings → Imports, open an import of a workbook with more than one sheet.
+  Right: the receipt names each sheet, its sentence adds up with ✓, and people set aside each have a reason. Press Back, open
+  it again: the same.
+- **SPLIT-5-F5 (half 2; needs a write and an upload: org_stagewalk only).** Upload
+  `tests/fixtures/import/gauntlet/round2/a1-european-utf16.csv`. Right: accented names read properly (no "Ã" or "?"), and
+  amounts like 1.234,56 read as $1,234.56. Off the happy path: change one column's role in the preview, change it back, and
+  the headline is what it was. Cancel without importing.
 
 ## What could have broken nearby
 
