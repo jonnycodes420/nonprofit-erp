@@ -202,16 +202,21 @@ async function safe8(tok, d, keep, sh) {
 
   // §7 · item 2: no queue holds them, even rows written before the erasure (planted as they sat on staging).
   await q(`INSERT INTO voice_memos (id, org_id, text, source, status, created_by, read) VALUES ('vm_w1213_q', $1, 'Tell me about Erased person', 'atlas', 'needs_answers', $2,
-            $3::jsonb) ON CONFLICT (id) DO NOTHING`, [ORG, "u_" + ORG, JSON.stringify({ atlas: { questions: [{ sentence: "Which Erased person?", options: [{ id: d, name: "Erased person", detail: "$5 lifetime" }] }] } })]);
+            $3::jsonb) ON CONFLICT (id) DO NOTHING`, [ORG, "u_" + ORG, JSON.stringify({ atlas: { questions: [{ id: "q1", kind: "person", said: "Erased person", sums: true, sentence: "Two people match: Erased person ($5) and Erased person ($0). Which one?",
+              // As on staging (vm_05f1…): every person a choice was erased, but "Both" (whichPerson's __all) is no person and kept it waiting.
+              options: [{ id: d, name: "Erased person", lifetimeCents: 500 }, { id: "__all", name: "Both", detail: "Add their giving together" }] }] } })]);
   await q(`INSERT INTO voice_memos (id, org_id, text, source, status, created_by, read) VALUES ('vm_w1213_k', $1, 'Tell me about Orrin', 'atlas', 'needs_answers', $2,
-            $3::jsonb) ON CONFLICT (id) DO NOTHING`, [ORG, "u_" + ORG, JSON.stringify({ atlas: { questions: [{ sentence: "Which Orrin?", options: [{ id: d, name: "Erased person" }, { id: keep, name: "Orrin Talbot-Vey" }] }] } })]);
+            $3::jsonb) ON CONFLICT (id) DO NOTHING`, [ORG, "u_" + ORG, JSON.stringify({ atlas: { questions: [{ id: "q1", kind: "person", said: "Orrin", sums: true,
+              // Asked before the erasure, so the sentence was frozen with their name then: it must never show again.
+              sentence: "Two people match: Wrenna Quillfeather ($5) and Orrin Talbot-Vey ($40). Which one?",
+              options: [{ id: d, name: "Wrenna Quillfeather", lifetimeCents: 500 }, { id: keep, name: "Orrin Talbot-Vey", lifetimeCents: 4000 }, { id: "__all", name: "Both", detail: "Add their giving together" }] }] } })]);
   await q(`INSERT INTO atlas_actions (id, org_id, request_id, kind, state, line, waits, actor_id, created_by, donor_id) VALUES ('aa_w1213', $1, 'vm_w1213_q', 'proposal', 'waiting', 'Log a note for Erased person?', true, 'atlas', $2, $3)
             ON CONFLICT (id) DO NOTHING`, [ORG, "u_" + ORG, d]).catch(e => ok("setup: a bell line planted (" + e.message + ")", false));
   await q(`INSERT INTO tasks (id, org_id, donor_id, title, done, created_by, created_by_name) VALUES ('t_w1213', $1, $2, 'Call Erased person', 1, 'system:test', 'Test') ON CONFLICT (id) DO NOTHING`, [ORG, d]);
   const act = await api("GET", "/atlas/activity", tok);
   const actS = JSON.stringify(act.body || {});
   ok("§7 Atlas's waiting queue: no question or line about the erased person", act.status === 200 && !NAMED.test(actS) && !actS.includes(d), actS.slice(0, 600));
-  ok("§7 and a question with a live choice still waits, with only that choice", /Which Orrin\?/.test(actS));
+  ok("§7 and a question with a live choice still waits, asking about that one only", /Orrin Talbot-Vey/.test(actS) && /Tell me about Orrin/.test(actS), actS.slice(0, 600));
   const one = await api("GET", "/atlas/vm_w1213_k", tok);
   const opts = ((one.body.request || one.body).questions || []).flatMap(x => x.options || []);
   ok("§7 the request itself offers only the live choice", opts.length === 1 && opts[0].id === keep, opts);

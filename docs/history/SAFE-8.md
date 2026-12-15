@@ -30,3 +30,11 @@ The truth check's export key counted erased people (TRUTH-2); it now matches the
 
 **Not moved.** The other inline `erased_at IS NULL` fragments stay as they are; the calendar's person rows are not in
 this brief.
+
+**The staging re-check (14 Dec, f0d596c4).** Items 1, 3, 4 and 5 passed as the walker. Item 2 did not: the bell still
+said "Three people match: Erased person ($5), Erased person ($0) and Erased person ($0). Which one?" (vm_05f1…). Its
+three people were erased, but whichPerson's "__all" ("All three") is a choice that is no person, so the question kept
+waiting with the sentence frozen when it was asked; a question mixing live and erased people kept naming the erased one,
+by the name it had then. Now a question that offered an erased person is asked again from the people left
+(`givingQuestion`), and goes when no person is left. The fleet fixture was planted in the old, simpler shape, which is
+why §7 was green; it now plants staging's shape (red before, 68/68 after).

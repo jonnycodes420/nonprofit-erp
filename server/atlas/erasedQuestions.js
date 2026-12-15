@@ -27,13 +27,27 @@ async function erasedSet(query, orgId, ids) {
   return new Set((await query(`SELECT id FROM donors WHERE org_id = ? AND id = ANY(?) AND erased_at IS NOT NULL`, [orgId, list])).map(r => r.id));
 }
 
-// A request's questions without the erased choices; a question whose every choice was erased goes.
+// A choice that is a person (not a button like whichPerson's "__all", "Both").
+const isPerson = o => o && typeof o.id === "string" && !o.id.startsWith("__");
+
+// A request's questions without the erased choices. A question that offered an erased person is asked again from the
+// people left: its sentence was frozen when it was asked (staging, vm_05f1…: "Three people match: Erased person ($5)…",
+// and before an erasure it held their name), so it never shows again. A question with no person left goes, whatever
+// buttons it still had ("Both" kept one waiting on staging).
 function keepQuestions(questions, erased) {
+  const WP = require("./whichPerson");
   const out = [];
   for (const q of questions || []) {
     if (!Array.isArray(q.options) || !q.options.some(o => o && erased.has(o.id))) { out.push(q); continue; }
-    const options = q.options.filter(o => !(o && erased.has(o.id)));
-    if (options.length) out.push({ ...q, options });
+    const people = q.options.filter(o => isPerson(o) && !erased.has(o.id));
+    if (!people.length) continue;
+    if (q.sums && people.length >= 2 && people.every(o => o.lifetimeCents != null)) {
+      const again = WP.givingQuestion(q.id, q.said, people);
+      out.push({ ...q, sentence: again.sentence, options: again.options, more: 0 });
+    } else {
+      const names = people.map(o => o.name).filter(Boolean);
+      out.push({ ...q, sentence: people.length === 1 ? `Did you mean ${names[0]}?` : `Which one did you mean: ${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}?`, options: people });
+    }
   }
   return out;
 }

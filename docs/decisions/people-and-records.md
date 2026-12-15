@@ -755,7 +755,8 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
 - **No link without an id:** `DonorLink` renders plain text when `id` is empty, everywhere it is used.
 - **A list of people or a queue leaves them out** (`NOT_ERASED`): donors.csv, the JSON and full exports' people, the
   Donors export, a volunteer group's list and CSV, Tasks and their counts, journey rows. Atlas's waiting questions drop
-  erased choices at read time and a question left with none is not waiting; bell lines about them are not listed
+  erased choices at read time (a question with no PERSON left goes, whatever buttons like "Both" remain; one with
+  people left is asked again from them, never in its frozen sentence) and a question left with none is not waiting; bell lines about them are not listed
   (`server/atlas/erasedQuestions.js`). Older rows: `scripts/ops/safe8-erased-queues.js` (dry run; `--apply`).
 - **Shifts:** `/volunteer-hub/shifts` marks the row `erased`; Records shows no Edit or Remove, and
   `server/volunteers/erasedShift.js` refuses PATCH and DELETE with 410 (neither route names a person, so the guard
