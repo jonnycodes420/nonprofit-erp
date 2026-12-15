@@ -43,6 +43,7 @@ const TOPICS = [
   { re: /^(?:our |the |my )?(?:thank-?(?: )?yous|thanks|acknowledg\w*)$/, facets: ["thanks"] },
   { re: /^(?:our |the )?(?:recurring(?: giving| gifts| plans)?|monthly (?:giving|gifts|donors)|sustainers)$/, facets: ["recurring"] },
   { re: /^(?:our |the )?(?:goals?|targets?)$/, facets: ["goal", "money_fy"] },
+  ...require("./briefTopics").TOPICS,   // ATLAS-25 item 1: lapsed donors, major donors, memberships
 ];
 const TOPIC_AT = /\b(?:brief(?:ing)?|catch me up|rundown|summary|overview|snapshot|update)\s+(?:me\s+)?(?:on|about|of|for)\s+(.+)$/;
 function topicOf(t) {
@@ -105,6 +106,8 @@ async function facetLine(key, { get, query, orgId, role }) {
   const label = (FACETS.find(f => f.key === key) || {}).label || key;
   const cant = { label, line: `${label}: I can't read that one here just now; ask it on its own.`, cant: true };
   try {
+    const t25 = await require("./briefTopics").facetLine(key, { get, query, orgId });   // ATLAS-25 item 1
+    if (t25) return t25;
     if (["donors", "overdue", "thanks", "recurring"].includes(key)) {
       const st = { donors: { family: "people", which: "donors" }, overdue: { family: "tasks", which: "overdue" },
         thanks: { family: "unthanked", which: "gifts" }, recurring: { family: "recurring", which: "money" } }[key];
@@ -159,7 +162,7 @@ const OPEN_TEMPLATE = { full: "Here's where things stand, each figure the one it
 // Logs the opening line, then one line per facet. `opener(lines)`: the model's opening sentence, or null.
 async function run(st, { log, save, get, query, orgId, role, opener = null }) {
   const lines = [];
-  for (const key of st.facets) lines.push(await facetLine(key, { get, query, orgId, role }));
+  for (const key of st.facets) { const l = await facetLine(key, { get, query, orgId, role }); if (!l.skip) lines.push(l); }
   let open = st.facets.length > 2 || st.full ? OPEN_TEMPLATE.full : OPEN_TEMPLATE.part;
   if (opener && st.full) { const said = await Promise.resolve(opener(lines.map(l => l.line))).catch(() => null); if (said && !/\d/.test(said) && said.length < 240) open = said; }
   let last = await log({ kind: "answer", state: "done", line: open });

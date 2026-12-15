@@ -13,7 +13,8 @@ const POP = require("./populations");
 const A = require("../shared/auditTrail");
 
 const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention", "screen_count", "today_plan",
-  "briefing", "biggest_donor", "week_changes", "other_org", "lifetime_total", "donor_rank", "recurring_trouble", "compare_two", "year_end", "closest_figure", "refunds", "no_email", "gift_list", "person_gifts", "fund_totals", "thanks_sent", "waiting_post", "list_head", "data_changes", "reach_email", "members_count"]);   // ATLAS-22   // ATLAS-21   // ATLAS-20   // ATLAS-19   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
+  "briefing", "biggest_donor", "week_changes", "other_org", "lifetime_total", "donor_rank", "recurring_trouble", "compare_two", "year_end", "closest_figure", "refunds", "no_email", "gift_list", "person_gifts", "fund_totals", "thanks_sent", "waiting_post", "list_head", "data_changes", "reach_email", "members_count",
+  "campaign_count", "campaign_rank", "events_count"]);   // ATLAS-25   // ATLAS-22   // ATLAS-21   // ATLAS-20   // ATLAS-19   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
 
 // The steps her words make, or null. `prior`: AN.priorContext's (the request before).
 function read(text, prior) {
@@ -41,6 +42,10 @@ function read(text, prior) {
   // ATLAS-21 item 2: "total amount" in any words, "after refunds" or "gross", before refundsAsk reads "refunds" as the subject.
   const ta = require("./totalAmount").read(text);
   if (ta) return [ta];
+  // ATLAS-25 item 2: campaigns active and ranked (the Campaigns page), events (the Events page's tabs), and gifts by a
+  // range of amounts or anonymous, before a reader that would drop those words.
+  const a25 = require("./campaignCount").read(text) || require("./eventsCount").read(text) || require("./giftFilter").read(text);
+  if (a25) return [a25];
   const rf = require("./thanksCount").read(text) || require("./waitingPost").read(text) || require("./refundsAsk").read(text) || require("./noEmailAsk").read(text) || require("./reachAsk").read(text) || require("./membersAsk").read(text) || require("./giftList").read(text) || require("./fundTotals").read(text);   // ATLAS-20 item 1: each fund (fundTotals.js)
   if (rf) return [rf];
   const edge = require("./yearEnd").read(text) || require("./briefing").read(text) || require("./biggestDonor").read(text) || require("./weekChanges").read(text) || require("./dataChanges").read(text);   // ATLAS-22 item 6
@@ -92,6 +97,8 @@ async function run(st, { log, save, get, query, orgId, parse, role, opener = nul
   else if (st.kind === "no_email") out = await require("./noEmailAsk").run(st, { query, orgId });   // ATLAS-20 item 5
   else if (st.kind === "reach_email") out = await require("./reachAsk").run(st, { query, orgId });   // ATLAS-24 item 1: Communications → Audience
   else if (st.kind === "members_count") out = await require("./membersAsk").run(st, { get });   // ATLAS-24 item 4: the Memberships page
+  else if (st.kind === "campaign_count" || st.kind === "campaign_rank") out = await require("./campaignCount").run(st, { get, query, orgId });   // ATLAS-25
+  else if (st.kind === "events_count") out = await require("./eventsCount").run(st, { get, query, orgId });   // ATLAS-25
   else if (st.kind === "closest_figure") out = await require("./closestFigure").run(st, { query, orgId });   // ATLAS-19 item 1
   else if (st.kind === "recurring_trouble") out = await require("./recurringTrouble").run(st, { get });
   else if (st.kind === "compare_two") out = await require("./compareTwo").run(st, { query, orgId, parse });

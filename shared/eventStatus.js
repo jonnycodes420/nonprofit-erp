@@ -17,3 +17,13 @@ export function eventStatus(ev, today) {
   if (start <= today) return { key: "today", label: "Today" };
   return { key: "upcoming", label: "Upcoming" };
 }
+
+// ATLAS-25: the Events page's tab an event sits on: "archived", "past" or "upcoming" (All is the last two). One or the
+// other, never both: an event left "upcoming" after its day is past, and a canceled or completed one is past whatever
+// its date. The page (Events.jsx) and Atlas's count (server/atlas/eventsCount.js) both read it.
+export function eventTab(ev, today) {
+  if (ev && ev.archived_at) return "archived";
+  const status = String((ev && ev.status) || "").toLowerCase();
+  if (status === "completed" || status === "cancelled") return "past";
+  return eventStatus(ev, today).key === "past" ? "past" : "upcoming";
+}

@@ -3372,6 +3372,70 @@
    "test": "tests/fleet/W-1210-Settings-01.test.js",
    "words": "Changing the donor label (donors to supporters) does not persist: the preset and typing both revert on reload, and even the page's Save button, which shows 'Saved.' and survives an immediate reload, reverts after navigating to Donors and back. The Donors page never showed 'supporters' anywhere.",
    "evidence": ".claude/reports/HONEST-12.md"
+  },
+  {
+   "id": "W-1215-Atlas-01",
+   "status": "fixed",
+   "build": "ATLAS-25",
+   "test": "tests/fleet/W-1215-Atlas-01.test.js",
+   "words": "\"ATLAS-18 briefing parse fails for lapsed donors, major donors, memberships.\" (each said \"I couldn't find lapsed donors in Steward\")",
+   "evidence": ".claude/reports/ATLAS-25.md"
+  },
+  {
+   "id": "W-1215-Atlas-02",
+   "status": "fixed",
+   "build": "ATLAS-25",
+   "test": "tests/fleet/W-1215-Atlas-02.test.js",
+   "words": "\"Brief me on W402 fails.\" (\"I couldn't find W402\" with one person on file whose name starts with W402)",
+   "evidence": ".claude/reports/ATLAS-25.md"
+  },
+  {
+   "id": "W-1215-Atlas-03",
+   "status": "fixed",
+   "build": "ATLAS-25",
+   "test": "tests/fleet/W-1215-Atlas-03.test.js",
+   "words": "\"Show me gifts between $10 and $25 this week\" listed every gift of the week, its range dropped without a word",
+   "evidence": ".claude/reports/ATLAS-25.md"
+  },
+  {
+   "id": "W-1215-Atlas-04",
+   "status": "fixed",
+   "build": "ATLAS-25",
+   "test": "tests/fleet/W-1215-Atlas-04.test.js",
+   "words": "\"Show me anonymous gifts this week\" answered \"I couldn't tell who that was about. Say their name.\"",
+   "evidence": ".claude/reports/ATLAS-25.md"
+  },
+  {
+   "id": "W-1215-Atlas-05",
+   "status": "fixed",
+   "build": "ATLAS-25",
+   "test": "tests/fleet/W-1215-Atlas-05.test.js",
+   "words": "\"What are our top 3 campaigns by amount raised?\" was refused with the all-time total as the closest figure",
+   "evidence": ".claude/reports/ATLAS-25.md"
+  },
+  {
+   "id": "W-1215-Atlas-06",
+   "status": "fixed",
+   "build": "ATLAS-25",
+   "test": "tests/fleet/W-1215-Atlas-06.test.js",
+   "words": "\"How many active campaigns do we have?\" said 3 (the stored status) while Fundraising said Active goals 9",
+   "evidence": ".claude/reports/ATLAS-25.md"
+  },
+  {
+   "id": "W-1215-Atlas-07",
+   "status": "fixed",
+   "build": "ATLAS-25",
+   "test": "tests/fleet/W-1215-Atlas-07.test.js",
+   "words": "\"How many events do we have?\" said 13 while the Events page lists 12 (an archived event counted)",
+   "evidence": ".claude/reports/ATLAS-25.md"
+  },
+  {
+   "id": "W-1215-Atlas-08",
+   "status": "fixed",
+   "build": "ATLAS-25",
+   "test": "tests/fleet/W-1215-Atlas-08.test.js",
+   "words": "signing out and in again showed the last Atlas answer still on the panel",
+   "evidence": ".claude/reports/ATLAS-25.md"
   }
  ]
 }
