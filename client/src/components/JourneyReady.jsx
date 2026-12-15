@@ -11,6 +11,7 @@ import { T, Modal } from "./shared";
 import { apiFetch } from "../api";
 import { DonorLink } from "./RecordLink";
 import { useLiveRead } from "../lib/liveRead";
+import { emptyStepWhy } from "../../../shared/journeyShape";
 
 const BTN = { font: "inherit", fontSize: 13, fontWeight: 600, borderRadius: 9, padding: "9px 15px", cursor: "pointer", border: "1px solid " + T.bg3, background: "transparent", color: T.ink };
 const BTN_GO = { ...BTN, background: T.greenDk, borderColor: T.greenDk, color: T.white, fontWeight: 700 };
@@ -88,5 +89,42 @@ export function TurnOnDialog({ id, busy, onConfirm, onClose }) {
         <button type="button" style={BTN} onClick={onClose}>Not yet</button>
       </div>
     </Modal>
+  );
+}
+
+// "Turn it on" / "Turn it off", its confirm, and why it stayed off. HONEST-13 item 4: the reason is said beside the
+// button she pressed, not at the top of the page. `steps` are the ones on screen, so a name she cleared counts as empty
+// before the confirm opens; the server asks the same of the saved ones and its refusal is said in the same place.
+export function TurnOnControl({ journey, steps, onChanged }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState("");
+  const [whyFor, setWhyFor] = useState(null);   // the journey the reason is about
+  const refuse = text => { setWhy(text); setWhyFor(journey.id); };
+  const set = async enabled => {
+    setBusy(true);
+    try {
+      await apiFetch(`/journeys/${encodeURIComponent(journey.id)}`, { method: "PATCH", body: JSON.stringify({ enabled }) });
+      await onChanged();
+    } catch (e) { refuse(e?.message || (enabled ? "Could not turn it on." : "Could not turn it off.")); }
+    setBusy(false); setAsking(false);
+  };
+  const press = () => {
+    setWhy("");
+    if (journey.enabled) { set(false); return; }
+    const empty = emptyStepWhy(steps);
+    if (empty) { refuse(empty); return; }
+    setAsking(true);   // JOURNEYS-5: says who is in it and what lands where, on which day, first
+  };
+  const shown = why && whyFor === journey.id && (!emptyStepWhy(steps) ? !/ is empty\. /.test(why) : true);
+  return (
+    <>
+      <button type="button" data-testid="jb-toggle" style={BTN} disabled={busy} onClick={press} aria-describedby={shown ? "jb-turn-on-why" : undefined}>
+        {journey.enabled ? "Turn it off" : "Turn it on"}
+      </button>
+      {shown && <span id="jb-turn-on-why" role="alert" data-testid="jb-turn-on-why"
+        style={{ fontSize: 12.5, color: T.terra700, lineHeight: 1.45, flex: "1 1 220px", minWidth: 0 }}>{why}</span>}
+      {asking && <TurnOnDialog id={journey.id} busy={busy} onClose={() => setAsking(false)} onConfirm={() => set(true)} />}
+    </>
   );
 }

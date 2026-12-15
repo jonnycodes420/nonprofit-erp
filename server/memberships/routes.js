@@ -18,7 +18,7 @@ const routers = {
 
 function mount(ctx) {
 const {
-  LAPSED_MEMBER_SQL, MB_READY, actor, checkWriteAccess, enrollMembership, figureSources, mbCents,
+  LAPSED_MEMBER_SQL, MB_READY, actor, advanceCultivationPlan, checkWriteAccess, enrollMembership, figureSources, mbCents,
   membershipLevelPayload, orgToday, orgTz, processMembershipRenewals, query, renewMembership, requireAdmin, requireAuth,
   resolveOrgBrandTheme, run, runTx, staffWho, uuid, withTransaction, wrap,
 } = ctx;
@@ -129,7 +129,7 @@ app.get("/donors/:id/memberships", requireAuth, wrap(async (req, res) => {
   const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!d) return res.status(404).json({ error: "Not found" });
   const rows = await query(
-    `SELECT m.id, m.status, m.joined_on, m.starts_on, m.expires_on, m.gift_id, m.payment_method, m.source, m.ends_at_term,
+    `SELECT m.id, m.status, m.joined_on, m.starts_on, m.expires_on, m.gift_id, m.payment_method, m.source, m.ends_at_term, ${require("./canceledOn").CANCELED_ON_SQL("m")} AS canceled_on,
             l.id AS level_id, l.name AS level_name, l.term, l.scope
        FROM memberships m JOIN membership_levels l ON l.id=m.level_id
       WHERE m.donor_id=? AND m.org_id=? ORDER BY m.starts_on DESC, m.created_at DESC`, [d.id, req.user.orgId]);
@@ -229,7 +229,7 @@ app.post("/memberships/:id/cancel", requireAuth, wrap(async (req, res) => {
 }));
 app.post("/memberships/:id/uncancel", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const b = req.body || {};
-  const r = await MC.uncancel({ query, run }, { orgId: req.user.orgId, id: req.params.id, op: b.op, lineId: b.lineId, who: await staffWho(req) });
+  const r = await MC.uncancel({ query, run, advance: advanceCultivationPlan }, { orgId: req.user.orgId, id: req.params.id, op: b.op, lineId: b.lineId, planIds: b.planIds, who: await staffWho(req) });
   res.status(r.status).json(r.body);
 }));
 

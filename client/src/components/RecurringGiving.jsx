@@ -64,7 +64,7 @@ function StatusPill({ status }) {
 // Involuntary (card failure) and voluntary (donor chose) churn render as
 // SEPARATE rows always — one is a technical problem you can fix, the other a
 // relationship problem you can't. Never collapse them.
-function MovementSummary({ movement }) {
+function MovementSummary({ movement, listSentence }) {
   if (!movement) return null;
   const w = movement.waterfall || {};
   const row = (label, entry, sign, color) => {
@@ -99,6 +99,8 @@ function MovementSummary({ movement }) {
         <div style={{ fontSize: 34, fontWeight: 800, fontFamily: "'DM Serif Display',serif", color: T.ink, lineHeight: 1.15, margin: "6px 0 2px" }}>{fmtFull(movement.mrr)}</div>
         {/* MONEY-4: MRR includes the offline plans staff recorded, and says so. */}
         {movement.mrrWords && <div data-testid="rec-mrr-words" style={{ fontSize: 12, color: T.ink2, marginBottom: 2 }}>{movement.mrrWords}</div>}
+        {/* HONEST-13 item 1: the rows below, and which of them this number counts (the roster's own sentence) */}
+        {listSentence && <div data-testid="rec-list-words" style={{ fontSize: 12, color: T.ink2, marginBottom: 2 }}>{listSentence}</div>}
         <div style={{ fontSize: 12, color: T.ink3 }}>
           {countLabel(movement.healthyCount + movement.atRiskCount + (movement.offlineCount || 0), "sustainer")}
           {movement.atRiskCount ? <span style={{ color: T.terra700, fontWeight: 700 }}> · {movement.atRiskCount} at risk</span> : null}
@@ -762,7 +764,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
         <div role="status" style={{ position: "fixed", bottom: 24, right: 24, zIndex: 400, background: T.ink, color: T.inkInverse, borderRadius: 10, padding: "12px 18px", fontSize: 13, boxShadow: T.shadowLg }}>{toast}</div>
       )}
 
-      <MovementSummary movement={movement} />
+      <MovementSummary movement={movement} listSentence={roster?.listSentence} />
       {/* GIVE-2 §7 — what the recovery engine actually did this year, with the
           rows behind every figure. Renders nothing at all for an org whose
           cards have never failed. */}

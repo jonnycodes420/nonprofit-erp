@@ -6,6 +6,7 @@ import { T } from "./shared";
 import { apiFetch } from "../api";
 import { errorMessage } from "../lib/domainError";
 import { offerUndo } from "./EditHistory";
+import { PrivacyAi } from "./settings/PrivacyAi";   // HONEST-13 item 6
 import { privacyLineParts } from "../../../shared/clientSafe";
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px", marginBottom: 14 };
@@ -87,7 +88,7 @@ function MarkPreview({ preview, busy, onApply, onCancel }) {
   );
 }
 
-export function PrivacyPanel({ isAdmin, isReadOnly }) {
+export function PrivacyPanel({ isAdmin, isReadOnly, onNavigate, aiStatus }) {
   const [p, load, setP] = usePrivacy();
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -161,6 +162,8 @@ export function PrivacyPanel({ isAdmin, isReadOnly }) {
         <PrivacyLine data={p} />
         {msg && <div role="status" style={{ fontSize: 12.5, color: T.ink, marginTop: 8 }}>{msg}</div>}
       </div>
+
+      <PrivacyAi status={aiStatus} isAdmin={isAdmin} onNavigate={onNavigate} />
 
       <div style={card}>
         <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Mark people as clients</div>

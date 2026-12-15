@@ -1020,3 +1020,19 @@ export function touchesSentence(steps = []) {
 }
 
 export { MAX_STEPS, MAX_OFFSET_DAYS, sanitizeName, sanitizeLabel };
+
+// HONEST-13 item 4 (fleet: "Turn it on" worked on a journey whose first step was empty). A STEP NOBODY FILLED IN KEEPS A
+// JOURNEY OFF. A step is empty when it has no name, or when it is the builder's own new step exactly as it was added:
+// still called "New step", with no note and no draft. The server asks this of the saved steps before a journey may run
+// (journeyCannotRun), and the screen asks it of the steps in front of her, so a name she cleared and has not saved
+// counts as empty too. Returns the sentence that says why, or null.
+export const NEW_STEP_LABEL = "New step";
+export function emptyStepWhy(steps) {
+  const list = Array.isArray(steps) ? steps : [];
+  if (!list.length) return "This journey has no steps yet. Add one, save the journey, then turn it on.";
+  const i = list.findIndex(s => {
+    const label = String((s && s.label) || "").trim();
+    return !label || (label === NEW_STEP_LABEL && !String(s.note || "").trim() && !s.draft);
+  });
+  return i < 0 ? null : `Step ${i + 1} is empty. Say what happens in it, save the journey, then turn it on.`;
+}

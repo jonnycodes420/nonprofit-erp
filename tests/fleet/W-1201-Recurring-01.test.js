@@ -41,6 +41,18 @@ run(async () => {
   const mv = (await api("GET", "/recurring/movement", tok)).body || {};
   ok("the Recurring page: 6 plans running, $130 a month", mv.healthyCount + mv.atRiskCount + mv.offlineCount === 6 && mv.mrr === 130, mv.headline);
   ok("the page's sentence names the parts and what it leaves out", mv.mrrWords === "6 plans running, $130 a month: $50 by card (2 charging, 1 past due), $80 from 3 offline plans recorded by staff. 1 plan paused, not counted.", mv.mrrWords);
+  // HONEST-13 item 1 (fleet: "1 plan running, $20 a month" over 28 rows): the page says which of its rows that counts.
+  // A declined first payment, and a canceled plan whose person is in the Trash (listed as history) are rows too.
+  await sub("rs_w1201_f", 45, "month", "incomplete_expired");
+  const GONE = await person(tok, "Quillon Marsh");
+  const pg = await api("POST", `/donors/${GONE}/offline-plans`, tok, { amount: 17, frequency: "monthly", startDate: dayOffset(-2), method: "Check" });
+  await q(`UPDATE offline_recurring_plans SET status='cancelled', canceled_at=NOW() WHERE org_id=$1 AND donor_id=$2`, [ORG, GONE]);
+  await api("DELETE", `/donors/${GONE}`, tok);
+  const ro = (await api("GET", "/recurring/roster", tok)).body || {}, rows = ro.subs || [], counted = rows.filter(r => r.counted);
+  const perMonth = r => r.amount * ({ year: 1 / 12, quarter: 1 / 3, week: 52 / 12 }[r.interval] || 1);
+  ok("HONEST-13: the rows the list marks as counted are the headline's count and its money", pg.status === 201 && rows.length === 10 && counted.length === mv.headline.plans
+    && Math.round(counted.reduce((n, r) => n + perMonth(r), 0) * 100) === mv.headline.monthlyCents, { rows: rows.map(r => [r.displayStatus, r.amount, r.interval, r.counted]), headline: mv.headline });
+  ok("HONEST-13: one sentence sorts every row it lists", ro.listSentence === "10 plans are listed below: 6 running, counted here, and 1 paused, 2 canceled and 1 declined before starting, not counted.", ro.listSentence);
   const res = await assertSurfacesAgree(ORG, { token: tok, only: ["numbers13"], soft: true, label: "the walk org's shape" });
   ok("the page, the report, the tile, the Recurring dashboard and Groups give one answer (assertSurfacesAgree numbers13)", res.ok, res.diffs);
   const tile = (await api("GET", "/your-dashboard/preview/recurring", tok)).body || {};

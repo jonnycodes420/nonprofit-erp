@@ -121,7 +121,7 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
   if (key === "membership_ending") {
     return P(`SELECT m.donor_id, 'membership_ending:' || m.id || ':' || m.expires_on AS event_key
                 FROM memberships m JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id AND ${LIVE_PERSON}
-               WHERE m.org_id=? AND m.status IN ('active','grace') AND COALESCE(m.expires_on,'') <> ''
+               WHERE m.org_id=? AND m.status IN ('active','grace') AND m.ends_at_term IS NOT TRUE AND COALESCE(m.expires_on,'') <> ''   -- HONEST-13: set to end is not asked to renew
                  AND m.expires_on::date BETWEEN ?::date AND ?::date + 30`, [orgId, today, today]);
   }
   if (key === "membership_lapsed") {

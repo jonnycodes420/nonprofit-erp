@@ -175,6 +175,15 @@ const gift = async (tok, donor, amount, extra = {}) => {
     const rbCount = (rb.rows || []).reduce((n, r) => n + (Number(r.count) || 0), 0);
     ok("§4 Gifts by fund (the report builder): 2 gifts across the funds", rb.grouped === true && rbCount === KEY.gifts,
       JSON.stringify({ grouped: rb.grouped, rows: rb.rows, err: rb.error }));
+    // HONEST-13 item 3 (fleet: Stage is "Prospect" found nobody, "prospect" found 139): a filter on words reads them in any case.
+    const people = async (cmp, value) => ((await api("POST", "/report-builder/run", tok, { definition: { entity: "people", columns: ["name", "stage"],
+      filter: { op: "and", rules: [{ field: "stage", cmp, value }] } } })).body || {});
+    await q(`UPDATE donors SET stage='steward' WHERE org_id=$1 AND id='d_f9_r'`, [ORG]);
+    const nPeople = async (c, v) => { const r = await people(c, v); return r.totals ? r.totals.count : JSON.stringify(r).slice(0, 120); };
+    const low = await nPeople("eq", "steward"), every = (await people("not_empty")).totals.count;
+    ok("HONEST-13: Stage is Steward, STEWARD and steward are the same people", low >= 1 && await nPeople("eq", "Steward") === low && await nPeople("eq", "STEWARD") === low, low);
+    ok("HONEST-13: is one of, and is not, read them in any case too", await nPeople("in", ["Steward"]) === low && await nPeople("ne", "Steward") === every - low,
+      { in: await nPeople("in", ["Steward"]), ne: await nPeople("ne", "Steward"), low, every });
     const bg = (await api("GET", `/reports/by-group?from=${from}&to=${to}&groupBy=funds`, tok)).body || {};
     ok("§4 Reports' Gifts by fund: its total counts 2 gifts", Number(bg.figures && bg.figures.grandCount && bg.figures.grandCount.value) === KEY.gifts,
       JSON.stringify({ grand: bg.figures && bg.figures.grandCount, rows: (bg.rows || []).map(r => [r.name, r.giftCount]) }));

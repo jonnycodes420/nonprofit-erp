@@ -102,4 +102,37 @@ function leftOut(h, counts) {
   return parts.length ? parts.join(", ") + " not counted" : "";
 }
 
-module.exports = { PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL };
+// HONEST-13 item 1 (fleet: "1 plan running, $20 a month" over 28 rows). THE LIST SAYS WHICH OF ITS ROWS THE HEADLINE
+// COUNTS. The Recurring page lists every plan on file, canceled and declined ones too; the headline counts the running
+// ones. runningPlanIds is the headline's own rows (the same table, the same person rule), and listSentence sorts the
+// page's rows by it, so the parts always add up to the rows and the counted part is always the headline's count.
+async function runningPlanIds(query, orgId, today) {
+  const rows = await query(
+    `SELECT p.id FROM ${PLANS("?")} p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
+      WHERE p.org_id = ? AND p.running AND ${PERSON("d")}`, [today, today, orgId]);
+  return new Set(rows.map(r => r.id));
+}
+
+// rows: the roster's, each with `counted` (its id is in runningPlanIds) and `displayStatus`.
+function listParts(rows) {
+  const parts = { all: 0, counted: 0, paused: 0, canceled: 0, declined: 0, other: 0 };
+  for (const r of rows || []) {
+    parts.all++;
+    if (r.counted) parts.counted++;
+    else if (["paused", "canceled", "declined"].includes(r.displayStatus)) parts[r.displayStatus]++;
+    else parts.other++;
+  }
+  return parts;
+}
+function listSentence(rows) {
+  const p = listParts(rows);
+  if (!p.all) return "";
+  const listed = `${plansWord(p.all)} ${p.all === 1 ? "is" : "are"} listed below`;
+  const out = [p.paused && `${p.paused} paused`, p.canceled && `${p.canceled} canceled`, p.declined && `${p.declined} declined before starting`,
+    p.other && `${p.other} on sample records`].filter(Boolean);
+  if (!out.length) return p.all === 1 ? `${listed}, and it is running and counted here.` : `${listed}, and all of them are running and counted here.`;
+  const words = out.length < 2 ? out[0] : `${out.slice(0, -1).join(", ")} and ${out[out.length - 1]}`;
+  return `${listed}: ${p.counted} running, counted here, and ${words}, not counted.`;
+}
+
+module.exports = { PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL, runningPlanIds, listParts, listSentence };

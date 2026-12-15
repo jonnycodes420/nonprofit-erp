@@ -273,7 +273,8 @@ const ACTIVITY_SQL = {
     args: [orgId, p.donor, p.from, p.to, p.from, p.to] }),
   memberships: (orgId, p) => ({
     sql: `SELECT m.id, 'membership' AS type, m.donor_id, COALESCE(l.name, 'Membership') AS name, LEFT(m.joined_on::text, 10) AS date,
-                 NULL::numeric AS amount, INITCAP(m.status) || CASE WHEN m.expires_on IS NULL THEN '' ELSE ', runs to ' || LEFT(m.expires_on::text, 10) END AS detail
+                 NULL::numeric AS amount, CASE WHEN m.status = 'cancelled' THEN 'Canceled' || COALESCE(' ' || ${require("../memberships/canceledOn").CANCELED_ON_SQL("m")}, '')
+                      ELSE INITCAP(m.status) || CASE WHEN m.expires_on IS NULL THEN '' ELSE ', runs to ' || LEFT(m.expires_on::text, 10) END END AS detail
             FROM memberships m LEFT JOIN membership_levels l ON l.id = m.level_id AND l.org_id = m.org_id
            WHERE m.org_id = ? AND m.donor_id = ? AND LEFT(COALESCE(m.joined_on, m.starts_on)::text, 10) <= ?
              AND (m.expires_on IS NULL OR LEFT(m.expires_on::text, 10) >= ?)`,

@@ -9,19 +9,19 @@ const { civilOf } = require("../../shared/numbers/orgTime");   // a stored day i
 
 const { renderReportPdf, pdfFilename } = require("../reports/reportPdf");
 
-const STATUS_WORD = { active: "Active", grace: "Grace", lapsed: "Lapsed", cancelled: "Cancelled", renewed: "Renewed" };
+const STATUS_WORD = { active: "Active", grace: "Grace", lapsed: "Lapsed", cancelled: "Canceled", renewed: "Renewed" };
 const COLUMNS = [
   { key: "donor_name", label: "Member", type: "text", definition: "The person who holds the membership." },
   { key: "level_name", label: "Level", type: "text", definition: "The membership level they hold or held." },
-  { key: "status", label: "Status", type: "text", definition: "Active and in-grace members hold a current membership; lapsed ones have passed their grace period; cancelled ones were stopped." },
+  { key: "status", label: "Status", type: "text", definition: "Active and in-grace members hold a current membership; lapsed ones have passed their grace period; canceled ones were stopped." },
   { key: "joined_on", label: "Joined", type: "date", definition: "The day they first became a member." },
-  { key: "expires_on", label: "Expires", type: "date", definition: "The last day of the current term. Lifetime memberships do not expire." },
+  { key: "ends", label: "Expires", type: "text", definition: "The last day of the current term. Lifetime memberships do not expire. A canceled one shows the day it was canceled." },
 ];
 
 // `displayDate` is shared/displayDate.js's, so a day reads as it does on screen.
 function cellFormatter(displayDate) {
   return (v, type) => {
-    if (v == null || v === "") return type === "date" ? "Lifetime" : "";
+    if (v == null || v === "") return "";
     if (type === "date") return displayDate(civilOf(v));
     return String(v);
   };
@@ -29,7 +29,9 @@ function cellFormatter(displayDate) {
 
 async function renderMemberListPdf({ rows, status, orgName, logo, today, displayDate }) {
   const title = status ? `Members · ${STATUS_WORD[status]}` : "Members";
-  const shaped = rows.map(r => ({ ...r, status: STATUS_WORD[r.status] || r.status }));
+  const { endWords } = await import("../../shared/membership.js");   // HONEST-13 item 2: the screen's own words
+  const shaped = rows.map(r => ({ ...r, status: STATUS_WORD[r.status] || r.status,
+    ends: endWords({ status: r.status, expiresOn: civilOf(r.expires_on), canceledOn: r.canceled_on }, displayDate) }));
   const pdf = await renderReportPdf({
     title, question: "Everyone on the Members list in Steward, in the order the screen shows them.",
     orgName, logo, producedOnLabel: displayDate(today), columns: COLUMNS, rows: shaped,

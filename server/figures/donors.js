@@ -18,7 +18,7 @@ module.exports = [
     label: "Members",
     measure: () => "count",
     params: { status: "word", level: "id" },
-    sentence: p => `${{ active: "Active memberships", grace: "Memberships in their grace period", lapsed: "People whose latest membership lapsed and who hold none now", cancelled: "Cancelled memberships" }[p.status] || "Every membership"}${p.level ? " at this level" : ""}, one row each.`,
+    sentence: p => `${{ active: "Active memberships", grace: "Memberships in their grace period", lapsed: "People whose latest membership lapsed and who hold none now", cancelled: "Canceled memberships" }[p.status] || "Every membership"}${p.level ? " at this level" : ""}, one row each.`,
     sql: (orgId, p) => {
       if (p.status && !["active", "grace", "lapsed", "cancelled"].includes(p.status)) throw new FigureParamError("status is active, grace, lapsed or cancelled.");
       const args = [orgId];
@@ -27,8 +27,8 @@ module.exports = [
       if (p.status === "lapsed") w += ` AND ${LAPSED_MEMBER_SQL}`;
       if (p.level) { w += " AND m.level_id = ?"; args.push(p.level); }
       return {
-        sql: `SELECT m.id, 'membership' AS type, m.donor_id, d.name, COALESCE(m.expires_on::text, m.starts_on::text) AS date,
-                     NULL::numeric AS amount, l.name || ' · ' || INITCAP(m.status) AS detail
+        sql: `SELECT m.id, 'membership' AS type, m.donor_id, d.name, COALESCE(${require("../memberships/canceledOn").CANCELED_ON_SQL("m")}, m.expires_on::text, m.starts_on::text) AS date,
+                     NULL::numeric AS amount, l.name || ' · ' || CASE WHEN m.status = 'cancelled' THEN 'Canceled' ELSE INITCAP(m.status) END AS detail
                 FROM memberships m JOIN membership_levels l ON l.id = m.level_id AND l.org_id = m.org_id
                 JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id AND d.deleted_at IS NULL
                WHERE m.org_id = ?${w}`,

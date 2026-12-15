@@ -21,7 +21,7 @@ Memberships sits under Fundraising, in Campaigns & pages, and has its own entry 
 4. "Member card (PDF)" makes a printable card for them.
 
 ## Download the list
-1. Click "Download PDF" beside the Members heading for the list as it shows, with the same filter and order: each member, their level, status, when they joined and when it expires.
+1. Click "Download PDF" beside the Members heading for the list as it shows, with the same filter and order: each member, their level, status, when they joined and when it expires, or the day it was canceled.
 2. "Directory CSV" gives the member directory as a spreadsheet.
 
 ## Share your membership page

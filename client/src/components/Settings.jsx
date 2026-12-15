@@ -65,6 +65,7 @@ import { impactExample } from "../lib/impactExample";
 import SettingsSetup from "./onboarding/SettingsSetup";   // ONBOARD-2
 import { VIEWER, ROLES, ROLE_LABEL, roleWord } from "../../../shared/viewOnly.js"; import { ViewerExports } from "./settings/ViewerExports";   // ACCESS-1
 import { RoleTable } from "./settings/RoleTable";   // POLISH-14 item 5
+import { ExportManifest, readManifest } from "./settings/ExportManifest";   // HONEST-13 item 5
 export { PortalWebsiteSnippet, PortalWebsiteSnippetCard } from "./settings/PortalWebsiteSnippet";
 export { ImpactUpdatesManager } from "./settings/ImpactUpdatesManager";
 export { GivingSourcesManager } from "./settings/GivingSourcesManager";
@@ -353,9 +354,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
     setExportingCsv(true); setCsvExport(null); setCsvErr("");
     const r=await downloadFile("/org/export/csv",`steward-export-${new Date().toISOString().split("T")[0]}.zip`,{named:true,say:x=>setCsvErr(x.ok?"":x.sentence)});
     if(r.ok){
-      let counts=null;
-      try{ counts=JSON.parse(r.response.headers.get("X-Steward-Export-Counts")||"null"); }catch{ counts=null; }
-      setCsvExport({blob:r.blob,name:r.name,counts,bytes:r.size});
+      setCsvExport({blob:r.blob,name:r.name,manifest:readManifest(r.response),bytes:r.size});
     }
     setExportingCsv(false);
   }
@@ -867,7 +866,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             The audit log is available to your organization's admins.
           </div>)}
 
-      {section==="privacy"&&<PrivacyPanel isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
+      {section==="privacy"&&<PrivacyPanel isAdmin={isAdmin} isReadOnly={isReadOnly} onNavigate={onNavigate} aiStatus={aiStatus}/>}
       {(section==="menu"||section==="majorgifts")&&isAdmin&&<MenuSection section={section} isReadOnly={isReadOnly}/>}
       {section==="myemail"&&<MyEmailPanel isAdmin={isAdmin}/>}
       {section==="automatic"&&<MailTypesSettings onNavigate={onNavigate}/>}
@@ -910,14 +909,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             style={{border:"none",cursor:"pointer",fontFamily:"inherit",display:"inline-block",background:T.greenDk,color:T.white,borderRadius:8,padding:"8px 16px",fontSize:13,fontWeight:700}}>
             Download it again
           </button>
-          {csvExport.counts&&<div style={{marginTop:12}}>
-            <div style={{fontSize:10,fontWeight:800,color:T.ink3,marginBottom:6}}>What is in it</div>
-            <div data-testid="csv-export-counts" style={{fontSize:12.5,color:T.ink3,lineHeight:1.8}}>
-              {Object.entries(csvExport.counts).map(([k,n])=>(
-                <div key={k}>{k}.csv: {Number(n).toLocaleString()} {Number(n)===1?"row":"rows"}</div>
-              ))}
-            </div>
-          </div>}
+          <ExportManifest manifest={csvExport.manifest}/>
         </div>}
       </div>
 
