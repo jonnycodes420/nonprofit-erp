@@ -6,7 +6,7 @@
 // one sign: the deck's Planned tab, its count and its top three. The rail, top
 // to bottom: Today, Year-end so far, Year-end statements (December and January), Thank-yous, Retention, Your givers and
 // Connections. Each figure opens its rows and says its sentence.
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { retryImport } from "../../lib/lazyRetry";
 import { orgTodayCivil } from "../../lib/orgToday";
 import { T, STAGES } from "../shared";
@@ -16,6 +16,17 @@ import { fmtWhole } from "../../lib/money";
 
 // YEAREND-1: year-end statements, for an admin, in December and January only; the rest of the year its code never loads.
 const YearEndReadyCard = lazy(() => retryImport(() => import("./YearEndReadyCard")));
+// Nor until the rail is near the screen: on a phone it is below the fold, so Home's first look downloads none of it.
+function YearEndStatements(props) {
+  const at = useRef(null), [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (near) return undefined;
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) setNear(true); }, { rootMargin: "300px" });
+    io.observe(at.current);
+    return () => io.disconnect();
+  }, [near]);
+  return near ? <Suspense fallback={null}><YearEndReadyCard {...props} /></Suspense> : <i ref={at} aria-hidden="true" />;
+}
 const statementSeason = () => ["12", "01"].includes(String(orgTodayCivil()).slice(5, 7));
 
 const DEF = { fontSize: 12.5, lineHeight: 1.45, color: T.ink3, margin: "4px 0 0" };
@@ -149,7 +160,7 @@ export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, o
         <p style={DEF} data-testid="home-year-end-goal">{ye.goal.sentence}</p>
       </div>}
     </div>}
-    {isAdmin && statementSeason() && <Suspense fallback={null}><YearEndReadyCard onNavigate={onNavigate} style={RAIL} eyebrow={EYEBROW} /></Suspense>}
+    {isAdmin && statementSeason() && <YearEndStatements onNavigate={onNavigate} style={RAIL} eyebrow={EYEBROW} />}
     {ty && <div data-testid="home-rail-thanks" style={RAIL}>
       <div style={EYEBROW}>Thank-yous</div>
       <div><span style={BIG}><Figure variant="inline" value={ty.n} label="Gifts waiting to be thanked" definition={ty.definition} source={ty.source} figureKey="home-thanks-rail" why={false} /></span> <span style={{ fontSize: 13.5, color: T.ink2 }}>{ty.n === 1 ? "gift waiting for a thank-you" : "gifts waiting for a thank-you"}</span></div>

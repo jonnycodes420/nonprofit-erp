@@ -232,6 +232,8 @@ function adminShape() {
     const shape = await page.evaluate(adminShape);
     if (process.env.CAPTURE === "1") { fs.writeFileSync(SNAP, JSON.stringify(shape, null, 2) + "\n"); console.log("  captured", SNAP); }
     const snap = fs.existsSync(SNAP) ? JSON.parse(fs.readFileSync(SNAP, "utf8")) : null;
+    // YEAREND-1: the year-end statements card is on an admin's rail in December and January only, under Year-end so far.
+    if (snap && ["12", "01"].includes(civilDay().slice(5, 7))) snap.railCards.splice(snap.railCards.indexOf("home-year-end") + 1, 0, "home-statements");
     ok("§same an admin's Home has the shape it had on main", !!snap && JSON.stringify(shape) === JSON.stringify(snap), { now: shape, main: snap });
     await ctx.close();
   }

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";
+import { useLive } from "../../lib/liveRead";
 import { errorMessage } from "../../lib/domainError";
 import { usePeoplePicker } from "../../lib/people";
 import { askConfirm } from "../ConfirmDialog";
@@ -36,7 +37,7 @@ export function MissingFields({ ready, onFill }) {
       {ready.missing.length > 0 && <div style={{ fontWeight: 700, marginBottom: 4 }}>Nothing can be made or sent until {ready.missing.length === 1 ? "this is" : "these are"} filled in:</div>}
       {ready.missing.map(m => (
         <div key={m.key} style={{ ...line, borderBottom: "none", padding: "3px 0", justifyContent: "flex-start" }}>
-          <button type="button" data-testid={`year-end-fill-${m.key}`} onClick={() => onFill(m.focus)} style={link}>Fill in the {m.label}</button><span style={{ color: T.ink2 }}>{m.why}</span>
+          <button type="button" data-testid={`year-end-fill-${m.key}`} onClick={() => onFill(m.focus)} style={link}>{`Fill in the ${m.label}`}</button><span style={{ color: T.ink2 }}>{m.why}</span>
         </div>))}
       {!ready.missing.length && !ready.receiptsOn && <div data-testid="year-end-receipts-off">Tax receipts are off. Press Enable receipts above, then make the statements.</div>}
       {ready.signatureMissing && <div style={{ ...line, borderBottom: "none", padding: "3px 0", justifyContent: "flex-start" }}>
@@ -62,6 +63,7 @@ function Preview({ year, hours, onFill }) {
     if (mine === asked.current) setBusy(false);
   };
   const pick = d => { setWho(d); setText(d.name); look(d); };
+  useLive("settings.year-end-preview", ["gift", "person", "org"], () => { if (p) look(who); });
   return (
     <div data-testid="year-end-preview">
       <H>See one first</H>
@@ -160,7 +162,7 @@ function Review({ v, reload, onFill, isReadOnly }) {
         <H>Send them</H>
         <div style={{ ...small, marginBottom: 8 }}>{v.emailSentence} {v.paperSentence}{v.sent > 0 && <> <span data-testid="year-end-sent">{num(v.sent)} already emailed.</span></>}{v.mailed > 0 && <> {num(v.mailed)} marked as mailed.</>}</div>
         <div style={{ ...small, marginBottom: 10 }} data-testid="year-end-unsend">{v.unsendSentence}</div>
-        {blocked && <div style={{ marginBottom: 10 }}><Say text={blocked.sentence} testid="year-end-blocked" />{(blocked.missing || []).map(m => <button key={m.key} type="button" onClick={() => onFill(m.focus)} style={{ ...link, marginRight: 12, marginTop: 6, fontSize: 12.5 }}>Fill in the {m.label}</button>)}</div>}
+        {blocked && <div style={{ marginBottom: 10 }}><Say text={blocked.sentence} testid="year-end-blocked" />{(blocked.missing || []).map(m => <button key={m.key} type="button" onClick={() => onFill(m.focus)} style={{ ...link, marginRight: 12, marginTop: 6, fontSize: 12.5 }}>{`Fill in the ${m.label}`}</button>)}</div>}
         {sending && <div data-testid="year-end-sending" role="status" style={{ ...small, marginBottom: 10 }}>Sending: {num(run.send.done)} of {num(run.send.total)} done. You can leave this page.</div>}
         {run.send && run.send.status === "sent" && <div data-testid="year-end-send-done" role="status" style={{ ...small, marginBottom: 10 }}>The last send emailed {num(run.send.sent)} of {num(run.send.total)}.</div>}
         {v.notSent.length > 0 && <div style={{ marginBottom: 10 }}><People rows={v.notSent} testid="year-end-not-sent" right={() => ""} /></div>}
@@ -201,6 +203,8 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0 }) {
     } catch (e) { if (mine === seq.current) setErr(said(e, "The year-end statements did not load.")); }
   }, []);
   useEffect(() => { load(year); }, [year, stamp, load]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // A gift, a person or the organization's fields saved anywhere: the counts and the run on screen are read again.
+  useLive("settings.year-end-statements", ["gift", "person", "org"], () => { load(year); setPoke(n => n + 1); });
   useEffect(() => {
     apiFetch("/campaigns").then(r => setLists(l => ({ ...l, campaigns: Array.isArray(r) ? r : [] }))).catch(() => {});
     apiFetch("/groups").then(r => setLists(l => ({ ...l, groups: r.groups || [] }))).catch(() => {});

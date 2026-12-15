@@ -14,6 +14,9 @@
 export const SURFACES = [
   // NUMBERS-13 item 4: the moves browser's "Marked done or set aside this week" (the five's own rows are home_week_five,
   // silent: its POSTs answer with the list; the deck's outcomes announce "insights").
+  { name: "home.year-end-statements", file: "components/home/YearEndReadyCard.jsx", read: "Year-end statements, December and January: how many donors get one, who has no email or address, what is missing", shows: ["gifts", "donors", "orgs", "receipts"] },
+  { name: "settings.year-end-statements", file: "components/settings/YearEndStatements.jsx", read: "Settings, Tax receipts: who gets a year-end statement, the runs, and the run on screen", shows: ["gifts", "donors", "orgs", "receipts"] },
+  { name: "settings.year-end-preview", file: "components/settings/YearEndStatements.jsx", read: "Settings, Tax receipts: one donor's statement as it would be made now", shows: ["gifts", "donors", "orgs"] },
   { name: "home.handled", file: "components/home/HandledMoves.jsx", read: "Moves browser: the moves marked done or set aside this week, each with Reopen", shows: ["insight_outcomes"] },
   // DATA-1: the suggestion queue, the donors list's tab counts, a field's history, an import's suggestion count
   { name: "data-health.suggestions", file: "components/dataHealth/SuggestionQueue.jsx", read: "Data health: the suggestions, their count and each kind's", shows: ["donors", "gifts"] },
