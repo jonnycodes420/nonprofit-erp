@@ -1,5 +1,5 @@
 // LANDING-6 · the front door's photographs. LANDING-8: each is now made from the photo's full
-// Unsplash original (credited in assets/stock/LICENSES.md; "unsplash:<id>" names a photo used only
+// original (credited in assets/stock/LICENSES.md; "unsplash:<id>" names a photo used only
 // on the website, with no stock copy), served from
 // client/public/front/ as WebP at the widths below. The browser picks the smallest file that
 // covers the slot at the screen's density, and no file is ever asked to fill a slot wider than

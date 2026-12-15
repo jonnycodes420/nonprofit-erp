@@ -63,8 +63,8 @@ export function FrontAbout() {
         <p className="lead">Your relationships, your resources and your time. We serve you through a CRM, stewardship and consulting, so you can fulfill the mission of your organization and go to the next level.</p>
       </div>
       <div className="pic"><Pic k="swing" alt="A child on a rope swing" sizes="(max-width: 860px) 92vw, 560px" />
-        <figure>
-          <blockquote>&ldquo;Stewardship is the willingness to be accountable for the well-being of the larger organization by operating in service, rather than in control, of those around us.&rdquo;</blockquote>
+        <figure data-quote="book">
+          <blockquote data-quote="book">&ldquo;Stewardship is the willingness to be accountable for the well-being of the larger organization by operating in service, rather than in control, of those around us.&rdquo;</blockquote>
           <figcaption>Peter Block, <em>Stewardship: Choosing Service over Self-Interest</em></figcaption>
         </figure>
       </div>
@@ -124,18 +124,19 @@ function Today() {
   </div>;
 }
 
+// name, line, photo, how far down the photo the crop centres (percent), the card it scrolls to
 const ROWS = [
-  ["01", "The CRM", "Know who needs you today, and why.", "valley", "50% 18%", "c1"],
-  ["02", "Stewardship", "We move you in, and we never leave.", "barn", "50% 42%", "c5"],
-  ["03", "Consulting", "An outside eye and a plan of your own.", "ridge", "50% 28%", "c2"],
+  ["01", "The CRM", "Know who needs you today, and why.", "valley", 18, "c1"],
+  ["02", "Stewardship", "We move you in, and we never leave.", "barn", 42, "c5"],
+  ["03", "Consulting", "An outside eye and a plan of your own.", "ridge", 28, "c2"],
 ];
 
 export function FrontHelp() {
   return <>
     <section className="hrows" aria-label="How we help">
       <h1 className="fd-hide">How we help: the CRM, stewardship and consulting</h1>
-      <ol>{ROWS.map(([n, t, line, k, pos, go]) => <li key={n}>
-        <span className="ph" aria-hidden="true"><Pic k={k} sizes="100vw" style={{ objectPosition: pos }} /></span>
+      <ol>{ROWS.map(([n, t, line, k, down, go]) => <li key={n}>
+        <span className="ph" aria-hidden="true"><Pic k={k} sizes="100vw" style={{ objectPosition: "center " + down + "%" }} /></span>
         <a href={"#" + go} onClick={e => { e.preventDefault(); const c = document.querySelector(".card." + go); if (c) window.scrollTo({ top: c.getBoundingClientRect().top + window.scrollY - 110, behavior: reduce() ? "auto" : "smooth" }); }}>
           <span><span className="n">{n}</span><b>{t}</b></span><small>{line}<span className="go">See it &darr;</span></small>
         </a>
