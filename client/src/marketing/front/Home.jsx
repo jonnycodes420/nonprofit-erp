@@ -4,8 +4,8 @@
 // drawn whole inside the circle and centred on it (scaled about the circle's centre, never a slice
 // of a full-screen photo). On scroll the circle grows to fill the screen and the cycling slows;
 // the headline's last word rotates, and the subline and buttons fade in as the circle opens.
-// LANDING-7: it plays once a session. Once it has opened, or the visitor has left Home, Home
-// opens on the full photo with the headline and buttons showing (sessionStorage stw_open).
+// It plays once per page load. Once it has opened, or the visitor has left Home, Home opens on
+// the full photo with the headline and buttons showing, until the page is reloaded.
 // Then the scroll-lit line, "You can't steward what you can't see.", In their words, the
 // thousand hats and three doors into How we help. No prices (Jonathan's rule).
 import { useEffect, useRef, useState } from "react";
@@ -17,9 +17,10 @@ import { BOOK_HREF, reduce, opensAt } from "./Shell";
 const CIRCLE = ["paint", "sort", "service", "signin", "swing", "first"];
 const WORDS = ["relationships", "resources", "time"];
 const FILL = "Generosity is a #relationship. Most tools treat it like a transaction.";
-const OPENED = "stw_open";
-const wasOpened = () => { try { return typeof window !== "undefined" && !!window.sessionStorage.getItem(OPENED); } catch { return false; } };
-const markOpened = () => { try { window.sessionStorage.setItem(OPENED, "1"); } catch { /* private mode: it plays again */ } };
+// Once per page load (WORDMASK-1): a refresh plays it again; clicking around inside the site does not.
+let openedThisLoad = false;
+const wasOpened = () => openedThisLoad;
+const markOpened = () => { openedThisLoad = true; };
 const ease = t => 1 - Math.pow(1 - t, 3);
 const back = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 
