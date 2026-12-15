@@ -182,7 +182,7 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     // Nobody is in no list: a gift dated in the future holds a statement, and the review names them with the day.
     {
       await q(`INSERT INTO donors (id,org_id,name,stage,created_by,created_by_name) VALUES ('y_hold',$1,'Ingrid Sable','active','system:test','test')`, [ORG]);
-      const FY = new Date().getUTCFullYear() + 1;
+      const FY = Number(require("../clock").civilDay().slice(0, 4)) + 1;
       await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name) VALUES ('g_yhold',$1,'y_hold',12,$2,'cash','Check','system:test','test')`, [ORG, `${FY}-12-31`]);
       const h = await runIt({ year: FY }), w = (h.got?.waiting || [])[0];
       ok("12. someone held for a later gift is named as waiting, with the day, not missing from every list", h.got?.waiting?.length === 1 && w.name === "Ingrid Sable" && /December 31/.test(w.why) && h.got.canEmail === 0 && h.got.paper.length === 0, { w, e: h.got?.canEmail, p: h.got?.paper });
