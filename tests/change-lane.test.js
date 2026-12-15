@@ -136,7 +136,7 @@ ok("ci.yml hands the commit before the push to the tree check", /BEFORE: \$\{\{ 
 
 console.log("\n§4 · the overnight hold");
 const at = iso => new Date(iso);
-const night = at("2026-11-12T05:45:00Z"), noon = at("2026-11-12T17:00:00Z");   // 12:45 AM ET and noon ET
+const night = at("2026-11-12T06:45:00Z"), noon = at("2026-11-12T17:00:00Z");   // 1:45 AM ET and noon ET
 let d = W.decideHold({ now: night, frontendOnly: true });
 ok("a frontend-only merge inside the window is not held: the frontend deploys now", d.hold === false && d.backend === false && /3:15 AM ET/.test(d.line), d);
 d = W.decideHold({ now: night, frontendOnly: false });

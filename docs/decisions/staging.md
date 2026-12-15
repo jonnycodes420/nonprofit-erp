@@ -59,7 +59,7 @@ run on staging.
 ## The rules (STAGE-3)
 
 - **Staging holds still while the fleet walks it.** The walk window is defined once: the repo
-  variable `STAGING_WALK_WINDOW`, default `23:30-03:15 America/New_York` (wall clock, so DST
+  variable `STAGING_WALK_WINDOW`, default `01:00-03:15 America/New_York` since STAGE-4 (wall clock, so DST
   needs no edit; `scripts/lib/stagingWindow.js`). Merges stay instant; there is no merge freeze.
 - **Inside the window `deploy-staging` deploys nothing**: after the turnstile it asks
   `scripts/ci/staging-hold.js`, which writes "Holding the staging deploy until 3:15 AM ET so the
@@ -75,6 +75,18 @@ run on staging.
 - **/ops's Ship card** lists the held merges under "Staging deploy held until 3:15 AM", read
   from the `staging/deploy` statuses on main's commits that staging lacks. A hold does not turn
   Ship off: staging itself is unchanged and walked.
+
+## The rules (STAGE-4)
+
+- **Staging takes every green merge until 1:00 AM ET and holds only from 1:00 to 3:15 AM.** Until
+  13 Dec the hold began at 11:30 PM, and a build merged at 12:27 AM got one hour of fleet time.
+- **What lands mid-walk is named.** /ops's Ship card lists, under "Landed during the walk", every
+  staging deploy between 11:30 PM and 7:30 AM ET on the latest night, with its time and the fleet
+  file of every merge it carried. One source: the `staging/walk` statuses `deploy-staging` writes.
+  "Live on staging" is the moment staging served the commit (`server/admin/shipLanded.js`).
+- **The fleet re-checks it.** `docs/fleet/README.md` is the standing rule: read `/health` at every
+  segment, run the new build's checks, and call an item fixed only if it failed on the old SHA and
+  passes on the new one.
 
 ## For Muse: signing in to staging
 

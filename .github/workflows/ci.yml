@@ -1275,7 +1275,7 @@ jobs:
         if: steps.turn.outputs.deploy == 'true'
         run: node scripts/ci/change-lane.js --since-health "$STAGING_API_URL/health"
       # STAGE-3 · inside the overnight walk window (STAGING_WALK_WINDOW, default
-      # 23:30-03:15 America/New_York) deploy nothing: say so, mark the commit
+      # 01:00-03:15 America/New_York) deploy nothing: say so, mark the commit
       # held, finish. deploy-staging-release.yml re-runs this job for the latest
       # held merge after the window (or at once when forced). Never a sleep.
       # FASTLANE-1: a merge that changed only the marketing site since staging's web is
@@ -1331,6 +1331,14 @@ jobs:
       - name: Staging's frontend serves this commit (web and worker follow the walk window)
         if: steps.hold.outputs.deploy == 'true' && steps.hold.outputs.backend != 'true'
         run: node scripts/ci/wait-live.js --sha "$GITHUB_SHA" --frontend "$STAGING_APP_URL" --minutes 6
+      # STAGE-4 · the moment staging serves this commit, which /ops's Ship card reads to name what
+      # landed while the fleet walked (server/admin/shipLanded.js). It never fails the deploy.
+      - name: Live on staging
+        if: steps.hold.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAYS: ${{ steps.hold.outputs.backend == 'true' && 'Live on staging; the walk is next' || 'Frontend live on staging; the walk is next' }}
+        run: gh api "repos/${{ github.repository }}/statuses/$GITHUB_SHA" -f state=pending -f context=staging/walk -f description="$SAYS" -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" >/dev/null || echo "could not mark the commit live on staging"
       - name: A failed staging deploy is a failed walk
         if: failure()
         env:

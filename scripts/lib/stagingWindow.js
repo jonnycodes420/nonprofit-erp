@@ -18,7 +18,9 @@
 // it is unset, DEFAULT_WINDOW here. Pure functions: the clock is passed in.
 "use strict";
 
-const DEFAULT_WINDOW = "23:30-03:15 America/New_York";
+// STAGE-4 (13 Dec): it opened at 23:30 until Jonathan moved it. A merge before 1:00 AM
+// deploys the same night; the fleet re-checks what lands mid-walk (docs/fleet/README.md).
+const DEFAULT_WINDOW = "01:00-03:15 America/New_York";
 // deploy-staging-release.yml's cron, in UTC. 07:15 UTC is 3:15 AM EDT and
 // 08:15 UTC is 3:15 AM EST; the window decides which run acts.
 const RELEASE_CRON_UTC = ["07:20", "07:50", "08:20", "08:50", "09:20", "09:50"];
