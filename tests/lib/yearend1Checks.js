@@ -243,6 +243,13 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     ok("16. neither Reissue nor the profile's own button can make one", ri.status === 410 && di.status === 410, { ri: ri.status, rb: ri.body, di: di.status });
     const n1 = mail.length, solo = await api("POST", "/donors/y_seat/year-end-statement", tok, { year: Y });
     ok("16. one made from a profile is made, not emailed, unless the click says send", solo.status === 201 && mail.length === n1, { s: solo.status, n: mail.length - n1 });
+    // A household asked for by hand has the member who died on it, and a later run doesn't take that paper away.
+    await q(`INSERT INTO households (id,org_id,name,primary_donor_id) VALUES ('h_ye1fell',$1,'The Fell Household','y_dead')`, [ORG]);
+    await q(`UPDATE donors SET household_id='h_ye1fell' WHERE org_id=$1 AND id IN ('y_dead','y_seat')`, [ORG]);
+    const fam = await api("POST", "/households/h_ye1fell/year-end-statement", tok, { year: Y }), three = await runIt({}), after = await rows();
+    ok("16. a family's own statement covers who died: $75 and $150, and a run leaves it standing beside the survivor's", fam.status === 201 && c(fam.body.amount) === 22500
+      && after.some(r => r.id === fam.body.id) && after.some(r => r.donor_id === "y_seat" && c(r.amount) === 15000) && !after.some(r => r.donor_id === "y_dead" && r.id !== fam.body.id)
+      && (three.got?.leftOut || []).some(x => x.reason === "deceased") && mail.length === n1, { s: fam.status, b: fam.body?.error || fam.body?.amount, after: after.map(r => [r.donor_id, r.amount]) });
     // A seat worth $50 of dinner, $80 of $150 refunded: its own receipt says $70 given, $20 deductible (main said $70).
     await api("POST", `/gifts/${vale}/receipt`, tok, { send: false });
     const rf = await api("POST", `/gifts/${vale}/refund`, tok, { amount: 80, date: `${Y}-12-15`, reason: "One of two seats" });

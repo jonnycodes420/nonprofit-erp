@@ -58,7 +58,7 @@ function make(ctx) {
     }
     // JOURNEYS-5 — "Include volunteer hours": the record's own hours, a sentence under the tax lines.
     // A household's are every member's, whether or not they also gave money.
-    const helpers = entry.household ? (await query("SELECT id FROM donors WHERE org_id = ? AND household_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND deceased IS NOT TRUE", [org.id, entry.household.id])).map(d => d.id) : [entry.people[0].id];
+    const helpers = entry.household ? (await query("SELECT id FROM donors WHERE org_id = ? AND household_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND (deceased IS NOT TRUE OR id = ANY(?::text[]))", [org.id, entry.household.id, entry.people.map(p => p.id)])).map(d => d.id) : [entry.people[0].id];
     const hoursGiven = await require("./statementHours").hoursGiven(org.id, helpers, year, { include: includeHours === true, today: now });
     const s = {
       type: "year_end", ...(entry.household ? { household: true, memberIds: entry.people.map(p => p.id) } : {}),
@@ -98,12 +98,14 @@ function make(ctx) {
   // its members' own, and a person's own takes the place of a household's that covered them: a gift is on one paper.
   async function standing(orgId, entry, year, swap) {
     const ids = entry.people.map(p => p.id);
+    // A statement a family asked for with someone who has died on it is theirs: a run's own paper for the survivor doesn't replace it.
     return query(
       `SELECT id, receipt_number, type, snapshot, sent_at, mailed_at, sent_to, replaces_id, created_at FROM receipts
         WHERE org_id = ? AND tax_year = ? AND voided_at IS NULL AND (
           ${entry.household ? "(type = 'household_year_end' AND household_id = ?)" : "(type = 'year_end' AND donor_id = ?)"}
           ${swap ? (entry.household ? "OR (type = 'year_end' AND donor_id = ANY(?::text[]))"
-            : "OR (type = 'household_year_end' AND (donor_id = ANY(?::text[]) OR snapshot::jsonb -> 'memberIds' @> to_jsonb(ARRAY[?::text])))") : ""})
+            : "OR (type = 'household_year_end' AND (donor_id = ANY(?::text[]) OR snapshot::jsonb -> 'memberIds' @> to_jsonb(ARRAY[?::text]))"
+              + " AND NOT EXISTS (SELECT 1 FROM donors dd WHERE dd.org_id = receipts.org_id AND dd.deceased AND receipts.snapshot::jsonb -> 'memberIds' @> to_jsonb(ARRAY[dd.id])))") : ""})
         ORDER BY created_at DESC`,
       [orgId, year, entry.household ? entry.household.id : ids[0], ...(swap ? (entry.household ? [ids] : [ids, ids[0]]) : [])]);
   }

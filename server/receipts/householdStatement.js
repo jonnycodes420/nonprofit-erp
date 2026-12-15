@@ -12,7 +12,7 @@
 // total is always the members' statements added up.
 //
 // YEAREND-1: it is planned by statementPlan.js and made by statementIssue.js, as everyone's is. A member who was erased,
-// is in Trash, is marked deceased or has nothing left to state is not on it. Making it emails nothing.
+// is in Trash or has nothing left to state is not on it; one who has died is, since the household files for that year. Making it emails nothing.
 //
 // It is stored as its own receipt type, `household_year_end`, on the primary member's record with
 // `household_id`, so it never takes the place of anyone's own statement
@@ -28,7 +28,7 @@ async function householdChoice(query, orgId, householdId) {
   const [hh] = await query("SELECT id, name, primary_donor_id FROM households WHERE id = ? AND org_id = ?", [householdId, orgId]);
   if (!hh) return null;
   const members = await query(`SELECT id, name, email, address, address2, city, state, zip FROM donors
-                                WHERE org_id = ? AND household_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND deceased IS NOT TRUE
+                                WHERE org_id = ? AND household_id = ? AND deleted_at IS NULL AND erased_at IS NULL
                                 ORDER BY (id = ?) DESC, name, id`, [orgId, householdId, hh.primary_donor_id || ""]);
   const key = m => [m.address, m.address2, m.city, m.state, m.zip].map(x => String(x || "").trim().toLowerCase().replace(/\s+/g, " ")).join("|");
   const withAddr = members.filter(m => String(m.address || "").trim());

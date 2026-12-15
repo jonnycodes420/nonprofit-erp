@@ -101,7 +101,7 @@ function entryOf(group, hh, today) {
   const lines = [];
   for (const p of group) for (const l of p.ST.lines) lines.push(hh ? { ...l, giver: p.d.name } : l);
   const last = lines.reduce((m, l) => (day(l.date) > m ? day(l.date) : m), "");
-  const to = group.find(p => emailOf(p.d)) || group[0];
+  const to = group.find(p => !p.d.died && emailOf(p.d));
   const post = group.find(p => canMail(p.d));
   const allGifts = group.flatMap(p => p.gifts);
   return {
@@ -110,7 +110,7 @@ function entryOf(group, hh, today) {
     donorId: hh && group.some(p => p.d.id === hh.primary_donor_id) ? hh.primary_donor_id : group[0].d.id,
     name: hh ? hh.name : group[0].d.name,
     people: group.map(p => ({ id: p.d.id, name: p.d.name, totalCents: p.ST.totalCents, deductibleCents: p.ST.deductibleCents, gifts: p.ST.lines.filter(l => l.kind === "gift").length })),
-    emailTo: emailOf(to.d) ? { donorId: to.d.id, name: to.d.name, email: emailOf(to.d) } : null,
+    emailTo: to ? { donorId: to.d.id, name: to.d.name, email: emailOf(to.d) } : null,
     mailable: !!post,
     lines, totalCents: add(lines, l => l.amountCents), deductibleCents: add(lines, l => l.deductibleCents),
     giftCount: lines.filter(l => l.kind === "gift").length,
@@ -157,6 +157,9 @@ async function planYear(query, orgId, year, { today, filter = null } = {}) {
   return { year, gifts, people, all, entries, leftOut: leftOut.filter(x => x.reason !== "trash"), notChosen: all.length - entries.length };
 }
 
+// Asked for by hand, for a family: someone who has died is on it, and it is never addressed to them by email.
+const byHand = d => (d.deceased === true ? { ...d, deceased: false, died: true } : d);
+
 // One person's own statement for a year, read now. { entry } or { reason, sentence }.
 async function planPerson(query, orgId, donorId, year, { today } = {}) {
   const [d] = await query(`SELECT ${PERSON_COLS} FROM donors d WHERE d.org_id = ? AND d.id = ?`, [orgId, donorId]);
@@ -167,17 +170,19 @@ async function planPerson(query, orgId, donorId, year, { today } = {}) {
   const gifts = await yearGifts(query, orgId, year, [donorId]);
   if (!gifts.length) return { reason: "no_gifts", sentence: `No gifts found for ${year}.`, person: d };
   const refunded = await refundParents(query, orgId, year, gifts);
-  const r = assemble({ people: [{ ...d, deceased: false }], gifts, refunded, households: new Map(), today, combine: false });
+  const r = assemble({ people: [byHand(d)], gifts, refunded, households: new Map(), today, combine: false });
   if (r.entries.length) return { entry: r.entries[0], person: d };
   return { reason: r.leftOut[0].reason, sentence: REASONS[r.leftOut[0].reason], person: d };
 }
 
-// One household's statement for a year. Members erased, in Trash, deceased or with nothing to state are not on it.
-// `asked`: made from the household's own button, so it doesn't wait for a shared address or a second giver.
+// One household's statement for a year. Members erased, in Trash or with nothing to state are not on it.
+// `asked`: made from the household's own button, so it doesn't wait for a shared address or a second giver, and it has
+// a member who died: the household files for the year they gave in. A run leaves them out, and says so.
 async function planHousehold(query, orgId, householdId, year, { today, asked = false } = {}) {
   const [hh] = await query("SELECT id, name, primary_donor_id FROM households WHERE id = ? AND org_id = ?", [householdId, orgId]);
   if (!hh) return { reason: "not_found", sentence: "That household is not on file." };
-  const people = await query(`SELECT ${PERSON_COLS} FROM donors d WHERE d.org_id = ? AND d.household_id = ?`, [orgId, householdId]);
+  const found = await query(`SELECT ${PERSON_COLS} FROM donors d WHERE d.org_id = ? AND d.household_id = ?`, [orgId, householdId]);
+  const people = asked ? found.map(byHand) : found;
   const gifts = people.length ? await yearGifts(query, orgId, year, people.map(p => p.id)) : [];
   const refunded = await refundParents(query, orgId, year, gifts);
   const r = assemble({ people, gifts, refunded, households: new Map([[hh.id, hh]]), today });
