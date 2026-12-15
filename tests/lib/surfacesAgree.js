@@ -47,7 +47,7 @@
 //             (FIX-60: a report's money figure is money, its count a count,
 //             each foots to its rows; a fee is less than its gift),
 //             bunt (TRUTH-2: the donor count this year, LYBUNT and SYBUNT
-//             against the key: header, rows, group page, money),
+//             against the key: header, rows, group page, Groups starter, money),
 //             counts (COUNTS-1: open tasks and the Tasks badge, each person's
 //             Last contact, against tests/lib/countsKey.js; volunteers card =
 //             roster = list, an audience's number = the builder's, SYBUNT
@@ -1252,14 +1252,19 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
     if (fund && fund.yearMode === "fiscal" && fund.period && fund.period.donorCount !== undefined) {
       agree("donors this fiscal year so far", [["the key (a gift above $0, not erased)", key.donorsThisYear], ["Fundraising's donor count", Number(fund.period.donorCount)]]);
     }
-    const [ly, sy, gly, gsy] = await Promise.all(["/reports/lybunt", "/reports/sybunt", "/donors?bunt=lybunt&limit=1&offset=0", "/donors?bunt=sybunt&limit=1&offset=0"]
+    const [ly, sy, gly, gsy, cards] = await Promise.all(["/reports/lybunt", "/reports/sybunt", "/donors?bunt=lybunt&limit=1&offset=0", "/donors?bunt=sybunt&limit=1&offset=0", "/groups/starters"]
       .map(p => get(p).catch(() => null)));
     for (const [kind, rep, grp, want] of [["LYBUNT", ly, gly, key.lybunt], ["SYBUNT", sy, gsy, key.sybunt]]) {
       if (!rep || !rep.currentPeriod || rep.currentPeriod.from !== key.fiscalYear.from) continue;   // only the key's own year
       const ids = (rep.rows || []).map(r => r.id);
       const grpN = grp && grp.total !== undefined ? Number(grp.total) + (kind === "SYBUNT" ? key.lybunt.length : 0) : undefined;
+      // LYBUNT-1: the Groups starter card, with the people it says it leaves out (they may not be asked), is the same list.
+      // A card at 0 is hidden, so it is read as missing and not compared.
+      const card = ((cards && cards.starters) || []).find(x => x.key === kind.toLowerCase());
+      const cardN = card ? Number(card.count) + Number(card.leftOut) + (kind === "SYBUNT" ? key.lybunt.length : 0) : undefined;
       agree(kind, [["the key", want.length], ["the report's header", rep.figures && rep.figures.people ? Number(rep.figures.people.value) : undefined],
-        ["the report's rows", ids.length], [kind === "SYBUNT" ? "the group page (the usual SYBUNT, plus LYBUNT)" : "the group page", grpN]]);
+        ["the report's rows", ids.length], [kind === "SYBUNT" ? "the group page (the usual SYBUNT, plus LYBUNT)" : "the group page", grpN],
+        [kind === "SYBUNT" ? "the Groups starter, those it leaves out, plus LYBUNT" : "the Groups starter and those it leaves out", cardN]]);
       const w = new Set(want), got = new Set(ids);
       const missing = want.filter(id => !got.has(id)), extra = ids.filter(id => !w.has(id));
       if (missing.length || extra.length) diffs.push(`${kind}: the report ${missing.length ? `leaves out ${missing.length} the key names (${missing.slice(0, 3).join(", ")})` : ""}${missing.length && extra.length ? " and " : ""}${extra.length ? `lists ${extra.length} the key does not (${extra.slice(0, 3).join(", ")})` : ""}`);
