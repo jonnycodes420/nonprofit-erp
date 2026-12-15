@@ -58,6 +58,16 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
         {data.held.rows.map(b => <tr key={b.sha}><td style={{ ...cell, width: 150, fontWeight: 600 }}>{b.build || short(b.sha)}</td><td style={cell}>{b.title}</td></tr>)}
       </tbody></table>
     </div> : null}
+    {data.landed && data.landed.rows.length ? <div data-testid="ship-landed" style={{ background: CREAM, borderRadius: 8, padding: "10px 14px", margin: "0 0 12px" }}>
+      <div style={{ fontWeight: 600, fontSize: 14, margin: "0 0 4px" }}>Landed during the walk ({data.landed.rows.length})</div>
+      <p style={{ ...says, margin: "0 0 6px" }}>These reached staging between 11:30 PM and 7:30 AM ET on the fleet's latest night, so the fleet re-checks each one from its fleet file.</p>
+      <table style={{ borderCollapse: "collapse", width: "100%" }}><tbody>
+        {data.landed.rows.map(b => <tr key={b.sha}><td style={{ ...cell, width: 150, fontWeight: 600 }}>{b.fleet.map(f => f.build).join(", ") || short(b.sha)}</td>
+          <td style={cell}>{b.title}
+            {b.landings.map(l => <div key={l.at} style={{ opacity: 0.7 }}>landed during the walk at {l.time}{l.frontendOnly ? " (frontend only)" : ""}</div>)}
+            <div>{b.fleet.length ? b.fleet.map((f, i) => <span key={f.build}>{i ? " · " : ""}<a href={f.url} style={{ color: EMERALD }}>{f.build} fleet file</a></span>) : <span style={{ opacity: 0.7 }}>No fleet file in this deploy.</span>}</div></td></tr>)}
+      </tbody></table>
+    </div> : null}
     {data.errors && data.errors.length ?<p style={says}>Could not read: {data.errors.join(" ")}</p> : null}
     {unverified.length ? <div data-testid="ship-unverified" style={{ background: CREAM, borderRadius: 8, padding: "10px 14px", margin: "0 0 12px" }}>
       <div style={{ fontWeight: 600, fontSize: 14, margin: "0 0 4px" }}>Not verified by the fleet yet ({unverified.length})</div>

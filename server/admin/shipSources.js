@@ -16,6 +16,7 @@
 // No secret is kept or shown: the GitHub tokens are request headers only.
 "use strict";
 
+const LANDED = require("./shipLanded");
 const REPO = () => process.env.OPS_GITHUB_REPO || "jonnycodes420/nonprofit-erp";
 const GH_API = () => (process.env.OPS_GITHUB_API || "https://api.github.com").replace(/\/+$/, "");
 const STAGING_API = () => (process.env.STAGING_API_URL || "").replace(/\/+$/, "");
@@ -183,11 +184,13 @@ async function readCard({ run, query, prodSha }) {
   const pending = staging.configured && staging.web ? await settle("the builds on staging", () => pendingBuilds(prodSha, staging.web), null) : null;
   const walk = staging.web && SHA.test(staging.web) ? await settle("staging's walk", () => walkOf(staging.web), null) : null;
   const held = staging.web && SHA.test(staging.web) ? await settle("the held staging deploys", () => heldBuilds(staging.web), null) : null;
+  // STAGE-4 · what reached staging between 11:30 PM and 7:30 AM, for the fleet to re-check.
+  const landed = staging.configured ? await settle("what landed during the walk", () => LANDED.landedDuringWalk({ gh, repo: REPO(), live: `${staging.web}|${staging.frontend}` }), null) : null;
   const inFlight = staging.configured ? await settle("staging's deploys", stagingInFlight, null) : null;
   const ships = await settle("the ships", shipRuns, []);
   const previous = await settle("the previous prod commit", () => previousSha({ run, query, current: prodSha }), null);
   const verdict = decide({ prodSha, staging, pending, walk, inFlight, ship: ships[0] || null, previous });
-  return { prodSha, previousSha: previous, staging, pending: pending ? pending.rows : [], walk, inFlight, held: held && held.rows.length ? held : null, lastShip: ships[0] || null, errors, ...verdict };
+  return { prodSha, previousSha: previous, staging, pending: pending ? pending.rows : [], walk, inFlight, held: held && held.rows.length ? held : null, landed: landed && landed.rows.length ? landed : null, lastShip: ships[0] || null, errors, ...verdict };
 }
 
 module.exports = { readCard, decide, heldBuilds, HELD_CONTEXT, dispatchShip, noteBoot, previousSha, ensureTables, buildOf, SourceError, WALK_CONTEXT, SHA, gh, REPO };

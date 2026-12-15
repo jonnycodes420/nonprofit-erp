@@ -5,7 +5,7 @@
 # STAGE-3 · AFTER THE OVERNIGHT WALK, STAGING CATCHES UP TO MAIN.
 #
 # Merges stay instant. Inside the walk window (the repo variable
-# STAGING_WALK_WINDOW, default 23:30-03:15 America/New_York) ci.yml's
+# STAGING_WALK_WINDOW, default 01:00-03:15 America/New_York) ci.yml's
 # deploy-staging deploys nothing and marks the commit held. This workflow runs
 # just after the window ends and re-runs deploy-staging for the LATEST held
 # merge only (scripts/ci/staging-release.js), which then deploys and walks it as

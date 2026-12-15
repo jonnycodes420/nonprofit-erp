@@ -9,6 +9,8 @@
 // was trusted):
 //   · inside the window deploying immediately (decideHold → hold:false)     → §1, §4
 //   · the across-midnight wrap dropped (00:45 ET read as outside)           → §1
+//   · (STAGE-4) the old default, 23:30-03:15: a 12:30 AM merge waits again   → §1
+//   · (STAGE-4) a mid-walk landing missed on /ops, or a failed deploy named  → §9
 //   · the window read in UTC or a fixed offset (wrong side of a DST change) → §2
 //   · two waiting merges releasing the OLDER one                            → §3, §5
 //   · a release while a newer merge is deploying itself, or of a commit
@@ -39,19 +41,22 @@ const at = iso => new Date(iso);
 const SHA = c => c.repeat(40);
 
 (async () => {
-  console.log("§1 · the window, across midnight (default 23:30-03:15 America/New_York; 12 Nov is EST, UTC-5)");
+  console.log("§1 · the window, across midnight (default 01:00-03:15 America/New_York; 12 Nov is EST, UTC-5)");
   const hold = iso => W.decideHold({ now: at(iso), window: undefined }).hold;
-  ok("11:29 PM ET → deploys", !hold("2026-11-12T04:29:00Z"));
-  ok("11:30 PM ET → holds", hold("2026-11-12T04:30:00Z"));
-  ok("11:36 PM ET (SALES-2's deploy on 11 Nov) → holds", hold("2026-11-12T04:36:00Z"));
-  ok("12:45 AM ET (ATLAS-7's deploy on 12 Nov) → holds", hold("2026-11-12T05:45:00Z"));
+  ok("11:36 PM ET → deploys (STAGE-4: HONEST-12 waited from here to 3:15 on 13 Dec)", !hold("2026-11-12T04:36:00Z"));
+  ok("12:30 AM ET → deploys", !hold("2026-11-12T05:30:00Z"));
+  ok("12:59 AM ET → deploys", !hold("2026-11-12T05:59:00Z"));
+  ok("1:00 AM ET → holds", hold("2026-11-12T06:00:00Z"));
+  ok("1:30 AM ET → holds", hold("2026-11-12T06:30:00Z"));
   ok("3:14 AM ET → holds", hold("2026-11-12T08:14:00Z"));
   ok("3:15 AM ET → deploys", !hold("2026-11-12T08:15:00Z"));
   ok("noon ET → deploys", !hold("2026-11-12T17:00:00Z"));
-  const d = W.decideHold({ now: at("2026-11-12T05:45:00Z"), window: "" });
+  const d = W.decideHold({ now: at("2026-11-12T06:45:00Z"), window: "" });
   ok("the hold says so in the summary's words", d.line === "Holding the staging deploy until 3:15 AM ET so the overnight walk isn't interrupted.", d.line);
-  ok("a commit the release marked Released deploys inside the window (its re-run)", !W.decideHold({ now: at("2026-11-12T05:45:00Z"), released: true }).hold);
-  ok("the repo variable moves the window (01:00-02:00 ET: 12:45 AM deploys)", !W.decideHold({ now: at("2026-11-12T05:45:00Z"), window: "01:00-02:00 America/New_York" }).hold);
+  ok("a commit the release marked Released deploys inside the window (its re-run)", !W.decideHold({ now: at("2026-11-12T06:45:00Z"), released: true }).hold);
+  const across = iso => W.decideHold({ now: at(iso), window: "23:30-03:15 America/New_York" }).hold;
+  ok("the repo variable moves the window, and one across midnight wraps (23:30-03:15: 11:29 PM deploys, 11:30 PM and 12:45 AM hold)",
+    !across("2026-11-12T04:29:00Z") && across("2026-11-12T04:30:00Z") && across("2026-11-12T05:45:00Z"));
   let threw = null; try { W.parseWindow("late night"); } catch (e) { threw = e.message; }
   ok("a window that does not parse stops the job rather than deploying", /is not like/.test(threw || ""), threw);
 
@@ -59,7 +64,7 @@ const SHA = c => c.repeat(40);
   ok("summer (EDT, UTC-4): 3:10 AM is 07:10 UTC → holds", hold("2026-07-15T07:10:00Z"));
   ok("summer: 3:20 AM is 07:20 UTC → deploys", !hold("2026-07-15T07:20:00Z"));
   ok("winter: 07:20 UTC is 2:20 AM EST → holds", hold("2026-11-12T07:20:00Z"));
-  ok("fall back, 1 Nov 2026: 1:45 AM EDT (05:45 UTC) holds", hold("2026-11-01T05:45:00Z"));
+  ok("fall back, 1 Nov 2026: 1:45 AM EDT (05:45 UTC) holds", hold("2026-11-01T06:45:00Z"));
   ok("…and 1:45 AM EST, the hour again (06:45 UTC), holds", hold("2026-11-01T06:45:00Z"));
   ok("…3:20 AM EST (08:20 UTC) deploys", !hold("2026-11-01T08:20:00Z"));
   ok("spring forward, 8 Mar 2026: 1:59 AM EST (06:59 UTC) holds", hold("2026-03-08T06:59:00Z"));
@@ -83,7 +88,7 @@ const SHA = c => c.repeat(40);
   ok("no runs → nothing", W.pickRelease({ runs: [], newerThanLive: isNewer }).pick === null);
   ok("inside the window a scheduled release waits", !W.decideRelease({ now: at("2026-11-12T07:20:00Z") }).go);
   ok("after the window it releases", W.decideRelease({ now: at("2026-11-12T08:20:00Z") }).go);
-  ok("force: true releases inside the window", W.decideRelease({ now: at("2026-11-12T05:45:00Z"), force: true }).go);
+  ok("force: true releases inside the window", W.decideRelease({ now: at("2026-11-12T06:45:00Z"), force: true }).go);
 
   // ── the two scripts against a stub gh and a fake staging ──────────────────
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "stage3-"));
@@ -107,8 +112,8 @@ process.stdout.write("{}");
 
   console.log("\n§4 · staging-hold.js, as deploy-staging runs it");
   reset([["/statuses\\?", []]]);
-  let r = spawnSync("node", ["scripts/ci/staging-hold.js"], { cwd: ROOT, env: env({ GITHUB_SHA: SHA("c"), STAGING_HOLD_NOW: "2026-11-12T05:45:00Z" }), encoding: "utf8" });
-  ok("12:45 AM ET: deploy=false", r.status === 0 && /deploy=false/.test(outTxt()), r.stderr || outTxt());
+  let r = spawnSync("node", ["scripts/ci/staging-hold.js"], { cwd: ROOT, env: env({ GITHUB_SHA: SHA("c"), STAGING_HOLD_NOW: "2026-11-12T06:45:00Z" }), encoding: "utf8" });
+  ok("1:45 AM ET: deploy=false", r.status === 0 && /deploy=false/.test(outTxt()), r.stderr || outTxt());
   ok("the job summary says it is holding until 3:15 AM ET", /Holding the staging deploy until 3:15 AM ET so the overnight walk isn't interrupted\./.test(summaryTxt()));
   const marked = calls().find(a => a.includes(`repos/acme/steward/statuses/${SHA("c")}`));
   ok("the commit is marked staging/deploy pending \"Held until 3:15 AM ET (overnight walk)\"", marked && marked.includes("state=pending") && marked.includes("context=staging/deploy") && marked.includes("description=Held until 3:15 AM ET (overnight walk)"), marked);
@@ -116,7 +121,7 @@ process.stdout.write("{}");
   r = spawnSync("node", ["scripts/ci/staging-hold.js"], { cwd: ROOT, env: env({ GITHUB_SHA: SHA("c"), STAGING_HOLD_NOW: "2026-11-12T17:00:00Z" }), encoding: "utf8" });
   ok("noon ET: deploy=true and nothing marked", r.status === 0 && /deploy=true/.test(outTxt()) && !calls().some(a => a.includes("state=pending")), outTxt());
   reset([["/statuses\\?", [{ context: "staging/deploy", state: "success", description: "Released after the overnight walk" }]]]);
-  r = spawnSync("node", ["scripts/ci/staging-hold.js"], { cwd: ROOT, env: env({ GITHUB_SHA: SHA("c"), STAGING_HOLD_NOW: "2026-11-12T05:45:00Z" }), encoding: "utf8" });
+  r = spawnSync("node", ["scripts/ci/staging-hold.js"], { cwd: ROOT, env: env({ GITHUB_SHA: SHA("c"), STAGING_HOLD_NOW: "2026-11-12T06:45:00Z" }), encoding: "utf8" });
   ok("a released commit's re-run deploys inside the window", r.status === 0 && /deploy=true/.test(outTxt()), outTxt());
 
   console.log("\n§5 · staging-release.js re-runs the newer of two held merges");
@@ -152,8 +157,8 @@ process.stdout.write("{}");
   rr = await release({ STAGING_RELEASE_NOW: "2026-11-12T07:20:00Z" });
   ok("2:20 AM EST (the 07:20 UTC cron in winter): no re-run, no mark", rr.code === 0 && !calls().some(a => a.includes("POST") || a.some(x => /^state=/.test(x))), rr.out);
   reset(runsFx);
-  rr = await release({ STAGING_RELEASE_NOW: "2026-11-12T05:45:00Z", FORCE: "true", GITHUB_ACTOR: "jonnycodes420" });
-  ok("force: true at 12:45 AM ET re-runs run #11 now", rr.code === 0 && calls().some(a => a.includes("repos/acme/steward/actions/jobs/9011/rerun")), rr.out);
+  rr = await release({ STAGING_RELEASE_NOW: "2026-11-12T06:45:00Z", FORCE: "true", GITHUB_ACTOR: "jonnycodes420" });
+  ok("force: true at 1:45 AM ET re-runs run #11 now", rr.code === 0 && calls().some(a => a.includes("repos/acme/steward/actions/jobs/9011/rerun")), rr.out);
   reset(runsFx);
   healthEnv = "production";
   rr = await release({ STAGING_RELEASE_NOW: "2026-11-12T08:20:00Z" });
@@ -225,6 +230,29 @@ process.stdout.write("{}");
   ok("deployed is true only when the turnstile AND the hold said deploy (so staging-walk skips a hold)",
     /deployed: \$\{\{ steps\.turn\.outputs\.deploy == 'true' && steps\.hold\.outputs\.deploy == 'true' \}\}/.test(blk) && /needs\.deploy-staging\.outputs\.deployed == 'true'/.test(yml.slice(b)));
   ok("the hotfix lane's prod jobs never ask the hold", !/staging-hold/.test(yml.slice(yml.indexOf("\n  deploy-railway:\n"), yml.indexOf("\n  drift:\n"))));
+
+  console.log("\n§9 · STAGE-4: what landed during the walk, for /ops");
+  const L = require("../server/admin/shipLanded");
+  ok("a night runs 11:30 PM to 7:30 AM ET, named by its morning", L.nightOf(at("2026-12-15T04:29:00Z")) === null && L.nightOf(at("2026-12-15T04:30:00Z")) === "2026-12-15"
+    && L.nightOf(at("2026-12-15T12:29:00Z")) === "2026-12-15" && L.nightOf(at("2026-12-15T12:30:00Z")) === null);
+  ok("by day the card shows last night; from 11:30 PM, tonight", L.lastNight(at("2026-12-15T22:00:00Z")) === "2026-12-15" && L.lastNight(at("2026-12-16T04:31:00Z")) === "2026-12-16");
+  const st = (created_at, description, state = "pending", context = "staging/walk") => ({ created_at, description, state, context });
+  ok("a deploy lands when staging serves it, not when it starts", JSON.stringify(L.landingsIn([st("2026-12-15T05:45:00Z", "All 45 checks passed", "success"), st("2026-12-15T05:40:00Z", "Live on staging; the walk is next"), st("2026-12-15T05:36:00Z", "Deploying to staging")]).map(l => l.at.toISOString())) === '["2026-12-15T05:40:00.000Z"]');
+  ok("a failed deploy never landed, nor has one still deploying", !L.landingsIn([st("2026-12-15T05:36:00Z", "Deploying to staging"), st("2026-12-15T05:41:00Z", "The staging deploy failed, so nothing was walked", "failure"), st("2026-12-15T05:50:00Z", "Deploying to staging")]).length);
+  const G = { late: SHA("1"), mid: SHA("2"), quiet: SHA("3"), eve: SHA("4") };
+  const ghFx = {
+    "/commits?": [{ sha: G.late, commit: { message: "Late (#4)" } }, { sha: G.mid, commit: { message: "A sentence with no build name (#3)\n\nbody" } }, { sha: G.quiet, commit: { message: "Carried (#2)" } }, { sha: G.eve, commit: { message: "Evening (#1)" } }],
+    [`/commits/${G.late}/statuses`]: [st("2026-12-15T13:00:00Z", "Live on staging; the walk is next")],
+    [`/commits/${G.mid}/statuses`]: [st("2026-12-15T05:41:00Z", "Live on staging; the walk is next"), st("2026-12-15T05:36:00Z", "Deploying to staging")],
+    [`/commits/${G.quiet}/statuses`]: [],
+    [`/commits/${G.eve}/statuses`]: [st("2026-12-15T02:00:00Z", "Live on staging; the walk is next")],
+    [`/compare/${G.eve}...${G.mid}`]: { files: ["docs/fleet/AAA-1.md", "docs/fleet/BBB-2.md", "docs/fleet/README.md", "docs/fleet/ids.json", "server.js"].map(filename => ({ filename, status: "added" })) },
+  };
+  const gh = async p => { const k = Object.keys(ghFx).find(x => p.includes(x)); if (!k) throw new Error("unexpected " + p); return ghFx[k]; };
+  const got = await L.landedDuringWalk({ gh, repo: "acme/steward", now: at("2026-12-15T17:00:00Z"), live: "x" });
+  ok("only the 12:41 AM deploy is listed: not the 9 PM one, not the 8 AM one", got.rows.length === 1 && got.rows[0].sha === G.mid && got.rows[0].landings[0].time === "12:41 AM ET", got);
+  ok("…with the fleet file of every merge it carried, and no README or ledger", JSON.stringify(got.rows[0].fleet.map(f => f.build)) === '["AAA-1","BBB-2"]' && got.rows[0].fleet[0].url === `https://github.com/acme/steward/blob/${G.mid}/docs/fleet/AAA-1.md`, got.rows[0].fleet);
+  ok("deploy-staging marks the commit live after staging serves it, and only then", after.findIndex(s => /^Live on staging/.test(s)) > after.findIndex(s => /^Staging's frontend serves this commit/.test(s)));
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`\n${pass} passed, ${fail} failed`);
