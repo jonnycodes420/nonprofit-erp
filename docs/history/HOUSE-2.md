@@ -32,3 +32,8 @@
 - **The lint looks for saving by hand, not for a missing message**, because there is nothing to miss any more.
 - **The brief named `shared/numbers/numberCensus.js`; it is `shared/numberCensus.js`.** It stayed: eight screens import it.
   `FIGURE_MODULES` is its index of modules; no screen imports that, so it is not in the browser's download.
+- **The screens Home loads take `downloadFile` from `lib/downloadLater.js`,** which fetches the helper on the press.
+  Imported directly it put 1.7 KB into every page's first load, over Home's budget. If the helper can't be fetched the
+  press says so in the browser's own box.
+- **Found, not fixed here:** on a person's profile the calendar menu beside a next step opens leftward out of the right
+  rail and the main column covers it, so its .ics can be reached only by keyboard. It did before this build.
