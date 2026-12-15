@@ -851,9 +851,18 @@ function sign(payload, opts) { return jwt.sign(payload, process.env.JWT_SECRET, 
   const failures = { auth: [], role: [], cross: [], leak: [], fivehundred: [] };
   const ledger = new Map(); // routeKey → [probe names]
   const record = (r, probe) => { const k = keyOf(r); if (!ledger.has(k)) ledger.set(k, []); ledger.get(k).push(probe); };
+  // HOUSE-2: a random row id (newId's 20 hex, or a UUID) can spell "63778" by chance, and did: "leaked 63778" on a
+  // body that held a new id, org A's counts and a null. The ids come out before the scan; nothing else does, and no
+  // amount or name is 20 hex characters in a row. §0 proves both directions.
+  const withoutIds = text => text.toLowerCase().replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<![0-9a-z])[0-9a-f]{20}(?![0-9a-z])/g, "<id>");
+  const markerIn = text => { const low = withoutIds(text); return PRIV.find(m => low.includes(m)) || null; };
+  ok("§0 the leak scan ignores a marker spelled inside a random id", markerIn('{"id":"dhr_0a1b63778c2d3e4f5a6b","taskId":null}') === null);
+  ok("§0 …and still finds one in an amount, a name, and beside an id",
+     markerIn('{"id":"dhr_0a1b2c3d4e5f5a6b7c8d","balance":63778}') === "63778" && markerIn('{"amount":"6377.89"}') === "6377.89"
+     && markerIn('{"id":"d_0a1b2c3d4e5f5a6b7c8d","name":"ZZMARKB Donor"}') === "zzmarkb" && markerIn('{"cents":63778}') === "63778");
   const scanLeak = (r, probe, text) => {
-    const low = text.toLowerCase();
-    for (const m of PRIV) if (low.includes(m)) { failures.leak.push(`${keyOf(r)} [${probe}] leaked "${m}"`); return; }
+    const m = markerIn(text);
+    if (m) { failures.leak.push(`${keyOf(r)} [${probe}] leaked "${m}"`); return; }
   };
 
   const fillPath = (routePath, resolver) => {

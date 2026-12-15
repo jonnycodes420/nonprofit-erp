@@ -1,25 +1,16 @@
 // LANDING-6 items 3, 4 and 5 · WHO WE ARE (/about), HOW WE HELP (/how-we-help) and THE STEWARD
 // WAY (/steward-way). Every word, photo and crop is the approved prototype's.
-// LANDING-7: three offerings (the CRM, stewardship, coaching and consulting), no training;
-// a dictionary entry for "steward" on Who we are; The Steward way leans on design thinking,
-// stewardship, the product and how the company runs.
+// LANDING-8: every page opens its own way. Who we are: the word "steward" filled with a photo,
+// then the statement beside a photo carrying Peter Block's line. How we help: three rows that open
+// into landscapes, then the cards. The Steward way: words around an arch, a scroll story of the five
+// steps, the stewardship path, the product room and a signed pledge. Offerings: the CRM,
+// stewardship and consulting. Portraits stay black and white.
 import { useEffect, useRef, useState } from "react";
 import { TEAM_FRONT } from "../data/team.js";   // the founder bio lives with the team data
 import { Link } from "react-router-dom";
-import { Pic } from "./pics";
+import { Pic, picSrc } from "./pics";
 import Voices from "./Voices";
 import { BOOK_HREF, reduce } from "./Shell";
-
-function PageHero({ k, alt, label, h, em, p, darker }) {
-  return <section className={"phero" + (darker ? " darker" : "")}>
-    <Pic k={k} alt={alt} eager data-par="40" />
-    <div className="wrap">
-      <span className="lbl">{label}</span>
-      <h1 className="sf">{h} <em className="g">{em}</em></h1>
-      <p>{p}</p>
-    </div>
-  </section>;
-}
 
 function Next({ href, label, alt }) {
   return <div className="next"><span><small>Next</small><Link to={href}>{label}</Link></span>
@@ -35,31 +26,48 @@ const VALUES = [
   ["Walking alongside, not selling to.", "We'd rather be the friend who's still there next year."],
 ];
 
-// Hovering a black and white portrait fades it to colour. The colour file is asked for on the first
-// hover, and only shown once it has loaded: a portrait whose colour file is not in client/public/team/
-// yet (Wes's, until Jonathan sends one) simply stays black and white. Dropping the file in is enough.
+// The team portraits stay black and white (LANDING-8).
 function Portrait({ t }) {
-  const [want, setWant] = useState(false), [ready, setReady] = useState(false);
-  return <div onMouseEnter={() => { if (!reduce()) setWant(true); }}>
-    <div className="tp">
-      <img src={t.src} alt={t.alt} width="640" height="640" loading="lazy" decoding="async" style={t.pos ? { objectPosition: t.pos } : undefined} />
-      {want && <img className={"col" + (ready ? " ready" : "")} src={t.color} alt="" onLoad={() => setReady(true)} onError={e => { e.currentTarget.style.display = "none"; }} style={t.pos ? { objectPosition: t.pos } : undefined} />}
-    </div>
+  return <div>
+    <div className="tp"><img src={t.src} alt={t.alt} width="640" height="640" loading="lazy" decoding="async" style={t.pos ? { objectPosition: t.pos } : undefined} /></div>
     <b>{t.name}</b><i>{t.role}</i><span>{t.bio}</span>
   </div>;
 }
 
-export function FrontAbout() {
-  return <>
-    <PageHero k="outdoor" alt="Someone painting at an easel outdoors" label="Who we are" h="Helping you steward" em="what has been entrusted to you."
-      p="Your relationships, your resources and your time. We serve you through a CRM, stewardship, and coaching and consulting, so you can fulfill the mission of your organization and go to the next level." />
-    <section className="sec defn" aria-label="What a steward is"><div className="wrap" data-rv>
-      <p className="word">steward</p>
-      <p className="pr">/ˈst(y)o͞o-ərd/<i>noun</i></p>
+// The word fills with the painting and the photo drifts inside the letters as you scroll.
+function WordMask() {
+  const big = useRef(null);
+  useEffect(() => {
+    if (reduce()) return undefined;
+    const on = () => { if (big.current) big.current.style.setProperty("--wy", (40 + Math.min(1, window.scrollY / window.innerHeight) * 40).toFixed(1) + "%"); };
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  return <section className="wmask" aria-label="Who we are"><span className="glow" aria-hidden="true" />
+    <p className="big" ref={big} aria-label="steward" style={{ "--wimg": `url(${picSrc("outdoor", 1867)})` }}>steward</p>
+    <div className="wrap strip">
+      <span className="pr">/ˈst(y)o͞o-ərd/<i>noun</i></span>
       <p className="mean">One who looks after what has been entrusted to them, and gives an account of it.</p>
       <p className="ety">From the Old English <b>stigweard</b>, the keeper of the hall. Not its owner. The one trusted with it.</p>
-      <hr />
-      <blockquote>&ldquo;Stewardship is the willingness to be accountable for the well-being of the larger organization by operating in service, rather than in control, of those around us.&rdquo;<cite>Peter Block, <em>Stewardship: Choosing Service over Self-Interest</em></cite></blockquote>
+    </div>
+  </section>;
+}
+
+export function FrontAbout() {
+  return <>
+    <WordMask />
+    <section className="wstate"><div className="wrap" data-rv>
+      <div>
+        <h1 className="sf">Helping you steward what has been <u>entrusted</u> to you.</h1>
+        <p className="lead">Your relationships, your resources and your time. We serve you through a CRM, stewardship and consulting, so you can fulfill the mission of your organization and go to the next level.</p>
+      </div>
+      <div className="pic"><Pic k="swing" alt="A child on a rope swing" sizes="(max-width: 860px) 92vw, 560px" />
+        <figure data-quote="book">
+          <blockquote data-quote="book">&ldquo;Stewardship is the willingness to be accountable for the well-being of the larger organization by operating in service, rather than in control, of those around us.&rdquo;</blockquote>
+          <figcaption>Peter Block, <em>Stewardship: Choosing Service over Self-Interest</em></figcaption>
+        </figure>
+      </div>
     </div></section>
     <section className="sec"><div className="wrap" data-rv>
       <span className="lbl">Our vision is</span>
@@ -116,10 +124,24 @@ function Today() {
   </div>;
 }
 
+// name, line, photo, how far down the photo the crop centres (percent), the card it scrolls to
+const ROWS = [
+  ["01", "The CRM", "Know who needs you today, and why.", "valley", 18, "c1"],
+  ["02", "Stewardship", "We move you in, and we never leave.", "barn", 42, "c5"],
+  ["03", "Consulting", "An outside eye and a plan of your own.", "ridge", 28, "c2"],
+];
+
 export function FrontHelp() {
   return <>
-    <PageHero darker k="chapel" alt="Sunlight filling a wooden chapel" label="How we help" h="We come alongside you," em="and serve you in a way that fits you."
-      p="Three ways we serve you: a state-of-the-art CRM, stewardship, and coaching and consulting. Every partner is different, so we serve each one in a unique way, shaped around what your community needs to thrive." />
+    <section className="hrows" aria-label="How we help">
+      <h1 className="fd-hide">How we help: the CRM, stewardship and consulting</h1>
+      <ol>{ROWS.map(([n, t, line, k, down, go]) => <li key={n}>
+        <span className="ph" aria-hidden="true"><Pic k={k} sizes="100vw" style={{ objectPosition: "center " + down + "%" }} /></span>
+        <a href={"#" + go} onClick={e => { e.preventDefault(); const c = document.querySelector(".card." + go); if (c) window.scrollTo({ top: c.getBoundingClientRect().top + window.scrollY - 110, behavior: reduce() ? "auto" : "smooth" }); }}>
+          <span><span className="n">{n}</span><b>{t}</b></span><small>{line}<span className="go">See it &darr;</span></small>
+        </a>
+      </li>)}</ol>
+    </section>
     <section className="sec"><div className="wrap">
       <article className="card c1" style={{ "--i": 0 }} data-rv>
         <div className="txt">
@@ -173,9 +195,9 @@ export function FrontHelp() {
         <div className="txt">
           <span className="kick">02 · Stewardship</span>
           <h3 className="sf">We steward you the way you steward your donors.</h3>
-          <p>Signing on with Steward isn't the end of a sale. It's the start of a relationship, and we don't leave. It begins with a white-glove move in: we map your old records, merge the duplicates, and tie every dollar back to your old system. Then we stay, checking in on how your donors are doing, answering the questions that come up, and noticing what you'd miss.</p>
-          <p>Our goal is simple. A year from now, we want to hand you the microphone and let you tell everyone what changed.</p>
-          <ul><li>Not a transaction: the same people beside you on day one and day 365</li><li>Moved in from Salesforce, Bloomerang, DonorPerfect, Little Green Light, Neon or spreadsheets</li><li>A year in, your story, told in your own words</li></ul>
+          <p>Signing on isn't the end of a sale. It's the start of a relationship, and we don't leave. We move your records in, tie every dollar back to your old system, then stay close to how your donors are doing.</p>
+          <p>A year from now, we want to hand you the microphone.</p>
+          <ul><li>The same people beside you on day one and day 365</li><li>Moved from Salesforce, Bloomerang, DonorPerfect, Neon or spreadsheets</li></ul>
         </div>
         <div className="vis">
           <div className="today mig" role="img" aria-label="Sample migration check sheet">
@@ -190,12 +212,12 @@ export function FrontHelp() {
       </article>
       <article className="card c2" style={{ "--i": 4 }} data-rv>
         <div className="txt">
-          <span className="kick">03 · Coaching and consulting</span>
-          <h3 className="sf">Coaching and consulting</h3>
-          <p>Coaching that starts by listening, then looks under the hood at how you raise money. When your plan needs more, we bring in experienced voices in fundraising and vision.</p>
+          <span className="kick">03 · Consulting</span>
+          <h3 className="sf">Consulting</h3>
+          <p>Consulting that starts by listening, then looks under the hood at how you raise money. When your plan needs more, we bring in experienced voices in fundraising and vision.</p>
           <ul><li>It starts with an assessment of where you are</li><li>Then a growth plan of your own</li><li>Then six to twelve months walking it with you</li></ul>
         </div>
-        <div className="vis"><Pic k="paint" alt="Volunteers painting a wall together" sizes="(max-width: 860px) 100vw, 620px" /></div>
+        <div className="vis"><Pic k="ridge" alt="Mountain slopes in evening light" sizes="(max-width: 860px) 100vw, 620px" /></div>
       </article>
     </div></section>
     <section className="sec alt"><div className="wrap" data-rv>
@@ -218,13 +240,8 @@ const STEPS = [
   ["Every season", "We sit down with you and look at how your donors are doing: who came back, who slipped, and what to try next."],
   ["A year in", "We hand you the microphone. Your story, told in your own words."],
 ];
-const PRODUCT = [
-  ["Built from real desks.", "Features start with a director telling us what took twenty steps. We make it take one."],
-  ["A person sends every word.", "Steward finds who needs you and drafts the note. Nothing reaches a donor without your click."],
-  ["Every number opens.", "Click any total and see the gifts behind it. Steward never states a cause it can't show you."],
-];
 const COMPANY = [
-  ["Your data is yours.", "Your donors, your records, your relationships. We keep them safe and we never contact your donors."],
+  ["Your data is yours.", "Your donors, your records, your relationships. We keep them safe, and we never contact your donors."],
   ["Small on purpose.", "We grow one partner at a time, so the people who moved you in are the people still here."],
   ["Your story is our marketing.", "We'd rather earn it from you a year in than buy it from an ad."],
 ];
@@ -260,30 +277,91 @@ function Road() {
   </div>;
 }
 
+// The five steps as a scroll story: one big word stays put on the left and changes to whichever
+// step is in the middle of the screen; the gold bar fills as you go.
+function Story() {
+  const root = useRef(null);
+  const [on, setOn] = useState(0);
+  useEffect(() => {
+    const ls = [...root.current.querySelectorAll(".beats li")];
+    const pick = () => { const mid = window.innerHeight / 2; let best = 0, d = 1e9;
+      ls.forEach((l, k) => { const r = l.getBoundingClientRect(); const dd = Math.abs(r.top + r.height / 2 - mid); if (dd < d) { d = dd; best = k; } });
+      setOn(best); };
+    pick();
+    window.addEventListener("scroll", pick, { passive: true });
+    window.addEventListener("resize", pick);
+    return () => { window.removeEventListener("scroll", pick); window.removeEventListener("resize", pick); };
+  }, []);
+  return <div className="story" ref={root}>
+    <div className="stk" aria-hidden="true">
+      <span className="cap">How we solve problems</span>
+      <div className="words">{DESIGN.map(([w], k) => <b key={w} className={k === on ? "on" : k < on ? "up" : undefined}>{w}</b>)}</div>
+      <div className="bar"><i style={{ width: ((on + 1) * 20) + "%" }} /></div>
+    </div>
+    <ol className="beats">{DESIGN.map(([w, t], k) => <li key={w} className={k === on ? "on" : undefined}><span className="k">{String(k + 1).padStart(2, "0")} / 05</span><b className="m">{w}</b><p>{t}</p></li>)}</ol>
+  </div>;
+}
+
+// The opening: "We listen first." over an arch, "Then we walk it together." under it; as you
+// scroll the two lines drift apart and the photo leans in.
+function Arch() {
+  const top = useRef(null), bot = useRef(null), arch = useRef(null);
+  useEffect(() => {
+    if (reduce()) return undefined;
+    const on = () => { const k = Math.min(1, Math.max(0, window.scrollY / window.innerHeight));
+      if (top.current) top.current.style.transform = `translateX(${(-k * 7).toFixed(2)}vw)`;
+      if (bot.current) bot.current.style.transform = `translateX(${(k * 7).toFixed(2)}vw)`;
+      const im = arch.current && arch.current.querySelector("img"); if (im) im.style.scale = (1 + k * 0.18).toFixed(3); };
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  return <section className="warch" aria-label="The Steward way"><div className="wrap">
+    <h1 className="sf"><span className="top" ref={top}>We listen first.</span>
+      <span className="arch" ref={arch}><Pic k="first" alt="A child painting at an easel" eager sizes="340px" /></span>
+      <span className="bot" ref={bot}>Then we walk it together.</span></h1>
+    <p>It's how we build the product, how we serve our partners, and how we run the company: start with real people's needs, not with how things have always been done.</p>
+  </div></section>;
+}
+
 export function FrontWay() {
   return <>
-    <PageHero k="first" alt="A child painting at an easel" label="The Steward way" h="We listen first." em="Then we walk it together."
-      p="Design thinking is how we build the product, how we serve our partners, and how we run the company: start with real people's needs, not with how things have always been done." />
-    <section className="sec"><div className="wrap" data-rv>
-      <span className="lbl">Design thinking</span>
-      <h2 className="h2 sf" style={{ maxWidth: "20ch" }}>A human way of solving problems, shaped around <em className="g">how nonprofits really raise money.</em></h2>
-      <ol className="dt">{DESIGN.map(([b, s]) => <li key={b}><b>{b}</b><span>{s}</span></li>)}</ol>
+    <Arch />
+    <section className="sec"><div className="wrap">
+      <Story />
     </div></section>
     <section className="sec alt"><div className="wrap">
       <span className="lbl">Stewardship</span>
-      <h2 className="h2 sf" style={{ maxWidth: "20ch" }}>This is not a transaction. <em className="g">We don&rsquo;t leave.</em></h2>
+      <h2 className="h2 sf" style={{ maxWidth: "20ch" }}>This is not a transaction. We don&rsquo;t leave.</h2>
       <Road />
     </div></section>
     <Voices />
-    <section className="sec"><div className="wrap" data-rv>
-      <span className="lbl">The product</span>
-      <h2 className="h2 sf" style={{ maxWidth: "20ch" }}>Built beside the people <em className="g">who use it every day.</em></h2>
-      <div className="bp">{PRODUCT.map(([b, s]) => <div key={b}><b>{b}</b><span>{s}</span></div>)}</div>
+    <section className="prod" aria-label="The product"><div className="wrap" data-rv>
+      <div className="phead"><span className="cap">The product</span><h2 className="sf">Built beside the people who use it every day.</h2></div>
+      <div className="pgrid">
+        <article>
+          <div className="demo dsteps"><span className="from">20</span><span className="arr">steps &rarr;</span><span className="to">1</span></div>
+          <h3 className="sf">Built from real desks.</h3>
+          <p>Features start with a director telling us what took twenty steps. We make it take one.</p>
+        </article>
+        <article>
+          <div className="demo dnote"><span className="to2">To Linda Chen</span><span className="ln" /><span className="ln s" /><span className="ln m" /><span className="snd">Send</span><span className="cur" aria-hidden="true" /></div>
+          <h3 className="sf">A person sends every word.</h3>
+          <p>Steward finds who needs you and drafts the note. Nothing reaches a donor without your click.</p>
+        </article>
+        <article>
+          <div className="demo dopen"><b>$57,656.70</b><span className="g1"><i>Fenwick Holloway Trust</i><i>$2,500.00</i></span><span className="g1"><i>Margaret Reyes</i><i>$250.00</i></span><span className="g1"><i>Daniel Thornton</i><i>$100.00</i></span></div>
+          <h3 className="sf">Every number opens.</h3>
+          <p>Click any total and see the gifts behind it. Steward never states a cause it can&rsquo;t show you.</p>
+        </article>
+      </div>
+      <small className="made">Sample names and figures, made up for this page</small>
     </div></section>
-    <section className="sec alt"><div className="wrap" data-rv>
-      <span className="lbl">How we run the company</span>
-      <h2 className="h2 sf" style={{ maxWidth: "20ch" }}>We hold ourselves to <em className="g">what we ask of you.</em></h2>
-      <div className="bp">{COMPANY.map(([b, s]) => <div key={b}><b>{b}</b><span>{s}</span></div>)}</div>
+    <section className="pledge" aria-label="How we run the company"><div className="wrap" data-rv>
+      <span className="cap">How we run the company</span>
+      <h2 className="sf">We hold ourselves to what we ask of you.</h2>
+      <ol>{COMPANY.map(([b, t], k) => <li key={b}><span className="rn">{["I.", "II.", "III."][k]}</span><p><b>{b}</b> {t}</p></li>)}</ol>
+      <div className="sign"><span className="sig sf">Jonathan Atkinson</span><span>Founder, Steward</span></div>
       <Next href={BOOK_HREF} label="Book a conversation" alt={["/about", "Who we are"]} />
     </div></section>
   </>;
