@@ -66,10 +66,17 @@ const ROOTS = ["client/src", "routes", "server", "shared", "server.js",   // SPL
 const MOVED_FROM_ROOT = (() => { try { return require("../../scripts/lib/movedModules.json").moved || {}; } catch { return {}; } })();
 const NOT_READ_AT_ROOT = new Set(Object.entries(MOVED_FROM_ROOT).filter(([n, o]) => !ROOTS.includes(o) && !ROOTS.includes(n)).map(([n]) => n));
 
+// SPLIT-5: shared/importShape.js is an index; what it held is every module under shared/importShape/.
+function importShapeParts(dir = "shared/importShape") {
+  return fs.readdirSync(path.join(__dirname, "..", "..", dir), { withFileTypes: true })
+    .flatMap(e => e.isDirectory() ? importShapeParts(`${dir}/${e.name}`) : [`${dir}/${e.name}`]);
+}
+
 // Files that READ someone else's file: their headers and values are inputs
 // in whatever spelling the export used, so they keep the British forms.
 const PARSER_FILES = new Set([
   "shared/importShape.js",        // header + value aliases from donor exports
+  ...importShapeParts(),          // SPLIT-5: its parts, the same statements
   "shared/importMoney.js",        // payment-method words in imported rows
   "shared/methodNormalize.js",    // maps "Cheque" in a file to the 'check' method
   "shared/historyImport.js",      // activity-type aliases from history exports

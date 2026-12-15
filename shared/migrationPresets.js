@@ -31,174 +31,22 @@
 // Pure: no DB, no network, no clock, no JSX.
 
 import { normalizeHeader } from "./importShape.js";
+import * as bloomerang from "./importShape/systems/bloomerang.js";
+import * as littlegreenlight from "./importShape/systems/littlegreenlight.js";
+import * as donorperfect from "./importShape/systems/donorperfect.js";
+import * as neon from "./importShape/systems/neon.js";
+import * as kindful from "./importShape/systems/kindful.js";
+import * as networkforgood from "./importShape/systems/networkforgood.js";
+import * as givebutter from "./importShape/systems/givebutter.js";
+import * as zeffy from "./importShape/systems/zeffy.js";
 
 const norm = (h) => normalizeHeader(String(h || ""));
 
+// SPLIT-5: each system's entry is in its own module, shared/importShape/systems/. The order here is the order they are tried in.
 export const MIGRATION_PRESETS = {
-  bloomerang: {
-    label: "Bloomerang",
-    confidence: "documented-not-walked",
-    signals: ["account number", "transaction number", "appeal"],
-    columns: {
-      firstName: ["first name"], lastName: ["last name"], donorName: ["name", "full name"],
-      donorEmail: ["email address", "email", "primary email"],
-      externalId: ["transaction number"],
-      date: ["date", "transaction date"], amount: ["amount"],
-      fund: ["fund"], campaign: ["campaign"], paymentMethod: ["method", "payment method"], type: ["type"],
-    },
-    noTarget: {
-      "account number": "Bloomerang's constituent number; kept on each record and matched on FIRST when you re-import, before email or name",
-      "appeal": "Steward has one campaign field, and Campaign took it",
-    },
-    checklist: [
-      "In Bloomerang, open Reports → Transactions and export every transaction (all dates, all types).",
-      "Import that one file here. People come with their gifts; there is no separate constituent export to run.",
-      "Compare the total this screen shows against Bloomerang's own transaction total for the same dates.",
-    ],
-    loses: ["Appeals (Steward keeps the Campaign)", "Interactions and notes, which are a separate Bloomerang export"],
-  },
-  littlegreenlight: {
-    label: "Little Green Light",
-    confidence: "documented-not-walked",
-    signals: ["lgl constituent id", "lgl gift id", "constituent name"],
-    columns: {
-      donorName: ["constituent name", "name"], firstName: ["first name"], lastName: ["last name"],
-      donorEmail: ["email", "email address"], externalId: ["lgl gift id"],
-      date: ["gift date", "date"], amount: ["gift amount", "amount"], type: ["gift type"],
-      fund: ["fund"], campaign: ["campaign"], paymentMethod: ["payment type"],
-    },
-    noTarget: {
-      "lgl constituent id": "LGL's constituent id; kept on each record and matched on FIRST when you re-import, before email or name",
-      "appeal": "Steward has one campaign field, and Campaign took it",
-    },
-    checklist: [
-      "In Little Green Light, run a Gifts query with every gift and export it as CSV.",
-      "Import that file here; each gift carries its constituent.",
-      "Compare the total against LGL's gift total for the same dates.",
-    ],
-    loses: ["Appeals (Steward keeps the Campaign)", "Notes and contact reports, a separate LGL export"],
-  },
-  donorperfect: {
-    label: "DonorPerfect",
-    confidence: "documented-not-walked",
-    signals: ["donor id", "gl code", "solicit code"],
-    columns: {
-      firstName: ["first name"], lastName: ["last name"], donorName: ["name"],
-      donorEmail: ["email"], externalId: ["gift id"],
-      date: ["gift date"], amount: ["amount"],
-      fund: ["gl code"], campaign: ["solicit code", "campaign"],
-      // DonorPerfect's gift_type is HOW it was paid (CC, CK, CASH), not what it was.
-      paymentMethod: ["gift type"],
-    },
-    noTarget: {
-      "donor id": "DonorPerfect's donor id; kept on each record and matched on FIRST when you re-import, before email or name",
-      "record type": "DonorPerfect marks pledges as record type P; filter the report to G (gifts) before exporting",
-      "sub solicit code": "Steward has one campaign field, and Solicit Code took it",
-    },
-    checklist: [
-      "In DonorPerfect, build a gift report filtered to Record Type = G (gifts only), all dates, and export it.",
-      "Pledges (Record Type P) are left out on purpose: import them as pledges on each donor, or they would count as money received.",
-      "Import the gift file here and compare its total against DonorPerfect's for the same dates.",
-    ],
-    loses: ["Pledges (see step 2)", "Sub-solicitation codes", "Contact history, a separate export"],
-  },
-  neon: {
-    label: "Neon CRM",
-    confidence: "documented-not-walked",
-    signals: ["account id", "email 1", "tender type"],
-    columns: {
-      firstName: ["first name"], lastName: ["last name"], donorName: ["full name", "account name"],
-      donorEmail: ["email 1", "email"], externalId: ["donation id"],
-      date: ["donation date"], amount: ["donation amount"],
-      fund: ["fund"], campaign: ["campaign name", "campaign"], paymentMethod: ["tender type", "payment method"],
-    },
-    noTarget: {
-      "account id": "Neon's account id; kept on each record and matched on FIRST when you re-import, before email or name",
-      "purpose": "Steward reads the Fund as the designation; Purpose has no second home",
-    },
-    checklist: [
-      "In Neon, search Donations with no date limit and export the results with the account columns included.",
-      "Import that file here.",
-      "Compare the total against Neon's donation total for the same dates.",
-    ],
-    loses: ["Purpose", "Soft credits, which Neon exports separately"],
-  },
-  kindful: {
-    label: "Kindful",
-    confidence: "documented-not-walked",
-    signals: ["contact id", "transaction type"],
-    columns: {
-      firstName: ["first name"], lastName: ["last name"], donorName: ["name"],
-      donorEmail: ["email"], externalId: ["transaction id"],
-      date: ["transaction date", "date"], amount: ["amount"],
-      fund: ["fund"], campaign: ["campaign"], paymentMethod: ["payment type"], type: ["transaction type"],
-    },
-    noTarget: { "contact id": "Kindful's contact id; kept on each record and matched on FIRST when you re-import, before email or name" },
-    checklist: [
-      "In Kindful, export Transactions for all dates.",
-      "Import that file here.",
-      "Compare the total against Kindful's transaction total for the same dates.",
-    ],
-    loses: ["Notes and tasks, a separate export"],
-  },
-  networkforgood: {
-    label: "Network for Good",
-    confidence: "documented-not-walked",
-    signals: ["donor first name", "donor last name", "designation"],
-    columns: {
-      firstName: ["donor first name"], lastName: ["donor last name"], donorEmail: ["donor email"],
-      externalId: ["donation id", "transaction id"],
-      date: ["donation date"], amount: ["donation amount"],
-      fund: ["designation"], campaign: ["campaign"], paymentMethod: ["payment method"], stage: ["status"],
-    },
-    noTarget: {},
-    checklist: [
-      "In Network for Good, run the Donations report for all dates and export it.",
-      "Import that file here. Refunded and failed donations are set aside and listed, never counted.",
-      "Compare the total against the report's own total of completed donations.",
-    ],
-    loses: ["Fees (Steward records the gift, not the processor's cut)"],
-  },
-  givebutter: {
-    label: "Givebutter",
-    confidence: "documented-not-walked",
-    signals: ["campaign title", "fund code", "status"],
-    columns: {
-      firstName: ["first name"], lastName: ["last name"], donorName: ["name"],
-      donorEmail: ["email"], externalId: ["transaction id"],
-      date: ["transaction date", "date"], amount: ["amount"],
-      campaign: ["campaign title"], fund: ["fund code", "fund"], paymentMethod: ["method", "payment method"],
-      stage: ["status"],
-    },
-    noTarget: {
-      "fee": "Steward records the gift, not the processor's cut",
-      "fee covered": "Steward records the gift, not the processor's cut",
-    },
-    checklist: [
-      "In Givebutter, open Transactions and export all of them.",
-      "Import that file here. Refunded and failed transactions are set aside and listed, never counted.",
-      "If Givebutter is staying, connect it under Settings → Integrations instead, so new gifts arrive on their own.",
-    ],
-    loses: ["Fees", "Teams and peer fundraiser pages"],
-  },
-  zeffy: {
-    label: "Zeffy",
-    confidence: "documented-not-walked",
-    signals: ["form name", "payment status", "payment id"],
-    columns: {
-      firstName: ["first name"], lastName: ["last name"], donorName: ["name"],
-      donorEmail: ["email"], externalId: ["payment id"],
-      date: ["payment date", "date"], amount: ["amount"],
-      campaign: ["form name"], paymentMethod: ["payment method"], stage: ["payment status"],
-    },
-    noTarget: {},
-    checklist: [
-      "In Zeffy, open Payments and export all of them.",
-      "Import that file here. Refunded payments are set aside and listed, never counted.",
-      "If Zeffy is staying, connect it under Settings → Integrations instead, so new gifts arrive on their own.",
-    ],
-    loses: ["Zeffy's tip line, which is Zeffy's revenue, not the organisation's"],
-  },
+  ...bloomerang.MIGRATION, ...littlegreenlight.MIGRATION, ...donorperfect.MIGRATION,
+  ...neon.MIGRATION, ...kindful.MIGRATION, ...networkforgood.MIGRATION, ...givebutter.MIGRATION,
+  ...zeffy.MIGRATION,
 };
 
 export const MIGRATION_PRESET_KEYS = Object.keys(MIGRATION_PRESETS);
