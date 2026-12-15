@@ -22,7 +22,7 @@ import GuestPickerStatus from "./events/GuestPickerStatus";   // FLOWS-10 items 
 import { EventVolunteerTeam } from "./events/EventVolunteerTeam";   // VOL-3: an event has a volunteer team
 import { useLive } from "../lib/liveRead";   // STALE-1, FRESH-2   // COUNTS-1: every panel re-reads the guest rows
 import RecordGiftDialog from "./gifts/RecordGiftDialog";   // GIFTS-1: a gift for this event, from its page
-import { eventStatus } from "../../../shared/eventStatus.js";
+import { eventStatus, eventTab } from "../../../shared/eventStatus.js";
 import { eventEditForm } from "../lib/eventEditForm.js";
 import { EventCardFigure, EventGoalInput } from "./events/EventCardFigure";   // HONEST-11: no rows, no button; New event's goal   // WALKB-2: the dialog opens with the date
 import EventRemoveButton, { AttendeeLabel } from "./events/EventRemoveButton.jsx";   // WALKB-2
@@ -1899,13 +1899,10 @@ export function Events({ data, isReadOnly }) {
   // tonight moved to Past.
   const today = orgTodayCivil();
   const filtered = events.filter(e => {
-    // one or the other, never both: an event left "upcoming" after its day is past
-    const isPast = e.status === "completed" || e.status === "cancelled" || eventStatus(e, today).key === "past";
-    if (filter === "archived") return !!e.archived_at;   // WALKB-2: archived events sit apart, their gifts still counted
-    if (e.archived_at) return false;
-    if (filter === "upcoming") return !isPast;
-    if (filter === "past") return isPast;
-    return true;
+    const tab = eventTab(e, today);   // ATLAS-25: shared/eventStatus.js, the rule Atlas counts by
+    if (filter === "archived") return tab === "archived";   // WALKB-2: archived events sit apart, their gifts still counted
+    if (filter === "upcoming" || filter === "past") return tab === filter;
+    return tab !== "archived";
   });
 
   // Stats. FIX-60: each of the four is its figure source's own value

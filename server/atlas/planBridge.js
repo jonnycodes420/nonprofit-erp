@@ -79,6 +79,34 @@ function memberStatus(where) {
   return MEMBER_WORDS[k] || "refuse";
 }
 
+// ATLAS-25 item 2: the Campaigns page's count a campaigns plan means; "refuse" for a stored status the page doesn't
+// show; null for a filter that isn't a status (a goal's size, a name), which stays the query's own.
+const CAMPAIGN_WORDS = { active: "active", running: "active", live: "active", current: "active", open: "active", upcoming: "upcoming", scheduled: "upcoming", ended: "ended", completed: "ended", closed: "ended", finished: "ended" };
+const statusWord = c => String([].concat(c.value)[0] || "").toLowerCase().replace(/[^a-z]/g, "");
+function campaignWhich(where) {
+  const w = where || [];
+  if (!w.length) return { kind: "campaign_count", which: "all" };
+  if (w.some(c => !c || c.field !== "status")) return null;
+  const k = w.length === 1 && CAMPAIGN_WORDS[statusWord(w[0])];
+  return k ? { kind: "campaign_count", which: k } : { refuse: true };
+}
+// ATLAS-25 item 2: the Events page's tab an events plan means, or the days it names (events-year-events); null for any
+// other filter (a place, a kind of event).
+const EVENT_WORDS = { upcoming: "upcoming", scheduled: "upcoming", planned: "upcoming", past: "past", completed: "past", cancelled: "past", canceled: "past" };
+function eventsWhich(where, today) {
+  const w = where || [];
+  if (!w.length) return { kind: "events_count", which: "all" };
+  if (w.length === 1 && w[0] && w[0].field === "status") { const k = EVENT_WORDS[statusWord(w[0])]; return k ? { kind: "events_count", which: k } : { refuse: true }; }
+  if (w.some(c => !c || !["date", "status"].includes(c.field))) return null;
+  const dates = w.filter(c => c.field === "date");
+  if (dates.length !== w.length && !w.every(c => c.field === "date" || EVENT_WORDS[statusWord(c)] === "upcoming")) return { refuse: true };
+  const s = require("./closestFigure").spanOf(dates, null);
+  if (!s || s.unread) return null;
+  if (s.from && !s.to) return s.from >= today ? { kind: "events_count", which: "upcoming" } : null;
+  if (s.to && !s.from) return s.to <= today ? { kind: "events_count", which: "past" } : null;
+  return { kind: "events_count", which: "days", from: s.from, to: s.to };
+}
+
 // The screen step a plan is, or null. `body`: POST /ask's answer; `today`: the org's day.
 function stepOf(body, { today, words }) {
   if (!body || typeof body !== "object") return null;
@@ -116,8 +144,11 @@ function stepOf(body, { today, words }) {
     if (qp.entity === "memberships" && !(qp.related || []).length && qp.measure && COUNTS.has(qp.measure.fn) && !qp.groupBy) {
       const st = memberStatus(qp.where);
       if (st === "refuse") return { refuse: true };
-      if (st) return { kind: "members_count", status: st, words, via: "plan" };
+      return { kind: "members_count", status: st || "all", words, via: "plan" };   // ATLAS-25: no status is the page's four
     }
+    // ATLAS-25 item 2: campaigns and events, counted as their pages count them, never by the stored status or every row.
+    const page = !(qp.related || []).length && (qp.entity === "campaigns" ? campaignWhich(qp.where) : qp.entity === "events" ? eventsWhich(qp.where, today) : null);
+    if (page) return page.refuse ? page : { ...page, words, via: "plan" };
     return null;
   }
   if (cp && cp.metric) {

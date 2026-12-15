@@ -48,6 +48,13 @@ function read(text, all) {
       if (lead.length === 1) return [{ kind: "about", who: lead[0].name, exactId: lead[0].id, target: "", amountWords: "", whenWords: "", how: "", words: text }];
       if (lead.length > 1) return [{ kind: "about", who: said, target: "", amountWords: "", whenWords: "", how: "", words: text }];
     }
+    // ATLAS-25 item 1: one word with a number in it ("W402" for "W402 Permutation Probe") is a name nothing else reads:
+    // no reader in code takes a digit for a name, so with AI off it was a can't-read. One record starts with it: that one;
+    // several, or none, and resolvePerson asks which or says it couldn't find them.
+    if (/^(?=.*[a-z])(?=.*\d)[a-z0-9]+$/.test(f)) {
+      const hit = require("./shortName").leadWord(said, all);
+      return [{ kind: "about", who: hit.length === 1 ? hit[0].name : said, ...(hit.length === 1 ? { exactId: hit[0].id } : {}), target: "", amountWords: "", whenWords: "", how: "", words: text }];
+    }
     return null;
   }
   // The record her words name, whole: one record with that name is that person (no second reading of the name).
