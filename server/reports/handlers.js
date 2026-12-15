@@ -144,7 +144,7 @@ const REPORT_GIFT_FROM = "FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.
 // value, the source and the one sentence that defines it.
 async function reportFigures(orgId, specs) {
   const keys = Object.keys(specs).filter(k => specs[k]);
-  const deps = { computeRetentionRate, computeDriftForDonors };
+  const deps = { computeRetentionRate, computeDriftForDonors, totals: new Map() };   // LOAD-2: one pass per set of rows (engine.js plainFigure)
   const got = await Promise.all(keys.map(k => Promise.all([
     figureSources.figureValue(orgId, specs[k], deps), figureSources.figureSentence(specs[k])])));
   return Object.fromEntries(keys.map((k, i) => [k, { value: got[i][0].value, cents: got[i][0].cents, blank: got[i][0].blank,
@@ -339,14 +339,22 @@ async function reportBuntList(orgId, p, kind) {
   // over the two years' gifts; the same people and amounts as the form below.
   const B = NUMBERS.bunt;
   const fast = kind === "lybunt" && B.samePrior(cur, prior) ? B.lybuntSet(orgId, cur, prior) : null;
-  const rows = fast ? await query(
+  // LOAD-2: SYBUNT set-wise too (bunt.js sybuntSet), and Lifetime added up once for the list (lifetime.js LIFETIME_SET).
+  const syb = kind === "sybunt" ? B.sybuntSet(orgId, cur) : null;
+  const rows = syb ? await query(
     `SELECT d.id, d.name, d.email, d.assigned_to_name,
-            ROUND(${NUMBERS.lifetime.LIFETIME("d")}, 2) AS total_giving, d.last_gift_date, d.last_gift_amount,   -- NUMBERS-9 item 4: the profile's Lifetime, live
+            ROUND(${NUMBERS.lifetime.LIFETIME_JOINED("d")}, 2) AS total_giving, d.last_gift_date, d.last_gift_amount,
+            COALESCE(ga.ly_sum, 0) AS prior_year_total, ga.ly_from AS last_year_from, ga.ly_to AS last_year_to
+       FROM donors d JOIN ${syb.sql} ga ON ga.donor_id = d.id LEFT JOIN ${NUMBERS.lifetime.LIFETIME_SET} lt ON lt.donor_id = d.id
+      WHERE d.org_id = ? AND d.deleted_at IS NULL AND ${B.LIVE_PERSON("d")}
+      ORDER BY 5 DESC, d.id`, [...syb.args, orgId, orgId]) : fast ? await query(
+    `SELECT d.id, d.name, d.email, d.assigned_to_name,
+            ROUND(${NUMBERS.lifetime.LIFETIME_JOINED("d")}, 2) AS total_giving, d.last_gift_date, d.last_gift_amount,   -- NUMBERS-9 item 4: the profile's Lifetime, live
             COALESCE(ga.prior_sum, 0) AS prior_year_total, ?::text AS last_year_from, ?::text AS last_year_to
-       FROM donors d JOIN ${fast.sql} ga ON ga.donor_id = d.id
+       FROM donors d JOIN ${fast.sql} ga ON ga.donor_id = d.id LEFT JOIN ${NUMBERS.lifetime.LIFETIME_SET} lt ON lt.donor_id = d.id
       WHERE d.org_id = ? AND d.deleted_at IS NULL AND ${B.LIVE_PERSON("d")}
       ORDER BY 5 DESC, d.id`,
-    [prior.from, prior.to, ...fast.args, orgId]) : await query(
+    [prior.from, prior.to, ...fast.args, orgId, orgId]) : await query(
     `SELECT d.id, d.name, d.email, d.assigned_to_name,
             ROUND(${NUMBERS.lifetime.LIFETIME("d")}, 2) AS total_giving, d.last_gift_date, d.last_gift_amount,   -- NUMBERS-9 item 4: the profile's Lifetime, live
             ${NUMBERS.givingBetween.LAST_YEAR_SUM("d")} AS prior_year_total, ly.f AS last_year_from, ly.t AS last_year_to
@@ -509,7 +517,7 @@ async function reportThreeYear(orgId, p) {
     `SELECT t.* FROM (
        SELECT d.id, d.name, d.email, d.assigned_to_name, s.y0, s.y1, s.y2
          FROM (SELECT g.donor_id, ${YEAR_SUM} AS y0, ${YEAR_SUM} AS y1, ${YEAR_SUM} AS y2
-                 FROM gifts g WHERE g.org_id = ? AND ${NUMBERS.givingBetween.IN_SPAN("g")} GROUP BY g.donor_id) s
+                 FROM (SELECT g.donor_id, g.amount, g.date COLLATE "C" AS date FROM gifts g WHERE g.org_id = ? AND ${NUMBERS.givingBetween.IN_SPAN("g")} OFFSET 0) g GROUP BY g.donor_id) s
          JOIN donors d ON d.id = s.donor_id AND d.org_id = ?
         WHERE d.deleted_at IS NULL
         ORDER BY d.id) t
@@ -751,7 +759,7 @@ async function reportBookkeeper(orgId, p) {
             g.id AS gift_id, g.fund_id AS fund_id,
             ${NUMBERS.giftCount.COUNTED("g")} AS counted   -- HONEST-7 item 3: a gift as Finance counts it
        FROM gifts g
-       JOIN donors d ON d.id = g.donor_id
+       JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
        LEFT JOIN receipts r ON r.gift_id = g.id AND r.org_id = g.org_id AND r.type = 'gift' AND r.voided_at IS NULL
       WHERE ${where}

@@ -1353,6 +1353,10 @@ function nextMoveFor(result, donorId) {
     const it = c.items.find(i => i.ids.includes(donorId));
     if (it) found.push({ c, it, n, onDeck: !!TAB_OF[c.kind] });
   });
+  return pickMove(found);
+}
+// The one move among a person's card items (nextMoveFor's rule).
+function pickMove(found) {
   if (!found.length) return null;
   const pool = found.some(f => f.onDeck) ? found.filter(f => f.onDeck) : found;
   pool.sort((a, b) => leadValue(b.c.kind, b.it) - leadValue(a.c.kind, a.it) || a.n - b.n);
@@ -1360,7 +1364,20 @@ function nextMoveFor(result, donorId) {
   return { kind: c.kind, title: c.title, rung: c.rung, rungLabel: c.rungLabel, why: c.words.why, item: it, words: { how: it.how ? howWords(it.how, it) : "" } };
 }
 
-module.exports = { sameNamesApart,
+// LOAD-2: nextMoveFor for everyone at once, in one read of the cards (donorId -> the move), for the build to store.
+function movesByPerson(result) {
+  const found = new Map();
+  result.cards.forEach((c, n) => {
+    if (c.homeOnly || c.kind === "review") return;
+    for (const it of c.items) for (const id of it.ids) {
+      const l = found.get(id) || found.set(id, []).get(id);
+      if (!l.length || l[l.length - 1].n !== n) l.push({ c, it, n, onDeck: !!TAB_OF[c.kind] });   // the first item of a card that names them
+    }
+  });
+  return new Map([...found].map(([id, l]) => [id, pickMove(l)]));
+}
+
+module.exports = { movesByPerson, sameNamesApart,
   RUNG_LABEL, RUNG_SENTENCE, STATUS_LABEL, RANK_ORDER, OUTCOME_DAYS, GIFT_TYPES, GIFT_TYPE_LABEL,
   computeInsights, ready, buildDeck, withDrift, withEventGuests, DECK_TABS, nextMoveFor, undatedNote, giftTypeOf, notAGift, readGift, rhythmOf, naturalCents, numbersIn, numbersOk, money, longDate,
 };

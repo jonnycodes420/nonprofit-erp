@@ -54,7 +54,7 @@ const UNWATCHED = new Set([
   // Each person's stored Drift answer: derived from gifts, which are watched.
   "donor_drift",
   // INSIGHTS-2: the org's stored Insights, derived from watched rows too.
-  "stored_insights",
+  "stored_insights", "stored_insights_parts",
   // NUMBERS-6: the nightly check's counts, a log no screen's figure reads.
   "number_checks",
   // FLOWS-19: the daily Re-engage list, derived from watched rows, read only by its own line.
@@ -166,13 +166,16 @@ const stats = { hits: 0, misses: 0, stores: 0, refreshes: 0, checks: 0, differen
 // REPORTS-SPEED-1 · A CHANGE THAT CAN MOVE THIS ANSWER: a change row for the org
 // at or above the answer's mark, from a table the answer reads (every watched
 // table when it names none). The one rule for serving, refreshing and checking.
+// LOAD-2: an answer may name instead the few tables it does NOT read, each as "!table": every other watched table still
+// counts, one added later included, so a name forgotten here costs a recompute and never a stale figure.
+const READS_TBL = (deps, tbl) => `(${deps} IS NULL OR CASE WHEN ${deps}[1] LIKE '!%' THEN NOT (('!' || ${tbl}) = ANY(${deps})) ELSE ${tbl} = ANY(${deps}) END)`;
 const CHANGED_SINCE = (s) => `EXISTS (SELECT 1 FROM org_changes c WHERE c.org_key = ${s}.org_key AND c.xid >= ${s}.snap_xmin
-                                       AND (${s}.deps IS NULL OR c.tbl = ANY(${s}.deps)))`;
+                                       AND ${READS_TBL(`${s}.deps`, "c.tbl")})`;
 
 // The middleware, placed after requireAuth on a route whose answer is an
 // org-wide figure. `perUser` (default true) keeps one stored answer per
 // person, for routes whose answer reads the person or their role.
-function cached(name, { perUser = true, when = null, reads = null } = {}) {
+function cached(name, { perUser = true, when = null, reads = null, ignores = null } = {}) {
   return async (req, res, next) => {
     try {
       if (off() || !req.user || !req.user.orgId || !deps) return next();
@@ -198,7 +201,7 @@ function cached(name, { perUser = true, when = null, reads = null } = {}) {
       const [{ x }] = await query(`SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS x`);
       const t0 = Date.now();
       const json = res.json.bind(res);
-      const depList = typeof reads === "function" ? reads(req) : reads;   // REPORTS-SPEED-1: the tables it reads
+      const depList = ignores ? ignores.map(t => `!${t}`) : typeof reads === "function" ? reads(req) : reads;   // REPORTS-SPEED-1: the tables it reads
       // The answer is stored BEFORE it is sent, so a read that follows this
       // one finds it. Never below the org's floor: change rows under it may
       // be gone, so nothing could tell this answer it is stale.
@@ -258,12 +261,14 @@ async function computeFresh(row) {
 // (server/reports/storedRefresh.js, `named`); this one, a moment later, does
 // the rest. Two refreshes recomputing the same answer side by side took the
 // worker's one report place twice over: 7 to 13 s on the 25,000-person org.
+// A stored report names the tables it reads; an answer naming only what it ignores (LOAD-2) keeps to the later refresh.
+const NAMED = `(s.deps IS NOT NULL AND s.deps[1] NOT LIKE '!%')`;
 async function refreshOrg(orgId, { named = false } = {}) {
   if (off() || !deps) return 0;
   const today = deps.orgToday(await deps.orgTz(orgId));   // ORG_TZ_SEAM_OK
   const rows = await query(
     `SELECT s.org_key, s.key, s.path, s.user_id FROM org_summary s
-      WHERE s.org_key = ? AND s.computed_for = ? AND s.deps IS ${named ? "NOT NULL" : "NULL"}
+      WHERE s.org_key = ? AND s.computed_for = ? AND ${named ? "" : "NOT "}${NAMED}
         AND (s.snap_xmin < COALESCE((SELECT f.xid FROM org_changes_floor f WHERE f.org_key = s.org_key), '0'::xid8)
              OR ${CHANGED_SINCE("s")})
       ORDER BY s.ms NULLS LAST, s.key`, [orgId, today]);
@@ -298,8 +303,8 @@ function scheduleRefresh(orgId) {
 // difference is logged with the org, the route and the first place the two
 // differ; nothing is silently corrected without a line saying so.
 async function changedSince(r) {
-  return (await query(`SELECT 1 FROM org_changes WHERE org_key = ? AND xid >= ?::xid8 AND (?::text[] IS NULL OR tbl = ANY(?::text[])) LIMIT 1`,
-    [r.org_key, r.snap_xmin, r.deps || null, r.deps || null])).length > 0;
+  return (await query(`SELECT 1 FROM (SELECT ?::text[] AS deps) d, org_changes WHERE org_key = ? AND xid >= ?::xid8 AND ${READS_TBL("d.deps", "tbl")} LIMIT 1`,
+    [r.deps || null, r.org_key, r.snap_xmin])).length > 0;
 }
 async function checkAll({ log = console, orgId = null } = {}) {
   const rows = await query(`SELECT s.org_key, s.key, s.path, s.user_id, s.body, s.snap_xmin::text AS snap_xmin, s.computed_for, s.valid_until, s.deps,

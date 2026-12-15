@@ -46,16 +46,48 @@ function buntSql(kind, cur, prior, a = "d") {
 // Returns a derived table (donor_id, prior_sum) and its args, in order.
 function lybuntSet(orgId, cur, prior) {
   return {
-    sql: `(SELECT bg.donor_id, SUM(bg.amount) FILTER (WHERE bg.date >= ? AND bg.date <= ?) AS prior_sum
+    sql: `(SELECT bg.donor_id, SUM(bg.amount) FILTER (WHERE bg.date COLLATE "C" >= ? AND bg.date COLLATE "C" <= ?) AS prior_sum
              FROM gifts bg
             WHERE bg.org_id = ? AND bg.date >= ? AND bg.date <= ? AND ${MONEY("bg")}
             GROUP BY bg.donor_id
-           HAVING BOOL_OR(bg.amount > 0 AND bg.date >= ? AND bg.date <= ?)
-              AND NOT BOOL_OR(bg.amount > 0 AND bg.date >= ? AND bg.date <= ?))`,
+           HAVING BOOL_OR(bg.amount > 0 AND bg.date COLLATE "C" >= ? AND bg.date COLLATE "C" <= ?)
+              AND NOT BOOL_OR(bg.amount > 0 AND bg.date COLLATE "C" >= ? AND bg.date COLLATE "C" <= ?))`,
     args: [prior.from, prior.to, orgId, prior.from < cur.from ? prior.from : cur.from, prior.to > cur.to ? prior.to : cur.to,
            prior.from, prior.to, cur.from, cur.to],
   };
 }
+
+// LOAD-2 · SYBUNT, SET-WISE. The predicate form asks each of the org's people for their gifts before this year, their
+// gifts in it, their last gift, the year it fell in and that year's sum: five reads a person, run twice (the list and the
+// count) after every gift, 133 s of the database's seven minutes on the nightly load. The same rule in one read of the
+// org's gifts, in the order of the index by person: who gave before this year and not in it, the day of their last gift
+// before it, and their gifts' days and amounts. The year that day falls in is one of the report's own
+// (givingBetween.yearsBefore: its first day by width_bucket, its last day held to), and the amounts on its days are
+// added up. A last gift on no listed year's days has no year and so no amount, as LAST_YEAR_JOIN has it.
+// Days are ISO text, so byte order (COLLATE "C") is their order; the database's own collation compares the
+// same days the same way and took two thirds of this read's time.
+// Returns a derived table (donor_id, ly_sum, ly_from, ly_to) and its args, in order.
+function sybuntSet(orgId, cur) {
+  const y = require("./givingBetween").yearsBefore(cur.from);
+  const froms = y.froms.slice().reverse(), tos = y.tos.slice().reverse();   // oldest first, as width_bucket reads them
+  const D = `bg.date COLLATE "C"`;
+  return {
+    sql: `(SELECT yr.donor_id, yr.f AS ly_from, yr.t AS ly_to,
+                  (SELECT COALESCE(SUM(x.a), 0) FROM unnest(yr.days, yr.amounts) AS x(d, a) WHERE x.d COLLATE "C" >= yr.f AND x.d COLLATE "C" <= yr.t) AS ly_sum
+             FROM (SELECT b.donor_id, b.days, b.amounts, CASE WHEN b.last <= b.tos[b.k] THEN b.froms[b.k] END AS f, CASE WHEN b.last <= b.tos[b.k] THEN b.tos[b.k] END AS t
+                     FROM (SELECT p.*, width_bucket(p.last, c.froms) AS k, c.froms, c.tos
+                             FROM (SELECT bg.donor_id, MAX(${D}) FILTER (WHERE bg.amount > 0 AND ${D} < ?) AS last,
+                                          ARRAY_AGG(bg.date) AS days, ARRAY_AGG(bg.amount) AS amounts
+                                     FROM gifts bg
+                                    WHERE bg.org_id = ? AND ${D} <= ? AND ${MONEY("bg")}
+                                    GROUP BY bg.donor_id
+                                   HAVING BOOL_OR(bg.amount > 0 AND ${D} < ? AND bg.refunded_in_full IS NOT TRUE)
+                                      AND NOT BOOL_OR(bg.amount > 0 AND ${D} >= ? AND ${D} <= ? AND bg.refunded_in_full IS NOT TRUE)) p
+                             CROSS JOIN (SELECT ?::text[] AS froms, ?::text[] AS tos) c) b) yr)`,
+    args: [cur.from, orgId, cur.to > cur.from ? cur.to : cur.from, cur.from, cur.from, cur.to, froms, tos],
+  };
+}
+
 // The person filter that goes with it (the rule's live, not sample, not erased).
 const LIVE_PERSON = (a = "d") => `${a}.erased_at IS NULL AND ${a}.is_sample IS NOT TRUE`;
 // Whether the prior year is the one givingBetween.LAST_YEAR_* would name.
@@ -64,4 +96,4 @@ function samePrior(cur, prior) {
   return y.froms[0] === prior.from && y.tos[0] === prior.to;
 }
 
-module.exports = { buntSql, lybuntSet, LIVE_PERSON, samePrior };
+module.exports = { buntSql, lybuntSet, sybuntSet, LIVE_PERSON, samePrior };

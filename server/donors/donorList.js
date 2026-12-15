@@ -588,7 +588,7 @@ async function cellsFor(orgId, rows, columns) {
     `SELECT donor_id AS id, MAX(LEFT(date,10)) AS v FROM interactions
       WHERE org_id = ? AND donor_id = ANY(?) AND type IN ('call','meeting','email','stewardship') GROUP BY donor_id`, [orgId, ids])
     .then(r => put(r, "last_contact")));
-  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("../insights/insightsData").ladderMap(orgId, t)).then(m => {
+  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("../insights/insightsData").ladderMap(orgId, t, ids)).then(m => {
     for (const id of ids) { const u = m.get(id); if (u) out.get(id).rung = `${u.rungLabel} · ${u.statusLabel}${u.planned ? " · Planned" : ""}`; }
   }).catch(() => {}));
   await Promise.all(reads);

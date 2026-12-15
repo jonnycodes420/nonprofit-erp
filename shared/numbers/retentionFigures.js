@@ -25,12 +25,14 @@ function retentionSql(orgId, windows) {
   // the windows filter on those; the gifts are summed per person before the
   // join to people. Before, the tests ran again inside every window's
   // aggregate (nine times a gift), and that was the report's time.
+  // LOAD-2: the day is compared in byte order (COLLATE "C"), which for ISO days is their order; the database's own
+  // collation gave the same answers and was most of this statement's time.
   const inSpan = s => `g.dt >= ${p(s.from)} AND g.dt <= ${p(s.to)}`;
   const perSpan = spans.map((s, i) => `
       BOOL_OR(g.is_gift AND ${inSpan(s)}) AS gave${i},
       ROUND(COALESCE(SUM(g.amount) FILTER (WHERE g.is_money AND ${inSpan(s)}), 0)::numeric, 2) AS amt${i}`).join(",");
   const agg = `SELECT g.donor_id, ${FG.FIRST_ON_FILE_AGG("g")} AS first_on_file,${perSpan}
-      FROM (SELECT g.donor_id, g.org_id, g.amount, g.date, g.type, g.refunded_in_full, g.scheduled_on, LEFT(g.date,10) AS dt, ${NMONEY.GIFT("g")} AS is_gift, ${NMONEY.MONEY("g")} AS is_money
+      FROM (SELECT g.donor_id, g.org_id, g.amount, g.date COLLATE "C" AS date, g.type, g.refunded_in_full, g.scheduled_on, LEFT(g.date,10) COLLATE "C" AS dt, ${NMONEY.GIFT("g")} AS is_gift, ${NMONEY.MONEY("g")} AS is_money
               FROM gifts g WHERE g.org_id = ${p(orgId)} ORDER BY g.donor_id OFFSET 0) g
      GROUP BY g.donor_id`;
   const per = `SELECT d.id, ${FG.EARLIER("a.first_on_file", FG.IMPORTED_FIRST("d"))} AS first,

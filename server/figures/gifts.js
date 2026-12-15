@@ -149,6 +149,19 @@ module.exports = [
           order: "amount DESC, id",
         };
       }
+      // LOAD-2: SYBUNT set-wise, the report's own rows' form (bunt.js sybuntSet).
+      if (p.kind === "sybunt") {
+        const S = BU.sybuntSet(orgId, cur);
+        return {
+          sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, d.last_gift_date AS date,
+                       ROUND(COALESCE(ga.ly_sum, 0)::numeric, 2) AS amount,
+                       'Lifetime ' || TO_CHAR(COALESCE(d.total_giving, 0), 'FM$999,999,990.00') AS detail
+                  FROM donors d JOIN ${S.sql} ga ON ga.donor_id = d.id
+                 WHERE d.org_id = ? AND d.deleted_at IS NULL AND ${BU.LIVE_PERSON("d")}`,
+          args: [...S.args, orgId],
+          order: "amount DESC, id",
+        };
+      }
       const B = BU.buntSql(p.kind, cur, prior, "d");
       return {
         // LEDGER-1: the amount is what they gave in the last year they gave

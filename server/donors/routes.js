@@ -118,11 +118,12 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
   const HL = req.query.households === "1" ? require("./householdList") : null;
   const units = HL ? await HL.unitPage(query, { selectCols, selectArgs, whereSql, params, orderBy, orderArgs }, { sort: req.query.sort, dir: req.query.dir, limit, offset }) : null;
   const unitRows = HL ? HL.memberWhere({ whereSql, params }, units) : null;
-  const [donors, cnt] = await Promise.all([
-    query(...require("./listPage").pageSql(HL ? { selectCols, selectArgs, ...unitRows, orderBy, orderArgs, limit: 500, offset: 0 } : { selectCols, selectArgs, whereSql, params, orderBy, orderArgs, limit, offset })),
+  // LOAD-2: how many there are is asked first (a few ms): it says which way of ordering by Lifetime is the cheaper read.
+  const [cnt] = await Promise.all([
     counted != null ? [{ c: counted }] :
     query(`SELECT COUNT(*) AS c FROM donors WHERE ${whereSql}`, params),
   ]);
+  const donors = await query(...require("./listPage").pageSql(HL ? { selectCols, selectArgs, ...unitRows, orderBy, orderArgs, limit: 500, offset: 0 } : { selectCols, selectArgs, whereSql, params, orderBy, orderArgs, limit, offset, orgId: req.user.orgId, total: Number(cnt[0].c) }));
   await require("./ownerName").withLiveOwnerNames(query, donors);   // INTEGRITY-1: one owner field
   lap("page");
   // Touchpoints + drift only for the page's donors — not the org-wide GROUP BY

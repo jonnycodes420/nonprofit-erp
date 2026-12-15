@@ -19,7 +19,15 @@ const bootGate = require("../jobs/bootGate");
 
 const GRACE_MS = () => Math.max(1000, Number(process.env.SHUTDOWN_GRACE_MS) || 25000);
 
+// LOAD-2 · A REQUEST ALREADY SENT IS NEVER HUNG UP ON. Node closes a connection idle for 5 s by default, and after a
+// long stall (a 100,000-row file being worked out holds the process 9 to 11 s) its timers run before it looks at what
+// arrived meanwhile: a request sent during the stall was dropped unread ("read ECONNRESET"), so the page following the
+// import was told it failed while it was still going. Longer than any stall, and than the 60 s a proxy keeps its own
+// idle connections. A closing server still closes idle ones at once (below).
+const KEEP_ALIVE_MS = 75000;
+
 function install(server, { jobs = null, log = console } = {}) {
+  server.keepAliveTimeout = KEEP_ALIVE_MS;
   let inFlight = 0, stopping = false;
   server.on("request", (req, res) => {
     inFlight++;

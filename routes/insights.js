@@ -109,17 +109,21 @@ async function deckWithDrift(req, deck, asOf) {
 // guests in, the same deck the four tabs show behind "See all", and the units' last 12 months.
 async function deckFor(req) {
   const asOf = await asOfFor(req);
-  const got = await D.insightsFor(req.user.orgId, asOf, { explicitDay: explicitDay(req) });
+  const got = await D.insightsDeck(req.user.orgId, asOf, { explicitDay: explicitDay(req) });
   if (got.preparing) return { asOf, preparing: true };
   const deck = require("../server/insights/actionWhy").fillWhy(await deckWithDrift(req, got.result.deck, asOf));
-  return { asOf, deck, units: got.result.units || [], stale: got.stale };
+  // LOAD-2: the giving units of the people on the deck, from their parts, not every unit in the org.
+  const ids = [...new Set((deck.tabs || []).flatMap(t => (t.moves || []).flatMap(m => [m.lead, ...(m.ids || [])])))].filter(Boolean);
+  const of = ids.length ? (await D.insightsForPeople(req.user.orgId, asOf, ids, { explicitDay: explicitDay(req) })).result : null;
+  return { asOf, deck, units: of ? of.units : [], stale: got.stale };
 }
 require("../server/insights/weekFive").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, deckFor, asOfFor });
 require("../server/reports/homeCards").mount(app, { query, wrap, requireAuth, orgTz, orgToday, orgTime: ctx.orgTime, computeRetentionRate: ctx.computeRetentionRate });   // HOME-7: Home's panel, cards and rail
 
 app.get("/insights", requireAuth, wrap(async (req, res) => {
   const asOf = await asOfFor(req);
-  const got = await D.insightsFor(req.user.orgId, asOf, { explicitDay: explicitDay(req) });
+  // LOAD-2: Home's read is the deck, so it doesn't fetch the cards.
+  const got = await D[req.query.view === "deck" ? "insightsDeck" : "insightsFor"](req.user.orgId, asOf, { explicitDay: explicitDay(req) });
   // INSIGHTS-2: none stored yet: the panel says so; nothing else waits.
   if (got.preparing) return res.json({ asOf, preparing: true, stale: false, sentence: got.sentence, cards: [],
     ladder: [], stats: {}, deck: req.query.view === "first" ? undefined : { tabs: [], preparing: true } });
@@ -171,13 +175,14 @@ app.get("/insights/donor/:id", requireAuth, wrap(async (req, res) => {
   const got = nm.got;
   if (nm.preparing) return res.json({ asOf, preparing: true, stale: false, sentence: got.sentence, unit: null, notGifts: [], move: null, combined: null, rungSentence: null });
   const r = nm.result;
-  const unit = r.units.find(u => u.ids.includes(d.id)) || null;
+  const unit = r.unitOf(d.id);
   const move = nm.move;
   // linked records (a family or network she linked) show what they give together
   const rel = await query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?) AND relationship_type IN ('family','network')`,
     [req.user.orgId, d.id, d.id]);
   const linkedIds = [...new Set(rel.map(x => (x.donor_id_a === d.id ? x.donor_id_b : x.donor_id_a)))];
-  const linkedUnits = r.units.filter(u => u.ids.some(i => linkedIds.includes(i)) && u !== unit);
+  const linked = linkedIds.length ? (await D.insightsForPeople(req.user.orgId, asOf, linkedIds, { explicitDay: explicitDay(req) })).result : null;
+  const linkedUnits = linked ? linked.units.filter(u => !unit || u.key !== unit.key) : [];
   const combined = linkedUnits.length ? {
     cents: (unit ? unit.lifetimeCents : 0) + linkedUnits.reduce((n, u) => n + u.lifetimeCents, 0),
     names: linkedUnits.map(u => u.name),

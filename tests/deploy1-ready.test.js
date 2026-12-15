@@ -22,6 +22,10 @@
 //      --apply gives back the expired lease and stops the unrunnable job
 //   §8 the worker's heartbeat: /health carries its build and role
 //
+//   §13 LOAD-2: a request sent while the process is held for 8 s (a big file
+//       being worked out) is answered when it wakes, its connection not closed
+//       under it (red on main: ECONNRESET, Node's 5 s idle timer ran first)
+//
 // POOL-1 (3 Nov: the new web's boot need met a full pooler once, gave up, and
 // /ready said 503 until Railway failed the deploy):
 //   §9  a boot against a database that answers "max clients reached" for its
@@ -381,6 +385,23 @@ const probeRuns = async (key) => (await q(`SELECT detail FROM tick_log WHERE nam
   ok("§12 110%: red, and which number to lower", at110.level === "red" && /44 of 40 \(110%\)/.test(at110.detail) && /lower DB_POOL_MAX on the web to 8/.test(at110.detail)
     && /a deploy can run out of connections/.test(at110.detail), at110);
   ok("§12 the line says so when the worker's numbers are not in yet", S12.poolReport({ max: 10, set: { max: 3 } }, null, 40).level === null);
+
+  console.log("\n§13 a request sent during a long stall is answered");
+  const held = require("child_process").spawn(process.execPath, ["-e", `
+    const http = require("http"), fs = require("fs");
+    const server = http.createServer((req, res) => { res.end("ok");
+      if (req.url === "/stall") setTimeout(() => fs.stat(".", () => { const t = performance.now(); while (performance.now() - t < 8000); }), 50); });
+    require("./server/shared/lifecycle").install(server);
+    server.listen(0, () => console.log("port " + server.address().port));`], { cwd: require("path").join(__dirname, ".."), stdio: ["ignore", "pipe", "inherit"], env: process.env });
+  children.push(held);
+  const port13 = await new Promise((res, rej) => { let out = ""; held.stdout.on("data", d => { out += d; const m = /port (\d+)/.exec(out); if (m) res(Number(m[1])); }); held.on("exit", c => rej(new Error("exited " + c))); });
+  const http13 = require("http"), agent13 = new http13.Agent({ keepAlive: true, maxSockets: 1 });
+  const get13 = p => new Promise(res => { const r = http13.get({ port: port13, path: p, agent: agent13 }, x => { x.resume(); x.on("end", () => res(x.statusCode)); }); r.on("error", e => res(e.code)); });
+  const first13 = await get13("/stall");
+  await new Promise(r => setTimeout(r, 400));   // the stall has begun; the next request waits unread
+  const second13 = await get13("/next");
+  agent13.destroy();
+  ok("§13 the request sent during the stall is answered, not hung up on", first13 === 200 && second13 === 200, { first13, second13 });
 })().catch(e => { ok("suite ran without throwing", false, e.stack); })
   .finally(async () => {
     for (const c of children) { try { c.kill("SIGKILL"); } catch { /* gone */ } }

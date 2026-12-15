@@ -160,6 +160,7 @@ async function erasePerson(orgId, donorId) {
     await step(`DELETE FROM org_summary WHERE org_key=$1`, [orgId]);
     // INSIGHTS-2: the org's stored Insights carry names too; the worker rebuilds them.
     await step(`DELETE FROM stored_insights WHERE org_id=$1`, [orgId]);
+    await step(`DELETE FROM stored_insights_parts WHERE org_id=$1`, [orgId]);   // LOAD-2: the same answer, cut up by person
     return { erased: true, rowsTouched: n };
   });
 }

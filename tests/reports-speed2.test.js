@@ -239,7 +239,9 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
 
   // ── §3 STORED AFTER A GIFT (SPEED-4) ────────────────────────────────────
   const S3 = ORGS[3].id, tok3 = await token(S3);
-  const STORED4 = ["/reports/annual", "/reports/sybunt", "/reports/three-year", "/reports/year-over-year"];
+  // LOAD-2 item 4: and LYBUNT, the bookkeeper's gifts, Deposits and Non-cash, the same way.
+  const STORED4 = ["/reports/annual", "/reports/sybunt", "/reports/three-year", "/reports/year-over-year",
+    "/reports/lybunt", "/reports/bookkeeper", "/reports/deposits", "/reports/non-cash"];
   const keyOf = path => `report|*|${path}?`;
   const getS = async path => {
     const r = await fetch(BASE + path, { headers: { authorization: `Bearer ${tok3}` } });
@@ -295,6 +297,32 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
   ok("§3 every stored report is current again within 2 s of each gift, without a read", staleAfter.length === 0, staleAfter.slice(0, 6));
   ok("§3 Annual, SYBUNT, Three-year and Year over year after a gift (the form, and one written straight into the table) are the fresh answer, byte for byte, or say they are being brought up to date", notFresh.length === 0, notFresh.slice(0, 4));
   ok("§3 and Annual's answer moved with each gift (the comparison is not of an unchanged answer)", unmoved.length === 0, unmoved);
+
+  // ── §4 THE ANSWER TO A GIFT DOES NOT WAIT FOR THE RECOMPUTE (LOAD-2 item 3) ──
+  // The org's stored answers are locked by this test, so no refresh can land. The gift still answers, its person's
+  // profile shows it and the new Lifetime at once, and a stored report says it is being brought up to date.
+  {
+    const D = `d_${S3}_11`, AMOUNT = 61.07;   // an ordinary gift: one far above their usual is asked about first (409)
+    await api("POST", `/donors/${D}/gifts`, tok3, { amount: 60, date: day(0), type: "cash", payment_method: "check" });   // the seed wrote no stored total
+    await new Promise(r => setTimeout(r, 500));
+    for (const path of STORED4) await getS(path);
+    const life = async () => (await api("GET", `/donors/${D}`, tok3)).body;
+    const before = Number((await life()).lifetime_giving ?? (await life()).total_giving);
+    const { Client } = require("pg");
+    const held = new Client({ connectionString: process.env.DATABASE_URL }); await held.connect();
+    let g, gifts, after, ly, sinceGift;
+    try {
+      await held.query("BEGIN"); await held.query(`SELECT 1 FROM org_summary WHERE org_key = $1 FOR UPDATE`, [S3]);
+      g = await Promise.race([api("POST", `/donors/${D}/gifts`, tok3, { amount: AMOUNT, date: day(0), type: "cash", payment_method: "check" }), new Promise(r => setTimeout(() => r({ status: "still waiting after 10 s" }), 10000))]);
+      gifts = JSON.stringify((await api("GET", `/donors/${D}/profile`, tok3)).body);
+      after = Number((await life()).lifetime_giving ?? (await life()).total_giving);
+      ly = await Promise.race([getS("/reports/bookkeeper"), new Promise(r => setTimeout(() => r({ status: "still waiting after 10 s", body: "" }), 10000))]);
+      sinceGift = (await currentKeys()).size;
+    } finally { await held.query("ROLLBACK"); await held.end(); }
+    ok("§4 a gift answers while every stored report is still waiting to be recomputed", (g.status === 200 || g.status === 201) && sinceGift === 0, { status: g.status, current: sinceGift });
+    ok("§4 and the person's profile shows the gift and their new Lifetime at once", gifts.includes("61.07") && Math.round((after - before) * 100) === 6107, { before, after });
+    ok("§4 and the bookkeeper's gifts are read from the store, said to be out of date, not worked out on the request", ly.status === 200 && /^\{"storedAnswer":\{"stale":true/.test(ly.body), { status: ly.status, start: String(ly.body).slice(0, 80) });
+  }
 
   summary();
   await closeDb();
