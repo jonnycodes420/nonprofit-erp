@@ -37,7 +37,10 @@ function buntSql(kind, cur, prior, a = "d") {
 // the nightly load test /reports/lybunt was 1,735 ms p95 (bar 1.5 s).
 //
 // The same rule in one pass over the two years' gifts, one row per person:
-// MONEY rows (money.js), "gave" = above zero, so a GIFT exactly. Each person's
+// MONEY rows (money.js), "gave" = KEPT, so a GIFT exactly (LYBUNT-1: it read
+// amount > 0, so a gift refunded in full last year put a person on the report,
+// and one this year took them off, while the Groups starter said otherwise).
+// Each person's
 // amount is LAST_YEAR_SUM's: someone on LYBUNT has a gift in the prior year and
 // none since, so the last year they gave IS the prior year, and the sum is the
 // prior year's MONEY rows (a refund in it counts, as there). That holds only
@@ -50,8 +53,8 @@ function lybuntSet(orgId, cur, prior) {
              FROM gifts bg
             WHERE bg.org_id = ? AND bg.date >= ? AND bg.date <= ? AND ${MONEY("bg")}
             GROUP BY bg.donor_id
-           HAVING BOOL_OR(bg.amount > 0 AND bg.date COLLATE "C" >= ? AND bg.date COLLATE "C" <= ?)
-              AND NOT BOOL_OR(bg.amount > 0 AND bg.date COLLATE "C" >= ? AND bg.date COLLATE "C" <= ?))`,
+           HAVING BOOL_OR(${KEPT("bg")} AND bg.date COLLATE "C" >= ? AND bg.date COLLATE "C" <= ?)
+              AND NOT BOOL_OR(${KEPT("bg")} AND bg.date COLLATE "C" >= ? AND bg.date COLLATE "C" <= ?))`,
     args: [prior.from, prior.to, orgId, prior.from < cur.from ? prior.from : cur.from, prior.to > cur.to ? prior.to : cur.to,
            prior.from, prior.to, cur.from, cur.to],
   };

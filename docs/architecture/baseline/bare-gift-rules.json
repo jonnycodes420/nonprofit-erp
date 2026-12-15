@@ -64,7 +64,7 @@
     "server/tasks/routes.js": 1,
     "server/wealth/prospect.js": 1,
     "shared/importShape/ledger.js": 1,
-    "shared/numbers/bunt.js": 3,
+    "shared/numbers/bunt.js": 1,
     "shared/numbers/byYear.js": 2,
     "shared/numbers/donorTotals.js": 1,
     "shared/numbers/events.js": 2,
