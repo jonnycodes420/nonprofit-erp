@@ -4,6 +4,8 @@
 // drawn whole inside the circle and centred on it (scaled about the circle's centre, never a slice
 // of a full-screen photo). On scroll the circle grows to fill the screen and the cycling slows;
 // the headline's last word rotates, and the subline and buttons fade in as the circle opens.
+// LANDING-7: it plays once a session. Once it has opened, or the visitor has left Home, Home
+// opens on the full photo with the headline and buttons showing (sessionStorage stw_open).
 // Then the scroll-lit line, "You can't steward what you can't see.", In their words, the
 // thousand hats and three doors into How we help. No prices (Jonathan's rule).
 import { useEffect, useRef, useState } from "react";
@@ -15,12 +17,16 @@ import { BOOK_HREF, reduce, opensAt } from "./Shell";
 const CIRCLE = ["paint", "sort", "service", "signin", "swing", "first"];
 const WORDS = ["relationships", "resources", "time"];
 const FILL = "Generosity is a #relationship. Most tools treat it like a transaction.";
+const OPENED = "stw_open";
+const wasOpened = () => { try { return typeof window !== "undefined" && !!window.sessionStorage.getItem(OPENED); } catch { return false; } };
+const markOpened = () => { try { window.sessionStorage.setItem(OPENED, "1"); } catch { /* private mode: it plays again */ } };
 const ease = t => 1 - Math.pow(1 - t, 3);
 const back = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 
 function Opening() {
   const hero = useRef(null), pin = useRef(null), stage = useRef(null);
   const [wi, setWi] = useState(0), [out, setOut] = useState(false);
+  const [opened] = useState(wasOpened);
 
   useEffect(() => {
     if (reduce()) return undefined;
@@ -31,18 +37,20 @@ function Opening() {
 
   useEffect(() => {
     const still = reduce();
+    const born = performance.now();
     const imgs = [...stage.current.querySelectorAll("img")];
     let start = null, cur = 0, last = 0, prog = 0, raf = 0;
     const onScroll = () => {
       const H = window.innerHeight;
-      prog = still ? 0 : Math.min(1, Math.max(0, window.scrollY / Math.max(1, hero.current.offsetHeight - H * 1.2)));
+      prog = opened ? 1 : still ? 0 : Math.min(1, Math.max(0, window.scrollY / Math.max(1, hero.current.offsetHeight - H * 1.2)));
+      if (prog > 0.97) markOpened();
     };
     const frame = now => {
       // Under the first-visit moment or a page change's cover, the circle waits to shoot in.
-      if (now < opensAt()) { start = null; stage.current.style.clipPath = "circle(0px at 50% 33%)"; raf = requestAnimationFrame(frame); return; }
+      if (!opened && now < opensAt()) { start = null; stage.current.style.clipPath = "circle(0px at 50% 33%)"; raf = requestAnimationFrame(frame); return; }
       if (start === null) start = now;
       const W = window.innerWidth, H = window.innerHeight, m = Math.min(W, H);
-      const intro = still ? 1 : Math.min(1, (now - start) / 1100);
+      const intro = still || opened ? 1 : Math.min(1, (now - start) / 1100);
       const rest = 0.13 * m, full = Math.hypot(W, H) * 0.62;
       // Reduced motion: no shooting in, no cycling, no growing. The circle is simply open.
       const e = still ? 1 : ease(prog);
@@ -68,10 +76,13 @@ function Opening() {
     raf = requestAnimationFrame(frame);
     const redraw = () => { if (still) requestAnimationFrame(frame); };
     window.addEventListener("resize", redraw);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); window.removeEventListener("resize", redraw); };
-  }, []);
+    return () => {
+      // Leaving Home counts as having seen the opening (a remount within a moment is React's dev check, not a visit).
+      if (performance.now() - born > 800) markOpened();
+      cancelAnimationFrame(raf); window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); window.removeEventListener("resize", redraw); };
+  }, [opened]);
 
-  return <section className="hero" ref={hero} aria-label="Opening">
+  return <section className={"hero" + (opened ? " open" : "")} ref={hero} aria-label="Opening">
     <div className="pin" ref={pin}>
       <div className="stage" ref={stage} role="img" aria-label="Photos of people serving: volunteers painting a wall, hands sorting donations, a Sunday gathering, a volunteer with a sign-in sheet, a child on a swing, a child painting">
         {CIRCLE.map((k, i) => <Pic key={k} k={k} className={i === 0 ? "on" : undefined} eager={i < 2} style={{ transformOrigin: "50% 50%" }} />)}
@@ -79,7 +90,7 @@ function Opening() {
       <span className="cue" aria-hidden="true">Scroll to open</span>
       <div className="hcopy">
         <h1 className="sf">Steward your <em className={"rot mark" + (out ? " out" : "")} data-rot>{WORDS[wi]}</em></h1>
-        <p className="hsub">so your mission can thrive. We serve the nonprofits that serve others, with software, coaching and training.</p>
+        <p className="hsub">so your mission can thrive. We serve the nonprofits that serve others, with a CRM, stewardship, and coaching and consulting.</p>
         <div className="hcta"><Link className="btn" to={BOOK_HREF} data-mag>Book a conversation</Link><Link className="btn ghost" to="/how-we-help">See how we help</Link></div>
       </div>
     </div>
@@ -133,9 +144,9 @@ export default function FrontHome() {
     <section className="doors"><div className="wrap" data-rv>
       <span className="lbl">How we help</span>
       <div className="g">
-        <Link className="door" to="/how-we-help"><Pic k="service" sizes="(max-width: 860px) 90vw, 400px" /><div><b>The CRM</b><small>State of the art, with a white-glove move in.</small></div></Link>
-        <Link className="door" to="/how-we-help"><Pic k="paint" sizes="(max-width: 860px) 90vw, 400px" /><div><b>Coaching</b><small>An outside eye and a plan of your own.</small></div></Link>
-        <Link className="door" to="/how-we-help"><Pic k="arttable" sizes="(max-width: 860px) 90vw, 400px" /><div><b>Training</b><small>The Steward way, at your own pace.</small></div></Link>
+        <Link className="door" to="/how-we-help"><Pic k="service" sizes="(max-width: 860px) 90vw, 400px" /><div><b>The CRM</b><small>Know who needs you today, and why.</small></div></Link>
+        <Link className="door" to="/how-we-help"><Pic k="sort" sizes="(max-width: 860px) 90vw, 400px" /><div><b>Stewardship</b><small>We move you in, and we never leave.</small></div></Link>
+        <Link className="door" to="/how-we-help"><Pic k="paint" sizes="(max-width: 860px) 90vw, 400px" /><div><b>Coaching and consulting</b><small>An outside eye and a plan of your own.</small></div></Link>
       </div>
     </div></section>
   </>;

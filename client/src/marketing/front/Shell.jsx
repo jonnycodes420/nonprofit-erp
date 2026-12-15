@@ -6,11 +6,9 @@
 //           slides to the current tab; then Book a conversation and, at the far right, Log in.
 //           (Talk with us is not a tab: the button already goes to /book.) Transparent over a
 //           hero, a dark blurred bar once you scroll. Below 900px a Menu sheet.
-//   Fade    every page change covers the page in ink with a 460px circle of three photos
-//           crossfading under a white "Steward" in a thin gold ring (about 0.36s in), changes the
-//           page under it, then clears (about 0.26s out). The first visit of a session plays the
-//           same moment once, about 1.3s, before the page opens. Sections rise and fade in as
-//           they enter the viewport.
+//   Fade    every page change covers the page in plain ink (about 0.36s in), changes the page
+//           under it, then clears (about 0.26s out). No photos, no wordmark, no first-visit
+//           moment (LANDING-7). Sections rise and fade in as they enter the viewport.
 //   Magnet  every Book a conversation button and the gold See open times button lean a few
 //           pixels toward the cursor and glow gold, on devices that hover (data-mag).
 //   Footer  the wordmark, the three tabs, Book a conversation and Log in, "Wilmore, Kentucky.
@@ -21,14 +19,11 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { copyrightLine } from "../../../../shared/legalEntity.js";
-import { picSrc } from "./pics";
 
 export const BOOK_HREF = "/book";   // every "Book a conversation" goes here, the one booking page
 export const LOGIN_HREF = "/login";
 export const TABS = [["/about", "Who we are"], ["/how-we-help", "How we help"], ["/steward-way", "The Steward way"]];
-export const FADE_IN_MS = 360, FADE_OUT_MS = 260, FIRST_MS = 1300;
-const WIPE_PICS = ["paint", "sort", "swing"];
-const SEEN = "stw_seen";   // sessionStorage: the first-visit moment has played in this tab
+export const FADE_IN_MS = 360, FADE_OUT_MS = 260;
 
 const useIso = typeof window === "undefined" ? useEffect : useLayoutEffect;
 export const reduce = () => typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -42,11 +37,6 @@ export const Wordmark = ({ className = "", ...rest }) => <span className={"sf ma
 // When the cover lifts (performance.now() time), so Home's opening circle shoots in after it, not under it.
 let openAt = 0;
 export const opensAt = () => openAt;
-// The first page of a session opens behind the moment, once.
-function firstVisit() {
-  if (typeof window === "undefined" || reduce()) return false;
-  try { if (window.sessionStorage.getItem(SEEN)) return false; window.sessionStorage.setItem(SEEN, "1"); return true; } catch { return false; }
-}
 
 function Nav({ front, solidAt }) {
   const { pathname } = useLocation();
@@ -158,12 +148,12 @@ function useMotion(pathname) {
 let midFade = false;
 
 function useFade(navigate, pathname) {
-  const [cover, setCover] = useState(() => midFade || firstVisit());
+  const [cover, setCover] = useState(() => midFade);
   const busy = useRef(false);
   useEffect(() => {
     if (!cover) return undefined;
-    // Covered on arrival: mid page change (clear after FADE_OUT_MS), or the session's first visit.
-    const wait = midFade ? FADE_OUT_MS : FIRST_MS;
+    // Covered on arrival only mid page change: clear after FADE_OUT_MS.
+    const wait = FADE_OUT_MS;
     openAt = performance.now() + wait;
     const t = window.setTimeout(() => { midFade = false; busy.current = false; setCover(false); }, wait);
     return () => window.clearTimeout(t);
@@ -209,9 +199,7 @@ function useMagnet() {
 }
 
 function Wipe({ cover }) {
-  return <div className={"fd wipe" + (cover ? " cover" : "")} aria-hidden="true" data-front-fade={cover ? "cover" : "clear"}>
-    <div className="wc">{WIPE_PICS.map(k => <img key={k} src={picSrc(k, 1280)} alt="" decoding="async" />)}<span className="sf">Steward</span></div>
-  </div>;
+  return <div className={"fd wipe" + (cover ? " cover" : "")} aria-hidden="true" data-front-fade={cover ? "cover" : "clear"} />;
 }
 
 export default function FrontShell({ page, front, children }) {
@@ -220,12 +208,12 @@ export default function FrontShell({ page, front, children }) {
   const { cover, onClickCapture } = useFade(navigate, pathname);
   const magnet = useMagnet();
   useMotion(pathname);
-  // Home's nav stays clear until the opening circle has opened; an inner page's until its hero
-  // is mostly behind you.
+  // Home's nav stays clear until the opening circle has opened (or, once it has played this
+  // session, like any page); an inner page's until its hero is mostly behind you.
   const solidAt = useCallback(() => {
     const H = window.innerHeight;
     const hero = document.querySelector(".fd .hero");
-    return pathname === "/" && hero ? hero.offsetHeight - H * 1.1 : H * 0.4;
+    return pathname === "/" && hero && !hero.classList.contains("open") ? hero.offsetHeight - H * 1.1 : H * 0.4;
   }, [pathname]);
   return <ShellCtx.Provider value={{ front }}>
     <div className="fd-root" data-marketing={page} onClickCapture={onClickCapture} {...magnet}>
