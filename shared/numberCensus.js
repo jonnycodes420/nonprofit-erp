@@ -355,6 +355,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/served.js": "volunteer hours that have been served",
   "shared/numbers/softThrough.js": "what was given through a record",
   "shared/numbers/starterCounts.js": "the starter groups' counts",
+  "shared/numbers/statementYear.js": "a calendar year's gift rows for year-end statements",
   "shared/numbers/statedAsk.js": "an imported history as the ask's base",
   "shared/numbers/stewardStart.js": "the day the org started with Steward",
   "shared/numbers/tags.js": "major, and every giving-level tag",

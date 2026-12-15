@@ -584,7 +584,7 @@ None.
 | `POST /donors/:id/volunteer-link` | `server/donors/relationships.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `GET /donors/:id/volunteer-profile` | `server/donors/relationships.js` | `server/figures/engine.js` orgTz()<br>`server/volunteers/volunteerRecord.js` readRecord()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js`, `shared/numbers/volunteerStatus.js` |
 | `POST /donors/:id/volunteer-qualifications` | `server/donors/relationships.js` | the handler itself |
-| `POST /donors/:id/year-end-statement` | `server/donors/gifts.js` | `server/receipts/statementIssue.js` issuePerson()<br>`server/receipts/statementRuns.js` emailOne(), refusal()<br>`shared/numbers/fundLines.js`<br>→ `shared/numbers/money.js` |
+| `POST /donors/:id/year-end-statement` | `server/donors/gifts.js` | `server/receipts/statementIssue.js` issuePerson()<br>`server/receipts/statementRuns.js` emailOne(), refusal()<br>`shared/numbers/fundLines.js`<br>→ `shared/numbers/money.js`, `shared/numbers/statementYear.js` |
 | `PATCH /donors/bulk-assign` | `server/donors/records.js` | `server/auth/orgUsers.js` orgUser(), refuse() |
 | `POST /donors/bulk-delete` | `server/donors/records.js` | `routes/dataHealth.js` recheckSoon()<br>`server/donors/personLinks.js` batchReceiptQuestion(), receiptHolders()<br>`server/donors/personTrash.js` trashPeople()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/giftPerson.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/sameGifts.js` |
 | `PATCH /donors/bulk-stage` | `server/donors/records.js` | the handler itself |
@@ -1821,7 +1821,7 @@ None.
 | `POST /acknowledgments/templates/docx/preview` | `server/receipts/letters.js` | `server/receipts/letterDoc.js` fillLayout(), fromRequest()<br>`server/receipts/letterPdf.js` renderLettersPdf()<br>`server/receipts/letterSet.js` ackOrg(), signerOf()<br>→ `shared/numbers/deductible.js` |
 | `GET /households/:id/statement-choice` | `server/receipts/householdStatement.js` | the handler itself |
 | `POST /households/:id/year-end-statement` | `server/receipts/householdStatement.js` | `server/money/campaignMatch.js`<br>→ `shared/numbers/scheduled.js` |
-| `GET /households/:id/year-end-statement/preview` | `server/receipts/householdStatement.js` | `server/receipts/statementPlan.js` planHousehold() |
+| `GET /households/:id/year-end-statement/preview` | `server/receipts/householdStatement.js` | `server/receipts/statementPlan.js` planHousehold()<br>→ `shared/numbers/statementYear.js` |
 | `POST /letters/giving/docx` | `server/receipts/letters.js` | the handler itself |
 | `POST /letters/giving/mark` | `server/receipts/letters.js` | the handler itself |
 | `POST /letters/giving/pdf` | `server/receipts/letters.js` | the handler itself |
@@ -1832,12 +1832,12 @@ None.
 | `PUT /letters/signatures/org` | `server/receipts/letters.js` | the handler itself |
 | `GET /receipts` | `server/receipts/list.js` | `server/receipts/drift.js` DRIFT_JOIN(), withDrift()<br>`server/receipts/receiptParts.js` ORG_ADDRESS_IN_DONOR_BLOCK_SQL()<br>`shared/numbers/giftPerson.js` PERSON_ID(), PERSON_NAME()<br>→ `shared/numbers/refunds.js` |
 | `POST /receipts/:id/reissue` | `server/receipts/drift.js` | `server/figures/engine.js` orgTz()<br>`server/receipts/reissue.js` reissueSameNumber()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `POST /receipts/year-end-run` | `server/receipts/statementRuns.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/receipts/statementPlan.js` planYear()<br>`server/receipts/yearEndDryRun.js` dryRunRows()<br>`server/shared/personLock.js` withPersonLock()<br>→ `server/figures/index.js`, `shared/numbers/givingBetween.js` |
-| `GET /receipts/year-end/preview` | `server/receipts/statementRuns.js` | `server/receipts/statementRecon.js` usd()<br>→ `shared/numbers/givingBetween.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/money.js` |
+| `POST /receipts/year-end-run` | `server/receipts/statementRuns.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/receipts/statementPlan.js` planYear()<br>`server/receipts/yearEndDryRun.js` dryRunRows()<br>`server/shared/personLock.js` withPersonLock()<br>→ `server/figures/index.js`, `shared/numbers/givingBetween.js`, `shared/numbers/statementYear.js` |
+| `GET /receipts/year-end/preview` | `server/receipts/statementRuns.js` | `server/receipts/statementRecon.js` usd()<br>→ `shared/numbers/givingBetween.js`, `shared/numbers/statementYear.js` |
 | `GET /receipts/year-end/preview.pdf` | `server/receipts/statementRuns.js` | `server/receipts/receiptPdf.js` renderReceiptPdf() |
-| `GET /receipts/year-end/ready` | `server/receipts/statementRuns.js` | `server/receipts/statementPlan.js` defaultYear(), inSeason(), planYear() |
+| `GET /receipts/year-end/ready` | `server/receipts/statementRuns.js` | `server/receipts/statementPlan.js` defaultYear(), inSeason(), planYear()<br>→ `shared/numbers/statementYear.js` |
 | `GET /receipts/year-end/runs` | `server/receipts/statementRuns.js` | the handler itself |
-| `GET /receipts/year-end/runs/:id` | `server/receipts/statementRuns.js` | `server/money/cents.js` toCents()<br>`server/receipts/statementPlan.js` planYear()<br>`server/receipts/statementRecon.js` reconcile()<br>`server/receipts/statementSend.js` channels()<br>→ `shared/numbers/amount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js` |
+| `GET /receipts/year-end/runs/:id` | `server/receipts/statementRuns.js` | `server/money/cents.js` toCents()<br>`server/receipts/statementPlan.js` planYear()<br>`server/receipts/statementRecon.js` reconcile()<br>`server/receipts/statementSend.js` channels()<br>→ `shared/numbers/amount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/orgTime.js`, `shared/numbers/statementYear.js` |
 | `POST /receipts/year-end/runs/:id/mailed` | `server/receipts/statementRuns.js` | the handler itself |
 | `GET /receipts/year-end/runs/:id/print.pdf` | `server/receipts/statementRuns.js` | `server/receipts/receiptPdf.js` renderBatch()<br>`server/receipts/statementSend.js` snap()<br>→ `shared/numbers/orgTime.js` |
 
