@@ -55,158 +55,8 @@ __boot.register(c => {
 
 // SPLIT-2 server.js piece 314
 
-// One PDF renderer for both a single-gift receipt and a year-end statement
-// (snapshot.type distinguishes them) rather than two near-duplicate layouts
-// — reuses the exact buffer-to-Promise + bufferedPageRange footer pattern
-// from the Board Report / Impact Summary PDFs. The footer text MUST pass an
-// explicit `height` option — text drawn at y = page.height - N without one
-// sits below pdfkit's default maxY and silently triggers an extra page
-// break per footer .text() call (bit the Impact Summary and Board Report
-// PDFs both, independently, before this).
-async function renderReceiptPdf(snapshot) {
-  const PDFDocument = require("pdfkit");
-  const RD1 = require("../receipts/receiptDraw");
-  const doc = new PDFDocument({ margin: 50, size: "LETTER", bufferPages: true });
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    doc.on("data", c => chunks.push(c));
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
-    doc.on("error", reject);
-
-    // The header band uses the org's brand accent when set (BUILD-13),
-    // falling back to Steward green. The amount stays green (money = green in
-    // the palette semantics). `fg` is the accessible foreground the accent was
-    // normalized against, so header text is always legible on the band.
-    const GREEN = "#1a6b4a", INK = "#1a1a1a", INK3 = "#6b7280", BG = "#f5f5f0";
-    const HEADER = snapshot.orgAccent || GREEN;
-    const HEADER_FG = snapshot.orgAccentFg || "#ffffff";
-    const HEADER_SUB = HEADER_FG === "#ffffff" ? "#ffffffcc" : "#0f1a12aa";
-    const PW = doc.page.width;
-    const fmtD = n => "$" + (parseFloat(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const isYearEnd = snapshot.type === "year_end";
-
-    doc.rect(0, 0, PW, 90).fill(HEADER);
-    // Optional logo, right-aligned in the band.
-    let logoBuf = null;
-    if (snapshot.orgLogo && /^data:image\/(png|jpe?g);base64,/.test(snapshot.orgLogo)) {
-      try { logoBuf = Buffer.from(snapshot.orgLogo.split(",")[1], "base64"); } catch { logoBuf = null; }
-    }
-    if (logoBuf) { try { doc.image(logoBuf, PW - 50 - 54, 18, { fit: [54, 54], align: "right" }); } catch {} }
-    doc.font("Helvetica").fontSize(9).fillColor(HEADER_SUB).text(isYearEnd ? "Y E A R - E N D   G I V I N G   S T A T E M E N T" : "D O N A T I O N   R E C E I P T", 50, 24);
-    doc.font("Helvetica-Bold").fontSize(19).fillColor(HEADER_FG).text(snapshot.orgLegalName, 50, 40, { width: PW - 120 });
-    // RECEIPTS-1: the org's EIN and address live in the band (and the footer), never in the donor block.
-    doc.font("Helvetica").fontSize(9).fillColor(HEADER_SUB).text(RD1.orgLine(snapshot), 50, 68, { width: PW - 170, height: 11, ellipsis: true });
-
-    let y = 112;
-    doc.font("Helvetica").fontSize(9).fillColor(INK3).text(`Receipt #${snapshot.receiptNumber}`, 50, y);
-    doc.text(`Issued ${snapshot.issueDate}`, PW - 220, y, { width: 170, align: "right" });
-    y += 22;
-
-    // RECEIPTS-1: the donor's name and the donor's own address (blank when none). The template
-    // used to print snapshot.orgAddress here, so every receipt read as if the donor lived at the org.
-    const C = { PW, INK, INK3, BG, GREEN };
-    y = RD1.donorBlock(doc, snapshot, y, C);
-
-    if (!isYearEnd) {
-      y = RD1.giftBox(doc, snapshot, y, C, fmtD);   // RECEIPTS-1: property is described, never valued
-    } else {
-      doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text(`Tax Year ${snapshot.taxYear} Giving Summary`, 50, y); y += 18;
-      doc.font("Helvetica").fontSize(7).fillColor(INK3).text("DATE", 58, y);
-      doc.text("PAYMENT METHOD", 170, y);
-      doc.text("AMOUNT", PW - 150, y, { width: 100, align: "right" });
-      y += 12;
-      snapshot.lineItems.forEach((item, i) => {
-        doc.rect(50, y, PW - 100, 18).fill(i % 2 === 0 ? "#ffffff" : BG);
-        doc.font("Helvetica").fontSize(8).fillColor(INK).text(item.date, 58, y + 5, { width: 100 });
-        doc.fillColor(INK3).text(item.giver ? `${item.giver} · ${item.paymentMethod || "Not set"}` : (item.paymentMethod || "Not set"), 170, y + 5, { width: 230 });   // FLOWS-11: a household's statement names each giver
-        doc.font("Helvetica-Bold").fillColor(GREEN).text(fmtD(item.amount), PW - 150, y + 5, { width: 100, align: "right" });
-        y += 18;
-      });
-      y += 10;
-      doc.moveTo(50, y).lineTo(PW - 50, y).strokeColor("#e5e7eb").lineWidth(0.5).stroke(); y += 12;
-      // FLOWS-11: a household's statement says what each member gave, and the total is theirs combined.
-      if (Array.isArray(snapshot.members) && snapshot.members.length) {
-        doc.font("Helvetica").fontSize(9).fillColor(INK).text(snapshot.members.map(m => `${m.name} gave ${fmtD(m.totalAmount)}`).join("; ") + `. Together, ${fmtD(snapshot.totalAmount)}.`, 50, y, { width: PW - 100 });
-        y = doc.y + 10;
-      }
-      doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text("Total tax-deductible contributions", 50, y);
-      doc.font("Helvetica-Bold").fontSize(13).fillColor(GREEN).text(fmtD(snapshot.totalDeductible), PW - 200, y - 2, { width: 150, align: "right" });
-      y = doc.y + 18;
-      // COMMS-2 — when some of what was given bought something (a ticket's
-      // fair market value), the statement says both numbers.
-      if (snapshot.totalAmount != null && Math.round(snapshot.totalAmount * 100) !== Math.round(snapshot.totalDeductible * 100)) {
-        doc.font("Helvetica").fontSize(9).fillColor(INK3).text(`Total given ${fmtD(snapshot.totalAmount)}. The difference is the value of goods or services you received, shown on each gift's own receipt.`, 50, y, { width: PW - 100 });
-        y = doc.y + 8;
-      }
-      doc.font("Helvetica").fontSize(9).fillColor(INK).text("No goods or services were provided in exchange for these contributions, unless otherwise noted on the individual gift receipt for a specific contribution.", 50, y, { width: PW - 100, lineGap: 2 });
-      y = doc.y + 16;
-      // COMMS-2 §3 — YOUR YEAR WITH US. Not money, and never part of a total:
-      // the hours they gave and the events they came to. The org can turn it off.
-      if (snapshot.yourYear) {
-        const yy = snapshot.yourYear, bits = [];
-        if (yy.volunteerHours > 0) bits.push(`You gave ${yy.volunteerHours % 1 ? yy.volunteerHours.toFixed(2) : yy.volunteerHours} hours as a volunteer, over ${yy.shifts} ${yy.shifts === 1 ? "shift" : "shifts"}.`);
-        if (yy.events && yy.events.length) bits.push(`You came to ${yy.events.length === 1 ? "one of our events" : yy.events.length + " of our events"}: ${yy.events.join(", ")}.`);
-        doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text(`Your ${snapshot.taxYear} with us`, 50, y); y = doc.y + 4;
-        doc.font("Helvetica").fontSize(9).fillColor(INK).text(bits.join(" ") + " Thank you for all of it.", 50, y, { width: PW - 100, lineGap: 2 });
-        y = doc.y + 16;
-      }
-      // JOURNEYS-5 — "Include volunteer hours", ticked when it was made: one sentence, never money.
-      if (snapshot.hoursGiven && snapshot.hoursGiven.sentence) {
-        doc.font("Helvetica").fontSize(10).fillColor(INK).text(snapshot.hoursGiven.sentence, 50, y, { width: PW - 100, lineGap: 2 });
-        y = doc.y + 16;
-      }
-    }
-
-    if (snapshot.customMessage) {
-      doc.font("Helvetica-Oblique").fontSize(9).fillColor(INK).text(snapshot.customMessage, 50, y, { width: PW - 100, lineGap: 2 });
-      y = doc.y + 18;
-    }
-
-    y += 14;
-    if (snapshot.signatureName) {
-      doc.font("Helvetica-Bold").fontSize(10).fillColor(INK).text(snapshot.signatureName, 50, y); y = doc.y + 2;
-      if (snapshot.signatureTitle) doc.font("Helvetica").fontSize(9).fillColor(INK3).text(snapshot.signatureTitle, 50, y);
-    }
-
-    const range = doc.bufferedPageRange();
-    for (let i = range.start; i < range.start + range.count; i++) {
-      doc.switchToPage(i);
-      // BUILD-65 Part 5: the receipt/statement footer is the legal tax line
-      // ONLY. The "see all your giving" account CTA was removed from the PDF —
-      // a document handed to an accountant should not carry a marketing link
-      // (the CTA lives in the cover EMAIL instead). Legacy already-issued
-      // receipts may still carry snapshot.givingAccountUrl frozen in; we simply
-      // no longer render it.
-      doc.font("Helvetica").fontSize(7).fillColor("#9ca3af").text(
-        // COMMS-2 — the org's own tax language from its brand kit, when it wrote
-        // one; the EIN always follows it.
-        snapshot.taxLanguage
-          ? `${snapshot.taxLanguage} EIN: ${snapshot.orgEin || "Not set"}.`
-          : `${snapshot.orgLegalName} is a tax-exempt organization. EIN: ${snapshot.orgEin || "Not set"}. This receipt is provided for your tax records. Please retain it. No portion of this document constitutes tax advice.`,
-        50, doc.page.height - 40, { width: PW - 100, height: 30, align: "left" }
-      );
-    }
-
-    // WHY-1 Part 8 — A DEMO RECEIPT CAN NEVER PASS AS A REAL ONE. Every page of
-    // a receipt or statement from a demonstration organisation carries a large
-    // "DEMO" across it and a line in its header band saying it is not a tax receipt.
-    if (snapshot.demo) {
-      const range = doc.bufferedPageRange();
-      for (let i = range.start; i < range.start + range.count; i++) {
-        doc.switchToPage(i);
-        doc.save();
-        doc.rotate(-30, { origin: [PW / 2, doc.page.height / 2] });
-        doc.font("Helvetica-Bold").fontSize(120).fillColor("#C9A84C").fillOpacity(0.22)
-          .text("DEMO", 0, doc.page.height / 2 - 70, { width: PW, align: "center", lineBreak: false });
-        doc.restore();
-        doc.fillOpacity(1).font("Helvetica-Bold").fontSize(8.5).fillColor(HEADER_FG)
-          .text("DEMONSTRATION ONLY. NOT A TAX RECEIPT.", 50, 80, { width: PW - 100, lineBreak: false });
-      }
-    }
-
-    doc.end();
-  });
-}
+// YEAREND-1: the receipt and statement PDF is server/receipts/receiptPdf.js.
+const renderReceiptPdf = snapshot => require("../receipts/receiptPdf").renderReceiptPdf(snapshot);
 // SPLIT-2 end
 // SPLIT-2 server.js piece 315
 
@@ -243,8 +93,8 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   if (!(Number(gift.amount) > 0)) return { skipped: "zero_gift" };   // PLEDGES-3: a $0 gift can't carry a receipt
   // MONEY-4: a gift refunded in full carries no receipt; one refunded in part is receipted for what remains.
   if (gift.refunded_in_full === true) return { skipped: "refunded_gift" };
+  const [rf] = await query(require("../../shared/numbers/refunds").REFUNDED_CENTS_SQL, [org.id, gift.id]);
   if (!gift.refund_net) {
-    const [rf] = await query(require("../../shared/numbers/refunds").REFUNDED_CENTS_SQL, [org.id, gift.id]);
     if (Number(rf && rf.c) > 0) gift = { ...gift, amount: (Math.round(Number(gift.amount) * 100) - Number(rf.c)) / 100 };
     if (!(Number(gift.amount) > 0)) return { skipped: "refunded_gift" };
   }
@@ -267,6 +117,10 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   // COMMS-2 — the one rule (statementTotals.js): never more deductible than was
   // given, so a partial refund cannot leave a receipt claiming the old figure.
   const _line = require("../receipts/statementTotals").statementLines([{ ...gift, is_sample: false, dispute_status: null }]).lines[0];
+  // YEAREND-1: and once some of it went back, what was received still comes off what is left: a $500 seat with $190 of dinner
+  // and $400 refunded is $100 given and $0 deductible (the stored deductible, $310, made the receipt say all $100 was).
+  const _back = Number(rf && rf.c) || 0;
+  if (_back > 0) _line.deductibleCents = require("../../shared/numbers/deductible").netDeductibleCents({ ...gift, amount: (_line.amountCents + _back) / 100 }, _back);
   const deductibleAmount = toDollars(_line.deductibleCents);
   const receiptNumber = reissueAs || await allocateReceiptNumber(org.id);   // RECEIPTS-1: a reissue keeps its number, with a suffix
   // BUILD-64: the receipt's brand surface (band color + logo) comes from the

@@ -34,6 +34,8 @@ const routers = { r1: express.Router() };
 
 // kind: { admin, noun(items) → [one, many], build(req, ids) → { items, refused },
 //         changed(req, items) → Map(ref → why), send(req, item) → { ok, error } }
+// YEAREND-1: a kind whose list is too long for one request gives `max` and, in place of send(), later(req, plan, items,
+// changed): it hands the confirmed list to a job, which sends each item inside confirmScope.under(plan.id).
 // An item is { ref, donorId, name, email, subject, fp }; fp is what the person
 // saw (fingerprint()), compared again at commit.
 function register(kind, def) { KINDS[kind] = def; }
@@ -71,9 +73,9 @@ function mount(ctx) {
     const K = KINDS[kind];
     if (!K) return res.status(400).json({ error: "bad_kind", sentence: "Say which send this is." });
     if (K.admin && !(await isAdmin(req))) return res.status(403).json({ error: "Admin access required" });
-    const ids = [...new Set((Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(String))].slice(0, MAX_ITEMS);
+    const ids = [...new Set((Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(String))].slice(0, K.max || MAX_ITEMS);
     const built = await K.build(req, ids);
-    const items = built.items.slice(0, MAX_ITEMS), refused = built.refused || [];
+    const items = built.items.slice(0, K.max || MAX_ITEMS), refused = built.refused || [];
     const who = actor(req), id = newId("sp");
     await run(`INSERT INTO send_plans (id, org_id, kind, items, refused, created_by, created_by_name) VALUES (?,?,?,?,?,?,?)`,
       [id, req.user.orgId, kind, JSON.stringify(items), JSON.stringify(refused), who.id, who.name]);
@@ -116,6 +118,13 @@ function mount(ctx) {
     if (K.admin && !(await isAdmin(req))) return { status: 403, body: { error: "Admin access required" } };
     const items = Array.isArray(p.items) ? p.items : JSON.parse(p.items || "[]");
     const changed = await K.changed(req, items);
+    if (K.later) {
+      const out = await K.later(req, p, items, changed);
+      await run(`UPDATE send_plans SET result = ? WHERE id = ?`, [JSON.stringify({ queued: out.queued, skipped: out.skipped.length }), p.id]);
+      req.audit && req.audit.action(`sent a list of ${plural(out.queued, K.noun(items))}`);
+      req.audit && req.audit.entity("send_plan", p.id);
+      return { status: 202, body: out };
+    }
     let sent = 0;
     const skipped = [], failed = [];
     await CONFIRM_SCOPE.under(p.id, async () => {

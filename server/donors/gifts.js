@@ -43,8 +43,6 @@ const {
 let app = routers.r0;
 const RD = require("../receipts/drift");
 const RP1 = require("../receipts/receiptParts");   // RECEIPTS-1: in-kind receipts describe the property
-const HHS = require("../receipts/householdStatement");
-const { issueHouseholdStatement } = HHS.mountHousehold(app, ctx);   // FLOWS-11: one statement for a household
 
 // POST /pledges/run-reminders — drive the sweep for the caller's org now
 // (ops/test hook, the /nudges/run bar). {today} pins the date.
@@ -966,119 +964,21 @@ app.delete("/pledges/:id", requireAuth, wrap(async (req, res) => {
 // was originally issued.
 // SEND-GATE-1: a resend is a person's click, the confirm for this one receipt.
 async function resendReceiptEmail(receipt, org, donor, by) {
+  if (require("../receipts/statementOut").isStatement(receipt)) return (await YER.emailOne(org, receipt, by)).ok;   // YEAREND-1
   if (!donor.email) return false;
   const decision = await donorMailDecision("receipt", donor.email, org.id, { donorId: donor.id });
   if (!decision.send) return false;
   const pdfBuffer = Buffer.from(receipt.pdf_data, "base64");
-  const filename = receipt.type === "year_end" ? `${receipt.tax_year}-giving-statement.pdf` : `receipt-${receipt.receipt_number}.pdf`;
+  const filename = `receipt-${receipt.receipt_number}.pdf`;
   const extra = by ? { _stewardConfirm: await SEND_GATE.recordStaffConfirm({ orgId: org.id, to: donor.email, what: "Receipt", by }) } : {};
   const sent = await sendReceiptEmail(org, donor, receipt.snapshot, pdfBuffer, filename, extra);
   if (sent) await run("UPDATE receipts SET sent_to=?, sent_at=NOW() WHERE id=?", [donor.email, receipt.id]);
   return sent;
 }
 
-// Aggregates a donor's calendar-year gifts into one consolidated statement.
-// Supersedes (voids) any prior active statement for the same donor+year
-// before inserting the new one, since the partial-unique index only allows
-// one active statement per (org_id, donor_id, tax_year).
-// RACE-1: one statement for a person's year is made at a time. Two at once
-// each voided, each took a number, and the second INSERT hit
-// receipts_active_statement_uk: a 500 and a number skipped. They now take turns,
-// as two clicks a second apart always did.
-function issueYearEndStatement(org, donor, year, opts = {}) {
-  return require("../shared/personLock").withPersonLock("year-end", org.id, `${donor.id}:${year}`,
-    () => issueYearEndStatementNow(org, donor, year, opts));
-}
-async function issueYearEndStatementNow(org, donor, year, { send = true, by = SYS_AUTO, receiptNumber: reissueAs = null, includeHours = false } = {}) {
-  const gifts = await query(
-    `SELECT * FROM gifts WHERE org_id=? AND donor_id=? AND (is_sample IS NOT TRUE)
-       AND date >= ? AND date <= ? ORDER BY date ASC`,
-    [org.id, donor.id, `${year}-01-01`, `${year}-12-31`]
-  );
-  if (!gifts.length) return { skipped: "no_gifts" };
-
-  await run(
-    `UPDATE receipts SET voided_at=NOW(), void_reason='Superseded by a newly generated statement'
-     WHERE org_id=? AND donor_id=? AND tax_year=? AND type='year_end' AND voided_at IS NULL`,
-    [org.id, donor.id, year]
-  );
-
-  // COMMS-2 — the money is statementTotals.js's, in cents: deductible never
-  // above what was given (a partial refund), a lost dispute off the statement.
-  const ST = require("../receipts/statementTotals").statementLines(gifts, { year: true });
-  const lineItems = ST.lines.map(l => ({
-    date: l.date ? orgTime.formatCivil(l.date) : "", // civil date formatted from its own Y/M/D — never round-tripped through new Date()
-    amount: toDollars(l.amountCents),
-    deductibleAmount: toDollars(l.deductibleCents),
-    paymentMethod: l.paymentMethod,
-  }));
-  const totalAmount = ST.totalAmount;
-  const totalDeductible = ST.totalDeductible;
-  // COMMS-2 §3 — "your year with us": the events they came to that year,
-  // unless the org turned the section off. Facts, not money: nothing in it
-  // touches a total. JOURNEYS-5: hours moved to their own box, off by default.
-  let yourYear = null;
-  if (org.statement_your_year !== false) {
-    const evs = await query(`SELECT e.name, e.date::text AS date FROM event_attendees a JOIN events e ON e.id = a.event_id
-                               WHERE a.org_id=? AND a.donor_id=? AND (a.status='attended' OR a.checked_in_at IS NOT NULL)
-                                 AND EXTRACT(YEAR FROM e.date) = ? ORDER BY e.date`, [org.id, donor.id, year]);
-    if (evs.length) yourYear = { events: evs.map(e => e.name) };
-  }
-  // JOURNEYS-5 — "Include volunteer hours": the record's own hours, a sentence under the tax lines.
-  const hoursGiven = await require("../receipts/statementHours").hoursGiven(org.id, [donor.id], year,
-    { include: includeHours === true, today: orgToday(await orgTz(org.id)) });   // ORG_TZ_SEAM_OK
-
-  const receiptNumber = reissueAs || await allocateReceiptNumber(org.id);   // RECEIPTS-1: a reissue keeps its number, with a suffix
-  const brand = await resolveOrgBrandTheme(org.id).catch(() => null); // BUILD-64: shared resolver, frozen at issue
-  const snapshot = {
-    type: "year_end",
-    orgLegalName: org.legal_name || org.name,
-    orgAccent: brand ? brand.band : null,      // BUILD-64: portal primary, never Steward green
-    orgAccentFg: brand ? brand.bandFg : null,
-    orgLogo: await resolvePdfLogo(brand),      // BUILD-65: from object storage, not base64-only
-    orgEin: (await import("../../shared/placeholderCopy.js")).publicEin(org.ein),   // WALKB-1: never a placeholder EIN
-    orgAddress: org.receipt_address || "",
-    signatureName: org.receipt_signature_name || "",
-    signatureTitle: org.receipt_signature_title || "",
-    customMessage: applyReceiptTokens(org.receipt_custom_message, org, donor),
-    taxLanguage: org.tax_language || null,   // COMMS-2: the brand kit's tax language
-    receiptNumber,
-    issueDate: orgTime.formatCivil(orgToday(await orgTz(org.id))), // ORG_TZ_SEAM_OK
-    donorName: donor.name,
-    ...(await require("../receipts/receiptParts").donorBlock(donor)),   // RECEIPTS-1: the donor's own address, "" when none
-    taxYear: year,
-    lineItems, totalAmount, totalDeductible,
-    yourYear,
-    ...(hoursGiven ? { hoursGiven } : {}),
-  };
-  // BUILD-65 Part 5: the "create your free giving account" CTA has LEFT the PDF.
-  // A year-end statement may be handed to an accountant or attached to a filing;
-  // a marketing link inside it is the one place it stops looking like a receipt.
-  // The account CTA stays in the receipt/statement EMAIL (sendReceiptEmail,
-  // in the org's palette, where it reads as a service the org offers) — this
-  // only removes it from the document. (BUILD-49 had stamped it into the frozen
-  // snapshot; we no longer set snapshot.givingAccountUrl at all.)
-  if (TF.isDemoOrg(org)) snapshot.demo = true;   // WHY-1 Part 8: a demo statement says so on every page
-  const pdfBuffer = await renderReceiptPdf(snapshot);
-  const id = newId("rcpt");
-  await run(
-    `INSERT INTO receipts (id, org_id, donor_id, gift_id, type, tax_year, receipt_number, amount, deductible_amount, snapshot, pdf_data, created_by, created_by_name)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [id, org.id, donor.id, null, "year_end", year, receiptNumber, totalAmount, totalDeductible, JSON.stringify(snapshot), pdfBuffer.toString("base64"), by.id, by.name]
-  );
-
-  let emailSent = false;
-  if (send && donor.email) {
-    // W-4: year-end statements are TRANSACTIONAL (tax paperwork, not outreach).
-    const decision = await donorMailDecision("year_end", donor.email, org.id, { donorId: donor.id });
-    if (decision.send) {
-      emailSent = await sendReceiptEmail(org, donor, snapshot, pdfBuffer, `${year}-giving-statement.pdf`);
-      if (emailSent) await run("UPDATE receipts SET sent_to=?, sent_at=NOW() WHERE id=?", [donor.email, id]);
-    }
-  }
-  const rows = await query("SELECT * FROM receipts WHERE id=?", [id]);
-  return { receipt: rows[0], created: true, emailSent, giftCount: gifts.length, totalAmount, totalDeductible };
-}
+// YEAREND-1: a year-end statement is made in one place, server/receipts/statementIssue.js, and making one never sends it.
+const YEI = require("../receipts/statementIssue").make({ query, run, allocateReceiptNumber, resolveOrgBrandTheme, resolvePdfLogo,
+  applyReceiptTokens, orgTime, orgToday, orgTz, isDemoOrg: o => TF.isDemoOrg(o) });
 
 // Literal routes declared before /receipts/:id/... siblings (matches the
 // existing POST /sequences/process convention) — not currently a real
@@ -1128,52 +1028,10 @@ app.get("/receipts/preview", requireAuth, requireAdmin, wrap(async (req, res) =>
   res.end(pdfBuffer);
 }));
 
-// Bulk — every donor with ≥1 real gift in {year}. No cron; the org triggers
-// this deliberately each January (see CLAUDE.md "Tax receipting").
-app.post("/receipts/year-end-run", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
-  const { year, dryRun } = req.body;
-  const includeHours = req.body.includeHours === true;   // TRUST-3 item 5: the run's own Include volunteer hours
-  const taxYear = parseInt(year, 10);
-  if (!taxYear) return res.status(400).json({ error: "year required" });
-  const orgId = req.user.orgId;
-  const [org] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
-  if (!org.receipts_enabled) return res.status(400).json({ error: "Tax receipts are not enabled for this org yet." });
-
-  const donorRows = await query(
-    `SELECT DISTINCT d.id, d.name, d.email FROM donors d
-     JOIN gifts g ON g.donor_id = d.id
-     WHERE d.org_id=? AND g.org_id=? AND (g.is_sample IS NOT TRUE) AND g.date >= ? AND g.date <= ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`,
-    [orgId, orgId, `${taxYear}-01-01`, `${taxYear}-12-31`]
-  );
-
-  if (dryRun) {
-    const missingEmailCount = donorRows.filter(d => !d.email).length;
-    const giftCountRows = await query(
-      `SELECT COUNT(*) AS count FROM gifts WHERE org_id=? AND (is_sample IS NOT TRUE) AND date >= ? AND date <= ?`,
-      [orgId, `${taxYear}-01-01`, `${taxYear}-12-31`]
-    );
-    const per = await require("../receipts/yearEndDryRun").dryRunRows(query, orgId, donorRows, taxYear, { includeHours, today: orgToday(await orgTz(orgId)) });   // ORG_TZ_SEAM_OK
-    return res.json({ dryRun: true, donorCount: donorRows.length, giftCount: parseInt(giftCountRows[0]?.count, 10) || 0, missingEmailCount, ...per });
-  }
-
-  // Real run: sequential with a small delay between sends so a large donor
-  // list doesn't blast Resend's API all at once.
-  let generated = 0, emailed = 0, skipped = 0;
-  for (const donorRow of donorRows) {
-    try {
-      const result = await issueYearEndStatement(org, donorRow, taxYear, { send: true, by: actor(req), includeHours });
-      if (result.skipped) { skipped++; continue; }
-      generated++;
-      if (result.emailSent) emailed++;
-    } catch (e) {
-      console.error(`[receipts] year-end-run failed for donor ${donorRow.id}:`, e.message);
-      skipped++;
-    }
-    await new Promise(r => setTimeout(r, 150));
-  }
-  res.json({ dryRun: false, donorCount: donorRows.length, generated, emailed, skipped });
-}));
-
+// YEAREND-1: the readiness card, the preview, the run, its review and its sends (server/receipts/statementRuns.js).
+const YER = require("../receipts/statementRuns").mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, wrap, actor, issuer: YEI,
+  donorMailDecision, sendReceiptEmail });
+require("../receipts/householdStatement").mountHousehold(app, { ...ctx, issuer: YEI, refusal: YER.refusal, emailOne: YER.emailOne });   // FLOWS-11: one statement for a household
 app.get("/receipts/:id/pdf", requireAuth, wrap(async (req, res) => {
   const [receipt] = await query("SELECT id, receipt_number, type, tax_year, pdf_data FROM receipts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!receipt || !receipt.pdf_data) return res.status(404).json({ error: "Receipt not found" });
@@ -1243,11 +1101,11 @@ app.post("/gifts/:id/receipt", requireAuth, checkWriteAccess, wrap(async (req, r
 // List for DonorProfile's Gifts & Pledges tab — no pdf_data in the list
 // response (board_reports pattern), fetched separately via
 // GET /receipts/:id/pdf only when actually downloading one.
-RCE.register(app, { query, requireAuth, checkWriteAccess, wrap, actor, resendReceiptEmail });
+RCE.register(app, { query, requireAuth, checkWriteAccess, wrap, actor, resendReceiptEmail, emailStatement: YER.emailOne });
 require("./giftDeleteUndo").mount(app, { query, requireAuth, checkWriteAccess, wrap, actor, withAdvisoryLock, withTransaction,   // THANKS-1: Undo a removed gift
   queryTx: require("../../db").queryTx, runTx, recalcDonorSummary, recalcPledgePayment });   // FLOWS-1 item 4: "Email it", one click
 require("../receipts/reissue").register(app, { query, run, actor, issueGiftReceipt,   // RECEIPTS-1: drift.js's Reissue route calls it
-  issueYearEndStatement, issueHouseholdStatement, householdChoice: HHS.householdChoice, householdLines: HHS.householdLines });
+  issuer: YEI, refusal: YER.refusal });
 app.get("/donors/:id/receipts", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" }); // BUILD-75 B: the parent must be YOURS before children are answered — even an empty list confirms nothing about another tenant
   const rows = await query(
@@ -1264,13 +1122,16 @@ app.post("/donors/:id/year-end-statement", requireAuth, checkWriteAccess, wrap(a
   if (!taxYear) return res.status(400).json({ error: "year required" });
   const orgId = req.user.orgId;
   const [org] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
-  if (!org.receipts_enabled) return res.status(400).json({ error: "Tax receipts are not enabled for this org yet, set it up in Settings first." });
-  const [donor] = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  const not = await YER.refusal(org);   // YEAREND-1: legal name, EIN and receipt address, or nothing is made
+  if (not) return res.status(not.status).json(not.body);
+  const [donor] = await query("SELECT id FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!donor) return res.status(404).json({ error: "Donor not found" });
-
-  const result = await issueYearEndStatement(org, donor, taxYear, { send: send !== false, by: actor(req), includeHours: includeHours === true });
-  if (result.skipped) return res.status(400).json({ error: `No gifts found for ${taxYear}.` });
-  res.status(201).json(result.receipt);
+  const result = await YEI.issuePerson(org, donor.id, taxYear, { by: actor(req), includeHours: includeHours === true });
+  if (result.skipped) return res.status(result.skipped === "erased" ? 410 : 400).json({ error: result.sentence, reason: result.skipped, sentence: result.sentence });
+  // Emailed only when the click says so, in so many words (`send: true`); it was emailed unless the caller said not to.
+  if (send === true) await YER.emailOne(org, result.receipt, actor(req));
+  const [receipt] = await query("SELECT * FROM receipts WHERE id=?", [result.receipt.id]);
+  res.status(201).json(receipt);
 }));
 
 // Per-donor soft-credit breakdown: hard = own gifts, soft = other household

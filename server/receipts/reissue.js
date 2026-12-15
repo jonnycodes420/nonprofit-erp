@@ -13,7 +13,7 @@ const RP = require("./receiptParts");
 
 function register(app, ctx) {
   const { query, run, actor,
-          issueGiftReceipt, issueYearEndStatement, issueHouseholdStatement, householdChoice, householdLines } = ctx;
+          issueGiftReceipt, issuer, refusal } = ctx;
 
   // One route (drift.js registers POST /receipts/:id/reissue); with no drift it calls this.
   sameNumber = async (req, res) => {
@@ -45,20 +45,16 @@ function register(app, ctx) {
         return refuse(`Receipt #${old.receipt_number} was left as it was: this gift can't be receipted now (${String(out.skipped || "unknown").replace(/_/g, " ")}).`);
       }
       made = out.receipt;
-    } else if (old.type === "year_end") {
-      const [donor] = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [old.donor_id, orgId]);
-      if (!donor) return refuse("The person this statement is for is no longer on file.");
-      const out = await issueYearEndStatement(org, donor, Number(old.tax_year), { send: false, by, receiptNumber: number,
-        includeHours: require("./statementHours").includedOn(old) });   // JOURNEYS-5: the same choice as the one it replaces
-      if (!out.receipt) return refuse(`The ${old.tax_year} statement was left as it was: there are no gifts for ${old.tax_year} on file now.`);
+    } else if (old.type === "year_end" || old.type === "household_year_end") {
+      // YEAREND-1: the one issuer. Someone erased since can't have one made by this door either, and the fields are asked too.
+      const not = await refusal(org);
+      if (not) return res.status(not.status).json(not.body);
+      const opts = { by, number, asked: true, includeHours: require("./statementHours").includedOn(old) };   // JOURNEYS-5: the same choice as the one it replaces
+      const year = Number(old.tax_year);
+      const out = old.type === "year_end" ? await issuer.issuePerson(org, old.donor_id || "", year, opts) : await issuer.issueHousehold(org, old.household_id || "", year, opts);
+      if (out.skipped === "erased") return res.status(410).json({ error: "person_erased", sentence: `${out.sentence} Statement #${old.receipt_number} was left as it was.` });
+      if (!out.receipt) return refuse(`The ${year} statement was left as it was: ${out.skipped === "no_gifts" ? `there are no gifts for ${year} on file now.` : out.sentence}`);
       made = out.receipt;
-    } else if (old.type === "household_year_end") {
-      const c = await householdChoice(query, orgId, old.household_id || "");
-      if (!c) return refuse("The household this statement is for is no longer on file.");
-      const L = await householdLines(query, orgId, c.members, Number(old.tax_year));
-      if (!L.giftCount) return refuse(`The ${old.tax_year} household statement was left as it was: there are no gifts for ${old.tax_year} on file now.`);
-      made = await issueHouseholdStatement(org, c, L, Number(old.tax_year), { by, send: false, receiptNumber: number,
-        includeHours: require("./statementHours").includedOn(old) });
     } else {
       return refuse("This kind of receipt can't be reissued here.");
     }

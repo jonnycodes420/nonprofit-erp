@@ -1,0 +1,215 @@
+// server/receipts/statementSend.js · YEAREND-1. A STATEMENT GOES OUT ON A CLICK, TO THE PERSON SHE SAW, ONCE.
+//
+//   emailOne()    one statement, one click ("Email it" on the profile). Again is allowed: she pressed it again.
+//   the plan      "Email" on a run: a send plan (server/mail/sendPlan.js, kind "year_end", ids = [the run]). It lists
+//                 every name and address first, and who won't get an email and why. Her Send hands that exact list to a
+//                 job, because a few hundred emails with PDFs don't fit in one request; each is sent under her plan.
+//
+// Once each: a statement is claimed for the plan (receipts.send_claim) before it is handed to the mailer, so neither a
+// second press, a second plan nor a restarted job can email it twice. If Steward stopped between the two, the statement
+// is named as "may have gone", and never sent again by itself. Read again just before each one goes: the fields it
+// needs, whether the person was erased, whether a newer statement took its place, and whether the gifts changed.
+"use strict";
+const JQ = require("../jobs/jobQueue");
+const SEND_PLAN = require("../mail/sendPlan");
+const CONFIRM_SCOPE = require("../mail/confirmScope");
+const PLAN = require("./statementPlan");
+const { toCents } = require("../money/cents");
+
+const PACE_MS = () => Math.max(0, Number(process.env.YEAR_END_SEND_PACE_MS ?? 150));
+const MAX = 20000;
+const GONE = "Steward stopped while this one was being sent, so it may have gone. Ask them, or email it from their profile.";
+
+// Why an address can't be mailed, in her words. Anything not listed says the plain thing.
+const WHY = {
+  no_email: "No email on file. Print theirs.",
+  deceased: "Marked deceased, so nothing is emailed. Print it for the family.",
+  blocked_address: "This address is on Steward's never-email list.",
+  sample_donor: "A sample person, who is never emailed.",
+  complained: "They marked an earlier email as spam, so nothing more is emailed. Print theirs.",
+  bounced: "Mail to this address has bounced. Print theirs, or fix the address.",
+};
+const whyOf = (reason, email) => WHY[reason] || (/^org|emails|demo|not_onboarded|archived/.test(String(reason || ""))
+  ? "Donor email is off for your organization (Settings, Email), so nothing is emailed." : `${email} can't be emailed from here (${String(reason || "refused").replace(/_/g, " ")}).`);
+
+function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecisions, sendReceiptEmail, refusal }) {
+  const day = d => require("../../shared/numbers/orgTime").formatCivil(d);
+  const fileOf = r => `${r.tax_year}-${r.type === "household_year_end" ? "household-" : ""}giving-statement.pdf`;
+  const snap = r => (typeof r.snapshot === "string" ? JSON.parse(r.snapshot || "{}") : r.snapshot || {});
+
+  // Who one statement is emailed to: its person, or for a household the primary member, else the first member with an address.
+  async function recipientOf(r) {
+    const s = snap(r);
+    if (r.type !== "household_year_end") {
+      const [d] = await query("SELECT * FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL", [r.donor_id, r.org_id]);
+      return d && !d.erased_at ? d : null;
+    }
+    const ids = s.memberIds || [r.donor_id];
+    const all = await query("SELECT * FROM donors WHERE org_id = ? AND id = ANY(?::text[])", [r.org_id, ids]);
+    if (all.some(d => d.erased_at)) return null;
+    return all.filter(d => !d.deleted_at && d.deceased !== true).sort((a, b) => !!PLAN.emailOf(b) - !!PLAN.emailOf(a) || (b.id === r.donor_id) - (a.id === r.donor_id) || ids.indexOf(a.id) - ids.indexOf(b.id))[0] || null;
+  }
+
+  // The reasons one statement can't be emailed now, or null. `d` is who it goes to.
+  async function stopped(org, r, d) {
+    if (r.voided_at) return "A newer statement took its place.";
+    if (!d) return "The person it is for is no longer on file.";
+    if (!r.pdf_data) return "Its PDF is no longer on file.";
+    const s = snap(r), today = await issuer.today(org.id);
+    if (s.holdUntil && s.holdUntil > today) return `It has a gift dated ${day(s.holdUntil)}, so it can go out from that day.`;
+    if (!PLAN.emailOf(d)) return WHY.no_email;
+    return null;
+  }
+
+  async function deliver(org, r, d, by, what, trying = () => {}) {
+    const decision = await donorMailDecision("year_end", d.email, org.id, { donorId: d.id });
+    if (!decision.send) return { ok: false, why: whyOf(decision.reason, d.email) };
+    const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId: org.id, to: d.email, what, by });
+    trying();
+    const ok = await sendReceiptEmail(org, d, snap(r), Buffer.from(r.pdf_data, "base64"), fileOf(r), { _stewardConfirm: confirm });
+    if (!ok) return { ok: false, why: "The mail service did not take it. Nothing went; try it again." };
+    await run("UPDATE receipts SET sent_to = ?, sent_at = NOW() WHERE id = ? AND org_id = ?", [d.email, r.id, org.id]);
+    return { ok: true, to: d.email };
+  }
+
+  // One statement, one click. { ok, to } or { ok: false, why }.
+  async function emailOne(org, receipt, by) {
+    const not = await refusal(org);
+    if (not) return { ok: false, why: not.body.sentence };
+    const [r] = await query("SELECT * FROM receipts WHERE id = ? AND org_id = ?", [receipt.id, org.id]);
+    const d = r && await recipientOf(r);
+    const no = r ? await stopped(org, r, d) : "That statement is not on file.";
+    if (no) return { ok: false, why: no };
+    return deliver(org, r, d, by, `Year-end statement for ${r.tax_year}`);
+  }
+
+  // A run's statements that still stand, with nobody erased on them.
+  const STANDING = `SELECT r.*, i.entry_key, i.change FROM statement_run_items i JOIN receipts r ON r.id = i.receipt_id AND r.org_id = i.org_id
+      WHERE i.run_id = ? AND i.org_id = ? AND r.voided_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM donors d WHERE d.org_id = r.org_id AND (d.erased_at IS NOT NULL OR d.deleted_at IS NOT NULL)
+                          AND (d.id = r.donor_id AND r.type = 'year_end' OR r.snapshot::jsonb -> 'memberIds' @> to_jsonb(ARRAY[d.id])))`;
+  const bare = STANDING.replace("SELECT r.*", `SELECT r.id, r.org_id, r.donor_id, r.household_id, r.type, r.tax_year, r.receipt_number, r.amount, r.deductible_amount,
+      r.sent_to, r.sent_at, r.mailed_at, r.send_claim, r.voided_at, r.created_at, (r.snapshot::jsonb - 'orgLogo') AS snapshot, (r.pdf_data IS NOT NULL) AS has_pdf`);
+  const standing = (orgId, runId) => query(`${bare} ORDER BY r.amount DESC, r.receipt_number`, [runId, orgId]);
+
+  // Every statement in the run, sorted by how it can go out. One read of the year's gifts; one of the people's mail flags.
+  async function channels(org, runRow) {
+    const rows = await standing(org.id, runRow.id);
+    const today = await issuer.today(org.id);
+    const now = await PLAN.planYear(query, org.id, runRow.tax_year, { today });
+    const byKey = new Map();
+    for (const e of now.all) byKey.set(e.household ? `h:${e.household.id}` : `d:${e.people[0].id}`, e);
+    const who = [], on = await issuer.dayIn(org.id);
+    for (const r of rows) {
+      const e = byKey.get(r.entry_key) || null;
+      // The same people, the same two totals: the paper still says what is on file.
+      const same = !!e && e.totalCents === toCents(String(r.amount)) && e.deductibleCents === toCents(String(r.deductible_amount));
+      who.push({ r, e, same, to: e && e.emailTo, name: snap(r).donorName, mailable: !!(e && e.mailable) });
+    }
+    const decisions = await donorMailDecisions("year_end", who.filter(w => w.to).map(w => ({ id: w.to.donorId, email: w.to.email })), org.id);
+    for (const w of who) {
+      const s = snap(w.r), d = w.to && (decisions.get ? decisions.get(w.to.donorId) : decisions[w.to.donorId]);
+      w.held = s.holdUntil && s.holdUntil > today ? s.holdUntil : null;
+      w.why = w.r.sent_at ? `Already emailed to ${w.r.sent_to || "them"} on ${day(on(w.r.sent_at))}.`
+        : !w.same ? "Their gifts changed since this statement was made. Make the statements again, then send."
+        : w.held ? `It has a gift dated ${day(w.held)}, so it can go out from that day.`
+        : w.r.send_claim ? GONE
+        : !w.r.has_pdf ? "Its PDF is no longer on file."
+        : !w.to ? (w.mailable ? WHY.no_email : "No email and no postal address on file. Print theirs and hand it over, or add one.")
+        : !(d && d.send) ? whyOf(d && d.reason, w.to.email) : null;
+      w.canEmail = !w.why;
+      // Paper: everyone an email can't reach, for whatever reason but "already" or "not yet" or "not right any more".
+      w.paperOnly = !w.r.sent_at && w.same && !w.held && !w.r.send_claim && !w.canEmail;
+      w.unreachable = w.paperOnly && !w.mailable;
+    }
+    return who;
+  }
+
+  const runOf = (orgId, id) => query("SELECT * FROM statement_runs WHERE id = ? AND org_id = ?", [String(id || ""), orgId]).then(r => r[0] || null);
+  const orgOf = id => query("SELECT * FROM orgs WHERE id = ?", [id]).then(r => r[0]);
+  const fp = w => SEND_PLAN.fingerprint(w.r.id, w.to && w.to.email, w.r.amount, w.r.deductible_amount);
+
+  SEND_PLAN.register("year_end", {
+    admin: true, max: MAX,
+    noun: () => ["statement", "statements"],
+    async build(req, ids) {
+      const org = await orgOf(req.user.orgId), r = await runOf(org.id, ids[0]);
+      const not = await refusal(org);
+      if (!r) return { items: [], refused: [{ ref: "run", name: "This run", why: "It is not on file any more." }] };
+      if (not) return { items: [], refused: [{ ref: "run", name: "Every statement", why: not.body.sentence }] };
+      if (r.status !== "done") return { items: [], refused: [{ ref: "run", name: "Every statement", why: "The statements are still being made. Wait until they are all here." }] };
+      const items = [], refused = [];
+      for (const w of await channels(org, r)) {
+        const s = snap(w.r), line = { ref: w.r.id, donorId: w.to ? w.to.donorId : w.r.donor_id, name: w.name, email: w.to ? w.to.email : null };
+        if (w.canEmail) items.push({ ...line, runId: r.id, subject: `${require("./statementEmail").subject(s, org.name)} · #${w.r.receipt_number}`, fp: fp(w) });
+        else refused.push({ ...line, why: w.why });
+      }
+      return { items, refused };
+    },
+    async changed(req, items) {
+      const out = new Map();
+      if (!items.length) return out;
+      const org = await orgOf(req.user.orgId), r = await runOf(org.id, items[0].runId), not = await refusal(org);
+      const now = r && !not ? new Map((await channels(org, r)).map(w => [w.r.id, w])) : new Map();
+      for (const i of items) {
+        const w = now.get(i.ref);
+        if (not) out.set(i.ref, not.body.sentence);
+        else if (!w) out.set(i.ref, "this statement was replaced or withdrawn");
+        else if (w.why) out.set(i.ref, w.why);
+        else if (fp(w) !== i.fp) out.set(i.ref, "the address or the total changed");
+      }
+      return out;
+    },
+    // Her Send: the list goes to the job, and the run says how far it is.
+    async later(req, plan, items, changed) {
+      const go = items.filter(i => !changed.has(i.ref)), skipped = items.filter(i => changed.has(i.ref)).map(i => ({ ref: i.ref, name: i.name, why: changed.get(i.ref) }));
+      const runId = items[0].runId;
+      if (go.length) {
+        await run("UPDATE statement_runs SET send_state = ?::jsonb WHERE id = ? AND org_id = ?",
+          [JSON.stringify({ planId: plan.id, status: "sending", total: go.length, done: 0, sent: 0, notSent: [], by: actor(req).name, startedAt: new Date().toISOString() }), runId, req.user.orgId]);
+        await JQ.enqueue({ name: "yearEndSend", orgId: req.user.orgId, key: `yearEndSend:${plan.id}`, payload: { orgId: req.user.orgId, runId, planId: plan.id, refs: go.map(i => i.ref), by: { id: actor(req).id, name: actor(req).name } }, priority: 4 });
+      }
+      return { sent: 0, queued: go.length, skipped, failed: [],
+        message: `${go.length.toLocaleString("en-US")} ${go.length === 1 ? "statement is" : "statements are"} going out now.` + (skipped.length ? ` ${skipped.length} skipped because ${skipped.length === 1 ? "it" : "they"} changed after you looked.` : "") };
+    },
+  });
+
+  JQ.handle("yearEndSend", async payload => {
+    const { orgId, runId, planId, refs, by } = payload || {};
+    const [plan] = await query("SELECT id FROM send_plans WHERE id = ? AND org_id = ? AND committed_at IS NOT NULL", [planId || "", orgId || ""]);
+    if (!plan) return { skipped: true };
+    let sent = 0; const notSent = [];
+    const save = (status, done) => run("UPDATE statement_runs SET send_state = send_state || ?::jsonb WHERE id = ? AND org_id = ? AND send_state ->> 'planId' = ?",
+      [JSON.stringify({ status, done, sent, notSent, ...(status === "sent" ? { finishedAt: new Date().toISOString() } : {}) }), runId, orgId, planId]);
+    const org = await orgOf(orgId);
+    await CONFIRM_SCOPE.under(planId, async () => {
+      for (let i = 0; i < refs.length; i++) {
+        const [was] = await query("SELECT id, sent_at, send_claim FROM receipts WHERE id = ? AND org_id = ?", [refs[i], orgId]);
+        if (was && was.send_claim === planId) { if (was.sent_at) sent++; else notSent.push({ receiptId: refs[i], why: GONE }); continue; }
+        const not = await refusal(await orgOf(orgId));
+        const [r] = await query("UPDATE receipts SET send_claim = ? WHERE id = ? AND org_id = ? AND voided_at IS NULL AND sent_at IS NULL AND send_claim IS NULL RETURNING *", [planId, refs[i], orgId]);
+        if (!r) { notSent.push({ receiptId: refs[i], why: was && was.sent_at ? "It was already emailed." : "A newer statement took its place." }); continue; }
+        let out, handed = false;   // handed to the mailer: from here an error can't be read as "it didn't go"
+        try {
+          const d = await recipientOf(r), no = (not && not.body.sentence) || await stopped(org, r, d);
+          out = no ? { ok: false, why: no } : await deliver(org, r, d, by, `Year-end statement for ${r.tax_year}`, () => { handed = true; });
+          if (!out.ok) handed = false;
+        } catch (e) {
+          console.error(`[year-end] ${planId} ${r.id}:`, e.message);
+          out = { ok: false, why: handed ? GONE : "Steward could not send it. Nothing went; try it again." };
+        }
+        if (out.ok) sent++;
+        else { notSent.push({ receiptId: r.id, why: out.why }); if (!handed) await run("UPDATE receipts SET send_claim = NULL WHERE id = ? AND send_claim = ? AND sent_at IS NULL", [r.id, planId]); }
+        if (i % 5 === 4) await save("sending", i + 1);
+        if (PACE_MS()) await new Promise(f => setTimeout(f, PACE_MS()));
+      }
+    });
+    await save("sent", refs.length);
+    await run("UPDATE send_plans SET result = ? WHERE id = ?", [JSON.stringify({ sent, notSent: notSent.length }), planId]);
+    return { sent, notSent: notSent.length };
+  }, { timeoutMs: 3 * 60 * 60 * 1000, long: true });
+
+  return { emailOne, channels, standing, recipientOf, snap, fileOf };
+}
+
+module.exports = { mount };

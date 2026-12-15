@@ -57,6 +57,30 @@ function givingAccountEmailFooterHtml(slug, email, linkColor) {
     <a href="${givingAccountLink(slug, email)}" style="color:${color};">create your free giving account</a>.</p>`;
 }
 
+// YEAREND-1: what the email says, built in one place, so a statement's preview is the email itself.
+async function receiptEmailParts(org, donor, snapshot) {
+  const dfName = await donorFacingOrgName(org.id, org.name); // W-2 white-label
+  const statement = snapshot.type === "year_end" ? require("../server/receipts/statementEmail") : null;
+  // Subject names the artifact honestly (a year-end statement is not a
+  // "donation receipt") and the cover carries the branded org header like
+  // every other donor-facing email — both live-test findings, 2026-08-05.
+  const subject = statement ? statement.subject(snapshot, dfName) : `Your donation receipt from ${dfName}`;
+  // BUILD-49 entry point (a)+(b): one quiet footer line on the receipt and
+  // year-end cover emails, only for listed orgs. BUILD-64: the CTA link is in
+  // the org's own palette, never Steward emerald.
+  const entry = await givingAccountEntry(org);
+  const brand = await resolveOrgBrandTheme(org.id).catch(() => null);
+  const html = await brandEmailHeaderHtml(org.id)
+    + `<p>${escapeHtml((await import("../shared/greeting.js")).greetingLine(donor, { word: "Hi" }))}</p>
+      ` + (statement ? statement.body(snapshot, dfName, v => escapeHtml(String(v))) : `<p>Thank you for your generous gift to <strong>${escapeHtml(dfName)}</strong>. Your official tax receipt is attached.</p>`
+    // BUILD-54 §2 — the campaign's own org-authored copy (frozen in the
+    // snapshot at issue time); absent when the campaign has no content.
+    + (snapshot.campaignNote ? `<p>Your gift supports <strong>${escapeHtml(snapshot.campaignNote.name)}</strong>. ${escapeHtml(snapshot.campaignNote.description)}</p>` : "")
+    + `<p style="color:#8fa896;font-size:13px">Receipt #${escapeHtml(snapshot.receiptNumber)}</p>`)
+    + (entry ? givingAccountEmailFooterHtml(entry.slug, donor.email, brand && brand.band) : "");
+  return { subject, html };
+}
+
 // SEND-GATE-1: `extra` carries a staff confirm (`_stewardConfirm`) when a
 // person pressed Send or Resend for this receipt.
 async function sendReceiptEmail(org, donor, snapshot, pdfBuffer, filename, extra = {}) {
@@ -67,25 +91,7 @@ async function sendReceiptEmail(org, donor, snapshot, pdfBuffer, filename, extra
     // receipt was writing to `noreply@` and the answer went nowhere.
     const ident = await orgSendingIdentity(org.id);
     const from = ident.from;
-    // Subject names the artifact honestly (a year-end statement is not a
-    // "donation receipt") and the cover carries the branded org header like
-    // every other donor-facing email — both live-test findings, 2026-08-05.
-    const artifact = snapshot.type === "year_end" ? "year-end giving statement" : "donation receipt";
-    const dfName = await donorFacingOrgName(org.id, org.name); // W-2 white-label
-    const subject = `Your ${artifact} from ${dfName}`;
-    // BUILD-49 entry point (a)+(b): one quiet footer line on the receipt and
-    // year-end cover emails, only for listed orgs. BUILD-64: the CTA link is in
-    // the org's own palette, never Steward emerald.
-    const entry = await givingAccountEntry(org);
-    const brand = await resolveOrgBrandTheme(org.id).catch(() => null);
-    const html = await brandEmailHeaderHtml(org.id)
-      + `<p>${escapeHtml((await import("../shared/greeting.js")).greetingLine(donor, { word: "Hi" }))}</p>
-      <p>Thank you for your generous gift to <strong>${escapeHtml(dfName)}</strong> your official ${snapshot.type === "year_end" ? "year-end giving statement" : "tax receipt"} is attached.</p>`
-      // BUILD-54 §2 — the campaign's own org-authored copy (frozen in the
-      // snapshot at issue time); absent when the campaign has no content.
-      + (snapshot.campaignNote ? `<p>Your gift supports <strong>${escapeHtml(snapshot.campaignNote.name)}</strong>. ${escapeHtml(snapshot.campaignNote.description)}</p>` : "")
-      + `<p style="color:#8fa896;font-size:13px">Receipt #${escapeHtml(snapshot.receiptNumber)}</p>`
-      + (entry ? givingAccountEmailFooterHtml(entry.slug, donor.email, brand && brand.band) : "");
+    const { subject, html } = await receiptEmailParts(org, donor, snapshot);
     // Transactional (not a campaign/sequence send) — deliberately no
     // unsubscribe link/List-Unsubscribe headers, but still skips suppressed
     // addresses (below, before this is ever called) to protect the shared
@@ -97,7 +103,7 @@ async function sendReceiptEmail(org, donor, snapshot, pdfBuffer, filename, extra
       // SEND-GATE-1: tagged, so the org switch and the person's automatic-email
       // switch are asked at the client like every other donor send.
       _stewardOrgId: org.id, _stewardKind: snapshot.type === "year_end" ? "year_end" : "receipt", _stewardDonorId: donor.id || null,
-      _stewardWhat: snapshot.type === "year_end" ? `Year-end statement${snapshot.year ? " for " + snapshot.year : ""}`
+      _stewardWhat: snapshot.type === "year_end" ? `Year-end statement for ${snapshot.taxYear}`
         : snapshot.nonCash ? `Receipt for donated property${snapshot.giftDate ? " received " + snapshot.giftDate : ""}`   // RECEIPTS-1: no value stated
         : `Receipt for $${Number(snapshot.amount || 0).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}${snapshot.giftDate ? " on " + snapshot.giftDate : ""}`,
       ...extra,
@@ -913,6 +919,6 @@ module.exports = {
   demoMailNote, donorMailDecisions,
   linkEmailToAccounts, orgMaySendEmail, sendCardExpiringEmail, sendDigestEmail, sendDunningEmail,
   sendBoardPackEmail,
-  sendGiftAlertEmail, sendPledgeReminderEmail, sendRawEmail, sendReceiptEmail, sendWorkflowEmail,
+  sendGiftAlertEmail, sendPledgeReminderEmail, sendRawEmail, sendReceiptEmail, receiptEmailParts, sendWorkflowEmail,
   trialReminderEmailHtml, unsubscribeEmailFooterHtml, unsubscribeHeaders, userWantsEmail, NOTIFY_PREF_COLUMN, briefSettings, BRIEF_SECTIONS, staffUnsubscribeUrl,
 };

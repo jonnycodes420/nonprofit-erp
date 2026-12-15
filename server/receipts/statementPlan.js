@@ -1,0 +1,220 @@
+// server/receipts/statementPlan.js · YEAREND-1. WHO GETS A STATEMENT, WHAT IS ON IT, AND WHO DOESN'T AND WHY.
+//
+// One read of the year's gifts, and one answer for every door: the readiness card, the preview, the run, its review,
+// the profile's own statement and a reissue. A year is the calendar year, always, whatever the org's fiscal year is.
+//
+// A STATEMENT IS FOR  a person with money given in the year after refunds (statementTotals.js, net above $0), or a
+//   household when its members share one mailing address and at least two of them are such people: one statement,
+//   each giver named, addressed to the primary member.
+// LEFT OUT, each with its reason (REASONS): erased (counted, never named), marked deceased (a family's statement is
+//   made from the profile), the holding record for gifts that came with no name, refunded in full, or nothing but
+//   credits, lost disputes or samples. People in Trash are in no list and no total, as everywhere.
+// A gift marked anonymous by someone on file is on their own statement: it is a private paper to the giver.
+// A gift dated later this year (scheduled) is on the statement, since it is a gift of that year, and the statement
+//   can't go out before its day (`holdUntil`).
+"use strict";
+const { statementLines, offStatement } = require("./statementTotals");
+const { toCents } = require("../money/cents");
+
+const cents = v => toCents(String(v ?? "0")) ?? 0;
+const day = d => (d ? String(d).slice(0, 10) : "");
+
+const GIFT_COLS = `g.id, g.donor_id, g.date, g.amount, g.type, g.payment_method, g.deductible_amount, g.quid_pro_quo_desc, g.quid_pro_quo_value,
+  g.refund_of, g.refunded_in_full, g.is_sample, g.dispute_status, g.scheduled_on, g.campaign_id, g.campaign, g.notes, g.property_description`;
+
+// The year's gift rows, dated, the whole org's or some people's.
+async function yearGifts(query, orgId, year, donorIds = null) {
+  const args = [orgId, `${year}-01-01`, `${year}-12-31`];
+  if (donorIds) args.push(donorIds);
+  return query(`SELECT ${GIFT_COLS} FROM gifts g WHERE g.org_id = ? AND g.date >= ? AND g.date <= ?${donorIds ? " AND g.donor_id = ANY(?::text[])" : ""} ORDER BY g.date, g.id`, args);
+}
+
+// For the refunds among `gifts`: the gift each refunds (which may be from an earlier year) and what had already gone
+// back on it before this year. Map gift id -> { gift, priorCents }.
+async function refundParents(query, orgId, year, gifts) {
+  const ids = [...new Set(gifts.filter(g => g.refund_of).map(g => g.refund_of))];
+  if (!ids.length) return new Map();
+  const rows = await query(
+    `SELECT ${GIFT_COLS}, (SELECT COALESCE(-SUM(ROUND(p.amount * 100)), 0)::bigint FROM gifts p WHERE p.org_id = g.org_id AND p.refund_of = g.id AND p.date < ?) AS prior_c
+       FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [`${year}-01-01`, orgId, ids]);
+  return new Map(rows.map(r => [r.id, { gift: r, priorCents: Number(r.prior_c) || 0 }]));
+}
+
+const PERSON_COLS = `d.id, d.name, d.email, d.kind, d.deceased, d.household_id, d.address, d.address2, d.city, d.state, d.zip, d.erased_at, d.deleted_at`;
+
+// The one reason a person gets no statement, or null.
+function personReason(d) {
+  if (d.erased_at) return "erased";
+  if (d.deleted_at) return "trash";
+  if (String(d.kind || "") === "anonymous") return "no_name";
+  if (d.deceased === true) return "deceased";
+  return null;
+}
+// Why nothing is left to state for someone who could have had one.
+function emptyReason(gifts, refunded) {
+  const money = gifts.filter(g => cents(g.amount) !== 0 && !offStatement(g));
+  if (money.some(g => cents(g.amount) < 0) && !money.some(g => cents(g.amount) > 0)) return "refunds_only";
+  if (money.length) return "refunded";
+  const why = new Set(gifts.map(g => offStatement(g) || (g.refund_of && refunded.get(g.refund_of) && offStatement(refunded.get(g.refund_of).gift))).filter(Boolean));
+  if (why.has("lost_dispute")) return "lost_dispute";
+  if (why.has("credit")) return "credits_only";
+  return why.has("sample") ? "sample" : "zero";
+}
+
+const REASONS = {
+  erased: "Erased. Their gifts stay in your totals as anonymous gifts, and no statement can be made for them.",
+  trash: "In Trash. Nothing of theirs counts until they are brought back.",
+  no_name: "Gifts that came with no name, so there is nobody to send one to.",
+  deceased: "Marked deceased. If the family asks for one, make it from their profile.",
+  refunded: "Everything they gave this year was refunded, so nothing is left to state.",
+  refunds_only: "Only a refund of an earlier year's gift this year, so nothing was given to state.",
+  lost_dispute: "Their only gift was lost to a card dispute, so the money went back.",
+  credits_only: "Only soft or matching credits. Those are recognition, not money they gave.",
+  sample: "Only sample gifts, which are not real.",
+  zero: "Only $0 gifts, so there is nothing to state.",
+};
+
+// One address for the household: every member (who can get one) has the same street, city, state and zip.
+const addrKey = m => [m.address, m.address2, m.city, m.state, m.zip].map(x => String(x || "").trim().toLowerCase().replace(/\s+/g, " ")).join("|");
+const hasStreet = m => !!String(m.address || "").trim();
+const canMail = m => hasStreet(m) && !!(String(m.city || "").trim() || String(m.zip || "").trim());
+const emailOf = m => (String(m.email || "").trim() || null);
+
+// People (PERSON_COLS rows) + their gifts -> { entries, leftOut }. Pure. `households` is Map id -> { id, name, primary_donor_id }.
+// `combine` false keeps everyone on their own (a statement asked for from one person's profile).
+function assemble({ people, gifts, refunded, households, today, combine = true }) {
+  const byPerson = new Map();
+  for (const g of gifts) { if (!byPerson.has(g.donor_id)) byPerson.set(g.donor_id, []); byPerson.get(g.donor_id).push(g); }
+  const leftOut = [], able = [];
+  for (const d of people) {
+    const mine = byPerson.get(d.id) || [];
+    if (!mine.length) continue;
+    const why = personReason(d);
+    const ST = statementLines(mine, { year: true, refunded });
+    const out = r => leftOut.push({ donorId: d.id, name: r === "erased" ? null : d.name, reason: r, cents: ST.totalCents, gifts: ST.lines.filter(l => l.kind === "gift").length });
+    if (why) { out(why); continue; }
+    if (!(ST.totalCents > 0)) { out(emptyReason(mine, refunded)); continue; }
+    able.push({ d, ST, gifts: mine });
+  }
+  const groups = new Map();
+  if (combine) for (const p of able) if (p.d.household_id && households.has(p.d.household_id)) {
+    if (!groups.has(p.d.household_id)) groups.set(p.d.household_id, []);
+    groups.get(p.d.household_id).push(p);
+  }
+  const entries = [], done = new Set();
+  for (const p of able) {
+    if (done.has(p.d.id)) continue;
+    const g = (p.d.household_id && groups.get(p.d.household_id)) || [];
+    if (g.length > 1 && g.every(x => hasStreet(x.d)) && new Set(g.map(x => addrKey(x.d))).size === 1) {
+      const hh = households.get(p.d.household_id);
+      g.sort((a, b) => (b.d.id === hh.primary_donor_id) - (a.d.id === hh.primary_donor_id) || String(a.d.name).localeCompare(String(b.d.name)) || String(a.d.id).localeCompare(String(b.d.id)));
+      g.forEach(x => done.add(x.d.id));
+      entries.push(entryOf(g, hh, today));
+    } else { done.add(p.d.id); entries.push(entryOf([p], null, today)); }
+  }
+  entries.sort((a, b) => b.totalCents - a.totalCents || String(a.name).localeCompare(String(b.name)) || a.key.localeCompare(b.key));
+  return { entries, leftOut };
+}
+
+// One statement: who it is for, where it goes, its lines and its totals.
+function entryOf(group, hh, today) {
+  const lines = [];
+  for (const p of group) for (const l of p.ST.lines) lines.push(hh ? { ...l, giver: p.d.name } : l);
+  const last = lines.reduce((m, l) => (day(l.date) > m ? day(l.date) : m), "");
+  const to = group.find(p => emailOf(p.d)) || group[0];
+  const post = group.find(p => canMail(p.d));
+  const allGifts = group.flatMap(p => p.gifts);
+  return {
+    key: hh ? `h:${hh.id}` : `d:${group[0].d.id}`, type: hh ? "household_year_end" : "year_end",
+    household: hh ? { id: hh.id, name: hh.name, primaryId: hh.primary_donor_id || null } : null,
+    donorId: hh && group.some(p => p.d.id === hh.primary_donor_id) ? hh.primary_donor_id : group[0].d.id,
+    name: hh ? hh.name : group[0].d.name,
+    people: group.map(p => ({ id: p.d.id, name: p.d.name, totalCents: p.ST.totalCents, deductibleCents: p.ST.deductibleCents, gifts: p.ST.lines.filter(l => l.kind === "gift").length })),
+    emailTo: emailOf(to.d) ? { donorId: to.d.id, name: to.d.name, email: emailOf(to.d) } : null,
+    mailable: !!post,
+    lines, totalCents: lines.reduce((n, l) => n + l.amountCents, 0), deductibleCents: lines.reduce((n, l) => n + l.deductibleCents, 0),
+    giftCount: lines.filter(l => l.kind === "gift").length,
+    holdUntil: today && last > today ? last : null,
+    property: allGifts.filter(g => require("./receiptParts").isNonCashGift(g)).length,
+    // a gift names its campaign by id, or (an older one) by the campaign's name
+    campaigns: [...new Set(allGifts.filter(g => cents(g.amount) > 0 && !offStatement(g)).map(g => g.campaign_id || (g.campaign ? `name:${String(g.campaign).trim().toLowerCase()}` : null)).filter(Boolean))],
+  };
+}
+
+async function householdsOf(query, orgId, people) {
+  const ids = [...new Set(people.map(p => p.household_id).filter(Boolean))];
+  if (!ids.length) return new Map();
+  return new Map((await query(`SELECT id, name, primary_donor_id FROM households WHERE org_id = ? AND id = ANY(?::text[])`, [orgId, ids])).map(h => [h.id, h]));
+}
+
+// The filters choose WHO; a statement always covers the person's whole year. { campaign, group, overCents }
+async function filterIds(query, orgId, filter) {
+  if (filter && filter.campaign) {
+    const [c] = await query("SELECT id, name FROM campaigns WHERE id = ? AND org_id = ?", [filter.campaign, orgId]);
+    if (!c) throw Object.assign(new Error("campaign_not_found"), { status: 404, sentence: "That campaign is not here any more. Pick another, or run it for everyone." });
+    filter.campaignName = `name:${String(c.name || "").trim().toLowerCase()}`;
+  }
+  if (!filter || !filter.group) return null;
+  const GR = require("../groups/groups");
+  const g = await GR.groupById(orgId, filter.group);
+  if (!g) throw Object.assign(new Error("group_not_found"), { status: 404, sentence: "That group is not here any more. Pick another, or run it for everyone." });
+  return new Set(await GR.memberIds(orgId, g));
+}
+function chosen(entries, filter, ids) {
+  if (!filter) return entries;
+  return entries.filter(e => (!filter.campaign || e.campaigns.includes(filter.campaign) || e.campaigns.includes(filter.campaignName)) && (!ids || e.people.some(p => ids.has(p.id)))
+    && (!(filter.overCents > 0) || e.totalCents > filter.overCents));
+}
+
+// The whole org's plan for a year. `entries` are the statements to make; `all` every statement the year could have.
+async function planYear(query, orgId, year, { today, filter = null } = {}) {
+  const gifts = await yearGifts(query, orgId, year);
+  const ids = [...new Set(gifts.map(g => g.donor_id).filter(Boolean))];
+  const people = ids.length ? await query(`SELECT ${PERSON_COLS} FROM donors d WHERE d.org_id = ? AND d.id = ANY(?::text[])`, [orgId, ids]) : [];
+  const refunded = await refundParents(query, orgId, year, gifts);
+  const { entries: all, leftOut } = assemble({ people, gifts, refunded, households: await householdsOf(query, orgId, people), today });
+  const entries = chosen(all, filter, await filterIds(query, orgId, filter));
+  return { year, gifts, people, all, entries, leftOut: leftOut.filter(x => x.reason !== "trash"), notChosen: all.length - entries.length };
+}
+
+// One person's own statement for a year, read now. { entry } or { reason, sentence }.
+async function planPerson(query, orgId, donorId, year, { today } = {}) {
+  const [d] = await query(`SELECT ${PERSON_COLS} FROM donors d WHERE d.org_id = ? AND d.id = ?`, [orgId, donorId]);
+  if (!d) return { reason: "not_found", sentence: "That person is not on file." };
+  // A deceased person's statement is made by hand, for the family; nothing can be emailed (donorMailDecision).
+  const block = personReason(d);
+  if (block && block !== "deceased") return { reason: block, sentence: REASONS[block], person: d };
+  const gifts = await yearGifts(query, orgId, year, [donorId]);
+  if (!gifts.length) return { reason: "no_gifts", sentence: `No gifts found for ${year}.`, person: d };
+  const refunded = await refundParents(query, orgId, year, gifts);
+  const r = assemble({ people: [{ ...d, deceased: false }], gifts, refunded, households: new Map(), today, combine: false });
+  if (r.entries.length) return { entry: r.entries[0], person: d };
+  return { reason: r.leftOut[0].reason, sentence: REASONS[r.leftOut[0].reason], person: d };
+}
+
+// One household's statement for a year. Members erased, in Trash, deceased or with nothing to state are not on it.
+// `asked`: made from the household's own button, so it doesn't wait for a shared address or a second giver.
+async function planHousehold(query, orgId, householdId, year, { today, asked = false } = {}) {
+  const [hh] = await query("SELECT id, name, primary_donor_id FROM households WHERE id = ? AND org_id = ?", [householdId, orgId]);
+  if (!hh) return { reason: "not_found", sentence: "That household is not on file." };
+  const people = await query(`SELECT ${PERSON_COLS} FROM donors d WHERE d.org_id = ? AND d.household_id = ?`, [orgId, householdId]);
+  const gifts = people.length ? await yearGifts(query, orgId, year, people.map(p => p.id)) : [];
+  const refunded = await refundParents(query, orgId, year, gifts);
+  const r = assemble({ people, gifts, refunded, households: new Map([[hh.id, hh]]), today });
+  const whole = r.entries.find(e => e.household);
+  if (whole) return { entry: whole, household: hh };
+  if (asked && r.entries.length) {
+    const able = people.filter(p => r.entries.some(e => e.people[0].id === p.id))
+      .sort((a, b) => (b.id === hh.primary_donor_id) - (a.id === hh.primary_donor_id) || String(a.name).localeCompare(String(b.name)));
+    const group = able.map(d => { const mine = gifts.filter(g => g.donor_id === d.id); return { d, gifts: mine, ST: statementLines(mine, { year: true, refunded }) }; });
+    return { entry: entryOf(group, hh, today), household: hh };
+  }
+  return { reason: r.entries.length ? "not_combined" : "no_gifts", sentence: `No gifts found for ${year} from anyone in ${hh.name}.`, household: hh };
+}
+
+// The tax year this screen opens on: the year ending now from November, else the one that just ended.
+const defaultYear = today => { const y = Number(String(today).slice(0, 4)), m = Number(String(today).slice(5, 7)); return m >= 11 ? y : y - 1; };
+// The readiness card's season: December 1 to January 31.
+const inSeason = today => ["12", "01"].includes(String(today).slice(5, 7));
+
+module.exports = { planYear, planPerson, planHousehold, assemble, yearGifts, refundParents, REASONS, defaultYear, inSeason, emailOf };

@@ -649,7 +649,7 @@ app.get("/account/tax-summary", requireDonorAccount, wrap(async (req, res) => {
        AND l.account_id = ? AND l.unlinked_at IS NULL
      JOIN orgs o ON o.id = r.org_id
      JOIN portal_settings ps ON ps.org_id = r.org_id AND ps.enabled = true AND ps.network_listed = true
-     WHERE r.voided_at IS NULL ORDER BY r.created_at DESC LIMIT 300`, [acct.id]);
+     WHERE r.voided_at IS NULL AND ${require("../receipts/statementOut").DONOR_MAY_SEE("r")} ORDER BY r.created_at DESC LIMIT 300`, [acct.id]);
   res.json({
     note: "For your records, consult your tax preparer.",
     years: rows.map(r => ({ year: r.year, orgSlug: r.org_slug, orgName: displayNameCase(r.org_name), total: parseFloat(r.total) || 0, gifts: r.gifts })),
