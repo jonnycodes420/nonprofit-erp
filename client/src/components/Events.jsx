@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import RemoveMenu, { removeOne } from "./RemoveMenu";
 import { createPortal } from "react-dom";
 import { apiFetch } from "../api";
+import { sayOnScreen } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { SkeletonBar } from "./Skeleton";
 import { usePeoplePicker } from "../lib/people";
 import { T, interactive, fmtFull, fmtTotal, SC, Pill, Card, PageTitle, Modal, stageName } from "./shared";
@@ -606,7 +607,7 @@ function EventSeating({ eventId }) {
 
   const print = (title, rows) => {
     const w = window.open("", "_blank");
-    if (!w) return;
+    if (!w) { sayOnScreen({ ok: false, sentence: "Your browser blocked the print window. Allow pop-ups for Steward and try again." }); return; }
     w.document.write(`<title>${title}</title><style>
       body{font-family:'DM Sans',system-ui,sans-serif;color:#0F1A12;padding:28px}
       h1{font-family:Georgia,serif;font-weight:400;font-size:26px;margin:0 0 4px}

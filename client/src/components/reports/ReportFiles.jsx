@@ -13,8 +13,7 @@ export function ReportFiles({ id, name, fileQs, btnStyle }) {
   const get = async kind => {
     setBusy(kind); setSaid(null);
     const path = `/saved-reports/${encodeURIComponent(id)}/${kind}${fileQs ? "?" + fileQs : ""}`;
-    try { setSaid({ ok: true, ...(await downloadFile(path, `${name || "report"}.${kind}`)) }); }
-    catch (e) { setSaid({ ok: false, sentence: e.message }); }
+    await downloadFile(path, `${name || "report"}.${kind}`, { say: setSaid });
     setBusy(null);
   };
   const label = kind => busy === kind ? `Making the ${kind.toUpperCase()}…` : kind.toUpperCase();

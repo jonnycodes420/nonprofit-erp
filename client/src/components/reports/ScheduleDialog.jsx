@@ -6,7 +6,8 @@
 // exact PDF that will be attached (the server's own preview, the same
 // builder the send uses) and lists what went to whom. Remove has Undo.
 import { useEffect, useState } from "react";
-import { apiFetch, API, getToken } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, Modal } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { offerUndo } from "../EditHistory";
@@ -20,13 +21,7 @@ const hourWords = h => (h === 0 ? "Midnight" : h === 12 ? "Noon" : h < 12 ? `${h
 const FREQ_WORDS = { weekly: "Weekly", monthly: "Monthly", quarterly: "Quarterly (Jan, Apr, Jul, Oct)" };
 
 // The preview is fetched with the session and opened as a file: never a link that opens data without one.
-async function openPreview(path) {
-  const r = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${getToken()}` } });
-  if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || "The preview did not open."); }
-  const url = URL.createObjectURL(await r.blob());
-  window.open(url, "_blank", "noopener");
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
+const openPreview = path => downloadFile(path, "the preview", { open: true });
 
 export function ScheduleButton({ target, label = "Send on a schedule", style, onClosed }) {
   const [open, setOpen] = useState(false);
@@ -70,7 +65,7 @@ export function ScheduleDialog({ target, onClose }) {
                 {s.sends.map((x, i) => <div key={i}>Sent {new Date(x.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} to {x.sentTo.join(", ")}{x.held.length ? `. Not sent to ${x.held.map(h => `${h.email} (${h.reason})`).join(", ")}` : ""}.</div>)}
               </div>}
               <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-                <button type="button" style={GHOST} onClick={() => openPreview(`/report-schedules/${encodeURIComponent(s.id)}/preview.pdf`).catch(e => setErr(e.message))}>Preview the PDF</button>
+                <button type="button" style={GHOST} onClick={() => openPreview(`/report-schedules/${encodeURIComponent(s.id)}/preview.pdf`)}>Preview the PDF</button>
                 <button type="button" style={GHOST} onClick={() => setEditing(s)}>Change</button>
                 <button type="button" style={{ ...GHOST, color: T.ink, borderColor: T.bg3 }} onClick={() => remove(s)}>Remove</button>
               </div>
@@ -133,7 +128,7 @@ function ScheduleForm({ target, data, schedule, onDone, onCancel }) {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button type="button" data-testid="schedule-save" disabled={busy || !dayOk || !recipients.trim()} style={{ ...BTN, opacity: busy || !dayOk || !recipients.trim() ? 0.6 : 1 }} onClick={save}>{busy ? "Saving…" : "Save the schedule"}</button>
         <button type="button" data-testid="schedule-preview" style={GHOST}
-          onClick={() => openPreview(`/report-schedules/preview.pdf?target=${encodeURIComponent(target)}&frequency=${frequency}`).catch(e => setErr(e.message))}>Preview the PDF</button>
+          onClick={() => openPreview(`/report-schedules/preview.pdf?target=${encodeURIComponent(target)}&frequency=${frequency}`)}>Preview the PDF</button>
         <button type="button" style={{ ...GHOST, color: T.ink, borderColor: T.bg3 }} onClick={onCancel}>Cancel</button>
       </div>
     </div>

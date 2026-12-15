@@ -175,8 +175,8 @@ export function AttachmentChips({ files = [], canRemove = false, onRemoved }) {
       {files.map(f => (
         <span key={f.id} style={{ display: "inline-flex", alignItems: "center", gap: 8, border: "1px solid " + T.bg3,
           borderRadius: 999, padding: "5px 12px", background: T.bg, fontSize: 13, maxWidth: "100%" }}>
-          <a href={f.url || undefined} download={f.fileName} rel="noreferrer" title={`${f.fileName}, ${fileSize(f.bytes)}`}
-            onClick={e => { e.preventDefault(); if (f.url) downloadFile(f.url, f.fileName).catch(x => window.alert(x.message)); }}
+          <a href={f.url || undefined} rel="noreferrer" title={`${f.fileName}, ${fileSize(f.bytes)}`}
+            onClick={e => { e.preventDefault(); if (f.url) downloadFile(f.url, f.fileName); }}
             style={{ color: T.ink, fontWeight: 600, textDecoration: "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 260 }}>
             {f.fileName}
           </a>

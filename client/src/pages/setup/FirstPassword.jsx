@@ -5,7 +5,8 @@
 // org is ready, one password field (8 characters or more, show/hide), and the order she signed. "Skip for now"
 // is allowed once; after it, /setup carries a brass line with the same field until she sets one.
 import { useCallback, useEffect, useState } from "react";
-import { apiFetch, API } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "../../components/shared";
 
 const SERIF = "'DM Serif Display',Georgia,serif";
@@ -49,14 +50,7 @@ function PasswordField({ onSaved, label, min = 8, testid, button = "Set password
   );
 }
 
-async function downloadPdf(number) {
-  const r = await fetch(`${API}/onboard/order.pdf`, { headers: { Authorization: "Bearer " + localStorage.getItem("npe_token") } });
-  if (!r.ok) return;
-  const url = URL.createObjectURL(await r.blob());
-  const el = document.createElement("a");
-  el.href = url; el.download = `${number || "steward-order"}-signed.pdf`; el.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
+const downloadPdf = number => downloadFile("/onboard/order.pdf", `${number || "steward-order"}-signed.pdf`);
 
 // The mockup's screen 3: the whole page, before setup.
 export function Welcome({ data, onDone }) {

@@ -6,6 +6,7 @@
 // a merge can be undone for 30 days.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, API, getToken } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, Card, Modal } from "./shared";
 import { displayDate } from "../../../shared/displayDate.js";
 import { countLabel } from "../../../shared/countWords.js";
@@ -808,16 +809,8 @@ function MovedPanel({ onDone, isReadOnly, note, demo = false }) {
   const [busy, setBusy] = useState(false);
   const load = () => apiFetch("/data-health/ncoa/moves").then(r => { setMoves(r.moves); setSel(new Set()); }).catch(e => setMsg(e.message));
   useEffect(() => { load(); }, []);
-  const download = async () => {
-    const r = await fetch(`${API}/data-health/ncoa/file`, { headers: { Authorization: `Bearer ${getToken()}` } });
-    if (!r.ok) { setMsg("The file couldn't be prepared."); return; }
-    const blob = await r.blob();
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `address-update-file-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setMsg(`File prepared with ${plural(Number(r.headers.get("X-Row-Count") || 0), "mailable address", "mailable addresses")}. Send it to your provider, then bring their results back here.`);
-  };
+  const download = () => downloadFile("/data-health/ncoa/file", `address-update-file-${new Date().toISOString().slice(0, 10)}.csv`, { say: r => setMsg(r.sentence),
+    words: (_, r) => `File prepared with ${plural(Number(r.headers.get("X-Row-Count") || 0), "mailable address", "mailable addresses")}. Send it to your provider, then bring their results back here.` });
   const fileInput = useRef(null);
   const importText = async (filename, text) => {
     const r = await apiFetch("/data-health/ncoa/results", { method: "POST", body: JSON.stringify({ filename, text }) });

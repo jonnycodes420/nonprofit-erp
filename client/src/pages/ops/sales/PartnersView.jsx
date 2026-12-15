@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../../api";
 import DateInput from "../../../components/inputs/LazyDateInput";
-import { INK, CREAM, card, h2, says, btn, quiet, box, link, brassTag, usd, dayWords, downloadCsv } from "./salesBits";
+import { INK, CREAM, card, h2, says, btn, quiet, box, link, brassTag, usd, dayWords, downloadFile } from "./salesBits";
 import PartnerReferrals from "./PartnerReferrals";
 
 const KINDS = [["finder", "Finder"], ["closer", "Closer"], ["reseller", "Reseller"], ["custom", "Custom"]];
@@ -111,7 +111,7 @@ function PartnerPage({ id, back, open }) {
     </section>
     <section style={card}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}><h2 style={{ ...h2, flex: 1 }}>Payout ledger</h2>
-        <button type="button" style={quiet} onClick={() => downloadCsv(`/ops/sales/statement/${id}`, `partner-statement.csv`).catch(e => setMsg(e.message))} data-partner-statement="1">Statement CSV</button></div>
+        <button type="button" style={quiet} onClick={() => downloadFile(`/ops/sales/statement/${id}`, `partner-statement.csv`)} data-partner-statement="1">Statement CSV</button></div>
       <p style={says}>{d.sentences.ledger}</p>
       <Ledger rows={d.ledger} reload={load} />
     </section>

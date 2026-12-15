@@ -17,7 +17,7 @@
 // Every number is a number a board can define. That is the whole rule, and it
 // is why "stewardship debt" is not on any of them.
 import { useEffect, useState } from "react";
-import { apiFetch, API } from "../api";
+import { apiFetch } from "../api";
 import { T, Spin, activeMark } from "./shared";
 import { makeT } from "../../../shared/vocabulary";
 import { displayDate } from "../../../shared/displayDate";
@@ -412,16 +412,8 @@ export function Dashboards({ data, onNavigate, dashKey }) {
   const openPerson = id => { if (id && onNavigate) onNavigate("donors", { selectDonorId: id }); };
 
   async function exportPdf() {
-    // The PDF is fetched, not linked: it rides the same Authorization header
-    // as every other read, so a board packet is never a URL somebody can pass
-    // around without a session.
-    const r = await fetch(`${API}/dashboards/${key}/pdf`, { headers: { Authorization: "Bearer " + localStorage.getItem("npe_token") } });
-    if (!r.ok) return;
-    const blob = await r.blob();
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${key}-${board?.asOf || "dashboard"}.pdf`;
-    document.body.appendChild(a); a.click(); a.remove();
+    // HOUSE-2 item 3: it dropped a refusal with `if (!r.ok) return` and said nothing either way, the deck's old fault.
+    await downloadFile(`/dashboards/${key}/pdf`, `${key}-${board?.asOf || "dashboard"}.pdf`);
   }
 
   // REPORTS-6 item 3 · THE BOARD DECK IN ONE CLICK: 16:9, one figure a page, footing to this view.
@@ -429,11 +421,8 @@ export function Dashboards({ data, onNavigate, dashKey }) {
   const [deckSaid, setDeckSaid] = useState(null);   // SAFE-5 item 3: { ok, sentence, url, name } after each press
   async function makeDeck() {
     setDeckBusy(true); setDeckSaid(null);
-    try {
-      const d = await downloadFile("/board-deck/pdf", `board-deck-${board?.asOf || "today"}.pdf`);
-      setDeckSaid({ ok: true, ...d });
-    } catch (e) { setDeckSaid({ ok: false, sentence: e.message || "The deck was not made." }); }
-    finally { setDeckBusy(false); }
+    await downloadFile("/board-deck/pdf", `board-deck-${board?.asOf || "today"}.pdf`, { say: setDeckSaid });
+    setDeckBusy(false);
   }
 
   const asOf = board ? (board.asOfLabel || displayDate(board.asOf)) : "";

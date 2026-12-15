@@ -10,7 +10,8 @@
 //
 // Moved out of DonorProfile.jsx (at its size cap) as one hook and two parts.
 import { useEffect, useRef, useState } from "react";
-import { API, apiFetch, getToken } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../../lib/domainError";
 import { T, fmtFull } from "../shared";
 import { receiptOffered } from "../../../../shared/giftWords.js";   // FEEL-1
@@ -71,16 +72,8 @@ export function useReceipts(donor, gifts, open = true) {
     } catch (e) { setReceiptNote(n => ({ ...n, [receiptId]: (e && e.sentence) || errorMessage(e, "The receipt was not voided.") })); }
     setReceiptBusyId(null);
   };
-  const downloadReceiptPdf = async (receiptId, filenameHint) => {
-    try {
-      const resp = await fetch(`${API}/receipts/${receiptId}/pdf`, { headers: { Authorization: `Bearer ${getToken()}` } });
-      if (!resp.ok) throw new Error("Could not download receipt");
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a"); a.href = url; a.download = String(filenameHint).replace(/\.pdf$/, "") + ".pdf";
-      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-    } catch (e) { setReceiptNote(n => ({ ...n, [receiptId]: errorMessage(e, "Could not download it.") })); }
-  };
+  const downloadReceiptPdf = (receiptId, filenameHint) => downloadFile(`/receipts/${receiptId}/pdf`, String(filenameHint).replace(/\.pdf$/, "") + ".pdf",
+    { say: r => setReceiptNote(n => ({ ...n, [receiptId]: r.sentence })) });
 
   // ── The year-end statement ──
   const thisYear = new Date().getFullYear();

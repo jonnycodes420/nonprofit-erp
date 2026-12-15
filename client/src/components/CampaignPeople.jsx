@@ -8,7 +8,8 @@
 // figure's rows as a file (GET /figures/:source/export.csv). Every number is a
 // <Figure> with its source and its sentence, and opens its rows.
 import { useState } from "react";
-import { apiFetch, API, authHeaders } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "./shared";
 import { Figure } from "./Figure";
 import { useLiveRead } from "../lib/liveRead";
@@ -59,14 +60,7 @@ export function CampaignPeople({ g }) {
     { key: "donors", label: "Each donor and what they gave in all", source: "campaign-donors", params: { campaign: id }, file: "donors" },
     { key: "new", label: "Donors new to you through it", source: "appeal-why", params: { campaign: id, part: "newcomers" }, file: "new-donors" },
   ];
-  const download = async r => {
-    setNote("");
-    const res = await fetch(`${API}/figures/${r.source}/export.csv?${qs(r.params)}`, { headers: authHeaders() }).catch(() => null);
-    if (!res || !res.ok) { setNote("That file could not be made. Try again in a minute."); return; }
-    const url = URL.createObjectURL(await res.blob()), a = document.createElement("a");
-    a.href = url; a.download = `${String(g.name || "campaign").replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${r.file}.csv`;
-    document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-  };
+  const download = r => downloadFile(`/figures/${r.source}/export.csv?${qs(r.params)}`, `${String(g.name || "campaign").replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${r.file}.csv`, { say: x => setNote(x.sentence) });
   return (
     <div data-testid="campaign-people" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 16 }}>
       <People title="Top donors" testid="campaign-top-donors" fig={top} source={topSrc} label={`Donors · ${g.name}`}

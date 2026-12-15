@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { apiFetch, API, getToken } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import IssuedReceipts from "./IssuedReceipts";   // TRUTH-3: every issued receipt
 import { errorMessage } from "../../lib/domainError";
 import { askConfirm } from "../ConfirmDialog";
@@ -76,14 +77,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
 
   async function downloadPreview(){
     setPreviewLoading(true);
-    try{
-      const resp=await fetch(`${API}/receipts/preview`,{headers:{Authorization:`Bearer ${getToken()}`}});
-      if(!resp.ok)throw new Error("Could not generate preview");
-      const blob=await resp.blob();
-      const url=URL.createObjectURL(blob);
-      window.open(url,"_blank");
-      setTimeout(()=>URL.revokeObjectURL(url),10000);
-    }catch(e){ alert(errorMessage(e, "Could not generate preview")); }
+    await downloadFile("/receipts/preview","the sample receipt",{open:true});
     setPreviewLoading(false);
   }
 

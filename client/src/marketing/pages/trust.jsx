@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { Hero, FaqS, FinalCta } from "../lib";
 import { API } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { SUBPROCESSORS, WHEN_WORDS } from "../../../../shared/subprocessors.js";
 
 // HONEST-4 item 1: a line with nothing real to measure (no live connection in a real org) shows no
@@ -111,13 +112,7 @@ export function Dpa() {
     const tok = (() => { try { return localStorage.getItem("npe_token"); } catch { return null; } })();
     fetch(`${API}/legal/dpa`, { headers: tok ? { Authorization: "Bearer " + tok } : {} }).then(r => r.json()).then(setD).catch(() => setD({ published: false }));
   }, []);
-  const pdf = async () => {
-    const tok = (() => { try { return localStorage.getItem("npe_token"); } catch { return null; } })();
-    const r = await fetch(`${API}/legal/dpa.pdf`, { headers: tok ? { Authorization: "Bearer " + tok } : {} });
-    if (!r.ok) return;
-    const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
-    a.href = url; a.download = "steward-data-processing-agreement.pdf"; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-  };
+  const pdf = () => downloadFile("/legal/dpa.pdf", "steward-data-processing-agreement.pdf");
   return <>
     <Hero eyebrow="Security and trust" crumbs={[["Why Steward"], ["Security and trust", "/security"], ["Data processing agreement"]]} h="Data processing <b>agreement.</b>"
       lede={d && d.sections ? (d.draft ? `${d.label}. Not published.` : "The terms under which Steward processes your organization's data.") : "The terms under which Steward will process your organization's data."} noCta />

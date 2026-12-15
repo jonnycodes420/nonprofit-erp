@@ -3,7 +3,8 @@
 // so every hook runs in the same order. Nothing it does changed.
 // Tests read it through readSource("client/src/components/DonorProfile.jsx").
 import { useState, useRef, useEffect, useCallback } from "react";
-import { apiFetch, API, getToken } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { useBeforeMeeting } from "../BeforeYourMeeting";
 import { useScores } from "../ScoreWhy";
 import { useCanMajorGifts } from "../../lib/majorGifts";
@@ -70,15 +71,7 @@ export function useProfileRecord({ donor, onSelectRelatedDonor, onClose, onInter
   const [eraseWord,setEraseWord]=useState("");
   const [eraseBusy,setEraseBusy]=useState(false);
   const [eraseMsg,setEraseMsg]=useState("");
-  const exportPersonData=async()=>{
-    try{
-      const r=await fetch(`${API}/donors/${donor.id}/export-data`,{headers:{Authorization:`Bearer ${getToken()}`}});
-      if(!r.ok)throw new Error("export failed");
-      const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");
-      a.href=url;a.download=`${(donor.name||"person").replace(/[^a-z0-9]+/gi,"-").toLowerCase()}-data.json`;
-      document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
-    }catch{ window.alert("The export did not download. Try again."); }
-  };
+  const exportPersonData=()=>downloadFile(`/donors/${donor.id}/export-data`,`${(donor.name||"person").replace(/[^a-z0-9]+/gi,"-").toLowerCase()}-data.json`);
   const erasePerson=async()=>{
     setEraseBusy(true);setEraseMsg("");
     try{ const r=await apiFetch(`/donors/${donor.id}/erase`,{method:"POST",body:JSON.stringify({confirm:"ERASE"})}); setEraseMsg(r.sentence); onInteractionAdded&&onInteractionAdded(); setTimeout(()=>onClose&&onClose(),1800); }

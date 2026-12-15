@@ -9,6 +9,7 @@
 // buildWorkbookSubmission — the screen cannot disagree with the write.
 import { useState, useMemo, useEffect } from "react";
 import { apiFetch } from "../api";
+import { saveFile } from "../lib/saveFile";   // HOUSE-2: it always says what happened
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { rethrowProgrammerError, errorMessage } from "../lib/domainError";
 import { T, Spin } from "./shared";
@@ -38,10 +39,7 @@ const fmt$ = n => "$" + Number(n || 0).toLocaleString(undefined, { minimumFracti
 function downloadCsv(name, rows, cols) {
   const esc = v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const text = [cols.join(","), ...rows.map(r => cols.map(c => esc(r[c])).join(","))].join("\n");
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
-  const a = document.createElement("a");
-  a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  saveFile(text, name);
 }
 
 // ONE reason vocabulary, used by the pre-write summary AND the receipt — the

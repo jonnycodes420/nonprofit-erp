@@ -16,7 +16,8 @@ import { offerUndo } from "./EditHistory";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import { Figure } from "./Figure";
 import { useState, useEffect } from "react";
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { displayDate } from "../../../shared/displayDate";
@@ -35,17 +36,6 @@ const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadi
 const aboutLink = { background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" };
 const primaryBtn = { background: T.gold500, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer" };
 const newKey = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : String(Date.now()) + Math.random());
-
-// A file behind the login: fetched with the token, handed to the browser as
-// a blob (a plain link cannot carry the Authorization header).
-async function openAuthed(path, filename, { download = false } = {}) {
-  const r = await fetch(API + path, { headers: { Authorization: "Bearer " + getToken() } });
-  if (!r.ok) throw new Error("That file could not be made.");
-  const url = URL.createObjectURL(await r.blob());
-  if (download) { const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); }
-  else window.open(url, "_blank", "noopener");
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
 
 function StatusPill({ status }) {
   return <span style={{ fontSize: 11, fontWeight: 700, color: STATUS_COLOR[status] || T.ink3 }}>{STATUS_LABEL[status] || status}</span>;
@@ -133,7 +123,7 @@ export function MembershipPanel({ donor, isReadOnly, onChanged, bare = false }) 
       {cur && !form && (
         <button style={{ background: "transparent", border: "none", color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", alignSelf: "flex-start", padding: 0 }}
           data-testid="membership-card"
-          onClick={() => openAuthed(`/memberships/${cur.id}/card.pdf`, "member-card.pdf").catch(e => setMsg(errorMessage(e, "The card could not be made.")))}>Member card (PDF)</button>)}
+          onClick={() => downloadFile(`/memberships/${cur.id}/card.pdf`, "member-card.pdf", { open: true })}>Member card (PDF)</button>)}
       {!isReadOnly && cur && cur.expires_on && levels.length > 0 && !form && (
         <button style={{ ...quietBtn, alignSelf: "flex-start" }} data-testid="membership-renew"
           onClick={() => setForm({ renew: true, levelId: levels.some(l => l.id === cur.level_id) ? cur.level_id : levels[0].id, paymentMethod: "", key: newKey() })}>Renew</button>)}
@@ -370,11 +360,11 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
           {!isReadOnly && !adding && (
             <button style={quietBtn} data-testid="member-add" onClick={() => { setMemberMsg(""); setAdding(true); }}>Add a member</button>)}
           <button style={{ ...quietBtn, marginLeft: "auto" }} data-testid="directory-csv"
-            onClick={() => openAuthed("/reports/members-directory?format=csv", "members-directory.csv", { download: true }).catch(e => setMsg(errorMessage(e, "The directory could not be made.")))}>Directory CSV</button>
+            onClick={() => downloadFile("/reports/members-directory?format=csv", "members-directory.csv")}>Directory CSV</button>
           {/* HONEST-11 item 1: a PDF of this list, the way a report downloads, in place of the browser's print flow. */}
           <button style={quietBtn} data-testid="members-pdf"
             onClick={() => { const qs = new URLSearchParams(); if (status) qs.set("status", status); if (sort === "expiry_desc") qs.set("sort", "expiry_desc");
-              openAuthed("/memberships/list.pdf?" + qs.toString(), "members.pdf", { download: true }).catch(e => setMemberMsg(errorMessage(e, "The PDF could not be made."))); }}>Download PDF</button>
+              downloadFile("/memberships/list.pdf?" + qs.toString(), "members.pdf"); }}>Download PDF</button>
           <select value={sort} onChange={e => setSort(e.target.value)} style={inp} aria-label="Sort by expiry">
             <option value="expiry_asc">Expiring soonest</option><option value="expiry_desc">Expiring latest</option>
           </select>

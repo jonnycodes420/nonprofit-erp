@@ -10,6 +10,7 @@
 // which is the "volunteers who give" view and says who has never given.
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { apiFetch } from "../api";
+import { saveFile } from "../lib/saveFile";   // HOUSE-2: it always says what happened
 import { T, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { displayDate } from "../../../shared/displayDate";
@@ -126,8 +127,7 @@ export function VolunteerListView({ isReadOnly, coordinator, onOpenPerson, initi
     const head = ["Name", ...shownCols.map(c => c[1])];
     const cell = v => { const t = v == null ? "" : String(v); const g = /^[=+\-@]/.test(t) ? "'" + t : t; return /[",\n\r]/.test(g) || g !== t ? `"${g.replace(/"/g, '""')}"` : g; };
     const lines = [head.map(cell).join(","), ...list.map(r => [r.name, ...shownCols.map(([k]) => r[k] ?? "")].map(cell).join(","))];
-    const b = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv" });
-    const u = URL.createObjectURL(b); const a = document.createElement("a"); a.href = u; a.download = "volunteers.csv"; a.click(); URL.revokeObjectURL(u);
+    saveFile(lines.join("\r\n") + "\r\n", "volunteers.csv");
   };
   const saveCols = next => { setCols(next); try { window.localStorage.setItem(COLS_KEY, JSON.stringify(next)); } catch { /* no storage */ } };
   const cellOf = (r, k) => {

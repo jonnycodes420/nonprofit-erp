@@ -12,7 +12,8 @@
 // Home's Why and What buttons live in AskRail.jsx (ASK-3). `WhyLink` is the
 // small "Why?" a report number carries.
 import { useState, useEffect } from "react";
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, fmtFull } from "./shared";
 import { Figure } from "./Figure";
 import { DonorLink, RecordLink } from "./RecordLink";
@@ -158,15 +159,8 @@ function ShowMeAnswer({ answer, isReadOnly }) {
   };
   const exportCsv = async () => {
     setBusy("export"); setErr("");
-    try {
-      const qs = new URLSearchParams(answer.rules || {});
-      const r = await fetch(`${API}/donors/export/csv?${qs}`, { headers: { Authorization: `Bearer ${getToken()}` } });
-      if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || b.error || "the file could not be built"); }
-      const url = URL.createObjectURL(await r.blob());
-      const a = document.createElement("a"); a.href = url; a.download = `show-me-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-    } catch (x) { setErr("The export did not finish: " + errorMessage(x, "the file could not be built") + "."); }
-    finally { setBusy(""); }
+    await downloadFile(`/donors/export/csv?${new URLSearchParams(answer.rules || {})}`, `show-me-${new Date().toISOString().slice(0, 10)}.csv`);
+    setBusy("");
   };
   const rows = answer.rows || [];
   return (

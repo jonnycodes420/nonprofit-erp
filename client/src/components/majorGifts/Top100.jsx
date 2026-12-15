@@ -8,7 +8,8 @@
 //
 // Every figure here is the server's (GET /top100). Nothing is computed here.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { API, apiFetch, getToken } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, fmtFull, EmptyState, Modal, Spin, stageName } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { DonorLink } from "../RecordLink";
@@ -102,15 +103,7 @@ export function Top100View({ isReadOnly, onNavigate }) {
     await apiFetch("/top100", { method: "PATCH", body: JSON.stringify({ name: renaming }) });
     setRenaming(null); await load();
   }, "The name did not save.");
-  const download = () => act(async () => {
-    const res = await fetch(`${API}/top100/export.csv?${qs}`, { headers: { Authorization: `Bearer ${getToken()}` } });
-    if (!res.ok) throw new Error("The file did not download.");
-    const cd = res.headers.get("Content-Disposition") || "";
-    const m = /filename="?([^";]+)"?/i.exec(cd);
-    const url = URL.createObjectURL(await res.blob());
-    const a = document.createElement("a"); a.href = url; a.download = (m && m[1]) || "Top-100.csv";
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
-  }, "The file did not download.");
+  const download = () => downloadFile(`/top100/export.csv?${qs}`, "Top-100.csv", { named: true });
   // The printout is the rows on screen, as a plain table, for a board or coaching meeting.
   const print = () => {
     const w = window.open("", "_blank");

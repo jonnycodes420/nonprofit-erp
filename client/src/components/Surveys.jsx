@@ -3,7 +3,8 @@
 // "Send this survey", which writes drafts for a person to send. Steward sends
 // nothing on its own.
 import { useState, useEffect } from "react";
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, Modal, Spin } from "./shared";
 import { Figure } from "./Figure";
 import { QrCodeBlock, EmbedCodeBlock } from "./ShareBlocks";
@@ -172,12 +173,7 @@ function SurveyBuilder({ initial, orgName, onClose, onSaved }) {
 function SurveyResults({ id, onBack }) {
   const [d, setD] = useState(null);
   useEffect(() => { apiFetch(`/surveys/${id}/results`).then(setD).catch(() => setD(false)); }, [id]);
-  const exportCsv = async () => {
-    const r = await fetch(`${API}/surveys/${id}/export.csv`, { headers: { Authorization: `Bearer ${getToken()}` } });
-    if (!r.ok) return;
-    const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
-    a.href = url; a.download = `${(d && d.survey.slug) || "survey"}-responses.csv`; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-  };
+  const exportCsv = () => downloadFile(`/surveys/${id}/export.csv`, `${(d && d.survey.slug) || "survey"}-responses.csv`);
   if (d === null) return <div style={{ padding: 40, textAlign: "center" }}><Spin /></div>;
   if (!d) return <div style={card}>These results could not be loaded. <button style={quiet} onClick={onBack}>Back</button></div>;
   return (

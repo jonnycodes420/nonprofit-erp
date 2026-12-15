@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { API } from "../api";
+import { saveFile, sayOnScreen } from "../lib/saveFile";   // HOUSE-2: it always says what happened
 import {
   money, benchmarkPayload, REPORT_FOOTER, PRIVACY_LINE, TOP_AT_RISK,
 } from "../../../shared/lostAndFound.js";
@@ -356,7 +357,7 @@ export function LostAndFoundAudit({ compact = false, onDone }) {
                 <div data-testid="lf-sent" style={{ fontSize: 15.5, lineHeight: 1.6 }}>
                   Downloading. Nothing about your donors left your computer.
                   <div style={{ marginTop: 14, display: "flex", gap: 10, flexWrap: "wrap" }}>
-                    <button onClick={() => downloadPdf(result, form.organization.trim())}
+                    <button onClick={() => downloadPdf(result, form.organization.trim()).catch(() => sayOnScreen({ ok: false, sentence: "The PDF could not be made. Reload the page and try again." }))}
                       style={{ background: "transparent", color: CREAM, border: `1.5px solid ${CREAM}`, borderRadius: 10,
                                padding: "12px 20px", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
                       Download it again
@@ -625,7 +626,7 @@ async function downloadPdf(result, orgName) {
   doc.setDrawColor(212, 207, 198); doc.line(M, y, W - M, y); nl(20);
   text(REPORT_FOOTER, { size: 10.5, colour: [90, 85, 79], gap: 14 });
 
-  doc.save(`lost-and-found-${(orgName || "audit").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}.pdf`);
+  saveFile(doc.output("blob"), `lost-and-found-${(orgName || "audit").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}.pdf`);
 }
 
 export { TOP_AT_RISK };

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { apiFetch, API } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { isAbort } from "../lib/leaving";   // FLAKE-3's rule, POLISH-9: a read cut off by leaving the page is not an error
 import { T, fmtFull, EmptyState, interactive, Modal, Spin, stageName } from "./shared";
 import { errorMessage } from "../lib/domainError";
@@ -953,17 +954,8 @@ export function BriefPanel({ donorId, donorName, isReadOnly, canWrite }) {
   );
 }
 
-// The PDF needs the Authorization header, so it cannot be a bare link.
-async function downloadBriefPdf(runId, donorName) {
-  const r = await fetch(`${API}/briefs/${runId}/pdf`, { headers: { Authorization: "Bearer " + (localStorage.getItem("npe_token") || "") } });
-  if (!r.ok) return;
-  const blob = await r.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `brief-${String(donorName || "prospect").replace(/[^A-Za-z0-9]+/g, "-").toLowerCase()}.pdf`;
-  document.body.appendChild(a); a.click(); a.remove();
-  URL.revokeObjectURL(url);
+function downloadBriefPdf(runId, donorName) {
+  return downloadFile(`/briefs/${runId}/pdf`, `brief-${String(donorName || "prospect").replace(/[^A-Za-z0-9]+/g, "-").toLowerCase()}.pdf`);
 }
 
 // ── THE MAJOR-GIFTS DASHBOARD (Fundraising → Major gifts) ──────────────────

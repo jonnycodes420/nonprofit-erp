@@ -94,7 +94,7 @@
     "routes/volunteer.js": 5,
     "routes/volunteerScheduling.js": 4,
     "routes/webhooks.js": 21,
-    "routes/why.js": 5,
+    "routes/why.js": 4,
     "server/admin/priceTerms.js": 2,
     "server/admin/sales/customerPrice.js": 4,
     "server/admin/sales/customers.js": 1,

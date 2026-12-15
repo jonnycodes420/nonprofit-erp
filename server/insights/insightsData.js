@@ -37,7 +37,7 @@ async function rowsFor(orgId) {
              LEFT JOIN fin_funds rf ON rf.id = g.fund_id AND rf.org_id = g.org_id AND rf.restricted = true
              LEFT JOIN fin_funds af ON af.id = g.fund_id AND af.org_id = g.org_id
             WHERE g.org_id=? AND COALESCE(g.is_sample,false)=false
-              AND g.refunded_in_full IS NOT TRUE   -- FLOWS-11 (W-1113-Finance-27X): a gift refunded in full is no one's first gift, last gift or ask
+              AND ${require("../../shared/numbers/money").NOT_REFUNDED("g")}   -- FLOWS-11 (W-1113-Finance-27X): a gift refunded in full is no one's first gift, last gift or ask
             `, [orgId]),
     // FIX-60: made_on is the day the pledge was made, as the lapse rule reads it
     // (lapseRule.js), so a pledge made in the last 12 months is giving activity.

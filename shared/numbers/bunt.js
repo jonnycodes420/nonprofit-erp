@@ -14,7 +14,7 @@
 // was in the header (310, $428,081) and not in the list or the group (309,
 // $425,422); SYBUNT was 555 against 554 the same way.
 "use strict";
-const { GIFT, MONEY } = require("./money");
+const { GIFT, KEPT, MONEY } = require("./money");
 
 const gave = (a, span) => `EXISTS (SELECT 1 FROM gifts bg WHERE bg.org_id = ${a}.org_id AND bg.donor_id = ${a}.id AND ${GIFT("bg")} AND ${span})`;
 
@@ -81,8 +81,8 @@ function sybuntSet(orgId, cur) {
                                      FROM gifts bg
                                     WHERE bg.org_id = ? AND ${D} <= ? AND ${MONEY("bg")}
                                     GROUP BY bg.donor_id
-                                   HAVING BOOL_OR(bg.amount > 0 AND ${D} < ? AND bg.refunded_in_full IS NOT TRUE)
-                                      AND NOT BOOL_OR(bg.amount > 0 AND ${D} >= ? AND ${D} <= ? AND bg.refunded_in_full IS NOT TRUE)) p
+                                   HAVING BOOL_OR(${KEPT("bg")} AND ${D} < ?)
+                                      AND NOT BOOL_OR(${KEPT("bg")} AND ${D} >= ? AND ${D} <= ?)) p
                              CROSS JOIN (SELECT ?::text[] AS froms, ?::text[] AS tos) c) b) yr)`,
     args: [cur.from, orgId, cur.to > cur.from ? cur.to : cur.from, cur.from, cur.from, cur.to, froms, tos],
   };

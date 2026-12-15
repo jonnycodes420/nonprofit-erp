@@ -2,32 +2,48 @@
 //
 // Fleet (5 to 6 Dec): "Reports > Board dashboard 'Make the board deck': clicked three times ... shows 'Making
 // the deck...' then reverts, with no dialog, download, toast or saved report." The server made the deck every time
-// (200 on staging); the button kept quiet either way, and a refusal was dropped with `if (!r.ok) return`. The
-// board pack's download (SavedDashboards) is the path that works; the deck and the pack both use this now, and
-// the screen says the outcome in words: the file's name and size with an Open link, or why it was not made.
+// (200 on staging); the button kept quiet either way, and a refusal was dropped with `if (!r.ok) return`.
+// HOUSE-2 item 3: every file the server makes comes down through here, and the outcome always reaches the screen:
+// on the line at its foot (lib/saveFile.js sayOnScreen), or wherever the caller's `say` puts it.
 // FIX-20 Part 0: a private file (a conversation attachment, a grant document) is fetched WITH the session and saved
 // from the bytes. A bare link would carry no session, and the server refuses any file request without one.
-import { API, getToken } from "../api";
+import { API, getToken, SIGNED_OUT_SENTENCE } from "../api";
+import { saveFile, sayOnScreen } from "./saveFile";
 
-const kb = n => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+export { saveFile, sayOnScreen };
 
-// Resolves { name, url, sentence }; throws an Error whose message is the sentence to show.
-export async function downloadFile(path, name = "file") {
-  let r;
+const header = (r, k) => { try { return decodeURIComponent(r.headers.get(k) || ""); } catch { return r.headers.get(k) || ""; } };
+const serverName = r => header(r, "X-Steward-Export-Filename") || (/filename="?([^";]+)"?/i.exec(r.headers.get("Content-Disposition") || "") || [])[1] || "";
+
+async function refusal(r) {
+  const e = await r.json().catch(() => ({}));
+  if (r.status === 401) return SIGNED_OUT_SENTENCE;
+  const own = e.sentence || e.message || (r.status !== 404 && typeof e.error === "string" && /\s/.test(e.error) ? e.error : "");
+  if (own) return own;
+  if (r.status === 404) return "That file is no longer available. Reload the page and try again.";
+  return `Steward could not make the file just now (the server answered ${r.status}). Nothing was saved; try again in a minute.`;
+}
+
+// path: the API path read with this session. Options:
+//   say      where the outcome goes ({ ok, sentence, url, name }); the line at the foot of the screen by default
+//   request  () => Response, for a file that comes back from a write (api.js apiWriteFile)
+//   words    (name, response) => the success sentence, when there is more to say than its name and size
+//   named    true: take the server's name for the file over `name`
+//   open     true: show it in a new tab instead of saving it
+// Resolves { ok, sentence, name, url, size, response } and never throws.
+export async function downloadFile(path, name = "file", { say = sayOnScreen, request, words, named = false, open = false } = {}) {
+  let r, blob;
   const token = getToken();
-  try { r = await fetch(`${API}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }); }
-  catch { throw new Error("Steward could not reach the server, so the file was not made. Check the connection and try again."); }
-  if (!r.ok) {
-    if (r.status === 404) throw new Error("That file is no longer available. Reload the page and try again.");
-    const e = await r.json().catch(() => ({}));
-    throw new Error(e.sentence || e.message || (typeof e.error === "string" && /\s/.test(e.error) ? e.error : "")
-      || `Steward could not make the file just now (the server answered ${r.status}). Nothing was saved; try again in a minute.`);
+  try {
+    try { r = request ? await request() : await fetch(`${API}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }); }
+    catch (e) { throw new Error((request && e && (e.sentence || e.message)) || "Steward could not reach the server, so the file was not made. Check the connection and try again."); }
+    if (!r.ok) throw new Error(await refusal(r));
+    try { blob = await r.blob(); }
+    catch { throw new Error("The connection dropped before the whole file arrived, so nothing was saved. Try again."); }
+  } catch (e) {
+    const out = { ok: false, name, sentence: e.message };
+    say(out);
+    return out;
   }
-  const blob = await r.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);   // the Open link works for ten minutes
-  return { name, url, sentence: `Downloaded ${name} (${kb(blob.size)}). If your browser kept it, it is in your downloads.` };
+  return { ...saveFile(blob, (named && serverName(r)) || name, { say, open, words: words && (n => words(n, r)) }), response: r };
 }

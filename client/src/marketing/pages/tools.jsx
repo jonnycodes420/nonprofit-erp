@@ -10,6 +10,7 @@ import { SRC, SRC_ALL } from "../data/research";
 import { PILLAR, GIFT_TERMS } from "../data/messaging";
 import { RETENTION_GAP } from "../../../../shared/sources.js";
 import { SkeletonCards } from "../../components/Skeleton";
+import { saveFile } from "../../lib/saveFile";   // HOUSE-2: it always says what happened
 import AMOUNT_READER from "../../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
 
 // FIX-13 · the page runs the audit. It used to promise "run the free audit"
@@ -335,11 +336,7 @@ const csvCell = v => {
 };
 function downloadCsv(name, head, lines) {
   const text = [head, ...lines].map(r => r.map(csvCell).join(",")).join("\r\n");
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url; a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveFile(text, name);
 }
 
 // Twelve rows, dated against the year the button is pressed in, so the

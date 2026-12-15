@@ -13,6 +13,7 @@
 // §3 Old ids still work: an email template with a 12-hex id loads, and a
 //    widget with an 8-hex id keeps it.
 // §4 The arch-check's short-ids rule goes red on a planted uuid().slice(0, 8).
+// §5 HOUSE-2: the arch-check's one-gift-rule, silent-download and census rules each go red on the defect planted for it.
 
 "use strict";
 
@@ -139,6 +140,33 @@ async function reset() {
       red.code === 1 && /✗ short-ids/.test(red.out) && /routes\/planted\.js/.test(red.out), red.out);
     const red2 = plant(`const id = "th_" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);\n`);
     ok("§4 …and so does a dash-stripped UUID cut to 10 hex", red2.code === 1 && /✗ short-ids/.test(red2.out), red2.out);
+
+    // §5 HOUSE-2 items 2, 3 and 5: each new rule of the ratchet, given the defect it was written for.
+    const CLEAN = `module.exports = {};\n`;
+    const red5 = (what, rule, names, files) => {
+      for (const [f, body] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true }); fs.writeFileSync(path.join(tmp, f), body); }
+      const r = plant(CLEAN);
+      ok(`§5 ${what}`, r.code === 1 && new RegExp(`✗ ${rule}`).test(r.out) && names.every(n => r.out.includes(n)), r.out);
+      for (const f of Object.keys(files)) fs.rmSync(path.join(tmp, f));
+      const back = plant(CLEAN);
+      ok(`§5 …and ${rule} is green again without it`, back.code === 0 && new RegExp(`✓ ${rule}`).test(back.out), back.out);
+    };
+    red5("a second GIFT, planted, turns money-predicates red and names the file", "money-predicates", ["server/donors/second.js"],
+      { "server/donors/second.js": "const GIFT = (g = \"g\") => `(${g}.amount > 0)`;\nmodule.exports = { GIFT };\n" });
+    red5("the SQL that decides which gift rows count, copied into a query, turns it red", "money-predicates", ["routes/copied.js"],
+      { "routes/copied.js": "const q = `SELECT COUNT(g.id) FILTER (WHERE g.refunded_in_full IS NOT TRUE) FROM gifts_view g`;\n" });
+    // The board deck's button as it was until SAFE-5 (the fleet: "then reverts, with no dialog, download, toast").
+    const OLD_DECK = [
+      "export default function Deck({ board }) {", "  async function makeDeck() {", "    setDeckBusy(true);", "    try {",
+      "      const r = await fetch(`${API}/board-deck/pdf`, { headers: { Authorization: \"Bearer \" + localStorage.getItem(\"npe_token\") } });",
+      "      if (!r.ok) return;", "      const a = document.createElement(\"a\");", "      a.href = URL.createObjectURL(await r.blob());",
+      "      a.download = `board-deck-${board?.asOf || \"today\"}.pdf`;", "      document.body.appendChild(a); a.click(); a.remove();",
+      "    } finally { setDeckBusy(false); }", "  }", "  return <button onClick={makeDeck}>Make the board deck</button>;", "}", ""].join("\n");
+    red5("the board deck's old code turns silent-downloads red and names the file", "silent-downloads", ["client/src/components/Deck.jsx"], { "client/src/components/Deck.jsx": OLD_DECK });
+    red5("so does a download whose `say` drops what happened", "silent-downloads", ["client/src/components/Hush.jsx"],
+      { "client/src/components/Hush.jsx": "export const get = () => downloadFile(\"/x.csv\", \"x.csv\", { say: () => {} });\n" });
+    red5("a figure module the census doesn't list turns figure-census red and names it", "figure-census", ["shared/numbers/orphan.js"],
+      { "shared/numbers/orphan.js": "module.exports = { ORPHAN: () => 1 };\n", "shared/numberCensus.js": "export const FIGURE_MODULES = {\n};\n" });
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 
   await reset();

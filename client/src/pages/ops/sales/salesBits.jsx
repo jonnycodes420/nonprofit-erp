@@ -2,7 +2,7 @@
 // and days, the inline field editor every record page and list uses, and the
 // CSV download (the export is a file, not JSON).
 import { useState } from "react";
-import { API, getToken } from "../../../api";
+
 import DateInput from "../../../components/inputs/LazyDateInput";
 
 export const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
@@ -22,15 +22,8 @@ export const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(
 export const whenWords = t => { if (!t) return "–"; const d = new Date(t); return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; };
 export const TYPE_WORDS = { org: "Organization", contact: "Contact", deal: "Deal" };
 
-// The export is a CSV file: read with this session, saved by the browser.
-export async function downloadCsv(path, name) {
-  const t = getToken();
-  const res = await fetch(`${API}${path}`, { credentials: "include", headers: t ? { Authorization: `Bearer ${t}` } : {} });
-  if (!res.ok) throw new Error("The export could not be read.");
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
-}
+// The desk's files (an export, a statement, a signed quote): the one download, which always says what happened (HOUSE-2).
+export { downloadFile } from "../../../lib/downloadFile";
 
 // A field's value as words, for a list cell or a read-only line.
 export function showValue(field, v, meta) {

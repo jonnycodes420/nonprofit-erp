@@ -1258,7 +1258,7 @@ None.
 | `POST /home/five/start` | `server/insights/weekFive.js` | the handler itself |
 | `GET /home/moves/handled` | `server/insights/reopenMoves.js` | the handler itself |
 | `GET /insights` | `routes/insights.js` | `server/insights/actionWhy.js` fillWhy()<br>`server/insights/insightsData.js`<br>`server/numbers/screenTotals.js` eventsRaised()<br>→ `server/figures/index.js`, `shared/numbers/ask.js`, `shared/numbers/events.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/tags.js` |
-| `GET /insights/donor/:id` | `routes/insights.js` | `server/insights/insights.js`<br>`server/insights/insightsData.js` insightsForPeople()<br>`server/insights/nextMoveOf.js` nextMoveOf()<br>`server/insights/reviewDecide.js` TYPE_LABEL()<br>→ `shared/numbers/ask.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/lifetime.js`, `shared/numbers/notGiftGroups.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/rhythm.js`, `shared/numbers/scheduled.js`, `shared/numbers/statedAsk.js`, `shared/numbers/tags.js` |
+| `GET /insights/donor/:id` | `routes/insights.js` | `server/insights/insights.js`<br>`server/insights/insightsData.js` insightsForPeople()<br>`server/insights/nextMoveOf.js` nextMoveOf()<br>`server/insights/reviewDecide.js` TYPE_LABEL()<br>→ `shared/numbers/ask.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/notGiftGroups.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/rhythm.js`, `shared/numbers/scheduled.js`, `shared/numbers/statedAsk.js`, `shared/numbers/tags.js` |
 | `POST /insights/link` | `routes/insights.js` | the handler itself |
 | `POST /insights/outcome` | `routes/insights.js` | the handler itself |
 | `POST /insights/outcome/:id/reopen` | `server/insights/reopenMoves.js` | the handler itself |
@@ -1464,7 +1464,7 @@ None.
 | `GET /onboard/first-password` | `server/onboard/firstPassword.js` | the handler itself |
 | `POST /onboard/first-password` | `server/onboard/firstPassword.js` | the handler itself |
 | `POST /onboard/first-password/skip` | `server/onboard/firstPassword.js` | the handler itself |
-| `GET /onboard/first-session` | `server/onboard/firstWinRoutes.js` | `server/insights/insightsData.js` insightsFor()<br>`server/onboard/firstSession.js` active(), read()<br>→ `shared/numbers/ask.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/lastGift.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/tags.js` |
+| `GET /onboard/first-session` | `server/onboard/firstWinRoutes.js` | `server/insights/insightsData.js` insightsFor()<br>`server/onboard/firstSession.js` active(), read()<br>→ `shared/numbers/ask.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/tags.js` |
 | `POST /onboard/first-session/${what}` | `server/onboard/firstWinRoutes.js` | `server/onboard/firstSession.js` mark()<br>→ `shared/numbers/fiscalYear.js`, `shared/numbers/lastGift.js` |
 | `GET /onboard/order.pdf` | `server/onboard/firstPassword.js` | `server/onboard/orderPdf.js` render() |
 | `GET /onboard/preview-eligible` | `server/onboard/verifyRoutes.js` | `server/onboard/staging.js` previewEligible()<br>→ `shared/numbers/scheduled.js` |
@@ -1505,7 +1505,7 @@ None.
 | `GET /ops/onboarding/concierge/:id/file` | `server/onboard/opsConciergeRoutes.js` | the handler itself |
 | `POST /ops/onboarding/concierge/:id/load` | `server/onboard/opsConciergeRoutes.js` | `server/onboard/concierge.js` load()<br>→ `shared/numbers/orgTime.js` |
 | `POST /ops/onboarding/concierge/:id/map` | `server/onboard/opsConciergeRoutes.js` | `server/onboard/concierge.js` firstPass()<br>→ `shared/numbers/orgTime.js` |
-| `GET /ops/onboarding/readouts` | `server/onboard/opsBoardRoutes.js` | `server/insights/insightsData.js` insightsFor()<br>`server/onboard/dayOne.js` readout()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/index.js`, `shared/numbers/ask.js`, `shared/numbers/onboardTotals.js`, `shared/numbers/pledges.js`, `shared/numbers/tags.js` |
+| `GET /ops/onboarding/readouts` | `server/onboard/opsBoardRoutes.js` | `server/insights/insightsData.js` insightsFor()<br>`server/onboard/dayOne.js` readout()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/index.js`, `shared/numbers/ask.js`, `shared/numbers/money.js`, `shared/numbers/onboardTotals.js`, `shared/numbers/pledges.js`, `shared/numbers/tags.js` |
 | `GET /ops/onboarding/stuck` | `server/onboard/opsConciergeRoutes.js` | `server/onboard/stuck.js` list() |
 | `POST /public/order-signin` | `server/onboard/orderSignin.js` | `server/auth/twoFactor.js` issueSession() |
 | `POST /public/order-signin/email` | `server/onboard/orderSignin.js` | `server/shared/publicUrl.js` publicAppUrl() |

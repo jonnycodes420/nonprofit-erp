@@ -12,6 +12,7 @@
 //   3. Your signature: the picture that prints above your name.
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch, apiWriteFile } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import UploadWordLetter from "./UploadWordLetter";
@@ -33,15 +34,6 @@ export function lettersFor(pick) {
 }
 function takePick() {
   try { const v = JSON.parse(sessionStorage.getItem(PICK_KEY) || "null"); sessionStorage.removeItem(PICK_KEY); return v; } catch { return null; }
-}
-
-async function downloadPost(path, body, fallbackName) {
-  const r = await apiWriteFile(path, { body: JSON.stringify(body) }).catch(e => { throw new Error(e.message || "The file could not be made."); });   // FRESH-5: marked printed is a write; it announces
-  const name = (/filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "") || [])[1] || fallbackName;
-  const url = URL.createObjectURL(await r.blob());
-  const a = document.createElement("a"); a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-  return Number(r.headers.get("X-Letters-Printed") || 0);
 }
 
 function GivingLetters({ isReadOnly, templates }) {
@@ -71,8 +63,9 @@ function GivingLetters({ isReadOnly, templates }) {
   useEffect(() => { if (id) doPreview(); else setPreview(null); }, [id, kind, from, to, tplId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const dl = async (what) => {
     setBusy(what); setMsg("");
-    try { const n = await downloadPost(`/letters/giving/${what}`, choice(), `letters.${what}`); setMsg(`Downloaded ${n} ${n === 1 ? "letter" : "letters"}. Nothing was sent and nothing is marked.`); }
-    catch (e) { setMsg(errorMessage(e, "The file could not be made.")); }
+    await downloadFile(null, `letters.${what}`, { named: true, say: r => setMsg(r.sentence),
+      request: () => apiWriteFile(`/letters/giving/${what}`, { body: JSON.stringify(choice()) }),   // FRESH-5: through api.js's write path; it announces
+      words: (_, r) => { const n = Number(r.headers.get("X-Letters-Printed") || 0); return `Downloaded ${n} ${n === 1 ? "letter" : "letters"}. Nothing was sent and nothing is marked.`; } });
     setBusy("");
   };
   const mark = async () => {

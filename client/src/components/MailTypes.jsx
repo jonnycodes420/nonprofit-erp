@@ -11,7 +11,8 @@
 // decides everything (routes/mailTypes.js); this file asks and shows.
 import { useEffect, useState } from "react";
 import { T, Modal, SectionLabel } from "./shared";
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch, API } from "../api";
+import { downloadFile } from "../lib/downloadLater";   // HOUSE-2: it always says what happened
 import { useMailTypes, setMailType, reloadMailTypes } from "../lib/mailTypes";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 // PERF-2: the confirm dialog loads when one is asked (it mounts itself), not with Home.
@@ -260,11 +261,9 @@ export function GoingOut({ onNavigate, isReadOnly, data: given, orgPath = "" }) 
             {(data.types || []).map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
           </select>
           <DateInput aria-label="From" value={from} onChange={e => setFrom(e.target.value)} style={{ ...quiet, fontWeight: 600 }} />
-          {!given && <a href={`${API}/going-out/sent.csv${q() ? "?" + q() : ""}`} onClick={async e => {
+          {!given && <a href={`${API}/going-out/sent.csv${q() ? "?" + q() : ""}`} onClick={e => {
             e.preventDefault();
-            const r = await fetch(`${API}/going-out/sent.csv${q() ? "?" + q() : ""}`, { headers: { Authorization: "Bearer " + (getToken() || "") } }).catch(() => null);
-            if (!r || !r.ok) { setMsg("The file could not be made."); return; }
-            const url = URL.createObjectURL(await r.blob()); const a = document.createElement("a"); a.href = url; a.download = "steward-sent.csv"; a.click(); URL.revokeObjectURL(url);
+            downloadFile(`/going-out/sent.csv${q() ? "?" + q() : ""}`, "steward-sent.csv");
           }} style={{ ...linkBtn, fontSize: 12.5 }}>Export CSV</a>}
         </div>
         {!data.sent.length && <div style={help}>Nothing has gone on its own yet.</div>}

@@ -19,8 +19,7 @@ export function MaterialName({ m, onView }) {
   const open = async () => {
     if (!m.has_file) { onView(m); return; }
     setBusy(true); setSaid(null);
-    try { setSaid({ ok: true, ...(await downloadFile(`/materials/${encodeURIComponent(m.id)}/file`, m.file_name || "file")) }); }
-    catch (e) { setSaid({ ok: false, sentence: e.message }); }
+    await downloadFile(`/materials/${encodeURIComponent(m.id)}/file`, m.file_name || "file", { say: setSaid });
     setBusy(false);
   };
   return <>

@@ -1,10 +1,10 @@
 import { MeetingsByStaffCard } from "./MovesPanels";
 import { useState, useEffect } from "react";
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { T, fmtFull, Card, EmptyState, PageTitle, StartHere, activeMark } from "./shared";
 import { ReportTable, ReportRunView, BuilderView } from "./ReportBuilder";
-import { errorMessage } from "../lib/domainError";
 import { resolveReportId, railGroups, reportLabel, isTabReport, BUILD_ID, PDF_TWIN, filterRail, groupOfReport, collapseKey, isDashboard, dashKeyOf, isSavedDashboard, savedDashIdOf, SDASH_PREFIX, BOARD_PACK_ID, NEW_DASH_ID, STORED_REPORTS_ID, WHAT_WORKED_ID, YOUR_DASH_ID, DEFAULT_REPORT } from "../lib/reportsRail";
 import { YourDashboard } from "./reports/YourDashboard";   // REPORTS-6 item 4
 import { ReportActions } from "./reports/ReportActions";   // REPORTS-6 item 2
@@ -444,16 +444,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   async function fetchFile(path, name) {
     setDownloading(true);
-    try {
-      const r = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${getToken()}` } });
-      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || "Download failed"); }
-      const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = name;
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    } catch (e) { alert(errorMessage(e, "Download failed")); }
+    await downloadFile(path, name);
     setDownloading(false);
   }
   function downloadCsv() {

@@ -7,7 +7,8 @@
 // figure that opens its rows). Bring in more from here: the old-reports wizard,
 // or one spreadsheet as a board report. Taking one off offers Undo.
 import { useState, useEffect } from "react";
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { offerUndo } from "./EditHistory";
@@ -21,13 +22,7 @@ const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 
 const day = iso => { try { return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); } catch { return ""; } };
 export const OLD_REPORTS_EVENT = "steward-old-reports";
 
-async function download(id, name) {
-  const r = await fetch(`${API}/sheets/${encodeURIComponent(id)}/file`, { headers: { Authorization: "Bearer " + getToken() } });
-  if (!r.ok) throw new Error("The original file could not be fetched.");
-  const url = URL.createObjectURL(await r.blob());
-  const a = document.createElement("a"); a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
+const download = (id, name) => downloadFile(`/sheets/${encodeURIComponent(id)}/file`, name);
 
 export default function StoredReports({ onNavigate }) {
   const [list, setList] = useState(null);
@@ -99,7 +94,7 @@ export default function StoredReports({ onNavigate }) {
                   {r.kind === "old_report" && checking !== r.id && <CheckStatus check={r.check} />}
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
                     {r.kind === "old_report" && !r.scanned && <button type="button" style={btn(checking !== r.id)} data-testid="stored-check" onClick={() => setChecking(checking === r.id ? null : r.id)}>{checking === r.id ? "Close the check" : "See the check"}</button>}
-                    <button type="button" style={{ ...btn(false), maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }} data-testid="stored-file" onClick={() => download(r.id, r.fileName).catch(e => setMsg(e.message))}>{r.fileName}</button>
+                    <button type="button" style={{ ...btn(false), maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }} data-testid="stored-file" onClick={() => download(r.id, r.fileName)}>{r.fileName}</button>
                     {!r.scanned && <button type="button" style={btn(false)} onClick={() => show(r.id)}>{open && open.id === r.id ? "Close the table" : "Open the table"}</button>}
                     <button type="button" style={btn(false)} onClick={() => remove(r)}>Take off</button>
                   </div>

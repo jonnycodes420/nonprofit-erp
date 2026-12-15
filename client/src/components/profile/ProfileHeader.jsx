@@ -107,7 +107,7 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
   const [deceasedOpen,setDeceasedOpen]=useState(null);   // PEOPLE-1: "mark" or "undo"
   const [moreOpen,setMoreOpen]=useState(null);   // ATLAS-3: "call" or "impact"
   const [exported,setExported]=useState(null);   // ATLAS-4: what the export downloaded, said on screen
-  const exportData=async()=>{ try{ setExported(await downloadPersonData(donor)); }catch(e){ setExported({error:e?.message||"The export did not download. Try again."}); } };
+  const exportData=async()=>{ setExported(await downloadPersonData(donor)); };
   return <>
         <ErasedBanner donor={donor}/>{/* HONEST-11 item 5 */}
         <MergedFromBanner donor={donor} isReadOnly={isReadOnly} onDone={onRecordChanged}/>{/* HOUSEHOLD-1 item 5 */}

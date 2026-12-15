@@ -10,6 +10,7 @@
 // one button that writes, and it runs the normal import (Undo in her Imports).
 import { useEffect, useState } from "react";
 import { apiFetch, API, getToken } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 
 const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
 const card = { background: WHITE, borderRadius: 12, padding: "16px 18px", marginBottom: 16, border: `1px solid ${INK}14` };
@@ -76,7 +77,7 @@ function Job({ j, onChanged }) {
     catch (e) { setMsg((e && e.message) || "Load did not run. Nothing was loaded."); }
     setBusy(false);
   };
-  const download = async () => { try { const f = await fileOf(); const url = URL.createObjectURL(f); const a = document.createElement("a"); a.href = url; a.download = j.fileName; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000); } catch (e) { setMsg(e.message); } };
+  const download = () => downloadFile(`/ops/onboarding/concierge/${encodeURIComponent(j.id)}/file`, j.fileName, { say: r => setMsg(r.sentence) });
   const m = j.mapping;
   return <div data-onb-job={j.id} data-state={j.key} style={{ borderTop: `1px solid ${CREAM}`, padding: "10px 0" }}>
     <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>

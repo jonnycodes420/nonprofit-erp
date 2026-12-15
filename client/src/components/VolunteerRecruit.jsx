@@ -12,6 +12,7 @@
 // sends nothing.
 import { useState, useEffect, useRef, useCallback } from "react";
 import { apiFetch, API } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { useLive } from "../lib/liveRead";   // FRESH-3
 import { T, Modal, Phone } from "./shared";
 import { errorMessage } from "../lib/domainError";
@@ -170,13 +171,7 @@ export function ApplicationsView({ isReadOnly, onOpenPerson, onCount }) {
     catch (e) { setMsg(errorMessage(e, "That did not work.")); }
     setBusy(null);
   };
-  const openFile = (a, qid, name) => {
-    const token = localStorage.getItem("npe_token");
-    fetch(`${API}/volunteer-hub/applications/${a.id}/file/${qid}`, { headers: { Authorization: "Bearer " + token } })
-      .then(r => { if (!r.ok) throw new Error(); return r.blob(); })
-      .then(b => { const u = URL.createObjectURL(b); const el = document.createElement("a"); el.href = u; el.download = name || "file"; el.click(); URL.revokeObjectURL(u); })
-      .catch(() => setMsg("The file did not download."));
-  };
+  const openFile = (a, qid, name) => downloadFile(`/volunteer-hub/applications/${a.id}/file/${qid}`, name || "file");
   if (!data) return <div style={{ fontSize: 13, color: T.ink3, padding: 20 }}>{msg || "Loading…"}</div>;
   return (
     <div data-testid="vol-applications" style={{ display: "flex", flexDirection: "column", gap: 12 }}>

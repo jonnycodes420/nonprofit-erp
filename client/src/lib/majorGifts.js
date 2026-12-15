@@ -6,6 +6,7 @@
 // The GET /me read is lib/majorGiftsAccess.js, shared by every caller.
 import { useEffect, useState } from "react";
 import { apiWriteFile } from "../api";
+import { downloadFile } from "./downloadFile";   // HOUSE-2: it always says what happened
 
 // The one GET /me read lives in lib/majorGiftsAccess.js (ASKS-1: the shell
 // imports it, and this module stays off Home's first look).
@@ -20,16 +21,9 @@ export function useCanMajorGifts() {
 
 // A POST that answers with a file (the screening file): fetched with the
 // session and saved from the bytes.
-export async function postDownload(path, body, fallbackName) {
+export function postDownload(path, body, fallbackName) {
   // FRESH-5: through api.js's write path, so the write announces what it changed
-  const res = await apiWriteFile(path, { body: JSON.stringify(body || {}) });
-  const cd = res.headers.get("Content-Disposition") || "";
-  const m = /filename="?([^";]+)"?/i.exec(cd);
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement("a");
-  a.href = url; a.download = (m && m[1]) || fallbackName || "file.csv";
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return downloadFile(null, fallbackName || "file.csv", { named: true, request: () => apiWriteFile(path, { body: JSON.stringify(body || {}) }) });
 }
 
 export const ROOM_LABEL = { strong: "Strong", some: "Some", unknown: "Not yet known" };

@@ -358,7 +358,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   if (q.unthankedOver !== undefined && q.unthankedOver !== "") {
     const n = Number(q.unthankedOver);
     if (!Number.isFinite(n) || n < 0) return { badStatus: true };
-    where.push(`EXISTS (SELECT 1 FROM gifts gu WHERE gu.org_id = donors.org_id AND gu.donor_id = donors.id AND gu.amount > ? AND gu.refunded_in_full IS NOT TRUE
+    where.push(`EXISTS (SELECT 1 FROM gifts gu WHERE gu.org_id = donors.org_id AND gu.donor_id = donors.id AND gu.amount > ? AND ${require("../../shared/numbers/money").NOT_REFUNDED("gu")}
                          AND NOT ${require("../../shared/numbers/thanks").THANKED("gu")} AND gu.disputed_at IS NULL)`);
     params.push(n);
   }

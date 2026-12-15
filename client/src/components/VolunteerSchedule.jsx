@@ -12,7 +12,8 @@
 // Send.
 import RemoveMenu, { removeMany, removeOne } from "./RemoveMenu";
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { apiFetch, API } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { useLive } from "../lib/liveRead";   // FRESH-3
 import { T, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
@@ -88,13 +89,6 @@ function step(view, anchor, dir) {
 const monthWords = iso => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const shortDay = iso => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10))).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const t12 = hhmm => { const [h, m] = String(hhmm || "").split(":").map(Number); if (Number.isNaN(h)) return hhmm; const ap = h >= 12 ? "pm" : "am"; const hh = h % 12 || 12; return m ? `${hh}:${String(m).padStart(2, "0")}${ap}` : `${hh}${ap}`; };
-
-function downloadCsv(path, name) {
-  const token = localStorage.getItem("npe_token");
-  return fetch(`${API}${path}`, { headers: { Authorization: "Bearer " + token } })
-    .then(r => { if (!r.ok) throw new Error("export"); return r.blob(); })
-    .then(b => { const u = URL.createObjectURL(b); const a = document.createElement("a"); a.href = u; a.download = name; a.click(); URL.revokeObjectURL(u); });
-}
 
 // ── THE FOOTER ─────────────────────────────────────────────────────────────
 // Five numbers, each with its sentence on hover and focus. The same object
@@ -377,7 +371,7 @@ function BulkBar({ ids, shifts, onDone, onClear }) {
         <button style={btnQuiet} onClick={() => setMode("copy")}>Copy weekly</button>
         <button style={btnQuiet} onClick={() => setMode("move")}>Move</button>
         <button style={btnQuiet} onClick={() => setMode("settings")}>Change settings</button>
-        <button style={btnQuiet} onClick={() => downloadCsv(`/volunteer-hub/slots/export.csv?ids=${ids.join(",")}`, "shifts.csv").catch(() => setErr("The export did not download."))}>Export CSV</button>
+        <button style={btnQuiet} onClick={() => downloadFile(`/volunteer-hub/slots/export.csv?ids=${ids.join(",")}`, "shifts.csv")}>Export CSV</button>
         <button style={btnQuiet} onClick={() => setMode("message")}>Draft a message</button>
         {/* FIX-41: the one Remove. A shift people are on is retired (off the
             public pages, their sign-ups kept); an empty one is deleted. */}
