@@ -3372,6 +3372,30 @@
    "test": "tests/fleet/W-1210-Settings-01.test.js",
    "words": "Changing the donor label (donors to supporters) does not persist: the preset and typing both revert on reload, and even the page's Save button, which shows 'Saved.' and survives an immediate reload, reverts after navigating to Donors and back. The Donors page never showed 'supporters' anywhere.",
    "evidence": ".claude/reports/HONEST-12.md"
+  },
+  {
+   "id": "W-1214-Erased-01",
+   "status": "fixed",
+   "build": "ERASE-2",
+   "test": "tests/fleet/W-1214-Erased-01.test.js",
+   "words": "Erased people still surface as linked Erased person rows in Atlas exact $5, Atlas volunteer answer, Calendar, Thread, Reports comparison, Finance gift-detail export.",
+   "evidence": ".claude/reports/ERASE-2.md"
+  },
+  {
+   "id": "W-1214-Erased-02",
+   "status": "fixed",
+   "build": "ERASE-2",
+   "test": "tests/fleet/W-1214-Erased-02.test.js",
+   "words": "Atlas counts include five erased gift records: December 39 vs 34, FY people 93 vs 88, first-time 86 vs 81, No meeting 187 vs Everyone 182.",
+   "evidence": ".claude/reports/ERASE-2.md"
+  },
+  {
+   "id": "W-1214-Erased-03",
+   "status": "fixed",
+   "build": "ERASE-2",
+   "test": "tests/fleet/W-1214-Erased-03.test.js",
+   "words": "Rows say Anonymous gift but Atlas never says from someone since erased (kept as an anonymous gift).",
+   "evidence": ".claude/reports/ERASE-2.md"
   }
  ]
 }

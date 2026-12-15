@@ -767,3 +767,21 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   no-store POST body stays in flight in Chrome, and a POST answer is never reused anyway), the app shell is `no-store` (vercel.json), and `client/src/lib/signOutClear.js` is the one clear for both doors out
   (the token, the Ask rail's conversation, the mic's asks, kept reads, the service worker's copies) plus a `pageshow`
   check that sends a page restored by Back after sign-out to /login.
+
+## ERASE-2: one way to name a person on a row (15 Dec 2026)
+
+- **Three kinds of row, one file** (`shared/numbers/giftPerson.js`, the only place the words or the stored name are
+  written). Money, hours and grants keep the row and lose the person: `PERSON_NAME(d)` / `PERSON_ID(d)` in SQL,
+  `personOnRow` / `hideErasedRows` in JS ("Anonymous gift", "Erased volunteer", "Anonymous funder", "A past fundraiser",
+  "A past bidder"). A list or a count of people, and a queue of work, leaves them out: `d.erased_at IS NULL`, or
+  `NOT_ERASED_ID(column)` with no person joined.
+- **A count of people never counts an erased one; a sum or a count of gifts always keeps theirs.** "How many people
+  gave" and "how much was given" therefore foot to different rows, and a givers list shows anonymous rows with no id.
+- **Atlas says** "an anonymous gift (from someone since erased)" (`ANON_GIFT_SAID`).
+- **A name typed on a row is still a name:** `grants.funder` (`GRANT_TYPED`, `hideErasedFunders`), `auction_bidders`
+  (`BIDDER`), `peer_fundraisers` (`FUNDRAISER_NAME`).
+- **Nothing opens for them.** `steward_erased_stays_closed` (`server/db/ddl/builds/2026-12-15-erase2.js`) stores a task,
+  Thread step, thank-you, milestone draft or journey inserted for an erased person closed, by `system:erase-2`. Rows from
+  before: `scripts/ops/erase2-open-work.js`.
+- **A stored answer names people too.** Anything cached (Home's deck) has erasures in its fingerprint and filters on read.
+- **The guard:** `erased-name` in arch-check (`node scripts/ci/erased-name.js [file]` lists the lines). It only goes down.

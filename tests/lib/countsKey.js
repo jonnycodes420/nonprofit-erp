@@ -3,7 +3,7 @@
 // surfacesAgree calls countsDiffs(...) unless a suite skips "counts". Each
 // count a screen shows is compared to a key worked out here from the org's
 // rows, by definitions written out with no app code:
-//   · open tasks: not voided, not done, not on a deleted person's record;
+//   · open tasks: not voided, not done, not on a deleted or an erased person's record;
 //     "due now" (the Tasks badge) is the open ones due on or before the org's
 //     today. Compared to GET /tasks/counts?scope=all (the Tasks page's tabs).
 //   · Last contact: for each person with anything logged (at most 12), the
@@ -29,7 +29,7 @@ async function countsDiffs({ q, orgId, get, asOf }) {
             COUNT(*) FILTER (WHERE t.due IS NOT NULL AND t.due <> '' AND LEFT(t.due, 10) <= $2)::int AS due_now
        FROM tasks t LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
       WHERE t.org_id = $1 AND t.voided_at IS NULL AND COALESCE(t.done, 0) = 0
-        AND (t.donor_id IS NULL OR d.deleted_at IS NULL)`, [orgId, asOf]);
+        AND (t.donor_id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL))`, [orgId, asOf]);
   const tc = await get("/tasks/counts?scope=all").catch(() => null);
   if (!tc) diffs.push("counts: GET /tasks/counts did not answer");
   else {
