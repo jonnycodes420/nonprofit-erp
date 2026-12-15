@@ -39,7 +39,7 @@ async function facetLine(key, { get, query, orgId }) {
     if (!o) return cant;
     if (!ppl.length) return { label, line: `${label}: no one lapsed is someone you can ask right now.` };
     return { label, line: `${label}: ${ppl.map((p, i) => `${i + 1}. ${p.name} (${usd(p.cents)} lifetime)`).join(", ")}. Lapsed, by lifetime giving, leaving out anyone marked do not contact or do not solicit.`,
-      link: { tab: "donor", donorId: ppl[0].donorId }, answer: { ...o.answer, people: ppl, count: ppl.length, more: 0, ids: ppl.map(p => p.donorId), totalCents: ppl.reduce((n, p) => n + p.cents, 0), total: usd(ppl.reduce((n, p) => n + p.cents, 0)) } };
+      link: { tab: "donor", donorId: ppl[0].donorId }, answer: o.answer };
   }
   if (key === "major") {
     const w = encodeURIComponent(JSON.stringify({ conditions: [{ field: "level", op: "is", value: "major" }] }));
@@ -62,7 +62,7 @@ async function facetLine(key, { get, query, orgId }) {
     const t = r.status < 300 && r.body && r.body.tiles && r.body.tiles.pipeline;
     if (!t) return cant;
     const k = Number(t.count) || 0;
-    return { label, line: k ? `${label}: ${k.toLocaleString("en-US")} ${k === 1 ? "ask is" : "asks are"} open, ${usd(Math.round(Number(t.amount || 0) * 100))} in all, the Major Gifts page's Open asks.` : `${label}: none, by the Major Gifts page.`, link: { tab: "fundraising", section: "majorgifts" } };
+    return { label, line: k ? `${label}: ${k.toLocaleString("en-US")} ${k === 1 ? "ask is" : "asks are"} open, ${usd(require("../money/cents").storedCentsOr0(t.amount))} in all, the Major Gifts page's Open asks.` : `${label}: none, by the Major Gifts page.`, link: { tab: "fundraising", section: "majorgifts" } };
   }
   const r = await get("/memberships");
   const by = r.status < 300 && r.body && r.body.byStatus;

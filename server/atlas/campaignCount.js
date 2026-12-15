@@ -18,11 +18,11 @@ const NOW = "(?: right now| now| today| currently| at the moment)?";
 const HAVE = "(?: (?:do we have|are there|have we got|do we have going|are we running))?";
 const ACTIVE = /^(?:active|running|live|current|ongoing|open|in progress)$/;
 const COUNT = [
-  new RegExp(`^${LEAD}(?:how many|number of|count(?: of)?|what(?:'s| is) the number of)\\s+(?:of our |of the |our |the )?${STATE} ${THING}${HAVE}${NOW}$`),
+  new RegExp(`^${LEAD}(?:how many|number of|count|count of|what(?:'s| is) the number of)\\s+(?:of our |of the |our |the )?${STATE} ${THING}${HAVE}${NOW}$`),
   new RegExp(`^${LEAD}(?:how many|which|what|list(?: the)?|show(?: me)?(?: the)?)\\s+(?:of our |of the |our |the )?${THING} (?:are|is|have|has|do we have) (?:currently |still |now )?${STATE}${NOW}$`),
   new RegExp(`^${LEAD}(?:which|what|list|show(?: me)?|what are)?\\s*(?:all )?(?:our |the )?${STATE} ${THING}${HAVE}${NOW}$`),
 ];
-const ALL = new RegExp(`^${LEAD}(?:how many|number of|count(?: of)?)\\s+(?:of our |our |the )?${THING}${HAVE}(?: in total| on file)?$`);
+const ALL = new RegExp(`^${LEAD}(?:how many|number of|count|count of)\\s+(?:of our |our |the )?${THING}${HAVE}(?: in total| on file)?$`);
 const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const K = "(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)";
 const BEST = "(?:top|biggest|largest|best|most successful|highest[- ](?:raising|grossing|earning)|leading)";
@@ -53,7 +53,7 @@ function read(text) {
 
 const LINK = { tab: "fundraising", section: "campaigns" };
 const CANT = { line: "I couldn't read the Campaigns page just now, so I won't guess. Fundraising → Campaigns has every campaign with a goal.", link: LINK };
-const centsOf = v => Math.round(Number(v || 0) * 100);
+const centsOf = v => require("../money/cents").storedCentsOr0(v);
 const many = (n, one, two) => `${n.toLocaleString("en-US")} ${n === 1 ? one : two}`;
 
 async function run(st, { get, query, orgId }) {

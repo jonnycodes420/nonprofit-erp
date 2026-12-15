@@ -10,7 +10,7 @@
 "use strict";
 const norm = t => String(t || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[?!.]+\s*$/, "").replace(/\s+/g, " ").trim();
 const LEAD = "(?:(?:and|so|ok|okay)[, ]+)?";
-const Q = "(?:how many|number of|count(?: of)?|what|which|list|show(?: me)?|what are|give me)";
+const Q = "(?:how many|number of|count|count of|what|which|list|show(?: me)?|what are|give me)";
 const HAVE = "(?: (?:do we have|are there|have we got|have we had|have we held|did we have|did we hold))?";
 const TAIL = "(?: (?:on file|in total|total|right now|now|on the calendar|in steward|altogether))?";
 const COMING = "(?:upcoming|coming up|coming|ahead|still to come|scheduled|planned|next)";
@@ -21,7 +21,7 @@ const SHAPES = [
   { which: "past", re: new RegExp(`^${LEAD}${Q}?\\s*(?:our |the |all )?past events${HAVE}${TAIL}$`) },
   { which: "archived", re: new RegExp(`^${LEAD}${Q}?\\s*(?:our |the |all )?archived events${HAVE}${TAIL}$`) },
   { which: "year", re: new RegExp(`^${LEAD}(?:how many|number of) (?:of our |our |the )?events${HAVE} (?:this|this calendar) year(?: so far)?$`) },
-  { which: "all", re: new RegExp(`^${LEAD}(?:how many|number of|count(?: of)?) (?:of our |our |the )?events${HAVE}${TAIL}$`) },
+  { which: "all", re: new RegExp(`^${LEAD}(?:how many|number of|count|count of) (?:of our |our |the )?events${HAVE}${TAIL}$`) },
 ];
 
 function read(text) {
