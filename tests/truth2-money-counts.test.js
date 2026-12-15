@@ -12,6 +12,8 @@
 //      Fundraising, the Giving summary, LYBUNT and SYBUNT and the group page
 //      agree, by the rules in shared/numbers (money.GIVERS, bunt.js)
 //   §3 LYBUNT's header total is its rows' total
+//   §3b LYBUNT-1: a gift refunded in full is not giving, on the report, the
+//      Donors filter and the Groups starter alike
 //   §5 an erased person is in no count (Everyone, the roster, givers, LYBUNT)
 //      and their gifts stay in the money
 //   §6 a $0 gift can be deleted; a receipted one says why not, the receipt is
@@ -19,7 +21,8 @@
 //
 // HOW IT GOES RED (planted, see the PR): figuresForDraft reading
 // donors.total_giving turns §1 red; givingBetween counting every money row
-// turns §2 red; buntPredicate counting any row turns §2 and §3 red.
+// turns §2 red; buntPredicate counting any row turns §2 and §3 red; bunt.js
+// lybuntSet reading amount > 0 in place of KEPT turns §3b and the truth check red.
 "use strict";
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, mailTypesOn } = require("./helpers");
@@ -169,6 +172,45 @@ const usd = v => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionD
     const atStake = rep.body.figures && rep.body.figures.atStake && rep.body.figures.atStake.value;
     const footCents = (rep.body.rows || []).reduce((s, r) => s + Math.round(r.priorYearTotal * 100), 0);
     ok(`§3 ${kind}: the header's money ${atStake} is the rows' total ${footCents / 100}`, Math.round(atStake * 100) === footCents, `${atStake} vs ${footCents / 100}`);
+  }
+
+  // ── §3b · LYBUNT-1 · A GIFT REFUNDED IN FULL IS NOT "GAVE LAST YEAR" ─────
+  // (Jonathan, 15 Dec 2026.) The report's one-pass form read amount > 0 where the Groups starter read GIFT.
+  // Both ways: refunded last year, so never on the list; refunded this year, so still on it. Part refunded: still given.
+  const refund = async (gid, amount, date) => {
+    const r = await api("POST", `/gifts/${gid}/refund`, tok, { amount, date, reason: "Charged twice" });
+    ok(`${usd(amount)} of ${gid} is refunded`, r.status === 200 || r.status === 201, r.status + " " + JSON.stringify(r.body).slice(0, 200));
+  };
+  const before3b = ((await api("GET", "/reports/lybunt", tok)).body.rows || []).length;
+  const backLast = await person("Linnet Garroway");   // last year's only gift, refunded in full
+  await refund(await gift(backLast, 450, lastYear()), 450, lastYear());
+  const backLast2 = await person("Jory Nankervis");   // a second, so the wrong count and the right one differ
+  await refund(await gift(backLast2, 35, lastYear()), 35, lastYear());
+  const backThis = await person("Osric Penhale");     // gave last year; this year's gift refunded in full
+  await gift(backThis, 275, lastYear());
+  await refund(await gift(backThis, 60, thisYear()), 60, thisYear());
+  const partLast = await person("Maude Trevanion");   // last year's gift, part refunded
+  await refund(await gift(partLast, 200, lastYear()), 80, lastYear());
+  const lyRep = (await api("GET", "/reports/lybunt", tok)).body;
+  const lyIds = (lyRep.rows || []).map(r => r.id);
+  const lyGrp = ((await api("GET", "/donors?bunt=lybunt&limit=500", tok)).body.donors || []).map(d => d.id);
+  const lyCard = ((await api("GET", "/groups/starters", tok)).body.starters || []).find(x => x.key === "lybunt") || {};
+  ok("§3b refunded in full last year: not on the LYBUNT report", !lyIds.includes(backLast) && !lyIds.includes(backLast2), lyIds.join(","));
+  ok("§3b gave last year, this year's gift refunded in full: on the LYBUNT report", lyIds.includes(backThis), lyIds.join(","));
+  const partRow = (lyRep.rows || []).find(r => r.id === partLast);
+  ok("§3b part refunded last year: on the report, for the $120 kept", !!partRow && partRow.priorYearTotal === 120, JSON.stringify(partRow));
+  ok(`§3b the report's header, its rows, the Donors filter and the Groups starter say ${before3b + 2}`,
+    [lyRep.figures.people.value, lyIds.length, lyGrp.length, lyCard.count + lyCard.leftOut].every(n => n === before3b + 2),
+    JSON.stringify({ want: before3b + 2, header: lyRep.figures.people.value, rows: lyIds.length, donors: lyGrp.length, starter: lyCard }));
+  ok("§3b and the report and the Donors filter hold the same people", [...lyIds].sort().join() === [...lyGrp].sort().join(), JSON.stringify({ lyIds, lyGrp }));
+  const agree3b = await assertSurfacesAgree(ORG, { token: tok, label: "after the refunds in full", soft: true, only: ["bunt"] });
+  ok("§3b the truth check: the key, the report, the Donors filter and the Groups starter give one LYBUNT", agree3b.ok, agree3b.diffs.join("\n      "));
+  // The three leave before the whole-org check below: a gift refunded in full still counts in a person's giving rhythm
+  // ("On track" beside Lapsed) and in Donors' Lapsed total, defects of their own that LYBUNT-1 found and left for the
+  // next brief (docs/history/LYBUNT-1.md). Maude, part refunded, stays.
+  for (const id of [backLast, backLast2, backThis]) {
+    const r = await api("DELETE", `/donors/${id}`, tok);
+    ok(`§3b ${id} is in the trash`, r.status === 200, r.status + " " + JSON.stringify(r.body).slice(0, 200));
   }
 
   // ── §4 · ONE DUE DATE FOR A JOURNEY STEP ───────────────────────────────
