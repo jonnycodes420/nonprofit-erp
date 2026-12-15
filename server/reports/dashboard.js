@@ -349,7 +349,7 @@ app.get("/dashboard/my-stats", requireAuth, wrap(async (req, res) => {
     // data but not outreach — counting it here would hide the "log your
     // first call" prompt on Day 1 for every org that imported gift history.
     query(`SELECT COUNT(*) as cnt FROM interactions WHERE org_id=? AND type IN ${MEANINGFUL_CONTACT_TYPES}`, [orgId]),
-    query("SELECT COUNT(*) as cnt FROM donors WHERE org_id=? AND deleted_at IS NULL AND gift_count>0", [orgId]),
+    query("SELECT COUNT(*) as cnt FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND gift_count>0", [orgId]),
   ]);
 
   res.json({

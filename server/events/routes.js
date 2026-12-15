@@ -1329,7 +1329,7 @@ app.delete("/events/:id/attendees/:attendeeId", requireAuth, async (req, res) =>
 // It made one task per attendee ROW, counted nobody first, made the whole set
 // again on a second press, gave deleted people tasks, and had no Undo.
 const FOLLOW_UP_LINK = "event_follow_up";
-const followUpCameSql = `SELECT DISTINCT a.donor_id FROM event_attendees a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id AND d.deleted_at IS NULL
+const followUpCameSql = `SELECT DISTINCT a.donor_id FROM event_attendees a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
                           WHERE a.org_id = ? AND a.event_id = ? AND a.donor_id IS NOT NULL AND ${figureSources.EVENT_CAME("a")}`;
 const followUpOpenSql = `SELECT DISTINCT t.donor_id FROM tasks t WHERE t.org_id = ? AND t.event_id = ? AND t.link_kind = '${FOLLOW_UP_LINK}'
                           AND COALESCE(t.done, 0) = 0 AND t.voided_at IS NULL`;

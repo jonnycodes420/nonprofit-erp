@@ -437,7 +437,7 @@ app.get("/org/setup-status", requireAuth, OS.cached("setup-status"), wrap(async 
   const sustainerFacts = await sustainerFileFacts(orgId);   // BUILD-83 Part 5.1 — the ONE definition
   const sustainerSent = await query(
     `SELECT COUNT(*)::int AS n FROM donors d
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.imported_sustainer IS TRUE
+      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.imported_sustainer IS TRUE
         AND EXISTS (SELECT 1 FROM reconnect_sends rs WHERE rs.org_id = d.org_id AND rs.donor_id = d.id)`, [orgId]);
   const sustainerRow = [{ total: sustainerFacts.fromFile, stopped: sustainerFacts.stopped, stopped_sent: sustainerSent[0]?.n || 0 }];
   const items = [

@@ -208,7 +208,7 @@ app.get("/volunteer-hub/people/search", requireAuth, wrap(async (req, res) => {
   if (q.length < 2) return res.json({ people: [] });
   const like = "%" + q.replace(/[%_\\]/g, m => "\\" + m) + "%";
   const rows = await query(`SELECT id, name, email, phone, person_types FROM donors
-                             WHERE org_id=? AND deleted_at IS NULL AND (LOWER(name) LIKE ? OR LOWER(COALESCE(email,'')) LIKE ?)
+                             WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND (LOWER(name) LIKE ? OR LOWER(COALESCE(email,'')) LIKE ?)
                              ORDER BY (LOWER(name) LIKE ?) DESC, name LIMIT 8`, [req.user.orgId, like, like, q + "%"]);
   const types = v => { try { return Array.isArray(v) ? v : JSON.parse(v || "[]"); } catch { return []; } };
   res.json({ people: rows.map(r => ({ id: r.id, name: r.name, email: r.email || "", phone: r.phone || "",
@@ -515,7 +515,7 @@ app.post("/volunteer-hub/import/:id/undo", requireAuth, checkWriteAccess, wrap(a
   const creds = await run("DELETE FROM volunteer_credentials WHERE org_id=? AND import_id=?", [orgId, req.params.id]);
   // Only the people it created, and only the ones with nothing else on them.
   const candidates = await query(
-    "SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND volunteer_import_id=?", [orgId, req.params.id]);
+    "SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND volunteer_import_id=?", [orgId, req.params.id]);
   let removed = 0; const kept = [];
   for (const c of candidates) {
     const [busy] = await query(

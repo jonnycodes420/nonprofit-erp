@@ -38,7 +38,7 @@ function fullName(p) {
 async function lookalikes(query, orgId, name, email) {
   const rows = await query(
     `SELECT id, name, email FROM donors
-      WHERE org_id=? AND deleted_at IS NULL
+      WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL
         AND (LOWER(TRIM(name)) = LOWER(?) OR (? <> '' AND LOWER(TRIM(email)) = LOWER(?)))
       ORDER BY created_at DESC LIMIT 5`, [orgId, name, email, email]);
   return rows.map(r => ({ id: r.id, name: r.name, email: r.email || null }));

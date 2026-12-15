@@ -1005,7 +1005,7 @@ async function moveHeldFacts(orgId, importId) {
     `SELECT COUNT(*)::int people,
             COUNT(DISTINCT external_household_id)::int households,
             COUNT(*) FILTER (WHERE imported_sustainer IS TRUE)::int recurring
-       FROM donors WHERE org_id=? AND created_import_id = ANY(?) AND deleted_at IS NULL`, [orgId, importId]);
+       FROM donors WHERE org_id=? AND created_import_id = ANY(?) AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, importId]);
   // The people this run's gifts actually landed on -- which includes anyone
   // it MATCHED rather than created, so the top-25 column is not silently
   // short by every returning donor.

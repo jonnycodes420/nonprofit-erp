@@ -657,7 +657,7 @@ async function finishReadout(orgId, r, call, today) {
   const pushStep = (step, open) => { const x = res(step); if (!x.unticked) push(step, x.sentence, open); };
   // FIX-55: the people and gifts are what her imports from the plan brought
   // in (each with its own receipt and Undo), read from the database.
-  const [held] = await query(`SELECT (SELECT COUNT(*)::int FROM donors WHERE org_id=? AND deleted_at IS NULL) AS people,
+  const [held] = await query(`SELECT (SELECT COUNT(*)::int FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL) AS people,
       (SELECT COUNT(*)::int FROM gifts g WHERE g.org_id=? AND ${NM.GIFT("g")}) AS gifts, (SELECT ${NM.MONEY_CENTS("g")} FROM gifts g WHERE g.org_id=?) AS cents`, [orgId, orgId, orgId]);
   const imp = { donors: Number(held.people) || 0, gifts: Number(held.gifts) || 0, cents: Number(held.cents) || 0 };
   if (imp.donors) push("import", `${plural(imp.donors, "person", "people")} and ${plural(imp.gifts, "gift", "gifts")} (${dollars(imp.cents)}) are in Steward, from the files you imported. Each import has its own receipt and Undo.`, { kind: "import" });

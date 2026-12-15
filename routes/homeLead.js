@@ -217,7 +217,7 @@ async function readFacts(req, nowMs) {
   // two years nobody has been in touch with for three months.
   const quiet = (await query(
     `SELECT d.id, d.name FROM donors d
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE AND d.total_giving > 0${M}
+      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE AND d.total_giving > 0${M}
         AND d.last_gift_date >= ?
         AND NOT EXISTS (SELECT 1 FROM interactions i WHERE i.org_id=d.org_id AND i.donor_id=d.id AND i.date >= ?)
       ORDER BY d.total_giving DESC, d.id LIMIT 3`, [orgId, ...Ma, orgTime.addDays(today, -730), orgTime.addDays(today, -90)]))

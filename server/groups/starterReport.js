@@ -15,7 +15,7 @@ async function sybuntReportLine(orgId) {
   const RH = require("../../routes/crm").reportHooks;
   const { cur, prior } = await RH.yearWindows(orgId);
   const b = RH.buntPredicate("sybunt", cur, prior, "d");
-  const [r] = await query(`SELECT COUNT(*)::int AS n FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND ${b.sql}`, [orgId, ...b.args]);
+  const [r] = await query(`SELECT COUNT(*)::int AS n FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${b.sql}`, [orgId, ...b.args]);
   const n = r ? r.n : 0;
   return {
     count: n,

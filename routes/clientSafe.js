@@ -44,7 +44,7 @@ async function privacyPayload(orgId) {
   const C = await CS();
   await CSV.purgeRemovals(orgId).catch(() => {});
   const [org] = await query("SELECT client_privacy, client_privacy_changed_at, client_privacy_changed_by FROM orgs WHERE id=?", [orgId]);
-  const [{ n: clients }] = await query("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND is_client IS TRUE AND deleted_at IS NULL", [orgId]);
+  const [{ n: clients }] = await query("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND is_client IS TRUE AND deleted_at IS NULL AND erased_at IS NULL", [orgId]);
   const month = await thisMonthSql(orgId, "created_at");
   const [{ n: held }] = await query(
     `SELECT COUNT(DISTINCT COALESCE(interaction_id, id))::int AS n FROM privacy_holds
@@ -80,7 +80,7 @@ app.put("/privacy", requireAuth, requireAdmin, wrap(async (req, res) => {
 
 app.get("/privacy/clients", requireAuth, wrap(async (req, res) => {
   const rows = await query(
-    `SELECT id, name, email FROM donors WHERE org_id=? AND is_client IS TRUE AND deleted_at IS NULL ORDER BY name LIMIT 5000`, [req.user.orgId]);
+    `SELECT id, name, email FROM donors WHERE org_id=? AND is_client IS TRUE AND deleted_at IS NULL AND erased_at IS NULL ORDER BY name LIMIT 5000`, [req.user.orgId]);
   res.json({ sentence: "People marked as clients. Steward never brings in their email, documents or memos while privacy mode is on.", people: rows });
 }));
 
@@ -145,7 +145,7 @@ app.post("/privacy/clients/upload", requireAuth, checkWriteAccess, wrap(async (r
   const orgId = req.user.orgId;
   const rows = (Array.isArray(req.body && req.body.rows) ? req.body.rows : []).slice(0, MAX_MARK);
   if (!rows.length) return res.status(400).json({ error: "rows required", sentence: "The list is empty." });
-  const people = await query("SELECT id, name, email, is_client FROM donors WHERE org_id=? AND deleted_at IS NULL", [orgId]);
+  const people = await query("SELECT id, name, email, is_client FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [orgId]);
   const byEmail = new Map(), byName = new Map();
   const nm = s => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
   for (const p of people) {

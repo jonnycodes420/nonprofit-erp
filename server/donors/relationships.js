@@ -157,7 +157,7 @@ async function householdView(householdId, orgId) {
   const members = await query(
     `SELECT id, name, email, phone, total_giving, gift_count, last_gift_date, last_gift_amount,
             stage, status, assigned_to, assigned_to_name, deceased, deceased_date
-     FROM donors WHERE household_id=? AND org_id=? AND deleted_at IS NULL
+     FROM donors WHERE household_id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL
      ORDER BY total_giving DESC, id`, [householdId, orgId]);
   // REPORTS-4: combined giving is the `household-giving` source's value (the
   // same members, added in cents), so it opens onto them and foots exactly.

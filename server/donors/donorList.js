@@ -241,7 +241,7 @@ async function fieldsFor(orgId) {
     query(`SELECT id, name FROM users WHERE org_id = ? AND deactivated_at IS NULL ORDER BY lower(name)`, [orgId]),
     query(`SELECT DISTINCT t AS tag FROM donors, LATERAL jsonb_array_elements_text(
              CASE WHEN COALESCE(tags,'') ~ '^\\s*\\[' THEN tags::jsonb ELSE '[]'::jsonb END) AS t
-            WHERE org_id = ? AND deleted_at IS NULL ORDER BY 1 LIMIT 300`, [orgId]).catch(() => []),
+            WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL ORDER BY 1 LIMIT 300`, [orgId]).catch(() => []),
     query(`SELECT id, name FROM audiences WHERE org_id = ? AND kind IS NOT NULL ORDER BY lower(name)`, [orgId]).catch(() => []),
     query(`SELECT id, name FROM fin_funds WHERE org_id = ? ORDER BY lower(name)`, [orgId]).catch(() => []),
     query(`SELECT id, name FROM campaigns WHERE org_id = ? ORDER BY lower(name)`, [orgId]).catch(() => []),

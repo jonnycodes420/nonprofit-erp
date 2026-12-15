@@ -66,7 +66,7 @@ async function plannedForOrg(query, orgId) {
   const [r] = await query(
     `SELECT COUNT(*)::int AS people,
             COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM planned_gifts b WHERE b.donor_id = d.id AND b.org_id = d.org_id AND b.type = 'bequest'))::int AS bequests
-       FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND ${HAS_PLANNED("d")}`, [orgId]);
+       FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${HAS_PLANNED("d")}`, [orgId]);
   return { people: Number(r && r.people) || 0, bequests: Number(r && r.bequests) || 0, sentence: ON_FILE_SENTENCE,
     source: { key: "planned-on-file", params: {} }, bequestSource: { key: "planned-bequests", params: {} } };
 }
@@ -77,7 +77,7 @@ const onFileRowsSql = orgId => ({
                (SELECT MAX(pg.date_indicated)::text FROM planned_gifts pg WHERE pg.donor_id = d.id AND pg.org_id = d.org_id) AS date,
                NULL::numeric AS amount,
                COALESCE((SELECT string_agg(DISTINCT pg.type, ', ') FROM planned_gifts pg WHERE pg.donor_id = d.id AND pg.org_id = d.org_id), 'Marked on the profile') AS detail
-          FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND ${HAS_PLANNED("d")}`,
+          FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${HAS_PLANNED("d")}`,
   args: [orgId], order: "name, id",
 });
 

@@ -42,7 +42,7 @@ async function personOnScreenOrNamed(c) {
     if (d) return d;
   }
   const v = require("../../auth/portfolio").visibleSql(c.req, "d");
-  const rows = await c.query(`SELECT d.id, d.name FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND length(d.name) > 3
+  const rows = await c.query(`SELECT d.id, d.name FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND length(d.name) > 3
                                 AND position(lower(d.name) in lower(?)) > 0${v.sql} ORDER BY length(d.name) DESC LIMIT 3`, [c.orgId, c.text, ...v.args]);
   return rows.length === 1 || (rows.length > 1 && rows[0].name.length > rows[1].name.length) ? rows[0] : null;
 }

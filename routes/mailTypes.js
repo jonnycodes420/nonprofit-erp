@@ -162,7 +162,7 @@ app.get("/mail-types/:key/preview", requireAuth, wrap(async (req, res) => {
   // fallback passed was null) and the first name of its newest giver.
   const [o] = await query(`SELECT name FROM orgs WHERE id = ?`, [orgId]);
   const [d] = await query(`SELECT d.name FROM donors d JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id
-                            WHERE d.org_id = ? AND d.deleted_at IS NULL ORDER BY g.date DESC NULLS LAST, g.id LIMIT 1`, [orgId]).catch(() => []);
+                            WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL ORDER BY g.date DESC NULLS LAST, g.id LIMIT 1`, [orgId]).catch(() => []);
   const s = GOING.sampleFor(t.key, d ? (String(d.name || "").split(/\s+/)[0]) : "");
   const name = await donorFacingOrgName(orgId, o && o.name).catch(() => null) || (o && o.name) || "your organization";
   const header = await brandEmailHeaderHtml(orgId).catch(() => "");

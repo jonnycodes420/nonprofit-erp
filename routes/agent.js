@@ -376,7 +376,7 @@ async function agentNamedIn(orgId, text, pick = null) {
   const A = await agentShapeMod();
   const candidates = await query(
     `SELECT id, name, kind, funder_type FROM donors
-      WHERE org_id = ? AND deleted_at IS NULL AND length(name) >= 3
+      WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND length(name) >= 3
         AND (position(lower(regexp_replace(name, '^the[[:space:]]+', '', 'i')) in lower(?)) > 0
              OR lower(substring(btrim(name) from '^[A-Za-z0-9]+')) = ANY(?::text[]))
       ORDER BY length(name) DESC, id LIMIT 200`, [orgId, String(text || ""), A.nameWords(text)]);

@@ -462,7 +462,7 @@ app.get("/recurring/exceptions", requireAuth, wrap(async (req, res) => {
   const stoppedFile = await query(
     `SELECT id, name, imported_sustainer_amount AS amount, imported_sustainer_last_gift AS last_gift, email
        FROM donors
-      WHERE org_id=? AND deleted_at IS NULL AND imported_sustainer IS TRUE
+      WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND imported_sustainer IS TRUE
         AND (COALESCE(tags::text,'') LIKE '%card-failed%' OR COALESCE(tags::text,'') LIKE '%stale-frequency%'
              OR (imported_sustainer_last_gift IS NOT NULL AND imported_sustainer_last_gift < ?))
       ORDER BY imported_sustainer_amount DESC NULLS LAST LIMIT 500`, [orgId, stoppedCutoff]);
@@ -505,7 +505,7 @@ app.get("/recurring/unlinked", requireAuth, wrap(async (req, res) => {
             rc.sent_at, rc.reconnected_at
        FROM donors d
        LEFT JOIN reconnect_sends rc ON rc.org_id=d.org_id AND rc.donor_id=d.id
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.imported_sustainer IS TRUE
+      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.imported_sustainer IS TRUE
       ORDER BY (d.imported_sustainer_last_gift < ?) DESC, d.imported_sustainer_amount DESC NULLS LAST`,
     [orgId, stopCutoff]);
   const monthsBetween = (a, b) => {

@@ -54,7 +54,7 @@ async function looseDay(raw) {
 async function personFor(query, orgId, importId, who) {
   const name = String(who || "").trim();
   if (!name) return { why: "the row has no name" };
-  const rows = await query(`SELECT id, name, created_import_id FROM donors WHERE org_id=? AND deleted_at IS NULL AND lower(name) = lower(?) ORDER BY id LIMIT 3`, [orgId, name]);
+  const rows = await query(`SELECT id, name, created_import_id FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND lower(name) = lower(?) ORDER BY id LIMIT 3`, [orgId, name]);
   const own = rows.filter(r => r.created_import_id === importId);
   const pick = own.length === 1 ? own : rows;
   if (pick.length === 1) return { donorId: pick[0].id, name: pick[0].name };

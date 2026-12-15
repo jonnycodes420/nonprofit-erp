@@ -128,7 +128,7 @@ app.get("/journeys", requireAuth, wrap(async (req, res) => {
   // controls offer what is on file rather than a list somebody has to type
   // from memory. Read here, once, beside the filters they belong to.
   const stageRows = await query(
-    `SELECT DISTINCT stage FROM donors WHERE org_id=? AND deleted_at IS NULL AND stage IS NOT NULL AND stage <> '' ORDER BY stage`,
+    `SELECT DISTINCT stage FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND stage IS NOT NULL AND stage <> '' ORDER BY stage`,
     [req.user.orgId]).catch(() => []);
   const tagRows = await query(
     `SELECT DISTINCT btrim(tg) AS tag FROM donors d,
@@ -635,7 +635,7 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
   const newestGift = async (minCents) => (await query(
     `SELECT d.id, d.name, g.date, g.amount FROM donors d
        JOIN gifts g ON g.donor_id=d.id AND g.org_id=d.org_id
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND g.date IS NOT NULL AND g.date <> ''
+      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> ''
         ${minCents ? "AND ROUND(g.amount*100) >= " + Number(minCents) : ""}
       ORDER BY g.date DESC NULLS LAST LIMIT 1`, [orgId]))[0] || null;
 
@@ -643,7 +643,7 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
     const [r] = await query(
       `SELECT d.id, d.name, MIN(g.date) AS date, MAX(g.amount) AS amount
          FROM donors d JOIN gifts g ON g.donor_id=d.id AND g.org_id=d.org_id
-        WHERE d.org_id=? AND d.deleted_at IS NULL AND g.date IS NOT NULL AND g.date <> ''
+        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> ''
         GROUP BY d.id, d.name HAVING COUNT(g.id)=1
         ORDER BY MIN(g.date) DESC LIMIT 1`, [orgId]);
     if (r) { donor = r; from = String(r.date).slice(0, 10);
@@ -665,7 +665,7 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
     const today0 = orgToday(await orgTz(orgId));                 // ORG_TZ_SEAM_OK
     if (J.validMonthDay(Number(tf.month), Number(tf.day))) {
       from = TS.nextYearlyOn(Number(tf.month), Number(tf.day), today0);
-      if (!donor) { const [any] = await query(`SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`, [orgId]); donor = any || null; }
+      if (!donor) { const [any] = await query(`SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL ORDER BY created_at DESC LIMIT 1`, [orgId]); donor = any || null; }
       basis = `${J.firstRunSentence(Number(tf.month), Number(tf.day), today0).replace(/\.$/, "")}`;
     }
   }

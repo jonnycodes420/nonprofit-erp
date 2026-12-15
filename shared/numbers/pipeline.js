@@ -73,7 +73,7 @@ async function asksFor(query, orgId, ids) {
 async function funnelCounts(query, orgId, vis = { sql: "", args: [] }) {
   const rows = await query(
     `SELECT COALESCE(stage, suggested_stage) AS stage, (stage IS NOT NULL) AS placed, COUNT(*)::int AS count, COALESCE(SUM(total_giving), 0) AS total
-       FROM donors WHERE org_id = ? AND deleted_at IS NULL AND COALESCE(stage, suggested_stage) IS NOT NULL${vis.sql || ""}
+       FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(stage, suggested_stage) IS NOT NULL${vis.sql || ""}
       GROUP BY 1, 2`, [orgId, ...(vis.args || [])]);
   const merge = list => Object.values(list.reduce((acc, r) => {
     const k = r.stage;

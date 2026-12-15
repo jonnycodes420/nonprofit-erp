@@ -241,7 +241,7 @@ async function briefRowsFor(orgId, donorId) {
     const [h] = await query("SELECT id, name FROM households WHERE id=? AND org_id=?", [donor.household_id, orgId]);
     if (h) {
       refs.add(`household:${h.id}`);
-      const members = await query("SELECT name FROM donors WHERE org_id=? AND household_id=? AND id<>? AND deleted_at IS NULL", [orgId, h.id, donorId]);
+      const members = await query("SELECT name FROM donors WHERE org_id=? AND household_id=? AND id<>? AND deleted_at IS NULL AND erased_at IS NULL", [orgId, h.id, donorId]);
       facts.household = { id: h.id, name: h.name, members: members.map(m => m.name) };
       lines.push(`household:${h.id}, in the household "${h.name}"${members.length ? `, with ${members.map(m => m.name).join(" and ")}` : ""}.`);
     }
@@ -862,7 +862,7 @@ async function spouseCandidate(orgId, i, name) {
   const ln = lastName(i.donor_name);
   const full = given.includes(" ") || !ln ? given : `${given} ${ln}`;
   const rows = await query(
-    `SELECT id, name, household_id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND id <> ?
+    `SELECT id, name, household_id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND id <> ?
         AND (LOWER(name) = LOWER(?) OR LOWER(name) = LOWER(?)) ORDER BY (LOWER(name) = LOWER(?)) DESC LIMIT 2`,
     [orgId, i.donor_id, full, given, full]);
   return { full, match: rows.length >= 1 && (rows.length === 1 || rows[0].name.toLowerCase() === full.toLowerCase()) ? rows[0] : null };

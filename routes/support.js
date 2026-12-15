@@ -62,7 +62,7 @@ async function orgFacts(orgId, role) {
     query(`SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]),
     query(`SELECT name, TO_CHAR(committed_at, 'YYYY-MM-DD') AS committed_on, rows_in, gifts_created, donors_created, rows_set_aside, rows_errored
              FROM imports WHERE org_id=? AND COALESCE(shape,'') <> 'source' ORDER BY committed_at DESC NULLS LAST LIMIT 3`, [orgId]),
-    query(`SELECT (SELECT COUNT(*)::int FROM donors WHERE org_id=? AND deleted_at IS NULL) AS donors,
+    query(`SELECT (SELECT COUNT(*)::int FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL) AS donors,
                   (SELECT COUNT(*)::int FROM gifts WHERE org_id=?) AS gifts`, [orgId, orgId]),
   ]);
   const label = p => (PROVIDERS[p] && PROVIDERS[p].label) || p;

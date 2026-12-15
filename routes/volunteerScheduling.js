@@ -2271,7 +2271,7 @@ async function onFileByEmail(orgId, email) {
   // "Gives" is read from the gifts themselves, not the stored total.
   return query(`SELECT d.id, d.name,
                        CASE WHEN EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=d.org_id AND g.donor_id=d.id AND g.amount > 0) THEN 1 ELSE 0 END AS total_giving
-                  FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND LOWER(d.email)=? ORDER BY d.created_at LIMIT 5`, [orgId, String(email || "").toLowerCase()]);
+                  FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND LOWER(d.email)=? ORDER BY d.created_at LIMIT 5`, [orgId, String(email || "").toLowerCase()]);
 }
 // VOL-3 item 3: an approved application whose person is no longer on file. Only such a row
 // may be deleted; a live person's application stays with them (erasing the person takes it).

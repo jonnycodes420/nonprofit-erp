@@ -1142,7 +1142,7 @@ app.post("/receipts/year-end-run", requireAuth, requireAdmin, checkWriteAccess, 
   const donorRows = await query(
     `SELECT DISTINCT d.id, d.name, d.email FROM donors d
      JOIN gifts g ON g.donor_id = d.id
-     WHERE d.org_id=? AND g.org_id=? AND (g.is_sample IS NOT TRUE) AND g.date >= ? AND g.date <= ? AND d.deleted_at IS NULL`,
+     WHERE d.org_id=? AND g.org_id=? AND (g.is_sample IS NOT TRUE) AND g.date >= ? AND g.date <= ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`,
     [orgId, orgId, `${taxYear}-01-01`, `${taxYear}-12-31`]
   );
 

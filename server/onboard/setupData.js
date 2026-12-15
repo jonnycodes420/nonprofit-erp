@@ -139,9 +139,9 @@ async function team(query, orgId) {
     query(`SELECT id, name, email, role FROM users WHERE org_id = ? AND deactivated_at IS NULL AND COALESCE(is_super_admin, false) = false ORDER BY created_at`, [orgId]),
     query(`SELECT id, email, role FROM invites WHERE org_id = ? AND accepted_at IS NULL AND expires_at > NOW() ORDER BY created_at`, [orgId]),
     query(`SELECT COUNT(*) FILTER (WHERE assigned_to IS NULL AND pending_assignee_invite_id IS NULL)::int AS unowned, COUNT(*)::int AS people
-             FROM donors WHERE org_id = ? AND deleted_at IS NULL AND COALESCE(is_sample, false) = false`, [orgId]),
+             FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(is_sample, false) = false`, [orgId]),
   ]);
-  const owns = await query(`SELECT assigned_to AS id, COUNT(*)::int AS n FROM donors WHERE org_id = ? AND deleted_at IS NULL AND assigned_to IS NOT NULL GROUP BY 1`, [orgId]);
+  const owns = await query(`SELECT assigned_to AS id, COUNT(*)::int AS n FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND assigned_to IS NOT NULL GROUP BY 1`, [orgId]);
   const ownMap = new Map(owns.map(r => [r.id, Number(r.n)]));
   return { people: people.map(p => ({ id: p.id, name: p.name, email: p.email, role: p.role, owns: ownMap.get(p.id) || 0 })),
     invites: invites.map(i => ({ id: i.id, email: i.email, role: i.role })), unowned: Number(own.unowned), peopleIn: Number(own.people) };
@@ -188,7 +188,7 @@ async function call(query, orgId, today, insightsFor) {
   const FS = require("./firstSession");
   const [[t], counts, apps] = await Promise.all([
     query(`SELECT COUNT(*)::int AS people, COALESCE(SUM(COALESCE(total_giving, 0)), 0)::numeric AS lifetime
-             FROM donors WHERE org_id = ? AND deleted_at IS NULL AND COALESCE(is_sample, false) = false`, [orgId]),
+             FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(is_sample, false) = false`, [orgId]),
     PC.peopleCounts(orgId).catch(() => ({ lapsed: null })),
     Promise.all([
       safe(query(`SELECT COUNT(DISTINCT provider)::int AS n FROM giving_sources WHERE org_id = ? AND status = 'active'`, [orgId])),

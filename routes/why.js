@@ -70,7 +70,7 @@ async function campaignNamedIn(orgId, text) {
   return rows.find(c => stripYear(c.name).length > 2 && s.includes(stripYear(c.name))) || null;
 }
 async function donorNamedIn(orgId, text) {
-  const [d] = await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND LENGTH(name) > 3
+  const [d] = await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND LENGTH(name) > 3
       AND POSITION(LOWER(name) IN LOWER(?)) > 0 ORDER BY LENGTH(name) DESC LIMIT 1`, [orgId, String(text || "")]);
   return d || null;
 }
