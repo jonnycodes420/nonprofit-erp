@@ -90,7 +90,7 @@ function Opening() {
       <span className="cue" aria-hidden="true">Scroll to open</span>
       <div className="hcopy">
         <h1 className="sf">Steward your <em className={"rot mark" + (out ? " out" : "")} data-rot>{WORDS[wi]}</em></h1>
-        <p className="hsub">so your mission can thrive. We serve the nonprofits that serve others, with a CRM, stewardship, and coaching and consulting.</p>
+        <p className="hsub">so your mission can thrive. We serve the nonprofits that serve others, with a CRM, stewardship and consulting.</p>
         <div className="hcta"><Link className="btn" to={BOOK_HREF} data-mag>Book a conversation</Link><Link className="btn ghost" to="/how-we-help">See how we help</Link></div>
       </div>
     </div>
@@ -126,7 +126,7 @@ export default function FrontHome() {
       <Fill />
       <p className="fsub">With Steward, you serve your donors, your members and your team better.</p>
     </div></section>
-    <section className="prob" aria-label="The problem"><div className="bg" data-par="60"><Pic k="dawn" alt="" /></div><div className="wrap" data-rv>
+    <section className="prob" aria-label="The problem"><div className="bg" data-par="60"><Pic k="fog" alt="" style={{ objectPosition: "50% 40%" }} /></div><div className="wrap" data-rv>
       <span className="lbl">How it happens</span>
       <h2 className="sf">You can&rsquo;t steward <em className="g">what you can&rsquo;t see.</em></h2>
       <p>When every name lives in a different spreadsheet, inbox and memory, the people who matter most fall through the cracks.</p>
@@ -144,10 +144,11 @@ export default function FrontHome() {
     <section className="doors"><div className="wrap" data-rv>
       <span className="lbl">How we help</span>
       <div className="g">
-        <Link className="door" to="/how-we-help"><Pic k="service" sizes="(max-width: 860px) 90vw, 400px" /><div><b>The CRM</b><small>Know who needs you today, and why.</small></div></Link>
-        <Link className="door" to="/how-we-help"><Pic k="sort" sizes="(max-width: 860px) 90vw, 400px" /><div><b>Stewardship</b><small>We move you in, and we never leave.</small></div></Link>
-        <Link className="door" to="/how-we-help"><Pic k="paint" sizes="(max-width: 860px) 90vw, 400px" /><div><b>Coaching and consulting</b><small>An outside eye and a plan of your own.</small></div></Link>
+        <Link className="door" to="/how-we-help"><Pic k="valley" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "50% 20%" }} /><div><b>The CRM</b><small>Know who needs you today, and why.</small></div></Link>
+        <Link className="door" to="/how-we-help"><Pic k="barn" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "55% 45%" }} /><div><b>Stewardship</b><small>We move you in, and we never leave.</small></div></Link>
+        <Link className="door" to="/how-we-help"><Pic k="ridge" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "50% 35%" }} /><div><b>Consulting</b><small>An outside eye and a plan of your own.</small></div></Link>
       </div>
+      <div className="next"><span><small>Next</small><Link to="/about">Who we are</Link></span><Link className="btn" to={BOOK_HREF} data-mag>Book a conversation</Link></div>
     </div></section>
   </>;
 }

@@ -213,7 +213,7 @@ export default function FrontShell({ page, front, children }) {
   const solidAt = useCallback(() => {
     const H = window.innerHeight;
     const hero = document.querySelector(".fd .hero");
-    return pathname === "/" && hero && !hero.classList.contains("open") ? hero.offsetHeight - H * 1.1 : H * 0.4;
+    return pathname === "/" && hero && !hero.classList.contains("open") ? hero.offsetHeight - H * 1.1 : 40;
   }, [pathname]);
   return <ShellCtx.Provider value={{ front }}>
     <div className="fd-root" data-marketing={page} onClickCapture={onClickCapture} {...magnet}>
