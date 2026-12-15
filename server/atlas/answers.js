@@ -75,33 +75,42 @@ async function listAnswer({ ask, query, orgId, asHer, req, today = null }) {
     if (r.status < 300 && r.body && Array.isArray(r.body.donorIds) && r.body.donorIds.length) ids = r.body.donorIds;
   }
   ids = [...new Set(ids)].slice(0, MAX_IDS);
-  const shown = people.slice(0, SHOWN);
+  // ATLAS-26 item 2: one row per person (onePerson.js). The records one person is filed as are one row, with their money
+  // and their gifts added up; the count is of the rows, and the ids are each person once.
+  const once = await require("./onePerson").listOnce({ people, ids, count, groups: ask.peopleGroups }, { query, orgId });
+  ids = once.ids;
+  const shown = once.people.slice(0, SHOWN), every = shown.flatMap(p => p.recordIds);
   const rows = shown.length ? await query(
-    `SELECT id, last_gift_amount, last_gift_date FROM donors WHERE org_id=? AND id = ANY(?::text[])`, [orgId, shown.map(p => p.donorId)]) : [];
-  const life = await PA.lifetimeCents(query, orgId, shown.map(p => p.donorId));
-  const byId = new Map(rows.map(r => [r.id, r]));
+    `SELECT id, last_gift_amount, last_gift_date FROM donors WHERE org_id=? AND id = ANY(?::text[])`, [orgId, every]) : [];
+  const life = await PA.lifetimeCents(query, orgId, every);
+  const sum = (m, p) => p.recordIds.reduce((n, id) => n + ((m && m.get(id)) || 0), 0);
+  // The last gift is the latest of their records'.
+  const byId = new Map(shown.map(p => [p.donorId, rows.filter(r => p.recordIds.includes(r.id)).sort((a, b) => String(b.last_gift_date || "").localeCompare(String(a.last_gift_date || "")))[0]]));
   const why = sharedReason(ask);
   const day0 = today || new Date().toISOString().slice(0, 10);
   // ATLAS-24 item 3: Show me's filters carry their own window (server/atlas/showMePeople.js).
   const w = matchWindow(ask.qplan || ask.plan, day0) || (ask.window && ask.window.from && ask.window.to && ask.window.words ? ask.window : null);
-  const matched = w ? await PA.periodCents(query, orgId, shown.map(p => p.donorId), w, day0).catch(e => { console.error("[atlas] matched:", e.message); return null; }) : null;
+  const matched = w ? await PA.periodCents(query, orgId, every, w, day0).catch(e => { console.error("[atlas] matched:", e.message); return null; }) : null;
+  const counts = w ? await PA.periodGifts(query, orgId, every, w, day0).catch(e => { console.error("[atlas] gifts:", e.message); return null; }) : null;
   // ATLAS-9 item 4 (Jarvis, 23 Nov: "a $19,049 donor reads as an $80 donor"): a ranking by what each
   // gave in a period ("top donors this year") carries each person's own period total, the figure its
   // sentence adds up and Reports > Top donors shows. Never their last gift in its place.
   const pw = !w ? periodTotalWords(ask) : null;
   return {
-    count, unit: "people", ids, reason: why, more: Math.max(0, count - shown.length),
+    count: once.count, unit: "people", ids, reason: why, more: Math.max(0, once.count - shown.length), ...(once.groups.length ? { groups: once.groups } : {}),
     people: shown.map(p => {
       const r = byId.get(p.donorId) || {};
       const last = toCents(r.last_gift_amount) > 0 && r.last_gift_date ? `last gift ${usd(toCents(r.last_gift_amount))} on ${day(r.last_gift_date)}` : "no gift on record";
-      const lifetime = `Lifetime ${usd(life.get(p.donorId) || 0)}`;
-      const m = matched && matched.get(p.donorId);
-      if (pw && Number.isFinite(Number(p.cents))) { const a4 = `${usd(Math.round(Number(p.cents)))} ${pw}`; return { donorId: p.donorId, name: p.name, amount: a4, lifetime, reason: `${a4}; ${lifetime}` }; }
+      const filed = p.records > 1 ? `, ${require("./sameName").filedAs(p)}` : "";
+      const lifetime = `Lifetime ${usd(sum(life, p))}${filed}`;
+      const m = matched && sum(matched, p), k = matched ? sum(counts, p) : Number(p.gifts) || 0;
+      const inGifts = k > 0 ? ` in ${require("./onePerson").giftsWords(k)}` : "";
+      if (pw && Number.isFinite(Number(p.cents))) { const a4 = `${usd(Math.round(Number(p.cents)))} ${pw}${inGifts}`; return { donorId: p.donorId, name: p.name, amount: a4, lifetime, reason: `${a4}; ${lifetime}` }; }
       // The matched amount first; with no window to read, what they last gave.
-      if (m > 0) return { donorId: p.donorId, name: p.name, amount: `${usd(m)} ${w.words}`, lifetime, reason: `${usd(m)} ${w.words}; ${lifetime}` };
+      if (m > 0) return { donorId: p.donorId, name: p.name, amount: `${usd(m)} ${w.words}${inGifts}`, lifetime, reason: `${usd(m)} ${w.words}${inGifts}; ${lifetime}` };
       return { donorId: p.donorId, name: p.name, amount: last, lifetime, reason: `${last}; ${lifetime}` };
     }),
-    countSentence: `${count.toLocaleString("en-US")} ${count === 1 ? "person matches" : "people match"}${why ? ` (${why})` : ""}.`,
+    countSentence: `${once.count.toLocaleString("en-US")} ${once.count === 1 ? "person matches" : "people match"}${why ? ` (${why})` : ""}.`,
   };
 }
 

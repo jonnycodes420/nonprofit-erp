@@ -1450,6 +1450,8 @@ app.post("/data-health/ncoa/dismiss", requireAuth, checkWriteAccess, wrap(async 
 const SQ = { app, query, run, runTx, withTransaction, requireAuth, checkWriteAccess, wrap, markDonorsForGeocoding, who, livePeople, duplicatePairs, bounceMap, dismissedKeys, mergePeople, afterMerge, undoNameFixes, MergeRefused };
 require("../server/dataHealth/suggestionRoutes").mount(SQ);
 module.exports.suggestionsFor = SQ.suggestionsFor;   // DATA-1 item 2: the import receipt's count
+require("../server/atlas/sameName").readPairsWith(async orgId =>   // ATLAS-26: Atlas's lists group by the pairs Data Health is sure of.
+  (await duplicatePairs(orgId, await livePeople(orgId))).filter(p => p.confidence === "high"));   // one that only shares a name may be two people
 module.exports.afterImport = afterImport;
 module.exports.recheckSoon = recheckSoon;
 module.exports.runDataHealth = runDataHealth;

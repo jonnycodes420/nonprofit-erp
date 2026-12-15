@@ -628,7 +628,7 @@ async function rbTokens(orgId) {
   const org = await orgTz(orgId);
   const today = orgToday(org);                                 // ORG_TZ_SEAM_OK
   const fy = reportYearBounds(reportCurrentYear("fiscal", org), "fiscal");
-  return { today, fyStart: fy.from, fyEnd: fy.to, twoYearsAgo: orgTime.addDays(today, -730) };
+  return { today, fyStart: fy.from, fyEnd: fy.to, fyNext: orgTime.addDays(fy.to, 1), twoYearsAgo: orgTime.addDays(today, -730) };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 459
