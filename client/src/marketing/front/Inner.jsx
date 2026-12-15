@@ -34,18 +34,11 @@ function Portrait({ t }) {
   </div>;
 }
 
-// The word fills with the painting and the photo drifts inside the letters as you scroll.
+// The word filled with the painting. It holds still: Safari repaints text-clipped backgrounds on
+// every scroll frame and the word flashed (WORDMASK-1), so the photo does not drift.
 function WordMask() {
-  const big = useRef(null);
-  useEffect(() => {
-    if (reduce()) return undefined;
-    const on = () => { if (big.current) big.current.style.setProperty("--wy", (40 + Math.min(1, window.scrollY / window.innerHeight) * 40).toFixed(1) + "%"); };
-    on();
-    window.addEventListener("scroll", on, { passive: true });
-    return () => window.removeEventListener("scroll", on);
-  }, []);
   return <section className="wmask" aria-label="Who we are"><span className="glow" aria-hidden="true" />
-    <p className="big" ref={big} aria-label="steward" style={{ "--wimg": `url(${picSrc("outdoor", 1867)})` }}>steward</p>
+    <p className="big" aria-label="steward" style={{ "--wimg": `url(${picSrc("outdoor", 1867)})` }}>steward</p>
     <div className="wrap strip">
       <span className="pr">/ˈst(y)o͞o-ərd/<i>noun</i></span>
       <p className="mean">One who looks after what has been entrusted to them, and gives an account of it.</p>
