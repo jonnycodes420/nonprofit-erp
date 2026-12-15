@@ -110,7 +110,7 @@ async function side() {
   }
 
   async function freshOrg(id) {
-    await H.q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,$2,$3,1,'active','team')`, [id, `Diff ${id} (test)`, id.replace(/_/g, "-")]);
+    await H.q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,$2,$3,1,'active','impact')`, [id, `Diff ${id} (test)`, id.replace(/_/g, "-")]);
     await H.q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Allie Test','admin')`, ["u_" + id, id, `${id}@test.local`, bcrypt.hashSync("loadtest1234", 4)]);
     const r = await H.api("POST", "/auth/login", null, { email: `${id}@test.local`, password: "loadtest1234" });
     if (!r.body || !r.body.token) throw new Error("login: " + r.status + " " + r.text.slice(0, 200));
@@ -118,7 +118,9 @@ async function side() {
   }
   const TABLES = (await H.q(`SELECT table_name AS t FROM information_schema.columns c JOIN information_schema.tables USING (table_schema,table_name)
     WHERE column_name='org_id' AND table_schema='public' AND table_type='BASE TABLE' ORDER BY 1`)).map(r => r.t)
-    .filter(t => !["user_sessions", "api_call_log", "job_queue"].includes(t));   // the sign-in, the request log and the worker's clock
+    .filter(t => !["user_sessions", "api_call_log", "job_queue", "stored_insights"].includes(t));
+  // Left out: the sign-in, the request log, the worker's clock, and the briefing a background job makes later from the gifts
+  // compared here (two runs of main differ in it: people tied on an amount come in either order, and it may not be written yet).
   const ID = /\b[a-z][a-z0-9]{0,11}_[0-9a-f]{12,}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g;
   const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:?\d\d)|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+(\+\d\d)?/g;
   const mask = (text, names = new Map()) => text.replace(ID, m => names.get(m) || "<id>").replace(TIME, "<time>").replace(/"(ms|durationMs|elapsedMs|seconds|tookMs|\w+_ms)":\s*[\d.]+/g, '"$1":"<ms>"');
@@ -131,6 +133,12 @@ async function side() {
     const out = {};
     for (const t of TABLES) {
       const rows = await H.q(`SELECT * FROM "${t}" WHERE org_id=$1`, [org]);
+      if (t === "events_outbox") {   // the people, not how a timer batched them (two runs of main batch them differently)
+        const by = {};
+        for (const r of rows) { const k = r.type + " " + JSON.stringify(r.payload); (by[k] = by[k] || []).push(...(r.donor_ids || [])); }
+        if (rows.length) out[t] = Object.entries(by).map(([k, ids]) => mask(k, names) + " " + [...new Set(ids)].map(x => names.get(x) || mask(x)).sort().join(" ")).sort();
+        continue;
+      }
       if (rows.length) out[t] = rows.map(r => mask(JSON.stringify(Object.fromEntries(Object.entries(r).filter(([k]) => k !== "password_hash").sort(([a], [b]) => (a < b ? -1 : 1)))), names)).sort();
     }
     return out;
@@ -144,6 +152,7 @@ async function side() {
       else if (q.kind === "row") (A.rows = A.rows || {})[q.key] = first;
       else if (q.kind === "person") (A.people = A.people || {})[q.key] = first || "new";
       else if (q.kind === "dateOrder") (A.dateOrder = A.dateOrder || {})[q.key] = first;
+      else if (q.kind === "useEventDate") A.useEventDate = true;
       else if (q.kind === "event") { A.eventName = A.eventName || "Made-up Dinner"; A.eventDate = "2026-03-14"; }
       else if (first) A[q.id] = first;
     }
@@ -217,13 +226,14 @@ async function main() {
     const a = JSON.parse(fs.readFileSync(path.join(A, f))), b = JSON.parse(fs.readFileSync(path.join(B, f)));
     const d = ["reader", "preview", "receipt", "rows"].filter(k => a[k] !== b[k]);
     for (const k of Object.keys(tot)) tot[k] += a.landed[k];
-    L.push(`${d.length ? "DIFF " + d.join(",") : "same"}  ${a.name}  (${a.landed.donors} people, ${a.landed.gifts} gifts, ${a.landed.pledges} pledges${a.landed.imports ? "" : `, not imported: ${a.status}`})`);
+    L.push(`${d.length ? "DIFF " + d.join(",") : "same"}  ${a.name}  (${a.landed.donors} people, ${a.landed.gifts} gifts, ${a.landed.pledges} pledges${a.landed.imports || a.status === 200 ? "" : `, not imported: ${a.status}`})`);
     if (!d.length) continue;
     bad++;
     for (const k of d) { const x = fs.readFileSync(path.join(A, f.replace(".json", `.${k}.txt`)), "utf8").split("\n"), y = fs.readFileSync(path.join(B, f.replace(".json", `.${k}.txt`)), "utf8").split("\n");
       const at = x.findIndex((l, n) => l !== y[n]); L.push(`    ${k} line ${at + 1}`, `      main:   ${String(x[at]).slice(0, 300)}`, `      branch: ${String(y[at]).slice(0, 300)}`); }
   }
-  const head = [`SPLIT-5 import diff: ${ids.length} files, ${bad} differ.`, `Landed on each side: ${tot.donors} people, ${tot.gifts} gifts, ${tot.pledges} pledges, ${tot.imports} imports.`, ""];
+  const head = [`SPLIT-5 import diff: ${ids.length} files, ${bad} differ.`, `Landed on each side: ${tot.donors} people, ${tot.gifts} gifts, ${tot.pledges} pledges, ${tot.imports} imports.`,
+    "Compared for each file: what the reader returns, the preview, the receipt, and every row of every org table except the sign-in, the request log, the job clock and the stored_insights cache; events_outbox by its people.", ""];
   const text = head.concat(L).join("\n") + "\n";
   if (arg("out")) fs.writeFileSync(arg("out"), text);
   console.log(bad ? text : head.join("\n"));
