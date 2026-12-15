@@ -692,6 +692,8 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   not sample): the report's header (figure source `bunt`), its rows, the group page, the Groups starters
   (`shared/numbers/starterCounts.js`) all read it. The report's header money is its rows' money; there is no
   row cap on the report.
+- **A gift refunded in full is not "gave last year", and not "gave this year"** (Jonathan, 15 Dec 2026; LYBUNT-1). Every
+  form of the rule in `bunt.js` reads `GIFT` or its part `KEPT`, never `amount > 0`. A gift part refunded is still given.
 - **A figure in a draft to a donor** (milestone thank-you, note talking points, check-in, merge fields) is
   read from `shared/numbers/draftFigures.js` when the draft is made, never `donors.total_giving`. A stored
   draft is checked again at Send (`server/drafts/figureCheck.js`): a giving figure that is not the person's
