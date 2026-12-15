@@ -108,6 +108,9 @@ async function trashPeople(orgId, ids, who, { client = null, why = { kind: "dele
   const list = [...new Set((ids || []).map(String))];
   if (!list.length) return [];
   const go = async c => {
+    // In id order, the one order every writer takes people in (donorSummary.js LOCK_PEOPLE): the UPDATE alone takes them
+    // in file order, and deadlocked with a totals recompute of the same people (ERASE-2b).
+    await db.queryTx(c, "SELECT id FROM donors WHERE org_id = ? AND id = ANY(?) ORDER BY id FOR UPDATE", [orgId, list]);
     const gone = await db.queryTx(c, "UPDATE donors SET deleted_at = NOW() WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL RETURNING id", [orgId, list]);
     if (!gone.length) return [];
     const links = await require("./personLinks").takeLinks(db, c, orgId, gone.map(g => g.id));

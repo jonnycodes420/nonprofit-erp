@@ -29,11 +29,14 @@ people leave them out. In each pair you reported, the lower number was the right
    "Erased person" and no id on those rows, and the Amount column adds to the screen's total.
 7. Settings → Audit log, filter to the person you erased. Right: "Someone since erased", never the old name.
 
+8. **Off the happy path (needs a write: org_stagewalk):** record a gift and erase the person at once, as fast as you can. Right:
+   no thank-you, task or Thread step about them, then or a minute later.
+
 **What could have broken nearby:** a person who was not erased missing from a list or a count (Everyone, a group, a
 report's donor count); a row with no name at all; a grant whose funder is on file reading "Anonymous funder"; a shared
 meeting gone from the Calendar; Home's suggested moves slow to change after an edit.
 
-**Needs a write:** 1 only, in org_stagewalk, not Harborlight.
+**Needs a write:** 1 and 8, in org_stagewalk, not Harborlight.
 
 **Left as it is, on purpose:** the whole-data JSON export keeps the erased record; an erased fundraiser's public page
 keeps its web address; a line Atlas wrote before the erasure may still hold the name in that export.

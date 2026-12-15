@@ -11,6 +11,10 @@
 // always. Rows from before this build: scripts/ops/erase2-open-work.js (dry run by default; Jonathan runs it).
 //
 // idx_donors_erased: the erased people of one org, which every people count now leaves out (giftPerson.WITHOUT_ERASED).
+// ERASE-2b: FOR KEY SHARE, because work can land WHILE the erasure is being saved (66 ms, on staging): a plain read sees
+// the person as they were and keeps the row open, name and all. It is the lock a foreign key to donors takes anyway. It
+// waits only for a FOR UPDATE on that person (an erasure, a merge, a totals recompute), then reads the saved row. An
+// insert that got there first holds it, so erasePerson's own FOR UPDATE waits for it and its DELETEs then see the row.
 const REASON = "Closed by Steward: this person was erased.";
 const TITLE = "Work for someone since erased";
 
@@ -18,8 +22,12 @@ async function run(pool) {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_donors_erased ON donors(org_id, id) WHERE erased_at IS NOT NULL`);
   await pool.query(`
     CREATE OR REPLACE FUNCTION steward_erased_stays_closed() RETURNS TRIGGER AS $fn$
+    DECLARE gone timestamptz;
     BEGIN
-      IF NEW.donor_id IS NULL OR NOT EXISTS (SELECT 1 FROM donors d WHERE d.id = NEW.donor_id AND d.erased_at IS NOT NULL) THEN
+      IF NEW.donor_id IS NOT NULL THEN
+        SELECT d.erased_at INTO gone FROM donors d WHERE d.id = NEW.donor_id FOR KEY SHARE;
+      END IF;
+      IF gone IS NULL THEN
         RETURN NEW;
       END IF;
       IF TG_TABLE_NAME = 'threads' THEN
