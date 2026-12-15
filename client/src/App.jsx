@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { tabHref, parseAppUrl } from "./lib/appUrls";
 import { RecordLink } from "./components/RecordLink";
 import { apiFetch, adaptData, getToken, billingErrorMessage, leavingForLogin } from "./api";
-import { downloadFile } from "./lib/downloadFile";   // HOUSE-2: it always says what happened
+import { downloadFile } from "./lib/downloadLater";   // HOUSE-2: it always says what happened
 import { MicGlyph, openTellSteward } from "./components/TellStewardOpen";   // VOICE-1; the window loads on first open (SWEEP-6)
 import { CheckSnapHost, openCheckSnap } from "./components/CheckSnap";   // CHECK-2
 import IdleGuard from "./components/IdleGuard";   // SECURE-2 item 7
@@ -731,8 +731,7 @@ function AppShell() {
     }catch(e){ alert(billingErrorMessage(e, "Couldn't open billing right now. Please try again.")); }
   }
 
-  // Lets a
-  // read_only org actually get their data out from the banner itself,
+  // Lets a read_only org actually get their data out from the banner itself,
   // instead of just switching to Settings and leaving them to find it.
   // Admins get the full CSV zip (what a departing org actually wants to
   // open). SECURE-1: every whole-org export is an admin's, so only an admin

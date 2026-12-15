@@ -46,7 +46,11 @@ export function sayOnScreen(r) {
 
 // Saves bytes the page already holds (a Blob, or text), or with `open` shows them in a new tab.
 // `words(name)` replaces the success sentence. Returns { ok, name, url, blob, size, sentence }; it never throws.
-export function saveFile(content, name = "file", { type = "text/csv;charset=utf-8", say = sayOnScreen, words, open = false } = {}) {
+// A file name can't hold these; the browser swaps them for "_", and the sentence would then name a file that isn't there.
+const fileName = n => String(n || "file").replace(/[?*"<>|]/g, "").replace(/\s*[\\/:]+\s*/g, " - ").trim() || "file";
+
+export function saveFile(content, asked = "file", { type = "text/csv;charset=utf-8", say = sayOnScreen, words, open = false } = {}) {
+  const name = fileName(asked);
   let out;
   try {
     const blob = content instanceof Blob ? content : new Blob([content], { type });

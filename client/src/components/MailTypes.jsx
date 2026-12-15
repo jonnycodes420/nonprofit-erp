@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { T, Modal, SectionLabel } from "./shared";
 import { apiFetch, API } from "../api";
-import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
+import { downloadFile } from "../lib/downloadLater";   // HOUSE-2: it always says what happened
 import { useMailTypes, setMailType, reloadMailTypes } from "../lib/mailTypes";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 // PERF-2: the confirm dialog loads when one is asked (it mounts itself), not with Home.
