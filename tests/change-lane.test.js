@@ -18,7 +18,8 @@
 //
 // WHAT MAKES IT FAIL (planted and watched go red, then restored): a classifier that lets
 // server/ paths through as marketing (§1, §2); `git diff` without --no-renames (§2); a
-// tree check that trusts any successful run (§3); a hold that lets a full merge through
+// tree check that trusts any successful run, or a marketing run on top of a main commit that has
+// not passed (§3); a hold that lets a full merge through
 // inside the window (§4); `test` on the marketing lane not reading the marketing job (§5).
 //
 // No database, no server, no network: git in a temp folder and the files on disk.
@@ -31,7 +32,7 @@ const { execFileSync, spawnSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
 const { classify, covers } = require(path.join(ROOT, "scripts/ci/change-lane.js"));
-const { runLane } = require(path.join(ROOT, "scripts/ci/tree-already-passed.js"));
+const { runLane, beforeGreen } = require(path.join(ROOT, "scripts/ci/tree-already-passed.js"));
 const W = require(path.join(ROOT, "scripts/lib/stagingWindow.js"));
 
 let pass = 0, fail = 0;
@@ -124,6 +125,14 @@ ok("a marketing-lane run vouches for a marketing push", covers("marketing", "mar
 ok("…never for a full push", !covers("marketing", "full") && !covers("docs", "full") && !covers("docs", "marketing"));
 ok("the battery vouches for everything", covers("full", "full") && covers("full", "marketing") && covers("full", "docs"));
 ok("an unknown class is treated as full", !covers("marketing", undefined) && covers("full", undefined));
+// The commit under a marketing merge must have passed on main itself (FASTLANE-1, found on the proof
+// merge c70eac32: it landed on fb0b81b5 while fb0b81b5's own battery was still running).
+const mrun = (n, status, conclusion) => ({ run_number: n, status, conclusion });
+ok("a marketing-lane run is trusted only when main's run for the commit before passed", beforeGreen([mrun(7, "completed", "success")]));
+ok("…not while that run is still going", !beforeGreen([mrun(7, "in_progress", null)]));
+ok("…not when it failed, even if an older run of the same commit passed", !beforeGreen([mrun(6, "completed", "success"), mrun(7, "completed", "failure")]));
+ok("…and not when main never ran it", !beforeGreen([]) && !beforeGreen(undefined));
+ok("ci.yml hands the commit before the push to the tree check", /BEFORE: \$\{\{ github\.event\.before \}\}\n        run: node scripts\/ci\/tree-already-passed\.js/.test(fs.readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8")));
 
 console.log("\n§4 · the overnight hold");
 const at = iso => new Date(iso);

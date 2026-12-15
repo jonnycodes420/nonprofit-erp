@@ -20,3 +20,9 @@ would interrupt the walk, so there the frontend deploys alone and web and worker
 
 `git diff --name-only` without `--no-renames` reports only a rename's destination, so a server file
 moved into `client/src/marketing/` would have read as marketing. The classifier counts both sides.
+
+The proof merge (#728, c70eac32) found one more gap. It landed on fb0b81b5, another build's merge
+whose own battery was still running on main. #728's queue run tested the one-word change on top of
+fb0b81b5, so main trusted c70eac32's tree without the battery. The deploy turnstile made it wait for
+fb0b81b5, but if fb0b81b5 had gone red, c70eac32 would have carried its untested code to staging.
+Now a marketing or docs run is trusted only when main's run for the commit under the push passed.
