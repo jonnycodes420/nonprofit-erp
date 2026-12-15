@@ -21,7 +21,6 @@
     "server/donors/gifts.js": 2,
     "server/donors/helpers.js": 1,
     "server/donors/personLinks.js": 1,
-    "server/donors/pledgeDelete.js": 1,
     "server/donors/relationships.js": 1,
     "server/donors/trashList.js": 1,
     "server/events/eventRemoval.js": 1,

@@ -2,7 +2,8 @@
 // link. Who signed, when, the first charge date, the text itself (view) and a
 // PDF (download). The text shown is the stored text the SHA-256 was taken of.
 import { useState, useEffect } from "react";
-import { apiFetch, API } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "../shared";
 
 const link = { background: "none", border: 0, padding: 0, color: T.green600, fontWeight: 600, cursor: "pointer", fontSize: 13 };
@@ -12,14 +13,7 @@ export function SignedAgreement({ isAdmin }) {
   const [open, setOpen] = useState(false);
   useEffect(() => { if (isAdmin) apiFetch("/billing/agreement").then(r => setA(r.agreement)).catch(() => {}); }, [isAdmin]);
   if (!a) return null;
-  async function pdf() {
-    const r = await fetch(`${API}/billing/agreement/pdf`, { headers: { Authorization: "Bearer " + localStorage.getItem("npe_token") } });
-    if (!r.ok) return;
-    const url = URL.createObjectURL(await r.blob());
-    const el = document.createElement("a");
-    el.href = url; el.download = "steward-order-form.pdf"; el.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-  }
+  const pdf = () => downloadFile("/billing/agreement/pdf", "steward-order-form.pdf");
   const signedOn = new Date(a.signedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   return (
     <div data-testid="billing-agreement" style={{ fontSize: 13, color: T.ink, lineHeight: 1.55 }}>

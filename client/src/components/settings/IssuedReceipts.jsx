@@ -3,7 +3,8 @@
 // off, the panel says what turning them on does. GET /receipts.
 import { useState, useEffect } from "react";
 import { T, SectionLabel, fmtFull } from "../shared";
-import { apiFetch, API, getToken } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../../lib/domainError";
 import { displayDate } from "../../../../shared/displayDate";
 import ReceiptDrift from "../ReceiptDrift";   // PLEDGES-3
@@ -16,13 +17,7 @@ export default function IssuedReceipts({ isAdmin, isReadOnly }) {
   const [err, setErr] = useState("");
   const load = (text = q) => apiFetch(`/receipts?q=${encodeURIComponent(text)}`).then(setData).catch(e => setErr(errorMessage(e)));
   useEffect(() => { load(""); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const pdf = async r => {
-    const res = await fetch(`${API}/receipts/${r.id}/pdf`, { headers: { Authorization: `Bearer ${getToken()}` } });
-    if (!res.ok) { setErr("That receipt has no PDF on file."); return; }
-    const url = URL.createObjectURL(await res.blob());
-    const a = document.createElement("a"); a.href = url; a.download = r.type === "year_end" ? `${r.tax_year}-giving-statement.pdf` : `receipt-${r.receipt_number}.pdf`; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  };
+  const pdf = r => downloadFile(`/receipts/${r.id}/pdf`, r.type === "year_end" ? `${r.tax_year}-giving-statement.pdf` : `receipt-${r.receipt_number}.pdf`);
   // RECEIPTS-1: void and make again, same number with a suffix. Nothing is emailed.
   const [said, setSaid] = useState("");
   const reissue = r => apiFetch(`/receipts/${r.id}/reissue`, { method: "POST", body: "{}" })

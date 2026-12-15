@@ -521,6 +521,8 @@ const PROD_READONLY = [
   // GUARD-1 — the unwired-controls scan, and arch-check's module for it. A pure SOURCE scan (client/src
   // .jsx) for a <button> or <a> with no behaviour. No server, no database, no network, no writes.
   "unwired-controls",
+  // HOUSE-2 — the silent-downloads scan and arch-check's module for it: a pure SOURCE scan of client/src.
+  "silent-downloads",
   // GATE-1 — every sentence in docs/INVARIANTS.md has a guard, and every fixed fleet ID has its test.
   // Reads docs/ and tests/ only. No server, no database, no network, no writes. Exit 1 on a finding.
   "invariants-check",

@@ -5,7 +5,8 @@
 // onboarded) and How it works (?tab=flow, how a gift flows), and a way back to /admin.
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { API, apiFetch, getToken } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import OpsView from "./ops/OpsView";
 import MapView from "./ops/MapView";
 import ShipCard from "./ops/ShipCard";
@@ -32,14 +33,7 @@ const SOURCES = {
 };
 
 // A Fail's screenshot, read with this session and opened in a new tab.
-async function openShot(id) {
-  const t = getToken();
-  const res = await fetch(`${API}/ops/checks/${encodeURIComponent(id)}/shot`, { credentials: "include", headers: t ? { Authorization: `Bearer ${t}` } : {} });
-  if (!res.ok) return;
-  const url = URL.createObjectURL(await res.blob());
-  window.open(url, "_blank", "noopener");
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
+const openShot = id => downloadFile(`/ops/checks/${encodeURIComponent(id)}/shot`, "the screenshot", { open: true });
 
 export default function OpsPage() {
   const [params, setParams] = useSearchParams();

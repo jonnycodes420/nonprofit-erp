@@ -200,9 +200,8 @@ export function ScreeningFileModal({ who: given, onClose }) {
   }, [JSON.stringify(who)]);
   const download = async () => {
     setBusy(true); setErr("");
-    try { await postDownload("/screening/file", who, `screening-file-${new Date().toISOString().slice(0, 10)}.csv`); setDone(true); }
-    catch (e) { setErr(errorMessage(e, "The file did not download.")); }
-    finally { setBusy(false); }
+    const r = await postDownload("/screening/file", who, `screening-file-${new Date().toISOString().slice(0, 10)}.csv`);
+    setDone(r.ok); setBusy(false);
   };
   return (
     <Modal onClose={onClose} title="Prepare a screening file" width={500}>

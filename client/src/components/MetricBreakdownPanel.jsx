@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { T, Spin, Modal, fmtFull } from "./shared";
-import { apiFetch, API, getToken, authHeaders, SIGNED_OUT_SENTENCE } from "../api";
+import { apiFetch, SIGNED_OUT_SENTENCE } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { offerUndo } from "./EditHistory";
 import { ratioFootLine } from "../lib/figureFoot";
 import { DonorLink } from "./RecordLink";
@@ -235,16 +236,7 @@ export function KeepRows({ source, title }) {
   const fileName = `${(title || source.key).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "rows"}.csv`;
   const download = async () => {
     setBusy(true); setMsg("");
-    try {
-      if (!getToken()) throw new Error(SIGNED_OUT_SENTENCE);   // NUMBERS-8 item 3: never "Bearer null"
-      const r = await fetch(`${API}/figures/${encodeURIComponent(source.key)}/export.csv?${params}`, { headers: authHeaders() });
-      if (!r.ok) throw new Error(r.status === 401 ? SIGNED_OUT_SENTENCE : "The file could not be made.");
-      const url = URL.createObjectURL(await r.blob());
-      const a = document.createElement("a");
-      a.href = url; a.download = fileName;
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    } catch (e) { setMsg(e?.message || "The file could not be made."); }
+    await downloadFile(`/figures/${encodeURIComponent(source.key)}/export.csv?${params}`, fileName, { say: r => setMsg(r.sentence) });   // NUMBERS-8 item 3: signed out is said as signed out
     setBusy(false);
   };
   const save = async () => {

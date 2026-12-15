@@ -11,6 +11,7 @@
 // The server side is server/mail/emailTogether.js; nothing here sends.
 import { useState, useEffect, useRef, useCallback } from "react";
 import { apiFetch } from "../../api";
+import { saveFile } from "../../lib/saveFile";   // HOUSE-2: it always says what happened
 import { T } from "../shared";
 import { changedIds } from "../../../../shared/emailMerge.js";
 import { stripKeys } from "./useEmailBuilder";
@@ -251,10 +252,8 @@ export function ExportPanel({ email, as, onClose, say }) {
     setBusy(true);
     try {
       const r = await get();
-      const url = URL.createObjectURL(new Blob([r.html], { type: "text/html" }));
-      const a = document.createElement("a"); a.href = url; a.download = r.fileName || "email.html"; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      say(`Downloaded ${r.fileName}.${(r.problems || []).length ? " It has things to fix before it can be sent; they are listed under Export." : ""}`);
+      saveFile(r.html, r.fileName || "email.html", { type: "text/html", say: x => say(x.sentence),
+        words: n => `Downloaded ${n}.${(r.problems || []).length ? " It has things to fix before it can be sent; they are listed under Export." : ""}` });
     } catch (e) { say(say0(e)); }
     setBusy(false);
   };

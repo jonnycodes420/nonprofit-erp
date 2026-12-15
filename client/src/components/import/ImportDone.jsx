@@ -3,6 +3,7 @@ import { ImportProgress, ImportReadout } from "./ImportProgress";
 import { plural, countLabel } from "../../../../shared/countWords.js";
 import { IMPORT_REASON_LABELS } from "./reader";
 import { apiFetch } from "../../api";
+import { saveFile } from "../../lib/saveFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../../lib/domainError";
 import { displayDate } from "../../../../shared/displayDate";
 import { anyFieldLabel } from "./fields";
@@ -127,9 +128,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                     const rawHeaders=Object.keys(result.refusedRows[0].raw||{});
                     const lines=[["Line","Disposition","Reason",...rawHeaders].map(esc).join(",")];
                     for(const r of result.refusedRows) lines.push([r.line,r.disposition,r.reason||"",...rawHeaders.map(h=>r.raw?.[h]??"")].map(esc).join(","));
-                    const blob=new Blob([lines.join("\n")],{type:"text/csv"});
-                    const a=document.createElement("a");a.href=URL.createObjectURL(blob);
-                    a.download="not-imported-rows.csv";a.click();URL.revokeObjectURL(a.href);
+                    saveFile(lines.join("\n"),"not-imported-rows.csv");
                   }} style={{background:"transparent",border:"none",padding:0,color:T.greenDk,fontSize:12,fontWeight:700,cursor:"pointer"}}>
                     {(()=>{
                       // BUILD-80 Part 10 — the download keeps EVERYTHING that
@@ -174,9 +173,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                     const rawHeaders=Object.keys(result.warnedRows[0].raw||{});
                     const lines=[["Line","Warnings",...rawHeaders].map(esc).join(",")];
                     for(const r of result.warnedRows) lines.push([r.line,(r.reasons||[]).join(" | "),...rawHeaders.map(h=>r.raw?.[h]??"")].map(esc).join(","));
-                    const blob=new Blob([lines.join("\n")],{type:"text/csv"});
-                    const a=document.createElement("a");a.href=URL.createObjectURL(blob);
-                    a.download="imported-with-warnings.csv";a.click();URL.revokeObjectURL(a.href);
+                    saveFile(lines.join("\n"),"imported-with-warnings.csv");
                   }} style={{background:"transparent",border:"none",padding:0,color:T.gold700,fontSize:12,fontWeight:700,cursor:"pointer"}}>
                     ↓ Download the {result.warnedRows.length} rows imported with warnings (line numbers + reasons)
                   </button>

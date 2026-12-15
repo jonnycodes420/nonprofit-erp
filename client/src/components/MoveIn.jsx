@@ -24,7 +24,8 @@
 // a destructive confirm.
 
 import { useState, useEffect, useMemo } from "react";
-import { apiFetch, API } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile, sayOnScreen } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, Modal, Spin } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { countLabel } from "../../../shared/countWords.js";
@@ -32,17 +33,7 @@ import { countLabel } from "../../../shared/countWords.js";
 // The PDF is fetched, not linked: it rides the same Authorization header as
 // every other read, so a board's copy of the proof is never a URL somebody
 // can pass around without a session.
-async function downloadMovePdf(importId) {
-  const r = await fetch(`${API}/imports/${importId}/move-report/pdf`, {
-    headers: { Authorization: "Bearer " + localStorage.getItem("npe_token") },
-  });
-  if (!r.ok) return;
-  const blob = await r.blob();
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `move-report-${importId}.pdf`;
-  document.body.appendChild(a); a.click(); a.remove();
-}
+const downloadMovePdf = importId => downloadFile(`/imports/${importId}/move-report/pdf`, `move-report-${importId}.pdf`);
 
 // ── shared bits ────────────────────────────────────────────────────────────
 
@@ -164,7 +155,7 @@ export function MoveHowTo({ howTo, printable = true }) {
   if (!howTo) return null;
   const print = () => {
     const w = window.open("", "_blank", "width=780,height=900");
-    if (!w) return;
+    if (!w) { sayOnScreen({ ok: false, sentence: "Your browser blocked the print window. Allow pop-ups for Steward and try again." }); return; }
     const esc = s => String(s == null ? "" : s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
     w.document.write(`<!doctype html><html><head><meta charset="utf-8">
       <title>${esc(howTo.title || ("Getting your file out of " + howTo.label))}</title>

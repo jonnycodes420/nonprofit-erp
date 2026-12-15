@@ -2,6 +2,7 @@ import { Figure } from "./Figure";
 import { useState, useEffect, useRef } from "react";
 import CampaignTidy from "./campaigns/CampaignTidy";   // LETTERS-1: drafts and same-name campaigns, merge with Undo
 import { apiFetch, apiWriteFile } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { useChanged } from "../lib/changes";   // STALE-1
 import { T, activeMark, fmt, fmtFull, fmtTotal, PageTitle, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";
 import { DepositSheetModal } from "./DepositSheet";
@@ -1493,15 +1494,11 @@ function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const body = () => JSON.stringify({ giftIds: ids, templateId: tplId || null });
   const download = async (path, name) => {
     setBusy(true); setMsg("");
-    try {
-      const r = await apiWriteFile(path, { body: body() }).catch(e => { throw new Error(e.message || "Could not make the PDF."); });   // FRESH-5: through api.js, so the write announces
-      const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a"); a.href = url; a.download = name; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-      const skipped = Number(r.headers.get("X-Letters-Skipped") || 0);
-      if (skipped) setMsg(`${skipped} could not be printed. Check the list below for why.`);
-    } catch (e) { setMsg(errorMessage(e, "Could not make the PDF.")); }
+    await downloadFile(null, name, { request: () => apiWriteFile(path, { body: body() }),   // FRESH-5: through api.js, so the write announces
+      words: (n, r) => {
+        const skipped = Number(r.headers.get("X-Letters-Skipped") || 0);
+        return `Downloaded ${n}, ready to print.${skipped ? ` ${skipped} could not be printed. Check the list below for why.` : ""}`;
+      }, say: r => setMsg(r.sentence) });
     setBusy(false);
   };
   const doPreview = async () => {

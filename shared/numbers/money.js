@@ -23,6 +23,11 @@ const MONEY = (g = "g") => `(${NOT_CREDIT(g)} AND ${DUE(g)})`;
 // MONEY-4: a gift refunded in full (Record a refund) stays on file, netted to
 // $0 by its refund row, and is no longer a gift: the count drops only then.
 const GIFT = (g = "g") => `(${NOT_CREDIT(g)} AND ${g}.amount > 0 AND ${g}.refunded_in_full IS NOT TRUE AND ${DUE(g)})`;
+// HOUSE-2 item 2 · SQL: gift row `g` was not refunded in full, and is above $0 and not refunded in full: GIFT's
+// parts, for a read that leaves out credit rows its own way. They live here because they decide which gift rows
+// count; arch-check's `money-predicates` fails a copy written anywhere else.
+const NOT_REFUNDED = (g = "g") => `${g}.refunded_in_full IS NOT TRUE`;
+const KEPT = (g = "g") => `(${g}.amount > 0 AND ${NOT_REFUNDED(g)})`;
 // SQL: person `d` counts (not deleted).
 const LIVE = (d = "d") => `${d}.deleted_at IS NULL`;
 // TRASH-1 · SQL: ledger row `t` (fin_transactions) is not the money of a person
@@ -64,4 +69,4 @@ const sumCents = rows => (rows || []).filter(isMoney).reduce((n, r) => n + cents
 // NUMBERS-11 item 3: the rule lives in donorCount.js, which Year over year reads too.
 const GIVERS = require("./donorCount").GIVERS;
 
-module.exports = { GIVERS, MONEY, GIFT, LIVE, LEDGER_LIVE, LEDGER_NOT_TRASHED, LEDGER_DUE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };
+module.exports = { GIVERS, MONEY, GIFT, KEPT, NOT_REFUNDED, LIVE, LEDGER_LIVE, LEDGER_NOT_TRASHED, LEDGER_DUE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };

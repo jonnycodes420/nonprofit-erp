@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
+import { saveFile } from "../lib/saveFile";   // HOUSE-2: it always says what happened
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { donorsListHref } from "../lib/appUrls";
 import { dismissUndo } from "./EditHistory";
@@ -1039,11 +1040,7 @@ function downloadAside(rows, fileName) {
   const cell = v => { const t = v == null ? "" : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const lines = [["Sheet", "Row", "Who", "Amount", "Reason"].join(",")]
     .concat(rows.map(a => [a.sheet, a.line, a.who || "", a.cents != null ? (a.cents / 100).toFixed(2) : "", a.reason].map(cell).join(",")));
-  const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
-  const el = document.createElement("a");
-  el.href = url; el.download = `Set aside from ${String(fileName || "your file").replace(/\.[a-z]+$/i, "")}.csv`;
-  document.body.appendChild(el); el.click(); el.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveFile(lines.join("\n") + "\n", `Set aside from ${String(fileName || "your file").replace(/\.[a-z]+$/i, "")}.csv`);
 }
 
 function Fig({ label, value, sub }) {

@@ -4,6 +4,16 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 
 ## Rules
 
+- **HOUSE-2 (2026-12-14): look in the census before you write a figure.** `shared/numberCensus.js` `FIGURE_MODULES`
+  lists every module that works out a figure, with the one thing it answers. A new figure's module is added to the
+  census in the same PR; `arch-check` (`figure-census`) fails one it doesn't list.
+- **HOUSE-2: one file decides which rows count as money.** `MONEY`, `GIFT`, `LIVE` and their parts (`KEPT`,
+  `NOT_REFUNDED`) are defined in `shared/numbers/money.js` only (`money-predicates`). A bare `amount > 0` on a gift
+  row keeps a gift refunded in full, so the reads that still have one only go down (`bare-gift-rules`).
+- **HOUSE-2: a file never comes down, or fails to, in silence.** A file the server makes goes through
+  `client/src/lib/downloadFile.js`, bytes the page already holds through `client/src/lib/saveFile.js` (no app
+  imports, so public pages use it too). Neither throws: both tell `say` what happened, and `say` is the line at the
+  foot of the screen unless the caller has its own place for the sentence (`silent-downloads`).
 - **ANALYTICS-1 (2026-11-26): product analytics goes through `client/src/lib/analytics.js` only.** Screens call
   `lib/analyticsDoor.js` (a queue), which alone loads it. It is the one importer of posthog-js, loads it lazily after the page settles, and runs only on the production hosts, never under a
   test browser and never on a donor's pages. A new event is added to `EVENTS` and sent with `track(name, props)`;

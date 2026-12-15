@@ -110,7 +110,7 @@ module.exports = [
               ${byFund ? `JOIN ${FUND_LINES.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id` : ""}
               LEFT JOIN fin_funds f ON f.id = ${byFund ? "gf" : "g"}.fund_id AND f.org_id = g.org_id
              WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ?${where} AND d.erased_at IS NULL   -- TRUTH-2: an erased person is no giver (shared/numbers/money GIVERS)
-             GROUP BY d.id, d.name HAVING COUNT(*) FILTER (WHERE g.amount > 0 AND g.refunded_in_full IS NOT TRUE) > 0`;   // FLOWS-9: a gift refunded in full makes nobody a giver (money.js GIVERS)
+             GROUP BY d.id, d.name HAVING COUNT(*) FILTER (WHERE ${require("../../shared/numbers/money").KEPT("g")}) > 0`;   // FLOWS-9: a gift refunded in full makes nobody a giver (money.js GIVERS)
       return {
         sql: p.top ? `SELECT * FROM (${inner}) t ORDER BY amount DESC, id LIMIT ${p.top}` : inner,
         args,

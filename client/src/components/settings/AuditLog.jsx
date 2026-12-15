@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { apiFetch, API, getToken } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../../lib/domainError";
 import { T, SectionLabel } from "../shared";
 import { fmtInZone } from "../EditHistory";
@@ -45,20 +46,11 @@ export function AuditLog({onNavigate}){
   useEffect(load,[filters,limit]);
 
   const downloadCsv=async()=>{
-    try{
-      const res=await fetch(`${API}/audit/log.csv?${qs()}`,{headers:{Authorization:`Bearer ${getToken()}`}});
-      if(!res.ok)throw new Error("The log could not be downloaded.");
-      const blob=await res.blob();
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement("a");
-      a.href=url;a.download=`audit-log-${new Date().toISOString().slice(0,10)}.csv`;
-      document.body.appendChild(a);a.click();
-      document.body.removeChild(a);URL.revokeObjectURL(url);
-      // The download of the log is itself a change of record somebody made,
-      // so the server logged it; reloading shows that row rather than leaving
-      // the screen quietly out of date about its own export.
-      setTimeout(load,600);
-    }catch(e){setState(s=>({...s,err:errorMessage(e,"Could not download the log.")}));}
+    const r=await downloadFile(`/audit/log.csv?${qs()}`,`audit-log-${new Date().toISOString().slice(0,10)}.csv`);
+    // The download of the log is itself a change of record somebody made,
+    // so the server logged it; reloading shows that row rather than leaving
+    // the screen quietly out of date about its own export.
+    if(r.ok)setTimeout(load,600);
   };
 
   const sel={background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none",fontFamily:"inherit"};

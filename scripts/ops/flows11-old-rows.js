@@ -19,7 +19,7 @@
 "use strict";
 const { Pool } = require("pg");
 
-const GIFT = g => `(${g}.amount > 0 AND ${g}.refunded_in_full IS NOT TRUE)`;
+const { KEPT } = require("../../shared/numbers/money");   // HOUSE-2: the one rule, not a second GIFT
 
 (async () => {
   const pool = new Pool({ connectionString: require("../lib/prodGuard").writerDbUrl() });
@@ -53,7 +53,7 @@ const GIFT = g => `(${g}.amount > 0 AND ${g}.refunded_in_full IS NOT TRUE)`;
          FROM donors d
         WHERE d.deleted_at IS NULL AND d.imported_source = 'an amount typed in when they were added'
           AND (COALESCE(d.gift_count, 0) > 0 OR COALESCE(d.last_gift_amount, 0) <> 0)
-          AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id AND ${GIFT("g")})
+          AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id AND ${KEPT("g")})
         ORDER BY d.org_id, d.name`)).rows;
     console.log(`\n2. People added with a typed "Gift amount" whose stored gift count or last gift has no gift behind it: ${people.length}`);
     for (const r of people) console.log(`   ${r.org_id} · ${r.name} (${r.id}) · stored gifts ${r.gift_count} · last ${r.last_amount} · before Steward ${r.before_steward}`);

@@ -14,7 +14,7 @@
 // Dashboards.jsx already uses, imported rather than copied, and a list tile is
 // the ReportTable every report on this screen is drawn by.
 import { useEffect, useState } from "react";
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch } from "../api";
 import { T, Card, Spin, EmptyState } from "./shared";
 import { offerUndo } from "./EditHistory";
 import { Tile, GivingLine, Def, Eyebrow } from "./Dashboards";
@@ -44,17 +44,6 @@ const quiet = {
 };
 const fieldStyle = { padding: "8px 10px", borderRadius: 8, border: `1.5px solid ${T.bg3}`, background: T.white,
   color: T.ink, fontSize: 13, fontFamily: "'DM Sans',sans-serif", maxWidth: "100%", boxSizing: "border-box" };
-
-async function download(path, name) {
-  const r = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${getToken()}` } });
-  if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || "Download failed"); }
-  const blob = await r.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  URL.revokeObjectURL(url);
-}
 
 // SAFE-5 item 3: "This quarter so far" is a period, not a frequency (a schedule still goes monthly or quarterly).
 const packQuery = choice => new URLSearchParams(choice === "quarter_so_far" ? { period: "quarter_so_far" } : { frequency: choice });
@@ -172,8 +161,7 @@ export function SavedDashboardView({ id, onNavigate, onEdit, onDeleted }) {
   }
   async function pdf() {
     setBusy(true);
-    try { await download(`/board-pack/pdf?dashboard=${encodeURIComponent(id)}${qs ? "&" + qs : ""}`, `${(data && data.title) || "dashboard"}.pdf`); }
-    catch (e) { alert(errorMessage(e, "The PDF would not download.")); }
+    await downloadFile(`/board-pack/pdf?dashboard=${encodeURIComponent(id)}${qs ? "&" + qs : ""}`, `${(data && data.title) || "dashboard"}.pdf`);
     setBusy(false);
   }
 
@@ -406,11 +394,9 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
   const [pdfSaid, setPdfSaid] = useState(null);   // SAFE-5 item 3: what the press did, in words, never an alert
   async function pdf() {
     setBusy(true); setPdfSaid(null);
-    try {
-      const q = packQuery(frequency);
-      if (dashboardId) q.set("dashboard", dashboardId);
-      setPdfSaid({ ok: true, ...(await downloadFile(`/board-pack/pdf?${q}`, `${(pack && pack.title) || "board-pack"}.pdf`)) });
-    } catch (e) { setPdfSaid({ ok: false, sentence: errorMessage(e, "The PDF would not download.") }); }
+    const q = packQuery(frequency);
+    if (dashboardId) q.set("dashboard", dashboardId);
+    await downloadFile(`/board-pack/pdf?${q}`, `${(pack && pack.title) || "board-pack"}.pdf`, { say: setPdfSaid });
     setBusy(false);
   }
   async function saveSchedule(next) {

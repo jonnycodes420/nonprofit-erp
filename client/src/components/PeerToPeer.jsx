@@ -12,7 +12,8 @@ import RemoveMenu from "./RemoveMenu";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import PhotoField from "./PhotoField";
 import { useState, useEffect, useRef } from "react";
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, Card } from "./shared";
 import { errorMessage } from "../lib/domainError";
 // PARITY-2 Part 2: a fundraiser's Raised opens the gifts behind it, and the
@@ -30,18 +31,6 @@ const btn = primary => ({ background: primary ? T.greenDk : T.white, border: pri
   borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.white : T.ink,
   cursor: "pointer", fontFamily: "inherit" });
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink };
-
-// A file behind the login: fetched with the token, handed to the browser as a
-// blob, because a plain link cannot carry the Authorization header. (The same
-// shape Memberships.jsx uses for the member card.)
-async function openAuthed(path, filename, { download = false } = {}) {
-  const r = await fetch(API + path, { headers: { Authorization: "Bearer " + getToken() } });
-  if (!r.ok) throw new Error("That file could not be made.");
-  const url = URL.createObjectURL(await r.blob());
-  if (download) { const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); }
-  else window.open(url, "_blank", "noopener");
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
 
 const money = cents => {
   const n = Math.round(Number(cents) || 0) / 100;
@@ -401,8 +390,7 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
         </select>
         {newBtn}
         <button style={{ ...btn(false), marginLeft: "auto" }} data-testid="p2p-csv"
-          onClick={() => openAuthed("/reports/p2p-fundraisers?format=csv", "fundraisers-by-campaign.csv", { download: true })
-            .catch(e => setMsg(errorMessage(e, "The file could not be made.")))}>Fundraisers CSV</button>
+          onClick={() => downloadFile("/reports/p2p-fundraisers?format=csv", "fundraisers-by-campaign.csv")}>Fundraisers CSV</button>
       </div>
       {msg && <div role="status" style={{ fontSize: 12.5, color: T.ink, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <span>{msg}</span>

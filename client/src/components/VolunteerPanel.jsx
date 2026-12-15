@@ -5,7 +5,8 @@
 // volunteer from their own link, or from an import. The self-log link is
 // COPIED, never sent — Steward does not email a volunteer on its own.
 import { useState, useEffect } from "react";
-import { apiFetch, API } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { Figure } from "./Figure";
 import { T, Modal, Phone } from "./shared";
 import { AVAILABILITY } from "../../../shared/volunteerApply.js";
@@ -90,12 +91,7 @@ export function VolunteerPanel({ donor, isReadOnly, always = false }) {
   // SAFE-4 item 6: the one Remove (confirm, trash, Undo), never a bare DELETE.
   const remove = s => { setMsg(""); return removeOne({ kind: "volunteer_hours", id: s.id, onDone: () => { load(); loadProf(); changed(); },
     onError: m => setMsg(m) }); };
-  const download = () => {
-    const token = localStorage.getItem("npe_token");
-    fetch(`${API}/donors/${donor.id}/volunteer-hours.csv${qs ? "?" + qs : ""}`, { headers: { Authorization: "Bearer " + token } })
-      .then(r => r.blob()).then(b => { const u = URL.createObjectURL(b); const a = document.createElement("a"); a.href = u; a.download = "volunteer-hours.csv"; a.click(); URL.revokeObjectURL(u); })
-      .catch(() => setMsg("The file did not download."));
-  };
+  const download = () => downloadFile(`/donors/${donor.id}/volunteer-hours.csv${qs ? "?" + qs : ""}`, "volunteer-hours.csv");
   const copyLink = async () => {
     setMsg("");
     try { const r = await apiFetch(`/donors/${donor.id}/volunteer-link`, { method: "POST" }); await navigator.clipboard.writeText(r.url); setMsg(`Link copied. ${r.sentence}`); }

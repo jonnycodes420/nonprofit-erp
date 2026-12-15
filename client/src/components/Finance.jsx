@@ -9,7 +9,8 @@ import { DepositSheetModal } from "./DepositSheet";
 import { T, activeMark, fmt, fmtFull, fmtWhole, Card, EmptyState, SectionLabel, PageTitle, SectionTabs, interactive, Modal } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
 import { askAndRemove, offerRemovalUndo } from "../lib/removeThrough";   // TRASH-1: a transaction's Delete asks in removal.js's words; Undo brings it back
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { usePeopleById } from "../lib/people";
 import { OPEN_GRANT_STATUSES, findOpenGrantMatch, findDonorMatch } from "../lib/financeMatch";
@@ -602,17 +603,8 @@ function MonthlyClose() {
   // the filename and the refusal are handled once.
   const download = async (key, label) => {
     setBusy(key); setErr("");
-    try {
-      const q = `${API}/reports/${key}?from=${from}&to=${to}&format=csv${flavour !== "steward" ? `&flavour=${flavour}` : ""}`;
-      const r = await fetch(q, { headers: { Authorization: `Bearer ${getToken()}` } });
-      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.message || e.error || "Download failed"); }
-      const url = URL.createObjectURL(await r.blob());
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${label}-${ym}${flavour !== "steward" ? `-${flavour}` : ""}.csv`;
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    } catch (e) { setErr(errorMessage(e, "The file did not download.")); }
+    await downloadFile(`/reports/${key}?from=${from}&to=${to}&format=csv${flavour !== "steward" ? `&flavour=${flavour}` : ""}`,
+      `${label}-${ym}${flavour !== "steward" ? `-${flavour}` : ""}.csv`);
     setBusy("");
   };
 

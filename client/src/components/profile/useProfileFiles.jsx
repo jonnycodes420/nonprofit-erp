@@ -2,7 +2,8 @@
 // state and handlers for this part, as a hook the profile calls in the same place,
 // so every hook runs in the same order. Nothing it does changed.
 // Tests read it through readSource("client/src/components/DonorProfile.jsx").
-import { apiFetch, API, getToken } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile, saveFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { offerUndo } from "../EditHistory";
 import { useState, useEffect, useMemo } from "react";
 import { useProfileRefresh } from "../../lib/profileRefresh";
@@ -22,8 +23,7 @@ export function useProfileFiles({ loadMaterials, donor, onInteractionAdded, setT
       const byteNumbers=new Array(byteCharacters.length).fill(0).map((_,i)=>byteCharacters.charCodeAt(i));
       const byteArray=new Uint8Array(byteNumbers);
       const blob=new Blob([byteArray],{type:m.file_type||"application/octet-stream"});
-      const url=URL.createObjectURL(blob);
-      window.open(url,"_blank");
+      saveFile(blob,m.file_name||"the file",{open:true});
     }else if(m.file_url&&/^https?:\/\//i.test(String(m.file_url).trim())){
       // REDTEAM-1: only a web address opens; an old "javascript:" link stays shut.
       window.open(m.file_url,"_blank","noopener");
@@ -74,25 +74,14 @@ export function useProfileFiles({ loadMaterials, donor, onInteractionAdded, setT
 
   const downloadImpactSummary=async()=>{
     setImpactPdfLoading(true);
-    try{
-      const resp=await fetch(`${API}/donors/${donor.id}/impact-summary/pdf`,{headers:{Authorization:`Bearer ${getToken()}`}});
-      if(!resp.ok)throw new Error("Could not generate impact summary");
-      const blob=await resp.blob();
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement("a");
-      a.href=url;a.download=`${donor.name}-impact-summary.pdf`;
-      document.body.appendChild(a);a.click();
-      document.body.removeChild(a);URL.revokeObjectURL(url);
-    }catch(e){console.error(e);}
+    await downloadFile(`/donors/${donor.id}/impact-summary/pdf`,`${donor.name}-impact-summary.pdf`);
     setImpactPdfLoading(false);
   };
 
   const exportGiftsCSV=()=>{
     const rows=[["Date","Amount","Type","Payment Method","Fund","Thanked","Receipt","Notes",...giftCfDefs.map(d=>d.label)],...giftsFull.map(g=>[g.date,g.amount,g.type,g.payment_method,g.fund_id,g.thanked?"Yes":"No",g.receipt?g.receipt.number:"",g.notes,...giftCfDefs.map(d=>renderCustomValue(d,(g.custom_fields||{})[d.key]))])];
     const csv=rows.map(r=>r.map(v=>`"${(v||"").toString().replace(/"/g,'""')}"`).join(",")).join("\n");
-    const blob=new Blob([csv],{type:"text/csv"});
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement("a");a.href=url;a.download=`${donor.name}-gifts.csv`;a.click();
+    saveFile(csv,`${donor.name}-gifts.csv`);
   };
 
   // HOTFIX-1 — the open threads, tasks and proposals this screen already

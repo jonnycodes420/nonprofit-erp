@@ -5,7 +5,7 @@
 // applyView); this draws its answer.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../../api";
-import { INK, WHITE, CREAM, BRASS, TERRA, card, says, btn, quiet, box, link, brassTag, showValue, whenWords, dayWords, fieldsOf, valueAt, downloadCsv, Failure, failureWords } from "./salesBits";
+import { INK, WHITE, CREAM, BRASS, TERRA, card, says, btn, quiet, box, link, brassTag, showValue, whenWords, dayWords, fieldsOf, valueAt, downloadFile, Failure, failureWords } from "./salesBits";
 import Board from "./Board";
 import NewRecord from "./NewRecord";
 
@@ -104,7 +104,7 @@ export default function ListView({ type, meta, open, onChanged, onMeta, list = n
     try { await apiFetch(`/ops/sales/lists/${encodeURIComponent(list.id)}`, { method: "PATCH", body: JSON.stringify({ config: { filters: liveFilters, sort } }) }); setMsg(`Saved these filters on "${list.name}".`); onMeta(); }
     catch (e) { setMsg(failureWords(e, "The list was not saved.")); }
   };
-  const exportCsv = () => downloadCsv(`/ops/sales/export/${type}?view=${encodeURIComponent(viewJson)}&columns=${encodeURIComponent(JSON.stringify(columns))}`, `steward-sales-${obj.plural.toLowerCase()}.csv`).catch(e => setMsg(e.message));
+  const exportCsv = () => downloadFile(`/ops/sales/export/${type}?view=${encodeURIComponent(viewJson)}&columns=${encodeURIComponent(JSON.stringify(columns))}`, `steward-sales-${obj.plural.toLowerCase()}.csv`);
   const head = k => (fields.find(f => f.key === k) || { label: k }).label;
   const rows = (data && data.rows) || [];
   const editable = fieldsOf(meta, type).filter(f => !f.readOnly && f.type !== "stage" && f.type !== "pipeline" && f.type !== "list" && f.key !== "owner_id");

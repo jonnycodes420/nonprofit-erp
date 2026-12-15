@@ -128,7 +128,7 @@ const GIFTS_ON_FILE = what => `(SELECT ${what} FROM gifts g WHERE g.org_id = d.o
 const KEEP_IMPORTED_TOTAL = `
   UPDATE donors d SET
     imported_total = d.total_giving,
-    imported_gift_count = NULLIF(GREATEST(COALESCE(d.gift_count, 0), ${GIFTS_ON_FILE("COUNT(*) FILTER (WHERE g.amount > 0 AND g.refunded_in_full IS NOT TRUE)")}), 0),
+    imported_gift_count = NULLIF(GREATEST(COALESCE(d.gift_count, 0), ${GIFTS_ON_FILE(`COUNT(*) FILTER (WHERE ${require("../../shared/numbers/money").KEPT("g")})`)}), 0),
     imported_first_gift_date = NULLIF(d.first_gift_date, ''),
     imported_last_gift_date = NULLIF(d.last_gift_date, ''),
     imported_last_gift_amount = CASE WHEN NULLIF(d.last_gift_date, '') IS NOT NULL THEN d.last_gift_amount END,

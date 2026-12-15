@@ -4,6 +4,7 @@
 // address and the tax language. The logo is the existing logo upload.
 import { useState, useEffect, useRef } from "react";
 import { apiFetch, apiWriteFile } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { useChanged } from "../lib/changes";   // FLOWS-13 item 1: the letterhead follows a saved logo or name
 import { pickPeople, usePeoplePicker } from "../lib/people";
 import { T } from "./shared";
@@ -151,11 +152,8 @@ export function TemplateEditor({ t, fields, donors, isReadOnly, onClose, onSaved
     setMsg("");
     try {
       if (t.channel === "letter") {
-        const r = await apiWriteFile(`/templates/${t.kind}/letter.pdf`, { body: JSON.stringify({ donorId: who }) }).catch(e => { setMsg(e.sentence || "The letter could not be made."); return null; });   // FRESH-5: through api.js
-        if (!r) return;
-        const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
-        a.href = url; a.download = `${t.kind}.pdf`; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-        setMsg("The letter is downloaded, ready to print.");
+        await downloadFile(null, `${t.kind}.pdf`, { say: r => setMsg(r.sentence), words: () => "The letter is downloaded, ready to print.",
+          request: () => apiWriteFile(`/templates/${t.kind}/letter.pdf`, { body: JSON.stringify({ donorId: who }) }) });   // FRESH-5: through api.js
       } else {
         const r = await apiFetch(`/templates/${t.kind}/draft`, { method: "POST", body: JSON.stringify({ donorId: who }) });
         setMsg(r.sentence);

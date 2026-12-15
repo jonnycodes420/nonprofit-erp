@@ -3,7 +3,8 @@
 // downloading the log-a-conversation form: the dismiss menu ("…", "Not
 // today") and Put it on my calendar. Moved verbatim (BUILD-81, BUILD-94).
 import { useEffect, useRef, useState } from "react";
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { DISMISS_REASONS, addCivilDays } from "../../../shared/threadShape";
@@ -129,21 +130,9 @@ export function PutItOnMyCalendar({ threadId, compact = false }) {
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
 
-  // The .ics is fetched with the auth header and handed over as a blob — a
-  // bare <a href> would hit the API without a token and download a 401.
   const downloadIcs = async () => {
-    try {
-      const r = await fetch(`${API}/threads/${threadId}/calendar.ics`, { headers: { Authorization: `Bearer ${getToken()}` } });
-      if (!r.ok) throw new Error("Could not build the file");
-      const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = ((data && data.subject) || "task").replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + ".ics";
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      setOpen(false);
-    } catch (e) { setErr(errorMessage(e, "Could not build the file")); }
+    const r = await downloadFile(`/threads/${threadId}/calendar.ics`, ((data && data.subject) || "task").replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + ".ics");
+    if (r.ok) setOpen(false);
   };
 
   const item = {

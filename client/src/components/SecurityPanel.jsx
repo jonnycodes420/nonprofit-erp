@@ -13,7 +13,8 @@
 //   · Change your password: every other session ends
 //   · Download everything (BUILD-98), unchanged
 import { useState, useEffect } from "react";
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile, saveFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, SectionLabel } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { countLabel } from "../../../shared/countWords.js";
@@ -37,11 +38,7 @@ const saveToken = t => { if (t) localStorage.setItem("npe_token", t); };
 export function RecoveryCodes({ codes, sentence }) {
   if (!codes || !codes.length) return null;
   const text = codes.join("\n");
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([`Steward recovery codes\nEach works once.\n\n${text}\n`], { type: "text/plain" }));
-    const a = document.createElement("a"); a.href = url; a.download = "steward-recovery-codes.txt";
-    document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-  };
+  const download = () => saveFile(`Steward recovery codes\nEach works once.\n\n${text}\n`, "steward-recovery-codes.txt", { type: "text/plain" });
   return (
     <div data-testid="recovery-codes" style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 12, padding: "14px 16px", marginTop: 10 }}>
       <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, marginBottom: 6 }}>Your recovery codes</div>
@@ -105,11 +102,7 @@ export function SecurityPanel({ isAdmin }) {
     saveToken(r.token); setPw({ current: "", next: "" }); setMsg(r.sentence); load();
   }, "Your password did not change."); };
   const downloadAll = () => act(async () => {
-    const r = await fetch(`${API}/org/export/full`, { headers: { Authorization: `Bearer ${getToken()}` } });
-    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || "Export failed"); }
-    const blob = await r.blob(), url = URL.createObjectURL(blob), a = document.createElement("a");
-    a.href = url; a.download = `steward-everything-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+    await downloadFile("/org/export/full", `steward-everything-${new Date().toISOString().slice(0, 10)}.json`);
   }, "Export failed");
 
   const codeBox = (label, go, goLabel) => (

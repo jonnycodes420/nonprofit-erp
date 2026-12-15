@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../../api";
 import DateInput from "../../../components/inputs/LazyDateInput";
-import { INK, CREAM, EMERALD, says, btn, quiet, box, link, brassTag, usd, dayWords, whenWords, downloadCsv, failureWords } from "./salesBits";
+import { INK, CREAM, EMERALD, says, btn, quiet, box, link, brassTag, usd, dayWords, whenWords, downloadFile, failureWords } from "./salesBits";
 import SendToSign from "./SendToSign";   // SALES-6: the one way to a signature
 
 const lab = { display: "block", fontSize: 11, fontWeight: 700, opacity: 0.65, margin: "8px 0 2px" };
@@ -82,7 +82,7 @@ function Version({ q, reload, send }) {
     <div style={{ opacity: 0.75 }}>{q.billing === "yearly" ? "Billed once a year from" : "Starts"} {dayWords(q.start_on)}{q.setup_fee_cents ? ` · setup ${usd(q.setup_fee_cents)}` : ""} · {STATE[q.state]}{q.state === "open" ? `, link made ${whenWords(q.link_made_at)}` : ""}</div>
     {q.state === "accepted" ? <div style={{ marginTop: 4 }} data-quote-accepted="1">
       Signed by <b>{q.signer_name}</b>, {q.signer_title}, {whenWords(q.accepted_at)}.{" "}
-      <button type="button" style={{ ...link, fontSize: 12.5 }} onClick={() => downloadCsv(`/ops/sales/quotes/${encodeURIComponent(q.id)}/pdf`, `steward-quote-v${q.version}-signed.pdf`).catch(e => setErr(e.message))} data-quote-pdf="1">Signed agreement (PDF)</button>
+      <button type="button" style={{ ...link, fontSize: 12.5 }} onClick={() => downloadFile(`/ops/sales/quotes/${encodeURIComponent(q.id)}/pdf`, `steward-quote-v${q.version}-signed.pdf`)} data-quote-pdf="1">Signed agreement (PDF)</button>
       <div style={{ marginTop: 3 }} data-quote-billing="1">{q.billing_scheduled_at
         ? <>Billing scheduled: first charge {whenWords(q.billing_starts_at)}{q.card_saved_at ? `, ${q.card_brand || "card"} ending ${q.card_last4} on file` : ", no card on file yet"}.</>
         : <><span style={brassTag}>Billing not scheduled</span> {q.billing_error} <button type="button" style={{ ...link, fontSize: 12.5 }} onClick={schedule} data-quote-schedule="1">Schedule billing</button></>}</div>

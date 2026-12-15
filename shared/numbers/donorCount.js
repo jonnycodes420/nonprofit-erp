@@ -14,7 +14,8 @@
 "use strict";
 
 // SQL: gift row `g` makes its person a donor (the span and money rules are the caller's).
-const GIVER_ROW = (g = "g") => `(${g}.amount > 0 AND ${g}.refunded_in_full IS NOT TRUE)`;
+// Read when called: money.js requires this file for GIVERS.
+const GIVER_ROW = (g = "g") => require("./money").KEPT(g);
 // SQL: how many distinct donors a set of rows holds. Needs person alias `d` joined.
 const GIVERS = (g = "g", d = "d") => `COUNT(DISTINCT ${g}.donor_id) FILTER (WHERE ${GIVER_ROW(g)} AND ${d}.erased_at IS NULL)`;
 

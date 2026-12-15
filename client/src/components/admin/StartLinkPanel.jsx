@@ -6,7 +6,8 @@
 // a signed one never is: a new order replaces it. Send emails her the link, only when
 // he presses it.
 import { useState, useEffect } from "react";
-import { apiFetch, API, getToken } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "../shared";
 
 const box = { background: T.white, border: `1px solid ${T.bg3}`, borderRadius: 12, padding: 18, maxWidth: 560, width: "100%", boxSizing: "border-box", maxHeight: "92vh", overflowY: "auto" };
@@ -24,15 +25,6 @@ const fromOrder = (o, d = {}) => ({
   price: o.priceCents != null ? String(o.priceCents / 100) : "", setupFee: o.setupFeeCents ? String(o.setupFeeCents / 100) : "Waived",
   setupDetail: o.setupDetail || d.setupDetail || "", freeDays: String(o.freeDays || 30), note: o.note || "", band: o.tierId || "r500",
 });
-
-async function downloadPdf(id, number) {
-  const t = getToken();
-  const res = await fetch(`${API}/admin/start-links/${encodeURIComponent(id)}/pdf`, { credentials: "include", headers: t ? { Authorization: `Bearer ${t}` } : {} });
-  if (!res.ok) throw new Error("The PDF could not be made.");
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement("a"); a.href = url; a.download = `steward-order-${number}.pdf`; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
-}
 
 export default function StartLinkPanel({ org, onClose }) {
   const [info, setInfo] = useState(null);
@@ -53,7 +45,7 @@ export default function StartLinkPanel({ org, onClose }) {
 
   const openOrder = info && info.links.find(l => l.order_json && l.state === "open");
   const signedOrder = info && info.links.find(l => l.order_json && (l.state === "signed" || l.state === "completed"));
-  const pdf = (id, number) => downloadPdf(id, number).catch(e => setErr(e.message));
+  const pdf = (id, number) => downloadFile(`/admin/start-links/${encodeURIComponent(id)}/pdf`, `steward-order-${number}.pdf`);
 
   async function save(replace = false) {
     setBusy(true); setErr(null);

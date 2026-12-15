@@ -1,5 +1,6 @@
 import { useState } from "react";
 import QRCode from "qrcode";
+import { saveFile, sayOnScreen } from "../lib/saveFile";   // HOUSE-2: no app import, so the public pages can use it
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
 // see tests/fix2-c-hex.test.js for why a public surface does).
@@ -44,20 +45,18 @@ export function QrCodeBlock({url,filenameBase}){
     try{
       const dataUrl=await QRCode.toDataURL(url,{width:300,margin:2,color:{dark:PAL.ink,light:PAL.warmWhite}});
       setQrDataUrl(dataUrl);
-    }catch(e){console.error(e);}
+    }catch(e){console.error(e); sayOnScreen({ok:false,sentence:"The QR code could not be made. Try again."});}
     setQrLoading(false);
   }
   function downloadQR(){
     if(!qrDataUrl)return;
-    const a=document.createElement("a");
-    a.href=qrDataUrl;
-    a.download=`${filenameBase}-donation-qr.png`;
-    a.click();
+    const bytes=Uint8Array.from(atob(qrDataUrl.split(",")[1]||""),c=>c.charCodeAt(0));
+    saveFile(new Blob([bytes],{type:"image/png"}),`${filenameBase}-donation-qr.png`);
   }
   function printQR(){
     if(!qrDataUrl)return;
     const w=window.open("","_blank","width=600,height=700");
-    if(!w)return;
+    if(!w){ sayOnScreen({ok:false,sentence:"Your browser blocked the print window. Allow pop-ups for Steward and try again."}); return; }
     w.document.write(`<!DOCTYPE html><html><head><title>Donation QR</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}

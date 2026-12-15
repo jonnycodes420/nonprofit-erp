@@ -7,7 +7,8 @@ import { useState, useEffect, useMemo, Fragment } from "react";
 import { Figure } from "./Figure";
 import { EXPLANATION as ENGAGEMENT_EXPLANATION, bandFor } from "../../../shared/engagementWeights.js";
 import { givingStrengthOf, givingStrengthSentence, givingStrengthPending, givingStrengthNone } from "../../../shared/givingStrength.js";   // LIST-6: the one stored score
-import { apiFetch, API, getToken } from "../api";
+import { apiFetch } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../lib/domainError";
 import { censusById } from "../../../shared/numberCensus.js";
 import { T, interactive, activeMark, fmtFull, daysDiff, askClaude, STAGES, AIBtn, AIPanel, EmptyState, DriftBadge, Modal, PersonMark } from "./shared";
@@ -511,37 +512,22 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
   const [exportFor,setExportFor]=useState("");   // HOUSEHOLD-1 item 4: "", email, call, mail
   async function exportCsv(){
     setExporting(true);
-    try{
-      const qs=new URLSearchParams();
-      Object.entries(exportParams||{}).forEach(([k,v])=>{if(v)qs.set(k,v);});
-      // PROSPECT-1 — never in the default file; an admin adds it on purpose.
-      if(isAdmin&&includeScreening)qs.set("includeScreening","1");
-      // HOUSEHOLD-1 item 4: both people of a household, and what the file is for (each person's own preferences hold).
-      if(householdsTogether)qs.set("households","1");
-      if(exportFor==="mail")qs.set("collapse","household");
-      if(exportFor)qs.set("purpose",exportFor);
-      const res=await fetch(`${API}/donors/export/csv?${qs.toString()}`,{headers:{Authorization:`Bearer ${getToken()}`}});
-      if(!res.ok){
-        // BUILD-79 Part 7.4 — "Export failed: Export failed" was an error whose
-        // message was its own name. Carry the server's actual reason.
-        // FIX-10 D — the STATUS CODE is not part of that reason. It goes to the
-        // console; what she reads is the server's own sentence, or a plain one.
-        const body=await res.json().catch(()=>({}));
-        console.error(`[export] /donors/export/csv answered ${res.status}`);
-        throw new Error(body.message||body.error||"the file could not be built");
-      }
-      const blob=await res.blob();
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement("a");
-      // FRESH-1 item 5: the file is named by the server (the org's today), and the page says what it did.
-      const fileName=res.headers.get("X-Steward-Export-Filename")||`donors-${new Date().toISOString().split("T")[0]}.csv`;
-      const n=Number(res.headers.get("X-Steward-Export-Count"));
-      a.href=url;a.download=fileName;
-      document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(()=>URL.revokeObjectURL(url),1000);
-      // HONEST-7 item 3: the server's one sentence for the file's rows (people on two records, household members brought in).
-      const said=(()=>{try{return decodeURIComponent(res.headers.get("X-Steward-Export-Sentence")||"");}catch{return "";}})();
-      flash(said?`Exported ${fileName}. ${said}`:Number.isFinite(n)&&res.headers.get("X-Steward-Export-Count")!=null?`Exported ${n.toLocaleString("en-US")} ${n===1?"person":"people"} in ${fileName}.`:`Exported ${fileName}.`);
-    }catch(e){flash("The export did not finish: "+(errorMessage(e, "the file could not be built"))+".");}
+    const qs=new URLSearchParams();
+    Object.entries(exportParams||{}).forEach(([k,v])=>{if(v)qs.set(k,v);});
+    // PROSPECT-1 — never in the default file; an admin adds it on purpose.
+    if(isAdmin&&includeScreening)qs.set("includeScreening","1");
+    // HOUSEHOLD-1 item 4: both people of a household, and what the file is for (each person's own preferences hold).
+    if(householdsTogether)qs.set("households","1");
+    if(exportFor==="mail")qs.set("collapse","household");
+    if(exportFor)qs.set("purpose",exportFor);
+    // FRESH-1 item 5: the file is named by the server (the org's today), and the page says what it did.
+    await downloadFile(`/donors/export/csv?${qs.toString()}`,`donors-${new Date().toISOString().split("T")[0]}.csv`,{named:true,
+      words:(fileName,res)=>{
+        const n=Number(res.headers.get("X-Steward-Export-Count"));
+        // HONEST-7 item 3: the server's one sentence for the file's rows (people on two records, household members brought in).
+        const said=(()=>{try{return decodeURIComponent(res.headers.get("X-Steward-Export-Sentence")||"");}catch{return "";}})();
+        return said?`Exported ${fileName}. ${said}`:Number.isFinite(n)&&res.headers.get("X-Steward-Export-Count")!=null?`Exported ${n.toLocaleString("en-US")} ${n===1?"person":"people"} in ${fileName}.`:`Exported ${fileName}.`;
+      }});
     setExporting(false);
   }
 

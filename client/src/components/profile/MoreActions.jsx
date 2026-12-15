@@ -12,7 +12,8 @@
 // the audit trail writes its row: middleware/auditTrail.js, item 5).
 import { useEffect, useState } from "react";
 import { Modal, T, fmtFull } from "../shared";
-import { apiFetch, API, getToken } from "../../api";
+import { apiFetch } from "../../api";
+import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../../lib/domainError";
 
 const H = { fontSize: 11, fontWeight: 800, color: T.ink3, letterSpacing: ".04em", textTransform: "uppercase", margin: "14px 0 4px" };
@@ -90,15 +91,12 @@ export function openJourneyPicker(onNavigate) {
 
 // ATLAS-4 · the export, as a file, with what is in it.
 export async function downloadPersonData(donor) {
-  const r = await fetch(`${API}/donors/${encodeURIComponent(donor.id)}/export-data`, { headers: { Authorization: `Bearer ${getToken()}` } });
-  if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || b.error || "The export did not download. Try again."); }
-  const text = await r.text();
-  let data = {}; try { data = JSON.parse(text); } catch { /* still a file */ }
   const fileName = `${String(donor.name || "person").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "person"}-data.json`;
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const a = document.createElement("a");
-  a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // ExportDoneModal says both outcomes, with what is in the file.
+  let failed = "";
+  const r = await downloadFile(`/donors/${encodeURIComponent(donor.id)}/export-data`, fileName, { say: x => { failed = x.ok ? "" : x.sentence; } });
+  if (!r.ok) return { error: failed };
+  let data = {}; try { data = JSON.parse(await r.blob.text()); } catch { /* still a file */ }
   const n = k => (Array.isArray(data[k]) ? data[k].length : 0);
   return { fileName, gifts: n("gifts"), notes: n("notesEmailsAndMeetingsLogged") };
 }

@@ -2,13 +2,12 @@
 // partner who recommended her and its market, and the file she sent (it waits for onboarding).
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../../api";
-import { says, link, whenWords, downloadCsv } from "./salesBits";
+import { says, link, whenWords, downloadFile } from "./salesBits";
 
 const row = (k, v) => <div style={{ fontSize: 12.5, padding: "3px 0" }}><span style={{ opacity: 0.7 }}>{k}: </span>{v || <span style={{ opacity: 0.6 }}>not given</span>}</div>;
 
 export default function DealBooking({ dealId }) {
   const [b, setB] = useState(null);
-  const [msg, setMsg] = useState(null);
   useEffect(() => { apiFetch(`/ops/sales/deals/${encodeURIComponent(dealId)}/booking`).then(setB).catch(() => setB({ failed: true })); }, [dealId]);
   if (!b) return null;
   if (b.failed) return <p style={says}>The booking could not be read.</p>;
@@ -23,9 +22,8 @@ export default function DealBooking({ dealId }) {
       {row("What would make it worth it", x.worth_it)}
       {x.file_name ? <div style={{ fontSize: 12.5, padding: "3px 0" }}><span style={{ opacity: 0.7 }}>File: </span>
         <button type="button" style={{ ...link, fontSize: 12.5 }} data-booking-file={x.id}
-          onClick={() => downloadCsv(`/ops/sales/bookings/${encodeURIComponent(x.id)}/file`, x.file_name).catch(e => setMsg(e.message))}>{x.file_name}</button>
+          onClick={() => downloadFile(`/ops/sales/bookings/${encodeURIComponent(x.id)}/file`, x.file_name)}>{x.file_name}</button>
         <span style={{ opacity: 0.6 }}> · {Math.max(1, Math.round(x.file_size / 1024))} KB, waiting for onboarding</span></div> : row("File", null)}
     </div>)}
-    {msg ? <p style={says}>{msg}</p> : null}
   </div>;
 }

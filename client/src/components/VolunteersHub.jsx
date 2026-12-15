@@ -19,6 +19,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Papa from "papaparse";
 import { apiFetch, API } from "../api";
+import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, PageTitle, SectionTabs, EmptyState, Modal, activeMark } from "./shared";
 import { HoursImportModal, AddVolunteerModal } from "./VolunteerPanel";
 import { VolunteerImport } from "./VolunteerImport";
@@ -1354,14 +1355,7 @@ function HoursReportView({ narrow }) {
       setRows({ ...r, label });
     } catch (e) { window.alert(errorMessage(e, "Could not open those rows.")); }
   }
-  function download() {
-    const token = localStorage.getItem("npe_token");
-    fetch(`${API}/volunteer-hub/report/export.csv?from=${data.from}&to=${data.to}`, { headers: { Authorization: "Bearer " + token } })
-      .then(r => r.blob()).then(b => {
-        const u = URL.createObjectURL(b); const a = document.createElement("a");
-        a.href = u; a.download = `volunteer-hours-${data.from}-to-${data.to}.csv`; a.click(); URL.revokeObjectURL(u);
-      }).catch(() => window.alert("The export did not download."));
-  }
+  const download = () => downloadFile(`/volunteer-hub/report/export.csv?from=${data.from}&to=${data.to}`, `volunteer-hours-${data.from}-to-${data.to}.csv`);
 
   if (err) return <div style={card}><div role="alert" style={{ fontSize: 13 }}>{err}</div></div>;
   if (!data) return <div style={{ fontSize: 13, color: T.ink3, padding: 20 }}>Loading…</div>;

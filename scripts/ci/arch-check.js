@@ -230,6 +230,35 @@ const modelSums = f => {
   if (f === "routes/atlas.js" && !/\bCF\.guard\(/.test(src)) n++;
   return n;
 };
+// HOUSE-2 item 2 · ONE FILE DEFINES WHAT COUNTS AS MONEY (shared/numbers/money.js). Two shapes fail outright: a
+// MONEY, GIFT or LIVE of its own that is a predicate (a function, or SQL in a string; a word list or a text pattern
+// that happens to share the name is neither), and a copy of the fragments that decide which gift rows count (not
+// refunded in full, the credit types spelled out). Scripts and test helpers are not app code, but a script that
+// defines its own GIFT is how a repair disagrees with the screen, so scripts/ is in the first shape's scope.
+const MONEY_HOME = "shared/numbers/money.js", CREDIT_HOME = "server/money/creditTypes.js";
+const MONEY_DEF = /\b(?:const|let|var)\s+(?:MONEY|GIFT|LIVE)\s*=\s*(?:async\s+)?(?:\([^)]*\)\s*=>|\w+\s*=>|function\b|`|["'][^"']*\b(?:IS NULL|IS NOT|NOT IN|deleted_at)\b)|\bfunction\s+(?:MONEY|GIFT|LIVE)\s*\(|\bexports\.(?:MONEY|GIFT|LIVE)\s*=|\b(?:MONEY|GIFT|LIVE)\s*:\s*(?:\([^)]*\)|\w+)\s*=>/;
+const ROW_RULE = /\brefunded_in_full\s+IS\s+(?:NOT\s+TRUE|FALSE|DISTINCT\s+FROM\s+TRUE)\b|'soft[ _-]credit'\s*,\s*'/i;
+const isScript = f => /^scripts\/.+\.js$/.test(f);
+const countPredicates = f => read(f).split("\n").filter(l0 => {
+  if (isCommentLine(l0)) return false;
+  const l = l0.replace(/(^|\s)\/\/.*$/, "");
+  return MONEY_DEF.test(l) || (isAppCode(f) && f !== CREDIT_HOME && ROW_RULE.test(l));
+}).length;
+// The bare half of the rule, `amount > 0` on a gift row, is written in many reads that predate this. It may only go down.
+const BARE_GIFT = /(?:\b(?:g|g2|gi|gx|gf|gm|gu|gt|gn|gc|ng|og|bg|al|x|gifts)|\$\{\w+\})\.amount\s*>\s*0\b/;
+const bareGift = l => BARE_GIFT.test(l) || (/\b(?:FROM|JOIN|UPDATE)\s+gifts\b/i.test(l) && /(?<![.\w])amount\s*>\s*0\b/.test(l));
+const countBareGift = f => read(f).split("\n").filter(l => !isCommentLine(l) && bareGift(l)).length;
+const SILENT = require("./silent-downloads");   // HOUSE-2 item 3
+// HOUSE-2 item 5 · THE CENSUS LISTS EVERY FIGURE MODULE (shared/numberCensus.js FIGURE_MODULES), and nothing that is gone.
+const CENSUS = "shared/numberCensus.js";
+const isFigureModule = f => /^(?:shared|server)\/numbers\/[^/]+\.js$/.test(f) && f !== "shared/numbers/index.js";
+function censusGaps(files) {
+  const modules = files.filter(isFigureModule);
+  if (!modules.length && !files.includes(CENSUS)) return {};
+  const src = files.includes(CENSUS) ? read(CENSUS) : "", at = src.indexOf("export const FIGURE_MODULES");
+  const listed = new Set(at < 0 ? [] : [...src.slice(at).matchAll(/^\s*"([^"]+\.js)":\s*"[^"]{8,}"/gm)].map(m => m[1]));
+  return Object.fromEntries([...modules.filter(f => !listed.has(f)).map(f => [f, 1]), ...[...listed].filter(f => !modules.includes(f)).map(f => [f, 2])]);
+}
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|avif)$/i;
 const IMAGE_OK = f => f.startsWith("client/src/assets/") || f.startsWith("assets/");
 
@@ -363,6 +392,32 @@ const CHECKS = {
     hard: true,
     measure: files => Object.fromEntries(files.filter(isModelPath).map(f => [f, modelSums(f)]).filter(([, n]) => n > 0)),
     worse: (key, now) => `${key}: ${now} place(s) where a model could be handed rows, or an /ask figure is stated unguarded; return a shared/numbers figure (server/atlas/closestFigure.js), never rows to a model`,
+  },
+  // HOUSE-2: zero in the build that made it, so a hard rule.
+  "money-predicates": {
+    what: "a MONEY, GIFT or LIVE predicate, or a copy of the SQL that decides which gift rows count, outside shared/numbers/money.js (a hard rule)",
+    hard: true,
+    measure: files => Object.fromEntries(files.filter(f => (isAppCode(f) || isScript(f)) && f !== MONEY_HOME && f !== "scripts/ci/arch-check.js" && !/^client\/(dist|public)\//.test(f))
+      .map(f => [f, countPredicates(f)]).filter(([, n]) => n > 0)),
+    worse: (key, now) => `${key}: ${now} line(s) deciding for themselves what counts as money; read MONEY, GIFT, KEPT, NOT_REFUNDED or LIVE from shared/numbers/money.js`,
+  },
+  "bare-gift-rules": {
+    what: "a gift row counted by `amount > 0` alone, outside shared/numbers/money.js (it keeps a gift refunded in full)",
+    measure: files => Object.fromEntries(files.filter(f => isAppCode(f) && f !== MONEY_HOME && !/^client\//.test(f)).map(f => [f, countBareGift(f)]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} bare gift rule(s) (baseline ${base || 0}); read GIFT or KEPT from shared/numbers/money.js` : null,
+  },
+  "silent-downloads": {
+    what: "a file saved, opened or refused without words on screen (a hard rule: client/src/lib/saveFile.js and downloadFile.js say what happened)",
+    hard: true,
+    measure: files => Object.fromEntries(files.filter(SILENT.isClient).map(f => [f, SILENT.silent(f, read(f)).length]).filter(([, n]) => n > 0)),
+    worse: (key, now) => `${key}: ${now} place(s) a file can fail in silence; use downloadFile or saveFile. node scripts/ci/silent-downloads.js ${key} lists them`,
+  },
+  "figure-census": {
+    what: "a figure module the census doesn't list, or a listed one that is gone (a hard rule: shared/numberCensus.js FIGURE_MODULES)",
+    hard: true,
+    measure: censusGaps,
+    worse: (key, now) => now === 2 ? `${key} is in the census but not in the tree; take its line out of shared/numberCensus.js`
+      : `${key} is not in the census; check shared/numberCensus.js for a module that already answers it, then add a line in this PR`,
   },
   "big-images": {
     what: `committed images over ${IMAGE_MAX / 1024} KB outside client/src/assets/ and assets/ (a hard rule)`,

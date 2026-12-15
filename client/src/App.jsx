@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, lazy, Suspense, Fragment } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { tabHref, parseAppUrl } from "./lib/appUrls";
 import { RecordLink } from "./components/RecordLink";
-import { apiFetch, adaptData, API, getToken, billingErrorMessage, leavingForLogin } from "./api";
+import { apiFetch, adaptData, getToken, billingErrorMessage, leavingForLogin } from "./api";
+import { downloadFile } from "./lib/downloadFile";   // HOUSE-2: it always says what happened
 import { MicGlyph, openTellSteward } from "./components/TellStewardOpen";   // VOICE-1; the window loads on first open (SWEEP-6)
 import { CheckSnapHost, openCheckSnap } from "./components/CheckSnap";   // CHECK-2
 import IdleGuard from "./components/IdleGuard";   // SECURE-2 item 7
@@ -24,7 +25,6 @@ import { useBootSlices } from "./lib/bootSlices";   // STALE-1
 import { noteDeckMoves } from "./lib/movesGate";   // MOPUP-3
 import { TopBar, MobileSearch, isApplePlatform } from "./components/TopBar";
 import SupportBanner from "./components/SupportBanner";   // FIX-57
-import { errorMessage } from "./lib/domainError";
 import { useAtlasName } from "./lib/atlas";   // AGENT-5
 import { AtlasBell, AtlasNote } from "./components/AtlasNote";
 import { TABS, BOTTOM_TABS, PORTAL_TIER_TABS, CRM_HIDDEN_TABS, FR_PART_TABS, legacyTab } from "./lib/tabRegistry";
@@ -731,26 +731,15 @@ function AppShell() {
     }catch(e){ alert(billingErrorMessage(e, "Couldn't open billing right now. Please try again.")); }
   }
 
-  // Same blob-download pattern as Settings.jsx's exportData — lets a
+  // Lets a
   // read_only org actually get their data out from the banner itself,
   // instead of just switching to Settings and leaving them to find it.
   // Admins get the full CSV zip (what a departing org actually wants to
   // open). SECURE-1: every whole-org export is an admin's, so only an admin
   // sees the banner's export button.
   async function exportDataFromBanner(){
-    const isAdmin=auth?.user?.role==="admin";
     setExportingBanner(true);
-    try{
-      const path="/org/export/csv";
-      const r=await fetch(`${API}${path}`,{headers:{Authorization:`Bearer ${getToken()}`}});
-      if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||"Export failed");}
-      const blob=await r.blob();
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement("a");
-      a.href=url; a.download=isAdmin?`steward-export-${new Date().toISOString().split("T")[0]}.zip`:"steward-export.json";
-      document.body.appendChild(a); a.click();
-      document.body.removeChild(a); URL.revokeObjectURL(url);
-    }catch(e){ alert(errorMessage(e, "Export failed")); }
+    await downloadFile("/org/export/csv",`steward-export-${new Date().toISOString().split("T")[0]}.zip`,{named:true});
     setExportingBanner(false);
   }
 

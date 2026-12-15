@@ -6,7 +6,8 @@ import { tabHref } from "../lib/appUrls";
 import { T, activeMark, Pill, SectionLabel, PageTitle, SectionTabs, fmt, quietPhrase, Modal } from "./shared";
 import { MoveCard } from "./MoveIn";
 import { YourWords } from "./YourWords";
-import { apiFetch, API, getToken, billingErrorMessage } from "../api";
+import { apiFetch, billingErrorMessage } from "../api";
+import { downloadFile, saveFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import UpgradeModal from "./UpgradeModal";
 import { BillingInvoices, PlanTalkLink } from "./settings/BillingMore";   // HONEST-2 item 3
 import { FlowWord } from "./connections/flowParts";   // HONEST-2 item 1
@@ -336,16 +337,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
 
   async function exportData(){
     setExporting(true);
-    try{
-      const r=await fetch(`${API}/org/export`,{headers:{Authorization:`Bearer ${getToken()}`}});
-      if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||"Export failed");}
-      const blob=await r.blob();
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement("a");
-      a.href=url; a.download=`steward-export.json`;
-      document.body.appendChild(a); a.click();
-      document.body.removeChild(a); URL.revokeObjectURL(url);
-    }catch(e){alert(errorMessage(e, "Export failed"));}
+    await downloadFile("/org/export","steward-export.json");
     setExporting(false);
   }
 
@@ -356,24 +348,15 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
   // either, and the two were indistinguishable. Now the result is kept: the
   // filename, the row counts the server put in the zip, and a link that still
   // works, so the download can be taken again without rebuilding anything.
-  // The object URL is NOT revoked while that link is on screen.
+  // The bytes are kept while that button is on screen, so it saves them again.
   async function exportCsv(){
     setExportingCsv(true); setCsvExport(null); setCsvErr("");
-    try{
-      const r=await fetch(`${API}/org/export/csv`,{headers:{Authorization:`Bearer ${getToken()}`}});
-      if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||e.message||"The export did not build.");}
-      const blob=await r.blob();
-      if(!blob || !blob.size) throw new Error("The export came back empty. Nothing was downloaded.");
+    const r=await downloadFile("/org/export/csv",`steward-export-${new Date().toISOString().split("T")[0]}.zip`,{named:true,say:x=>setCsvErr(x.ok?"":x.sentence)});
+    if(r.ok){
       let counts=null;
-      try{ counts=JSON.parse(r.headers.get("X-Steward-Export-Counts")||"null"); }catch{ counts=null; }
-      const name=r.headers.get("X-Steward-Export-Filename")
-        ||`steward-export-${new Date().toISOString().split("T")[0]}.zip`;
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement("a");
-      a.href=url; a.download=name;
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      setCsvExport({url,name,counts,bytes:blob.size});
-    }catch(e){setCsvErr(errorMessage(e, "The export did not build. Nothing was downloaded."));}
+      try{ counts=JSON.parse(r.response.headers.get("X-Steward-Export-Counts")||"null"); }catch{ counts=null; }
+      setCsvExport({blob:r.blob,name:r.name,counts,bytes:r.size});
+    }
     setExportingCsv(false);
   }
 
@@ -923,10 +906,10 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             {csvExport.name} · {Math.max(1,Math.round(csvExport.bytes/1024)).toLocaleString()} KB.
             It should be in your downloads. If your browser blocked it, take it here.
           </div>
-          <a href={csvExport.url} download={csvExport.name} data-testid="csv-export-link"
-            style={{display:"inline-block",background:T.greenDk,color:T.white,borderRadius:8,padding:"8px 16px",fontSize:13,fontWeight:700,textDecoration:"none"}}>
+          <button type="button" onClick={()=>saveFile(csvExport.blob,csvExport.name)} data-testid="csv-export-link"
+            style={{border:"none",cursor:"pointer",fontFamily:"inherit",display:"inline-block",background:T.greenDk,color:T.white,borderRadius:8,padding:"8px 16px",fontSize:13,fontWeight:700}}>
             Download it again
-          </a>
+          </button>
           {csvExport.counts&&<div style={{marginTop:12}}>
             <div style={{fontSize:10,fontWeight:800,color:T.ink3,marginBottom:6}}>What is in it</div>
             <div data-testid="csv-export-counts" style={{fontSize:12.5,color:T.ink3,lineHeight:1.8}}>
