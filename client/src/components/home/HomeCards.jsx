@@ -4,12 +4,19 @@
 // figures are the Major Gifts page's (GET /major-gifts/dashboard, read by
 // server/reports/homeCards.js). Planned giving shows for every org with at least
 // one sign: the deck's Planned tab, its count and its top three. The rail, top
-// to bottom: Today, Year-end so far, Thank-yous, Retention, Your givers and
+// to bottom: Today, Year-end so far, Year-end statements (December and January), Thank-yous, Retention, Your givers and
 // Connections. Each figure opens its rows and says its sentence.
+import { lazy, Suspense } from "react";
+import { retryImport } from "../../lib/lazyRetry";
+import { orgTodayCivil } from "../../lib/orgToday";
 import { T, STAGES } from "../shared";
 import { Figure } from "../Figure";
 import { DonorLink } from "../RecordLink";
 import { fmtWhole } from "../../lib/money";
+
+// YEAREND-1: year-end statements, for an admin, in December and January only; the rest of the year its code never loads.
+const YearEndReadyCard = lazy(() => retryImport(() => import("./YearEndReadyCard")));
+const statementSeason = () => ["12", "01"].includes(String(orgTodayCivil()).slice(5, 7));
 
 const DEF = { fontSize: 12.5, lineHeight: 1.45, color: T.ink3, margin: "4px 0 0" };
 const LNK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
@@ -142,6 +149,7 @@ export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, o
         <p style={DEF} data-testid="home-year-end-goal">{ye.goal.sentence}</p>
       </div>}
     </div>}
+    {isAdmin && statementSeason() && <Suspense fallback={null}><YearEndReadyCard onNavigate={onNavigate} style={RAIL} eyebrow={EYEBROW} /></Suspense>}
     {ty && <div data-testid="home-rail-thanks" style={RAIL}>
       <div style={EYEBROW}>Thank-yous</div>
       <div><span style={BIG}><Figure variant="inline" value={ty.n} label="Gifts waiting to be thanked" definition={ty.definition} source={ty.source} figureKey="home-thanks-rail" why={false} /></span> <span style={{ fontSize: 13.5, color: T.ink2 }}>{ty.n === 1 ? "gift waiting for a thank-you" : "gifts waiting for a thank-you"}</span></div>

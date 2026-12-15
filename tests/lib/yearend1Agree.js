@@ -1,0 +1,35 @@
+// tests/lib/yearend1Agree.js · YEAREND-1 item 4. THE STATEMENTS LEG OF THE TRUTH CHECK.
+//
+// For the calendar year statements are for right now (GET /receipts/year-end/ready):
+//   · how many people get one = the people the org's rows say gave money in it, net of refunds;
+//   · for up to eight of them (every one with a refund or a credit first, then the largest): what their statement says
+//     they gave = its own lines added up = the gift rows typed into the database, and the paper's deductible total = its
+//     lines' added up, never more than was given.
+// The expected figures are written out here in SQL, with no app code: hard credit only, no sample, no lost dispute.
+"use strict";
+
+async function yearend1Agree({ orgId, get, q, agree, diffs, skip }) {
+  if (skip && skip.has("statements")) return;
+  const r = await get("/receipts/year-end/ready").catch(() => null);
+  if (!r || !r.year) return;
+  const money = c => `$${(Number(c) / 100).toFixed(2)}`, cents = v => Math.round(Number(v || 0) * 100);
+  const off = a => `(COALESCE(${a}.type,'') ~* '(soft|match)' OR COALESCE(${a}.is_sample,false) OR COALESCE(${a}.dispute_status,'') = 'lost')`;
+  const want = await q(`SELECT d.id, d.name, d.household_id, SUM(ROUND(g.amount * 100))::bigint AS c, BOOL_OR(g.refund_of IS NOT NULL) AS odd
+      FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN gifts o ON o.id = g.refund_of AND o.org_id = g.org_id
+     WHERE g.org_id = $1 AND g.date >= $2 AND g.date <= $3 AND NOT ${off("g")} AND (o.id IS NULL OR NOT ${off("o")})
+       AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND COALESCE(d.kind,'') <> 'anonymous'
+     GROUP BY d.id HAVING SUM(ROUND(g.amount * 100)) > 0 ORDER BY odd DESC, c DESC, d.id`, [orgId, `${r.year}-01-01`, `${r.year}-12-31`]);
+  agree(`statements ${r.year}: people who get one`, [["the gift rows", want.length], ["the readiness card", r.people]]);
+  for (const w of want.slice(0, 8)) {
+    const p = await get(`/receipts/year-end/preview?year=${r.year}&donorId=${encodeURIComponent(w.id)}`).catch(() => null);
+    if (!p || !p.lines) { diffs.push(`statements: ${w.name} gave ${money(w.c)} in ${r.year} and has no statement to preview: ${JSON.stringify(p).slice(0, 160)}`); continue; }
+    const mine = p.household ? p.lines.filter(l => l.giver === w.name) : p.lines;
+    const twins = p.household && want.filter(x => x.household_id === w.household_id && x.name === w.name).length > 1;   // two of one name: their lines can't be told apart
+    if (!twins) agree(`statements: ${w.name}, given in ${r.year}`, [["the gift rows", Number(w.c)], ["their statement's lines", mine.reduce((n, l) => n + cents(l.amount), 0)]], money);
+    agree(`statements: ${p.name}, the statement's own total`, [["its lines", p.lines.reduce((n, l) => n + cents(l.amount), 0)], ["its total", p.givenCents]], money);
+    agree(`statements: ${p.name}, the deductible total`, [["its lines", p.lines.reduce((n, l) => n + cents(l.deductibleAmount), 0)], ["its total", p.deductibleCents]], money);
+    if (p.deductibleCents > p.givenCents || p.deductibleCents < 0) diffs.push(`statements: ${p.name}: deductible ${money(p.deductibleCents)} of ${money(p.givenCents)} given`);
+  }
+}
+
+module.exports = { yearend1Agree };

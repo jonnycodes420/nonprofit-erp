@@ -161,6 +161,24 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     ok("12. the figure beside them is the one Reports and Finance open", fig.status !== 200 || c(fig.body?.total ?? fig.body?.figure?.value ?? B.givenCents / 100) === B.givenCents || fig.body?.cents === B.givenCents, fig.body && { t: fig.body.total, c: fig.body.cents, f: fig.body.figure });
     ok("12. the people foot to Reports' count of who gave", B.people?.foots === true && B.people.covered === N + 1, B.people);
 
+    ok("12. a run on its own is the current one: nothing says a newer run took its place", R1.current === true && R1.newerId === null, { c: R1.current, n: R1.newerId, id: one.id });
+    // The truth check's statements leg, on this org's own year, and it goes red for a statement a dollar out.
+    {
+      const { yearend1Agree } = require("./yearend1Agree");
+      const leg = async bend => { const diffs = []; await yearend1Agree({ orgId: ORG, q, diffs, skip: null,
+        get: async p => { const b = (await api("GET", p.replace("/ready", `/ready?year=${Y}`), tok)).body; return bend && b && b.lines ? { ...b, lines: b.lines.map((l, i) => (i ? l : { ...l, amount: l.amount + 1 })) } : b; },
+        agree: (what, vals) => { if (vals.some(v => v[1] !== vals[0][1])) diffs.push([what, vals]); } }); return diffs; };
+      const good = await leg(false), bad = await leg(true);
+      ok("12. the truth check: who gets one, and every line, are the gift rows; a line a dollar out is caught", good.length === 0 && bad.length > 0, { good: good.slice(0, 4), bad: bad.length });
+    }
+    // A gift dated later this year holds the statement until its day. Pure: no clock.
+    {
+      const { assemble } = require("../../server/receipts/statementPlan");
+      const g = (id, date, amount) => ({ id, donor_id: "p", date, amount, type: "cash", payment_method: "Check" });
+      const at = today => assemble({ people: [{ id: "p", name: "Wren Halloway" }], gifts: [g("a", "2026-03-01", 10), g("b", "2026-12-30", 20)], refunded: new Map(), households: new Map(), today }).entries[0];
+      ok("12. a gift dated Dec 30 holds the statement until Dec 30, and not after", at("2026-12-15").holdUntil === "2026-12-30" && at("2026-12-30").holdUntil === null && at("2026-12-15").totalCents === 3000, at("2026-12-15"));
+    }
+
     // 13 ── the donor's own page
     const ptok = crypto.randomBytes(24).toString("hex");
     await q(`INSERT INTO portal_sessions (id,org_id,email,token_hash,expires_at) VALUES ('ps_ye1',$1,'y_rhoda@ye1.test',$2,NOW()+INTERVAL '1 hour')`, [ORG, crypto.createHash("sha256").update(ptok).digest("hex")]);
@@ -183,9 +201,13 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
 
     // 15 ── a late gift, and again
     await gift("y_rhoda", 45.45, `${Y}-12-30`); const n0 = mail.length;
+    const warn = (await api("GET", `/receipts/year-end/runs/${one.id}`, tok)).body || {};
+    ok("15. before she runs it again, the review says one person's gifts changed after theirs was emailed", warn.staleSent === 1 && warn.stale === 0, { s: warn.stale, e: warn.staleSent });
     const two = await runIt({}), R2 = two.got || {}, now2 = await rows(), rh2 = now2.find(r => r.donor_id === "y_rhoda");
     ok("15. run again: one changed, the other ten left as they were, and nobody emailed", R2.run?.result?.changed === 1 && R2.run.result.same === N - 1 && R2.run.result.new === 0 && now2.length === N && mail.length === n0, { r: R2.run?.result, n: now2.length, mail: mail.length - n0 });
     ok("15. hers has the late gift, and says which statement it replaces", !!rh2 && c(rh2.amount) === 34545 && rh2.id !== rh.id && runText(rh2).includes(`replaces our earlier 2025 statement #${rh.receipt_number}`), rh2 && { a: rh2.amount, r: snap(rh2).replaces });
+    const old = (await api("GET", `/receipts/year-end/runs/${one.id}`, tok)).body || {};
+    ok("15. the first run now says the second took its place", R2.current === true && old.current === false && old.newerId === two.id, { c: R2.current, o: old.current, n: old.newerId });
     const hist = await api("GET", `/receipts/year-end/runs?year=${Y}`, tok);
     ok("15. the history has both runs, with when and by whom", hist.body?.runs?.length === 2 && hist.body.runs.every(r => r.at && r.by === "Dana"), hist.body);
     const p3 = await api("POST", "/send-plans", tok, { kind: "year_end", ids: [two.id] });

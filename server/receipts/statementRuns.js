@@ -224,6 +224,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
   const shape = async (orgId, r) => ({ id: r.id, year: r.tax_year, status: r.status, total: r.total, done: r.done, error: r.error, includeHours: r.include_hours,
     who: await filterWords(orgId, r.filter), filtered: !!r.filter, by: r.created_by_name, at: r.created_at, finishedAt: r.finished_at, result: r.result, send: r.send_state || null });
   const changeSentence = r => { const x = r.result; if (!x) return null; const n = v => v.toLocaleString("en-US");
+    if (!x.changed && !x.same && !x.withdrawn) return x.new ? `The first statements for ${x.new === 1 ? "this person" : "these people"} this year.` : "Nothing was made.";
     return `${n(x.new)} new, ${n(x.changed)} changed since the last run, ${n(x.same)} the same as before and left as ${x.same === 1 ? "it was" : "they were"}${x.withdrawn ? `, and ${n(x.withdrawn)} withdrawn because nothing is left to state` : ""}.`; };
 
   app.get("/receipts/year-end/runs", requireAuth, requireAdmin, wrap(async (req, res) => {
@@ -241,7 +242,9 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const base = await shape(org.id, r);
     if (r.status !== "done") return res.json({ run: base });
     const today = await issuer.today(org.id), not = await refusal(org);
-    const [newer] = await query("SELECT id FROM statement_runs WHERE org_id = ? AND tax_year = ? AND status = 'done' AND created_at > ? AND filter IS NULL ORDER BY created_at DESC LIMIT 1", [org.id, r.tax_year, r.created_at]);
+    // Compared in SQL: a Date drops the microseconds, and the run read as newer than itself.
+    const [newer] = await query(`SELECT id FROM statement_runs WHERE org_id = ? AND tax_year = ? AND status = 'done' AND id <> ? AND filter IS NULL
+        AND created_at > (SELECT created_at FROM statement_runs WHERE id = ?) ORDER BY created_at DESC LIMIT 1`, [org.id, r.tax_year, r.id, r.id]);
     const all = await SEND.channels(org, r), cents = all.reduce((n, w) => n + (toCents(String(w.r.amount)) || 0), 0);
     let p, recon = null;
     try { p = await PLAN.planYear(query, org.id, r.tax_year, { today, filter: r.filter }); recon = await RECON.reconcile(query, org.id, p, { today, shownCents: cents }); }
@@ -250,10 +253,10 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
       email: w.to ? w.to.email : null, change: w.r.change, sentAt: w.r.sent_at, sentTo: w.r.sent_to, mailedAt: w.r.mailed_at, canEmail: w.canEmail, paperOnly: w.paperOnly, unreachable: w.unreachable, why: w.why });
     const failedNames = new Map((r.failed || []).length ? (await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND erased_at IS NULL", [org.id, r.failed.map(f => f.donorId)])).map(d => [d.id, d.name]) : []);
     const paper = all.filter(w => w.paperOnly), emails = all.filter(w => w.canEmail), n = v => v.toLocaleString("en-US");
-    const stale = all.filter(w => !w.same && !w.r.sent_at).length;
+    const stale = all.filter(w => !w.same && !w.r.sent_at).length, staleSent = all.filter(w => !w.same && w.r.sent_at).length;
     res.json({ run: { ...base, changeSentence: changeSentence(r) }, current: !newer, newerId: newer ? newer.id : null,
       statements: all.length, cents, first: all.slice(0, 10).map(row), rows: all.map(row),
-      paper: paper.map(row), canEmail: emails.length, sent: all.filter(w => w.r.sent_at).length, mailed: all.filter(w => w.r.mailed_at).length, held: all.filter(w => w.held).length, stale,
+      paper: paper.map(row), canEmail: emails.length, sent: all.filter(w => w.r.sent_at).length, mailed: all.filter(w => w.r.mailed_at).length, held: all.filter(w => w.held).length, stale, staleSent,
       notSent: base.send && base.send.notSent ? base.send.notSent.map(x => ({ ...x, name: (all.find(w => w.r.id === x.receiptId) || {}).name || "A statement since replaced" })) : [],
       leftOut: await leftOutRows(org.id, p.leftOut || []), failed: (r.failed || []).filter(f => failedNames.has(f.donorId)).map(f => ({ name: failedNames.get(f.donorId), why: f.why })),
       books: recon, blocked: not ? not.body : null,

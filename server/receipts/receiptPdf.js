@@ -35,7 +35,8 @@ function logoOf(doc, snapshot, cache) {
 function draw(doc, snapshot, { logos = null } = {}) {
   const HEADER = snapshot.orgAccent || GREEN;
   const HEADER_FG = snapshot.orgAccentFg || "#ffffff";
-  const HEADER_SUB = HEADER_FG === "#ffffff" ? "#ffffffcc" : "#0f1a12aa";
+  // The band's small words, a little quieter than the name. (They were "#ffffffcc", which pdfkit reads as cyan.)
+  const sub = () => (HEADER_FG === "#ffffff" ? doc.fillColor("#ffffff", 0.82) : doc.fillColor("#0f1a12", 0.7));
   const PW = doc.page.width, PH = doc.page.height;
   const isYearEnd = snapshot.type === "year_end";
   const first = pageIndex(doc);
@@ -54,10 +55,11 @@ function draw(doc, snapshot, { logos = null } = {}) {
   const BAND = Math.max(90, orgY + orgH + 11 + (snapshot.demo ? 12 : 0));
   doc.rect(0, 0, PW, BAND).fill(HEADER);
   if (logo) { try { doc.image(logo, PW - 50 - 54, 18, { fit: [54, 54], align: "right" }); } catch { /* a logo that won't draw is left off */ } }
-  doc.font("Helvetica").fontSize(9).fillColor(HEADER_SUB).text(spaced(isYearEnd ? "YEAR-END" : "DONATION") + "   " + (isYearEnd ? spaced("GIVING") + "   " + spaced("STATEMENT") : spaced("RECEIPT")), 50, 24);
-  doc.font("Helvetica-Bold").fontSize(nameSize).fillColor(HEADER_FG).text(snapshot.orgLegalName, 50, 40, { width: nameW });
+  doc.font("Helvetica").fontSize(9); sub().text(spaced(isYearEnd ? "YEAR-END" : "DONATION") + "   " + (isYearEnd ? spaced("GIVING") + "   " + spaced("STATEMENT") : spaced("RECEIPT")), 50, 24);
+  doc.font("Helvetica-Bold").fontSize(nameSize).fillColor(HEADER_FG, 1).text(snapshot.orgLegalName, 50, 40, { width: nameW });
   // RECEIPTS-1: the org's EIN and address live in the band (and the footer), never in the donor block.
-  doc.font("Helvetica").fontSize(9).fillColor(HEADER_SUB).text(org, 50, orgY, { width: PW - 170 });
+  doc.font("Helvetica").fontSize(9); sub().text(org, 50, orgY, { width: PW - 170 });
+  doc.fillColor(HEADER_FG, 1);
   if (snapshot.demo) doc.font("Helvetica-Bold").fontSize(8.5).fillColor(HEADER_FG).text("DEMONSTRATION ONLY. NOT A TAX RECEIPT.", 50, BAND - 13, { width: PW - 100, height: 11, lineBreak: false });
 
   let y = BAND + 22;
@@ -211,7 +213,7 @@ function goodsSentence(items) {
   const n = items.filter(i => i.goodsValue > 0).length, gifts = items.filter(i => i.kind === "gift").length;
   if (!n) return "No goods or services were provided in exchange for these contributions.";
   if (n === gifts) return `Goods or services were provided in exchange for ${n === 1 ? "this contribution, with its value" : "these contributions, with their value"} shown beside ${n === 1 ? "it" : "each"}.`;
-  return `Goods or services were provided in exchange for ${n} of these contributions, with ${n === 1 ? "its" : "their"} value shown beside ${n === 1 ? "it" : "each"}. No goods or services were provided in exchange for the others.`;
+  return `Goods or services were provided in exchange for ${n === 1 ? "one" : n} of these contributions, with ${n === 1 ? "its" : "their"} value shown beside ${n === 1 ? "it" : "each"}. No goods or services were provided in exchange for the others.`;
 }
 
 const pageIndex = doc => { const r = doc.bufferedPageRange(); return r.start + r.count - 1; };
