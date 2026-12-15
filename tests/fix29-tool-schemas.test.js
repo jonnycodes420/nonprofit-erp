@@ -106,7 +106,7 @@ function count(schema) {
     "routes/agent.js": 3, "scripts/ops/build95-cheque-drill.js": 1, "server/money/capture.js": 2,   // FIX-45: the fund pick   // AGENT-3: the batched plan call is PLAN_SCHEMA again
     "shared/voiceMemo.js": 1, "routes/voice.js": 2, "shared/voiceTalk.js": 1,   // VOICE-3: the log/do/ask sort, defined in shared and sent by the route (meeting mode's two went with it)
     "shared/clientSafe.js": 1, "server/shared/clientSafe.js": 1,
-    "shared/sheetRead.js": 1, "routes/sheetImport.js": 1,
+    "shared/sheetRead/mapping.js": 1, "routes/sheetImport.js": 1,
     "shared/atlas.js": 2, "routes/atlas.js": 2, "routes/atlasMore.js": 2 };   // ATLAS-3: the call script, defined and sent in one file   // AGENT-5: the read and the email, defined in shared and sent by the route   // IMPORT-3: the column-role proposal, defined in shared and sent by the route   // CLIENT-SAFE-1: the health read, defined once and sent by clientSafe.js   // VOICE-1: the memo read, defined once and sent by the route
   const found = {};
   const scan = dir => {

@@ -144,7 +144,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
 - **The messy-file set grades the reader, so its answer key never comes from the reader.**
   `tests/fixtures/import/messy/make.cjs` computes each key from the rows it writes. (IMPORT-3, after BUILD-77)
 
-- **An import reads in layers and loses nothing (IMPORT-4).** `understand()` in `shared/sheetRead.js` builds
+- **An import reads in layers and loses nothing (IMPORT-4).** `understand()` in `shared/sheetRead/plan.js` builds
   People (sheets that list the same people merge: a shared ID first, then email, then the exact name with no
   contact detail that disagrees), Roles (donor, pledger, event guest, prospect, volunteer, board, staff, else a
   contact; a person with no gift is never a donor), Money, Engagement (invited, RSVP, attended, table, party size,
@@ -252,7 +252,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
 - **A comma is "Last, First" only when what follows can be a first name (HARDEN-1).** A company ending after it
   ("…, Inc", "…, LLC", "…, U.S.A") is an organisation; a person's suffix ("Perel V. Warville, Jr"), a place in capitals
   after a mixed-case name ("…, OAKWOOD"), or three or more words before it keep the name exactly as written.
-- **A business's own words make an organisation, as whole tokens (HARDEN-1).** `isOrgName` in sheetRead.js: ORG_WORDS
+- **A business's own words make an organisation, as whole tokens (HARDEN-1).** `isOrgName` in `sheetRead/names.js`: ORG_WORDS
   plus `ORG_TOKENS` (store, farm, services, realty, construction, excavating, inn, community, unlimited, cafe, …), dots
   dropped first. Initials joined by "&" ("S & S Westford") are a business, never two people of one initial. A Last
   Name of two or more words with no First Name is an organisation, its words as written (the farms in a contacts
@@ -442,6 +442,9 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
 - `shared/sheetRead.js` + `routes/sheetImport.js` + `client/src/components/SpreadsheetImport.jsx`: the adaptive
   reader for any spreadsheet (IMPORT-3), read in layers (IMPORT-4); `tests/import3.test.js` with
   `tests/fixtures/import/messy/`, `tests/import4-layers.test.js` with `tests/fixtures/import/import4/`
+- `shared/sheetRead.js` is the index of that reader (SPLIT-5); the code is in `shared/sheetRead/`: `workbook.js` and
+  `csv.js` (a file into grids), `tables.js`, `columns.js`, `names.js`, `cells.js`, `words.js` (every header, status and
+  method it knows), `giftWords.js`, `events.js`, `plan.js` (`understand()`), `mapping.js` (saved mappings, the model's tool)
 - `shared/importShape.js` — the index of the pure layer (SPLIT-5). Import from it; the code is in `shared/importShape/`,
   one part per job: `headers.js`, `cells.js` (money, dates, emails), `flags.js` (`classifyColumns`), `readText.js`
   (`decodeSpreadsheetBytes`, `analyzeCsvText`), `columns.js`, `detect.js` (shape), `owners.js`, `people.js`

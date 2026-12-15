@@ -1,7 +1,7 @@
 # SPLIT-5 · For the fleet
 
-SPLIT-5 moves the code that reads an imported file into smaller modules: one part per job in `shared/importShape/`, one
-module per source system in `shared/importShape/systems/`. It is a move only: no question, sentence, figure or row
+SPLIT-5 moves the code that reads an imported file into smaller modules: one part per job in `shared/importShape/` and
+`shared/sheetRead/`, one module per source system in `shared/importShape/systems/`. It is a move only: no question, sentence, figure or row
 changed. Every fixture file was read and imported by main and by the branch, and the preview, the receipt and the rows
 were the same. A difference you find on these screens is a regression from the move, so please report it.
 
@@ -37,12 +37,22 @@ None on purpose. These screens read the code that moved:
 
   Right: "When" is read as the date with no question about it, and "next Friday" is set aside by name. After Import the
   receipt says "7 rows in the file = 1 gift + 1 pledge payment + 1 refund + 1 pledge + 1 soft credit + 2 set aside ✓".
-  Ben Ostler's Lifetime is $0 with a $300 soft credit. Off the happy path: press **Undo** on the import. The four people are gone
-  and Home's totals are what they were.
+  (That sentence is on the import's receipt in Settings → Imports; the result screen words it differently.) Ben Ostler's
+  Lifetime is "—" (no gift). Off the happy path: press **Undo** on the import. Ava, Ben and Cal are gone (Dora's only row
+  was set aside, so she never came in) and Home's totals are what they were.
+  Known before SPLIT-5 and not a regression: the receipt counts Ben's soft credit, but his profile shows none, because the
+  file names no gift for it to stand on.
 - **SPLIT-5-F3 (needs a write and an upload: org_stagewalk only).** Upload `tests/fixtures/import/systems/bloomerang-transactions.csv`
   from the repo. Right: the preview says "Read as a Bloomerang Transactions export." and asks nothing about its columns.
   Do the same with `quickbooks-sales-by-customer.csv`: "Read as a QuickBooks Sales by Customer export." Cancel both
   without importing (the off-path step): nothing is added to Donors.
+
+- **SPLIT-5-F4 (half 2; reads only, no upload).** Settings → Imports, open an import of a workbook with more than one sheet.
+  Right: its sentence adds up and ends with ✓, and every row set aside has a reason. Press Back, open it again: the same.
+- **SPLIT-5-F5 (half 2; needs a write and an upload: org_stagewalk only).** Upload
+  `tests/fixtures/import/gauntlet/round2/a1-european-utf16.csv`. Right: the preview says "4 rows: 4 gifts $14,060.06 to
+  bring in, 0 set aside.", and the accented name reads "Émile Garnier" (no "Ã" or "?"). Off the happy path: change one column's role in the preview, change it back, and
+  the headline is what it was. Cancel without importing.
 
 ## What could have broken nearby
 
