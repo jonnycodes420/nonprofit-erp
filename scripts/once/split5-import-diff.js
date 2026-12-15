@@ -123,7 +123,7 @@ async function side() {
   // compared here (two runs of main differ in it: people tied on an amount come in either order, and it may not be written yet).
   const ID = /\b[a-z][a-z0-9]{0,11}_[0-9a-f]{12,}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g;
   const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:?\d\d)|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+(\+\d\d)?/g;
-  const mask = (text, names = new Map()) => text.replace(ID, m => names.get(m) || "<id>").replace(TIME, "<time>").replace(/"(ms|durationMs|elapsedMs|seconds|tookMs|\w+_ms)":\s*[\d.]+/g, '"$1":"<ms>"');
+  const mask = (text, names = new Map()) => text.replace(ID, m => names.get(m) || "<id>").replace(TIME, "<time>").replace(/"(ms|durationMs|elapsedMs|seconds|tookMs|roundTrips|\w+_ms)":\s*[\d.]+/g, '"$1":"<ms>"');
   async function rowsOf(org) {
     const names = new Map();
     for (const d of await H.q("SELECT id,name,email,external_donor_id AS x FROM donors WHERE org_id=$1", [org])) names.set(d.id, `<donor ${d.name}|${d.email || ""}|${d.x || ""}>`);
@@ -185,6 +185,9 @@ async function side() {
       const importId = "imp_" + crypto.randomBytes(12).toString("hex");
       const donors = sub.donors.map(({ _line, _freqMonthlyClaim, _staleChargeClaim, staleFrequency, address1, ...d }) => d);
       const a = await H.api("POST", "/donors/import-combined", tok, { donors, gifts: sub.gifts, identityResolved: true, importId });
+      // What follows the first write finishes before the second: otherwise a person whose pledge comes in the second is
+      // "drifting" or "excluded" by whichever the background work reaches first (on main too).
+      await H.importWorkSettled(org, { timeout: 300000 });
       const b = await H.api("POST", "/donors/import-semantics", tok, { importId, pledges: sub.pledges.pledges.map(p => ({ donorExternalId: p.donorExternalId, amount: p.amount, date: p.date, externalId: p.externalId, status: p.status })),
         merges: sub.merges.map(m => ({ surviving: m.surviving, survivingEmail: m.survivingEmail || "", folded: m.folded })), fileStats: sub.fileStats });
       receipts.push(["workbook", a.status, a.body, b.status, b.body]);
