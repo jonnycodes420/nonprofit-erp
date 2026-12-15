@@ -22,7 +22,7 @@ function read(text) {
   return { kind: "year_end", words: String(text || "").trim() };
 }
 
-const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
+const usd = c => require("../money/cents").formatCentsPlain(Math.round(c || 0));
 
 // { line, link, answer } for the step, or a line that says the card couldn't be read.
 async function run(st, { get }) {

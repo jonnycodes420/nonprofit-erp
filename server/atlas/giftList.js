@@ -66,7 +66,7 @@ async function run(st, { query, orgId }) {
   const F = require("../figures");
   const f = await F.figure(orgId, source, {}, { page: 1, pageSize: SHOW });
   if (!f) return { line: "I couldn't read those gifts just now, so I won't guess." };
-  const MO = require("../money/money");
+  const MO = require("../money/cents");
   const usd = c => MO.formatCentsPlain(Math.round(c));
   const rows = (f.rows || []).filter(r => MO.storedCentsOr0(r.amount) > 0 && r.counted !== false);
   const n = !st.overCents && st.kind === "gift_list" && f.giftCount != null ? Number(f.giftCount) : rows.length < SHOW ? rows.length : Number(f.totalRows) || rows.length;

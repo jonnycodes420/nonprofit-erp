@@ -109,7 +109,7 @@ async function makeOrg(today) {
   return { org, tok, today, undo: [] };
 }
 
-const NUM = require("../server/numbers/numbers");
+const NUM = require("../server/numbers/screenTotals");
 const { checkOrg } = require("../scripts/ci/check-numbers");
 const stripeLib = require("stripe");
 async function fire(evt) {

@@ -20,7 +20,7 @@
 // first Approve call answered (a deposit's batch, a merge's id).
 "use strict";
 
-const money = require("../../money/money");
+const money = require("../../money/cents");
 const usd = c => money.formatCents(Math.round(Number(c) || 0));
 const usdShort = c => money.formatCentsPlain(Math.round(Number(c) || 0));
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

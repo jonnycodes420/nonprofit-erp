@@ -39,7 +39,7 @@ async function undoneByExternalId(query, orgId, ids, timeZone) {
                                    TO_CHAR(created_at AT TIME ZONE ?, 'Mon FMDD') AS day
                               FROM import_gift_ids WHERE org_id = ? AND external_id = ANY(?::text[]) AND undone_at IS NOT NULL
                              ORDER BY external_id, created_at DESC`, [timeZone || "America/New_York", orgId, ids]);
-  const { storedCentsOr0 } = require("../money/money");
+  const { storedCentsOr0 } = require("../money/cents");
   return new Map(rows.map(r => [String(r.external_id), { cents: storedCentsOr0(r.amount), date: r.date, day: r.day, importId: r.import_id }]));
 }
 

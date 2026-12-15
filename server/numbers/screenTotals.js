@@ -19,7 +19,7 @@
 //     a campaign with a gift dated outside the window.
 const FS = require("../figures");
 const orgTime = require("../../shared/numbers/orgTime");
-const money = require("../money/money");
+const money = require("../money/cents");
 const { query } = require("../../db");
 const EVF = require("../../shared/numbers/events");   // EVENTS-3: an event's guests, by party
 

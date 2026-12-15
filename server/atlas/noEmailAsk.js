@@ -28,7 +28,7 @@ async function run(st, { query, orgId }) {
   const k = rows.length, n = x => Number(x).toLocaleString("en-US");
   const counted = `Counted: Communications → Audience's own split of your donors (everyone who has given), not in the trash, archived or erased, with no email address on their record: By mail (a postal address) ${n(mail.length)}, and neither ${n(none.length)}. Same as Communications: ${n(k)}.`;
   if (!k) return { line: `Every donor has an email address on their record. ${counted}`, link: { tab: "communications" } };
-  const { storedCentsOr0, formatCentsPlain } = require("../money/money");
+  const { storedCentsOr0, formatCentsPlain } = require("../money/cents");
   const top = rows.slice(0, 3).map(r => r.name).filter(Boolean);
   const line = `${k === 1 ? "One donor has" : `${n(k)} donors have`} no email address on their record${top.length ? `, ${k > 3 ? "led by " : ""}${top.length > 1 ? `${top.slice(0, -1).join(", ")} and ${top[top.length - 1]}` : top[0]}` : ""}. ${counted}`;
   return {

@@ -181,7 +181,7 @@ const srv = http.createServer(async (req, res) => {
   res.setHeader("Content-Type", MIME[path.extname(file)] || "application/octet-stream");
   if (url.startsWith("/assets/")) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
   // HARDEN-2: Vercel compresses text, so the preview does too, or a page's
-  // bytes over the wire (tests/perf-giving.spec.js) would be the raw size.
+  // bytes over the wire (tests/perf-giving.test.js) would be the raw size.
   if (/\.(html|js|css|json|svg|txt|xml)$/.test(file) && /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""))) {
     res.setHeader("Content-Encoding", "gzip");
     res.setHeader("Vary", "Accept-Encoding");

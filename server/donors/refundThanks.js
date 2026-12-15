@@ -13,7 +13,7 @@
 // Tasks a person typed by hand carry no source_gift_id, so they are never reached.
 "use strict";
 const WE = require("../effects/writeEffects");
-const { storedCentsOr0 } = require("../money/money");
+const { storedCentsOr0 } = require("../money/cents");
 
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

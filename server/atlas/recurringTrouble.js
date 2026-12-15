@@ -9,7 +9,7 @@
 // offline (offlinePlans.js planState: a payment more than seven days late), and one inside the grace is Waiting.
 // Lists the plans that need attention, largest first, or says none do.
 "use strict";
-const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
+const usd = c => require("../money/cents").formatCentsPlain(Math.round(c || 0));
 const tidy = s => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[?.!]+\s*$/, "").replace(/\s+/g, " ").trim();
 
 const RECURRING = /\b(?:recurring|monthly (?:gifts?|giving|givers?|donors?|plans?|donations?)|sustainers?|subscriptions?|standing orders?)\b/;
@@ -29,7 +29,7 @@ async function run(st, { get }) {
   const r = await get("/recurring/roster");
   const subs = r.status < 300 && r.body && Array.isArray(r.body.subs) ? r.body.subs : null;
   if (!subs) return { line: "I couldn't read Recurring giving just now, so I won't guess. Its Past due filter lists any plan that needs attention." };
-  const { storedCentsOr0 } = require("../money/money");
+  const { storedCentsOr0 } = require("../money/cents");
   const cents = s => storedCentsOr0(s.amount);
   const due = subs.filter(s => s.displayStatus === "past_due").sort((a, b) => cents(b) - cents(a));
   const waiting = subs.filter(s => s.displayStatus === "waiting");

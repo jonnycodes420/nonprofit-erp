@@ -223,7 +223,7 @@ async function reportGivingSummary(orgId, p) {
   });
   // HOME-3: the events dated in the period, each with what it raised the way
   // she says it (received + pledged), beside the gifts received above.
-  const pEvents = require("../numbers/numbers").eventsRaised(orgId, { from: p.from, to: p.to, withMoney: true });
+  const pEvents = require("../numbers/screenTotals").eventsRaised(orgId, { from: p.from, to: p.to, withMoney: true });
   const [monthly, comparison, importedThisPeriod, [priorTotals], figures, events] =
     await Promise.all([pMonthly, pComparison, pImported, pPrior, pFigures, pEvents]);
   const fv = k => figures[k].value;
@@ -863,7 +863,7 @@ async function reportBookkeeper(orgId, p) {
   const issue = (key, label, rows2, fix, noun = "gift") => rows2.length
     ? { key, label, noun, count: giftCountOf(rows2), cents: rows2.reduce((s, r) => s + r.cents, 0),
         amount: bkDollars(rows2.reduce((s, r) => s + r.cents, 0)),
-        display: require("../money/money").formatCents(rows2.reduce((s, r) => s + r.cents, 0)),
+        display: require("../money/cents").formatCents(rows2.reduce((s, r) => s + r.cents, 0)),
         giftIds: [...new Set(rows2.map(r => r.giftId))].slice(0, 2000), fix }
     : null;
   const issues = [

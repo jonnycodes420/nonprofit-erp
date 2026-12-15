@@ -11,6 +11,7 @@ fails if it does).
 | `sql/` | Read-only SQL Jonathan pastes into a database console |
 | `lib/`, `seed/`, `load/`, `nightly-ai/`, `demo-sites/`, `demo-assets/`, `fixtures/` | Shared helpers, the demo seed's parts, the load rig, the nightly AI eval, fixtures |
 
+Superseded scripts live in `archive/` at the repo root (HOUSE-2, `archive/README.md`), out of every live check.
 Deleted scripts are listed in `docs/architecture/scripts-removed.md`, with how to bring one back.
 
 Every script that can write resolves its target through `scripts/lib/prodGuard.js`: it defaults
@@ -156,7 +157,6 @@ each has run on prod. Jonathan decides: if it has run, or never needs to, delete
 
 `build59-install-demo-images.js`, `build72-cents-audit.js`, `build73-cents-audit.js`,
 `build75-phase0-audit.js`, `build89-demo-seed.js`, `ckrh-provision.js`,
-`create-billing-products.js` (its header says `ops/stripe-live-prices.js` replaced it),
 `demo-real-people-check.js`, `fix-build54-demo-photos.js`, `fix-demo-finance-ledger.js`,
 `migrate-build51-theme-assets.js`, `migrate-build51b-impact-photos.js`,
 `migrate-plans-core-team.js`, `seed-build45-asks.js`, `seed-build45-portal-demo.js`,

@@ -316,7 +316,7 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   `checkBillingPriceModes`, `orgPlanTier`/`requirePlan`, `checkWriteAccess`
 - `client/src/pages/Pricing.jsx`, `components/PlanPicker.jsx`, `shared.jsx` `goToPricing`, `api.js`
   `billingErrorMessage`
-- `scripts/once/create-billing-products.js` — provisions prices (test first; `--live` required for live)
+- `archive/scripts/create-billing-products.js` (superseded by `scripts/ops/stripe-live-prices.js`) — provisions prices (test first; `--live` required for live)
 - `tests/close-link`, `trial-billing`, `one-date`, `billing`, `build92-close-existing`,
   `permissions-matrix`, `build98-security`, `first-login-matrix`
 

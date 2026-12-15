@@ -5,7 +5,7 @@
 // listBack.js makes); nothing is computed again. The line states both, each with its period, and the difference in
 // cents. With fewer than two figures behind it, it says so and how to ask.
 "use strict";
-const usd = c => require("../money/money").formatCentsPlain(Math.round(Math.abs(c || 0)));
+const usd = c => require("../money/cents").formatCentsPlain(Math.round(Math.abs(c || 0)));
 const tidy = s => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[?.!]+\s*$/, "").replace(/\s+/g, " ").trim();
 
 const ASK = /^(?:(?:so|and|ok(?:ay)?|well)[,\s]+)?(?:(?:which|what)(?: one| month| period| year)? (?:was|is|were|did|came out) (?:better|bigger|higher|larger|more|best|worse|lower|smaller|stronger|weaker)\b|(?:what(?:'s| is| was)|how (?:much|big) (?:was|is)) the difference\b|compare (?:them|the two|those|these|both)\b|how do (?:they|those|the two) compare\b|by how much\b)/;

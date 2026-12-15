@@ -15,7 +15,7 @@
 "use strict";
 const M = require("../../middleware/auditTrail");
 const { newId } = require("../shared/newId");
-const { storedCentsOr0 } = require("./money");
+const { storedCentsOr0 } = require("./cents");
 const { giftAuditFields, donorCreatedFields } = require("./giftAuditFields");
 
 const DOOR_NAMES = {

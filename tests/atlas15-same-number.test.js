@@ -104,7 +104,7 @@ async function seed() {
     ok(`§1 ${role}: fiscal-year givers are the Annual report's ${annual.uniqueDonors}`, num(Lg.line) === annual.uniqueDonors && /Annual report/.test(Lg.line), { line: Lg.line, uniqueDonors: annual.uniqueDonors });
     const bk = ((await api("GET", "/acknowledgments/backlog", tok)).body || {}).waiting || {};
     const Lu = line0(await ask(tok, "How many gifts are waiting to be thanked?"));
-    ok(`§1 ${role}: unthanked gifts are Acknowledgments' ${bk.n}, with its dollars`, num(Lu.line) === bk.n && /Acknowledgments/.test(Lu.line) && Lu.line.includes(require("../server/money/money").formatCentsPlain(Number(bk.cents))), { line: Lu.line, bk });
+    ok(`§1 ${role}: unthanked gifts are Acknowledgments' ${bk.n}, with its dollars`, num(Lu.line) === bk.n && /Acknowledgments/.test(Lu.line) && Lu.line.includes(require("../server/money/cents").formatCentsPlain(Number(bk.cents))), { line: Lu.line, bk });
     const hl = ((await api("GET", "/recurring/movement", tok)).body || {}).headline || {};
     const Lr = line0(await ask(tok, "How many recurring donors do we have?"));
     ok(`§1 ${role}: recurring plans are the Recurring headline's ${hl.plans}`, num(Lr.line) === Number(hl.plans || 0) && /Recurring/.test(Lr.line), { line: Lr.line, hl });

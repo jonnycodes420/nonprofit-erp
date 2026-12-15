@@ -12,7 +12,7 @@
 const { AWAITING } = require("../../shared/numbers/thanks");
 const { NET_AMOUNT } = require("../../shared/numbers/refunds");
 const { giftSourceWord } = require("../../shared/numbers/giftSource");
-const { storedCents, toDollars } = require("../money/money");
+const { storedCents, toDollars } = require("../money/cents");
 const dollars = v => toDollars(storedCents(v));
 
 const THANK_TYPES = ["thank", "thank_you_note"];

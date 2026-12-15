@@ -555,7 +555,6 @@ const EXEMPT = {
   "prod-ai-smoke": "HARDEN-1 — signs in to the prod demo and POSTs ONLY to /ask/preview and /agent/preview, both declared read-only in auditTrail.READ_ONLY_POSTS (nothing saved); checked below",
   "error-digest": "HARDEN-1 — reads Railway log lines (stdin or a file) and writes one markdown file under docs/errors/; no BASE, no DB, no app write",
   "local-preview": "serves client/dist and proxies vercel.json's rewrites to a LOOPBACK-ONLY API; refuses any non-loopback API and writes nothing",
-  "create-billing-products": "writes to STRIPE, not the app; has its own refuse-live-without---live guard",
   "stripe-live-prices": "writes to STRIPE, not the app (PRICING-1 bands); refuses a live key without --live and --live with a test key",
   "build95-cheque-drill": "BUILD-95 — the cheque-reading boundary drill: reads local image files, calls the Anthropic API directly and prints what came back. No BASE, no DATABASE_URL, no Steward server, no app write of any kind; it refuses to run under NODE_ENV=production",
   "capture1-make-fixtures": "CAPTURE-1: draws the fake check, slip and letter fixtures with sharp and pdfkit into tests/fixtures/capture1/; no BASE, no DATABASE_URL, no network, no app write",
@@ -682,8 +681,13 @@ for (const s of LOOPBACK_CAPTURES) {
 
 // ── 7. The EXEMPT reasons still hold ────────────────────────────────────────
 {
-  const cbp = read("create-billing-products");
+  const cbp = fs.readFileSync(path.join(root, "archive", "scripts", "create-billing-products.js"), "utf8");   // HOUSE-2: superseded, kept in archive/
   ok(/--live/.test(cbp) && /sk_live|live/i.test(cbp), "create-billing-products keeps its refuse-live-without---live guard");
+  // HOUSE-2: archive/ is out of every live path: nothing that runs requires a file in it, and the deploy leaves it out
+  const live = require("child_process").execFileSync("git", ["ls-files", "-z", "*.js", "*.mjs", "*.jsx"], { cwd: root, maxBuffer: 64 << 20 }).toString().split("\0").filter(f => f && !f.startsWith("archive/") && fs.existsSync(path.join(root, f)));
+  const users = live.filter(f => /(?:require|import)\(\s*["'`][./]+archive\/|from\s+["'][./]+archive\//.test(fs.readFileSync(path.join(root, f), "utf8")));
+  ok(users.length === 0, "live code requires a file in archive/: " + users.join(", "));
+  ok(/^archive\/$/m.test(fs.readFileSync(path.join(root, ".railwayignore"), "utf8")), ".railwayignore leaves archive/ out of the deploy");
   const slp = read("stripe-live-prices");
   ok(/--live/.test(slp) && /sk_live|rk_live/.test(slp) && /STRIPE_BILLING_SECRET_KEY/.test(slp),
      "stripe-live-prices refuses live without --live and reads only the billing key");

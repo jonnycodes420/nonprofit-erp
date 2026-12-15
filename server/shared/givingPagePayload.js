@@ -57,12 +57,12 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
   if (page.campaign_id) {
     const [c] = await query("SELECT name, goal_amount, to_char(end_date,'YYYY-MM-DD') AS end_date FROM campaigns WHERE id = ? AND org_id = ?", [page.campaign_id, org.id]);
     if (c) {
-      const tot = (await require("../numbers/numbers").campaignGiftTotals(query, org.id)).find(r => r.cid === page.campaign_id);
+      const tot = (await require("../numbers/screenTotals").campaignGiftTotals(query, org.id)).find(r => r.cid === page.campaign_id);
       Object.assign(page, { campaign_name: c.name, campaign_goal: c.goal_amount, campaign_end_date: c.end_date });
       if (tot) { page.campaign_raised = tot.raised; page.campaign_donors = Number(tot.donor_count) || 0; }
       // FIX-49: the bar counts the campaign's gifts and, unless the campaign says
       // "Leave grants off the public bar", its awarded grants.
-      page.campaign_raised = await require("../numbers/numbers").publicBarRaised(query, org.id, page.campaign_id);
+      page.campaign_raised = await require("../numbers/screenTotals").publicBarRaised(query, org.id, page.campaign_id);
     } else page.campaign_id = null;
   }
   const GD = await import("../../shared/givingPageDesign.js");

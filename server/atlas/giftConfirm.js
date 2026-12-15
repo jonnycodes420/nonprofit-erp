@@ -21,7 +21,7 @@
 //     once (the other is let go) or keep both as two gifts (`separate` on the later card).
 "use strict";
 const AMOUNT = require("../../shared/numbers/amount");
-const usd = cents => require("../money/money").formatCentsPlain(Math.round(cents || 0));
+const usd = cents => require("../money/cents").formatCentsPlain(Math.round(cents || 0));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TWIN_DAYS = 3;
 

@@ -19,7 +19,7 @@
 "use strict";
 const express = require("express");
 const figureSources = require("../server/figures");
-const money = require("../server/money/money");
+const money = require("../server/money/cents");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 // The overview is /grant-overview, not /grants/overview: crm.js's GET

@@ -643,7 +643,7 @@ if (!backgroundTicksDisabled()) {
 // digest reads the day's logs. The super-admin reads the latest night, and may
 // run it now; neither returns a name, an amount or an id.
 // SCALE-4: a queued job now (numberCheck.js defineJobs), so it runs on the worker, never on the web.
-require("../numbers/numberCheck").defineJobs(require("../jobs/jobQueue"), () => require("../numbers/numbers").screens);
+require("../numbers/numberCheck").defineJobs(require("../jobs/jobQueue"), () => require("../numbers/screenTotals").screens);
 if (!backgroundTicksDisabled()) {
   // NUMBERS-6: a scheduled gift whose day came moves its person's stored totals (server/numbers/cameDue.js).
   bootGate.everyAfterMigrations(() => require("../numbers/cameDue").recomputeCameDue(query).catch(e => console.error("[numbers] came due:", e.message)), 60 * 60 * 1000, { name: "came-due totals" });
@@ -658,7 +658,7 @@ app.get("/admin/number-checks", requireAuth, requireSuperAdmin, wrap(async (req,
 // SPLIT-2 end
 // SPLIT-2 server.js piece 267
 app.post("/admin/number-checks/run", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
-  const out = await require("../numbers/numberCheck").runAll({ screens: require("../numbers/numbers").screens });
+  const out = await require("../numbers/numberCheck").runAll({ screens: require("../numbers/screenTotals").screens });
   res.json({ ranOn: out.ranOn, orgs: out.orgs, problems: out.problems, lines: out.lines });
 }));
 // SPLIT-2 end

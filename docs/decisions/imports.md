@@ -194,7 +194,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
 - **The preview matches set-wise and is budgeted (FIX-55).** The matcher's reads come from the org read once
   (`donorMatch.orgSnapshot` + `snapshotQuery`, for matchDonor, jointFor and findPersonId): the same matcher, never a
   second one. First preview under 4 s and each re-read under 2 s, at prod's round trip (`TEST_DB_LATENCY_MS=17`),
-  in `tests/perf-app.spec.js`. The first preview returns `fileKey`; a re-read sends the key and the answers, and a
+  in `tests/perf-app.test.js`. The first preview returns `fileKey`; a re-read sends the key and the answers, and a
   409 `file_needed` sends the cells again. The model is asked once per file and set of unplaced columns.
 - **The preview on screen is the answers' preview, or it says it is updating (FIX-55).** From the moment an answer
   changes (same render) the numbers dim and Import reads "Updating the preview…". A suggested answer is outlined;
