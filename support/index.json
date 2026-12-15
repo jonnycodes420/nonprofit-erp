@@ -2,7 +2,7 @@
  "about": "SUPPORT-1 · built by support/buildIndex.mjs from Steward's own sources. Do not edit by hand.",
  "counts": {
   "help": 202,
-  "helpdoc": 129,
+  "helpdoc": 130,
   "faq": 16,
   "feature": 40,
   "messaging": 4,
@@ -2586,7 +2586,7 @@
    "link": "/help/memberships",
    "route": "/app/fundraising?fr=members",
    "screen": "memberships",
-   "text": "1. Click \"Download PDF\" beside the Members heading for the list as it shows, with the same filter and order: each member, their level, status, when they joined and when it expires.\n2. \"Directory CSV\" gives the member directory as a spreadsheet."
+   "text": "1. Click \"Download PDF\" beside the Members heading for the list as it shows, with the same filter and order: each member, their level, status, when they joined and when it expires, or the day it was canceled.\n2. \"Directory CSV\" gives the member directory as a spreadsheet."
   },
   {
    "id": "helpdoc:memberships:5",
@@ -2815,6 +2815,16 @@
    "id": "helpdoc:privacy-mode:5",
    "source": "helpdoc",
    "title": "Privacy",
+   "heading": "See what Atlas and AI send",
+   "link": "/help/privacy-mode",
+   "route": "/app/settings?section=privacy",
+   "screen": "settings:privacy",
+   "text": "1. The card \"Atlas and AI\" lists what Atlas and Steward's other AI features send to Anthropic, an AI company, and says that a voice recording goes to OpenAI to be turned into text.\n2. It also says whether AI is on for your organization. An admin can click \"Turn it off in Your Data\", which opens the one switch for all of it. With AI off, none of it is sent."
+  },
+  {
+   "id": "helpdoc:privacy-mode:6",
+   "source": "helpdoc",
+   "title": "Privacy",
    "heading": "What the numbers mean",
    "link": "/help/privacy-mode",
    "route": "/app/settings?section=privacy",
@@ -2822,7 +2832,7 @@
    "text": "People marked as clients: people who are never brought in from Gmail or Outlook, never logged from the BCC address, never a capture card and never a memo.\nHealth details held back this month: sentences about a person's health that Steward replaced with one neutral line before storing the email."
   },
   {
-   "id": "helpdoc:privacy-mode:6",
+   "id": "helpdoc:privacy-mode:7",
    "source": "helpdoc",
    "title": "Privacy",
    "heading": "What Steward doesn't do here",

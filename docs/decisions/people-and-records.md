@@ -762,7 +762,8 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   `server/volunteers/erasedShift.js` refuses PATCH and DELETE with 410 (neither route names a person, so the guard
   can't see it).
 - **The export manifest** says how many people were left out because they were erased (`exportFooting.zipFooting`
-  `erasedLeftOut`, and `erased_left_out` on `X-Steward-Export-Counts`). donors.csv has no Erased column any more.
+  `erasedLeftOut`, and the `leftOut` sentence on `X-Steward-Export-Manifest`). HONEST-13: a file reaches the zip only through
+  `server/org/exportZip.js` `add()`, which lists it; nothing that is not a file is ever in the list. donors.csv has no Erased column any more.
 - **Sign-out leaves nothing behind:** every API read is `no-store` (`middleware/noStore.js`, GET and HEAD: an unread
   no-store POST body stays in flight in Chrome, and a POST answer is never reused anyway), the app shell is `no-store` (vercel.json), and `client/src/lib/signOutClear.js` is the one clear for both doors out
   (the token, the Ask rail's conversation, the mic's asks, kept reads, the service worker's copies) plus a `pageshow`

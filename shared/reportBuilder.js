@@ -330,8 +330,9 @@ export function compile(def, { customDefs = [], paramStart = 1 } = {}) {
     const date = x => { if (!ISO.test(String(x || ""))) errors.push(`${f.label} needs a date (YYYY-MM-DD).`); return String(x || ""); };
     const val = x => f.type === "date" ? date(x) : (f.type === "number" || f.type === "money") ? num(x) : f.type === "bool" ? (x === true || x === "true") : String(x ?? "");
     switch (node.cmp) {
-      case "eq": return `${f.sql} = ${ph(val(v))}`;
-      case "ne": return `${f.sql} IS DISTINCT FROM ${ph(val(v))}`;
+      // HONEST-13 item 3 (fleet: Stage is "Prospect" found nobody; the rows say "prospect"): words compare without case.
+      case "eq": return f.type === "text" ? `LOWER(${f.sql}) = LOWER(${ph(val(v))})` : `${f.sql} = ${ph(val(v))}`;
+      case "ne": return f.type === "text" ? `LOWER(${f.sql}) IS DISTINCT FROM LOWER(${ph(val(v))})` : `${f.sql} IS DISTINCT FROM ${ph(val(v))}`;
       case "gt": return `${f.sql} > ${ph(val(v))}`;
       case "gte": return `${f.sql} >= ${ph(val(v))}`;
       case "lt": return `${f.sql} < ${ph(val(v))}`;
@@ -350,7 +351,7 @@ export function compile(def, { customDefs = [], paramStart = 1 } = {}) {
       case "in": {
         const a = (Array.isArray(v) ? v : String(v || "").split(",")).map(x => String(x).trim()).filter(Boolean);
         if (!a.length) { errors.push(`${f.label} "is one of" needs at least one value.`); return "FALSE"; }
-        return `${f.sql} = ANY(${ph(a)})`;
+        return f.type === "text" ? `LOWER(${f.sql}) = ANY(${ph(a.map(x => x.toLowerCase()))})` : `${f.sql} = ANY(${ph(a)})`;
       }
       case "empty": return `(${f.sql} IS NULL${f.type === "text" ? ` OR ${f.sql} = ''` : ""})`;
       case "not_empty": return `(${f.sql} IS NOT NULL${f.type === "text" ? ` AND ${f.sql} <> ''` : ""})`;

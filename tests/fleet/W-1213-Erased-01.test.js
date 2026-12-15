@@ -250,7 +250,7 @@ async function safe8(tok, d, keep, sh) {
   ok("§9 donors.csv has no erased row and no Erased column", zr.status === 200 && !NAMED.test(donorsCsv) && !/,Erased(,|\r?\n)/.test(donorsCsv.split(/\r?\n/)[0]) && /Orrin Talbot-Vey/.test(donorsCsv), donorsCsv.slice(0, 300));
   ok("§9 gifts.csv carries the $5 as an Anonymous gift, with no email", /Anonymous gift,,/.test(giftsCsv) && !NAMED.test(giftsCsv), giftsCsv.slice(0, 400));
   ok("§9 the manifest says one person was left out because they were erased", /1 person was left out because they were erased/.test(readme)
-    && JSON.parse(zr.headers.get("X-Steward-Export-Counts") || "{}").erased_left_out === 1, readme);
+    && /^1 person was left out/.test(JSON.parse(zr.headers.get("X-Steward-Export-Manifest") || "{}").leftOut || ""), readme);
   const full = await api("GET", "/org/export/full", tok);
   ok("§9 the full export's people leave them out too", !(((full.body || {}).tables || {}).donors || []).some(r => r.id === d), ((full.body || {}).tables || {}).donors);
   const dl = await fetch(`${require("../helpers").BASE}/donors/export/csv`, { headers: { Authorization: "Bearer " + tok } });

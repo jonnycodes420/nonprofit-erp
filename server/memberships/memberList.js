@@ -6,6 +6,8 @@
 // flow, which left the tab unresponsive on a long list).
 "use strict";
 
+const { CANCELED_ON_SQL } = require("./canceledOn");   // HONEST-13 item 2: canceled ones show that day, and sort after the rest (they have no expiry)
+
 const STATUSES = ["active", "grace", "lapsed", "cancelled"];
 
 // opts: { status, sort, levelId } as the screen sends them. `lapsedSql` is
@@ -21,11 +23,11 @@ async function listMembers(query, orgId, opts = {}, lapsedSql) {
   if (opts.levelId) { where.push("m.level_id=?"); args.push(String(opts.levelId)); }
   const dir = opts.sort === "expiry_desc" ? "DESC" : "ASC";
   return query(
-    `SELECT m.id, m.donor_id, d.name AS donor_name, m.status, m.joined_on, m.starts_on, m.expires_on, m.gift_id,
+    `SELECT m.id, m.donor_id, d.name AS donor_name, m.status, m.joined_on, m.starts_on, m.expires_on, ${CANCELED_ON_SQL("m")} AS canceled_on, m.gift_id,
             l.id AS level_id, l.name AS level_name, l.term,
             d.your_page_sent_at AS "yourPageSentAt", d.your_page_opened_at AS "yourPageOpenedAt"
        FROM memberships m JOIN membership_levels l ON l.id=m.level_id JOIN donors d ON d.id=m.donor_id
-      WHERE ${where.join(" AND ")} ORDER BY m.expires_on ${dir} NULLS LAST, d.name LIMIT 1000`, args);
+      WHERE ${where.join(" AND ")} ORDER BY (m.status='cancelled'), CASE WHEN m.status='cancelled' THEN NULL ELSE m.expires_on END ${dir} NULLS LAST, m.cancelled_at DESC NULLS LAST, d.name LIMIT 1000`, args);
 }
 
 module.exports = { listMembers, STATUSES };
