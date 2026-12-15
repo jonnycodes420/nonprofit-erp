@@ -127,8 +127,16 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     // data-quote="partner" and read from /ops → Site partners, never typed into the repo. /book's
     // gated quote is gone.
     const voices = SRC_TEXT["client/src/marketing/front/Voices.jsx"] || "";
-    ok("every <blockquote>, <q> and <figure> carries data-quote=\"research\", or is Voices' partner quote filled from the API (LANDING-6)",
-      quoteEls.length > 0 && quoteEls.every(([f, tag]) => /data-quote="research"/.test(tag) || (f === "client/src/marketing/front/Voices.jsx" && /data-quote="partner"/.test(tag)))
+    // LANDING-7: Who we are carries one line from a published book, marked data-quote="book": that one line,
+    // with its author and title beside it. A second book quote, or a customer's words marked as one, fails.
+    const inner = SRC_TEXT["client/src/marketing/front/Inner.jsx"] || "";
+    const bookFigures = [...ALL.matchAll(/<figure data-quote="book">([\s\S]*?)<\/figure>/g)].map(m => m[1]);
+    const bookOk = bookFigures.length === 1 && (ALL.match(/data-quote="book"/g) || []).length === 2 && inner.includes(bookFigures[0])
+      && /^\s*<blockquote data-quote="book">&ldquo;Stewardship is the willingness to be accountable /.test(bookFigures[0])
+      && /<figcaption>Peter Block, <em>Stewardship: Choosing Service over Self-Interest<\/em><\/figcaption>\s*$/.test(bookFigures[0]);
+    ok("the one book quote is Peter Block's line on Who we are, with its author and title (LANDING-7)", bookOk, bookFigures);
+    ok("every <blockquote>, <q> and <figure> carries data-quote=\"research\", or is Voices' partner quote filled from the API (LANDING-6), or the one book quote (LANDING-7)",
+      quoteEls.length > 0 && quoteEls.every(([f, tag]) => /data-quote="research"/.test(tag) || (f === "client/src/marketing/front/Voices.jsx" && /data-quote="partner"/.test(tag)) || (bookOk && f === "client/src/marketing/front/Inner.jsx" && /data-quote="book"/.test(tag)))
       && /\{q\.lead\}|text=\{q\.lead\}/.test(voices) && !/data-quote="customer"/.test(ALL), quoteEls);
     ok("no testimonial language in the copy", !/\btestimonial|\btrusted by\b|\bour customers\b|\bloved by\b|\bjoin (hundreds|thousands)\b/i.test(ALL.replace(/APPROVED_TESTIMONIALS|testimonial or customer quote|Testimonials and customer quotes/g, "")));
   }
@@ -265,7 +273,8 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     ok("every photograph has real alt text", Object.values(PHOTOS).every(p => p.alt && p.alt.length > 20));
     // LANDING-6: the footer's one line, "Wilmore, Kentucky. Photos from Unsplash.", is the brief's
     // own words; no photo carries a credit of its own.
-    ok("no credit is shown on a page but the footer's one line", !/unsplash/i.test(ALL.replace(/Unsplash photo|credits live in|Credits live in|Photos from Unsplash\.|Unsplash License/g, "")));
+    // LANDING-8: pics.jsx names a website-only photo's source as data ("unsplash:<id>"), never drawn.
+    ok("no credit is shown on a page but the footer's one line", !/unsplash/i.test(ALL.replace(/"unsplash:[\w-]+"|"unsplash:<id>"|Unsplash photo|credits live in|Credits live in|Photos from Unsplash\.|Unsplash License/g, "")));
     const people = ["Jonathan Atkinson", "Winfield Bevins", "Ross Jenkins", "Brad Atkinson"];
     ok("the four people, in order, with the reference's titles", JSON.stringify(TEAM.map(t => t[0])) === JSON.stringify(people)
       && TEAM[1][1] === "Advisor · Executive Director, Creo Arts" && TEAM[3][1] === "Advisor · Development Director, Asbury University");
