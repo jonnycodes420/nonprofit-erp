@@ -37,7 +37,7 @@ async function run(st, { query, orgId }) {
   }
   const RF = require("../../shared/numbers/refunds");
   const r = await RF.refundsIn(query, orgId, s.from, s.to);
-  const usd = c => require("../money/money").formatCentsPlain(Math.round(c));
+  const usd = c => require("../money/cents").formatCentsPlain(Math.round(c));
   const rowsW = `${r.rows.toLocaleString("en-US")} refund ${r.rows === 1 ? "row" : "rows"}`;
   // ATLAS-22 item 5: the rows themselves, newest first (refunds.js refundRowsIn, the same rows refundsIn counts).
   const SHOWN = 10;

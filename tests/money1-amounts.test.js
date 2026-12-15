@@ -21,7 +21,7 @@ const { ok, summary, login, api, q, closeDb } = require("./helpers");
 
 const ORG = "org_money1";
 const AMOUNT = require("../shared/numbers/amount");
-const MONEY = require("../server/money/money");
+const MONEY = require("../server/money/cents");
 const FIELD = require("../sources/field");
 
 // The brief's cases, in cents. Each cell reader reads every one of these the same.

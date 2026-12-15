@@ -26,7 +26,7 @@ function ambient() { const st = ambientTx.getStore(); return st && st.open ? st.
 // network to the database (about 17 ms on 27 Oct); on the scratch stack it is
 // free, so a preview that asks one question per person looked fast here. With
 // TEST_MODE and TEST_DB_LATENCY_MS set, each query/run waits that long first,
-// and the preview budgets in tests/perf-app.spec.js are measured that way.
+// and the preview budgets in tests/perf-app.test.js are measured that way.
 const TEST_LATENCY_MS = process.env.TEST_MODE === "1" ? Math.max(0, Number(process.env.TEST_DB_LATENCY_MS) || 0) : 0;
 // SPLIT-2 end
 // SPLIT-2 db.js piece 18
@@ -304,7 +304,7 @@ function runTx(client, sql, params = []) {
 // wraps a transaction's client so each statement it sends waits
 // TEST_DB_LATENCY_MS and is counted by countRoundTrips (TEST_MODE only; on
 // prod it is the same client, untouched). The merge uses it, so the merge's
-// budget in tests/perf-app.spec.js charges every statement it sends.
+// budget in tests/perf-app.test.js charges every statement it sends.
 function countedClient(client) {
   if (process.env.TEST_MODE !== "1") return client;
   return { query: async (...a) => { if (TEST_LATENCY_MS) await roundTrip(); noteTrip(); return client.query(...a); } };

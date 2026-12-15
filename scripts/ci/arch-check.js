@@ -40,7 +40,7 @@ const MOVED = flag("moved");
 const BIG = 1500, GROWTH = 50, IMAGE_MAX = 500 * 1024;
 
 const tracked = () => execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, maxBuffer: 64 << 20 })
-  .toString().split("\0").filter(Boolean).filter(f => fs.existsSync(path.join(ROOT, f)));
+  .toString().split("\0").filter(Boolean).filter(f => !f.startsWith("archive/") && fs.existsSync(path.join(ROOT, f)));   // HOUSE-2: archive/ is kept, not live
 const read = f => fs.readFileSync(path.join(ROOT, f), "utf8");
 const lineCount = f => { const s = read(f); return s.length ? s.split("\n").length - (s.endsWith("\n") ? 1 : 0) : 0; };
 const countLines = (f, re) => read(f).split("\n").filter(l => re.test(l)).length;
@@ -351,7 +351,7 @@ const CHECKS = {
   "money-parse": {
     what: "parseFloat, parseInt or Number( on a money field outside shared/numbers/ (read text with shared/numbers/amount.js)",
     measure: files => Object.fromEntries(files.filter(f => isAppCode(f) && !f.startsWith("shared/numbers/") && !/^client\/(dist|public)\//.test(f)).map(f => [f, countMoneyParse(f)]).filter(([, n]) => n > 0)),
-    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} money parse line(s) (baseline ${base || 0}); read an amount with shared/numbers/amount.js (readAmount, centsOf) and a stored one with server/money/money.js storedCents` : null,
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} money parse line(s) (baseline ${base || 0}); read an amount with shared/numbers/amount.js (readAmount, centsOf) and a stored one with server/money/cents.js storedCents` : null,
   },
   "atlas-counts": {
     what: "SQL COUNT( in server/atlas/ (ATLAS-15: a count Atlas states reads the screen's own function, never a query of its own)",

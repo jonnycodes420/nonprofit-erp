@@ -66,7 +66,7 @@ async function run(st, { query, orgId }) {
     ? await require("./orgTotal").run({ kind: "period_total", period: { kind: "span", from: st.span.from || "0001-01-01", to: st.span.to, said: "" }, counted: true }, { query, orgId })
     : await require("./lifetimeTotal").run({ kind: "lifetime_total" }, { query, orgId });
   if (!inner || !inner.answer) return { line: `I can't add that up the way your screens do, so I won't guess. ${st.span ? "Reports" : "Finance's All gifts on file"} has the figure I'd stand behind.`, link: { tab: st.span ? "reports" : "finance" } };
-  const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
+  const usd = c => require("../money/cents").formatCentsPlain(Math.round(c || 0));
   const part = inner.answer.parts && inner.answer.parts[0];
   const what = st.span
     ? `${usd(part.cents)} raised ${inner.answer.period.words}, Reports' gifts in those days`

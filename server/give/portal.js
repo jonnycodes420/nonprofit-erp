@@ -8,7 +8,7 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
-const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const { storedCentsOr0 } = require("../money/cents");   // IMPORT-11: a stored amount, read exactly; none is 0
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many faces (the portal's numbers are the profile's)
 const ItemRefs = require("../donors/itemRefs");   // THREAD-2: names in staff email are links
 const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign

@@ -13,7 +13,7 @@
 "use strict";
 
 const TB = require("../../shared/numbers/thankBacklog");
-const { storedCentsOr0 } = require("../money/money");
+const { storedCentsOr0 } = require("../money/cents");
 
 const LIST_DAYS = 30;
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });

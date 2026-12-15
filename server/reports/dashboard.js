@@ -7,7 +7,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
-const { storedCentsOr0 } = require("../money/money");   // IMPORT-11: a stored amount, read exactly; none is 0
+const { storedCentsOr0 } = require("../money/cents");   // IMPORT-11: a stored amount, read exactly; none is 0
 const express = require("express");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex

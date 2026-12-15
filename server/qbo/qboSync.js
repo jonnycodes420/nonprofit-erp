@@ -247,7 +247,7 @@ async function undatedWaiting(orgId) {
         AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN (${NON_CASH_SQL})`, [orgId]);
   const n = Number(r && r.n) || 0, cents = Number(r && r.cents) || 0;
   return { count: n, cents,
-    sentence: n ? `${n === 1 ? "1 gift" : `${n.toLocaleString("en-US")} gifts`} (${require("../money/money").formatCents(cents)}) ${n === 1 ? UNDATED_REASON : UNDATED_REASON.replace(/^has/, "have")}` : null };
+    sentence: n ? `${n === 1 ? "1 gift" : `${n.toLocaleString("en-US")} gifts`} (${require("../money/cents").formatCents(cents)}) ${n === 1 ? UNDATED_REASON : UNDATED_REASON.replace(/^has/, "have")}` : null };
 }
 
 // ── TALKING TO QUICKBOOKS ─────────────────────────────────────────────────

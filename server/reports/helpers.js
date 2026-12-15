@@ -119,7 +119,7 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
 
   if (key === "board") {
     // HARDEN-1: the span Home and Fundraising compare too (numbers.lastYearSpan).
-    const span = require("../numbers/numbers").lastYearSpan(fy.start, fy.end, today);
+    const span = require("../numbers/screenTotals").lastYearSpan(fy.start, fy.end, today);
     const cmp = span ? span.differenceSource.params : { ...yr, prevFrom: fyPrev.start, prevTo: prevSamePoint };
     const [oi] = await query("SELECT other_income_enabled, other_income_this_year FROM orgs WHERE id=?", [orgId]);
     // THE DESIGNATIONS THIS YEAR'S GIFTS NAME, each a figure of its own.
@@ -305,7 +305,7 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
     // and the Board read), then splits the pledges: due this year · over all
     // years. A clause about a feature the org does not use is left out.
     const [vs, dueThisYear, [grantUse]] = await Promise.all([
-      require("../numbers/numbers").vsLastYear(orgId, fy.start, fy.end, today),
+      require("../numbers/screenTotals").vsLastYear(orgId, fy.start, fy.end, today),
       fig({ key: "pledges-due", params: { to: fy.end } }),
       query("SELECT EXISTS (SELECT 1 FROM grants WHERE org_id=?) AS used", [orgId]),
     ]);
@@ -851,7 +851,7 @@ async function fundraisingCampaignRows(orgId) {
   if (!campaigns.length) return [];
   const [sums, pledgeSums, grantSums, rollSums, earlySums] = await Promise.all([
     // NUMBERS-1: the one function every campaign total and the checker read.
-    require("../numbers/numbers").campaignGiftTotals(query, orgId),
+    require("../numbers/screenTotals").campaignGiftTotals(query, orgId),
     query(
       `SELECT p.campaign_id AS cid,
               COALESCE(SUM(GREATEST(p.amount - COALESCE(pp.paid,0), 0)), 0) AS pledged,
@@ -869,7 +869,7 @@ async function fundraisingCampaignRows(orgId) {
       [orgId]
     ),
     // FIX-49: a parent goal's own gifts plus its children's, each gift once.
-    require("../numbers/numbers").goalRollupGiftTotals(query, orgId),
+    require("../numbers/screenTotals").goalRollupGiftTotals(query, orgId),
     // FUNDRAISING-2: gifts given to a goal before it starts. They are outside
     // its window, so not in raised; a goal that has not started says them.
     query(
@@ -941,14 +941,14 @@ async function fundraisingCampaignRows(orgId) {
 // can't drift. Returns the goal portfolio + an org-wide roll-up header figure.
 const GOAL_CATEGORIES = ["annual", "project", "capital"];
 // NUMBERS-1: the checker reads the overview's roll-up through this.
-require("../numbers/numbers").screens.fundraisingPortfolio = orgId => fundraisingCampaignRows(orgId).then(fundraisingGoalsPortfolio);
+require("../numbers/screenTotals").screens.fundraisingPortfolio = orgId => fundraisingCampaignRows(orgId).then(fundraisingGoalsPortfolio);
 // ATLAS-11 item 1: ONE GOAL'S CARD, the figures Home's goal bar draws (raised, the goal, the share,
 // pace and days left). /home/annual-goal and Atlas's "how is the Annual Fund doing?" both read this.
 async function goalCard(orgId, g) {
   const card = await goalFigureRow(g, async source => ({ ...(await figureSources.figureValue(orgId, source, {})), source }));
   return { ...card, daysLeft: g.daysLeft, endsWords: g.endsWords || null, lifecycle: g.lifecycle || null };
 }
-require("../numbers/numbers").screens.goalCard = goalCard;
+require("../numbers/screenTotals").screens.goalCard = goalCard;
 function fundraisingGoalsPortfolio(rows) {
   // rows = fundraisingCampaignRows output.
   // Child raised/goal rolled up onto each parent.

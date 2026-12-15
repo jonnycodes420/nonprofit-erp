@@ -25,7 +25,7 @@ const { closePlan, planAmountUsd, planInterval, formatChargeDate, usd } = requir
 const { computeTrialEnd } = require("./trialEnd");
 const PRICING = require("./pricing");
 const { query, run } = require("../db/query");
-const { storedCentsOr0 } = require("../money/money");   // a stored cents column, read once
+const { storedCentsOr0 } = require("../money/cents");   // a stored cents column, read once
 
 const ACTOR = Object.freeze({ id: "system:hubspot-close", name: "system:hubspot-close" });
 const SEND_STAGE_LABEL = "Send close link";

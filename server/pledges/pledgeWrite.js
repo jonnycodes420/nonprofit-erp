@@ -25,7 +25,7 @@
 // writes an audit row: the route's audit middleware records the request.
 "use strict";
 const { query, run, uuid } = require("../../db");
-const money = require("../money/money");
+const money = require("../money/cents");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const depositMod = () => import("../../shared/depositSheet.js");

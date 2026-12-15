@@ -94,7 +94,7 @@ function cancelWords(g, { tasks = 0, journeys = [], openSteps = [] } = {}) {
 // The Undo (giftDeleteUndo.js restore) takes the line away again.
 function deletedWords(g) {
   const day = dayWords(g.date);
-  return `Gift deleted: ${usd(require("../money/money").storedCentsOr0(g.amount))}${day ? ` of ${day}` : ""}.`;
+  return `Gift deleted: ${usd(require("../money/cents").storedCentsOr0(g.amount))}${day ? ` of ${day}` : ""}.`;
 }
 // SAFE-3 item 6 (fleet: "deleting a $40 gift wrote 'Thank-you cancelled' for a gift that had been thanked"):
 // the delete always writes "Gift deleted: $40 of Oct 2, 2026."; "Thank-you cancelled: …" is a second line,

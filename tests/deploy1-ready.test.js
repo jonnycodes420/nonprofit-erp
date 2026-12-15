@@ -390,7 +390,7 @@ const probeRuns = async (key) => (await q(`SELECT detail FROM tick_log WHERE nam
   const held = require("child_process").spawn(process.execPath, ["-e", `
     const http = require("http"), fs = require("fs");
     const server = http.createServer((req, res) => { res.end("ok");
-      if (req.url === "/stall") setTimeout(() => fs.stat(".", () => { const t = Date.now(); while (Date.now() - t < 8000); }), 50); });
+      if (req.url === "/stall") setTimeout(() => fs.stat(".", () => { const t = performance.now(); while (performance.now() - t < 8000); }), 50); });
     require("./server/shared/lifecycle").install(server);
     server.listen(0, () => console.log("port " + server.address().port));`], { cwd: require("path").join(__dirname, ".."), stdio: ["ignore", "pipe", "inherit"], env: process.env });
   children.push(held);

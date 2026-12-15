@@ -2,7 +2,7 @@
 //
 // The one new suite of the build (it guards money, donor data and email). Home
 // never jumping (item 1) is perf-app's desktop leg with the moves deck held late,
-// 10 runs out of 10 (tests/perf-app.spec.js). The word fixes (item 4) are in
+// 10 runs out of 10 (tests/perf-app.test.js). The word fixes (item 4) are in
 // tests/feel1-words.part.js and run from here.
 //
 // Each section failed on main:

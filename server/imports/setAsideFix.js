@@ -27,7 +27,7 @@
 // and says why, in its own words.
 "use strict";
 const { newId } = require("../shared/newId");
-const money = require("../money/money");
+const money = require("../money/cents");
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const parse = v => (typeof v === "string" ? JSON.parse(v || "{}") : (v || {}));

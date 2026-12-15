@@ -30,7 +30,7 @@
 // and stores none.
 "use strict";
 const express = require("express");
-const money = require("../server/money/money");
+const money = require("../server/money/cents");
 const { aiGate, anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
 
 const routers = { r0: express.Router() };

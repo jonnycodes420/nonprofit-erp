@@ -31,10 +31,10 @@ async function run(st, { query, orgId }) {
     ran = { key: "imports-run", params: span }, undone = { key: "imports-run", params: { ...span, undone: true } };
   const [gv, grows, av, tv, rv, uv] = await Promise.all([F.figureValue(orgId, gifts, {}), F.allRows(orgId, gifts, {}).catch(() => []),
     F.figureValue(orgId, added, {}), F.figureValue(orgId, thanked, {}), F.figureValue(orgId, ran, {}), F.figureValue(orgId, undone, {})]);
-  const cents = gv.cents != null ? Math.round(gv.cents) : require("../money/money").storedCentsOr0(gv.value);
+  const cents = gv.cents != null ? Math.round(gv.cents) : require("../money/cents").storedCentsOr0(gv.value);
   const giftN = (grows || []).filter(r => r.counted === true || r.counted === "t").length;
   const addedN = Number(av.totalRows) || 0, thankedN = Number(tv.totalRows) || 0, ranN = Number(rv.totalRows) || 0, undoneN = Number(uv.totalRows) || 0;
-  const usd = c => require("../money/money").formatCentsPlain(Math.round(c || 0));
+  const usd = c => require("../money/cents").formatCentsPlain(Math.round(c || 0));
   const words = days === 1 ? OT.formatCivil(today) : `${OT.formatCivil(from)} to ${OT.formatCivil(today)}`;
   const bits = [
     `${plural(giftN, "gift", "gifts")} recorded, ${usd(cents)}`,

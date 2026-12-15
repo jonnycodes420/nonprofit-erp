@@ -13,7 +13,7 @@
 "use strict";
 const { newId } = require("../shared/newId");
 const ND = require("./notYetDeposited");
-const money = require("../money/money");
+const money = require("../money/cents");
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // The words a person reads in the Deposit column: the day and the amount.

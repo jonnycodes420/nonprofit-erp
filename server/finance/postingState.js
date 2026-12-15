@@ -12,7 +12,7 @@
 //   stamps undone_at when a batch's last row goes, so the date is real from now on; a posting emptied before it
 //   says "Undone" with the day its gifts went when that is known (scripts/ops/money2-undone-postings.js lists them).
 "use strict";
-const { formatCentsPlain: usd } = require("../money/money");
+const { formatCentsPlain: usd } = require("../money/cents");
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const shortDay = at => { if (!at) return null; const d = new Date(at); return Number.isNaN(d.getTime()) ? null : `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; };

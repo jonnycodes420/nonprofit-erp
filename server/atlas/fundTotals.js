@@ -48,7 +48,7 @@ async function run(st, { query, orgId }) {
   const whole = await F.figureValue(orgId, all, {});
   const total = Math.round(whole.cents ?? 0);   // figureValue: whole cents already
   const shown = parts.filter(p => p.rows).sort((a, b) => b.cents - a.cents);
-  const usd = c => require("../money/money").formatCentsPlain(Math.round(c));
+  const usd = c => require("../money/cents").formatCentsPlain(Math.round(c));
   if (!shown.length) return { line: `No gift is dated ${s.words}, so no fund has raised anything in it.`, link: { tab: "finance" } };
   const each = shown.slice(0, 6).map(p => `${p.name} ${usd(p.cents)}`).join("; ");
   const more = shown.length > 6 ? `; ${shown.length - 6} more funds below` : "";

@@ -45,7 +45,7 @@ const THIS_PERSON = /\b(this|the) (donor|person|supporter|record|profile|contact
 const THESE = /\b(these|those|the selected|selected|the picked|the checked|everyone (?:shown|on (?:this|the) (?:list|screen|page)))\b(?:\s+(\d{1,4}))?/i;
 const THIS_FIGURE = /\b(why is (?:this|that|the) (?:number|figure|total|amount)|what(?:'s| is| does) (?:this|that) (?:number|figure|total)\b|explain (?:this|that|the) (?:number|figure|total|report)|(?:this|that) (?:number|figure|total)\b|this report|the numbers? (?:on|here|on this (?:page|screen))|what am i looking at)/i;
 
-const usd = c => require("../../money/money").formatCentsPlain(Math.round(Number(c) || 0));
+const usd = c => require("../../money/cents").formatCentsPlain(Math.round(Number(c) || 0));
 
 // "this donor" -> the person's name, so every reader Atlas has (a brief, a gift, a note) takes it.
 function personWords(text, screen, name) {

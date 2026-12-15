@@ -53,7 +53,7 @@ async function run(st, { query, orgId }) {
   const dup = extra ? ` ${n(extra + twice.length)} of the ${n(e)} are ${n(twice.length)} ${twice.length === 1 ? "person" : "people"} filed more than once (one name, one email): possible duplicates, merge? Merged in Data Health, the count is ${n(e - extra)} people.` : "";
   const line = !c.total ? `No one has given yet, so Communications → Audience has no donors to reach. ${counted}`
     : `${e === c.total ? `All ${n(e)}` : `${n(e)} of your ${n(c.total)}`} donors ${e === 1 ? "has" : "have"} an email address on their record${none || mail ? `; ${[mail ? `${n(mail)} can be reached only by mail` : "", none ? `${n(none)} ${none === 1 ? "has" : "have"} neither an email nor a full postal address` : ""].filter(Boolean).join(" and ")}` : ""}.${who}${dup} ${counted}`;
-  const { storedCentsOr0, formatCentsPlain } = require("../money/money");
+  const { storedCentsOr0, formatCentsPlain } = require("../money/cents");
   const dupOf = new Map(twice.flatMap(g => g.map(id => [id, g.length])));
   return {
     line,

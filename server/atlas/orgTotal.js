@@ -164,7 +164,7 @@ async function run(st, { query, orgId }) {
   const f = await require("../figures").figureValue(orgId, source, {});
   const cents = f.cents != null ? Number(f.cents) : Math.round(Number(f.value || 0) * 100);
   const n = Number(f.totalRows) || 0;
-  const usd = c => require("../money/money").formatCentsPlain(Math.round(c));
+  const usd = c => require("../money/cents").formatCentsPlain(Math.round(c));
   // ATLAS-21 item 2: the basis said, and the refunds in the same days (shared/numbers/refunds.js), on every answer.
   const RF = require("../../shared/numbers/refunds");
   const b = RF.withBasis(cents, await RF.refundsIn(query, orgId, s.from, s.to));

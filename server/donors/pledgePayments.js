@@ -23,7 +23,7 @@
 "use strict";
 const { query, run, runTx, queryTx } = require("../../db");
 const { inAmbientTransaction, withAmbientTransaction } = require("../db/query");
-const money = require("../money/money");
+const money = require("../money/cents");
 const { MONEY } = require("../../shared/numbers/money");
 
 const cents = v => Math.round((Number(v) || 0) * 100);

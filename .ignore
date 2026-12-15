@@ -1,0 +1,2 @@
+# HOUSE-2: ripgrep and editors skip superseded code; `rg --no-ignore archive/` still finds it.
+archive/

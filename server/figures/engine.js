@@ -51,7 +51,7 @@ const orgTime = require("../../shared/numbers/orgTime");
 // which cuts at the database's midnight.
 const inOrgDays = (col, a, from, to) => orgTime.orgDayWindowSql(col, orgTime.orgTzSql(`${a}.org_id`), from, to);
 const orgDayOf = (col, a) => `TO_CHAR(${col} AT TIME ZONE ${orgTime.orgTzSql(`${a}.org_id`)}, 'YYYY-MM-DD')`;
-const money = require("../money/money");
+const money = require("../money/cents");
 const meetings = require("../donors/meetings");   // FIX-14 Part 1 — meetings with a person, defined once
 const auctionCore = require("../events/auctionCore");   // PARITY-2 Part 4: the one winner ordering
 // EVENTS-3: an event's guest predicates and its lists by party live in shared/numbers/events.js.
