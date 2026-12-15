@@ -19,8 +19,8 @@ async function stopPlan({ query, run, actor }, req, res) {
   if (!p) { res.status(404).json({ error: "Plan not found" }); return null; }
   if (p.status !== "active") { res.status(409).json({ error: "That plan is not active." }); return null; }
   const who = actor(req);
-  if (PLANT === "stopdone") {
-    const left = await query("SELECT id, thread_id, status FROM cultivation_plan_steps WHERE plan_id=? AND org_id=? AND status IN ('open','pending')", [p.id, orgId]);   // the defect before FLOWS-10: the open step's Thread closed (its task reads Done), the rest left pending
+  if (PLANT === "stopdone") {   // the defect before FLOWS-10: the open step's Thread closed (its task reads Done), the rest left pending
+    const left = await query("SELECT id, thread_id, status FROM cultivation_plan_steps WHERE plan_id=? AND org_id=? AND status IN ('open','pending')", [p.id, orgId]);
     const open = left.find(s => s.status === "open");
     if (open && open.thread_id) await run("UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='handled_outside' WHERE id=? AND org_id=? AND closed_at IS NULL", [open.thread_id, orgId]);
     if (open) await run("UPDATE cultivation_plan_steps SET status='skipped', closed_at=NOW() WHERE id=?", [open.id]);

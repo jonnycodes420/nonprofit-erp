@@ -43,7 +43,7 @@ function question(m) {
     id: m.id, level: m.level_name, donorName: m.donor_name, expiresOn: m.expires_text || null, termEnd: !!m.expires_text,
     title: `Cancel ${m.donor_name ? `${m.donor_name}'s ` : "the "}${level}?`,
     body: [
-      ends ? `Cancel it today, or let it run to the end of its term on ${ends} and not renew.` : "It has no end date, so it is cancelled today.",
+      ends ? `Cancel it today, or let it run to the end of its term on ${ends} and not renew.` : "It has no end date, so it is canceled today.",
       "The gift that paid for it stays as it is: a refund is its own act on the gift. You can undo this from Recent changes.",
       m.auto_renew ? "Their yearly card renewal is separate. Stop it on the recurring gift too, or the next charge will start a new membership." : null,
     ].filter(Boolean).join(" "),
@@ -67,10 +67,10 @@ async function cancel({ query, run }, { orgId, id, when, who }) {
   }
   const opId = newId("mcx");
   const stopped = await SR.stop({ query, run }, { orgId, membership: m, opId, who });
-  const note = atEnd ? `${level} set to end on ${dayWords(m.expires_text)}; it won't renew.` : `${level} cancelled.`;
+  const note = atEnd ? `${level} set to end on ${dayWords(m.expires_text)}; it won't renew.` : `${level} canceled.`;
   const line = await TL.timelineLine({ orgId, donorId: m.donor_id, note, actorId: who.id, actorName: who.name,
     key: `membership_cancelled:${id}:${opId}`, metadata: { via: "membership", membership_id: id } });
-  const sentence = atEnd ? `${m.donor_name || "Their"}'s ${level} ends on ${dayWords(m.expires_text)} and won't renew.` : `Cancelled ${m.donor_name ? `${m.donor_name}'s ` : "the "}${level}.`;
+  const sentence = atEnd ? `${m.donor_name || "Their"}'s ${level} ends on ${dayWords(m.expires_text)} and won't renew.` : `Canceled ${m.donor_name ? `${m.donor_name}'s ` : "the "}${level}.`;
   const undo = { label: "Undo", path: `/memberships/${encodeURIComponent(id)}/uncancel`, body: { op: opId, lineId: line && line.id || null, ...(stopped.planIds.length ? { planIds: stopped.planIds } : {}) } };
   await WE.begin({ query, run }, { orgId, kind: "membership_cancel", id: opId, donorId: m.donor_id, sentence, undo, who });
   return { status: 200, body: { ok: true, membershipId: id, when: atEnd ? "term_end" : "today", sentence, undo: { method: "POST", path: undo.path, body: undo.body } } };
@@ -85,12 +85,12 @@ async function uncancel({ query, run, advance }, { orgId, id, op, lineId, planId
       await run(`UPDATE memberships SET status = ?, cancelled_from = NULL, cancelled_at = NULL, ends_at_term = NULL, updated_at = NOW() WHERE id = ? AND org_id = ? AND status = 'cancelled'`, [back, id, orgId]);
     } catch (e) {
       if (/uq_memberships_current|unique/i.test(e.message)) return { status: 409, body: { error: "membership_current",
-        sentence: `${m.donor_name || "This person"} holds another current membership now, so this one stays cancelled.` } };
+        sentence: `${m.donor_name || "This person"} holds another current membership now, so this one stays canceled.` } };
       throw e;
     }
   } else if (m.ends_at_term) {
     await run(`UPDATE memberships SET ends_at_term = NULL, updated_at = NOW() WHERE id = ? AND org_id = ?`, [id, orgId]);
-  } else return { status: 409, body: { error: "not_cancelled", sentence: "This membership isn't cancelled, so there is nothing to undo." } };
+  } else return { status: 409, body: { error: "not_cancelled", sentence: "This membership isn't canceled, so there is nothing to undo." } };
   if (lineId) await run(`DELETE FROM interactions WHERE id = ? AND org_id = ? AND metadata->>'membership_id' = ?`, [String(lineId), orgId, id]);
   await SR.restart({ query, run }, { orgId, membership: m, opId: op, planIds, who, advance });   // before finish: the step and the journey come back
   if (op) await WE.finish({ query, run }, orgId, "membership_cancel", String(op), who, "undone");

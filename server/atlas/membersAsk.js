@@ -25,16 +25,16 @@ const SAID = {
   grace: k => `${k === 0 ? "No membership is" : k === 1 ? "1 membership is" : `${k} memberships are`} in its grace period`,
   active: k => `${k === 0 ? "No membership is" : k === 1 ? "1 membership is" : `${k} memberships are`} active`,
   lapsed: k => `${k === 0 ? "No one's" : k === 1 ? "1 person's" : `${k} people's`} latest membership lapsed, with none held now`,
-  cancelled: k => `${k === 0 ? "No membership is" : k === 1 ? "1 membership is" : `${k} memberships are`} cancelled`,
+  cancelled: k => `${k === 0 ? "No membership is" : k === 1 ? "1 membership is" : `${k} memberships are`} canceled`,
 };
-const PAGE = { grace: "Grace", active: "Active", lapsed: "Lapsed", cancelled: "Cancelled" };
+const PAGE = { grace: "Grace", active: "Active", lapsed: "Lapsed", cancelled: "Canceled" };
 
 async function run(st, { get }) {
   const r = await get("/memberships");
   const by = r && r.status < 300 && r.body && r.body.byStatus;
   if (!by || by[st.status] == null) return { line: "I couldn't read the Memberships page just now, so I won't guess. Open Memberships for the counts." };
   const k = Number(by[st.status]) || 0;
-  const sentence = { grace: "Memberships in their grace period", active: "Active memberships", lapsed: "People whose latest membership lapsed and who hold none now", cancelled: "Cancelled memberships" }[st.status];
+  const sentence = { grace: "Memberships in their grace period", active: "Active memberships", lapsed: "People whose latest membership lapsed and who hold none now", cancelled: "Canceled memberships" }[st.status];
   return {
     line: `${SAID[st.status](k)}. Same as the Memberships page: ${PAGE[st.status]} ${k}. Counted: ${sentence}, one row each, read the way the Memberships page reads them: a deleted person's membership is not counted.`,
     link: { tab: "memberships" },

@@ -26,11 +26,11 @@ run(async () => {
   const ca = await api("POST", `/memberships/${a.id}/cancel`, tok, { when: "today" });
   ok("Cancel today cancels it, with an Undo", ca.status === 200 && (await status(a.id)).status === "cancelled" && !!(ca.body.undo && ca.body.undo.path), ca.body);
   const rc = (((await api("GET", "/recent-changes", tok)).body || {}).rows || []).filter(r => r.kind === "effect_membership_cancel");
-  ok("Recent changes lists the cancel with Undo", rc.length === 1 && /Cancelled Ines Marchbank's Fleet W11 Test Level membership/.test(rc[0].sentence), rc);
+  ok("Recent changes lists the cancel with Undo", rc.length === 1 && /Canceled Ines Marchbank's Fleet W11 Test Level membership/.test(rc[0].sentence), rc);
   const ua = ca.body.undo ? await api("POST", ca.body.undo.path, tok, ca.body.undo.body) : { status: 0 };
   ok("Undo puts it back to active, and the Recent changes row goes", ua.status === 200 && (await status(a.id)).status === "active"
     && !((((await api("GET", "/recent-changes", tok)).body || {}).rows || []).some(r => r.kind === "effect_membership_cancel")), ua.body);
-  const line = await q(`SELECT COUNT(*)::int AS n FROM interactions WHERE org_id=$1 AND donor_id=$2 AND note ILIKE '%membership cancelled%'`, [ORG, a.donorId]);
+  const line = await q(`SELECT COUNT(*)::int AS n FROM interactions WHERE org_id=$1 AND donor_id=$2 AND note ILIKE '%membership canceled%'`, [ORG, a.donorId]);
   ok("and its timeline line is taken away", line[0].n === 0, line);
 
   // 2. At term end: current until then, no renewal, cancelled by the sweep after it
@@ -62,11 +62,17 @@ run(async () => {
   await api("POST", "/memberships/run-sweep", tok, {});
   const openStep = async d => (await q(`SELECT next_step_label FROM threads WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL AND next_step_label ILIKE 'Renew%'`, [ORG, d])).length;
   const openTask = async d => (await q(`SELECT id FROM tasks WHERE org_id=$1 AND donor_id=$2 AND COALESCE(done,0)=0 AND voided_at IS NULL AND title ILIKE '%renew%'`, [ORG, d])).length;
+  const J = await api("POST", "/journeys", tok, { name: "Fleet W11 renewal", trigger: "membership_ending", enabled: true, steps: [{ type: "follow_up", label: "Write about their year", offsetDays: 2, timing: { from: "trigger", value: 2, unit: "days" } }] });
+  const plan = async d => (await q(`SELECT status FROM cultivation_plans WHERE org_id=$1 AND donor_id=$2 AND template_id=$3`, [ORG, d, J.body.id])).map(p => p.status).join();
+  await api("POST", "/journeys/run-sweep", tok, {});
+  ok("setup: Membership ending soon started for both", J.status === 201 && await plan(dd) === "active" && await plan(ee) === "active", [J.body, await plan(dd), await plan(ee)]);
   ok("setup: the sweep asks for both renewals", await openStep(dd) === 1 && await openStep(ee) === 1 && await openTask(dd) === 1, [await openStep(dd), await openTask(dd)]);
   const cd = await api("POST", `/memberships/${md}/cancel`, tok, { when: "today" });
   ok("canceling takes the renewal step and its task away, and never marks the task done", cd.status === 200 && await openStep(dd) === 0 && await openTask(dd) === 0
     && (await q(`SELECT id FROM tasks WHERE org_id=$1 AND donor_id=$2 AND title ILIKE '%renew%' AND done=1 AND voided_at IS NULL`, [ORG, dd])).length === 0, cd.body);
+  const stopped = await plan(dd);
   const ud = await api("POST", cd.body.undo.path, tok, cd.body.undo.body);
+  ok("canceling stops the renewal journey, and Undo runs it again", !!stopped && stopped !== "active" && await plan(dd) === "active", [stopped, await plan(dd)]);
   ok("Undo brings the step and its task back", ud.status === 200 && await openStep(dd) === 1 && await openTask(dd) === 1, ud.body);
   await api("POST", `/memberships/${md}/cancel`, tok, { when: "today" });
   // 11:30 PM Eastern on Dec 10 is Dec 11 in UTC: the day she reads is the org's.
@@ -74,6 +80,8 @@ run(async () => {
   const ce = await api("POST", `/memberships/${me}/cancel`, tok, { when: "term_end" });
   ok("set to end at its term: no renewal reminder either", ce.status === 200 && await openStep(ee) === 0, ce.body);
   await api("POST", "/memberships/run-sweep", tok, {});
+  await api("POST", "/journeys/run-sweep", tok, {});
+  ok("nor does the journey start again for either", !(await plan(dd)).includes("active") && !(await plan(ee)).includes("active"), [await plan(dd), await plan(ee)]);
   ok("the next sweep asks neither again", await openStep(dd) === 0 && await openStep(ee) === 0);
 
   const all = (await api("GET", "/memberships", tok)).body.members, row = all.find(m => m.id === md), words = (await import("../../shared/membership.js")).endWords;
