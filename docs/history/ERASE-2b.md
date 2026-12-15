@@ -7,3 +7,7 @@ was open and its text still began "Dear" and their name.
 
 The trigger now reads the person FOR KEY SHARE, the lock a foreign key takes anyway, so it waits for an erasure in
 progress and then sees it. The repair script also takes the words out of what it closes; before, it only closed it.
+
+Its first CI run found a second lock, older than this build: moving several people to the trash updated their rows in
+file order, and deadlocked with a totals recompute taking the same people in id order (`numbers1-foot`, "delete answered
+500"). `trashPeople` now locks them in id order first, as `donorSummary.js` already did.

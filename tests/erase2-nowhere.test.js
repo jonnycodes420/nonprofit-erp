@@ -10,6 +10,7 @@
 //   §3  people counts leave them out, the same on Atlas, Home, Reports and Donors; then the truth check
 //   §4  work that starts after the erasure is stored closed, by system:erase-2
 //   §4b work that lands while the erasure is being saved (ERASE-2b)
+//   §4c several people to the trash while their totals are recomputed (ERASE-2b)
 //   §5  scripts/ops/erase2-open-work.js: the dry run counts and writes nothing; --apply closes; twice finds nothing
 //   §6  in the browser: Home, Tasks, Calendar, Reports comparison, Donors
 //
@@ -26,6 +27,7 @@ const { freshOrg, run, person, give, PASSWORD, wait } = require("./fleet/lib/org
 const { erase2Org, surfaces, leak, NAMED } = require("./lib/erase2Fixture");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const { DIST } = require("./lib/dist");
+const { trashPeople } = require("../server/donors/personTrash");
 const APP = process.env.APP_URL || "http://localhost:4173";
 const ORG = "org_fleet_erase2";
 
@@ -100,6 +102,22 @@ run(async () => {
   const [race] = await q(`SELECT y.skipped_at IS NOT NULL AS ty, y.body, t.done, t.title, h.closed_at IS NOT NULL AS th, h.next_step_label AS step FROM thank_you_drafts y, tasks t, threads h WHERE y.id='ty_e2b' AND t.id='t_e2b' AND h.id='th_e2b'`);
   ok("§4b a thank-you, a task and a Thread step that land while the erasure is being saved wait for it, then are stored closed with no name",
     landedFirst === 0 && race.ty && race.done === 1 && race.th && !NAMED.test(race.body + race.title + race.step), { landedFirst, race });
+
+  // §4c: moving several people to the trash takes their rows in id order, as the totals recompute does. In file order it
+  // deadlocked with one (numbers1-foot on #757: "delete answered 500"). Here the recompute's part is played by hand.
+  const made = []; for (let i = 0; i < 8; i++) made.push(await person(tok, `Corvin Saltmarsh ${i}`));
+  await wait(900);
+  const low = [...made].sort()[0], two = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });
+  await two.connect();
+  let stuck = null, trashed;
+  try {
+    await two.query("BEGIN"); await two.query(`SELECT id FROM donors WHERE id=$1 FOR UPDATE`, [low]);
+    const going = trashPeople(ORG, made, { id: `u_${ORG}`, name: "Fenna Fleetwood" }, { why: { kind: "bulk_delete" } }).catch(e => ({ error: e.message }));
+    await wait(500);
+    await two.query(`SELECT id FROM donors WHERE id = ANY($1) ORDER BY id FOR UPDATE`, [made]).catch(e => { stuck = e.message; });
+    await two.query(stuck ? "ROLLBACK" : "COMMIT"); trashed = await going;
+  } finally { await two.end(); }
+  ok("§4c eight people go to the trash while their totals are being recomputed, with no deadlock", !stuck && trashed.length === 8, { stuck, trashed });
 
   // §5
   const script = (...a) => execFileSync(process.execPath, [path.join(__dirname, "..", "scripts/ops/erase2-open-work.js"), `--org=${ORG}`, ...a], { encoding: "utf8", env: process.env });
