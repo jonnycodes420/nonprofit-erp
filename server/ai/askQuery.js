@@ -197,10 +197,10 @@ const ENTITIES = {
     label: "membership", plural: "memberships",
     from: "memberships m JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id",
     org: "m.org_id = ?", base: "d.deleted_at IS NULL", person: "m.donor_id", amount: null,
-    row: { id: "m.id", name: "d.name", date: "LEFT(m.expires_on,10)", amount: "NULL::numeric", detail: "COALESCE(m.status,'')" },
+    row: { id: "m.id", name: "d.name", date: "CASE WHEN m.status <> 'cancelled' THEN LEFT(m.expires_on,10) END", amount: "NULL::numeric", detail: "COALESCE(m.status,'')" },
     fields: {
       status: f("COALESCE(m.status,'')", T.text, "status"), joined: f("LEFT(m.joined_on,10)", T.date, "joined"),
-      expires: f("LEFT(m.expires_on,10)", T.date, "expires"), member: f("d.name", T.text, "member"),
+      expires: f("(CASE WHEN m.status <> 'cancelled' THEN LEFT(m.expires_on,10) END)", T.date, "expires"), member: f("d.name", T.text, "member"),
     },
   },
   // WIRE-1 · every object in the catalog. Each is org-scoped by `org` and

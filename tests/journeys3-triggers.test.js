@@ -281,6 +281,25 @@ const day = s => Math.round(Date.parse(String(s).slice(0, 10) + "T00:00:00Z") / 
      applyAt > 0 && toastAt > 0 && statsAt > applyAt && statsAt < toastAt && jb.includes("/apply/undo"), { applyAt, statsAt, toastAt });
   ok("§4 the button says how many will join", /Put \{applyPanel\.willJoin/.test(jb));
 
+  // ── §5 A STEP NOBODY FILLED IN KEEPS IT OFF (HONEST-13 item 4) ────────────
+  // Fleet: "Turn it on" worked on a journey whose first step was empty. The server refuses, and says why; the screen
+  // asks the same of the steps in front of her, and says it beside the button.
+  const J5 = await import("../shared/journeyShape.js");
+  const blank = { type: "follow_up", label: "New step", offsetDays: 2, timing: { from: "trigger", value: 2, unit: "days" } };
+  const real = { type: "follow_up", label: "Call and say thank you", offsetDays: 2, timing: { from: "trigger", value: 2, unit: "days" } };
+  const E5 = await api("POST", "/journeys", tok, { name: "J3 Empty", trigger: "first_gift", steps: [blank, { ...real, offsetDays: 9, timing: { from: "trigger", value: 9, unit: "days" } }] });
+  const isOn = async id => (await q(`SELECT journey_enabled FROM cultivation_templates WHERE id=$1`, [id]))[0].journey_enabled === true;
+  const on5 = await api("PATCH", `/journeys/${E5.body.id}`, tok, { enabled: true });
+  ok("§5 a journey whose first step is empty is refused, with the reason", E5.status === 201 && on5.status === 409 && on5.body.error === "empty_step" && /^Step 1 is empty\. /.test(on5.body.message || "") && !(await isOn(E5.body.id)), on5.body);
+  const born = await api("POST", "/journeys", tok, { name: "J3 Empty born on", trigger: "first_gift", enabled: true, steps: [blank] });
+  ok("§5 and it cannot be made already running", born.status === 409 && born.body.error === "empty_step", born.body);
+  const off5 = await api("PATCH", `/journeys/${E5.body.id}`, tok, { name: "J3 Empty, renamed" });
+  const fix5 = await api("PATCH", `/journeys/${E5.body.id}`, tok, { steps: [real] }), go5 = await api("PATCH", `/journeys/${E5.body.id}`, tok, { enabled: true });
+  ok("§5 it can still be saved while off, and it runs once the step is filled in", off5.status === 200 && fix5.status === 200 && go5.status === 200 && await isOn(E5.body.id), [off5.status, fix5.status, go5.body]);
+  const why = J5.emptyStepWhy || (() => "no rule");
+  ok("§5 a name she cleared, or spaces, is empty; a filled one is not", /^Step 1 is empty/.test(why([{ ...real, label: "" }]) || "") && /^Step 2 is empty/.test(why([real, { ...real, label: "  " }]) || "") && why([real]) === null && why([{ ...blank, note: "Ask about the garden" }]) === null);
+  ok("§5 the button asks it of the steps on screen", /<TurnOnControl journey=\{current\} steps=\{draft\}/.test(jb));
+
   await closeDb();
   summary("journeys3-triggers");
 })().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });

@@ -21,13 +21,14 @@ import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says
 import { T } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { displayDate } from "../../../shared/displayDate";
+import { endWords } from "../../../shared/membership";   // HONEST-13 item 2: a canceled one shows the day it was canceled
 import { isPlainLeftClick } from "../lib/appUrls";
 import PhotoField from "./PhotoField";
 import { displayOrgDate } from "../lib/orgDay";
 import { AddMemberForm } from "./AddMember";
 import MembershipSetup from "./MembershipSetup";   // MEMBERS-3: the steps to a live page, and the line for the org's website   // HONEST-11 item 1: a member is added from Memberships too
 
-const STATUS_LABEL = { active: "Active", grace: "Grace", lapsed: "Lapsed", cancelled: "Cancelled", renewed: "Renewed" };
+const STATUS_LABEL = { active: "Active", grace: "Grace", lapsed: "Lapsed", cancelled: "Canceled", renewed: "Renewed" };
 const STATUS_COLOR = { active: T.greenDk, grace: T.gold500, lapsed: T.ink3, cancelled: T.ink3, renewed: T.ink3 };
 const usd = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 10px", fontSize: 12, color: T.ink, background: T.white };
@@ -115,7 +116,7 @@ export function MembershipPanel({ donor, isReadOnly, onChanged, bare = false }) 
       {data.memberships.filter(m => !cur || m.id !== cur.id).slice(0, 4).map(m => (
         <div key={m.id} style={{ display: "flex", gap: 8, fontSize: 12, color: T.ink }}>
           <span>{m.level_name}</span><StatusPill status={m.status} />
-          <span style={{ color: T.ink3, marginLeft: "auto" }}>{displayDate(m.starts_on)}{m.expires_on ? ` to ${displayDate(m.expires_on)}` : ""}</span>
+          <span style={{ color: T.ink3, marginLeft: "auto" }}>{m.status === "cancelled" ? `${displayDate(m.starts_on)} · ${endWords({ status: m.status, canceledOn: m.canceled_on }, displayDate)}` : `${displayDate(m.starts_on)}${m.expires_on ? ` to ${displayDate(m.expires_on)}` : ""}`}</span>
         </div>))}
       {!isReadOnly && !cur && levels.length > 0 && !form && (
         <button style={{ ...quietBtn, alignSelf: "flex-start" }} data-testid="membership-add"
@@ -414,7 +415,7 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
                   <td style={{ padding: "8px", color: T.ink }}>{m.level_name}</td>
                   <td style={{ padding: "8px" }}><StatusPill status={m.status} /></td>
                   <td style={{ padding: "8px", color: T.ink3 }}>{displayDate(m.joined_on)}</td>
-                  <td style={{ padding: "8px", color: T.ink3 }}>{m.expires_on ? displayDate(m.expires_on) : "Lifetime"}</td>
+                  <td data-testid="member-ends" style={{ padding: "8px", color: T.ink3 }}>{endWords({ status: m.status, expiresOn: m.expires_on, canceledOn: m.canceled_on }, displayDate)}</td>
                   <td style={{ padding: "8px", color: T.ink3 }} data-testid="member-page-state">
                     {m.yourPageOpenedAt ? `Opened ${displayOrgDate(m.yourPageOpenedAt)}`
                       : m.yourPageSentAt ? `Sent ${displayOrgDate(m.yourPageSentAt)}, not opened`

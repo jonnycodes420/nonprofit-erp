@@ -591,7 +591,11 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
     ], receipts),
   };
 
-  const counts = { donors, gifts, interactions, grants, pledges, planned_gifts: plannedGifts, recurring, giving_pages: givingPages, peer_fundraisers: peerFundraisers, receipts };
+  // HONEST-13 item 5: every file goes in through zip.add, and everything said about the files is read back from it.
+  const archive = new ZipArchive({ zlib: { level: 9 } });
+  archive.on("error", err => { console.error("[export/csv] archive error:", err); res.destroy(err); });
+  const ZIP = require("./exportZip"), zip = ZIP.exportZip(archive);
+  for (const [name, csv] of Object.entries(files)) zip.add(name, csv);
   const readme = [
     `Steward data export · ${orgRows[0]?.name || orgId}`,
     `Exported: ${new Date().toISOString()}`,
@@ -603,7 +607,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
     "anytime, including after a subscription ends.",
     "",
     "Row counts:",
-    ...Object.entries(counts).map(([k, rows]) => `  ${k}.csv: ${rows.length}`),
+    ...zip.rowLines(),
     "",
     // HONEST-7 item 3 (fleet: "donors.csv 137 rows against Everyone 135", "gifts.csv 291 against ... 287 posted"):
     // what each file holds beside the screen that counts it, from the files' own rows.
@@ -614,26 +618,22 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
 
   // Headers go on only after every query has succeeded, so a DB error still
   // returns a clean JSON 500 instead of a half-written zip.
-  if (req.audit) req.audit.rows(Object.values(counts).reduce((n, rows) => n + rows.length, 0));   // SECURE-2 item 8
+  if (req.audit) req.audit.rows(zip.rows());   // SECURE-2 item 8
   res.setHeader("Content-Type", "application/zip");
   const filename = `steward-export-${orgSlug}-${date}.zip`;
   res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
   // ── FIX-6 item 4 · THE SCREEN CAN SAY WHAT LEFT ──────────────────────────
   // The export worked and said nothing: the button read "Building export…",
   // the browser saved a file somewhere, and the button went back to its label.
-  // Whether anything had happened was unknowable from the screen. The counts
-  // already exist here for the README, so they ride out on a header and the
-  // screen reports the same numbers the zip contains. Exposed for CORS, or the
+  // Whether anything had happened was unknowable from the screen. The list of
+  // files rides out on a header: the zip's own (HONEST-13), README included, and
+  // beside it the sentence for who was left out (SAFE-8). Exposed for CORS, or the
   // browser hands the page a response it cannot read the header of.
-  res.setHeader("X-Steward-Export-Counts", JSON.stringify(
-    { ...Object.fromEntries(Object.entries(counts).map(([k, rows]) => [k, rows.length])), erased_left_out: erasedOut.n }));   // SAFE-8
+  zip.add(ZIP.README, readme);
+  res.setHeader("X-Steward-Export-Manifest", JSON.stringify({ files: zip.manifest(), leftOut: ZIP.leftOutSentence(erasedOut.n) }));
   res.setHeader("X-Steward-Export-Filename", filename);
-  res.setHeader("Access-Control-Expose-Headers", "X-Steward-Export-Counts, X-Steward-Export-Filename");
-  const archive = new ZipArchive({ zlib: { level: 9 } });
-  archive.on("error", err => { console.error("[export/csv] archive error:", err); res.destroy(err); });
+  res.setHeader("Access-Control-Expose-Headers", "X-Steward-Export-Manifest, X-Steward-Export-Filename");
   archive.pipe(res);
-  archive.append(readme, { name: "README.txt" });
-  for (const [name, csv] of Object.entries(files)) archive.append(csv, { name });
   await archive.finalize();
 }));
 }

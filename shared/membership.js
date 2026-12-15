@@ -138,3 +138,13 @@ export function quidProQuoDescription({ levelName, benefits = [] }) {
   const b = benefits.filter(Boolean);
   return `${levelName} membership benefits${b.length ? " (" + b.slice(0, 3).join("; ") + (b.length > 3 ? "; …" : "") + ")" : ""}`;
 }
+
+// ── WHEN IT ENDS, IN WORDS (HONEST-13 item 2) ──────────────────────────────
+// Fleet: a canceled membership on the Members list still read "Expires Jan 11, 2027". A canceled membership has no
+// expiry ahead of it, so every surface that shows the end of a membership reads this: the Members list, its PDF and
+// the person's record. `canceledOn` is the org's day it was canceled (CANCELED_ON_SQL in server/memberships/canceledOn.js);
+// one with no day on file says Canceled alone. `fmt` is shared/displayDate.js displayDate.
+export function endWords({ status, expiresOn, canceledOn }, fmt) {
+  if (status === "cancelled") return canceledOn ? `Canceled ${fmt(canceledOn)}` : "Canceled";
+  return expiresOn ? fmt(expiresOn) : "Lifetime";
+}

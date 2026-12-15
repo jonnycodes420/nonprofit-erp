@@ -17,6 +17,7 @@
 
 const WE = require("../effects/writeEffects");
 const TL = require("../donors/timelineLine");
+const SR = require("./stopReminders");   // HONEST-13 item 2: no renewal reminder outlives the cancel
 const { newId } = require("../shared/newId");
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -65,16 +66,17 @@ async function cancel({ query, run }, { orgId, id, when, who }) {
     if (!r || !r.changes) return { status: 409, body: { error: "not_current", sentence: "This membership changed since you opened it. Read it again." } };
   }
   const opId = newId("mcx");
+  const stopped = await SR.stop({ query, run }, { orgId, membership: m, opId, who });
   const note = atEnd ? `${level} set to end on ${dayWords(m.expires_text)}; it won't renew.` : `${level} cancelled.`;
   const line = await TL.timelineLine({ orgId, donorId: m.donor_id, note, actorId: who.id, actorName: who.name,
     key: `membership_cancelled:${id}:${opId}`, metadata: { via: "membership", membership_id: id } });
   const sentence = atEnd ? `${m.donor_name || "Their"}'s ${level} ends on ${dayWords(m.expires_text)} and won't renew.` : `Cancelled ${m.donor_name ? `${m.donor_name}'s ` : "the "}${level}.`;
-  const undo = { label: "Undo", path: `/memberships/${encodeURIComponent(id)}/uncancel`, body: { op: opId, lineId: line && line.id || null } };
+  const undo = { label: "Undo", path: `/memberships/${encodeURIComponent(id)}/uncancel`, body: { op: opId, lineId: line && line.id || null, ...(stopped.planIds.length ? { planIds: stopped.planIds } : {}) } };
   await WE.begin({ query, run }, { orgId, kind: "membership_cancel", id: opId, donorId: m.donor_id, sentence, undo, who });
   return { status: 200, body: { ok: true, membershipId: id, when: atEnd ? "term_end" : "today", sentence, undo: { method: "POST", path: undo.path, body: undo.body } } };
 }
 
-async function uncancel({ query, run }, { orgId, id, op, lineId, who }) {
+async function uncancel({ query, run, advance }, { orgId, id, op, lineId, planIds, who }) {
   const m = await load(query, orgId, id);
   if (!m) return { status: 404, body: { error: "not_found", sentence: "That membership is no longer on file." } };
   if (m.status === "cancelled") {
@@ -90,6 +92,7 @@ async function uncancel({ query, run }, { orgId, id, op, lineId, who }) {
     await run(`UPDATE memberships SET ends_at_term = NULL, updated_at = NOW() WHERE id = ? AND org_id = ?`, [id, orgId]);
   } else return { status: 409, body: { error: "not_cancelled", sentence: "This membership isn't cancelled, so there is nothing to undo." } };
   if (lineId) await run(`DELETE FROM interactions WHERE id = ? AND org_id = ? AND metadata->>'membership_id' = ?`, [String(lineId), orgId, id]);
+  await SR.restart({ query, run }, { orgId, membership: m, opId: op, planIds, who, advance });   // before finish: the step and the journey come back
   if (op) await WE.finish({ query, run }, orgId, "membership_cancel", String(op), who, "undone");
   return { status: 200, body: { ok: true, sentence: `${m.donor_name ? `${m.donor_name}'s ` : "The "}${m.level_name} membership is current again${m.expires_text ? `, to ${dayWords(m.expires_text)}` : ""}.` } };
 }

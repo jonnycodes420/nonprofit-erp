@@ -329,6 +329,19 @@ const json = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
     sup.status === 200 && sup.body.on === true && !!audB && audB.actor_name === "Steward support" && /turned on/.test(audB.action), { sup: sup.status, audB });
   ok("§8 and no other org moved", pA2.body.on === true && (await api("GET", "/privacy", tokC)).body.on === true, pA2.body);
 
+  // ── §9 the Privacy tab names Atlas and what it sends (HONEST-13 item 6) ──
+  console.log("\n§9 the Privacy tab on AI");
+  const R = require("./lib/renderPart");
+  const card = (status, isAdmin = true) => { try { const h = R.render("settings/PrivacyAi.jsx", "PrivacyAiCard", { status, isAdmin, name: "Atlas", onNavigate() {} }); return { h, t: R.textOf(h) }; } catch (e) { return { h: "", t: "threw " + e.message }; } };
+  const on = card({ configured: true, enabled: true }), off = card({ configured: true, enabled: false }), none = card({ configured: false, enabled: true }), staff = card({ configured: true, enabled: true }, false);
+  ok("§9 it names Atlas, Anthropic and OpenAI, and each kind of data a model call sends",
+    ["Atlas", "Anthropic", "What you type or say to Atlas", "notes", "Photos and scans of checks", "text of new email", "voice memo", "recording goes to OpenAI"].every(w => on.t.includes(w)), on.t);
+  ok("§9 it says the one switch turns it off, with the link to it", /One switch turns it off for Atlas and every other AI feature/.test(on.t) && /data-testid="privacy-ai-link"/.test(on.h) && /Turn it off in Your Data/.test(on.t), on.t);
+  ok("§9 with AI off it says none of this is sent; with no key it offers no switch", /AI is off for your organization, so none of this is sent/.test(off.t) && /nothing is sent to Anthropic/.test(none.t) && !/privacy-ai-link/.test(none.h), [off.t, none.t]);
+  ok("§9 staff who are not admins are told who can change it", /An admin can turn it off/.test(staff.t) && !/Turn it off in Your Data/.test(staff.t), staff.t);
+  const fsx = require("fs"), src = p => fsx.readFileSync(require("path").join(__dirname, "..", "client", "src", "components", p), "utf8");
+  ok("§9 the Privacy tab draws it, from the status the switch reads", /<PrivacyAi status=\{aiStatus\}/.test(src("PrivacyPanel.jsx")) && /<PrivacyPanel [^>]*aiStatus=\{aiStatus\}/.test(src("Settings.jsx")));
+
   await reset();
   mock.close();
   await closeDb();

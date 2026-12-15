@@ -284,7 +284,12 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
     createdByName: p.created_by_name || null,
   }));
   // MONEY-4: every active plan, card and offline, with its Source.
-  res.json({ subs: await require("../donors/offlineRoster").withOffline(query, orgId, orgToday(await orgTz(orgId)), rows), invitations });   // ORG_TZ_SEAM_OK
+  const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
+  const all = await require("../donors/offlineRoster").withOffline(query, orgId, today, rows);
+  // HONEST-13 item 1: which of these rows the headline counts, from the headline's own source.
+  const RP = require("../../shared/numbers/recurringPlans"), running = await RP.runningPlanIds(query, orgId, today);
+  for (const r of all) r.counted = running.has(r.id);
+  res.json({ subs: all, listSentence: RP.listSentence(all), listParts: RP.listParts(all), invitations });
 }));
 
 // The movement summary — current MRR plus the month-to-date waterfall over

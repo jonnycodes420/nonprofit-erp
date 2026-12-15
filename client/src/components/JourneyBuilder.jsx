@@ -7,12 +7,12 @@ import { tabHref, urlParam, editTemplateHref } from "../lib/appUrls";
 import { offerUndo } from "./EditHistory";
 import { AutoSendSteps, SendingTomorrow, PauseAllSending } from "./AutoSend";   // AUTO-1
 import { countLabel } from "../../../shared/countWords.js";
-import { journeySpan, dayWord, giftBandWords } from "../../../shared/journeyShape.js";   // POLISH-7: the one journey span; FLOWS-4: Day N
+import { journeySpan, dayWord, giftBandWords, NEW_STEP_LABEL } from "../../../shared/journeyShape.js";   // POLISH-7: the one journey span; FLOWS-4: Day N
 import { JourneyDateFields } from "./JourneyDateFields";   // DATES-1
 import { JourneyBatches } from "./BulkJourney";   // DATES-1: undo a batch from the Donors list
 import { OlderTemplateNote } from "./OlderTemplateNote";   // POLISH-9
 import { JourneyPriorityField } from "./JourneyPriorityField";   // POLISH-15
-import { ReadyJourneys, TurnOnDialog } from "./JourneyReady";   // JOURNEYS-5
+import { ReadyJourneys, TurnOnControl } from "./JourneyReady";   // JOURNEYS-5
 
 // ── FIX-5 · JOURNEYS: YOURS, AND PREMIUM ──────────────────────────────────
 //
@@ -102,7 +102,7 @@ const DRAFT_LABEL = {
   the_ask: "The ask",
   thank_you: "A thank you",
 };
-const NEW_STEP = { type: "follow_up", label: "New step", offsetDays: 7, note: "", draft: null,
+const NEW_STEP = { type: "follow_up", label: NEW_STEP_LABEL, offsetDays: 7, note: "", draft: null,
                    ownerMode: "relationship_owner", timing: { from: "trigger", value: 7, unit: "days" } };
 
 // ── SHARED STYLE OBJECTS, in one block under the imports (the TDZ rule) ───
@@ -634,7 +634,6 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
   const [meta, setMeta] = useState(null);          // name, description, trigger, conditions, priority
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState(null);
-  const [turnOn, setTurnOn] = useState(null);   // JOURNEYS-5: the confirm before a journey is turned on
   const [stats, setStats] = useState(null);
   const openingRef = useRef(null);   // FLOWS-20: the journey whose preview and stats may land
   const [rowsPanel, setRowsPanel] = useState(null);
@@ -1096,24 +1095,11 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                     <button onClick={askThenSave} disabled={saving} data-testid="jb-save" style={BTN_GO}>
                       {saving ? "Saving…" : "Save the journey"}
                     </button>
-                    <button data-testid="jb-toggle" style={BTN}
-                      onClick={async () => {
-                        // JOURNEYS-4: a trigger with nothing to read is refused with its sentence.
-                        setErr("");
-                        // JOURNEYS-5: turning on first says who is in it and what lands where, on which day.
-                        if (!current.enabled && !turnOn?.confirmed) {
-                          setTurnOn({ id: current.id });
-                          return;
-                        }
-                        setTurnOn(null);
-                        try { await apiFetch(`/journeys/${current.id}`, { method: "PATCH", body: JSON.stringify({ enabled: !current.enabled }) }); }
-                        catch (e) { setErr(e?.message || "Could not turn it on."); return; }
-                        const d = await load();
-                        const fresh = (d?.journeys || []).find(x => x.id === current.id);
-                        if (fresh) setMeta(m => ({ ...m, enabled: !!fresh.enabled }));
-                      }}>
-                      {current.enabled ? "Turn it off" : "Turn it on"}
-                    </button>
+                    <TurnOnControl journey={current} steps={draft} onChanged={async () => {
+                      const d = await load();
+                      const fresh = (d?.journeys || []).find(x => x.id === current.id);
+                      if (fresh) setMeta(m => ({ ...m, enabled: !!fresh.enabled }));
+                    }} />
                     <button data-testid="jb-apply-open" style={BTN}
                       onClick={async () => { setAudience(meta.audience || {}); setJoinOthers(true); await recount(current.id, meta.audience || {}, true); }}>
                       Apply to people who already qualify
@@ -1191,19 +1177,6 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
             ))}
           </div>
         </>
-      )}
-
-      {turnOn && (
-        <TurnOnDialog id={turnOn.id} busy={!!turnOn.confirmed} onClose={() => setTurnOn(null)}
-          onConfirm={async () => {
-            setTurnOn(t => ({ ...t, confirmed: true }));
-            try { await apiFetch(`/journeys/${turnOn.id}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) }); }
-            catch (e) { setErr(e?.message || "Could not turn it on."); setTurnOn(null); return; }
-            setTurnOn(null);
-            const d = await load();
-            const fresh = (d?.journeys || []).find(x => x.id === turnOn.id);
-            if (fresh) setMeta(m => ({ ...m, enabled: !!fresh.enabled }));
-          }} />
       )}
 
       {/* ── FIX-5 item 1 · YOU ALREADY HAVE THIS ONE ──────────────────── */}

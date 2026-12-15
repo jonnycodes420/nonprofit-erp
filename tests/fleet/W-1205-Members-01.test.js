@@ -48,4 +48,40 @@ run(async () => {
   const d2 = await api("DELETE", `/gifts/${c.giftId}?membership=cancel`, tok);
   ok("with 'cancel' the gift goes and the membership is cancelled", d2.status === 200 && (await status(c.id)).status === "cancelled"
     && (await q(`SELECT COUNT(*)::int AS n FROM gifts WHERE id=$1`, [c.giftId]))[0].n === 0, { d2: d2.body, st: await status(c.id) });
+
+  // ── HONEST-13 item 2 (fleet: a canceled membership on the Members list still showed "Expires" with a future date,
+  // and stayed at the top of the list by that date). Canceled shows the day it was canceled; no reminder outlives it.
+  const { displayDate } = await import("../../shared/displayDate.js");
+  const { civilPlusDays, civilToday } = require("../helpers");
+  const dd = await person(tok, "Dorian Esterhaus"), ee = await person(tok, "Elspeth Vauquelin");
+  const mk = async d => { const r = await api("POST", `/donors/${d}/memberships`, tok, { levelId: lv.body.id, paymentMethod: "check" }); return r.body.membership ? r.body.membership.id : r.body.id; };
+  const md = await mk(dd), me = await mk(ee);
+  const soon = civilPlusDays(civilToday(), 20);
+  await q(`UPDATE memberships SET expires_on=$2 WHERE id = ANY($1)`, [[md, me], soon]);
+  await q(`DELETE FROM threads WHERE org_id=$1 AND donor_id = ANY($2)`, [ORG, [dd, ee]]);
+  await api("POST", "/memberships/run-sweep", tok, {});
+  const openStep = async d => (await q(`SELECT next_step_label FROM threads WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL AND next_step_label ILIKE 'Renew%'`, [ORG, d])).length;
+  const openTask = async d => (await q(`SELECT id FROM tasks WHERE org_id=$1 AND donor_id=$2 AND COALESCE(done,0)=0 AND voided_at IS NULL AND title ILIKE '%renew%'`, [ORG, d])).length;
+  ok("setup: the sweep asks for both renewals", await openStep(dd) === 1 && await openStep(ee) === 1 && await openTask(dd) === 1, [await openStep(dd), await openTask(dd)]);
+  // 11:30 PM Eastern on Dec 10 is Dec 11 in UTC: the day she reads is the org's.
+  const cd = await api("POST", `/memberships/${md}/cancel`, tok, { when: "today" });
+  ok("canceling takes the renewal step and its task away, and never marks the task done", cd.status === 200 && await openStep(dd) === 0 && await openTask(dd) === 0
+    && (await q(`SELECT id FROM tasks WHERE org_id=$1 AND donor_id=$2 AND title ILIKE '%renew%' AND done=1 AND voided_at IS NULL`, [ORG, dd])).length === 0, cd.body);
+  const ud = await api("POST", cd.body.undo.path, tok, cd.body.undo.body);
+  ok("Undo brings the step and its task back", ud.status === 200 && await openStep(dd) === 1 && await openTask(dd) === 1, ud.body);
+  await api("POST", `/memberships/${md}/cancel`, tok, { when: "today" });
+  await q(`UPDATE memberships SET cancelled_at='2026-12-11T04:30:00Z' WHERE id=$1`, [md]);
+  const ce = await api("POST", `/memberships/${me}/cancel`, tok, { when: "term_end" });
+  ok("set to end at its term: no renewal reminder either", ce.status === 200 && await openStep(ee) === 0, ce.body);
+  await api("POST", "/memberships/run-sweep", tok, {});
+  ok("the next sweep asks neither again", await openStep(dd) === 0 && await openStep(ee) === 0);
+
+  const all = (await api("GET", "/memberships", tok)).body.members, row = all.find(m => m.id === md), words = (await import("../../shared/membership.js")).endWords;
+  const said = words && words({ status: row.status, expiresOn: row.expires_on, canceledOn: row.canceled_on }, displayDate);
+  ok("the list says the day it was canceled, the org's day", said === "Canceled Dec 10, 2026", { said, row });
+  ok("with no day on file it says Canceled, never the expiry", !!words && words({ status: "cancelled", expiresOn: soon }, displayDate) === "Canceled");
+  const firstCanceled = all.findIndex(m => m.status === "cancelled");
+  ok("canceled ones come after every current one", firstCanceled > 0 && all.slice(firstCanceled).every(m => m.status === "cancelled"), all.map(m => m.status));
+  const fig = (await api("GET", "/figures/members/rows?status=cancelled&page=1&pageSize=50", tok)).body, fr = (fig.rows || []).find(r => r.id === md);
+  ok("the rows behind the Canceled count show that day too", !!fr && fr.date === "2026-12-10", fr || fig);
 });

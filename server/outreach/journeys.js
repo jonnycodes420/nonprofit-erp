@@ -32,7 +32,9 @@ const {
 // JOURNEYS-4 · A TRIGGER WITH NOTHING TO READ STAYS OFF. Only the email
 // trigger can be in this state: no opens or clicks on file, from Steward or
 // Mailchimp. Switching it on is refused with the sentence that says why.
-async function journeyCannotRun(orgId, trigger) {
+async function journeyCannotRun(orgId, trigger, steps) {
+  const empty = (await journeyMod()).emptyStepWhy(steps);   // HONEST-13 item 4: a step nobody filled in keeps it off
+  if (empty) return { error: "empty_step", message: empty };
   if (trigger !== "email_engaged_no_gift") return null;
   const a = await emailOpenAvailability(orgId);
   return a.ok ? null : { error: "no_open_data", message: a.sentence };
@@ -340,7 +342,7 @@ app.post("/journeys", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
 
   const refused = await journeyRefsRefused(req.user.orgId, v);
   if (refused) return res.status(404).json(refused);
-  const offRefusal = b.enabled === true ? await journeyCannotRun(req.user.orgId, v.trigger) : null;
+  const offRefusal = b.enabled === true ? await journeyCannotRun(req.user.orgId, v.trigger, v.steps) : null;
   if (offRefusal) return res.status(409).json(offRefusal);
 
   const id = newId("ct");
@@ -474,7 +476,7 @@ app.patch("/journeys/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(asy
   if (refused) return res.status(404).json(refused);
   const enabledNow = b.enabled !== undefined ? b.enabled === true : !!cur.journey_enabled;
   const exclusiveNow = b.exclusive !== undefined ? b.exclusive === true : !!cur.exclusive;
-  const offRefusal = enabledNow ? await journeyCannotRun(req.user.orgId, v.trigger) : null;
+  const offRefusal = enabledNow ? await journeyCannotRun(req.user.orgId, v.trigger, v.steps) : null;
   if (offRefusal) return res.status(409).json(offRefusal);
   await run(
     `UPDATE cultivation_templates SET name=?, description=?, steps=?::jsonb, trigger_key=?, trigger_amount_cents=?,
