@@ -52,7 +52,7 @@ Every row is one photo, checked on its own page (FIX-60). **Photo ID** is the Un
 
 ## The website's crops (LANDING-6)
 
-The marketing site (stewardapp.dev) draws these photos from 2x crops Jonathan approved in the LANDING-6 prototype, served as WebP at 640, 1280, 1920 and the crop's full width (`client/src/marketing/front/pics.jsx`). Each crop is of the stock file named in its row, under that file's license and credit; the check above still runs on the stock files themselves. The team portraits in `client/public/team/` are Steward's own photos, not stock.
+The marketing site (stewardapp.dev) draws these photos from each photo's full Unsplash original (LANDING-8; LANDING-6 used 2x crops), served as WebP at 640, 1280, 1920 and the file's full width (`client/src/marketing/front/pics.jsx`). Each crop is of the stock file named in its row, under that file's license and credit; the check above still runs on the stock files themselves. The team portraits in `client/public/team/` are Steward's own photos, not stock.
 
 | Crop | Stock source | Photographer | Photo ID | Source | License |
 |---|---|---|---|---|---|
@@ -68,3 +68,7 @@ The marketing site (stewardapp.dev) draws these photos from 2x crops Jonathan ap
 | `client/public/front/signin-*.webp` | community/volunteer-sign-in.jpg | Vitaly Gariev | x2j6lj09DhM | https://unsplash.com/photos/x2j6lj09DhM | Unsplash License |
 | `client/public/front/sort-*.webp` | food/sorting-donations.jpg | Joel Muniz | 3k3l2brxmwQ | https://unsplash.com/photos/volunteers-sorting-canned-food-donations-3k3l2brxmwQ | Unsplash License |
 | `client/public/front/swing-*.webp` | kids/rope-swing.jpg | Annie Spratt | fBrGckWLQ0Q | https://unsplash.com/photos/boy-holding-on-swing-bench-fBrGckWLQ0Q | Unsplash License |
+| `client/public/front/valley-*.webp` | website only | Jamo Images | AgNRgzIVo2I | https://unsplash.com/photos/a-river-with-ice-and-snow-AgNRgzIVo2I | Unsplash License |
+| `client/public/front/barn-*.webp` | website only | Bennie Bates | M95Uk7q9848 | https://unsplash.com/photos/wooden-barn-with-fence-in-golden-hour-light-M95Uk7q9848 | Unsplash License |
+| `client/public/front/ridge-*.webp` | website only | Brad Barmore | pL3g7s0n3JQ | https://unsplash.com/photos/green-and-brown-grass-field-during-daytime-pL3g7s0n3JQ | Unsplash License |
+| `client/public/front/fog-*.webp` | website only | Brendan Beale | YJsw2TfZ_F4 | https://unsplash.com/photos/green-trees-under-white-clouds-YJsw2TfZ_F4 | Unsplash License |
