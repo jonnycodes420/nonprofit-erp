@@ -218,7 +218,7 @@ function pendingWhere(orgId, since, { giftIds = null } = {}) {
 function pendingRowsSql(orgId, since, opts = {}) {
   const p = pendingWhere(orgId, since, opts);
   return {
-    sql: `SELECT g.id, g.donor_id, d.name AS donor_name, d.email AS donor_email, g.date,
+    sql: `SELECT g.id, g.donor_id, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.name")} AS donor_name, d.email AS donor_email, g.date,
                  ROUND(g.amount::numeric, 2) AS amount, ROUND(g.amount::numeric * 100)::bigint AS cents,
                  ROUND(COALESCE(g.processor_fee_amount, 0)::numeric * 100)::bigint AS fee_cents,
                  g.fund_id, f.name AS fund_name, g.campaign_id, c.name AS campaign_name,

@@ -104,7 +104,7 @@ async function search(query, orgId, kind, q) {
       `SELECT id, title FROM giving_pages WHERE org_id=? AND LOWER(title) LIKE ?
         ORDER BY created_at DESC LIMIT 20`, [orgId, pat]);
     const peers = await query(
-      `SELECT pf.id, pf.name, pf.giving_page_id, gp.title FROM peer_fundraisers pf
+      `SELECT pf.id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.giving_page_id, gp.title FROM peer_fundraisers pf
          JOIN giving_pages gp ON gp.id = pf.giving_page_id AND gp.org_id = pf.org_id
         WHERE pf.org_id=? AND (LOWER(pf.name) LIKE ? OR LOWER(gp.title) LIKE ?)
         ORDER BY pf.created_at DESC LIMIT 20`, [orgId, pat, pat]);

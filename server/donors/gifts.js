@@ -1142,7 +1142,7 @@ app.post("/receipts/year-end-run", requireAuth, requireAdmin, checkWriteAccess, 
   const donorRows = await query(
     `SELECT DISTINCT d.id, d.name, d.email FROM donors d
      JOIN gifts g ON g.donor_id = d.id
-     WHERE d.org_id=? AND g.org_id=? AND (g.is_sample IS NOT TRUE) AND g.date >= ? AND g.date <= ? AND d.deleted_at IS NULL`,
+     WHERE d.org_id=? AND g.org_id=? AND (g.is_sample IS NOT TRUE) AND g.date >= ? AND g.date <= ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`,
     [orgId, orgId, `${taxYear}-01-01`, `${taxYear}-12-31`]
   );
 
@@ -1305,7 +1305,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
   // LYBUNT or their retention, and every one of those reads `gifts` alone.
   const scRows = await query(
     `SELECT sc.id, sc.amount, sc.pct, sc.role, g.id AS gift_id, g.date, g.amount AS gift_amount,
-            dg.id AS giver_id, dg.name AS giver_name,
+            ${require("../../shared/numbers/giftPerson").PERSON_ID("dg", "dg.id")} AS giver_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("dg")} AS giver_name,
             gp.id AS page_id, gp.title AS page_title
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
@@ -1347,12 +1347,12 @@ app.get("/gifts/:id/extras", requireAuth, wrap(async (req, res) => {
   const [g] = await query("SELECT id, donor_id, amount, tribute_type, tribute_donor_id, tribute_name, match_employer_id, match_pledge_id FROM gifts WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!g) return res.status(404).json({ error: "Gift not found" });
   const [soft, notice, match] = await Promise.all([
-    query(`SELECT sc.donor_id, sc.amount, sc.pct, sc.role, d.name FROM gift_soft_credits sc
+    query(`SELECT ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, sc.amount, sc.pct, sc.role, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name FROM gift_soft_credits sc
              JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id
-            WHERE sc.gift_id=? AND sc.org_id=? ORDER BY d.name`, [g.id, orgId]),
+            WHERE sc.gift_id=? AND sc.org_id=? ORDER BY name`, [g.id, orgId]),
     query("SELECT id, status, notify_name, notify_email, notify_address, body FROM tribute_notices WHERE gift_id=? AND org_id=?", [g.id, orgId]),
     g.match_pledge_id ? query(
-      `SELECT p.id, p.amount, p.status, p.due_date, d.name AS employer_name, COALESCE(pp.paid,0) AS paid
+      `SELECT p.id, p.amount, p.status, p.due_date, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS employer_name, COALESCE(pp.paid,0) AS paid
          FROM pledges p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
          LEFT JOIN ${require("../../shared/numbers/pledges").PAID_BY_PLEDGE} pp ON pp.pledge_id = p.id
         WHERE p.id=? AND p.org_id=?`, [orgId, g.match_pledge_id, orgId]) : [],
@@ -1448,7 +1448,7 @@ app.post("/pledges/:id/resend", requireAuth, wrap(async (req, res) => {
   const rows = await query(
     `SELECT p.*, d.name AS donor_name, d.email AS donor_email
      FROM pledges p JOIN donors d ON d.id = p.donor_id
-     WHERE p.id=? AND p.org_id=? AND p.status='open'`,
+     WHERE p.id=? AND p.org_id=? AND p.status='open' AND d.erased_at IS NULL`,
     [req.params.id, req.user.orgId]
   );
   if (!rows.length) return res.status(404).json({ error: "This pledge is not open." });

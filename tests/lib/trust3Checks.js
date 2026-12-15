@@ -27,7 +27,7 @@ async function trust3Checks({ orgId, get, q, agree, diffs, skip, today }) {
       const [h] = await q(`SELECT COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                             WHERE g.org_id = $1 AND g.thanked_at IS NULL AND g.amount > 0
                               AND NOT (COALESCE(g.acknowledgement_sent, false) AND NOT EXISTS (SELECT 1 FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND rc.type = 'gift')) AND g.is_sample IS NOT TRUE AND d.is_sample IS NOT TRUE
-                              AND d.deleted_at IS NULL AND g.date IS NOT NULL AND g.date::text >= $2 AND g.date::text <= $3
+                              AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date::text >= $2 AND g.date::text <= $3
                               AND (g.scheduled_on IS NULL OR g.scheduled_on::text <= $3)
                               AND NOT EXISTS (SELECT 1 FROM gifts r WHERE r.org_id = g.org_id AND r.refund_of = g.id AND -r.amount >= g.amount)
                               AND NOT EXISTS (SELECT 1 FROM thank_you_drafts td WHERE td.org_id = g.org_id AND (td.gift_id = g.id OR g.id = ANY(td.also_gift_ids))
@@ -42,7 +42,7 @@ async function trust3Checks({ orgId, get, q, agree, diffs, skip, today }) {
     const rows = p ? await get(`/figures/gifts/rows?from=${p.from}&to=${p.to}`).catch(() => null) : null;
     agree("trust3 Recent gifts tab: the tab's count and the dialog's total",
       [["the dialog's total", rows ? n(rows.totalRows) : undefined], ["Home's Recent gifts tab", n(rg.gifts)], ["the card's own total", n(rg.n)]]);
-    const nobody = (rg.rows || []).filter(r => !r.donorId).length;
+    const nobody = (rg.rows || []).filter(r => !r.donorId && r.name !== "Anonymous gift").length;   // ERASE-2: an erased person's gift is plain words, with nothing to click
     if (nobody) diffs.push(`trust3 Recent gifts tab: ${nobody} of its rows link to no person, so a click opens the whole Donors list`);
   }
 

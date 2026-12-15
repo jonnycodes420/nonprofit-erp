@@ -52,7 +52,7 @@ function mount(ctx) {
   async function refundOf(orgId, id) {
     const [r] = await query(
       `SELECT r.*, g.amount AS gift_amount, g.donor_id AS gift_donor_id, g.stripe_payment_id AS gift_stripe, g.pledge_id AS gift_pledge_id,
-              d.name AS donor_name, h.created_at AS recorded_at, h.undone_at AS header_undone
+              ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, h.created_at AS recorded_at, h.undone_at AS header_undone
          FROM gifts r JOIN gifts g ON g.id = r.refund_of AND g.org_id = r.org_id
          LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
          LEFT JOIN write_effects h ON h.org_id = r.org_id AND h.parent_kind = 'refund' AND h.parent_id = r.id AND h.kind = 'write'

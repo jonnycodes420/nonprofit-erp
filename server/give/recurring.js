@@ -220,11 +220,11 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
   await expireStaleProposals(orgId);
   const [subs, proposals] = await Promise.all([
     query(
-      `SELECT rs.id, rs.donor_id, rs.amount, rs.interval, rs.status, rs.fund_id,
+      `SELECT rs.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, rs.amount, rs.interval, rs.status, rs.fund_id,
               rs.failure_count, rs.first_failed_at, rs.last_failed_at, rs.dunning_step,
               rs.paused_at, rs.resume_at, rs.canceled_at, rs.recovered_at,
               rs.created_at, rs.current_period_end, rs.stripe_subscription_id, rs.card_brand, rs.card_last4,
-              d.name AS donor_name, d.email AS donor_email, (d.deleted_at IS NOT NULL) AS in_trash,
+              ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.email")} AS donor_email, (d.deleted_at IS NOT NULL) AS in_trash,
               f.name AS fund_name,
               COALESCE(g.total, 0) AS total_given, COALESCE(g.cnt, 0)::int AS linked_gift_count
          FROM recurring_subscriptions rs
@@ -244,7 +244,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
          FROM recurring_proposals p
          JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
          LEFT JOIN fin_funds f ON f.id = p.proposed_fund_id AND f.org_id = p.org_id
-        WHERE p.org_id = ? AND p.status = 'pending'
+        WHERE d.erased_at IS NULL AND p.org_id = ? AND p.status = 'pending'
         ORDER BY p.created_at DESC`,
       [orgId]),
   ]);
@@ -393,7 +393,7 @@ app.get("/recurring/exceptions", requireAuth, wrap(async (req, res) => {
     query(
       `SELECT rs.id, rs.amount, rs.interval, rs.status, rs.last_failed_at, rs.first_failed_at,
               rs.dunning_step, rs.failure_count,
-              rs.donor_id, d.name AS donor_name
+              ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "rs.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
          FROM recurring_subscriptions rs
          JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND d.deleted_at IS NULL
         WHERE rs.org_id = ? AND rs.status IN ('past_due','recovering')
@@ -402,7 +402,7 @@ app.get("/recurring/exceptions", requireAuth, wrap(async (req, res) => {
     // Dunning cadence exhausted and still unresolved — Stripe's own retries
     // are all that's left before customer.subscription.deleted (churn).
     query(
-      `SELECT rs.id, rs.amount, rs.interval, rs.last_failed_at, rs.donor_id, d.name AS donor_name
+      `SELECT rs.id, rs.amount, rs.interval, rs.last_failed_at, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "rs.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
          FROM recurring_subscriptions rs
          JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND d.deleted_at IS NULL
         WHERE rs.org_id = ? AND rs.status = 'recovering' AND rs.next_dunning_at IS NULL
@@ -416,7 +416,7 @@ app.get("/recurring/exceptions", requireAuth, wrap(async (req, res) => {
         ORDER BY p.expires_at ASC`,
       [orgId]),
     query(
-      `SELECT rs.id, rs.amount, rs.interval, rs.created_at, rs.donor_id, d.name AS donor_name
+      `SELECT rs.id, rs.amount, rs.interval, rs.created_at, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "rs.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
          FROM recurring_subscriptions rs
          JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND d.deleted_at IS NULL
         WHERE rs.org_id = ? AND rs.status IN ('active','recovered')`,
@@ -467,7 +467,7 @@ app.get("/recurring/exceptions", requireAuth, wrap(async (req, res) => {
   const stoppedFile = await query(
     `SELECT id, name, imported_sustainer_amount AS amount, imported_sustainer_last_gift AS last_gift, email
        FROM donors
-      WHERE org_id=? AND deleted_at IS NULL AND imported_sustainer IS TRUE
+      WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND imported_sustainer IS TRUE
         AND (COALESCE(tags::text,'') LIKE '%card-failed%' OR COALESCE(tags::text,'') LIKE '%stale-frequency%'
              OR (imported_sustainer_last_gift IS NOT NULL AND imported_sustainer_last_gift < ?))
       ORDER BY imported_sustainer_amount DESC NULLS LAST LIMIT 500`, [orgId, stoppedCutoff]);
@@ -510,7 +510,7 @@ app.get("/recurring/unlinked", requireAuth, wrap(async (req, res) => {
             rc.sent_at, rc.reconnected_at
        FROM donors d
        LEFT JOIN reconnect_sends rc ON rc.org_id=d.org_id AND rc.donor_id=d.id
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.imported_sustainer IS TRUE
+      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.imported_sustainer IS TRUE
       ORDER BY (d.imported_sustainer_last_gift < ?) DESC, d.imported_sustainer_amount DESC NULLS LAST`,
     [orgId, stopCutoff]);
   const monthsBetween = (a, b) => {
@@ -1125,7 +1125,7 @@ app.get("/recurring/health", requireAuth, wrap(async (req, res) => {
     // cap, so Home can render a person to call instead of a figure to worry
     // about. Not a new metric: a count that finally says who.
     atRisk: await query(
-      `SELECT rs.id, rs.donor_id, d.name AS donor_name, d.kind, rs.amount, rs.interval,
+      `SELECT rs.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "rs.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, d.kind, rs.amount, rs.interval,
               rs.status, rs.first_failed_at
          FROM recurring_subscriptions rs
          JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id
@@ -1167,7 +1167,7 @@ app.get("/recurring/recovery", requireAuth, wrap(async (req, res) => {
   const [failedRows, recoveredRows] = await Promise.all([
     query(
       `SELECT DISTINCT ON (rs.id)
-              rs.id, rs.donor_id, d.name AS donor_name, rs.amount, rs.interval, rs.status,
+              rs.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "rs.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, rs.amount, rs.interval, rs.status,
               rs.first_failed_at, rs.last_failed_at, rs.failure_count
          FROM payment_recovery_events pre
          JOIN recurring_subscriptions rs
@@ -1179,7 +1179,7 @@ app.get("/recurring/recovery", requireAuth, wrap(async (req, res) => {
       [orgId, yearStart]),
     query(
       `SELECT DISTINCT ON (rs.id)
-              rs.id, rs.donor_id, d.name AS donor_name, rs.amount, rs.interval, rs.status,
+              rs.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "rs.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, rs.amount, rs.interval, rs.status,
               rs.recovered_at, pre.created_at AS recovered_event_at
          FROM payment_recovery_events pre
          JOIN recurring_subscriptions rs
@@ -1198,7 +1198,7 @@ app.get("/recurring/recovery", requireAuth, wrap(async (req, res) => {
   const giftRows = recoveredIds.length
     ? await query(
         `SELECT g.id, g.date, g.amount, g.cover_fee_amount, g.processor_fee_amount,
-                g.processor_fee_source, g.donor_id, d.name AS donor_name,
+                g.processor_fee_source, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "g.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name,
                 g.recurring_subscription_id
            FROM gifts g
            JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id

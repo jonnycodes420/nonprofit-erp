@@ -501,7 +501,7 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
   try {
     // FIX-45: never a demo org's or a sample person's card (orgSendsSql).
     const rows = await query(
-      `SELECT rs.*, d.name AS donor_name, d.email AS donor_email
+      `SELECT rs.*, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, d.email AS donor_email
        FROM recurring_subscriptions rs
        JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id
        JOIN orgs o ON o.id = rs.org_id
@@ -628,7 +628,7 @@ async function expiringCardRows(orgId, { today = new Date() } = {}) {
   const next = m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
   const periods = [cardPeriod(y, m), cardPeriod(next.y, next.m)];
   return await query(
-    `SELECT rs.*, d.name AS donor_name, d.email AS donor_email
+    `SELECT rs.*, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, d.email AS donor_email
        FROM recurring_subscriptions rs JOIN donors d ON d.id = rs.donor_id
       WHERE rs.org_id = ? AND rs.status IN ('active','past_due','recovering')
         AND rs.card_exp_year IS NOT NULL AND rs.card_exp_month IS NOT NULL

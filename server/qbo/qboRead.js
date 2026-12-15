@@ -466,7 +466,7 @@ async function summarize(orgId, runId, extra = {}) {
 // The lines a person reads on the review screen, by bucket.
 async function runLines(orgId, runId, bucket, limit = 200) {
   const rows = await query(
-    `SELECT l.*, d.name AS donor_name, f.name AS fund_name, md.name AS matched_donor_name,
+    `SELECT l.*, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, f.name AS fund_name, ${require("../../shared/numbers/giftPerson").PERSON_NAME("md")} AS matched_donor_name,
             mg.date AS matched_date, COALESCE(ms.display_name, ms.provider) AS matched_source, mg.payment_method AS matched_method
        FROM qbo_read_lines l
        LEFT JOIN donors d ON d.id = l.donor_id AND d.org_id = l.org_id

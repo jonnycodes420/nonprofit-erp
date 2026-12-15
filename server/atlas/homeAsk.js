@@ -101,7 +101,7 @@ async function nameAnswer(req, typed, { query }) {
   if (!words) return null;
   const orgId = req.user.orgId, vis = require("../auth/portfolio").visibleSql(req, "d");
   const like = `%${String(words).replace(/[\\%_]/g, m => "\\" + m)}%`;
-  const all = await query(`SELECT d.id, d.name FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.name ILIKE ?${vis.sql} LIMIT 200`, [orgId, like, ...vis.args]);
+  const all = await query(`SELECT d.id, d.name FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.name ILIKE ?${vis.sql} LIMIT 200`, [orgId, like, ...vis.args]);
   const st = BN.read(typed, all);
   if (!st) return null;
   if (st[0].kind === "bare_name") {

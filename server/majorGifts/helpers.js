@@ -28,7 +28,7 @@ async function openProposalConflict(orgId, donorId, fundId, excludeId) {
   const P = await proposalMod();
   const rows = await query(
     `SELECT o.id, o.donor_id, d.name AS donor_name, d.household_id
-       FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
+       FROM opportunities o JOIN donors d ON d.erased_at IS NULL AND d.id = o.donor_id AND d.org_id = o.org_id
       WHERE o.org_id = ? AND o.proposal_stage = ANY(?::text[]) AND COALESCE(o.fund_id,'') = ?
         AND (d.id = ? OR (?::text IS NOT NULL AND d.household_id = ?))
         AND d.deleted_at IS NULL`,

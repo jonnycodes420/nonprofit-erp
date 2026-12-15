@@ -376,7 +376,7 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
   });
   const recent = await query(
     `SELECT s.gift_id, s.status, s.qbo_id, s.txn_type, COALESCE(s.synced_at, s.updated_at) AS at, s.created_by_name,
-            g.date, ROUND(g.amount::numeric, 2) AS amount, d.name AS donor_name
+            g.date, ROUND(g.amount::numeric, 2) AS amount, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
        FROM gift_bookkeeping_syncs s JOIN gifts g ON g.id = s.gift_id AND g.org_id = s.org_id
        LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE s.org_id=? AND s.vendor='quickbooks' AND s.realm_id=? AND s.status IN ('synced','skipped')

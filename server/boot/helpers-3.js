@@ -466,7 +466,7 @@ async function raiseGrantMilestone(orgId, ms, { today }) {
     // pending and is reported rather than silently dropped.
     const [g] = await query(
       `SELECT g.id, g.funder_donor_id, g.program, g.officer_id, g.status,
-              d.name AS funder_name, d.assigned_to, d.assigned_to_name
+              ${require("../../shared/numbers/giftPerson").PERSON_NAME("d", "d.name", "grant")} AS funder_name, d.assigned_to, d.assigned_to_name
          FROM grants g
          LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
                            AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE
@@ -566,7 +566,7 @@ async function grantMoneyRows(orgId, where = "", args = []) {
   return query(
     `SELECT g.id, g.restriction, g.restricted_until, g.fund_id, g.status, g.program,
             g.amount_awarded, g.award_pledge_id,
-            d.name AS funder_name, f.name AS fund_name, f.restricted AS fund_restricted,
+            ${require("../../shared/numbers/giftPerson").PERSON_NAME("d", "d.name", "grant")} AS funder_name, f.name AS fund_name, f.restricted AS fund_restricted,
             ${require("../../shared/numbers/pledges").GRANT_RECEIVED("g")} AS received,   -- NUMBERS-5: money only
             COALESCE((SELECT SUM(s.amount) FROM grant_spend s
                        WHERE s.org_id = g.org_id AND s.grant_id = g.id), 0) AS spent
@@ -911,7 +911,7 @@ async function computeThreadHealth(orgId, { days = 30 } = {}) {
   const outcome = row.outcome_count || 0;
   const [{ n: open } = { n: 0 }] = await query(
     `SELECT COUNT(*)::int AS n FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-      WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL`, [orgId]);
+      WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [orgId]);
   return {
     windowDays: days, open,
     closed: row.closed_count || 0,

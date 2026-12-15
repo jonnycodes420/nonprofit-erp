@@ -32,7 +32,7 @@ const {
 async function resolveFunder(orgId, funderDonorId) {
   const G = await grantShapeMod();
   const [d] = await query(
-    "SELECT id, name, kind, funder_type, funder_ein FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL",
+    "SELECT id, name, kind, funder_type, funder_ein FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL",
     [funderDonorId, orgId]);
   const problem = G.funderProblem(d);
   if (problem) return { ok: false, problem };
@@ -52,7 +52,7 @@ app.get("/funders", requireAuth, wrap(async (req, res) => {
             COALESCE(SUM(CASE WHEN g.status IN ('awarded','reporting','closed') THEN COALESCE(g.amount_awarded, g.amount) END),0) AS awarded_total
        FROM donors d
        LEFT JOIN grants g ON g.funder_donor_id = d.id AND g.org_id = d.org_id AND g.is_sample IS NOT TRUE
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND LOWER(COALESCE(d.kind,'person')) IN ('organisation','organization')
+      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND LOWER(COALESCE(d.kind,'person')) IN ('organisation','organization')
         AND (d.funder_type IS NOT NULL OR g.id IS NOT NULL)
       GROUP BY d.id, d.name, d.funder_type, d.email, d.city, d.state, d.total_giving
       ORDER BY d.name`,
@@ -139,7 +139,7 @@ app.get("/funders/:donorId/grants", requireAuth, wrap(async (req, res) => {
   const funds = await orgFundNamesG(req.user.orgId);
   const officers = await orgOfficerNames(req.user.orgId);
   const rows = await query(
-    `SELECT g.*, d.name AS funder_name, d.funder_type
+    `SELECT g.*, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}, d.funder_type
        FROM grants g JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
       WHERE g.org_id=? AND g.funder_donor_id=? ORDER BY g.created_at DESC`,
     [req.user.orgId, r.funder.id]);
@@ -194,7 +194,7 @@ app.post("/funders/:donorId/grants", requireAuth, requireCrm, checkWriteAccess, 
      fund.fundId, G.sanitizeCycle(req.body.cycleName), officer.officerId, officer.officerName || "",
      G.sanitizeNotes(req.body.notes), actor(req).id, actor(req).name]);
   const [row] = await query(
-    `SELECT g.*, d.name AS funder_name, d.funder_type FROM grants g
+    `SELECT g.*, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}, d.funder_type FROM grants g
        JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id WHERE g.id=?`, [id]);
   res.status(201).json(grantRow({ ...row, status_canonical: G.normalizeStatus(row.status) },
     { funds: await orgFundNamesG(orgId), officers: await orgOfficerNames(orgId) }));
@@ -208,6 +208,7 @@ app.get("/grants/:id/funder-search", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [g] = await query("SELECT id, funder, funder_donor_id FROM grants WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!g) return res.status(404).json({ error: "Grant not found" });
+  if ((await require("../../shared/numbers/giftPerson").hideErasedFunders(query, orgId, [{ ...g }]))[0].funder_donor_id !== g.funder_donor_id) { g.funder = ""; g.funder_donor_id = null; }   // ERASE-2: their typed name went with them
   const text = req.query.q !== undefined ? String(req.query.q).slice(0, 200) : (g.funder || "");
   const results = await FL.searchFunderOrgs({ q: query, r: run }, orgId, text);
   const typed = text.trim().replace(/\s+/g, " ");

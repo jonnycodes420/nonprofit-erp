@@ -514,7 +514,7 @@ const STEPS = {
       const more = await query(`SELECT x.id, x.name, x.last, x.cents FROM (
           SELECT d.id, d.name, LEFT(${N.lastGift.LAST_DATE("d")}, 10) AS last, ROUND(${N.lifetime.LIFETIME("d")} * 100)::bigint AS cents
             FROM donors d
-           WHERE d.org_id=? AND d.deleted_at IS NULL AND COALESCE(d.deceased,false)=false AND COALESCE(d.do_not_contact,false)=false) x
+           WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(d.deceased,false)=false AND COALESCE(d.do_not_contact,false)=false) x
          WHERE x.last < ? AND x.last >= ?
          ORDER BY x.cents DESC LIMIT 10`, [ctx.orgId, `${yr}-01-01`, `${yr - 1}-01-01`]);
       for (const m of more) {
@@ -657,7 +657,7 @@ async function finishReadout(orgId, r, call, today) {
   const pushStep = (step, open) => { const x = res(step); if (!x.unticked) push(step, x.sentence, open); };
   // FIX-55: the people and gifts are what her imports from the plan brought
   // in (each with its own receipt and Undo), read from the database.
-  const [held] = await query(`SELECT (SELECT COUNT(*)::int FROM donors WHERE org_id=? AND deleted_at IS NULL) AS people,
+  const [held] = await query(`SELECT (SELECT COUNT(*)::int FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL) AS people,
       (SELECT COUNT(*)::int FROM gifts g WHERE g.org_id=? AND ${NM.GIFT("g")}) AS gifts, (SELECT ${NM.MONEY_CENTS("g")} FROM gifts g WHERE g.org_id=?) AS cents`, [orgId, orgId, orgId]);
   const imp = { donors: Number(held.people) || 0, gifts: Number(held.gifts) || 0, cents: Number(held.cents) || 0 };
   if (imp.donors) push("import", `${plural(imp.donors, "person", "people")} and ${plural(imp.gifts, "gift", "gifts")} (${dollars(imp.cents)}) are in Steward, from the files you imported. Each import has its own receipt and Undo.`, { kind: "import" });

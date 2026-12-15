@@ -77,6 +77,9 @@ const cardOut = c => ({
 // HOME-4: Home has no Drift section, so the deck carries Drift's people
 // (insights.js withDrift) and Drift's counts for the chip under it. Drift's
 // list is GET /drift's own answer, read in this process as the person asking.
+// ERASE-2: a stored deck never names someone erased since (server/insights/erasedMoves.js).
+const EM = require("../server/insights/erasedMoves");
+const noErased = async (req, result) => EM.withoutErased(result, await EM.erasedIds(query, req.user.orgId));
 async function deckWithDrift(req, deck, asOf) {
   let drift = null;
   try {
@@ -111,7 +114,7 @@ async function deckFor(req) {
   const asOf = await asOfFor(req);
   const got = await D.insightsDeck(req.user.orgId, asOf, { explicitDay: explicitDay(req) });
   if (got.preparing) return { asOf, preparing: true };
-  const deck = require("../server/insights/actionWhy").fillWhy(await deckWithDrift(req, got.result.deck, asOf));
+  const deck = require("../server/insights/actionWhy").fillWhy(await deckWithDrift(req, (await noErased(req, got.result)).deck, asOf));
   // LOAD-2: the giving units of the people on the deck, from their parts, not every unit in the org.
   const ids = [...new Set((deck.tabs || []).flatMap(t => (t.moves || []).flatMap(m => [m.lead, ...(m.ids || [])])))].filter(Boolean);
   const of = ids.length ? (await D.insightsForPeople(req.user.orgId, asOf, ids, { explicitDay: explicitDay(req) })).result : null;
@@ -127,7 +130,7 @@ app.get("/insights", requireAuth, wrap(async (req, res) => {
   // INSIGHTS-2: none stored yet: the panel says so; nothing else waits.
   if (got.preparing) return res.json({ asOf, preparing: true, stale: false, sentence: got.sentence, cards: [],
     ladder: [], stats: {}, deck: req.query.view === "first" ? undefined : { tabs: [], preparing: true } });
-  const r = got.result;
+  const r = await noErased(req, got.result);
   const first = req.query.view === "first";
   // HOME-4: ?view=deck is Home's: the deck without the cards (the cards are
   // most of the bytes, and Home reads them only when a panel opens).

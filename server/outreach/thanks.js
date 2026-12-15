@@ -461,7 +461,7 @@ app.get("/milestone-drafts", requireAuth, wrap(async (req, res) => {
     `SELECT md.*, d.name AS donor_name, d.email AS donor_email, ${require("../../shared/numbers/lifetime").LIFETIME("d")} AS donor_total_giving
      FROM milestone_drafts md
      JOIN donors d ON d.id = md.donor_id AND d.org_id = md.org_id
-     WHERE md.org_id = ? AND md.status = ?
+     WHERE d.erased_at IS NULL AND md.org_id = ? AND md.status = ?
      ORDER BY md.created_at DESC`,
     [req.user.orgId, status]
   );

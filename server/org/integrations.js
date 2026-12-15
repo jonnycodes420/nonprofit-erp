@@ -270,12 +270,12 @@ app.get("/api/v1/me", apiLimiter, requireApiKey, wrap(async (req, res) => {
 }));
 app.get("/api/v1/people", apiLimiter, requireApiKey, requireScope("read:people"), wrap(async (req, res) => {
   const { limit, offset } = apiPage(req.query);
-  const rows = await query(`SELECT ${API_PERSON_COLS} FROM donors WHERE org_id=? AND deleted_at IS NULL
+  const rows = await query(`SELECT ${API_PERSON_COLS} FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL
                              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, [req.apiKey.orgId, limit, offset]);
   res.json({ data: rows.map(apiPerson), limit, offset });
 }));
 app.get("/api/v1/people/:id", apiLimiter, requireApiKey, requireScope("read:people"), wrap(async (req, res) => {
-  const [d] = await query(`SELECT ${API_PERSON_COLS} FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [req.params.id, req.apiKey.orgId]);
+  const [d] = await query(`SELECT ${API_PERSON_COLS} FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [req.params.id, req.apiKey.orgId]);
   if (!d) return res.status(404).json({ error: "Not found" });
   res.json({ data: apiPerson(d) });
 }));
@@ -426,7 +426,7 @@ app.post("/api/v1/people", apiLimiter, requireApiKey, requireScope("write:people
   // is on email within this org, which is the same rule the importer uses.
   if (email) {
     const [existing] = await query(
-      `SELECT id FROM donors WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL LIMIT 1`, [orgId, email]);
+      `SELECT id FROM donors WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL AND erased_at IS NULL LIMIT 1`, [orgId, email]);
     if (existing) {
       await run(`UPDATE donors SET name=COALESCE(NULLIF(?, ''), name), phone=COALESCE(?, phone),
                         city=COALESCE(?, city), state=COALESCE(?, state), zip=COALESCE(?, zip)
@@ -461,7 +461,7 @@ app.post("/api/v1/gifts", apiLimiter, requireApiKey, requireScope("write:gifts")
   if (!personId) return res.status(422).json({ error: "invalid_request", message: "A gift needs a personId." });
   if (!Number.isFinite(amount) || amount <= 0) return res.status(422).json({ error: "invalid_request", message: "A gift needs a positive amount." });
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(422).json({ error: "invalid_request", message: "A gift needs a date as YYYY-MM-DD." });
-  const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [personId, orgId]);
+  const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [personId, orgId]);
   if (!d) return res.status(404).json({ error: "not_found", message: "Steward has no such person for this organization." });
 
   // IDEMPOTENT BY THE CALLER'S OWN KEY. An integration that retries after a
@@ -493,7 +493,7 @@ app.post("/api/v1/notes", apiLimiter, requireApiKey, requireScope("write:notes")
   const personId = String(req.body?.personId || "").trim();
   const note = String(req.body?.note || "").trim().slice(0, 4000);
   if (!personId || !note) return res.status(422).json({ error: "invalid_request", message: "A note needs a personId and a note." });
-  const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [personId, orgId]);
+  const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [personId, orgId]);
   if (!d) return res.status(404).json({ error: "not_found", message: "Steward has no such person for this organization." });
   const type = ["call", "meeting", "email", "note"].includes(String(req.body?.type)) ? req.body.type : "note";
   const id = newId("int");
@@ -531,7 +531,7 @@ app.get("/custom-fields/kept-raw", requireAuth, requireAdmin, wrap(async (req, r
   const defs = await loadCfDefs("donor", orgId, {});
   const byKey = new Map(defs.map(d => [d.key, d]));
   const rows = await query(
-    "SELECT id, name, custom_fields FROM donors WHERE org_id=? AND deleted_at IS NULL AND custom_fields IS NOT NULL", [orgId]);
+    "SELECT id, name, custom_fields FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND custom_fields IS NOT NULL", [orgId]);
   const keptRaw = [];
   for (const r of rows) {
     let cf = r.custom_fields;
@@ -554,7 +554,7 @@ app.put("/custom-fields/kept-raw/:donorId", requireAuth, requireAdmin, checkWrit
   const orgId = req.user.orgId;
   const { key, value } = req.body || {};
   if (!key) return res.status(400).json({ error: "key required" });
-  const [donor] = await query("SELECT id, custom_fields FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.donorId, orgId]);
+  const [donor] = await query("SELECT id, custom_fields FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [req.params.donorId, orgId]);
   if (!donor) return res.status(404).json({ error: "donor not found" });
   const v = await validateCustomFields("donor", orgId, { [key]: value });
   if (!v.ok) return res.status(422).json({ error: "invalid value", details: v.errors });
@@ -866,7 +866,7 @@ app.post("/settings/inbound-email/assign", requireAuth, checkWriteAccess, wrap(a
   const { id, donorId } = req.body || {};
   const rows = await query("SELECT * FROM inbound_email_unmatched WHERE id = ? AND org_id = ?", [String(id || ""), req.user.orgId]);
   if (!rows.length) return res.status(404).json({ error: "Not found" });
-  const donors = await query("SELECT id FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL", [String(donorId || ""), req.user.orgId]);
+  const donors = await query("SELECT id FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL", [String(donorId || ""), req.user.orgId]);
   if (!donors.length) return res.status(404).json({ error: "Not found" });
   const m = rows[0];
   const iid = newId("int");

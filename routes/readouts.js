@@ -116,7 +116,7 @@ app.post("/readouts/:id/lines/:kind/act", requireAuth, checkWriteAccess, wrap(as
   const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
   const ids = [...new Set((line.rows || []).map(x => x.donorId))];
   const people = ids.length ? await query(
-    `SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL
+    `SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL AND erased_at IS NULL
         AND deceased IS NOT TRUE AND do_not_contact IS NOT TRUE`, [orgId, ids]) : [];
   const nameOf = Object.fromEntries(people.map(p => [p.id, p.name]));
   const made = [];

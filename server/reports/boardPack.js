@@ -450,7 +450,7 @@ app.post("/reports/board", requireAuth, wrap(async (req, res) => {
   console.log("[board-report] step 3: fetching core data...");
   const [org, allDonors, allGrants, allTasks, allCampaigns] = await Promise.all([
     query("SELECT * FROM orgs WHERE id = ?", [orgId]).then(r => r[0]),
-    query("SELECT id,name,total_giving,stage,created_at FROM donors WHERE org_id = ? AND deleted_at IS NULL", [orgId]),
+    query("SELECT id,name,total_giving,stage,created_at FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL", [orgId]),
     query("SELECT * FROM grants WHERE org_id = ?", [orgId]),
     query("SELECT done,due FROM tasks WHERE org_id = ? AND voided_at IS NULL", [orgId]),
     query("SELECT * FROM campaigns WHERE org_id = ?", [orgId]),

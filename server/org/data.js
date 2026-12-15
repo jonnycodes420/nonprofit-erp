@@ -388,7 +388,7 @@ app.get("/org/export", requireAuth, requireAdmin, wrap(async (req, res) => {
     query(`SELECT * FROM donors WHERE org_id=? AND deleted_at IS NULL AND ${ERASED.NOT_ERASED("")} ORDER BY name`, [orgId]),   // SAFE-8: an erased person is in no export
     query("SELECT g.*, " + GIFT_PERSON.PERSON_NAME("d") + " as donor_name FROM gifts g LEFT JOIN donors d ON d.id=g.donor_id WHERE g.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC", [orgId]),
     query("SELECT pg.*, " + GIFT_PERSON.PERSON_NAME("d") + " as donor_name FROM planned_gifts pg LEFT JOIN donors d ON d.id=pg.donor_id WHERE pg.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY pg.created_at DESC", [orgId]),
-    query("SELECT * FROM grants WHERE org_id=? ORDER BY deadline", [orgId]),
+    query("SELECT * FROM grants WHERE org_id=? ORDER BY deadline", [orgId]).then(gs => GIFT_PERSON.hideErasedFunders(query, orgId, gs)),
     query(`SELECT * FROM fin_transactions WHERE org_id=? AND ${require("../../shared/numbers/money").LEDGER_NOT_TRASHED("fin_transactions")} ORDER BY date DESC NULLS LAST`, [orgId]),   // TRASH-1; HONEST-8: a scheduled gift's row is still exported
     query("SELECT * FROM events WHERE org_id=? ORDER BY date DESC NULLS LAST", [orgId]),
     query("SELECT ea.*, d.name as donor_name, e.name as event_name FROM event_attendees ea LEFT JOIN donors d ON d.id=ea.donor_id LEFT JOIN events e ON e.id=ea.event_id WHERE ea.org_id=? AND (d.id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) ORDER BY ea.created_at DESC", [orgId]),
@@ -417,7 +417,7 @@ app.get("/org/export", requireAuth, requireAdmin, wrap(async (req, res) => {
     gifts: giftsEnriched,
     planned_gifts: pledges,
     grants,
-    transactions: txns,
+    transactions: txns.map(t => (t.vendor_donor === GIFT_PERSON.STORED_ERASED_NAME ? { ...t, vendor_donor: GIFT_PERSON.ANON_GIFT, donor_id: null } : t)),   // ERASE-2
     events,
     event_attendees: attendees,
     campaigns,
@@ -489,7 +489,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
     query(`SELECT * FROM donors WHERE org_id=? AND deleted_at IS NULL AND ${ERASED.NOT_ERASED("")} ORDER BY name`, [orgId]),
     query(`SELECT g.*, ${GIFT_PERSON.PERSON_NAME("d")} AS donor_name, ${GIFT_PERSON.PERSON_FIELD("d", "d.email")} AS donor_email,
              f.name AS fund_name, COALESCE(c.name, g.campaign) AS campaign_name,
-             gp.title AS giving_page_title, pf.name AS peer_fundraiser_name,
+             gp.title AS giving_page_title, CASE WHEN pf.id IS NULL THEN NULL ELSE ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} END AS peer_fundraiser_name,
              ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked,   -- THANKS-1
              ${require("../../shared/numbers/ledgerStatus").FILE_KIND("g", "d")} AS file_kind   -- HONEST-7 item 3
            FROM gifts g
@@ -502,7 +502,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
     query(`SELECT i.*, d.name AS donor_name, d.email AS donor_email, i.metadata->>'direction' AS direction
            FROM interactions i LEFT JOIN donors d ON d.id=i.donor_id
            WHERE i.org_id=? AND (d.id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) ORDER BY i.date DESC NULLS LAST`, [orgId]),
-    query("SELECT * FROM grants WHERE org_id=? ORDER BY deadline", [orgId]),
+    query("SELECT * FROM grants WHERE org_id=? ORDER BY deadline", [orgId]).then(gs => GIFT_PERSON.hideErasedFunders(query, orgId, gs)),
     query(`SELECT p.*, ${GIFT_PERSON.PERSON_NAME("d")} AS donor_name, ${GIFT_PERSON.PERSON_FIELD("d", "d.email")} AS donor_email
            FROM pledges p LEFT JOIN donors d ON d.id=p.donor_id
            WHERE p.org_id=? AND (d.id IS NULL OR d.deleted_at IS NULL) ORDER BY p.due_date`, [orgId]),
@@ -515,7 +515,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
            WHERE gp.org_id=? ORDER BY gp.created_at DESC`, [orgId]),
     // Explicit column list — edit_token is a supporter's own credential and
     // never leaves the system (same rule as the admin fundraiser routes).
-    query(`SELECT pf.id, pf.name, pf.email, pf.slug, pf.personal_goal_amount, pf.story, pf.status, pf.created_at,
+    query(`SELECT pf.id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.email, pf.slug, pf.personal_goal_amount, pf.story, pf.status, pf.created_at,
              gp.title AS giving_page_title
            FROM peer_fundraisers pf LEFT JOIN giving_pages gp ON gp.id=pf.giving_page_id
            WHERE pf.org_id=? ORDER BY pf.created_at DESC`, [orgId]),

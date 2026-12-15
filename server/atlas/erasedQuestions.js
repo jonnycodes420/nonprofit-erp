@@ -67,7 +67,10 @@ async function questionsWithoutErased(query, orgId, memos) {
 // Bell lines (atlas_actions rows) that name an erased person, by row id: a Set of ids to leave out.
 async function erasedLineIds(query, orgId, rows) {
   const erased = await erasedSet(query, orgId, rows.map(r => r.donor_id));
-  return new Set(rows.filter(r => r.donor_id && erased.has(r.donor_id)).map(r => r.id));
+  // ERASE-2: an answer kept as a line ("Your top 10 donors gave …; <stored name> gave the most") names no donor_id; its
+  // words were frozen, so it goes by the name an erased record is stored under.
+  const { STORED_ERASED_NAME } = require("../../shared/numbers/giftPerson");
+  return new Set(rows.filter(r => (r.donor_id && erased.has(r.donor_id)) || String(r.line || "").includes(STORED_ERASED_NAME)).map(r => r.id));
 }
 
 // The bell's lists (atlas_actions rows), each left without the lines about an erased person, in place.

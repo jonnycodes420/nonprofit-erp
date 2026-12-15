@@ -442,7 +442,7 @@ app.get("/proposals", requireAuth, wrap(async (req, res) => {
   if (req.query.open === "1") { where.push("o.proposal_stage = ANY(?::text[])"); args.push(P.OPEN_STAGE_KEYS); }
   const rows = await query(
     `SELECT o.*, to_char(o.expected_close,'YYYY-MM-DD') AS expected_close_civil, d.name AS donor_name FROM opportunities o
-       JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
+       JOIN donors d ON d.erased_at IS NULL AND d.id = o.donor_id AND d.org_id = o.org_id
       WHERE ${where.join(" AND ")}`, args);
   const funds = await orgFundNames(orgId);
   const all = rows.map(r => proposalRow(r, funds));

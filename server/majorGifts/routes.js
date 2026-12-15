@@ -504,7 +504,7 @@ app.get("/portfolio/unassigned-prospects", requireAuth, wrap(async (req, res) =>
   const rows = await query(
     `SELECT id, name, email, kind, total_giving, gift_count, last_gift_date, stage, suggested_stage
        FROM donors
-      WHERE org_id=? AND deleted_at IS NULL AND assigned_to IS NULL
+      WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND assigned_to IS NULL
         AND pending_assignee_invite_id IS NULL
         AND is_sample IS NOT TRUE AND COALESCE(deceased,false) = false
         AND round(COALESCE(total_giving,0)::numeric * 100) >= ?
@@ -512,7 +512,7 @@ app.get("/portfolio/unassigned-prospects", requireAuth, wrap(async (req, res) =>
       LIMIT ?`, [orgId, thresholdCents, limit]);
   const [c] = await query(
     `SELECT COUNT(*)::int AS n FROM donors
-      WHERE org_id=? AND deleted_at IS NULL AND assigned_to IS NULL
+      WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND assigned_to IS NULL
         AND pending_assignee_invite_id IS NULL
         AND is_sample IS NOT TRUE AND COALESCE(deceased,false) = false
         AND round(COALESCE(total_giving,0)::numeric * 100) >= ?`, [orgId, thresholdCents]);
@@ -699,11 +699,11 @@ app.get("/major-gifts/dashboard", requireAuth, wrap(async (req, res) => {
                                     THEN round(o.target_amount::numeric * 100) * o.probability / 100 END),0) AS weighted_cents,
                   COUNT(o.probability)::int AS with_prob
              FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-            WHERE o.org_id=? AND d.deleted_at IS NULL
+            WHERE o.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
             GROUP BY o.proposal_stage`, [orgId]),
     query(`SELECT COUNT(*)::int AS n, COALESCE(SUM(o.target_amount),0) AS amt
              FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-            WHERE o.org_id=? AND d.deleted_at IS NULL AND o.proposal_stage = ANY(?::text[])
+            WHERE o.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND o.proposal_stage = ANY(?::text[])
               AND o.expected_close >= ?::date AND o.expected_close <= ?::date`,
       [orgId, P.OPEN_STAGE_KEYS, qtr.start, qtr.end]),
     // ASKED THIS YEAR is about reaching the stage, so it reads the stage-change
@@ -711,7 +711,7 @@ app.get("/major-gifts/dashboard", requireAuth, wrap(async (req, res) => {
     // opened in July as an ask made in July, which it is not.
     query(`SELECT COUNT(DISTINCT o.id)::int AS n, COALESCE(SUM(o.target_amount),0) AS amt
              FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-            WHERE o.org_id=? AND d.deleted_at IS NULL
+            WHERE o.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
               AND o.proposal_stage IN ('asked','committed','declined','stewarding')
               AND ${inOrgDays("COALESCE(o.updated_at, o.created_at)", "o.org_id", "?", "?")}`, [orgId, fy.start, fy.end]),
     // HONEST-6 item 4: what people said yes to this fiscal year is one sum (shared/numbers/pipeline.js), the board's too.
@@ -719,7 +719,7 @@ app.get("/major-gifts/dashboard", requireAuth, wrap(async (req, res) => {
     // Conversations logged THIS MONTH, per officer, from who logged them.
     query(`SELECT COALESCE(NULLIF(i.logged_by_name,''),'(not recorded)') AS who, COUNT(*)::int AS n
              FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id
-            WHERE i.org_id=? AND d.deleted_at IS NULL AND i.is_sample IS NOT TRUE
+            WHERE i.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND i.is_sample IS NOT TRUE
               AND i.type = ANY(ARRAY['call','meeting','email','ask','stewardship'])
               AND i.date >= ? AND i.date <= ?
             GROUP BY 1 ORDER BY 2 DESC`, [orgId, mon.start, mon.end]),
@@ -729,15 +729,15 @@ app.get("/major-gifts/dashboard", requireAuth, wrap(async (req, res) => {
                   COUNT(*)::int AS open_n,
                   COUNT(*) FILTER (WHERE t.due_date < ?)::int AS overdue_n
              FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-            WHERE t.org_id=? AND t.closed_at IS NULL AND d.deleted_at IS NULL
+            WHERE t.org_id=? AND t.closed_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
               AND (t.snoozed_until IS NULL OR t.snoozed_until <= ?)
             GROUP BY 1 ORDER BY 2 DESC`, [today, orgId, today]),
     query("SELECT COUNT(*)::int AS n FROM users WHERE org_id=?", [orgId]),
     query(`SELECT COUNT(*)::int AS n FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-            WHERE o.org_id=? AND d.deleted_at IS NULL`, [orgId]),
+            WHERE o.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [orgId]),
     // HOME-7: how many people the open asks are with (Home's Major gifts card reads this tile)
     query(`SELECT COUNT(DISTINCT o.donor_id)::int AS n FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-            WHERE o.org_id=? AND d.deleted_at IS NULL AND o.proposal_stage = ANY(?::text[])`, [orgId, P.OPEN_STAGE_KEYS]),
+            WHERE o.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND o.proposal_stage = ANY(?::text[])`, [orgId, P.OPEN_STAGE_KEYS]),
   ]);
 
   const byStage = P.PROPOSAL_STAGES.map(s => {
@@ -804,9 +804,9 @@ app.get("/pipeline/officer-activity", requireAuth, wrap(async (req, res) => {
   const moves = await query(
     `SELECT officer_id, COUNT(*)::int AS cnt FROM moves WHERE org_id=? AND ${inOrgDays("created_at", "org_id", "?", "?")} GROUP BY officer_id`, [orgId, from, to]);
   const asks = await query(
-    `SELECT officer_id, COUNT(*)::int AS cnt, COALESCE(SUM(target_amount),0) AS amt FROM opportunities WHERE org_id=? AND ${inOrgDays("created_at", "org_id", "?", "?")} GROUP BY officer_id`, [orgId, from, to]);
+    `SELECT officer_id, COUNT(*)::int AS cnt, COALESCE(SUM(target_amount),0) AS amt FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND ${inOrgDays("created_at", "org_id", "?", "?")} GROUP BY officer_id`, [orgId, from, to]);
   const won = await query(
-    `SELECT officer_id, COUNT(*)::int AS cnt, COALESCE(SUM(gift_amount),0) AS amt FROM opportunities WHERE org_id=? AND status='won' AND ${inOrgDays("closed_at", "org_id", "?", "?")} GROUP BY officer_id`, [orgId, from, to]);
+    `SELECT officer_id, COUNT(*)::int AS cnt, COALESCE(SUM(gift_amount),0) AS amt FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND status='won' AND ${inOrgDays("closed_at", "org_id", "?", "?")} GROUP BY officer_id`, [orgId, from, to]);
   const mv = Object.fromEntries(moves.map(r => [r.officer_id, r.cnt]));
   const ak = Object.fromEntries(asks.map(r => [r.officer_id, r]));
   const wn = Object.fromEntries(won.map(r => [r.officer_id, r]));

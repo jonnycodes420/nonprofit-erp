@@ -102,7 +102,7 @@ app.get("/peer-fundraisers/manage/:token", fundraiserManageLimiter, wrap(async (
   // READ. A first name and an amount, and only where the donor said so.
   // There is no email column in this SELECT and there is not going to be one.
   const rows = await query(
-    `SELECT g.id, g.amount::float AS amount, g.date, g.show_name_to_fundraiser AS show_name, d.name AS donor_name
+    `SELECT g.id, g.amount::float AS amount, g.date, g.show_name_to_fundraiser AS show_name, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
        FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.peer_fundraiser_id = ? AND g.amount > 0
       ORDER BY g.date DESC NULLS LAST, g.created_at DESC LIMIT 200`, [f.id]);
@@ -123,7 +123,7 @@ app.get("/peer-fundraisers/manage/:token", fundraiserManageLimiter, wrap(async (
       [f.team_id, f.org_id]);
     if (t) {
       const members = await query(
-        `SELECT pf.id, pf.name, pf.slug,
+        `SELECT pf.id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.slug,
                 COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND amount > 0 AND ${NOT_DELETED("gifts")}), 0)::float AS raised
            FROM peer_fundraisers pf
           WHERE pf.team_id = ? AND pf.org_id = ? AND pf.status = 'active'
@@ -217,7 +217,7 @@ app.get("/giving-pages/:id/fundraisers", requireAuth, wrap(async (req, res) => {
   const pageRows = await query("SELECT id FROM giving_pages WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!pageRows.length) return res.status(404).json({ error: "Not found" });
   const rows = await query(
-    `SELECT pf.id, pf.giving_page_id, pf.name, pf.email, pf.slug, pf.personal_goal_amount, pf.story, pf.image_url, pf.image_meta, pf.status, pf.created_at, pf.updated_at,
+    `SELECT pf.id, pf.giving_page_id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.email, pf.slug, pf.personal_goal_amount, pf.story, pf.image_url, pf.image_meta, pf.status, pf.created_at, pf.updated_at,
        COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${NOT_DELETED("gifts")}), 0) AS raised_amount
      FROM peer_fundraisers pf WHERE pf.giving_page_id=? AND pf.org_id=? ORDER BY raised_amount DESC, pf.created_at DESC`,
     [req.params.id, req.user.orgId]
@@ -326,7 +326,7 @@ app.get("/giving-pages/:id/p2p", requireAuth, wrap(async (req, res) => {
        FROM gifts WHERE org_id=? AND giving_page_id=? AND amount > 0`, [orgId, pg.id]);
 
   const fundraisers = await query(
-    `SELECT pf.id, pf.name, pf.slug, pf.status, pf.team_id, pf.person_id, pf.personal_goal_amount,
+    `SELECT pf.id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.slug, pf.status, pf.team_id, CASE WHEN ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("pf.person_id")} THEN pf.person_id END AS person_id, pf.personal_goal_amount,
             pf.email, pf.story, pf.image_url,
             t.name AS team_name,
             COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id=pf.id AND amount > 0),0)::float AS raised,
@@ -409,7 +409,7 @@ app.put("/peer-fundraisers/:id", requireAuth, requireAdmin, checkWriteAccess, wr
   if (imageUrl !== undefined && imageUrl && (String(imageUrl).length > 2000 || !/^https:\/\//i.test(String(imageUrl)))) return res.status(400).json({ error: "The photo has to be an https:// address." });
   if (personalGoalAmount !== undefined && personalGoalAmount !== null && personalGoalAmount !== "" &&
       (!Number.isFinite(parseFloat(personalGoalAmount)) || parseFloat(personalGoalAmount) <= 0)) return res.status(400).json({ error: "Personal goal must be a positive number." });
-  const rows = await query("SELECT * FROM peer_fundraisers WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+  const rows = await query(`SELECT *, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME("peer_fundraisers")} AS shown_name FROM peer_fundraisers WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!rows.length) return res.status(404).json({ error: "Not found" });
   const cur = rows[0];
   if (editing) {
@@ -422,14 +422,14 @@ app.put("/peer-fundraisers/:id", requireAuth, requireAdmin, checkWriteAccess, wr
   }
   if (status !== undefined) await run("UPDATE peer_fundraisers SET status=?, updated_at=NOW() WHERE id=? AND org_id=?", [status, req.params.id, req.user.orgId]);
   const updated = await query(
-    `SELECT pf.id, pf.giving_page_id, pf.name, pf.email, pf.slug, pf.personal_goal_amount, pf.story, pf.image_url, pf.image_meta, pf.status, pf.created_at, pf.updated_at,
+    `SELECT pf.id, pf.giving_page_id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.email, pf.slug, pf.personal_goal_amount, pf.story, pf.image_url, pf.image_meta, pf.status, pf.created_at, pf.updated_at,
        COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${NOT_DELETED("gifts")}), 0) AS raised_amount
      FROM peer_fundraisers pf WHERE pf.id=? AND pf.org_id=?`,
     [req.params.id, req.user.orgId]
   );
   res.json({ ...updated[0],
-    sentence: status === "active" && cur.status === "pending" ? `${cur.name}'s page is approved and public now. It can take gifts.`
-      : status === "archived" ? `${cur.name}'s page is off the public site. Past gifts still count.`
+    sentence: status === "active" && cur.status === "pending" ? `${cur.shown_name}'s page is approved and public now. It can take gifts.`
+      : status === "archived" ? `${cur.shown_name}'s page is off the public site. Past gifts still count.`
       : status === "active" ? `${cur.name}'s page is back up.`
       : `${cur.name}'s page is saved.` });
 }));
@@ -442,12 +442,12 @@ app.put("/peer-fundraisers/:id", requireAuth, requireAdmin, checkWriteAccess, wr
 // donor chose it (donorLine).
 app.get("/peer-fundraisers/:id/gifts", requireAuth, wrap(async (req, res) => {
   const [f] = await query(
-    `SELECT pf.id, pf.name, pf.email, pf.slug, pf.status, pf.person_id, pf.personal_goal_amount, gp.title AS page_title
+    `SELECT pf.id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.email, pf.slug, pf.status, pf.person_id, pf.personal_goal_amount, gp.title AS page_title
        FROM peer_fundraisers pf JOIN giving_pages gp ON gp.id = pf.giving_page_id AND gp.org_id = pf.org_id
       WHERE pf.id=? AND pf.org_id=?`, [req.params.id, req.user.orgId]);
   if (!f) return res.status(404).json({ error: "Not found" });
   const rows = await query(
-    `SELECT g.id, g.donor_id, d.name AS donor_name, to_char(g.date::date,'YYYY-MM-DD') AS date,
+    `SELECT g.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, to_char(g.date::date,'YYYY-MM-DD') AS date,
             ROUND(g.amount::numeric, 2)::float AS amount, g.show_name_to_fundraiser, g.show_name_publicly, g.anonymous
        FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id=? AND g.peer_fundraiser_id=? AND g.amount > 0

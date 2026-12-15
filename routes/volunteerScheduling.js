@@ -381,7 +381,7 @@ app.get("/volunteer-hub/groups", requireAuth, wrap(async (req, res) => {
   await READY;
   const rows = await query(
     `SELECT g.*, (SELECT COUNT(DISTINCT person_id) FROM volunteer_signups su
-                   WHERE su.group_id=g.id AND su.status <> 'cancelled')::int AS people
+                   WHERE su.group_id=g.id AND su.status <> 'cancelled' AND ${require("../shared/numbers/giftPerson").NOT_ERASED_ID("su.person_id")})::int AS people
        FROM volunteer_groups g WHERE g.org_id=? ORDER BY g.name`, [req.user.orgId]);
   res.json({ groups: rows.map(g => ({ id: g.id, name: g.name, kind: g.kind, people: g.people })),
     kinds: VS.GROUP_KINDS,
@@ -2271,7 +2271,7 @@ async function onFileByEmail(orgId, email) {
   // "Gives" is read from the gifts themselves, not the stored total.
   return query(`SELECT d.id, d.name,
                        CASE WHEN EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=d.org_id AND g.donor_id=d.id AND g.amount > 0) THEN 1 ELSE 0 END AS total_giving
-                  FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND LOWER(d.email)=? ORDER BY d.created_at LIMIT 5`, [orgId, String(email || "").toLowerCase()]);
+                  FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND LOWER(d.email)=? ORDER BY d.created_at LIMIT 5`, [orgId, String(email || "").toLowerCase()]);
 }
 // VOL-3 item 3: an approved application whose person is no longer on file. Only such a row
 // may be deleted; a live person's application stays with them (erasing the person takes it).

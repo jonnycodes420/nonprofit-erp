@@ -32,7 +32,7 @@ function register(app, { query, requireAuth, wrap, journeyMod, planMod, orgTime,
     const inIt = await query(
       `SELECT p.id, d.id AS donor_id, d.name, s.label, s.due_date, s.status,
               COALESCE(s.owner_name, p.owner_name) AS owner_name
-         FROM cultivation_plans p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
+         FROM cultivation_plans p JOIN donors d ON d.erased_at IS NULL AND d.id = p.donor_id AND d.org_id = p.org_id
          LEFT JOIN LATERAL (SELECT label, due_date, status, owner_name FROM cultivation_plan_steps x
                              WHERE x.plan_id = p.id AND x.org_id = p.org_id AND x.status IN ('open','pending')
                              ORDER BY x.seq LIMIT 1) s ON true

@@ -175,7 +175,7 @@ app.get("/pos/buys-never-given", requireAuth, wrap(async (req, res) => {
             SUM(s.total_cents)::bigint AS spent_cents,
             MIN(s.occurred_on) AS first_seen, MAX(s.occurred_on) AS last_seen
        FROM pos_sales s JOIN donors d ON d.id = s.person_id AND d.org_id = s.org_id
-      WHERE s.org_id=? AND d.deleted_at IS NULL
+      WHERE s.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
         AND COALESCE(d.total_giving,0) = 0
       GROUP BY d.id, d.name, d.email, d.person_types
       ORDER BY spent_cents DESC LIMIT 200`, [req.user.orgId]);
@@ -369,7 +369,7 @@ app.get("/giving-sources", requireAuth, wrap(async (req, res) => {
   // gift from it still without one, newest first, to choose on the card.
   const askRows = await query(
     `SELECT g.id, g.giving_source_id, g.external_id, g.date::text AS date, ROUND(g.amount::numeric*100)::bigint AS cents,
-            d.name AS donor_name
+            ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
        FROM gifts g JOIN giving_sources s ON s.id = g.giving_source_id AND s.org_id = g.org_id
        LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND s.default_fund_id IS NULL AND s.status <> 'disconnected'

@@ -8,12 +8,13 @@
 "use strict";
 
 const RP = require("../../shared/numbers/recurringPlans");
+const GP = require("../../shared/numbers/giftPerson");   // ERASE-2
 
 // Rows for recurring.csv, newest first. `today`: the org's day (YYYY-MM-DD), which decides an offline plan's standing.
 async function recurringRows(query, orgId, today) {
   return query(
     `SELECT p.id, p.source, p.standing, p.status, p.amount, p.every AS interval, p.monthly, p.failure_count, p.created_at,
-            d.name AS donor_name, d.email AS donor_email,
+            ${GP.PERSON_NAME("d")} AS donor_name, ${GP.PERSON_FIELD("d", "d.email")} AS donor_email,
             rs.first_failed_at, rs.recovered_at, rs.stripe_subscription_id,
             COALESCE(rs.canceled_at, pl.canceled_at) AS canceled_at,
             pl.start_date, pl.end_date, pl.method, pl.created_by_name AS recorded_by

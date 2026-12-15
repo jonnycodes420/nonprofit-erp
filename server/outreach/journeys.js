@@ -130,7 +130,7 @@ app.get("/journeys", requireAuth, wrap(async (req, res) => {
   // controls offer what is on file rather than a list somebody has to type
   // from memory. Read here, once, beside the filters they belong to.
   const stageRows = await query(
-    `SELECT DISTINCT stage FROM donors WHERE org_id=? AND deleted_at IS NULL AND stage IS NOT NULL AND stage <> '' ORDER BY stage`,
+    `SELECT DISTINCT stage FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND stage IS NOT NULL AND stage <> '' ORDER BY stage`,
     [req.user.orgId]).catch(() => []);
   const tagRows = await query(
     `SELECT DISTINCT btrim(tg) AS tag FROM donors d,
@@ -251,7 +251,7 @@ app.get("/journeys/suggest-big-gift", requireAuth, wrap(async (req, res) => {
   const suggested = Math.max(step, Math.round(p90 / step) * step);
   const DDp = await import("../../shared/displayDate.js");
   const rows = await query(
-    `SELECT g.id, g.amount::float amount, g.date, d.id AS donor_id, d.name AS donor_name
+    `SELECT g.id, g.amount::float amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
       WHERE g.org_id=? AND g.amount >= ? AND d.deleted_at IS NULL
       ORDER BY g.amount DESC LIMIT 200`, [orgId, suggested]);
@@ -432,7 +432,7 @@ app.get("/journeys/:id/affects", requireAuth, wrap(async (req, res) => {
     `SELECT d.id, d.name, p.applied_on,
             (SELECT COUNT(*) FROM cultivation_plan_steps s WHERE s.plan_id=p.id AND s.status='pending')::int pending,
             (SELECT MIN(s.due_date) FROM cultivation_plan_steps s WHERE s.plan_id=p.id AND s.status='pending') next_due
-       FROM cultivation_plans p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+       FROM cultivation_plans p JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
       WHERE p.org_id=? AND p.template_id=? AND p.status='active' AND d.deleted_at IS NULL
       ORDER BY d.name LIMIT 500`, [orgId, t.id]);
   const movable = rows.filter(r => Number(r.pending) > 0);
@@ -637,7 +637,7 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
   const newestGift = async (minCents) => (await query(
     `SELECT d.id, d.name, g.date, g.amount FROM donors d
        JOIN gifts g ON g.donor_id=d.id AND g.org_id=d.org_id
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND g.date IS NOT NULL AND g.date <> ''
+      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> ''
         ${minCents ? "AND ROUND(g.amount*100) >= " + Number(minCents) : ""}
       ORDER BY g.date DESC NULLS LAST LIMIT 1`, [orgId]))[0] || null;
 
@@ -645,7 +645,7 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
     const [r] = await query(
       `SELECT d.id, d.name, MIN(g.date) AS date, MAX(g.amount) AS amount
          FROM donors d JOIN gifts g ON g.donor_id=d.id AND g.org_id=d.org_id
-        WHERE d.org_id=? AND d.deleted_at IS NULL AND g.date IS NOT NULL AND g.date <> ''
+        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> ''
         GROUP BY d.id, d.name HAVING COUNT(g.id)=1
         ORDER BY MIN(g.date) DESC LIMIT 1`, [orgId]);
     if (r) { donor = r; from = String(r.date).slice(0, 10);
@@ -667,7 +667,7 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
     const today0 = orgToday(await orgTz(orgId));                 // ORG_TZ_SEAM_OK
     if (J.validMonthDay(Number(tf.month), Number(tf.day))) {
       from = TS.nextYearlyOn(Number(tf.month), Number(tf.day), today0);
-      if (!donor) { const [any] = await query(`SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`, [orgId]); donor = any || null; }
+      if (!donor) { const [any] = await query(`SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL ORDER BY created_at DESC LIMIT 1`, [orgId]); donor = any || null; }
       basis = `${J.firstRunSentence(Number(tf.month), Number(tf.day), today0).replace(/\.$/, "")}`;
     }
   }
@@ -703,7 +703,7 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
   const today = orgToday(await orgTz(orgId));                           // ORG_TZ_SEAM_OK
   const [live] = await query(
     `SELECT p.id, p.applied_on, d.id AS donor_id, d.name
-       FROM cultivation_plans p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+       FROM cultivation_plans p JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
       WHERE p.org_id=? AND p.template_id=? AND p.status='active' AND d.deleted_at IS NULL
       ORDER BY p.applied_on DESC LIMIT 1`, [orgId, t.id]);
   if (live) {
@@ -863,14 +863,14 @@ const JOURNEY_ROW_SQL = {
   onTime: `SELECT DISTINCT d.id, d.name
              FROM cultivation_plan_steps st
              JOIN cultivation_plans p ON p.id=st.plan_id
-             JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+             JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
             WHERE p.org_id=? AND p.template_id=? AND st.status='done'
               AND st.closed_at IS NOT NULL AND ${orgDateOfSql("st.closed_at", orgTzSql("p.org_id"))} <= st.due_date::date
             ORDER BY d.name`,
   late: `SELECT DISTINCT d.id, d.name
            FROM cultivation_plan_steps st
            JOIN cultivation_plans p ON p.id=st.plan_id
-           JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+           JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
           WHERE p.org_id=? AND p.template_id=?
             AND ((st.status='done' AND ${orgDateOfSql("st.closed_at", orgTzSql("p.org_id"))} > st.due_date::date)
                  OR (st.status IN ('open','pending') AND st.due_date::date < ${orgTodaySql(orgTzSql("p.org_id"))}))
@@ -882,7 +882,7 @@ const JOURNEY_ROW_SQL = {
                    ${orgDateOfSql("st.closed_at", orgTzSql("p.org_id"))}::text AS skipped_on
               FROM cultivation_plan_steps st
               JOIN cultivation_plans p ON p.id=st.plan_id
-              JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+              JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
              WHERE p.org_id=? AND p.template_id=? AND st.status='skipped'
              ORDER BY d.name, p.applied_on, st.seq`,
   // DATES-1 · somebody in a yearly-date journey's audience who did not start
@@ -894,7 +894,7 @@ const JOURNEY_ROW_SQL = {
   // A SECOND GIFT WITHIN TWELVE MONTHS OF ENTERING. Not "because of" — after.
   secondGift: `SELECT DISTINCT d.id, d.name, p.applied_on AS entered
                  FROM cultivation_plans p
-                 JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
+                 JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
                 WHERE p.org_id=? AND p.template_id=? AND d.deleted_at IS NULL
                   AND EXISTS (SELECT 1 FROM gifts g
                                WHERE g.donor_id=d.id AND g.org_id=d.org_id

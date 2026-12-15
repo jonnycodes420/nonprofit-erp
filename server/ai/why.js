@@ -240,7 +240,7 @@ async function call(orgId, { user } = {}, deps = {}) {
   const H = await homeNote();
   const ago = d => whenPhrase(H, d, t);
   const people = await query(`SELECT d.id, d.name FROM donors d
-     WHERE d.org_id = ? AND d.deleted_at IS NULL AND COALESCE(d.deceased,false) = false AND COALESCE(d.do_not_contact,false) = false
+     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(d.deceased,false) = false AND COALESCE(d.do_not_contact,false) = false
        AND COALESCE(d.kind,'') <> 'anonymous' AND (d.assigned_to = ? OR d.assigned_to IS NULL OR d.assigned_to = '')
        AND NOT EXISTS (SELECT 1 FROM threads th WHERE th.org_id = d.org_id AND th.donor_id = d.id AND th.closed_at IS NULL)`, [orgId, user || ""]);
   const inScope = new Map(people.map(p => [p.id, p.name]));
@@ -320,7 +320,7 @@ async function call(orgId, { user } = {}, deps = {}) {
     return reason(k, LABEL[k], rs, { phrase: LABEL[k].toLowerCase(), definition: DEF[k] });
   }).filter(r => r.count > 0).sort((a, b) => b.cents - a.cents);
   const atStake = five.reduce((s, x) => s + x.cents, 0);
-  const mine = user ? (await query(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id = ? AND assigned_to = ? AND deleted_at IS NULL`, [orgId, user]))[0].n : 0;
+  const mine = user ? (await query(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id = ? AND assigned_to = ? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, user]))[0].n : 0;
   return {
     facts: { count: five.length, atStakeCents: atStake, first: five[0] ? { name: five[0].name, reason: five[0].reason, cents: five[0].cents } : null,
       kinds: five.map(x => x.kind), tomorrow },
@@ -347,7 +347,7 @@ function channelOf(g) {
 async function retentionCohort(orgId, year, md) {
   const gifts = await query(`SELECT donor_id, LEFT(date,10) AS date, amount, event_id, giving_page_id, stripe_payment_id, payment_method, recurring_subscription_id
        FROM gifts g WHERE g.org_id = ? AND amount > 0
-        AND EXISTS (SELECT 1 FROM donors d WHERE d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL)
+        AND EXISTS (SELECT 1 FROM donors d WHERE d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL)
       ORDER BY date, id`, [orgId]);
   const y = String(year), py = String(year - 1);
   const first = new Map(), base = new Map(), kept = new Set();
@@ -367,7 +367,7 @@ async function retention(orgId) {
   const Y = Number(t.slice(0, 4)), md = t.slice(5);
   const now = await retentionCohort(orgId, Y, md), prev = await retentionCohort(orgId, Y - 1, md);
   const subs = new Set((await query(`SELECT DISTINCT donor_id FROM recurring_subscriptions WHERE org_id = ? AND status NOT IN ('incomplete','incomplete_expired')`, [orgId])).map(r => r.donor_id));
-  const names = new Map((await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL`, [orgId])).map(r => [r.id, r.name]));
+  const names = new Map((await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId])).map(r => [r.id, r.name]));
   const segs = (C, yr) => {
     const out = {};
     for (const [id, b] of C.base) {
@@ -480,7 +480,7 @@ async function stopped(orgId, { donor } = {}) {
 async function lapse(orgId, deps = {}) {
   if (!deps.computeDriftForDonors) throw new Error("lapse needs the drift engine");
   const { map } = await deps.computeDriftForDonors(orgId);
-  const names = new Map((await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL`, [orgId])).map(r => [r.id, r.name]));
+  const names = new Map((await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId])).map(r => [r.id, r.name]));
   const all = [...map.entries()].filter(([, a]) => a && a.state === "drifting")
     .map(([id, a]) => ({ donorId: id, name: names.get(id) || "", cents: toC(a.usualGift), reason: plain(a.reason), confidence: a.confidence, last: a.lastGiftDate }))
     .sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name));
@@ -566,7 +566,7 @@ async function second(orgId) {
   const rows = await query(`SELECT d.id, d.name, MIN(LEFT(g.date,10)) AS first, SUM(g.amount)::text AS s, COUNT(*)::int AS n,
        BOOL_OR(${require("../../shared/numbers/thanks").THANKED("g")}) AS thanked
      FROM donors d JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id AND ${NUMBERS.money.GIFT("g")}
-     WHERE d.org_id = ? AND d.deleted_at IS NULL AND COALESCE(d.deceased,false) = false AND COALESCE(d.do_not_contact,false) = false
+     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(d.deceased,false) = false AND COALESCE(d.do_not_contact,false) = false
        AND COALESCE(d.kind,'') NOT IN ('organisation','anonymous')
      GROUP BY d.id, d.name HAVING COUNT(*) = 1 AND MIN(LEFT(g.date,10)) >= ?`, [orgId, since]);
   const called = rows.length ? new Set((await query(`SELECT DISTINCT i.donor_id FROM interactions i WHERE i.org_id = ? AND i.donor_id = ANY(?) AND i.type IN ('call','meeting')`,
@@ -682,7 +682,7 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
   // NUMBERS-4: their lifetime is the one rule (shared/numbers/lifetime.js:
   // the old system's total in, refunds off, credit rows out).
   const [d] = await query(`SELECT d.id, d.name, d.assigned_to, d.assigned_to_name, d.email, ROUND(${NUMBERS.lifetime.LIFETIME("d")} * 100)::bigint AS lifetime_cents
-     FROM donors d WHERE d.org_id = ? AND d.id = ? AND d.deleted_at IS NULL`, [orgId, donor || ""]);
+     FROM donors d WHERE d.org_id = ? AND d.id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [orgId, donor || ""]);
   if (!d) return null;
   const t = await today(orgId);
   const H = await homeNote();

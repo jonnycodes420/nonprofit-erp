@@ -37,7 +37,7 @@ async function stoppedMonthly({ get, query, orgId, today, orgDay }) {
     get("/drift?all=1&includeMedium=1"),
     query(`SELECT s.donor_id, d.name, s.status, s.interval, ROUND(COALESCE(s.amount, 0) * 100)::bigint AS cents,
                   LEFT(s.canceled_at::text, 10) AS canceled, LEFT(s.current_period_end::text, 10) AS period_end
-             FROM recurring_subscriptions s JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id
+             FROM recurring_subscriptions s JOIN donors d ON d.erased_at IS NULL AND d.id = s.donor_id AND d.org_id = s.org_id
             WHERE s.org_id = ? AND d.deleted_at IS NULL AND COALESCE(d.deceased, false) = false`, [orgId]).catch(() => []),
     query(`SELECT DISTINCT ON (item_key) item_key, state, until::text AS until FROM insight_outcomes
             WHERE org_id = ? AND kind = 'drift' ORDER BY item_key, created_at DESC`, [orgId]).catch(() => []),

@@ -245,6 +245,7 @@ async function requestOut(orgId, id) {
   const [m] = await query("SELECT * FROM voice_memos WHERE id=? AND org_id=?", [id, orgId]);
   if (!m) return null;
   const rows = await query("SELECT * FROM atlas_actions WHERE org_id=? AND request_id=? ORDER BY created_at, id", [orgId, id]);
+  await require("../server/atlas/erasedQuestions").dropErasedLines(query, orgId, rows);   // ERASE-2
   const read = j(m.read) || {};
   const saved = read.answers || {};
   const lines = rows.map(r => ({ ...actionOut(r), ...(saved[r.id] ? { answer: AN.publicAnswer(saved[r.id]) } : {}) }));

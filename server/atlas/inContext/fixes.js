@@ -42,7 +42,7 @@ async function personOnScreenOrNamed(c) {
     if (d) return d;
   }
   const v = require("../../auth/portfolio").visibleSql(c.req, "d");
-  const rows = await c.query(`SELECT d.id, d.name FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND length(d.name) > 3
+  const rows = await c.query(`SELECT d.id, d.name FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND length(d.name) > 3
                                 AND position(lower(d.name) in lower(?)) > 0${v.sql} ORDER BY length(d.name) DESC LIMIT 3`, [c.orgId, c.text, ...v.args]);
   return rows.length === 1 || (rows.length > 1 && rows[0].name.length > rows[1].name.length) ? rows[0] : null;
 }
@@ -149,7 +149,7 @@ async function deposit(c) {
   if (!cents) return { line: "How much was the deposit? Say the amount on the slip, to the cent." };
   if (require("../../auth/portfolio").isScoped(c.req.user)) return { line: "You see the people assigned to you, so a deposit, which holds everyone's gifts, is for a colleague who sees everyone." };
   const ND = require("../../finance/notYetDeposited");
-  const open = (await c.query(`SELECT g.id, g.date, g.payment_method, ROUND(g.amount * 100)::bigint AS cents, d.name
+  const open = (await c.query(`SELECT g.id, g.date, g.payment_method, ROUND(g.amount * 100)::bigint AS cents, ${require("../../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${ND.SQL("g")} ORDER BY g.date, g.id LIMIT 400`, [c.orgId]))
     .map(r => ({ id: r.id, date: String(r.date || "").slice(0, 10), method: r.payment_method, cents: Number(r.cents), name: r.name }));

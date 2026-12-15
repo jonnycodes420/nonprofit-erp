@@ -135,11 +135,11 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   A.pages = [orgId, p, p];
   T.p2p = `SELECT pf.id, pf.name, pf.slug, pf.status, gp.title AS page_title, pf.giving_page_id
          FROM peer_fundraisers pf LEFT JOIN giving_pages gp ON gp.id = pf.giving_page_id AND gp.org_id = pf.org_id
-        WHERE pf.org_id = ? AND (pf.name ILIKE ? ${E} OR pf.slug ILIKE ? ${E})
+        WHERE pf.org_id = ? AND ${require("../shared/numbers/giftPerson").NOT_ERASED_ID("pf.person_id")} AND (pf.name ILIKE ? ${E} OR pf.slug ILIKE ? ${E})
         ORDER BY pf.created_at DESC, pf.id LIMIT ${L}`;
   A.p2p = [orgId, p, p];
-  T.grants = `SELECT id, funder, program, amount, status, funder_donor_id FROM grants
-        WHERE org_id = ? AND (funder ILIKE ? ${E} OR program ILIKE ? ${E} OR cycle_name ILIKE ? ${E})
+  T.grants = `SELECT id, ${require("../shared/numbers/giftPerson").GRANT_TYPED("grants")} AS funder, program, amount, status, funder_donor_id FROM grants
+        WHERE org_id = ? AND (${require("../shared/numbers/giftPerson").GRANT_TYPED("grants")} ILIKE ? ${E} OR program ILIKE ? ${E} OR cycle_name ILIKE ? ${E})
         ORDER BY created_at DESC, id LIMIT ${L}`;
   A.grants = [orgId, p, p, p];
   T.auctions = `SELECT a.id, a.title, a.status, a.closes_at,
@@ -180,7 +180,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
         WHERE a.org_id = ? AND a.deleted_at IS NULL AND a.filename ILIKE ? ${E}
         ORDER BY a.created_at DESC, a.id LIMIT ${L}`;
   A.files = [orgId, p];
-  T.grantFiles = `SELECT gd.id, gd.file_name, gd.grant_id, g.funder FROM grant_documents gd
+  T.grantFiles = `SELECT gd.id, gd.file_name, gd.grant_id, ${require("../shared/numbers/giftPerson").GRANT_TYPED("g")} AS funder FROM grant_documents gd
          JOIN grants g ON g.id = gd.grant_id AND g.org_id = gd.org_id
         WHERE gd.org_id = ? AND gd.file_name ILIKE ? ${E}
         ORDER BY gd.uploaded_at DESC NULLS LAST, gd.id LIMIT ${L}`;

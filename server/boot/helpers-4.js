@@ -168,7 +168,7 @@ async function resolveSegmentSpec(segment, orgId) {
   if (r && r.mode === "major") {
     const DS = require("../donors/donorStatus");
     const c = DS.tagCondition("major", orgId, await DS.todayFor(orgId), await DS.cutsFor(orgId));
-    const ids = (await query(`SELECT id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND ${c.sql}`, [orgId, ...c.args])).map(x => x.id);
+    const ids = (await query(`SELECT id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND ${c.sql}`, [orgId, ...c.args])).map(x => x.id);
     return { ...r, majorIds: ids };
   }
   // SWEEP-3: "Lapsed" is the one lapse rule (FIX-51, donorStatus.quietIds),
@@ -272,7 +272,7 @@ async function resolveCampaignRecipients(campaign, orgId) {
     : (campaign.segment || {});
   const segment = await resolveSegmentSpec(raw, orgId);
   const donors = await query(
-    "SELECT * FROM donors WHERE org_id = ? AND email IS NOT NULL AND email != '' AND deleted_at IS NULL",
+    "SELECT * FROM donors WHERE org_id = ? AND email IS NOT NULL AND email != '' AND deleted_at IS NULL AND erased_at IS NULL",
     [orgId]
   );
   // FLOWS-7: the send reaches only the audience the builder counted, Everyone's
@@ -287,7 +287,7 @@ async function campaignAudience(campaign, orgId, opts = {}) {
     ? JSON.parse(campaign.segment || "{}")
     : (campaign.segment || {});
   const segment = await resolveSegmentSpec(raw, orgId);
-  const everyone = await query("SELECT * FROM donors WHERE org_id = ? AND deleted_at IS NULL", [orgId]);
+  const everyone = await query("SELECT * FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL", [orgId]);
   const inSegment = filterBySegment(everyone, segment);
   const decisions = await donorMailDecisions("campaign", inSegment.filter(d => d.email && String(d.email).trim()), orgId, { personOnly: true });
   // FLOWS-7: who it reaches and who it leaves out, by the one rule the
@@ -813,25 +813,25 @@ async function composeWeekInReview(orgId, win, officerId = null) {
   const dFilter = officerId ? "AND d.assigned_to = ?" : "";
   const dParam = officerId ? [officerId] : [];
   const gifts = await query(
-    `SELECT g.amount, d.name AS donor_name, d.id AS donor_id FROM gifts g
+    `SELECT g.amount, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name FROM gifts g
      JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
      WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? ${dFilter}
      ORDER BY g.amount DESC`, [orgId, start, end, ...dParam]);
   const asks = await query(
     `SELECT o.name AS opp_name, o.target_amount, o.officer_name, d.name AS donor_name, d.id AS donor_id FROM opportunities o
      JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
-     WHERE o.org_id = ? AND d.deleted_at IS NULL AND ${orgTime.orgDayWindowSql("o.created_at", orgTime.orgTzSql("o.org_id"), "?", "?")} ${dFilter}
+     WHERE o.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${orgTime.orgDayWindowSql("o.created_at", orgTime.orgTzSql("o.org_id"), "?", "?")} ${dFilter}
      ORDER BY o.target_amount DESC`, [orgId, start, end, ...dParam]);
   const moves = await query(
     `SELECT m.from_stage, m.to_stage, m.description, m.officer_name, d.name AS donor_name, d.id AS donor_id FROM moves m
      JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
-     WHERE m.org_id = ? AND d.deleted_at IS NULL AND ${orgTime.orgDayWindowSql("m.created_at", orgTime.orgTzSql("m.org_id"), "?", "?")} ${dFilter}
+     WHERE m.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${orgTime.orgDayWindowSql("m.created_at", orgTime.orgTzSql("m.org_id"), "?", "?")} ${dFilter}
      ORDER BY m.created_at DESC`, [orgId, start, end, ...dParam]);
   const tFilter = officerId ? "AND t.assigned_to = ?" : "";
   const pastDueTasks = await query(
     `SELECT t.title, t.due, t.assigned_to_name, d.name AS donor_name, d.id AS donor_id FROM tasks t
      LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-     WHERE t.org_id = ? AND t.done = 0 AND t.voided_at IS NULL AND t.due IS NOT NULL AND t.due <> '' AND LEFT(t.due,10) < ? ${tFilter}
+     WHERE (t.donor_id IS NULL OR d.erased_at IS NULL) AND t.org_id = ? AND t.done = 0 AND t.voided_at IS NULL AND t.due IS NOT NULL AND t.due <> '' AND LEFT(t.due,10) < ? ${tFilter}
        AND COALESCE(t.link_kind, '') <> 'next_step'   -- FIX-31: next steps are reported as threads
      ORDER BY t.due ASC`, [orgId, today, ...(officerId ? [officerId] : [])]);
   // BUILD-88a A.5 — the activity report rides with the sections, from the ONE
@@ -859,13 +859,13 @@ async function composeOfficerMonthly(orgId, win, officer) {
   const PV = require("../../shared/numbers/portfolioValue");
   const { start, end } = win;
   const [made] = await query(
-    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(target_amount),0) AS amt FROM opportunities WHERE org_id=? AND officer_id=? AND ${orgTime.orgDayWindowSql("created_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
+    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(target_amount),0) AS amt FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND officer_id=? AND ${orgTime.orgDayWindowSql("created_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
     [orgId, officer.id, start, end]);
   const [movesMade] = await query(
     `SELECT COUNT(*)::int AS cnt FROM moves WHERE org_id=? AND officer_id=? AND ${orgTime.orgDayWindowSql("created_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
     [orgId, officer.id, start, end]);
   const [won] = await query(
-    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(gift_amount),0) AS amt FROM opportunities WHERE org_id=? AND officer_id=? AND status='won' AND ${orgTime.orgDayWindowSql("closed_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
+    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(gift_amount),0) AS amt FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND officer_id=? AND status='won' AND ${orgTime.orgDayWindowSql("closed_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
     [orgId, officer.id, start, end]);
   const [portfolio] = await query(
     // FLOWS-13: not an erased person's stored total (shared/numbers/portfolioValue.js)
@@ -956,7 +956,7 @@ async function countDonorsDueForTouch(orgId, officerId = null) {
   const oFilter = officerId ? "AND d.assigned_to = ?" : "";
   const [row] = await query(
     `SELECT COUNT(*)::int AS n FROM donors d
-     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE ${oFilter}
+     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.is_sample IS NOT TRUE ${oFilter}
        AND NOT EXISTS (SELECT 1 FROM interactions i
                        WHERE i.donor_id = d.id AND i.org_id = d.org_id AND LEFT(i.date,10) >= ?)`,
     officerId ? [orgId, officerId, cutoff] : [orgId, cutoff]);
@@ -1289,7 +1289,7 @@ async function composeThreadNudge(orgId, today, { userId = null, isAdmin = false
             t.due_date, t.due_time, t.opened_on, d.total_giving, d.gift_count, t.opening_gift_id, t.calendar_event_id,
             (SELECT k.id FROM tasks k WHERE k.org_id = t.org_id AND k.thread_id = t.id AND k.link_kind = 'next_step' AND k.done = 0 LIMIT 1) AS step_task_id
        FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-      WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL
+      WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
         AND (t.snoozed_until IS NULL OR t.snoozed_until <= ?)
         AND t.due_date <= ? ${ownerClause}
       ORDER BY t.opened_on ASC, t.due_date ASC`,
@@ -1360,7 +1360,7 @@ async function composeThreadNudgeQueue(orgId, today, opts) {
     : (opts.isAdmin ? "AND (t.owner_id = ? OR t.owner_id IS NULL)" : "AND t.owner_id = ?");
   const [{ n } = { n: 0 }] = await query(
     `SELECT COUNT(*)::int AS n FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-      WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL
+      WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
         AND (t.snoozed_until IS NULL OR t.snoozed_until <= ?) AND t.due_date <= ? ${ownerClause}`,
     opts?.userId ? [orgId, today, today, opts.userId] : [orgId, today, today]);
   return { list, total: n, more: Math.max(0, n - list.length), cap: rank.EMAIL_CAP };

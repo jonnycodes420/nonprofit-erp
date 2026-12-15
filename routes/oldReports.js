@@ -266,7 +266,7 @@ app.post("/old-reports/:id/add-person", requireAuth, checkWriteAccess, wrap(asyn
   const email = String((req.body || {}).email || "").trim().toLowerCase().slice(0, 254);
   if (!name && !email) return res.status(400).json({ error: "no_name", sentence: "Say who to add: a name or an email." });
   // Not twice: the same email, or the same whole name with no email to tell them apart.
-  const [dup] = await query(`SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND ((?::text <> '' AND LOWER(email) = ?) OR (?::text = '' AND LOWER(TRIM(name)) = LOWER(?)))`,
+  const [dup] = await query(`SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND ((?::text <> '' AND LOWER(email) = ?) OR (?::text = '' AND LOWER(TRIM(name)) = LOWER(?)))`,
     [orgId, email, email, email, name]);
   if (dup) return res.status(409).json({ error: "already_here", donorId: dup.id, sentence: `${dup.name} is already in Steward.` });
   const who = await whoOf(req);

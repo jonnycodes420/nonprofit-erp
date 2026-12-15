@@ -43,6 +43,7 @@ const {
 // /grants/:id/award-plan give. Without this the grant's own profile read
 // "$0 of $6,000" while the award plan beside it said $3,000 received.
 async function withGrantReceived(orgId, grants) {
+  await require("../../shared/numbers/giftPerson").hideErasedFunders(query, orgId, grants);   // ERASE-2: an erased funder is nobody
   const pledged = grants.filter(g => g && g.award_pledge_id);
   if (!pledged.length) return grants;
   // GIFTS-1: the one received (shared/numbers/pledges GRANT_RECEIVED), and
@@ -263,7 +264,7 @@ app.put("/grants/:id/award", requireAuth, requireCrm, checkWriteAccess, wrap(asy
   const G = await grantShapeMod();
   const orgId = req.user.orgId;
   const [g] = await query(
-    `SELECT g.*, d.name AS funder_name FROM grants g
+    `SELECT g.*, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")} FROM grants g
        LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
       WHERE g.id=? AND g.org_id=?`, [req.params.id, orgId]);
   if (!g) return res.status(404).json({ error: "Grant not found" });
@@ -331,7 +332,7 @@ app.put("/grants/:id/award", requireAuth, requireCrm, checkWriteAccess, wrap(asy
       key: `grant_awarded:${g.id}`, metadata: { via: "grant", grant_id: g.id, pledge_id: pledgeId } }); }
 
   const [row] = await query(
-    `SELECT g.*, d.name AS funder_name, d.funder_type FROM grants g
+    `SELECT g.*, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}, d.funder_type FROM grants g
        JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id WHERE g.id=?`, [g.id]);
   const [inst] = await query("SELECT COUNT(*)::int AS c FROM pledge_installments WHERE pledge_id=?", [pledgeId]);
   res.json({ ...grantRow({ ...row, status_canonical: "awarded" },
@@ -357,7 +358,7 @@ app.put("/grants/:id/decline", requireAuth, requireCrm, checkWriteAccess, wrap(a
     [req.body.declineReason, req.body.declinedOn || orgToday(org),    // ORG_TZ_SEAM_OK
      req.body.reapply === undefined ? null : !!req.body.reapply, g.id, orgId]);
   const [row] = await query(
-    `SELECT g.*, d.name AS funder_name, d.funder_type FROM grants g
+    `SELECT g.*, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}, d.funder_type FROM grants g
        LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id WHERE g.id=?`, [g.id]);
   res.json(grantRow({ ...row, status_canonical: "declined" },
     { funds: await orgFundNamesG(orgId), officers: await orgOfficerNames(orgId) }));
@@ -384,7 +385,7 @@ app.get("/grants/pipeline", requireAuth, wrap(async (req, res) => {
     where.push("LOWER(g.status) = ANY(?::text[])"); args.push(spellings);
   }
   const rows = await query(
-    `SELECT g.*, d.name AS funder_name, d.funder_type FROM grants g
+    `SELECT g.*, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}, d.funder_type FROM grants g
        LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
       WHERE ${where.join(" AND ")}`, args);
   const funds = await orgFundNamesG(orgId), officers = await orgOfficerNames(orgId);
@@ -473,7 +474,7 @@ app.post("/grants/:id/milestones", requireAuth, requireCrm, checkWriteAccess, wr
     await raiseGrantMilestone(orgId, { id, grant_id: g.id, kind, label, due_date: due }, { today });
   }
   const [row] = await query(
-    `SELECT m.*, g.program, g.status, g.funder, d.name AS funder_name
+    `SELECT m.*, g.program, g.status, g.funder, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}
        FROM grant_milestones m JOIN grants g ON g.id=m.grant_id AND g.org_id=m.org_id
        LEFT JOIN donors d ON d.id=g.funder_donor_id AND d.org_id=g.org_id
       WHERE m.id=?`, [id]);
@@ -532,7 +533,7 @@ app.put("/grants/milestones/:msId", requireAuth, requireCrm, checkWriteAccess, w
     await raiseGrantMilestone(orgId, { ...ms, due_date: due }, { today });
   }
   const [row] = await query(
-    `SELECT m.*, g.program, g.status, g.funder, d.name AS funder_name
+    `SELECT m.*, g.program, g.status, g.funder, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}
        FROM grant_milestones m JOIN grants g ON g.id=m.grant_id AND g.org_id=m.org_id
        LEFT JOIN donors d ON d.id=g.funder_donor_id AND d.org_id=g.org_id
       WHERE m.id=?`, [ms.id]);
@@ -585,7 +586,7 @@ app.get("/grants/deadlines", requireAuth, wrap(async (req, res) => {
     ? String(req.query.today) : orgToday(org);                   // ORG_TZ_SEAM_OK
   const leadDays = await orgLeadDays(orgId);
   const rows = await query(
-    `SELECT m.*, g.program, g.status, g.funder, g.officer_id, d.name AS funder_name
+    `SELECT m.*, g.program, g.status, g.funder, g.officer_id, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}
        FROM grant_milestones m
        JOIN grants g ON g.id = m.grant_id AND g.org_id = m.org_id
        LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
@@ -597,7 +598,7 @@ app.get("/grants/deadlines", requireAuth, wrap(async (req, res) => {
   // that day is listed as the grant's deadline, whatever the grant's status:
   // an awarded grant with a deadline 39 days out is 39 days out, never "Passed".
   const own = await query(
-    `SELECT g.id AS grant_id, g.deadline, g.program, g.status, g.funder, d.name AS funder_name
+    `SELECT g.id AS grant_id, g.deadline, g.program, g.status, g.funder, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}
        FROM grants g LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND g.is_sample IS NOT TRUE AND g.deadline ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' AND LEFT(g.deadline, 10) >= ?
         AND NOT EXISTS (SELECT 1 FROM grant_milestones m WHERE m.org_id = g.org_id AND m.grant_id = g.id AND m.due_date = LEFT(g.deadline, 10) AND m.state <> 'skipped')`,
@@ -703,7 +704,7 @@ app.post("/grants/:id/documents", requireAuth, requireCrm, checkWriteAccess, wra
   await recordAssetPointerHistory(orgId, "grant.document", finalId, null, asset.id, req.user);
 
   const [row] = await query(
-    `SELECT d.*, g.program, g.funder, f.name AS funder_name
+    `SELECT d.*, g.program, g.funder, ${require("../../shared/numbers/giftPerson").PERSON_NAME("f", "f.name", "grant")} AS funder_name
        FROM grant_documents d JOIN grants g ON g.id=d.grant_id AND g.org_id=d.org_id
        LEFT JOIN donors f ON f.id=g.funder_donor_id AND f.org_id=g.org_id
       WHERE d.id=?`, [finalId]);
@@ -716,7 +717,7 @@ app.get("/grants/:id/documents", requireAuth, wrap(async (req, res) => {
   const [g] = await query("SELECT id FROM grants WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!g) return res.status(404).json({ error: "Grant not found" });
   const rows = await query(
-    `SELECT d.*, g.program, g.funder, f.name AS funder_name
+    `SELECT d.*, g.program, g.funder, ${require("../../shared/numbers/giftPerson").PERSON_NAME("f", "f.name", "grant")} AS funder_name
        FROM grant_documents d JOIN grants g ON g.id=d.grant_id AND g.org_id=d.org_id
        LEFT JOIN donors f ON f.id=g.funder_donor_id AND f.org_id=g.org_id
       WHERE d.grant_id=? AND d.org_id=? ORDER BY d.uploaded_at ASC`, [g.id, orgId]);
@@ -856,7 +857,7 @@ async function planGrantImport(orgId, body) {
   // Every candidate the file could be talking about, read ONCE. A per-row query
   // would be forty round trips on a forty-row file and 25,000 on a real one.
   const candidates = (await query(
-    `SELECT id, name, kind, funder_ein FROM donors WHERE org_id=? AND deleted_at IS NULL`, [orgId]))
+    `SELECT id, name, kind, funder_ein FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId]))
     .map(d => ({ id: d.id, name: d.name, kind: d.kind, funderEin: d.funder_ein }));
 
   const byKey = new Map();               // one decision per distinct funder in the file
@@ -872,7 +873,7 @@ async function planGrantImport(orgId, body) {
   // Already on file, by the same key the write path will use.
   const existingKeys = new Set();
   for (const r of await query(
-    `SELECT g.id, g.program, g.deadline, g.external_id, d.name AS funder_name
+    `SELECT g.id, g.program, g.deadline, g.external_id, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}
        FROM grants g LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
       WHERE g.org_id=?`, [orgId])) {
     existingKeys.add(I.grantDedupeKey({ externalId: r.external_id, funderName: r.funder_name || "",
@@ -1087,7 +1088,7 @@ async function grantOutlineRowsFor(orgId, grantId, { from = null, to = null } = 
   const rows = await grantMoneyRows(orgId, "AND g.id = ?", [grantId]);
   if (!rows.length) return null;
   const [g] = await query(
-    `SELECT g.*, d.name AS funder_name, u.name AS officer_name, f.name AS fund_name
+    `SELECT g.*, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}, u.name AS officer_name, f.name AS fund_name
        FROM grants g
        LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
        LEFT JOIN users u ON u.id = g.officer_id AND u.org_id = g.org_id
@@ -1161,7 +1162,7 @@ async function grantOutlineRowsFor(orgId, grantId, { from = null, to = null } = 
   let fundGifts = [], givers = [];
   if (g.fund_id) {
     fundGifts = await query(
-      `SELECT gi.id, gi.amount, gi.date, gi.donor_id, d.name AS donor_name
+      `SELECT gi.id, gi.amount, gi.date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
          FROM gifts gi LEFT JOIN donors d ON d.id = gi.donor_id AND d.org_id = gi.org_id
         WHERE gi.org_id=? AND gi.fund_id=? AND gi.is_sample IS NOT TRUE AND ${NUMBERS.money.MONEY("gi")}
           AND gi.date >= ? AND gi.date <= ?
@@ -1176,7 +1177,7 @@ async function grantOutlineRowsFor(orgId, grantId, { from = null, to = null } = 
       `SELECT d.id, d.name, COUNT(gi.id) FILTER (WHERE gi.amount > 0) AS gifts, ${NUMBERS.money.MONEY_SUM("gi")} AS total
          FROM gifts gi JOIN donors d ON d.id = gi.donor_id AND d.org_id = gi.org_id
         WHERE gi.org_id=? AND gi.fund_id=? AND gi.is_sample IS NOT TRUE AND ${NUMBERS.money.MONEY("gi")}
-          AND gi.date >= ? AND gi.date <= ? AND d.deleted_at IS NULL
+          AND gi.date >= ? AND gi.date <= ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
         GROUP BY d.id, d.name ORDER BY total DESC NULLS LAST, d.id LIMIT 12`,
       [orgId, g.fund_id, start, end]);
     for (const p of givers) {

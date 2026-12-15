@@ -28,8 +28,8 @@ const trashNote = (inTrash, name) => inTrash
 
 async function offlineRosterRows(query, orgId, today) {
   const plans = await query(
-    `SELECT pl.id, pl.donor_id, pl.amount::float AS amount, pl.frequency, pl.start_date, pl.end_date, pl.status, pl.fund_id, pl.method,
-            pl.created_at, pl.canceled_at, d.name AS donor_name, d.email AS donor_email, f.name AS fund_name, (d.deleted_at IS NOT NULL) AS in_trash
+    `SELECT pl.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "pl.donor_id")} AS donor_id, pl.amount::float AS amount, pl.frequency, pl.start_date, pl.end_date, pl.status, pl.fund_id, pl.method,
+            pl.created_at, pl.canceled_at, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, d.email AS donor_email, f.name AS fund_name, (d.deleted_at IS NOT NULL) AS in_trash
        FROM offline_recurring_plans pl
        JOIN donors d ON d.id = pl.donor_id AND d.org_id = pl.org_id AND (d.deleted_at IS NULL OR pl.status = 'cancelled')
        LEFT JOIN fin_funds f ON f.id = pl.fund_id AND f.org_id = pl.org_id

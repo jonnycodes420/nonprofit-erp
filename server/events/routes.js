@@ -521,7 +521,7 @@ app.get("/events/:id/page/preview", requireAuth, wrap(async (req, res) => {
 const EVENT_ROW_SQL = {
   // SWEEP-4: a deleted person is in no figure (the truth check), so none of
   // these three counts them: First-time givers said 63 with a deleted giver in it.
-  raised: `SELECT g.id, g.amount::float AS amount, g.date, d.id AS donor_id, d.name
+  raised: `SELECT g.id, g.amount::float AS amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "d.id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name
              FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
             WHERE g.org_id=? AND g.event_id=?
             ORDER BY g.amount DESC`,
@@ -808,7 +808,7 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
   if (read.kind === "membership") {
     const [m] = await query(
       `SELECT m.id, m.status, m.expires_on, d.id AS donor_id, d.name, l.name AS level_name
-         FROM memberships m JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id
+         FROM memberships m JOIN donors d ON d.erased_at IS NULL AND d.id=m.donor_id AND d.org_id=m.org_id
          JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
         WHERE m.id=? AND m.org_id=?`, [read.id, orgId]);
     if (!m) return res.json({ ok: false, reason: "unknown", sentence: "That card is not one of ours." });
@@ -1110,7 +1110,7 @@ app.get("/events/:id", requireAuth, async (req, res) => {
       SELECT ea.*, d.stage, d.total_giving, d.assigned_to_name, ${DL.HAS_GIVEN("d")} AS has_given
       FROM event_attendees ea
       LEFT JOIN donors d ON d.id = ea.donor_id
-      WHERE ea.event_id=$1 AND (d.id IS NULL OR d.deleted_at IS NULL)
+      WHERE ea.event_id=$1 AND (d.id IS NULL OR d.deleted_at IS NULL AND d.erased_at IS NULL)
       ORDER BY ea.created_at ASC
     `, [req.params.id]);
     // WALKB-2: the guest's label is the profile's rule (shared/numbers/donorLabel.js), never the stage alone.
@@ -1329,7 +1329,7 @@ app.delete("/events/:id/attendees/:attendeeId", requireAuth, async (req, res) =>
 // It made one task per attendee ROW, counted nobody first, made the whole set
 // again on a second press, gave deleted people tasks, and had no Undo.
 const FOLLOW_UP_LINK = "event_follow_up";
-const followUpCameSql = `SELECT DISTINCT a.donor_id FROM event_attendees a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id AND d.deleted_at IS NULL
+const followUpCameSql = `SELECT DISTINCT a.donor_id FROM event_attendees a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
                           WHERE a.org_id = ? AND a.event_id = ? AND a.donor_id IS NOT NULL AND ${figureSources.EVENT_CAME("a")}`;
 const followUpOpenSql = `SELECT DISTINCT t.donor_id FROM tasks t WHERE t.org_id = ? AND t.event_id = ? AND t.link_kind = '${FOLLOW_UP_LINK}'
                           AND COALESCE(t.done, 0) = 0 AND t.voided_at IS NULL`;

@@ -113,7 +113,7 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
 // `windowDays` is how far back an event still counts (the sweep looks back a
 // fortnight, so a missed hour never loses one; the offer uses its own days).
 // Everybody is a live record who may be contacted.
-const LIVE_PERSON = `d.deleted_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE`;
+const LIVE_PERSON = `d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE`;
 async function lifecycleRows(orgId, key, today, windowDays = 14) {
   const J = await journeyMod();
   const w = Math.max(1, Math.min(365, Number(windowDays) || 14));

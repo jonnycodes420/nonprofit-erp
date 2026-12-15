@@ -61,7 +61,8 @@ ok(has(fund, 'onNavigate("donors", { selectDonorId: g.donorId })'), "Recent-gift
 ok(!has(fund, 'style={{ display: "none" }}'), "dead hidden nav button removed");
 
 // backend supplies donorId for the recent-gift deep-link
-ok(has(server, "g.donor_id, d.name AS donor_name"), "/fundraising/overview selects g.donor_id");
+// (ERASE-2: through the one rule, so an erased person's gift carries no id; the old text matched another route's query)
+ok(has(server, '${NUMBERS.giftPerson.PERSON_ID("d", "g.donor_id")} AS donor_id, ${NUMBERS.giftPerson.PERSON_NAME("d")} AS donor_name'), "/fundraising/overview selects g.donor_id, through PERSON_ID");
 ok(has(server, "donorId: g.donor_id || null"), "/fundraising/overview returns donorId");
 
 // ── Part 2: Finance app-wide pass ──────────────────────────────────────────

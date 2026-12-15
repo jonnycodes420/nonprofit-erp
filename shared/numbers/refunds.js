@@ -58,7 +58,7 @@ async function refundsIn(query, orgId, from, to) {
 async function refundRowsIn(query, orgId, from, to, limit = 10) {
   const { MONEY, LIVE } = require("./money");
   const rows = await query(
-    `SELECT LEFT(g.date, 10) AS date, -ROUND(g.amount * 100)::bigint AS cents, d.name, d.id AS donor_id,
+    `SELECT LEFT(g.date, 10) AS date, -ROUND(g.amount * 100)::bigint AS cents, ${require("./giftPerson").PERSON_NAME("d")} AS name, ${require("./giftPerson").PERSON_ID("d", "d.id")} AS donor_id,
             LEFT(o.date, 10) AS of_date, ROUND(o.amount * 100)::bigint AS of_cents
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        LEFT JOIN gifts o ON o.org_id = g.org_id AND o.id = g.refund_of

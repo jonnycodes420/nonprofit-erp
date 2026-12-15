@@ -237,11 +237,11 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
                 (a.status = 'attended' OR (a.checked_in_at IS NOT NULL AND COALESCE(a.status, 'invited') NOT IN ('cancelled','canceled','declined'))) AS came,
                 (a.status IN ('registered','confirmed','attended','no_show') OR (a.checked_in_at IS NOT NULL AND COALESCE(a.status, 'invited') NOT IN ('cancelled','canceled','declined'))) AS reg
            FROM event_attendees a LEFT JOIN donors d ON d.id = a.donor_id
-          WHERE a.org_id = $1 AND (a.donor_id IS NULL OR d.deleted_at IS NULL) AND COALESCE(a.status, 'invited') NOT IN ('cancelled','canceled')),
+          WHERE a.org_id = $1 AND (a.donor_id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL)) AND COALESCE(a.status, 'invited') NOT IN ('cancelled','canceled')),
        p AS (SELECT event_id, party, bool_or(came) AS came, bool_or(reg) AS reg, bool_or(status = 'declined') AS dec FROM g GROUP BY event_id, party)
        SELECT e.id, e.name,
               (SELECT COUNT(*)::int FROM event_attendees a LEFT JOIN donors d ON d.id = a.donor_id
-                WHERE a.event_id = e.id AND a.org_id = e.org_id AND (a.donor_id IS NULL OR d.deleted_at IS NULL)) AS live,
+                WHERE a.event_id = e.id AND a.org_id = e.org_id AND (a.donor_id IS NULL OR (d.deleted_at IS NULL AND d.erased_at IS NULL))) AS live,
               (SELECT COUNT(*)::int FROM p WHERE p.event_id = e.id AND p.came) AS attended,
               (SELECT COUNT(*)::int FROM p WHERE p.event_id = e.id AND p.reg) AS registered,
               (SELECT COUNT(*)::int FROM p WHERE p.event_id = e.id AND p.dec AND NOT p.reg) AS declined,
@@ -696,9 +696,10 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       const fp = (fund && fund.pledges) || {};
       const rowsSum = k => pl.pledges.reduce((n, r) => n + cents(r[k]), 0);
       // every profile with an open pledge, in parallel
-      const donorIds = [...new Set(pl.pledges.map(r => r.donorId))].slice(0, 200);
+      const donorIds = [...new Set(pl.pledges.map(r => r.donorId).filter(Boolean))].slice(0, 200);
       const profiles = await Promise.all(donorIds.map(id => get(`/donors/${encodeURIComponent(id)}/pledges`).then(b => Array.isArray(b) ? b : []).catch(() => [])));
-      const prof = k => profiles.flat().filter(r => r.status === "open").reduce((n, r) => n + cents(r[k]), 0);
+      // ERASE-2: an erased person has no profile to read; their pledge is the "Anonymous gift" row itself.
+      const prof = k => profiles.flat().filter(r => r.status === "open").reduce((n, r) => n + cents(r[k]), 0) + pl.pledges.filter(r => !r.donorId).reduce((n, r) => n + cents(r[k]), 0);
       agree("pledged, still to come", [["the database", Number(open.c)], ["Pledges", cents(pl.open)], ["Pledges' rows", rowsSum("balance")],
         ["Fundraising's Overview", fp.open === undefined ? undefined : cents(fp.open)], ["Home", answerFigs.pledgedOutstanding === undefined ? undefined : cents(answerFigs.pledgedOutstanding)],
         ["the profiles", donorIds.length ? prof("balance") : undefined]], money);

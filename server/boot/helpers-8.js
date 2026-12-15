@@ -734,7 +734,7 @@ async function processUnansweredMail(onlyOrgId = null, { now = new Date() } = {}
     `SELECT i.id, i.org_id, i.donor_id, i.created_at, i.metadata->>'subject' AS subject, i.metadata->>'logged_by' AS mailbox_user,
             d.name, d.assigned_to, d.assigned_to_name
        FROM interactions i
-       JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id
+       JOIN donors d ON d.erased_at IS NULL AND d.id = i.donor_id AND d.org_id = i.org_id
       WHERE (?::text IS NULL OR i.org_id = ?)
         AND i.type = 'email' AND i.metadata->>'direction' = 'inbound' AND i.metadata->>'mail_kind' = 'personal'
         AND i.created_at > ?::timestamptz - (? || ' days')::interval
@@ -814,7 +814,7 @@ async function processMembershipRenewals(opts = {}) {
     // the way it closes a renewal step.
     const lapsed = await query(
       `SELECT m.id, m.donor_id, d.name AS donor_name, lv.name AS level_name
-         FROM memberships m JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id
+         FROM memberships m JOIN donors d ON d.erased_at IS NULL AND d.id=m.donor_id AND d.org_id=m.org_id
          LEFT JOIN membership_levels lv ON lv.id=m.level_id AND lv.org_id=m.org_id
         WHERE m.org_id=? AND m.status='lapsed' AND m.status_changed_on >= ?
           AND m.renewal_thread_for IS DISTINCT FROM 'lapsed'
@@ -834,7 +834,7 @@ async function processMembershipRenewals(opts = {}) {
               d.assigned_to, d.assigned_to_name
          FROM memberships m
          JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
-         JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id
+         JOIN donors d ON d.erased_at IS NULL AND d.id=m.donor_id AND d.org_id=m.org_id
         WHERE m.org_id=? AND m.status='active' AND m.expires_on BETWEEN ? AND ?
           AND m.renewal_thread_for IS DISTINCT FROM m.expires_on AND m.ends_at_term IS NOT TRUE   -- SAFE-4: set to end, no renewal note
           AND l.term <> ALL(?::text[])   -- PARITY-2: a monthly level opens no thread
@@ -1198,7 +1198,7 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
       // The SELECT has no email column and there is not going to be one.
       const rows = ctx.campaignId
         ? await query(
-            `SELECT g.date, g.amount, g.cover_fee_amount, g.show_name_publicly, g.anonymous, d.name AS donor_name
+            `SELECT g.date, g.amount, g.cover_fee_amount, g.show_name_publicly, g.anonymous, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
                FROM gifts g
                JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
                JOIN campaigns c ON c.id=? AND c.org_id=g.org_id
@@ -1206,7 +1206,7 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
               ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT ?`, [ctx.campaignId, org.id, n])
         : ctx.pageId
         ? await query(
-            `SELECT g.date, g.amount, g.cover_fee_amount, g.show_name_publicly, g.anonymous, d.name AS donor_name
+            `SELECT g.date, g.amount, g.cover_fee_amount, g.show_name_publicly, g.anonymous, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
                FROM gifts g
                JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
               WHERE g.org_id=? AND g.giving_page_id=? AND g.amount > 0
@@ -1345,7 +1345,7 @@ async function computeStewardshipDebtBreakdown(orgId, { userId } = {}) {
      FROM donors d
      LEFT JOIN LATERAL (SELECT MAX(i.date) AS m FROM interactions i
                          WHERE i.donor_id = d.id AND i.type IN ${MEANINGFUL_CONTACT_TYPES}) lc ON true
-     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.total_giving > 0 ${userId ? "AND d.assigned_to = ?" : ""}`,
+     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.total_giving > 0 ${userId ? "AND d.assigned_to = ?" : ""}`,
     userId ? [orgId, userId] : [orgId]
   );
   const today = Date.now();
@@ -1384,7 +1384,7 @@ async function computeFirstTouchDelay(orgId) {
      LEFT JOIN LATERAL (SELECT MIN(i.date) AS m FROM interactions i
                          WHERE i.donor_id = d.id AND i.type IN ${MEANINGFUL_CONTACT_TYPES}
                            AND i.date >= d.first_gift_date) ft ON true
-     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.first_gift_date IS NOT NULL`,
+     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.first_gift_date IS NOT NULL`,
     [orgId]
   );
   let totalDays = 0, touched = 0, untouched = 0;

@@ -137,7 +137,7 @@ const auditRowOut = (r, people) => {
   return o;
 };
 // The names the sentences need, read live (FIX-12: the row holds ids). An
-// erased person reads "Erased person", as everywhere else in the log.
+// erased person reads "Someone since erased" (ERASE-2: the one set of words, shared/numbers/giftPerson.js).
 async function auditPeople(rows, orgId) {
   const ids = new Set();
   for (const r of rows) {
@@ -148,7 +148,7 @@ async function auditPeople(rows, orgId) {
   const people = new Map();
   if (ids.size) {
     const ds = await query("SELECT id, name, erased_at FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, [...ids]]).catch(() => []);
-    for (const d of ds) people.set(d.id, d.erased_at ? "Erased person" : (d.name || "a person with no name"));
+    for (const d of ds) people.set(d.id, d.erased_at ? require("../../shared/numbers/giftPerson").SOMEONE_ERASED : (d.name || "a person with no name"));
   }
   // FIX-14 Part 2b: a household's name, live, or as it was when it was deleted.
   const hhIds = [...new Set(rows.filter(r => r.entity_type === "household" && r.entity_id).map(r => String(r.entity_id)))];

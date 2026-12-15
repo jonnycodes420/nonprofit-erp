@@ -21,7 +21,7 @@ async function campaignRow(orgId, id) {
 // Every gift of one campaign, positive or negative (a refund comes off).
 async function campaignGifts(orgId, c) {
   const rows = await query(
-    `SELECT g.id, g.donor_id, d.name, LEFT(g.date, 10) AS date, g.amount::text AS amount
+    `SELECT g.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "g.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, LEFT(g.date, 10) AS date, g.amount::text AS amount
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL
         AND (g.campaign_id = ? OR (g.campaign_id IS NULL AND g.campaign = ?))
@@ -56,6 +56,7 @@ async function comparableFor(orgId, c) {
 function byDonor(gifts) {
   const m = new Map();
   for (const g of gifts) {
+    if (!g.donor_id) continue;   // ERASE-2: an erased person's gift is in the totals and in no list of people
     const x = m.get(g.donor_id) || { donorId: g.donor_id, name: g.name, cents: 0, gifts: 0, lastDate: null };
     x.cents += g.cents; x.gifts++; if (!x.lastDate || g.date > x.lastDate) x.lastDate = g.date;
     m.set(g.donor_id, x);
@@ -76,7 +77,7 @@ async function parts(orgId, campaignId, compareId) {
   // NEW means new to the ORGANISATION through this campaign: no gift to the
   // org before their first gift here.
   const firstHere = new Map();
-  for (const g of tg) if (!firstHere.has(g.donor_id) || g.date < firstHere.get(g.donor_id)) firstHere.set(g.donor_id, g.date);
+  for (const g of tg) if (g.donor_id) if (!firstHere.has(g.donor_id) || g.date < firstHere.get(g.donor_id)) firstHere.set(g.donor_id, g.date);
   const ids = [...firstHere.keys()];
   const earlier = ids.length ? new Set((await query(
     `SELECT DISTINCT g.donor_id FROM gifts g WHERE g.org_id = ? AND g.donor_id = ANY(?)

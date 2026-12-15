@@ -55,13 +55,13 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
   const pEng = query(`SELECT donor_id, engagement, band FROM donor_scores WHERE org_id = ?`, [orgId]);
   const pInstitutional = query(
     `SELECT id, name, kind, funder_type, donor_type, total_giving, last_gift_date, gift_count FROM donors
-      WHERE org_id = ? AND deleted_at IS NULL AND kind = 'organisation' AND COALESCE(gift_count,0) > 0
+      WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND kind = 'organisation' AND COALESCE(gift_count,0) > 0
       ORDER BY total_giving DESC NULLS LAST LIMIT 50`, [orgId]);
   const pImportHealth = importHealth(orgId);
   // BUILD-79 Part 6 — "1,111 giving patterns checked" was once said about an
   // org with ZERO gifts; zero patterns were checked. The chip's honest count.
   const pGifted = query(
-    "SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND deleted_at IS NULL AND COALESCE(gift_count,0) > 0", [orgId]);
+    "SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(gift_count,0) > 0", [orgId]);
   for (const p of [pEng, pInstitutional, pImportHealth, pGifted]) p.catch(() => {});   // awaited below; never unhandled
   const { map, today } = await computeDriftForDonors(orgId);
   const giftedDonorCount = (await pGifted)[0].n;
@@ -677,7 +677,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-6"
     const givers = await query(
       `SELECT d.id, d.name, SUM(g.amount)::text AS total FROM campaigns c
          JOIN gifts g ON g.org_id = c.org_id AND ${N.CAMPAIGN_GIFT_MATCH("g", "c")}
-         JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
+         JOIN donors d ON d.erased_at IS NULL AND d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
         WHERE c.org_id = ? AND c.id = ? AND g.date >= ? AND g.date <= ?
         GROUP BY d.id, d.name ORDER BY SUM(g.amount) DESC, d.id LIMIT 3`, [orgId, top.id, monthStart, today]);
     const left = Math.max(0, Math.round((top.goalAmount - top.raised) * 100) / 100);
@@ -792,7 +792,7 @@ app.get("/fundraising/pledges", requireAuth, wrap(async (req, res) => {
   const [summary, rows] = await Promise.all([
     require("../numbers/screenTotals").pledgeSummary(orgId, { yearEnd, today }),
     query(
-      `SELECT p.id, p.donor_id, d.name AS donor_name, p.amount, p.due_date, p.created_at, p.notes,
+      `SELECT p.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, p.amount, p.due_date, p.created_at, p.notes,
               p.event_id, ev.name AS event_name, p.campaign_id, c.name AS campaign_name,
               COALESCE(pp.paid, 0) AS paid, GREATEST(p.amount - COALESCE(pp.paid, 0), 0) AS balance
          FROM pledges p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id AND d.deleted_at IS NULL
@@ -800,7 +800,7 @@ app.get("/fundraising/pledges", requireAuth, wrap(async (req, res) => {
          LEFT JOIN events ev ON ev.id = p.event_id AND ev.org_id = p.org_id
          LEFT JOIN campaigns c ON c.id = p.campaign_id AND c.org_id = p.org_id
         WHERE p.org_id = ? AND p.status = 'open'
-        ORDER BY GREATEST(p.amount - COALESCE(pp.paid, 0), 0) DESC, d.name, p.id`, [orgId, orgId]),
+        ORDER BY GREATEST(p.amount - COALESCE(pp.paid, 0), 0) DESC, donor_name, p.id`, [orgId, orgId]),
   ]);
   const inst = rows.length ? await query(
     `SELECT id, pledge_id, seq, LEFT(due_date::text, 10) AS due_date, amount, paid_gift_id FROM pledge_installments

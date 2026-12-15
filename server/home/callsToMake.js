@@ -60,7 +60,7 @@ function callsSql(orgId, today, floorCents) {
             SELECT g.id, g.donor_id, d.name, LEFT(g.date,10) AS date, g.amount,
                    (f.first_date = LEFT(g.date,10) AND f.first_date >= ?) AS first_time
               FROM gifts g
-              JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
+              JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
                    AND COALESCE(d.deceased,false) = false AND COALESCE(d.do_not_contact,false) = false
                    -- IMPORT-2: "no phone calls" keeps a person off a list of calls.
                    -- FIX-35: do not solicit does not; thanking someone is not asking.

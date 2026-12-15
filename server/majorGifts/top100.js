@@ -393,7 +393,7 @@ app.post("/top100/ranks", requireAuth, mg, checkWriteAccess, wrap(async (req, re
   const orgId = req.user.orgId;
   const sheet = parseSheet(req.body && req.body.text);
   if (!sheet || sheet.bad) return res.status(400).json({ error: "bad_sheet", sentence: "Paste a header row with Rank and a Name, Email or Steward ID column, then one row per person." });
-  const people = await query("SELECT id, name, LOWER(COALESCE(email,'')) AS email FROM donors WHERE org_id=? AND deleted_at IS NULL", [orgId]);
+  const people = await query("SELECT id, name, LOWER(COALESCE(email,'')) AS email FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [orgId]);
   const byId = new Map(people.map(p => [p.id, p])), byEmail = new Map(), byName = new Map();
   for (const p of people) {
     if (p.email) byEmail.set(p.email, p);

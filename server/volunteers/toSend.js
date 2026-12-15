@@ -50,7 +50,7 @@ async function readDrafts(ctx, orgId, ids) {
   return ctx.query(
     `SELECT md.id, md.donor_id, md.subject, md.body, md.source, md.status, md.created_at, d.name, d.email,
             CASE WHEN md.source = 'volunteer_reminder' THEN ${SHIFT_DATE_SQL} END AS shift_date
-       FROM milestone_drafts md JOIN donors d ON d.id = md.donor_id AND d.org_id = md.org_id
+       FROM milestone_drafts md JOIN donors d ON d.erased_at IS NULL AND d.id = md.donor_id AND d.org_id = md.org_id
       WHERE md.org_id = ? AND md.id = ANY(?) AND md.source = ANY(?)
       ORDER BY md.created_at, md.id`, [orgId, ids, VOL_SOURCES]);
 }

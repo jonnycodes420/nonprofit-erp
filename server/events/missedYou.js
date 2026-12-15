@@ -37,7 +37,7 @@ const CAME_NOTE = "no longer missed: their guest status changed";
 async function audience(orgId, eventId) {
   return query(
     `SELECT DISTINCT ON (ea.donor_id) ea.donor_id, d.name, d.email FROM event_attendees ea
-       JOIN donors d ON d.id = ea.donor_id AND d.org_id = ea.org_id
+       JOIN donors d ON d.erased_at IS NULL AND d.id = ea.donor_id AND d.org_id = ea.org_id
       WHERE ea.event_id=? AND ea.org_id=? AND ${MISSED_SQL("ea")}
         AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE
         -- one person on two rows of the list (a party and a seat) who came on either did not miss it

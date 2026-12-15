@@ -319,10 +319,10 @@ app.get("/impact", requireAuth, OS.cached("impact", { perUser: false }), wrap(as
          FROM day WHERE prev IS NOT NULL AND date::date - prev::date >= ${lapseRule.LAPSED_DAYS}
         GROUP BY donor_id)
      SELECT t.amt, t.donors, l.id, l.name, l.amount, l.gift_count, l.last_return_date
-       FROM (SELECT COALESCE(SUM(amount),0) AS amt, COUNT(*)::int AS donors FROM per) t
+       FROM (SELECT COALESCE(SUM(amount),0) AS amt, COUNT(*) FILTER (WHERE ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("per.donor_id")})::int AS donors FROM per) t
        LEFT JOIN LATERAL (
          SELECT per.donor_id AS id, d.name, per.amount, per.gift_count, per.last_return_date
-           FROM per JOIN donors d ON d.id = per.donor_id
+           FROM per JOIN donors d ON d.id = per.donor_id AND d.erased_at IS NULL
           ORDER BY per.amount DESC
           LIMIT 50) l ON true
       ORDER BY l.amount DESC`,
@@ -383,7 +383,7 @@ app.get("/impact", requireAuth, OS.cached("impact", { perUser: false }), wrap(as
   const pAtRiskDonors = query(
     `SELECT x.id, x.name, x.amount, x.last_gift_date FROM (
        SELECT d.id, d.org_id, d.name, COALESCE(d.total_giving, 0) AS amount, LEFT(${NUMBERS.lastGift.LAST_DATE("d")}, 10) AS last_gift_date
-         FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.total_giving > 0 AND d.deceased IS NOT TRUE) x
+         FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.total_giving > 0 AND d.deceased IS NOT TRUE) x
       WHERE x.last_gift_date IS NOT NULL AND (${_quietLapsed.sql} OR ${_quietLapsing.sql})
       ORDER BY x.amount DESC
       LIMIT 50`,

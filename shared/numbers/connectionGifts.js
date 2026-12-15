@@ -35,7 +35,7 @@ async function cardGiftRows(query, orgId, since) {
 async function connectionGiftRows(query, orgId, connectionId, since) {
   const own = connectionId === OWN;
   const rows = await query(
-    `SELECT g.id, g.date::text AS date, g.amount, g.processor_fee_amount, g.stripe_payment_id, d.id AS donor_id, d.name AS donor_name
+    `SELECT g.id, g.date::text AS date, g.amount, g.processor_fee_amount, g.stripe_payment_id, ${require("./giftPerson").PERSON_ID("d", "d.id")} AS donor_id, ${require("./giftPerson").PERSON_NAME("d")} AS donor_name
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND g.date >= ? AND ${KEPT("g")}
         AND ${own ? "g.giving_source_id IS NULL AND g.stripe_payment_id IS NOT NULL" : "g.giving_source_id = ?"}

@@ -529,10 +529,10 @@ function brandSwatches(b) {
 // The donor a preview shows when nobody is chosen: the newest giver, else any donor.
 async function defaultPreviewDonorId(orgId) {
   const [d] = await query(`SELECT d.id FROM donors d JOIN gifts g ON g.donor_id=d.id AND g.org_id=d.org_id
-                            WHERE d.org_id=? AND d.deleted_at IS NULL AND COALESCE(d.name,'') <> ''
+                            WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(d.name,'') <> ''
                             ORDER BY g.date DESC NULLS LAST, g.id LIMIT 1`, [orgId]).catch(() => []);
   if (d) return d.id;
-  const [any] = await query(`SELECT id FROM donors WHERE org_id=? AND deleted_at IS NULL AND COALESCE(name,'') <> '' ORDER BY created_at, id LIMIT 1`, [orgId]).catch(() => []);
+  const [any] = await query(`SELECT id FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(name,'') <> '' ORDER BY created_at, id LIMIT 1`, [orgId]).catch(() => []);
   return any ? any.id : null;
 }
 // One donor's own fields for an email: first name, the greeting, their last gift.

@@ -270,6 +270,19 @@ const ENTITIES = {
     fields: { file: f("ia.filename", T.text, "file name"), added_on: f("ia.created_at::date::text", T.date, "added on"), person: f("d.name", T.text, "person") },
   },
 };
+// ERASE-2 (TRUTH-2) · AN ERASED PERSON, IN EVERY QUESTION, ONCE. A question about money or hours keeps their rows, named by
+// the one function (shared/numbers/giftPerson.js) with no person behind them, so a sum agrees with Home and Reports and a
+// count of people doesn't count them. A question about people (or work, talks, guests, documents) has no row for them.
+const GP = require("../../shared/numbers/giftPerson");
+const KEEPS_ERASED = new Set(["gifts", "pledges", "recurring", "volunteer_hours"]);
+for (const [k, E] of Object.entries(ENTITIES)) {
+  if (!/\bdonors d\b/.test(E.from)) continue;
+  if (!KEEPS_ERASED.has(k)) { E.base = `${E.base} AND d.erased_at IS NULL`; continue; }
+  const name = GP.PERSON_NAME("d", "d.name", k === "volunteer_hours" ? "hours" : "money");
+  E.person = GP.PERSON_ID("d", E.person);
+  E.row = { ...E.row, name };
+  for (const x of Object.values(E.fields)) if (x.sql === "d.name") x.sql = name;
+}
 const ENTITY_KEYS = Object.keys(ENTITIES);
 const PERSON_ENTITIES = ENTITY_KEYS.filter(k => k !== "people" && ENTITIES[k].person);
 const OPS = {
@@ -516,8 +529,8 @@ async function listRows(orgId, plan, today, { limit = MAX_LIMIT, groupKey = null
   const amt = plan.measure.field ? E.fields[plan.measure.field].sql : E.row.amount;
   const lim = Math.min(5000, Number(limit) || MAX_LIMIT);
   if (plan.measure.fn === "count_people" && E.person && plan.entity !== "people") {
-    return query(`SELECT ${E.person} AS id, ${E.person} AS donor_id, MAX(d.name) AS name, MAX(${E.row.date}) AS date,
-        COALESCE(SUM(${amt}),0) AS amount, COUNT(*)::int AS detail_n FROM ${E.from} WHERE ${w.sql}
+    return query(`SELECT ${E.person} AS id, ${E.person} AS donor_id, MAX(${E.row.name}) AS name, MAX(${E.row.date}) AS date,
+        COALESCE(SUM(${amt}),0) AS amount, COUNT(*)::int AS detail_n FROM ${E.from} WHERE ${w.sql} AND ${E.person} IS NOT NULL
         GROUP BY ${E.person} ORDER BY 5 DESC, 3 LIMIT ${lim}`, w.params).then(rs => rs.map(r => ({ ...r, type: "person", detail: `${r.detail_n} ${r.detail_n === 1 ? E.label : E.plural}` })));
   }
   let order;
@@ -527,7 +540,7 @@ async function listRows(orgId, plan, today, { limit = MAX_LIMIT, groupKey = null
   else order = `${E.row.date} DESC NULLS LAST`;
   const lim2 = ["min", "max"].includes(plan.measure.fn) ? 1 : lim;
   return query(`SELECT ${E.row.id} AS id, '${plan.entity}' AS type, ${E.person || "NULL"} AS donor_id, ${E.row.name} AS name,
-      ${E.row.date} AS date, ${amt || "NULL::numeric"} AS amount, ${E.row.detail} AS detail
+      ${E.row.date} AS date, ${amt || "NULL::numeric"} AS amount, ${E.row.detail} AS detail, ${KEEPS_ERASED.has(plan.entity) ? GP.PERSON_ERASED("d") : "false"} AS erased
       FROM ${E.from} WHERE ${w.sql} ORDER BY ${order}, ${E.row.id} LIMIT ${lim2}`, w.params);
 }
 

@@ -215,6 +215,7 @@ const countPlanPrices = f => read(f).split("\n").filter(l => !isCommentLine(l) &
 // in the baseline); a new one goes red.
 const MONEY_PARSE = /\b(parseFloat|parseInt|Number)\s*\(\s*(String\s*\(\s*)?[\w.?$[\]"'`]*?\b\w*(amount|amt|price|cents|dollars|total_giving|totalGiving|fee|money|fmv|raised)\w*\b/i;
 const countMoneyParse = f => read(f).split("\n").filter(l => !isCommentLine(l) && MONEY_PARSE.test(l.replace(/\/\/.*$/, ""))).length;
+const ERASED_NAME = require("./erased-name");   // ERASE-2
 const UNWIRED = require("./unwired-controls");   // GUARD-1
 // ATLAS-15 item 1: a count Atlas states is the screen's own function (server/atlas/screenCount.js calls the route the
 // screen calls). A SQL COUNT( written in server/atlas/ is a second count of something a screen already counts, so the
@@ -358,6 +359,13 @@ const CHECKS = {
     measure: files => Object.fromEntries(files.filter(f => SHELLS.has(f)).map(f => [f, lineCount(f)])),
     worse: (key, now, base) => base == null ? `${key} has no cap in the baseline`
       : now > base ? `${key} grew to ${now} lines (cap ${base}); put the new code in its parts` : null,
+  },
+  // ERASE-2: the stored name of an erased record, or a row naming a person with nobody asking whether they were erased
+  // (scripts/ci/erased-name.js lists the lines). Only goes down.
+  "erased-name": {
+    what: "an erased person's stored name written outside shared/numbers/giftPerson.js, or a query naming a person on a gift, hours or work row without asking whether they were erased",
+    measure: files => Object.fromEntries(files.filter(ERASED_NAME.isScope).map(f => [f, ERASED_NAME.findings(f, read(f)).length]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} row(s) name a person and never ask whether they were erased (baseline ${base || 0}); use PERSON_NAME and PERSON_ID, or leave them out (d.erased_at IS NULL): shared/numbers/giftPerson.js. node scripts/ci/erased-name.js ${key} lists them` : null,
   },
   // PRICING-2: zero in the build that made it, so a hard rule.
   "plan-prices": {

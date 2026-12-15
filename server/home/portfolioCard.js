@@ -77,11 +77,11 @@ async function nextOnTop100(query, orgId, visible, today) {
   const rows = await query(
     `SELECT * FROM (
        SELECT k.id, 'task' AS kind, k.donor_id, d.name, k.title AS label, k.touch_type, LEFT(COALESCE(k.due, ''), 10) AS due
-         FROM tasks k JOIN donors d ON d.id = k.donor_id AND d.org_id = k.org_id
+         FROM tasks k JOIN donors d ON d.erased_at IS NULL AND d.id = k.donor_id AND d.org_id = k.org_id
         WHERE k.org_id = ? AND COALESCE(k.done, 0) = 0 AND k.voided_at IS NULL AND k.donor_id IN (${TOP100_PEOPLE(visible.sql)})
        UNION ALL
        SELECT t.id, 'step' AS kind, t.donor_id, d.name, t.next_step_label AS label, NULL AS touch_type, LEFT(COALESCE(t.due_date::text, ''), 10) AS due
-         FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
+         FROM threads t JOIN donors d ON d.erased_at IS NULL AND d.id = t.donor_id AND d.org_id = t.org_id
         WHERE t.org_id = ? AND t.closed_at IS NULL AND t.donor_id IN (${TOP100_PEOPLE(visible.sql)})
           AND NOT EXISTS (SELECT 1 FROM tasks k2 WHERE k2.org_id = t.org_id AND k2.thread_id = t.id AND k2.link_kind = 'next_step'
                            AND COALESCE(k2.done, 0) = 0 AND k2.voided_at IS NULL)

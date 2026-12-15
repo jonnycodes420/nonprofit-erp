@@ -467,7 +467,7 @@ async function resolveSourceDonor(orgId, source, row, { actorId, actorName, summ
     if (name) {
       const same = await query(
         `SELECT id, name, email FROM donors
-          WHERE org_id=? AND deleted_at IS NULL AND lower(trim(name))=lower(trim(?)) LIMIT 2`, [orgId, name]);
+          WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND lower(trim(name))=lower(trim(?)) LIMIT 2`, [orgId, name]);
       if (same.length === 1 && !String(same[0].email || "").trim()) return { id: same[0].id, name: same[0].name };
     }
     // THE COLLISION. Somebody of this name is already on file under a

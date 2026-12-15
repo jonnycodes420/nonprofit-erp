@@ -34,7 +34,7 @@ const MAX_ROWS = 2000;
 async function rowsOf(orgId, groupKey, giftIds) {
   const ids = [...new Set((Array.isArray(giftIds) ? giftIds : []).map(String))].slice(0, MAX_ROWS);
   if (!ids.length) return { inGroup: [], outside: [] };
-  const rows = await query(`SELECT g.*, d.name AS donor_name FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+  const rows = await query(`SELECT g.*, d.name AS donor_name FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id = g.donor_id AND d.org_id = g.org_id
                              WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND g.amount > 0
                                AND NOT EXISTS (SELECT 1 FROM insight_reviews r WHERE r.org_id = g.org_id AND r.gift_id = g.id)`, [orgId, ids]);
   const inGroup = [];

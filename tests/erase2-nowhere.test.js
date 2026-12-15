@@ -1,0 +1,109 @@
+// tests/erase2-nowhere.test.js · ERASE-2. ONCE A PERSON IS ERASED NO SCREEN, ANSWER, EXPORT OR TASK NAMES OR LINKS THEM,
+// AND EVERY SURFACE COUNTS PEOPLE AND GIFTS THE SAME WAY.
+//
+// Guards donor data (an erasure) and money (their gifts stay in every total). Fleet, 14 to 15 Dec: "Erased people still
+// surface as linked Erased person rows in Atlas exact $5, Atlas volunteer answer, Calendar, Thread, Reports comparison,
+// Finance gift-detail export" and "Atlas counts include five erased gift records: December 39 vs 34".
+//
+//   §1  every surface, as the admin and as a staff member: no stored name, no old name, no link
+//   §2  the gifts stay as anonymous gifts: in the file, the ledger and the month's money
+//   §3  people counts leave them out, the same on Atlas, Home, Reports and Donors; then the truth check
+//   §4  work that starts after the erasure is stored closed, by system:erase-2
+//   §5  scripts/ops/erase2-open-work.js: the dry run counts and writes nothing; --apply closes; twice finds nothing
+//   §6  in the browser: Home, Tasks, Calendar, Reports comparison, Donors
+//
+// PLANTED (before this suite was trusted): shared/numbers/giftPerson.js PERSON_NAME returning the person's name turns
+// §1 red on the comparison, the gift-detail screen and file and Finance transactions (both roles), and §2 and §6; its
+// MEETING_STANDS always true turns §1's Calendar line red. Against main as it was: 19 red.
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { execFileSync } = require("child_process");
+const { api, ok, q, browserLegOrSkip } = require("./helpers");
+const { freshOrg, run, PASSWORD, wait } = require("./fleet/lib/org");
+const { erase2Org, surfaces, leak, NAMED } = require("./lib/erase2Fixture");
+const { assertSurfacesAgree } = require("./lib/surfacesAgree");
+const { DIST } = require("./lib/dist");
+const APP = process.env.APP_URL || "http://localhost:4173";
+const ORG = "org_fleet_erase2";
+
+run(async () => {
+  const tok = await freshOrg(ORG, "Erase Two (test)");
+  const f = await erase2Org(ORG, tok);
+
+  // §1
+  for (const [who, t] of [["admin", tok], ["staff", f.staff]]) {
+    for (const [label, m, p, b] of surfaces(f)) {
+      const r = await api(m, p, t, b);
+      const bad = r.status < 300 ? leak(f, r) : null;
+      ok(`§1 ${who} · ${label}: no name, no link`, r.status < 300 ? !bad : who === "staff" && r.status === 403, bad || r.status);
+    }
+  }
+
+  const cal = JSON.stringify((await api("GET", `/calendar/items?from=${f.today.slice(0, 7)}-01&to=${f.today.slice(0, 7)}-31`, tok)).body);
+  ok("§1 the Calendar keeps the meeting someone on file is in, and drops the one with nobody left", cal.includes("Coffee") && !cal.includes("Walk the site"), cal.slice(0, 600));
+
+  // §2
+  const month = f.today.slice(0, 7);
+  const file = await api("GET", `/reports/bookkeeper?from=${month}-01&to=${f.today}`, tok);
+  const anon = (JSON.stringify(file.body).match(/"Anonymous gift"/g) || []).length;
+  ok("§2 the gift detail keeps both gifts, as anonymous gifts", anon >= 2, JSON.stringify(file.body).slice(0, 500));
+  const [money] = await q(`SELECT SUM(amount)::float AS m FROM gifts WHERE org_id=$1 AND date=$2`, [ORG, f.today]);
+  ok("§2 the books still hold $115 today", money.m === 115, money);
+  const top = await api("POST", "/atlas", tok, { text: "What was our largest gift this month?" });
+  ok("§2 Atlas says whose gift it was, in the one set of words", /\$70\b.*an anonymous gift \(from someone since erased\)/i.test(JSON.stringify(top.body)), JSON.stringify(top.body).slice(0, 500));
+
+  // §3
+  const asked = async text => { const r = await api("POST", "/ask", tok, { text }); return (r.body.figures && r.body.figures.value || {}).value; };
+  ok("§3 Atlas: 1 person gave this month (3 with the erased)", await asked("How many people gave this month?") === 1);
+  ok("§3 Atlas: 1 person gave this year", await asked("How many donors gave this year?") === 1);
+  ok("§3 Atlas: nobody erased is a first-time donor (1 before: Tobias)", await asked("How many first-time donors this year?") === 0);
+  const listed = await api("GET", "/donors?limit=100", tok);
+  const rows = Array.isArray(listed.body) ? listed.body : listed.body.donors || listed.body.rows || [];
+  ok("§3 Donors lists the two people on file", rows.length === 2, rows.length);
+  const three = await api("GET", "/reports/three-year", tok);
+  const props = (await api("GET", "/proposals", tok)).body, mg = (await api("GET", "/major-gifts/dashboard", tok)).body;
+  const asks = (props.proposals || props.rows || props).length, jr = ((await api("GET", "/journeys", tok)).body.journeys || []).find(j => j.entered);
+  ok("§3 one ask, one journey entry: the totals count the rows their lists show", asks === 1 && mg.proposalCount === 1 && mg.tiles.pipeline.count === 1 && jr && jr.entered === 1, { asks, counted: mg.proposalCount, pipeline: mg.tiles && mg.tiles.pipeline, jr: jr && jr.entered });
+  ok("§3 the comparison lists one giver and keeps every dollar of both years", (three.body.rows || []).filter(r => r.id).length === 1 && /115/.test(JSON.stringify(three.body)), JSON.stringify(three.body).slice(0, 600));
+  const sa = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "after two erasures" });
+  ok("§3 the truth check: every surface agrees with the key", sa.ok, sa.diffs);
+
+  // §4
+  await q(`INSERT INTO tasks (id,org_id,donor_id,title,due,done,created_by,created_by_name) VALUES ('t_e2_late',$1,$2,'Thank Wrenna Quillfeather',$3,0,'system:test','test')`, [ORG, f.erased[0], f.today]);
+  await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,owner_id,owner_name,created_by) VALUES ('th_e2_late',$1,$2,'call','Thank Wrenna',$3,$3,$4,'x','system:test')`, [ORG, f.erased[0], f.today, `u_${ORG}`]);
+  const [late] = await q(`SELECT t.done, t.title, (h.closed_at IS NOT NULL) AS closed, h.next_step_label AS step FROM tasks t, threads h WHERE t.id='t_e2_late' AND h.id='th_e2_late'`);
+  ok("§4 a task and a Thread step that land after the erasure are stored closed, with no name", late.done === 1 && late.closed && !NAMED.test(late.title + late.step), late);
+
+  // §5
+  const script = (...a) => execFileSync(process.execPath, [path.join(__dirname, "..", "scripts/ops/erase2-open-work.js"), `--org=${ORG}`, ...a], { encoding: "utf8", env: process.env });
+  const open = async () => (await q(`SELECT (SELECT COUNT(*)::int FROM tasks WHERE org_id=$1 AND donor_id=ANY($2) AND COALESCE(done,0)=0 AND voided_at IS NULL) AS tasks,
+      (SELECT COUNT(*)::int FROM threads WHERE org_id=$1 AND donor_id=ANY($2) AND closed_at IS NULL) AS threads,
+      (SELECT COUNT(*)::int FROM thank_you_drafts WHERE org_id=$1 AND donor_id=ANY($2) AND skipped_at IS NULL AND sent_at IS NULL) AS thanks`, [ORG, f.erased]))[0];
+  const was = await open(), dry = script();
+  ok("§5 the dry run counts the open work, names nobody and writes nothing", was.tasks > 0 && was.threads > 0 && was.thanks === 1 && new RegExp(`dry run: tasks ${was.tasks}, threads ${was.threads}, thank_yous 1`).test(dry)
+    && !NAMED.test(dry) && JSON.stringify(await open()) === JSON.stringify(was), { was, dry });
+  const did = script("--apply"), now = await open();
+  ok("§5 --apply closes all of it and leaves the money", now.tasks + now.threads + now.thanks === 0 && /^applied: /m.test(did), { now, did });
+  const [al] = await q(`SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND user_id='system:erase-2' AND action='closed'`, [ORG]);
+  ok("§5 each close is in the audit log, by system:erase-2", al.n >= was.tasks + 2, al);
+  ok("§5 run again, it finds nothing", /dry run: tasks 0, threads 0, thank_yous 0, drafts 0, journeys 0, grant_tasks 0\./.test(script()));
+
+  // §6
+  const PW = path.join(process.env.PLAYWRIGHT_DIR || path.join(process.env.HOME || "", "steward-qa"), "node_modules", "playwright");
+  const why = !fs.existsSync(path.join(DIST, "index.html")) ? "(no client dist)" : !fs.existsSync(PW) ? "(playwright is not installed)" : null;
+  if (browserLegOrSkip(why, "(browser leg)")) return;
+  const lg = await api("POST", "/auth/login", null, { email: `${ORG}@fleet.test`, password: PASSWORD });
+  const browser = await require(PW).chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    await page.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+      [lg.body.token, JSON.stringify(lg.body.user), JSON.stringify(lg.body.org)]);
+    for (const [label, at] of [["Home", "/app"], ["Tasks", "/app/tasks"], ["Calendar", "/app/calendar"], ["Reports comparison", "/app/reports?report=three-year"], ["Donors", "/app/donors"]]) {
+      await page.goto(`${APP}${at}`, { waitUntil: "networkidle", timeout: 60000 }).catch(() => {});
+      await wait(1200);
+      const seen = await page.evaluate(() => ({ text: document.body.innerText, hrefs: [...document.querySelectorAll("a[href], [data-person-id], [data-donor-id]")].map(a => [a.getAttribute("href"), a.dataset.personId, a.dataset.donorId].join(" ")).join("\n") }));
+      ok(`§6 ${label}: the screen loaded, names nobody erased and links to nobody erased`, seen.text.length > 300 && !NAMED.test(seen.text) && !f.erased.some(id => seen.hrefs.includes(id)), (seen.text.match(NAMED) || [seen.text.slice(0, 200)])[0]);
+    }
+  } finally { await browser.close(); }
+});

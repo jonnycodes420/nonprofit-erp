@@ -22,7 +22,7 @@ function mountStageTop(app, { query, run, requireAuth, requireCrm, checkWriteAcc
       list = list.filter(r => seen.has(r.id));
     }
     list = list.slice(0, LIMIT);
-    const [staged] = await query("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND deleted_at IS NULL AND COALESCE(stage,'') <> ''", [orgId]);
+    const [staged] = await query("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(stage,'') <> ''", [orgId]);
     res.json({ people: list.map((r, i) => ({ id: r.id, name: r.name, rank: i + 1, lifetime: Number(r.total) || 0, lastGiftDate: r.last_gift_date || null })),
       staged: staged.n, stages: STAGES,
       sentence: `Your top ${LIMIT} donors by Lifetime giving who have no major-gift stage yet, the same order as Reports' Top donors (Lifetime). Pick a stage for anyone you are working with; leave the rest blank.` });

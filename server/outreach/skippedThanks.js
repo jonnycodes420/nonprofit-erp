@@ -31,7 +31,7 @@ async function skippedList(query, orgId) {
             g.amount::text AS amount, g.date::text AS gift_date
        FROM thank_you_drafts td
        JOIN gifts g ON g.id = td.gift_id AND g.org_id = td.org_id
-       JOIN donors d ON d.id = td.donor_id AND d.org_id = td.org_id
+       JOIN donors d ON d.erased_at IS NULL AND d.id = td.donor_id AND d.org_id = td.org_id
       WHERE td.org_id = ? AND ${SKIPPED("td", "g", "d")}
       ORDER BY td.skipped_at DESC LIMIT 200`, [orgId]);
   return rows.map(r => ({ id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,
@@ -45,7 +45,7 @@ async function recentRows(query, orgId, userId) {
     `SELECT td.id, td.skipped_at, d.name AS donor_name, g.amount::text AS amount, g.date::text AS gift_date
        FROM thank_you_drafts td
        JOIN gifts g ON g.id = td.gift_id AND g.org_id = td.org_id
-       JOIN donors d ON d.id = td.donor_id AND d.org_id = td.org_id
+       JOIN donors d ON d.erased_at IS NULL AND d.id = td.donor_id AND d.org_id = td.org_id
       WHERE td.org_id = ? AND td.skipped_by = ? AND td.skipped_at > NOW() - INTERVAL '${LIST_DAYS} days'
         AND ${SKIPPED("td", "g", "d")}
       ORDER BY td.skipped_at DESC LIMIT 20`, [orgId, userId]);

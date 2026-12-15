@@ -75,7 +75,7 @@ async function searchFunderOrgs(db, orgId, text, limit = 12) {
   const like = "%" + t.toLowerCase().replace(/[%_\\]/g, m => "\\" + m) + "%";
   const rows = await db.q(
     `SELECT id, name, funder_type, funder_ein, city, state FROM donors
-      WHERE org_id=? AND deleted_at IS NULL AND ${ORG_SQL}
+      WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND ${ORG_SQL}
         AND (? = '' OR LOWER(name) LIKE ? OR (? <> '' AND regexp_replace(COALESCE(funder_ein,''), '\\D', '', 'g') LIKE ?))
       ORDER BY (LOWER(regexp_replace(btrim(name), '\\s+', ' ', 'g')) = ?) DESC,
                (LOWER(name) LIKE ?) DESC, name

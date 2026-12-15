@@ -151,7 +151,7 @@ app.get("/donors/birthdays-near", requireAuth, wrap(async (req, res) => {
   }
   const md = [...pairs].map(p => p.split("-").map(Number));
   const vis = require("../server/auth/portfolio").visibleSql(req);   // ACCESS-2B: their people only
-  const rows = await query(`SELECT ${COLS} FROM donors WHERE ${SET} AND deceased IS NOT TRUE
+  const rows = await query(`SELECT ${COLS} FROM donors WHERE ${SET} AND erased_at IS NULL AND deceased IS NOT TRUE
       AND (birth_month, birth_day) IN (SELECT * FROM unnest(?::int[], ?::int[]))${vis.sql} ${ORDER}`,
     [orgId, md.map(x => x[0]), md.map(x => x[1]), ...vis.args]);
   res.json(rows.map(shape));

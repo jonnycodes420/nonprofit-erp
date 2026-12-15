@@ -37,7 +37,7 @@ async function fyFromOf(query, orgId) {
 // The waiting gifts that can post, by group. `keys` limits it to those groups.
 async function waitingGifts(query, orgId, fyFrom, keys) {
   return query(
-    `SELECT g.id, LEFT(g.date, 10) AS date, LEFT(COALESCE(NULLIF(g.deposited_on, ''), g.date), 10) AS dday, g.amount, g.fund_id, g.donor_id, d.name AS donor_name, ${GROUP_KEY("g")} AS gkey, ${GIFT("g")} AS counted
+    `SELECT g.id, LEFT(g.date, 10) AS date, LEFT(COALESCE(NULLIF(g.deposited_on, ''), g.date), 10) AS dday, g.amount, g.fund_id, ${require("./giftPerson").PERSON_ID("d", "g.donor_id")} AS donor_id, ${require("./giftPerson").PERSON_NAME("d")} AS donor_name, ${GROUP_KEY("g")} AS gkey, ${GIFT("g")} AS counted
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE ${LS.STATUS("g")} = 'waiting' AND g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")}
         AND COALESCE(LEFT(g.date, 10), '') ~ '^\\d{4}-\\d{2}-\\d{2}$'

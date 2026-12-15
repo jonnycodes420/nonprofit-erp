@@ -33,7 +33,7 @@ const app = routers.r0;
 const { newId } = require("../server/shared/newId");   // IDS-1: prefix + "_" + 20 hex
 
 async function funderRow(orgId, id) {
-  const [d] = await query(`SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [id, orgId]);
+  const [d] = await query(`SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [id, orgId]);
   return d || null;
 }
 
@@ -59,7 +59,7 @@ app.get("/grant-funders", requireAuth, wrap(async (req, res) => {
   const funders = await query(
     `SELECT d.id, d.name, d.funder_type, d.funder_cycle, d.funder_due_months, d.email
        FROM donors d
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE
+      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.is_sample IS NOT TRUE
         AND (d.funder_type IS NOT NULL OR EXISTS (SELECT 1 FROM grants g WHERE g.org_id=d.org_id AND g.funder_donor_id=d.id AND g.is_sample IS NOT TRUE))
       ORDER BY d.name`, [orgId]);
   const ids = funders.map(f => f.id);
@@ -92,7 +92,7 @@ app.post("/grant-funders", requireAuth, checkWriteAccess, wrap(async (req, res) 
   if (!name) return res.status(400).json({ error: "A funder needs a name." });
   const type = req.body?.funderType ? String(req.body.funderType) : null;
   if (type && !G.FUNDER_TYPES.some(t => t.key === type)) return res.status(400).json({ error: "That is not a kind of funder." });
-  const [dupe] = await query(`SELECT id FROM donors WHERE org_id=? AND deleted_at IS NULL AND LOWER(name)=LOWER(?) AND kind='organisation'`, [orgId, name]);
+  const [dupe] = await query(`SELECT id FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND LOWER(name)=LOWER(?) AND kind='organisation'`, [orgId, name]);
   if (dupe) return res.status(409).json({ error: "funder_exists", id: dupe.id, sentence: `${name} is already on file.` });
   const id = newId("d");
   const who = actor(req);
@@ -111,7 +111,7 @@ app.get("/grant-funders/:id", requireAuth, wrap(async (req, res) => {
     query(`SELECT g.*, (SELECT MIN(m.due_date) FROM grant_milestones m WHERE m.grant_id=g.id AND m.org_id=g.org_id AND m.state NOT IN ('done','skipped')) AS next_due
              FROM grants g WHERE g.org_id=? AND g.funder_donor_id=? AND g.is_sample IS NOT TRUE ORDER BY g.created_at DESC`, [orgId, f.id]),
     query(`SELECT r.id AS rel_id, r.relationship_type, r.notes, p.id, p.name, p.email, p.phone
-             FROM donor_relationships r JOIN donors p ON p.id=r.donor_id_b AND p.org_id=r.org_id AND p.deleted_at IS NULL
+             FROM donor_relationships r JOIN donors p ON p.id=r.donor_id_b AND p.org_id=r.org_id AND p.deleted_at IS NULL AND p.erased_at IS NULL
             WHERE r.org_id=? AND r.donor_id_a=? AND r.relationship_type = ANY(?::text[]) ORDER BY r.relationship_type DESC, p.name`, [orgId, f.id, CONTACT_ROLES]),
     query(`SELECT * FROM public_filings WHERE org_id=? AND donor_id=?`, [orgId, f.id]).catch(() => []),
   ]);
@@ -225,7 +225,7 @@ app.post("/grant-funders/contacts/:relId/remove", requireAuth, checkWriteAccess,
 app.patch("/grants/:id/stage", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const G = await shapeMod();
   const orgId = req.user.orgId;
-  const [g] = await query(`SELECT * FROM grants WHERE id=? AND org_id=?`, [req.params.id, orgId]);
+  const [g] = await require("../shared/numbers/giftPerson").hideErasedFunders(query, orgId, await query(`SELECT * FROM grants WHERE id=? AND org_id=?`, [req.params.id, orgId]));   // ERASE-2
   if (!g) return res.status(404).json({ error: "Grant not found" });
   const status = G.normalizeStatus(req.body?.status);
   if (!status) return res.status(400).json({ error: "bad_stage", sentence: "That is not one of the eight stages." });
@@ -281,7 +281,7 @@ app.patch("/grants/:id/stage", requireAuth, checkWriteAccess, wrap(async (req, r
 
 // ── THE CHECKLIST ──────────────────────────────────────────────────────────
 async function grantOf(orgId, id) {
-  const [g] = await query(`SELECT id, funder, program FROM grants WHERE id=? AND org_id=?`, [id, orgId]);
+  const [g] = await query(`SELECT id, ${require("../shared/numbers/giftPerson").GRANT_TYPED("grants")} AS funder, program FROM grants WHERE id=? AND org_id=?`, [id, orgId]);
   return g || null;
 }
 const taskRow = t => ({ id: t.id, title: t.title, due: t.due || null, assignedTo: t.assigned_to || null, assignedToName: t.assigned_to_name || "",
@@ -355,7 +355,7 @@ app.put("/grants/checklist/:taskId", requireAuth, checkWriteAccess, wrap(async (
 // gives every other screen, so it foots to the cent.
 app.get("/grants/:id/award-plan", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [g] = await query(`SELECT gr.id, gr.funder, gr.funder_donor_id, gr.award_pledge_id, gr.amount_awarded, gr.status, gr.received, gr.amount_requested, gr.amount, d.name AS funder_name
+  const [g] = await query(`SELECT gr.id, gr.funder, gr.funder_donor_id, gr.award_pledge_id, gr.amount_awarded, gr.status, gr.received, gr.amount_requested, gr.amount, ${require("../shared/numbers/giftPerson").GRANT_FUNDER("gr")}
     FROM grants gr LEFT JOIN donors d ON d.id = gr.funder_donor_id AND d.org_id = gr.org_id WHERE gr.id=? AND gr.org_id=?`, [req.params.id, orgId]);
   if (!g) return res.status(404).json({ error: "Grant not found" });
   // MONEY-4: with no award row yet, Received is the typed figure (it becomes the

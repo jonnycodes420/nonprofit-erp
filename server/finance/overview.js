@@ -110,12 +110,12 @@ async function finFigure(orgId, key, { from, to }, rows = false) {
   if (key === "moneyInThisMonth") {
     // INSIGHTS-1: money in is the gifts AND the rows she marked Not a gift in
     // Review (a purchase, tickets, a reimbursement): revenue, not giving.
-    const NOT_GIFT = `SELECT t.id, t.date, t.amount, 'not a gift' AS type, COALESCE(d.name, t.vendor_donor) AS who, f.name AS fund
+    const NOT_GIFT = `SELECT t.id, t.date, t.amount, 'not a gift' AS type, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d", "COALESCE(d.name, t.vendor_donor)")} AS who, f.name AS fund
                         FROM fin_transactions t LEFT JOIN donors d ON d.id=t.donor_id AND d.org_id=t.org_id LEFT JOIN fin_funds f ON f.id=t.fund_id
                        WHERE t.org_id=? AND t.source='not_a_gift' AND ${NUM.money.LEDGER_LIVE("t")}
                          AND t.date IS NOT NULL AND t.date <> '' AND t.date >= ? AND t.date <= ?`;
     // NUMBERS-3 (D-4): a soft or matching credit row is recognition, not money in.
-    const GIFTS = `SELECT g.id, g.date, g.amount, g.type, d.name AS who, f.name AS fund FROM gifts g
+    const GIFTS = `SELECT g.id, g.date, g.amount, g.type, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS who, f.name AS fund FROM gifts g
          JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
          LEFT JOIN fin_funds f ON f.id=g.fund_id
         WHERE g.org_id=? AND d.deleted_at IS NULL AND ${NUM.money.MONEY("g")}
@@ -149,7 +149,7 @@ async function finFigure(orgId, key, { from, to }, rows = false) {
     // old cheque is history, not an open item, and a figure that counts it
     // is a figure nobody can ever drive to zero.
     const sel = rows
-      ? `g.id, g.date, g.amount, g.payment_method, d.name AS who`
+      ? `g.id, g.date, g.amount, g.payment_method, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS who`
       : `COALESCE(SUM(ROUND(g.amount*100)),0)::bigint AS cents`;
     const r = await query(
       `SELECT ${sel} FROM gifts g
@@ -310,7 +310,7 @@ app.get("/finance/overview/rows", requireAuth, wrap(async (req, res) => {
 
   if (key === "noFund") {
     const rows = await query(
-      `SELECT g.id, g.date, g.amount, g.type, d.name AS who
+      `SELECT g.id, g.date, g.amount, g.type, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS who
          FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
         WHERE g.org_id=? AND d.deleted_at IS NULL AND COALESCE(g.fund_id,'')='' AND ${NUM.money.MONEY("g")}
           AND g.date >= (${TODAY("g.org_id")} - 365)::text
@@ -322,7 +322,7 @@ app.get("/finance/overview/rows", requireAuth, wrap(async (req, res) => {
   }
   if (key === "importedUndeposited") {
     const rows = await query(
-      `SELECT g.id, g.date, g.amount, g.payment_method, d.name AS who, g.import_id, im.name AS import_name
+      `SELECT g.id, g.date, g.amount, g.payment_method, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS who, g.import_id, im.name AS import_name
          FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
          LEFT JOIN imports im ON im.id=g.import_id AND im.org_id=g.org_id
         WHERE g.org_id=? AND d.deleted_at IS NULL AND g.import_id IS NOT NULL AND ${BANKED_UNDEPOSITED}
@@ -403,7 +403,7 @@ app.get("/finance/overview/month", requireAuth, wrap(async (req, res) => {
   const m = String(req.query.month || "");
   if (!/^\d{4}-\d{2}$/.test(m)) return res.status(400).json({ error: "bad_month" });
   const rows = await query(
-    `SELECT g.id, g.date, g.amount, g.type, g.refunded_in_full, ${NUM.scheduled.SCHEDULED("g")} AS scheduled, d.name AS who, f.name AS fund
+    `SELECT g.id, g.date, g.amount, g.type, g.refunded_in_full, ${NUM.scheduled.SCHEDULED("g")} AS scheduled, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS who, f.name AS fund
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
        LEFT JOIN fin_funds f ON f.id=g.fund_id
       WHERE g.org_id=? AND d.deleted_at IS NULL AND substring(g.date from 1 for 7) = ?
@@ -439,7 +439,7 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
       WHERE ft.org_id=? AND ft.fund_id IS NOT NULL AND ft.type='income' AND ${NUM.money.LEDGER_LIVE("ft")}
       GROUP BY 1,2,3
       UNION ALL
-     SELECT gf.fund_id, 'donor', d.name, ${NUM.fundLines.LINES_CENTS("gf")}
+     SELECT gf.fund_id, 'donor', ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")}, ${NUM.fundLines.LINES_CENTS("gf")}
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
        JOIN ${NUM.fundLines.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id   -- GIFTS-2
       WHERE g.org_id=? AND gf.fund_id IS NOT NULL AND d.deleted_at IS NULL AND ${NUM.money.MONEY("g")}
@@ -523,7 +523,7 @@ app.get("/finance/funds-detail/rows", requireAuth, wrap(async (req, res) => {
        FROM ${NUM.fundLines.LEDGER_FUND_ROWS()} ft WHERE ft.org_id=? AND ft.fund_id=? AND ft.type IN ('income','expense')
       ORDER BY ft.date DESC NULLS LAST, ft.id LIMIT ${SHOW}`, [orgId, orgId, orgId, fundId]);
   const gifts = await query(
-    `SELECT g.id, g.donor_id, d.name AS donor_name, LEFT(g.date, 10) AS date, gf.amount, ${NUM.ledgerStatus.STATUS("g")} AS ledger
+    `SELECT g.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, LEFT(g.date, 10) AS date, gf.amount, ${NUM.ledgerStatus.STATUS("g")} AS ledger
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        JOIN ${NUM.fundLines.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id
       WHERE g.org_id = ? AND COALESCE(gf.fund_id, ?::text) = ? AND ${NUM.money.LIVE("d")} AND ${NUM.money.MONEY("g")}

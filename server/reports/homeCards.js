@@ -157,12 +157,12 @@ async function connections(deps, orgId) {
 }
 
 async function todayMeetings(query, orgId, userId, org, today) {
-  const rows = await query(`SELECT c.id, c.title, c.starts_at, c.person_ids FROM calendar_events c WHERE c.org_id = ? AND c.owner_user_id = ?
+  const rows = await query(`SELECT c.id, c.title, c.starts_at, c.person_ids FROM calendar_events c WHERE ${require("../../shared/numbers/giftPerson").MEETING_STANDS("c")} AND c.org_id = ? AND c.owner_user_id = ?
       AND (c.starts_at AT TIME ZONE ?)::date = ?::date ORDER BY c.starts_at`, [orgId, userId, org.timezone, today]).catch(() => []);
   const ids = [...new Set(rows.flatMap(r => r.person_ids || []))];
   const fy = FY.fiscalYearToDate(org);
   const [names, given] = ids.length ? await Promise.all([
-    query(`SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL`, [orgId, ids]),
+    query(`SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, ids]),
     GB.givingBetweenOf(query, orgId, { from: fy.from, to: fy.to, today: fy.today, donorIds: ids }),
   ]) : [[], new Map()];
   const nm = new Map(names.map(r => [r.id, r.name]));

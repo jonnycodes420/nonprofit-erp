@@ -285,7 +285,7 @@ async function jointFor(orgId, names, person, q = query) {
     : await q(`SELECT id, name, household_id, spouse_name FROM donors WHERE id=? AND org_id=?`, [person.id, orgId]);
   if (!p) return [];
   const mates = q.snapshot ? (p.household_id ? q.snapshot.householdOf(p.household_id, p.id) : [])
-    : p.household_id ? await q(`SELECT id, name FROM donors WHERE org_id=? AND household_id=? AND id<>? AND deleted_at IS NULL`, [orgId, p.household_id, p.id]) : [];
+    : p.household_id ? await q(`SELECT id, name FROM donors WHERE org_id=? AND household_id=? AND id<>? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, p.household_id, p.id]) : [];
   const own = parseName(p.name);
   const out = [];
   for (const n of names) {
