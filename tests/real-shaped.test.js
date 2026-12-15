@@ -99,7 +99,7 @@ const NOT_STATE = new Set(["accounts", "imports", "sheet_import_jobs", "fin_audi
   "users", "question_log", "import_recent_jobs", "import_recent_work", "donor_scores", "donor_drift", "donor_rhythm", "metric_snapshots", "readouts",
   "readout_events", "deleted_records", "org_record_months", "agent_runs", "data_health_runs", "notification_sends", "notification_failures",
   // INSIGHTS-2: the org's stored Insights, rebuilt from the rows on the worker
-  "stored_insights"]);
+  "stored_insights", "stored_insights_parts"]);
 const SNAP_SKIP = new Set(["updated_at", "last_scored_at", "score_updated_at", "engagement_updated_at"]);
 let ORG_TABLES = null;
 async function snapshot(org) {

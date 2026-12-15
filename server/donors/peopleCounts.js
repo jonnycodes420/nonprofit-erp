@@ -50,11 +50,14 @@ function countsSql(orgId, today, visible) {
   const sql = `
     WITH ${U.with},
     a AS MATERIALIZED (
-      SELECT g.donor_id, g.org_id, MAX(LEFT(g.date, 10)) AS last_date,
-             MAX(LEFT(NULLIF(d.imported_last_gift_date, ''), 10)) AS imp_last
-        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
-       WHERE g.org_id = ? AND g.amount > 0 AND LEFT(g.date, 10) <= ? AND ${NOT_CREDIT("g")}
-       GROUP BY g.donor_id, g.org_id),
+      -- LOAD-2: each person's last gift first, off the index in person order, then the person; the days in byte order.
+      -- The person is joined by id inside the org, so the planner knows how many there are and reads the rhythm and the
+      -- scores as sets; joined on both columns it expected 232 people, and looked 24,374 up one at a time.
+      SELECT x.donor_id, x.org_id, x.last_date, LEFT(NULLIF(d.imported_last_gift_date, ''), 10) AS imp_last
+        FROM (SELECT g.donor_id, g.org_id, MAX(LEFT(g.date, 10) COLLATE "C") AS last_date
+                FROM gifts g WHERE g.org_id = ? AND g.amount > 0 AND LEFT(g.date, 10) COLLATE "C" <= ? AND ${NOT_CREDIT("g")}
+               GROUP BY g.org_id, g.donor_id) x
+        JOIN donors d ON d.id = x.donor_id AND d.org_id = ? AND d.deleted_at IS NULL),
     s AS MATERIALIZED (
       SELECT a.donor_id,
              ${own(LAST)} COALESCE(${lapsed.sql}, false) ELSE false END AS lapsed,
@@ -67,7 +70,7 @@ function countsSql(orgId, today, visible) {
       COUNT(*) FILTER (WHERE s.lapsing)::int AS lapsing,
       COUNT(*) FILTER (WHERE ${own(L.LAST_ON_RECORD("donors"))} ${re.sql} ELSE false END)::int AS reengage
     FROM donors LEFT JOIN s ON s.donor_id = donors.id LEFT JOIN unit ud ON ud.donor_id = donors.id WHERE ${SET}${v.sql}`;
-  return { sql, args: [...U.args, orgId, today, b.lapsedOnOrBefore, ...lapsed.args, b.lapsingOnOrBefore, ...lapsing.args, b.lapsedOnOrBefore, ...re.args, orgId, ...v.args] };
+  return { sql, args: [...U.args, orgId, today, orgId, b.lapsedOnOrBefore, ...lapsed.args, b.lapsingOnOrBefore, ...lapsing.args, b.lapsedOnOrBefore, ...re.args, orgId, ...v.args] };
 }
 
 // FLOWS-19 item 5: WHO Re-engage holds, by the very condition its count reads above (lapse.js

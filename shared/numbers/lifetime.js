@@ -20,6 +20,14 @@ const AFTER_IMPORT = (g = "g", d = "d") => `(${d}.imported_through IS NULL OR ($
 const LIFETIME = (d = "d") => `(COALESCE(${d}.imported_total, 0) + COALESCE((SELECT SUM(lg.amount) FROM gifts lg
     WHERE lg.org_id = ${d}.org_id AND lg.donor_id = ${d}.id AND ${MONEY("lg")} AND ${AFTER_IMPORT("lg", d)}), 0))`;
 
+// LOAD-2 · LIFETIME FOR A WHOLE LIST, IN ONE PASS. LIFETIME above reads one person's gifts, once per person: choosing the
+// first 50 of 25,000 by Lifetime was 25,000 reads (490 ms). A list joins LIFETIME_SET (one placeholder, the org) as
+// `lt` on donor_id and reads LIFETIME_JOINED: the org's gifts added up once, read in the index's own order. Someone with
+// no covered-through day has every gift counted (AFTER_IMPORT is true of each), so their sum is the set's; someone
+// whose import states the day it covers is still asked by LIFETIME, gift by gift. Same rule, same answer.
+const LIFETIME_SET = `(SELECT lg.donor_id, SUM(lg.amount) AS since FROM gifts lg WHERE lg.org_id = ? AND ${MONEY("lg")} GROUP BY lg.donor_id)`;
+const LIFETIME_JOINED = (d = "d", lt = "lt") => `(CASE WHEN ${d}.imported_through IS NULL THEN COALESCE(${d}.imported_total, 0) + COALESCE(${lt}.since, 0) ELSE ${LIFETIME(d)} END)`;
+
 // Lifetime for several people, in cents: Map id -> cents.
 async function lifetimeCents(query, orgId, ids) {
   if (!ids || !ids.length) return new Map();
@@ -42,4 +50,4 @@ const sinceImportCents = (gifts, personOf) => (gifts || []).filter(g => afterImp
 // ATLAS-14: "how much have these 12 given": each person's stored Lifetime (the Donors list's column), added.
 const addedLifetimeCents = rows => (rows || []).reduce((n, r) => n + (Number(r.cents) || 0), 0);
 
-module.exports = { LIFETIME, AFTER_IMPORT, lifetimeCents, afterImport, sinceImportCents, addedLifetimeCents };
+module.exports = { LIFETIME, LIFETIME_SET, LIFETIME_JOINED, AFTER_IMPORT, lifetimeCents, afterImport, sinceImportCents, addedLifetimeCents };

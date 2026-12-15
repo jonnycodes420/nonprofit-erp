@@ -11,6 +11,7 @@ import { askConfirm } from "./ConfirmDialog";
 import { askAndRemove, offerRemovalUndo } from "../lib/removeThrough";   // TRASH-1: a transaction's Delete asks in removal.js's words; Undo brings it back
 import { apiFetch } from "../api";
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
+import { readStored } from "../lib/storedAsk";
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { usePeopleById } from "../lib/people";
 import { OPEN_GRANT_STATUSES, findOpenGrantMatch, findDonorMatch } from "../lib/financeMatch";
@@ -588,14 +589,13 @@ function MonthlyClose() {
   const rev = useLiveRev("finance.month-close", ["gift", "fund", "totals"]);
   const span = useRef("");
   useEffect(() => {
-    let alive = true; if (span.current !== from + to) { setD(null); setDep(null); } span.current = from + to; setErr("");
-    apiFetch(`/reports/bookkeeper?from=${from}&to=${to}`)
-      .then(r => { if (alive) setD(r); })
-      .catch(e => { if (alive) setErr(errorMessage(e, "Steward could not build that month.")); });
-    apiFetch(`/reports/deposits?from=${from}&to=${to}`)
-      .then(r => { if (alive) setDep(r); })
-      .catch(() => { /* the deposits view is additional; the gift file stands alone */ });
-    return () => { alive = false; };
+    if (span.current !== from + to) { setD(null); setDep(null); } span.current = from + to; setErr("");
+    // LOAD-2: both are stored answers; one being brought up to date is read again until the new one is in.
+    const stops = [
+      readStored(`/reports/bookkeeper?from=${from}&to=${to}`, setD, e => setErr(errorMessage(e, "Steward could not build that month."))),
+      readStored(`/reports/deposits?from=${from}&to=${to}`, setDep),   // the deposits view is additional; the gift file stands alone
+    ];
+    return () => stops.forEach(stop => stop());
   }, [from, to, rev]);
   const monthName = new Date(from + "T12:00:00").toLocaleDateString("en-US", { month:"long", year:"numeric" });
 
@@ -631,6 +631,7 @@ function MonthlyClose() {
       </div>
       {err && <div role="alert" style={{ fontSize:13, color:T.terra700, marginBottom:10 }}>{err}</div>}
       {!d && !err && <div style={{ fontSize:12, color:T.ink3 }}>{`Adding up ${monthName}…`}</div>}
+      {d && d.storedAnswer && d.storedAnswer.stale && <div data-testid="close-refreshing" style={{ fontSize:13, color:T.ink3, marginBottom:12 }}>Updating: something changed since these figures were worked out. The new ones appear here in a moment.</div>}
       {d && <>
         <div data-testid="close-sentence" style={{ fontSize:14, color:d.balanced ? T.ink : T.terra700, marginBottom:12, lineHeight:1.55 }}>
           {d.giftCount === 0

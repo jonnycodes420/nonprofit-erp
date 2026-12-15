@@ -163,6 +163,22 @@ async function untilUp(base, what, log) {
     ok("the rebuild lands, and the person's lifetime has the gift in it", !!(fresh && fresh.unit) && before != null
       && fresh.unit.lifetimeCents === before + 12500, { before, after: fresh && fresh.unit && fresh.unit.lifetimeCents });
 
+    // LOAD-2 item 2: a person's line is read from their part of the answer (peopleParts.js), never by parsing the whole
+    // org's on the web. With the parts taken away the same asks read the whole answer: every line has to be the same.
+    {
+      const { Client } = require("pg");
+      const c = new Client({ connectionString: url }); await c.connect();
+      const ids = (await c.query(`SELECT id FROM donors WHERE org_id = $1 ORDER BY md5(id) LIMIT 60`, [ORGS[0].id])).rows.map(r => r.id);
+      const lines = async () => { const out = []; for (const id of ids) { const r = await call(big, "GET", `/insights/donor/${id}`); out.push(JSON.stringify([r.status, r.body])); } return out; };
+      const n = Number((await c.query(`SELECT COUNT(*)::int AS n FROM stored_insights_parts WHERE org_id = $1`, [ORGS[0].id]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);
+      const parts = await lines();
+      await c.query(`DELETE FROM stored_insights_parts WHERE org_id = $1`, [ORGS[0].id]).catch(() => {});
+      const whole = await lines();
+      await c.end();
+      const bad = ids.filter((id, i) => parts[i] !== whole[i]);
+      ok(`60 people's lines read from ${n} parts are the whole answer's lines, every word`, n > 1 && bad.length === 0 && parts.every(x => x.startsWith("[200,")) && parts.some(x => /"move":\{/.test(x)), { n, bad: bad.slice(0, 3).map(id => { const i = ids.indexOf(id), a = parts[i], b = whole[i]; let at = 0; while (a[at] === b[at]) at++; return [id, bad.length, a.slice(Math.max(0, at - 60), at + 120), b.slice(Math.max(0, at - 60), at + 120)]; }) });
+    }
+
     // ── §4 · an Insights button waits for the rebuild ───────────────────────
     console.log("\n§4 Done on a card");
     const all = (await call(big, "GET", "/insights")).body;

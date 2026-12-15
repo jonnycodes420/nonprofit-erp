@@ -6,18 +6,17 @@
 // nextMoveFor), never for someone marked deceased, and never a pledge collection for a pledge
 // that is no longer open (PLEDGES-2).
 "use strict";
-const I = require("./insights");
 const D = require("./insightsData");
 
 // { preparing, result, move, after, unit } for `donorId` as of `asOf` (YYYY-MM-DD). `opts` go to insightsFor.
 async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   const [d] = await query("SELECT id, deceased FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [donorId, orgId]);   // SAFE-7: an erased person has no next move
   if (!d) return { missing: true };
-  const got = await D.insightsFor(orgId, asOf, opts);
+  const got = await D.insightsForPeople(orgId, asOf, [d.id], opts);   // LOAD-2: this person's part, not the org's answer
   // ATLAS-13 item 3: the rail's Next step doesn't wait on Insights, so the brief doesn't either.
   if (got.preparing) return { preparing: true, got, deceased: d.deceased === true, ...(opts.withStep ? { step: await railStep(orgId, d.id) } : {}) };
   const r = got.result;
-  let move = d.deceased === true ? null : I.nextMoveFor(r, d.id);
+  let move = d.deceased === true ? null : r.moveOf(d.id);
   if (move && move.item && move.item.pledgeId) {
     // ONE-MOVE-1: a pledge whose person is in the trash drives nobody's move (until the stored answer rebuilds)
     const [live] = await query("SELECT p.status FROM pledges p JOIN donors pd ON pd.id = p.donor_id AND pd.org_id = p.org_id WHERE p.id=? AND p.org_id=? AND pd.deleted_at IS NULL", [move.item.pledgeId, orgId]);
@@ -30,7 +29,7 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
     else if (ids.length > 1) move = { ...move, household: { ids, sentence: "A household move: it comes from the giving of everyone in the household, not only this person's." } };
   }
   // THANKS-1 item 4: with no move, the step the rules still give (thank the newest gift), or why none.
-  const unit = r.units.find(u => u.ids.includes(d.id)) || null;
+  const unit = r.unitOf(d.id);
   // MONEY-3 item 6 (W151): for someone marked deceased the line says why nothing is suggested, never "thank them".
   const after = d.deceased === true ? { deceased: true, why: "Marked deceased: Steward suggests no thank-you, ask or touch for them. Their giving history stays." }
     : !move ? await require("./afterMove").afterMove(query, orgId, unit ? unit.ids : [d.id], d.id) : null;

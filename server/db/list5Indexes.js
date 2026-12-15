@@ -23,6 +23,10 @@
 const INDEXES = [
   { name: "gifts_person_money", table: "gifts",
     sql: "(org_id, donor_id) INCLUDE (amount, type, date, scheduled_on, import_id, refunded_in_full)" },
+  // LOAD-2: Fundraising's Recent gifts read every gift the org has to show eight; they are now the first eight of this.
+  { name: "gifts_recent", table: "gifts", sql: "(org_id, date DESC NULLS LAST, created_at DESC NULLS LAST, id DESC)" },
+  // LOAD-2: a profile's "gifts in their honor" read every gift the org has; few gifts name anyone.
+  { name: "gifts_tribute_person", table: "gifts", sql: "(org_id, tribute_donor_id) WHERE tribute_donor_id IS NOT NULL" },
 ];
 
 const LOCK_TIMEOUT = "1s";

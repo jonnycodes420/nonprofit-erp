@@ -36,7 +36,11 @@
 // stored, so the morning's first visit finds it ready.
 "use strict";
 
-const KEYS = new Set(["retention", "annual", "sybunt", "three-year", "year-over-year"]);
+// LOAD-2: and LYBUNT, the bookkeeper's gifts, Deposits and Non-cash: 900 to 1,160 ms p95 on the nightly load, each worked
+// out on the person's request. LYBUNT reads what SYBUNT does. The other three also answer for one calendar month, the
+// month close's own ask (isStoredAsk); a file is still made from the rows as they are when she presses Download.
+const KEYS = new Set(["retention", "annual", "sybunt", "three-year", "year-over-year", "lybunt", "bookkeeper", "deposits", "non-cash"]);
+const BY_MONTH = new Set(["bookkeeper", "deposits", "non-cash"]);
 // The tables the three read (captured from the SQL each one sends: gifts and
 // orgs for all three; Annual's funds, fund lines and campaigns; SYBUNT's
 // households, relationships and the import-in-progress note), plus donors.people.
@@ -60,7 +64,14 @@ const PEOPLE_EXCEPT = ["wealth_score", "capacity_tier", "score_confidence", "sco
 // and, when nothing of Steward's stands for last year, the old report chosen
 // as last year's total (old_report_baselines, its sheet): a branch the capture
 // did not reach on the load orgs, caught by reconcile1-checks §baseline.
+// LOAD-2: the bookkeeper's file reads the gifts, their people, funds and fund lines, receipt numbers and the deposit
+// run each is on (captured over a year and a month); Deposits and Non-cash are that file grouped, with the deposit
+// accounts the accounting connection names.
+const BOOKKEEPER = ["gifts", "orgs", "donors.people", "fin_funds", "gift_fund_lines", "receipts", "imports"];
 const DEPS_OF = {
+  "bookkeeper": BOOKKEEPER,
+  "deposits": [...BOOKKEEPER, "bookkeeping_connections"],
+  "non-cash": [...BOOKKEEPER, "bookkeeping_connections"],
   "three-year": ["gifts", "orgs", "donors.people", "fin_funds", "historical_totals"],
   "year-over-year": ["gifts", "orgs", "donors.people"],
   "giving-summary": ["gifts", "orgs", "donors.people", "fin_funds", "gift_fund_lines", "historical_totals", "pledges",
@@ -69,12 +80,22 @@ const DEPS_OF = {
 const depsFor = (key) => (KEYS.has(key) ? DEPS_OF[key] || DEPS : DEPS_OF[key] || null);
 const ALLOWED_QUERY = new Set(["yearMode", "year"]);
 
+// LOAD-2: exactly one calendar month, this year or last, and nothing else asked (so the store holds a few months, never
+// a row for every range somebody types).
+function isOneMonth(q, nowYear) {
+  if (Object.keys(q).sort().join() !== "from,to") return false;
+  const m = /^(\d{4})-(\d{2})-01$/.exec(String(q.from));
+  if (!m || Number(m[1]) < nowYear - 1 || Number(m[1]) > nowYear + 1 || Number(m[2]) < 1 || Number(m[2]) > 12) return false;
+  return String(q.to) === `${m[1]}-${m[2]}-${String(new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).getUTCDate()).padStart(2, "0")}`;
+}
+
 // Is this request one of the stored asks? `nowYear` is the server's calendar
 // year; a year one either side of it covers every org's fiscal labelling.
 function isStoredAsk(req, nowYear = new Date().getUTCFullYear()) {
   const key = req.params && req.params.key;
   if (!KEYS.has(key)) return false;
   const q = req.query || {};
+  if (BY_MONTH.has(key) && isOneMonth(q, nowYear)) return true;
   for (const k of Object.keys(q)) if (!ALLOWED_QUERY.has(k)) return false;
   if (q.yearMode !== undefined && !["fiscal", "calendar"].includes(String(q.yearMode))) return false;
   if (q.year !== undefined) {
@@ -134,7 +155,7 @@ function commonPaths({ fiscalYear, calendarYear }) {
   const out = [];
   for (const m of ["fiscal", "calendar"]) out.push(`/reports/retention?yearMode=${m}`);
   for (const [m, y] of [["fiscal", fiscalYear], ["calendar", calendarYear]]) out.push(`/reports/year-over-year?year=${y}&yearMode=${m}`);
-  for (const k of ["annual", "sybunt", "three-year"]) {
+  for (const k of ["annual", "sybunt", "three-year", "lybunt", "bookkeeper"]) {
     for (const [m, y] of [["fiscal", fiscalYear], ["calendar", calendarYear]]) {
       out.push(`/reports/${k}?year=${y}&yearMode=${m}`, `/reports/${k}?year=${y - 1}&yearMode=${m}`);
     }

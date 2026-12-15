@@ -20,7 +20,7 @@
 - **Five copies of "a gift, not refunded in full" were in the tree** (the donor count, the gift count, an import's kept
   total, the givers source, Insights) and one in a repair script. Same SQL today, five places to drift. The fragments
   are `KEPT` and `NOT_REFUNDED` in `shared/numbers/money.js`, and the rest read them. The queries are the same text.
-- **The bare `amount > 0`** is in 118 lines of 72 files. Swapping each for `GIFT` would change what some count (a
+- **The bare `amount > 0`** is in 119 lines of 72 files. Swapping each for `GIFT` would change what some count (a
   refunded gift, a credit row), so it is a ratchet, not a sweep: each is its own small decision.
 - **About fifty places saved a file by hand.** Nine said nothing on a failure, two saved the server's error as the file,
   and thirty-odd said nothing on success. The board deck's own fault was still live in the dashboard PDF button a few

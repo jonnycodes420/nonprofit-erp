@@ -10,7 +10,7 @@
 // that word names (shared/lapseWords.js), defined on hover, and its number is
 // the LYBUNT report's own header (the rows on screen), read from the report.
 import { useEffect, useState } from "react";
-import { apiFetch } from "../../api";
+import { readStored } from "../../lib/storedAsk";
 import { T } from "../shared";
 import { population, unitWords } from "../../../../shared/populationWords.js";   // DEFINE-1
 import DateInput from "../inputs/LazyDateInput";   // the one shared date box (POLISH-6)
@@ -46,10 +46,8 @@ export function OverviewPeriodBar({ overview, onPicked, onNavigate, periodState 
   const year = key !== "custom" && p.end ? Number(String(p.end).slice(0, 4)) : null;
   useEffect(() => {
     if (!year) { setLybunt(null); return; }
-    let live = true;
-    apiFetch(`/reports/lybunt?year=${year}&yearMode=${fiscal ? "fiscal" : "calendar"}`)
-      .then(r => { if (live) setLybunt({ n: (r.units || r.rows || []).length, people: (r.rows || []).length }); }).catch(() => { if (live) setLybunt(null); });
-    return () => { live = false; };
+    return readStored(`/reports/lybunt?year=${year}&yearMode=${fiscal ? "fiscal" : "calendar"}`,
+      r => setLybunt({ n: (r.units || r.rows || []).length, people: (r.rows || []).length }), () => setLybunt(null));
   }, [year, fiscal]);
   const pick = (k, f, t) => { writePeriod(k, f, t); onPicked && onPicked(); };
   const openBunt = unit => onNavigate && onNavigate("reports", { report: "lybunt", unit, year, yearMode: fiscal ? "fiscal" : "calendar" });

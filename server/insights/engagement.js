@@ -55,7 +55,7 @@ async function touchRows(q, orgId, today, donorId = null) {
   // Meetings: the one source (meetings.js), each person on a calendar meeting.
   // POLISH-1: held meetings only, the same rule as Last met (a calendar meeting
   // later today has not happened yet; its booking line counts below).
-  const m = meetingsSql(orgId, { from, to: today, held: true, eachPerson: true });
+  const m = meetingsSql(orgId, { from, to: today, held: true, eachPerson: true, people: ids });   // LOAD-2: only theirs
   const mRows = await q(
     `SELECT m.id, m.donor_id, m.date, m.kind, m.title FROM (${m.sql}) m JOIN donors d ON d.id = m.donor_id AND d.org_id = ?
       WHERE d.deleted_at IS NULL${dF}`, [...m.args, orgId, ...dA]);

@@ -33,6 +33,10 @@
 // Pure: no DB, no network, no clock, no JSX.
 
 import { normalizeHeader, normalizeMoney } from "./importShape.js";
+import * as paypal from "./importShape/systems/paypal.js";
+import * as venmo from "./importShape/systems/venmo.js";
+import * as cashapp from "./importShape/systems/cashapp.js";
+import * as statement from "./importShape/systems/statement.js";
 
 // A statement row is money coming IN, money going OUT, or neither. Only the
 // first is a gift, and the reason a row was set aside is always kept so the
@@ -56,129 +60,9 @@ const NOT_MONEY_TYPE_WORDS = [
   "hold", "authorization", "pending", "reserve release", "reserve hold",
 ];
 
+// SPLIT-5: each system's entry is in its own module, shared/importShape/systems/. The order here is the order they are tried in.
 export const SOURCE_PRESETS = {
-  // ── PAYPAL ACTIVITY DOWNLOAD ─────────────────────────────────────────────
-  // The best-documented of the three. Its columns have been stable for years.
-  paypal_csv: {
-    key: "paypal_csv",
-    label: "PayPal activity download",
-    provider: "paypal",
-    paymentMethod: "PayPal",
-    confidence: "documented",
-    help: "In PayPal, open Activity, then Statements, then Custom. Download the range as CSV.",
-    // Candidate header spellings per mapper field, most likely first.
-    columns: {
-      date: ["date", "transaction date"],
-      externalId: ["transaction id", "transaction reference id", "txn id"],
-      amount: ["gross", "amount", "gross amount"],
-      donorName: ["name", "from name", "payer name"],
-      donorEmail: ["from email address", "sender email", "email", "payer email"],
-      notes: ["item title", "subject", "note", "invoice number"],
-      currency: ["currency"],
-      fee: ["fee"],
-    },
-    typeColumn: ["type", "transaction type"],
-    statusColumn: ["status"],
-    // PayPal marks a completed payment plainly; anything else waits.
-    completedStatuses: ["completed", "succeeded", "cleared"],
-    required: ["date", "amount", "externalId"],
-  },
-
-  // ── VENMO STATEMENT ──────────────────────────────────────────────────────
-  // Venmo's CSV carries a preamble row before the header and signs its amounts
-  // ("+ $50.00" / "- $20.00"), which `normalizeMoney` already reads. The
-  // `Amount (total)` spelling, with the parenthesis, is the distinctive one.
-  venmo_csv: {
-    key: "venmo_csv",
-    label: "Venmo statement",
-    provider: "venmo",
-    paymentMethod: "Venmo",
-    confidence: "reported",
-    help: "In Venmo on the web, open Statement, choose the month, and download the CSV.",
-    columns: {
-      date: ["datetime", "date"],
-      externalId: ["id", "transaction id"],
-      amount: ["amount (total)", "amount total", "amount"],
-      donorName: ["from", "sender", "name"],
-      donorEmail: ["from email", "email"],
-      notes: ["note", "memo", "description"],
-      fee: ["amount (fee)", "amount fee"],
-    },
-    typeColumn: ["type", "transaction type"],
-    statusColumn: ["status"],
-    completedStatuses: ["complete", "completed", "settled", "issued"],
-    required: ["date", "amount", "externalId"],
-  },
-
-  // ── CASH APP STATEMENT ───────────────────────────────────────────────────
-  // THE LEAST CONFIRMED OF THE THREE, and the brief said so: sources disagree
-  // about whether Cash App exports a CSV at all or only monthly PDF
-  // statements. The columns below are the commonly-reported CSV shape. If the
-  // real export turns out to be PDF-only, this preset is withdrawn rather than
-  // propped up — see NEEDS-JONATHAN.md §6. NO PDF PARSER WAS BUILT.
-  cashapp_csv: {
-    key: "cashapp_csv",
-    label: "Cash App statement",
-    provider: "cashapp",
-    paymentMethod: "Cash App",
-    confidence: "unconfirmed",
-    help: "In Cash App, open your profile, then Documents, then Account Statements, and export the month as CSV.",
-    columns: {
-      date: ["date", "transaction date"],
-      externalId: ["transaction id", "id", "reference id"],
-      amount: ["amount", "net amount", "amount (usd)"],
-      donorName: ["name of sender/receiver", "sender", "name", "counterparty"],
-      notes: ["notes", "note", "description"],
-      fee: ["fee", "fees"],
-      currency: ["currency"],
-    },
-    typeColumn: ["transaction type", "type"],
-    statusColumn: ["status"],
-    completedStatuses: ["complete", "completed", "settled", "paid"],
-    required: ["date", "amount"],
-  },
-
-  // ── A BANK OR OTHER STATEMENT (BUILD-92 A4) ──────────────────────────────
-  // THE GENERIC ONE, and deliberately the ONLY new preset this build adds.
-  //
-  // The brief's rule, kept: no named preset for Givelify, Tithe.ly or anyone
-  // else without a REAL exported file in the repo to build it against. There
-  // is none for any of them (and none for the three above either — see
-  // NEEDS-JONATHAN.md §6), so guessing a vendor's column spellings would be a
-  // preset that fails quietly on the one file that matters. Instead there is
-  // one preset that admits it knows nothing about the file and asks.
-  //
-  // She picks the date, amount and name columns ONCE, names the source
-  // ("Zelle at Central Bank"), says whether negative rows are dropped, and the
-  // mapping is SAVED under that name. Next month is zero clicks.
-  //
-  // `generic: true` keeps it out of detectSourcePreset: a preset that matches
-  // any file with a date and an amount would win against every real one.
-  generic_statement: {
-    key: "generic_statement",
-    label: "A bank or other statement",
-    provider: "statement",
-    paymentMethod: "Bank statement",
-    confidence: "asked",
-    generic: true,
-    help: "Export the month from your bank or payment app as CSV. Steward will ask which columns are the date, the amount and the name, and remember your answer.",
-    // Candidates are a STARTING GUESS for the three questions, never an
-    // answer: whatever the file calls its columns, the human confirms.
-    columns: {
-      date: ["date", "transaction date", "posted date", "posting date", "value date"],
-      amount: ["amount", "credit", "deposit", "amount (usd)", "transaction amount"],
-      donorName: ["name", "description", "payer", "sender", "from", "counterparty", "payee"],
-      donorEmail: ["email", "from email", "payer email"],
-      notes: ["memo", "note", "notes", "reference", "details", "description"],
-      externalId: ["transaction id", "reference id", "id", "reference number", "confirmation number"],
-    },
-    typeColumn: ["type", "transaction type"],
-    statusColumn: ["status"],
-    completedStatuses: ["complete", "completed", "settled", "posted", "cleared", "paid"],
-    // NO externalId requirement. That is the whole point: a bank statement
-    // usually has no transaction id, and the hash below stands in for one.
-    required: ["date", "amount"],
-  },
+  ...paypal.STATEMENT, ...venmo.STATEMENT, ...cashapp.STATEMENT, ...statement.STATEMENT,
 };
 
 export const PRESET_KEYS = Object.keys(SOURCE_PRESETS);

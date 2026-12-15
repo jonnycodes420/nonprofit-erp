@@ -512,7 +512,9 @@ app.get("/metrics/stewardship-summary", requireAuth, OS.cached("stewardship-summ
 // FUNDRAISING-2: the stored answer's name carries its shape, so a deploy that
 // changes the shape never serves yesterday's body (stored answers are not
 // keyed by build).
-app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-5"), wrap(async (req, res) => {
+// LOAD-2: one stored answer for the org (nothing here reads who asks), and a logged call, a rescored person and
+// the columns only scoring writes leave it current: donors.people still counts (storedReports.js).
+app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-6", { perUser: false, ignores: ["interactions", "donor_scores", "donors"] }), wrap(async (req, res) => {
   await PACE_READY;
   await FISCAL_READY;   // FIX-10 Part B — the period label is the shared one, not a race
   const { orgId } = req.user;
@@ -583,7 +585,8 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-5"
       [orgId]
     ),
     periodGiving({ from: l12Start, to: l12End }),
-    query(`SELECT COALESCE(SUM(g.amount),0) AS total, COUNT(*) AS gifts FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}`, [orgId]),
+    // LOAD-2: each person's gifts added up first, off the index in person order, then the people.
+    query(`SELECT COALESCE(SUM(x.total),0) AS total, COALESCE(SUM(x.gifts),0) AS gifts FROM (SELECT g.donor_id, SUM(g.amount) AS total, COUNT(*) AS gifts FROM gifts g WHERE g.org_id = ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")} GROUP BY g.donor_id) x JOIN donors d ON d.id = x.donor_id AND d.org_id = ? WHERE d.deleted_at IS NULL`, [orgId, orgId]),
   ]);
 
   // Active org goal with pace (reuses the goal-progress math shape).

@@ -627,7 +627,7 @@ function valueOf(measure, agg) {
 // drawer read sort by row text, and the truth check's parallel reads went "busy".) `x` is the row alias both readers use (plainFigure, giftRows.giftRowsPage).
 function orderClause(o) { return `${o || "date DESC NULLS LAST, id DESC"}, x.id, x.amount`; }
 
-async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wantRows }) {
+async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wantRows, valueOnly }) {
   const measure = def.measure(p);
   const DD = await displayDateMod();
   const dd = d => DD.displayDate(d);
@@ -649,17 +649,23 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
     countsGifts = !!built.countsGifts;
     // SCALE-1: the total and the page are independent reads; one parallel batch.
     // POLISH-1: g is the rows that are gifts (above zero), for per_gift.
-    const [[a], rowsRead] = await Promise.all([
-      query(`SELECT COUNT(*)::int AS n, (${countsGifts ? "COUNT(DISTINCT x.id) FILTER (WHERE x.counted)" : "COUNT(*) FILTER (WHERE amount > 0)"})::int AS g, COALESCE(SUM(amount), 0)::text AS s, AVG(amount) AS a${measure === "median" ? ", PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY amount)::numeric(14,2)::text AS m" : ""} FROM (${sql}) x`, args),
+    // LOAD-2: figures asked together over the same rows (a total, its count, its average) read one pass, not one each:
+    // `deps.totals`, when the caller hands one in, keeps each statement's answer for that one call.
+    const once = (text, a) => { const m = deps.totals, k = m && JSON.stringify([text, a]); if (!m) return query(text, a); if (!m.has(k)) m.set(k, query(text, a)); return m.get(k); };
+    const [[a0], rowsRead] = await Promise.all([
+      once(`SELECT COUNT(*)::int AS n, (${countsGifts ? "COUNT(DISTINCT x.id) FILTER (WHERE x.counted)" : "COUNT(*) FILTER (WHERE amount > 0)"})::int AS g, COALESCE(SUM(amount), 0)::text AS s, AVG(amount) AS a${countsGifts ? ", COUNT(*) FILTER (WHERE x.counted)::int AS cn" : ""}${measure === "median" ? ", PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY amount)::numeric(14,2)::text AS m" : ""} FROM (${sql}) x`, args),
       wantRows && !countsGifts
         ? query(`SELECT * FROM (${sql}) x ORDER BY ${orderClause(order)} LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize])
         : Promise.resolve([]),
     ]);
-    agg = a;
+    const a = agg = { ...a0 };
     pageRows = rowsRead;
     // FLOWS-11 (W-1113-Fundraising-01): a count of gifts pages its gifts; refunds ride under them.
-    if (countsGifts) pageRows = await require("../reports/giftRows").pageInto(query, agg, { sql, args }, { page, pageSize, order: orderClause(order), wantRows, restMax: pageSize >= PAGE_MAX ? 1000000 : undefined });
-    if (zeroOnFile) agg.zero = Number(((await query(zeroOnFile.sql, zeroOnFile.args))[0] || {}).n) || 0;
+    // LOAD-2: the value alone (figureValue) needs only how many gifts page, which the total's own pass counted;
+    // the refunds and not-counted rows are a second pass over the same gifts, read when the rows are.
+    if (countsGifts && valueOnly) agg.pagedRows = a.cn;
+    else if (countsGifts) pageRows = await require("../reports/giftRows").pageInto(query, agg, { sql, args }, { page, pageSize, order: orderClause(order), wantRows, restMax: pageSize >= PAGE_MAX ? 1000000 : undefined });
+    if (zeroOnFile && !valueOnly) agg.zero = Number(((await query(zeroOnFile.sql, zeroOnFile.args))[0] || {}).n) || 0;
   }
   const { value, cents } = valueOf(measure, agg);
   const shaped = pageRows.map(r => shapeRow(r, dd)), extras = require("../reports/giftRows").answerExtras(agg, r => shapeRow(r, dd));   // FLOWS-11: listedRows, notCounted
@@ -752,7 +758,7 @@ async function figure(orgId, source, deps = {}, opts = {}) {
   const page = Math.max(1, parseInt(opts.page, 10) || 1);
   const pageSize = Math.min(PAGE_MAX, Math.max(1, parseInt(opts.pageSize, 10) || 50));
   const wantRows = opts.rows !== false;
-  if (!def.ratio && !def.difference) return plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wantRows });
+  if (!def.ratio && !def.difference) return plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wantRows, valueOnly: opts.valueOnly === true });
 
   // A PERCENTAGE OPENS BOTH HALVES. Each part is a source of its own; the
   // value is computed from the parts' values, never alongside them.
@@ -761,7 +767,7 @@ async function figure(orgId, source, deps = {}, opts = {}) {
   const partDefs = def.parts(p);
   const parts = [];
   for (const pd of partDefs) {
-    const f = await figure(orgId, { key: pd.key, params: pd.params }, deps, { page: 1, pageSize, rows: wantRows });
+    const f = await figure(orgId, { key: pd.key, params: pd.params }, deps, { page: 1, pageSize, rows: wantRows, valueOnly: opts.valueOnly === true });
     parts.push({ ...f, role: pd.role, label: pd.label, source: { key: pd.key, params: pd.params } });
   }
   let value = null, cents = null, blank = null, measure;
@@ -793,7 +799,7 @@ function blankShortOf(blank) {
 // The value alone, for a dashboard computing its figures: the same function,
 // without fetching a page of rows.
 async function figureValue(orgId, source, deps = {}) {
-  const f = await figure(orgId, source, deps, { rows: false });
+  const f = await figure(orgId, source, deps, { rows: false, valueOnly: true });
   if (!f) throw new Error(`figureSources: unknown source "${source && source.key}"`);
   // `totalRows` comes back too: a caller that must tell "nothing there" from
   // "there and it is zero" (a record with no gifts at all, against one whose

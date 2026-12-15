@@ -422,7 +422,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
 - **Never round-trip a timestamp read off a row back into a comparison against that row.** Postgres keeps
   microseconds and a JavaScript `Date` holds milliseconds, so `committed_at <= ?` made a run EXCLUDE ITSELF.
   Order in SQL and cut the list by id. (TRANS-1)
-- **The grep wrapper returns nothing on `shared/importShape.js`.** Use `/usr/bin/grep -a` or node. (BUILD-79, BUILD-82)
+- **The grep wrapper can return nothing on the import shape files (`shared/importShape/`).** Use `/usr/bin/grep -a` or node. (BUILD-79, BUILD-82)
 - **`shared/package.json` (type: module) is load-bearing.** `importShape` and `customFieldShape` form a
   deliberate ESM cycle, so use call-time bindings only. (BUILD-79, BUILD-82)
 - **Calling `onImported()` on completion closes the import modal at once.** Fire it from the Done button only. (BUILD-82)
@@ -442,14 +442,20 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
 - `shared/sheetRead.js` + `routes/sheetImport.js` + `client/src/components/SpreadsheetImport.jsx`: the adaptive
   reader for any spreadsheet (IMPORT-3), read in layers (IMPORT-4); `tests/import3.test.js` with
   `tests/fixtures/import/messy/`, `tests/import4-layers.test.js` with `tests/fixtures/import/import4/`
-- `shared/importShape.js` — the whole pure layer: header tokens, shape detection, `analyzeCsvText`,
-  `decodeSpreadsheetBytes`, money/date/id normalisers, `classifyColumns`, the workbook reader and builder,
-  `resolveDonorIdentity`, `IMPORT_PROMISE_FIELDS`
+- `shared/importShape.js` — the index of the pure layer (SPLIT-5). Import from it; the code is in `shared/importShape/`,
+  one part per job: `headers.js`, `cells.js` (money, dates, emails), `flags.js` (`classifyColumns`), `readText.js`
+  (`decodeSpreadsheetBytes`, `analyzeCsvText`), `columns.js`, `detect.js` (shape), `owners.js`, `people.js`
+  (`resolveDonorIdentity`), `giftWords.js`, `ledger.js` (`buildTransactionRows`), and the workbook in
+  `workbookCells.js`, `workbookSheets.js`, `workbookFields.js`, `workbookRows.js`, `workbookSubmission.js`
+  (`IMPORT_PROMISE_FIELDS`). The index is capped (`split-shells`); each part may grow to 1,500 lines
+- `shared/importShape/systems/` — one module per source system: its export's columns (`SHAPES`), its answers for the
+  column mapper (`MIGRATION`), its statement file (`STATEMENT`). A fix to one system's file touches only its module.
+  Salesforce's mapper preset is `npspPreset.js`
 - `shared/textMatch.js` — boundary-respecting matching (`containsTokenRun`). Never search stringified JSON.
 - `shared/customFieldShape.js` + `customFields.js` `validateCustomFields` — the one custom-field seam
 - `shared/migrationPresets.js`, `sourcePresets.js`, `mailchimpPreset.js`, `npspPreset.js`, `grantImport.js`,
-  `membershipImport.js` — the presets
-- `shared/exportShapes.js` — other systems' known export shapes (IMPORT-5), used by `sheetRead.js`
+  `membershipImport.js` — the presets (`migrationPresets.js` and `sourcePresets.js` list the systems' modules in order)
+- `shared/exportShapes.js` — which known export a table is (IMPORT-5), over the systems' modules; used by `sheetRead.js`
 - `shared/importSentence.js` — the receipt's one sentence
 - `client/src/components/Donors.jsx` `DonorImport`, `WorkbookImport.jsx`, `ColumnTargetSelect.jsx` — the old mapper's UI,
   no longer opened by any door (HARDEN-1); `SpreadsheetImport.jsx` is the one import screen

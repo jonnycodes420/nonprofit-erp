@@ -252,14 +252,14 @@ function orgYearsSql(orgId, spans) {
   // check of that span's last day. A span that overlaps them (the same point
   // last year) keeps its own two comparisons. Before, every row was compared with
   // every span's first and last day: 24 locale-aware comparisons a row, the
-  // statement's CPU on the nightly runner.
+  // statement's CPU on the nightly runner. LOAD-2: and those that remain are byte order (COLLATE "C"), the same order for ISO days.
   const overlaps = (x, y) => x.f <= y.t && y.f <= x.t;
   const chain = [], alone = [];
   spans.forEach((sp, i) => ((chain.some(j => overlaps(spans[j], sp)) ? alone : chain).push(i)));
   chain.sort((x, y) => (spans[x].f > spans[y].f ? -1 : 1));   // newest first: most rows stop early
   const which = `CASE ${chain.map(i => { whichArgs.push(spans[i].f, spans[i].t);
-    return `WHEN g.date >= ? THEN CASE WHEN g.date <= ? THEN ${i} END`; }).join(" ")} END AS b`;
-  const own = alone.map(i => { ownArgs.push(spans[i].f, spans[i].t); return `(g.date >= ? AND g.date <= ?) AS i${i}`; });
+    return `WHEN g.date COLLATE "C" >= ? THEN CASE WHEN g.date COLLATE "C" <= ? THEN ${i} END`; }).join(" ")} END AS b`;
+  const own = alone.map(i => { ownArgs.push(spans[i].f, spans[i].t); return `(g.date COLLATE "C" >= ? AND g.date COLLATE "C" <= ?) AS i${i}`; });
   const perPerson = spans.map((s, i) => `SUM(g.amount) FILTER (WHERE g.i${i}) AS s${i},
              COUNT(*) FILTER (WHERE g.i${i} AND g.gift) AS n${i},
              MAX(g.amount) FILTER (WHERE g.i${i} AND g.amount > 0) AS mx${i},
