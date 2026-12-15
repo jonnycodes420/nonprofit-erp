@@ -322,7 +322,7 @@ const gift = async (tok, donor, amount, extra = {}) => {
       ok(`FLOWS-11 assertSurfacesAgree · ${name}`, out.ok, out.diffs);
     }
     // 3: the statement itself, made: one, $100, both members named.
-    await q(`UPDATE orgs SET receipts_enabled = true WHERE id = $1`, [ORG]);
+    await q(`UPDATE orgs SET receipts_enabled = true, legal_name = 'Flows Nine Fixture Inc', ein = '00-5193820', receipt_address = '9 Fixture Way, Rockport, MA 01966' WHERE id = $1`, [ORG]);   // YEAREND-1: a statement needs all three
     const st = await api("POST", `/households/${hh.body && hh.body.id}/year-end-statement`, tok, { year: Number(today.slice(0, 4)), send: false });
     const snap = st.body && (typeof st.body.snapshot === "string" ? JSON.parse(st.body.snapshot) : st.body.snapshot);
     ok("FLOWS-11 §3 one statement for the household: $100, House One $60 and House Two $40",

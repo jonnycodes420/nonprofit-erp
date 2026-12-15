@@ -16,6 +16,8 @@
 "use strict";
 const JQ = require("../jobs/jobQueue");
 const PLAN = require("./statementPlan");
+const YEAR = require("../../shared/numbers/statementYear");
+const { add } = YEAR;
 const { toCents } = require("../money/cents");
 const RECON = require("./statementRecon");
 
@@ -55,7 +57,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
   }
 
   const counts = entries => ({
-    statements: entries.length, people: entries.reduce((n, e) => n + e.people.length, 0), totalCents: entries.reduce((n, e) => n + e.totalCents, 0),
+    statements: entries.length, people: add(entries, e => e.people.length), totalCents: add(entries, e => e.totalCents),
     households: entries.filter(e => e.household).length,
     noEmail: entries.filter(e => !e.emailTo).length, noPost: entries.filter(e => !e.mailable).length, neither: entries.filter(e => !e.emailTo && !e.mailable).length,
     scheduled: entries.filter(e => e.holdUntil).length, property: entries.filter(e => e.property).length,
@@ -66,7 +68,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const names = new Map(ids.length ? (await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND erased_at IS NULL", [orgId, ids])).map(d => [d.id, d.name]) : []);
     const gone = left.filter(x => x.reason === "erased" || !names.has(x.donorId));
     const rows = left.filter(x => !gone.includes(x)).map(x => ({ donorId: x.donorId, name: names.get(x.donorId), cents: x.cents, reason: x.reason, why: PLAN.REASONS[x.reason] }));
-    if (gone.length) rows.push({ donorId: null, name: `${gone.length.toLocaleString("en-US")} erased ${gone.length === 1 ? "person" : "people"}`, cents: gone.reduce((n, x) => n + x.cents, 0), reason: "erased", why: PLAN.REASONS.erased });
+    if (gone.length) rows.push({ donorId: null, name: `${gone.length.toLocaleString("en-US")} erased ${gone.length === 1 ? "person" : "people"}`, cents: add(gone, x => x.cents), reason: "erased", why: PLAN.REASONS.erased });
     return rows;
   }
 
@@ -196,11 +198,9 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     };
     await Promise.all(Array.from({ length: LANES }, lane));
     const withdrawn = R.filter ? 0 : await withdraw(orgId, year, runId, p);
-    const [c] = await query(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE i.change = 'new')::int AS fresh, COUNT(*) FILTER (WHERE i.change = 'changed')::int AS changed,
-        COUNT(*) FILTER (WHERE i.change = 'same')::int AS same, COALESCE(SUM(ROUND(r.amount * 100)),0)::bigint AS cents
-      FROM statement_run_items i JOIN receipts r ON r.id = i.receipt_id WHERE i.run_id = ?`, [runId]);
-    await finish("done", { failed, done, result: { statements: c.n, cents: Number(c.cents), new: c.fresh, changed: c.changed, same: c.same, withdrawn } });
-    return { statements: c.n, failed: failed.length };
+    const made = await YEAR.runTotals(query, runId);
+    await finish("done", { failed, done, result: { ...made, withdrawn } });
+    return { statements: made.statements, failed: failed.length };
   }, { timeoutMs: 3 * 60 * 60 * 1000, long: true });
 
   // After a run for everyone: a statement still standing for someone who has nothing left to state (the gift was refunded,
@@ -245,7 +245,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     // Compared in SQL: a Date drops the microseconds, and the run read as newer than itself.
     const [newer] = await query(`SELECT id FROM statement_runs WHERE org_id = ? AND tax_year = ? AND status = 'done' AND id <> ? AND filter IS NULL
         AND created_at > (SELECT created_at FROM statement_runs WHERE id = ?) ORDER BY created_at DESC LIMIT 1`, [org.id, r.tax_year, r.id, r.id]);
-    const all = await SEND.channels(org, r), cents = all.reduce((n, w) => n + (toCents(String(w.r.amount)) || 0), 0);
+    const all = await SEND.channels(org, r), cents = add(all, w => toCents(String(w.r.amount)));
     let p, recon = null;
     try { p = await PLAN.planYear(query, org.id, r.tax_year, { today, filter: r.filter }); recon = await RECON.reconcile(query, org.id, p, { today, shownCents: cents }); }
     catch (e) { if (!e.sentence) throw e; p = { leftOut: [] }; }

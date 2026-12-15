@@ -34,13 +34,13 @@ const day = d => (d ? String(d).slice(0, 10) : "");
 // NUMBERS-2: a year-end statement (`{ year: true }`) leaves out soft and
 // matching credit rows: they are recognition, not money this person gave, and
 // a tax statement must not print them. A single gift receipt passes nothing.
-const CREDIT_TYPES = new Set(["soft credit", "soft-credit", "soft_credit", "matching gift credit", "matched gift credit", "hard credit reversal"]);
+const { CREDIT_TYPES, isCredit } = require("../money/creditTypes");
 
 // Why a gift row is not on a year's statement, or null when it is.
 function offStatement(g) {
   if (g.is_sample === true) return "sample";
   if (String(g.dispute_status || "") === "lost") return "lost_dispute";
-  if (CREDIT_TYPES.has(String(g.type || "").trim().toLowerCase())) return "credit";
+  if (isCredit(g.type)) return "credit";
   return null;
 }
 

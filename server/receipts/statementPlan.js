@@ -15,30 +15,10 @@
 "use strict";
 const { statementLines, offStatement } = require("./statementTotals");
 const { toCents } = require("../money/cents");
+const { add, yearGifts, refundParents } = require("../../shared/numbers/statementYear");
 
 const cents = v => toCents(String(v ?? "0")) ?? 0;
 const day = d => (d ? String(d).slice(0, 10) : "");
-
-const GIFT_COLS = `g.id, g.donor_id, g.date, g.amount, g.type, g.payment_method, g.deductible_amount, g.quid_pro_quo_desc, g.quid_pro_quo_value,
-  g.refund_of, g.refunded_in_full, g.is_sample, g.dispute_status, g.scheduled_on, g.campaign_id, g.campaign, g.notes, g.property_description`;
-
-// The year's gift rows, dated, the whole org's or some people's.
-async function yearGifts(query, orgId, year, donorIds = null) {
-  const args = [orgId, `${year}-01-01`, `${year}-12-31`];
-  if (donorIds) args.push(donorIds);
-  return query(`SELECT ${GIFT_COLS} FROM gifts g WHERE g.org_id = ? AND g.date >= ? AND g.date <= ?${donorIds ? " AND g.donor_id = ANY(?::text[])" : ""} ORDER BY g.date, g.id`, args);
-}
-
-// For the refunds among `gifts`: the gift each refunds (which may be from an earlier year) and what had already gone
-// back on it before this year. Map gift id -> { gift, priorCents }.
-async function refundParents(query, orgId, year, gifts) {
-  const ids = [...new Set(gifts.filter(g => g.refund_of).map(g => g.refund_of))];
-  if (!ids.length) return new Map();
-  const rows = await query(
-    `SELECT ${GIFT_COLS}, (SELECT COALESCE(-SUM(ROUND(p.amount * 100)), 0)::bigint FROM gifts p WHERE p.org_id = g.org_id AND p.refund_of = g.id AND p.date < ?) AS prior_c
-       FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [`${year}-01-01`, orgId, ids]);
-  return new Map(rows.map(r => [r.id, { gift: r, priorCents: Number(r.prior_c) || 0 }]));
-}
 
 const PERSON_COLS = `d.id, d.name, d.email, d.kind, d.deceased, d.household_id, d.address, d.address2, d.city, d.state, d.zip, d.erased_at, d.deleted_at`;
 
@@ -132,7 +112,7 @@ function entryOf(group, hh, today) {
     people: group.map(p => ({ id: p.d.id, name: p.d.name, totalCents: p.ST.totalCents, deductibleCents: p.ST.deductibleCents, gifts: p.ST.lines.filter(l => l.kind === "gift").length })),
     emailTo: emailOf(to.d) ? { donorId: to.d.id, name: to.d.name, email: emailOf(to.d) } : null,
     mailable: !!post,
-    lines, totalCents: lines.reduce((n, l) => n + l.amountCents, 0), deductibleCents: lines.reduce((n, l) => n + l.deductibleCents, 0),
+    lines, totalCents: add(lines, l => l.amountCents), deductibleCents: add(lines, l => l.deductibleCents),
     giftCount: lines.filter(l => l.kind === "gift").length,
     holdUntil: today && last > today ? last : null,
     property: allGifts.filter(g => require("./receiptParts").isNonCashGift(g)).length,

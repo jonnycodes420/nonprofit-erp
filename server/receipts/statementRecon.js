@@ -8,7 +8,8 @@
 // explain is said as its own line (`unexplained`), never hidden. The people foot the same way: Reports' count of people
 // who gave is the people on statements plus the people left out.
 "use strict";
-const N = { money: require("../../shared/numbers/money"), status: require("../../shared/numbers/ledgerStatus"), gb: require("../../shared/numbers/givingBetween") };
+const { add, bookRows, giversIn } = require("../../shared/numbers/statementYear");
+const { givingBetween } = require("../../shared/numbers/givingBetween");
 const { offStatement } = require("./statementTotals");
 
 const usd = c => { const n = Math.round(Number(c) || 0); return (n < 0 ? "-$" : "$") + (Math.abs(n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
@@ -38,15 +39,11 @@ async function reconcile(query, orgId, plan, { today, shownCents = null } = {}) 
   const elsewhere = new Set();
   for (const e of plan.all) if (!plan.entries.includes(e)) for (const l of e.lines) elsewhere.add(l.id);
   const left = new Map(plan.leftOut.map(x => [x.donorId, x.reason]));
-  const rows = await query(
-    `SELECT g.id, g.donor_id, ROUND(g.amount * 100)::bigint AS cents, g.type, g.is_sample, g.dispute_status, (d.deleted_at IS NOT NULL) AS trashed,
-            ${N.money.MONEY("g")} AS money, ${N.status.POSTED("g")} AS posted
-       FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND g.date >= ? AND g.date <= ?`, [orgId, from, to]);
+  const rows = await bookRows(query, orgId, year);
   const diff = new Map(), credits = { n: 0, cents: 0 }, waiting = { n: 0, cents: 0 };
   let given = 0, posted = 0, stated = 0;
   for (const r of rows) {
-    const c = Number(r.cents) || 0;
+    const c = r.cents;
     const counts = r.money === true && !r.trashed;
     const g = counts ? c : 0, s = on.get(r.id) || 0;
     given += g; stated += s;
@@ -63,14 +60,13 @@ async function reconcile(query, orgId, plan, { today, shownCents = null } = {}) 
   const shown = shownCents == null ? stated : shownCents;
   if (shown !== stated) lines.push({ key: "changed", cents: stated - shown, gifts: null,
     sentence: `${usd(Math.abs(stated - shown))} ${stated > shown ? "more" : "less"} on file now than on these statements: gifts changed since they were made. Make them again to bring them up to date.` });
-  const figure = await N.gb.givingBetween(query, orgId, { from, to, today });
-  const unexplained = figure.cents - (shown + lines.reduce((n, l) => n + l.cents, 0));
+  const figure = await givingBetween(query, orgId, { from, to, today });
+  const unexplained = figure.cents - (shown + add(lines, l => l.cents));
   if (unexplained) lines.push({ key: "unexplained", cents: unexplained, gifts: null, sentence: `${usd(unexplained)} is not explained by any of these. Don't send until it is: open the gifts for ${year} and look for a gift dated after today.` });
   // People: Reports' count of who gave, and where each of them is.
-  const covered = plan.entries.reduce((n, e) => n + e.people.length, 0);
-  const notChosen = plan.all.filter(e => !plan.entries.includes(e)).reduce((n, e) => n + e.people.length, 0);
-  const inReports = new Set((await query(`SELECT DISTINCT g.donor_id AS id FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${N.money.GIFT("g")} AND g.date >= ? AND g.date <= ? AND g.date <= ?`, [orgId, from, to, today])).map(r => r.id));
+  const covered = add(plan.entries, e => e.people.length);
+  const notChosen = add(plan.all.filter(e => !plan.entries.includes(e)), e => e.people.length);
+  const inReports = await giversIn(query, orgId, year, today);
   const onPaper = new Set(plan.all.flatMap(e => e.people.map(p => p.id)));
   const outGave = [...inReports].filter(id => !onPaper.has(id)).length, later = [...onPaper].filter(id => !inReports.has(id)).length;
   const shared = covered - plan.entries.length;

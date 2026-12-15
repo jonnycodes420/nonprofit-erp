@@ -152,7 +152,7 @@ async function yearly(tok) {
 async function receipts(tok) {
   const who = "d_race1_rcpt";
   await person(who, "Race Receipt");
-  await q(`UPDATE orgs SET receipts_enabled=true, legal_name='Race One Fixture Inc', receipt_counter=0 WHERE id=$1`, [ORG]);
+  await q(`UPDATE orgs SET receipts_enabled=true, legal_name='Race One Fixture Inc', ein='00-5193820', receipt_address='1 Fixture Way, Rockport, MA 01966', receipt_counter=0 WHERE id=$1`, [ORG]);
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,created_by,created_by_name) VALUES
              ('g_race1_r1',$1,$2,120,'2025-05-01','system:test','test'), ('g_race1_r2',$1,$2,80,'2025-09-01','system:test','test')`, [ORG, who]);
   const counter = async () => Number((await q(`SELECT receipt_counter FROM orgs WHERE id=$1`, [ORG]))[0].receipt_counter);

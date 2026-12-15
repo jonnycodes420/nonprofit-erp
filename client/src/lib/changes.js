@@ -98,6 +98,8 @@ const RULES = [
   [/^\/insights\/(outcome|review|link)\b/, ["insights", "task", "person"]],
   [/^\/(interactions|attachments|notes|conversations|files)\b/, ["note", "person"]],
   [/^\/removals\b|^\/trash\b|^\/merge|\/merge\b|^\/households?\b|^\/donors\b|^\/people\b|^\/relationships?\b/, ["person", "gift", "pledge", "group", "totals", "task", "note"]],
+  // YEAREND-1: statements made or marked as mailed show on each person's profile.
+  [/^\/receipts\/year-end/, ["person"]],
   [/^\/(campaigns?|appeals?|goals?|moves?|portfolio|major-gifts|memberships?)\b/, ["person", "totals", "pledge"]],
   // FLOWS-13 item 1 (Area 5): the org's name, logo, brand kit and team. The Brand Identity
   // preview ran one save behind a rename, and the Team list held a revoked invite.

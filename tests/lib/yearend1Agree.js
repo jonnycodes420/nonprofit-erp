@@ -13,7 +13,7 @@ async function yearend1Agree({ orgId, get, q, agree, diffs, skip }) {
   const r = await get("/receipts/year-end/ready").catch(() => null);
   if (!r || !r.year) return;
   const money = c => `$${(Number(c) / 100).toFixed(2)}`, cents = v => Math.round(Number(v || 0) * 100);
-  const off = a => `(COALESCE(${a}.type,'') ~* '(soft|match)' OR COALESCE(${a}.is_sample,false) OR COALESCE(${a}.dispute_status,'') = 'lost')`;
+  const off = a => `(COALESCE(${a}.type,'') ~* '^\\s*(soft[ _-]?credit|match(ing|ed) gift credit|hard credit reversal)\\s*$' OR COALESCE(${a}.is_sample,false) OR COALESCE(${a}.dispute_status,'') = 'lost')`;
   const want = await q(`SELECT d.id, d.name, d.household_id, SUM(ROUND(g.amount * 100))::bigint AS c, BOOL_OR(g.refund_of IS NOT NULL) AS odd
       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN gifts o ON o.id = g.refund_of AND o.org_id = g.org_id
      WHERE g.org_id = $1 AND g.date >= $2 AND g.date <= $3 AND NOT ${off("g")} AND (o.id IS NULL OR NOT ${off("o")})

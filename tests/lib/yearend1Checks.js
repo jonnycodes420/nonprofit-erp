@@ -224,7 +224,21 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     const [{ n: kept }] = await q(`SELECT COUNT(*)::int AS n FROM send_plans WHERE org_id=$1 AND (items::text ~ 'Quillan|Tobias' OR refused::text ~ 'Quillan|Tobias')`, [ORG]);
     const [{ n: hh }] = await q(`SELECT COUNT(*)::int AS n FROM receipts WHERE org_id=$1 AND (snapshot::text ~ 'Quillan|Tobias' OR (voided_at IS NULL AND household_id='h_ye1'))`, [ORG]);
     ok("16. no statement and no prepared list still holds either name", kept === 0 && hh === 0, { kept, hh });
-    const eid = (await rows()).find(r => r.donor_id === "y_edge");
+    // One from before this build, its erased member still named: the repair script finds it, voids it, and finds nothing twice.
+    {
+      const R = require("../../scripts/ops/yearend1-statements"), db = { query: (t, a) => q(t, a).then(rows => ({ rows })) };
+      await q(`INSERT INTO receipts (id,org_id,donor_id,household_id,type,tax_year,receipt_number,amount,deductible_amount,snapshot,pdf_data,voided_at)
+               VALUES ('r_ye1old',$1,'y_pell1','h_ye1','household_year_end',$2,'OLD-1',100.30,100.30,$3::jsonb,'JVBERg==',NULL)`,
+        [ORG, Number(Y), JSON.stringify({ donorName: "The Pell Household", members: [{ name: "Orla Pell" }, { name: "Tobias Pell" }], lineItems: [{ giver: "Tobias Pell", amount: 40.2 }] })]);
+      const f1 = await R.scan(db, ORG); await R.repair(db, f1);
+      const [o] = await q(`SELECT snapshot::text AS s, pdf_data, voided_at FROM receipts WHERE id='r_ye1old'`), f2 = await R.scan(db, ORG);
+      ok("16. the repair finds an old household statement naming someone erased, takes the name off and voids it, once", f1.household.some(r => r.id === "r_ye1old") && !/Tobias/.test(o.s) && /Orla Pell/.test(o.s) && !o.pdf_data && !!o.voided_at && f2.household.length === 0 && f2.own.length === 0, { f1: f1.household.map(r => r.id), o, f2 });
+    }
+    // One that had been emailed before they were erased still stands, as the record. Reissue must not make another.
+    await q(`INSERT INTO receipts (id,org_id,donor_id,type,tax_year,receipt_number,amount,deductible_amount,snapshot,sent_at)
+             VALUES ('r_ye1sent',$1,'y_gone','year_end',$2,'OLD-2',90,90,'{"donorName":"Erased person","lineItems":[]}'::jsonb,NOW())`, [ORG, Number(Y)]);
+    const eid = { id: "r_ye1sent" };
+    ok("16. the erased person's own unsent statement stands down", !(await rows()).some(r => r.donor_id === "y_edge"));
     const ri = eid ? await api("POST", `/receipts/${eid.id}/reissue`, tok, {}) : { status: 0 }, di = await api("POST", "/donors/y_edge/year-end-statement", tok, { year: Y });
     ok("16. neither Reissue nor the profile's own button can make one", ri.status === 410 && di.status === 410, { ri: ri.status, rb: ri.body, di: di.status });
     const n1 = mail.length, solo = await api("POST", "/donors/y_seat/year-end-statement", tok, { year: Y });

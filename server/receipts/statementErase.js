@@ -7,6 +7,9 @@
 "use strict";
 
 async function eraseFromStatements({ step, orgId, donorId, name, household, erasedName }) {
+  // Their own, if it never went to them, is a paper for nobody: it stands down. One already sent stays, unnamed, as the record.
+  await step(`UPDATE receipts SET voided_at=NOW(), void_reason='The person it was for was erased.'
+              WHERE org_id=$1 AND donor_id=$2 AND type='year_end' AND voided_at IS NULL AND sent_at IS NULL AND mailed_at IS NULL`, [orgId, donorId]);
   const { rows } = await step(`SELECT id, snapshot, donor_id, household_id FROM receipts WHERE org_id=$1 AND type='household_year_end'
       AND (donor_id=$2 OR household_id=$3 OR snapshot -> 'memberIds' @> to_jsonb(ARRAY[$2::text]))`, [orgId, donorId, household || ""]);
   for (const r of rows) {

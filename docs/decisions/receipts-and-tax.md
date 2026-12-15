@@ -96,6 +96,29 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   BUILD-98's rule. The people are `IN_SPAN` and `GIFT` gifts; the deductible is `ackLetter.deductibleCents`, the
   receipt's rule. Downloading marks nothing; Mark these as sent sets `thanked_at` only when she says it was the thank-you.
 
+- **Making statements sends nothing (YEAREND-1).** `POST /receipts/year-end-run` queues a run (`statement_runs`,
+  `statement_run_items`) that makes papers and emails nobody. Email goes through the send-plan gate (`kind: "year_end"`),
+  print is one file, and "I mailed them" is its own click. A donor's own page lists a statement only once it was emailed
+  or marked as mailed (`server/receipts/statementOut.js`).
+- **One plan and one issuer for every statement (YEAREND-1).** `statementPlan.js` says who gets one and why the others
+  don't; `statementIssue.js` makes it. The run, the preview, the profile's button, the household's and Reissue all go
+  through both. Who is left out: erased, deceased (the profile can still make one when a family asks), no name, refunded in
+  full, credits only, lost dispute only, samples only. Nobody is skipped without being named; an erased person is a count.
+- **Legal name, EIN and receipt address block; a signature doesn't (YEAREND-1).** `shared/receiptsReady.js`
+  `statementFieldsMissing`. An example EIN counts as missing. Checked when a run starts, for each paper, when the list is
+  built and again at each email. A preview is allowed and says what is missing.
+- **A refund on a statement is its own line and takes back only what was still deductible (YEAREND-1).**
+  `shared/numbers/deductible.js` `netDeductibleCents`: goods received come off what is left after refunds, never below
+  $0. A refund of an earlier year's gift is a line on its own day; the refund of a row that isn't on the statement isn't
+  either. A gift receipt after a partial refund uses the same rule.
+- **A re-run changes only what changed (YEAREND-1).** A paper is replaced when the giver's lines, name, address or the
+  org's printed details differ; the rest keep their number. The new one says it replaces the earlier number only if the
+  earlier one was sent or mailed. A run for everyone withdraws an unsent paper for somebody with nothing left to state.
+- **The run stands beside the books (YEAREND-1).** `statementRecon.js`: the statements' sum, all giving dated in the year
+  (`givingBetween`, what Reports opens), each difference named once, and what Finance has posted. Anything left over
+  prints as "not explained" and is a defect. The gift SQL is `shared/numbers/statementYear.js`.
+- **"No goods or services" prints only where it is true (YEAREND-1).** With a benefit on any line the sentence counts them.
+
 ## Gotchas
 - **The db layer turns every `?` into a placeholder,** so the jsonb `?` operator can't be used in a query; write
   `(col -> 'key') IS NOT NULL`. (RECEIPTS-1)
@@ -104,7 +127,8 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   the letter signature. (BUILD-88b)
 
 ## Where the code is
-- `server.js` `issueGiftReceipt` / `issueYearEndStatement` / `renderReceiptPdf` — the one receipt path
+- `server.js` `issueGiftReceipt` — the one gift-receipt path; `server/receipts/receiptPdf.js` `renderReceiptPdf` draws every one
+- `server/receipts/statement*.js` — year-end statements: Plan, Issue, Runs, Send, Email, Recon, Out, Erase, Totals (YEAREND-1)
 - `shared/ackLetter.js` — merge-field validation, letter composition, `ACK.WINDOW` (#10 window position)
 - `server/receipts/letterSet.js` / `letterPdf.js` / `letterWord.js` / `letterDoc.js` / `letters.js` — the batch, the PDF, the Word file, the .docx reader and the event letters (LETTERS-1)
 - `POST /acknowledgments/letters/preview`, `/letters/pdf`, `/acknowledgments/mark` — print and mark

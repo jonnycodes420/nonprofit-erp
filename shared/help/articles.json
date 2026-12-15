@@ -973,7 +973,7 @@
    {
     "h": "Year-end statements",
     "p": [
-     "The \"Year-End Giving Statements\" card is for admins and appears once receipts are enabled. It never runs on its own in January; you start it each year. See Run year-end receipts."
+     "The \"Year-End Giving Statements\" card is for admins. It says what is still missing, lets you preview a real donor's statement, makes everyone's, and sends them only when you press Email. It never runs on its own. See Run year-end receipts."
     ]
    }
   ]
@@ -1483,43 +1483,56 @@
   "slug": "year-end-receipts",
   "title": "Run year-end receipts",
   "screens": [],
-  "summary": "Send every donor one statement of what they gave last year, for their taxes, when you choose to.",
+  "summary": "Make every donor one statement of what they gave in the tax year, look them over, then send them when you choose to.",
   "sections": [
    {
     "h": "Before you start",
     "p": [
-     "Receipts must be set up and enabled in Settings, under Tax Receipts, with your legal name, EIN and receipt address. Only an admin can run statements. Steward never runs them on its own: you start the run each year."
+     "Your legal name, EIN and receipt address must be filled in under Settings, Tax Receipts, with receipts enabled. If one is missing, the card names it with a link to its box, and nothing can be made or sent until it is filled in. Only an admin can make statements. In December and January a Year-end statements card on Home says how many donors get one and what is missing.",
+     "Each statement covers January 1 to December 31, whatever your fiscal year is. A refund is taken off. Soft credits, matching credits, unpaid pledges, sample gifts and lost disputes are never on it as money given."
     ]
    },
    {
     "h": "Run the statements",
     "steps": [
-     "Open Settings, then Tax Receipts, and scroll to \"Year-End Giving Statements\".",
-     "Check \"Tax year\". It starts on last year.",
-     "Click \"Dry run\". Steward shows how many donors and gifts it found, and how many donors have no email address. Nothing is sent.",
-     "Fix any missing emails you can on those donors' records, and run the dry run again.",
-     "Click \"Generate & send\" and confirm. This sends real emails.",
-     "Read the result: how many statements were made, emailed and skipped."
+     "Open Settings, then Tax Receipts, and scroll to \"Year-End Giving Statements\". Check \"Tax year\".",
+     "Click \"Preview\" to see your top giver's real statement and email, or type another name first. Looking saves nothing and sends nothing.",
+     "To make them for some people only, choose a campaign, a group, or \"Gave more than\". Click \"See who gets one\" to see the list.",
+     "Click \"Make the statements\". This emails nobody.",
+     "Read the review: how many, the total beside your books with each difference explained, the first ten to open, and who is left out and why.",
+     "Click \"Email\", check the list, and send. Click \"Print the paper only\" for the people an email can't reach, then \"I mailed the paper ones\" once they are in the post."
     ]
    },
    {
     "h": "Donors with no email",
     "p": [
-     "Their statement is still made, just not emailed, so plan to reach them another way."
+     "They are listed under \"Paper only\" and are in the print file. Nobody is skipped without being named."
+    ]
+   },
+   {
+    "h": "If a gift changes afterwards",
+    "p": [
+     "Click \"Make the statements\" again. Only the statements that changed are made again, and the run says how many. An email that has gone can't be taken back, so the new statement says which earlier one it replaces, and it goes out only when you send it. \"Runs\" lists each run with its date and who made it."
+    ]
+   },
+   {
+    "h": "Households",
+    "p": [
+     "When two or more people in a household gave and share one mailing address, they get one statement together, with each giver named."
     ]
    },
    {
     "h": "One donor at a time",
     "steps": [
      "Open the donor and go to \"Giving\".",
-     "Click \"Year-end statement\", choose the \"Tax year\", and click \"Generate & email\".",
-     "It replaces any earlier statement for that year."
+     "Click \"Year-end statement\", choose the \"Tax year\", and click \"Make the statement\". It is made, not emailed.",
+     "Download it, or email it from there. It replaces any earlier statement for that year."
     ]
    },
    {
     "h": "Good to know",
     "p": [
-     "There is no preview of a real statement before the bulk send, so try one donor first if you want to see it. Finance has a Year-end statements card that brings you back here."
+     "Someone marked deceased is left out of a run; if the family asks, make theirs from the profile. Someone erased never gets one, and their gifts stay in your totals as anonymous gifts. Finance has a Year-end statements card that brings you back here."
     ]
    }
   ]

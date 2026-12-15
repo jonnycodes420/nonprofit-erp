@@ -75,7 +75,7 @@ function Preview({ year, hours, onFill }) {
               {found.map(d => <button key={d.id} type="button" data-testid="year-end-preview-pick" onClick={() => pick(d)} style={{ font: "inherit", display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: "8px 12px", fontSize: 13, color: T.ink, cursor: "pointer" }}>{d.name}</button>)}
             </div>)}
         </div>
-        <button type="button" data-testid="year-end-preview-go" disabled={busy || (!!text && !who)} onClick={() => look(who)} style={btn("plain", busy || (!!text && !who))}>{busy ? "Opening…" : "Preview"}</button>
+        <button type="button" data-testid="year-end-preview-go" disabled={busy || (!!text && !who)} title={text && !who ? "Pick a person from the list, or clear the box for your top giver." : undefined} onClick={() => look(who)} style={btn("plain", busy || (!!text && !who))}>{busy ? "Opening…" : "Preview"}</button>
       </div>
       {err && <div style={{ marginTop: 8 }}><Say text={err} testid="year-end-preview-error" /></div>}
       {p && (
@@ -106,6 +106,7 @@ function Review({ v, reload, onFill, isReadOnly }) {
   const [busy, setBusy] = useState(""), [note, setNote] = useState("");
   const { run, books } = v, blocked = v.blocked, off = isReadOnly || !!blocked || !!busy;
   const sending = run.send && run.send.status === "sending";
+  const wait = isReadOnly ? "Reactivate your subscription to make changes." : blocked ? blocked.sentence : undefined;   // why a button waits
   const email = async () => {
     setBusy("email"); setNote("");
     const r = await askSendPlan({ kind: "year_end", ids: [run.id] });
@@ -164,10 +165,10 @@ function Review({ v, reload, onFill, isReadOnly }) {
         {run.send && run.send.status === "sent" && <div data-testid="year-end-send-done" role="status" style={{ ...small, marginBottom: 10 }}>The last send emailed {num(run.send.sent)} of {num(run.send.total)}.</div>}
         {v.notSent.length > 0 && <div style={{ marginBottom: 10 }}><People rows={v.notSent} testid="year-end-not-sent" right={() => ""} /></div>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" data-testid="year-end-email" disabled={off || sending || !v.canEmail} onClick={email} style={btn("go", off || sending || !v.canEmail)}>{busy === "email" ? "Opening the list…" : `Email ${num(v.canEmail)}…`}</button>
-          <button type="button" data-testid="year-end-print-paper" disabled={off || !v.paper.length} onClick={() => print("paper")} style={btn("plain", off || !v.paper.length)}>{busy === "paper" ? "Making the file…" : `Print the ${num(v.paper.length)} paper only`}</button>
-          <button type="button" data-testid="year-end-print-all" disabled={off || !v.statements} onClick={() => print("all")} style={btn("plain", off || !v.statements)}>{busy === "all" ? "Making the file…" : "Print every one"}</button>
-          {v.paper.some(p => !p.mailedAt) && <button type="button" data-testid="year-end-mailed" disabled={off} onClick={mailed} style={btn("plain", off)}>I mailed the paper ones</button>}
+          <button type="button" data-testid="year-end-email" disabled={off || sending || !v.canEmail} title={wait || (sending ? "The last send is still going." : !v.canEmail ? "Nobody in this run is waiting for an email." : undefined)} onClick={email} style={btn("go", off || sending || !v.canEmail)}>{busy === "email" ? "Opening the list…" : `Email ${num(v.canEmail)}…`}</button>
+          <button type="button" data-testid="year-end-print-paper" disabled={off || !v.paper.length} title={wait || (!v.paper.length ? "Nobody in this run is paper only." : undefined)} onClick={() => print("paper")} style={btn("plain", off || !v.paper.length)}>{busy === "paper" ? "Making the file…" : `Print the ${num(v.paper.length)} paper only`}</button>
+          <button type="button" data-testid="year-end-print-all" disabled={off || !v.statements} title={wait || (!v.statements ? "There is nothing in this run to print." : undefined)} onClick={() => print("all")} style={btn("plain", off || !v.statements)}>{busy === "all" ? "Making the file…" : "Print every one"}</button>
+          {v.paper.some(p => !p.mailedAt) && <button type="button" data-testid="year-end-mailed" disabled={off} title={wait} onClick={mailed} style={btn("plain", off)}>I mailed the paper ones</button>}
         </div>
         {note && !(run.send && run.send.status === "sent" && /going out now/.test(note)) && <div data-testid="year-end-note" role="status" style={{ ...small, marginTop: 8, color: T.ink, fontWeight: 600 }}>{note}</div>}
         {v.paper.length > 0 && <div style={{ marginTop: 12 }}><H>Paper only</H><People rows={v.paper} testid="year-end-paper" right={r => usd(r.cents)} /></div>}
@@ -270,8 +271,8 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0 }) {
           Include volunteer hours: each statement says how many hours the person gave that year, under the tax lines. Never money.
         </label>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" data-testid="year-end-dry" disabled={!!busy} onClick={see} style={btn("plain", !!busy)}>{busy === "see" ? "Checking…" : "See who gets one"}</button>
-          <button type="button" data-testid="year-end-make" disabled={cant} onClick={make} title={!ready.ready ? "Fill in what is missing above first." : undefined} style={btn("go", cant)}>{busy === "make" || making ? "Making them…" : "Make the statements"}</button>
+          <button type="button" data-testid="year-end-dry" disabled={!!busy} title={busy ? "One moment." : undefined} onClick={see} style={btn("plain", !!busy)}>{busy === "see" ? "Checking…" : "See who gets one"}</button>
+          <button type="button" data-testid="year-end-make" disabled={cant} onClick={make} title={isReadOnly ? "Reactivate your subscription to make changes." : !ready.ready ? "Fill in what is missing above first." : undefined} style={btn("go", cant)}>{busy === "make" || making ? "Making them…" : "Make the statements"}</button>
         </div>
         {dry && (
           <div data-testid="year-end-dry-result" style={{ ...panel, marginTop: 12 }}>
