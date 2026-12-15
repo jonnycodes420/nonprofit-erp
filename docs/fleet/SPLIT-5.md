@@ -37,8 +37,11 @@ None on purpose. These screens read the code that moved:
 
   Right: "When" is read as the date with no question about it, and "next Friday" is set aside by name. After Import the
   receipt says "7 rows in the file = 1 gift + 1 pledge payment + 1 refund + 1 pledge + 1 soft credit + 2 set aside ✓".
-  Ben Ostler's Lifetime is $0 with a $300 soft credit. Off the happy path: press **Undo** on the import. The four people are gone
-  and Home's totals are what they were.
+  (That sentence is on the import's receipt in Settings → Imports; the result screen words it differently.) Ben Ostler's
+  Lifetime is "—" (no gift). Off the happy path: press **Undo** on the import. Ava, Ben and Cal are gone (Dora's only row
+  was set aside, so she never came in) and Home's totals are what they were.
+  Known before SPLIT-5 and not a regression: the receipt counts Ben's soft credit, but his profile shows none, because the
+  file names no gift for it to stand on.
 - **SPLIT-5-F3 (needs a write and an upload: org_stagewalk only).** Upload `tests/fixtures/import/systems/bloomerang-transactions.csv`
   from the repo. Right: the preview says "Read as a Bloomerang Transactions export." and asks nothing about its columns.
   Do the same with `quickbooks-sales-by-customer.csv`: "Read as a QuickBooks Sales by Customer export." Cancel both
