@@ -45,11 +45,10 @@ None on purpose. These screens read the code that moved:
   without importing (the off-path step): nothing is added to Donors.
 
 - **SPLIT-5-F4 (half 2; reads only, no upload).** Settings → Imports, open an import of a workbook with more than one sheet.
-  Right: the receipt names each sheet, its sentence adds up with ✓, and people set aside each have a reason. Press Back, open
-  it again: the same.
+  Right: its sentence adds up and ends with ✓, and every row set aside has a reason. Press Back, open it again: the same.
 - **SPLIT-5-F5 (half 2; needs a write and an upload: org_stagewalk only).** Upload
-  `tests/fixtures/import/gauntlet/round2/a1-european-utf16.csv`. Right: accented names read properly (no "Ã" or "?"), and
-  amounts like 1.234,56 read as $1,234.56. Off the happy path: change one column's role in the preview, change it back, and
+  `tests/fixtures/import/gauntlet/round2/a1-european-utf16.csv`. Right: the preview says "4 rows: 4 gifts $14,060.06 to
+  bring in, 0 set aside.", and the accented name reads "Émile Garnier" (no "Ã" or "?"). Off the happy path: change one column's role in the preview, change it back, and
   the headline is what it was. Cancel without importing.
 
 ## What could have broken nearby
