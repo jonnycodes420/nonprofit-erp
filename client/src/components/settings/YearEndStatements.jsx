@@ -171,6 +171,7 @@ function Review({ v, reload, onFill, isReadOnly }) {
           {v.paper.some(p => !p.mailedAt) && <button type="button" data-testid="year-end-mailed" disabled={off} title={wait} onClick={mailed} style={btn("plain", off)}>I mailed the paper ones</button>}
         </div>
         {note && !(run.send && run.send.status === "sent" && /going out now/.test(note)) && <div data-testid="year-end-note" role="status" style={{ ...small, marginTop: 8, color: T.ink, fontWeight: 600 }}>{note}</div>}
+        {(v.waiting || []).length > 0 && <div style={{ marginTop: 12 }}><H>Waiting for a gift's day</H><People rows={v.waiting} testid="year-end-waiting" right={r => usd(r.cents)} /></div>}
         {v.paper.length > 0 && <div style={{ marginTop: 12 }}><H>Paper only</H><People rows={v.paper} testid="year-end-paper" right={r => usd(r.cents)} /></div>}
       </div>
     </div>

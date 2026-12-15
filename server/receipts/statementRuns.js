@@ -256,6 +256,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const stale = all.filter(w => !w.same && !w.r.sent_at).length, staleSent = all.filter(w => !w.same && w.r.sent_at).length;
     res.json({ run: { ...base, changeSentence: changeSentence(r) }, current: !newer, newerId: newer ? newer.id : null,
       statements: all.length, cents, first: all.slice(0, 10).map(row), rows: all.map(row),
+      waiting: all.filter(w => w.held && !w.r.sent_at && w.same).map(row),   // a gift dated later this year: named, with its day
       paper: paper.map(row), canEmail: emails.length, sent: all.filter(w => w.r.sent_at).length, mailed: all.filter(w => w.r.mailed_at).length, held: all.filter(w => w.held).length, stale, staleSent,
       notSent: base.send && base.send.notSent ? base.send.notSent.map(x => ({ ...x, name: (all.find(w => w.r.id === x.receiptId) || {}).name || "A statement since replaced" })) : [],
       leftOut: await leftOutRows(org.id, p.leftOut || []), failed: (r.failed || []).filter(f => failedNames.has(f.donorId)).map(f => ({ name: failedNames.get(f.donorId), why: f.why })),
