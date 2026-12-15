@@ -3,14 +3,13 @@ import { apiFetch } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import IssuedReceipts from "./IssuedReceipts";   // TRUTH-3: every issued receipt
 import { errorMessage } from "../../lib/domainError";
-import { askConfirm } from "../ConfirmDialog";
 import { T, SectionLabel } from "../shared";
 import { MailTypeSwitches } from "../MailTypes";
-import { plural } from "../../../../shared/countWords.js";
 import { isPlaceholderEin, PLACEHOLDER_EIN_WARNING } from "../../../../shared/placeholderCopy.js";
 import { receiptFieldsMissing, receiptsStepSentence } from "../../../../shared/receiptsReady.js";   // MONEY-3 item 4: the one rule
 import { receiptBadge } from "../../lib/receiptBadge";
 import { useMailTypes } from "../../lib/mailTypes";
+import YearEndStatements from "./YearEndStatements";   // YEAREND-1
 import SignatureField from "../letters/SignatureField";   // LETTERS-1: the receipt signer's signature on letters
 
 export function fmtDollars(n){
@@ -24,7 +23,7 @@ export function fmtDollars(n){
 // list-of-items pattern Custom Fields/Impact Metrics use. See CLAUDE.md
 // "Tax receipting" — US-only v1, cash gifts only, receipts auto-send for
 // online gifts once enabled, offline gifts are one click from DonorProfile.
-export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
+export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
   const [form,setForm]=useState({legalName:"",ein:"",receiptAddress:"",receiptSignatureName:"",receiptSignatureTitle:"",receiptCustomMessage:"",receiptsEnabled:false});
   const [loaded,setLoaded]=useState(false);
   const { page: mailPage, types: mailTypes } = useMailTypes();   // POLISH-5: the badge reads the switches
@@ -33,13 +32,9 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
   const [saveMsg,setSaveMsg]=useState("");
   const [previewLoading,setPreviewLoading]=useState(false);
 
-  const [yearEndYear,setYearEndYear]=useState(String(new Date().getFullYear()-1));
-  const [yearEndHours,setYearEndHours]=useState(false);   // TRUST-3 item 5: Include volunteer hours, for the whole run
-  const [dryRunResult,setDryRunResult]=useState(null);
-  const [dryRunLoading,setDryRunLoading]=useState(false);
-  const [runLoading,setRunLoading]=useState(false);
-  const [runResult,setRunResult]=useState(null);
-  const [runErr,setRunErr]=useState("");
+  // YEAREND-1: the year-end statements (YearEndStatements.jsx) ask again when a field is saved, and send her to the box that is empty.
+  const [savedN,setSavedN]=useState(0);
+  const goTo=key=>{ const el=document.getElementById(`receipt-${key}`); if(el){ el.scrollIntoView({block:"center",behavior:"smooth"}); if(el.focus) el.focus({preventScroll:true}); } };
 
   useEffect(()=>{
     apiFetch("/org").then(o=>{
@@ -51,6 +46,9 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
       setLoaded(true);
     }).catch(()=>setLoaded(true));
   },[]);
+
+  // Home's card and any link to one box land on it (?section=receipts#ein); "year-end" is the statements themselves.
+  useEffect(()=>{ if(loaded&&focus) setTimeout(()=>goTo(focus),60); },[loaded,focus]);
 
   const receiptsMissing=receiptFieldsMissing(form);   // MONEY-3 item 4: the same rule the server and Home's checklist read
   const canEnable=receiptsMissing.length===0;
@@ -69,7 +67,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
         receiptSignatureName:updated.receipt_signature_name||"", receiptSignatureTitle:updated.receipt_signature_title||"",
         receiptCustomMessage:updated.receipt_custom_message||"", receiptsEnabled:!!updated.receipts_enabled,
       });
-      setSaveMsg("Saved.");
+      setSaveMsg("Saved."); setSavedN(n=>n+1);
       setTimeout(()=>setSaveMsg(""),3000);
     }catch(e){ setSaveErr(errorMessage(e, "Failed to save.")); }
     setSaving(false);
@@ -79,26 +77,6 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
     setPreviewLoading(true);
     await downloadFile("/receipts/preview","the sample receipt",{open:true});
     setPreviewLoading(false);
-  }
-
-  async function runDryRun(){
-    setDryRunLoading(true); setDryRunResult(null); setRunResult(null); setRunErr("");
-    try{
-      const r=await apiFetch("/receipts/year-end-run",{method:"POST",body:JSON.stringify({year:parseInt(yearEndYear,10),dryRun:true,includeHours:yearEndHours})});
-      setDryRunResult(r);
-    }catch(e){ setRunErr(errorMessage(e, "Dry run failed.")); }
-    setDryRunLoading(false);
-  }
-
-  async function generateAndSend(){
-    if(!(await askConfirm({title:"Send year-end statements?",body:`Steward generates and emails a statement to every donor with a ${yearEndYear} gift. This sends real emails.`,yes:"Send statements"})))return;
-    setRunLoading(true); setRunErr("");
-    try{
-      const r=await apiFetch("/receipts/year-end-run",{method:"POST",body:JSON.stringify({year:parseInt(yearEndYear,10),dryRun:false,includeHours:yearEndHours})});
-      setRunResult(r);
-      setDryRunResult(null);
-    }catch(e){ setRunErr(errorMessage(e, "Year-end run failed.")); }
-    setRunLoading(false);
   }
 
   const inp={width:"100%",boxSizing:"border-box",border:"1px solid "+T.bg3,borderRadius:10,padding:"9px 12px",fontSize:13,color:T.ink,background:T.bg,outline:"none",marginBottom:12,fontFamily:"inherit"};
@@ -123,19 +101,19 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
         <div style={{marginTop:-8,marginBottom:14}}><MailTypeSwitches keys={["gift_receipt","year_end"]} from="tax_receipts"/></div>
 
         <div style={lbl}>Legal name</div>
-        <input value={form.legalName} onChange={e=>setForm(f=>({...f,legalName:e.target.value}))} placeholder="e.g. CREO Arts, Inc." style={inp} disabled={!isAdmin||isReadOnly}/>
+        <input id="receipt-legalName" value={form.legalName} onChange={e=>setForm(f=>({...f,legalName:e.target.value}))} placeholder="e.g. CREO Arts, Inc." style={inp} disabled={!isAdmin||isReadOnly}/>
 
         <div style={lbl}>EIN</div>
-        <input value={form.ein} onChange={e=>setForm(f=>({...f,ein:e.target.value}))} placeholder="XX-XXXXXXX" style={inp} disabled={!isAdmin||isReadOnly}/>
+        <input id="receipt-ein" value={form.ein} onChange={e=>setForm(f=>({...f,ein:e.target.value}))} placeholder="XX-XXXXXXX" style={inp} disabled={!isAdmin||isReadOnly}/>
         {isPlaceholderEin(form.ein)&&<div data-testid="ein-placeholder-warning" style={{fontSize:12.5,color:T.ink,background:"#F0EDE6",borderLeft:"3px solid #C9A84C",padding:"6px 10px",margin:"-4px 0 10px",lineHeight:1.5}}>{PLACEHOLDER_EIN_WARNING}</div>}
 
         <div style={lbl}>Receipt address</div>
-        <textarea value={form.receiptAddress} onChange={e=>setForm(f=>({...f,receiptAddress:e.target.value}))} placeholder={"123 Main St\nAnytown, ST 00000"} rows={2} style={{...inp,resize:"vertical"}} disabled={!isAdmin||isReadOnly}/>
+        <textarea id="receipt-receiptAddress" value={form.receiptAddress} onChange={e=>setForm(f=>({...f,receiptAddress:e.target.value}))} placeholder={"123 Main St\nAnytown, ST 00000"} rows={2} style={{...inp,resize:"vertical"}} disabled={!isAdmin||isReadOnly}/>
 
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
           <div>
             <div style={lbl}>Signature name (optional)</div>
-            <input value={form.receiptSignatureName} onChange={e=>setForm(f=>({...f,receiptSignatureName:e.target.value}))} placeholder="e.g. Jordan Lee" style={inp} disabled={!isAdmin||isReadOnly}/>
+            <input id="receipt-signatureName" value={form.receiptSignatureName} onChange={e=>setForm(f=>({...f,receiptSignatureName:e.target.value}))} placeholder="e.g. Jordan Lee" style={inp} disabled={!isAdmin||isReadOnly}/>
           </div>
           <div>
             <div style={lbl}>Signature title (optional)</div>
@@ -174,52 +152,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly}){
         )}
       </div>
 
-      {isAdmin&&(
-        <div style={{borderTop:"1px solid "+T.bg3,paddingTop:20}}>
-          <SectionLabel>Year-End Giving Statements</SectionLabel>
-          <div style={{fontSize:12,color:T.ink3,marginBottom:12,lineHeight:1.6}}>
-            Generate a consolidated statement for every donor with a gift in the selected tax year. No automatic January run, trigger this deliberately each year.
-          </div>
-          <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",marginBottom:12}}>
-            <span style={{fontSize:11,fontWeight:700,color:T.ink3}}>Tax year</span>
-            <input type="number" value={yearEndYear} onChange={e=>{setYearEndYear(e.target.value);setDryRunResult(null);setRunResult(null);}} style={{...inp,width:110,marginBottom:0}} disabled={!form.receiptsEnabled}/>
-            <button onClick={runDryRun} disabled={dryRunLoading||!form.receiptsEnabled} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 14px",color:T.ink2,fontSize:12,fontWeight:600,cursor:(dryRunLoading||!form.receiptsEnabled)?"not-allowed":"pointer"}}>
-              {dryRunLoading?"Checking…":"Dry run"}
-            </button>
-          </div>
-          <label data-testid="year-end-run-hours" style={{display:"flex",gap:8,alignItems:"center",fontSize:13,color:T.ink,marginBottom:12,cursor:"pointer"}}>
-            <input type="checkbox" checked={yearEndHours} onChange={e=>{setYearEndHours(e.target.checked);setDryRunResult(null);setRunResult(null);}} disabled={!form.receiptsEnabled}/>
-            Include volunteer hours: each statement says how many hours the person gave that year, under the tax lines. Never money.
-          </label>
-          {!form.receiptsEnabled&&<div style={{fontSize:12,color:T.ink3}}>Enable tax receipts above first.</div>}
-          {runErr&&<div style={{fontSize:12,color:T.terra700,background:T.terra100,borderRadius:8,padding:"8px 12px",marginBottom:10}}>{runErr}</div>}
-          {dryRunResult&&(
-            <div style={{background:T.bg,borderRadius:10,padding:"12px 16px",marginBottom:12,fontSize:13,color:T.ink}}>
-              <strong>{dryRunResult.donorCount}</strong> {plural(dryRunResult.donorCount, "donor")} · <strong>{dryRunResult.giftCount}</strong> {plural(dryRunResult.giftCount, "gift")} in {yearEndYear}
-              {dryRunResult.missingEmailCount>0&&<span style={{color:T.gold700}}> · {dryRunResult.missingEmailCount} donor{dryRunResult.missingEmailCount===1?" has":"s have"} no email on file (statement generated but not sent)</span>}
-              {dryRunResult.hoursSentence&&<div data-testid="year-end-dry-hours" style={{fontSize:12.5,color:T.ink2,marginTop:6,lineHeight:1.5}}>{dryRunResult.hoursSentence}</div>}
-              {(dryRunResult.rows||[]).length>0&&<div data-testid="year-end-dry-rows" style={{marginTop:10,maxHeight:260,overflowY:"auto",borderTop:"1px solid "+T.bg3}}>
-                {dryRunResult.rows.slice(0,200).map(r=>(
-                  <div key={r.donorId} data-testid="year-end-dry-row" style={{display:"flex",justifyContent:"space-between",gap:12,padding:"6px 0",borderBottom:"1px solid "+T.bg2,fontSize:12.5}}>
-                    <span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r.name}{!r.email&&<span style={{color:T.ink3}}> · no email</span>}</span>
-                    <span style={{whiteSpace:"nowrap",fontVariantNumeric:"tabular-nums"}}>${(r.givenCents/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}{r.hours!=null&&<span style={{color:T.ink2}}> · {r.hours.toLocaleString("en-US")} {r.hours===1?"hour":"hours"}</span>}</span>
-                  </div>))}
-                {dryRunResult.rows.length>200&&<div style={{fontSize:12,color:T.ink3,paddingTop:6}}>and {(dryRunResult.rows.length-200).toLocaleString("en-US")} more, each written the same way.</div>}
-              </div>}
-              <div style={{marginTop:10}}>
-                <button onClick={generateAndSend} disabled={runLoading} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"9px 16px",color:T.white,fontSize:12,fontWeight:700,cursor:runLoading?"not-allowed":"pointer"}}>
-                  {runLoading?"Generating & sending…":"Generate & send"}
-                </button>
-              </div>
-            </div>
-          )}
-          {runResult&&(
-            <div style={{background:T.green100,border:"1px solid "+T.greenDk,borderRadius:10,padding:"12px 16px",fontSize:13,color:T.greenDk}}>
-              ✓ Generated <strong>{runResult.generated}</strong> {plural(runResult.generated, "statement")}, emailed <strong>{runResult.emailed}</strong>{runResult.skipped>0?`, skipped ${runResult.skipped}`:""}.
-            </div>
-          )}
-        </div>
-      )}
+      {isAdmin&&<YearEndStatements isReadOnly={isReadOnly} onFill={goTo} stamp={savedN}/>}
       <IssuedReceipts isAdmin={isAdmin} isReadOnly={isReadOnly}/>
     </div>
   );

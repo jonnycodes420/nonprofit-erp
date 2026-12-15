@@ -28,6 +28,16 @@ function giftDeductibleCents(g) {
 // What was received for one gift (fair market value), in cents: the gift less its deductible part.
 const giftFmvCents = g => { const amt = cents(g && g.amount) || 0; return amt > 0 ? amt - giftDeductibleCents(g) : 0; };
 
+// YEAREND-1 · WHAT IS STILL DEDUCTIBLE ONCE SOME OF A GIFT WENT BACK. The dinner was eaten either way, so a refund comes
+// off the gift first and the fair market value still comes off what is left: a $500 seat with $190 of dinner, $400
+// refunded, leaves $100 given and $0 deductible (it read minus $90 on a statement and $100 on the reissued receipt).
+// `refundedCents` is every refund of the gift so far (>= 0). Never below $0.
+function netDeductibleCents(g, refundedCents = 0) {
+  const amt = cents(g && g.amount) || 0;
+  if (amt <= 0) return 0;
+  return Math.max(0, amt - Math.max(0, Math.round(Number(refundedCents) || 0)) - giftFmvCents(g));
+}
+
 // Several gifts: { totalCents, deductibleCents, fmvCents, lines: [{ id, date, amountCents, fmvCents, deductibleCents }] }.
 function deductibleAcross(gifts) {
   const lines = (gifts || []).map(g => ({ id: g.id, date: g.date, amountCents: cents(g.amount) || 0, fmvCents: giftFmvCents(g), deductibleCents: giftDeductibleCents(g) }));
@@ -37,4 +47,4 @@ function deductibleAcross(gifts) {
 
 const SENTENCE = "Deductible is each gift less the fair market value of anything received for it (a ticket, a dinner, an auction item), never below $0, added across the gifts.";
 
-module.exports = { giftDeductibleCents, giftFmvCents, deductibleAcross, SENTENCE };
+module.exports = { giftDeductibleCents, giftFmvCents, netDeductibleCents, deductibleAcross, SENTENCE };

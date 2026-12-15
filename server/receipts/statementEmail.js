@@ -1,0 +1,29 @@
+// server/receipts/statementEmail.js · YEAREND-1. WHAT THE EMAIL WITH A YEAR-END STATEMENT SAYS.
+//
+// It read "Thank you for your generous gift to X your official year-end giving statement is attached." and named no
+// legal name, EIN or address. A donor (or their accountant) should be able to use it without opening the PDF, so it says
+// the year, what was given, what is deductible when that differs, and the organization as it is on the statement.
+// The preview shows exactly this (routes/email.js receiptEmailParts builds both). Every word comes from the snapshot.
+"use strict";
+
+const fmt = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function subject(s, orgName) {
+  return `${s.replacesSent ? "Corrected: your" : "Your"} ${s.taxYear}${s.household ? " household" : ""} giving statement from ${orgName}`;
+}
+
+// The paragraphs between the greeting and the footer. `esc` escapes HTML.
+function body(s, orgName, esc) {
+  const gifts = (s.lineItems || []).filter(l => l.kind ? l.kind === "gift" : l.amount > 0).length;
+  const p = [];
+  p.push(`<p>Thank you for your giving to <strong>${esc(orgName)}</strong> in ${esc(s.taxYear)}. Your year-end giving statement is attached as a PDF.</p>`);
+  const differ = Math.round(s.totalAmount * 100) !== Math.round(s.totalDeductible * 100);
+  p.push(`<p>In ${esc(s.taxYear)} ${s.household ? "your household" : "you"} gave <strong>${fmt(s.totalAmount)}</strong> in ${gifts} ${gifts === 1 ? "gift" : "gifts"}. ${differ
+    ? `<strong>${fmt(s.totalDeductible)}</strong> of it is tax-deductible: the rest is the value of goods or services you received, shown beside each gift.` : "All of it is tax-deductible."}</p>`);
+  if (s.replacesSent && s.replaces) p.push(`<p><strong>${esc(s.replaces)}</strong></p>`);
+  p.push(`<p style="font-size:13px;line-height:1.6">${esc(s.orgLegalName)}<br>${esc(s.orgAddress || "").replace(/\r?\n/g, "<br>")}<br>EIN: ${esc(s.orgEin || "")}</p>`);
+  p.push(`<p style="color:#6b7280;font-size:13px">Statement #${esc(s.receiptNumber)}. Please keep it with your tax records.</p>`);
+  return p.join("\n      ");
+}
+
+module.exports = { subject, body };

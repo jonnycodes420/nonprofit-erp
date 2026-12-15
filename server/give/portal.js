@@ -713,7 +713,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
       [org.id, donorIds]),
     query(
       `SELECT id, type, receipt_number, amount, tax_year, created_at, gift_id
-       FROM receipts WHERE org_id = ? AND donor_id = ANY(?) AND voided_at IS NULL
+       FROM receipts WHERE org_id = ? AND donor_id = ANY(?) AND voided_at IS NULL AND ${require("../receipts/statementOut").DONOR_MAY_SEE("receipts")}
        ORDER BY created_at DESC LIMIT 100`,
       [org.id, donorIds]),
     query(
@@ -893,7 +893,7 @@ app.get("/portal/:orgSlug/receipts/:id/pdf", requirePortalSession, wrap(async (r
   const donors = await portalDonorsFor(org.id, email);
   const donorIds = donors.map(d => d.id);
   const [r] = await query(
-    `SELECT * FROM receipts WHERE id = ? AND org_id = ? AND donor_id = ANY(?) AND voided_at IS NULL`,
+    `SELECT * FROM receipts WHERE id = ? AND org_id = ? AND donor_id = ANY(?) AND voided_at IS NULL AND ${require("../receipts/statementOut").DONOR_MAY_SEE("receipts")}`,
     [req.params.id, org.id, donorIds.length ? donorIds : [""]]);
   if (!r || !r.pdf_data) return res.status(404).json({ error: "not_found" });
   await portalAudit(org.id, r.donor_id, email, "receipt_downloaded", req, { receiptId: r.id });

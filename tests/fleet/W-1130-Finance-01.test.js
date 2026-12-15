@@ -37,7 +37,7 @@ run(async () => {
   ok("and the gifts are the same: hours are never money", ha.givenCents === 15050 && hb.givenCents === 7500);
   ok("the sentence counts the statements that will name hours", /^1 of 2 statements say how many hours/.test(on.hoursSentence || ""), on.hoursSentence);
 
-  const ui = fs.readFileSync(path.join(__dirname, "..", "..", "client/src/components/settings/TaxReceiptsManager.jsx"), "utf8");
+  const ui = fs.readFileSync(path.join(__dirname, "..", "..", "client/src/components/settings/YearEndStatements.jsx"), "utf8");
   ok("the year-end screen has the box, sent with the dry run and the real run", /data-testid="year-end-run-hours"/.test(ui) && (ui.match(/includeHours:yearEndHours/g) || []).length === 2);
   ok("the dry run's people are on the screen", /data-testid="year-end-dry-row"/.test(ui));
 });

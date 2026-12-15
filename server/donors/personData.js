@@ -102,7 +102,7 @@ async function erasePerson(orgId, donorId) {
         throw e;
       }
     };
-    const { rows: [d] } = await client.query(`SELECT id, email, email2, name FROM donors WHERE id=$1 AND org_id=$2 FOR UPDATE`, [donorId, orgId]);
+    const { rows: [d] } = await client.query(`SELECT id, email, email2, name, household_id FROM donors WHERE id=$1 AND org_id=$2 FOR UPDATE`, [donorId, orgId]);
     if (!d) return null;
     const emails = [d.email, d.email2].filter(Boolean).map(e => String(e).toLowerCase());
 
@@ -111,8 +111,9 @@ async function erasePerson(orgId, donorId) {
     await step(`UPDATE gifts SET notes=NULL, custom_fields='{}'::jsonb WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
     await step(`UPDATE fin_transactions SET description='Gift', vendor_donor=$3, notes=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId, ERASED_NAME]);
     await step(`UPDATE receipts SET sent_to=NULL, pdf_data=NULL,
-                  snapshot = CASE WHEN snapshot IS NULL THEN NULL ELSE jsonb_set(snapshot - 'donorAddress' - 'donorEmail', '{donorName}', to_jsonb($3::text)) END
+                  snapshot = CASE WHEN snapshot IS NULL THEN NULL ELSE jsonb_set(snapshot - 'donorAddress' - 'donorEmail' - 'customMessage', '{donorName}', to_jsonb($3::text)) END
                 WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId, ERASED_NAME]);
+    await require("../receipts/statementErase").eraseFromStatements({ client, step, orgId, donorId, name: d.name, household: d.household_id, erasedName: ERASED_NAME });   // YEAREND-1
     await step(`UPDATE pledges SET notes=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
     await step(`UPDATE pos_sales SET buyer_name=NULL, buyer_email=NULL, buyer_phone=NULL WHERE org_id=$1 AND person_id=$2`, [orgId, donorId]);
     await step(`UPDATE payment_recovery_events SET detail=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);

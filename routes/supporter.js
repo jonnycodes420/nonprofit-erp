@@ -656,7 +656,7 @@ app.get("/you/:orgSlug/receipt/:receiptId.pdf", donateLimiter, wrap(async (req, 
   if (!sess) return res.status(404).send("Not found");
   const [r] = await query(
     `SELECT id, receipt_number, pdf_data FROM receipts
-      WHERE id=? AND org_id=? AND donor_id=? AND voided_at IS NULL`,
+      WHERE id=? AND org_id=? AND donor_id=? AND voided_at IS NULL AND ${require("../server/receipts/statementOut").DONOR_MAY_SEE("receipts")}`,
     [String(req.params.receiptId), org.id, sess.person.id]);
   if (!r || !r.pdf_data) return res.status(404).send("Not found");
   res.setHeader("Content-Type", "application/pdf");

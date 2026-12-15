@@ -69,6 +69,7 @@
 //             numbers13 (NUMBERS-13, tests/lib/numbers13Checks.js: ledgerFoot, recurring)
 //             agreement (AGREE-1, tests/lib/agree1Checks.js: the Customer Agreement's table = pricing.js =
 //             Billing = /ops → Pricing = /ops Sales (ctx.dealId) = an open order's page (ctx.orderToken))
+//             statements (YEAREND-1, tests/lib/yearend1Agree.js: who gets a year-end statement, and its lines = the gift rows)
 //   merge     IMPORT-14: { keptId, lifetime } from POST /data-health/merge, read right after it: the
 //             dialog's Lifetime against the kept person's profile
 //   only      [names]: run just these checks (FLOWS-11)
@@ -1409,6 +1410,9 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   if (!skipSet.has("import14")) await require("./import14Checks").import14Checks({ orgId, get, q, agree, diffs, skip: skipSet, merge: ctx.merge, today: orgTime.orgToday(org || {}, new Date(testNow())) });
   // ── NUMBERS-13 · the Transactions totals row, its rows and the month close; one recurring headline on five surfaces (tests/lib/numbers13Checks.js) ──
   if (!skip.has("numbers13")) await require("./numbers13Checks").numbers13Checks({ orgId, get, q, agree, diffs, skip: skipSet, today: orgTime.orgToday(org || {}, new Date(testNow())) });
+
+  // ── YEAREND-1 · a year-end statement = the gift rows for its calendar year (tests/lib/yearend1Agree.js) ──
+  if (!skip.has("statements")) await require("./yearend1Agree").yearend1Agree({ orgId, get, q, agree, diffs, skip });
 
   // TRUTH-1: a disagreement logged in docs/defects.md (tests/lib/knownDefects.js),
   // at exactly the value its defect predicts, is still found and still printed,

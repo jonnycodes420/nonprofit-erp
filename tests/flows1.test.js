@@ -54,7 +54,7 @@ async function reset(org) {
   console.log("flows1 (FLOWS-1)");
   await reset(ORG);
   await q(`INSERT INTO orgs (id,name,legal_name,ein,receipts_enabled,receipt_address,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,onboarded_at,vocabulary_json)
-           VALUES ($1,'Lanternfield Youth Trust','Lanternfield Youth Trust Inc.','12-3456789',true,'1 Quay Lane, Salem MA 01970',$2,1,'active','team','America/New_York',NOW(),NOW(),'{"fiscal_year_start_month":1}')`, [ORG, SLUG]);
+           VALUES ($1,'Lanternfield Youth Trust','Lanternfield Youth Trust Inc.','00-5193820',true,'1 Quay Lane, Salem MA 01970',$2,1,'active','team','America/New_York',NOW(),NOW(),'{"fiscal_year_start_month":1}')`, [ORG, SLUG]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$5,'admin')`, [A.id, ORG, A.email, bcrypt.hashSync("loadtest1234", 4), A.name]);
   for (const p of PEOPLE) {
     await q(`INSERT INTO donors (id,org_id,name,email,kind,person_types,address,city,state,zip,created_by,created_by_name)

@@ -850,7 +850,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       </>}
 
       {/* ── Tax Receipts ──────────────────────────────────────────────────── */}
-      {section==="receipts"&&<TaxReceiptsManager orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
+      {section==="receipts"&&<TaxReceiptsManager orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly} focus={initialFocus}/>}
       {section==="brandkit"&&<BrandKitManager isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
       {section==="profile"&&<MyProfile isReadOnly={isReadOnly}/>}
 

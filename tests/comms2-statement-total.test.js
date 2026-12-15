@@ -30,8 +30,11 @@
 //      list flags a receipt issued with the org's address in the donor block.
 //
 // JOURNEYS-5: 7. "Include volunteer hours" (off by default) adds one sentence and moves no figure.
+//
+// YEAREND-1: §8 to §16, the whole run (tests/lib/yearend1Checks.js). The EINs here start 00-, which the IRS never gives out;
+// 12-3456789 is an example number, and a statement is refused until it is replaced.
 const bcrypt = require("bcryptjs");
-const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { ok, summary, login, api, q, closeDb, BASE, SINK_PORT, waitFor, mailTypesOn } = require("./helpers");
 
 const zlib = require("zlib");
 const ORG = "org_cm2t", DONOR = "d_cm2t", BARE = "d_cm2t_bare";
@@ -69,7 +72,7 @@ async function clear() {
 (async () => {
   await clear();
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,legal_name,ein,receipts_enabled,receipt_address)
-           VALUES ($1,'Statement test org','cm2t',1,'active','team','America/New_York','Statement Test Org Inc.','12-3456789',true,$2)`, [ORG, ORG_ADDR]);
+           VALUES ($1,'Statement test org','cm2t',1,'active','team','America/New_York','Statement Test Org Inc.','00-5193820',true,$2)`, [ORG, ORG_ADDR]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Dana','admin')`, [`u_${ORG}`, ORG, `dana@${ORG}.local`, PW]);
   await q(`INSERT INTO donors (id,org_id,name,stage,address,city,state,zip,created_by,created_by_name)
            VALUES ($1,$2,'Perpetua Wexley','active','4 Quay Street','Salem','MA','01970','system:test','test')`, [DONOR, ORG]);
@@ -235,6 +238,8 @@ async function clear() {
   ok("7. the household's tax figures are unchanged to the cent by the hours",
      c(hs(hhOn).totalDeductible) === c(hs(hhOff).totalDeductible) && c(hs(hhOn).totalAmount) === c(hs(hhOff).totalAmount) && c(hs(hhOn).totalDeductible) === 27039
        && JSON.stringify(hs(hhOn).lineItems) === JSON.stringify(hs(hhOff).lineItems), { on: hs(hhOn).totalDeductible, off: hs(hhOff).totalDeductible });
+
+  await require("./lib/yearend1Checks").yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, waitFor, mailTypesOn });   // YEAREND-1: §8 to §16
 
   await clear();
   await closeDb();

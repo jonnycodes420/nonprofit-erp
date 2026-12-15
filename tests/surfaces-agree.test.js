@@ -362,7 +362,7 @@ async function janFirst() {
      [prof.first_gift_date, prof.last_gift_date]);
   // Year-end statements: each Jan 1 in its own tax year, Dec 31 never in the next (send: false writes the
   // statement row and sends nothing)
-  await q(`UPDATE orgs SET receipts_enabled=true WHERE id=$1`, [ORG_C]);
+  await q(`UPDATE orgs SET receipts_enabled=true, legal_name='Surfaces Fixture Inc', ein='00-5193820', receipt_address='3 Fixture Way, Rockport, MA 01966' WHERE id=$1`, [ORG_C]);
   const idOf = async n => (await q(`SELECT id FROM donors WHERE org_id=$1 AND name=$2`, [ORG_C, n]))[0].id;
   const [pia, quin] = [await idOf("Pia January"), await idOf("Quin December")];
   const stmt = (id, year) => api("POST", `/donors/${id}/year-end-statement`, tokC, { year, send: false });

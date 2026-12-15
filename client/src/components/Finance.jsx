@@ -1969,7 +1969,7 @@ function YearEndCard({ onNavigate }) {
         The run is in Settings, under Receipts, because it sends mail and mail settings live together.
         It is named here because this is where somebody closing the year looks for it.
       </div>
-      <button onClick={() => onNavigate && onNavigate("settings", { section: "receipts" })}
+      <button onClick={() => onNavigate && onNavigate("settings", { section: "receipts", focus: "year-end" })}
         data-testid="fin-open-yearend"
         style={{ ...btn(), marginTop:14 }}>
         Open the year-end run →

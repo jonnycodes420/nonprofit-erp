@@ -154,7 +154,7 @@ async function goingOut(ctx, orgId, filters = {}) {
 // A sample for the preview, when the org has not sent or held one yet.
 const SAMPLES = {
   gift_receipt: ["Your donation receipt from {org}", "Thank you for your generous gift to {org}. Your official tax receipt is attached."],
-  year_end: ["Your year-end giving statement from {org}", "Thank you for your generous gifts to {org} last year. Your year-end giving statement is attached."],
+  year_end: ["Your giving statement from {org}", "Thank you for your giving to {org}. Your year-end giving statement is attached as a PDF."],
   recovered_thankyou: ["Thank you, your gift to {org} went through", "Your card worked this time, so your monthly gift to {org} is back on track. Thank you."],
   card_failed: ["Your gift to {org} didn't go through", "Your monthly gift to {org} was declined by your bank. You can update your card here in a minute."],
   card_expiring: ["Your card expires soon", "The card on your monthly gift to {org} expires soon. Nothing has gone wrong; update it here so your gift isn't interrupted."],
