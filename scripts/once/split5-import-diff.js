@@ -139,6 +139,8 @@ async function side() {
         if (rows.length) out[t] = Object.entries(by).map(([k, ids]) => mask(k, names) + " " + [...new Set(ids)].map(x => names.get(x) || mask(x)).sort().join(" ")).sort();
         continue;
       }
+      // read with no ORDER BY (routes/sheetImport.js), so a busy table can hand the same gifts back in another order
+      if (t === "imports") for (const r of rows) if (r.summary_json && Array.isArray(r.summary_json.undatedGiftIds)) r.summary_json.undatedGiftIds.sort((a, b) => String(names.get(a)).localeCompare(String(names.get(b))));
       if (rows.length) out[t] = rows.map(r => mask(JSON.stringify(Object.fromEntries(Object.entries(r).filter(([k]) => k !== "password_hash").sort(([a], [b]) => (a < b ? -1 : 1)))), names)).sort();
     }
     return out;
@@ -233,10 +235,12 @@ async function main() {
     if (!d.length) continue;
     bad++;
     for (const k of d) { const x = fs.readFileSync(path.join(A, f.replace(".json", `.${k}.txt`)), "utf8").split("\n"), y = fs.readFileSync(path.join(B, f.replace(".json", `.${k}.txt`)), "utf8").split("\n");
-      const at = x.findIndex((l, n) => l !== y[n]); L.push(`    ${k} line ${at + 1}`, `      main:   ${String(x[at]).slice(0, 300)}`, `      branch: ${String(y[at]).slice(0, 300)}`); }
+      const at = x.findIndex((l, n) => l !== y[n]), p = String(x[at]), q = String(y[at]);
+      let c = 0; while (c < p.length && p[c] === q[c]) c++;
+      L.push(`    ${k} line ${at + 1}, from character ${c + 1}`, `      main:   ${p.slice(Math.max(0, c - 160), c + 160)}`, `      branch: ${q.slice(Math.max(0, c - 160), c + 160)}`); }
   }
   const head = [`SPLIT-5 import diff: ${ids.length} files, ${bad} differ.`, `Landed on each side: ${tot.donors} people, ${tot.gifts} gifts, ${tot.pledges} pledges, ${tot.imports} imports.`,
-    "Compared for each file: what the reader returns, the preview, the receipt, and every row of every org table except the sign-in, the request log, the job clock and the stored_insights cache; events_outbox by its people.", ""];
+    "Compared for each file: what the reader returns, the preview, the receipt, and every row of every org table except the sign-in, the request log, the job clock and the stored_insights cache; events_outbox by its people, an import's list of undated gifts in any order.", ""];
   const text = head.concat(L).join("\n") + "\n";
   if (arg("out")) fs.writeFileSync(arg("out"), text);
   console.log(bad ? text : head.join("\n"));
