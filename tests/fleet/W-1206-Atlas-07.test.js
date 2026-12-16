@@ -31,7 +31,7 @@ run(async () => {
     const r = await askAtlas(tok, w);
     const line = said(r)[0] || "", names = peopleOf(r).map(p => p.name);
     ok(`"${w}": five distinct people`, names.length === 5 && new Set(names).size === 5, names.join(" | "));
-    ok(`"${w}": Ledger Recheck One once, said to be filed as 3 records`, (line.match(/Ledger Recheck One/g) || []).length === 1 && /Ledger Recheck One \(\$2,686\.20, filed as 3 records, see Data Health\)/.test(line), line);
+    ok(`"${w}": Ledger Recheck One once, said to be filed as 3 records`, (line.match(/Ledger Recheck One/g) || []).length === 1 && /Ledger Recheck One \(\$2,686\.20, filed as 3 records, possible duplicate, merge\? \(Data Health\)\)/.test(line), line);
     ok(`"${w}": Brackenridge comes back in the five`, /Brackenridge Lantern Trust/.test(line), line);
     ok(`"${w}": ranked 1 to 5 by lifetime`, /1\. Fenwick Holloway Trust \(\$146,425\), 2\. Debra Quillfeather \(\$2,825\), 3\. Ledger Recheck One/.test(line) && /4\. Brackenridge Lantern Trust \(\$2,500\), 5\. Rufus Tallgrass \(\$1,661\)/.test(line), line);
   }
