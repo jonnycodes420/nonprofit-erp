@@ -161,7 +161,12 @@ const taskSnap = async () => Object.fromEntries((await q(
   // ── §C THE FILTERS FIND SYSTEM WORK ─────────────────────────────────────
   const [{ m: markC }] = await q(`SELECT NOW() AS m`);
   const hand = await api("POST", "/gift-starts/sweep", tok, {});
-  const [handRow] = await q(`SELECT entity_type, action FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE '/gift-starts/sweep%' AND created_at >= $2`, [ORG, markC]);
+  // SQUARE-1: the audit row is written once the answer has gone out, so a busy runner read before it landed.
+  let handRow = null;
+  for (let i = 0; i < 25 && !handRow; i++) {
+    [handRow] = await q(`SELECT entity_type, action FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE '/gift-starts/sweep%' AND created_at >= $2`, [ORG, markC]);
+    if (!handRow) await new Promise(r => setTimeout(r, 200));
+  }
   ok("§C 'run it now' is a background job the person ran", hand.status === 200 && !!handRow && handRow.entity_type === "background job" && handRow.action === "ran", handRow);
   // A row written before AUDIT-3 named the route's last word.
   await q(`INSERT INTO fin_audit_log (id,org_id,user_id,actor_kind,action,entity_type,request_method,request_path,status_code,created_at)

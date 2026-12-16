@@ -69,22 +69,25 @@ function planFor(files, extra = []) {
 
   console.log("\n§3 · two runs at once both proceed; nobody waits past the limit");
   const SLOTS = path.join(TMP, "slots");
+  // SQUARE-1: "at once" is measured against the hold, not a stopwatch. Starting the script took 1.57 s on a busy
+  // runner, past the 1.5 s this allowed; a run that waited for the other could not start before the hold was over.
+  const HOLD_MS = 8000, took = {};
   const launch = (tag, env = {}) => new Promise(res => {
     const t0 = performance.now();
     let out = "";
     const p = spawn("node", [SCRIPT, "--dry-run", "--no-fetch", "--timings", TIMINGS, "--files", "docs/x.md"], {
-      cwd: ROOT, env: { ...process.env, AFFECTED_SLOT_DIR: SLOTS, STEWARD_WT_TAG: tag, AFFECTED_HOLD_MS: "4000", ...env },
+      cwd: ROOT, env: { ...process.env, AFFECTED_SLOT_DIR: SLOTS, STEWARD_WT_TAG: tag, AFFECTED_HOLD_MS: String(HOLD_MS), ...env },
     });
-    p.stdout.on("data", d => { out += d; if (!p.tookAt && /slot \d of 2/.test(out)) p.tookAt = performance.now() - t0; });
+    p.stdout.on("data", d => { out += d; if (!p.tookAt && /slot \d of 2/.test(out)) { p.tookAt = performance.now() - t0; took[tag] = true; } });
     p.on("exit", code => res({ code, out, tookAt: p.tookAt, secs: (performance.now() - t0) / 1000 }));
   });
   const a = launch("wt_a"), b = launch("wt_b");
-  await new Promise(r => setTimeout(r, 1500));
+  for (let i = 0; i < 70 && !(took.wt_a && took.wt_b); i++) await new Promise(r => setTimeout(r, 100));
   const c = launch("wt_c", { AFFECTED_WAIT_S: "1" });
   const same = launch("wt_a", { AFFECTED_WAIT_S: "1" });
   const [ra, rb, rc, rs] = await Promise.all([a, b, c, same]);
   ok(ra.code === 0 && rb.code === 0, "both runs exit 0");
-  ok(ra.tookAt != null && rb.tookAt != null && ra.tookAt < 1500 && rb.tookAt < 1500, `both took a slot at once (${ra.tookAt} ms, ${rb.tookAt} ms), neither waited on the other`);
+  ok(ra.tookAt != null && rb.tookAt != null && ra.tookAt < HOLD_MS && rb.tookAt < HOLD_MS, `both took a slot at once (${ra.tookAt} ms, ${rb.tookAt} ms), neither waited on the other`);
   ok(!/busy/.test(ra.out + rb.out), "neither said it was waiting");
   ok(rc.code === 0 && /no slot after \d+s\. Skipping to the push/.test(rc.out), "a third run, with both slots held, skips to the push and exits 0");
   ok(rc.secs < 5, `…after its wait limit, not longer (${rc.secs.toFixed(1)} s)`);

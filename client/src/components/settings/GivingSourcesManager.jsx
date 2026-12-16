@@ -7,6 +7,7 @@ import { errorMessage } from "../../lib/domainError";
 import { T, fmtFull, Modal, SectionLabel } from "../shared";
 import { askConfirm } from "../ConfirmDialog";
 import SpreadsheetImport from "../SpreadsheetImport";
+import { SourcePreview, SameGiftList } from "./SourceFirstRead";   // SQUARE-1
 
 // ── BUILD-89S 89f — WHERE GIVING COMES IN ─────────────────────────────────
 // An organisation keeps what it takes gifts through today. This page is the
@@ -139,7 +140,7 @@ export function SquareLocations({sourceId,disabled,onSaved}){
   };
   const save=async()=>{
     setSaving(true);
-    try{ await apiFetch(`/giving-sources/${sourceId}`,{method:"PATCH",body:JSON.stringify({config:{locationIds:picked}})}); setOpen(false); onSaved&&onSaved(); }
+    try{ const r=await apiFetch(`/giving-sources/${sourceId}`,{method:"PATCH",body:JSON.stringify({config:{locationIds:picked}})}); setOpen(false); onSaved&&onSaved(r); }
     catch(e){ setState(st=>({...(st||{}),error:errorMessage(e,"Could not save the locations.")})); }
     finally{ setSaving(false); }
   };
@@ -209,12 +210,15 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
   const [panel,setPanel]=useState(null);     // {kind:"file"|"other", label}
   const [otherName,setOtherName]=useState("");
   const [showImport,setShowImport]=useState(false);
+  const [preview,setPreview]=useState(null); // SQUARE-1: the source whose first read is on screen
+  const [said,setSaid]=useState("");         // what an import did, in a sentence
+  const [reads,setReads]=useState(0);        // the "Same gift?" list reads again when this moves
 
   // FIX-34 Y: after a connect, a disconnect or a check, the page around this
   // panel (the Connections card above it) reads the same row again, so one
   // connection never shows two states at once.
   const load=(changed=true)=>apiFetch("/giving-sources")
-    .then(r=>{setSources(Array.isArray(r.sources)?r.sources:[]);setOtherSources(Array.isArray(r.otherSources)?r.otherSources:[]);
+    .then(r=>{setSources(Array.isArray(r.sources)?r.sources:[]);setOtherSources(Array.isArray(r.otherSources)?r.otherSources:[]); setReads(n=>n+1);
       if(Array.isArray(r.funds)) setFunds(r.funds);
       if(changed&&onChanged) onChanged();})
     .catch(e=>{setSources([]);setErr(errorMessage(e,"Could not load your giving sources."));});
@@ -230,8 +234,12 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
     // picker offered no fund at all.
   },[]);
 
+  // SQUARE-1: an import that outlasts the request carries on by itself, so the tile reads again until it ends.
+  const importing=(sources||[]).some(s=>s.firstRead&&s.firstRead.importing&&!s.lastError);
+  useEffect(()=>{ if(!importing) return; const t=setTimeout(()=>load(),8000); return ()=>clearTimeout(t); },[importing,reads]); // eslint-disable-line
+
   const checkNow=async(id)=>{
-    setBusy(id); setErr("");
+    setBusy(id); setErr(""); setSaid("");
     try{
       const r=await apiFetch(`/giving-sources/${id}/sync`,{method:"POST",body:JSON.stringify({})});
       if(r&&r.ok===false&&r.message) setErr(r.message);
@@ -337,6 +345,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
         Keep whatever you take gifts through today. Steward reads those gifts onto your donor records and never holds or moves a dollar. You can switch any of this off at any time, and the gifts already read stay where they are.
       </div>}
 
+      {said&&<div role="status" data-testid="gs-said" style={{fontSize:13,color:T.ink,marginBottom:14,lineHeight:1.55}}>{said}</div>}
       {err&&<div data-testid="gs-error" style={{fontSize:12.5,color:T.terra700,marginBottom:14}}>{err}</div>}
 
       {!credState.ready&&(
@@ -366,7 +375,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
           // The SERVER's own sentence, never a code, and never twice.
           const row=state!=="none"&&sayErrorOnce(s)?<span>{s.lastError}</span>:null;
           const sq=s&&(<>
-                    {k==="square"&&<SquareLocations sourceId={s.id} disabled={isReadOnly||!isAdmin} onSaved={load}/>}
+                    {k==="square"&&<SquareLocations sourceId={s.id} disabled={isReadOnly||!isAdmin} onSaved={r=>{ load(); if(r&&r.firstRead) setPreview(s); }}/>}
           </>);
           const fund=s&&(<>
                     <div style={{fontSize:11.5,color:T.ink3,marginTop:8}}>
@@ -379,18 +388,26 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
                       </select>
                     </div>
           </>);
+          // SQUARE-1: history nobody has said yes to. The first read waits for Import, so its button comes first.
+          const first=s&&s.hasCredentials!==false&&s.firstRead&&s.firstRead.needed?s.firstRead:null;
           const checkRow=s&&(<>
+                    {first&&<div data-testid="gs-first-read" style={{fontSize:12.5,color:T.ink,lineHeight:1.5,marginBottom:8}}>
+                      {first.importing?`Steward is bringing in what ${s.displayName} holds. It carries on by itself.`
+                        :`${s.displayName} has payments Steward has not brought in. See what they are, then press Import.`}</div>}
                     <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-                      <button data-testid="gs-check-now" disabled={busy===s.id||isReadOnly||!isAdmin} onClick={()=>checkNow(s.id)}
+                      {first&&!first.importing&&<button data-testid="gs-see-first" title={isReadOnly||!isAdmin?"An administrator brings these in.":undefined} disabled={isReadOnly||!isAdmin} onClick={()=>{setSaid("");setPreview(s);}}
+                        style={{...greenBtn,opacity:(isReadOnly||!isAdmin)?0.5:1}}>See what will come in</button>}
+                      {!(first&&!first.importing)&&<button data-testid="gs-check-now" disabled={busy===s.id||isReadOnly||!isAdmin} onClick={()=>checkNow(s.id)}
                         style={{...greenBtn,cursor:busy===s.id?"wait":"pointer",opacity:(isReadOnly||!isAdmin)?0.5:1}}>
                         {busy===s.id?"Checking…":"Check now"}
-                      </button>
+                      </button>}
                       <button data-testid="gs-disconnect" disabled={busy===s.id||isReadOnly||!isAdmin} onClick={()=>disconnect(s)}
                         style={{font:"inherit",fontSize:12.5,padding:"6px 10px",borderRadius:8,cursor:"pointer",
                           background:"none",color:T.ink3,border:"none",opacity:(isReadOnly||!isAdmin)?0.5:1}}>
                         Disconnect
                       </button>
                     </div>
+                    <SameGiftList sourceId={s.id} disabled={isReadOnly||!isAdmin} version={reads} onAnswered={()=>load()}/>
           </>);
           const lastRun=s&&(<>
                     {s.lastRun&&(
@@ -430,7 +447,6 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
                 onOpen={()=>{ if(credState.ready&&isAdmin&&!isReadOnly) startConnect(p); }}
                 actions={state!=="none"?(
                   <div>
-                    {/* CONNECT-4: on a card's own Manage panel (only), the step that finishes setup comes first. */}
                     {/* CONNECT-4: on a card's own Manage panel (only), the step that finishes setup comes first. */}
                     {only?<>{sq}{fund}{checkRow}{lastRun}{needs}</>:<>{checkRow}{lastRun}{sq}{fund}{needs}</>}
                   </div>
@@ -549,6 +565,9 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
               borderRadius:8,background:T.bgCard,color:T.ink}}/>
         </Modal>
       )}
+
+      {preview&&<SourcePreview source={preview} onClose={()=>setPreview(null)}
+        onImported={words=>{ setPreview(null); setErr(""); setSaid(words); load(); }}/>}
 
       {/* HARDEN-1: every import door opens the one reader */}
       {showImport&&<SpreadsheetImport onClose={()=>setShowImport(false)} onImported={()=>{setShowImport(false);load();}}/>}
