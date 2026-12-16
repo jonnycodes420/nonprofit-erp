@@ -90,7 +90,7 @@ export default function XeroSync({ connectionId = null, isReadOnly, isAdmin }) {
     <Card data-testid="xero-sync" style={{ padding: "14px 16px", marginTop: 12 }}>
       <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
         <strong style={{ fontSize: 15, color: T.ink }}>Xero sync{d.tenantName ? `: ${d.tenantName}` : ""}</strong>
-        {can && <button type="button" data-testid="xero-auto" disabled={busy === "auto" || autoBlocked} onClick={toggleAuto}
+        {can && <button type="button" id="xero-auto" data-testid="xero-auto" disabled={busy === "auto" || autoBlocked} onClick={toggleAuto}
           title={autoBlocked ? "Map every fund first" : ""}
           style={{ ...btn(false), marginLeft: "auto", ...(autoBlocked ? { opacity: 0.5, cursor: "not-allowed" } : {}) }}>
           {d.autoSync ? "Turn auto-sync off" : "Turn auto-sync on"}</button>}
@@ -118,7 +118,7 @@ export default function XeroSync({ connectionId = null, isReadOnly, isAdmin }) {
       </div>}
 
       {can && <div style={{ marginTop: 12 }}>
-        <div style={h}>Where each gift lands</div>
+        <div id="xero-map" tabIndex={-1} style={h}>Where each gift lands</div>
         <div style={row}>
           <span style={{ flex: "1 1 160px" }}>Send gifts dated from</span>
           <DateInput value={m.startDate || ""} onChange={e => setMap({ startDate: e.target.value })} style={field} />

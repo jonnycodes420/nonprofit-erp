@@ -81,7 +81,7 @@ async function giftSet(orgId, plan, span) {
 // rules the Donors list, a Group and the Volunteers screen read.
 const DONOR_METRIC_RULES = {
   lapsed_count: require("../../shared/numbers/populations").population("lapsed").rules,   // ATLAS-12 item 1: DEFINE-1's rule, never a copy
-  recurring_donors: { monthly: "1", notDeceased: "1" },
+  recurring_donors: {},                      // the people with a running plan (metricRows)
   volunteer_count: { role: "volunteer", volStatus: "active" },   // FIX-31, VOL-3: the Active volunteers, the Volunteers tile's number
   donor_list: { role: "donor" },             // LIST-1: the Donors list, with the question's own rules
 };
@@ -93,11 +93,18 @@ const donorMetricRules = plan => (plan.metric === "donor_list"
   ? { ...DONOR_METRIC_RULES.donor_list, ...((plan.filters && plan.filters.rules) || {}) }
   : DONOR_METRIC_RULES[plan.metric] ? { ...((plan.filters && plan.filters.rules) || {}), ...DONOR_METRIC_RULES[plan.metric] } : undefined);
 // The rows a donor-level metric counts (lapsed, monthly), from the shared filter.
-async function donorRows(orgId, rules) {
+async function donorRows(orgId, rules, ids = null) {
   const df = await GR.buildDonorFilter(orgId, rules);
   if (df.badRole || df.badStatus) return [];
+  if (ids) { df.whereSql += " AND donors.id = ANY(?::text[])"; df.params = [...df.params, ids]; }
   return query(`SELECT id, id AS donor_id, name, last_gift_date AS date, ROUND(COALESCE(total_giving,0)::numeric,2)::text AS amount
                   FROM donors WHERE ${df.whereSql} ORDER BY total_giving DESC NULLS LAST, id`, df.params);
+}
+
+// AGENT-6 (Jarvis, 16 Dec: 3 monthly donors, $20 a month): the monthly donors are the people whose plans are that money.
+async function metricRows(orgId, plan) {
+  const ids = plan.metric === "recurring_donors" ? await require("../../shared/numbers/recurringPlans").runningPeopleIds(query, orgId, await require("../donors/donorStatus").todayFor(orgId)) : null;
+  return donorRows(orgId, donorMetricRules(plan), ids);
 }
 
 // ── A METRIC FROM ITS ROWS ─────────────────────────────────────────────────
@@ -223,7 +230,7 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
 
   if (m.base === "source") return runSourceMetric(orgId, plan, ctx, out, m, deps);
   if (m.base === "donors") {
-    const rows = await donorRows(orgId, donorMetricRules(plan));
+    const rows = await metricRows(orgId, plan);
     out.value = { label: m.label, value: rows.length, kind: "count", definition: m.sentence, source: src("cur") };
     out.counted = m.sentence;
     const OP = require("../atlas/onePerson");   // ATLAS-26 item 2: each person once
@@ -467,7 +474,7 @@ async function cellRows(orgId, rawPlan, cell) {
   if (!chk.ok) return [];
   const plan = { ...chk.plan, ...(rawPlan.top ? { top: rawPlan.top } : {}) };
   const m = C.METRICS[plan.metric];
-  if (m.base === "donors") return donorRows(orgId, donorMetricRules(plan));
+  if (m.base === "donors") return metricRows(orgId, plan);
   if (plan.metric === "first_year_retention") { const r = await firstYearRetention(orgId, ctx.today); return cell === "kept" ? r.kept : cell === "prior" ? r.prior : []; }
   if (m.base !== "gifts") return [];
   const cur = C.resolvePeriod(plan.period, ctx);

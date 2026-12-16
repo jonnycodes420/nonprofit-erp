@@ -22,9 +22,16 @@
 // expressed as exactly that, and no second channel exists to keep in step.
 
 const { firstOf, toCents, toCivilDate, dropNotice, listSkip } = require("./field.js");
+const { attachPeople } = require("./people.js");
+
+// CONNECT-5 · THE WINDOW. /transactions takes no date, so every read, the first and every later one, walks every page
+// and names its page size; the first read goes as far back as the account. A refund of an old gift is therefore seen.
+const PERMISSION = { step: "permission", label: "Let the key read transactions in Givebutter",
+  sentence: "Givebutter accepted this key but has not allowed it to read transactions. Check the key's permissions in Account, then Integrations, then API." };
 
 const BASE = "https://api.givebutter.com/v1";
 const PAGE_LIMIT = 100;
+const MAX_PLAN_PAGES = 50;
 
 const FIELD_MAP = {
   externalId: ["id", "transaction_id", "transactionId"],
@@ -41,6 +48,10 @@ const FIELD_MAP = {
   recurringRef: ["plan_id", "planId", "plan.id", "recurring_plan_id", "subscription_id"],
   status: ["status", "transaction_status", "state"],
   memo: ["campaign_title", "campaign.title", "campaign_code", "note", "message"],
+  // CONNECT-5: a transaction may name only its contact; and how much came back, when Givebutter totals it. Neither is
+  // confirmed against a live account (docs/needs-jonathan/CONNECT-5.md).
+  contactId: ["contact_id", "contactId", "contact.id"],
+  refundedAmount: ["refunded_amount", "amount_refunded", "refund_amount"],
 };
 
 const PLAN_FIELDS = {
@@ -59,7 +70,10 @@ const PLAN_FIELDS = {
 // silence is not a signal.
 const STOPPED_PLAN_STATUSES = ["failed", "canceled", "cancelled", "paused"];
 
-const REFUNDED = ["refunded", "partially_refunded", "reversed", "chargeback", "disputed"];
+// Given back in full. CONNECT-5: "partially_refunded" is a gift with some of it returned, and "disputed" is money held
+// while the bank decides, not money returned. Both used to be read as refunded, so the gift never came in.
+const REFUNDED = ["refunded", "reversed", "chargeback"];
+const wasRefunded = x => !!x && (x.refunded === true || (typeof x.refunded === "string" && !!x.refunded && x.refunded !== "false") || !!x.refunded_at);
 const FAILED = ["failed", "declined", "canceled", "cancelled", "voided"];
 const PENDING = ["pending", "processing", "authorized"];
 
@@ -74,11 +88,16 @@ function mapTransaction(t) {
   const raw = String(firstOf(t, FIELD_MAP.status) ?? "succeeded").toLowerCase();
   let status = "completed";
   // CONNECT-2: the documented refund mark is on the nested charges:
-  // `transactions[].refunded` / `refunded_at`. Any one refunded means the
-  // gift came back; the top-level status words stay as the second belt.
+  // `transactions[].refunded` / `refunded_at`. Every one refunded means the
+  // gift came back; CONNECT-5: one of several is part of it. The top-level
+  // status words stay as the second belt.
   const nested = Array.isArray(t.transactions) ? t.transactions : [];
-  const refundedNested = nested.some(x => x && (x.refunded === true || (typeof x.refunded === "string" && x.refunded && x.refunded !== "false") || x.refunded_at));
-  if (REFUNDED.includes(raw) || refundedNested) status = "refunded";
+  const gone = nested.filter(wasRefunded);
+  const said = toCents(firstOf(t, FIELD_MAP.refundedAmount));
+  let backCents = said != null && said > 0 ? said : 0;
+  if (!backCents) for (const x of gone) backCents += toCents(x.amount) || 0;
+  const partial = raw === "partially_refunded" || (gone.length > 0 && gone.length < nested.length) || (backCents > 0 && backCents < cents && !REFUNDED.includes(raw));
+  if (REFUNDED.includes(raw) || (gone.length > 0 && !partial)) status = "refunded";
   else if (FAILED.includes(raw)) status = "failed";
   else if (PENDING.includes(raw)) return { drop: "pending", id };
 
@@ -92,9 +111,13 @@ function mapTransaction(t) {
 
   const fee = toCents(firstOf(t, FIELD_MAP.fee));
   const ref = firstOf(t, FIELD_MAP.recurringRef);
+  const backOn = gone.map(x => toCivilDate(typeof x.refunded === "string" && x.refunded !== "true" ? x.refunded : x.refunded_at)).filter(Boolean).sort().pop() || null;
+  const refundedCents = status === "refunded" ? cents : status === "completed" && backCents > 0 ? Math.min(backCents, cents) : null;
 
   return {
+    refund: refundedCents ? { paymentId: id, totalCents: refundedCents, occurredOn: backOn } : null,
     row: {
+      refundedCents,
       externalId: id,
       occurredAt: when,
       amountCents: cents,
@@ -104,7 +127,7 @@ function mapTransaction(t) {
       donorEmail: String(firstOf(t, FIELD_MAP.donorEmail) ?? "").trim(),
       recurringRef: ref ? String(ref).trim() : null,
       status,
-      memo: String(firstOf(t, FIELD_MAP.memo) ?? "").trim(),
+      memo: [String(firstOf(t, FIELD_MAP.memo) ?? "").trim(), partial && status === "completed" && !refundedCents ? "Partly refunded in Givebutter" : ""].filter(Boolean).join(". "),
     },
   };
 }
@@ -185,10 +208,11 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
   const qs = new URLSearchParams({ per_page: String(PAGE_LIMIT), page: String(page) });
   const body = await get(http, `${base}/transactions?${qs}`, key);
 
-  const rows = [], drops = {}, skipped = [];
-  for (const t of items(body)) {
+  const rows = [], drops = {}, skipped = [], refunds = [];
+  for (const t of await nameContacts(items(body), { base, key, http })) {
     const out = mapTransaction(t);
     if (out.drop) { drops[out.drop] = (drops[out.drop] || 0) + 1; listSkip(skipped, out); continue; }
+    if (out.refund) refunds.push(out.refund);
     rows.push(out.row);
   }
 
@@ -198,13 +222,17 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
   if (!more) {
     // The plans, once, at the end of the walk.
     try {
-      const plans = await get(http, `${base}/plans?${new URLSearchParams({ per_page: String(PAGE_LIMIT) })}`, key);
       let stopped = 0;
-      for (const p of items(plans)) {
-        const out = mapStoppedPlan(p, { today });
-        if (out.drop) continue;
-        rows.push(out.row);
-        stopped++;
+      // CONNECT-5: every page. Only the first hundred plans were looked at, so the 101st could stop unseen.
+      for (let pp = 1, last = false; !last && pp <= MAX_PLAN_PAGES; pp++) {
+        const plans = await get(http, `${base}/plans?${new URLSearchParams({ per_page: String(PAGE_LIMIT), page: String(pp) })}`, key);
+        for (const p of items(plans)) {
+          const out = mapStoppedPlan(p, { today });
+          if (out.drop) continue;
+          rows.push(out.row);
+          stopped++;
+        }
+        last = !hasNextPage(plans, pp);
       }
       if (stopped) notices.push(`Givebutter reported ${stopped} recurring plan${stopped === 1 ? "" : "s"} that stopped.`);
     } catch (e) {
@@ -214,8 +242,18 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
   }
 
   const n = dropNotice("Givebutter", drops); if (n) notices.push(n);
-  return { rows, cursor: more ? String(page + 1) : null, done: !more, notices, skipped };
+  return { rows, refunds, cursor: more ? String(page + 1) : null, done: !more, notices, skipped };
 }
+
+// CONNECT-5 · WHO GAVE, when the transaction names only a contact.
+const unnamed = t => !firstOf(t, FIELD_MAP.donorEmail) || !(firstOf(t, FIELD_MAP.donorFirst) || firstOf(t, FIELD_MAP.donorLast) || firstOf(t, FIELD_MAP.donorName));
+const nameContacts = (list, { base, key, http }) => attachPeople(list, { http, kind: "contact",
+  idOf: t => (unnamed(t) ? firstOf(t, FIELD_MAP.contactId) || null : null),
+  read: async id => { const c = (await get(http, `${base}/contacts/${encodeURIComponent(id)}`, key)); return contactOf(c?.data || c); },
+  attach: (t, contact) => ({ ...t, contact: { ...(t.contact || {}), ...contact } }) });
+// A contact's email is a string or the first of a list (`primary_email`, `emails[].value`): declared, not confirmed.
+const contactOf = c => (!c ? null : { email: firstOf(c, ["primary_email", "email", "emails.0.value", "emails.0"]), first_name: firstOf(c, ["first_name", "firstName"]),
+  last_name: firstOf(c, ["last_name", "lastName"]), name: firstOf(c, ["name", "company"]) });
 
 async function testCredentials({ credentials, http, today, env = process.env }) {
   const key = credentials?.apiKey;
@@ -240,6 +278,7 @@ async function testCredentials({ credentials, http, today, env = process.env }) 
 module.exports = {
   key: "givebutter",
   fetchRows,
+  PERMISSION, notConfigured: ({ refusedStatus } = {}) => (refusedStatus === 403 ? PERMISSION : null),
   testCredentials,
   mapTransaction, mapStoppedPlan, items, hasNextPage,
   FIELD_MAP, PLAN_FIELDS, STOPPED_PLAN_STATUSES, BASE, PAGE_LIMIT,

@@ -68,6 +68,9 @@ const GUARDED_WRITERS = [
   // SAFE-8 — Atlas questions and bell lines still waiting on an erased person from before SAFE-8 (ids only). Dry run by
   // default (READ ONLY); --apply dismisses them through writerDbUrl. Jonathan runs it on prod; never at deploy.
   "safe8-erased-queues",
+  // AGENT-6 — opens or closes "Atlas looks up your questions" for one organization. Lists ids and writes nothing by
+  // default; --apply writes through writerDbUrl. Jonathan runs it; never at deploy.
+  "agent6-atlas-agent",
   // ERASE-2 — open tasks, Thread steps, thank-yous, drafts, journeys and grant tasks about an erased person (ids and
   // counts only). Dry run by default (READ ONLY); --apply closes them through writerDbUrl, by system:erase-2. Jonathan
   // runs it on prod; never at deploy.
@@ -75,9 +78,15 @@ const GUARDED_WRITERS = [
   // SQUARE-1: Square sources whose history was marked as read by a check that could read nothing (counts only). Dry run
   // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
   "square1-first-read",
+  // CONNECT-5: giving sources whose first read was made by the old rules, and possible doubles (counts only). Dry run by
+  // default (READ ONLY); --apply --before=<day> offers their preview again through writerDbUrl, by system:connect-5. Never at deploy.
+  "connect5-first-read",
   // YEAREND-1: year-end statements from before it that still name someone erased (ids and counts only). Dry run by
   // default (READ ONLY); --apply voids them through writerDbUrl, by system:yearend-1. Jonathan runs it; never at deploy.
   "yearend1-statements",
+  // YEAREND-2: year-end runs and unsent statements made with no real EIN (run ids and counts only). Dry run by default
+  // (READ ONLY); --apply voids them through writerDbUrl, by system:yearend-2. Jonathan runs it; never at deploy.
+  "yearend2-no-ein",
   // SALES-5 — lists won deals whose four prices disagree (ids and cents only). Dry run by default;
   // --deal <id> --apply sets that one deal's value through writerDbUrl, stamped. Jonathan runs it; never at deploy.
   "sales5-price-check",

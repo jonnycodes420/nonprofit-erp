@@ -138,6 +138,7 @@ start_server() {
   MAILCHIMP_API_BASE="http://localhost:$cal/mailchimp/3.0" \
   GIVEBUTTER_API_BASE="http://localhost:$cal/givebutter/v1" ZEFFY_API_BASE="http://localhost:$cal/zeffy/api/v1" \
   SQUARE_API_BASE="http://localhost:$cal/square/v2" \
+  PAYPAL_API_BASE="http://localhost:$cal/paypal" \
   CONSTANT_CONTACT_API_BASE="http://localhost:$cal/constantcontact/v3" \
   HUBSPOT_API_BASE="http://localhost:$cal/hubspot" HUBSPOT_PRIVATE_APP_TOKEN=hs_test_local \
   node server.js >"$SERVER_LOG" 2>&1 &

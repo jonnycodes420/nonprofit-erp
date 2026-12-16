@@ -16,6 +16,7 @@ const CONFIRM_SCOPE = require("../mail/confirmScope");
 const PLAN = require("./statementPlan");
 const { toCents } = require("../money/cents");
 const { propertyKey } = require("./statementTotals");
+const { paperFieldsMissing, paperBlockSentence } = require("../../shared/receiptsReady.js");   // YEAREND-2: what the paper itself lacks
 
 const PACE_MS = () => Math.max(0, Number(process.env.YEAR_END_SEND_PACE_MS ?? 150));
 const MAX = 20000;
@@ -56,7 +57,8 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     if (r.voided_at) return "A newer statement took its place.";
     if (!d) return "The person it is for is no longer on file.";
     if (!r.pdf_data) return "Its PDF is no longer on file.";
-    const s = snap(r), today = await issuer.today(org.id);
+    const s = snap(r), today = await issuer.today(org.id), bare = paperFieldsMissing(s);
+    if (bare.length) return paperBlockSentence(bare);
     if (s.holdUntil && s.holdUntil > today) return `It has a gift dated ${day(s.holdUntil)}, so it can go out from that day.`;
     if (!PLAN.emailOf(d)) return WHY.no_email;
     return null;
@@ -111,8 +113,10 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     const decisions = await donorMailDecisions("year_end", who.filter(w => w.to).map(w => ({ id: w.to.donorId, email: w.to.email })), org.id);
     for (const w of who) {
       const s = snap(w.r), d = w.to && (decisions.get ? decisions.get(w.to.donorId) : decisions[w.to.donorId]);
+      w.bad = paperBlockSentence(paperFieldsMissing(s)) || null;
       w.held = s.holdUntil && s.holdUntil > today ? s.holdUntil : null;
       w.why = w.r.sent_at ? `Already emailed to ${w.r.sent_to || "them"} on ${day(on(w.r.sent_at))}.`
+        : w.bad ? w.bad
         : !w.same ? "Their gifts changed since this statement was made. Make the statements again, then send."
         : w.held ? `It has a gift dated ${day(w.held)}, so it can go out from that day.`
         : w.r.send_claim ? GONE
@@ -121,7 +125,7 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
         : !(d && d.send) ? whyOf(d && d.reason, w.to.email) : null;
       w.canEmail = !w.why;
       // Paper: everyone an email can't reach, for whatever reason but "already" or "not yet" or "not right any more".
-      w.paperOnly = !w.r.sent_at && w.same && !w.held && !w.r.send_claim && !w.canEmail;
+      w.paperOnly = !w.r.sent_at && w.same && !w.bad && !w.held && !w.r.send_claim && !w.canEmail;
       w.unreachable = w.paperOnly && !w.mailable;
     }
     return who;

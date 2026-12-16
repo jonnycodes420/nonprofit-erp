@@ -16,6 +16,7 @@
 // Steward read the row (its created_at), in the org's own time zone. Nothing here writes.
 "use strict";
 
+const OT = require("../../shared/numbers/orgTime.js");
 const EXAMPLE_WORDS = "Example data";
 const EXAMPLE_SENTENCE = "Example data: nothing real has come through it.";
 const NEVER = "No real activity yet.";
@@ -43,18 +44,23 @@ function whatOf(card) {
 // row through it is a sample. Keys are giving_source ids, plus "own_stripe" for the org's own Stripe.
 async function realActivity(query, orgId) {
   const rows = await query(
-    `SELECT COALESCE(giving_source_id, CASE WHEN stripe_payment_id IS NOT NULL THEN 'own_stripe' END) AS k,
-            MAX(created_at) FILTER (WHERE COALESCE(is_sample, false) = false) AS real_at,
+    `SELECT k, MAX(created_at) FILTER (WHERE COALESCE(is_sample, false) = false) AS real_at,
+            COUNT(*) FILTER (WHERE COALESCE(is_sample, false) = false AND day = last_day)::int AS last_n,
             COUNT(*)::int AS n, COUNT(*) FILTER (WHERE COALESCE(is_sample, false) = false)::int AS real_n
-       FROM gifts WHERE org_id = ? AND (giving_source_id IS NOT NULL OR stripe_payment_id IS NOT NULL)
-      GROUP BY 1`, [orgId]);
+       FROM (SELECT x.*, MAX(day) FILTER (WHERE COALESCE(is_sample, false) = false) OVER (PARTITION BY k) AS last_day
+               FROM (SELECT COALESCE(g.giving_source_id, CASE WHEN g.stripe_payment_id IS NOT NULL THEN 'own_stripe' END) AS k, COALESCE(q.created_at, g.created_at) AS created_at, g.is_sample,
+                            ${OT.orgDateOfSql("COALESCE(q.created_at, g.created_at)", OT.orgTzSql("g.org_id"))} AS day
+                       FROM gifts g
+                       -- CONNECT-5: a typed gift matched to a payment was read when the payment was, not when it was typed
+                       LEFT JOIN gift_duplicate_questions q ON q.org_id = g.org_id AND q.existing_gift_id = g.id AND q.status = 'same_gift' AND q.source_id = g.giving_source_id
+                      WHERE g.org_id = ? AND (g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL)) x) y
+      GROUP BY k`, [orgId]);
   const out = {};
-  for (const r of rows) if (r.k) out[r.k] = { at: r.real_at ? new Date(r.real_at).toISOString() : null, n: Number(r.n) || 0, realN: Number(r.real_n) || 0 };
+  for (const r of rows) if (r.k) out[r.k] = { at: r.real_at ? new Date(r.real_at).toISOString() : null, n: Number(r.n) || 0, realN: Number(r.real_n) || 0, lastN: Number(r.last_n) || 0 };
   return out;
 }
 
-const laterOf = (a, b) => !a ? b : !b ? a : { at: [a.at, b.at].filter(Boolean).sort().pop() || null, n: a.n + b.n, realN: a.realN + b.realN };
-const OT = require("../../shared/numbers/orgTime");
+const laterOf = (a, b) => !a ? b : !b ? a : { ...((b.at || "") > (a.at || "") ? b : a), n: a.n + b.n, realN: a.realN + b.realN };
 // HONEST-15 item 5: the org's day the newest gift came through Steward, when that is its own day or the day after (a late
 // evening gift read before dawn); null when the gift's own day stands.
 function cameDay(card, act, { tz } = {}) {

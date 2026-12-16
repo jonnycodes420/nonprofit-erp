@@ -80,11 +80,11 @@ export function exampleWords(sentence, { demo = /connecting is off in the demo/i
 //   off        not connected
 export const BUCKETS = ["working", "needs_you", "example", "file", "off"];
 export const BUCKET_WORDS = {
-  working: { one: "working", many: "working", definition: "A sign-in is held, connecting is on, and Steward's check today passed." },
-  needs_you: { one: "needs you", many: "need you", definition: "Stopped, silent past its usual rhythm, or connected and waiting on a step from you." },
+  working: { one: "moving", many: "moving", definition: "Something came through it, nothing stops the next one, and Steward's check today passed." },
+  needs_you: { one: "needs you", many: "need you", definition: "Set up, and stopped, silent past its usual rhythm or waiting on a step from you." },
   example: { one: "example", many: "examples", definition: "Made-up rows (the demo's, or sample data). Not a connection, and never counted as working." },
   file: { one: "file tool", many: "file tools", definition: "A file somebody brings in, or the bookkeeper's file Steward writes. There is nothing to connect or check." },
-  off: { one: "not connected", many: "not connected", definition: "Steward is not reading it." },
+  off: { one: "not set up", many: "not set up", definition: "Steward is not reading it." },
 };
 /**
  * @param c  { badgeState?, flowState?, status?, file? } — the card's own status, as the screen shows it

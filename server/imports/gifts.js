@@ -770,6 +770,11 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
     toInsert.push({ donorId:g.donorId, amount:amt, date, type: rowKind === "pledge_payment" ? "cash" : (g.type||"cash"), campaign:g.campaign||"", fund_id:g.fund_id||null, notes:g.notes||"", externalId, rowKey,
       paymentMethod: valueAs("paymentMethod", String(g.paymentMethod || "").trim().slice(0, 60)) || null });
   }
+  // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
+  const runId = IMPORT_RUN_ID_RE.test(String(req.body.importId || "")) ? String(req.body.importId) : null;
+  const SGF = require("../connections/sameGiftFile");
+  const asked = await SGF.takeOut(query, { orgId, importId: runId, gifts: toInsert, day: importToday, ledger });
+  const askedKeys = new Set(asked.map(x => x.row.rowKey));
   const duplicateCandidates = {
     withinFile: [...fileFpCounts.values()].filter(n => n > 1).reduce((s, n) => s + (n - 1), 0),
   };
@@ -781,7 +786,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
   const donorNameOf = id => donorNamesForGroups[id] || id;
   const duplicateGroups = [
     ...duplicateGroupsFrom(toInsert).map(gr => ({ ...gr, kind: "within_file", donor: donorNameOf(gr.donorId) })),
-    ...matchesExisting.map(m => ({ key: m.rowKey, kind: "matches_existing", donorId: m.donorId,
+    ...matchesExisting.filter(m => !askedKeys.has(m.rowKey)).map(m => ({ key: m.rowKey, kind: "matches_existing", donorId: m.donorId,
                                    donor: donorNameOf(m.donorId), date: m.date, amount: m.amount, count: 1 })),
   ];
 
@@ -807,7 +812,6 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
   const BATCH = IMPORT_GIFT_BATCH;
   // WIRE-1: the run id the client minted (as /donors/import-combined takes
   // it), so Undo import reaches these gifts, and the campaign by id.
-  const runId = IMPORT_RUN_ID_RE.test(String(req.body.importId || "")) ? String(req.body.importId) : null;
   const campaignIdOf = await campaignIdResolver(orgId);
   // GIFTS-1: an Event or Campaign column that names an event exactly links the gift.
   const eventIdOf = await EG.eventIdsByName(query, orgId);
@@ -832,6 +836,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
   // the reconciliation invariant asserted before it commits.
   await withTransaction(async (txc) => {
   for (const g of recentToRecord) ledger.created(g.amount);
+  await SGF.writeRows((sql, p) => runTx(txc, sql, p), { orgId, importId: runId, who: actor(req), asked, fundOf: g => g.fund_id });   // CONNECT-5
   for (let bi = 0; bi < toInsert.length; bi += BATCH) {
     const batch = toInsert.slice(bi, bi + BATCH);
     const ftParams = [], ftTuples = []; // fin_transactions rows for current-FY gifts in this batch

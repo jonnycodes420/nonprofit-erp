@@ -77,7 +77,7 @@ export function sourceState(s){
   if(s.lastError) return WAITING_RE.test(s.lastError)?"waiting":"failed";
   return "connected";
 }
-export const STATE_LABEL={none:"Not connected",connected:"Connected",waiting:"Waiting on the provider",failed:"Could not check"};
+export const STATE_LABEL={none:"Not set up",connected:"Set up",waiting:"Waiting on the provider",failed:"Could not check"};
 
 // THE LOGO SLOT.
 // The slot is built and the names are set in type. No company's mark is drawn,
@@ -169,7 +169,7 @@ export function SquareLocations({sourceId,disabled,onSaved}){
     </div>);
 }
 
-export function GivingSourceTile({title,logoKey,state,statusLine,note,error,actions,onOpen,openLabel}){
+export function GivingSourceTile({title,logoKey,state,statusLine,note,error,actions,onOpen,openLabel,version=0}){
   const tone=state==="waiting"?T.gold700:state==="failed"?T.terra700:T.ink3;
   return (
     <div data-testid="gs-tile" style={{border:"1px solid "+T.bg3,borderRadius:14,background:T.bgCard,
@@ -185,7 +185,7 @@ export function GivingSourceTile({title,logoKey,state,statusLine,note,error,acti
         <span data-testid="gs-name" style={{fontSize:17,fontWeight:700,letterSpacing:"-0.01em",color:T.ink,lineHeight:1.25}}>{title}</span>
         <span style={{fontSize:11.5,fontWeight:700,color:tone}}>
           {/* HONEST-2 item 1: a connected source's word is its card's one flow (Working, Connected, nothing flowing yet, Example). */}
-          {state==="connected"?<FlowWord provider={logoKey} fallback={STATE_LABEL.connected} testid="gs-flow"/>:(STATE_LABEL[state]||STATE_LABEL.none)}
+          {state==="connected"?<FlowWord provider={logoKey} fallback={STATE_LABEL.connected} testid="gs-flow" version={version}/>:(STATE_LABEL[state]||STATE_LABEL.none)}
         </span>
         <span data-testid="gs-checked" style={{fontSize:12.5,color:T.ink3,lineHeight:1.5}}>{statusLine}</span>
         {note&&<span style={{fontSize:12.5,color:T.ink3,lineHeight:1.5}}>{note}</span>}
@@ -441,7 +441,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
           </>);
           return (
             <div key={k} {...(state!=="none"?{"data-testid":"gs-row"}:{})}>
-              <GivingSourceTile title={p.label} logoKey={k} state={state} statusLine={status} error={row}
+              <GivingSourceTile version={reads} title={p.label} logoKey={k} state={state} statusLine={status} error={row}
                 note={verifying?<span data-testid="gs-verifying-ask">{VERIFYING[k]}</span>:null}
                 openLabel={state==="none"?`Connect ${p.label}`:`${p.label}, ${STATE_LABEL[state].toLowerCase()}`}
                 onOpen={()=>{ if(credState.ready&&isAdmin&&!isReadOnly) startConnect(p); }}
@@ -468,12 +468,12 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
       {groupHead("Upload a statement")}
       <div style={grid}>
         {[...UPLOAD_ORDER.filter(k=>providerByKey[k]).map(k=>({key:k,label:providerByKey[k].label})),BANK_TILE].map(t=>(
-          <GivingSourceTile key={t.key} title={t.label} logoKey={t.key} state="none"
+          <GivingSourceTile version={reads} key={t.key} title={t.label} logoKey={t.key} state="none"
             statusLine={STATEMENT_LINE}
             openLabel={`Upload a statement from ${t.label}`}
             onOpen={()=>setPanel({kind:"file",label:t.label})}/>
         ))}
-        <GivingSourceTile title="Something else" logoKey="other" state="none"
+        <GivingSourceTile version={reads} title="Something else" logoKey="other" state="none"
           statusLine={otherSources.length?`You named ${otherSources.join(", ")}.`:"Tell Steward the name and drop a statement in."}
           openLabel="Tell Steward about another place gifts come in"
           onOpen={()=>setPanel({kind:"other",label:"Something else"})}/>

@@ -1,0 +1,35 @@
+// server/donors/peopleByIds.js · AGENT-6. THE NAMES BEHIND IDS, FOR A PRODUCT THAT ISN'T CORE (PRODUCTS-1).
+// Each read is inside one organization, leaves out anyone removed or erased, and with a request keeps to the people that
+// person may see (server/auth/portfolio.js).
+"use strict";
+const { visibleSql } = require("../auth/portfolio");
+const HERE = "org_id=? AND deleted_at IS NULL AND erased_at IS NULL";
+
+async function namesByIds(query, orgId, ids, req) {
+  const v = visibleSql(req);
+  return query(`SELECT id, name FROM donors WHERE ${HERE} AND id = ANY(?::text[])${v.sql}`, [orgId, ids, ...v.args]);
+}
+async function othersInHousehold(query, orgId, { householdId, donorId }, req) {
+  const v = visibleSql(req);
+  return query(`SELECT id, name FROM donors WHERE ${HERE} AND household_id=? AND id<>?${v.sql} ORDER BY name LIMIT 8`, [orgId, householdId, donorId, ...v.args]);
+}
+async function personAbout(query, orgId, donorId) {
+  const [x] = await query(`SELECT id, name, about_them FROM donors WHERE ${HERE} AND id=?`, [orgId, donorId]);
+  return x || null;
+}
+
+// What someone is marked, in words: who may not be called, written to or asked.
+const on = v => v === true || v === 1;
+const marksOf = d => [on(d.deceased) && "deceased", on(d.do_not_contact) && "do not contact", on(d.do_not_call) && "do not call", on(d.do_not_email) && "do not email", on(d.do_not_solicit) && "do not solicit"].filter(Boolean);
+// id -> marks, read from the record. An id with no entry is nobody this person may see.
+async function marksByIds(query, orgId, ids, req) {
+  if (!ids.length) return new Map();
+  const v = visibleSql(req);
+  const rows = await query(`SELECT id, deceased, do_not_contact, do_not_call, do_not_email, do_not_solicit FROM donors WHERE ${HERE} AND id = ANY(?::text[])${v.sql}`, [orgId, ids, ...v.args]);
+  return new Map(rows.map(d => [d.id, marksOf(d)]));
+}
+// A person's gifts of exactly this many cents, the newest first: [{ date }]. A gift refunded in full is not one.
+const giftsOfAmount = (query, orgId, donorId, cents) => query(
+  `SELECT LEFT(g.date, 10) AS date FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ROUND(g.amount * 100) = ? AND ${require("../../shared/numbers/money").GIFT("g")} AND g.date IS NOT NULL ORDER BY g.date DESC, g.id`, [orgId, donorId, cents]);
+
+module.exports = { giftsOfAmount, namesByIds, othersInHousehold, personAbout, marksOf, marksByIds };

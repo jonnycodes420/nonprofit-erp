@@ -4,6 +4,7 @@
 // (checks.js badgeOf) now carries `next`: "Stripe history hasn't been checked since Dec 4. Check it now", and the link
 // runs THE daily check (checks.js checkOrg) for this organization now, the same function the hourly job calls.
 //
+//   POST /stripe/disconnect        CONNECT-5: stop the giving pages taking gifts; what came in stays
 //   POST /connections/checks/run   run the connection check for the signed-in org; { checked } cards
 "use strict";
 
@@ -22,6 +23,15 @@ function mount(app, { query, run, wrap, requireAuth, requireAdmin, checkWriteAcc
     const CK = require("./checks");
     const checked = await CK.checkOrg({ query, run, orgTz, orgToday, orgTime }, req.user.orgId);
     res.json({ ok: true, checked, sentence: checked ? `Checked ${checked} ${checked === 1 ? "connection" : "connections"} just now.` : "Nothing is connected to check." });
+  }));
+
+  // CONNECT-5 · DISCONNECT. The giving pages stop taking gifts (takesGifts.js reads this flag). The account id stays: a
+  // monthly gift already running in Stripe goes on charging, and its webhook finds this organization by that id.
+  app.post("/stripe/disconnect", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
+    const [o] = await query("SELECT stripe_account_id, stripe_connected FROM orgs WHERE id=?", [req.user.orgId]);
+    if (!o || !o.stripe_account_id || !o.stripe_connected) return res.status(404).json({ error: "not_connected" });
+    await run("UPDATE orgs SET stripe_connected=FALSE WHERE id=?", [req.user.orgId]);
+    res.json({ ok: true, sentence: "Your giving pages no longer take gifts. Every gift already taken is still in Steward, and monthly gifts already running in Stripe still arrive here." });
   }));
 }
 

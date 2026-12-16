@@ -1,0 +1,34 @@
+// server/atlas/agent/lend.js · AGENT-6. WHAT routes/atlas.js LENDS THE AGENT, as one object, so the route keeps one line.
+"use strict";
+const { conversationIds } = require("../conversation");
+const IS = require("../inContext/screen");
+
+function lend(req, { today, prior, onPage }, d) {
+  const orgId = req.user.orgId;
+  return {
+    query: d.query, run: d.run, newId: d.newId, actor: d.actor, parse: d.parse, today, onPage, figureDeps: d.figureDeps, gate: req.atlasCtx.gate, client: d.anthropicFor,
+    follows: prior ? prior.id : null, screen: IS.clean(req.body && req.body.screen),
+    get: path => d.asHer(req, "GET", path),
+    // Only a conversation she is still in: the request says which one it follows.
+    conversation: async () => (prior ? conversationIds(d.query, orgId, req.user.userId, d.parse, req.user) : []),
+    say: line => d.PG.set(req, line),
+    log: a => d.logAction(req, a), saveAnswer: d.saveAnswer, storeProposal: d.PROP.storeProposal, proposalLine: d.PROP.proposalLine,
+    finish: (org, id, timings) => d.finishRequest(org, id, [], timings),
+    // One email, in the org's voice, for a person the reply named: the draft path Atlas already has.
+    draft: async (p, about) => {
+      const x = await require("../../donors/peopleByIds").personAbout(d.query, orgId, p.donorId);
+      if (!x) return null;
+      const CS = await import("../../../shared/clientSafe.js");
+      const words = about || "a short note to check in";
+      const thanks = /\bthank/i.test(words), firstName = String(x.name).split(/\s+/)[0];
+      const G = require("../draftGift"), { amountFromWords } = await import("../../../shared/atlas.js");
+      const gift = await G.giftNamed({ query: d.query, orgId, donorId: x.id, words, amountFromWords });
+      const [e, signature] = await Promise.all([
+        d.writeDraft(orgId, { fullName: x.name, firstName, opening: "", words, month: "", thanks, meet: false, aboutThem: CS.holdHealth(String(x.about_them || "")).text, ctx: req.atlasCtx, ...(gift ? { gift, facts: [gift.line], fact: gift.fact } : {}) }),
+        d.PROP.signatureFor(orgId, req.user.userId).catch(() => "")]);
+      return { pid: d.newId("pi"), kind: "draft", donorId: x.id, name: x.name, subject: e.subject, body: d.PROP.withSignature(e.body, signature), thanks, meet: false, month: "",
+        remindMe: false, remindDue: require("./words").addDays(today, 7), remindTitle: `Follow up with ${x.name} about the email` };
+    },
+  };
+}
+module.exports = { lend };

@@ -51,9 +51,9 @@ export const METRICS = {
   lapsed_count:    { label: "Lapsed donors", kind: "count", base: "donors", noPeriod: "today", unit: ["lapsed donor", "lapsed donors"],
     sentence: population("lapsed").sentence },   // ATLAS-10 item 7: DEFINE-1's population, its own words
   recurring_monthly_value: { label: "Monthly giving", kind: "money", base: "source", source: "recurring-monthly", noPeriod: "today",
-    sentence: "Every monthly gift charging successfully today, at what it brings in each month. A yearly gift counts as a twelfth of its amount." },
+    sentence: "Every recurring plan running today (a card charging or past due, or an offline plan recorded by staff), at what it brings in each month. A yearly plan counts as a twelfth of its amount." },
   recurring_donors: { label: "Monthly donors", kind: "count", base: "donors", noPeriod: "today", unit: ["monthly donor", "monthly donors"],
-    sentence: "Each person with a monthly gift running today." },
+    sentence: "Each person with a recurring plan running today: a card charging or past due, or an offline plan recorded by staff. Paused and ended plans are not counted." },
   pledged_outstanding: { label: "Pledged, not yet paid", kind: "money", base: "source", source: "pledges-open", noPeriod: "today",
     sentence: "Every open pledge, at what is still to come on it." },
   // LIST-1: the Donors list's own filter, asked in words ("donors in 40502

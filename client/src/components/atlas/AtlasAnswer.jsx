@@ -11,6 +11,7 @@ import { useState } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
+import { AgentFigures, AgentPeople } from "./AgentAnswer";   // AGENT-6
 import { Figure } from "../Figure";   // ATLAS-13 item 4: a total with a source opens the rows behind it
 
 const link = { background: "none", border: "none", padding: 0, font: "inherit", color: T.ink, textAlign: "left", cursor: "pointer",
@@ -24,12 +25,13 @@ export default function AtlasAnswer({ line, onGo, onAsk, busy }) {
   const [err, setErr] = useState("");
   if (!a) return null;
   // ATLAS-11 item 1: "Did you mean Annual Fund 2026 or Annual Fund 2025?", one press each, asked as a follow-up.
-  if (a.type === "choices") return (
+  const choices = options => (
     <div data-testid="atlas-choices" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
-      {(a.options || []).map(o => <button key={o.label} type="button" data-testid="atlas-choice-ask" disabled={busy || !onAsk} onClick={() => onAsk && onAsk(o.ask)}
+      {options.map(o => <button key={o.label} type="button" data-testid="atlas-choice-ask" disabled={busy || !onAsk} onClick={() => onAsk && onAsk(o.ask)}
         style={{ background: T.white, color: T.ink, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "4px 12px", minHeight: 32, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{o.label}</button>)}
     </div>
   );
+  if (a.type === "choices") return choices(a.options || []);
   if (a.type === "person") return (
     <ul data-testid="atlas-person" style={{ listStyle: "none", margin: "6px 0 0", padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
       {a.facts.map((f, i) => <li key={i} data-fact={f.kind} style={{ fontSize: 13.5, lineHeight: 1.45, color: T.ink }}>
@@ -46,7 +48,7 @@ export default function AtlasAnswer({ line, onGo, onAsk, busy }) {
         : p.count != null ? Number(p.count).toLocaleString("en-US") : usd(p.cents)}</dd></div>)}
     </dl>
   );
-  if (a.type !== "list" && a.type !== "why") return null;
+  if (a.type !== "list" && a.type !== "why" && a.type !== "agent") return null;
   const open = () => onGo({ tab: "people", actionId: line.id });
   const save = async () => {
     setOpening(true); setErr("");
@@ -54,6 +56,28 @@ export default function AtlasAnswer({ line, onGo, onAsk, busy }) {
     catch (e) { setErr(errorMessage(e, "The group wasn't saved. Try again.")); }
     setOpening(false);
   };
+  const footer = (
+    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <span data-testid="atlas-list-count" style={{ fontSize: 13, color: T.ink2 }}>{a.count === 1 ? "1 person" : `${a.count.toLocaleString("en-US")} people`}{a.more > 0 ? `, ${a.more.toLocaleString("en-US")} more in the list` : ""}.</span>
+      <button type="button" data-testid="atlas-open-list" disabled={busy} onClick={open}
+        style={{ background: T.white, color: T.ink, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "4px 12px", minHeight: 32, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
+        Open list</button>
+      <button type="button" data-testid="atlas-save-group" disabled={busy || opening} onClick={save} style={{ ...link, fontSize: 12.5, minHeight: 32 }}>
+        {opening ? "Saving…" : "Save as group"}</button>
+    </div>
+  );
+  // AGENT-6: the figures, the people and who was left out, then the same list footer; a question back to her last.
+  if (a.type === "agent") return (
+    <div data-testid="atlas-agent" style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 8 }}>
+      <AgentFigures figures={a.figures} />
+      <AgentPeople people={a.people} onGo={onGo} />
+      {a.leftOut && <div data-testid="atlas-agent-left-out" style={quiet}>{a.leftOut}</div>}
+      {a.basis && <div data-testid="atlas-agent-basis" style={quiet}>{a.basis}</div>}
+      {a.people.length > 0 && footer}
+      {a.choices.length > 0 && choices(a.choices)}
+      {err && <div role="alert" style={quiet}>{err}</div>}
+    </div>
+  );
   return (
     <div data-testid="atlas-list" style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 6 }}>
       {a.reason && <div style={quiet}>Each of them: {a.reason}.</div>}
@@ -71,14 +95,7 @@ export default function AtlasAnswer({ line, onGo, onAsk, busy }) {
       </ol>}
       {a.type === "why" && a.totalCents > 0 && <div data-testid="atlas-why-total" title={a.definition} style={{ fontSize: 13, color: T.ink, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
         {a.more > 0 ? `These ${a.people.length}: ${a.total} ${a.stakeWord || "at stake"}` : `Together: ${a.total} ${a.stakeWord || "at stake"}`}</div>}
-      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <span data-testid="atlas-list-count" style={{ fontSize: 13, color: T.ink2 }}>{a.count === 1 ? "1 person" : `${a.count.toLocaleString("en-US")} people`}{a.more > 0 ? `, ${a.more.toLocaleString("en-US")} more in the list` : ""}.</span>
-        <button type="button" data-testid="atlas-open-list" disabled={busy} onClick={open}
-          style={{ background: T.white, color: T.ink, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "4px 12px", minHeight: 32, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
-          Open list</button>
-        <button type="button" data-testid="atlas-save-group" disabled={busy || opening} onClick={save} style={{ ...link, fontSize: 12.5, minHeight: 32 }}>
-          {opening ? "Saving…" : "Save as group"}</button>
-      </div>
+      {footer}
       {err && <div role="alert" style={quiet}>{err}</div>}
     </div>
   );

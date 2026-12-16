@@ -273,6 +273,8 @@ async function browser({ ok, api, q }) {
     const low = page.locator('[data-testid="conn-detail"][data-key="square"] [data-testid="connections-view"]');
     await low.getByText("3 payments from Square look like gifts").waitFor({ timeout: 10000 }).catch(() => {});
     ok("§11 the panel under the tile says the same thing", !/Choose which locations/.test(await low.innerText()) && /3 payments from Square look like gifts/.test(await low.innerText()), (await low.innerText()).slice(0, 300));
+    ok("§11 the panel is drawn once, not once more for every answer (CONNECT-5)", await page.locator('[data-testid="conn-detail"][data-key="square"] [data-testid="connections-view"]').count() === 1
+      && await id("gs-same-gift").count() === 1);
     const danaRow = id("gs-same-gift-row").filter({ hasText: "Dana Reyes" });
     await danaRow.locator('[data-testid="gs-same"]').click(); await danaRow.waitFor({ state: "detached" });
     const [g] = await q(`SELECT external_id FROM gifts WHERE id='g_sq1b_big'`);

@@ -19,7 +19,7 @@ const {
   actor, checkWriteAccess, classifySourceError, ingestPosSale, orgTime, orgToday, orgTz,
   processGivingSources, query, recordGift, requireAdmin, requireAuth, run, sourceAdapters, sourceConfig,
   sourceErrorSentence, sweepMissedRecurring, sweepQuietConnections, syncSource, testMode, wrap,
-  previewSource, resolveSourceDonor,
+  previewSource,
 } = ctx;
 const FIRST_READ = require("../connections/firstRead");   // SQUARE-1
 
@@ -509,98 +509,31 @@ function verifyBeforeSaving(provider) {
 //
 // A question is ONE LINE. It exists because Steward refused to guess, and it
 // stays until a human answers it. Nothing here writes money by itself.
+// CONNECT-5: asked by a source, a file or the giving pages; the list and both answers are server/connections/sameGiftAnswers.js.
+const SAME_GIFT = require("../connections/sameGiftAnswers");
 app.get("/giving-sources/duplicates", requireAuth, wrap(async (req, res) => {
-  const rows = await query(
-    `SELECT q.*, d.name AS donor_name, s.display_name AS source_name, s.provider AS source_provider,
-            e.display_name AS existing_source_name
-       FROM gift_duplicate_questions q
-       LEFT JOIN donors d ON d.id = q.donor_id AND d.org_id = q.org_id
-       LEFT JOIN giving_sources s ON s.id = q.source_id AND s.org_id = q.org_id
-       LEFT JOIN giving_sources e ON e.id = q.existing_source_id AND e.org_id = q.org_id
-      WHERE q.org_id = ? AND q.status = 'open'
-      ORDER BY q.created_at ASC, q.id ASC`, [req.user.orgId]);
-  res.json({
-    questions: rows.map(r => ({
-      id: r.id, sentence: r.sentence,
-      donorId: r.donor_id, donorName: r.donor_name || null,
-      amountCents: Number(r.amount_cents) || 0, occurredAt: r.occurred_at,
-      sourceId: r.source_id, sourceName: r.source_name || r.source_provider,
-      existingGiftId: r.existing_gift_id, existingSourceId: r.existing_source_id,
-      existingSourceName: r.existing_source_name || null,
-      // SQUARE-1: who the provider says paid, so the answer can be given from the screen.
-      payer: (c => c?.donorName || c?.donorEmail || null)(typeof r.candidate === "string" ? JSON.parse(r.candidate) : r.candidate),
-      createdAt: r.created_at,
-    })),
-  });
+  res.json({ questions: await SAME_GIFT.listQuestions(query, req.user.orgId,
+    await query("SELECT id, display_name, provider FROM giving_sources WHERE org_id=?", [req.user.orgId])) });
 }));
-
-// "Same gift." The second id goes ONTO the gift that is already on file, so
-// the question never returns - not on the next sync, not on any sync, and not
-// if the source is disconnected and reconnected.
-app.post("/giving-sources/duplicates/:id/same-gift", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
+const answerQuestion = how => wrap(async (req, res) => {
+  const out = await SAME_GIFT.answer(ctx, { orgId: req.user.orgId, id: req.params.id, how, who: actor(req) });
+  res.status(out.status).json(out.body);
+});
+// "Match them all" on the list a card shows: the same answer, for every one that is listed.
+const matchOf = (s, m) => {
+  const keys = v => (Array.isArray(v) ? v : []).slice(0, 5000).map(k => String(k).slice(0, 300)).filter(k => k.startsWith(`${s.provider}:`));
+  return m && keys(m.keys).length ? { keys: keys(m.keys), two: keys(m.two) } : null;
+};
+app.post("/giving-sources/:id/match-all", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [q0] = await query("SELECT * FROM gift_duplicate_questions WHERE id=? AND org_id=?", [req.params.id, orgId]);
-  if (!q0) return res.status(404).json({ error: "question not found" });
-  if (q0.status !== "open") return res.status(409).json({ error: "already_answered", status: q0.status });
-  const a = actor(req);
-  // SQUARE-1: the payment's id goes onto the gift she typed, which keeps its fund, note and pledge. A gift with
-  // no id of its own takes it as its id, so a later refund of that payment finds it. One gift is one payment
-  // of one source: a second payment, or a gift deleted since, is refused, or that money would be nowhere.
-  const provider = String(q0.external_key).split(":")[0];
-  const put = await query(
-    `UPDATE gifts SET external_id = COALESCE(external_id, ?),
-                      also_external_ids = CASE WHEN external_id IS NULL THEN also_external_ids ELSE COALESCE(also_external_ids, '[]'::jsonb) || ?::jsonb END
-      WHERE id=? AND org_id=? AND COALESCE(external_id, '') NOT LIKE ? AND COALESCE(also_external_ids::text, '') NOT LIKE ? RETURNING id`,
-    [q0.external_key, JSON.stringify([q0.external_key]), q0.existing_gift_id, orgId, `${provider}:%`, `%"${provider}:%`]);
-  if (!put.length) return res.status(409).json({ error: "cannot_be_the_same",
-    message: "That gift was deleted, or it is already matched to another payment from here. Choose Two gifts to bring this one in." });
-  await run(
-    `UPDATE gift_duplicate_questions SET status='same_gift', resolved_at=NOW(), resolved_by=?, resolved_by_name=?
-      WHERE id=? AND org_id=?`, [a.id, a.name, q0.id, orgId]);
-  res.json({ ok: true, status: "same_gift", giftId: q0.existing_gift_id });
+  const [s] = await query("SELECT id, provider FROM giving_sources WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  if (!s) return res.status(404).json({ error: "source not found" });
+  const m = matchOf(s, { keys: req.body?.keys });
+  if (!m) return res.status(400).json({ error: "nothing_chosen" });
+  res.json({ ok: true, ...(await SAME_GIFT.matchAll(ctx, { orgId, sourceId: s.id, ...m, who: actor(req) })) });
 }));
-
-// "Keep both." The provider's row was kept whole on the question, so the gift
-// is written now, through recordGift, exactly as the sync would have written
-// it. One gift, one write path - there is no second one here either.
-app.post("/giving-sources/duplicates/:id/keep-both", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
-  const orgId = req.user.orgId;
-  const [q0] = await query("SELECT * FROM gift_duplicate_questions WHERE id=? AND org_id=?", [req.params.id, orgId]);
-  if (!q0) return res.status(404).json({ error: "question not found" });
-  if (q0.status !== "open") return res.status(409).json({ error: "already_answered", status: q0.status });
-  const [source] = await query("SELECT * FROM giving_sources WHERE id=? AND org_id=?", [q0.source_id, orgId]);
-  if (!source) return res.status(404).json({ error: "source not found" });
-  const row = typeof q0.candidate === "string" ? JSON.parse(q0.candidate) : q0.candidate;
-  const a = actor(req);
-  // SQUARE-1: the gift lands where the read would have put it: the same person rule, and a payment from a
-  // first read is history (it does not post, and an old one starts nothing).
-  const firstRead = row?.firstRead === true;
-  const person = row && row.firstRead !== undefined
-    ? await resolveSourceDonor(orgId, source, row, { actorId: a.id, actorName: a.name, summary: { nameCollisions: [], donorsCreated: 0 } }) : null;
-  const written = await recordGift({
-    orgId, donorId: person ? person.id : q0.donor_id,
-    amount: (Number(q0.amount_cents) || 0) / 100,
-    date: q0.occurred_at,
-    type: "cash",
-    notes: row?.memo || "",
-    fundId: source.default_fund_id || null,
-    defaultFund: false,
-    paymentMethod: source.display_name,
-    externalId: q0.external_key,
-    conflict: "external",
-    givingSourceId: source.id,
-    processorFeeAmount: (Number(row?.feeCents) || 0) / 100,
-    providerRecurringRef: row?.recurringRef || null,
-    post: !firstRead, history: firstRead,
-    source: `giving-source:${source.provider}`,
-    actorId: a.id, actorName: a.name,
-    thankYou: true,
-  });
-  await run(
-    `UPDATE gift_duplicate_questions SET status='kept_both', resolved_at=NOW(), resolved_by=?, resolved_by_name=?
-      WHERE id=? AND org_id=?`, [a.id, a.name, q0.id, orgId]);
-  res.json({ ok: true, status: "kept_both", giftId: written?.gift?.id || null, duplicate: !!written?.duplicate });
-}));
+app.post("/giving-sources/duplicates/:id/same-gift", requireAuth, requireAdmin, checkWriteAccess, answerQuestion("same"));
+app.post("/giving-sources/duplicates/:id/keep-both", requireAuth, requireAdmin, checkWriteAccess, answerQuestion("two"));
 
 // The JSONB column answers as an array, a JSON string, or null depending on
 // the driver and the row's age. One reader, so no caller has to know that.
@@ -874,18 +807,22 @@ app.post("/giving-sources/:id/import", requireAuth, requireAdmin, checkWriteAcce
   const [s] = await query("SELECT * FROM giving_sources WHERE id=? AND org_id=? AND status <> 'disconnected'", [req.params.id, orgId]);
   if (!s) return res.status(404).json({ error: "source not found" });
   const state = FIRST_READ.firstReadOf(s);
-  if (!state.configured) return res.status(400).json({ error: "not_set_up", message: "Choose which locations take donations first." });
+  if (!state.configured) return res.status(400).json({ error: "not_set_up", message: (require("../connections/setup").setupStep(s) || {}).sentence });
   const seen = Array.isArray(req.body?.locationIds) ? req.body.locationIds.map(String) : null;
   if (state.needed && seen && [...seen].sort().join() !== [...(state.pending || [])].sort().join())
     return res.status(409).json({ error: "choice_changed", message: "The locations changed since you looked. Look again before you import." });
   const who = actor(req);
+  const match = matchOf(s, req.body?.match);
   if (state.needed) await run(`UPDATE giving_sources SET config = COALESCE(config, '{}'::jsonb) || ?::jsonb, updated_at=NOW() WHERE id=? AND org_id=?`,
-    [JSON.stringify({ importApproved: { locations: state.pending, by: who.id, at: new Date().toISOString() } }), s.id, orgId]);
+    [JSON.stringify({ importApproved: { locations: state.pending, by: who.id, byName: who.name, at: new Date().toISOString(), ...(match ? { match } : {}) } }), s.id, orgId]);
   const opts = { reason: "manual", actor: who, today: testMode() ? req.body?.today || null : null };
   const work = (async () => {
     const first = await syncSource(orgId, s.id, opts);
     // A location read on its own: now the ordinary check, for the ones that were already being read.
     if (first.ok && state.read && state.read.length) await syncSource(orgId, s.id, opts);
+    // CONNECT-5: a source somebody just watched come in is checked now, not tonight. Until then its card said Moving
+    // while the header counted it as needing someone ("not checked yet").
+    if (first.ok) await require("../connections/checks").checkOrg({ query, run, orgTz, orgToday, orgTime }, orgId).catch(e => console.error("[connection-checks]", orgId, e.message));
     return first;
   })();
   work.catch(e => console.error(`[giving-source] import org=${orgId}:`, e.message));

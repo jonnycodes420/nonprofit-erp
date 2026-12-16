@@ -14,10 +14,12 @@ import { askConfirm } from "../ConfirmDialog";
 import { askSendPlan } from "../SendPlanDialog";
 import { T, SectionLabel } from "../shared";
 import { Figure } from "../Figure";
+import { fieldList } from "../../../../shared/receiptsReady.js";
 
 const usd = c => { const n = Math.round(Number(c) || 0); return (n < 0 ? "-$" : "$") + (Math.abs(n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 const num = n => Number(n || 0).toLocaleString("en-US");
 const when = t => (t ? new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "");
+const civil = d => new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });   // a gift's own day, no time zone
 const btn = (kind = "plain", off = false) => ({ font: "inherit", fontSize: 12.5, fontWeight: 700, borderRadius: 8, padding: "8px 14px", cursor: off ? "not-allowed" : "pointer", opacity: off ? 0.6 : 1,
   background: kind === "go" ? T.green : T.white, color: kind === "go" ? T.white : T.ink, border: "1px solid " + (kind === "go" ? T.green : T.ink) });
 const field = { font: "inherit", fontSize: 13, color: T.ink, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", boxSizing: "border-box", maxWidth: "100%" };
@@ -30,10 +32,16 @@ const Say = ({ text, testid }) => (text ? <div role="alert" data-testid={testid}
 const said = (e, fallback) => (e && (e.sentence || e.message)) || errorMessage(e, fallback);
 
 // What stops a statement, with each box one click away.
-export function MissingFields({ ready, onFill }) {
-  if (!ready || (ready.ready && !ready.signatureMissing)) return null;
+// `unsaved` (YEAREND-2): a legal box above that says something else than what is saved, which is what would be printed.
+export function MissingFields({ ready, onFill, unsaved = [] }) {
+  if (!ready || (ready.ready && !ready.signatureMissing && !unsaved.length)) return null;
   return (
     <div data-testid="year-end-missing" style={{ ...panel, borderLeft: "3px solid " + T.gold }}>
+      {unsaved.length > 0 && <div style={{ fontWeight: 700, marginBottom: 4 }}>Save what you changed above, or reload the page to put it back, before you make or send any:</div>}
+      {unsaved.map(m => (
+        <div key={m.key} data-testid={`year-end-unsaved-${m.key}`} style={{ ...line, borderBottom: "none", padding: "3px 0", justifyContent: "flex-start" }}>
+          <button type="button" onClick={() => onFill(m.focus)} style={link}>{`Go to the ${m.label}`}</button><span style={{ color: T.ink2 }}>{m.why}</span>
+        </div>))}
       {ready.missing.length > 0 && <div style={{ fontWeight: 700, marginBottom: 4 }}>Nothing can be made or sent until {ready.missing.length === 1 ? "this is" : "these are"} filled in:</div>}
       {ready.missing.map(m => (
         <div key={m.key} style={{ ...line, borderBottom: "none", padding: "3px 0", justifyContent: "flex-start" }}>
@@ -47,7 +55,7 @@ export function MissingFields({ ready, onFill }) {
 }
 
 // One real donor's paper and email, before anything is made.
-function Preview({ year, hours, onFill }) {
+function Preview({ year, hours, onFill, wait }) {
   const [text, setText] = useState("");
   const [who, setWho] = useState(null);        // null: the top giver
   const [p, setP] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
@@ -85,7 +93,7 @@ function Preview({ year, hours, onFill }) {
           <div data-testid="year-end-preview-sentence" style={{ fontWeight: 600, lineHeight: 1.55 }}>{p.sentence}</div>
           {p.household && <div style={small}>One statement for {p.household.people.join(" and ")}, who share an address.</div>}
           {p.missing.length > 0 && <div data-testid="year-end-preview-missing" style={{ ...small, marginTop: 4 }}>This can't go out yet: {p.missing.map((m, i) => <span key={m.key}>{i ? ", " : ""}<button type="button" onClick={() => onFill(m.focus)} style={link}>{m.label}</button></span>)} still needed.</div>}
-          <div style={{ margin: "10px 0" }}><button type="button" data-testid="year-end-preview-pdf" onClick={() => downloadFile(`/receipts/year-end/preview.pdf?${qs(p.donorId)}`, `${year} statement preview.pdf`, { open: true })} style={btn()}>Open the PDF</button></div>
+          <div style={{ margin: "10px 0" }}><button type="button" data-testid="year-end-preview-pdf" disabled={!!wait || p.missing.length > 0} title={wait || (p.missing.length ? "Fill in what is missing first. The PDF is the paper as it would go." : undefined)} onClick={() => downloadFile(`/receipts/year-end/preview.pdf?${qs(p.donorId)}`, `${year} statement preview.pdf`, { open: true })} style={btn("plain", !!wait || p.missing.length > 0)}>Open the PDF</button></div>
           <div style={{ fontSize: 12, color: T.ink2 }}>{p.email.to ? `The email, to ${p.email.to}` : "No email on file, so theirs would be printed. The email would read:"}</div>
           <div data-testid="year-end-preview-subject" style={{ fontWeight: 700, margin: "2px 0 6px" }}>{p.email.subject}</div>
           <iframe title={`The email to ${p.name}`} data-testid="year-end-preview-email" sandbox="" srcDoc={p.email.html} style={{ width: "100%", height: 340, border: "1px solid " + T.bg3, borderRadius: 8, background: T.white }} />
@@ -104,11 +112,35 @@ function People({ rows, testid, right, max = 200 }) {
   );
 }
 
-function Review({ v, reload, onFill, isReadOnly }) {
+// Beside the books: every part of the difference on its own line with its own amount, signed as it adds up, and the gifts
+// behind it one press away. The last line is their sum, which is the difference.
+function Books({ books }) {
+  const [open, setOpen] = useState({});
+  const row = { ...line, flexWrap: "nowrap" };   // an amount stays beside its words on a phone
+  const amount = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
+  return (
+    <div data-testid="year-end-books-lines" style={{ borderTop: "1px solid " + T.bg3, marginTop: 4 }}>
+      {books.lines.map(l => (
+        <div key={l.key}>
+          <div data-testid={`year-end-books-${l.key}`} style={{ ...row, fontWeight: l.key === "unexplained" ? 700 : 400 }}>
+            <span style={{ minWidth: 0 }}>{l.sentence}{l.rows.length > 0 && <> <button type="button" data-testid={`year-end-books-open-${l.key}`} aria-expanded={!!open[l.key]} onClick={() => setOpen(o => ({ ...o, [l.key]: !o[l.key] }))} style={{ ...link, fontSize: 12.5 }}>{open[l.key] ? "Hide them" : "Show them"}</button></>}</span>
+            <span data-testid={`year-end-books-${l.key}-cents`} style={amount}>{usd(l.cents)}</span>
+          </div>
+          {open[l.key] && <div data-testid={`year-end-books-rows-${l.key}`} style={{ maxHeight: 260, overflowY: "auto", background: T.bg, padding: "0 12px" }}>
+            {l.rows.map(r => <div key={r.id} data-testid="year-end-books-row" style={row}><span style={{ minWidth: 0 }}>{r.name}{r.date && <span style={{ color: T.ink2 }}> · {civil(r.date)}</span>}</span><span style={amount}>{usd(r.cents)}</span></div>)}
+            {l.rest && <div data-testid="year-end-books-row" style={row}><span>and {num(l.rest.n)} more</span><span style={amount}>{usd(l.rest.cents)}</span></div>}
+          </div>}
+        </div>))}
+      <div data-testid="year-end-books-total" style={{ ...row, fontWeight: 700 }}><span>{books.footSentence}</span><span style={amount}>{usd(books.differenceCents)}</span></div>
+    </div>
+  );
+}
+
+function Review({ v, reload, onFill, isReadOnly, wait: unsavedWait }) {
   const [busy, setBusy] = useState(""), [note, setNote] = useState("");
-  const { run, books } = v, blocked = v.blocked, off = isReadOnly || !!blocked || !!busy;
+  const { run, books } = v, blocked = v.blocked, off = isReadOnly || !!blocked || !!unsavedWait || !!busy;
   const sending = run.send && run.send.status === "sending";
-  const wait = isReadOnly ? "Reactivate your subscription to make changes." : blocked ? blocked.sentence : undefined;   // why a button waits
+  const wait = isReadOnly ? "Reactivate your subscription to make changes." : blocked ? blocked.sentence : unsavedWait;   // why a button waits
   const email = async () => {
     setBusy("email"); setNote("");
     const r = await askSendPlan({ kind: "year_end", ids: [run.id] });
@@ -130,6 +162,7 @@ function Review({ v, reload, onFill, isReadOnly }) {
         <div data-testid="year-end-review-head" style={{ fontSize: 15, fontWeight: 700 }}>{num(v.statements)} {v.statements === 1 ? "statement" : "statements"}, {usd(v.cents)} in all</div>
         <div style={{ ...small, marginTop: 2 }}>{run.who}. Made {when(run.finishedAt)} by {run.by || "Steward"}. {run.changeSentence}</div>
         {!v.current && <div data-testid="year-end-superseded" style={{ ...small, marginTop: 4 }}>A newer run has taken this one's place for anyone whose gifts changed.</div>}
+        {v.noField > 0 && <div data-testid="year-end-no-field" style={{ ...small, marginTop: 4, color: T.ink, fontWeight: 600 }}>{num(v.noField)} of these {v.noField === 1 ? "was" : "were"} made without a real EIN, legal name or receipt address, so {v.noField === 1 ? "it" : "they"} can't go out. Make the statements again.</div>}
         {v.stale > 0 && <div data-testid="year-end-stale" style={{ ...small, marginTop: 4, color: T.ink, fontWeight: 600 }}>{num(v.stale)} {v.stale === 1 ? "person's gifts have" : "people's gifts have"} changed since. Make the statements again before you send; {v.stale === 1 ? "it is" : "they are"} held back until you do.</div>}
         {v.staleSent > 0 && <div data-testid="year-end-stale-sent" style={{ ...small, marginTop: 4, color: T.ink, fontWeight: 600 }}>{num(v.staleSent)} {v.staleSent === 1 ? "person's gifts have" : "people's gifts have"} changed since theirs was emailed. Make the statements again to get {v.staleSent === 1 ? "a corrected one" : "corrected ones"} to send.</div>}
       </div>
@@ -137,7 +170,7 @@ function Review({ v, reload, onFill, isReadOnly }) {
       {books && <div data-testid="year-end-books">
         <H>Beside the books</H>
         <div style={small} data-testid="year-end-books-sentence">{books.sentence}</div>
-        {books.lines.length > 0 && <div style={{ borderTop: "1px solid " + T.bg3, marginTop: 4 }}>{books.lines.map(l => <div key={l.key} data-testid={`year-end-books-${l.key}`} style={{ ...line, fontWeight: l.key === "unexplained" ? 700 : 400 }}>{l.sentence}</div>)}</div>}
+        {books.lines.length > 0 && <Books books={books} />}
         <div style={{ ...small, marginTop: 6 }}>All giving dated in {run.year}: <Figure variant="inline" kind="money" value={books.givenCents / 100} label={`All giving dated in ${run.year}`} definition="Every gift dated in the year, less refunds. The figure Reports and Finance show; press it for the gifts." source={books.givenSource} figureKey="year-end-given" why={false} /></div>
         <div style={small} data-testid="year-end-books-posted">{books.postedSentence}</div>
         {books.creditSentence && <div style={small}>{books.creditSentence}</div>}
@@ -180,7 +213,7 @@ function Review({ v, reload, onFill, isReadOnly }) {
   );
 }
 
-export default function YearEndStatements({ isReadOnly, onFill, stamp = 0 }) {
+export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsaved = [] }) {
   const [year, setYear] = useState(null);
   const [ready, setReady] = useState(null), [err, setErr] = useState("");
   const [yearEndHours, setYearEndHours] = useState(false);   // TRUST-3 item 5: Include volunteer hours, for the whole run
@@ -249,7 +282,8 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0 }) {
 
   const thisYear = Number(String(ready.today).slice(0, 4)), years = [0, 1, 2, 3, 4, 5, 6].map(n => thisYear - n);
   const run = view && view.run, making = run && ["waiting", "running"].includes(run.status);
-  const cant = isReadOnly || !ready.ready || !!busy || !!making;
+  const unsavedWait = unsaved.length ? `Save the ${fieldList(unsaved.map(u => u.label))} above first. The statements print what is saved.` : undefined;
+  const cant = isReadOnly || !ready.ready || !!unsavedWait || !!busy || !!making;
   return (
     <div data-testid="year-end" id="receipt-year-end" style={{ borderTop: "1px solid " + T.bg3, paddingTop: 20, display: "flex", flexDirection: "column", gap: 18 }}>
       <div>
@@ -259,9 +293,9 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0 }) {
           <select data-testid="year-end-year" value={year || ready.year} onChange={e => { setYear(Number(e.target.value)); setDry(null); setOpenId(null); }} style={field}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
         <div data-testid="year-end-ready" style={{ fontSize: 13.5, color: T.ink, marginTop: 10, lineHeight: 1.55 }}>{ready.sentence}</div>
       </div>
-      <MissingFields ready={ready} onFill={onFill} />
+      <MissingFields ready={ready} onFill={onFill} unsaved={unsaved} />
       {err && <Say text={err} testid="year-end-error" />}
-      {ready.statements > 0 && <Preview year={ready.year} hours={yearEndHours} onFill={onFill} />}
+      {ready.statements > 0 && <Preview year={ready.year} hours={yearEndHours} onFill={onFill} wait={unsavedWait} />}
 
       <div>
         <H>Make them</H>
@@ -277,7 +311,7 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0 }) {
         </label>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" data-testid="year-end-dry" disabled={!!busy} title={busy ? "One moment." : undefined} onClick={see} style={btn("plain", !!busy)}>{busy === "see" ? "Checking…" : "See who gets one"}</button>
-          <button type="button" data-testid="year-end-make" disabled={cant} onClick={make} title={isReadOnly ? "Reactivate your subscription to make changes." : !ready.ready ? "Fill in what is missing above first." : undefined} style={btn("go", cant)}>{busy === "make" || making ? "Making them…" : "Make the statements"}</button>
+          <button type="button" data-testid="year-end-make" disabled={cant} onClick={make} title={isReadOnly ? "Reactivate your subscription to make changes." : !ready.ready ? "Fill in what is missing above first." : unsavedWait} style={btn("go", cant)}>{busy === "make" || making ? "Making them…" : "Make the statements"}</button>
         </div>
         {dry && (
           <div data-testid="year-end-dry-result" style={{ ...panel, marginTop: 12 }}>
@@ -294,14 +328,15 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0 }) {
 
       {making && <div data-testid="year-end-making" role="status" style={panel}>Making the {run.year} statements: {num(run.done)} of {num(run.total)}. You can leave this page. Nothing is emailed.</div>}
       {run && run.status === "stopped" && <Say text={`This run stopped. ${run.error || ""} Make them again; what was already made is kept.`} testid="year-end-stopped" />}
-      {run && run.status === "done" && <Review v={view} reload={() => setPoke(n => n + 1)} onFill={onFill} isReadOnly={isReadOnly} />}
+      {run && run.status === "void" && <Say text={`${run.error || "This run is void."} Make the statements again.`} testid="year-end-void" />}
+      {run && run.status === "done" && <Review v={view} wait={unsavedWait} reload={() => setPoke(n => n + 1)} onFill={onFill} isReadOnly={isReadOnly} />}
 
       {runs.length > 0 && <div data-testid="year-end-history">
         <H>Runs for {ready.year}</H>
         {runs.map(r => (
           <div key={r.id} data-testid="year-end-history-row" style={line}>
             <span><button type="button" aria-current={r.id === openId ? "true" : undefined} onClick={() => setOpenId(r.id)} style={{ ...link, textDecoration: r.id === openId ? "none" : "underline" }}>{when(r.at)}</button> <span style={{ color: T.ink2 }}>by {r.by || "Steward"} · {r.who}{r.changeSentence ? ` · ${r.changeSentence}` : ""}</span></span>
-            <span style={{ fontVariantNumeric: "tabular-nums" }}>{r.result ? `${num(r.result.statements)} · ${usd(r.result.cents)}` : r.status === "stopped" ? "stopped" : "being made"}</span>
+            <span style={{ fontVariantNumeric: "tabular-nums" }}>{r.status === "void" ? "void" : r.result ? `${num(r.result.statements)} · ${usd(r.result.cents)}` : r.status === "stopped" ? "stopped" : "being made"}</span>
           </div>))}
       </div>}
     </div>

@@ -6,27 +6,22 @@
 // not a refund) is "Already on file: $25 from Ana Ruiz, Dec 5. Record it anyway?". It asks; she can still record
 // it (confirmOnFile). SAFE-6: asked by server/donors/giftAsks.js, the one step every door a person types a gift
 // into calls; a replay of the same press is never asked.
+// CONNECT-5 item 5: a gift of theirs that came in from a giving source, Stripe or a file, for the same amount and within
+// two days, asks too: "This looks like the $3,000 that came in from PayPal on Dec 10." Whether it looks like it is the
+// rule every source and import uses (server/connections/sameGift.js), so the form never misses one they would ask about.
 "use strict";
+const SAME = require("../connections/sameGift");
 
-const toCents = v => Math.round(Number(v || 0) * 100);
-
-// The gift already on file for this person, cents and date, or null.
-async function giftOnFile(query, { orgId, donorId, cents, date }) {
-  if (!donorId || !(cents > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return null;
-  const rows = await query(
-    `SELECT g.id, g.amount::text AS amount, g.date::text AS date, d.name FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id=? AND g.donor_id=? AND LEFT(g.date::text, 10)=? AND g.amount > 0 AND g.refund_of IS NULL
-      ORDER BY g.created_at DESC NULLS LAST, g.id LIMIT 5`, [orgId, donorId, String(date).slice(0, 10)]);
-  return rows.find(r => toCents(r.amount) === cents) || null;
-}
-
-// The form's question, or null: { code, sentence, giftId } for a 409.
+// The form's question, or null: { code, sentence, giftId } for a 409. Both questions are one statement (findSameGifts
+// "form"): every gift a person types waits on it.
 async function askOnFile(query, { orgId, donorId, cents, date }) {
-  const g = await giftOnFile(query, { orgId, donorId, cents, date });
+  if (!donorId || !(cents > 0)) return null;
+  const g = (await SAME.findSameGifts(query, orgId, [{ donorId, amountCents: cents, occurredAt: String(date || "").slice(0, 10) }], { arrived: "form" })).get(0);
   if (!g) return null;
+  const at = { error: "already_on_file", code: "already_on_file", giftId: g.id };
+  if (!g.on_file) return { ...at, cameIn: true, donorId: g.donor_id, sentence: `${SAME.cameInSentence(cents, g, date)}.` };
   const { onFileWords } = await import("../../shared/depositSheet.js");
-  return { error: "already_on_file", code: "already_on_file", giftId: g.id,
-           sentence: `${onFileWords(cents, g.name, g.date)}. Record it anyway?` };
+  return { ...at, sentence: `${onFileWords(cents, g.donor_name, g.date)}. Record it anyway?` };
 }
 
-module.exports = { giftOnFile, askOnFile };
+module.exports = { askOnFile };

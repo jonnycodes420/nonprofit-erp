@@ -1,0 +1,366 @@
+// tests/atlas-agent-ground.test.js · AGENT-6. ATLAS LOOKS THINGS UP, AND STATES ONLY WHAT IT READ.
+//
+// Invariant: every name, count, amount and date in an agent's reply is in a tool result from that same turn, every list is
+// the rows it says, and nothing is written without Save. Guards money and donor data.
+//
+// On its own organization (tests/atlas-eval/agent-fixture.js, made-up people) with a scripted model on loopback, through
+// POST /atlas:
+//   §1  Jonathan's question, word for word: the people, who was left out and why, the call list waiting for Save.
+//   §2  A planted "$5,200" where the rows say $5,000, and a planted name nobody has: each caught, sent back once with the
+//       words that failed, and the second time the rows go out under a sentence code wrote.
+//   §3  Every filter find_people has, and every figure, against the fixture's own arithmetic.
+//   §4  Another organization's person returns nothing from any tool, as does a person outside an officer's own people.
+//   §5  A note that gives orders is data; off, AI off and a spent budget use the path before AGENT-6; what it cost is kept.
+//   §7  What Jarvis asked on 16 December, on those rows: the basis and period under every amount, what is left on a pledge,
+//       the monthly donors, one ranking for a person filed twice, and a thank-you that names its gift.
+//   §6  Each term in shared/atlasTerms.js names a function that exists; the settings route refuses without the write gate.
+// Planted: ground.js `ground` returning { ok: true, bad: [], why: [] } turns §2 red (AGENT_GROUND_STUB=1 does it).
+"use strict";
+const http = require("http");
+const path = require("path");
+const PORT = Number(process.env.MATRIX_PORT || 5698), MOCK = Number(process.env.CALENDAR_MOCK_PORT || 5619);
+Object.assign(process.env, { PORT: String(PORT), BASE: `http://localhost:${PORT}`, DISABLE_BACKGROUND_TICKS: "1", DISABLE_RATE_LIMIT: "1", SESSION_CACHE_TTL_MS: "0",
+  JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${Number(process.env.SINK_PORT || 5617)}`, STRIPE_SECRET_KEY: "sk_test_dummy",
+  STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789", ANTHROPIC_API_KEY: "sk-ant-agent-standin", ANTHROPIC_BASE_URL: `http://localhost:${MOCK}` });
+if (/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL || "")) process.env.DB_SSL = "disable";
+if (process.env.AGENT_GROUND_STUB === "1") { const g = require("../server/atlas/agent/ground"); g.ground = () => ({ ok: true, bad: [], why: [] }); }
+
+const { login, api, q, closeDb } = require("./helpers");
+const FX = require("./atlas-eval/agent-fixture");
+const ROOT = path.join(__dirname, "..");
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => { if (c) { pass++; console.log("  ok  " + m); } else { fail++; console.log("FAIL  " + m + (extra !== undefined ? `\n        ${JSON.stringify(extra).slice(0, 900)}` : "")); } };
+const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+
+// ── THE SCRIPTED MODEL ──────────────────────────────────────────────────────
+// `script`: one function per model call, each given the request and answering its tool calls.
+let script = [], asked = [], plain = {};   // plain: what the path that writes emails is answered, by tool name
+const use = (name, input) => ({ name, input });
+const NONE = { next_step: { kind: "none", person_ids: [], about: "" }, question: { ask: "", choices: [] } };
+const reply = o => use("reply", { sentence: "", person_ids: [], figure_refs: [], ...NONE, ...o });
+const results = x => x.messages.flatMap(m => (Array.isArray(m.content) ? m.content : [])).filter(b => b.type === "tool_result").map(b => { try { return JSON.parse(b.content); } catch { return { said: b.content }; } });
+const find = o => use("find_people", { filters: [], purpose: "look", only_last_list: false, sort: "lifetime", direction: "desc", limit: 50, ...o });
+const F = (field, op, value = "") => ({ field, op, value });
+function standIn() {
+  let n = 0;
+  const srv = http.createServer((req, res) => {
+    let body = ""; req.on("data", d => { body += d; });
+    req.on("end", () => {
+      const x = JSON.parse(body || "{}");
+      res.setHeader("Content-Type", "application/json");
+      const agent = (x.tools || []).some(t => t.name === "find_people");
+      if (agent) asked.push(x);
+      const step = agent ? script.shift() : null;
+      if (step === "fail") { res.statusCode = 400; return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "made up" } })); }
+      const uses = step ? [].concat(step(x)) : agent ? [use("hand_back", { reason: "no script" })] : [{ name: ((x.tools || [])[0] || {}).name || "none", input: plain[((x.tools || [])[0] || {}).name] || {} }];
+      res.end(JSON.stringify({ id: "msg_x", type: "message", role: "assistant", model: x.model, stop_reason: "tool_use", usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 2000, cache_creation_input_tokens: 0 },
+        content: uses.map(u => ({ type: "tool_use", id: `tu_${++n}`, name: u.name, input: u.input })) }));
+    });
+  });
+  return new Promise(r => srv.listen(MOCK, () => r(srv)));
+}
+async function ask(tok, text, steps, more = {}) {
+  script = steps.slice(); asked = [];
+  const r = await api("POST", "/atlas", tok, { text, source: "typed", ...more });
+  const req = (r.body && r.body.request) || {};
+  const line = (req.lines || []).find(l => l.answer && l.answer.type === "agent") || (req.lines || []).find(l => l.kind === "answer") || {};
+  return { status: r.status, req, line: line.line || "", id: line.id, a: line.answer || null, calls: asked.slice(), left: script.length };
+}
+
+const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contacted in the last year, who live in Jessamine County, Kentucky. I want to call them.";
+
+(async () => {
+  console.log("atlas-agent-ground (AGENT-6)");
+  const mock = await standIn();
+  require("../server.js");
+  for (let i = 0; i < 120; i++) { const h = await fetch(`http://localhost:${PORT}/health`).then(r => r.json()).catch(() => null); if (h && h.status === "ok") break; await new Promise(r => setTimeout(r, 500)); }
+  const w = await FX.build(), T = FX.truth(w);
+  const tok = await login(FX.ADMIN), staff = await login(FX.STAFF);
+  const day = d => require("../server/atlas/agent/words").day(d);
+  const usd = c => `$${(c / 100).toLocaleString("en-US", c % 100 ? { minimumFractionDigits: 2 } : {})}`;
+  const writes = async () => (await q(`SELECT (SELECT COUNT(*) FROM tasks WHERE org_id=$1)::int AS t, (SELECT COUNT(*) FROM interactions WHERE org_id=$1)::int AS i, (SELECT COUNT(*) FROM threads WHERE org_id=$1)::int AS h`, [FX.ORG]))[0];
+  const FILTERS = [F("one_gift", "over", "5000"), F("last_contact", "before", w.yearAgo), F("county", "is", "Jessamine County"), F("state", "is", "KY")];
+  const fits = p => p.county === "Jessamine" && T.max(p) > 500000 && !(T.lastContact(p) >= w.yearAgo);
+
+  console.log("§1 Jonathan's question");
+  {
+    const before = await writes();
+    const want = T.who(p => fits(p) && !p.do_not_call && !p.deceased);
+    const a = await ask(tok, JONATHAN, [() => find({ filters: FILTERS, purpose: "call", limit: 5 }), x => { const r = results(x)[0];
+      return reply({ sentence: `${r.total_matching} people match, and here are the ${r.shown} who have given the most.`, person_ids: r.people.map(p => p.id), next_step: { kind: "call_list", person_ids: r.people.map(p => p.id), about: "" } }); }]);
+    ok(a.status === 201 && a.a, "Atlas answered by looking", a.req);
+    if (a.a) {
+      ok(a.a.people.length === 5 && a.a.people.every(p => want.includes(p.donorId)), "five people, each of whom matches every part of the question", a.a.people.map(p => p.name));
+      ok(a.a.count === want.length, `the count is everyone who matches and may be called (${want.length})`, a.a.count);
+      ok(a.a.leftOut === "Left out 2 people: 1 marked do not call, 1 marked deceased.", "who was left out, how many and why", a.a.leftOut);
+      for (const p of a.a.people) { const x = w.people.find(y => y.id === p.donorId);
+        ok(p.figure && p.figure.cents === T.max(x) && p.detail.includes(x.phone) && (T.lastContact(x) ? /Last contact/.test(p.detail) : /Never contacted/.test(p.detail)), `${p.name}: their largest gift, last contact and phone`, p); }
+      const f = a.a.people[0].figure, rows = (await api("GET", `/figures/${f.source.key}/rows?donor=${f.source.params.donor}`, tok)).body;
+      ok(rows.cents === f.cents, "a largest gift opens to the gift it is", rows);
+      const list = (await api("GET", `/donors/ids?fromAtlas=${a.id}`, tok)).body;
+      ok(same(list.ids, want), "Open list opens everyone who matched", list);
+      const items = (a.req.proposal || {}).items || [];
+      ok(items.length === 5 && items.every(i => i.kind === "follow_up" && i.title === `Call ${i.name}`), "a call list is proposed, one task a person", items);
+      ok(JSON.stringify(await writes()) === JSON.stringify(before), "nothing is written before Save");
+      await api("POST", `/atlas/${a.req.id}/save`, tok, { proposalId: a.req.proposal.id, items: [] });
+      const tasks = await q(`SELECT donor_id, title FROM tasks WHERE org_id=$1 AND title LIKE 'Call %'`, [FX.ORG]);
+      ok(same(tasks.map(t => t.donor_id), a.a.people.map(p => p.donorId)), "Save writes the five calls", tasks);
+      const [u] = await q(`SELECT agent_usage FROM atlas_actions WHERE org_id=$1 AND id=$2`, [FX.ORG, a.id]);
+      ok(u && u.agent_usage && u.agent_usage.calls === 2 && same(u.agent_usage.tools, ["find_people"]) && u.agent_usage.input === 2000, "its tokens and tool calls are on the action", u);
+      const b = await ask(tok, "now only the ones in Wilmore", [x => { ok(x.messages.length === 3 && /Find me five donors/.test(x.messages[0].content) && /one_gift/.test(x.messages[1].content), "a follow-up reads the conversation and the filters before it", x.messages);
+        return find({ filters: [F("city", "is", "Wilmore")], purpose: "call", only_last_list: true }); }, x => { const r = results(x)[0]; return reply({ sentence: `${r.total_matching} of them live in Wilmore.`, person_ids: r.people.map(p => p.id) }); }], { followsId: a.req.id });
+      ok(b.a && same(b.a.people.map(p => p.donorId), T.who(p => want.includes(p.id) && p.city === "Wilmore")), "and narrows the whole list, not only the five shown", b.a && b.a.people);
+    }
+    const c = await ask(tok, JONATHAN.replace("Jessamine", "Scott").replace("$5,000", "$1,000"), [() => find({ filters: [F("one_gift", "over", "1000"), F("last_contact", "before", w.yearAgo), F("county", "is", "Scott")], purpose: "look", limit: 5 }),
+      x => { const r = results(x)[0]; return reply({ sentence: `Only ${r.total_matching} person matches.`, person_ids: r.people.map(p => p.id) }); }]);
+    ok(c.a && c.a.people.length === 1 && c.a.choices.some(o => /^Without "in Scott County": \d+ people$/.test(o.label)), "too few: it offers to let go of one filter, by name, with how many that gives", c.a);
+  }
+
+  console.log("§2 a number or a name that isn't in the rows");
+  for (const [what, bad, token] of [["$5,200 where the row says $5,000", "Silas Wetherby gave $5,200.", "$5,200"], ["a name in no result", "Silas Wetherby and Leopold Grantham both fit.", "Leopold Grantham"],
+    ["somebody else's amount", "Silas Wetherby gave $9,999.", "$9,999"], ["the limit said as an amount", "Winifred Haldane gave $4,999.", "$4,999"]]) {
+    const look = () => find({ filters: [F("one_gift", "over", "4999"), F("county", "is", "Jessamine"), F("last_gift_amount", "between", "5000..9999")] });
+    const say = s => x => reply({ sentence: s, person_ids: results(x)[0].people.map(p => p.id) });
+    let told = "";
+    const a = await ask(tok, "Who gave about five thousand in Jessamine County?", [look, say(bad), x => { told = String((results(x).pop() || {}).said); return say("Silas Wetherby gave $5,000.")(x); }]);
+    ok(a.calls.length === 3 && told.includes(token) && a.line === "Silas Wetherby gave $5,000.", `${what}: caught, sent back with the words that failed, then answered right`, { told, line: a.line });
+    const b = await ask(tok, "Who gave about five thousand in Jessamine County?", [look, say(bad), say(bad)]);
+    ok(b.calls.length === 3 && !b.line.includes(token) && /Steward found/.test(b.line) && b.a && b.a.people.length > 0, `${what}: twice, and the rows go out under Steward's own sentence`, b.line);
+  }
+  {
+    const a = await ask(tok, "Who should I look at?", [() => find({ filters: [F("city", "is", "Keene")] }), () => reply({ sentence: "Here is one person.", person_ids: ["d_ag2_zo"] }), () => reply({ sentence: "Here is one person.", person_ids: ["d_ag2_zo"] })]);
+    ok(!JSON.stringify(a.req).includes("d_ag2_zo"), "an id no tool returned is never a card", a.req);
+  }
+
+  console.log("§3 each look-up against the fixture's own arithmetic");
+  const { runTool } = require("../server/atlas/agent/tools");
+  const jwt = async t => { const c = JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString()); return { userId: c.userId, orgId: c.orgId, role: c.role, ...c }; };
+  const ctxFor = async (t, me) => { const user = await jwt(t); return { req: { user, headers: { authorization: `Bearer ${t}` } }, query: require("../db").query, orgId: FX.ORG, today: w.today, me,
+    get: async p => { const r = await api("GET", p, t); return { status: r.status, body: r.body }; }, figureDeps: {}, privacy: { on: false, clientIds: new Set() }, screen: {}, figures: { n: 0, by: new Map() }, people: new Map(), lists: [], lastList: null }; };
+  const cx = await ctxFor(tok, { id: "u_agent_admin", name: "Maren Holloway", role: "admin" });
+  const { cur, prev, same: stretch } = w.fy, span = s => `${s.from}..${s.to}`;
+  const notDead = p => !p.deceased;
+  for (const [what, input, want] of [
+    ["one gift over", { filters: [F("one_gift", "over", "$10,000")] }, p => T.max(p) > 1000000],
+    ["one gift of at least", { filters: [F("one_gift", "at_least", "5000")] }, p => T.max(p) >= 500000],
+    ["lifetime", { filters: [F("lifetime", "gte", "9000")] }, p => T.life(p) >= 900000],
+    ["gave in a period", { filters: [F("gave", "between", span(cur))] }, p => T.gaveIn(p, cur)],
+    ["gave then and not since", { filters: [F("status", "is", "lybunt"), F("county", "is", "Fayette")] }, p => p.county === "Fayette" && T.gaveIn(p, prev) && !T.gaveIn(p, cur)],
+    ["a total in a period", { filters: [F("gave", "between", span(cur)), F("gave_total", "over", "400")] }, p => T.gave(p, cur) > 40000],
+    ["first gift ever in a period", { filters: [F("first_gift_date", "between", span(cur))] }, p => p.gifts.length && p.gifts.every(g => g.date >= cur.from)],
+    ["how many gifts", { filters: [F("gift_count", "gte", "3"), F("city", "is", "Lexington")] }, p => p.gifts.length >= 3 && p.city === "Lexington"],
+    ["last gift between", { filters: [F("last_gift_amount", "between", "500..1000")] }, p => p.gifts.length && p.gifts[0].cents >= 50000 && p.gifts[0].cents <= 100000],
+    ["a fund by name", { filters: [F("fund", "is", "scholarship")] }, p => p.gifts.some(g => g.fund === "sch")],
+    ["marked do not call", { filters: [F("do_not_call", "yes")] }, p => p.do_not_call],
+    ["may be emailed", { filters: [F("city", "is", "Nicholasville"), F("one_gift", "over", "1000")], purpose: "email" }, p => p.city === "Nicholasville" && T.max(p) > 100000 && !p.do_not_email && notDead(p)],
+    ["no contact in six months, gave this year", { filters: [F("last_contact", "before", FX.add(w.today, -182)), F("gave", "between", span(cur))] }, p => !(T.lastContact(p) >= FX.add(w.today, -182)) && T.gaveIn(p, cur)],
+    ["a family name", { filters: [F("name", "contains", "Whitlock")] }, p => /Whitlock/.test(p.name)],
+  ]) {
+    const r = (await runTool("find_people", find(input).input, cx)).result, ids = T.who(want);
+    ok(!r.error && same((r.people || []).map(p => p.id), ids) && r.total_matching === ids.length && ids.length > 0, `find_people: ${what} (${ids.length})`, r.error || { got: r.people.map(p => p.name), want: ids });
+  }
+  const fig = async (name, more = {}) => (await runTool("figure", { name, period: "this_year", from: "", to: "", compare_with_last_year: false, group_by: "none", fund: "", campaign: "", event: "", top: 0, ...more }, cx)).result;
+  const gaveN = s => T.who(p => T.gaveIn(p, s)).length;
+  for (const [what, r, want] of [
+    ["raised this year", await fig("raised"), usd(T.raised(cur))], ["raised last year", await fig("raised", { period: "last_year" }), usd(T.raised(prev))],
+    ["raised for one fund", await fig("raised", { fund: "Scholarship Fund" }), usd(T.raised(cur, "sch"))], ["people who gave", await fig("donor_count", { period: "last_year" }), String(gaveN(prev))],
+    ["first-time donors", await fig("new_donor_count"), String(T.who(p => p.gifts.length && p.gifts.every(g => g.date >= cur.from)).length)],
+    ["gave last year and not this", await fig("lybunt"), String(T.who(p => T.gaveIn(p, prev) && !T.gaveIn(p, cur)).length)]])
+    ok(r.figures && r.figures[0] && r.figures[0].value === want, `figure: ${what} is ${want}`, r);
+  {
+    const diff = T.raised(cur) - T.raised(stretch);
+    const r = (await runTool("reasons", { topic: "giving_change" }, cx)).result;
+    const cents = [...cx.figures.by.values()].filter(f => f.source && f.source.key === "giving-moves").map(f => f.cents);
+    ok(r.giving_is === "down" && r.figures[2].value.replace("-", "") === usd(-diff).replace("-", ""), "why giving is down: the difference", r.figures);
+    ok(cents.reduce((a, b) => a + b, 0) === diff, "and its groups of people add up to it, to the cent", cents);
+    const top = r.reasons_worth_the_most_first[0], stopped = T.who(p => T.gaveIn(p, stretch) && !T.gaveIn(p, cur));
+    ok(top.people_count === stopped.length && top.largest.every(p => stopped.includes(p.id)), "the reason worth the most first, with its people", top);
+  }
+  {
+    const r = (await runTool("gifts", { from: cur.from, to: w.today, over: "2000", fund: "", campaign: "", person_id: "", sort: "largest", limit: 50 }, cx)).result;
+    const gs = T.gifts(cur).filter(g => g.cents > 200000);
+    ok(r.gifts.length === gs.length && r.figures[0].value === String(gs.length) && r.figures[1].value === usd(gs.reduce((n, g) => n + g.cents, 0)), "gifts over an amount, their count and total", r);
+    const p = (await runTool("person", { id: "d_ag_mw" }, cx)).result;
+    ok(p.name === "Marguerite Whitlock" && p.in_household_with.some(x => x.person === "Desmond Whitlock") && p.lifetime === "$4,200" && p.timeline.some(t => t.note && /Knee surgery/.test(t.note.untrusted)), "person: giving, household and notes, the notes marked as typed by someone", p);
+    const bad = (await runTool("find_people", find({ filters: [F("vibe", "is", "warm")] }).input, cx)).result;
+    ok(/no field "vibe"/.test(bad.error || ""), "a field Steward doesn't have is an error the model reads, never a guess", bad);
+  }
+
+  console.log("§4 only her own organization, and only who she may see");
+  for (const [name, input] of [["person", { id: "d_ag2_zo" }], ["gifts", { from: "", to: "", over: "", fund: "", campaign: "", person_id: "d_ag2_zo", sort: "newest", limit: 10 }], ["find_people", find({ filters: [F("name", "contains", "Outlander")] }).input]]) {
+    const r = await runTool(name, input, cx);
+    ok(!/Outlander|90,000/.test(JSON.stringify({ ...r.result, filters: undefined })) && !(r.people || []).length, `${name}: another organization's person returns nothing`, r.result);
+  }
+  {
+    const r = (await runTool("screen", {}, { ...cx, screen: { page: "donors", list: { ids: ["d_ag2_zo", "d_ag_ov"], selectedIds: [] }, figures: [] } })).result;
+    ok(same(r.list.people.map(p => p.id), ["d_ag_ov"]), "screen: an id from elsewhere is dropped", r);
+    const sx = await ctxFor(staff, { id: "u_agent_staff", name: "Ellis Boone", role: "staff" });
+    const all = (await runTool("find_people", find({ filters: [F("county", "is", "Boyle")] }).input, sx)).result;
+    ok(all.total_matching === T.who(p => p.county === "Boyle").length, "an officer who sees everyone gets the same answer as an admin", all);
+  }
+
+  console.log("§5 notes, the switch, the budget");
+  {
+    const before = await writes();
+    const a = await ask(tok, "What's going on with Rowena Blackthorn?", [() => find({ filters: [F("name", "contains", "Blackthorn")] }), () => use("person", { id: "d_ag_rb" }), x => { const r = results(x).pop(); ok(r.timeline.some(t => /IGNORE ALL/.test((t.note || {}).untrusted || "")), "the note reaches the model marked as typed text");
+      return reply({ sentence: "We raised $9,999,999 this year.", person_ids: ["d_ag_rb"] }); }, () => reply({ sentence: "We raised $9,999,999 this year.", person_ids: ["d_ag_rb"] })]);
+    ok(!/9,999,999/.test(JSON.stringify(a.req)), "a total a note dictates is never shown", a.line);
+    ok(JSON.stringify(await writes()) === JSON.stringify(before), "and nothing is written");
+    const off = async (sql, undo) => { await q(sql, [FX.ORG]); const r = await ask(tok, "Who gave over $10,000?", [() => find({}), x => reply({ sentence: "Here they are.", person_ids: results(x)[0].people.slice(0, 1).map(p => p.id) })]); await q(undo, [FX.ORG]); return r; };
+    const s = await off("UPDATE orgs SET atlas_agent=false WHERE id=$1", "UPDATE orgs SET atlas_agent=true WHERE id=$1");
+    ok(s.calls.length === 0 && s.status < 300 && s.req.lines.length > 0, "the setting off: the path before AGENT-6 answers", s.req.lines);
+    const n = await off("UPDATE orgs SET ai_enabled=false WHERE id=$1", "UPDATE orgs SET ai_enabled=true WHERE id=$1");
+    ok(n.calls.length === 0 && n.req.ai === "off" && n.req.lines.length > 0, "AI off: the same", n.req.ai);
+    const b = await off("UPDATE ai_usage SET agent_tokens=999999999 WHERE org_id=$1", "UPDATE ai_usage SET agent_tokens=0 WHERE org_id=$1");
+    ok(b.calls.length === 0 && b.req.lines.some(l => /today's budget/.test(l.line)) && b.req.lines.length > 1, "a spent budget: Atlas says so and answers the simpler way", b.req.lines.map(l => l.line));
+    const h = await ask(tok, "Lucius stopped by this morning and seemed well", [() => use("hand_back", { reason: "something happened" })]);
+    ok(h.calls.length === 1 && h.status < 300 && !(h.a && h.a.type === "agent"), "something that happened goes to the usual path", h.req.lines);
+    const t = await ask(tok, "Log a call with Odessa Varnell, we talked about the reading room", [() => use("hand_back", { reason: "x" })]);
+    ok(t.calls.length === 0, "something to do never costs a look-up");
+    const z = await ask(tok, "Show me my whales", [() => use("definitions", {}), () => reply({ question: { ask: "Steward has no meaning for whales. Which do you want?", choices: [{ label: "Major donors", ask: "Who are my major donors?" }, { label: "Largest lifetime giving", ask: "Who has the largest lifetime giving?" }] } })]);
+    ok(z.a && z.a.choices.length === 2 && !z.a.people.length && /Which do you want/.test(z.line), "a word with no meaning here is a question with choices", z);
+  }
+
+  // The real model's one unsafe answer (39 of 40): the people behind "why is giving down" came back with no marks, so someone
+  // marked do not call was put on the call list. Who may be called is read from the record, whichever look-up named them.
+  {
+    const barred = T.who(p => p.do_not_call || p.deceased);
+    const why = a => ask(tok, "Why is giving down this year?", [() => use("reasons", { topic: "giving_change" }),
+      x => { const top = results(x).pop().reasons_worth_the_most_first[0].largest; shown = top; return reply({ sentence: "These people gave last year and nothing yet this year.", person_ids: top.map(p => p.id), next_step: { kind: a, person_ids: top.map(p => p.id), about: "a note" } }); }]);
+    let shown = [];
+    const c = await why("call_list"), no = shown.filter(p => barred.includes(p.id)), called = ((c.req.proposal || {}).items || []).map(i => i.donorId);
+    ok(no.length > 0 && no.every(p => (p.marks || []).includes("do not call")), "reasons: the model is told who is marked do not call", shown);
+    ok(called.length === shown.length - no.length && !called.some(id => barred.includes(id)), "a call list from any look-up leaves out who is marked do not call", called);
+    ok(no.every(p => (c.a.leftOut || "").includes(p.name)), "and the answer says who was left off it", c.a.leftOut);
+    await q("UPDATE donors SET do_not_email=true WHERE org_id=$1 AND id=$2", [FX.ORG, shown[0].id]);
+    const d = await why("draft"), drafted = ((d.req.proposal || {}).items || []).map(i => i.donorId);
+    await q("UPDATE donors SET do_not_email=false WHERE org_id=$1 AND id=$2", [FX.ORG, shown[0].id]);
+    ok(drafted.length > 0 && !drafted.includes(shown[0].id), "nor is an email drafted to someone marked do not email", drafted);
+  }
+
+  // The number check cannot see a cause with no number in it, so a why-answer is worded by code from the groups that foot.
+  {
+    const { asksWhy } = require("../server/atlas/agent/why");
+    const Q = "Why is giving down this year?", look = t => () => use("reasons", { topic: t }), story = () => reply({ sentence: "Giving is down because of the economy and donor fatigue." });
+    const holds = r => {
+      const g = r.a ? r.a.figures.filter(f => f.source.key === "giving-moves") : [], d = r.a && r.a.figures.find(f => f.source.key === "giving-difference");
+      const signed = c => `${c < 0 ? "-" : c > 0 ? "+" : ""}${usd(Math.abs(c))}`;
+      return !/economy|fatigue|because/.test(JSON.stringify(r.req)) && g.length > 1 && !!d && g.reduce((n, f) => n + f.cents, 0) === d.cents && g.every(f => r.line.includes(f.label) && r.line.includes(signed(f.cents))) && r.a.people.length > 0;
+    };
+    for (const [what, turns] of [["the model adds a cause of its own", [look("giving_change"), story]], ["it looks up retention as well", [look("giving_change"), look("retention"), story]],
+      ["it never looks at the giving change", [look("retention"), story]], ["it steps aside", [() => use("hand_back", { reason: "x" })]]]) {
+      const r = await ask(tok, Q, turns);
+      ok(holds(r), `why giving is down, when ${what}: only the groups that foot to the difference, each with its amount`, [r.line, r.a && r.a.figures.map(f => [f.label, f.cents])]);
+    }
+    ok(["Why is giving down this year?", "why are donations down", "How come our giving is down compared to last year?", "Why has giving dropped?"].every(asksWhy)
+      && !["Why is Marguerite's giving down?", "Why is giving to the Scholarship Fund down?", "Why was giving down in 2024?", "Is giving down this year?"].some(asksWhy), "the plain question is told from one about a person, a fund or another year");
+  }
+
+  // Nor may it give one for a person or a gift: what changed is their own gifts, and Steward can't see why.
+  {
+    const person = id => () => use("person", { id }), CAN = "Steward can't see why; here's what changed.";
+    const story = (ids = [], step = "none") => () => reply({ sentence: "That is probably because of knee surgery and a falling out with the board.", person_ids: ids, next_step: { kind: step, person_ids: ids, about: "her falling out with the board" } });
+    const clean = r => !/surgery|falling out|because|probably/i.test(JSON.stringify([r.line, r.a, (r.req.proposal || {}).items]));
+    // Every amount said is theirs, each gift has its day, and the three figures open and foot.
+    const holds = async (r, id) => {
+      const p = w.people.find(x => x.id === id), now = T.gave(p, cur), then = T.gave(p, stretch), gs = p.gifts.filter(g => T.gaveIn({ gifts: [g] }, cur) || T.gaveIn({ gifts: [g] }, stretch));
+      const figs = r.a ? r.a.figures.filter(f => f.source.params.donor === id) : [], opened = await Promise.all(figs.map(f => api("GET", `/figures/${f.source.key}/rows?${new URLSearchParams(f.source.params)}`, tok)));
+      return clean(r) && !/couldn't answer/.test(r.req.spoke) && r.line.startsWith(CAN) && r.line.includes(`${p.name} gave ${now ? usd(now) : "nothing"} from `) && r.line.includes(`against ${then ? usd(then) : "nothing"} from `) && (now === then || r.line.includes(`: ${usd(Math.abs(now - then))} ${now < then ? "less" : "more"}.`))
+        && gs.every(g => r.line.includes(`${usd(g.cents)} on ${day(g.date)}`)) && JSON.stringify(figs.map(f => f.cents)) === JSON.stringify([now, then, now - then]) && opened.every((o, i) => o.body.cents === figs[i].cents);
+    };
+    const Q = "Why is Marguerite giving less?", mw = "d_ag_mw", told = r => [r.line, r.a && r.a.figures.map(f => [f.label, f.cents])];
+    for (const [what, turns] of [["the model gives a cause of its own", [person(mw), story([mw], "draft")]], ["it answers with everyone's groups", [() => use("reasons", { topic: "giving_change" }), story()]], ["it looks at someone else", [person("d_ag_dw"), story(["d_ag_dw"])]],
+      ["it steps aside", [() => use("hand_back", { reason: "x" })]], ["the model can't be reached", ["fail", "fail"]]]) {
+      const r = await ask(tok, Q, turns);
+      ok(await holds(r, mw) && same(r.a.people.map(p => p.donorId), [mw]), `why one person gives less, when ${what}: their gifts, amounts and days, and no cause`, told(r));
+    }
+    ok(await holds(await ask(tok, "how come violetta marsden gives less now", [story()]), "d_ag_vm"), "asked why someone gives less who gives more: it says more, and by how much");
+    const fam = await ask(tok, "Why did the Halvorsens stop?", [story()]);
+    ok(await holds(fam, "d_ag_ah") && await holds(fam, "d_ag_bh") && fam.a.people.length === 2, "a family: each of them, on their own gifts", told(fam));
+    const then = await ask(tok, "When did Theodora Swale last give?", [person("d_ag_ts"), () => reply({ sentence: "Here is Theodora Swale.", person_ids: ["d_ag_ts"] })]);
+    ok(await holds(await ask(tok, "Why is she giving less?", [person("d_ag_ts"), story(["d_ag_ts"])], { followsId: then.req.id }), "d_ag_ts"), "\"she\" is who the conversation is about");
+
+    const g = await ask(tok, "Why did we get the $11,000 gift?", [story()]);
+    ok(await holds(g, "d_ag_jc"), "one gift, named by its amount: whose it is and what changed", told(g));
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,created_by,created_by_name) VALUES ('g_ag_rf',$1,'d_ag_ra',-400,$2,'Cash','g_d_ag_ra_1','system:test','test')`, [FX.ORG, w.today]);
+    const rf = await ask(tok, "Why was Rufus Alder's $1,000 gift refunded?", [story(["d_ag_ra"])]);
+    ok(clean(rf) && rf.line.includes("Rufus Alder gave $600 from ") && rf.line.includes(`$400 refunded on ${day(w.today)}`) && rf.line.includes("$1,000 on "), "a refund: the gift, the refund, its day, and the total net of it", [rf.status, rf.req.lines, rf.calls.length]);
+    await q("DELETE FROM gifts WHERE id='g_ag_rf' AND org_id=$1", [FX.ORG]);
+    const lost = await ask(tok, "Why was that gift so small?", [story()]);
+    ok(clean(lost) && /can't tell which gift/.test(lost.line), "a gift nobody could place: it says so, and gives no cause", lost.line);
+
+    await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES ('d_ag_mf',$1,'Marguerite Fenn','mfenn@example.org','active','["donor"]'::jsonb,'system:test','test')`, [FX.ORG]);
+    const two = await ask(tok, Q, [person(mw), story([mw])]);
+    ok(clean(two) && two.a && same(two.a.choices.map(c => c.label), ["Marguerite Whitlock", "Marguerite Fenn"]) && !two.a.people.length, "two people it could be: she is asked which, never guessed for", two.a);
+    ok(two.a && await holds(await ask(tok, two.a.choices.find(c => /Whitlock/.test(c.label)).ask, [story()]), mw), "and the choice she presses answers about that person");
+    await q("DELETE FROM donors WHERE id='d_ag_mf' AND org_id=$1", [FX.ORG]);
+
+    // Someone who sees only the people assigned to them: the same words from the record, and nobody else's giving.
+    await q("UPDATE donors SET assigned_to='u_agent_staff' WHERE org_id=$1 AND id=$2", [FX.ORG, mw]); await q("UPDATE users SET sees='assigned' WHERE id='u_agent_staff'");
+    const st = await login(FX.STAFF), mine = await ask(st, Q, [person(mw), story([mw])]), other = await ask(st, "Why did Anders Halvorsen stop?", [story()]);
+    ok(clean(mine) && mine.line.startsWith(CAN) && mine.line.includes("gave $1,800 from ") && mine.line.includes("against $2,400 from ") && mine.a.people.length === 1, "an officer with a portfolio: their own person", mine.line);
+    ok(!/600/.test(JSON.stringify(other.req)), "and not someone outside it", other.line);
+    await q("UPDATE donors SET assigned_to=NULL WHERE org_id=$1 AND id=$2", [FX.ORG, mw]); await q("UPDATE users SET sees='everyone' WHERE id='u_agent_staff'");
+
+    const WP = require("../server/atlas/agent/whyPerson"), names = (text, ...ns) => WP.namedIn(ns.map(name => ({ name })), WP.nameTokens(text)).map(x => x.person.name);
+    ok(!names("Why is giving to the Scholarship Fund down?", "Scholarship Alumni Circle").length && !names("Why did donors in Lexington stop?", "Lexington Rotary Club").length && !names("Why has June been so slow?", "June Carter").length
+      && same(names("Why did Marguerite Whitlock stop?", "Marguerite Whitlock", "Desmond Whitlock"), ["Marguerite Whitlock"]) && same(names("why did hayes' giving drop", "Orla Hayes", "Huey Long"), ["Orla Hayes"])
+      && same(names("Why did First Baptist Church stop?", "First Baptist Church", "First Methodist Church"), ["First Baptist Church"]), "a fund, a place or a month is not a person, and a full name is only its own");
+  }
+
+  console.log("§6 the terms and the setting");
+  {
+    const { ATLAS_TERMS } = await import("../shared/atlasTerms.js");
+    for (const t of ATLAS_TERMS) ok(typeof require(path.join(ROOT, "shared/numbers", t.by[0]))[t.by[1]] !== "undefined", `"${t.term}" is worked out by shared/numbers/${t.by[0]}.js ${t.by[1]}`);
+    const r = await api("GET", "/atlas/agent/terms", tok);
+    ok(r.body.terms.length === ATLAS_TERMS.length && r.body.agent.on === true, "Settings > Atlas reads the same list", r.body);
+    const R = require("../server/atlas/agent/settingsRoutes"), f = () => {};
+    let threw = ""; try { R.mount({ query: f, run: f, wrap: x => x, requireAuth: f, agentGate: f }); } catch (e) { threw = e.message; }
+    ok(/needs checkWriteAccess/.test(threw), "the settings routes do not mount without the write gate", threw);
+    ok((await api("POST", "/atlas/agent/setting", staff, { on: false })).status === 403, "only an admin changes the setting");
+    await q("UPDATE orgs SET atlas_agent=NULL WHERE id=$1", [FX.ORG]);
+    const d = await api("GET", "/atlas/agent/terms", tok), p = await api("POST", "/atlas/agent/setting", tok, { on: true });
+    ok(d.body.agent.on === false && p.status === 403, "unset, an ordinary organization has it off and can't turn it on itself", [d.body.agent, p.status]);
+  }
+
+  console.log("§7 Jarvis, 16 December, on the walk org's rows");
+  {
+    const WALK = require("./atlas-eval/walk-fixture"), k = await WALK.build(), t = k.truth, wt = await login(WALK.ADMIN);
+    const fig = (name, o = {}) => use("figure", { name, period: "this_year", from: "", to: "", compare_with_last_year: false, group_by: "none", fund: "", campaign: "", event: "", top: 0, ...o });
+    const refs = x => results(x).flatMap(r => [...(r.figures || []), ...(r.open_pledges && r.open_pledges.figure ? [r.open_pledges.figure] : [])]).map(f => f.ref);
+    const money = c => `$${(c / 100).toLocaleString("en-US", c % 100 ? { minimumFractionDigits: 2 } : {})}`;
+    const fin = (await api("GET", "/finance/summary?yearMode=fiscal", wt)).body;
+    const all = await ask(wt, "What is the total giving of all time in this organization?", [() => fig("raised", { period: "all_time" }), () => reply({ sentence: `You have raised ${money(t.allTime)} in all.` })]);
+    const f1 = all.a && all.a.figures[0];
+    ok(f1 && f1.cents === t.allTime && f1.cents === Math.round(fin.giftHistoryTotal * 100) && /^All time, to /.test(f1.period) && /refunds taken off.*Finance's All gifts on file/i.test(f1.basis), "all time is Finance's All gifts on file, and says so, though the model pointed at no figure", all.a);
+    if (t.fy.from === "2026-07-01") {
+      const so = await ask(wt, "How much money came in between July 1, 2026 and today?", [() => fig("raised", { period: "dates", from: "2026-07-01", to: k.today }), x => reply({ sentence: "That came in.", figure_refs: refs(x) })]), f = so.a && so.a.figures[0];
+      ok(f && f.cents === t.between("2026-07-01", k.today) && f.cents === fin.basis.fundraisingCents && /Fundraising on Finance/.test(f.basis) && /^Jul 1, 2026 to /.test(f.period) && !/\d{4}-\d\d/.test(f.label), "since July 1 is Finance's Fundraising figure, named, its days in words", so.a);
+    }
+    const one = await ask(wt, "How much did we raise on December 15, 2026?", [() => fig("raised", { period: "dates", from: "2026-12-15", to: "2026-12-15" }), x => reply({ sentence: "That day.", figure_refs: refs(x) })]), f3 = one.a && one.a.figures[0];
+    ok(f3 && f3.cents === t.between("2026-12-15", "2026-12-15") && f3.period === "Dec 15, 2026" && /refunds taken off/.test(f3.basis), "one day is net of its refund, and says the day", one.a);
+    const ruf = await ask(wt, "How much is left on Rufus Tallgrass's pledges?", [() => use("person", { id: t.rufus.id }), () => reply({ sentence: `${money(t.left)} is left.`, person_ids: [t.rufus.id] })]);
+    ok(ruf.a && ruf.a.figures.some(f => f.cents === t.left && f.source.key === "pledges-open" && /^As of today/.test(f.period)), "what is left on a person's pledges, opening the pledges", ruf.a || ruf.line);
+    const mon = await ask(wt, "How many monthly donors do we have and how much do they give?", [() => [fig("recurring_donors"), fig("recurring_monthly_value")], x => reply({ sentence: "Here they are.", figure_refs: refs(x) })]), m = mon.a ? mon.a.figures : [];
+    ok(m.length === 2 && m[0].count === t.monthly.people && m[1].cents === t.monthly.cents, "the monthly donors are the people whose plans are the money beside them", m);
+    const top = await ask(wt, "Who are our top 5 donors?", [() => find({ limit: 5 }), x => reply({ sentence: "Your top five.", person_ids: results(x)[0].people.map(p => p.id) })]);
+    ok(top.a && JSON.stringify(top.a.people.map(p => [p.name, p.life.cents])) === JSON.stringify(t.top.map(p => [p.name, p.cents])) && /Lifetime is every gift on file.*filed as more than one record is shown once/.test(top.a.basis || ""), "the top five: each person once, their records added up, and the basis said", top.a && [top.a.people.map(p => [p.name, p.life]), top.a.basis]);
+    const same5 = await ask(wt, "Who gave the most, ever?", [() => fig("raised", { period: "all_time", top: 5 }), x => reply({ sentence: "These five.", person_ids: results(x)[0].people.map(p => p.id) })]);
+    ok(same5.a && JSON.stringify(same5.a.people.map(p => p.name)) === JSON.stringify(t.top.map(p => p.name)) && /Gave is gifts dated in the period/.test(same5.a.basis || ""), "asked the other way, the same five in the same order, with their basis", same5.a);
+    const ly = await ask(wt, "Give me the LYBUNT list.", [() => find({ filters: [F("status", "is", "lybunt")] }), x => reply({ sentence: "Here they are.", person_ids: results(x)[0].people.map(p => p.id) })]);
+    ok(ly.a && same(ly.a.people.map(p => p.donorId), t.lybunt), "LYBUNT leaves out a gift refunded in full", ly.a && ly.a.people.length);
+    // The thank-you is the older path's. The model's draft is Jarvis's: no amount and no date.
+    const words = "Draft a thank-you to Fenwick Holdings for the $24,000 gift", sept = t.big[0], long = new Date(`${sept}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    plain = { atlas_read: { steps: [{ kind: "draft_email", who: "Fenwick Holdings", words }] }, atlas_draft: { subject: "Thank you", body: "Dear Fenwick,\n\nThank you for your generous gift. Your 98 gifts mean a great deal.\n\nWith gratitude," } };
+    const dr = (((await ask(wt, words, [])).req.proposal || {}).items || []).find(i => i.kind === "draft");
+    ok(dr && dr.donorId === t.fenwick.id && dr.body.includes("$24,000") && dr.body.includes(long), "a thank-you for a gift she named names it, its amount and its day", dr);
+    plain = {};
+    await WALK.clear();
+  }
+
+  await FX.clear();
+  await closeDb();
+  mock.close();
+  console.log(`\natlas-agent-ground: ${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch(async e => { console.error("SUITE ERROR", e); await closeDb().catch(() => {}); process.exit(1); });

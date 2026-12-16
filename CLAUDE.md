@@ -19,7 +19,7 @@ Dashboards folded into Reports and Donor Portal is hidden from the CRM: hidden, 
 - Frontend: React 18 + Vite, deployed on Vercel. Backend: Node + Express (`server.js`,
   `db.js`, `routes/`, `server/<domain>/`, `shared/`), deployed on Railway. Database: PostgreSQL.
 - Email through Resend. Donations through Stripe Connect Express. Platform billing is a
-  separate Stripe client. AI through the Anthropic SDK, for narrow tasks only (no chat).
+  separate Stripe client. AI through the Anthropic SDK: Atlas is the one conversational agent; everything else stays a narrow task.
 - App: https://www.stewardapp.dev · API: https://nonprofit-erp-production.up.railway.app
 - Repo: github.com/jonnycodes420/nonprofit-erp · the demo is Harborlight Youth Collective,
   director@harborlight.demo (`org_b72demo`), seeded only by `scripts/ci/seed-demo.js`
