@@ -25,6 +25,9 @@
 //   · a $0 row is not a line;
 //   · each line says what it is (`kind`), what was received for it (`goodsCents`, `goods`) and,
 //     for a refund, the day of the gift it refunds (`ofDate`).
+// YEAREND-1b, the same: a gift of property (in-kind, stock) is a line that describes it, as its receipt does
+// (receiptParts.js nonCash), with no value and nothing in either total: the donor determines the value (IRS Pub 1771).
+// One that went back is not a line; `propertyIds` is every row of property, on a line or not, for the books.
 const { toCents, toDollars } = require("../money/cents");
 const { giftDeductibleCents, giftFmvCents, netDeductibleCents } = require("../../shared/numbers/deductible");
 
@@ -35,6 +38,13 @@ const day = d => (d ? String(d).slice(0, 10) : "");
 // matching credit rows: they are recognition, not money this person gave, and
 // a tax statement must not print them. A single gift receipt passes nothing.
 const { CREDIT_TYPES, isCredit } = require("../money/creditTypes");
+
+const { add } = require("../../shared/numbers/statementYear");
+const { nonCash, isNonCashGift } = require("./receiptParts");
+// What a statement's lines say about property, to tell whether a paper still says what is on file: no total moves when
+// property changes. `say` writes an entry's civil day the way a stored line has it.
+const propertyKey = (lines, say = d => d) => JSON.stringify((lines || []).filter(l => l.kind === "property")
+  .map(l => [l.date ? say(l.date) : "", l.description || "", l.stock || "", !!l.partReturned, l.giver || ""].join("|")).sort());
 
 // Why a gift row is not on a year's statement, or null when it is.
 function offStatement(g) {
@@ -64,7 +74,9 @@ function statementLines(gifts, { year = false, refunded = null } = {}) {
   }
   const byId = new Map(gifts.map(g => [g.id, g]));
   const parentOf = g => (g.refund_of ? byId.get(g.refund_of) || (refunded && refunded.get(g.refund_of) && refunded.get(g.refund_of).gift) || null : null);
-  const on = gifts.filter(g => cents(g.amount) !== 0 && !offStatement(g) && !(parentOf(g) && offStatement(parentOf(g))));
+  const all = gifts.filter(g => cents(g.amount) !== 0 && !offStatement(g) && !(parentOf(g) && offStatement(parentOf(g))));
+  const isProperty = g => isNonCashGift(parentOf(g) || g);
+  const owned = all.filter(isProperty), on = all.filter(g => !isProperty(g));
   const sorted = on.slice().sort((a, b) => day(a.date).localeCompare(day(b.date)) || String(a.id).localeCompare(String(b.id)));
   const soFar = new Map();   // gift id -> cents refunded before this line
   const refundsOf = new Map();
@@ -88,9 +100,19 @@ function statementLines(gifts, { year = false, refunded = null } = {}) {
       kind: amount < 0 ? "refund" : "gift", ofDate: parent ? day(parent.date) : null,
       goodsCents: goods ? goods.cents : 0, goods: goods ? goods.words : null, goodsTakenOff: !!(goods && goods.takenOff) };
   };
-  const lines = [];
+  const lines = [], onDay = new Map();   // a refund keeps its place under the gift it refunds
+  const headDay = l => onDay.get(l.id) || day(l.date);
+  for (const h of heads) for (const r of refundsOf.get(h.id) || []) onDay.set(r.id, day(h.date));
   for (const h of heads) { lines.push(line(h)); for (const r of refundsOf.get(h.id) || []) lines.push(line(r)); }
-  return totals(lines);
+  for (const g of owned) {
+    const back = add(owned, r => (r.refund_of === g.id ? -cents(r.amount) : 0));
+    if (cents(g.amount) <= back) continue;   // a return, or property that all went back
+    const told = cents(g.quid_pro_quo_value), p = nonCash(g);
+    lines.push({ id: g.id, date: g.date, kind: "property", amountCents: 0, deductibleCents: 0, description: p.description, stock: p.stock && p.stock !== p.description ? p.stock : null,
+      partReturned: back > 0, goodsCents: told > 0 ? told : 0, goods: told > 0 ? String(g.quid_pro_quo_desc || "").trim() || "goods or services" : null });
+  }
+  lines.sort((a, b) => headDay(a).localeCompare(headDay(b)));
+  return { ...totals(lines), propertyIds: owned.map(g => g.id) };
 }
 
 function totals(lines) {
@@ -99,4 +121,4 @@ function totals(lines) {
   return { lines, totalCents, deductibleCents, totalAmount: toDollars(totalCents), totalDeductible: toDollars(deductibleCents) };
 }
 
-module.exports = { statementLines, offStatement, CREDIT_TYPES };
+module.exports = { statementLines, offStatement, propertyKey, CREDIT_TYPES };

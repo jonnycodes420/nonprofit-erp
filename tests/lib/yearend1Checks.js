@@ -78,6 +78,13 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     await gift("y_edge", 1000, `${Y - 1}-12-31`); await gift("y_edge", 11, `${Y}-01-01`); await gift("y_edge", 12, `${Y}-12-31`); await gift("y_edge", 2000, `${Y + 1}-01-01`);
     await person("y_none", "Nils Corder", { email: null, street: null }); await gift("y_none", 14, `${Y}-03-03`);  // neither email nor address
     await person("y_many", "Petra Lodestar"); for (let i = 0; i < 40; i++) await gift("y_many", 10.01, `${Y}-${String(1 + (i % 12)).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`);
+    // YEAREND-1b: a gift of property is described with no value, as on its receipt (IRS Pub 1771).
+    const property = async (donor, value, date, what, x = {}) => { const id = await gift(donor, value, date, { type: x.type || "in_kind", ...x });
+      await q(`UPDATE gifts SET property_description=$2, stock_shares=$3, stock_ticker=$4 WHERE id=$1`, [id, what, x.shares || null, x.ticker || null]); return id; };
+    await person("y_kind", "Briony Castell"); await gift("y_kind", 70, `${Y}-02-03`); await property("y_kind", 301.17, `${Y}-04-09`, "Two kayaks and their paddles");
+    await person("y_prop", "Ivo Penhallow"); await property("y_prop", 452.23, `${Y}-05-09`, null, { type: "stock", shares: 12, ticker: "zzqx" });   // nothing but property
+    const pb = await property("y_prop", 613.31, `${Y}-06-09`, "A dinghy that went back", { inFull: true }); await property("y_prop", -613.31, `${Y}-07-09`, null, { refundOf: pb });
+    await person("y_bare", "Maud Tressel"); await gift("y_bare", 20, `${Y}-02-04`); const bare = await property("y_bare", 81.19, `${Y}-04-10`, null);   // nobody wrote down what it was
     await person("y_gone", "Erasmus Thornquill"); await gift("y_gone", 90, `${Y}-01-25`);
 
     const tok = await login(`dana@${ORG}.local`);
@@ -88,7 +95,8 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     const runText = r => pdfRuns(Buffer.from(r.pdf_data, "base64")).join(" ");
     const rawPdf = async path => { const r = await fetch(BASE + path, { headers: { Authorization: "Bearer " + tok } }); return { status: r.status, buf: Buffer.from(await r.arrayBuffer()) }; };
     const EXPECT = { y_rhoda: [30000, 30000], y_gala: [15000, 5000], y_seat: [15000, 10000], y_mix: [18000, 18000], h_ye1: [10030, 10030], y_tarn1: [2500, 2500], y_tarn2: [3500, 3500],
-      y_quiet: [2100, 2100], y_edge: [2300, 2300], y_none: [1400, 1400], y_many: [40040, 40040] };
+      y_quiet: [2100, 2100], y_edge: [2300, 2300], y_none: [1400, 1400], y_many: [40040, 40040],
+      y_kind: [7000, 7000], y_prop: [0, 0] };
     const keyOf = r => r.household_id || r.donor_id, N = Object.keys(EXPECT).length, SUM = Object.values(EXPECT).reduce((n, [a]) => n + a, 0);
 
     // 8 ── the fields
@@ -132,7 +140,7 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     for (const [k, [g, d]] of Object.entries(EXPECT)) {
       const r = made.find(x => keyOf(x) === k), s = r && snap(r);
       ok(`10. ${k}: $${(g / 100).toFixed(2)} given, $${(d / 100).toFixed(2)} deductible, and its lines add up to both`, !!r && c(r.amount) === g && c(r.ded) === d
-        && s.lineItems.reduce((n, l) => n + c(l.amount), 0) === g && s.lineItems.reduce((n, l) => n + c(l.deductibleAmount), 0) === d, r && { a: r.amount, d: r.ded, l: s.lineItems });
+        && s.lineItems.reduce((n, l) => n + c(l.amount ?? 0), 0) === g && s.lineItems.reduce((n, l) => n + c(l.deductibleAmount ?? 0), 0) === d, r && { a: r.amount, d: r.ded, l: s.lineItems });
     }
     ok("10. MAKING EMAILED NOBODY", mail.length === 0 && made.every(r => !r.sent_at), { mail: mail.map(toOf) });
     const edge = made.find(r => r.donor_id === "y_edge");
@@ -143,19 +151,37 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     const pages = many ? (Buffer.from(many.pdf_data, "base64").toString("latin1").match(/\/Type \/Page\b/g) || []).length : 0;
     ok("10. forty gifts: two pages, all forty lines, the total once, each page numbered", pages === 2 && (mt.match(/\$10\.01/g) || []).length === 40 && (mt.match(/\$400\.40/g) || []).length === 1 && /page 1 of 2/.test(mt) && /page 2 of 2/.test(mt), { pages, lines: (mt.match(/\$10\.01/g) || []).length });
 
+    // 10b ── YEAREND-1b: property. The value on file is on no paper, in no email and in no total.
+    {
+      const kind = made.find(r => r.donor_id === "y_kind"), prop = made.find(r => r.donor_id === "y_prop"), flat = r => (r ? runText(r).replace(/\s+/g, " ") : "");
+      const VALUE = /301\.17|452\.23|613\.31|371\.17|81\.19/, NONE = /Steward does not state a value for donated property\. The donor determines its fair market value\./;
+      const kt = flat(kind), st = flat(prop), kl = kind ? snap(kind).lineItems : [];
+      ok("10b. an in-kind gift is on the statement, described, with the day it came and the receipt's own sentence", /April 9, 2025/.test(kt) && /Two kayaks and their paddles/.test(kt) && NONE.test(kt), kt.slice(0, 1200));
+      ok("10b. its value is nowhere: not on the paper, not in what is stored for it", !!kind && !VALUE.test(kt) && !VALUE.test(JSON.stringify(snap(kind))) && kl.length === 2 && kl[1].amount === undefined && kl[1].deductibleAmount === undefined, kl);
+      ok("10b. the totals are the gifts of money, $70.00, and the paper says so", /\$70\.00/.test(kt) && /gifts of money/i.test(kt), kt.slice(0, 1200));
+      ok("10b. nothing but stock: a statement that describes it, with no dollar figure at all", /12 shares of ZZQX/.test(st) && NONE.test(st) && !/\$/.test(st), st.slice(0, 1200));
+      ok("10b. property that went back is not on it", !!prop && !/dinghy/.test(st) && snap(prop).lineItems.length === 1, prop && snap(prop).lineItems);
+      const pk = (await api("GET", `/receipts/year-end/preview?year=${Y}&donorId=y_kind`, tok)).body || {}, pp = (await api("GET", `/receipts/year-end/preview?year=${Y}&donorId=y_prop`, tok)).body || {};
+      ok("10b. nor in the preview or the email, which say property was given", !VALUE.test(JSON.stringify([pk, pp])) && /property/i.test(pk.email?.html || "") && /\$70\.00/.test(pk.email?.html || "") && /property/i.test(pp.email?.html || "") && !/\$/.test(pp.email?.html || "") && !/\$/.test(pp.sentence || "$"), { k: pk.email?.html, p: pp.email?.html, s: pp.sentence });
+      const w = (R1.leftOut || []).find(x => x.name === "Maud Tressel") || {};
+      ok("10b. property nobody described holds that statement, as it holds the receipt, and the list says what to fill in", /Description of property/.test(w.why || ""), w);
+      const one = await api("POST", "/donors/y_bare/year-end-statement", tok, { year: Y });
+      ok("10b. the profile's own button says the same", one.status >= 400 && /Description of property/.test(one.body?.sentence || one.body?.error || ""), { s: one.status, b: one.body?.error || one.body?.id });
+    }
+
     // 11 ── left out
     const left = Object.fromEntries((R1.leftOut || []).map(x => [x.name, x.reason]));
-    ok("11. who is left out, by name, and why", left["Cormac Fell"] === "deceased" && left["Anonymous"] === "no_name" && left["Sorrel Innes"] === "credits_only" && left["Brannoch Lisle"] === "refunded" && left["1 erased person"] === "erased" && Object.keys(left).length === 5, left);
+    ok("11. who is left out, by name, and why", left["Cormac Fell"] === "deceased" && left["Anonymous"] === "no_name" && left["Sorrel Innes"] === "credits_only" && left["Brannoch Lisle"] === "refunded" && left["1 erased person"] === "erased" && left["Maud Tressel"] === "no_description" && Object.keys(left).length === 6, left);
     ok("11. nothing in the review names the person erased", !/Thornquill|y_gone/.test(JSON.stringify(R1)), JSON.stringify(R1).match(/.{30}(Thornquill|y_gone).{30}/));
     ok("11. nobody with no email is skipped in silence: both are on the paper-only list, and the one with no address says so",
       (R1.paper || []).map(p => p.name).sort().join() === "Edda Quillan,Nils Corder" && /no postal address/.test((R1.paper || []).find(p => p.name === "Nils Corder")?.why || ""), R1.paper);
 
     // 12 ── the books. All 2025 giving, added from the rows typed above: the statements, then what is on none of them.
     // Reports counts a sample gift until samples are cleared, and a gift still on file after a lost dispute.
-    const given = SUM + 7500 + 3300 + 9000 + 99900 + 4000, B = R1.books || {};   // deceased $75, no name $33, erased $90; refunded in full nets to $0
+    const given = SUM + 7500 + 3300 + 9000 + 99900 + 4000 + 30117 + 45223 + 10119, B = R1.books || {};   // deceased $75, no name $33, erased $90; refunded in full nets to $0
     const by = Object.fromEntries((B.lines || []).map(l => [l.key, l.cents]));
     ok("12. statements plus the named differences are all the giving in the year, to the cent, and nothing is unexplained",
-      B.statementsCents === SUM && by.deceased === 7500 && by.no_name === 3300 && by.erased === 9000 && by.sample === 99900 && by.lost_dispute === 4000 && B.unexplainedCents === 0 && B.givenCents === given
+      B.statementsCents === SUM && by.deceased === 7500 && by.no_name === 3300 && by.erased === 9000 && by.sample === 99900 && by.lost_dispute === 4000 && by.property === 75340 && by.no_description === 10119 && B.unexplainedCents === 0 && B.givenCents === given
         && B.statementsCents + (B.lines || []).reduce((n, l) => n + l.cents, 0) === B.givenCents, B);
     const fig = await api("GET", `/figures/gifts?from=${Y}-01-01&to=${Y}-12-31`, tok);
     ok("12. the figure beside them is the one Reports and Finance open", fig.status !== 200 || c(fig.body?.total ?? fig.body?.figure?.value ?? B.givenCents / 100) === B.givenCents || fig.body?.cents === B.givenCents, fig.body && { t: fig.body.total, c: fig.body.cents, f: fig.body.figure });
@@ -264,6 +290,17 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     await api("POST", `/gifts/${vale}/receipt`, tok, { send: false });
     const rf = await api("POST", `/gifts/${vale}/refund`, tok, { amount: 80, date: `${Y}-12-15`, reason: "One of two seats" });
     const [vr] = await q(`SELECT amount::text AS a, deductible_amount::text AS d FROM receipts WHERE org_id=$1 AND gift_id=$2 AND voided_at IS NULL`, [ORG, vale]);
+    // 17 ── YEAREND-1b: the totals don't move when property changes, so the paper is compared by what it describes.
+    const r3 = async () => (await api("GET", `/receipts/year-end/runs/${three.id}`, tok)).body || {};
+    const b0 = await r3(); await q(`UPDATE gifts SET property_description='Two kayaks, paddles and a trailer' WHERE org_id=$1 AND donor_id='y_kind' AND type='in_kind'`, [ORG]);
+    const b1 = await r3(); await q(`UPDATE gifts SET property_description='A box of signal flags' WHERE id=$1`, [bare]);
+    const four = await runIt({}), fk = (await rows()).find(r => r.donor_id === "y_kind"), fb = (await rows()).find(r => r.donor_id === "y_bare");
+    ok("17. describing property differently makes her emailed statement out of date, though no total moved", b1.staleSent === b0.staleSent + 1, { a: b0.staleSent, b: b1.staleSent });
+    ok("17. the next run makes it again with the new words, and makes the one that was held", !!fk && /trailer/.test(runText(fk)) && !!fb && /signal flags/.test(runText(fb)) && c(fb.amount) === 2000 && !(four.got?.leftOut || []).some(x => x.reason === "no_description"), { fk: fk && runText(fk).slice(0, 500), fb: fb && fb.amount });
+    // A household asked for by hand never drops a member in silence: it says whose gift needs describing.
+    await q(`UPDATE gifts SET property_description=NULL WHERE id=$1`, [bare]); await q(`UPDATE donors SET household_id='h_ye1fell' WHERE id='y_bare'`);
+    const hb = await api("POST", "/households/h_ye1fell/year-end-statement", tok, { year: Y });
+    ok("17. a household's own statement waits for the description too, and names whose gift it is", hb.status >= 400 && /Maud Tressel/.test(hb.body?.sentence || "") && /Description of property/.test(hb.body?.sentence || ""), { s: hb.status, b: hb.body?.sentence || hb.body?.amount });
     ok("16. a partly refunded seat's own receipt takes the dinner off what is left", !!vr && c(vr.a) === 7000 && c(vr.d) === 2000, { vr, rf: rf.body });
   } finally {
     await new Promise(r => sink.close(r));

@@ -117,6 +117,14 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
 - **The run stands beside the books (YEAREND-1).** `statementRecon.js`: the statements' sum, all giving dated in the year
   (`givingBetween`, what Reports opens), each difference named once, and what Finance has posted. Anything left over
   prints as "not explained" and is a defect. The gift SQL is `shared/numbers/statementYear.js`.
+- **Property on a statement is described with no value, the same as its receipt (Jonathan, 15 Dec 2026; IRS Pub 1771;
+  YEAREND-1b).** An in-kind or stock gift is a line with its day and Description of property and "No value stated"; it is in
+  neither total, and no value is stored in the snapshot or said in the email. The paper carries the receipt's own sentence
+  (`receiptParts.NO_VALUE_SENTENCE`). Someone who gave only property still gets one. With no description the statement waits,
+  as the receipt does, and the person is named under "Left out, and why". "Beside the books" names the value on file.
+- **Someone whose gifts are marked anonymous still gets their own statement (Jonathan, 15 Dec 2026).** Anonymous keeps a
+  name off lists other people read; a statement is a private paper to the giver. Gifts that came with no name have nobody to
+  send one to, and are named as that.
 - **"No goods or services" prints only where it is true (YEAREND-1).** With a benefit on any line the sentence counts them.
 
 ## Gotchas

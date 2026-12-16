@@ -126,6 +126,12 @@
    "cause": "Browser check W-1204-Session-S4 read the list's text before it rendered; needs a wait on the list (1 retry-only pass in the 14 days to Dec 7)",
    "added": "2026-12-07",
    "until": "2026-12-21"
+  },
+  {
+   "suite": "ci-speed1-affected",
+   "cause": "§3 'both took a slot at once' gives each run 1,500 ms from spawn, but affected.js reads every suite and builds its plan before it asks for a slot, about 1.2 to 1.7 s alone on a Mac. On #761 (run 49695330883, shard 3) both runs took slots together and only the limit was missed: 1,658 and 1,665 ms, then 1,714 and 1,683 ms on the retry; neither waited on the other. Fix: compare the two slot times or read 'after Ns', not time since spawn",
+   "added": "2026-12-15",
+   "until": "2026-12-29"
   }
  ]
 }
