@@ -14,7 +14,7 @@
 "use strict";
 const { COUNTED } = require("../../shared/numbers/giftCount");
 const { AWAITING } = require("../../shared/numbers/thanks");
-const { OWED, OPEN_THANKS } = require("../../shared/numbers/mayAsk");   // HONEST-15: the gifts that hold an ask, so this line and an ask never stand together
+const { OWED } = require("../../shared/numbers/mayAsk");   // HONEST-15: the gifts that hold an ask, so this line and an ask never stand together
 const { ORG_TODAY } = require("../../shared/numbers/scheduled");
 // POLISH-15 item 6: the gift has an open thank-you task (thankYouOnce.js stamps it with thanks_gift_id).
 const OPEN_THANK_TASK = g => `EXISTS (SELECT 1 FROM tasks tt WHERE tt.org_id = ${g}.org_id AND tt.thanks_gift_id = ${g}.id AND tt.done = 0 AND tt.voided_at IS NULL)`;
@@ -28,12 +28,11 @@ const OPEN_THANK_TASK = g => `EXISTS (SELECT 1 FROM tasks tt WHERE tt.org_id = $
 async function afterMove(query, orgId, ids, selfId = null) {
   if (!ids || !ids.length) return null;
   const rows = await query(
-    `WITH ${OPEN_THANKS}
-     SELECT g.id, g.donor_id, gd.name AS giver, LEFT(g.date,10) AS date, ROUND(g.amount*100)::bigint AS cents, ${AWAITING("g")} AS awaiting, (gd.deceased IS NOT TRUE AND ${OWED("g", "gd")}) AS owed, g.date > ${ORG_TODAY("g")} AS ahead, (g.is_sample IS TRUE OR gd.is_sample IS TRUE) AS sample,
+    `SELECT g.id, g.donor_id, gd.name AS giver, LEFT(g.date,10) AS date, ROUND(g.amount*100)::bigint AS cents, ${AWAITING("g")} AS awaiting, (gd.deceased IS NOT TRUE AND ${OWED("g", "gd")}) AS owed, ${ORG_TODAY("g")} AS today, (g.is_sample IS TRUE OR gd.is_sample IS TRUE) AS sample,
             ${OPEN_THANK_TASK("g")} AS open_task
        FROM gifts g JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id AND gd.deleted_at IS NULL AND gd.erased_at IS NULL   -- SAFE-7: nor an erased one's; ONE-MOVE-1: a trashed person's gifts drive no step
       WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${COUNTED("g")} AND g.date IS NOT NULL
-      ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, orgId, orgId, await require("../../shared/numbers/stewardStart").stewardStartFor(query, orgId), orgId, ids]);
+      ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [await require("../../shared/numbers/stewardStart").stewardStartFor(query, orgId), orgId, orgId, ids]);
   if (!rows.length) return null;
   const last = rows[0];
   // POLISH-15 item 6 (W-1127-Settings-01): the profile's rail lists the open thank-you task, which
@@ -55,7 +54,7 @@ async function afterMove(query, orgId, ids, selfId = null) {
   const waiting = allWaiting.filter(r => !yearBefore || String(r.date) >= yearBefore).reverse();
   return words({ giftId: pick.id, giverId: pick.donor_id, giver: pick.giver || null, date: pick.date, cents: Number(pick.cents),
     nth: pick === last ? rows.length : 0, awaiting: pick.owed === true,
-    unlogged: pick.owed !== true && pick.awaiting === true ? (pick.ahead === true ? "ahead" : pick.sample === true ? "sample" : "before") : null,
+    unlogged: pick.owed !== true && pick.awaiting === true ? (String(pick.date) > pick.today ? "ahead" : pick.sample === true ? "sample" : "before") : null,
     waitingGifts: waiting.map(r => ({ giftId: r.id, cents: Number(r.cents), date: r.date })), olderWaiting: allWaiting.length - waiting.length });
 }
 

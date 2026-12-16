@@ -11,7 +11,7 @@
 //   null      they may be asked.
 //
 // OWED is the gift that holds the ask: one WAITING counts (dated since the org started with Steward), or one from
-// before that day with an open thank-you task or draft, because then Steward itself is asking for it. Other older
+// before that day with a thank-you draft open (Home lists it as ready), because then Steward itself is asking for it. Other older
 // gifts are history: Home and Acknowledgments wait for no thanks for them, and neither does this.
 // The profile's "thank them" line (server/insights/afterMove.js) reads OWED too, so it never stands beside an ask.
 //
@@ -46,15 +46,10 @@ const NOTE_WHY = `Their first gift is thanked and under ${SECOND_ASK_DAYS} days 
 const noAskYet = hold => ({ askCents: null, noAsk: true, hold, sentence: HOLD_WORDS[hold], monthly: false });
 
 // ── THE ONE READ ───────────────────────────────────────────────────────────
-// SQL: the gifts Steward is asking to be thanked now (an open task or draft), read once per query: WITH ${OPEN_THANKS}, three org ids.
-const OPEN_THANKS = `open_thanks AS (
-  SELECT thanks_gift_id AS id FROM tasks WHERE org_id = ? AND thanks_gift_id IS NOT NULL AND done = 0 AND voided_at IS NULL
-  UNION SELECT gift_id FROM thank_you_drafts WHERE org_id = ? AND gift_id IS NOT NULL AND sent_at IS NULL AND skipped_at IS NULL
-  UNION SELECT unnest(also_gift_ids) FROM thank_you_drafts WHERE org_id = ? AND sent_at IS NULL AND skipped_at IS NULL)`;
-// SQL: gift `g` of person `d` is owed a thank-you, in a query that starts WITH OPEN_THANKS; one bound `since`, as in WAITING.
+// SQL: gift `g` of person `d` is owed a thank-you. Two bound values: the start day (WAITING's `since`), then the org id.
 function OWED(g = "g", d = "d") {
-  const { WAITING, EVER } = require("./thankBacklog");
-  return `(${WAITING(g, d)} OR (${g}.id IN (SELECT id FROM open_thanks) AND ${WAITING(g, d, `'${EVER}'`)}))`;
+  const { WAITING, DRAFTED_IDS, EVER } = require("./thankBacklog");
+  return `(${WAITING(g, d)} OR (${g}.id IN (${DRAFTED_IDS}) AND ${WAITING(g, d, `'${EVER}'`)}))`;
 }
 
 // donorId -> "thank" | "wait", for the people held today (a person who may be asked is not in the map).
@@ -66,8 +61,7 @@ async function heldFor(query, orgId, donorIds, today, since) {
   if (!ids.length) return out;
   const { COUNTED } = require("./giftCount");
   const rows = await query(
-    `WITH ${OPEN_THANKS},
-          asked AS (SELECT id, NULLIF(household_id, '') AS hh FROM donors WHERE org_id = ? AND id = ANY(?::text[])),
+    `WITH asked AS (SELECT id, NULLIF(household_id, '') AS hh FROM donors WHERE org_id = ? AND id = ANY(?::text[])),
           unit AS (SELECT a.id AS asked_id, d.id, d.deceased, d.imported_import_id, d.imported_total
                      FROM asked a JOIN donors d ON d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
                       AND (d.id = a.id OR (a.hh IS NOT NULL AND d.household_id = a.hh)))
@@ -79,7 +73,7 @@ async function heldFor(query, orgId, donorIds, today, since) {
        FROM unit u
        LEFT JOIN donors gd ON gd.id = u.id AND gd.org_id = ?
        LEFT JOIN gifts g ON g.donor_id = u.id AND g.org_id = gd.org_id AND COALESCE(g.is_sample, false) = false
-      GROUP BY u.asked_id`, [orgId, orgId, orgId, orgId, ids, orgId, since, orgId]);
+      GROUP BY u.asked_id`, [orgId, ids, orgId, since, orgId, orgId]);
   for (const r of rows) {
     const h = askHold({ waiting: r.waiting, gifts: r.gifts, firstGift: r.first, stated: r.stated === true }, today);
     if (h) out.set(r.id, h);
@@ -115,13 +109,12 @@ async function owedFor(query, orgId, donorIds, today = null) {
   const { AMOUNT } = require("./thankBacklog");
   const G = await import("../greeting.js");
   const rows = await query(
-    `WITH ${OPEN_THANKS}
-     SELECT a.id AS asked_id, g.id, g.donor_id, d.name, d.kind, d.salutation, d.contact_name, d.spouse_name, d.email, LEFT(g.date::text, 10) AS date, ROUND(${AMOUNT("g")} * 100)::float8 AS cents
+    `SELECT a.id AS asked_id, g.id, g.donor_id, d.name, d.kind, d.salutation, d.contact_name, d.spouse_name, d.email, LEFT(g.date::text, 10) AS date, ROUND(${AMOUNT("g")} * 100)::float8 AS cents
        FROM donors a
        JOIN donors d ON d.org_id = a.org_id AND d.deceased IS NOT TRUE AND (d.id = a.id OR (NULLIF(a.household_id, '') IS NOT NULL AND d.household_id = a.household_id))
        JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id
-      WHERE a.org_id = ? AND a.id = ANY(?::text[]) AND ${OWED("g", "d")}
-      ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, orgId, orgId, orgId, ids, await sinceOf(query, orgId)]);
+      WHERE a.org_id = ? AND a.id = ANY(?::text[]) AND d.erased_at IS NULL AND ${OWED("g", "d")}
+      ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, await sinceOf(query, orgId), orgId]);
   for (const r of rows) out.get(r.asked_id).gifts.push({ id: r.id, donorId: r.donor_id, giver: r.name, cents: r.cents, date: r.date,
     greet: G.greetingLine({ name: r.name, kind: r.kind, salutation: r.salutation, contactName: r.contact_name, spouseName: r.spouse_name }, { word: "Hi", punct: "" }) });
   for (const [id, o] of out) if (o.hold === "thank" && !o.gifts.length) out.delete(id);
@@ -132,10 +125,9 @@ async function owedFor(query, orgId, donorIds, today = null) {
 async function waitingGifts(query, orgId) {
   const { AMOUNT } = require("./thankBacklog");
   const rows = await query(
-    `WITH ${OPEN_THANKS}
-     SELECT g.id, ROUND(${AMOUNT("g")} * 100)::float8 AS cents FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND COALESCE(g.is_sample, false) = false AND ${OWED("g", "d")}`, [orgId, orgId, orgId, orgId, await sinceOf(query, orgId)]);
+    `SELECT g.id, ROUND(${AMOUNT("g")} * 100)::float8 AS cents FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = ? AND COALESCE(g.is_sample, false) = false AND ${OWED("g", "d")}`, [orgId, await sinceOf(query, orgId), orgId]);
   return new Map(rows.map(r => [r.id, r.cents]));
 }
 
-module.exports = { OWED, OPEN_THANKS, waitingGifts, SECOND_ASK_DAYS, askHold, mayAsk, noAskYet, HOLD_WORDS, NOTE_WHY, heldFor, holdsFor, owedFor };
+module.exports = { OWED, waitingGifts, SECOND_ASK_DAYS, askHold, mayAsk, noAskYet, HOLD_WORDS, NOTE_WHY, heldFor, holdsFor, owedFor };
