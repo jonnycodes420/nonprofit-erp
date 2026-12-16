@@ -102,7 +102,7 @@ async function fingerprint(orgId) {
   const [f] = await query(`SELECT
       (SELECT COUNT(*)::text || ':' || COALESCE(SUM(amount),0)::text || ':' || COALESCE(MAX(created_at)::text,'')
               -- HONEST-15: a thank-you marked (or taken back) changes who may be asked
-              || ':' || COUNT(thanked_at)::text || ':' || COALESCE(MAX(thanked_at)::text,'') || ':' || COUNT(*) FILTER (WHERE acknowledgement_sent)::text FROM gifts WHERE org_id=?) AS g,
+              || ':' || COUNT(thanked_at)::text || ':' || COALESCE(MAX(thanked_at)::text,'') FROM gifts WHERE org_id=?) AS g,
       (SELECT COUNT(*)::text || ':' || COALESCE(MAX(updated_at)::text,'') FROM pledges WHERE org_id=?) AS p,
       -- ONE-MOVE-1: a person moved to the trash (or back) changes the answer, whatever updated_at says; ERASE-2: so does an erasure
       (SELECT COUNT(*)::text || ':' || COALESCE(MAX(updated_at)::text,'') || ':' || COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)::text || ':' || COUNT(erased_at)::text FROM donors WHERE org_id=?) AS d,
