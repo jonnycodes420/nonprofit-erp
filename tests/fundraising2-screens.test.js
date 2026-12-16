@@ -180,6 +180,7 @@ async function main() {
     const [rowan, sage] = [await mk("Rowan Fernhill"), await mk("Sage Fernhill")];
     const hh = await api("POST", "/households", tok2, { name: "The Fernhill Household", memberIds: [rowan, sage], primaryDonorId: rowan });
     const gave = (await api("POST", `/donors/${rowan}/gifts`, tok2, { amount: 500, date: civilPlusDays(-100), paymentMethod: "Check" })).status;   // a giving unit Home reads
+    await q(`UPDATE gifts SET thanked_at=NOW() WHERE donor_id=$1`, [rowan]);   // HONEST-15: the pledge card comes once the gift is thanked
     const pR = await api("POST", `/donors/${rowan}/pledges`, tok2, { amount: 20000, dueDate: civilPlusDays(30), frequency: "yearly", installmentCount: 3 });
     const pS = await api("POST", `/donors/${sage}/pledges`, tok2, { amount: 400, dueDate: civilPlusDays(45) });
     ok("§4b the couple, their household, a gift and both pledges are recorded", hh.status === 201 && gave === 201 && pR.status === 201 && pS.status === 201
