@@ -31,7 +31,7 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   // HONEST-15 item 1: a gift of theirs waits for a thank-you, so that is the move: the profile's thank-you line says it
   // (afterMove), read from the rows now. Inside the ninety days after a thanked first gift, only a move that asks nothing stands.
   if (move) {
-    const hold = (await require("./askHolds").holdsFor(query, orgId, [d.id], asOf)).get(d.id) || null;
+    const hold = (await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, [d.id], asOf)).get(d.id) || null;
     if (hold === "thank" || move.kind === "thank" || !require("./thankFirst").allowed(move.kind, hold)) move = null;
   }
   // THANKS-1 item 4: with no move, the step the rules still give (thank the newest gift), or why none.

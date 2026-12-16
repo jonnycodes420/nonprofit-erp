@@ -632,7 +632,7 @@ async function more(orgId) {
   const knowsMap = await knowsBest(orgId, all);
   const knows = p => knowsMap.get(p.id) || null;
   const E = require("../insights/engagement");
-  const heldAll = await require("../insights/askHolds").holdsFor(query, orgId, all.map(p => p.id));
+  const heldAll = await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, all.map(p => p.id));
   const top = all.slice(0, 5);
   const asks = new Map();
   for (const p of top) asks.set(p.id, await E.suggestedAsk(query, orgId, p.id, { screening: p.a.screening }).catch(() => null));

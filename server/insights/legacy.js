@@ -14,15 +14,4 @@ const days = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a +
 // f: { firstGift, years: how many calendar years they gave in, talked }
 const known = (f, asOf) => ((f.firstGift && days(f.firstGift, asOf) > MIN_DAYS) || Number(f.years) >= MIN_YEARS) && f.talked === true;
 
-// SQL: the people in the org somebody has talked with (meetings.js says what a held meeting is).
-async function talkedWith(query, orgId) {
-  const M = require("../donors/meetings");
-  const m = M.meetingsSql(orgId, { held: true, eachPerson: true });
-  const rows = await query(
-    `SELECT DISTINCT i.donor_id AS id FROM interactions i
-      WHERE i.org_id = ? AND i.is_sample IS NOT TRUE AND (i.type = 'call' OR (i.type = 'note' AND COALESCE(i.metadata->>'conversation', '') = 'true'))
-     UNION SELECT DISTINCT x.donor_id FROM (${m.sql}) x`, [orgId, ...m.args]);
-  return new Set(rows.map(r => r.id).filter(Boolean));
-}
-
-module.exports = { MIN_DAYS, MIN_YEARS, SENTENCE, known, talkedWith };
+module.exports = { MIN_DAYS, MIN_YEARS, SENTENCE, known };

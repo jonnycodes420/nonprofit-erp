@@ -216,7 +216,7 @@ async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = fa
   // HONEST-15: a gift that waits for a thank-you comes before any ask, with or without a draft made for it; and a first
   // gift under 90 days old gets a note on what it did (shared/numbers/mayAsk.js).
   const hold = (pm && pm.hold) || null;
-  const owed = !thread && hold === "thank" ? (await require("../server/insights/askHolds").owedFor(query, orgId, [d.id], today)).get(d.id) : null;
+  const owed = !thread && hold === "thank" ? (await require("../shared/numbers/mayAsk").owedFor(query, orgId, [d.id], today)).get(d.id) : null;
   if (!thread && owed) {
     const g = owed.gifts[0], theirs = g.donorId !== d.id;
     step = `thank ${theirs ? g.giver : "them"} for their ${DS.dollars(g.cents)} gift`;
@@ -229,7 +229,7 @@ async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = fa
   }
   else if (thread) { /* the open step stands */ }
   else if (unthanked) { step = `thank them for their ${glanceLast ? fmt(glanceLast) + " " : ""}gift`; why = "Their latest gift has a thank-you waiting to be sent."; }
-  else if (hold === "wait") { step = "send a short note on what their first gift did"; why = require("../server/insights/thankFirst").NOTE_WHY; }
+  else if (hold === "wait") { step = "send a short note on what their first gift did"; why = require("../shared/numbers/mayAsk").NOTE_WHY; }
   else if (lc === "lapsed" || drifting) { step = "ask them back"; why = lc === "lapsed" ? DS.LIFECYCLES.lapsed.sentence : "They are past their usual gap between gifts."; }
   else if (lc === "new" && giftCount === 1) { step = "ask for a second gift"; why = "Their first gift was in the last 12 months and they have not given again."; }
   else if (sub) { step = "thank them for giving every month"; why = "They have a monthly gift running."; }

@@ -13,7 +13,7 @@
 //
 // Dates are the run's own (tests/clock.js).
 "use strict";
-const { dayOffset } = require("../clock");
+const { dayOffset, testNow } = require("../clock");
 const MA = require("../../shared/numbers/mayAsk");
 const TF = require("../../server/insights/thankFirst");
 
@@ -34,7 +34,7 @@ async function thankFirst({ ok, api, q, freshOrg }) {
     for (const [days, amount, thanked, extra = {}] of gifts) {
       const gid = `g_h15_${key}_${++n}`;
       await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,notes,tribute_type,tribute_name,thanked_at,created_by) VALUES ($1,$2,$3,$4,$5,'one-time',$6,$7,$8,$9,$10,'system:test')`,
-        [gid, ORG, id, amount, dayOffset(-days), extra.method || "check", extra.memo || "", extra.tribute || null, extra.tributeName || null, thanked ? new Date().toISOString() : null]);
+        [gid, ORG, id, amount, dayOffset(-days), extra.method || "check", extra.memo || "", extra.tribute || null, extra.tributeName || null, thanked ? new Date(testNow()).toISOString() : null]);
     }
     if (talk) await api("POST", `/donors/${id}/conversations`, tok, { touchKind: "call", outcome: "reached", line: "Talked for a while", date: dayOffset(-20), nextStep: { skipped: true } });
     await q(`UPDATE donors d SET total_giving=(SELECT COALESCE(SUM(amount),0) FROM gifts WHERE donor_id=d.id), gift_count=(SELECT COUNT(*) FROM gifts WHERE donor_id=d.id),

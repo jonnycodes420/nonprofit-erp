@@ -20,6 +20,9 @@ Seeded by ARCH-1 (1 Nov 2026).
   it with its span ("FY 2026–27", or "FY 2026" when it is the calendar year). A screen that means
   the calendar year says "2026" and computes the calendar year on purpose. (BUILD-86, FIX-10,
   ARCH-1.)
+- **"Today", "yesterday" and "N days ago" are counted on the org's calendar (HONEST-15).** `orgTime.daysAgo` on the
+  server, `lib/orgToday.js daysAgo` in the browser: an instant is put on the org's calendar first, then days are
+  counted. Never milliseconds over a day, never a sliced ISO date. A relative day beside a time tells the same event.
 - **Steward is one modular monolith.** One deployable, split inside by domain (`server/<domain>/`),
   layered for the core, plug-ins for integrations and import readers, a queue for background
   work. Not microservices. (ARCH-1.)

@@ -185,4 +185,20 @@ async function lastContactsFor(orgId, donorIds) {
   return out;
 }
 
-module.exports = { meetingsSql, meetingsWith, lastMeetingWith, conversationsWith, lastContactWith, lastContactsFor, CONVERSATION_TYPES, CAL_DATE };
+// SQL: the people in the org somebody has talked with (a held meeting, a call, or a note marked as a conversation), for the legacy rule (server/insights/legacy.js).
+async function talkedWith(query, orgId) {
+  const m = meetingsSql(orgId, { held: true, eachPerson: true });
+  const rows = await query(
+    `SELECT DISTINCT i.donor_id AS id FROM interactions i
+      WHERE i.org_id = ? AND i.is_sample IS NOT TRUE AND (i.type = 'call' OR (i.type = 'note' AND COALESCE(i.metadata->>'conversation', '') = 'true'))
+     UNION SELECT DISTINCT x.donor_id FROM (${m.sql}) x`, [orgId, ...m.args]);
+  return new Set(rows.map(r => r.id).filter(Boolean));
+}
+
+// A mark that moves when a call, a note or a meeting is logged or removed, for a stored answer's fingerprint.
+async function talksMark(query, orgId) {
+  const [r] = await query(`SELECT COUNT(*)::text || ':' || COALESCE(MAX(created_at)::text,'') AS t FROM interactions WHERE org_id=? AND type IN ('call','meeting','note')`, [orgId]);
+  return r ? r.t : "";
+}
+module.exports = {
+  talkedWith, talksMark, meetingsSql, meetingsWith, lastMeetingWith, conversationsWith, lastContactWith, lastContactsFor, CONVERSATION_TYPES, CAL_DATE };

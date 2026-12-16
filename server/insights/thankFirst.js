@@ -7,14 +7,15 @@
 // stored before today's thank-yous and gifts, so Home never shows an ask for somebody it also lists as not thanked.
 "use strict";
 const MA = require("../../shared/numbers/mayAsk");
+const { sumCents } = require("../../shared/numbers/money");
 
-const usd = c => { const v = (Number(c) || 0) / 100; return "$" + v.toLocaleString("en-US", v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); };
+const usd = c => { const v = (c || 0) / 100; return "$" + v.toLocaleString("en-US", v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); };
 const dayLong = d => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const plusDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
 const THANK_TITLE = "Thank them first", NOTE_TITLE = "Show them what their first gift did";
 const THANK_WHY = "A gift of theirs isn't thanked yet. A thank-you comes before any new ask, so Steward suggests no ask until it is sent.";
-const NOTE_WHY = `Their first gift is thanked and under ${MA.SECOND_ASK_DAYS} days old. One short note on what it did keeps them close; the ask for a second gift comes after ${MA.SECOND_ASK_DAYS} days.`;
+const { NOTE_WHY } = MA;
 // Kinds that ask for nothing, so a held person may still have them.
 const NO_ASK_KINDS = new Set(["thank", "impact_note", "came_no_gift", "review", "family"]);
 // A pledge already made is collected as promised: it waits for a thank-you, not for the second-gift ninety days.
@@ -23,7 +24,7 @@ const allowed = (kind, hold) => !hold || NO_ASK_KINDS.has(kind) || (hold === "wa
 // The words of the thank-you move. gifts: the waiting gifts, newest first, [{ id, cents, date, giver }]; `greet` is
 // the opening line ("Hi Ann"); `whose` names the giver when the move is a household's.
 function thankWords({ gifts, greet, whose = null }) {
-  const g = gifts[0], total = gifts.reduce((n, x) => n + x.cents, 0);
+  const g = gifts[0], total = sumCents(gifts);
   const of = whose ? `${whose}'s` : "Their";
   return {
     cents: total,
@@ -55,7 +56,7 @@ function applyHolds(deck, owed, { asOf, gone = () => false } = {}) {
       // an "also" line may ask too; Drift's is a reason with no ask in it, so it stays
       const says = a => a.kind === "drift" || allowed(a.kind, h && h.hold);
       if (keep) { out.push((m.also || []).every(says) ? m : (changed = true, { ...m, also: m.also.filter(says) })); continue; }
-      changed = true; off++; offCents += m.kind === "planned" ? 0 : Number(m.cents) || 0;
+      changed = true; off++; offCents += m.kind === "planned" ? 0 : m.cents || 0;
       if (h && h.hold === "thank" && !gone(h.gifts[0].id) && !about(m).some(id => thanked.has(id))) { about(m).forEach(id => thanked.add(id)); made.push(thankMove(m, h, asOf)); }
     }
     return off ? { ...t, moves: out, count: Math.max(0, (Number(t.count) || 0) - off), cents: t.cents == null ? t.cents : Math.max(0, t.cents - offCents) } : { ...t, moves: out };
@@ -65,7 +66,7 @@ function applyHolds(deck, owed, { asOf, gone = () => false } = {}) {
   if (keep && made.length) {
     keep.moves = [...keep.moves, ...made].sort((a, b) => b.cents - a.cents);
     keep.count = (Number(keep.count) || 0) + made.length;
-    keep.cents = (Number(keep.cents) || 0) + made.reduce((n, m) => n + m.cents, 0);
+    keep.cents = (keep.cents || 0) + sumCents(made.map(m => ({ cents: m.cents })));
   }
   for (const t of tabs) {
     if (t.key === "planned") { t.people = t.count; t.atStake = `${t.count.toLocaleString("en-US")} ${t.count === 1 ? "person" : "people"}`; }
@@ -97,7 +98,7 @@ function thankMove(m, h, asOf) {
 function cardsWithout(cards, held) {
   return (cards || []).map(c => {
     const items = (c.items || []).filter(it => [it.lead, ...(it.ids || [])].every(id => allowed(c.kind, held.get(id))));
-    return items.length === (c.items || []).length ? c : { ...c, items, people: items.length, cents: items.reduce((n, it) => n + (Number(it.cents) || 0), 0), ids: [...new Set(items.flatMap(it => it.ids || []))] };
+    return items.length === (c.items || []).length ? c : { ...c, items, people: items.length, cents: sumCents(items.map(it => ({ cents: it.cents || 0 }))), ids: [...new Set(items.flatMap(it => it.ids || []))] };
   }).filter(c => c.items.length);
 }
 

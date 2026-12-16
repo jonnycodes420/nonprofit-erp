@@ -160,7 +160,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   // HONEST-15: today's deck and today's holds, for rowToday.
   async function lookOf(orgId, ctx, ids) {
     return { deck: ctx.deck, exact: new Map(ctx.ranked.map(c => [`${c.lead}|${c.m.kind}|${c.m.itemKey}`, c])), byLead: new Map(ctx.ranked.map(c => [c.lead, c])),
-      held: await require("./askHolds").holdsFor(query, orgId, ids, ctx.asOf) };
+      held: await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, ids, ctx.asOf) };
   }
   // HOME-7 staging walk: the next in rank who is not already done this week (a gift in, a call logged, the
   // deck's Done). Bringing in someone already called sent them straight to the done strip, and Not now

@@ -13,7 +13,7 @@
 // The answer is the household's: a couple is asked together, so one member's unthanked gift holds the ask.
 // The year-end appeal that goes to everyone is a campaign, not a personal move, and does not read this.
 //
-// Pure: no clock, no query. The caller passes the org's own today. heldFor below is the one read.
+// askHold is pure: the caller passes the org's own today. heldFor, holdsFor and owedFor below are the reads.
 "use strict";
 const SECOND_ASK_DAYS = 90;
 
@@ -35,6 +35,8 @@ const HOLD_WORDS = {
   thank: "No ask yet: they have a gift that isn't thanked. A thank-you comes before any new ask.",
   wait: `No ask yet: their first gift is under ${SECOND_ASK_DAYS} days old. Show them what it did first.`,
 };
+// The impact note's reason, said on the move and on the profile's Next line.
+const NOTE_WHY = `Their first gift is thanked and under ${SECOND_ASK_DAYS} days old. One short note on what it did keeps them close; the ask for a second gift comes after ${SECOND_ASK_DAYS} days.`;
 // engagement.suggestedAsk's shape, so every screen that shows an ask can show this instead.
 const noAskYet = hold => ({ askCents: null, noAsk: true, hold, sentence: HOLD_WORDS[hold], monthly: false });
 
@@ -69,4 +71,53 @@ async function heldFor(query, orgId, donorIds, today, since) {
   return out;
 }
 
-module.exports = { SECOND_ASK_DAYS, askHold, mayAsk, noAskYet, HOLD_WORDS, heldFor };
+// ── WHO IS HELD RIGHT NOW ─────────────────────────────────────────────────
+// The stored Insights answer can be minutes old. A thank-you marked or a gift that came in since then changes who may
+// be asked, so every read that shows an ask checks the rows themselves, with the day the org started with Steward as
+// the first day a gift waits for thanks (reportHooks.thanksSince, Home's own).
+const sinceOf = (query, orgId) => require("./stewardStart").stewardStartFor(query, orgId);   // reportHooks.thanksSince reads the same function
+async function dayOf(query, orgId) {
+  const [o] = await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]);
+  return require("./orgTime").orgToday(o || {});   // ORG_TZ_SEAM_OK
+}
+
+// donorId -> "thank" | "wait"
+async function holdsFor(query, orgId, donorIds, today = null) {
+  const ids = [...new Set((donorIds || []).filter(Boolean))];
+  if (!ids.length) return new Map();
+  const [since, day] = await Promise.all([sinceOf(query, orgId), today || dayOf(query, orgId)]);
+  return heldFor(query, orgId, ids, day, since);
+}
+
+// donorId -> { hold, gifts: [{ id, donorId, giver, greet, cents, date }] }: the same people, with the gifts that wait
+// (the household's, newest first) for the words of the thank-you.
+async function owedFor(query, orgId, donorIds, today = null) {
+  const held = await holdsFor(query, orgId, donorIds, today);
+  const out = new Map([...held].map(([id, hold]) => [id, { hold, gifts: [] }]));
+  const ids = [...held].filter(([, h]) => h === "thank").map(([id]) => id);
+  if (!ids.length) return out;
+  const { WAITING, AMOUNT } = require("./thankBacklog");
+  const G = await import("../greeting.js");
+  const rows = await query(
+    `SELECT a.id AS asked_id, g.id, g.donor_id, d.name, d.kind, d.salutation, d.contact_name, d.spouse_name, d.email, LEFT(g.date::text, 10) AS date, ROUND(${AMOUNT("g")} * 100)::float8 AS cents
+       FROM donors a
+       JOIN donors d ON d.org_id = a.org_id AND d.deceased IS NOT TRUE AND (d.id = a.id OR (NULLIF(a.household_id, '') IS NOT NULL AND d.household_id = a.household_id))
+       JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id
+      WHERE a.org_id = ? AND a.id = ANY(?::text[]) AND ${WAITING("g", "d")}
+      ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, await sinceOf(query, orgId)]);
+  for (const r of rows) out.get(r.asked_id).gifts.push({ id: r.id, donorId: r.donor_id, giver: r.name, cents: r.cents, date: r.date,
+    greet: G.greetingLine({ name: r.name, kind: r.kind, salutation: r.salutation, contactName: r.contact_name, spouseName: r.spouse_name }, { word: "Hi", punct: "" }) });
+  for (const [id, o] of out) if (o.hold === "thank" && !o.gifts.length) out.delete(id);
+  return out;
+}
+
+// gift id -> what it is worth after refunds, for every gift in the org that waits to be thanked (the worker's build).
+async function waitingGifts(query, orgId) {
+  const { WAITING, AMOUNT } = require("./thankBacklog");
+  const rows = await query(
+    `SELECT g.id, ROUND(${AMOUNT("g")} * 100)::float8 AS cents FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = ? AND COALESCE(g.is_sample, false) = false AND ${WAITING("g", "d")}`, [orgId, await sinceOf(query, orgId)]);
+  return new Map(rows.map(r => [r.id, r.cents]));
+}
+
+module.exports = { waitingGifts, SECOND_ASK_DAYS, askHold, mayAsk, noAskYet, HOLD_WORDS, NOTE_WHY, heldFor, holdsFor, owedFor };

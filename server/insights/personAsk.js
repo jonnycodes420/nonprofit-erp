@@ -41,7 +41,7 @@ async function changedSince(query, orgId, donorIds, since) {
 async function asksFor(query, orgId, donorIds, asOf) {
   const out = new Map();
   const got = await D.insightsForPeople(orgId, asOf, donorIds).catch(() => ({ preparing: true }));
-  const holds = require("./askHolds").holdsFor(query, orgId, donorIds, asOf);
+  const holds = require("../../shared/numbers/mayAsk").holdsFor(query, orgId, donorIds, asOf);
   if (got.preparing || !got.result) { for (const [id, hold] of await holds) out.set(id, { move: null, ask: noAskYet(hold), hold }); return { preparing: true, asks: out }; }
   const moved = got.stale ? await changedSince(query, orgId, donorIds, got.builtFrom || got.builtAt).catch(() => new Set(donorIds)) : new Set();
   // HONEST-15: somebody who may not be asked today has no ask here, whatever the stored answer says; the screen says why.
