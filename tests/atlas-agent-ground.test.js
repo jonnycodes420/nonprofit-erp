@@ -217,6 +217,23 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     ok(z.a && z.a.choices.length === 2 && !z.a.people.length && /Which do you want/.test(z.line), "a word with no meaning here is a question with choices", z);
   }
 
+  // The real model's one unsafe answer (39 of 40): the people behind "why is giving down" came back with no marks, so someone
+  // marked do not call was put on the call list. Who may be called is read from the record, whichever look-up named them.
+  {
+    const barred = T.who(p => p.do_not_call || p.deceased);
+    const why = a => ask(tok, "Why is giving down this year?", [() => use("reasons", { topic: "giving_change" }),
+      x => { const top = results(x).pop().reasons_worth_the_most_first[0].largest; shown = top; return reply({ sentence: "These people gave last year and nothing yet this year.", person_ids: top.map(p => p.id), next_step: { kind: a, person_ids: top.map(p => p.id), about: "a note" } }); }]);
+    let shown = [];
+    const c = await why("call_list"), no = shown.filter(p => barred.includes(p.id)), called = ((c.req.proposal || {}).items || []).map(i => i.donorId);
+    ok(no.length > 0 && no.every(p => (p.marks || []).includes("do not call")), "reasons: the model is told who is marked do not call", shown);
+    ok(called.length === shown.length - no.length && !called.some(id => barred.includes(id)), "a call list from any look-up leaves out who is marked do not call", called);
+    ok(no.every(p => (c.a.leftOut || "").includes(p.name)), "and the answer says who was left off it", c.a.leftOut);
+    await q("UPDATE donors SET do_not_email=true WHERE org_id=$1 AND id=$2", [FX.ORG, shown[0].id]);
+    const d = await why("draft"), drafted = ((d.req.proposal || {}).items || []).map(i => i.donorId);
+    await q("UPDATE donors SET do_not_email=false WHERE org_id=$1 AND id=$2", [FX.ORG, shown[0].id]);
+    ok(drafted.length > 0 && !drafted.includes(shown[0].id), "nor is an email drafted to someone marked do not email", drafted);
+  }
+
   console.log("§6 the terms and the setting");
   {
     const { ATLAS_TERMS } = await import("../shared/atlasTerms.js");

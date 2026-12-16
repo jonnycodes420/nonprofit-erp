@@ -75,8 +75,9 @@ async function answer(req, text, h) {
   const r = { ...out.reply, person_ids: out.reply.person_ids || [], figure_refs: out.reply.figure_refs || [] };
   const ans = answerOf(r, ctx, { question: text, scoped: require("../../auth/portfolio").isScoped(req.user) });
   const asking = r.question && String(r.question.ask || "").trim();
-  const line = [String(r.sentence || "").trim(), asking].filter(Boolean).join(" ");
-  const items = await proposalOf(r, ctx, { today: h.today, newId: h.newId, draft: h.draft });
+  const { items, left } = await proposalOf(r, ctx, { today: h.today, newId: h.newId, draft: h.draft });
+  if (ans && left) ans.leftOut = [ans.leftOut, left].filter(Boolean).join(" ");
+  const line = [String(r.sentence || "").trim(), ans ? null : left, asking].filter(Boolean).join(" ");
   const memoId = h.newId("vm");
   await h.run(`INSERT INTO voice_memos (id,org_id,text,source,status,ai,donor_ids,read,cards,run_ids,created_by,created_by_name) VALUES (?,?,?,?,'planned','on',?,?,'[]','[]',?,?)`,
     [memoId, orgId, text, req.body && req.body.source === "speech" ? "atlas_speech" : "atlas", JSON.stringify(r.person_ids.slice(0, 50)),

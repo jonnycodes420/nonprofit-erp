@@ -17,4 +17,15 @@ async function personAbout(query, orgId, donorId) {
   const [x] = await query(`SELECT id, name, about_them FROM donors WHERE ${HERE} AND id=?`, [orgId, donorId]);
   return x || null;
 }
-module.exports = { namesByIds, othersInHousehold, personAbout };
+
+// What someone is marked, in words: who may not be called, written to or asked.
+const on = v => v === true || v === 1;
+const marksOf = d => [on(d.deceased) && "deceased", on(d.do_not_contact) && "do not contact", on(d.do_not_call) && "do not call", on(d.do_not_email) && "do not email", on(d.do_not_solicit) && "do not solicit"].filter(Boolean);
+// id -> marks, read from the record. An id with no entry is nobody this person may see.
+async function marksByIds(query, orgId, ids, req) {
+  if (!ids.length) return new Map();
+  const v = visibleSql(req);
+  const rows = await query(`SELECT id, deceased, do_not_contact, do_not_call, do_not_email, do_not_solicit FROM donors WHERE ${HERE} AND id = ANY(?::text[])${v.sql}`, [orgId, ids, ...v.args]);
+  return new Map(rows.map(d => [d.id, marksOf(d)]));
+}
+module.exports = { namesByIds, othersInHousehold, personAbout, marksOf, marksByIds };

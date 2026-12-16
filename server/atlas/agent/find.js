@@ -8,6 +8,7 @@ const DL = require("../../donors/donorList");
 const { toCents } = require("../../money/cents");
 const { usd, day, ago, qs, DAY } = require("./words");
 const { collapse } = require("../sameName");
+const { marksOf } = require("../../donors/peopleByIds");
 const { largestGifts } = require("../../../shared/numbers/largestGift");
 
 const MAX_ROWS = 50;
@@ -172,7 +173,6 @@ async function findPeople(input, ctx) {
   return { result, people: people.map((p, i) => card(p, rows[i])), list: { ids: folded ? folded.map(x => x.donorId) : visible, said: c.said, loosen: loosen || [], filters: input.filters, total, purpose, left } };
 }
 
-const on = v => v === true || v === 1;
 function personRow(d, { donorId, records = 1, big, window, today }) {
   const cell = d.cells || {};
   const last = d.last_gift_date ? String(d.last_gift_date).slice(0, 10) : null;
@@ -186,7 +186,7 @@ function personRow(d, { donorId, records = 1, big, window, today }) {
     ...(window != null ? { gave_in_those_dates: usd(window) } : {}),
     last_contact: cell.last_contact ? day(cell.last_contact) : "never contacted", last_contact_was: cell.last_contact ? ago(cell.last_contact, today) : null,
     owner: d.assigned_to_name || null,
-    marks: [on(d.deceased) && "deceased", on(d.do_not_contact) && "do not contact", on(d.do_not_call) && "do not call", on(d.do_not_email) && "do not email", on(d.do_not_solicit) && "do not solicit"].filter(Boolean),
+    marks: marksOf(d),
   };
 }
 // What the card under the sentence shows: the same values the model read.

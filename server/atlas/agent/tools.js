@@ -6,6 +6,7 @@
 "use strict";
 const F = require("./find");
 const L = require("./look");
+const { marksByIds } = require("../../donors/peopleByIds");
 
 const S = (description, extra = {}) => ({ type: "string", description, ...extra });
 const tool = (name, description, properties) => ({ name, description, strict: true, input_schema: { type: "object", additionalProperties: false, properties, required: Object.keys(properties) } });
@@ -53,9 +54,25 @@ function saying(name, i = {}) {
   }
   return { person: "Reading their record", gifts: "Looking at the gifts", figure: "Getting the number from Reports", reasons: "Comparing this year with last", definitions: "Checking what that word means here", screen: "Looking at your screen", org: "Checking your fiscal year" }[name] || "Looking";
 }
+// Whoever a look-up names, the model reads what they are marked (do not call, deceased), from the record. A look-up that
+// doesn't read marks itself has them added here, so none can hand over a person as if nothing were marked.
+async function withMarks(out, ctx) {
+  const bare = (out.people || []).filter(p => !p.marks);
+  if (!bare.length) return out;
+  const marks = await marksByIds(ctx.query, ctx.orgId, bare.map(p => p.donorId), ctx.req);
+  for (const p of bare) p.marks = marks.get(p.donorId) || [];
+  const tell = v => {
+    if (Array.isArray(v)) return v.forEach(tell);
+    if (!v || typeof v !== "object") return;
+    if (v.id && !v.marks && (marks.get(v.id) || []).length) v.marks = marks.get(v.id);
+    Object.values(v).forEach(tell);
+  };
+  tell(out.result);
+  return out;
+}
 async function runTool(name, input, ctx) {
   if (!RUN[name]) return { result: { error: "There is no tool by that name." } };
-  try { return await RUN[name](input && typeof input === "object" ? input : {}, ctx); }
+  try { return await withMarks(await RUN[name](input && typeof input === "object" ? input : {}, ctx), ctx); }
   catch (e) {
     if (ctx.signal && ctx.signal.aborted) throw e;
     console.error(`[atlas agent] ${name}:`, e.message);

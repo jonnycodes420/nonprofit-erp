@@ -6,8 +6,10 @@
 "use strict";
 const { toCents } = require("../../money/cents");
 const { spreadDays } = require("../groupAsk");
+const { marksByIds } = require("../../donors/peopleByIds");
 
 const MAX_DRAFTS = 5;
+const WHY = { "do not call": "marked do not call", "do not email": "marked do not email", "do not contact": "marked do not contact" };
 const people = n => `${Number(n).toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
 const has = v => v && v !== "none";
 
@@ -37,15 +39,21 @@ function answerOf(reply, ctx, { question, scoped }) {
     reason: list ? (list.said || []).join("; ") : "", asked: list ? { filters: list.filters || null, purpose: list.purpose || null } : null };
 }
 
-// The next step as Save would write it (server/atlas/proposal.js). Nothing is written here.
+// The next step as Save would write it (server/atlas/proposal.js), and who was left out of it. Nothing is written here.
+// Who may be called or written to is read again from every record of theirs, never from the look-up that named them.
 async function proposalOf(reply, ctx, { today, newId, draft }) {
   const step = reply.next_step;
-  if (!step || !["call_list", "task_each", "draft"].includes(step.kind)) return [];
+  if (!step || !["call_list", "task_each", "draft"].includes(step.kind)) return { items: [], left: null };
   const barred = step.kind === "call_list" ? ["do not call", "do not contact", "deceased"] : step.kind === "draft" ? ["do not email", "do not contact", "deceased"] : ["do not contact", "deceased"];
-  const who = [...new Set(step.person_ids || [])].map(id => ctx.people.get(id)).filter(p => p && !(p.marks || []).some(m => barred.includes(m)));
-  if (step.kind === "draft") return (await Promise.all(who.slice(0, MAX_DRAFTS).map(p => draft(p, String(step.about || ""))))).filter(Boolean);
+  const named = [...new Set(step.person_ids || [])].map(id => ctx.people.get(id)).filter(Boolean);
+  const recordsOf = p => [...new Set([p.donorId, ...(p.recordIds || [])])];
+  const marks = await marksByIds(ctx.query, ctx.orgId, named.flatMap(recordsOf), ctx.req);
+  const whyNot = p => (marks.has(p.donorId) ? barred.find(b => recordsOf(p).some(id => (marks.get(id) || []).includes(b))) : "no longer on file");
+  const who = named.filter(p => !whyNot(p)), not = named.filter(whyNot);
+  const left = not.length ? `Left off the ${step.kind === "call_list" ? "call list" : step.kind === "draft" ? "drafts" : "tasks"}: ${not.map(p => `${p.name} (${WHY[whyNot(p)] || whyNot(p)})`).join(", ")}.` : null;
+  if (step.kind === "draft") return { items: (await Promise.all(who.slice(0, MAX_DRAFTS).map(p => draft(p, String(step.about || ""))))).filter(Boolean), left };
   const days = spreadDays(who.length, today);
-  return who.map((p, i) => ({ pid: newId("pi"), kind: "follow_up", donorId: p.donorId, name: p.name, title: step.kind === "call_list" ? `Call ${p.name}` : `Follow up with ${p.name}`, due: days[i] }));
+  return { left, items: who.map((p, i) => ({ pid: newId("pi"), kind: "follow_up", donorId: p.donorId, name: p.name, title: step.kind === "call_list" ? `Call ${p.name}` : `Follow up with ${p.name}`, due: days[i] })) };
 }
 
 module.exports = { answerOf, proposalOf, MAX_DRAFTS };

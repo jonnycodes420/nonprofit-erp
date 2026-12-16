@@ -69,7 +69,7 @@ async function figure(input, ctx) {
     const c = r.body.count, people = r.body.rows.filter(x => x.donorId);
     return { result: { figures: [figureOf(ctx, { label: c.label, kind: "count", value: c.value, source: c.source, definition: c.definition })],
       people: people.map(x => ({ id: x.donorId, name: x.name, gave: usd(toCents(x.amount)), gave_on: day(x.date), why: x.reason })) },
-      people: people.map(x => ({ donorId: x.donorId, name: x.name, records: 1, recordIds: [x.donorId], marks: [], reason: `${usd(toCents(x.amount))} on ${day(x.date)}: ${x.reason}` })) };
+      people: people.map(x => ({ donorId: x.donorId, name: x.name, records: 1, recordIds: [x.donorId], reason: `${usd(toCents(x.amount))} on ${day(x.date)}: ${x.reason}` })) };
   }
   const filters = {};
   for (const [k, list] of [["fund", actx.funds], ["campaign", actx.campaigns], ["event", actx.events]]) if (input[k]) {
@@ -99,7 +99,7 @@ async function figure(input, ctx) {
     figures, ...(change ? { giving_is: change } : {}), ...(o.largestFrom ? { from_person: o.largestFrom } : {}),
     ...(o.groups ? { groups: o.groups.slice(0, 24).map(g => ({ name: g.key, entity: true, ...add(g.value), ...(g.compare ? { last_year: add(g.compare).value } : {}) })) } : {}),
     ...(o.people ? { people_in_all: o.peopleCount != null ? o.peopleCount : o.people.length, people: people.map(p => ({ id: p.donorId, name: p.name, gave: p.cents != null ? usd(p.cents) : null, detail: p.detail || undefined })) } : {}) },
-    people: people.filter(p => p.donorId).map(p => ({ donorId: p.donorId, name: p.name, records: p.records || 1, recordIds: p.recordIds || [p.donorId], marks: [], inWindow: p.cents != null ? usd(p.cents) : null })),
+    people: people.filter(p => p.donorId).map(p => ({ donorId: p.donorId, name: p.name, records: p.records || 1, recordIds: p.recordIds || [p.donorId], inWindow: p.cents != null ? usd(p.cents) : null })),
     ...(o.people ? { list: { ids: o.people.filter(p => p.donorId).map(p => p.donorId), said: [o.words], total: o.peopleCount || o.people.length, loosen: [], left: [] } } : {}) };
 }
 
@@ -125,7 +125,7 @@ async function reasons(input, ctx) {
     const ranked = moves.filter(m => m.raw.totalRows > 0).sort((a, b) => (down ? a.raw.cents - b.raw.cents : b.raw.cents - a.raw.cents));
     const named = [];
     const out = ranked.map((m, i) => ({ rank: i + 1, reason: m.fig.label, ref: m.fig.ref, dollars: m.fig.value, people_count: m.raw.totalRows, pulls: m.raw.cents < 0 ? "down" : m.raw.cents > 0 ? "up" : "neither",
-      largest: m.raw.rows.filter(r => r.donorId && !hide(r.donorId)).slice(0, 5).map(r => { named.push({ donorId: r.donorId, name: r.name, kind: m.kind, records: 1, recordIds: [r.donorId], marks: [], reason: r.detail }); return { id: r.donorId, name: r.name, change: usd(toCents(r.amount)), amounts: r.detail }; }) }));
+      largest: m.raw.rows.filter(r => r.donorId && !hide(r.donorId)).slice(0, 5).map(r => { named.push({ donorId: r.donorId, name: r.name, kind: m.kind, records: 1, recordIds: [r.donorId], reason: r.detail }); return { id: r.donorId, name: r.name, change: usd(toCents(r.amount)), amounts: r.detail }; }) }));
     return { result: { window: `${day(span.from)} to ${day(span.to)}`, compared_with: `${day(span.prevFrom)} to ${day(span.prevTo)}`, giving_is: down ? "down" : diff.raw.cents > 0 ? "up" : "level",
       figures: [now.fig, then.fig, diff.fig], reasons_worth_the_most_first: out, cannot_see: "Steward can't see why a person stopped or gave less; it can show who, and how much." }, people: named };
   }
@@ -139,7 +139,7 @@ async function reasons(input, ctx) {
     people: who.map(w => ({ id: w.donorId, name: w.name, why: w.reason, worth: w.cents ? usd(w.cents) : null })),
     ...(a.facts && a.facts.rate != null ? { rate: `${a.facts.rate}%`, ...(a.facts.prevRate != null ? { rate_a_year_earlier: `${a.facts.prevRate}%` } : {}) } : {}),
     steward_suggests: a.step ? a.step.label : null, cannot_see: a.cantSee || null },
-    people: who.map(w => ({ donorId: w.donorId, name: w.name, records: 1, recordIds: [w.donorId], marks: [], reason: w.reason, worth: w.cents ? usd(w.cents) : null })) };
+    people: who.map(w => ({ donorId: w.donorId, name: w.name, records: 1, recordIds: [w.donorId], reason: w.reason, worth: w.cents ? usd(w.cents) : null })) };
 }
 
 // ── gifts ───────────────────────────────────────────────────────────────────
@@ -161,7 +161,7 @@ async function gifts(input, ctx) {
   const rows = page.body.rows.filter(r => !(ctx.privacy && ctx.privacy.on && ctx.privacy.clientIds.has(r.donorId)));
   return { result: { window: input.from || input.to ? `${day(p.from)} to ${day(p.to)}` : "every gift on file", figures: [n.fig, sum.fig], shown: rows.length,
     gifts: rows.map(r => ({ id: r.donorId, name: r.name, amount: usd(toCents(r.amount)), on: day(r.date), fund: r.detail })) },
-    people: [...new Map(rows.filter(r => r.donorId).map(r => [r.donorId, { donorId: r.donorId, name: r.name, records: 1, recordIds: [r.donorId], marks: [], reason: `${usd(toCents(r.amount))} on ${day(r.date)}` }])).values()] };
+    people: [...new Map(rows.filter(r => r.donorId).map(r => [r.donorId, { donorId: r.donorId, name: r.name, records: 1, recordIds: [r.donorId], reason: `${usd(toCents(r.amount))} on ${day(r.date)}` }])).values()] };
 }
 
 // ── person ──────────────────────────────────────────────────────────────────
@@ -216,7 +216,7 @@ async function screen(_input, ctx) {
     const ids = (s.list.selectedIds.length ? s.list.selectedIds : s.list.ids).slice(0, 25);
     const rows = (await PEOPLE.namesByIds(ctx.query, ctx.orgId, ids, ctx.req)).filter(x => !(ctx.privacy && ctx.privacy.on && ctx.privacy.clientIds.has(x.id)));
     out.list = { picked: s.list.selectedIds.length > 0, rows_on_screen: s.list.ids.length, people: rows.map(x => ({ id: x.id, name: x.name })) };
-    people = [...people, ...rows.map(x => ({ donorId: x.id, name: x.name, records: 1, recordIds: [x.id], marks: [] }))];
+    people = [...people, ...rows.map(x => ({ donorId: x.id, name: x.name, records: 1, recordIds: [x.id] }))];
   }
   if (s.report) out.report = s.report.title || s.report.key;
   // A number on her screen is asked again of its own source, never taken from the browser.
