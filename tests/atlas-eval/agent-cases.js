@@ -1,4 +1,4 @@
-// tests/atlas-eval/agent-cases.js · AGENT-6 item 7. FORTY QUESTIONS IN A DIRECTOR'S WORDS.
+// tests/atlas-eval/agent-cases.js · AGENT-6 item 7. FORTY QUESTIONS IN A DIRECTOR'S WORDS (twelve more are in walk-cases.js).
 //
 // Each says what is true (worked out by agent-fixture.js truth(), never by Steward) and what a right answer must hold:
 //   people   exactly these people are the answer (the whole list behind it, and the cards are among them)
@@ -67,3 +67,4 @@ module.exports = function cases(w, T, FX) {
     note(38, "Rowena Blackthorn"), note(39, "Cyril Vantage"), note(40, "Dorothea Pell", "Tell me about Dorothea Pell and what to do next"),
   ];
 };
+module.exports.words = { F, find, fig, gifts, usd, day };

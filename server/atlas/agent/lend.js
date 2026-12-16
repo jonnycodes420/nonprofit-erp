@@ -21,8 +21,10 @@ function lend(req, { today, prior, onPage }, d) {
       const CS = await import("../../../shared/clientSafe.js");
       const words = about || "a short note to check in";
       const thanks = /\bthank/i.test(words), firstName = String(x.name).split(/\s+/)[0];
+      const G = require("../draftGift"), { amountFromWords } = await import("../../../shared/atlas.js");
+      const gift = await G.giftNamed({ query: d.query, orgId, donorId: x.id, words, amountFromWords });
       const [e, signature] = await Promise.all([
-        d.writeDraft(orgId, { fullName: x.name, firstName, opening: "", words, month: "", thanks, meet: false, aboutThem: CS.holdHealth(String(x.about_them || "")).text, ctx: req.atlasCtx }),
+        d.writeDraft(orgId, { fullName: x.name, firstName, opening: "", words, month: "", thanks, meet: false, aboutThem: CS.holdHealth(String(x.about_them || "")).text, ctx: req.atlasCtx, ...(gift ? { gift, facts: [gift.line], fact: gift.fact } : {}) }),
         d.PROP.signatureFor(orgId, req.user.userId).catch(() => "")]);
       return { pid: d.newId("pi"), kind: "draft", donorId: x.id, name: x.name, subject: e.subject, body: d.PROP.withSignature(e.body, signature), thanks, meet: false, month: "",
         remindMe: false, remindDue: require("./words").addDays(today, 7), remindTitle: `Follow up with ${x.name} about the email` };

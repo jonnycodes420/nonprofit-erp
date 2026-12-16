@@ -10,7 +10,7 @@ const { toCents } = require("../../money/cents");
 const { usd, day, addMonths, ago, untrusted, qs } = require("./words");
 const { personRow, card } = require("./find");
 const { largestGifts } = require("../../../shared/numbers/largestGift");
-
+const B = require("./basis");
 
 const PORTFOLIO = "This person sees only the people assigned to them, so Atlas can't give a total for the whole organization. find_people and person work.";
 const lc = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -21,10 +21,13 @@ const closed = ctx => require("../../auth/portfolio").isScoped(ctx.req.user);
 function figureOf(ctx, f) {
   const ref = `f${++ctx.figures.n}`;
   const shown = f.kind === "money" ? usd(f.cents != null ? f.cents : toCents(f.value || 0)) : f.kind === "percent" ? `${f.value}%` : Number(f.value || 0).toLocaleString("en-US");
-  const part = { ref, label: f.label, kind: f.kind, source: f.source, definition: f.definition || "",
+  // The days it covers and what it counts, by code (basis.js): on the card, and read by the model.
+  const period = f.period || B.periodOf(f.source, f.span, ctx.today), basis = B.basisOf(f, f.span, { today: ctx.today, fyMonth: ctx.ask ? ctx.ask.fyStartMonth : null });
+  const label = String(f.label || "").replace(/ · \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d$/, "");   // its days are said by `period`
+  const part = { ref, label, shown, period, basis, kind: f.kind, source: f.source, definition: f.definition || "",
     ...(f.kind === "money" ? { cents: f.cents != null ? f.cents : toCents(f.value || 0) } : f.kind === "percent" ? { percent: Number(f.value) } : { count: Number(f.value) }) };
   ctx.figures.by.set(ref, part);
-  return { ref, label: f.label, value: f.value == null ? "not enough on file to say" : shown, means: f.definition || undefined };
+  return { ref, label, value: f.value == null ? "not enough on file to say" : shown, period, basis };
 }
 async function sourceFigure(ctx, key, params, kind, label) {
   const r = await ctx.get(`/figures/${key}/rows?${qs({ ...params, pageSize: 10 })}`);
@@ -76,15 +79,21 @@ async function figure(input, ctx) {
     const h = named(list, input[k], k); if (h.error) return err(h.error); filters[k] = h.id;
   }
   const period = input.period === "dates" ? { kind: "custom", from: input.from, to: input.to } : { kind: PERIODS.includes(input.period) ? input.period : "this_year" };
+  // Every gift on file, the one figure Finance and Reports' All time show: a gift with no date is in it too.
+  if (input.name === "raised" && input.period === "all_time" && !Object.keys(filters).length && !(Number(input.top) > 0) && (!input.group_by || input.group_by === "none")) {
+    const s = await sourceFigure(ctx, "gifts-all", {}, "money", "Raised all time");
+    return s ? { result: { figures: [s.fig] } } : err("That figure couldn't be read.");
+  }
   const top = Number(input.top) > 0 ? Math.min(50, Math.floor(Number(input.top))) : null;
   const v = C.validatePlan({ metric: input.name, kind: top ? "who" : "metric", period, ...(input.compare_with_last_year ? { compare: "last_year" } : {}),
     ...(input.group_by && input.group_by !== "none" ? { groupBy: input.group_by } : {}), ...(Object.keys(filters).length ? { filters } : {}), ...(top ? { top } : {}) }, actx);
   if (!v.ok) return err(`Steward can't answer ${v.refused}.`);
   const o = await E.runPlan(ctx.orgId, v.plan, actx, ctx.figureDeps);
-  const add = f => figureOf(ctx, { label: f.label, kind: f.kind === "hours" ? "count" : f.kind, value: f.value, cents: f.cents, source: f.source, definition: f.definition });
+  const add = (f, span = o.period, period = null) => figureOf(ctx, { label: f.label, kind: f.kind === "hours" ? "count" : f.kind, value: f.value, cents: f.cents, source: f.source, definition: f.definition, span, period });
+  const byTime = ["month", "quarter", "year"].includes(v.plan.groupBy);
   const figures = [];
   if (o.value) figures.push(add(o.value));
-  if (o.compare) figures.push(add(o.compare));
+  if (o.compare) figures.push(add(o.compare, o.comparePeriod));
   let change;
   if (o.compare && o.period && o.comparePeriod) {
     if (v.plan.metric === "raised" && !v.plan.filters) {
@@ -97,9 +106,9 @@ async function figure(input, ctx) {
   const people = (o.people || []).slice(0, top || 25);
   return { result: { what: o.words, ...(o.period ? { window: `${day(o.period.from)} to ${day(o.period.to)}` } : {}), ...(o.comparePeriod ? { compared_with: `${day(o.comparePeriod.from)} to ${day(o.comparePeriod.to)}` } : {}),
     figures, ...(change ? { giving_is: change } : {}), ...(o.largestFrom ? { from_person: o.largestFrom } : {}),
-    ...(o.groups ? { groups: o.groups.slice(0, 24).map(g => ({ name: g.key, entity: true, ...add(g.value), ...(g.compare ? { last_year: add(g.compare).value } : {}) })) } : {}),
+    ...(o.groups ? { groups: o.groups.slice(0, 24).map(g => ({ name: g.key, entity: true, ...add(g.value, o.period, byTime ? g.key : null), ...(g.compare ? { last_year: add(g.compare, o.comparePeriod, byTime ? `${g.key}, a year earlier` : null).value } : {}) })) } : {}),
     ...(o.people ? { people_in_all: o.peopleCount != null ? o.peopleCount : o.people.length, people: people.map(p => ({ id: p.donorId, name: p.name, gave: p.cents != null ? usd(p.cents) : null, detail: p.detail || undefined })) } : {}) },
-    people: people.filter(p => p.donorId).map(p => ({ donorId: p.donorId, name: p.name, records: p.records || 1, recordIds: p.recordIds || [p.donorId], inWindow: p.cents != null ? usd(p.cents) : null })),
+    people: people.filter(p => p.donorId).map(p => ({ donorId: p.donorId, name: p.name, records: p.records || 1, recordIds: p.recordIds || [p.donorId], ...(o.period ? { inWindow: p.cents != null ? usd(p.cents) : null, windowSaid: B.spanWords(o.period.from, o.period.to, ctx.today) } : { lifetime: p.cents != null ? usd(p.cents) : null }) })),
     ...(o.people ? { list: { ids: o.people.filter(p => p.donorId).map(p => p.donorId), said: [o.words], total: o.peopleCount || o.people.length, loosen: [], left: [] } } : {}) };
 }
 
@@ -173,12 +182,14 @@ async function person(input, ctx) {
   const one = [d.id];
   const CS = ctx.privacy && ctx.privacy.on ? await import("../../../shared/clientSafe.js") : null;
   const held = t => (CS ? CS.holdHealth(String(t || "")).text : t);
-  const [big, list, facts, life, hh] = await Promise.all([
+  const [big, list, facts, life, hh, owed] = await Promise.all([
     largestGifts(ctx.query, ctx.orgId, one), require("../../donors/donorList").cellsFor(ctx.orgId, [d], ["last_contact"]),
     require("../answers").personAnswer({ query: ctx.query, orgId: ctx.orgId, donorId: d.id, today: ctx.today, more: false }),
     require("../../../shared/numbers/lifetime").lifetimeCents(ctx.query, ctx.orgId, one),
     d.household_id ? PEOPLE.othersInHousehold(ctx.query, ctx.orgId, { householdId: d.household_id, donorId: d.id }, ctx.req) : [],
+    sourceFigure(ctx, "pledges-open", { donor: d.id }, "money", `Left on ${d.name}'s pledges`),   // Jarvis, 16 Dec: what is left on a pledge could not be answered
   ]);
+  const pledges = owed && owed.raw.totalRows ? { figure: owed.fig, open: owed.raw.rows.map(p => ({ left: usd(toCents(p.amount)), next_due: day(p.date), paid_so_far: p.detail })) } : null;
   if (life.has(d.id)) d.total_giving = life.get(d.id) / 100;
   const row = personRow({ ...d, cells: list.get(d.id) || {} }, { donorId: d.id, big: big.get(d.id), window: null, today: ctx.today });
   const typed = new Set(["conversation", "about"]);
@@ -186,6 +197,7 @@ async function person(input, ctx) {
   const touches = (d.interactions || []).filter(i => i.note && String(i.type) !== "gift").slice(0, 8);
   return { result: { ...row, email: d.email || null, employer: d.employer || null, kind: d.kind || null,
     in_household_with: hh.filter(x => !(ctx.privacy && ctx.privacy.on && ctx.privacy.clientIds.has(x.id))).map(x => ({ id: x.id, person: x.name })),
+    ...(owed ? { open_pledges: pledges || "none" } : {}),
     steward_says: lines.filter(f => !typed.has(f.kind)).map(f => f.line),
     recent_gifts: (d.gifts || []).filter(g => toCents(g.amount) && !g.scheduled).slice(0, 12).map(g => ({ amount: usd(toCents(g.amount)), on: day(g.date), was: ago(String(g.date || "").slice(0, 10), ctx.today), fund: g.fund_name || null, campaign: g.campaign_name || null, thanked: g.thanked === true })),
     about_note: untrusted(held(d.about_them)), timeline: touches.map(i => ({ type: i.type, on: day(i.date), note: untrusted(held(i.note), 400) })) },

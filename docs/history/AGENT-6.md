@@ -23,6 +23,12 @@ The reply is a sentence, the people as cards, figures that open, and at most one
 - The first version of the number check let an amount from her own question pass as an amount a person gave ("$4,999" typed
   as a limit). A limit she typed now counts only as a limit.
 
+- Marks: five look-ups handed over people with no "do not call" mark, so the first real run put one such person on a call
+  list. Marks are read from every record of everyone named, and again before a call list or a draft is proposed.
+- Jarvis, 16 December, on the walk org: "3 monthly donors" beside $20 a month from one plan (people who merely give about
+  monthly were counted); nothing to say what was left on a pledge; two look-ups ranking a person filed twice differently;
+  totals with no basis; and a thank-you for "the $24,000 gift" that named no gift. Each is a question in the eval now.
+
 **Proved by** `tests/atlas-agent-ground.test.js` (red with the check stubbed, then green), the tenant matrix's probe of every
-tool, arch-check `model-states-only-what-it-read` (red on a planted file), and the forty questions in `tests/atlas-eval/`,
+tool, arch-check `model-states-only-what-it-read` (red on a planted file), and the fifty-two questions in `tests/atlas-eval/`,
 whose answers are worked out from the made-up people, never by Steward.

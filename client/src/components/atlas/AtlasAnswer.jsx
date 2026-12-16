@@ -72,6 +72,7 @@ export default function AtlasAnswer({ line, onGo, onAsk, busy }) {
       <AgentFigures figures={a.figures} />
       <AgentPeople people={a.people} onGo={onGo} />
       {a.leftOut && <div data-testid="atlas-agent-left-out" style={quiet}>{a.leftOut}</div>}
+      {a.basis && <div data-testid="atlas-agent-basis" style={quiet}>{a.basis}</div>}
       {a.people.length > 0 && footer}
       {a.choices.length > 0 && choices(a.choices)}
       {err && <div role="alert" style={quiet}>{err}</div>}

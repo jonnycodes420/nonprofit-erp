@@ -29,7 +29,7 @@ export const ATLAS_TERMS = Object.freeze([
   T("retention", "Retention", ["retention rate", "how many gave again"], "Of the people who gave last fiscal year, the share who have given again this fiscal year.",
     ["retentionFigures", "retentionSql"], "figure retention_rate"),
   T("recaptured", "Came back", ["recaptured", "reactivated"], "A person whose first gift in the period came after twelve months or more with no gift.", ["retained", "GAVE_IN"], "figure recaptured_count"),
-  T("monthly_giver", "Monthly giver", ["monthly donor", "recurring donor", "sustainer"], said("monthly_givers"), ["givesMonthly", "givesMonthlyIds"], "find_people field monthly, op yes"),
+  T("monthly_giver", "Monthly giver", ["monthly donor", "recurring donor", "sustainer"], said("monthly_givers"), ["givesMonthly", "givesMonthlyIds"], "figure recurring_donors for how many and who, recurring_monthly_value for how much a month; both read the running plans. find_people field monthly, op yes is wider: it adds people who give about once a month with no plan"),
   T("donor", "Donor", ["supporter", "giver"], said("donors"), ["isDonor", "IS_DONOR"], "find_people; figure donor_count for how many gave in a period"),
   T("contacted", "Contacted", ["in touch with", "reached out to", "talked to", "haven't contacted"], "A call, a meeting, an email or a stewardship touch logged with the person. A note on their record, a receipt and a bulk mailing are not contact.",
     ["contacted", "CONTACT_TYPES"], "find_people field last_contact, op before, with the first day that counts"),

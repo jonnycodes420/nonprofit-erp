@@ -71,8 +71,8 @@ const PEOPLE = [
   P("jr", "Jasper Rooke", "Georgetown", "Scott", "0153", [], [C(12)]),
 ];
 
-async function clear() {
-  for (const org of [ORG, OTHER]) {
+async function clear(orgs = [ORG, OTHER]) {
+  for (const org of orgs) {
     const tables = (await q(`SELECT table_name FROM information_schema.columns WHERE column_name='org_id' AND table_schema='public' AND table_name <> 'orgs'`)).map(r => r.table_name);
     for (let pass = 0; pass < 3; pass++) for (const t of tables) await q(`DELETE FROM ${t} WHERE org_id=$1`, [org]).catch(() => {});
     await q(`DELETE FROM orgs WHERE id=$1`, [org]).catch(() => {});

@@ -26,7 +26,18 @@ and undo them. Everything else only reads.
 7. As an officer: ask check 1 again, and open Settings, Atlas. The same people; no switch.
 8. Turn "Atlas looks up your questions" off (admin). Ask check 1: the old answer. Turn it on again.
 
+9. Jarvis's of 16 December, on org_stagewalk. Under every amount: its period and what it counts.
+   - "What is the total giving of all time in this organization?" Finance's All gifts on file, named.
+   - "How much money came in between July 1, 2026 and today?" Fundraising on Finance, this fiscal year, named.
+   - "How much did we raise on December 15, 2026?" Net of that day's refund.
+   - "Give me the LYBUNT list.", the same with no full stop, and "for this fiscal year": one list, Reports' own count.
+   - "How much is left on Rufus Tallgrass's pledges?" three times in a row: the same amount, and it opens the pledges.
+   - "Draft a thank-you to Fenwick Holdings for the $24,000 gift": the draft says $24,000 and its date. Discard it.
+   - "Who are our top 5 donors?" Each person once; someone filed as several records says so.
+   - "How many monthly donors do we have and how much do they give?" The Recurring page's people and monthly amount.
+
 ## What could have broken nearby
+- Home's Ask box: "how many monthly donors" now counts running plans only.
 - Every other Atlas answer: orders ("log a call with …") and things that happened must still go the old way.
 - The Donors list's filters, sorts, saved views and export; groups built on last contact.
 - Reports' figure drawers (one new source), Home's Ask box, and the AI switch in Settings, Your Data.

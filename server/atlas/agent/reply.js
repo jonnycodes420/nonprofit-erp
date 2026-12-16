@@ -7,6 +7,7 @@
 const { toCents } = require("../../money/cents");
 const { spreadDays } = require("../groupAsk");
 const { marksByIds } = require("../../donors/peopleByIds");
+const { peopleBasis, recordBasis } = require("./basis");
 
 const MAX_DRAFTS = 5;
 const WHY = { "do not call": "marked do not call", "do not email": "marked do not email", "do not contact": "marked do not contact" };
@@ -14,10 +15,11 @@ const people = n => `${Number(n).toLocaleString("en-US")} ${n === 1 ? "person" :
 const has = v => v && v !== "none";
 
 function personRow(p, scoped) {
-  const bits = [p.lastContact ? (p.lastContact === "never contacted" ? "Never contacted" : `Last contact ${p.lastContact}`) : null, p.phone ? (p.phone === "no phone on file" ? "No phone on file" : p.phone) : null].filter(Boolean);
+  const bits = [p.records > 1 ? `Filed as ${p.records} records, added up` : null, p.lastContact ? (p.lastContact === "never contacted" ? "Never contacted" : `Last contact ${p.lastContact}`) : null, p.phone ? (p.phone === "no phone on file" ? "No phone on file" : p.phone) : null].filter(Boolean);
   return { donorId: p.donorId, name: p.name, records: p.records || 1, recordIds: p.recordIds || [p.donorId],
     ...(has(p.largest) ? { figure: { label: "Largest gift", on: p.largestOn || null, cents: toCents(p.largest.replace(/[$,]/g, "")), source: scoped ? null : { key: "donor-largest-gift", params: { donor: p.donorId } } } } : {}),
-    reason: p.reason || "", detail: bits.join(" · "), lifetime: p.lifetime ? `${p.lifetime} lifetime` : "", amount: null };
+    ...(has(p.lifetime) ? { life: { cents: toCents(p.lifetime.replace(/[$,]/g, "")), source: scoped || p.records > 1 ? null : { key: "donor-lifetime", params: { donor: p.donorId } } } } : {}),
+    reason: p.reason || (p.inWindow ? `Gave ${p.inWindow}` : ""), detail: bits.join(" · "), lifetime: p.lifetime ? `${p.lifetime} lifetime` : "", amount: null };
 }
 
 // { answer, ids } the request keeps, or null when the reply has neither rows, figures nor choices.
@@ -27,15 +29,23 @@ function answerOf(reply, ctx, { question, scoped }) {
   const list = [...ctx.lists].reverse().find(l => shown.length ? shown.every(id => l.shown.includes(id)) : !reply.figure_refs.length) || null;
   const rows = shown.map(id => personRow(ctx.people.get(id), scoped));
   const count = list ? Math.max(list.total, rows.length) : rows.length;
-  const figures = (reply.figure_refs || []).map(r => ctx.figures.by.get(r)).filter(Boolean).map(({ ref, ...f }) => f);
+  // An amount she is told has its figure under it, whether or not the model pointed at it.
+  const sentence = String(reply.sentence || ""), amounts = new Set(sentence.match(/\$[\d,]+(?:\.\d+)?/g) || []);
+  const refs = new Set(reply.figure_refs || []);
+  const cited = new Set([...refs].map(r => (ctx.figures.by.get(r) || {}).shown));
+  for (const [r, f] of ctx.figures.by) if (f.kind === "money" && amounts.has(f.shown) && !cited.has(f.shown)) { refs.add(r); cited.add(f.shown); }
+  const figures = [...refs].map(r => ctx.figures.by.get(r)).filter(Boolean).map(({ ref, shown: _s, ...f }) => f);
   const ask = reply.question && String(reply.question.ask || "").trim() ? (reply.question.choices || []).slice(0, 4).map(c => ({ label: String(c.label).slice(0, 80), ask: String(c.ask).slice(0, 400) })) : [];
   const loosen = !ask.length && list && rows.length ? (list.loosen || []).slice().sort((a, b) => b.would_match - a.would_match).slice(0, 2)
     .map(l => ({ label: `Without "${l.without}": ${people(l.would_match)}`, ask: `The same question, leaving out "${l.without}"` })) : [];
   const out = list ? (list.left || []) : [];
   const leftOut = out.length ? `Left out ${people(out.reduce((n, x) => n + x.count, 0))}: ${out.map(x => `${x.count} ${x.why}`).join(", ")}.` : null;
-  if (!rows.length && !figures.length && !ask.length && !leftOut) return null;
+  const who = shown.map(id => ctx.people.get(id));
+  const basis = peopleBasis({ today: ctx.today, lifetime: rows.some(r => r.life), windows: [...new Set(who.filter(p => p.inWindow && p.windowSaid).map(p => p.windowSaid))], several: rows.some(r => r.records > 1) })
+    || (amounts.size && !figures.length ? recordBasis(ctx.today) : null);
+  if (!rows.length && !figures.length && !ask.length && !leftOut && !basis) return null;
   const ids = list && list.ids.length ? [...new Set([...shown, ...list.ids])] : shown;
-  return { type: "agent", question, count, more: Math.max(0, count - rows.length), people: rows, ids, figures, choices: ask.length ? ask : loosen, leftOut,
+  return { type: "agent", question, count, more: Math.max(0, count - rows.length), people: rows, ids, figures, choices: ask.length ? ask : loosen, leftOut, basis,
     reason: list ? (list.said || []).join("; ") : "", asked: list ? { filters: list.filters || null, purpose: list.purpose || null } : null };
 }
 

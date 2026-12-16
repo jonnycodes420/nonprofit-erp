@@ -30,7 +30,7 @@ on:
       # AGENT-5: "atlas" runs tests/atlas-eval/ (25 messy requests to Atlas,
       # scored exactly) instead of the 21 questions, through the same proxy.
       suite:
-        description: "questions (the 21), atlas (the Atlas eval) or agent (AGENT-6's forty)"
+        description: "questions (the 21), atlas (the Atlas eval) or agent (AGENT-6's fifty-two)"
         required: false
         default: questions
         type: choice
@@ -155,8 +155,8 @@ jobs:
           curl -s http://localhost:6524/__spend > nightly-ai/atlas-spend.json || true
           exit $rc
 
-      # AGENT-6 item 7: its own made-up organization, forty questions in a director's words. 38 exact, every miss safe.
-      - name: Run the forty questions Atlas answers by looking
+      # AGENT-6 item 7: its own made-up organizations, fifty-two questions in a director's words (twelve are Jarvis's of 16 Dec). 95 in 100 exact, every miss safe.
+      - name: Run the fifty-two questions Atlas answers by looking
         if: inputs.suite == 'agent'
         env:
           OUT: nightly-ai/atlas-agent-eval-summary.json

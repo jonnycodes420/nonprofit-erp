@@ -333,7 +333,7 @@ async function readSteps(orgId, text, { today, onPage, gateP = null }) {
 
 // The email's words: the model when AI is on, else the template. Never a
 // fact: the run's own check refuses a draft that states one she did not say.
-async function writeDraft(orgId, { firstName, opening, words, month, thanks, meet, aboutThem = "", facts = [], fact = null, onWords = null, ctx = null, fullName = "" }) {
+async function writeDraft(orgId, { firstName, opening, words, month, thanks, meet, aboutThem = "", facts = [], fact = null, gift = null, onWords = null, ctx = null, fullName = "" }) {
   // SPEED-3: the voice, the switch and the module are read at once, not in turn.
   // ATLAS-5: once per request (ctx), however many emails it drafts.
   const c = ctx || {};
@@ -356,7 +356,7 @@ async function writeDraft(orgId, { firstName, opening, words, month, thanks, mee
     // The month she asked to meet in must be in it; otherwise the template is.
     // FLOWS-18: and a draft whose opening lines leave out the About note's detail is not used.
     // HONEST-2 item 6: and one carrying a note's label ("QA", "About:") or naming nobody is not used.
-    if (out && out.body && out.subject && (!meet || !month || out.body.includes(month)) && DA.opensWithAbout(out.body, aboutThem, { name: fullName || firstName })
+    if (out && out.body && out.subject && require("../server/atlas/draftGift").names(out.body, gift) && (!meet || !month || out.body.includes(month)) && DA.opensWithAbout(out.body, aboutThem, { name: fullName || firstName })
       && (await import("../shared/suggestionGuard.js")).guardDraft(`${out.subject}\n${out.body}`, { donor: { name: fullName || firstName } }).ok) return { subject: String(out.subject).slice(0, 200), body: String(out.body).replace(/\s+—\s+|—/g, ", ").slice(0, 4000) };
   } catch (e) {
     console.error("[atlas] draft failed:", e && e.status ? e.status : "", String(e && e.message || e).slice(0, 160));
@@ -587,8 +587,8 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
     const onWords = w => { me.words = w; if (shown.find(x => !x.done) === me) PG.words(req, w); };
     drafts.set(st, (async () => {
       const AM = require("./atlasMore");   // FLOWS-10 item 5: the facts Call script reads, About note first
-      const [[ab], G, fx] = await Promise.all([query("SELECT about_them FROM donors WHERE id=? AND org_id=?", [st.donorId, orgId]), import("../shared/greeting.js"), AM.facts(orgId, st.donorId).catch(() => null)]);
-      return writeDraft(orgId, { fullName: nm(st.donorId), aboutThem: (ab && ab.about_them) || "", facts: fx ? AM.factLines(fx).filter(l => !/^What the team wrote about them/.test(l)) : [], fact: AM.oneFact(fx), firstName: first(nm(st.donorId)), opening: G.greetingLine({ name: nm(st.donorId) }), words: st.words, month: when ? AT_.monthWord(when.date) : "",
+      const [gift, [ab], G, fx] = await Promise.all([require("../server/atlas/draftGift").giftNamed({ query, orgId, donorId: st.donorId, words: st.words, amountFromWords: AT_.amountFromWords }), query("SELECT about_them FROM donors WHERE id=? AND org_id=?", [st.donorId, orgId]), import("../shared/greeting.js"), AM.facts(orgId, st.donorId).catch(() => null)]);
+      return writeDraft(orgId, { fullName: nm(st.donorId), aboutThem: (ab && ab.about_them) || "", facts: [gift && gift.line, ...(fx ? AM.factLines(fx).filter(l => !/^What the team wrote about them/.test(l)) : [])].filter(Boolean), gift, fact: gift ? gift.fact : AM.oneFact(fx), firstName: first(nm(st.donorId)), opening: G.greetingLine({ name: nm(st.donorId) }), words: st.words, month: when ? AT_.monthWord(when.date) : "",
         thanks: /\bthank/i.test(st.words), meet: /\bmeet|meeting|lunch|coffee|visit|sit down\b/i.test(st.words), onWords, ctx: req.atlasCtx || (req.atlasCtx = {}) });
     })().finally(() => { me.done = true; showNext(); }));
     drafts.get(st).catch(() => {});   // awaited at its step; never an unhandled rejection before then

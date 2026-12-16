@@ -279,7 +279,7 @@ const recordFirstLine = (amount, name) => `I don't see a ${amount} gift from ${n
 function publicAnswer(a) {
   if (!a || typeof a !== "object") return null;
   if (a.type === "list") return { type: "list", question: a.question, count: a.count, unit: a.unit || null, reason: a.reason, more: a.more, people: a.people, countSentence: a.countSentence, groupId: a.groupId || null };
-  if (a.type === "agent") return { type: "agent", question: a.question, count: a.count, more: a.more, people: a.people, figures: a.figures || [], choices: a.choices || [], leftOut: a.leftOut || null, groupId: a.groupId || null };   // AGENT-6
+  if (a.type === "agent") return { type: "agent", question: a.question, count: a.count, more: a.more, people: a.people, figures: a.figures || [], choices: a.choices || [], leftOut: a.leftOut || null, basis: a.basis || null, groupId: a.groupId || null };   // AGENT-6
   if (a.type === "person") return { type: "person", donorId: a.donorId, name: a.name, about: a.about, facts: a.facts };
   // ATLAS-8: a why answer's people, each with their reason and what is at stake, and the total of what is drawn.
   if (a.type === "why") return { type: "why", count: a.count, more: a.more, total: a.total, totalCents: a.totalCents, definition: a.definition, stakeWord: a.stakeWord || null,   // ATLAS-9: "lifetime" on a population's call list

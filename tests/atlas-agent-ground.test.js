@@ -11,6 +11,8 @@
 //   §3  Every filter find_people has, and every figure, against the fixture's own arithmetic.
 //   §4  Another organization's person returns nothing from any tool, as does a person outside an officer's own people.
 //   §5  A note that gives orders is data; off, AI off and a spent budget use the path before AGENT-6; what it cost is kept.
+//   §7  What Jarvis asked on 16 December, on those rows: the basis and period under every amount, what is left on a pledge,
+//       the monthly donors, one ranking for a person filed twice, and a thank-you that names its gift.
 //   §6  Each term in shared/atlasTerms.js names a function that exists; the settings route refuses without the write gate.
 // Planted: ground.js `ground` returning { ok: true, bad: [], why: [] } turns §2 red (AGENT_GROUND_STUB=1 does it).
 "use strict";
@@ -32,7 +34,7 @@ const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].s
 
 // ── THE SCRIPTED MODEL ──────────────────────────────────────────────────────
 // `script`: one function per model call, each given the request and answering its tool calls.
-let script = [], asked = [];
+let script = [], asked = [], plain = {};   // plain: what the path that writes emails is answered, by tool name
 const use = (name, input) => ({ name, input });
 const NONE = { next_step: { kind: "none", person_ids: [], about: "" }, question: { ask: "", choices: [] } };
 const reply = o => use("reply", { sentence: "", person_ids: [], figure_refs: [], ...NONE, ...o });
@@ -49,7 +51,7 @@ function standIn() {
       const agent = (x.tools || []).some(t => t.name === "find_people");
       if (agent) asked.push(x);
       const step = agent ? script.shift() : null;
-      const uses = step ? [].concat(step(x)) : agent ? [use("hand_back", { reason: "no script" })] : [{ name: ((x.tools || [])[0] || {}).name || "none", input: {} }];
+      const uses = step ? [].concat(step(x)) : agent ? [use("hand_back", { reason: "no script" })] : [{ name: ((x.tools || [])[0] || {}).name || "none", input: plain[((x.tools || [])[0] || {}).name] || {} }];
       res.end(JSON.stringify({ id: "msg_x", type: "message", role: "assistant", model: x.model, stop_reason: "tool_use", usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 2000, cache_creation_input_tokens: 0 },
         content: uses.map(u => ({ type: "tool_use", id: `tu_${++n}`, name: u.name, input: u.input })) }));
     });
@@ -247,6 +249,41 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     await q("UPDATE orgs SET atlas_agent=NULL WHERE id=$1", [FX.ORG]);
     const d = await api("GET", "/atlas/agent/terms", tok), p = await api("POST", "/atlas/agent/setting", tok, { on: true });
     ok(d.body.agent.on === false && p.status === 403, "unset, an ordinary organization has it off and can't turn it on itself", [d.body.agent, p.status]);
+  }
+
+  console.log("§7 Jarvis, 16 December, on the walk org's rows");
+  {
+    const WALK = require("./atlas-eval/walk-fixture"), k = await WALK.build(), t = k.truth, wt = await login(WALK.ADMIN);
+    const fig = (name, o = {}) => use("figure", { name, period: "this_year", from: "", to: "", compare_with_last_year: false, group_by: "none", fund: "", campaign: "", event: "", top: 0, ...o });
+    const refs = x => results(x).flatMap(r => [...(r.figures || []), ...(r.open_pledges && r.open_pledges.figure ? [r.open_pledges.figure] : [])]).map(f => f.ref);
+    const money = c => `$${(c / 100).toLocaleString("en-US", c % 100 ? { minimumFractionDigits: 2 } : {})}`;
+    const fin = (await api("GET", "/finance/summary?yearMode=fiscal", wt)).body;
+    const all = await ask(wt, "What is the total giving of all time in this organization?", [() => fig("raised", { period: "all_time" }), () => reply({ sentence: `You have raised ${money(t.allTime)} in all.` })]);
+    const f1 = all.a && all.a.figures[0];
+    ok(f1 && f1.cents === t.allTime && f1.cents === Math.round(fin.giftHistoryTotal * 100) && /^All time, to /.test(f1.period) && /refunds taken off.*Finance's All gifts on file/i.test(f1.basis), "all time is Finance's All gifts on file, and says so, though the model pointed at no figure", all.a);
+    if (t.fy.from === "2026-07-01") {
+      const so = await ask(wt, "How much money came in between July 1, 2026 and today?", [() => fig("raised", { period: "dates", from: "2026-07-01", to: k.today }), x => reply({ sentence: "That came in.", figure_refs: refs(x) })]), f = so.a && so.a.figures[0];
+      ok(f && f.cents === t.between("2026-07-01", k.today) && f.cents === fin.basis.fundraisingCents && /Fundraising on Finance/.test(f.basis) && /^Jul 1, 2026 to /.test(f.period) && !/\d{4}-\d\d/.test(f.label), "since July 1 is Finance's Fundraising figure, named, its days in words", so.a);
+    }
+    const one = await ask(wt, "How much did we raise on December 15, 2026?", [() => fig("raised", { period: "dates", from: "2026-12-15", to: "2026-12-15" }), x => reply({ sentence: "That day.", figure_refs: refs(x) })]), f3 = one.a && one.a.figures[0];
+    ok(f3 && f3.cents === t.between("2026-12-15", "2026-12-15") && f3.period === "Dec 15, 2026" && /refunds taken off/.test(f3.basis), "one day is net of its refund, and says the day", one.a);
+    const ruf = await ask(wt, "How much is left on Rufus Tallgrass's pledges?", [() => use("person", { id: t.rufus.id }), () => reply({ sentence: `${money(t.left)} is left.`, person_ids: [t.rufus.id] })]);
+    ok(ruf.a && ruf.a.figures.some(f => f.cents === t.left && f.source.key === "pledges-open" && /^As of today/.test(f.period)), "what is left on a person's pledges, opening the pledges", ruf.a || ruf.line);
+    const mon = await ask(wt, "How many monthly donors do we have and how much do they give?", [() => [fig("recurring_donors"), fig("recurring_monthly_value")], x => reply({ sentence: "Here they are.", figure_refs: refs(x) })]), m = mon.a ? mon.a.figures : [];
+    ok(m.length === 2 && m[0].count === t.monthly.people && m[1].cents === t.monthly.cents, "the monthly donors are the people whose plans are the money beside them", m);
+    const top = await ask(wt, "Who are our top 5 donors?", [() => find({ limit: 5 }), x => reply({ sentence: "Your top five.", person_ids: results(x)[0].people.map(p => p.id) })]);
+    ok(top.a && JSON.stringify(top.a.people.map(p => [p.name, p.life.cents])) === JSON.stringify(t.top.map(p => [p.name, p.cents])) && /Lifetime is every gift on file.*filed as more than one record is shown once/.test(top.a.basis || ""), "the top five: each person once, their records added up, and the basis said", top.a && [top.a.people.map(p => [p.name, p.life]), top.a.basis]);
+    const same5 = await ask(wt, "Who gave the most, ever?", [() => fig("raised", { period: "all_time", top: 5 }), x => reply({ sentence: "These five.", person_ids: results(x)[0].people.map(p => p.id) })]);
+    ok(same5.a && JSON.stringify(same5.a.people.map(p => p.name)) === JSON.stringify(t.top.map(p => p.name)) && /Gave is gifts dated in the period/.test(same5.a.basis || ""), "asked the other way, the same five in the same order, with their basis", same5.a);
+    const ly = await ask(wt, "Give me the LYBUNT list.", [() => find({ filters: [F("status", "is", "lybunt")] }), x => reply({ sentence: "Here they are.", person_ids: results(x)[0].people.map(p => p.id) })]);
+    ok(ly.a && same(ly.a.people.map(p => p.donorId), t.lybunt), "LYBUNT leaves out a gift refunded in full", ly.a && ly.a.people.length);
+    // The thank-you is the older path's. The model's draft is Jarvis's: no amount and no date.
+    const words = "Draft a thank-you to Fenwick Holdings for the $24,000 gift", sept = t.big[0], long = new Date(`${sept}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    plain = { atlas_read: { steps: [{ kind: "draft_email", who: "Fenwick Holdings", words }] }, atlas_draft: { subject: "Thank you", body: "Dear Fenwick,\n\nThank you for your generous gift. Your 98 gifts mean a great deal.\n\nWith gratitude," } };
+    const dr = (((await ask(wt, words, [])).req.proposal || {}).items || []).find(i => i.kind === "draft");
+    ok(dr && dr.donorId === t.fenwick.id && dr.body.includes("$24,000") && dr.body.includes(long), "a thank-you for a gift she named names it, its amount and its day", dr);
+    plain = {};
+    await WALK.clear();
   }
 
   await FX.clear();

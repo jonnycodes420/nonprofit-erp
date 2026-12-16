@@ -8,6 +8,7 @@ const DL = require("../../donors/donorList");
 const { toCents } = require("../../money/cents");
 const { usd, day, ago, qs, DAY } = require("./words");
 const { collapse } = require("../sameName");
+const { spanWords } = require("./basis");
 const { marksOf } = require("../../donors/peopleByIds");
 const { largestGifts } = require("../../../shared/numbers/largestGift");
 
@@ -108,6 +109,35 @@ async function idsOf(ctx, c, where, extra) {
   return { ids, total: total == null ? ids.length : total };
 }
 
+// ATLAS-26's rule for a person filed as several records (server/atlas/onePerson.js): their records are added up, and a
+// ranking by what they gave is by that sum. Map lead id -> { ids, cents, gifts }, for such people only.
+const recordsOf = (id, recordIds) => (recordIds && recordIds.length ? recordIds : [id]);
+async function addedUp(ctx, folded) {
+  const many = (folded || []).filter(x => x.records > 1), out = new Map();
+  if (!many.length) return out;
+  const ids = many.flatMap(x => x.recordIds);
+  const [life, gifts] = await Promise.all([require("../../../shared/numbers/lifetime").lifetimeCents(ctx.query, ctx.orgId, ids), require("../../../shared/numbers/giftCount").giftCounts(ctx.query, ctx.orgId, ids)]);
+  for (const x of many) {
+    const sum = { ids: x.recordIds, cents: x.recordIds.reduce((n, id) => n + (life.get(id) || 0), 0), gifts: x.recordIds.reduce((n, id) => n + (gifts.get(id) || 0), 0) };
+    for (const id of x.recordIds) out.set(id, sum);
+  }
+  return out;
+}
+// Those sums on the page's rows, and, when the list is by lifetime or gifts, ranked again by them. Someone whose records
+// only reach the page together is read and put in their place.
+async function ranked(rows, whole, { ctx, sort, dir }) {
+  const put = r => { const w = whole.get(r.donorId); return w ? { ...r, records: w.ids.length, recordIds: w.ids, d: { ...r.d, total_giving: w.cents / 100, gift_count: w.gifts } } : r; };
+  const out = rows.map(put), by = { lifetime: "total_giving", gift_count: "gift_count" }[sort];
+  if (!by) return out;
+  if (dir === "desc" && out.length) {
+    const last = Number(out[out.length - 1].d[by]) || 0, here = new Set(out.flatMap(r => recordsOf(r.donorId, r.recordIds)));
+    const more = [...new Set(whole.values())].filter(w => !here.has(w.ids[0]) && (sort === "lifetime" ? w.cents / 100 : w.gifts) > last).slice(0, MAX_ROWS);
+    const got = await Promise.all(more.map(w => ctx.get(`/donors/${encodeURIComponent(w.ids[0])}`)));
+    for (const r of got) if (r.status < 300 && r.body && r.body.id) out.push(put({ donorId: r.body.id, d: r.body }));
+  }
+  return out.sort((a, b) => (dir === "asc" ? 1 : -1) * ((Number(a.d[by]) || 0) - (Number(b.d[by]) || 0)));
+}
+
 const SORTS = { lifetime: "lifetime", largest_gift: "largest_gift", last_gift_date: "last_gift_date", first_gift_date: "first_gift_date", gift_count: "gift_count", name: "name" };
 const COLS = "largest_gift,last_contact,first_gift_date";
 
@@ -137,12 +167,15 @@ async function findPeople(input, ctx) {
   const visible = all.ids.filter(id => !hidden.has(id));
   const db = { query: ctx.query, orgId: ctx.orgId };
   const folded = all.total <= IDS_CAP ? (await collapse(visible.map(donorId => ({ donorId })), null, db)).rows : null;
+  const whole = await addedUp(ctx, folded);
   const total = folded ? folded.length : all.total;
-  const rows = (await collapse(page.body.donors.filter(d => !hidden.has(d.id)).map(d => ({ donorId: d.id, d })), null, db)).rows.slice(0, limit);
-  const ids = rows.map(r => r.donorId);
+  let rows = (await collapse(page.body.donors.filter(d => !hidden.has(d.id)).map(d => ({ donorId: d.id, d })), null, db)).rows;
+  if (whole.size) rows = await ranked(rows, whole, { ctx, sort, dir });
+  rows = rows.slice(0, limit);
+  const ids = [...new Set(rows.flatMap(r => recordsOf(r.donorId, r.recordIds)))];
   const PA = require("../../../shared/numbers/periodAmounts");
   const [big, inWindow] = await Promise.all([largestGifts(ctx.query, ctx.orgId, ids), c.window ? PA.periodCents(ctx.query, ctx.orgId, ids, c.window, ctx.today) : null]);
-  const people = rows.map(({ donorId, d, records, recordIds }) => personRow(d, { donorId, records, recordIds, big: big.get(donorId), window: inWindow ? inWindow.get(donorId) || 0 : null, today: ctx.today }));
+  const people = rows.map(({ donorId, d, records, recordIds }) => personRow(d, { donorId, records, recordIds, big: recordsOf(donorId, recordIds).map(id => big.get(id)).filter(Boolean).sort((a, b) => b.cents - a.cents)[0], window: inWindow ? recordsOf(donorId, recordIds).reduce((n, id) => n + (inWindow.get(id) || 0), 0) : null, today: ctx.today }));
   const left = [];
   if (outs) {
     FOR[purpose].forEach(([, words], i) => { const n = outs[i].total; if (n) left.push({ count: n, why: words }); });
@@ -170,7 +203,7 @@ async function findPeople(input, ctx) {
   if (clients) left.push({ count: clients, why: "kept private as clients" });
   const result = { filters: c.said, shown: people.length, total_matching: total, ...(total > people.length ? { not_shown: total - people.length } : {}), left_out: left,
     ...(loosen && loosen.length ? { if_one_filter_is_dropped: loosen } : {}), ...(unplaced ? { match_the_rest_but_have_no_county_on_file: unplaced } : {}), people };
-  return { result, people: people.map((p, i) => card(p, rows[i])), list: { ids: folded ? folded.map(x => x.donorId) : visible, said: c.said, loosen: loosen || [], filters: input.filters, total, purpose, left } };
+  return { result, people: people.map((p, i) => ({ ...card(p, rows[i]), ...(c.window ? { windowSaid: spanWords(c.window.from, c.window.to, ctx.today) } : {}) })), list: { ids: folded ? folded.map(x => x.donorId) : visible, said: c.said, loosen: loosen || [], filters: input.filters, total, purpose, left } };
 }
 
 function personRow(d, { donorId, records = 1, big, window, today }) {
