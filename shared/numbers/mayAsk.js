@@ -121,6 +121,17 @@ async function owedFor(query, orgId, donorIds, today = null) {
   return out;
 }
 
+// donorId -> the id of that person's own newest gift owed a thank-you: the gift a thank-you step names.
+async function newestOwed(query, orgId, donorIds) {
+  const ids = [...new Set((donorIds || []).filter(Boolean))];
+  if (!ids.length) return new Map();
+  const rows = await query(
+    `SELECT DISTINCT ON (g.donor_id) g.donor_id, g.id FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${OWED("g", "d")}
+      ORDER BY g.donor_id, g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, await sinceOf(query, orgId), orgId]);
+  return new Map(rows.map(r => [r.donor_id, r.id]));
+}
+
 // gift id -> what it is worth after refunds, for every gift in the org that waits to be thanked (the worker's build).
 async function waitingGifts(query, orgId) {
   const { AMOUNT } = require("./thankBacklog");
@@ -130,4 +141,4 @@ async function waitingGifts(query, orgId) {
   return new Map(rows.map(r => [r.id, r.cents]));
 }
 
-module.exports = { OWED, waitingGifts, SECOND_ASK_DAYS, askHold, mayAsk, noAskYet, HOLD_WORDS, NOTE_WHY, heldFor, holdsFor, owedFor };
+module.exports = { OWED, newestOwed, waitingGifts, SECOND_ASK_DAYS, askHold, mayAsk, noAskYet, HOLD_WORDS, NOTE_WHY, heldFor, holdsFor, owedFor };
