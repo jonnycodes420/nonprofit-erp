@@ -35,11 +35,13 @@ const EXAMPLE = { label: "Example", sentence: "Example: connecting is off in the
 const plural = (n, one, many = one + "s") => `${Number(n).toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const money = cents => "$" + (Math.round(Number(cents) || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const list = xs => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-const agoWords = days => days == null ? "" : days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
-const daysSince = (date, today) => {
-  const d = String(date || "").slice(0, 10), t = String(today || "").slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !/^\d{4}-\d{2}-\d{2}$/.test(t)) return null;
-  return Math.max(0, Math.round((Date.parse(t + "T00:00:00Z") - Date.parse(d + "T00:00:00Z")) / 86400000));
+// HONEST-15 item 5: the one relative day (shared/numbers/orgTime.js). An instant (a send, a read) is put on the org's
+// calendar first; slicing its UTC date read "yesterday" or a day ahead every evening.
+const OT = require("../../shared/numbers/orgTime");
+const { agoWords } = OT;
+const daysSince = (at, today, tz) => {
+  const d = OT.orgDayOf(at, { timezone: tz }), n = d && today ? OT.daysBetween(d, String(today).slice(0, 10)) : null;
+  return n == null ? null : Math.max(0, n);
 };
 
 // The usual rhythm, said the way a person would: "Usually about 5.6 a week." for a busy door,
@@ -77,7 +79,7 @@ function flowOf(card, facts = {}) {
     sentence: W.exampleWords(f.sentence, { demo: true }), head: f.head ? W.exampleWords(f.head, { demo: true }) : f.head };
 }
 function flowOfReal(card, facts = {}) {
-  const { today = null } = facts;
+  const { tz, today = null } = facts;
   const focus = card.kind === "own_stripe" ? "stripe" : card.kind === "statements" ? "statements" : card.provider;
   const check = label => step(label, { section: "connections", focus });
 
@@ -133,12 +135,12 @@ function flowOfReal(card, facts = {}) {
     if (!q.sentEver)
       return out("waiting", `${sentence} Everything is mapped; nothing has been sent yet.`,
         { ...extra, step: step("Send to QuickBooks", { section: "connections", focus: "quickbooks" }) });
-    return out("working", `Last sent to QuickBooks ${agoWords(daysSince(q.lastSentAt, today))}. ${sentence}`,
-      { ...extra, head: `Last sent to QuickBooks ${agoWords(daysSince(q.lastSentAt, today))}. ${head}`, lastFlow: { what: "sent to QuickBooks", at: q.lastSentAt } });
+    return out("working", `Last sent to QuickBooks ${agoWords(daysSince(q.lastSentAt, today, tz))}. ${sentence}`,
+      { ...extra, head: `Last sent to QuickBooks ${agoWords(daysSince(q.lastSentAt, today, tz))}. ${head}`, lastFlow: { what: "sent to QuickBooks", at: q.lastSentAt } });
   }
   if (card.kind === "bookkeeping") {
     if (card.sends === false) return out("waiting", card.sentence || "Connected. Sending is not available yet.");
-    if (card.lastSentAt) return out("working", `Last sent ${agoWords(daysSince(card.lastSentAt, today))}.`, { lastFlow: { what: "sent", at: card.lastSentAt } });
+    if (card.lastSentAt) return out("working", `Last sent ${agoWords(daysSince(card.lastSentAt, today, tz))}.`, { lastFlow: { what: "sent", at: card.lastSentAt } });
     return out("waiting", "Connected. Nothing has been sent yet.");
   }
 
@@ -178,7 +180,7 @@ function flowOfReal(card, facts = {}) {
 
 function lastGift(card, today) {
   if (!card.lastGiftDate) return null;
-  return { what: "gift", at: card.lastGiftDate, days: daysSince(card.lastGiftDate, today) };
+  return { what: "gift", at: card.lastGiftDate, days: daysSince(card.cameDay || card.lastGiftDate, today) };
 }
 
 // The summary over the page, from the flows alone, so it can never disagree with a card.

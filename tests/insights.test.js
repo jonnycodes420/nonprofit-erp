@@ -146,6 +146,7 @@ const BRIEF = { givers: 182, y2024: 113, y2025: 72, y2026: 31, retained: 25, fir
   big: 23, bigCents: 12186004, dec: 20, decCents: 9983470, top10: 69.13, once: 129, paceThis: 7377196, paceLast: 13249560 };
 
 async function main() {
+  if (process.env.THANK_FIRST_ONLY === "1") { await require("./lib/thankFirstChecks").thankFirst({ ok, api, q, freshOrg }); summary(); await closeDb(); return; }   // HONEST-15, alone
   // ONE-MOVE-1: ONE_MOVE_ONLY=1 runs §OM alone (a quick local loop); CI runs everything.
   if (process.env.ONE_MOVE_ONLY === "1") { await require("./lib/oneMoveChecks").oneMove({ ok, api, q, freshOrg }); summary(); await closeDb(); return; }
   const ORG = "org_ins1test";
@@ -419,8 +420,28 @@ async function main() {
   ok("§5 the dinner's methods are gift types on their pledges: Stock 2, Retirement 1, Investment 3, Foundation 1", T.stock === 2 && T.ira === 1 && T.investment === 3 && T.foundation === 1, T);
   const plan = card(r2, "planned");
   const planned = n => !!plan && plan.items.some(i => norm(i.name) === norm(n));
-  ok("§5 planned signals include the dinner's Stock, Retirement Dist, Investment Dist and Foundation rows",
-     ["Brookhurst Bradmere", "Oakford Bradridge", "Everbrook Sallow", "Rosyn Cardgate"].every(planned), plan && plan.items.map(i => i.name).slice(0, 20));
+  // HONEST-15 item 3: the signals are still read from the dinner's methods; a signal alone no longer makes a Planned move.
+  const SIGNALS = ["Brookhurst Bradmere", "Oakford Bradridge", "Everbrook Sallow", "Rosyn Cardgate"];
+  const unitNamed = n => { for (const c of r2.body.cards) for (const it of c.items) if (norm(it.name) === norm(n)) return it; return null; };
+  const unitOfName = new Map();
+  for (const n of SIGNALS) { const it = unitNamed(n); unitOfName.set(n, it && (await api("GET", `/insights/donor/${it.lead}?asOf=${AS_OF}`, tok)).body.unit); }
+  const hasSignal = n => ((unitOfName.get(n) || {}).plannedWhy || []).length > 0;
+  ok("§5 the dinner's Stock, Retirement Dist, Investment Dist and Foundation rows are signals, and with no conversation and a first gift this month nobody is Planned yet",
+     SIGNALS.every(hasSignal) && !SIGNALS.some(planned), { signals: SIGNALS.map(hasSignal), planned: plan && plan.items.map(i => i.name).slice(0, 20) });
+  // A conversation logged, and a first gift more than 12 months back: now the same signal is worth a legacy conversation.
+  const told = [];
+  for (const n of SIGNALS) {
+    const x = unitNamed(n);
+    const iv = await api("POST", `/donors/${x.lead}/conversations`, tok, { touchKind: "call", outcome: "reached", line: "Talked about how the dinner went", date: "2026-10-26", nextStep: { skipped: true } });
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,thanked_at,created_by) VALUES ($1,$2,$3,50,'2024-03-04','one-time',NOW(),'system:test')`, ["g_h15_" + x.lead, ORG, x.lead]);
+    told.push(iv.status);
+  }
+  const r2b = await get();
+  const planB = card(r2b, "planned");
+  ok("§5 …and each is Planned once they have given for more than 12 months and somebody has talked with them",
+     SIGNALS.every(n => planB && planB.items.some(i => norm(i.name) === norm(n))), { told, planned: planB && planB.items.map(i => i.name) });
+  await q(`DELETE FROM gifts WHERE org_id=$1 AND id LIKE 'g_h15_%'`, [ORG]);
+  await q(`DELETE FROM interactions WHERE org_id=$1 AND note LIKE '%how the dinner went%'`, [ORG]);
 
   // ── §6 family ───────────────────────────────────────────────────────────
   const fam = card(r2, "family");
@@ -468,7 +489,7 @@ async function main() {
   const multi = moves.filter(m => (m.also || []).length);
   ok("§9 …their other moves ride on that card as 'also' lines", multi.length > 0 && multi.every(m => m.also.every(a => a.kind !== m.kind || a.line)), multi.length);
   // FIX-59: Grow ranks second gifts first, then came-didn't-give, then the rest; dollars inside each
-  const growRank = m => ({ second_gift: 0, came_no_gift: 1 })[m.kind] ?? 2;
+  const growRank = m => ({ second_gift: 0, gave_before: 0, impact_note: 1, came_no_gift: 2 })[m.kind] ?? 3;   // HONEST-15: the note before a second ask ranks after the asks
   const inOrder = (t, p, m) => t.key === "grow" ? (growRank(p) < growRank(m) || (growRank(p) === growRank(m) && p.cents >= m.cents)) : p.cents >= m.cents;
   ok("§9 each tab counts its moves, ranked by dollars (Grow: second gifts first); Keep opens first", deck.tabs.every(t => t.moves.length === Math.min(t.count, 150) && t.moves.every((m, i) => i === 0 || inOrder(t, t.moves[i - 1], m))) && deck.open === "keep",
      deck.tabs.map(t => `${t.key} ${t.count}/${t.moves.length}`));
@@ -696,6 +717,9 @@ async function main() {
 
   // ONE-MOVE-1: one move and one ask per person on every screen (tests/lib/oneMoveChecks.js)
   await require("./lib/oneMoveChecks").oneMove({ ok, api, q, freshOrg });
+
+  // HONEST-15: thank first, the second ask waits, legacy is earned (tests/lib/thankFirstChecks.js)
+  await require("./lib/thankFirstChecks").thankFirst({ ok, api, q, freshOrg });
 
   if (WAITING.length) {
     ok(`§M ${WAITING.length} checks wait on the memo-kept gift file (NEEDS-JONATHAN): ${WAITING.join("; ")}`, false, "fixture");

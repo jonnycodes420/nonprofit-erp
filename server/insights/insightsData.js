@@ -14,6 +14,8 @@ const { query } = require("../../db");
 const insights = require("./insights");
 
 async function rowsFor(orgId) {
+  // HONEST-15: the gifts waiting to be thanked (what each is worth after refunds), and who somebody here has talked with
+  const [waitingCents, talked] = await Promise.all([require("../../shared/numbers/mayAsk").waitingGifts(query, orgId), require("../donors/meetings").talkedWith(query, orgId)]);
   const [people, households, gifts, pledges, installments, programs, funds, org, reviews, links, outcomes, imports] = await Promise.all([
     query(`SELECT id, name, kind, salutation, contact_name, email, spouse_name, household_id, assigned_to_name, deceased, do_not_contact, do_not_solicit, address, city, is_sample, deleted_at, erased_at,
                   ROUND(COALESCE(total_giving, 0) * 100)::bigint AS lifetime_cents,
@@ -28,7 +30,7 @@ async function rowsFor(orgId) {
              FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(is_sample,false)=false`, [orgId]),
     query(`SELECT id, name FROM households WHERE org_id=?`, [orgId]),
     query(`SELECT g.id, g.donor_id, g.amount, g.date::text AS date, g.memo, g.notes, g.campaign, g.payment_method, g.gift_type, g.type,
-                  g.tribute_type, g.tribute_name, g.import_id, g.pledge_id, e.name AS event_name,
+                  g.tribute_type, g.tribute_name, g.import_id, g.pledge_id, e.name AS event_name, g.giving_source_id, g.stripe_payment_id,
                   -- PLEDGES-2: the fund the gift is booked to (fundSplit's rule: restricted is a designation)
                   NULLIF(g.fund_id, '') AS fund_id, rf.name AS restricted_fund,
                   -- FLOWS-3: the gift's own fund, restricted or not, for the words that name it
@@ -60,7 +62,8 @@ async function rowsFor(orgId) {
   return {
     // NUMBERS-4: the ladder's major line is the org's Giving levels cut (shared/numbers/tags.js).
     org: { name: org[0] && org[0].name, cuts: require("../../shared/numbers/tags").cutsOf(org[0]), fiscalStartMonth: org[0] ? require("../../shared/numbers/orgTime").orgFiscalStartMonth(org[0]) : 7 },
-    people, households, gifts,
+    people, households, talked,
+    gifts: gifts.map(g => (waitingCents.has(g.id) ? { ...g, waiting: true, waiting_cents: waitingCents.get(g.id) } : g)),
     pledges: pledges.map(p => ({ ...p, installments: inst.get(p.id) || [] })),
     // PLEDGES-2: a fund is named from the fund a gift is booked to, never from its memo
     // (W-1107-Finance-20X: the move credited a fund the money was not in).
@@ -94,10 +97,12 @@ async function roomKnownFor(orgId, rows) {
 // day's answer built on the old code stayed "fresh" until a gift moved
 // ("Create tasks for Nov 1" and a $75,000 ask after the fix was live).
 // Bump it whenever computeInsights' output changes for the same rows.
-const ENGINE = "numbers11-2026-11-28";   // NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
+const ENGINE = "honest15-2026-12-16";   // HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
 async function fingerprint(orgId) {
   const [f] = await query(`SELECT
-      (SELECT COUNT(*)::text || ':' || COALESCE(SUM(amount),0)::text || ':' || COALESCE(MAX(created_at)::text,'') FROM gifts WHERE org_id=?) AS g,
+      (SELECT COUNT(*)::text || ':' || COALESCE(SUM(amount),0)::text || ':' || COALESCE(MAX(created_at)::text,'')
+              -- HONEST-15: a thank-you marked (or taken back) changes who may be asked
+              || ':' || COUNT(thanked_at)::text || ':' || COALESCE(MAX(thanked_at)::text,'') FROM gifts WHERE org_id=?) AS g,
       (SELECT COUNT(*)::text || ':' || COALESCE(MAX(updated_at)::text,'') FROM pledges WHERE org_id=?) AS p,
       -- ONE-MOVE-1: a person moved to the trash (or back) changes the answer, whatever updated_at says; ERASE-2: so does an erasure
       (SELECT COUNT(*)::text || ':' || COALESCE(MAX(updated_at)::text,'') || ':' || COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)::text || ':' || COUNT(erased_at)::text FROM donors WHERE org_id=?) AS d,
@@ -108,7 +113,8 @@ async function fingerprint(orgId) {
       -- cut points, so the Major rung and Atlas kept the old level.
       (SELECT COALESCE(giving_level_mid_cents::text,'') || ':' || COALESCE(giving_level_major_cents::text,'') || ':' || md5(COALESCE(vocabulary_json::text,''))
          FROM orgs WHERE id=?) AS s`, [orgId, orgId, orgId, orgId, orgId, orgId, orgId]);
-  return `${f.g}|${f.p}|${f.d}|${f.i}|${f.s || ""}|${ENGINE}`;
+  const talks = await require("../donors/meetings").talksMark(query, orgId);   // HONEST-15 item 3: a conversation logged can make a legacy one due
+  return `${f.g}|${talks}|${f.p}|${f.d}|${f.i}|${f.s || ""}|${ENGINE}`;
 }
 
 // INSIGHTS-2: the whole-org computation, run by the worker's build

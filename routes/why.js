@@ -280,7 +280,7 @@ async function showMe(req, res, typed, preset = null) {
     rows: rows.map(r => {
       const a = asks.get(r.id), w = room.get(r.id);
       return { donorId: r.id, name: r.name, city: r.city || "", cents: Math.round(Number(r.total_giving || 0) * 100), lastGift: r.last_gift_date || null,
-        ...(asking ? { ask: a ? { cents: a.askCents, sentence: a.sentence } : null } : {}),
+        ...(asking ? { ask: a && !a.noAsk ? { cents: a.askCents, sentence: a.sentence } : null, ...(a && a.noAsk ? { askHold: a.sentence } : {}) } : {}),
         ...(asking && RTW && w ? { room: { word: w.word, label: RTW.LABELS[w.word] || w.word } } : {}) };
     }),
   });
@@ -800,7 +800,7 @@ async function peopleAsks(req, res, { typed, list, n }) {
   if (!people.length) return askRefuse(req, res, typed, "that question", await askCat());
   const asks = await Promise.all(people.map(p => E.suggestedAsk(query, orgId, p.id).catch(() => null)));
   const who = people.map((p, i) => ({ donorId: p.id, name: p.name, cents: asks[i] ? asks[i].askCents : null,
-    reason: asks[i] ? `Suggested ask ${fmtUsd(asks[i].askCents)}, from their own gifts.` : "No suggested ask; there are no gifts on their record." }));
+    reason: asks[i] && asks[i].noAsk ? asks[i].sentence : asks[i] ? `Suggested ask ${fmtUsd(asks[i].askCents)}, from their own gifts.` : "No suggested ask; there are no gifts on their record." }));
   await logQuestion(orgId, typed, "person: the list", true);
   const firstAsk = who.find(w => w.cents);
   const today = orgToday(await orgTz(orgId));
@@ -808,7 +808,7 @@ async function peopleAsks(req, res, { typed, list, n }) {
     answered: true, question: { key: "people", text: typed }, campaign: null, compare: null, donor: null,
     readAs: `${who.length === 1 ? "One person" : `The first ${who.length}`} from the last answer · suggested asks`,
     sentence: firstAsk ? `Here ${who.length === 1 ? "is the suggested ask" : `are suggested asks for ${spellN(who.length)} people`} from the last answer, each from their own gifts; ${firstAsk.name} is first at ${fmtUsd(firstAsk.cents)}.`
-      : "None of these people has a gift on file to suggest an ask from.",
+      : who.some((w, i) => asks[i] && asks[i].noAsk) ? "Nobody here should be asked yet: each line says why." : "None of these people has a gift on file to suggest an ask from.",
     sentenceSource: "template", reasons: [], who, cantSee: "A suggested ask is worked out from their own gifts only; it is a starting point for your judgment.",
     step: { kind: "plan", label: `Plan calls to ${who.length === 1 ? "them" : `all ${spellN(who.length)}`}`, items: who.map(w => ({ donorId: w.donorId, name: w.name, label: w.cents ? `Ask for ${fmtUsd(w.cents)}` : "Call" })), dueIn: 1, due: orgTime.addDays(today, 1) },
     alsoSteps: [],

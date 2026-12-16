@@ -11,6 +11,8 @@
 // which also keeps the monthly ask ("ask about monthly giving") it alone sizes.
 "use strict";
 const D = require("./insightsData");
+const { noAskYet } = require("../../shared/numbers/mayAsk");
+const TF = require("./thankFirst");
 
 // The move's ask in engagement.suggestedAsk's shape, so every screen can show either.
 function askOfMove(move) {
@@ -39,11 +41,21 @@ async function changedSince(query, orgId, donorIds, since) {
 async function asksFor(query, orgId, donorIds, asOf) {
   const out = new Map();
   const got = await D.insightsForPeople(orgId, asOf, donorIds).catch(() => ({ preparing: true }));
-  if (got.preparing || !got.result) return { preparing: true, asks: out };
+  const holds = require("../../shared/numbers/mayAsk").holdsFor(query, orgId, donorIds, asOf);
+  if (got.preparing || !got.result) { for (const [id, hold] of await holds) out.set(id, { move: null, ask: noAskYet(hold), hold }); return { preparing: true, asks: out }; }
   const moved = got.stale ? await changedSince(query, orgId, donorIds, got.builtFrom || got.builtAt).catch(() => new Set(donorIds)) : new Set();
+  // HONEST-15: somebody who may not be asked today has no ask here, whatever the stored answer says; the screen says why.
+  const held = await holds;
   for (const id of donorIds) {
+    const hold = held.get(id);
+    if (hold) { 
+      const hm = moved.has(id) ? null : got.result.moveOf(id), stands = hm && hold === "wait" && TF.allowed(hm.kind, hold) ? hm : null;   // a pledge still collects, the impact note still stands
+      out.set(id, { move: stands, ask: askOfMove(stands) || noAskYet(hold), hold });
+      continue;
+    }
     if (moved.has(id)) continue;
     const m = got.result.moveOf(id);
+    if (m && m.kind === "thank") continue;   // thanked since the answer was stored
     if (m) out.set(id, { move: m, ask: askOfMove(m) });
   }
   return { preparing: false, asks: out };

@@ -28,6 +28,17 @@ export function civilDaysAgo(dateStr, at = new Date()) {
 // The org-local civil day of an instant (a calendar meeting's start).
 export function civilDayOf(instant) { return civilDateIn(orgTimezone(), instant); }
 
+// HONEST-15 item 5 · "today", "yesterday", "N days ago", one way (the server's half is shared/numbers/orgTime.js
+// daysAgo). A date that is only a day is counted as it is; an instant is put on the ORG's calendar first, never the
+// browser's or UTC's. Positive = in the past; null when it can't be read.
+export function daysAgo(value, at = new Date()) {
+  if (value == null || value === "") return null;
+  const s = value instanceof Date || typeof value === "number" ? null : String(value);
+  if (s && /^\d{4}-\d{2}-\d{2}$/.test(s)) return civilDaysAgo(s, at);
+  const day = civilDayOf(s || value);
+  return day ? civilDaysAgo(day, at) : null;
+}
+
 // The org's today plus n days, as a civil date (calendar arithmetic, never ms).
 export function orgTodayPlus(n, at = new Date()) {
   const t = /^(\d{4})-(\d{2})-(\d{2})/.exec(orgTodayCivil(at));

@@ -359,6 +359,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/statedAsk.js": "an imported history as the ask's base",
   "shared/numbers/stewardStart.js": "the day the org started with Steward",
   "shared/numbers/tags.js": "major, and every giving-level tag",
+  "shared/numbers/mayAsk.js": "who may be asked today, and who is thanked or told what a first gift did first",
   "shared/numbers/taskDue.js": "which tasks are due or overdue",
   "shared/numbers/thankBacklog.js": "the gifts waiting to be thanked, as a list",
   "shared/numbers/thankDue.js": "when a thank-you is due",

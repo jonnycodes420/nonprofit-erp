@@ -30,12 +30,13 @@
 "use strict";
 const GB = require("../../shared/numbers/givingBetween");
 const { newId } = require("../shared/newId");
+const TF = require("./thankFirst");
 
 const FIVE = 5;
 // The deck's own rule for a Planned sign (insights.js computeInsights' plannedWhy), said as Home says it.
-const PLANNED_SENTENCE = "A sign is something in their own record: a gift of stock, an IRA or investment distribution, a donor-advised fund or family foundation gift, a memorial or honor gift, or 5 or more years in a row of giving. Steward never guesses wealth or age.";
+const PLANNED_SENTENCE = "A sign is something in their own record: a gift of stock, an IRA or investment distribution, a donor-advised fund or family foundation gift, a memorial or honor gift, or 5 or more years in a row of giving. " + require("./legacy").SENTENCE + " Steward never guesses wealth or age.";
 const SENTENCE = "At stake is each person's last 12 months of giving, or the ask for a major gift.";
-const PILL = { year_end: "Year-end", pledges: "Pledge", sponsors: "Sponsor", lapsing: "Lapsing", second_gift: "Second gift", gave_before: "Gave before",
+const PILL = { thank: "Thank first", impact_note: "What it did", year_end: "Year-end", pledges: "Pledge", sponsors: "Sponsor", lapsing: "Lapsing", second_gift: "Second gift", gave_before: "Gave before",
   upgraded: "Moving up", major_slipping: "Major gift", planned: "Planned", came_no_gift: "Came, didn't give" };
 const pillOf = m => (m.kind === "drift" ? (/Early/.test(m.label || "") ? "Early sign" : "Drifting") : PILL[m.kind] || String(m.label || "").replace(/^.*· /, ""));
 
@@ -105,6 +106,24 @@ function doneBy(row, { gifts, talks, outcomes }) {
   return null;
 }
 
+// HONEST-15 · WHAT A ROW SAYS TODAY. The five are stored on Monday; whether a person may be asked is not. A row's done
+// first (doneBy, or its gift thanked since); then its move as today's deck has it; and when Monday's move has left the
+// deck, the one that took its place. `drop`: Monday's move would ask somebody who may not be asked now, or raise a legacy
+// conversation that is not due, and nothing took its place: the row goes, and the next person comes in.
+const CONDITIONAL = new Set(["thank", "impact_note", "second_gift", "gave_before", "planned"]);
+function rowToday(r, ev, { exact, byLead, held, deck }) {
+  const kept = r.move || {}, hold = held.get(r.donor_id) || (kept.ids || []).map(id => held.get(id)).find(Boolean) || null;
+  const by = ev ? doneBy(r, ev) : null;
+  if (by) return { move: kept, by };
+  if (kept.kind === "thank" && hold !== "thank") return { move: kept, by: { words: "thanked" } };
+  const c = exact.get(`${r.donor_id}|${kept.kind}|${kept.itemKey}`);
+  if (c) return { move: kept, c, by: null };
+  if (TF.allowed(kept.kind, hold) && !CONDITIONAL.has(kept.kind)) return { move: kept, by: null };   // LEDGER-1: it keeps the words it was stored with
+  const next = byLead.get(r.donor_id) || (kept.ids || []).map(id => byLead.get(id)).find(Boolean);
+  return next ? { move: snapshot(next, tabOfMove(deck, next.m)), c: next, by: null } : { move: kept, by: null, drop: true };
+}
+const tabOfMove = (deck, m) => ((deck.tabs || []).find(t => (t.moves || []).includes(m)) || {}).key;
+
 function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, deckFor, asOfFor }) {
   // NUMBERS-13 item 4: Reopen on the five and on the moves browser (server/insights/reopenMoves.js).
   require("./reopenMoves").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, weekStartOf, asOfFor });
@@ -138,6 +157,11 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     ]) : [new Map(), [], []];
     return { gifts, talks, outcomes: new Set(outs.map(o => `${o.kind}|${o.item_key}`)) };
   }
+  // HONEST-15: today's deck and today's holds, for rowToday.
+  async function lookOf(orgId, ctx, ids) {
+    return { deck: ctx.deck, exact: new Map(ctx.ranked.map(c => [`${c.lead}|${c.m.kind}|${c.m.itemKey}`, c])), byLead: new Map(ctx.ranked.map(c => [c.lead, c])),
+      held: await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, ids, ctx.asOf) };
+  }
   // HOME-7 staging walk: the next in rank who is not already done this week (a gift in, a call logged, the
   // deck's Done). Bringing in someone already called sent them straight to the done strip, and Not now
   // left four people showing instead of five.
@@ -152,20 +176,19 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     const orgId = req.user.orgId;
     const live = rows.filter(r => r.state === "open" || r.state === "done");
     const ids = [...new Set(live.flatMap(r => (r.move && r.move.ids) || [r.donor_id]))];
-    const { gifts, talks, outcomes } = preview ? { gifts: new Map(), talks: [], outcomes: new Set() } : await evidence(orgId, ctx, ids);
+    const [ev, look] = await Promise.all([preview ? null : evidence(orgId, ctx, ids), lookOf(orgId, ctx, ids)]);
     const open = [], done = [];
     // LEDGER-1 item 4: the row keeps its place all week, but its words (what, say, ask, when) are read from
     // today's deck when the same move is still in it, so a gift's amount, fund or date is never a copy
     // stored on Monday. A move that has left the deck keeps the words it was stored with.
-    const today = new Map((ctx.ranked || []).map(c => [`${c.lead}|${c.m.kind}|${c.m.itemKey}`, c]));
     // TRUST-3 item 3: rows stored before the five picked people (one person on several records, a row each) are
     // read as one slot: the first in rank keeps it, and the others' reasons are listed inside it.
     const pOf = await personOf(orgId, { tabs: [{ moves: live.map(r => ({ lead: r.donor_id })) }] });
     const slotOf = new Map();
     let unreplaced = 0;
     for (const r of live) {
-      const kept = r.move || {};
-      const c = today.get(`${r.donor_id}|${kept.kind}|${kept.itemKey}`), now = c && c.m;
+      const { move: kept, c, by, drop } = rowToday(r, ev, look), now = c && c.m;
+      if (drop) { if (r.replaced_by == null && r.id) unreplaced++; continue; }
       const m = now ? { ...kept, what: now.what || "", say: now.say || null, ask: now.ask || null, when: now.when || null, whenFrom: now.whenFrom || null, why: now.why || null } : kept;
       const pk = pOf.get(r.donor_id) || r.donor_id, first = slotOf.get(pk);
       if (first) { if (m.what && m.what !== first.what && !first.also.includes(m.what)) first.also.push(m.what); continue; }
@@ -174,7 +197,6 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
         what: m.what, say: m.say, ask: m.ask, when: m.when, whenFrom: m.whenFrom, calledOn: r.called_on || null, state: r.state || "open",   // NUMBERS-13: a stored Done can be reopened
         also: [...((c && c.also) || kept.also || [])] };
       slotOf.set(pk, out);
-      const by = preview ? null : doneBy(r, { gifts, talks, outcomes });
       if (by) done.push({ ...out, outcome: by.words }); else open.push(out);
       if (by && r.state === "open" && r.replaced_by == null && r.id) unreplaced++;   // HONEST-8 item 6: a Done found at read, slot not yet taken
     }
@@ -239,17 +261,20 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
       // replaces the person, and so does a Done found at read (a gift in, a call logged), whose slot nobody had taken: the
       // five stays five. A GET writes nothing, so the page's POST on open brings them in, once (replaced_by).
       const openRows = have.filter(r => r.state === "open" && r.replaced_by == null);
-      const ev = openRows.length ? await evidence(req.user.orgId, ctx, [...new Set(openRows.flatMap(r => (r.move && r.move.ids) || [r.donor_id]))]) : null;
-      for (const r of openRows) if (doneBy(r, ev)) await bringNext(req, ctx, r);
+      const ids = [...new Set(openRows.flatMap(r => (r.move && r.move.ids) || [r.donor_id]))];
+      const [ev, look] = openRows.length ? await Promise.all([evidence(req.user.orgId, ctx, ids), lookOf(req.user.orgId, ctx, ids)]) : [];
+      for (const r of openRows) { const t = rowToday(r, ev, look); if (t.by || t.drop) await bringNext(req, ctx, r); }
     }
     res.setHeader("X-Steward-Changed", "none");   // keeping the week's five changes nothing any screen shows (FRESH-4 re-reads nothing)
     res.json(await view(req, ctx, await stored(req.user.orgId, req.user.userId, ctx.weekOf)));
   }));
 
+  // HONEST-15: the move she saw on the row (a row whose Monday move gave way says today's), so Done and Doesn't fit are about it.
+  const shown = (req, r) => (req.body && PILL[req.body.kind] && req.body.itemKey ? { ...r.move, kind: req.body.kind, itemKey: String(req.body.itemKey) } : r.move);
   async function rowOf(req) {
     const [r] = await query(`SELECT id, donor_id, week_of::text AS week_of, move, state FROM home_week_five WHERE id=? AND org_id=? AND user_id=?`,
       [req.params.id, req.user.orgId, req.user.userId]);
-    return r || null;
+    return r ? { ...r, move: shown(req, r) } : null;
   }
 
   // One out, one in: the next in rank not yet in this week's list (in any state) and not already done this week.
@@ -307,4 +332,4 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   }));
 }
 
-module.exports = { mount, rankMoves, weekStartOf, doneBy, SENTENCE, PLANNED_SENTENCE, FIVE };
+module.exports = { mount, rankMoves, rowToday, weekStartOf, doneBy, SENTENCE, PLANNED_SENTENCE, FIVE };

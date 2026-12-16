@@ -156,7 +156,7 @@ app.post("/oauth/:provider/start", requireAuth, requireAdminUnlessMailbox, check
      VALUES (?,?,?,?,?,?, NOW() + INTERVAL '15 minutes')`,
     [state, req.user.orgId, req.user.userId, key, verifier, values.redirectUri]);
   res.json({ url: O.authorizeUrl(key, { clientId: values.clientId, redirectUri: values.redirectUri,
-    state, codeChallenge: challenge }), provider: key,
+    state, codeChallenge: challenge, apiBase: values.apiBase }), provider: key,
     sentence: `You will be asked to approve ${O.PROVIDERS[key].scopes.length} ${O.PROVIDERS[key].scopes.length === 1 ? "permission" : "permissions"} and nothing else.` });
 }));
 
@@ -214,7 +214,7 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
 
   const { values } = oauthEnv(key, O.ENV_VARS);
   const reqSpec = O.tokenRequest(key, { code, redirectUri: claimed[0].redirect_uri || values.redirectUri,
-    clientId: values.clientId, clientSecret: values.clientSecret, codeVerifier: claimed[0].code_verifier });
+    clientId: values.clientId, clientSecret: values.clientSecret, codeVerifier: claimed[0].code_verifier, apiBase: values.apiBase });
   let tokens = null;
   try {
     const r = await fetch(tokenEndpoint(reqSpec.url), { method: "POST",
@@ -493,7 +493,7 @@ async function accessTokenFor(orgId, row, providerKey, { force = false } = {}) {
 
   const { values } = oauthEnv(providerKey, O.ENV_VARS);
   const spec = O.tokenRequest(providerKey, { refreshToken: bag.refreshToken,
-    clientId: values.clientId, clientSecret: values.clientSecret });
+    clientId: values.clientId, clientSecret: values.clientSecret, apiBase: values.apiBase });
   let fresh;
   try {
     const r = await fetch(tokenEndpoint(spec.url), { method: "POST",

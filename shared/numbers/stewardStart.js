@@ -18,4 +18,10 @@ async function stewardStart(query, orgId, tz) {
   return row && row.d ? String(row.d) : null;
 }
 
-module.exports = { stewardStart };
+// HONEST-15: the same day for an org, its zone read here, so a figure rule (mayAsk.js) needs no booted server.
+async function stewardStartFor(query, orgId) {
+  const [o] = await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]);
+  return stewardStart(query, orgId, require("./orgTime").normalizeTimezone(o && o.timezone));
+}
+
+module.exports = { stewardStart, stewardStartFor };

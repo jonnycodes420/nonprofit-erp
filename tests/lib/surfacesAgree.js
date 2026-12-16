@@ -970,7 +970,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
         const mine = m ? new Set((await q(`SELECT id FROM pledges WHERE org_id = $1 AND donor_id = $2 AND status = 'open'`, [orgId, o.donor_id])).map(r => r.id)) : null;
         const homeC = m ? [m, ...(m.also || [])].filter(x => x.pledgeId && mine.has(x.pledgeId)).reduce((n, x) => n + Number(x.still || 0), 0) : undefined;
         const shown = [["the database", Number(o.c)], ["the profile's open pledge", profC], ["Fundraising's open pledges for them", fr ? cents(fr.value) : undefined],
-          ...(m ? [["Home's move", homeC]] : [])];
+          // HONEST-15: while a gift of theirs waits for a thank-you, Home's move is the thank-you and no pledge is asked for.
+          ...(m && m.kind !== "thank" ? [["Home's move", homeC]] : [])];
         for (const [name, v] of shown.slice(1)) if (v !== Number(o.c)) diffs.push(`open pledge for ${o.name}: the database says ${money(Number(o.c))}, ${name} says ${v === undefined ? "nothing" : money(v)}`);
       }
     }
