@@ -7,7 +7,7 @@ import { bundlePath } from "./lib/homeReads";   // PERF-2
 import { announce, kindsOfWrite, onAnyChange } from "./lib/changes";   // STALE-1: one refresh, everywhere
 import { handOver } from "./lib/justMade.js";   // FRESH-6 item 2
 import { portfolioBefore, portfolioAfter } from "./lib/portfolioRoutes.js";   // ACCESS-2B
-import { abortIfLeaving } from "./lib/leaving.js";   // FLAKE-3
+import { abortIfLeaving, untilBack } from "./lib/leaving.js";   // FLAKE-3
 import { bodySentence } from "./lib/errorCodes.js";   // FLOWS-16 item 6
 import { tabWasSignedIn, SIGNED_OUT_ELSEWHERE } from "./lib/signedOutTab.js";   // SAFE-3 item 4
 import { formSaved, writeStarted } from "./lib/dirtyGuard";   // NUMBERS-11 item 6; HONEST-6 item 6: only the form that sent it
@@ -363,6 +363,8 @@ export function landed(path) {
 
 const retriesOnRead = (method) => { const m = String(method || "GET").toUpperCase(); return m === "GET" || m === "HEAD"; };
 async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, tokenRetried = false) {
+  const away = retriesOnRead(options.method) && untilBack();   // FIX-61: a page she has left asks for nothing more
+  if (away) await away;
   const token = getToken();
   // ACCESS-2B: someone who sees only their own people asks only their open
   // routes; a closed one is answered here and never sent (lib/portfolioRoutes.js).
