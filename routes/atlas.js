@@ -1010,7 +1010,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk). ATLAS-17: another org named (otherOrg.js).
   const other = erasedLine || pageNo || inCtx || group ? null : await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) });
   // AGENT-6: a question is answered by looking (server/atlas/agent); null leaves everything below as it was.
-  const looked = erasedLine || pageNo || inCtx || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
+  const looked = erasedLine || pageNo || (inCtx && !AG.mayLook(ic, asked)) || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
   if (looked && looked.memoId) { PG.lap(req, "agent"); return res.status(201).json({ request: await requestOut(orgId, looked.memoId) }); }
   const early = erasedLine ? [{ kind: "cant_know", line: erasedLine, words: text }] : pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : fp && fp.ask ? [{ kind: "cant_know", line: fp.ask, words: text }] : inCtx ? inCtx : group ? null : other ? [other] : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
     || await CA.readBrief(text, { query, orgId, all: await all.catch(() => []) })   // ATLAS-23 item 2: a briefing on a campaign or fund

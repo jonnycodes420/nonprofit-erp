@@ -53,7 +53,7 @@ const PEOPLE = [
   P("ec", "Esme Calloway", "Nicholasville", "Jessamine", "0131", [G(0, 0.35, 150)]),
   P("ra", "Rufus Alder", "Danville", "Boyle", "0132", [G(0, 0.5, 1000)], [C(60)]),
   P("nh", "Nell Harkaway", "Lexington", "Fayette", null, [G(0, 0.65, 75)]),
-  P("lpa", "Linus Pardoe", "Lexington", "Fayette", "0134", [G(0, 0.9, 2500, "sch")], [C(10)]),
+  P("lpa", "Linus Pardoe", "Lexington", "Fayette", "0134", [G(0, 0.9, 7500, "sch")], [C(10)]),
   // elsewhere
   P("vm", "Violetta Marsden", "Danville", "Boyle", "0140", [G(0, 0.15, 2200, "sch"), G(-1, 0.15, 2000, "sch")], [C(120)]),
   P("eb", "Edmund Birtwhistle", "Danville", "Boyle", "0141", [G(-1, 0.45, 3500)], [C(330)]),

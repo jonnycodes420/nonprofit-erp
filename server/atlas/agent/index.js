@@ -92,10 +92,14 @@ async function answer(req, text, h) {
   return { memoId, trace: out.trace, ctx };
 }
 
+// "Who can I write to?" is a question, though the lines Atlas never crosses (inContext/hardLines.js) heard "email everyone".
+// It may be looked up first: the agent only reads, and when it steps aside the refusal still answers.
+const mayLook = (ic, text) => !!(ic && ic.steps && ic.steps.length === 1 && ic.steps[0].refused) && /\b(?:who|whom|which)\b[^?]*\?/i.test(text);
+
 // What a look-up that stepped aside cost, on the first line the usual path wrote.
 async function keepUsage(query, orgId, requestId, usage) {
   await query(`UPDATE atlas_actions SET agent_usage=? WHERE org_id=? AND id = (SELECT id FROM atlas_actions WHERE org_id=? AND request_id=? ORDER BY created_at, id LIMIT 1) RETURNING id`,
     [JSON.stringify(usage), orgId, orgId, requestId]);
 }
 
-module.exports = { keepUsage, answer, isTask, priorTurns };
+module.exports = { mayLook, keepUsage, answer, isTask, priorTurns };

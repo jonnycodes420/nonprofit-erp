@@ -129,8 +129,8 @@ async function reasons(input, ctx) {
       figures: [now.fig, then.fig, diff.fig], reasons_worth_the_most_first: out, cannot_see: "Steward can't see why a person stopped or gave less; it can show who, and how much." }, people: named };
   }
   const key = WHY_KEY[input.topic];
-  const a = await require("../../ai/why").answer(ctx.orgId, key, {}, ctx.figureDeps);
-  if (!a) return { result: { nothing: "Nothing on file answers that." } };
+  const a = await require("../../ai/why").answer(ctx.orgId, key, { user: ctx.me.id }, ctx.figureDeps);
+  if (!a || !(a.reasons || []).length) return { result: { nothing: key === "call" ? "Nothing pressing is on file: no large gift waiting for thanks, no ask past its date, no failed card. The next best calls are people who gave last year and not yet this year: find_people with status lybunt, purpose call." : "Nothing on file answers that.", cannot_see: (a && a.cantSee) || null } };
   const who = (a.who || []).filter(w => w.donorId && !hide(w.donorId)).slice(0, 10);
   return { result: { reasons_worth_the_most_first: [...(a.reasons || [])].sort((x, y) => (y.cents || 0) - (x.cents || 0)).map((r, i) => {
     const f = figureOf(ctx, { label: r.label, kind: r.measure === "count" ? "count" : "money", value: r.measure === "count" ? r.count : null, cents: r.cents, source: { key: "why", params: { q: key, part: r.key } }, definition: r.definition });
