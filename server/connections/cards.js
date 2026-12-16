@@ -5,6 +5,7 @@
 // one `flow` from ./status.js. Dependencies come in as arguments, as the routes hand them over.
 "use strict";
 const { needsLocations } = require("./squareLocations.js");   // CONNECT-4
+const { firstReadOf } = require("./firstRead");   // SQUARE-1
 
 // FIX-34 Y · ONE CONNECTION, ONE STATUS. A giving source is connected when its
 // row is not disconnected. The Connections card and the "Connects directly"
@@ -115,6 +116,9 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
     if (!x.last || r.occurred_on > x.last) x.last = r.occurred_on;
   }
 
+  // SQUARE-1: the payments that look like gifts already here, waiting for an answer, per source.
+  const asking = new Map((await query(
+    `SELECT source_id, COUNT(*)::int AS n FROM gift_duplicate_questions WHERE org_id=? AND status='open' GROUP BY source_id`, [orgId])).map(r => [r.source_id, r.n]));
   const byProvider = new Map(sources.filter(sourceIsConnected).map(s => [s.provider, s]));
   let stripeHistory = null;
   // FIX-10 D — what the SECOND half of the Stripe card says, built from the
@@ -174,11 +178,15 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
       posFigureSource: isPos && s ? { key: "connection-sales", params: { connection: s.id } } : null,
       // CONNECT-4: a connected Square with no location chosen reads nothing; its flow names the step.
       needsLocations: connected && needsLocations(key, s),
+      // SQUARE-1: history nobody has said yes to yet, and the questions an import asked.
+      firstRead: connected && !isFile && s.credentials_sealed ? (f => (f.needed ? (f.approved ? "importing" : "waiting") : null))(firstReadOf(s)) : null,
+      questions: connected ? asking.get(s.id) || 0 : 0,
     };
     // FIX-10 D — Stripe is not its own card. It is the second half of the one
     // Stripe card, so a customer never has to guess which Stripe to connect.
     if (key === "stripe" && stripeCard) {
       stripeCard.parts.push(stripePart(card));
+      Object.assign(stripeCard, { firstRead: card.firstRead, questions: card.questions, firstReadLabel: "Stripe history" });   // SQUARE-1
       stripeHistory = { card, dates: b.dates };   // FLOWS-15 item 6: settled below (server/give/stripeCard.js)
       // The card's own status is the worse of its two halves: a screen sorted
       // by what is wrong must not read "healthy" over a broken half.

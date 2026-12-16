@@ -15,6 +15,9 @@ None on purpose. These are the surfaces whose server code moved, by PR:
 - **PR 2, Stripe's donation webhook** (`server/webhooks/stripe/`): an online gift landing on Gifts, the person, Finance and
   Home; its receipt; a refund; a disputed charge; a monthly gift starting, charging, failing, changing and ending; a
   declined card in *Gifts started but not finished*; an event ticket or auction win paid online.
+- **PR 3, sign-in and an org's plan** (`server/billing/`): signing in and out, a forgotten password, an invite; Settings →
+  Billing (status, invoices, the agreement, the record band's move, cancel); the order page a close link opens and the
+  sign-in it lands on; the public prices; Lost & Found's form.
 
 ## Checks
 
@@ -32,6 +35,10 @@ None on purpose. These are the surfaces whose server code moved, by PR:
   **Recurring giving** shows one active monthly gift of $9.00 and Gifts shows its first charge once. Then cancel it from
   Recurring giving. Right: it reads cancelled, the first gift stays, and no second gift appears. Off the happy path: press
   Cancel twice quickly; one cancellation is on the timeline.
+- **SPLIT-7-F5 (reads only).** Signed out, open the price page and press through to the order page (stop before any
+  signature or card). Right: it loads, with the plan and price the price page named. Then sign in as an admin in
+  org_stagewalk, open **Settings → Billing**: plan, price, record count and invoices show as the night before. Off the
+  happy path: sign out and sign in with a wrong password; the refusal is one plain sentence, and the right password works.
 
 ## What could have broken nearby
 

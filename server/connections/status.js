@@ -93,6 +93,18 @@ function flowOfReal(card, facts = {}) {
   if (card.status === "broken")
     return out("needs_you", String(card.sentence || "The last check failed."), { step: check("Fix it") });
 
+  // SQUARE-1: a source's history comes in when somebody has seen it and pressed Import, and a payment that
+  // looks like a gift already here waits for an answer. Each is one step only a person can take.
+  const named = card.firstReadLabel || card.label;
+  if (card.firstRead === "waiting")
+    return out("needs_you", `See what ${named} will bring in before it does. Nothing in it is added until you press Import.`,
+      { step: check("See what will come in"), lastFlow: lastGift(card, today) });
+  if (card.questions)
+    return out("needs_you", `${plural(card.questions, "payment")} from ${named} ${card.questions === 1 ? "looks like a gift" : "look like gifts"} you already have. ${card.questions === 1 ? "It isn't" : "They aren't"} added until you say.`,
+      { step: check("Same gift?"), lastFlow: lastGift(card, today) });
+  if (card.firstRead === "importing")
+    return out("waiting", `Steward is bringing in what ${named} holds. It carries on by itself.`, { lastFlow: lastGift(card, today) });
+
   // ── STRIPE: two halves. The pages take gifts only when Stripe is set up for them. ────────
   if (card.kind === "own_stripe") {
     if (card.takesGifts === false)

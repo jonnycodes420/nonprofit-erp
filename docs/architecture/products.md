@@ -9,7 +9,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 979 | 144 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 986 | 144 |
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 309 | 95 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 295 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 173 | 59 |
@@ -165,7 +165,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `budgets` | Core (3 files) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `capture_batches` | Core (1 file) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `capture_items` | Core (2 files), Outreach (1 file) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
-| `close_links` | Core (5 files), Imports (1 file) | Function `money.billing`: Steward's own billing of an org, for /ops |
+| `close_links` | Core (7 files), Imports (1 file) | Function `money.billing`: Steward's own billing of an org, for /ops |
 | `dispute_reversals` | Core (2 files) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `donor_account_aliases` | Outreach (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
 | `donor_account_audit` | Core (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
@@ -828,7 +828,7 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `client/src/pages/ops/OnboardStuck.jsx` | Imports |
 | `client/src/pages/setup/StepsBrand.jsx` | Outreach |
 | `middleware/auditTrail.js` | Atlas |
-| `routes/billing.js` | Money, Outreach, Programs, Atlas, The marketing site |
+| `routes/billing.js` | Money, Outreach, Programs, Atlas |
 | `routes/catchUp.js` | Outreach |
 | `routes/dataHealth.js` | Money, Outreach, Programs, Imports, Atlas |
 | `routes/donorList.js` | Programs |
@@ -847,6 +847,9 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `server/admin/shipRoutes.js` | Money |
 | `server/auth/portfolio.js` | Money, Outreach |
 | `server/auth/twoFactor.js` | Outreach |
+| `server/billing/lostAndFound.js` | Money, The marketing site |
+| `server/billing/orders.js` | Money |
+| `server/billing/plans.js` | Money |
 | `server/boot/helpers-1.js` | Money, Outreach, Programs |
 | `server/boot/helpers-2.js` | Money, Outreach, Programs, Imports |
 | `server/boot/helpers-3.js` | Money, Outreach, Programs |
@@ -1042,7 +1045,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `client/src/components/onboarding/`: DayThirty.jsx, FirstWin.jsx, GettingSetUp.jsx, GuidedSetup.jsx, HomeOnboarding.jsx, SettingsSetup.jsx, useOnboarding.js
 - `client/src/components/profile/`: ByYear.jsx, ContactTab.jsx, DeceasedDialog.jsx, DeletePersonConfirm.jsx, ErasedBanner.jsx, ErasedProfile.jsx, FieldTools.jsx, GivingTab.jsx, HouseholdShared.jsx, ListTabs.jsx, MaterialName.jsx, MergeWith.jsx, MergedFromBanner.jsx, MoreActions.jsx, NotesBanner.jsx, ProfileDialogs.jsx, ProfileFinish.jsx, ProfileHeader.jsx, ProfileNumbers.jsx, ProfilePhoto.jsx, ProfileTabsRow.jsx, RailAbout.jsx, RailCards.jsx, RailFacts.jsx, RelatedModal.jsx, StartCard.jsx, TagChip.jsx, columns.js, donorSince.js, headerParts.jsx, modals.jsx, profileShared.jsx, stageTone.js, useProfileActions.jsx, useProfileFiles.jsx, useProfileGiving.jsx, useProfileRail.jsx, useProfileRecord.jsx, useStuckTabs.js
 - `client/src/components/reports/`: PagedReportHead.jsx, ReportActions.jsx, ReportFiles.jsx, ScheduleDialog.jsx, YourDashboard.jsx
-- `client/src/components/settings/`: AddPhotos.jsx, AuditLog.jsx, BoardPackRecipientsCard.jsx, BrandingManager.jsx, CfTypeHelp.jsx, DpaDownload.jsx, EmptyTrash.jsx, GivingLevelsCard.jsx, ImpactUpdatesManager.jsx, InvitedList.jsx, OrgMenuEditor.jsx, OrgNameCard.jsx, RoleTable.jsx, StaffBoardList.jsx, TeamAccess.jsx, TimezoneCard.jsx, TouchTypesCard.jsx, TrashLink.jsx, TrashList.jsx, settingsTabs.js
+- `client/src/components/settings/`: AddPhotos.jsx, AuditLog.jsx, BoardPackRecipientsCard.jsx, BrandingManager.jsx, CfTypeHelp.jsx, DpaDownload.jsx, EmptyTrash.jsx, GivingLevelsCard.jsx, ImpactUpdatesManager.jsx, InvitedList.jsx, OrgMenuEditor.jsx, OrgNameCard.jsx, RoleTable.jsx, SourceFirstRead.jsx, StaffBoardList.jsx, TeamAccess.jsx, TimezoneCard.jsx, TouchTypesCard.jsx, TrashLink.jsx, TrashList.jsx, settingsTabs.js
 - `client/src/lib/`: amountCheck.js, amountInput.js, analytics.js, analyticsDoor.js, apiBase.js, appUrls.js, assetUrl.js, attributionMatch.js, auditWords.js, bootReads.js, bootSlices.js, busyPage.js, busyRetry.js, candidateLine.js, catchUp.js, changelog.js, changes.js, chunkReload.js, commitGuard.js, copyFallback.js, dirtyGuard.js, domainError.js, downloadFile.js, downloadLater.js, entitlement.js, entryKey.js, errorCodes.js, exportAccess.js, figureFoot.js, formDirty.js, formLeave.js, fundChoice.js, fundraisingSections.js, giftDateCheck.js, giftDeleteWords.js, giftForm.js, greeting.js, idleDraft.js, imageResize.js, impactExample.js, internalLabels.js, justMade.js, keepTyped.js, latestSearch.js, lazyRetry.js, leaving.js, lengthWords.js, linkedPeople.js, listFilters.js, listReports.js, liveRead.js, modalGuard.js, money.js, myOrgs.js, navGroups.js, navMoves.js, navPurpose.js, orgBinding.js, orgDay.js, orgToday.js, pageReads.js, pageReady.js, pages.js, people.js, periodRead.js, pickerFocus.js, portfolioAccess.js, portfolioRoutes.js, profileFiles.js, profileReads.js, profileRefresh.js, recentUndo.js, redactEvent.js, relationshipOptions.js, removeThrough.js, reportFormat.js, reportsRail.js, requestKey.js, required.js, rowOpen.js, saveFile.js, signOutClear.js, signedOutTab.js, stagingStrip.js, stickyGift.js, stickyRail.js, storedAsk.js, supportSession.js, surfaces.js, tabCount.js, tabRegistry.js, useModalGuard.js, vercelBeacons.jsx, viewEdited.js, viewOnly.js, viewOnlyGate.js, writeRev.js, writeToRead.js
 - `client/src/pages/`: AdminDashboard.jsx, ForgotPasswordPage.jsx, InvitePage.jsx, JoinedWelcome.jsx, LoginPage.jsx, NotFoundPage.jsx, OAuthCallback.jsx, OnboardPages.jsx, OpsPage.jsx, OrgBrandHeader.jsx, PrivacyPage.jsx, ResetPasswordPage.jsx, SetupPage.jsx, SignedUpPage.jsx, TermsPage.jsx, WelcomePage.jsx, publicTheme.js
 - `client/src/pages/ops/`: AdminOpsNav.jsx, CapacityCard.jsx, FlowView.jsx, GateCards.jsx, ImportCard.jsx, JourneyView.jsx, MapView.jsx, MorningCard.jsx, NumbersCard.jsx, OnboardReadouts.jsx, OnboardStuck.jsx, OnboardingView.jsx, OpsView.jsx, ShipCard.jsx, leadBits.jsx
@@ -1053,8 +1056,9 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/admin/gate/`: fleetChecks.js, fleetLedger.js, gateRoutes.js, invariants.js, verification.js
 - `server/ai/`: aiClient.js
 - `server/auth/`: access.js, auth.js, exportGuard.js, orgUsers.js, portfolio.js, portfolioMail.js, portfolioRoutes.js, rateLimitStore.js, roleRules.js, sessionCache.js, sessionCookie.js, supportAccess.js, tabOrg.js, totp.js, twoFactor.js
+- `server/billing/`: lostAndFound.js, orders.js, plans.js, signIn.js
 - `server/boot/`: helpers-1.js, helpers-2.js, helpers-3.js, helpers-4.js, helpers-5.js, helpers-6.js, helpers-7.js, helpers-8.js, helpers-9.js, share.js, steps-1.js, steps-2.js, steps-3.js, steps-4.js
-- `server/connections/`: alertReach.js, asks.js, cards.js, checkNow.js, checks.js, history.js, honest.js, proof.js, publicList.js, status.js, weekWhy.js
+- `server/connections/`: alertReach.js, asks.js, cards.js, checkNow.js, checks.js, firstRead.js, history.js, honest.js, proof.js, publicList.js, sourcePreview.js, status.js, weekWhy.js
 - `server/dataHealth/`: dataHealth.js, integrity.js, mergeConnections.js, noticeCount.js, pairOwners.js, realValues.js, suggestionRoutes.js, suggestions.js, triggers.js
 - `server/db/`: jobActor.js, list5Indexes.js, pool.js, query.js, race1Indexes.js, scale4Indexes.js, schema.js, schemaHash.js, schemaSources.js, seed.js, sql.js
 - `server/db/ddl/`: access2.js, asks1.js, asks2.js, atlas8.js, book1.js, builds.js, close1.js, connect1.js, edit2.js, flows11.js, flows19.js, flows8.js, gifts3.js, landing6.js, ledger3.js, members3.js, money3thanks.js, nav1menu.js, numbers6.js, onboard1.js, onboard2.js, onboard3.js, onboard4.js, onboard4b.js, onboard5.js, order1.js, order2.js, order4.js, order5.js, part1.js, part2.js, part3.js, part4.js, part5.js, part6.js, part7.js, polish11.js, polish9.js, quickadd1.js, receipts1.js, safe2.js, safe3.js, safe4.js, sales1.js, sales1b.js, sales2.js, sales2b.js, sales3.js, sales3b.js, sales4.js, sends2.js, thanks1.js, touch1.js, truth6.js, undo1.js, vol3.js, wealth1.js

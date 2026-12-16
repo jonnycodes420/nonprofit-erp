@@ -1,9 +1,10 @@
 {
   "check": "split-shells",
-  "what": "the files SPLIT-2 cut down to a shell (each capped at the size the split left it), part7.js (RULES-1), routes/give.js (SPLIT-3), routes/finance.js (SPLIT-4), shared/importShape.js and shared/sheetRead.js (SPLIT-5), routes/webhooks.js (SPLIT-7)",
+  "what": "the files SPLIT-2 cut down to a shell (each capped at the size the split left it), part7.js (RULES-1), routes/give.js (SPLIT-3), routes/finance.js (SPLIT-4), shared/importShape.js and shared/sheetRead.js (SPLIT-5), routes/webhooks.js and routes/billing.js (SPLIT-7)",
   "counts": {
     "client/src/components/DonorProfile.jsx": 244,
     "db.js": 47,
+    "routes/billing.js": 1377,
     "routes/finance.js": 64,
     "routes/give.js": 76,
     "routes/webhooks.js": 64,

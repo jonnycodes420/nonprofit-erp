@@ -234,11 +234,20 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
 - **Giving sources are read-only, provably.** Adapters get `readOnlyHttp`, not `fetch`; the only POST is
   in `READ_ONLY_EXCEPTIONS`; `sources/stripeSource.js` shares no code or SDK with Steward's Stripe. (BUILD-89S)
 - **Source de-duplication is provider plus the provider's id, namespaced** (`paypal:…`). Donor match is
-  exact email or a new donor, never a name; fund is the source default or nothing. (BUILD-89S)
+  exact email, then the one person of that exact name with no email on file, else a new donor; fund is the
+  source default or nothing. (BUILD-89S, CONNECT-2)
+- **A payment that looks like a gift already here is a question, never a second gift.** `findCrossSourceGift` is the
+  one match, for every source: same person (email or exact name), same cents, within two days, against any gift this
+  source did not bring in: typed by hand, from a file, Stripe or another source. "Same gift" puts the payment's id on
+  the gift that is here; "Two gifts" adds it. Both are answered on the source's tile. (BUILD-92, SQUARE-1)
+- **A source's first read waits for Import.** `server/connections/firstRead.js` says what has never been read (all of
+  it, or the Square locations added since). Until a person presses Import, a check writes nothing, whoever runs it;
+  a source that isn't set up has not been read. The preview and the read share `planSourceRows`. (SQUARE-1)
 - **Source credentials have no plaintext path.** `shared/secretBox.js` throws without
   `STEWARD_CREDENTIAL_KEY`; rotating the key orphans every stored credential. (BUILD-89S)
 - **Square imports nothing until the org names its giving locations or items.** The refusal is loud;
-  amounts are minor units; Square stays off the public allowlist until real money has run. (BUILD-95)
+  amounts are minor units; Square stays off the public allowlist until real money has run. Square answers for its main
+  location and one year unless asked otherwise, so each chosen location and a start date are always named. (BUILD-95, SQUARE-1)
 - **A statement file is a preset on the one mapper, never a second importer** (`shared/sourcePresets.js`).
   A named non-gift movement is refused whichever sign it carries. (BUILD-89S)
 - **Source refunds are counted and named, not reversed.** A delete would be re-created by the next

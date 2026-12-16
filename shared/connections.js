@@ -177,8 +177,11 @@ export function syncLogLine({ at, ok, rowsRead = 0, giftsCreated = 0, centsCreat
   const parts = [];
   if (giftsCreated) parts.push(`${countLabel(giftsCreated, "new gift")} worth ${money(centsCreated)}`);
   if (duplicates) parts.push(`${duplicates} already on file`);
-  const droppedTotal = Object.values(dropped || {}).reduce((a, b) => a + Number(b || 0), 0);
-  if (droppedTotal) parts.push(`${countLabel(droppedTotal, "row")} that were not gifts`);
+  // SQUARE-1: a payment that names nobody is money, so it is never called a row that was not a gift.
+  const nobody = Number((dropped || {}).no_donor_identity || 0);
+  const droppedTotal = Object.values(dropped || {}).reduce((a, b) => a + Number(b || 0), 0) - nobody;
+  if (nobody) parts.push(`${countLabel(nobody, "payment")} with no name or email, left out`);
+  if (droppedTotal) parts.push(`${countLabel(droppedTotal, "row")} that ${droppedTotal === 1 ? "was not a gift" : "were not gifts"}`);
   if (duplicateQuestions) parts.push(`${duplicateQuestions} to ask you about`);
   const head = reason === "manual" ? "You checked" : "Steward checked";
   if (!rowsRead) return { at: when, ok: true, sentence: `${head}, and the provider had nothing new.` };

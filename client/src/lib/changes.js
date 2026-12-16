@@ -101,6 +101,9 @@ const RULES = [
   // YEAREND-1: statements made or marked as mailed show on each person's profile.
   [/^\/receipts\/year-end/, ["person"]],
   [/^\/(campaigns?|appeals?|goals?|moves?|portfolio|major-gifts|memberships?)\b/, ["person", "totals", "pledge"]],
+  // SQUARE-1: an import and a "Same gift?" answer add gifts and people; looking at what would come in changes nothing.
+  [/^\/giving-sources\/[^/]+\/preview$/, []],
+  [/^\/giving-sources\/([^/]+\/import|duplicates\/[^/]+\/(same-gift|keep-both))$/, GIFT],
   // FLOWS-13 item 1 (Area 5): the org's name, logo, brand kit and team. The Brand Identity
   // preview ran one save behind a rename, and the Team list held a revoked invite.
   [/^\/orgs?\b|^\/brand-kit\b|^\/auth\/invite\b|^\/users\/[^/]+$/, ["org"]],
