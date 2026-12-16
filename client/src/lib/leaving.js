@@ -8,6 +8,9 @@
 // lag1's walk, which moves between pages while reads are out, went red on it
 // (PRs 412, 415 and 416). Here a rejection after `pagehide` becomes an AbortError,
 // which a caller treats as normal: there is nobody left to tell.
+// A read is two promises, fetch() and then its body: api.js passes both here. The
+// body's was missed until 16 Dec (lag1 §A, #768): cut off after its headers, it
+// rejects with the same "Failed to fetch", from res.json().
 // `pageshow` puts it back for a page restored from the back-forward cache.
 let left = false;
 if (typeof window !== "undefined") {
