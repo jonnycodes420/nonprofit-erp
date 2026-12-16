@@ -11,7 +11,7 @@ import { Figure } from "./Figure";
 import { T, Modal, Phone } from "./shared";
 import { AVAILABILITY } from "../../../shared/volunteerApply.js";
 import { errorMessage } from "../lib/domainError";
-import { sendAsking } from "../lib/farOutside";
+import { addAsking } from "../lib/personOnFile";
 import { askConfirm } from "./ConfirmDialog";
 import { useLive } from "../lib/liveRead";   // STALE-2, FRESH-3
 import { entryKey } from "../lib/entryKey";   // FLOWS-4: one entry, one key
@@ -358,7 +358,7 @@ export function AddVolunteerModal({ person = null, onClose, onDone }) {
       const r = linked
         ? await apiFetch(`/donors/${linked.id}/make-volunteer`, { method: "POST", body: JSON.stringify(record) })
         // HONEST-16: somebody of that name on file is shown first; "Open them" opens their record beside the form
-        : await sendAsking(a => apiFetch("/volunteer-hub/people", { method: "POST", body: JSON.stringify({ name: form.name, email: form.email, phone: form.phone, ...record, askFirst: true, ...a }) }), askConfirm);
+        : await addAsking(a => apiFetch("/volunteer-hub/people", { method: "POST", body: JSON.stringify({ name: form.name, email: form.email, phone: form.phone, ...record, askFirst: true, ...a }) }), askConfirm);
       if (!r) return;
       setOut(r); changed(); onDone && onDone(r);
     } catch (e) { setMsg(errorMessage(e, "That volunteer was not added.")); }

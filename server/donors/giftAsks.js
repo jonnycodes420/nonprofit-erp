@@ -63,7 +63,7 @@ async function askBeforeGift(query, { orgId, donorId = null, cents, date = null,
 // (amountAsked), which stamps gifts.amount_asked_at, and the amount feeds no ask until a person confirms it.
 async function savedAnyway(query, { orgId, donorId = null, cents, answers = {}, except = null }) {
   if (answers.confirmFarOutside !== true) return false;
-  return !!(await O.askFor(query, { orgId, donorId, cents: Math.round(Math.abs(Number(cents) || 0)), except }));
+  return !!(await O.askFor(query, { orgId, donorId, cents: Math.round(Math.abs(cents || 0)), except }));
 }
 
 module.exports = { askBeforeGift, answersOf, savedAnyway };

@@ -9,7 +9,7 @@ import { GrantImport } from "./GrantImport";
 import HistoryImport from "./HistoryImport";
 import { SheetDropTarget } from "./SheetDropTarget";
 import { newRequestKey } from "../lib/requestKey";   // SAFE-EDIT-1 item 1
-import { isPersonOnFile, askPersonOnFile } from "../lib/farOutside";   // HONEST-16
+import { isPersonOnFile, askPersonOnFile } from "../lib/personOnFile";   // HONEST-16
 import { askConfirm } from "./ConfirmDialog";   // PERF-4: the reader itself loads when a window opens (below)
 import Papa from "papaparse";
 import { HoursImportModal } from "./VolunteerPanel";

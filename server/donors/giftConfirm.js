@@ -59,7 +59,7 @@ function mount(ctx) {
     const orgId = req.user.orgId;
     const [g] = await query(
       `SELECT g.id, g.donor_id, g.amount, g.amount_asked_at, g.amount_confirmed_at, d.name FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-        WHERE g.id = ? AND g.org_id = ? AND d.deleted_at IS NULL`, [req.params.id, orgId]);
+        WHERE g.id = ? AND g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [req.params.id, orgId]);
     if (!g) return res.status(404).json({ error: "Gift not found" });
     const amount = usd(centsOf(g));
     if (CHECK.isUnconfirmed(g)) {

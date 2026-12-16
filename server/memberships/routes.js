@@ -9,7 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const TL = require("../donors/timelineLine");
-const MR = require("../../shared/numbers/memberRows");   // HONEST-16: whose memberships are counted
+const MR = require("./memberCounts");   // HONEST-16: each level's counts, and what the headline leaves out
 const ML = require("./memberList");   // HONEST-11: the Members list, read once
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 

@@ -9,8 +9,7 @@
 //   the newest run, less what can't be printed yet = its print file; and the Donors export, which counts people.
 // Each line carries who it is, so a number opens. Someone erased is counted and never named. Writes nothing.
 "use strict";
-const { ON_DONORS_TAB } = require("../../shared/numbers/recordsGap");
-const { IN_TRASH } = require("../../shared/numbers/trash");
+const PEOPLE = require("../../shared/numbers/statementPeople");
 
 const num = n => Number(n || 0).toLocaleString("en-US");
 const is = (n, one, many) => (n === 1 ? one : many);
@@ -28,7 +27,7 @@ async function ledger(query, orgId, year, { plan, channels }) {
   const runs = await query(`SELECT r.id, r.status, r.created_at, r.filter IS NOT NULL AS filtered, COUNT(i.*)::int AS items FROM statement_runs r LEFT JOIN statement_run_items i ON i.run_id = r.id
       WHERE r.org_id = ? AND r.tax_year = ? GROUP BY r.id ORDER BY r.created_at DESC`, [orgId, year]);
   const ids = [...new Set(papers.flatMap(r => [r.donor_id, ...(Array.isArray(r.members) ? r.members : [])]).filter(Boolean))];
-  const who = new Map((ids.length ? await query(`SELECT d.id, d.name, d.erased_at IS NOT NULL AS erased, ${IN_TRASH("d")} AS trashed, d.deceased IS TRUE AS deceased FROM donors d WHERE d.org_id = ? AND d.id = ANY(?::text[])`, [orgId, ids]) : []).map(d => [d.id, d]));
+  const who = await PEOPLE.standingOf(query, orgId, ids);
   const peopleOf = r => (r.type === "household_year_end" && Array.isArray(r.members) ? r.members : [r.donor_id]).map(id => who.get(id)).filter(Boolean);
 
   // ── who gets one today -> what stands ──
@@ -75,11 +74,9 @@ async function ledger(query, orgId, year, { plan, channels }) {
     const less = [late && `${num(late)} whose gifts changed since`, held && `${num(held)} waiting for a gift's day`, bad && `${num(bad)} made without a required field`].filter(Boolean);
     files.push({ key: "print", n: print, sentence: `in the print file ("Print every one") of the newest run${less.length ? `: its ${num(all.length)} that stand, less ${less.join(", less ")}` : ", every one of its that stands"}.` });
   }
-  const [x] = await query(`SELECT COUNT(*) FILTER (WHERE tab)::int AS tab, COUNT(*)::int AS rows FROM (
-      SELECT ${ON_DONORS_TAB("d")} AS tab FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
-        AND (${ON_DONORS_TAB("d")} OR (d.household_id IS NOT NULL AND EXISTS (SELECT 1 FROM donors h WHERE h.org_id = d.org_id AND h.household_id = d.household_id AND h.id <> d.id AND ${ON_DONORS_TAB("h")})))) z`, [orgId]);
+  const x = await PEOPLE.exportRows(query, orgId);
   const on = plan.all.reduce((n, e) => n + e.people.length, 0);
-  files.push({ key: "donors", n: x.rows, sentence: `${is(x.rows, "row", "rows")} in the Donors export with households together: ${num(x.tab)} on the Donors tab${x.rows > x.tab ? ` and ${num(x.rows - x.tab)} more in their households` : ""}. It lists people, whatever year they gave, so it isn't a count of statements. ${num(on)} ${is(on, "person is", "people are")} on a ${year} statement today.` });
+  files.push({ key: "donors", n: x.rows, sentence: `${is(x.rows, "row", "rows")} in the Donors export with households together: ${num(x.tab)} on the Donors tab${x.others ? ` and ${num(x.others)} more in their households` : ""}. It lists people, whatever year they gave, so it isn't a count of statements. ${num(on)} ${is(on, "person is", "people are")} on a ${year} statement today.` });
 
   return { year, today: plan.all.length, standing: standing.length, lines, ever: papers.length, made, runs: perRun, runSentence, oneByOne, files,
     sentence: `${num(plan.all.length)} ${is(plan.all.length, "person or household gets", "people or households get")} a ${year} statement as the gifts stand today.`,

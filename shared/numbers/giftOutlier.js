@@ -94,16 +94,11 @@ async function patternOf(query, orgId, donorId, except = null) {
     `SELECT
        (SELECT ROUND(100 * percentile_cont(0.5) WITHIN GROUP (ORDER BY g.amount))::bigint
           FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND (?::text IS NULL OR g.id <> ?)) AS usual,
-       (SELECT ROUND(100 * MAX(g.amount))::bigint
+       o.largest, o.recent, o.gifts
+       FROM (SELECT ROUND(100 * MAX(g.amount))::bigint AS largest, ROUND(100 * MAX(g.amount) FILTER (WHERE LEFT(g.date, 10) >= ?))::bigint AS recent, COUNT(*)::int AS gifts
           FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-         WHERE g.org_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) AS largest,
-       (SELECT ROUND(100 * MAX(g.amount))::bigint
-          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-         WHERE g.org_id = ? AND g.amount > 0 AND LEFT(g.date, 10) >= ? AND ${MONEY("g")} AND ${CONFIRMED("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) AS recent,
-       (SELECT COUNT(*)::int
-          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-         WHERE g.org_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) AS gifts`,
-    [orgId, donorId || "", except, except, orgId, except, except, orgId, since, except, except, orgId, except, except]);
+         WHERE g.org_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) o`,
+    [orgId, donorId || "", except, except, since, orgId, except, except]);
   const recentCents = r && r.recent != null ? Number(r.recent) : 0, orgGifts = r && r.gifts != null ? Number(r.gifts) : 0;
   return { usualCents: r && r.usual != null ? Number(r.usual) : 0, largestCents: r && r.largest != null ? Number(r.largest) : 0,
            recentCents, orgGifts, line: lineCents({ setCents, recentCents, orgGifts }) };
