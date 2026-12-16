@@ -1,0 +1,104 @@
+// server/insights/thankFirst.js · HONEST-15 items 1 and 2. THE THANK-YOU IS THE MOVE, AND THE NOTE BEFORE THE SECOND ASK.
+//
+// shared/numbers/mayAsk.js says who may be asked. This file is what a person who may not be asked gets instead:
+//   · "thank": one move to thank them for the gift that waits, in place of whatever would have asked;
+//   · "wait":  for a first-time donor already thanked, one short note on what the gift did, with no ask in it.
+// The worker's build makes both as cards (insights.js), and applyHolds puts the same thank-you on a deck that was
+// stored before today's thank-yous and gifts, so Home never shows an ask for somebody it also lists as not thanked.
+"use strict";
+const MA = require("../../shared/numbers/mayAsk");
+
+const usd = c => { const v = (Number(c) || 0) / 100; return "$" + v.toLocaleString("en-US", v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); };
+const dayLong = d => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const plusDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+
+const THANK_TITLE = "Thank them first", NOTE_TITLE = "Show them what their first gift did";
+const THANK_WHY = "A gift of theirs isn't thanked yet. A thank-you comes before any new ask, so Steward suggests no ask until it is sent.";
+const NOTE_WHY = `Their first gift is thanked and under ${MA.SECOND_ASK_DAYS} days old. One short note on what it did keeps them close; the ask for a second gift comes after ${MA.SECOND_ASK_DAYS} days.`;
+// Kinds that ask for nothing, so a held person may still have them.
+const NO_ASK_KINDS = new Set(["thank", "impact_note", "came_no_gift", "review", "family"]);
+// A pledge already made is collected as promised: it waits for a thank-you, not for the second-gift ninety days.
+const allowed = (kind, hold) => !hold || NO_ASK_KINDS.has(kind) || (hold === "wait" && kind === "pledges");
+
+// The words of the thank-you move. gifts: the waiting gifts, newest first, [{ id, cents, date, giver }]; `greet` is
+// the opening line ("Hi Ann"); `whose` names the giver when the move is a household's.
+function thankWords({ gifts, greet, whose = null }) {
+  const g = gifts[0], total = gifts.reduce((n, x) => n + x.cents, 0);
+  const of = whose ? `${whose}'s` : "Their";
+  return {
+    cents: total,
+    what: gifts.length === 1 ? `${of} ${usd(g.cents)} gift on ${dayLong(g.date)} isn't thanked yet.`
+      : `${gifts.length} gifts (${usd(total)}) aren't thanked yet. The newest is ${whose ? `${whose}'s ` : ""}${usd(g.cents)} on ${dayLong(g.date)}.`,
+    say: `${greet}, thank you for your gift of ${usd(g.cents)} on ${dayLong(g.date)}. It is already at work, and we're grateful you chose us.`,
+    facts: [["waiting gift", usd(g.cents)], ["waiting gift date", dayLong(g.date)], ...(gifts.length > 1 ? [["gifts waiting", String(gifts.length)], ["waiting in all", usd(total)]] : [])],
+  };
+}
+
+// ── A DECK STORED BEFORE TODAY'S THANK-YOUS ────────────────────────────────
+// owed: donorId -> { hold, gifts } (askHolds.owedFor). Every move that asks a held person becomes their one thank-you,
+// or leaves the deck (held by the ninety days: the next build makes the note). A thank-you move for someone thanked
+// since leaves too. Each tab's count and dollars follow the moves that left or came.
+// `gone(giftId)`: a thank-you move for that gift was marked done or set aside, so it is not made again.
+function applyHolds(deck, owed, { asOf, gone = () => false } = {}) {
+  if (!deck || !Array.isArray(deck.tabs) || !owed) return deck;
+  const about = m => [...new Set([m.lead, ...(m.ids || [])].filter(Boolean))];
+  const holdOf = m => { const ids = about(m); const t = ids.find(id => owed.get(id) && owed.get(id).hold === "thank"); return t ? { id: t, ...owed.get(t) } : (ids.map(id => owed.get(id)).find(Boolean) || null); };
+  const thanked = new Set(), made = [];
+  let changed = false;
+  for (const t of deck.tabs) for (const m of t.moves || []) if (m.kind === "thank" && (holdOf(m) || {}).hold === "thank") about(m).forEach(id => thanked.add(id));
+  const tabs = deck.tabs.map(t => {
+    const out = [];
+    let off = 0, offCents = 0;
+    for (const m of t.moves || []) {
+      const h = holdOf(m);
+      const keep = m.kind === "thank" ? !!h && h.hold === "thank" : allowed(m.kind, h && h.hold);
+      // an "also" line may ask too; Drift's is a reason with no ask in it, so it stays
+      const says = a => a.kind === "drift" || allowed(a.kind, h && h.hold);
+      if (keep) { out.push((m.also || []).every(says) ? m : (changed = true, { ...m, also: m.also.filter(says) })); continue; }
+      changed = true; off++; offCents += m.kind === "planned" ? 0 : Number(m.cents) || 0;
+      if (h && h.hold === "thank" && !gone(h.gifts[0].id) && !about(m).some(id => thanked.has(id))) { about(m).forEach(id => thanked.add(id)); made.push(thankMove(m, h, asOf)); }
+    }
+    return off ? { ...t, moves: out, count: Math.max(0, (Number(t.count) || 0) - off), cents: t.cents == null ? t.cents : Math.max(0, t.cents - offCents) } : { ...t, moves: out };
+  });
+  if (!changed) return deck;
+  const keep = tabs.find(t => t.key === "keep");
+  if (keep && made.length) {
+    keep.moves = [...keep.moves, ...made].sort((a, b) => b.cents - a.cents);
+    keep.count = (Number(keep.count) || 0) + made.length;
+    keep.cents = (Number(keep.cents) || 0) + made.reduce((n, m) => n + m.cents, 0);
+  }
+  for (const t of tabs) {
+    if (t.key === "planned") { t.people = t.count; t.atStake = `${t.count.toLocaleString("en-US")} ${t.count === 1 ? "person" : "people"}`; }
+    else t.atStake = usd(t.cents);
+  }
+  const grow = tabs.find(t => t.key === "grow"), was = deck.tabs.find(t => t.key === "grow");
+  if (grow && grow.split) {
+    const left = (was.moves || []).filter(m => m.kind === "second_gift").length - grow.moves.filter(m => m.kind === "second_gift").length;
+    const second = Math.max(0, grow.split.secondGifts - left), more = Math.max(0, grow.count - second);
+    grow.split = { ...grow.split, secondGifts: second, more, words: `${second.toLocaleString("en-US")} ${second === 1 ? "second gift" : "second gifts"} · ${more.toLocaleString("en-US")} more` };
+  }
+  const open = tabs.find(t => t.key === deck.open);
+  return { ...deck, tabs, open: open && open.count ? deck.open : ((tabs.find(t => t.count) || tabs[0]).key) };
+}
+// The thank-you move that stands where `m` asked: the same person, the waiting gift, and no ask.
+function thankMove(m, h, asOf) {
+  const first = String(h.gifts[0].greet || "").trim() || "Hello";
+  const w = thankWords({ gifts: h.gifts, greet: first, whose: (m.ids || []).length > 1 ? h.gifts[0].giver : null });
+  const until = plusDays(asOf, 2), when = `between ${dayLong(asOf)} and ${dayLong(until)}`;
+  return { id: `thank:${m.lead}:${h.gifts[0].id}`, kind: "thank", itemKey: `${m.lead}:${h.gifts[0].id}`, tab: "keep", label: "Keep · Thank first",
+    name: m.name, lead: h.gifts[0].donorId || m.lead, ids: m.ids, cents: w.cents, what: w.what, why: THANK_WHY, say: w.say, who: m.who || null, channel: "Note",
+    when, whenFrom: asOf, ask: null,
+    also: m.kind === "drift" ? [{ kind: "drift", label: /Early/.test(m.label || "") ? "An early sign" : "Drifting", line: m.what }] : (m.also || []).filter(a => a.kind === "drift"),
+    action: { key: "draft", label: "Draft the thank-you", taskKind: "write", why: require("./actionWhy").actionWhy("thank", "draft", {}) },
+    group: { kind: "thank", title: THANK_TITLE, count: 1, cents: w.cents }, facts: [...w.facts, ["when", when], ...(m.facts || []).filter(([k]) => k === "usual gift" || k === "pattern" || k === "last gift date")] };
+}
+
+// The cards of a stored answer that is being rebuilt: an item that asks somebody held leaves its card.
+function cardsWithout(cards, held) {
+  return (cards || []).map(c => {
+    const items = (c.items || []).filter(it => [it.lead, ...(it.ids || [])].every(id => allowed(c.kind, held.get(id))));
+    return items.length === (c.items || []).length ? c : { ...c, items, people: items.length, cents: items.reduce((n, it) => n + (Number(it.cents) || 0), 0), ids: [...new Set(items.flatMap(it => it.ids || []))] };
+  }).filter(c => c.items.length);
+}
+
+module.exports = { cardsWithout, THANK_TITLE, NOTE_TITLE, THANK_WHY, NOTE_WHY, NO_ASK_KINDS, allowed, thankWords, thankMove, applyHolds };

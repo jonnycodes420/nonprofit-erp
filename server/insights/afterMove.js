@@ -14,6 +14,7 @@
 "use strict";
 const { COUNTED } = require("../../shared/numbers/giftCount");
 const { AWAITING } = require("../../shared/numbers/thanks");
+const { WAITING } = require("../../shared/numbers/thankBacklog");   // HONEST-15: the gifts Home counts as waiting, from the day the org started with Steward
 // POLISH-15 item 6: the gift has an open thank-you task (thankYouOnce.js stamps it with thanks_gift_id).
 const OPEN_THANK_TASK = g => `EXISTS (SELECT 1 FROM tasks tt WHERE tt.org_id = ${g}.org_id AND tt.thanks_gift_id = ${g}.id AND tt.done = 0 AND tt.voided_at IS NULL)`;
 
@@ -26,11 +27,11 @@ const OPEN_THANK_TASK = g => `EXISTS (SELECT 1 FROM tasks tt WHERE tt.org_id = $
 async function afterMove(query, orgId, ids, selfId = null) {
   if (!ids || !ids.length) return null;
   const rows = await query(
-    `SELECT g.id, g.donor_id, gd.name AS giver, LEFT(g.date,10) AS date, ROUND(g.amount*100)::bigint AS cents, ${AWAITING("g")} AS awaiting,
+    `SELECT g.id, g.donor_id, gd.name AS giver, LEFT(g.date,10) AS date, ROUND(g.amount*100)::bigint AS cents, ${AWAITING("g")} AS awaiting, (gd.deceased IS NOT TRUE AND ${WAITING("g", "gd")}) AS counted,
             ${OPEN_THANK_TASK("g")} AS open_task
        FROM gifts g JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id AND gd.deleted_at IS NULL AND gd.erased_at IS NULL   -- SAFE-7: nor an erased one's; ONE-MOVE-1: a trashed person's gifts drive no step
       WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${COUNTED("g")} AND g.date IS NOT NULL
-      ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids]);
+      ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [await require("../../routes/crm").reportHooks.thanksSince(orgId), orgId, ids]);
   if (!rows.length) return null;
   const last = rows[0];
   // POLISH-15 item 6 (W-1127-Settings-01): the profile's rail lists the open thank-you task, which
@@ -39,8 +40,9 @@ async function afterMove(query, orgId, ids, selfId = null) {
   // that gift, so the two Next step lines are one step about one gift.
   // HONEST-9 item 6: the line names what the rail's thank-you step names (server/tasks/thankGift.js): the newest gift
   // of this person still waiting. POLISH-15's open-task preference named an older gift beside the rail's newer one.
-  const own = rows.filter(r => r.awaiting === true && r.donor_id === selfId);
-  const pick = (last.awaiting === true && (own[0] || rows.find(r => r.awaiting === true && r.open_task === true))) || last;
+  // HONEST-15 item 1: the newest gift being thanked hid an older one that was not; the newest WAITING gift is the step.
+  const wait = rows.filter(r => r.awaiting === true && (last.awaiting === true || r.counted === true)), own = wait.filter(r => r.donor_id === selfId);
+  const pick = own[0] || wait.find(r => r.open_task === true) || (last.awaiting !== true && wait[0]) || last;
   // ONE-MOVE-1 item 2: whose gift it is, so another member of the household is never thanked for it by name
   // TRUST-3 item 4 (fleet: "profile Next banner names only one gift for a two-gift donor"): every gift of the same
   // giver still waiting for thanks is named, newest last, so a thank-you for two gifts says both.

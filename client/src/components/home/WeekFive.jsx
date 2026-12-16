@@ -156,8 +156,8 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
                   <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                     {!r.calledOn && <button type="button" data-testid="five-calls" style={B1} disabled={busy} onClick={toCalls}>Add to calls</button>}
                     <button type="button" data-testid="five-not-now" style={B2} disabled={busy} onClick={() => act("skip", { why: "not_now" }, `${r.name} is out of this week's five. The next person is in.`)}>Not now</button>
-                    <button type="button" data-testid="five-not-fit" style={B2} disabled={busy} onClick={() => act("skip", { why: "not_fit" }, `Set aside. ${r.name} won't be suggested again.`)}>Doesn't fit</button>
-                    <button type="button" data-testid="five-done" style={{ ...LNK, fontWeight: 600 }} disabled={busy} onClick={() => act("done", {}, `Done. ${r.name} is in this week's done list.`)}>Done</button>
+                    <button type="button" data-testid="five-not-fit" style={B2} disabled={busy} onClick={() => act("skip", { why: "not_fit", kind: r.kind, itemKey: r.itemKey }, `Set aside. ${r.name} won't be suggested again.`)}>Doesn't fit</button>
+                    <button type="button" data-testid="five-done" style={{ ...LNK, fontWeight: 600 }} disabled={busy} onClick={() => act("done", { kind: r.kind, itemKey: r.itemKey }, `Done. ${r.name} is in this week's done list.`)}>Done</button>
                   </div>
                 )}
               </div>

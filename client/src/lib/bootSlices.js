@@ -7,6 +7,7 @@
 // change of one kind (lib/changes.js) re-reads only the slice that shows it:
 // a grant payment asks for /grants and nothing else.
 import { apiFetch, adaptGrant, adaptVolunteer, adaptTask, adaptFinancials, adaptOrg } from "../api";
+import { useEffect, useRef } from "react";
 import { useChanged } from "./changes";
 
 const SLICES = [
@@ -27,7 +28,16 @@ function reread(slice, setData) {
 
 // A pledge write re-reads grants only when it names a grant's award pledge;
 // any other pledge is a person's, and the Grants board does not show it.
-export function useBootSlices(enabled, setData, dataRef) {
+// HONEST-15 item 4 (stale1): a gift on Home made 17 requests where the budget is 16. The 17th was GET /tasks, the
+// shell's whole task list, read when the worker drafted the gift's thank-you, though Home shows none of it (its counts are
+// /tasks/counts, its list the Thread). On Home that slice waits: it is read when she leaves Home, for the page that shows it.
+export function useBootSlices(enabled, setData, dataRef, tab = null) {
+  const onHome = tab === "dashboard", owed = useRef(false);
+  useEffect(() => {
+    if (!enabled || onHome || !owed.current) return;
+    owed.current = false;
+    reread(SLICES.find(s => s.key === "tasks"), setData);
+  }, [enabled, onHome, setData]);
   for (const slice of SLICES) {
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useChanged(slice.kinds, c => {
@@ -43,6 +53,7 @@ export function useBootSlices(enabled, setData, dataRef) {
         if (!named.some(id => grants.some(g => g.awardPledgeId === id))) return;
       }
       if (slice.key === "financials" && c.source === "worker" && !c.kinds.has("fund")) return;
+      if (slice.key === "tasks" && onHome) { owed.current = true; return; }
       reread(slice, setData);
     }, null, 200);
   }

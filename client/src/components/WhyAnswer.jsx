@@ -87,12 +87,13 @@ function MoreSteps({ w, isReadOnly, onStepTaken }) {
     <div style={{ marginTop: 6 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
         <button type="button" data-testid="why-more-visit" style={SMALL} disabled={!!busy} onClick={() => run("visit", () => plan("Visit", 7))}>{busy === "visit" ? "Planning…" : "Plan a visit"}</button>
-        <button type="button" data-testid="why-more-journey" style={SMALL} disabled={!!busy}
+        {!w.askHold && <button type="button" data-testid="why-more-journey" style={SMALL} disabled={!!busy}
           onClick={() => run("journey", () => takeJourney({ preset: "major_donor", donorIds: [w.donorId], fallback: { dueIn: 7, due: addDays(7), items: [{ donorId: w.donorId, name: w.name, label: "Visit", ...(w.knows && w.knows.userId ? { ownerId: w.knows.userId } : {}) }] } }))}>
           {busy === "journey" ? "Starting…" : "Start the Major donor journey"}
-        </button>
+        </button>}
         {w.ask && <button type="button" data-testid="why-more-ask" style={SMALL} disabled={!!busy} onClick={() => setAskOpen(o => !o)}>Set the ask</button>}
       </div>
+      {w.askHold && <div data-testid="why-more-hold" style={{ fontSize: 12.5, color: T.ink2, marginTop: 6 }}>{w.askHold}</div>}
       {askOpen && w.ask && <div data-testid="why-more-ask-panel" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5, marginTop: 6, background: T.bg, borderRadius: 8, padding: "8px 10px" }}>
         {w.ask.sentence}
         <div style={{ marginTop: 6 }}>
@@ -123,11 +124,11 @@ function AskCell({ r, step, isReadOnly }) {
   return (
     <div data-testid="show-me-ask" style={{ textAlign: "right", minWidth: 0, flex: "0 1 55%" }}>
       <div style={{ fontSize: 13, color: T.ink, fontWeight: 700 }}>
-        {r.ask ? <span title={r.ask.sentence}>Ask {fmtFull(r.ask.cents / 100)}</span> : <span style={{ fontWeight: 400, color: T.ink3 }}>No gifts to base an ask on</span>}
+        {r.ask ? <span title={r.ask.sentence}>Ask {fmtFull(r.ask.cents / 100)}</span> : <span style={{ fontWeight: 400, color: T.ink3 }}>{r.askHold || "No gifts to base an ask on"}</span>}
         {r.room && <span data-testid="show-me-room" style={{ fontWeight: 400, color: T.ink3 }}> · Room to give: {r.room.label}</span>}
       </div>
       {r.ask && <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.4 }}>{r.ask.sentence}</div>}
-      {!isReadOnly && step && (done
+      {!isReadOnly && step && !r.askHold && (done
         ? <div data-testid="show-me-ask-done" style={{ fontSize: 12, color: T.greenDk, fontWeight: 600 }}>{done}</div>
         : <button type="button" data-testid="show-me-plan-ask" disabled={busy} onClick={plan}
             style={{ ...CHIP, padding: "3px 10px", fontSize: 12, marginTop: 4 }}>{busy ? "Planning…" : step.label}</button>)}

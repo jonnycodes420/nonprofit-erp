@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { T, Modal, fmtFull } from "../shared";
 import { errorMessage } from "../../lib/domainError";
+import { useChanged } from "../../lib/changes";
 import { displayDate } from "../../../../shared/displayDate";
 import { countLabel } from "../../../../shared/countWords.js";
 
@@ -87,6 +88,7 @@ export function SameGiftList({ sourceId, disabled, version, onAnswered }) {
   const load = () => apiFetch("/giving-sources/duplicates").then(r => setList((r.questions || []).filter(x => x.sourceId === sourceId)))
     .catch(e => setError(errorMessage(e, "The questions did not load.")));
   useEffect(() => { load(); }, [sourceId, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  useChanged(["gift", "person"], () => { load(); });   // HONEST-15 item 4: a question answered in another tab, or its gift deleted, leaves this list
   const answer = async (x, how) => {
     setBusy(x.id); setError("");
     try {

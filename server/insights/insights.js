@@ -36,7 +36,7 @@ const RUNG_SENTENCE = {
   retain: "Two or more gifts: the regular base to keep.",
   upgrade: "A regular donor whose giving grew: last 12 months at least 1.5 times the 12 before, a move into a family foundation, or a gift designated to a program.",
   major: "Last 12 months, or any single gift, at or above your major-gift line.",
-  planned: "Signs of legacy capacity: a gift of stock, an IRA or investment distribution, a donor-advised fund or family foundation gift, a memorial or honor gift, or 5 or more years in a row of giving.",
+  planned: "Signs of legacy capacity: a gift of stock, an IRA or investment distribution, a donor-advised fund or family foundation gift, a memorial or honor gift, or 5 or more years in a row of giving. " + require("./legacy").SENTENCE,
 };
 const STATUS_LABEL = { steady: "Steady", slipping: "Slipping", up: "Moving up" };
 // Cards rank by rung first, in this order, then by dollars at stake.
@@ -45,7 +45,9 @@ const TAGS = require("../../shared/numbers/tags");   // NUMBERS-4: one major rul
 const RHY = require("../../shared/numbers/rhythm");   // STATUS-1: the one rhythm
 const LIFE = require("../../shared/numbers/lifetime");   // MOPUP-2: what counts after a stated total
 const { scheduledOn } = require("../../shared/numbers/scheduled");   // HONEST-11: a gift dated after today is scheduled
-const SECOND_BEST_DAYS = 90, SECOND_MAX_DAYS = 365;
+const SECOND_MAX_DAYS = 365;
+const MAY_ASK = require("../../shared/numbers/mayAsk");   // HONEST-15: who may be asked today
+const THANK = require("./thankFirst"), LEGACY = require("./legacy");   // HONEST-15
 const OUTCOME_DAYS = 60;
 const LAPSING_MAX_DAYS = 548;   // 18 months
 
@@ -162,6 +164,10 @@ function notAGift(text) {
   return null;
 }
 
+// HONEST-15: the gift came through a card processor, so its memo is an invoice's or a checkout's words.
+const CARD_WORD = /\b(card|credit|debit|visa|mastercard|amex|square|stripe|paypal|venmo|cash ?app|apple pay|google pay)\b/i;
+const byCard = g => !!(g.giving_source_id || g.stripe_payment_id) || CARD_WORD.test(String(g.payment_method || ""));
+
 // The words of one gift, read once.
 function readGift(g, programs) {
   const text = [g.memo, g.notes, g.campaign].filter(Boolean).join(" · ");
@@ -189,8 +195,10 @@ function readGift(g, programs) {
   const rel = memoText.match(new RegExp(`([A-Z][\\w'-]+(?:\\s+(?:&|and)\\s+[A-Z][\\w'-]+)?(?:\\s+[A-Z][\\w'-]+){1,2})['’]s\\s+(${RELATION})\\b`))
            || memoText.match(new RegExp(`\\b(${RELATION}) of ([A-Z][\\w'-]+(?:\\s+[A-Z][\\w'-]+){1,2})`));
   if (rel) out.relation = rel[0].includes(" of ") && !/['’]s\s/.test(rel[0]) ? { word: rel[1], of: rel[2] } : { word: rel[2], of: rel[1] };
-  // gift type: the stored field, else the method and words
-  out.giftType = g.gift_type || giftTypeOf([g.payment_method, memoText].filter(Boolean).join(" "));
+  // gift type: the stored field, else the method and words. HONEST-15 item 3: a card payment is never stock, an IRA,
+  // a donor-advised fund or a foundation grant, whatever its memo says: a Square invoice's note ("Invoice 1043 ·
+  // Lantern Community Foundation", the org's own name) read as a family foundation gift.
+  out.giftType = g.gift_type || (byCard(g) ? null : giftTypeOf([g.payment_method, memoText].filter(Boolean).join(" ")));
   if (g.amount_cents > 0) out.notGift = notAGift(memoText);
   return out;
 }
@@ -431,6 +439,11 @@ function computeInsights(input) {
       const who = new Map(u.people.map(p => [p.id, p]));
       x.sinceCents = LIFE.sinceImportCents(gs, g => who.get(g.donor_id));
     }
+    // HONEST-15 items 1 and 2: the living members' gifts that wait for a thank-you, newest first, and whether anyone
+    // may ask this person (or household) today. Every asking move below reads `hold`.
+    x.waiting = gs.filter(g => g.waiting === true && !(u.people.find(p => p.id === g.donor_id) || {}).deceased).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
+    x.hold = MAY_ASK.askHold({ waiting: x.waiting.length, gifts: x.count, firstGift: x.first && x.first.date, stated: x.statedCents > 0 }, asOf);
+    x.talked = u.people.some(p => input.talked && input.talked.has(p.id));
     U.push(x);
   }
   const line = majorLine(input.org && input.org.cuts);
@@ -454,8 +467,8 @@ function computeInsights(input) {
     for (let i = 0; i < years.length; i++) { run = i && years[i] === years[i - 1] + 1 ? run + 1 : 1; best = Math.max(best, run); }
     x.yearsInRow = best;
     // moved into a family foundation: the latest 12 months came through one, the ones before did not
-    const recentFdn = x.dated.filter(g => g.date >= L12from && /\bfoundation\b/i.test(g.sig.text));
-    const earlierFdn = x.dated.filter(g => g.date < L12from && /\bfoundation\b/i.test(g.sig.text));
+    const recentFdn = x.dated.filter(g => g.date >= L12from && !byCard(g) && /\bfoundation\b/i.test(g.sig.text));
+    const earlierFdn = x.dated.filter(g => g.date < L12from && !byCard(g) && /\bfoundation\b/i.test(g.sig.text));
     x.movedToFoundation = recentFdn.length > 0 && earlierFdn.length === 0 && x.dated.some(g => g.date < L12from) && !/\bfoundation\b/i.test(x.name);
     // PLEDGES-2: a gift booked to a restricted fund is designated to it (shared/numbers/fundSplit.js's
     // rule); a memo's words may name a program, never a fund the money is not in.
@@ -475,7 +488,10 @@ function computeInsights(input) {
     if (x.yearsInRow >= 5) plannedWhy.push(`${x.yearsInRow} years in a row`);
     // HOME-3: Planned is for people. A foundation, a company or a fund never
     // makes a will, so it never gets the flag or a legacy conversation.
-    x.planned = x.isPerson && plannedWhy.length > 0 && x.count + x.openPledges.length > 0;
+    // HONEST-15 item 3: and a signal alone is too soon (legacy.js): a year of giving, a conversation, every gift thanked.
+    x.legacyReady = x.isPerson && plannedWhy.length > 0 && x.count + x.openPledges.length > 0
+      && LEGACY.known({ firstGift: [x.first && x.first.date, x.stated && x.stated.firstDate].filter(Boolean).sort()[0] || null, years: years.length, talked: x.talked }, asOf);
+    x.planned = x.legacyReady && x.hold !== "thank";
     x.plannedWhy = plannedWhy;
 
     // status. Undated gifts and open pledges keep a giver off "slipping" on time.
@@ -515,8 +531,16 @@ function computeInsights(input) {
   // SAFE-7 item 5: no move points at an erased person. Their gifts stay in every unit's money (the books keep them);
   // the move leaves them out, and a move that was only about them is not made. Reviewing a row's gift-ness is the books.
   const erasedIds = new Set(people.filter(p => p.erased_at).map(p => p.id));
-  for (const make of LIBRARY) {
-    const c = make(U, ctx, { gifts, people, units, unitOf });
+  // HONEST-15 item 1: ONE GATE, over every move, so a new one is held unless it is named as asking nothing. A move is
+  // made from the people it may ask; a person held for a thank-you who would have had one gets the thank-you instead.
+  ctx.owed = new Set();
+  for (const make of [...LIBRARY, impactNote, thankFirst]) {
+    const kind = MAKER_KIND[make.name];
+    if (!kind) throw new Error(`insights: ${make.name} has no kind in MAKER_KIND`);
+    const gated = !THANK.NO_ASK_KINDS.has(kind);
+    const c = make(gated ? U.filter(x => THANK.allowed(kind, x.hold)) : U, ctx, { gifts, people, units, unitOf });
+    const instead = gated ? make(U.filter(x => x.hold === "thank"), ctx, { gifts, people, units, unitOf }) : null;
+    for (const it of (instead && instead.items) || []) ctx.owed.add(it.unit || it.key);
     if (c && erasedIds.size && c.kind !== "review") c.items = c.items.map(i => Array.isArray(i.ids) && i.ids.some(id => erasedIds.has(id)) ? { ...i, ids: i.ids.filter(id => !erasedIds.has(id)) } : i).filter(i => !Array.isArray(i.ids) || i.ids.length);
     if (c && c.items.length) cards.push(finishCard(c, ctx));
   }
@@ -867,25 +891,21 @@ const LIBRARY = [
     if (!xs.length) return null;
     const ft = ctx.stats.firstTime;
     const items = xs.map(x => {
-      const g = x.firstDay, best = addDays(g.date, SECOND_BEST_DAYS), last = addDays(g.date, SECOND_MAX_DAYS);
-      const when = best >= ctx.asOf ? windowWords(ctx.asOf, best) : windowWords(ctx.asOf, last);
-      // HONEST-11 item 6: a first gift dated after today (a scheduled gift) has not come in, so nothing says it is at work.
-      const ahead = !!scheduledOn(g.date, ctx.asOf);
+      // HONEST-15 item 2: only someone thanked, whose first gift is 90 days old or more, gets here (impactNote before that).
+      const g = x.firstDay, last = addDays(g.date, SECOND_MAX_DAYS), month = addDays(ctx.asOf, 30);
+      const when = windowWords(ctx.asOf, last < month ? last : month);
       return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: g.amount_cents,
-        what: ahead ? `First gift of ${money(g.amount_cents)} set for ${longDate(g.date)}. It hasn't come in yet.`
-                    : `First gift of ${money(g.amount_cents)} on ${longDate(g.date)}. Nothing since.`,
+        what: `First gift of ${money(g.amount_cents)} on ${longDate(g.date)}, thanked. Nothing since.`,
         facts: [["first gift", money(g.amount_cents)], ["first gift date", longDate(g.date)]],
         how: { who: whoFor(x, x.rung), channel: g.amount_cents >= 25000 ? "Call" : "Note", when,
-          say: ahead
-            ? `${hello(x)}, thank you for your first gift, set for ${monthYear(g.date)}. When it comes in, we'll write to show you one thing it does.`
-            : `${hello(x)}, your first gift in ${monthYear(g.date)} is already at work. Here's one thing it did. Would you give again before the year is out?`,
+          say: `${hello(x)}, your first gift in ${monthYear(g.date)} is already at work. Here's one thing it did. Would you give again?`,
           ask: x.noAsk ? null : oneAsk(x) } };
     });
     return {
       kind: "second_gift", rung: "second", title: "First gift, no second yet",
-      what: c => `${plural(c.items.length, "donor")} made a first gift in the last 12 months and no second.`,
-      why: ft.count ? `In your own data, ${ft.gaveAgain} of ${ft.count} first-time donors from ${ft.year} gave again. A second gift within 90 days is the best sign they'll stay.`
-                    : "A second gift within 90 days of the first is the best sign a new donor will stay.",
+      what: c => `${plural(c.items.length, "donor")} made a first gift in the last 12 months, ${MAY_ASK.SECOND_ASK_DAYS} days ago or more, and no second.`,
+      why: ft.count ? `In your own data, ${ft.gaveAgain} of ${ft.count} first-time donors from ${ft.year} gave again. These are thanked, and their first gift is ${MAY_ASK.SECOND_ASK_DAYS} days old or more, so a second ask is welcome now.`
+                    : `They are thanked, and their first gift is ${MAY_ASK.SECOND_ASK_DAYS} days old or more, so a second ask is welcome now.`,
       cardFacts: [["gave again", String(ft.gaveAgain)], ["first-time donors", String(ft.count)], ["year", String(ft.year)], ["days", "90"], ["months", "12"]],
       items, does: [{ action: "draft", label: "Draft a note" }, { action: "task", label: "Create tasks" }, { action: "group", label: "Make a group" }],
     };
@@ -923,7 +943,7 @@ const LIBRARY = [
     const xs = U.filter(x => reachable(x) && x.occasions >= 2 && x.status === "up" || (reachable(x) && x.occasions >= 2 && x.designated.length && x.status !== "slipping"));
     if (!xs.length) return null;
     const items = xs.map(x => {
-      const fdn = x.dated.find(g => g.date >= addDays(ctx.dataEnd, -364) && /\bfoundation\b/i.test(g.sig.text));
+      const fdn = x.dated.find(g => g.date >= addDays(ctx.dataEnd, -364) && !byCard(g) && /\bfoundation\b/i.test(g.sig.text));
       const fdnName = fdn ? (String(fdn.sig.text).match(/((?:The\s+)?[A-Z][\w'&]*(?:\s+[A-Z][\w'&]*)*\s+Family Foundation|(?:The\s+)?[A-Z][\w'&]*(?:\s+[A-Z][\w'&]*)*\s+Foundation)/) || [])[1] : null;
       const before = x.days.filter(g => g.date < addDays(ctx.dataEnd, -364)).slice(-1)[0];
       const after = x.days.filter(g => g.date >= addDays(ctx.dataEnd, -364)).sort((a, b) => b.amount_cents - a.amount_cents)[0];
@@ -1034,7 +1054,7 @@ const LIBRARY = [
   },
   // 7. Planned-gift signals
   function planned(U, ctx) {
-    const xs = U.filter(x => reachable(x) && x.planned);
+    const xs = U.filter(x => reachable(x) && x.legacyReady);
     if (!xs.length) return null;
     const items = xs.map(x => ({ key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: x.lifetime + x.openPledges.reduce((n, p) => n + p.balance, 0),
       what: `Signals: ${x.plannedWhy.join(", ")}. ${money(x.lifetime)} given in all.`,
@@ -1045,8 +1065,8 @@ const LIBRARY = [
     return {
       kind: "planned", rung: "planned", title: "Planned-gift signals",
       what: c => `${plural(c.items.length, "donor")} show signs of legacy capacity: assets, IRA or investment gifts, a foundation, a memorial or honor gift, or long loyalty.`,
-      why: "People who give from assets or in someone's memory are the likeliest to remember you in a will. The first step is a conversation, never an ask.",
-      cardFacts: [["years", "5"]], items,
+      why: "People who give from assets or in someone's memory are the likeliest to remember you in a will. The first step is a conversation, never an ask. " + LEGACY.SENTENCE,
+      cardFacts: [["years", "5"], ["months of giving", "12"], ["years of giving", "3"]], items,
       does: [{ action: "brief", label: "Build a visit briefing" }, { action: "group", label: "Make a group" }],
     };
   },
@@ -1125,6 +1145,43 @@ const LIBRARY = [
   },
 ];
 
+// ── HONEST-15 · THE TWO MOVES THAT ASK FOR NOTHING ─────────────────────────
+// A first-time donor, thanked, inside the ninety days: one short note on what the gift did.
+function impactNote(U, ctx) {
+  const items = U.filter(x => reachable(x) && x.hold === "wait" && x.firstDay).map(x => {
+    const g = x.firstDay, until = addDays(g.date, MAY_ASK.SECOND_ASK_DAYS - 1);
+    // HONEST-11 item 6: a first gift dated after today (a scheduled gift) has not come in, so nothing says it is at work.
+    const ahead = !!scheduledOn(g.date, ctx.asOf);
+    return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: g.amount_cents,
+      what: ahead ? `First gift of ${money(g.amount_cents)} set for ${longDate(g.date)}. It hasn't come in yet.` : `First gift of ${money(g.amount_cents)} on ${longDate(g.date)}, thanked.`,
+      facts: [["first gift", money(g.amount_cents)], ["first gift date", longDate(g.date)]],
+      how: { who: whoFor(x, x.rung), channel: "Note", when: windowWords(ctx.asOf, ahead ? g.date : until),
+        say: ahead ? `${hello(x)}, thank you for your first gift, set for ${monthYear(g.date)}. When it comes in, we'll write to show you one thing it does.`
+                   : `${hello(x)}, your first gift in ${monthYear(g.date)} is already at work. Here's one thing it did. Thank you for being part of it.`,
+        ask: null } };
+  });
+  return { kind: "impact_note", rung: "second", title: THANK.NOTE_TITLE,
+    what: c => `${plural(c.items.length, "first-time donor")} ${c.items.length === 1 ? "is" : "are"} thanked and gave under ${MAY_ASK.SECOND_ASK_DAYS} days ago.`,
+    why: THANK.NOTE_WHY, cardFacts: [["days", String(MAY_ASK.SECOND_ASK_DAYS)]], items,
+    does: [{ action: "draft", label: "Draft a note" }, { action: "task", label: "Create tasks" }, { action: "group", label: "Make a group" }] };
+}
+// The thank-you that stands where a move would have asked (ctx.owed, filled by the gate).
+function thankFirst(U, ctx) {
+  const items = U.filter(x => reachable(x) && ctx.owed.has(x.key) && x.waiting.length).map(x => {
+    const g = x.waiting[0], giver = x.unit.people.find(p => p.id === g.donor_id);
+    const w = THANK.thankWords({ greet: hello({ name: giver.name, unit: { people: [giver] } }), whose: x.unit.people.length > 1 ? giver.name : null,
+      gifts: x.waiting.map(v => ({ id: v.id, cents: v.waiting_cents != null ? Number(v.waiting_cents) : v.amount_cents, date: v.date })) });
+    return { key: `${x.key}:${g.id}`, unit: x.key, name: x.name, ids: x.ids, lead: giver.id, cents: w.cents, what: w.what, facts: w.facts,
+      how: { who: whoFor(x, x.rung), channel: g.amount_cents >= 25000 ? "Call" : "Note", when: windowWords(ctx.asOf, addDays(ctx.asOf, 2)), say: w.say, ask: null } };
+  });
+  return { kind: "thank", rung: "retain", title: THANK.THANK_TITLE,
+    what: c => `${plural(c.items.length, "giver")} ${c.items.length === 1 ? "has" : "have"} a gift that isn't thanked yet. Steward suggests no ask for them until it is.`,
+    why: THANK.THANK_WHY, cardFacts: [], items, does: [{ action: "draft", label: "Draft the thank-yous" }, { action: "task", label: "Create tasks" }, { action: "group", label: "Make a group" }] };
+}
+// The kind each maker makes, read by the gate above (a move is held by its kind before it is made).
+const MAKER_KIND = { review: "review", yearEnd: "year_end", sponsors: "sponsors", lapsing: "lapsing", secondGift: "second_gift", gaveBefore: "gave_before", upgraded: "upgraded",
+  majorSlipping: "major_slipping", pledges: "pledges", planned: "planned", family: "family", impactNote: "impact_note", thankFirst: "thank" };
+
 // The undated note, for a profile or a card about one giver.
 function undatedNote(x, importName) {
   const g = x.undated[0];
@@ -1140,8 +1197,8 @@ function undatedNote(x, importName) {
 // other moves ride on that card as "also" lines. Planned counts people, not
 // dollars, and never outranks a move with money in it.
 const DECK_TABS = [["keep", "Keep"], ["grow", "Grow"], ["major", "Major"], ["planned", "Planned"]];
-const TAB_OF = { year_end: "keep", pledges: "keep", sponsors: "keep", lapsing: "keep", second_gift: "grow", gave_before: "grow", upgraded: "grow", major_slipping: "major", planned: "planned" };
-const MOVE_LABEL = { year_end: "Year-end giver", pledges: "Pledge to collect", sponsors: "Sponsor to renew", lapsing: "Lapsing",
+const TAB_OF = { thank: "keep", impact_note: "grow", year_end: "keep", pledges: "keep", sponsors: "keep", lapsing: "keep", second_gift: "grow", gave_before: "grow", upgraded: "grow", major_slipping: "major", planned: "planned" };
+const MOVE_LABEL = { thank: "Thank first", impact_note: "Show what it did", year_end: "Year-end giver", pledges: "Pledge to collect", sponsors: "Sponsor to renew", lapsing: "Lapsing",
   second_gift: "Second gift", gave_before: "Gave before Steward", upgraded: "Moving up", major_slipping: "Slipping", planned: "Legacy signal" };
 // The card's one button, and the task it makes (nothing on Home sends).
 const MOVE_ACTION = {
@@ -1156,8 +1213,8 @@ const DECK_CAP = 150;
 // first-time donors were lost among them. Inside Grow: second gifts first,
 // then the guests who came and didn't give, then the rest; by dollars inside
 // each. The tab says the split ("85 second gifts · 112 more").
-const GROW_RANK = { second_gift: 0, gave_before: 0, came_no_gift: 1 };
-const growRank = m => (m.kind in GROW_RANK ? GROW_RANK[m.kind] : 2);
+const GROW_RANK = { second_gift: 0, gave_before: 0, impact_note: 1, came_no_gift: 2 };
+const growRank = m => (m.kind in GROW_RANK ? GROW_RANK[m.kind] : 3);
 const byGrow = (a, b) => growRank(a) - growRank(b) || b.cents - a.cents || (a.n || 0) - (b.n || 0);
 function growSplit(second, count) {
   const more = Math.max(0, count - second);
@@ -1188,7 +1245,7 @@ function buildDeck(cards) {
         // HOME-7: the ask in cents (a range's top), so the week's five can rank a major move by its ask
         ask: how.ask ? { words: how.ask.words, rule: how.ask.rule, cents: how.ask.cents != null ? how.ask.cents : (Array.isArray(how.ask.range) ? how.ask.range[1] : null) } : null,
         // FLOWS-6 (W-1110-Donors-03X): the button's one-line why (server/insights/actionWhy.js)
-        action: { key: act, label: MOVE_ACTION[act].label, taskKind: MOVE_ACTION[act].taskKind, why: ACTION_WHY.actionWhy(c.kind, act, it) },
+        action: { key: act, label: c.kind === "thank" && act === "draft" ? "Draft the thank-you" : MOVE_ACTION[act].label, taskKind: MOVE_ACTION[act].taskKind, why: ACTION_WHY.actionWhy(c.kind, act, it) },
         group: { kind: c.kind, title: c.title, count: c.items.length, cents: c.cents },
         // the card's facts, and its ask and when (the card's own number check counts them too)
         facts: [...it.facts, ...(c.cardFacts || []), ...(how.ask ? [["ask", how.ask.words]] : []), ...(how.when ? [["when", how.when.words]] : [])],
