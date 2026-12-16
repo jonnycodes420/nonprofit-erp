@@ -70,7 +70,7 @@ export function CardFacts({ shape, canPress, onAnswer, onChanged }) {
   };
   return (
     <div data-testid="conn-facts" style={{ marginTop: 6, fontSize: 12.5, color: T.ink, lineHeight: 1.55 }}>
-      {shape.state === "set_up" && shape.step && <div data-testid="conn-step">Next: {shape.step.label}.</div>}
+      {shape.state === "set_up" && shape.step && !(shape.questions > 0 && /same gift/i.test(shape.step.label)) && <div data-testid="conn-step">Next: {shape.step.label}.</div>}
       {shape.questions > 0 && <div><button type="button" data-testid="conn-questions" data-count={shape.questions} onClick={onAnswer} style={link}>Same gift? {count(shape.questions, "payment waits", "payments wait")} for your answer</button></div>}
       {d && canPress && <div style={{ marginTop: 4 }}><button type="button" data-testid="conn-disconnect" disabled={busy} title="Says what is kept first." onClick={off} style={{ ...link, color: T.ink3, fontWeight: 600 }}>{busy ? "Disconnecting…" : "Disconnect"}</button></div>}
       {said && <div role="status" data-testid="conn-said">{said}</div>}

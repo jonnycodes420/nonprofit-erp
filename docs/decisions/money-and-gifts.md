@@ -251,6 +251,10 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   location and one year unless asked otherwise, so each chosen location and a start date are always named. (BUILD-95, SQUARE-1)
 - **A statement file is a preset on the one mapper, never a second importer** (`shared/sourcePresets.js`).
   A named non-gift movement is refused whichever sign it carries. (BUILD-89S)
+- **A donation through Steward's own pages asks first too.** The Stripe webhook calls `server/connections/stripeSameGift.js`
+  before it writes a person or a gift. A match is a question, no gift, and a 200; a redelivery adds nothing; a refund or
+  dispute meanwhile waits on the question. Either answer runs the webhook's own handler, dated the day the money came. A
+  ticket, a membership and an auction win are never held. (CONNECT-5)
 - **Money a source gave back reverses its own gift, once.** `server/connections/sourceRefunds.js` writes the same linked
   negative row as "Record a refund" (`refundCore.js`), on the gift carrying the payment's id, matched gifts included.
   `gifts.source_refunds` remembers what the provider has said, so it is never recorded twice, nor again after an Undo. (CONNECT-5)

@@ -154,7 +154,7 @@ export function SameGiftList({ sourceId = null, door = null, disabled, version, 
       {error && <div role="alert" style={{ fontSize: 12.5, color: T.terra700, lineHeight: 1.5, marginTop: 6 }}>{error}</div>}
       {list.map(x => (
         <div key={x.id} data-testid="gs-same-gift-row" style={{ padding: "10px 0", borderTop: "1px solid " + T.bg3, marginTop: 8 }}>
-          <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, overflowWrap: "anywhere" }}><strong>{x.donorName || x.payer || "No name"}</strong>, {money(x.amountCents)} in {x.sourceName} on {displayDate(x.occurredAt)}.</div>
+          <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, overflowWrap: "anywhere" }}><strong>{x.donorName || x.payer || "No name"}</strong>, {money(x.amountCents)} {x.door === "stripe" ? "through" : "in"} {x.sourceName} on {displayDate(x.occurredAt)}.</div>
           <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, overflowWrap: "anywhere" }}>{x.sentence}</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             <button type="button" data-testid="gs-same" title={disabled ? "An administrator answers these." : undefined} disabled={disabled || busy === x.id} onClick={() => answer(x, "same")} style={{ ...solid, fontSize: 12.5, padding: "6px 12px", opacity: disabled ? 0.5 : 1 }}>Same gift</button>

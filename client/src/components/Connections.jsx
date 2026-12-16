@@ -1154,7 +1154,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
           Gifts go to, Check now) comes first, then the item mapping and the figures. */}
       {c.kind === "pos" && c.connected && c.mode !== "file" && giving(null, c.provider)}
       {/* SQUARE-1: Stripe's history waits for Import and asks "Same gift?" like any source, on its own tile. */}
-      {c.kind === "own_stripe" && (c.readsHistory || c.firstRead || c.questions > 0) && giving(null, "stripe")}
+      {c.kind === "own_stripe" && (c.readsHistory || c.firstRead) && giving(null, "stripe")}
       {/* CONNECT-5: the history half's own Connect. It used to go to the page it was already on. */}
       {c.kind === "own_stripe" && !c.readsHistory && historyForm > 0 && <div key={"history" + historyForm} data-testid="stripe-history-form">{giving("stripe", "stripe")}</div>}
       {c.kind === "own_stripe" && !c.connected && paymentsPanel}
