@@ -10,6 +10,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const express = require("express");
 const STRIPE_DATES = require("../billing/stripeDates");   // BILL-1: the period and card, wherever Stripe keeps them
+const CLOSE = require("../billing/closeDone");   // BILL-1: the one door to close links, HubSpot and the receipt
 const ORG_KIND = require("../orgs/orgKind");   // ADMIN-CLEAN: real subscription amounts
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -123,7 +124,7 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
         // BILL-1: a close link for an org that already exists carries its orgId, so it lands here, and its row used to
         // stay "Waiting" after she signed. The row and the card are brought up to date; no email is added.
         if (obj.metadata?.closeLinkId) {
-          await require("../billing/closeDone").markSigned({ run, billingCustomerColumn }, obj, orgId);
+          await CLOSE.markSigned({ run, billingCustomerColumn }, obj, orgId);
           if (obj.subscription) await refreshBillingCard(orgId, STRIPE_DATES.idOf(obj.subscription));
         }
       }
@@ -139,11 +140,11 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
       }
       // CLOSE-1 item 4: a close link a HubSpot deal asked for tells its deal it
       // was won. Stripe's word, after the org exists; never Steward's guess.
-      if (obj.metadata?.closeLinkId) await require("../billing/hubspotClose").onCheckoutCompleted(obj);
+      if (obj.metadata?.closeLinkId) await CLOSE.onCheckoutCompleted(obj);
     } else if (event.type === "checkout.session.expired") {
       // CLOSE-1: an unpaid close link expired. Marked on the row; a HubSpot
       // deal gets a note and stays where it is.
-      if (obj.metadata?.closeLinkId) await require("../billing/hubspotClose").onCheckoutExpired(obj);
+      if (obj.metadata?.closeLinkId) await CLOSE.onCheckoutExpired(obj);
     } else if (event.type === "invoice.payment_succeeded") {
       // FIX-32: the $0 invoice Stripe issues when a trial STARTS is not a
       // payment. Reading it as one flipped a brand-new org from trialing to
@@ -165,7 +166,7 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
           [periodEnd, orgId]
         );
         await recordPlatformPayment(orgId, obj);
-        await require("../billing/receipt").sendOnce({ query, run, resend, publicAppUrl }, orgId, obj.id);   // BILL-1: off until Jonathan turns it on
+        await CLOSE.sendReceipt({ query, run, resend, publicAppUrl }, orgId, obj.id);   // BILL-1: off until Jonathan turns it on
       }
     } else if (event.type === "invoice.payment_failed") {
       if (orgId) {

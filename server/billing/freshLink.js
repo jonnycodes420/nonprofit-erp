@@ -10,10 +10,10 @@ const F = require("../../shared/numbers/orderFigures");
 const { DEFAULT_TZ, orgToday } = require("../../shared/numbers/orgTime");
 const { formatChargeDate } = require("./closeLink");
 const CT = require("./closeTerms");
+const ORG = require("../orgs/billingOrg");
 
 const DAY_MS = F.DAY_MS;
 const no = (status, error, message) => ({ status, body: { error, message } });
-const ended = o => ["canceled", "cancelled"].includes(o.subscription_status || "");
 
 // Both kinds end when the link has had its days, or before its first charge gets too close, whichever comes first.
 function life(day, tz, now, days) {
@@ -24,8 +24,11 @@ const tooLate = (name, at, tz) => no(409, "first_charge_passed", `${name}'s agre
 
 async function freshClose(d, id, who, now = Date.now()) {
   const { query, withTransaction, runTx, billingStripe, publicAppUrl } = d;
-  const [row] = await query(`SELECT c.*, t.timezone FROM close_links c LEFT JOIN orgs t ON t.id = c.target_org_id WHERE c.id = ?`, [id]);
-  if (!row) return no(404, "not_found", "There is no such link.");
+  const [found] = await query(`SELECT * FROM close_links WHERE id = ?`, [id]);
+  if (!found) return no(404, "not_found", "There is no such link.");
+  // The organization that exists now: the link's own, or the one its contact has signed in to since.
+  const org = found.target_org_id ? await ORG.orgById(query, found.target_org_id) : await ORG.orgByContact(query, found.contact_email);
+  const row = { ...found, timezone: org && org.timezone };
   const state = CT.closeState(row, now);
   if (state !== "expired" && state !== "too_late") return no(409, "not_expired", state === "open" ? "This link still works. Use that one." : state === "completed" ? "This link was signed." : "A newer link already replaced this one.");
   let terms = null, prev = null;
@@ -35,10 +38,7 @@ async function freshClose(d, id, who, now = Date.now()) {
     terms = await CT.termsOf(billingStripe, row, now);
   } catch (e) { return no(503, "stripe_unreachable", `Stripe couldn't be read, so the original price can't be confirmed: ${e.message}`); }
   if (!terms || !terms.priceId) return no(409, "terms_unknown", "The price this link was sent with can't be read any more, so no fresh link was made. Make an order with the agreed price.");
-  // The organization that exists now: the link's own, or the one its contact has signed in to since.
-  let [org] = row.target_org_id ? await query(`SELECT * FROM orgs WHERE id = ?`, [row.target_org_id])
-    : await query(`SELECT o.* FROM users u JOIN orgs o ON o.id = u.org_id WHERE lower(u.email) = lower(btrim(?)) AND u.deactivated_at IS NULL LIMIT 1`, [row.contact_email]);
-  if (org && org.stripe_subscription_id && !ended(org)) return no(409, "already_subscribed", `${org.name} already has a Steward subscription, so no link was made.`);
+  if (ORG.subscribed(org)) return no(409, "already_subscribed", `${org.name} already has a Steward subscription, so no link was made.`);
   const tz = (org && org.timezone) || row.timezone || DEFAULT_TZ, day = CT.agreedDay({ ...row, timezone: tz });
   const l = life(day, tz, now, CT.LINK_DAYS);
   if (l.tooLate) return tooLate(row.org_name, l.at, tz);
@@ -61,10 +61,12 @@ async function freshClose(d, id, who, now = Date.now()) {
 async function freshOrder(d, id, who, now = Date.now()) {
   const { query, run, publicAppUrl } = d;
   const SL = require("../onboard/startLink"), ORDER = require("../onboard/orderRoutes");
-  const [link] = await query(`SELECT l.*, o.name AS org_name, o.timezone, o.stripe_subscription_id, o.subscription_status FROM start_links l JOIN orgs o ON o.id = l.org_id WHERE l.id = ?`, [id]);
+  const [found] = await query(`SELECT * FROM start_links WHERE id = ?`, [id]);
+  const org = found && await ORG.orgById(query, found.org_id);
+  const link = org && { ...found, org_name: org.name, timezone: org.timezone };
   if (!link || !link.order_json) return no(404, "not_found", "There is no such order.");
   if (SL.linkState(link, now) !== "expired") return no(409, "not_expired", "This order's link hasn't expired. Use that one.");
-  if (link.stripe_subscription_id && !ended(link)) return no(409, "already_subscribed", `${link.org_name} already has a Steward subscription, so no link was made.`);
+  if (ORG.subscribed(org)) return no(409, "already_subscribed", `${link.org_name} already has a Steward subscription, so no link was made.`);
   const others = await query(`SELECT order_number FROM start_links WHERE org_id = ? AND id <> ? AND status IN ('open', 'signed') AND expires_at > NOW()`, [link.org_id, id]);
   if (others.length) return no(409, "start_link_open", `${link.org_name} already has a newer order that works, ${others[0].order_number}. Use that one.`);
   const notReady = require("./readiness").refusal();

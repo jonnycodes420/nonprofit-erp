@@ -14,8 +14,9 @@
 const F = require("../../shared/numbers/orderFigures");
 const { DEFAULT_TZ, orgToday } = require("../../shared/numbers/orgTime");
 const { centsOf } = require("../../shared/numbers/amount");
-const { periodEndOf, cardOf, iso, idOf } = require("./stripeDates");
+const { periodEndOf, cardOf, iso, idOf, wholeCents } = require("./stripeDates");
 const { formatChargeDate, closePlan, planAmountUsd } = require("./closeLink");
+const ORG = require("../orgs/billingOrg");
 
 const ENDED = new Set(["canceled", "cancelled", "incomplete_expired"]);
 const PENDING_DAYS = 60;    // an unsigned link older than this is history, not a pending charge
@@ -32,9 +33,9 @@ const dayIn = (at, tz) => (at ? orgToday({ timezone: tz }, new Date(at)) : null)
 // price, the band it SUBSCRIBED to: its record count can have grown past that band, and the price only follows when
 // the subscription does, so the count's band is never what is charged next.
 function priceNow({ org, price, agreedCents }) {
-  if (!price) return agreedCents == null ? null : Number(agreedCents);
+  if (!price) return agreedCents == null ? null : wholeCents(agreedCents);
   if (price.source === "band" || price.source === "quote") {
-    if (agreedCents != null) return Number(agreedCents);
+    if (agreedCents != null) return wholeCents(agreedCents);
     const own = closePlan(org.plan);
     if (own) return centsOf(String(planAmountUsd(own)));
   }
@@ -48,23 +49,23 @@ function stewardSide({ org, price, order = null, agreedCents = null, lastPaid = 
     ? { onFile: true, last4: org.billing_card_last4 || null } : { onFile: false, last4: null };
   const priceCents = priceNow({ org, price, agreedCents });
   // Only an order's setup fee waits for the first charge. A close link's was paid at signing, or never asked for.
-  const setupCents = order && status === "trialing" && !org.setup_fee_paid_at ? Number(order.setupCents) || 0 : 0;
+  const setupCents = order && status === "trialing" && !org.setup_fee_paid_at ? wholeCents(order.setupCents) || 0 : 0;
   const out = { state: "none", amountCents: null, at: null, recurringCents: priceCents, setupCents, card, tz, lastPaid, orderNumber: order ? order.number : null };
   const set = o => Object.assign(out, o, { on: dayIn(o.at, tz) });
   if (!live) {
     if (order && !order.subscribed && order.firstChargeAt && !ENDED.has(status))
-      return set({ state: "signed_no_card", amountCents: Number(order.priceCents) + (Number(order.setupCents) || 0), setupCents: Number(order.setupCents) || 0, at: iso(ms(order.firstChargeAt) / 1000) });
+      return set({ state: "signed_no_card", amountCents: wholeCents(order.priceCents) + (wholeCents(order.setupCents) || 0), setupCents: wholeCents(order.setupCents) || 0, at: iso(ms(order.firstChargeAt) / 1000) });
     return out;
   }
   if (org.billing_cancel_at) return set({ state: "canceling", at: org.billing_cancel_at });
   if (status === "past_due" || status === "unpaid")
-    return set({ state: "past_due", amountCents: org.billing_failed_cents != null ? Number(org.billing_failed_cents) : priceCents, at: org.billing_next_attempt_at || null, graceUntil: org.grace_until || null, failedAt: org.billing_failed_at || null });
+    return set({ state: "past_due", amountCents: org.billing_failed_cents != null ? wholeCents(org.billing_failed_cents) : priceCents, at: org.billing_next_attempt_at || null, graceUntil: org.grace_until || null, failedAt: org.billing_failed_at || null });
   const trialEnd = ms(org.trial_ends_at);
   if (status === "trialing" && trialEnd && trialEnd > now) return set({ state: "scheduled", amountCents: priceCents == null ? null : priceCents + setupCents, at: org.trial_ends_at });
   // The day of the first charge: the free time is over and no payment for it is recorded yet.
   const paidSince = lastPaid && trialEnd && ms(lastPaid.at) >= trialEnd;
   if (trialEnd && trialEnd <= now && !paidSince && (status === "trialing" || now - trialEnd < DUE_DAYS * DAY_MS))
-    return set({ state: "due", amountCents: priceCents == null ? null : priceCents + (order && !org.setup_fee_paid_at ? Number(order.setupCents) || 0 : 0), at: org.trial_ends_at });
+    return set({ state: "due", amountCents: priceCents == null ? null : priceCents + (order && !org.setup_fee_paid_at ? wholeCents(order.setupCents) || 0 : 0), at: org.trial_ends_at });
   return set({ state: "renews", amountCents: priceCents, at: org.current_period_end || null });
 }
 
@@ -96,7 +97,7 @@ async function stripeSide(stripe, sub, tz) {
   const c = cardOf(sub), card = { onFile: !!c, last4: c ? c.last4 : null };
   const side = o => ({ card, ...o, on: dayIn(o.at, tz) });
   const inv = sub.latest_invoice && typeof sub.latest_invoice === "object" ? sub.latest_invoice : null;
-  const owed = inv && ["draft", "open"].includes(inv.status) ? Number(inv.amount_remaining != null ? inv.amount_remaining : inv.amount_due) : 0;
+  const owed = inv && ["draft", "open"].includes(inv.status) ? wholeCents(inv.amount_remaining != null ? inv.amount_remaining : inv.amount_due) : 0;
   if (owed > 0) {
     if (Number(inv.attempt_count) > 0 || ["past_due", "unpaid"].includes(sub.status)) return side({ state: "past_due", amountCents: owed, at: iso(inv.next_payment_attempt) });
     return side({ state: "due", amountCents: owed, at: iso(inv.created) });
@@ -104,7 +105,7 @@ async function stripeSide(stripe, sub, tz) {
   const nextAt = sub.status === "trialing" ? iso(sub.trial_end) : periodEndOf(sub);
   if (sub.cancel_at_period_end || (sub.cancel_at && ms(nextAt) && sub.cancel_at * 1000 <= ms(nextAt))) return side({ state: "canceling", amountCents: null, at: iso(sub.cancel_at) || nextAt });
   const preview = await stripe.invoices.createPreview({ customer: idOf(sub.customer), subscription: sub.id });
-  return side({ state: sub.status === "trialing" ? "scheduled" : "renews", amountCents: Number(preview.amount_due), at: nextAt });
+  return side({ state: sub.status === "trialing" ? "scheduled" : "renews", amountCents: wholeCents(preview.amount_due), at: nextAt });
 }
 
 // ── Where they differ ──────────────────────────────────────────────────────
@@ -128,27 +129,27 @@ const F_DAY = day => formatChargeDate(F.noonIn(day, "UTC"), "UTC");
 async function factsFor(query, orgIds) {
   const ids = [...new Set(orgIds.filter(Boolean))];
   if (!ids.length) return new Map();
-  const [orgs, prices, orders, agreed, paid] = await Promise.all([
-    query(`SELECT * FROM orgs WHERE id = ANY(?)`, [ids]),
+  const orgs = [...(await ORG.orgsById(query, ids)).values()];
+  const [prices, orders, links, paid] = await Promise.all([
     require("../admin/priceTerms").priceOfOrgs(query, ids),
     query(`SELECT DISTINCT ON (l.org_id) l.org_id, l.id, l.order_number, l.price_cents, l.order_json, l.first_charge_at, l.status FROM start_links l
             WHERE l.org_id = ANY(?) AND l.status IN ('signed', 'completed') ORDER BY l.org_id, l.signed_at DESC NULLS LAST`, [ids]),
-    query(`SELECT o.id AS org_id, c.id, c.price_cents, c.plan = o.plan AS same_plan FROM orgs o JOIN close_links c ON c.id = o.close_link_id WHERE o.id = ANY(?)`, [ids]),
+    query(`SELECT id, price_cents, plan FROM close_links WHERE id = ANY(?)`, [orgs.map(o => o.close_link_id).filter(Boolean)]),
     query(`SELECT DISTINCT ON (org_id) org_id, amount_paid_cents, paid_at, receipt_sent_at FROM platform_payments WHERE org_id = ANY(?) AND amount_paid_cents > 0 ORDER BY org_id, paid_at DESC`, [ids]),
   ]);
   const by = rows => new Map(rows.map(r => [r.org_id, r]));
-  const om = by(orders), am = by(agreed), pm = by(paid);
+  const om = by(orders), am = new Map(links.map(c => [c.id, c])), pm = by(paid);
   return new Map(orgs.map(org => {
-    const l = om.get(org.id), c = am.get(org.id), p = pm.get(org.id), priced = prices[org.id];
+    const l = om.get(org.id), c = am.get(org.close_link_id), p = pm.get(org.id), priced = prices[org.id];
     return [org.id, { org, price: priced ? priced.price : null,
       order: l ? { id: l.id, number: l.order_number || null, planName: (l.order_json || {}).planName || null, priceCents: l.price_cents, setupCents: (l.order_json || {}).setupFeeCents || 0, firstChargeAt: l.first_charge_at, status: l.status, subscribed: !!(l.order_json || {}).subscribed } : null,
-      closeLinkId: c ? c.id : null, agreedCents: c && !l && c.same_plan ? c.price_cents : null,
-      lastPaid: p ? { cents: Number(p.amount_paid_cents), at: p.paid_at, receiptSentAt: p.receipt_sent_at } : null }];
+      closeLinkId: c ? c.id : null, agreedCents: c && !l && c.plan === org.plan ? c.price_cents : null,
+      lastPaid: p ? { cents: wholeCents(p.amount_paid_cents), at: p.paid_at, receiptSentAt: p.receipt_sent_at } : null }];
   }));
 }
 async function stewardNext(query, orgId, now = Date.now()) {
   const f = (await factsFor(query, [orgId])).get(orgId);
-  return f ? stewardSide(f, now) : null;
+  return f ? { ...stewardSide(f, now), price: f.price } : null;
 }
 
 const planWords = id => { const p = closePlan(id); return p ? p.name : id || null; };
@@ -171,8 +172,7 @@ async function inBatches(items, n, fn) {
 }
 
 async function nextCharges({ query, stripe }, { now = Date.now(), pending = true } = {}) {
-  const live = await query(`SELECT id, stripe_subscription_id FROM orgs WHERE stripe_subscription_id IS NOT NULL AND COALESCE(subscription_status, '') NOT IN ('canceled', 'cancelled')`, []);
-  const ended = await query(`SELECT id, stripe_subscription_id FROM orgs WHERE stripe_subscription_id IS NOT NULL AND subscription_status IN ('canceled', 'cancelled')`, []);
+  const held = await ORG.withSubscription(query), live = held.filter(o => !ORG.ended(o)), ended = held.filter(ORG.ended);
   let subs = [], stripeError = null;
   if (!stripe) stripeError = "This Steward has no Stripe billing key, so nothing here has been checked against Stripe.";
   else { try { subs = await subscriptions(stripe); } catch (e) { stripeError = `Stripe couldn't be read: ${String(e.message || e).slice(0, 160)}`; } }
@@ -219,28 +219,27 @@ async function nextCharges({ query, stripe }, { now = Date.now(), pending = true
 // The newest order or close link of every org with nothing charging yet.
 async function pendingLinks(query, has, now) {
   const SL = require("../onboard/startLink"), CP = require("./closeTerms");
-  const orders = await query(`SELECT DISTINCT ON (l.org_id) l.*, o.timezone, o.name AS org_name, o.org_kind FROM start_links l JOIN orgs o ON o.id = l.org_id
-     WHERE o.archived_at IS NULL AND l.status <> 'revoked' AND l.created_at > to_timestamp(?) ORDER BY l.org_id, l.created_at DESC`, [(now - PENDING_DAYS * DAY_MS) / 1000]);
-  const closes = await query(`SELECT c.*, t.timezone, t.org_kind FROM close_links c LEFT JOIN orgs t ON t.id = c.target_org_id
-     WHERE c.status = 'open' AND c.replaced_by IS NULL AND c.created_at > to_timestamp(?) ORDER BY c.created_at DESC`, [(now - PENDING_DAYS * DAY_MS) / 1000]);
-  const out = [], seen = new Set(has);
-  const skip = k => ["demo", "fixture"].includes(k);
+  const orders = await query(`SELECT DISTINCT ON (l.org_id) l.* FROM start_links l WHERE l.status <> 'revoked' AND l.created_at > to_timestamp(?) ORDER BY l.org_id, l.created_at DESC`, [(now - PENDING_DAYS * DAY_MS) / 1000]);
+  const closes = await query(`SELECT c.* FROM close_links c WHERE c.status = 'open' AND c.replaced_by IS NULL AND c.created_at > to_timestamp(?) ORDER BY c.created_at DESC`, [(now - PENDING_DAYS * DAY_MS) / 1000]);
+  const out = [], seen = new Set(has), orgs = await ORG.orgsById(query, [...orders.map(l => l.org_id), ...closes.map(c => c.target_org_id)]);
+  const skip = o => !!o && ["demo", "fixture"].includes(o.org_kind);
   for (const l of orders) {
-    if (seen.has(l.org_id) || l.status === "completed" || skip(l.org_kind) || (l.order_json || {}).subscribed) continue;
+    const org = orgs.get(l.org_id);
+    if (!org || org.archived_at || seen.has(l.org_id) || l.status === "completed" || skip(org) || (l.order_json || {}).subscribed) continue;
     seen.add(l.org_id);
-    const tz = l.timezone || DEFAULT_TZ, o = l.order_json;
+    const tz = org.timezone || DEFAULT_TZ, o = l.order_json;
     const fig = o ? F.orderFigures(o, l.signed_at ? ms(l.signed_at) : now, tz) : null;
     const at = l.first_charge_at || (fig ? fig.firstChargeAt : SL.firstChargeAt(l, now, tz));
     const st = SL.linkState(l, now);
-    out.push({ orgId: l.org_id, orgName: l.org_name, plan: o ? o.planName : l.tier_id, tz, state: l.signed_at ? "signed_no_card" : st === "expired" ? "expired" : "sent",
-      amountCents: fig ? fig.firstChargeCents : Number(l.price_cents), at: new Date(at).toISOString(), on: dayIn(at, tz), linkExpired: st === "expired",
+    out.push({ orgId: l.org_id, orgName: org.name, plan: o ? o.planName : l.tier_id, tz, state: l.signed_at ? "signed_no_card" : st === "expired" ? "expired" : "sent",
+      amountCents: fig ? fig.firstChargeCents : wholeCents(l.price_cents), at: new Date(at).toISOString(), on: dayIn(at, tz), linkExpired: st === "expired",
       source: { kind: "order", id: l.id, number: l.order_number || null } });
   }
   for (const c of closes) {
-    const key = c.target_org_id || "email:" + String(c.contact_email).toLowerCase();
-    if (seen.has(key) || skip(c.org_kind)) continue;
+    const key = c.target_org_id || "email:" + String(c.contact_email).toLowerCase(), org = orgs.get(c.target_org_id);
+    if (seen.has(key) || skip(org)) continue;
     seen.add(key);
-    const t = CP.termsFromRow(c, now), st = CP.closeState(c, now);
+    const t = CP.termsFromRow({ ...c, timezone: org && org.timezone }, now), st = CP.closeState(c, now);
     if (st === "completed") continue;
     out.push({ orgId: c.target_org_id || null, orgName: c.org_name, plan: t.planName, tz: t.tz, state: st === "open" ? "sent" : "expired", amountCents: t.priceCents, at: t.firstChargeAt, on: t.firstChargeOn,
       linkExpired: st !== "open", source: { kind: "close_link", id: c.id, number: null } });
@@ -250,6 +249,7 @@ async function pendingLinks(query, has, now) {
 
 // ── The one-line total ─────────────────────────────────────────────────────
 // Jan 1, 2027 is Steward's first charge day; once it has passed the line moves to the next day a charge is due.
+const addUp = (l, cents) => { let n = 0; for (const r of l) n += cents(r) || 0; return n; };
 const FIRST_DAY = "2027-01-01";
 function totalDay(now, rows) {
   const today = orgToday({ timezone: DEFAULT_TZ }, new Date(now));
@@ -257,12 +257,12 @@ function totalDay(now, rows) {
   return rows.filter(r => !r.unsigned && r.on && r.on >= today && CHARGES.has(r.state)).map(r => r.on).sort()[0] || today;
 }
 function totalOn(rows, day) {
-  const due = rows.filter(r => r.on === day && CHARGES.has(r.state)), sum = l => l.reduce((s, r) => s + (r.amountCents || 0), 0);
+  const due = rows.filter(r => r.on === day && CHARGES.has(r.state)), sum = l => addUp(l, r => r.amountCents);
   const will = due.filter(r => r.card.onFile), cant = due.filter(r => !r.card.onFile), paid = rows.filter(r => r.lastPaid && r.lastPaid.on === day);
   const waits = rows.filter(r => r.on === day && ["sent", "signed_no_card", "expired"].includes(r.state));
   const orgs = n => `${n} organization${n === 1 ? "" : "s"}`;
   const bits = [will.length ? `On ${F_DAY(day)} Steward will charge ${F.usd(sum(will))} to ${orgs(will.length)}.` : paid.length ? "" : `On ${F_DAY(day)} Steward will charge nothing.`];
-  if (paid.length) bits.push(`${F.usd(paid.reduce((s, r) => s + r.lastPaid.cents, 0))} dated ${F_DAY(day)} is already paid by ${orgs(paid.length)}.`);
+  if (paid.length) bits.push(`${F.usd(addUp(paid, r => r.lastPaid.cents))} dated ${F_DAY(day)} is already paid by ${orgs(paid.length)}.`);
   if (cant.length) bits.push(`${F.usd(sum(cant))} from ${orgs(cant.length)} will fail: no card on file.`);
   if (waits.length) bits.push(`${F.usd(sum(waits))} more is agreed for that day by ${orgs(waits.length)}, and is charged only once signed with a card saved.`);
   return { day, willChargeCents: sum(will), orgs: will.length, sentence: bits.filter(Boolean).join(" ") };

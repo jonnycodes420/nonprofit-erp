@@ -10,6 +10,7 @@
 const crypto = require("crypto");
 const F = require("../../shared/numbers/orderFigures");
 const CT = require("./closeTerms");
+const ORG = require("../orgs/billingOrg");
 const { closePlan, checkoutSessionParams, formatChargeDate } = require("./closeLink");
 const { rateLimit } = require("../auth/rateLimitStore");
 
@@ -19,11 +20,12 @@ const sameDay = (a, b, tz) => formatChargeDate(a, tz) === formatChargeDate(b, tz
 
 async function rowByToken(query, token) {
   if (!TOKEN.test(String(token || ""))) return null;
-  const read = (col, v) => query(`SELECT c.*, t.timezone, t.name AS target_org_name FROM close_links c LEFT JOIN orgs t ON t.id = c.target_org_id WHERE c.${col === "id" ? "id" : "page_token"} = ?`, [v]);
-  let [row] = await read("page_token", token);
+  let [row] = await query(`SELECT * FROM close_links WHERE page_token = ?`, [token]);
   // An old link opens the one that replaced it, so the link already in her inbox works again.
-  for (let i = 0; row && row.replaced_by && i < 10; i++) { const [next] = await read("id", row.replaced_by); if (!next) break; row = next; }
-  return row || null;
+  for (let i = 0; row && row.replaced_by && i < 10; i++) { const [next] = await query(`SELECT * FROM close_links WHERE id = ?`, [row.replaced_by]); if (!next) break; row = next; }
+  if (!row) return null;
+  const org = await ORG.orgById(query, row.target_org_id);
+  return { ...row, timezone: org && org.timezone, target_org_name: org && org.name };
 }
 
 const GONE = {
@@ -52,7 +54,7 @@ async function openCheckout(d, row, t, now = Date.now()) {
   // An archived price can't be sold again, and the agreement still stands: the same amount, on the same product.
   const lineItem = price.active === false ? { quantity: 1, price_data: { currency: price.currency, product: price.product, unit_amount: t.priceCents, recurring: { interval: t.every } } } : null;
   let customerId = null;
-  if (row.target_org_id) customerId = ((await query(`SELECT ${billingCustomerColumn()} AS c FROM orgs WHERE id = ?`, [row.target_org_id]))[0] || {}).c || null;
+  if (row.target_org_id) customerId = ((await ORG.orgById(query, row.target_org_id)) || {})[billingCustomerColumn()] || null;
   const signin = row.target_org_id ? null : mintSigninKey();
   const params = checkoutSessionParams({ plan, orgName: row.org_name, contactEmail: row.contact_email, closeLinkId: row.id, priceId: t.priceId, lineItem, customerId,
     targetOrgId: row.target_org_id || null, setupPriceId: t.setupCents ? t.setupPriceId : null, now, tz: t.tz, firstChargeAt: t.fixedDay ? t.firstChargeAt : null,
@@ -86,8 +88,7 @@ function mount(app, d) {
     const failed = why => { console.error(`[close-page] ${row.id}: ${why}`); return res.status(503).json({ error: "checkout_unavailable", message: "The card page couldn't be opened just now. Nothing was charged. Try again in a minute, or tell your Steward contact." }); };
     if (!billingStripe || !t.fromRow) return failed(billingStripe ? "the link has no price of its own" : "no billing key");
     if (row.target_org_id) {
-      const [o] = await query(`SELECT stripe_subscription_id, subscription_status FROM orgs WHERE id = ?`, [row.target_org_id]);
-      if (o && o.stripe_subscription_id && !["canceled", "cancelled"].includes(o.subscription_status || "")) return res.status(409).json({ error: "already_subscribed", message: `${row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
+      if (ORG.subscribed(await ORG.orgById(query, row.target_org_id))) return res.status(409).json({ error: "already_subscribed", message: `${row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
     }
     try {
       if (row.stripe_session_id) {

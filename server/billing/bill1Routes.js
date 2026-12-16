@@ -12,8 +12,7 @@ function mount(app, ctx) {
   const d = { ...ctx, withTransaction, runTx };
   const R = require("./receipt"), FL = require("./freshLink");
   const who = async req => {
-    const [u] = await query(`SELECT name, email FROM users WHERE id = ?`, [req.user.userId]);
-    return { id: req.user.userId, name: (u && (u.name || u.email)) || "Steward" };
+    return { id: req.user.userId, name: await require("../orgs/billingOrg").personName(query, req.user.userId) };
   };
 
   app.get("/admin/next-charges", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
@@ -35,4 +34,11 @@ function mount(app, ctx) {
   app.post("/admin/orders/:id/fresh", requireAuth, requireSuperAdmin, fresh(FL.freshOrder));
   require("./closePage").mount(app, d);
 }
-module.exports = { mount };
+// What GET /admin/close-links adds: each link's state as its own page shows it, orders beside them, and HubSpot.
+async function adminLinks({ query, billingStripe, publicAppUrl }, rows) {
+  const LS = require("./linkStates"), HR = require("./hubspotRoutes");
+  const [hubspot, orderLinks, states] = await Promise.all([require("./hubspotFollow").status(query), LS.orderLinks(query), LS.closeStates(billingStripe, rows)]);
+  return { orderLinks, hubspot: { ...require("./hubspotClose").status(), mapping: hubspot.mapping },
+    of: r => ({ ...HR.listFields(r), url: require("./closeTerms").linkUrl(r, publicAppUrl()), ...states.get(r.id), follow: hubspot.follow[r.id] || null }) };
+}
+module.exports = { mount, adminLinks };

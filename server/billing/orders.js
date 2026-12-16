@@ -9,6 +9,7 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/billing.js") (scripts/lib/readSource.js).
 const express = require("express");
+const BILL1 = require("./bill1Routes");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -32,7 +33,7 @@ app.post("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, 
   res.status(out.status).json(out.json);
 }));
 require("./hubspotRoutes").mount(app, { ...ctx, handleBillingConfigError, mintSigninKey, signinSuccessUrl });   // CLOSE-1: configures closeMint; the HubSpot sync's /ops routes
-require("./bill1Routes").mount(app, { ...ctx, mintSigninKey, signinSuccessUrl });   // BILL-1: Next charges, the close link's page, a fresh link
+BILL1.mount(app, { ...ctx, mintSigninKey, signinSuccessUrl });   // BILL-1: Next charges, the close link's page, a fresh link
 
 // ── FIX-32 · CHECKOUT SIGNS HER IN ─────────────────────────────────────────
 // After paying she used to land on /login with no password. Now the success
@@ -211,13 +212,12 @@ app.get("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, r
     return row;
   }));
   // BILL-1 item 2: each link's state is the one its own page shows (closeTerms.closeState), orders included.
-  const LS = require("./linkStates");
-  const [hubspot, orderLinks, states] = await Promise.all([require("./hubspotFollow").status(query), LS.orderLinks(query), LS.closeStates(billingStripe, rows)]);
+  const more = await BILL1.adminLinks({ query, billingStripe, publicAppUrl }, rows);
   res.json({
-    plans, orderLinks,
+    plans, orderLinks: more.orderLinks,
     links: rows.map(r => ({
       id: r.id, orgName: r.org_name, contactEmail: r.contact_email, plan: r.plan,
-      status: r.status, url: require("./closeTerms").linkUrl(r, publicAppUrl()), orgId: r.org_id,
+      status: r.status, orgId: r.org_id,
       trialEndsAt: r.trial_ends_at, createdAt: r.created_at, completedAt: r.completed_at,
       createdByName: r.created_by_name,
       // GTM-1a 5 — every signup lists here. `signupSource` is 'public' when
@@ -235,10 +235,9 @@ app.get("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, r
       // names, it put one that was already here onto a plan.
       targetOrgId: r.target_org_id || null,
       targetOrgName: r.target_org_name || null,
-      ...require("./hubspotRoutes").listFields(r),   // CLOSE-1: the deal, its owner, expiry and what HubSpot was told
-      ...states.get(r.id), follow: hubspot.follow[r.id] || null,
+      ...more.of(r),   // CLOSE-1: the deal, its owner and what HubSpot was told; BILL-1: the link, its terms and its state
     })),
-    hubspot: { ...require("./hubspotClose").status(), ...hubspot },
+    hubspot: more.hubspot,
   });
 }));
 require("../onboard/routes").mount(ctx);   // ONBOARD-1

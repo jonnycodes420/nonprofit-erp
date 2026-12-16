@@ -28,8 +28,10 @@ async function closeStates(stripe, rows, now = Date.now()) {
 
 async function orderLinks(query, now = Date.now()) {
   const SL = require("../onboard/startLink");
-  const rows = await query(`SELECT l.*, o.name AS org_name, o.timezone, n.order_number AS next_number FROM start_links l JOIN orgs o ON o.id = l.org_id
+  const all = await query(`SELECT l.*, n.order_number AS next_number FROM start_links l
       LEFT JOIN start_links n ON n.id = l.replaced_by AND n.org_id = l.org_id WHERE l.order_json IS NOT NULL ORDER BY l.created_at DESC LIMIT 100`, []);
+  const orgs = await require("../orgs/billingOrg").orgsById(query, all.map(l => l.org_id));
+  const rows = all.filter(l => orgs.has(l.org_id)).map(l => ({ ...l, org_name: orgs.get(l.org_id).name, timezone: orgs.get(l.org_id).timezone }));
   return rows.map(l => {
     const o = l.order_json, tz = l.timezone || DEFAULT_TZ, st = SL.linkState(l, now);
     const base = l.signed_at || st !== "expired" ? l.signed_at || now : l.created_at;
@@ -37,7 +39,7 @@ async function orderLinks(query, now = Date.now()) {
     const words = { completed: "Signed, card saved", signed: "Signed, no card yet", open: l.sent_at ? "Waiting" : "Waiting (not sent from Steward)",
       expired: l.signed_at ? "Signed, but expired before a card was saved" : "Expired unsigned", revoked: l.next_number ? `Replaced by ${l.next_number}` : "Withdrawn" }[st];
     return { id: l.id, orgId: l.org_id, orgName: l.org_name, number: l.order_number, contactName: l.contact_name, contactEmail: l.contact_email, createdAt: l.created_at, createdByName: l.created_by_name,
-      status: st, statusWords: words, terms: F.priceWords(o.priceCents, o.interval), firstCharge: formatChargeDate(at, tz), expiresAt: l.expires_at, canFresh: st === "expired" && !o.subscribed };
+      status: st, statusWords: words, follow: null, terms: F.priceWords(o.priceCents, o.interval), firstCharge: formatChargeDate(at, tz), expiresAt: l.expires_at, canFresh: st === "expired" && !o.subscribed };
   });
 }
 module.exports = { closeStates, orderLinks };

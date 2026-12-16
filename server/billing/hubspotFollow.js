@@ -12,6 +12,7 @@ const api = require("./hubspotApi");
 const { query, run } = require("../db/query");
 const { formatChargeDate } = require("./closeLink");
 const CT = require("./closeTerms");
+const ORG = require("../orgs/billingOrg");
 const KEY = "hubspot_close_mapping";
 const LOOKBACK = 3, LOOKBACK_FRESH = 60;
 
@@ -23,14 +24,13 @@ function mappingOf(setup) {
       : `HubSpot has no "Send close link" stage${setup.stageRefused ? " and refused to add one" : ""}, so links are made here and the deal follows on the stages you have. ${rule}` };
 }
 async function saveMapping(m) {
-  await run(`INSERT INTO admin_settings (key, value, updated_at, updated_by) VALUES (?, ?::jsonb, NOW(), 'system:hubspot-close')
-             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW(), updated_by = EXCLUDED.updated_by`, [KEY, JSON.stringify(m)]);
+  await ORG.saveSetting(run, KEY, m, "system:hubspot-close");
 }
 // What /admin shows. The sync runs in the worker, so the web process reads what it saved.
 async function status(q) {
-  const [m] = await q(`SELECT value FROM admin_settings WHERE key = ?`, [KEY]);
+  const m = await ORG.setting(q, KEY);
   const rows = await q(`SELECT DISTINCT ON (link_id) link_id, result, sentence, created_at FROM hubspot_follow ORDER BY link_id, created_at DESC`, []);
-  return { mapping: m ? m.value : null, follow: Object.fromEntries(rows.map(r => [r.link_id, { result: r.result, sentence: r.sentence }])) };
+  return { mapping: m, follow: Object.fromEntries(rows.map(r => [r.link_id, { result: r.result, sentence: r.sentence }])) };
 }
 
 const lower = v => String(v || "").trim().toLowerCase();
@@ -53,24 +53,29 @@ async function findDeal(c) {
 
 async function candidates(days) {
   const out = [];
-  const closes = await query(`SELECT c.*, p.hubspot_deal_id AS from_deal, t.timezone, COALESCE(t.name, c.org_name) AS name, t.stripe_subscription_id AS sub FROM close_links c
-      LEFT JOIN orgs t ON t.id = COALESCE(c.org_id, c.target_org_id) LEFT JOIN close_links p ON p.replaced_by = c.id AND p.hubspot_deal_id IS NOT NULL
-     WHERE c.hubspot_deal_id IS NULL AND c.replaced_by IS NULL AND COALESCE(t.org_kind, '') NOT IN ('demo', 'internal_test', 'fixture')
+  const closes = await query(`SELECT c.*, p.hubspot_deal_id AS from_deal FROM close_links c
+      LEFT JOIN close_links p ON p.replaced_by = c.id AND p.hubspot_deal_id IS NOT NULL
+     WHERE c.hubspot_deal_id IS NULL AND c.replaced_by IS NULL
        AND COALESCE(c.completed_at, c.expired_at, c.expires_at, c.created_at + INTERVAL '24 hours') BETWEEN NOW() - make_interval(days => ?) AND NOW()`, [days]);
+  const orders = await query(`SELECT * FROM start_links
+     WHERE order_json IS NOT NULL AND COALESCE(order_json->>'subscribed', 'false') <> 'true' AND replaced_by IS NULL
+       AND ((status = 'completed' AND completed_at > NOW() - make_interval(days => ?)) OR (status = 'open' AND expires_at BETWEEN NOW() - make_interval(days => ?) AND NOW()))`, [days, days]);
+  const orgs = await ORG.orgsById(query, [...closes.map(c => c.org_id || c.target_org_id), ...orders.map(l => l.org_id)]);
+  const left = o => ["demo", "internal_test", "fixture"].includes((o && o.org_kind) || "");
   for (const c of closes) {
+    const o = orgs.get(c.org_id || c.target_org_id) || null;
+    if (left(o)) continue;
+    c.timezone = o && o.timezone;
     const st = CT.closeState(c);
     if (st === "completed") out.push({ id: c.id, outcome: "won", at: c.completed_at || c.checkout_completed_at });
-    else if (st === "expired" && !c.sub) out.push({ id: c.id, outcome: "expired", at: c.expired_at || new Date(CT.endsAt(c)) });
+    else if (st === "expired" && !(o && o.stripe_subscription_id)) out.push({ id: c.id, outcome: "expired", at: c.expired_at || new Date(CT.endsAt(c)) });
     else continue;
-    Object.assign(out[out.length - 1], { what: "close link", orgId: c.org_id || c.target_org_id, email: c.contact_email, orgName: c.name, dealId: c.from_deal, tz: c.timezone });
+    Object.assign(out[out.length - 1], { what: "close link", orgId: c.org_id || c.target_org_id, email: c.contact_email, orgName: (o && o.name) || c.org_name, dealId: c.from_deal, tz: c.timezone });
   }
-  const orders = await query(`SELECT l.*, o.name, o.timezone, o.stripe_subscription_id AS sub FROM start_links l JOIN orgs o ON o.id = l.org_id
-     WHERE l.order_json IS NOT NULL AND COALESCE(l.order_json->>'subscribed', 'false') <> 'true' AND l.replaced_by IS NULL AND COALESCE(o.org_kind, '') NOT IN ('demo', 'internal_test', 'fixture')
-       AND ((l.status = 'completed' AND l.completed_at > NOW() - make_interval(days => ?)) OR (l.status = 'open' AND l.expires_at BETWEEN NOW() - make_interval(days => ?) AND NOW()))`, [days, days]);
   for (const l of orders) {
-    const won = l.status === "completed";
-    if (!won && l.sub) continue;
-    out.push({ id: l.id, outcome: won ? "won" : "expired", at: won ? l.completed_at : l.expires_at, what: `order ${l.order_number}`, orgId: l.org_id, email: l.contact_email, orgName: l.name, dealId: null, tz: l.timezone });
+    const won = l.status === "completed", o = orgs.get(l.org_id);
+    if (!o || left(o) || (!won && o.stripe_subscription_id)) continue;
+    out.push({ id: l.id, outcome: won ? "won" : "expired", at: won ? l.completed_at : l.expires_at, what: `order ${l.order_number}`, orgId: l.org_id, email: l.contact_email, orgName: o.name, dealId: null, tz: o.timezone });
   }
   return out;
 }

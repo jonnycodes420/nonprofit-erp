@@ -17,7 +17,7 @@
 3. Off the happy path: press **Save a card**, close Stripe's tab, open the same link, press it again. It is the same Checkout, not a second one.
 4. On an expired order, press **Make a fresh link**. The price and the first charge date are the old ones. Open the OLD link: it shows the new order.
 5. As the admin, Settings → Billing. The line's amount and date are the ones /admin shows for that organization.
-6. Off the happy path, as the officer: Settings has no Billing, and /admin sends you Home.
+6. Off the happy path, as the officer: Settings has no Billing tab, its address says "Billing is open to your organization's admins", and /admin sends you Home.
 
 **What could have broken nearby**
 - A close link copied before this build is still Stripe's own address, and still stops after 24 hours.

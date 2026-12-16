@@ -26,4 +26,7 @@ function cardOf(sub) {
     || (cus && cus.invoice_settings && typeof cus.invoice_settings.default_payment_method === "object" && cus.invoice_settings.default_payment_method) || null;
   return pm ? { last4: (pm.card && pm.card.last4) || null, brand: (pm.card && pm.card.brand) || pm.type || null } : null;
 }
-module.exports = { iso, idOf, periodEndOf, invoicePeriod, cardOf };
+// A count of cents Stripe or Steward stored as a whole number (pg hands a BIGINT back as text). null stays null.
+const wholeCents = v => (v == null || v === "" ? null : Math.round(+v));
+
+module.exports = { wholeCents, iso, idOf, periodEndOf, invoicePeriod, cardOf };

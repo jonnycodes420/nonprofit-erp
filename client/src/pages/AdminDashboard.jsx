@@ -13,9 +13,8 @@ import AdminOpsNav from "./ops/AdminOpsNav";
 import StartLinkPanel from "../components/admin/StartLinkPanel";   // ONBOARD-1
 import OrdersToSign from "../components/admin/OrdersToSign";   // ORDER-1 item 5
 import OrgMenuPanel from "../components/admin/OrgMenuPanel";
-import { HubspotSyncLine } from "../components/admin/HubspotCloses";   // CLOSE-1
 import NextCharges from "../components/admin/NextCharges";   // BILL-1
-import LinksTable from "../components/admin/LinksTable";   // BILL-1
+import LinksTable, { HubspotSyncLine } from "../components/admin/LinksTable";   // CLOSE-1, BILL-1
 import BackgroundWorkSwitch from "../components/admin/BackgroundWorkSwitch";   // BGWORK-1   // NAV-1 (menu): an org's sidebar and Major Gifts tabs
 
 const API = import.meta.env.VITE_API_URL || "https://nonprofit-erp-production.up.railway.app";
@@ -1257,7 +1256,6 @@ function Metrics({ metrics, orgs, onRefresh }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       {open && <RowsDrawer title={open.title} sentence={open.sentence} rows={open.rows} onClose={() => setOpen(null)} />}
-      <NextCharges fetcher={adminFetch} A={A} SH={SH} />
       <div data-testid="metrics-left-out" style={{ fontSize: 12.5, color: A.secondary }}>
         {metrics.left_out_sentence}{" "}
         {metrics.left_out_count > 0 && <button onClick={opener("left_out", "Left out")}

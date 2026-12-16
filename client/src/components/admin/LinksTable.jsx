@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { errorMessage } from "../../lib/domainError";
 import { HubspotSource } from "./HubspotCloses";
+export { HubspotSyncLine } from "./HubspotCloses";
 
 const fmtDate = s => s ? new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
 
@@ -57,7 +58,7 @@ export default function LinksTable({ data, closeFetch, onDone, A }) {
                 <td style={td}>
                   {l.kind === "close" && l.url && !["expired", "replaced"].includes(l.status) && <a href={l.url} target="_blank" rel="noreferrer" style={{ color: A.green }}>open</a>}
                   {l.canFresh && !(m && !m.error) && (
-                    <button type="button" data-testid="fresh-link" disabled={busy === l.id} onClick={() => fresh(l)}
+                    <button type="button" data-testid="fresh-link" disabled={busy === l.id} title={busy === l.id ? "Making the link" : undefined} onClick={() => fresh(l)}
                       style={{ font: "inherit", fontSize: 12, fontWeight: 600, padding: "6px 12px", borderRadius: 8, border: "none", background: A.green, color: A.sidebar, cursor: busy === l.id ? "default" : "pointer", whiteSpace: "nowrap" }}>
                       {busy === l.id ? "Making…" : "Make a fresh link"}
                     </button>

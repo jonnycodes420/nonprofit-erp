@@ -483,20 +483,20 @@ async function processTrialReminders({ now = Date.now(), send = true } = {}) {
     if (!isReminderDue(org.trial_ends_at, now)) continue;
     out.considered++;
     // PRICING-2: the amount is the one price (terms, band, or what Stripe bills an earlier plan).
-    const priced = await require("../admin/priceTerms").priceOfOrg(query, org.id);
-    const chargeUsd = priced && priced.price ? priced.price.chargeUsd : null;
-    if (chargeUsd == null || (priced.price.source === "free_until")) { out.skipped.push({ id: org.id, reason: "no_priced_plan" }); continue; }
+    // BILL-1: both from nextCharges.js, so this email names the amount Stripe takes: the price signed for, not the band
+    // today's record count is in.
+    const side = await require("../billing/nextCharges").stewardNext(query, org.id);
+    const price = side && side.price, chargeUsd = price ? price.chargeUsd : null;
+    if (chargeUsd == null || price.source === "free_until") { out.skipped.push({ id: org.id, reason: "no_priced_plan" }); continue; }
     // ORDER-5: the billing contact named on her signed order, else the first admin (billingContact.js).
     const to = await require("../onboard/billingContact").billingRecipient(query, org.id);
     if (!to) { out.skipped.push({ id: org.id, reason: "no_admin" }); continue; }
     const tz = await orgTzName(org.id);
     // ONBOARD-1: an org on a custom price is told the custom price (its start link charges it).
-    // BILL-1: the amount Stripe takes (nextCharges.js): the price signed for, not the band the record count is in today.
-    const side = await require("../billing/nextCharges").stewardNext(query, org.id);
-    const amountUsd = side && side.recurringCents != null && side.state !== "none" ? side.recurringCents / 100 : chargeUsd;
+    const amountUsd = side.recurringCents != null && side.state !== "none" ? side.recurringCents / 100 : chargeUsd;
     // ORDER-2: a yearly signed order is named as its pair, "$1,788 a year ($149/mo), billed once on …".
-    const pair = priced.price.source === "order" && priced.price.interval === "yearly" ? priced.price.priceWords : null;
-    const sentence = firstChargeSentence({ monthlyUsd: amountUsd, firstChargeAt: org.trial_ends_at, tz, priceWords: pair, setupUsd: priced.price.source === "order" ? priced.price.setupUsd : 0 });   // BILL-1: the whole first charge
+    const pair = price.source === "order" && price.interval === "yearly" ? price.priceWords : null;
+    const sentence = firstChargeSentence({ monthlyUsd: amountUsd, firstChargeAt: org.trial_ends_at, tz, priceWords: pair, setupUsd: price.source === "order" ? price.setupUsd : null });   // BILL-1: the whole first charge
     // Canonical domain via the vercel.json /billing/cancel proxy rewrite — a
     // cancel link is exactly where an unfamiliar host would read as a phish.
     const cancelUrl = `${publicAppUrl()}/billing/cancel/${signCancelToken(org.id)}`;

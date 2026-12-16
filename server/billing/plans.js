@@ -97,7 +97,7 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
   const side = await NC.stewardNext(query, req.user.orgId);
   const firstUsd = side && side.state === "scheduled" && side.recurringCents != null ? side.recurringCents / 100 : chargeUsd;
   const firstChargeSentenceText = isTrial && trialEndsAt && chargeUsd != null && price.source !== "free_until"
-    ? firstChargeSentence({ monthlyUsd: firstUsd, firstChargeAt: trialEndsAt, tz, priceWords: price.source === "order" && price.interval === "yearly" ? price.priceWords : null, setupUsd: price.source === "order" ? price.setupUsd : 0 })
+    ? firstChargeSentence({ monthlyUsd: firstUsd, firstChargeAt: trialEndsAt, tz, priceWords: price.source === "order" && price.interval === "yearly" ? price.priceWords : null, setupUsd: price.source === "order" ? price.setupUsd : null })
     : null;
 
   const [[seatRow], [recordRow]] = await Promise.all([
@@ -162,7 +162,7 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
   // name an amount or a day Stripe won't use. It also says when a charge was paid, failed or won't come.
   let chargeLine = NC.chargeLine(side);
   if (!chargeLine && !org.stripe_subscription_id) {
-    const fmt = at => require("./closeLink").formatChargeDate(at, tz);
+    const fmt = at => formatChargeDate(at, tz);
     const dollars = require("../../shared/numbers/orderFigures").usd;
     const setupDue = !org.setup_fee_paid_at && !price.setupWaived && pricing1.setupFee.usd != null ? Math.round(pricing1.setupFee.usd * 100) : 0;
     chargeLine = isTrial && trialEndsAt && trialEndsAt.getTime() > Date.now() && chargeUsd != null && price.source !== "free_until"
@@ -170,8 +170,8 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
       : "Nothing charged yet, and no charge is set.";
   }
   if (side && side.state !== "none") pricing1.nextChargeAt = side.state === "canceling" ? null : side.at;
-  pricing1.nextChargeDay = pricing1.nextChargeAt ? require("./closeLink").formatChargeDate(pricing1.nextChargeAt, tz) : null;   // her day, not her browser's
-  pricing1.trialEndsDay = trialEndsAt ? require("./closeLink").formatChargeDate(trialEndsAt, tz) : null;
+  pricing1.nextChargeDay = pricing1.nextChargeAt ? formatChargeDate(pricing1.nextChargeAt, tz) : null;   // her day, not her browser's
+  pricing1.trialEndsDay = trialEndsAt ? formatChargeDate(trialEndsAt, tz) : null;
 
   res.json({
     plan,

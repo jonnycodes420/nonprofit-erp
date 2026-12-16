@@ -13,6 +13,7 @@ const F = require("../../shared/numbers/orderFigures");
 const { DEFAULT_TZ, orgToday, civilOf } = require("../../shared/numbers/orgTime");
 const { closePlan, planAmountUsd, planInterval } = require("./closeLink");
 const { computeTrialEnd } = require("./trialEnd");
+const { wholeCents } = require("./stripeDates");
 const { centsOf } = require("../../shared/numbers/amount");
 
 const LINK_DAYS = 14;
@@ -40,8 +41,8 @@ function termsFromRow(r, now = Date.now()) {
   const own = r.price_cents != null && plant() !== "bandprice";
   const day = r.first_charge_on ? civilOf(r.first_charge_on) : null;
   const at = day ? F.noonIn(day, tz) : computeTrialEnd(now);
-  return { fromRow: own, priceCents: own ? Number(r.price_cents) : plan ? listCents(plan) : null, every: r.billing_every || (plan ? planInterval(plan) : "month"),
-    priceId: r.stripe_price_id || null, setupCents: Number(r.setup_cents) || 0, setupPriceId: r.setup_price_id || null,
+  return { fromRow: own, priceCents: own ? wholeCents(r.price_cents) : plan ? listCents(plan) : null, every: r.billing_every || (plan ? planInterval(plan) : "month"),
+    priceId: r.stripe_price_id || null, setupCents: wholeCents(r.setup_cents) || 0, setupPriceId: r.setup_price_id || null,
     tz, firstChargeAt: at.toISOString(), firstChargeOn: orgToday({ timezone: tz }, at), fixedDay: !!day,
     planName: plan ? plan.name : "Steward" };
 }

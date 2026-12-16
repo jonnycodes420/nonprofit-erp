@@ -7,15 +7,17 @@
 "use strict";
 const F = require("../../shared/numbers/orderFigures");
 const { formatChargeDate } = require("./closeLink");
+const ORG = require("../orgs/billingOrg");
+const { wholeCents } = require("./stripeDates");
 const KEY = "billing_receipts";
 const esc = s => String(s == null ? "" : s).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
 
 async function isOn(query) {
-  const [r] = await query(`SELECT value FROM admin_settings WHERE key = ?`, [KEY]);
-  return !!(r && r.value && r.value.on === true);
+  const v = await ORG.setting(query, KEY);
+  return !!(v && v.on === true);
 }
 async function setOn(run, on, who) {
-  await run(`INSERT INTO admin_settings (key, value, updated_at, updated_by) VALUES (?, ?::jsonb, NOW(), ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW(), updated_by = EXCLUDED.updated_by`, [KEY, JSON.stringify({ on: !!on }), who]);
+  await ORG.saveSetting(run, KEY, { on: !!on }, who);
 }
 
 async function sendOnce({ query, run, resend, publicAppUrl }, orgId, invoiceId) {
@@ -31,9 +33,9 @@ async function sendOnce({ query, run, resend, publicAppUrl }, orgId, invoiceId) 
     const to = await require("../onboard/billingContact").billingRecipient(query, orgId);
     if (!to) return release("no billing contact");
     if (!process.env.RESEND_API_KEY) return release("no mail provider");
-    const [org] = await query(`SELECT name, timezone FROM orgs WHERE id = ?`, [orgId]);
+    const org = await ORG.orgById(query, orgId);
     const s = await require("./nextCharges").stewardNext(query, orgId);
-    const on = formatChargeDate(pay.paid_at, s.tz), amount = F.usdCents(Number(pay.amount_paid_cents));
+    const on = formatChargeDate(pay.paid_at, s.tz), amount = F.usdCents(wholeCents(pay.amount_paid_cents));
     const line = (k, v) => `<tr><td style="padding:6px 0;color:#5a5f5a">${esc(k)}</td><td style="padding:6px 0;text-align:right;font-weight:bold">${esc(v)}</td></tr>`;
     const { error } = await resend.emails.send({ from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev", to, _stewardOrgId: orgId, _stewardKind: "billing_receipt",
       subject: `Receipt: ${amount} paid to Steward on ${on}`,
