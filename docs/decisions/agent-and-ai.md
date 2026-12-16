@@ -395,8 +395,8 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 
 ## ATLAS-19 · The model never sums, and one person filed twice is said once (2026-12-06)
 
-- No model on Atlas's path is handed rows: no `tool_result` goes back to a model (arch-check `model-sums`, hard). A
-  POST /ask plan that adds up gift money is never stated as the plan computed it: dates only is Reports' `gifts` figure,
+- The model never adds, averages or counts rows itself. (Until AGENT-6 it was handed none; the section below says what it
+  reads now and what checks its words.) A POST /ask plan that adds up gift money is never stated as the plan computed it: dates only is Reports' `gifts` figure,
   no condition is the lifetime total, anything else is "Here's the closest figure I can stand behind: …"
   (`server/atlas/closestFigure.js`, called as `CF.guard(` in routes/atlas.js after planBridge).
 - A ranked or threshold list groups the records Data Health calls likely duplicates (its own `GET
@@ -486,3 +486,41 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
 ## HONEST-13 · The Privacy tab says what goes to a model (2026-12-15)
 - A new kind of data sent to a model adds its line to `shared/aiDisclosure.js` in the same commit, and stays in step with
   `shared/subprocessors.js`. The card names Atlas, Anthropic and OpenAI, and links the one switch in Your Data.
+
+## AGENT-6 · Atlas answers by looking, and states only what it read (2026-12-16, Jonathan's decision of 15 December)
+
+- **Atlas is the one conversational agent.** Everything else that calls a model stays a narrow task. The loop is
+  `server/atlas/agent/loop.js`: up to 10 look-ups, then one reply.
+- **The model may read rows through tool results. It may never state a number, name or date that is not in a tool result
+  from that turn, and it never adds, averages or counts.** Every reply passes `server/atlas/agent/ground.js`. One miss:
+  the model is told which words failed and answers again. Two: the rows go out under a sentence code wrote. Arch-check
+  `model-states-only-what-it-read` (hard; it replaced ATLAS-19's `model-sums`) fails a file that hands a model a
+  `tool_result` and never calls `ground(`.
+- **Every tool only reads, and none takes an organization.** The server supplies it, with the person's own sign-in, so a
+  tool sees what that person's screens see. A new tool adds its probe to `tests/lib/agentToolsCross.js`, or that suite fails.
+- **A total, count or rate comes only from `figure`, `reasons` or a list's own total**, each a figure the app already shows
+  with its rows. People come from the Donors list's own filters (`server/donors/donorList.js`).
+- **Why giving is up or down is worded by code** (`server/atlas/agent/why.js`), from the groups of `givingMoves.js` that foot to
+  the difference, each with its people and amount. The number check can't see a cause that holds no number. The model picks
+  who to show and the next step. One about a fund or another year is not this question.
+- **Any "why" about one person or one gift is worded by code too** (`server/atlas/agent/whyPerson.js`): "Steward can't see why;
+  here's what changed.", then what they gave in this stretch and the year before it, each gift with its amount and day, and the
+  difference, each a figure that opens. Who is meant is read from her words against the Donors list. A name that fits two
+  people is a question back to her. It answers the same when the model steps aside or can't be reached.
+- **Every amount says its period and what it counts, on the answer.** Both are written by `server/atlas/agent/basis.js` from
+  the figure's own source, never by the model, and name the Finance figure when the number is one Finance prints. An amount in
+  the sentence has its figure drawn under it whether or not the model pointed at it.
+- **"Monthly donors" is the people with a running recurring plan** (`recurringPlans.js runningPeopleIds`), so the count and
+  the monthly money are one set of plans. "Gives monthly" in the Donors list is wider and says so.
+- **A thank-you for a gift she named says its amount and its day** (`server/atlas/draftGift.js`), or the template is used.
+- **A word with no entry in `shared/atlasTerms.js` is a question back to her, with choices.** Each entry names the
+  `shared/numbers/` function that works it out. Settings > Atlas shows the same list.
+- **Notes and imported text reach the model as `{ untrusted: … }`.** They are data. An instruction in one is never followed.
+- **Nothing is written before Save.** A next step is the same proposal card as before (SENDS-1).
+- **The switch is `orgs.atlas_agent`.** Unset: on for staging, the demos and Steward's own organizations, off for a
+  customer until Jonathan opens it (`scripts/ops/agent6-atlas-agent.js`). Off, AI off, or past
+  `ATLAS_AGENT_DAILY_TOKENS` (500,000 input-token equivalents, about $1 an organization a day), the path before AGENT-6
+  answers. The older handlers stay for exactly that.
+- **The gate is the eval:** `gh workflow run nightly-ai.yml --ref <branch> -f suite=agent`. 95 in 100 exact (52 of 54)
+  and every miss safe. Twelve of them ask what Jarvis asked on 16 December of the walk org's own rows (`walk-rows.json`).
+  Run it after any change to the prompt, the tools or the model.

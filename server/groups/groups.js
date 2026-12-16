@@ -275,7 +275,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   // or stewardship logged on or after it (the contact "Why did they stop?" reads).
   if (q.noContactSince) {
     where.push(`NOT EXISTS (SELECT 1 FROM interactions ix WHERE ix.org_id = donors.org_id AND ix.donor_id = donors.id
-                 AND ix.type IN ('call','meeting','email','stewardship') AND LEFT(ix.date,10) >= ?)`);
+                 AND ${require("../../shared/numbers/contacted").IS_CONTACT("ix")} AND LEFT(ix.date,10) >= ?)`);
     params.push(String(q.noContactSince));
   }
   if (q.gaveEvent) {

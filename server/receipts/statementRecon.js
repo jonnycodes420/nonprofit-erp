@@ -5,7 +5,10 @@
 //   1. all giving dated in the year    givingBetween.js, the figure Reports and Finance's Transactions open
 //   2. of that, posted to the ledger   ledgerStatus.js POSTED
 // Each gift row of the year is put in exactly one place, so the sentences add up to the difference. What they don't
-// explain is said as its own line (`unexplained`), never hidden. The people foot the same way: Reports' count of people
+// explain is said as its own line (`unexplained`), never hidden.
+// YEAREND-2: each line carries its amount as it adds up (a gift dated later this year comes off, so it is -$11.00, never
+// "$11.00"), and the gifts or statements behind it, which sum to it. What a person left out gave is read from the same
+// rows (`leftCents`), so "Left out, and why" can't say another figure. The people foot the same way: Reports' count of people
 // who gave is the people on statements plus the people left out.
 "use strict";
 const { add, bookRows, giversIn } = require("../../shared/numbers/statementYear");
@@ -15,56 +18,75 @@ const { offStatement } = require("./statementTotals");
 const usd = c => { const n = Math.round(Number(c) || 0); return (n < 0 ? "-$" : "$") + (Math.abs(n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 const gifts = n => `${n.toLocaleString("en-US")} ${n === 1 ? "gift or refund" : "gifts and refunds"}`;
 const people = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
+const ROWS = 500;   // rows sent for one line; the rest are one row with their sum, so a line always foots
 
-// Each reason's sentence. `cents` is what the giving figure has and the statements don't (negative: the other way round).
+// Each reason's sentence. The line's `cents`, shown beside it, is what the giving figure has and the statements don't
+// (negative: the other way round).
 const WORDS = {
-  erased: (c, n) => `${usd(c)} in ${gifts(n)} from people since erased: in your totals as anonymous gifts, on no statement.`,
-  no_name: (c, n) => `${usd(c)} in ${gifts(n)} that came with no name: in your totals, with nobody to send a statement to.`,
-  deceased: (c, n) => `${usd(c)} in ${gifts(n)} from people marked deceased: in your totals, left off this run.`,
-  sample: (c, n) => `${usd(c)} in ${gifts(n)} marked as samples: counted in the totals until you clear them, never on a statement.`,
-  lost_dispute: (c, n) => `${usd(c)} in ${gifts(n)} lost to a card dispute: still on file as a gift, never on a statement.`,
-  nothing_left: (c, n) => `${usd(c)} in ${gifts(n)} from people with nothing left to state after refunds.`,
-  credit: (c, n) => `${usd(c)} in ${gifts(n)} tied to a soft or matching credit: recognition, not on a statement.`,
-  property: (c, n) => `${usd(c)} in ${gifts(n)} of property: in your totals at the value on file, described on the statements with no value.`,
-  no_description: (c, n) => `${usd(c)} in ${gifts(n)} from people whose gift of property has no description yet: their statements wait for it.`,
-  scheduled: (c, n) => `${usd(-c)} in ${gifts(n)} dated later this year: on the statements, and in your totals from ${n === 1 ? "its" : "their"} day. ${n === 1 ? "That statement waits" : "Those statements wait"} until then to go out.`,
-  not_chosen: (c, n) => `${usd(c)} in ${gifts(n)} from people who are not in this list.`,
+  erased: n => `${gifts(n)} from people since erased: in your totals as anonymous gifts, on no statement.`,
+  no_name: n => `${gifts(n)} that came with no name: in your totals, with nobody to send a statement to.`,
+  deceased: n => `${gifts(n)} from people marked deceased: in your totals, left off this run.`,
+  sample: n => `${gifts(n)} marked as samples: counted in the totals until you clear them, never on a statement.`,
+  lost_dispute: n => `${gifts(n)} lost to a card dispute: still on file as a gift, never on a statement.`,
+  nothing_left: n => `${gifts(n)} from people with nothing left to state after refunds.`,
+  credit: n => `${gifts(n)} tied to a soft or matching credit: recognition, not on a statement.`,
+  property: n => `${gifts(n)} of property: in your totals at the value on file, described on the statements with no value.`,
+  no_description: n => `${gifts(n)} from people whose gift of property has no description yet: their statements wait for it.`,
+  scheduled: n => `${gifts(n)} dated later this year: on the statements already, and not in your totals until ${n === 1 ? "its" : "their"} day, so ${n === 1 ? "it comes" : "they come"} off here. ${n === 1 ? "That statement waits" : "Those statements wait"} until then to go out.`,
+  not_chosen: n => `${gifts(n)} from people who are not in this list.`,
+  changed: n => `${n.toLocaleString("en-US")} ${n === 1 ? "statement" : "statements"} behind the gifts on file: a gift changed, or a newer statement took ${n === 1 ? "its" : "their"} place, since this run. Make them again to bring them up to date.`,
 };
 const ORDER = ["erased", "no_name", "deceased", "no_description", "nothing_left", "property", "lost_dispute", "sample", "credit", "scheduled", "not_chosen"];
 
-// `plan` is planYear's; `shownCents` the sum of the statements on the screen (the run's own papers), which can be behind
-// the gifts as they are now. Returns the figures in cents and the sentences between them.
-async function reconcile(query, orgId, plan, { today, shownCents = null } = {}) {
+// One line: its rows biggest first, and its amount their sum.
+function lineOf(key, rows) {
+  const sorted = rows.slice().sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents) || String(a.date || "").localeCompare(String(b.date || "")) || String(a.id).localeCompare(String(b.id)));
+  const rest = sorted.slice(ROWS);
+  return { key, cents: add(rows, r => r.cents), gifts: key === "changed" ? null : rows.length, sentence: WORDS[key](rows.length),
+    rows: sorted.slice(0, ROWS), rest: rest.length ? { n: rest.length, cents: add(rest, r => r.cents) } : null };
+}
+
+// `plan` is planYear's; `papers` the statements on the screen, [{ key, donorId, name, cents }] (the run's own), which can be
+// behind the gifts as they are now. Returns the figures in cents and the lines between them.
+async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
   const { year } = plan, from = `${year}-01-01`, to = `${year}-12-31`;
   const on = new Map();   // gift id -> cents on a statement in this list
   for (const e of plan.entries) for (const l of e.lines) on.set(l.id, l.amountCents);
   const elsewhere = new Set(), property = new Set(plan.entries.flatMap(e => e.propertyIds));
   for (const e of plan.all) if (!plan.entries.includes(e)) for (const id of [...e.lines.map(l => l.id), ...e.propertyIds]) elsewhere.add(id);
-  const left = new Map(plan.leftOut.map(x => [x.donorId, x.reason]));
+  const left = new Map(plan.leftOut.map(x => [x.donorId, x.reason])), leftCents = new Map();
+  const nameOf = new Map(plan.people.map(d => [d.id, d.erased_at ? null : d.name]));
   const rows = await bookRows(query, orgId, year);
   const diff = new Map(), credits = { n: 0, cents: 0 }, waiting = { n: 0, cents: 0 };
-  let given = 0, posted = 0, stated = 0;
+  let posted = 0, stated = 0;
   for (const r of rows) {
     const c = r.cents;
-    const counts = r.money === true && !r.trashed;
+    const counts = r.money === true && !r.trashed && r.date <= today;   // as givingBetween counts: never past today
     const g = counts ? c : 0, s = on.get(r.id) || 0;
-    given += g; stated += s;
+    stated += s;
     if (counts && r.posted === true) posted += c; else if (counts && c) { waiting.n++; waiting.cents += c; }
     if (offStatement(r) === "credit" && !r.trashed) { credits.n++; credits.cents += c; }
+    if (left.has(r.donor_id)) leftCents.set(r.donor_id, (leftCents.get(r.donor_id) || 0) + g);
     if (g === s) continue;
     const why = s && !g ? "scheduled" : elsewhere.has(r.id) ? "not_chosen" : property.has(r.id) ? "property"
       : ["erased", "no_name", "deceased", "no_description"].includes(left.get(r.donor_id)) ? left.get(r.donor_id)
       : offStatement(r) || (left.has(r.donor_id) ? "nothing_left" : "credit");
-    const d = diff.get(why) || { n: 0, cents: 0 };
-    d.n++; d.cents += g - s; diff.set(why, d);
+    if (!diff.has(why)) diff.set(why, []);
+    const name = nameOf.get(r.donor_id) || null;
+    diff.get(why).push({ id: r.id, donorId: name ? r.donor_id : null, name: name || "An erased person", date: r.date, cents: g - s });
   }
-  const lines = ORDER.filter(k => diff.has(k)).map(k => ({ key: k, cents: diff.get(k).cents, gifts: diff.get(k).n, sentence: WORDS[k](diff.get(k).cents, diff.get(k).n) }));
-  const shown = shownCents == null ? stated : shownCents;
-  if (shown !== stated) lines.push({ key: "changed", cents: stated - shown, gifts: null,
-    sentence: `${usd(Math.abs(stated - shown))} ${stated > shown ? "more" : "less"} on file now than on these statements: gifts changed since they were made. Make them again to bring them up to date.` });
+  const lines = ORDER.filter(k => diff.has(k)).map(k => lineOf(k, diff.get(k)));
+  // The papers against the plan as it is now, statement by statement.
+  const shown = papers ? add(papers, p => p.cents) : stated;
+  if (papers) {
+    const was = new Map(papers.map(p => [p.key, p])), now = new Map(plan.entries.map(e => [e.key, e])), behind = [];
+    for (const e of plan.entries) { const d = e.totalCents - (was.has(e.key) ? was.get(e.key).cents : 0); if (d) behind.push({ id: e.key, donorId: e.people[0].id, name: e.name, date: null, cents: d }); }
+    for (const p of papers) if (!now.has(p.key) && p.cents) behind.push({ id: p.key, donorId: p.donorId, name: p.name, date: null, cents: -p.cents });
+    if (behind.length) lines.push(lineOf("changed", behind));
+  }
   const figure = await givingBetween(query, orgId, { from, to, today });
   const unexplained = figure.cents - (shown + add(lines, l => l.cents));
-  if (unexplained) lines.push({ key: "unexplained", cents: unexplained, gifts: null, sentence: `${usd(unexplained)} is not explained by any of these. Don't send until it is: open the gifts for ${year} and look for a gift dated after today.` });
+  if (unexplained) lines.push({ key: "unexplained", cents: unexplained, gifts: null, rows: [], rest: null, sentence: `Not explained by any of these. Don't send until it is: open the gifts for ${year} and tell Steward support.` });
   // People: Reports' count of who gave, and where each of them is.
   const covered = add(plan.entries, e => e.people.length);
   const notChosen = add(plan.all.filter(e => !plan.entries.includes(e)), e => e.people.length);
@@ -78,7 +100,8 @@ async function reconcile(query, orgId, plan, { today, shownCents = null } = {}) 
     + (outGave ? `; ${people(outGave)} who gave ${outGave === 1 ? "is" : "are"} left out, listed below` : "")
     + (later ? `; ${people(later)} on a statement ${later === 1 ? "is" : "are"} not in Reports' count yet, because all they gave this year is dated later` : "") + ".";
   return {
-    statementsCents: shown, givenCents: figure.cents, postedCents: posted, waitingCents: waiting.cents, unexplainedCents: unexplained, lines,
+    statementsCents: shown, givenCents: figure.cents, postedCents: posted, waitingCents: waiting.cents, unexplainedCents: unexplained, lines, leftCents,
+    differenceCents: figure.cents - shown, footSentence: lines.length ? `The whole difference. ${usd(shown)} on the statements and ${usd(figure.cents - shown)} here make ${usd(figure.cents)}.` : null,
     people: { reports: figure.givers, covered, statements: plan.entries.length, notChosen, leftOut: outGave, later, foots: figure.givers === covered + notChosen + outGave - later, sentence: peopleSentence },
     givenSource: { key: "gifts", params: { from, to: to > today ? today : to } },
     sentence: lines.length ? `The statements add up to ${usd(shown)}. All giving dated in ${year} is ${usd(figure.cents)}. The difference, ${usd(figure.cents - shown)}, is:`

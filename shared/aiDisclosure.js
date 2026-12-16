@@ -6,13 +6,15 @@
 // model adds its line here in the same commit. Pure data: the screen and the test read it.
 export const PROVIDER = "Anthropic";
 
-export function aiSent(name = "Atlas") {
+// `looks`: the organization has Atlas looking things up (GET /org/ai-status atlasLooksUp, server/atlas/agent).
+export function aiSent(name = "Atlas", { looks = false } = {}) {
   return [
     `What you type or say to ${name}, and what you ask in Ask Steward.`,
     "The records a draft, brief, score or summary is about: for example a person's name, gifts, notes and next steps, your totals for a board summary, or the grant library pieces you choose.",
     "Photos and scans of checks, forms and letters you give Steward to read.",
     "The text of new email to or from people on file, while the setting above is on, to find health details and hold them back.",
     "The written copy of a voice memo. The recording goes to OpenAI, which turns it into text and gets nothing else.",
+    ...(looks ? [`The records ${name} reads to answer a question: for example the names, gifts, contact dates, phone numbers and notes of the people who match. ${PROVIDER} keeps them no longer than its API's own retention period, and Steward stores only the answer.`] : []),
   ];
 }
 

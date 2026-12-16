@@ -213,7 +213,7 @@ const CANT = /^(?:I can['’]t|I couldn['’]t|Steward can['’]t|Steward doesn[
 function spokeOver(spoke, lines) {
   const ans = (lines || []).filter(l => l.kind === "answer");
   if (spoke !== "Here's what I found." || !ans.length || ans.length !== (lines || []).length) return spoke;
-  return ans.every(l => CANT.test(String(l.line || "")) && !/,\s*but\b/.test(String(l.line || ""))) ? "I couldn't answer that." : spoke;   // "I can't predict …, but she gave $80" answered
+  return ans.every(l => CANT.test(String(l.line || "")) && !/,\s*but\b|; here's what changed\b/.test(String(l.line || ""))) ? "I couldn't answer that." : spoke;   // "I can't predict …, but she gave $80" answered; so did "can't see why; here's what changed" (AGENT-6)
 }
 
 // ATLAS-21 item 6: the line for a question the model did not read in time (or at all): said plainly, and the same each time.

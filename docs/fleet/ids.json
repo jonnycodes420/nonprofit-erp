@@ -3476,6 +3476,30 @@
    "test": "tests/fleet/W-1215-Atlas-10.test.js",
    "words": "\"Who gave this year?\" named one person three times with different amounts while saying each person was counted once",
    "evidence": ".claude/reports/ATLAS-26.md"
+  },
+  {
+   "id": "W-1216-Receipts-01",
+   "status": "fixed",
+   "build": "YEAREND-2",
+   "test": "tests/fleet/W-1216-Receipts-01.test.js",
+   "words": "\"An empty EIN does not block Make the statements (an example EIN does). A run completed at 7:27 AM with no EIN\"",
+   "evidence": ".claude/reports/YEAREND-2.md"
+  },
+  {
+   "id": "W-1216-Receipts-02",
+   "status": "fixed",
+   "build": "YEAREND-2",
+   "test": "tests/fleet/W-1216-Receipts-02.test.js",
+   "words": "\"Beside the books does not foot. Parts sum to $127 against a stated $105 difference ($22 unexplained)\"",
+   "evidence": ".claude/reports/YEAREND-2.md"
+  },
+  {
+   "id": "W-1216-Receipts-03",
+   "status": "fixed",
+   "build": "YEAREND-2",
+   "test": "tests/fleet/W-1216-Receipts-03.test.js",
+   "words": "\"Erased people are $96 in the reconciliation and $156 in Left out, and why (a $60 gap)\"",
+   "evidence": ".claude/reports/YEAREND-2.md"
   }
  ]
 }

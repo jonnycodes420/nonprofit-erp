@@ -11,4 +11,14 @@ const isStatement = r => STATEMENT_TYPES.includes(r && r.type);
 const DONOR_MAY_SEE = (r = "r") => `(${r}.type NOT IN ('year_end','household_year_end') OR ${r}.sent_at IS NOT NULL OR ${r}.mailed_at IS NOT NULL)`;
 const gone = r => !!(r && (r.sent_at || r.mailed_at));
 
-module.exports = { STATEMENT_TYPES, isStatement, DONOR_MAY_SEE, gone };
+// YEAREND-2: why a statement on file can't be handed out (its own paper has no real EIN, legal name or address), or null.
+function paperBlock(r) {
+  if (!isStatement(r)) return null;
+  const { paperFieldsMissing, paperBlockSentence } = require("../../shared/receiptsReady.js");
+  const missing = paperFieldsMissing(typeof r.snapshot === "string" ? JSON.parse(r.snapshot || "{}") : r.snapshot);
+  if (!missing.length) return null;
+  const s = paperBlockSentence(missing);
+  return { error: s, code: "statement_fields_missing", missing, sentence: s };
+}
+
+module.exports = { STATEMENT_TYPES, isStatement, DONOR_MAY_SEE, gone, paperBlock };

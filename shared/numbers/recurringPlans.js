@@ -113,6 +113,16 @@ async function runningPlanIds(query, orgId, today) {
   return new Set(rows.map(r => r.id));
 }
 
+// AGENT-6: the people of the headline: each person with a running plan, once. "How many monthly donors" is their count, and
+// recurringHeadline's monthly money is what their plans bring in, so "1 donor, $20 a month" is one set of plans. (Who
+// gives about once a month with no plan is givesMonthly.js, the Donors filter's wider question.)
+async function runningPeopleIds(query, orgId, today) {
+  const rows = await query(
+    `SELECT DISTINCT p.donor_id AS id FROM ${PLANS("?")} p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
+      WHERE p.org_id = ? AND p.running AND ${PERSON("d")}`, [today, today, orgId]);
+  return rows.map(r => r.id);
+}
+
 // rows: the roster's, each with `counted` (its id is in runningPlanIds) and `displayStatus`.
 function listParts(rows) {
   const parts = { all: 0, counted: 0, paused: 0, canceled: 0, declined: 0, other: 0 };
@@ -135,4 +145,4 @@ function listSentence(rows) {
   return `${listed}: ${p.counted} running, counted here, and ${words}, not counted.`;
 }
 
-module.exports = { PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL, runningPlanIds, listParts, listSentence };
+module.exports = { PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL, runningPlanIds, runningPeopleIds, listParts, listSentence };
