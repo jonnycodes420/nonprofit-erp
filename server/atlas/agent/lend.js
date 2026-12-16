@@ -16,7 +16,7 @@ function lend(req, { today, prior, onPage }, d) {
     finish: (org, id, timings) => d.finishRequest(org, id, [], timings),
     // One email, in the org's voice, for a person the reply named: the draft path Atlas already has.
     draft: async (p, about) => {
-      const [x] = await d.query("SELECT id, name, about_them FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [p.donorId, orgId]);
+      const x = await require("../../donors/peopleByIds").personAbout(d.query, orgId, p.donorId);
       if (!x) return null;
       const CS = await import("../../../shared/clientSafe.js");
       const words = about || "a short note to check in";

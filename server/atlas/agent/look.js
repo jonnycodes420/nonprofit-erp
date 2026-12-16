@@ -5,6 +5,7 @@
 // <Figure> opens. A person is the profile's read. Every id the model hands over is looked up in her own org, by a route
 // that answers 404 for anything she may not open.
 "use strict";
+const PEOPLE = require("../../donors/peopleByIds");
 const { toCents } = require("../../money/cents");
 const { usd, day, addMonths, ago, untrusted, qs } = require("./words");
 const { personRow, card } = require("./find");
@@ -176,8 +177,7 @@ async function person(input, ctx) {
     largestGifts(ctx.query, ctx.orgId, one), require("../../donors/donorList").cellsFor(ctx.orgId, [d], ["last_contact"]),
     require("../answers").personAnswer({ query: ctx.query, orgId: ctx.orgId, donorId: d.id, today: ctx.today, more: false }),
     require("../../../shared/numbers/lifetime").lifetimeCents(ctx.query, ctx.orgId, one),
-    d.household_id ? ctx.query(`SELECT id, name FROM donors WHERE org_id=? AND household_id=? AND id<>? AND deleted_at IS NULL AND erased_at IS NULL${require("../../auth/portfolio").visibleSql(ctx.req).sql} ORDER BY name LIMIT 8`,
-      [ctx.orgId, d.household_id, d.id, ...require("../../auth/portfolio").visibleSql(ctx.req).args]) : [],
+    d.household_id ? PEOPLE.othersInHousehold(ctx.query, ctx.orgId, { householdId: d.household_id, donorId: d.id }, ctx.req) : [],
   ]);
   if (life.has(d.id)) d.total_giving = life.get(d.id) / 100;
   const row = personRow({ ...d, cells: list.get(d.id) || {} }, { donorId: d.id, big: big.get(d.id), window: null, today: ctx.today });
@@ -200,11 +200,11 @@ async function definitions() {
 async function org(_input, ctx) {
   const E = require("../../ai/askEngine"), C = await import("../../../shared/askCatalog.js");
   const actx = ctx.ask || (ctx.ask = await E.askContext(ctx.orgId));
-  const [o] = await ctx.query("SELECT name, major_prospect_cents FROM orgs WHERE id=?", [ctx.orgId]);
+  const o = await require("../../org/atlasAgent").orgFacts(ctx.query, ctx.orgId);
   const cur = C.resolvePeriod({ kind: "this_year" }, actx), last = C.resolvePeriod({ kind: "last_year" }, actx);
   const [mine] = [await ctx.get(`/donors?${qs({ assignedTo: ctx.me.id, limit: 1 })}`)];
   return { result: { organization: o.name, today: day(ctx.today), today_iso: ctx.today, this_fiscal_year: `${cur.from}..${cur.to}`, last_fiscal_year: `${last.from}..${last.to}`,
-    twelve_months_ago: addMonths(ctx.today, -12), major_gift_amount: usd(o.major_prospect_cents != null ? o.major_prospect_cents : 100000),
+    twelve_months_ago: addMonths(ctx.today, -12), major_gift_amount: usd(o.majorCents),
     asking: { person: ctx.me.name, role: ctx.me.role, people_assigned_to_them: mine.status < 300 ? mine.body.total : null, sees: closed(ctx) ? "only the people assigned to them" : "everyone" } } };
 }
 async function screen(_input, ctx) {
@@ -214,8 +214,7 @@ async function screen(_input, ctx) {
   if (s.donorId) { const p = await person({ id: s.donorId }, ctx); if (!p.result.error) { out.person_open = { id: p.result.id, name: p.result.name }; people = p.people; } }
   if (s.list && s.list.ids.length) {
     const ids = (s.list.selectedIds.length ? s.list.selectedIds : s.list.ids).slice(0, 25);
-    const v = require("../../auth/portfolio").visibleSql(ctx.req);
-    const rows = (await ctx.query(`SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL${v.sql}`, [ctx.orgId, ids, ...v.args])).filter(x => !(ctx.privacy && ctx.privacy.on && ctx.privacy.clientIds.has(x.id)));
+    const rows = (await PEOPLE.namesByIds(ctx.query, ctx.orgId, ids, ctx.req)).filter(x => !(ctx.privacy && ctx.privacy.on && ctx.privacy.clientIds.has(x.id)));
     out.list = { picked: s.list.selectedIds.length > 0, rows_on_screen: s.list.ids.length, people: rows.map(x => ({ id: x.id, name: x.name })) };
     people = [...people, ...rows.map(x => ({ donorId: x.id, name: x.name, records: 1, recordIds: [x.id], marks: [] }))];
   }

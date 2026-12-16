@@ -5,7 +5,7 @@
 // whether or not the model said them.
 "use strict";
 const { toCents } = require("../../money/cents");
-const { spreadDays } = require("../../insights/taskSpread");
+const { spreadDays } = require("../groupAsk");
 
 const MAX_DRAFTS = 5;
 const people = n => `${Number(n).toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;

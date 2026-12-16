@@ -27,7 +27,7 @@ const FIELD_HELP = "Fields and ops: "
   + "first_gift_date, last_gift_date, added (after | before | between); gift_count (gte | lte); last_contact (before) no contact on or after that date, people never contacted included; "
   + "status (is) lapsed | lapsing | lybunt | sybunt | new | not_thanked | board_member; monthly, open_pledge, volunteer, household (yes | no); "
   + "name (contains), city (is | in), county (is | in) without the word County, state (is) two letters, zip (is | starts | in), email, phone, employer (contains | blank | not_blank); "
-  + "kind (is) individual | organisation; owner (is) a staff member's name, me, or none; tags, fund, campaign, group, event_attended, event_registered, payment_method, level, membership, stage (is) by name; "
+  + "kind (is) person | organization; owner (is) a staff member's name, me, or none; tags, fund, campaign, group, event_attended, event_registered, payment_method, level, membership, stage (is) by name; "
   + "do_not_call, do_not_contact, do_not_email, do_not_mail, do_not_solicit (yes | no); text (contains) words in notes and tags. An imported field is cf:<key>.";
 
 const lc = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();

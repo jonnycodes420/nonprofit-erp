@@ -7,7 +7,8 @@
 // The organization is the one she is signed in to. No tool takes one, and every look-up is asked as her.
 "use strict";
 const { recordAiFallback } = require("../../ai/aiClient");
-const { agentSetting, tokensLeft, spend, MODEL, BUDGET_LINE } = require("./settings");
+const { agentSetting, tokensLeft, spend } = require("../../org/atlasAgent");
+const { MODEL, BUDGET_LINE } = require("./settings");
 const { runLoop } = require("./loop");
 const { answerOf, proposalOf } = require("./reply");
 const L = require("./look");

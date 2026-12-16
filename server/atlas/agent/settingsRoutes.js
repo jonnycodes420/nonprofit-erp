@@ -1,7 +1,7 @@
 // server/atlas/agent/settingsRoutes.js · AGENT-6 items 1, 3 and 6. SETTINGS > ATLAS: WHAT ITS WORDS MEAN, AND WHETHER IT LOOKS THINGS UP.
 "use strict";
 const express = require("express");
-const { agentSetting } = require("./settings");
+const { agentSetting, setAgent } = require("../../org/atlasAgent");
 
 const routers = { r0: express.Router() };
 
@@ -19,7 +19,7 @@ function mount({ query, run, wrap, requireAuth, checkWriteAccess, agentGate }) {
     const on = req.body && req.body.on === true;
     const s = await agentSetting(query, req.user.orgId);
     if (on && !s.mayTurnOn) return res.status(403).json({ error: "not_open_yet", sentence: "Looking things up isn't open to your organization yet." });
-    await run("UPDATE orgs SET atlas_agent=? WHERE id=?", [on, req.user.orgId]);
+    await setAgent(run, req.user.orgId, on);
     if (req.audit) req.audit.summary(on ? "Atlas looks things up in your records" : "Atlas stopped looking things up in your records");
     res.json({ on });
   }));

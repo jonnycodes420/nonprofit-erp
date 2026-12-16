@@ -68,6 +68,9 @@ const GUARDED_WRITERS = [
   // SAFE-8 — Atlas questions and bell lines still waiting on an erased person from before SAFE-8 (ids only). Dry run by
   // default (READ ONLY); --apply dismisses them through writerDbUrl. Jonathan runs it on prod; never at deploy.
   "safe8-erased-queues",
+  // AGENT-6 — opens or closes "Atlas looks up your questions" for one organization. Lists ids and writes nothing by
+  // default; --apply writes through writerDbUrl. Jonathan runs it; never at deploy.
+  "agent6-atlas-agent",
   // ERASE-2 — open tasks, Thread steps, thank-yous, drafts, journeys and grant tasks about an erased person (ids and
   // counts only). Dry run by default (READ ONLY); --apply closes them through writerDbUrl, by system:erase-2. Jonathan
   // runs it on prod; never at deploy.

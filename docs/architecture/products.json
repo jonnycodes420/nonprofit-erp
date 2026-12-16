@@ -865,6 +865,7 @@
       "shared/atlasDates.js",
       "shared/atlasNote.js",
       "shared/atlasReading.js",
+      "shared/atlasTerms.js",
       "shared/briefCite.js",
       "shared/briefShape.js",
       "shared/helpArticles.js",
