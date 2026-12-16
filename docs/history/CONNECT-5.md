@@ -18,6 +18,8 @@
 
 **The walk found what the suites did not.** The connection panel drew itself once more after every answer (two siblings shared a React key, on main too). The header counted a source that had just come in as needing someone, because its nightly check had not run: Import now runs it. A stored "nothing in 8 days" outlived the gift that ended it.
 
+**Staging's re-check found two more.** Constant Contact read "Moving · 0 records updated" beside "Nothing has been sent from it yet", because a read was taken for a movement (`server/connections/emailMoved.js` now answers what last moved). And a file's question said the file was imported on the gift's own date.
+
 **A matched gift counts as its source's.** A person who typed a year of payments and matched them all had a card saying nothing had ever come through.
 
 **Not done.** The first payment of an online membership, if Stripe delivers it before the checkout that names the membership and it looks like a gift already here, starts the membership only when the question is answered. A backfill over 400 pages still marks the history as read. In the people-and-gifts import, a soft credit or tribute on a row that becomes a question is not kept on it. Givebutter's and Zeffy's refunded-amount and contact fields are not confirmed against a live account (docs/needs-jonathan/CONNECT-5.md).
