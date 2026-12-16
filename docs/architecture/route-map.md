@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1924 routes · 291 screens · 0 Two sources rows
+1924 routes · 289 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -2566,8 +2566,6 @@ None.
 | `client/src/components/settings/ProcessingRatesCard.jsx` | `GET /give-settings/payment-methods`, `PATCH /orgs/:id` |
 | `client/src/components/settings/RoleTable.jsx` | `GET /org/viewer-exports`, `PUT /org/viewer-exports` |
 | `client/src/components/settings/SavedMappings.jsx` | `GET /import-mappings` |
-| `client/src/components/settings/SourceFirstRead.jsx` | `DELETE /giving-sources/:id`, `GET /giving-sources/duplicates`, `PATCH /giving-sources/:id`, `POST /giving-sources/:id/import`, `POST /giving-sources/:id/match-all`, `POST /giving-sources/:id/preview`, `POST /giving-sources/duplicates/:id/keep-both`, `POST /giving-sources/duplicates/:id/same-gift` |
-| `client/src/components/settings/SourceFirstRead.jsx` | `DELETE /giving-sources/:id`, `GET /giving-sources/duplicates`, `PATCH /giving-sources/:id`, `POST /giving-sources/:id/import`, `POST /giving-sources/:id/match-all`, `POST /giving-sources/:id/preview`, `POST /giving-sources/duplicates/:id/keep-both`, `POST /giving-sources/duplicates/:id/same-gift` |
 | `client/src/components/settings/SourceFirstRead.jsx` | `DELETE /giving-sources/:id`, `GET /giving-sources/duplicates`, `PATCH /giving-sources/:id`, `POST /giving-sources/:id/import`, `POST /giving-sources/:id/match-all`, `POST /giving-sources/:id/preview`, `POST /giving-sources/duplicates/:id/keep-both`, `POST /giving-sources/duplicates/:id/same-gift` |
 | `client/src/components/settings/StaffBoardList.jsx` | `GET /people` |
 | `client/src/components/settings/TaxReceiptsManager.jsx` | `GET /org`, `PATCH /orgs/:id` |
