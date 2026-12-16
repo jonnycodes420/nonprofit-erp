@@ -70,7 +70,8 @@
 //             agreement (AGREE-1, tests/lib/agree1Checks.js: the Customer Agreement's table = pricing.js =
 //             Billing = /ops → Pricing = /ops Sales (ctx.dealId) = an open order's page (ctx.orderToken))
 //             statements (YEAREND-1, tests/lib/yearend1Agree.js: who gets a year-end statement, and its lines = the gift rows;
-//             YEAREND-2: Tax Receipts foots, its lines, their rows and the one erased figure)
+//             YEAREND-2: Tax Receipts foots, its lines, their rows and the one erased figure; HONEST-16,
+//             tests/lib/honest16Agree.js: the year's one sum), memberships (HONEST-16, the same file)
 //   merge     IMPORT-14: { keptId, lifetime } from POST /data-health/merge, read right after it: the
 //             dialog's Lifetime against the kept person's profile
 //   only      [names]: run just these checks (FLOWS-11)
@@ -1415,6 +1416,7 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
 
   // ── YEAREND-1 · a year-end statement = the gift rows for its calendar year (tests/lib/yearend1Agree.js) ──
   if (!skip.has("statements")) await require("./yearend1Agree").yearend1Agree({ orgId, get, q, agree, diffs, skip });
+  await require("./honest16Agree").honest16Agree({ orgId, get, q, agree, diffs, skip });   // HONEST-16: memberships and the statements' one sum
 
   // TRUTH-1: a disagreement logged in docs/defects.md (tests/lib/knownDefects.js),
   // at exactly the value its defect predicts, is still found and still printed,

@@ -27,6 +27,9 @@ async function afterAmountEdit({ query, run }, { orgId, g, newCents, answers }) 
               WHERE id = ? AND org_id = ?`, [g.id, orgId]);
 }
 
+// The one step for somebody whose newest big gift nobody has confirmed.
+const CHECK_STEP = "A gift on file is larger than any other and nobody has confirmed its amount. Open Giving and press The amount is right, or edit the gift. Steward suggests no ask until then.";
+
 // The org's line today, and the one sentence that says it.
 async function lineFor(query, orgId) {
   const { setCents } = await O.orgLine(query, orgId);
@@ -70,4 +73,4 @@ function mount(ctx) {
   }));
 }
 
-module.exports = { routers, mount, afterAmountEdit };
+module.exports = { CHECK_STEP, routers, mount, afterAmountEdit };

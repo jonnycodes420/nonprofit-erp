@@ -1,4 +1,4 @@
-// server/db/ddl/honest16.js · HONEST-16 item 1. A GIFT SAVED THROUGH "SAVE ANYWAY?", AND THE ORG'S OWN LINE FOR ASKING.
+// server/db/ddl/builds/2026-12-16-honest16.js · HONEST-16 item 1. A GIFT SAVED THROUGH "SAVE ANYWAY?", AND THE ORG'S OWN LINE FOR ASKING.
 //
 // Additive only. `pool` is part7's DDL session (schema.js ddlSession): a short lock_timeout and a retry, so an ALTER
 // never queues in front of reads. Nullable columns with no default rewrite no row.

@@ -58,16 +58,17 @@ async function sendInvite({ query, run, resend }, { orgId, inviteId, email, role
     return { sent: false, reason: "daily_cap", message: `Steward sends at most ${DAILY_CAP} invites a day for your organization. Copy the link and send it to ${to}, or try again tomorrow.` };
   }
   if (!process.env.RESEND_API_KEY || !resend) return { sent: false, reason: "no_provider", message: `The invite was not emailed. Copy the link and send it to ${to}.` };
+  const word = (await import("../../shared/viewOnly.js")).roleWord(role);   // HONEST-16: the role as Settings, Team names it
   let out;
   try {
     out = await resend.emails.send({
       from: stewardFrom(),
       to,
       subject: `You've been invited to join ${orgName} on Steward`,
-      html: `<p>You've been invited to join <strong>${esc(orgName)}</strong> on Steward as a <strong>${esc(role)}</strong>.</p>
+      html: `<p>You've been invited to join <strong>${esc(orgName)}</strong> on Steward. Your role: <strong>${esc(word)}</strong>.</p>
              <p><a href="${esc(link)}" style="background:#C9A84C;color:#0F1A12;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;margin:16px 0">Accept Invitation</a></p>
              <p>This link expires in 7 days.</p>`,
-      text: `You've been invited to join ${orgName} on Steward as a ${role}.\n\nAccept the invitation: ${link}\n\nThis link expires in 7 days.`,
+      text: `You've been invited to join ${orgName} on Steward. Your role: ${word}.\n\nAccept the invitation: ${link}\n\nThis link expires in 7 days.`,
       _stewardKind: KIND, _stewardOrgId: orgId,
     });
   } catch (e) { out = { error: { message: e && e.message } }; }

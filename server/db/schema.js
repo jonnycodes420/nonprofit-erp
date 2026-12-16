@@ -123,7 +123,6 @@ async function runSchemaInit(pool) {
   await require("./ddl/members3").run(pool);   // MEMBERS-3: the one highlighted membership level
   await require("./ddl/close1").run(pool);   // CLOSE-1: the HubSpot deal a close link was minted for, and its notes
   await require("./ddl/landing6").run(pool);   // LANDING-6: "In their words" on the website, set on /ops (no org_id)
-  await require("./ddl/honest16").run(pool);   // HONEST-16: a gift saved through "Save anyway?", and the org's own line for asking
 // SPLIT-2 db.js piece 49
 }
 // SPLIT-2 end

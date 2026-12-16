@@ -27,6 +27,8 @@ import * as ExportManifest from "../../client/src/components/settings/ExportMani
 import * as PrivacyAi from "../../client/src/components/settings/PrivacyAi.jsx";   // HONEST-13
 import * as TrashLink from "../../client/src/components/settings/TrashLink.jsx";   // FLOWS-4
 import * as DataSectionTop from "../../client/src/components/settings/DataSectionTop.jsx";   // FLOWS-4
+import * as GiftCheckCard from "../../client/src/components/settings/GiftCheckCard.jsx";   // HONEST-16
+import * as StatementLedger from "../../client/src/components/settings/StatementLedger.jsx";   // HONEST-16
 import * as GivingLevelsCard from "../../client/src/components/settings/GivingLevelsCard.jsx";
 import * as GivingPagesManager from "../../client/src/components/settings/GivingPagesManager.jsx";
 import * as GivingSourcesManager from "../../client/src/components/settings/GivingSourcesManager.jsx";
@@ -139,6 +141,9 @@ export const CASES = [
   ["settings/TrashList", () => <TrashList.TrashList isAdmin isReadOnly={false}/>, /Fiona Faketon[\s\S]*Import undo of fixture\.csv, 8 Nov[\s\S]*Restore/],
   ["settings/TrashLink", () => <TrashLink.TrashLink isAdmin lead="People you deleted are in the "/>, /People you deleted are in the Trash \(1\)/],
   ["settings/DataSectionTop", () => <DataSectionTop.DataSectionTop isAdmin/>, /restored from Trash \(1\)[\s\S]*Change of address/],
+  ["settings/GiftCheckCard", () => <GiftCheckCard.GiftCheckCard isAdmin isReadOnly={false}/>, /^$/],   // nothing until its sentence has loaded
+  ["settings/StatementLedger", () => <StatementLedger.StatementLedger ledger={{ year: 2026, today: 3, standing: 2, ever: 2, sentence: "3 people or households get a 2026 statement as the gifts stand today.",
+    lines: [{ key: "unmade", n: -1, sentence: "person or household has none yet.", rows: [] }], made: [{ key: "standing", n: 2, sentence: "standing today." }], runSentence: "2 made in all: 2 by 1 run.", files: [] }}/>, /accounted for[\s\S]*3 people or households[\s\S]*Issued and standing today/],
   ["settings/GivingLevelsCard", () => <GivingLevelsCard.GivingLevelsCard isAdmin isReadOnly={false}/>, /level/i],
   ["settings/GivingPagesManager", () => <GivingPagesManager.GivingPagesManager orgSlug="fake-org" isAdmin isReadOnly={false}/>, /Giving Pages[\s\S]*New Giving Page/],
   ["settings/GivingSourcesManager", () => <GivingSourcesManager.GivingSourcesManager isReadOnly={false} isAdmin onChanged={noop}/>, /Where giving comes in/],
