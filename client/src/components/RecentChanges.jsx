@@ -10,7 +10,6 @@ import { retryImport } from "../lib/lazyRetry";
 // AGENT-5: the Agent page's What changed. SWEEP-6: loaded when it is shown.
 const WhatChanged = lazy(() => retryImport(() => import("./WhatChanged")).then(m => ({ default: m.WhatChanged })));
 import { useEffect, useState, lazy, Suspense } from "react";
-import { createRoot } from "react-dom/client";
 import { apiFetch } from "../api";
 import { T, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
@@ -120,25 +119,4 @@ export function RecentChangesPanel({ onClose }) {
       </div>
     </Modal>
   );
-}
-
-// From anywhere (the profile menu, the toast): one host on document.body.
-let hostSet = null;
-function RecentHost() {
-  const [open, setOpen] = useState(0);
-  useEffect(() => { hostSet = setOpen; return () => { hostSet = null; }; }, []);
-  return open ? <RecentChangesPanel key={open} onClose={() => setOpen(0)} /> : null;
-}
-let mounted = false;
-export function openRecentChanges() {
-  if (typeof document === "undefined") return;
-  if (!mounted) {
-    mounted = true;
-    const el = document.createElement("div");
-    el.setAttribute("data-recent-host", "");
-    document.body.appendChild(el);
-    createRoot(el).render(<RecentHost />);
-  }
-  const go = () => (hostSet ? hostSet(Date.now()) : setTimeout(go, 20));
-  go();
 }

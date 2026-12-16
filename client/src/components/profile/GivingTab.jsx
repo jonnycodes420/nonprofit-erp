@@ -7,7 +7,7 @@ import { displayDate, displayDateShort } from "../../../../shared/displayDate";
 import { tributeLine } from "../../../../shared/tributeWords.js";   // SAFE-2 item 2: the tribute on the gift row
 import { ANON_ROW } from "../../../../shared/anonymousWords.js";   // SAFE-3 item 3: the gift row says Anonymous
 import { Highlights, NextLine } from "../ProfileStatus";
-import { SuggestedAskLine } from "../ScoreWhy";
+import { SuggestedAskLine } from "../SuggestedAskLine";
 import { ProposalQuickActions, ProposalsPanel } from "../MajorGifts";
 import { AskButtons } from "../AskRail";
 import { DESIGNATION_OPTS } from "../donorShared";

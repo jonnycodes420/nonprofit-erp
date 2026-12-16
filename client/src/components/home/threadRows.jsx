@@ -9,7 +9,7 @@ import { RefLink, Linked } from "../Linked";
 import { agoPhrase } from "../../../../shared/homeNote";
 import { countLabel, plural } from "../../../../shared/countWords";
 import { stepInSentence, ORG_NAME_RE } from "../../../../shared/stepCase.js";
-import { SuggestedAskLine } from "../ScoreWhy";
+import { SuggestedAskLine } from "../SuggestedAskLine";
 import { rowFigure } from "../../../../shared/threadFigures";
 import { PutItOnMyCalendar, ThreadDismissMenu } from "../ThreadMenus";
 import { apiFetch } from "../../api";
