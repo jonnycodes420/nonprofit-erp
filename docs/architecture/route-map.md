@@ -651,7 +651,7 @@ None.
 | `POST /pledges/process-reminders` | `server/donors/gifts.js` | the handler itself |
 | `POST /pledges/run-reminders` | `server/donors/gifts.js` | the handler itself |
 | `POST /receipts/:id/email` | `server/donors/receiptEmail.js` | `server/receipts/statementOut.js` isStatement() |
-| `GET /receipts/:id/pdf` | `server/donors/gifts.js` | the handler itself |
+| `GET /receipts/:id/pdf` | `server/donors/gifts.js` | `server/receipts/statementRuns.js` paperBlock()<br>→ `shared/numbers/statementYear.js` |
 | `POST /receipts/:id/void` | `server/donors/gifts.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /receipts/preview` | `server/donors/gifts.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` formatCivil(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /records/:id/history` | `server/donors/records.js` | the handler itself |
