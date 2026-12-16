@@ -76,7 +76,7 @@ function assemble({ people, gifts, refunded, households, today, combine = true }
     const why = personReason(d);
     const ST = statementLines(mine, { year: true, refunded });
     const property = new Set(ST.propertyIds);   // what is left out is money in the books, property at the value on file
-    const out = r => leftOut.push({ donorId: d.id, name: r === "erased" ? null : d.name, reason: r, cents: ST.totalCents + add(mine, g => (property.has(g.id) ? cents(g.amount) : 0)), gifts: ST.lines.filter(isGift).length });
+    const out = r => leftOut.push({ donorId: d.id, name: r === "erased" ? null : d.name, reason: r, trashed: !!d.deleted_at, cents: ST.totalCents + add(mine, g => (property.has(g.id) ? cents(g.amount) : 0)), gifts: ST.lines.filter(isGift).length });
     if (why) { out(why); continue; }
     if (ST.lines.some(l => l.kind === "property" && !l.description)) { out("no_description"); continue; }
     if (!(ST.totalCents > 0) && !ST.lines.some(l => l.kind === "property")) { out(emptyReason(mine, refunded)); continue; }
@@ -160,7 +160,9 @@ async function planYear(query, orgId, year, { today, filter = null } = {}) {
   const refunded = await refundParents(query, orgId, year, gifts);
   const { entries: all, leftOut } = assemble({ people, gifts, refunded, households: await householdsOf(query, orgId, people), today });
   const entries = chosen(all, filter, await filterIds(query, orgId, filter));
-  return { year, gifts, people, all, entries, leftOut: leftOut.filter(x => x.reason !== "trash"), notChosen: all.length - entries.length };
+  // YEAREND-2: someone erased who is in Trash too is in no list and no total, as everyone in Trash is. `leftOutAll` still
+  // has them, so a run knows why a paper of theirs stands.
+  return { year, gifts, people, all, entries, leftOut: leftOut.filter(x => !x.trashed), leftOutAll: leftOut, notChosen: all.length - entries.length };
 }
 
 // Asked for by hand, for a family: someone who has died is on it, and it is never addressed to them by email.

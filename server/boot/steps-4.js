@@ -1001,7 +1001,7 @@ require("../../routes/support").mount({ query, run, wrap, requireAuth, requireSu
 require("../../routes/voice").mount({ query, run, wrap, requireAuth, checkWriteAccess, actor, uuid, orgTz, orgToday, agentGate, recordGift, AGENT_MODEL });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 801
-require("../../routes/atlas").mount({ query, run, wrap, requireAuth, checkWriteAccess, actor, uuid, orgTz, orgToday, agentGate, AGENT_MODEL, maybeStartJourneyFromServer });   // AGENT-5
+require("../../routes/atlas").mount({ query, run, wrap, requireAuth, checkWriteAccess, actor, uuid, orgTz, orgToday, agentGate, AGENT_MODEL, maybeStartJourneyFromServer, computeRetentionRate, computeDriftForDonors });   // AGENT-5
 // SPLIT-2 end
 // SPLIT-2 server.js piece 802
 // CONNECT-5: what the "Same gift?" answers and a source's refunds ask of Money and Imports, handed over.

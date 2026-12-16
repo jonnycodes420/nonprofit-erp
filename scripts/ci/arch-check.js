@@ -225,13 +225,16 @@ const UNWIRED = require("./unwired-controls");   // GUARD-1
 const isAtlasCode = f => /^server\/atlas\/.+\.js$/.test(f);
 const ATLAS_COUNT = /\bCOUNT\s*\(/i;
 const countAtlasCounts = f => read(f).split("\n").filter(l => !isCommentLine(l) && ATLAS_COUNT.test(l.replace(/\/\/.*$/, ""))).length;
-// ATLAS-19 item 1: THE MODEL NEVER SUMS. On Atlas's model path (its own files, POST /ask, the AI helpers) no tool
-// result goes back to a model (a tool_result block is how gift rows would reach one to add up), and every /ask answer
-// Atlas states passes the closest-figure guard (routes/atlas.js CF.guard, server/atlas/closestFigure.js).
+// AGENT-6 (was ATLAS-19's "the model never sums"): THE MODEL STATES ONLY WHAT IT READ. A model may be handed rows, in a
+// tool_result block, only in a file that passes the reply through ground.js (a `ground(` call) before anyone sees it.
+// Every other tool_result on Atlas's model path fails, and every /ask answer Atlas states still passes the closest-figure
+// guard (routes/atlas.js CF.guard, server/atlas/closestFigure.js).
 const isModelPath = f => /^(?:server\/atlas\/.+|routes\/atlas|routes\/why|server\/ai\/.+)\.js$/.test(f);
-const modelSums = f => {
+const modelStates = f => {
   const src = read(f);
-  let n = src.split("\n").filter(l => !isCommentLine(l) && /\btool_result\b/.test(l.replace(/\/\/.*$/, ""))).length;
+  const lines = src.split("\n").filter(l => !isCommentLine(l)).map(l => l.replace(/\/\/.*$/, ""));
+  const grounded = lines.some(l => /\bground\(/.test(l)) && lines.some(l => /require\("[./a-z]*\/ground"\)/.test(l));
+  let n = grounded ? 0 : lines.filter(l => /\btool_result\b/.test(l)).length;
   if (f === "routes/atlas.js" && !/\bCF\.guard\(/.test(src)) n++;
   return n;
 };
@@ -401,11 +404,11 @@ const CHECKS = {
     measure: files => Object.fromEntries(files.filter(isAtlasCode).map(f => [f, countAtlasCounts(f)]).filter(([, n]) => n > 0)),
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} count quer(ies) (baseline ${base || 0}); answer a count from the screen's own route or shared/numbers/ (server/atlas/screenCount.js)` : null,
   },
-  "model-sums": {
-    what: "a model-path tool result (tool_result) or an /ask answer Atlas states without the closest-figure guard (ATLAS-19: the model never sums; a hard rule)",
+  "model-states-only-what-it-read": {
+    what: "rows handed to a model (tool_result) in a file that never checks the reply with ground( (server/atlas/agent/ground.js), or an /ask answer Atlas states without the closest-figure guard (AGENT-6; a hard rule)",
     hard: true,
-    measure: files => Object.fromEntries(files.filter(isModelPath).map(f => [f, modelSums(f)]).filter(([, n]) => n > 0)),
-    worse: (key, now) => `${key}: ${now} place(s) where a model could be handed rows, or an /ask figure is stated unguarded; return a shared/numbers figure (server/atlas/closestFigure.js), never rows to a model`,
+    measure: files => Object.fromEntries(files.filter(isModelPath).map(f => [f, modelStates(f)]).filter(([, n]) => n > 0)),
+    worse: (key, now) => `${key}: ${now} place(s) where a model is handed rows and its reply is never checked against them, or an /ask figure is stated unguarded; pass every reply through server/atlas/agent/ground.js ground()`,
   },
   // HOUSE-2: zero in the build that made it, so a hard rule.
   "money-predicates": {

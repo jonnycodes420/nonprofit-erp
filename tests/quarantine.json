@@ -9,7 +9,7 @@
   },
   {
    "suite": "perf-app",
-   "cause": "A budget check one assertion over on a busy runner (66 or 67 passed, 1 failed); the first-run logs expired before they could be read (7 retry-only passes in the 14 days to Dec 7)",
+   "cause": "Not a flake: Home's first look on a phone is over two download budgets on every run, main included: 264 KB of JavaScript against JS_FIRST_KB 260, and 337 KB in all against 333 (main runs 49809995448 and 49821785762, 16 Dec, the same figures on every try). Needs 4 KB off Home's first load, or a reasoned raise of the budget",
    "added": "2026-12-07",
    "until": "2026-12-21"
   },
@@ -27,7 +27,7 @@
   },
   {
    "suite": "smoke-walk",
-   "cause": "One of 1,692 checks red on the first run; the logs expired before they could be read. Still the only screen coverage: watch the merge report's yellow lines (3 retry-only passes in the 14 days to Dec 7)",
+   "cause": "The every-address check finds /app/majorgifts or /app/pipeline blank 8 s after loading: both land on /app/fundraising?fr=pipeline with 49 nodes and no text. Comes and goes on CI, on branches with nothing in common (8 of the 31 runs read on 16 Dec, some on both tries; #775 run 49822151865); not reproduced locally in 60 loads on an empty org. What the page is waiting for is not known. Open since POOL-2, which ruled out shared connections",
    "added": "2026-12-07",
    "until": "2026-12-21"
   },

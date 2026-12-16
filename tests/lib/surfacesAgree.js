@@ -69,7 +69,8 @@
 //             numbers13 (NUMBERS-13, tests/lib/numbers13Checks.js: ledgerFoot, recurring)
 //             agreement (AGREE-1, tests/lib/agree1Checks.js: the Customer Agreement's table = pricing.js =
 //             Billing = /ops → Pricing = /ops Sales (ctx.dealId) = an open order's page (ctx.orderToken))
-//             statements (YEAREND-1, tests/lib/yearend1Agree.js: who gets a year-end statement, and its lines = the gift rows)
+//             statements (YEAREND-1, tests/lib/yearend1Agree.js: who gets a year-end statement, and its lines = the gift rows;
+//             YEAREND-2: Tax Receipts foots, its lines, their rows and the one erased figure)
 //   merge     IMPORT-14: { keptId, lifetime } from POST /data-health/merge, read right after it: the
 //             dialog's Lifetime against the kept person's profile
 //   only      [names]: run just these checks (FLOWS-11)

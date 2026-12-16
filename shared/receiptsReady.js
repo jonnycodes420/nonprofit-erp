@@ -44,16 +44,24 @@ export function receiptsStepSentence({ enabled = false, missing = [] } = {}) {
 }
 
 // YEAREND-1 · WHAT A YEAR-END STATEMENT NEEDS BEFORE ANY OF THEM IS MADE OR SENT. The same three fields, read one step
-// harder: an example EIN (12-3456789) counts as missing, because publicEin() leaves it off the paper and the statement
-// would print "EIN: Not set". The signature name is asked for and never blocks. Each has the Settings box it is typed in
+// harder: the EIN has to be a real one (YEAREND-2, einProblem): there, nine digits, and not an example, because
+// publicEin() leaves an example off the paper and the statement would print "EIN: Not set". The signature name is asked for and never blocks. Each has the Settings box it is typed in
 // (`focus`, Settings → Tax receipts), so a message can link straight to it.
+// Why an EIN can't go on a tax paper, or null. Presence first, then nine digits once dashes and spaces are out, then the examples.
+export function einProblem(ein) {
+  const s = String(ein == null ? "" : ein).trim();
+  if (!s) return "The EIN is empty.";
+  if (!/^\d{9}$/.test(s.replace(/[-\s]/g, ""))) return "The EIN on file isn't nine digits, so it can't be your organization's.";
+  if (isPlaceholderEin(s)) return "The EIN on file is an example number, not your organization's, so it would print as not set.";
+  return null;
+}
 export function statementFieldsMissing(org) {
   const o = org || {};
   const val = f => (o[f.column] !== undefined ? o[f.column] : o[f.key]);
   const out = [];
   for (const f of RECEIPT_FIELDS) {
     if (!filled(val(f))) out.push({ key: f.key, label: f.label, focus: f.key, why: `The ${f.label} is empty.` });
-    else if (f.key === "ein" && isPlaceholderEin(val(f))) out.push({ key: f.key, label: f.label, focus: f.key, why: "The EIN on file is an example number, not your organization's, so it would print as not set." });
+    else if (f.key === "ein" && einProblem(val(f))) out.push({ key: f.key, label: f.label, focus: f.key, why: einProblem(val(f)) });
   }
   return out;
 }
@@ -65,6 +73,29 @@ export function signatureMissing(org) {
 export function statementBlockSentence(missing) {
   const m = missing || [];
   if (!m.length) return "";
-  const example = m.some(x => x.key === "ein" && /example/.test(x.why || ""));
-  return `Year-end statements can't be made or sent yet. Still needed: ${fieldList(m.map(x => x.label))}${example ? " (the one on file is an example number)" : ""}. Fill ${m.length === 1 ? "it" : "them"} in under Settings, Tax receipts. Nothing was made and nothing was sent.`;
+  const ein = (m.find(x => x.key === "ein") || {}).why || "";
+  const note = /example/.test(ein) ? " (the one on file is an example number)" : /nine digits/.test(ein) ? " (the one on file isn't nine digits)" : "";
+  return `Year-end statements can't be made or sent yet. Still needed: ${fieldList(m.map(x => x.label))}${note}. Fill ${m.length === 1 ? "it" : "them"} in under Settings, Tax receipts. Nothing was made and nothing was sent.`;
+}
+
+// YEAREND-2 · A PAPER ALREADY MADE, ASKED THE SAME QUESTION. The organization's EIN can be filled in after a statement was
+// made without one, and the paper still has none, so each statement answers for what is printed on it (its snapshot).
+export function paperFieldsMissing(snapshot) {
+  const s = snapshot || {};
+  return statementFieldsMissing({ legal_name: s.orgLegalName, ein: s.orgEin, receipt_address: s.orgAddress });
+}
+export function paperBlockSentence(missing) {
+  const m = missing || [];
+  if (!m.length) return "";
+  return `This statement was made without ${m.length === 1 && m[0].key === "ein" ? "a real EIN" : `its ${fieldList(m.map(x => x.label))}`}, so it can't be opened, printed or sent. Make the statements again and the new one will have ${m.length === 1 ? "it" : "them"}.`;
+}
+
+// What is typed in the boxes and not saved. The statements print what is saved, so a box that says something else (an EIN
+// cleared, with the save refused) has to be settled first: staging made 96 papers under an empty EIN box that way.
+export function unsavedLegalFields(typed, saved) {
+  if (!typed || !saved) return [];
+  const t = v => String(v == null ? "" : v).trim();
+  return RECEIPT_FIELDS.filter(f => t(typed[f.key]) !== t(saved[f.key])).map(f => ({ key: f.key, label: f.label, focus: f.key,
+    why: !t(typed[f.key]) ? `The ${f.label} box is empty, and that isn't saved: a statement would still print the one on file.`
+      : `The ${f.label} you typed isn't saved: a statement would still print ${t(saved[f.key]) ? "the one on file" : "nothing"}.` }));
 }

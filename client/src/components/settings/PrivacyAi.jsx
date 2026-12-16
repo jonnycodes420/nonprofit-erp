@@ -11,7 +11,7 @@ export function PrivacyAiCard({ status, name = "Atlas", isAdmin, onNavigate }) {
       <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{name} and AI</div>
       <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.55, marginTop: 4 }}>{aiIntro(name)}</div>
       <ul data-testid="privacy-ai-sent" style={{ fontSize: 13, color: T.ink, lineHeight: 1.6, margin: "8px 0 0", paddingLeft: 20 }}>
-        {aiSent(name).map(l => <li key={l}>{l}</li>)}
+        {aiSent(name, { looks: !!(status && status.enabled && status.atlasLooksUp) }).map(l => <li key={l}>{l}</li>)}
       </ul>
       {st && <div data-testid="privacy-ai-state" data-state={st.state} style={{ fontSize: 13, color: T.ink, lineHeight: 1.55, marginTop: 10 }}>
         {st.text}{" "}

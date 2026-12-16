@@ -21,6 +21,7 @@
 "use strict";
 // TRUTH-3: the lifetime a Directory row shows (shared/numbers/lifetime.js), as a sort key.
 const LIFETIME_SORT = require("../../shared/numbers/lifetime").LIFETIME("donors");
+const { LARGEST_GIFT, largestGifts } = require("../../shared/numbers/largestGift");
 const { query } = require("../../db");
 const CF_SORT = require("./cfSort");   // LIST-4
 
@@ -116,6 +117,9 @@ const FIELDS = [
     sentence: "Every gift dated from the start of your fiscal year to today. The same figure as This year on the profile." }),
   F("last_gift_date", "Last gift", "Giving", { format: "date", sort: "last_gift_date", filter: DATE_OPS, cell: "last_gift_date" }),
   F("last_gift_amount", "Last gift amount", "Giving", { format: "money", sort: "last_gift_amount", filter: MONEY_OPS, cell: "last_gift_amount" }),
+  // AGENT-6: the largest one gift (shared/numbers/largestGift.js), the profile's "Largest gift".
+  F("largest_gift", "Largest gift", "Giving", { format: "money", sort: LARGEST_GIFT("donors"), filter: MONEY_OPS, cell: "largest_gift",
+    sentence: "The largest single gift this person has given, refunds and credits not counted." }),
   F("first_gift_date", "First gift", "Giving", { format: "date", sort: "first_gift_date", filter: DATE_OPS, cell: "first_gift_date" }),
   // TRUTH-5: the count, its sort and its filter are giftCount.js's (gifts on file), never the stored rollup.
   F("gift_count", "Number of gifts", "Giving", { format: "number", sort: require("../../shared/numbers/giftCount").DONOR_GIFT_COUNT("donors"), filter: NUM_OPS, cell: "gift_count" }),
@@ -179,7 +183,7 @@ const FIELDS = [
   F("touch_titled", "Touch titled", "Communication", { col: false, filter: ops("had", "hadNot"), emptyHint: "Type the touch's title.", suggest: "/touch-batches/titles",
     sentence: "A touch logged with this title (a batch's title, or the words of one logged by hand), any day. A deleted touch doesn't count." }),
   F("last_contact", "Last contact", "Communication", { format: "date", filter: ops("before"), cell: "last_contact",
-    sentence: "The last call, meeting, email or note logged with this person." }),
+    sentence: "The last call, meeting, email or stewardship touch logged with this person." }),
   F("do_not_contact", "Do not contact", "Communication", { format: "bool", filter: BOOL_OPS, cell: "do_not_contact" }),
   F("do_not_solicit", "Do not ask", "Communication", { format: "bool", filter: BOOL_OPS, cell: "do_not_solicit" }),
   // HONEST-11 item 5: this is the do-not-email flag, and it said "No email", so a person looking for who has no address
@@ -400,6 +404,7 @@ async function compileOne(orgId, c, fields) {
     // stored copy: a stale stored total let a $19,500 donor pass "at least $20,000".
     case "lifetime": return moneyCond(require("../../shared/numbers/lifetime").LIFETIME("donors"), c.op, v);
     case "last_gift_amount": return moneyCond("COALESCE(last_gift_amount,0)", c.op, v);
+    case "largest_gift": return moneyCond(`COALESCE(${LARGEST_GIFT("donors")},0)`, c.op, v);
     case "this_year": {
       const r = moneyCond(THIS_YEAR_SQL, c.op, v);
       if (!r || r.error) return r;
@@ -563,6 +568,7 @@ async function cellsFor(orgId, rows, columns) {
     `SELECT g.donor_id AS id, COALESCE(SUM(g.amount),0)::text AS v FROM gifts g
       WHERE g.org_id = ? AND g.donor_id = ANY(?) AND g.date >= ? AND g.date <= ? AND ${require("../../shared/numbers/money").MONEY("g")} GROUP BY g.donor_id`, [orgId, ids, w.from, w.to]))
     .then(r => { for (const id of ids) out.get(id).this_year = 0; put(r, "this_year", x => Number(x.v)); }));
+  if (want.has("largest_gift")) reads.push(largestGifts(query, orgId, ids).then(m => { for (const id of ids) out.get(id).largest_gift = m.has(id) ? m.get(id).amount : null; }));
   if (want.has("pledge_balance")) reads.push(query(
     `SELECT p.donor_id AS id, COALESCE(SUM(GREATEST(p.amount - COALESCE(pp.paid,0),0)),0)::text AS v
        FROM pledges p LEFT JOIN ${require("../../shared/numbers/pledges").PAID_BY_PLEDGE} pp
@@ -585,8 +591,8 @@ async function cellsFor(orgId, rows, columns) {
     `SELECT d.id, h.name AS v FROM donors d JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id
       WHERE d.org_id = ? AND d.id = ANY(?)`, [orgId, ids]).then(r => put(r, "household")).catch(() => {}));
   if (want.has("last_contact")) reads.push(query(
-    `SELECT donor_id AS id, MAX(LEFT(date,10)) AS v FROM interactions
-      WHERE org_id = ? AND donor_id = ANY(?) AND type IN ('call','meeting','email','stewardship') GROUP BY donor_id`, [orgId, ids])
+    `SELECT ix.donor_id AS id, MAX(LEFT(ix.date,10)) AS v FROM interactions ix
+      WHERE ix.org_id = ? AND ix.donor_id = ANY(?) AND ${require("../../shared/numbers/contacted").IS_CONTACT("ix")} GROUP BY ix.donor_id`, [orgId, ids])
     .then(r => put(r, "last_contact")));
   if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("../insights/insightsData").ladderMap(orgId, t, ids)).then(m => {
     for (const id of ids) { const u = m.get(id); if (u) out.get(id).rung = `${u.rungLabel} · ${u.statusLabel}${u.planned ? " · Planned" : ""}`; }
@@ -623,7 +629,7 @@ async function cellsFor(orgId, rows, columns) {
 const LAST_NAME_SQL = `CASE WHEN lower(COALESCE(kind,'')) IN ('organization','organisation') THEN lower(trim(COALESCE(name,'')))
   ELSE lower(regexp_replace(trim(COALESCE(name,'')), '^.*\\s', '')) || ' ' || lower(trim(COALESCE(name,''))) END`;
 const NO_GIFT_LAST = { lifetime: `COALESCE(${LIFETIME_SORT},0) <= 0`, last_gift_date: "COALESCE(last_gift_date::text,'') = ''",
-  last_gift_amount: "COALESCE(last_gift_amount,0) <= 0", first_gift_date: "COALESCE(first_gift_date::text,'') = ''", gift_count: "COALESCE(gift_count,0) <= 0" };
+  last_gift_amount: "COALESCE(last_gift_amount,0) <= 0", largest_gift: `${LARGEST_GIFT("donors")} IS NULL`, first_gift_date: "COALESCE(first_gift_date::text,'') = ''", gift_count: "COALESCE(gift_count,0) <= 0" };
 // TRUST-3 item 6 (fleet: "Donors name sort is not alphabetical by displayed name"): Sort: name is the name as the
 // list shows it, A to Z. LIST-2's last-name order is its own choice, Sort: last name, and a name that reads as an
 // organization's (Inc., Co., Foundation: shared/displayName.js's words) sorts by its whole name there too.

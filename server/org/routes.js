@@ -861,6 +861,7 @@ app.get("/org/ai-status", requireAuth, wrap(async (req, res) => {
     // accident.
     chequeReading: configured && enabled,
     agentDrafting: configured && enabled,
+    atlasLooksUp: configured && enabled && (await require("./atlasAgent").agentSetting(query, req.user.orgId)).on,   // AGENT-6: the Privacy tab's line
     provider: "Anthropic",
   });
 }));

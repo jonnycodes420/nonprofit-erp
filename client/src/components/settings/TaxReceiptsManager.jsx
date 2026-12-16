@@ -6,7 +6,7 @@ import { errorMessage } from "../../lib/domainError";
 import { T, SectionLabel } from "../shared";
 import { MailTypeSwitches } from "../MailTypes";
 import { isPlaceholderEin, PLACEHOLDER_EIN_WARNING } from "../../../../shared/placeholderCopy.js";
-import { receiptFieldsMissing, receiptsStepSentence } from "../../../../shared/receiptsReady.js";   // MONEY-3 item 4: the one rule
+import { receiptFieldsMissing, receiptsStepSentence, unsavedLegalFields } from "../../../../shared/receiptsReady.js";   // MONEY-3 item 4: the one rule
 import { receiptBadge } from "../../lib/receiptBadge";
 import { useMailTypes } from "../../lib/mailTypes";
 import YearEndStatements from "./YearEndStatements";   // YEAREND-1
@@ -26,6 +26,7 @@ export function fmtDollars(n){
 export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
   const [form,setForm]=useState({legalName:"",ein:"",receiptAddress:"",receiptSignatureName:"",receiptSignatureTitle:"",receiptCustomMessage:"",receiptsEnabled:false});
   const [loaded,setLoaded]=useState(false);
+  const [onFile,setOnFile]=useState(null);   // YEAREND-2: what is saved, beside what is typed. Statements print what is saved.
   const { page: mailPage, types: mailTypes } = useMailTypes();   // POLISH-5: the badge reads the switches
   const [saving,setSaving]=useState(false);
   const [saveErr,setSaveErr]=useState("");
@@ -38,6 +39,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
 
   useEffect(()=>{
     apiFetch("/org").then(o=>{
+      setOnFile({legalName:o.legal_name,ein:o.ein,receiptAddress:o.receipt_address});
       setForm({
         legalName:o.legal_name||"", ein:o.ein||"", receiptAddress:o.receipt_address||"",
         receiptSignatureName:o.receipt_signature_name||"", receiptSignatureTitle:o.receipt_signature_title||"",
@@ -67,6 +69,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
         receiptSignatureName:updated.receipt_signature_name||"", receiptSignatureTitle:updated.receipt_signature_title||"",
         receiptCustomMessage:updated.receipt_custom_message||"", receiptsEnabled:!!updated.receipts_enabled,
       });
+      setOnFile({legalName:updated.legal_name,ein:updated.ein,receiptAddress:updated.receipt_address});
       setSaveMsg("Saved."); setSavedN(n=>n+1);
       setTimeout(()=>setSaveMsg(""),3000);
     }catch(e){ setSaveErr(errorMessage(e, "Failed to save.")); }
@@ -152,7 +155,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
         )}
       </div>
 
-      {isAdmin&&<YearEndStatements isReadOnly={isReadOnly} onFill={goTo} stamp={savedN}/>}
+      {isAdmin&&<YearEndStatements isReadOnly={isReadOnly} onFill={goTo} stamp={savedN} unsaved={unsavedLegalFields(form,onFile)}/>}
       <IssuedReceipts isAdmin={isAdmin} isReadOnly={isReadOnly}/>
     </div>
   );

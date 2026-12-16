@@ -15,7 +15,7 @@
 "use strict";
 
 const MAX_BACK = 12;
-const hasPeople = a => !!a && (a.type === "list" || a.type === "why") && Array.isArray(a.people) && a.people.length > 0;
+const hasPeople = a => !!a && (a.type === "list" || a.type === "why" || a.type === "agent") && Array.isArray(a.people) && a.people.length > 0;
 
 // { answer, requestId, question, back } for the newest answer with people, or null.
 // `requestId`: the request the follow-up follows (the newest one before it).
