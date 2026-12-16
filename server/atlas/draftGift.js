@@ -5,7 +5,7 @@
 // their record, the newest when there are several, or the one in the year she named. A draft that leaves out its amount or
 // its date is not used: the template, which names both, is.
 "use strict";
-const { GIFT } = require("../../shared/numbers/money");
+const { giftsOfAmount } = require("../donors/peopleByIds");
 const { formatCentsPlain } = require("../money/cents");
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -16,7 +16,7 @@ async function giftNamed({ query, orgId, donorId, words, amountFromWords }) {
   const said = String(words || "");
   const cents = /\b(?:thank|gift|gave|donat)/i.test(said) ? amountFromWords(said) : null;
   if (!cents) return null;
-  const rows = await query(`SELECT LEFT(g.date, 10) AS date FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ROUND(g.amount * 100) = ? AND ${GIFT("g")} AND g.date IS NOT NULL ORDER BY g.date DESC, g.id`, [orgId, donorId, cents]);
+  const rows = await giftsOfAmount(query, orgId, donorId, cents);
   const year = (said.match(/\b(19|20)\d\d\b/) || [])[0];
   const g = (year && rows.find(r => r.date.startsWith(year))) || rows[0];
   if (!g) return null;
