@@ -5,6 +5,8 @@
 //   · for up to eight of them (every one with a refund or a credit first, then the largest): what their statement says
 //     they gave = its own lines added up = the gift rows typed into the database, and the paper's deductible total = its
 //     lines' added up, never more than was given.
+// YEAREND-1b: property (in-kind, stock) is described with no value, so it is in no total; someone whose property nobody
+// described waits for it, and is not counted.
 // The expected figures are written out here in SQL, with no app code: hard credit only, no sample, no lost dispute.
 "use strict";
 
@@ -14,11 +16,16 @@ async function yearend1Agree({ orgId, get, q, agree, diffs, skip }) {
   if (!r || !r.year) return;
   const money = c => `$${(Number(c) / 100).toFixed(2)}`, cents = v => Math.round(Number(v || 0) * 100);
   const off = a => `(COALESCE(${a}.type,'') ~* '^\\s*(soft[ _-]?credit|match(ing|ed) gift credit|hard credit reversal)\\s*$' OR COALESCE(${a}.is_sample,false) OR COALESCE(${a}.dispute_status,'') = 'lost')`;
-  const want = await q(`SELECT d.id, d.name, d.household_id, SUM(ROUND(g.amount * 100))::bigint AS c, BOOL_OR(g.refund_of IS NOT NULL) AS odd
+  const kind = a => `LOWER(TRIM(COALESCE(${a}.type,'')))`, stock = a => `${kind(a)} IN ('stock','securities','shares')`;
+  const prop = a => `(${stock(a)} OR ${kind(a)} IN ('in_kind','in-kind','in kind','inkind','gik'))`;
+  const held = `(${prop("g")} AND g.amount > COALESCE((SELECT -SUM(b.amount) FROM gifts b WHERE b.org_id = g.org_id AND b.refund_of = g.id AND LEFT(b.date::text,4) = LEFT(g.date::text,4)), 0))`;
+  const bare = `(COALESCE(TRIM(g.property_description),'') = '' AND COALESCE(TRIM(g.notes),'') = '' AND NOT (${stock("g")} AND (COALESCE(g.stock_shares,0) > 0 OR COALESCE(TRIM(g.stock_ticker),'') <> '')))`;
+  const cash = `SUM(CASE WHEN ${prop("g")} OR (o.id IS NOT NULL AND ${prop("o")}) THEN 0 ELSE ROUND(g.amount * 100) END)`;
+  const want = await q(`SELECT d.id, d.name, d.household_id, ${cash}::bigint AS c, BOOL_OR(g.refund_of IS NOT NULL) AS odd
       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN gifts o ON o.id = g.refund_of AND o.org_id = g.org_id
      WHERE g.org_id = $1 AND g.date >= $2 AND g.date <= $3 AND NOT ${off("g")} AND (o.id IS NULL OR NOT ${off("o")})
        AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND COALESCE(d.kind,'') <> 'anonymous'
-     GROUP BY d.id HAVING SUM(ROUND(g.amount * 100)) > 0 ORDER BY odd DESC, c DESC, d.id`, [orgId, `${r.year}-01-01`, `${r.year}-12-31`]);
+     GROUP BY d.id HAVING (${cash} > 0 OR BOOL_OR(${held})) AND NOT BOOL_OR(${held} AND ${bare}) ORDER BY odd DESC, c DESC, d.id`, [orgId, `${r.year}-01-01`, `${r.year}-12-31`]);
   agree(`statements ${r.year}: people who get one`, [["the gift rows", want.length], ["the readiness card", r.people]]);
   for (const w of want.slice(0, 8)) {
     const p = await get(`/receipts/year-end/preview?year=${r.year}&donorId=${encodeURIComponent(w.id)}`).catch(() => null);

@@ -27,10 +27,15 @@ each paper is that person's January to December gifts, less refunds, to the cent
    "1 changed", both runs in the list with times, nothing emailed.
 7. As staff: no Home card and no year-end section.
 
+8. **(YEAREND-1b)** Preview someone with an in-kind or stock gift. Right: the gift is described with "No value stated", it
+   is in neither total, and the email gives no value for it either. With no Description of property on the gift they are
+   under "Left out, and why", with what to fill in.
+
 **What could have broken nearby:** a gift receipt after a partial refund (its deductible figure changed for seats and
 dinners); the household statement choice on a profile; receipts missing from a donor's own page; Home's right rail.
 
-**Different on purpose:** a receipt for a gift lost to a dispute still exists as the record of that day; the year's
+**Different on purpose:** a statement's total is lower than the profile's year by the value on file of any property given;
+"Beside the books" names that sum. a receipt for a gift lost to a dispute still exists as the record of that day; the year's
 statement leaves the money out. A statement's year is the calendar year, so it differs from fiscal-year figures.
 
 **Needs a write:** 3 to 6, in org_stagewalk, not Harborlight. Never press Email for anyone whose address is real.

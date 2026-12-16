@@ -1879,7 +1879,7 @@
    "link": "/help/year-end-receipts",
    "route": null,
    "screen": null,
-   "text": "Your legal name, EIN and receipt address must be filled in under Settings, Tax Receipts, with receipts enabled. If one is missing, the card names it with a link to its box, and nothing can be made or sent until it is filled in. Only an admin can make statements. In December and January a Year-end statements card on Home says how many donors get one and what is missing.\nEach statement covers January 1 to December 31, whatever your fiscal year is. A refund is taken off. Soft credits, matching credits, unpaid pledges, sample gifts and lost disputes are never on it as money given."
+   "text": "Your legal name, EIN and receipt address must be filled in under Settings, Tax Receipts, with receipts enabled. If one is missing, the card names it with a link to its box, and nothing can be made or sent until it is filled in. Only an admin can make statements. In December and January a Year-end statements card on Home says how many donors get one and what is missing.\nEach statement covers January 1 to December 31, whatever your fiscal year is. A refund is taken off. Soft credits, matching credits, unpaid pledges, sample gifts and lost disputes are never on it as money given.\nA gift of property, such as equipment or stock, is described with no dollar value, the same as on its receipt, and the totals are gifts of money. If such a gift has no Description of property, that person's statement waits until you add one, and the review names them."
   },
   {
    "id": "help:year-end-receipts:2",
