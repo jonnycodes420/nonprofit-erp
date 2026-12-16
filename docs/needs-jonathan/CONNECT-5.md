@@ -5,4 +5,4 @@
 - Givebutter on staging: a test account with one contact-only transaction and one partly refunded one. Paste its API key in Settings → Connections → Givebutter. It settles the two field names Steward could not confirm: the contact's email, and the refunded amount.
 - Zeffy on staging: a test organization with one payment partly refunded. Paste its API key in Settings → Connections → Zeffy. It settles the refunded amount, its date, and the contact fields.
 - Stripe history on staging: a restricted test key with read access to Charges, Customers, Subscriptions and Invoices. Paste it in Settings → Connections → Stripe → Connect under the history half.
-- Square on staging: `SQUARE_APP_SECRET`, as in docs/needs-jonathan/SQUARE-1.md.
+- Square on staging: the app's id and secret are set, and Connect opens Square's sandbox. Two things are left: check that `https://staging.stewardapp.dev/oauth/square/callback` is the redirect URL in Square's sandbox app, then open the sandbox seller dashboard in the same browser and press Connect.

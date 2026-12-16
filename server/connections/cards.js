@@ -6,6 +6,7 @@
 "use strict";
 const { needsLocations } = require("./squareLocations.js");   // CONNECT-4
 const { firstReadOf } = require("./firstRead");   // SQUARE-1
+const { emailMoved } = require("./emailMoved");   // CONNECT-5
 
 // FIX-34 Y · ONE CONNECTION, ONE STATUS. A giving source is connected when its
 // row is not disconnected. The Connections card and the "Connects directly"
@@ -346,8 +347,9 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
       `SELECT * FROM email_marketing_connections WHERE org_id=? AND status <> 'disconnected'`, [orgId]);
     const byProvider = Object.fromEntries(emRows.map(r => [r.provider, r]));
     const campaignDates = await query(
-      `SELECT provider, sent_at::date::text AS d FROM email_marketing_campaigns
+      `SELECT provider, sent_at::date::text AS d, created_at AS "readAt" FROM email_marketing_campaigns
         WHERE org_id=? AND sent_at IS NOT NULL`, [orgId]);
+    const movedBy = await emailMoved(query, orgId, emRows, campaignDates);
     for (const key of EM.PROVIDER_KEYS) {
       const p = EM.PROVIDERS[key];
       const row = byProvider[key] || null;
@@ -397,6 +399,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
         // changed, and the addresses the tool refused, each with its own reason.
         // A refusal never makes the card broken; only a dead connection does.
         lastUpdatedCount: row?.last_updated_count ?? null,
+        lastMoved: movedBy[key] || null,
         pushOn: mapping?.push === true,
         refused: refusedList,
         refusedSentence: refusedList.length ? EM.refusedSentence(refusedList.length, key) : null,
