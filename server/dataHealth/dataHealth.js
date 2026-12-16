@@ -224,7 +224,7 @@ function joinReasons(reasons) {
 // a row from another org is refused here as well, so a mistake upstream can
 // never pair two organisations' people.
 function findDuplicatePairs(rows, opts = {}) { return findPairs(rows, opts).pairs; }
-function findPairs(rows, { orgId, dismissed = new Set(), near = null, familiesDismissed = new Set(), linked = new Set() } = {}) {
+function findPairs(rows, { orgId, dismissed = new Set(), near = null, familiesDismissed = new Set(), linked = new Set(), sure = false } = {}) {
   const live = rows.filter(d => !d.deleted_at && !d.erased_at && (!orgId || d.org_id === orgId));
   if (orgId && live.length !== rows.filter(d => !d.deleted_at && !d.erased_at).length) {
     throw new Error("findDuplicatePairs: rows from another org");
@@ -250,6 +250,9 @@ function findPairs(rows, { orgId, dismissed = new Set(), near = null, familiesDi
   block(d => RV.ownEmails(d, shared).map(e => "e:" + e));
   block(d => RV.ownPhones(d, shared).map(p => "p:" + p));
   block(d => { const k = addressKey(d); return k ? "a:" + k : null; });
+  // ATLAS-26: every "high" pair shares an email, a phone or an address (judgePair), so a reader that only wants those
+  // (sure: true) compares no one on a name, a household or an employer: 25,000 people in milliseconds, not four seconds.
+  if (!sure) {
   block(d => d.household_id ? "h:" + d.household_id : null);
   block(d => normName(d.employer) ? "w:" + normName(d.employer) : null);
   // Names: same last name and the same first letter puts two people in one
@@ -258,6 +261,7 @@ function findPairs(rows, { orgId, dismissed = new Set(), near = null, familiesDi
   // FIX-59: the same first name and a last name a letter apart early on
   // ("Hollanby"/"Holanby" fall in two buckets above)
   if (near) block(d => { const t = nameTokens(d.name); return t.length >= 2 ? "f:" + t[0] + "|" + t[t.length - 1].slice(0, 2) : null; });
+  }
 
   const byId = new Map(live.map(d => [d.id, d]));
   const pairs = [], families = [];

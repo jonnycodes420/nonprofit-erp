@@ -32,15 +32,18 @@ async function people(req, { query, orgId, whereSql, params, rows, count, rules,
   const from = rules.gaveFrom || null, to = rules.gaveTo || null;
   const w = from || to ? { from: from || "1900-01-01", to: to || today } : null;
   if (w) w.words = windowWords(words, w.from, w.to);
-  const period = w ? await PA.periodCents(query, orgId, rows.map(r => r.id), w, today) : null;
+  // ATLAS-26 item 2: a person filed as several records gave what all of them gave.
+  const groupOf = id => (of && of.get(id)) || [id], all = [...new Set(rows.flatMap(r => groupOf(r.id)))];
+  const [period, lifeOf] = await Promise.all([w ? PA.periodCents(query, orgId, all, w, today) : null, PA.lifetimeCents(query, orgId, all)]);
+  const sum = (m, g) => g.reduce((n, id) => n + (m.get(id) || 0), 0);
   const seen = new Set(), out = [];
   for (const r of rows) {
-    const g = (of && of.get(r.id)) || [r.id];
+    const g = groupOf(r.id);
     const key = of ? [...g].sort()[0] : r.id;
     if (seen.has(key)) continue;
     seen.add(key);
-    const life = storedCentsOr0(r.total_giving);
-    out.push({ donorId: r.id, name: r.name, cents: period ? period.get(r.id) || 0 : life, lifetimeCents: life, amountWords: w ? w.words : "lifetime",
+    const life = g.length > 1 ? sum(lifeOf, g) : storedCentsOr0(r.total_giving);
+    out.push({ donorId: r.id, name: r.name, cents: period ? sum(period, g) : life, lifetimeCents: life, amountWords: w ? w.words : "lifetime",
       records: g.length, recordIds: g, ...(g.length > 1 ? { duplicate: SAME.filedAs({ records: g.length }) } : {}) });
   }
   const records = ids.length >= count ? count : ids.length;

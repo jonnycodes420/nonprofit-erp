@@ -118,10 +118,13 @@ function byDonor(rows) {
   return [...m.values()].map(x => {
     const amount = String(dollars(x.c));
     return { row: { id: x.id, type: "person", donor_id: x.donor_id, name: x.name, date: x.date,
-      amount, detail: `${x.n} ${x.n === 1 ? "gift" : "gifts"}` }, k: cents(amount) };
+      amount, gifts: x.n, detail: `${x.n} ${x.n === 1 ? "gift" : "gifts"}` }, k: cents(amount) };
   }).sort((a, b) => b.k - a.k || String(a.row.id).localeCompare(String(b.row.id))).map(e => e.row);
 }
-async function computeGiftMetric(orgId, metric, rows, span) {
+// ATLAS-26 item 1: a question about everyone's gifts (no fund, campaign or other filter, no breakdown).
+const askedWhole = plan => !plan.groupBy && !["fund", "campaign", "event", "payment_method", "donor", "rules"].some(k => { const f = (plan.filters || {})[k]; return f && (k !== "rules" || Object.keys(f).length); });
+// `whole`: the first-time count is Reports' own (firstGift.firstTimePeople), a first gift known only from an import included.
+async function computeGiftMetric(orgId, metric, rows, span, { whole = false } = {}) {
   // ATLAS-15 item 3: a gift is counted by the one rule (giftCount.js isCounted): above $0 and not refunded
   // in full. "Above $0" alone kept a gift refunded in full in the divisor while its refund came off the total.
   const pos = rows.filter(NUM.giftCount.isCounted);
@@ -154,6 +157,12 @@ async function computeGiftMetric(orgId, metric, rows, span) {
         : { value: 0, cents: 0, measure: "sum", rows: [] };
     }
     case "new_donor_count": {
+      if (whole && span) {
+        const gave = new Map(byDonor(pos).map(p => [p.donor_id, p]));
+        const d = (await NUM.firstGift.firstTimePeople(query, orgId, span)).map(p => ({ id: p.donor_id, type: "person", donor_id: p.donor_id, name: p.name, date: p.first, amount: "0", gifts: 0,
+          ...(gave.get(p.donor_id) || {}), detail: `First gift ${p.first}` })).sort((a, b) => cents(b.amount) - cents(a.amount) || String(a.id).localeCompare(String(b.id)));
+        return { value: d.length, measure: "count", rows: d };
+      }
       const ids = [...new Set(pos.map(r => r.donor_id))];
       if (!ids.length) return { value: 0, measure: "count", rows: [] };
       // NUMBERS-3: the one first gift (shared/numbers/firstGift.js), imported history included.
@@ -217,8 +226,10 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
     const rows = await donorRows(orgId, donorMetricRules(plan));
     out.value = { label: m.label, value: rows.length, kind: "count", definition: m.sentence, source: src("cur") };
     out.counted = m.sentence;
-    out.people = rows.slice(0, 50).map(r => ({ donorId: r.donor_id, name: r.name, cents: cents(r.amount) }));
-    out.peopleCount = rows.length;
+    const OP = require("../atlas/onePerson");   // ATLAS-26 item 2: each person once
+    const f = await OP.fold(rows, { query, orgId }, (into, r) => { into.amount = String(dollars(cents(into.amount) + cents(r.amount))); });
+    out.people = f.rows.slice(0, 50).map(r => ({ donorId: r.donor_id, name: r.name, cents: cents(r.amount), records: r.records, recordIds: r.recordIds }));
+    out.peopleCount = f.people; out.peopleRecords = f.records; out.peopleGroups = OP.groupsOf(f.rows);
     return out;
   }
   if (plan.metric === "first_year_retention") {
@@ -234,12 +245,12 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
   }
   const cur = C.resolvePeriod(plan.period, ctx);
   const rows = await giftSet(orgId, plan, cur);
-  const v = await computeGiftMetric(orgId, plan.metric, rows, cur);
+  const v = await computeGiftMetric(orgId, plan.metric, rows, cur, { whole: askedWhole(plan) });
   out.period = cur;
   out.value = fig("cur", v, `${m.label} · ${cur.label}`);
   if (plan.compare) {
     const cmp = C.resolveCompare(plan.compare, cur);
-    const v2 = await computeGiftMetric(orgId, plan.metric, await giftSet(orgId, plan, cmp), cmp);
+    const v2 = await computeGiftMetric(orgId, plan.metric, await giftSet(orgId, plan, cmp), cmp, { whole: askedWhole(plan) });
     out.comparePeriod = cmp;
     out.compare = fig("cmp", v2, `${m.label} · ${cmp.label}`);
     out.change = changeOf(v, v2);
@@ -262,8 +273,10 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
   }
   if (plan.kind === "who") {
     const people = await whoRows(orgId, plan, rows, cur);
-    out.people = people.slice(0, plan.top || 50).map(p => ({ donorId: p.donor_id, name: p.name, cents: cents(p.amount), detail: p.detail }));
+    out.people = people.slice(0, plan.top || 50).map(p => ({ donorId: p.donor_id, name: p.name, cents: cents(p.amount), detail: p.detail, gifts: p.gifts, records: p.records, recordIds: p.recordIds }));
     out.peopleCount = people.length;
+    out.peopleRecords = people.reduce((n, p) => n + p.records, 0);
+    out.peopleGroups = require("../atlas/onePerson").groupsOf(people);
     out.peopleSource = src("who");
     if (plan.top) {
       const top = people.slice(0, plan.top), c = top.reduce((s, p) => s + cents(p.amount), 0);
@@ -307,8 +320,19 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
 // counts people (new donors are the new donors), else everyone who gave.
 async function whoRows(orgId, plan, rows, span) {
   const who = ["new_donor_count", "donor_count", "recaptured_count"].includes(plan.metric)
-    ? (await computeGiftMetric(orgId, plan.metric, rows, span)).rows : byDonor(rows.filter(NUM.giftCount.isCounted));
-  return netPeople(orgId, plan, who, rows, span);
+    ? (await computeGiftMetric(orgId, plan.metric, rows, span, { whole: askedWhole(plan) })).rows : byDonor(rows.filter(NUM.giftCount.isCounted));
+  return oncePeople(orgId, await netPeople(orgId, plan, who, rows, span));
+}
+// ATLAS-26 item 2: each person once (server/atlas/onePerson.js), the records one person is filed as put together: their
+// money and their gifts added up, ranked again. The rows still foot to the period's whole.
+async function oncePeople(orgId, rows) {
+  const f = await require("../atlas/onePerson").fold(rows, { query, orgId }, (into, r) => {
+    into.amount = String(dollars(cents(into.amount) + cents(r.amount)));
+    into.gifts = (into.gifts || 0) + (r.gifts || 0);
+    if (String(r.date || "") > String(into.date || "")) into.date = r.date;
+  });
+  return f.rows.map(p => (p.records > 1 ? { ...p, detail: `${/^\d/.test(p.detail) ? `${p.gifts} ${p.gifts === 1 ? "gift" : "gifts"}` : p.detail}, filed as ${p.records} records` } : p))
+    .sort((a, b) => cents(b.amount) - cents(a.amount) || String(a.id).localeCompare(String(b.id)));
 }
 // ATLAS-22 item 1 (Jarvis, 8 to 9 Dec: "W76 at $25 (net $20)", "Cornelius Ambersmith at $1,125 this year against his own
 // $1,110 lifetime", "the 12 net December amounts sum to $976; the Atlas roll-up sums to $995"): who gave is decided by the
@@ -461,7 +485,7 @@ async function cellRows(orgId, rawPlan, cell) {
     if (k === undefined) return [];
     rows = rows.filter(r => keyOf(r) === k);
   } else if (!["cur", "cmp"].includes(cell)) return [];
-  const v = await computeGiftMetric(orgId, plan.metric, rows, span);
+  const v = await computeGiftMetric(orgId, plan.metric, rows, span, { whole: askedWhole(plan) });
   return v ? v.rows : [];
 }
 

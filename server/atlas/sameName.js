@@ -36,10 +36,17 @@ async function identical(ids, { query, orgId }) {
   return [...by.values()].filter(g => g.length > 1).map(g => g.sort((a, b) => at.get(a) - at.get(b)));
 }
 
+// ATLAS-26: Data Health's own pairs, read in-process. routes/dataHealth.js hands its reader over when it mounts, so a list
+// built away from a request (askEngine.js, a figure's rows) groups by the pairs GET /data-health/duplicates lists as "high":
+// a list adds a person's records together, so two people who only share a name (a "low" pair) are never made one.
+let readPairs = null;
+const readPairsWith = fn => { readPairs = fn; };
+
 // The Data Health groups among `ids`: Map(id → [ids in its group, in the list's order]), or null if the read failed.
 async function groupsAmong(ids, get, db = {}) {
-  const r = await get("/data-health/duplicates?limit=500").catch(() => null);
-  const listed = r && r.status < 300 && r.body && Array.isArray(r.body.pairs) ? r.body.pairs : null;
+  const r = get ? await get("/data-health/duplicates?limit=500").catch(() => null) : null;
+  const listed = !get ? (readPairs && db.orgId ? await readPairs(db.orgId) : [])
+    : r && r.status < 300 && r.body && Array.isArray(r.body.pairs) ? r.body.pairs : null;
   if (!listed) return null;
   // ATLAS-24 item 3: one name and one email are one person, listed by Data Health or not.
   const same = await identical(ids, db).catch(() => []);
@@ -90,4 +97,4 @@ function filedSentence(rows) {
   return `${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}${more}`;
 }
 
-module.exports = { groupsAmong, collapse, filedAs, filedSentence, identical };
+module.exports = { readPairsWith, groupsAmong, collapse, filedAs, filedSentence, identical };

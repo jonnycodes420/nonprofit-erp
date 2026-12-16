@@ -45,6 +45,10 @@ async function seedFoots(tok, org, { api, q }) {
   await give(gone, 12); await must(api, "DELETE", `/donors/${gone}`, tok);
   const before = await person("Cordelia Waneford"); await must(api, "POST", `/donors/${before}/gifts`, tok, { type: "one-time", amount: 75, date: lastYearDay(), method: "check" });
   const major = await person("Philippa Grandholm"); await give(major, 60000);
+  // ATLAS-26: one person filed as two records (one name, one email), each with a gift.
+  // And one who gave last year too, so this year's givers (5) are not all first-time (4).
+  await must(api, "POST", `/donors/${coded}/gifts`, tok, { type: "one-time", amount: 12, date: lastYearDay(), method: "check" });
+  for (const a of [300, 200]) await give(await person("Ledger Marshwood"), a);
   // Campaigns made on the page keep the stored status "draft"; the page reads their dates.
   const camp = async (name, goalAmount, s, e) => (await must(api, "POST", "/fundraising/campaigns", tok, { name, goalAmount, startDate: day(s), endDate: day(e) })).id;
   const roof = await camp("Roof Fund Drive", 5000, -5, 20), van = await camp("Community Van", 8000, -8, 12), books = await camp("Library Books", 900, -9, 9);
@@ -129,6 +133,23 @@ async function footProblems(ask, { api, q, org, tok, base, F, label }) {
   const ms = (await get("/memberships")).byStatus, four = `Active ${ms.active}, Grace ${ms.grace}, Lapsed ${ms.lapsed}, Cancelled ${ms.cancelled}`;
   if (ms.active !== 2 || ms.cancelled !== 1) say("the Memberships page", four, "Active 2, Cancelled 1");
   { const w = "How many members do we have?", l = line(await ask(tok, w, null, base)); if (firstN(l) !== ms.active || !l.includes(four)) say(w, l, four); }
+  // ATLAS-26 item 3: and the same rows the Members list shows, by status.
+  const members = (await get("/memberships")).members, rowsOf = s => members.filter(m => m.status === s).length;
+  if (rowsOf("active") !== ms.active || rowsOf("cancelled") !== ms.cancelled) say("the Members list", `${rowsOf("active")} active, ${rowsOf("cancelled")} cancelled`, four);
+
+  // ATLAS-26 item 1: first-time donors this year is the Reports tile, asked alone or after another question.
+  const tile = (((await get("/your-dashboard")).tiles || []).flatMap(t => t.figures || []).find(f => f.label === "First-time givers this year") || {}).value;
+  if (tile !== 4) say("the Reports tile, First-time givers this year", tile, 4);
+  for (const w of ["How many first-time donors this year?", "How many new donors do we have this year?"]) {
+    const before = await ask(tok, "How many people gave this year?", null, base);
+    for (const after of [null, before.id]) { const l = line(await ask(tok, w, after, base)); if (firstN(l) !== tile || !/first time/.test(l)) say(`${w}${after ? " (after another question)" : ""}`, l, `${tile}, the tile`); }
+  }
+  // ATLAS-26 item 2: a list of people has each person once, with their total and how many gifts; the rows foot to what was raised.
+  { const w = "Who gave this year?", r = await ask(tok, w, null, base), people = (((r.raw.lines || []).find(x => x.answer && x.answer.people) || {}).answer || {}).people || [];
+    const names = people.map(p => p.name), amountOf = n => String((people.find(p => p.name === n) || {}).amount || "");
+    if (names.length !== 4 || new Set(names).size !== names.length) say(w, names.join(", "), "four people, each once");
+    if (!amountOf("Ledger Marshwood").startsWith("$500 ") || !/, 2 gifts$/.test(amountOf("Ledger Marshwood"))) say(`${w}, the person filed twice`, amountOf("Ledger Marshwood"), "$500 in 2 gifts");
+    if (!amountOf("Q407 Permutation Larkspur").startsWith("$87.50 ") || !/, 5 gifts$/.test(amountOf("Q407 Permutation Larkspur"))) say(`${w}, the person with five gifts`, amountOf("Q407 Permutation Larkspur"), "$87.50 in 5 gifts"); }
 
   // Home's Ask box gives the same figure, AI off and on.
   const { BASE } = require("../helpers");

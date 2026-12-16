@@ -64,6 +64,19 @@ async function periodCents(query, orgId, ids, w, today) {
   for (const r of rows) out.set(r.donor_id, Number(r.cents) || 0);
   return out;
 }
+// ATLAS-26: how many gifts each person gave in the window (giftCount.js's rule, the same days as their money): Map id -> n.
+async function periodGifts(query, orgId, ids, w, today) {
+  const out = new Map((ids || []).map(id => [id, 0]));
+  if (!w || !out.size) return out;
+  const s = capped({ from: w.from, to: w.to }, today);
+  if (!s.from || !s.to || s.to < s.from) return out;
+  const rows = await query(
+    `SELECT g.donor_id, COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = ? AND ${LIVE("d")} AND ${IN_SPAN("g")} AND ${require("./giftCount").COUNTED("g")} AND g.donor_id = ANY(?::text[])
+      GROUP BY g.donor_id`, [orgId, s.from, s.to, [...out.keys()]]);
+  for (const r of rows) out.set(r.donor_id, Number(r.n) || 0);
+  return out;
+}
 // Each person's Lifetime (the profile's figure), in cents: Map id -> cents.
 async function lifetimeCents(query, orgId, ids) {
   if (!ids || !ids.length) return new Map();
@@ -100,4 +113,4 @@ function readWords(planWords, w) {
 
 const SENTENCE = "A list answering a question about a period shows what each person gave in that period; their lifetime, when shown, is labeled Lifetime.";
 
-module.exports = { windowOf, periodCents, lifetimeCents, wholeCents, periodPeople, readWords, SENTENCE };
+module.exports = { windowOf, periodCents, periodGifts, lifetimeCents, wholeCents, periodPeople, readWords, SENTENCE };

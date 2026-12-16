@@ -46,8 +46,11 @@ async function moreRows(prior, { query, orgId }) {
     const from = (prior.offset || 0) + (prior.people || []).length;
     const next = prior.ids.slice(from, from + SHOWN);
     const names = new Map((await query(`SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?::text[])`, [orgId, next])).map(r => [r.id, r.name]));
-    const life = await require("../../shared/numbers/periodAmounts").lifetimeCents(query, orgId, next).catch(() => new Map());
-    const people = next.filter(id => names.has(id)).map(id => ({ donorId: id, name: names.get(id), reason: `Lifetime ${usd(life.get(id) || 0)}`, lifetime: `Lifetime ${usd(life.get(id) || 0)}` }));
+    // ATLAS-26 item 2: a person filed as several records is one row here too, with all of them added up (onePerson.js).
+    const of = new Map((prior.groups || []).map(g => [g[0], g])), recs = id => of.get(id) || [id];
+    const life = await require("../../shared/numbers/periodAmounts").lifetimeCents(query, orgId, next.flatMap(recs)).catch(() => new Map());
+    const said = id => { const g = recs(id), f = require("./sameName").filedAs({ records: g.length }); return `Lifetime ${usd(g.reduce((n, x) => n + (life.get(x) || 0), 0))}${f ? `, ${f}` : ""}`; };
+    const people = next.filter(id => names.has(id)).map(id => ({ donorId: id, name: names.get(id), reason: said(id), lifetime: said(id) }));
     const count = prior.count || prior.ids.length;
     return {
       line: `Here are the next ${people.length} of the ${count.toLocaleString("en-US")} (${from + 1} to ${from + people.length}). Open list has every one of them.`,
