@@ -106,7 +106,7 @@ async function thankFirst({ ok, api, q, freshOrg }) {
     if (k !== "day30" && !(prof.after && prof.after.thank)) bad.push([k, "the profile doesn't say thank them", JSON.stringify(prof.after)]);
   }
   ok("§TF5 the profile's next move, the Giving tab and the suggested ask ask none of them either, and the profile says to thank them", bad.length === 0, bad);
-  const why = (await api("POST", "/why/ask", tok, { key: "person", donor: P.day15 })).body, whyTxt = JSON.stringify(why || {});
+  const why = (await api("POST", "/why/ask", tok, { key: "person", donor: P.lapsed })).body, whyTxt = JSON.stringify(why || {});
   ok("§TF5 Ask why plans no ask for them", !/Ask for \$|Set the ask|an ask of \$/.test(whyTxt), whyTxt.slice(0, 500));
   const script = (await api("POST", `/donors/${P.day15}/call-script`, tok, {})).body;
   ok("§TF5 the call script thanks them and raises no ask", !!script.script && /No ask on this call/.test(script.script.ask), script.script && script.script.ask);

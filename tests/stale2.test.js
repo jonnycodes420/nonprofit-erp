@@ -867,6 +867,7 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
   {
     await person("f5bea", "Bea Lindqvist");
     await api("POST", `/donors/${P("f5bea")}/gifts`, tok, { amount: 80, date: today, type: "one-time", payment_method: "check" });
+    await q(`UPDATE gifts SET thanked_at=NOW() WHERE donor_id=$1`, [P("f5bea")]);   // HONEST-15: thanked, so the pledge may be asked for
     const pl = await api("POST", `/donors/${P("f5bea")}/pledges`, tok, { amount: 1875, dueDate: require("./clock").dayOffset(90) });
     const plId = pl.body && (pl.body.id || (pl.body.pledge && pl.body.pledge.id));
     await api("GET", `/donors/${P("f5bea")}/status`, tok);   // TEST_MODE: waits for the build with the pledge in it
@@ -877,6 +878,9 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     if (held) await q(`UPDATE stored_insights SET fingerprint=$3, body=$4, built_at=$5, ms=$6 WHERE org_id=$1 AND as_of::text=$2`, [ORG, held.as_of, held.fingerprint, held.body, held.built_at, held.ms]);
     const was = process.env.INSIGHTS_TEST_WAIT_MS; process.env.INSIGHTS_TEST_WAIT_MS = "0";
     const DBM = require("../db");
+    // HONEST-15: the holds read the day thank-yous started from the server's hooks, which this process has not booted. A far
+    // day keeps the gift above from holding the ask, so only the pledge rule can take the $1,875 away here.
+    const hooks = require("../routes/crm").reportHooks; if (!hooks.thanksSince) hooks.thanksSince = async () => "9999-12-31";
     const got = held ? await require("../server/insights/personAsk").asksFor(DBM.query, ORG, [P("f5bea")], held.as_of).catch(e => ({ error: e.message })) : {};
     if (was == null) delete process.env.INSIGHTS_TEST_WAIT_MS; else process.env.INSIGHTS_TEST_WAIT_MS = was;
     const said = JSON.stringify((got.asks && got.asks.get(P("f5bea"))) || null);

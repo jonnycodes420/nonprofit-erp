@@ -40,7 +40,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
   const since30 = orgTime.addDays(today, -30);
 
   const [org] = await query(
-    `SELECT stripe_account_id, stripe_connected, stripe_charges_enabled, stripe_refusal, stripe_refused_at, other_giving_sources FROM orgs WHERE id=?`, [orgId]);
+    `SELECT timezone, stripe_account_id, stripe_connected, stripe_charges_enabled, stripe_refusal, stripe_refused_at, other_giving_sources FROM orgs WHERE id=?`, [orgId]);
   const sources = await query(
     `SELECT * FROM giving_sources WHERE org_id=? ORDER BY created_at ASC`, [orgId]);
 
@@ -186,7 +186,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
     // Stripe card, so a customer never has to guess which Stripe to connect.
     if (key === "stripe" && stripeCard) {
       stripeCard.parts.push(stripePart(card));
-      Object.assign(stripeCard, { firstRead: card.firstRead, questions: card.questions, firstReadLabel: "Stripe history" });   // SQUARE-1
+      Object.assign(stripeCard, { firstRead: card.firstRead, questions: card.questions, firstReadLabel: "Stripe history", historySourceId: card.id });   // SQUARE-1
       stripeHistory = { card, dates: b.dates };   // FLOWS-15 item 6: settled below (server/give/stripeCard.js)
       // The card's own status is the worse of its two halves: a screen sorted
       // by what is wrong must not read "healthy" over a broken half.
