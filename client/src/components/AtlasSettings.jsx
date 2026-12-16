@@ -70,7 +70,7 @@ export function AtlasSettings({ isReadOnly, isAdmin, onNavigate }) {
             ? `Ask in your own words. ${name} reads your records to answer and shows the rows it used${words.agent.ai ? "." : ", once AI is on."}`
             : `${name} answers the questions it already knows, the simpler way.`}</div>
         </div>
-        {words.agent.mayChange && <button type="button" data-testid="settings-atlas-looks-switch" disabled={isReadOnly || busy} onClick={() => setLooks(!words.agent.on)}
+        {words.agent.mayChange && <button type="button" data-testid="settings-atlas-looks-switch" disabled={isReadOnly || busy} title={isReadOnly ? "Your plan is read-only right now" : undefined} onClick={() => setLooks(!words.agent.on)}
           style={{ background: T.white, color: T.ink, border: "1px solid " + T.ink, borderRadius: 9, padding: "10px 18px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{words.agent.on ? "Turn it off" : "Turn it on"}</button>}
       </div>}
       {words && <div style={card} data-testid="settings-atlas-terms">

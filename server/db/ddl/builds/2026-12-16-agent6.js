@@ -3,7 +3,7 @@
 // Additive only. `pool` is part7's DDL session (a short lock_timeout and a retry). No row is written here.
 //
 //   orgs.atlas_agent            TRUE or FALSE when somebody set it; NULL means the default worked out in code
-//                               (server/atlas/agent/settings.js): on for the demos, the staging walk org and Steward's
+//                               (server/atlas/agent/settings.js): on for staging, the demos and Steward's
 //                               own orgs, off for everyone else.
 //   ai_usage.agent_tokens       what the org's Atlas agent used that UTC day, in input-token equivalents, held against
 //                               ATLAS_AGENT_DAILY_TOKENS.

@@ -9,7 +9,7 @@ import { displayDate } from "../../../../shared/displayDate";
 const quiet = { fontSize: 12.5, color: T.ink3, lineHeight: 1.45 };
 const name = { background: "none", border: "none", padding: 0, font: "inherit", fontWeight: 700, color: T.ink, textAlign: "left", cursor: "pointer",
   textDecoration: "underline", textDecorationColor: T.bg3, textUnderlineOffset: 3 };
-const valueOf = f => (f.kind === "money" ? (Number(f.cents) || 0) / 100 : f.kind === "percent" ? f.percent : f.count);
+const valueOf = f => (f.kind === "money" ? (f.cents || 0) / 100 : f.kind === "percent" ? f.percent : f.count);
 
 export function AgentFigures({ figures }) {
   if (!figures || !figures.length) return null;
@@ -28,7 +28,7 @@ export function AgentPeople({ people, onGo }) {
       {people.map(p => <li key={p.donorId} data-testid="atlas-agent-person" data-donor={p.donorId} style={{ fontSize: 13.5, lineHeight: 1.4, color: T.ink }}>
         <button type="button" style={name} onClick={() => onGo({ tab: "donor", donorId: p.donorId })}>{p.name}</button>
         {p.figure && <span data-testid="atlas-agent-largest"> · {p.figure.label}{" "}
-          <Figure variant="inline" kind="money" value={(Number(p.figure.cents) || 0) / 100} label={`${p.name}: largest gift`} source={p.figure.source} figureKey="atlas-agent-largest" why={false} />
+          <Figure variant="inline" kind="money" value={(p.figure.cents || 0) / 100} label={`${p.name}: largest gift`} source={p.figure.source} figureKey="atlas-agent-largest" why={false} />
           {p.figure.on ? ` on ${displayDate(p.figure.on) || p.figure.on}` : ""}</span>}
         {p.reason && <div style={quiet}>{p.reason}</div>}
         {p.detail && <div data-testid="atlas-agent-detail" style={quiet}>{p.detail}</div>}</li>)}

@@ -110,7 +110,7 @@ async function reasons(input, ctx) {
   if (!TOPICS.includes(input.topic)) return err(`topic is one of ${TOPICS.join(", ")}.`);
   const hide = id => ctx.privacy && ctx.privacy.on && ctx.privacy.clientIds.has(id);
   if (input.topic === "giving_change") {
-    const { KINDS } = require("../../reports/movesSource");
+    const { MOVES } = require("../../../shared/numbers/givingMoves");
     const E = require("../../ai/askEngine"), C = await import("../../../shared/askCatalog.js");
     const actx = ctx.ask || (ctx.ask = await E.askContext(ctx.orgId));
     const cur = C.resolvePeriod({ kind: "this_year" }, actx), prev = C.resolveCompare("last_year", cur);
@@ -118,7 +118,7 @@ async function reasons(input, ctx) {
     const [now, then, diff, ...moves] = await Promise.all([
       sourceFigure(ctx, "gifts", { from: span.from, to: span.to }, "money", "Giving this year so far"), sourceFigure(ctx, "gifts", { from: span.prevFrom, to: span.prevTo }, "money", "Same stretch last year"),
       sourceFigure(ctx, "giving-difference", span, "money", "Ahead of or behind last year"),
-      ...Object.keys(KINDS).map(kind => sourceFigure(ctx, "giving-moves", { ...span, kind }, "money", KINDS[kind].label).then(x => x && { kind, ...x }))]);
+      ...Object.keys(MOVES).map(kind => sourceFigure(ctx, "giving-moves", { ...span, kind }, "money", MOVES[kind].label).then(x => x && { kind, ...x }))]);
     if (!now || !then || !diff || moves.some(m => !m)) return err("Giving this year against last couldn't be read.");
     const down = diff.raw.cents < 0;
     const ranked = moves.filter(m => m.raw.totalRows > 0).sort((a, b) => (down ? a.raw.cents - b.raw.cents : b.raw.cents - a.raw.cents));
@@ -187,7 +187,7 @@ async function person(input, ctx) {
   return { result: { ...row, email: d.email || null, employer: d.employer || null, kind: d.kind || null,
     in_household_with: hh.filter(x => !(ctx.privacy && ctx.privacy.on && ctx.privacy.clientIds.has(x.id))).map(x => ({ id: x.id, person: x.name })),
     steward_says: lines.filter(f => !typed.has(f.kind)).map(f => f.line),
-    recent_gifts: (d.gifts || []).filter(g => Number(g.amount) && !g.scheduled).slice(0, 12).map(g => ({ amount: usd(toCents(g.amount)), on: day(g.date), was: ago(String(g.date || "").slice(0, 10), ctx.today), fund: g.fund_name || null, campaign: g.campaign_name || null, thanked: g.thanked === true })),
+    recent_gifts: (d.gifts || []).filter(g => toCents(g.amount) && !g.scheduled).slice(0, 12).map(g => ({ amount: usd(toCents(g.amount)), on: day(g.date), was: ago(String(g.date || "").slice(0, 10), ctx.today), fund: g.fund_name || null, campaign: g.campaign_name || null, thanked: g.thanked === true })),
     about_note: untrusted(held(d.about_them)), timeline: touches.map(i => ({ type: i.type, on: day(i.date), note: untrusted(held(i.note), 400) })) },
     people: [card(row)], facts: facts ? { donorId: d.id, name: d.name } : null };
 }

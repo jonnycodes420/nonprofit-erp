@@ -1,16 +1,15 @@
 // server/atlas/agent/settings.js · AGENT-6 items 1 and 6. WHO HAS THE AGENT, AND WHAT IT MAY SPEND IN A DAY.
 "use strict";
 const { DEMO_ORG_IDS, inferKind } = require("../../orgs/orgKind");
+const { isStaging } = require("../../shared/stagingEnv");
 
-// The staging walk's org (scripts/ops/staging-seed.js).
-const WALK_ORG = "org_stagewalk";
-
-// Unset means: on for the demos, the walk org and Steward's own orgs; off for every other organization, until Steward
+// Unset means: on everywhere on staging (the walk organization is there, and no customer is), and on prod for the demos and
+// Steward's own orgs; off for every other organization, until Steward
 // turns it on there (docs/needs-jonathan/AGENT-6.md says what that waits on).
 async function agentSetting(query, orgId) {
   const [org] = await query("SELECT id, name, org_kind, atlas_agent, stripe_subscription_id, subscription_status FROM orgs WHERE id=?", [orgId]);
   if (!org) return { on: false, set: false, mayTurnOn: false };
-  let byDefault = DEMO_ORG_IDS.includes(org.id) || org.id === WALK_ORG;
+  let byDefault = DEMO_ORG_IDS.includes(org.id) || isStaging();
   if (!byDefault) {
     const users = await query("SELECT email FROM users WHERE org_id=? AND deactivated_at IS NULL", [orgId]);
     // a person's own word for what an org is wins; otherwise "every login is Steward's"
@@ -38,4 +37,4 @@ async function spend(query, orgId, usage) {
 const MODEL = () => process.env.ATLAS_AGENT_MODEL || "claude-sonnet-5-5";
 const BUDGET_LINE = "I've used today's budget for looking things up, so I'm answering the simpler way until midnight UTC.";
 
-module.exports = { agentSetting, tokensLeft, spend, weigh, DAILY_TOKENS, MODEL, BUDGET_LINE, WALK_ORG };
+module.exports = { agentSetting, tokensLeft, spend, weigh, DAILY_TOKENS, MODEL, BUDGET_LINE };

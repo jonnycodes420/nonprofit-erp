@@ -69,7 +69,7 @@ async function compile(filters, ctx) {
       let value = v, shown = v;
       let how = o;
       // "Jessamine" and "Jessamine County" are one county, however the address was placed.
-      if (field === "county" && o !== "blank") { const names = v.split(",").map(x => x.replace(/\s+count(?:y|ies)\b/ig, "").trim()).filter(Boolean); shown = names.join(", "); value = names.flatMap(n => [n, `${n} County`]).join(","); how = "in"; }
+      if (field === "county" && o !== "blank") { const names = v.split(",").map(x => x.replace(/\s+(?:county|counties)\b/ig, "").trim()).filter(Boolean); shown = names.join(", "); value = names.flatMap(n => [n, `${n} County`]).join(","); how = "in"; }
       if (o === "between") { const r = range(v); value = r; shown = d.format === "money" ? `${money(r.from)} and ${money(r.to)}` : `${day(r.from)} and ${day(r.to)}`; }
       else if (d.format === "money") shown = money(v);
       else if (d.format === "date" && DAY.test(v)) shown = day(v);
