@@ -301,46 +301,46 @@ None.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `GET /admin/billing-diagnostic` | `routes/billing.js` | the handler itself |
+| `GET /admin/billing-diagnostic` | `server/billing/adminOps.js` | the handler itself |
 | `GET /admin/close-links` | `server/billing/orders.js` | `server/billing/closeLink.js` CLOSE_PLANS(), planAmountUsd(), planInterval()<br>`server/billing/hubspotClose.js` status()<br>`server/billing/hubspotRoutes.js` listFields()<br>→ `shared/numbers/orgTime.js` |
 | `POST /admin/close-links` | `server/billing/orders.js` | `server/billing/closeMint.js` mintCloseLink() |
-| `GET /admin/data-integrity` | `routes/billing.js` | the handler itself |
-| `POST /admin/data-integrity/fix` | `routes/billing.js` | the handler itself |
-| `POST /admin/debug/sentry-test` | `routes/billing.js` | the handler itself |
+| `GET /admin/data-integrity` | `server/billing/adminOps.js` | the handler itself |
+| `POST /admin/data-integrity/fix` | `server/billing/adminOps.js` | the handler itself |
+| `POST /admin/debug/sentry-test` | `server/billing/adminOps.js` | the handler itself |
 | `POST /admin/hubspot-close/run` | `server/billing/hubspotRoutes.js` | `server/billing/hubspotClose.js` status(), sync() |
-| `POST /admin/jobs/:id/retry` | `routes/billing.js` | `server/jobs/jobQueue.js` retry() |
-| `GET /admin/jobs/failed` | `routes/billing.js` | `server/jobs/jobQueue.js` deadJobs(), refreshHealth() |
+| `POST /admin/jobs/:id/retry` | `server/billing/adminOps.js` | `server/jobs/jobQueue.js` retry() |
+| `GET /admin/jobs/failed` | `server/billing/adminOps.js` | `server/jobs/jobQueue.js` deadJobs(), refreshHealth() |
 | `GET /admin/lost-and-found` | `server/billing/lostAndFound.js` | the handler itself |
-| `GET /admin/metrics` | `routes/billing.js` | `server/orgs/orgKind.js`<br>`shared/numbers/orgTime.js` orgPeriodBounds() |
-| `POST /admin/metrics/target` | `routes/billing.js` | the handler itself |
-| `GET /admin/network/applications` | `routes/billing.js` | the handler itself |
-| `POST /admin/network/applications/:id/decide` | `routes/billing.js` | the handler itself |
-| `POST /admin/network/run-gate-sweep` | `routes/billing.js` | the handler itself |
-| `POST /admin/notifications/retry` | `routes/billing.js` | the handler itself |
-| `GET /admin/observability` | `routes/billing.js` | `server/orgs/orgKind.js` demoOrgSql(), isDemoOrg() |
-| `POST /admin/observability/run-checks` | `routes/billing.js` | the handler itself |
-| `GET /admin/orgs` | `routes/billing.js` | the handler itself |
-| `DELETE /admin/orgs/:id` | `routes/billing.js` | the handler itself |
-| `GET /admin/orgs/:id` | `routes/billing.js` | the handler itself |
-| `POST /admin/orgs/:id/archive` | `routes/billing.js` | the handler itself |
-| `POST /admin/orgs/:id/change-plan` | `routes/billing.js` | `server/billing/pricing.js`<br>→ `shared/numbers/records.js` |
-| `POST /admin/orgs/:id/clear-sample-data` | `routes/billing.js` | `server/onboard/sampleData.js` clearSampleData(), countSampleData()<br>→ `shared/numbers/donorTotals.js` |
-| `POST /admin/orgs/:id/custom-price` | `routes/billing.js` | the handler itself |
-| `POST /admin/orgs/:id/demo` | `routes/billing.js` | `server/orgs/orgKind.js` isDemoOrg() |
-| `POST /admin/orgs/:id/email-switch` | `routes/billing.js` | `server/orgs/orgKind.js` isDemoOrg() |
-| `POST /admin/orgs/:id/extend-trial` | `routes/billing.js` | the handler itself |
-| `POST /admin/orgs/:id/internal-test-price` | `routes/billing.js` | `server/billing/pricing.js`<br>→ `shared/numbers/records.js` |
-| `POST /admin/orgs/:id/kind` | `routes/billing.js` | `server/orgs/orgKind.js` |
-| `GET /admin/orgs/:id/mail` | `routes/billing.js` | the handler itself |
-| `POST /admin/orgs/:id/mail-switches` | `routes/billing.js` | `routes/mailTypes.js` adminTypes()<br>`server/mail/mailPolicy.js` mailSwitches()<br>`server/orgs/orgKind.js` isDemoOrg()<br>→ `shared/numbers/orgTime.js` |
-| `POST /admin/orgs/:id/mail-test` | `routes/billing.js` | the handler itself |
-| `POST /admin/orgs/:id/mark-onboarded` | `routes/billing.js` | the handler itself |
-| `POST /admin/orgs/:id/qbo-sync` | `routes/billing.js` | the handler itself |
-| `POST /admin/orgs/:id/reconcile-subscription` | `routes/billing.js` | `server/billing/billingPlans.js` planFromSubscription()<br>`server/billing/pricing.js` planDisplayName()<br>→ `shared/numbers/records.js` |
-| `GET /admin/orgs/:id/sample-data` | `routes/billing.js` | `server/onboard/sampleData.js` countSampleData()<br>→ `shared/numbers/donorTotals.js` |
-| `POST /admin/orgs/:id/unarchive` | `routes/billing.js` | the handler itself |
-| `POST /admin/reconcile/run` | `routes/billing.js` | the handler itself |
-| `POST /admin/webhook-subscriptions/check` | `routes/billing.js` | the handler itself |
+| `GET /admin/metrics` | `server/billing/adminMetrics.js` | `server/orgs/orgKind.js`<br>`shared/numbers/orgTime.js` orgPeriodBounds() |
+| `POST /admin/metrics/target` | `server/billing/adminMetrics.js` | the handler itself |
+| `GET /admin/network/applications` | `server/billing/adminOps.js` | the handler itself |
+| `POST /admin/network/applications/:id/decide` | `server/billing/adminOps.js` | the handler itself |
+| `POST /admin/network/run-gate-sweep` | `server/billing/adminOps.js` | the handler itself |
+| `POST /admin/notifications/retry` | `server/billing/adminOps.js` | the handler itself |
+| `GET /admin/observability` | `server/billing/adminOps.js` | `server/orgs/orgKind.js` demoOrgSql(), isDemoOrg() |
+| `POST /admin/observability/run-checks` | `server/billing/adminOps.js` | the handler itself |
+| `GET /admin/orgs` | `server/billing/adminOrgs.js` | the handler itself |
+| `DELETE /admin/orgs/:id` | `server/billing/adminOrgs.js` | the handler itself |
+| `GET /admin/orgs/:id` | `server/billing/adminOrgs.js` | the handler itself |
+| `POST /admin/orgs/:id/archive` | `server/billing/adminOrgs.js` | the handler itself |
+| `POST /admin/orgs/:id/change-plan` | `server/billing/adminOrgs.js` | `server/billing/pricing.js`<br>→ `shared/numbers/records.js` |
+| `POST /admin/orgs/:id/clear-sample-data` | `server/billing/adminOrgs.js` | `server/onboard/sampleData.js` clearSampleData(), countSampleData()<br>→ `shared/numbers/donorTotals.js` |
+| `POST /admin/orgs/:id/custom-price` | `server/billing/adminOrgs.js` | the handler itself |
+| `POST /admin/orgs/:id/demo` | `server/billing/adminOrgs.js` | `server/orgs/orgKind.js` isDemoOrg() |
+| `POST /admin/orgs/:id/email-switch` | `server/billing/adminOrgs.js` | `server/orgs/orgKind.js` isDemoOrg() |
+| `POST /admin/orgs/:id/extend-trial` | `server/billing/adminOrgs.js` | the handler itself |
+| `POST /admin/orgs/:id/internal-test-price` | `server/billing/adminOrgs.js` | `server/billing/pricing.js`<br>→ `shared/numbers/records.js` |
+| `POST /admin/orgs/:id/kind` | `server/billing/adminOrgs.js` | `server/orgs/orgKind.js` |
+| `GET /admin/orgs/:id/mail` | `server/billing/adminOrgs.js` | the handler itself |
+| `POST /admin/orgs/:id/mail-switches` | `server/billing/adminOrgs.js` | `routes/mailTypes.js` adminTypes()<br>`server/mail/mailPolicy.js` mailSwitches()<br>`server/orgs/orgKind.js` isDemoOrg()<br>→ `shared/numbers/orgTime.js` |
+| `POST /admin/orgs/:id/mail-test` | `server/billing/adminOrgs.js` | the handler itself |
+| `POST /admin/orgs/:id/mark-onboarded` | `server/billing/adminOrgs.js` | the handler itself |
+| `POST /admin/orgs/:id/qbo-sync` | `server/billing/adminOrgs.js` | the handler itself |
+| `POST /admin/orgs/:id/reconcile-subscription` | `server/billing/adminOrgs.js` | `server/billing/billingPlans.js` planFromSubscription()<br>`server/billing/pricing.js` planDisplayName()<br>→ `shared/numbers/records.js` |
+| `GET /admin/orgs/:id/sample-data` | `server/billing/adminOrgs.js` | `server/onboard/sampleData.js` countSampleData()<br>→ `shared/numbers/donorTotals.js` |
+| `POST /admin/orgs/:id/unarchive` | `server/billing/adminOrgs.js` | the handler itself |
+| `POST /admin/reconcile/run` | `server/billing/adminOps.js` | the handler itself |
+| `POST /admin/webhook-subscriptions/check` | `server/billing/adminOps.js` | the handler itself |
 | `POST /auth/forgot-password` | `server/billing/signIn.js` | `server/shared/publicUrl.js` publicAppUrl() |
 | `POST /auth/invite` | `server/billing/signIn.js` | `server/org/inviteMail.js` sendInvite()<br>`server/org/invites.js` inviteRefusal()<br>`server/org/teamAccess.js` saveOnInvite()<br>`server/shared/contactInputs.js` checkContact()<br>`server/shared/publicUrl.js` publicAppUrl() |
 | `GET /auth/invite/:token` | `server/billing/signIn.js` | the handler itself |

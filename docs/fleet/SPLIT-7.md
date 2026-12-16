@@ -15,6 +15,8 @@ None on purpose. These are the surfaces whose server code moved, by PR:
 - **PR 3, sign-in and an org's plan** (`server/billing/`): signing in and out, a forgotten password, an invite; Settings →
   Billing (status, invoices, the agreement, the record band's move, cancel); the order page a close link opens and the
   sign-in it lands on; the public prices; Lost & Found's form.
+- **PR 4, the super admin's console** (`server/billing/admin*.js`): the org list and one org's page (kind, trial, price, plan,
+  mail switches, sample data), Metrics, and the checks on /ops. The fleet's admin and officer sign-ins do not reach them.
 
 ## Checks
 
@@ -25,6 +27,9 @@ None on purpose. These are the surfaces whose server code moved, by PR:
   signature or card). Right: it loads, with the plan and price the price page named. Then sign in as an admin in
   org_stagewalk, open **Settings → Billing**: plan, price, record count and invoices show as the night before. Off the
   happy path: sign out and sign in with a wrong password; the refusal is one plain sentence, and the right password works.
+- **SPLIT-7-F6 (reads only).** As an admin in org_stagewalk, open `/admin`. Right: what an org's admin saw there the night
+  before (it is the super admin's, so a plain refusal or Home, never a blank page or an error). Then Home, Gifts, Finance
+  and Settings → Billing each load with no error.
 
 ## What could have broken nearby
 
