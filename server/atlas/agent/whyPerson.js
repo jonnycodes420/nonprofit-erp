@@ -17,11 +17,12 @@ const MAX = 3, CHOICES = 4;   // people answered at once, so the line fits whole
 // Words that are never a name on their own. A person called Grant or June still counts when another of their names is said.
 const PLAIN_WORDS = new Set(("why how come what which reason reasons for the any behind made caused explains led did does do is are was were has have had been be isn't isnt hasnt didnt doesnt "
   + "not no never and but or so then than that this these those there with without from into over under about after before since until when while her his him she he they them their our we us you your its "
-  + "giving give gives given gave gift gifts donation donations donate donates donated donating donor donors money amount check cheque pledge pledges paid pay total monthly month months week weeks year years fiscal quarter today now lately recently anymore "
+  + "giving give gives given gave gift gifts donation donations donate donates donated donating donor donors money amount check pledge pledges paid pay total monthly month months week weeks year years fiscal quarter today now lately recently anymore "
   + "stop stops stopped stopping quit leave left lapse lapsed drop dropped dropping down less lower fewer smaller small fall fell change changed more higher bigger larger large increase increased decrease decreased "
   + "much many last late early first second again still only just all some one two three family household person people call email refund refunded refunding cancel cancelled canceled skip skipped miss missed tell show explain know "
   + "grant will may mark bill hope art rose faith grace june april august summer church foundation fund club group company inc llc trust school center society association community bank "
   + "january february march july september october november december sunday monday tuesday wednesday thursday friday saturday steward atlas long young love rich good great new old big best").split(" "));
+PLAIN_WORDS.add("cheque");   // typed by some, never shown
 const flat = s => String(s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[‘’]/g, "'");
 const nameWords = s => flat(s).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
