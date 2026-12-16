@@ -338,8 +338,11 @@ const person = (id, name, f = {}) => q(
           else await new Promise(r => setTimeout(r, 150));
         }
       })().catch(() => {});
-      // Up to 60 s for the worker's build (a busy queue is not this check's subject), then 5 s for the screen.
-      while (performance.now() - a.at < (freshAt == null ? 60000 : freshAt + 5000)) {
+      // Up to 60 s for the worker's build (a busy queue is not this check's subject) and for Home to draw its deck, then
+      // 5 s for the screen. MAIN-FIX (16 Dec, #785's red): the build landed 443 ms after the gift, before Home had drawn,
+      // so the clock ran out with no look at a deck at all. It starts once there are both: a build, and a deck to be old.
+      const since = () => (freshAt == null || !samples.length ? null : Math.max(freshAt, samples[0].t));
+      while (performance.now() - a.at < (since() == null ? 60000 : since() + 5000)) {
         const sc = await screen();
         if (sc) samples.push({ t: performance.now() - a.at, ...sc });
         if (fresh != null && sc && !sc.updating && sc.tabs === fresh) break;
@@ -354,7 +357,7 @@ const person = (id, name, f = {}) => q(
       timings.L5 = shownAt == null ? null : shownAt;
       ok("L5 the gift moved the deck's counts on the server (the check can tell old from new)", moved, { before, fresh, freshAt });
       await check("L5 W-1108-Donors-02X: until the worker's build lands the deck says \"Updating…\", never its old counts as current", lied.length === 0, { lied: lied.slice(0, 2), before, fresh });
-      await check("L5 the fresh counts are on screen within 3 s of the worker's build, with no reload", fresh != null && !last.updating && last.tabs === fresh && shownAt != null && shownAt - freshAt <= 3000, { freshAt, shownAt, last, fresh });
+      await check("L5 the fresh counts are on screen within 3 s of the worker's build, with no reload", fresh != null && !last.updating && last.tabs === fresh && shownAt != null && shownAt - since() <= 3000, { freshAt, drawnAt: samples.length ? samples[0].t : null, shownAt, last, fresh });
     });
   }
 

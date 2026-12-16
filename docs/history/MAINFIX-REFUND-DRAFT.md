@@ -10,3 +10,8 @@ and three gifts in a day: both answered 500 before.
 
 Still open: after such a refund the unsent draft's words can still name the refunded gift (a refund in full does not rewrite
 the draft; only a partial one does, `refundDraft.js`).
+
+**lag1 L5**, red on this PR's first CI run (passed on its retry): the worker's build landed 443 ms after the gift, before Home
+had drawn its moves, so the check's 5 seconds ran out with no look at a deck (`last: {}`). The clock now starts once there are
+both a build and a drawn deck. With the deck's read held 8 s the old check fails the same way and the new one passes; with Home
+stuck on its old deck the new one still fails.
