@@ -40,7 +40,7 @@ async function priorTurns(query, orgId, ids, parse) {
   return { turns: out, lastList };
 }
 
-// { memoId } when the agent answered, { notice } when the budget is spent, else null.
+// { memoId } when the agent answered, { notice } when the budget is spent, { failed } when the model could not be reached, else null.
 // `h`: what routes/atlas.js lends: { query, run, newId, actor, parse, today, gate, get, client, figureDeps, conversation(), log(action), saveAnswer, storeProposal,
 //       proposalLine, draft(person, about), say(line), finish(memoId, timings), screen, onPage, follows }
 async function answer(req, text, h) {
@@ -65,7 +65,7 @@ async function answer(req, text, h) {
     usage = out.usage;
   } catch (e) {
     await recordAiFallback(orgId, "atlas.agent", e).catch(() => {});
-    if (!asksAnyWhy(text)) return null;
+    if (!asksAnyWhy(text)) return { failed: true };
     out = { back: "failed", trace: [] }; usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 };   // a why needs no model: code words it (why.js)
   }
   await spend(h.query, orgId, usage).catch(e => console.error("[atlas agent] tokens:", e.message));
@@ -76,6 +76,8 @@ async function answer(req, text, h) {
     return { usage: record };   // the usual path answers; its first line keeps what this cost
   }
   const r = { ...said, person_ids: said.person_ids || [], figure_refs: said.figure_refs || [] };
+  // "Which gifts came in?" answered from the gifts alone: who gave them is drawn, whether or not the model listed them.
+  if (!r.person_ids.length && ctx.givers && record.tools.every(t => t === "gifts") && !(r.question && String(r.question.ask || "").trim()) && !/\bhow (?:many|much)\b/i.test(text)) r.person_ids = ctx.givers.filter(id => ctx.people.has(id));
   const ans = answerOf(r, ctx, { question: text, scoped: require("../../auth/portfolio").isScoped(req.user) });
   const asking = r.question && String(r.question.ask || "").trim();
   const { items, left } = await proposalOf(r, ctx, { today: h.today, newId: h.newId, draft: h.draft });

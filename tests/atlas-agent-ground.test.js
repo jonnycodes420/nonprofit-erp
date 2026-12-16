@@ -51,6 +51,7 @@ function standIn() {
       const agent = (x.tools || []).some(t => t.name === "find_people");
       if (agent) asked.push(x);
       const step = agent ? script.shift() : null;
+      if (step === "hang") return;   // a call nothing ever answers
       if (step === "fail") { res.statusCode = 400; return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "made up" } })); }
       const uses = step ? [].concat(step(x)) : agent ? [use("hand_back", { reason: "no script" })] : [{ name: ((x.tools || [])[0] || {}).name || "none", input: plain[((x.tools || [])[0] || {}).name] || {} }];
       res.end(JSON.stringify({ id: "msg_x", type: "message", role: "assistant", model: x.model, stop_reason: "tool_use", usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 2000, cache_creation_input_tokens: 0 },
@@ -131,6 +132,18 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     const none = [F("one_gift", "over", "900000"), F("county", "is", "Scott")];
     const b = await ask(tok, "Find me five donors in Scott County who gave over $900,000", [() => find({ filters: none, limit: 5 }), () => reply({ sentence: "No donors match, even before the county filter is applied." })]);
     ok(b.a && /^Nobody on file matches all of that\. Without "one gift over \$900,000", \d+ people match\.$/.test(b.line) && b.a.choices.length === 1, "nobody: it still says which filter to let go", { line: b.line, a: b.a });
+  }
+
+  {
+    // The real model, five runs running: the right count and total, and nobody on a card.
+    const big = T.who(p => p.gifts.some(g => g.date >= "2026-07-01" && g.cents > 200000)), gifts = (o = {}) => use("gifts", { from: "2026-07-01", to: w.today, over: "2000", fund: "", campaign: "", person_id: "", sort: "largest", limit: 10, ...o });
+    const a = await ask(tok, "Which gifts over $2,000 came in this year?", [() => gifts(), () => reply({ sentence: "Here are the gifts." })]);
+    ok(a.a && same(a.a.people.map(p => p.donorId), big) && a.a.people.every(p => /^\$[\d,.]+ on /.test(p.reason)), "which gifts: who gave each is on a card, though the model listed nobody", a.a && a.a.people.map(p => [p.name, p.reason]));
+    const some = await ask(tok, "Which gifts over $2,000 came in this year?", [() => gifts({ limit: 2 }), () => reply({ sentence: "Here are some of the gifts." })]);
+    ok(!some.a || !some.a.people.length, "and not when only some of the gifts were read, which would look like all of them", some.a && some.a.people);
+    process.env.ATLAS_AGENT_CALL_MS = "1500"; const t0 = performance.now();
+    const h = await ask(tok, "Which gifts over $2,000 came in this year?", ["hang", () => gifts(), () => reply({ sentence: "Here are the gifts." })]); delete process.env.ATLAS_AGENT_CALL_MS;
+    ok(h.a && h.a.people.length === big.length && performance.now() - t0 < 12000, "a model call that hangs is dropped and asked again, and the answer still comes", [h.line, performance.now() - t0]);
   }
 
   console.log("§2 a number or a name that isn't in the rows");
@@ -358,6 +371,8 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     ok(f3 && f3.cents === t.between("2026-12-15", "2026-12-15") && f3.period === "Dec 15, 2026" && /refunds taken off/.test(f3.basis), "one day is net of its refund, and says the day", one.a);
     const ruf = await ask(wt, "How much is left on Rufus Tallgrass's pledges?", [() => use("person", { id: t.rufus.id }), () => reply({ sentence: `${money(t.left)} is left.`, person_ids: [t.rufus.id] })]);
     ok(ruf.a && ruf.a.figures.some(f => f.cents === t.left && f.source.key === "pledges-open" && /^As of today/.test(f.period)), "what is left on a person's pledges, opening the pledges", ruf.a || ruf.line);
+    const out = await ask(wt, "How much is left on Rufus Tallgrass's pledges?", ["fail", "fail", "fail"]), heard = (out.req.lines || []).map(l => l.line).join(" ");
+    ok(/couldn't look that up just now/.test(heard) && !/Steward keeps/.test(heard), "with the model out of reach it says it couldn't look, never that Steward doesn't keep it", heard);
     const mon = await ask(wt, "How many monthly donors do we have and how much do they give?", [() => [fig("recurring_donors"), fig("recurring_monthly_value")], x => reply({ sentence: "Here they are.", figure_refs: refs(x) })]), m = mon.a ? mon.a.figures : [];
     ok(m.length === 2 && m[0].count === t.monthly.people && m[1].cents === t.monthly.cents, "the monthly donors are the people whose plans are the money beside them", m);
     const top = await ask(wt, "Who are our top 5 donors?", [() => find({ limit: 5 }), x => reply({ sentence: "Your top five.", person_ids: results(x)[0].people.map(p => p.id) })]);

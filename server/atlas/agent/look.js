@@ -173,9 +173,14 @@ async function gifts(input, ctx) {
   const [sum, n, page] = await Promise.all([sourceFigure(ctx, "gifts", p, "money", "Together"), sourceFigure(ctx, "gifts", { ...p, measure: "count" }, "count", "Gifts"), ctx.get(`/figures/gifts/rows?${qs({ ...params, pageSize: limit })}`)]);
   if (!sum || !n || page.status >= 300) return err("Those gifts couldn't be read.");
   const rows = page.body.rows.filter(r => !(ctx.privacy && ctx.privacy.on && ctx.privacy.clientIds.has(r.donorId)));
+  // Each giver once, with the gifts listed. All of them are kept for the cards when every gift that matched is here.
+  const by = new Map();
+  for (const r of rows.filter(x => x.donorId)) by.set(r.donorId, { name: r.name, said: [...(by.get(r.donorId) || { said: [] }).said, `${usd(toCents(r.amount))} on ${day(r.date)}`] });
+  const people = [...by].map(([donorId, g]) => ({ donorId, name: g.name, records: 1, recordIds: [donorId], reason: g.said.slice(0, 3).join("; ") + (g.said.length > 3 ? `; and ${g.said.length - 3} more` : "") }));
+  ctx.givers = page.body.rows.length === rows.length && Number(page.body.totalRows) === rows.length ? people.map(x => x.donorId) : null;
   return { result: { window: input.from || input.to ? `${day(p.from)} to ${day(p.to)}` : "every gift on file", figures: [n.fig, sum.fig], shown: rows.length,
     gifts: rows.map(r => ({ id: r.donorId, name: r.name, amount: usd(toCents(r.amount)), on: day(r.date), fund: r.detail })) },
-    people: [...new Map(rows.filter(r => r.donorId).map(r => [r.donorId, { donorId: r.donorId, name: r.name, records: 1, recordIds: [r.donorId], reason: `${usd(toCents(r.amount))} on ${day(r.date)}` }])).values()] };
+    people };
 }
 
 // ── person ──────────────────────────────────────────────────────────────────

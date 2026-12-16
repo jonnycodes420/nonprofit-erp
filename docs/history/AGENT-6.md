@@ -34,6 +34,11 @@ The reply is a sentence, the people as cards, figures that open, and at most one
   match 174 people". That was the count without the gift filter; without the contact filter it was 6, and the button said 8,
   counting records. The number check passed it, because 174 was in the result. Code now words that offer, in people, and the
   model is not handed the counts.
+- "Which gifts over $2,000 came in this year?" had the right count and total and showed nobody. When the gifts are the whole
+  answer and all of them were read, code puts who gave them on cards. One stuck model call had made it take 50 seconds; a call
+  is now dropped at 15 and asked again.
+- The eval workspace reached its spending limit mid-run, and Atlas said of a pledge on file "I can't answer that from what
+  Steward keeps". With the model out of reach it now says it couldn't look. The eval stops with "no score" when its key is refused.
 - "Why was Rufus's gift refunded?" was refused as an order to refund. A question that begins with why is looked up first.
 
 **Proved by** `tests/atlas-agent-ground.test.js` (red with the check stubbed, then green), the tenant matrix's probe of every
