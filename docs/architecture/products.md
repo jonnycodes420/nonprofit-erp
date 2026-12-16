@@ -9,7 +9,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 979 | 144 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 982 | 144 |
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 309 | 95 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 295 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 173 | 59 |
@@ -187,7 +187,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `p2p_teams` | Core (3 files) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
 | `payment_recovery_events` | Core (7 files) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
 | `peer_fundraisers` | Core (16 files), Outreach (1 file), Programs (1 file), Atlas (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
-| `platform_payments` | Core (5 files) | Function `money.billing`: Steward's own billing of an org, for /ops |
+| `platform_payments` | Core (6 files) | Function `money.billing`: Steward's own billing of an org, for /ops |
 | `pledge_date_fixes` | Core (1 file) | Signal `pledge.made, pledge.paid, pledge.canceled`: a pledge and its installments; what is owed stays a Core figure (shared/numbers/pledges.js) |
 | `pledge_installments` | Core (13 files), Outreach (4 files), Programs (2 files), Imports (4 files) | Signal `pledge.made, pledge.paid, pledge.canceled`: a pledge and its installments; what is owed stays a Core figure (shared/numbers/pledges.js) |
 | `pledges` | Core (30 files), Outreach (7 files), Programs (2 files), Imports (5 files), Atlas (3 files) | Signal `pledge.made, pledge.paid, pledge.canceled`: a pledge and its installments; what is owed stays a Core figure (shared/numbers/pledges.js) |
@@ -288,7 +288,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `grant_milestones` | Core (5 files), Outreach (3 files), Imports (1 file), Atlas (1 file) | Signal `grant.awarded, grant.due`: a grant was awarded or declined, or something on it is due |
 | `grant_reports` | Core (1 file), Outreach (1 file), Imports (1 file) | Signal `grant.awarded, grant.due`: a grant was awarded or declined, or something on it is due |
 | `grant_spend` | Core (2 files) | Signal `grant.awarded, grant.due`: a grant was awarded or declined, or something on it is due |
-| `grants` | Core (15 files), Money (1 file), Outreach (4 files), Imports (1 file), Atlas (2 files) | Signal `grant.awarded, grant.due`: a grant was awarded or declined, or something on it is due |
+| `grants` | Core (16 files), Money (1 file), Outreach (4 files), Imports (1 file), Atlas (2 files) | Signal `grant.awarded, grant.due`: a grant was awarded or declined, or something on it is due |
 | `membership_levels` | Core (9 files), Money (3 files), Outreach (1 file), Imports (1 file), Atlas (1 file) | Signal `membership.started, membership.lapsed`: a membership began, renewed or ran out |
 | `memberships` | Core (11 files), Money (2 files), Outreach (4 files), Imports (2 files), Atlas (1 file) | Signal `membership.started, membership.lapsed`: a membership began, renewed or ran out |
 | `milestone_drafts` | Core (6 files), Outreach (11 files) | Signal `grant.awarded, grant.due`: a grant was awarded or declined, or something on it is due |
@@ -828,7 +828,6 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `client/src/pages/ops/OnboardStuck.jsx` | Imports |
 | `client/src/pages/setup/StepsBrand.jsx` | Outreach |
 | `middleware/auditTrail.js` | Atlas |
-| `routes/billing.js` | Money, Outreach, Programs, Atlas |
 | `routes/catchUp.js` | Outreach |
 | `routes/dataHealth.js` | Money, Outreach, Programs, Imports, Atlas |
 | `routes/donorList.js` | Programs |
@@ -848,6 +847,9 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `server/admin/shipRoutes.js` | Money |
 | `server/auth/portfolio.js` | Money, Outreach |
 | `server/auth/twoFactor.js` | Outreach |
+| `server/billing/adminMetrics.js` | Money, Programs |
+| `server/billing/adminOps.js` | Money, Outreach, Atlas |
+| `server/billing/adminOrgs.js` | Money, Outreach, Programs |
 | `server/billing/lostAndFound.js` | Money, The marketing site |
 | `server/billing/orders.js` | Money |
 | `server/billing/plans.js` | Money |
@@ -1051,7 +1053,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/admin/gate/`: fleetChecks.js, fleetLedger.js, gateRoutes.js, invariants.js, verification.js
 - `server/ai/`: aiClient.js
 - `server/auth/`: access.js, auth.js, exportGuard.js, orgUsers.js, portfolio.js, portfolioMail.js, portfolioRoutes.js, rateLimitStore.js, roleRules.js, sessionCache.js, sessionCookie.js, supportAccess.js, tabOrg.js, totp.js, twoFactor.js
-- `server/billing/`: lostAndFound.js, orders.js, plans.js, signIn.js
+- `server/billing/`: adminMetrics.js, adminOps.js, adminOrgs.js, lostAndFound.js, orders.js, plans.js, signIn.js
 - `server/boot/`: helpers-1.js, helpers-2.js, helpers-3.js, helpers-4.js, helpers-5.js, helpers-6.js, helpers-7.js, helpers-8.js, helpers-9.js, share.js, steps-1.js, steps-2.js, steps-3.js, steps-4.js
 - `server/connections/`: alertReach.js, asks.js, cards.js, checkNow.js, checks.js, firstRead.js, history.js, honest.js, proof.js, publicList.js, sourcePreview.js, status.js, weekWhy.js
 - `server/dataHealth/`: dataHealth.js, integrity.js, mergeConnections.js, noticeCount.js, pairOwners.js, realValues.js, suggestionRoutes.js, suggestions.js, triggers.js
