@@ -39,7 +39,7 @@ function receiptFacts(imp, verify, tz) {
   lines.push({ key: "setAside", label: "Set aside", value: count(imp.rowsSetAside), sentence: "Rows not written as gifts, each with its reason below." });
 
   // each reason, the check page's own sentence for it (verify.money.gaps), else the receipt's footing
-  const gaps = verify && verify.money && Array.isArray(verify.money.gaps) ? verify.money.gaps : [];
+  const gaps = verify && verify.money && Array.isArray(verify.money.gaps) ? [...verify.money.gaps, ...(verify.money.notMoney || [])] : [];
   const reasons = gaps.map(g => g.sentence).filter(Boolean);
   // the PDF's font has no ✓ or ✗: the words say it instead
   const plain = t => String(t || "").replace(/\s*✓\s*$/, " (balances)").replace(/\s*✗\s*$/, " (does not balance)").replace(/[✓✗]/g, "").trim();

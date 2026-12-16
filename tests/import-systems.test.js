@@ -149,8 +149,12 @@ async function apiLeg(k) {
   }
   // the check page: the file's figures beside Steward's
   const v = imp.importId ? (await api("GET", `/imports/${encodeURIComponent(imp.importId)}/verify`, O.token)).body : null;
-  const footed = !!(v && v.money && (v.money.matches || (v.money.foots && v.money.gaps.length && v.money.gaps.every(g => g.sentence))));
-  ok(`§1 ${k}: the check page reads agree, or names each difference with its rows to the cent`, footed, v && v.money && `${v.money.sentence} ${v.money.gaps.map(g => g.sentence).join(" ")}`.slice(0, 400));
+  // FIX-61: "Your file" is the file's own money, to the cent: it was $599,413.78 over on DonorPerfect (pledges and split
+  // totals added as money), and this check accepted any difference the page could name. Red on main for every file with a pledge.
+  const footed = !!(v && v.money && v.money.matches && v.money.fileCents === key.cents && !v.money.gaps.length);
+  ok(`§1 ${k}: the check page's "Your file" is the file's own ${usd(key.cents)}, and agrees`, footed, v && v.money && `${v.money.sentence} ${v.money.gaps.map(g => g.sentence).join(" ")}`.slice(0, 400));
+  const named = v && v.money ? (v.money.notMoney || []).filter(g => g.bucket === "pledged").reduce((s, g) => s + g.rows, 0) : -1;
+  ok(`§1 ${k}: its ${key.pledges} pledges are named beside the total, not in it`, named === key.pledges, named);
   // the same files again change nothing
   const before = await held(O.id);
   const u2 = (await api("POST", "/sheet-import/understand", O.token, body)).body || {};
@@ -215,8 +219,19 @@ async function browserLeg() {
         await page.waitForSelector('[data-testid="verify-money-sentence"]', { timeout: 60000 });
         const secs = elapsed(t0);
         const sentence = (await page.textContent('[data-testid="verify-money-sentence"]')) || "";
-        const differs = await page.locator('[aria-label="differs"]').count();
-        ok(`§2 ${k}: the check page reads agree (no line differs)`, differs === 0, `${sentence} · ${differs} differ`);
+        const differing = await page.locator('tr:has([aria-label="differs"])').allInnerTexts(), differs = differing.length;
+        ok(`§2 ${k}: the check page reads agree (no line differs)`, differs === 0 && sentence.includes(`Your file: ${usd(key.cents)} `) && sentence.includes("✓"), `${sentence} · ${differs} differ: ${differing.slice(0, 3).join(" / ")}`);
+        // FIX-61: each total opens the gifts behind it
+        if (k === GRADED[0] || k === "donorperfect") {
+          for (const which of ["Your file", "In Steward"]) {
+            await page.locator('[data-testid="verify-open-rows"] span', { hasText: which }).getByRole("button").first().click();
+            const panel = page.locator('[role="dialog"]').last();
+            const text = await panel.getByText(usd(key.cents).replace(/\.00$/, "")).first().textContent({ timeout: 20000 }).catch(() => null);
+            ok(`§2 ${k}: "${which}" opens the gifts behind it, totalling the same`, !!text, (await panel.innerText().catch(() => "")).slice(0, 200));
+            await page.keyboard.press("Escape");
+            await panel.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+          }
+        }
         ok(`§2 ${k}: no error on the page`, errors.length === 0, errors.slice(0, 2).join(" | "));
         BTABLE.push({ k, secs, headline: headline.trim().slice(0, 140), differs, sentence: sentence.trim().slice(0, 140) });
       } finally { await ctx.close(); }
@@ -224,8 +239,26 @@ async function browserLeg() {
   } finally { await browser.close(); }
 }
 
+// §0 FIX-61 · THE DONOR CHECK KNOWS WHICH GIFT A REFUND TOOK BACK. Two gifts of the same amount, the later one refunded:
+// the page took away the first, so its last gift was the refunded one and a perfect file read "differs" whenever one of
+// the ten donors it samples was such a person (1 to 7 in each of these files). Red on main, both ways.
+async function refundedGiftLeg() {
+  const { settleRefunds } = await import("../shared/giftExtras.js");
+  const V = require("../server/onboard/verify"), { fileFacts } = require("../server/onboard/sheetVerify");
+  const gift = (rowId, date, cents) => ({ rowId, personKey: "p", kind: "gift", date, cents, line: Number(rowId.slice(2)) });
+  const gifts = [gift("g:2", "2022-01-02", 25000), gift("g:3", "2021-05-01", 25000), gift("g:4", "2023-05-09", 25000)];
+  const { refunds } = settleRefunds([{ rowId: "g:5", personKey: "p", cents: -25000, date: "2023-05-15", line: 5 }], gifts);
+  const f = fileFacts({ u: { gifts: [...gifts, ...refunds], pledges: [], aside: [], people: [{ key: "p", name: "Orla Finch" }] }, personId: new Map([["p", "d1"]]), dupLines: new Set(), duplicateCents: 0, pledgeCents: 0, installmentCents: 0 });
+  const held = new Map([["d1", { id: "d1", cents: 50000, gifts: 2, last: "2022-01-02" }]]);
+  const now = V.spotCheck({ fileSpot: f.spot, heldByKey: held })[0];
+  ok("§0 a refunded gift is the one the import matched, so the donor check agrees", now.matches && now.file.last === "2022-01-02", now.file);
+  const old = V.spotCheck({ fileSpot: f.spot.map(s => ({ ...s, rows: s.rows.map(({ refunded, ...r }) => r) })), heldByKey: held })[0];
+  ok("§0 ...and on an import stored before Steward kept the match", old.matches, old.file);
+}
+
 (async () => {
   try {
+    await refundedGiftLeg();
     for (const k of GRADED) await apiLeg(k);
     await browserLeg();
   } catch (e) { ok("the suite ran to the end", false, e.stack); }

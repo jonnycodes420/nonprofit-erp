@@ -24,9 +24,18 @@ const reasonWords = r => REASON_WORDS[r] || String(r || "other").replace(/_/g, "
 const gapSentence = g => `${g.rows.toLocaleString("en-US")} ${g.rows === 1 ? "row" : "rows"} ${g.bucket}: ${g.words}, ${fmt(g.cents)}`
   + (g.lines && g.lines.length ? ` (line${g.lines.length === 1 ? "" : "s"} ${g.lines.join(", ")}${g.rows > g.lines.length ? ", …" : ""})` : "") + ".";
 
-// The spreadsheet reader's own gaps (sheetVerify.js), already by row.
+// FIX-61: rows that carry an amount and are not money received. A pledge is a promise; a split gift's main row (DonorPerfect's
+// M) is the sum of the rows under it, which are counted themselves. "Your file" added both to the gifts, so a file
+// holding $6,430,325.26 read $7,029,739.04 and no import of it could ever agree. They are named beside the total, never in it.
+const SPLIT_TOTAL = /^marked "(m|main|split main)" in your file/i;   // how an import made before FIX-61 stored it
+const isNotMoney = g => g.notMoney === true || g.bucket === "pledged" || SPLIT_TOTAL.test(String(g.reason || ""));
+const notMoneyOf = gaps => (gaps || []).filter(isNotMoney);
+const notMoneyCents = gaps => notMoneyOf(gaps).reduce((s, g) => s + n(g.cents), 0);
+
+// The spreadsheet reader's own gaps (sheetVerify.js), already by row. `fileCents`: every amount in the file.
 function moneyFootingFromGaps({ fileCents, gaps = [], heldCents }) {
-  return finish(fileCents, gaps.map(g => ({ ...g, sentence: gapSentence(g) })), heldCents);
+  const said = gaps.map(g => ({ ...g, sentence: gapSentence(g) }));
+  return { ...finish(fileCents == null ? null : fileCents - notMoneyCents(gaps), said.filter(g => !isNotMoney(g)), heldCents), notMoney: said.filter(isNotMoney) };
 }
 
 function moneyFooting({ reconciliation, refusedRows = [], heldCents }) {
@@ -95,6 +104,22 @@ function lines({ file = {}, held = {} }) {
   return { lines: out, byYear, funds };
 }
 
+// FIX-61: the gifts still standing, by the refund each one was matched to when the file was read (sheetVerify.js `refunded`).
+// It used to take away the first gift of the refund's amount, so someone with two $1,000 gifts and the later one refunded
+// read "differs" on a file that had come in perfectly. An import stored before the mark: the latest gift of that amount
+// on or before the refund's day, the importer's own rule (shared/giftExtras.js settleRefunds).
+function keptRows(rows) {
+  const gifts = rows.filter(r => n(r.cents) > 0);
+  if (rows.some(r => "refunded" in r)) return gifts.filter(r => !r.refunded);
+  const out = new Set();
+  for (const r of rows.filter(x => n(x.cents) < 0)) {
+    const g = gifts.filter(k => !out.has(k) && n(k.cents) === -n(r.cents) && (!r.date || !k.date || k.date <= r.date))
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))[0];
+    if (g) out.add(g);
+  }
+  return gifts.filter(g => !out.has(g));
+}
+
 // The 10-donor spot check: the file's rows for each, beside what Steward holds.
 function spotCheck({ fileSpot = [], heldByKey = new Map() }) {
   return fileSpot.slice(0, 10).map(s => {
@@ -102,8 +127,7 @@ function spotCheck({ fileSpot = [], heldByKey = new Map() }) {
     const fileC = rows.reduce((t, r) => t + n(r.cents), 0);
     // IMPORT-12: the file's gifts counted as Steward counts them (money.js GIFT): a refund row is no gift, and a gift
     // refunded in full (a refund row of its whole amount) is no longer one
-    const kept = rows.filter(r => n(r.cents) > 0);
-    for (const r of rows.filter(x => n(x.cents) < 0)) { const i = kept.findIndex(k => n(k.cents) === -n(r.cents)); if (i >= 0) kept.splice(i, 1); }
+    const kept = keptRows(rows);
     const fileLast = kept.map(r => r.date).filter(Boolean).sort().pop() || null;
     const h = heldByKey.get(String(s.key || "").toLowerCase()) || null;
     const heldC = h ? n(h.cents) : 0, heldCount = h ? n(h.gifts) : 0, heldLast = h ? h.last || null : null;
@@ -116,4 +140,4 @@ function spotCheck({ fileSpot = [], heldByKey = new Map() }) {
   });
 }
 
-module.exports = { moneyFooting, moneyFootingFromGaps, lines, spotCheck, reasonWords, fmt };
+module.exports = { notMoneyOf, notMoneyCents, moneyFooting, moneyFootingFromGaps, lines, spotCheck, reasonWords, fmt };

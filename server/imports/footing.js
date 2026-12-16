@@ -89,6 +89,11 @@ function importFooting(row, summary) {
   const dollars = { fileCents: inC, importedCents: importedC, giftCents: madeC, pledgeCents: pledgeC, asideCents: asideC, erroredCents: errC,
     scheduledCents: schedC, importedNowCents: importedC - schedC,
     asideBy: parts.map(([k, v]) => ({ key: k, label: LABEL[k] || k, cents: v })), balanced: inC === importedC + asideC + errC };
+  // FIX-61: the part of it that is money, the check page's "Your file" (server/onboard/verify.js): not a pledge still
+  // to come, not a split gift's total row. Said on the receipt too, so the two figures are never two answers.
+  const V = require("../onboard/verify"), gaps = (s.verifyFile && s.verifyFile.gaps) || [], notMoneyC = V.notMoneyCents(gaps);
+  Object.assign(dollars, { notMoneyCents: notMoneyC, moneyFileCents: inC - notMoneyC,
+    moneySentence: notMoneyC ? `Money in the file ${usd(inC - notMoneyC)}: the ${usd(inC)} less ${V.notMoneyOf(gaps).map(g => `${usd(g.cents)} ${g.words}`).join(" and ")}` : null });
   // The stored columns against the summary's own copy of the same figures.
   const stored = [];
   for (const [k, v] of [["rowsIn", rowsIn], ["giftsCreated", created], ["donorsCreated", n(row.donors_created)], ["rowsSetAside", aside], ["rowsErrored", errored]]) {

@@ -77,7 +77,7 @@ function mount(ctx) {
       canAccept: stateOf(r) === "staged",
       reasonRequired: actingForCustomer(req),
       sentences: {
-        money: "Your file's total is every row in it, read once when the file was opened. In Steward is what this import holds, to the cent.",
+        money: "Your file's total is the money in it, read once when the file was opened: every gift, less its refunds. A pledge not yet given is a promise, so it is listed, not added. In Steward is what this import holds, to the cent.",
         spot: "Ten donors picked at random from the file when it was imported: the file's own rows for each, beside their lifetime, last gift and gift count in Steward.",
       },
     };

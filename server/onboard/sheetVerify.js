@@ -5,6 +5,7 @@
 // The money equation is the reader's own (FIX-52: rows in the file = gifts +
 // pledges + set aside), so the Verify page can say where every dollar went:
 //   file = gift rows + pledges + set-aside rows
+//   (the Verify page's "Your file" leaves out pledges not yet given and split totals, which are not money: verify.js isNotMoney)
 //   held = gifts written (gift rows + paid first years of pledges)
 //   file - held = set aside (by reason, by line) + already in Steward (by line)
 //                 + pledged and not yet given
@@ -17,6 +18,7 @@ function fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, install
   const fileCents = giftRows.reduce((n, g) => n + g.cents, 0) + u.pledges.reduce((n, p) => n + p.pledgeCents, 0) + asideCents;
   const fileGiftCents = allGifts.reduce((n, g) => n + g.cents, 0);
   const byYear = new Map(), byFund = new Map(), byPerson = new Map();
+  const refunded = new Set(allGifts.filter(g => g.kind === "refund" && g.full && g.refundOf).map(g => g.refundOf));   // FIX-61: which gift each full refund took back
   for (const g of allGifts) {
     const y = g.date ? Number(String(g.date).slice(0, 4)) : null;
     if (y) byYear.set(y, (byYear.get(y) || 0) + g.cents);
@@ -26,7 +28,7 @@ function fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, install
     const id = personId.get(g.personKey);
     if (!id) continue;
     if (!byPerson.has(id)) byPerson.set(id, []);
-    byPerson.get(id).push({ date: g.date || null, cents: g.cents, fund: g.fund || null, line: g.line });
+    byPerson.get(id).push({ date: g.date || null, cents: g.cents, fund: g.fund || null, line: g.line, refunded: refunded.has(g.rowId) });
   }
   const names = new Map(u.people.map(p => [personId.get(p.key), p.name || p.email || ""]));
   const ids = [...byPerson.keys()];
@@ -35,9 +37,9 @@ function fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, install
   const reasons = new Map();
   for (const a of u.aside) {
     const r = reasons.get(a.reason) || { reason: a.reason, rows: 0, cents: 0, lines: [] };
-    r.rows++; r.cents += a.cents || 0; if (r.lines.length < 50) r.lines.push(a.line); reasons.set(a.reason, r);
+    r.rows++; r.cents += a.cents || 0; if (r.lines.length < 50) r.lines.push(a.line); if (a.splitTotal) r.notMoney = true; reasons.set(a.reason, r);
   }
-  const gaps = [...reasons.values()].map(r => ({ bucket: "set aside", reason: r.reason, words: r.reason, rows: r.rows, cents: r.cents, lines: r.lines }));
+  const gaps = [...reasons.values()].map(r => ({ bucket: "set aside", reason: r.reason, words: r.notMoney ? `${r.reason}, the total of a split gift whose parts are counted on their own rows` : r.reason, rows: r.rows, cents: r.cents, lines: r.lines, ...(r.notMoney ? { notMoney: true } : {}) }));
   if (dupLines && dupLines.size) gaps.push({ bucket: "already in Steward", reason: "duplicate", words: "already in Steward", rows: dupLines.size,
     cents: duplicateCents, lines: [...dupLines].slice(0, 50).map(k => Number(k.slice(k.lastIndexOf(":") + 1))) });
   const pledgedOpen = Math.max(0, pledgeCents - installmentCents);
