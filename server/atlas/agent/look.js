@@ -243,4 +243,4 @@ async function screen(_input, ctx) {
   return { result: out, people };
 }
 
-module.exports = { figure, reasons, gifts, person, definitions, org, screen, METRICS, PERIODS, GROUPS, TOPICS, PORTFOLIO };
+module.exports = { closed, sourceFigure, figure, reasons, gifts, person, definitions, org, screen, METRICS, PERIODS, GROUPS, TOPICS, PORTFOLIO };

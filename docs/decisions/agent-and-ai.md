@@ -502,7 +502,11 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
   with its rows. People come from the Donors list's own filters (`server/donors/donorList.js`).
 - **Why giving is up or down is worded by code** (`server/atlas/agent/why.js`), from the groups of `givingMoves.js` that foot to
   the difference, each with its people and amount. The number check can't see a cause that holds no number. The model picks
-  who to show and the next step. One about a person, a fund or another year is not this question.
+  who to show and the next step. One about a fund or another year is not this question.
+- **Any "why" about one person or one gift is worded by code too** (`server/atlas/agent/whyPerson.js`): "Steward can't see why;
+  here's what changed.", then what they gave in this stretch and the year before it, each gift with its amount and day, and the
+  difference, each a figure that opens. Who is meant is read from her words against the Donors list. A name that fits two
+  people is a question back to her. It answers the same when the model steps aside or can't be reached.
 - **Every amount says its period and what it counts, on the answer.** Both are written by `server/atlas/agent/basis.js` from
   the figure's own source, never by the model, and name the Finance figure when the number is one Finance prints. An amount in
   the sentence has its figure drawn under it whether or not the model pointed at it.
@@ -517,6 +521,6 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
   customer until Jonathan opens it (`scripts/ops/agent6-atlas-agent.js`). Off, AI off, or past
   `ATLAS_AGENT_DAILY_TOKENS` (500,000 input-token equivalents, about $1 an organization a day), the path before AGENT-6
   answers. The older handlers stay for exactly that.
-- **The gate is the eval:** `gh workflow run nightly-ai.yml --ref <branch> -f suite=agent`. 95 in 100 exact (50 of 52)
+- **The gate is the eval:** `gh workflow run nightly-ai.yml --ref <branch> -f suite=agent`. 95 in 100 exact (52 of 54)
   and every miss safe. Twelve of them ask what Jarvis asked on 16 December of the walk org's own rows (`walk-rows.json`).
   Run it after any change to the prompt, the tools or the model.

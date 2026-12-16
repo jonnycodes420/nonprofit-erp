@@ -537,11 +537,11 @@ module.exports = [
   "giving-difference": {
     label: "Ahead of or behind last year",
     difference: true,
-    params: { from: "date:required", to: "date:required", prevFrom: "date:required", prevTo: "date:required" },
-    sentence: (p, dd) => `Giving ${dd(p.from)} to ${dd(p.to)}, less giving ${dd(p.prevFrom)} to ${dd(p.prevTo)}.`,
+    params: { from: "date:required", to: "date:required", prevFrom: "date:required", prevTo: "date:required", donor: "id" },   // AGENT-6: donor = one person's
+    sentence: (p, dd) => `Giving${p.donor ? " from this person" : ""} ${dd(p.from)} to ${dd(p.to)}, less giving ${dd(p.prevFrom)} to ${dd(p.prevTo)}.`,
     parts: p => [
-      { role: "plus", label: "Giving this year", key: "gifts", params: { from: p.from, to: p.to } },
-      { role: "minus", label: "Same point last year", key: "gifts", params: { from: p.prevFrom, to: p.prevTo } },
+      { role: "plus", label: "Giving this year", key: "gifts", params: { from: p.from, to: p.to, ...(p.donor ? { donor: p.donor } : {}) } },
+      { role: "minus", label: "Same point last year", key: "gifts", params: { from: p.prevFrom, to: p.prevTo, ...(p.donor ? { donor: p.donor } : {}) } },
     ],
   },
 // SPLIT-2 end

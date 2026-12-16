@@ -28,7 +28,10 @@ The reply is a sentence, the people as cards, figures that open, and at most one
 - Jarvis, 16 December, on the walk org: "3 monthly donors" beside $20 a month from one plan (people who merely give about
   monthly were counted); nothing to say what was left on a pledge; two look-ups ranking a person filed twice differently;
   totals with no basis; and a thank-you for "the $24,000 gift" that named no gift. Each is a question in the eval now.
+- The number check can't see a cause: "giving is down because of the economy" holds no number, and only the prompt stopped it.
+  Code now words every why-answer, for the whole organization (`why.js`), and for a person, a family or a gift (`whyPerson.js`).
+- "Why was Rufus's gift refunded?" was refused as an order to refund. A question that begins with why is looked up first.
 
 **Proved by** `tests/atlas-agent-ground.test.js` (red with the check stubbed, then green), the tenant matrix's probe of every
-tool, arch-check `model-states-only-what-it-read` (red on a planted file), and the fifty-two questions in `tests/atlas-eval/`,
+tool, arch-check `model-states-only-what-it-read` (red on a planted file), and the fifty-four questions in `tests/atlas-eval/`,
 whose answers are worked out from the made-up people, never by Steward.

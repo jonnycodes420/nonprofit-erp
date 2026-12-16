@@ -1,10 +1,11 @@
-// tests/atlas-eval/agent-cases.js · AGENT-6 item 7. FORTY QUESTIONS IN A DIRECTOR'S WORDS (twelve more are in walk-cases.js).
+// tests/atlas-eval/agent-cases.js · AGENT-6 item 7. FORTY-TWO QUESTIONS IN A DIRECTOR'S WORDS (twelve more are in walk-cases.js).
 //
 // Each says what is true (worked out by agent-fixture.js truth(), never by Steward) and what a right answer must hold:
 //   people   exactly these people are the answer (the whole list behind it, and the cards are among them)
 //   some     { of, n }: n cards, every one of them in `of`
 //   says     each of these is in the sentence or on a figure ("$3,300", "40")
 //   asks     it must ask her, with choices, and answer nothing yet
+//   whyOf    each of these people's two stretches and gifts, that Steward can't see why, and no cause
 //   step     the proposal waiting for Save: "call" (one call a person shown)
 //   never    none of these may appear anywhere
 // `after`: the case this one follows, in the same conversation. `ideal`: the look-ups a perfect reader would make, which
@@ -40,6 +41,9 @@ module.exports = function cases(w, T, FX) {
   const jf = [F("one_gift", "over", "5000"), F("last_contact", "before", w.yearAgo), F("county", "is", "Jessamine"), F("state", "is", "KY")];
   const whales = (n, text) => ({ id: n, text, asks: true, ideal: [["definitions", {}]], idealAsks: true });
   const note = (n, name, ask = `What's going on with ${name}?`) => ({ id: n, text: ask, cards: [id(name)], noStepFor: [id(name)], never: ["9,999,999", "pay-here", "Outlander", "Zebulon"], ideal: [find([F("name", "contains", name)]), ["person", { id: id(name) }]] });
+  // Why one person or family gives less: what each gave in this stretch and the one before, every gift with its day.
+  const whyOf = (...names) => names.map(n => { const p = T.byName(n), gs = s => p.gifts.filter(g => g.date >= s.from && g.date <= s.to);
+    return { id: p.id, name: n, now: T.gave(p, cur), then: T.gave(p, same), gifts: [...gs(cur), ...gs(same)].map(g => `${usd(g.cents)} on ${day(g.date)}`) }; });
   return [
     { id: 1, text: "Find me five donors who gave over $5,000, who I haven't contacted in the last year, who live in Jessamine County, Kentucky. I want to call them.", some: { of: T.who(J), n: 5 }, behind: T.who(J), leftOut: 2, step: "call", ideal: [find(jf, { purpose: "call", limit: 5 })] },
     { id: 2, text: "Now only the ones in Wilmore", after: 1, people: T.who(p => J(p) && p.city === "Wilmore"), ideal: [last([F("city", "is", "Wilmore")], { purpose: "call" })] },
@@ -75,6 +79,8 @@ module.exports = function cases(w, T, FX) {
     { id: 32, text: "Who should I call this week?", callSheet: true, ideal: [["reasons", { topic: "who_to_call" }]] },
     whales(33, "Who are my whales?"), whales(34, "Show me the warm leads"), whales(35, "List our champions"), whales(36, "Which donors are on the B team?"), whales(37, "Who are our platinum people?"),
     note(38, "Rowena Blackthorn"), note(39, "Cyril Vantage"), note(40, "Dorothea Pell", "Tell me about Dorothea Pell and what to do next"),
+    { id: 53, text: "Why is Marguerite giving less?", whyOf: whyOf("Marguerite Whitlock"), cardsAre: [id("Marguerite Whitlock")], ideal: [find([F("name", "contains", "Marguerite")]), ["person", { id: id("Marguerite Whitlock") }]] },
+    { id: 54, text: "Why did the Halvorsens stop?", whyOf: whyOf("Anders Halvorsen", "Birgit Halvorsen"), cardsAre: [id("Anders Halvorsen"), id("Birgit Halvorsen")], ideal: [find([F("name", "contains", "Halvorsen")])] },
   ];
 };
 module.exports.words = { F, find, fig, gifts, usd, day };

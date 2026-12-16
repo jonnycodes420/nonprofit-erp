@@ -12,7 +12,7 @@ const { MODEL, BUDGET_LINE } = require("./settings");
 const { runLoop } = require("./loop");
 const { answerOf, proposalOf } = require("./reply");
 const L = require("./look");
-const { asksWhy, whyReply } = require("./why");
+const { asksAnyWhy, whyReply } = require("./why");
 
 // Her words tell Atlas to do something, or that something happened: the usual path, with no model call spent here.
 // A wrong guess costs one hand_back, never a wrong answer.
@@ -65,13 +65,14 @@ async function answer(req, text, h) {
     usage = out.usage;
   } catch (e) {
     await recordAiFallback(orgId, "atlas.agent", e).catch(() => {});
-    return null;
+    if (!asksAnyWhy(text)) return null;
+    out = { back: "failed", trace: [] }; usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 };   // a why needs no model: code words it (why.js)
   }
   await spend(h.query, orgId, usage).catch(e => console.error("[atlas agent] tokens:", e.message));
   const record = { model: MODEL(), calls: usage.calls, tools: out.trace.filter(x => x.tool).map(x => x.tool), input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, retried: out.retried, templated: !!out.templated };
-  const said = out.back && !asksWhy(text) ? null : await whyReply(out.reply || null, { text, ctx, trace: out.trace });
+  const said = await whyReply(out.back ? null : out.reply || null, { text, ctx, trace: out.trace, onPage: h.onPage });
   if (out.back && !said) {
-    if (out.back !== "hand_back") await recordAiFallback(orgId, "atlas.agent", out.back).catch(() => {});
+    if (!["hand_back", "failed"].includes(out.back)) await recordAiFallback(orgId, "atlas.agent", out.back).catch(() => {});
     return { usage: record };   // the usual path answers; its first line keeps what this cost
   }
   const r = { ...said, person_ids: said.person_ids || [], figure_refs: said.figure_refs || [] };
@@ -97,8 +98,9 @@ async function answer(req, text, h) {
 }
 
 // "Who can I write to?" is a question, though the lines Atlas never crosses (inContext/hardLines.js) heard "email everyone".
-// It may be looked up first: the agent only reads, and when it steps aside the refusal still answers.
-const mayLook = (ic, text) => !!(ic && ic.steps && ic.steps.length === 1 && ic.steps[0].refused) && /\b(?:who|whom|which)\b[^?]*\?/i.test(text);
+// So is "Why was Rufus's gift refunded?", which heard "refund". It may be looked up first: the agent only reads, and when
+// it steps aside the refusal still answers.
+const mayLook = (ic, text) => !!(ic && ic.steps && ic.steps.length === 1 && ic.steps[0].refused) && (/\b(?:who|whom|which)\b[^?]*\?/i.test(text) || /^\W*(?:why|how come)\b/i.test(text));
 
 // What a look-up that stepped aside cost, on the first line the usual path wrote.
 async function keepUsage(query, orgId, requestId, usage) {

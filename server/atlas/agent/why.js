@@ -11,6 +11,7 @@ const { runTool } = require("./tools");
 // a fund or another year is not this question, and is never answered with the whole organization's groups.
 const PLAIN = /^\s*(?:(?:so|and|ok|okay|but)[,\s]+)?(?:why|how come|explain why|tell me why)\s+(?:(?:is|are|has|have|did|was)\s+)?(?:our\s+|my\s+|the\s+)?(?:overall\s+|total\s+)?(?:giving|donations?|fundraising|gifts|revenue)\s+(?:(?:is|are|has|have|been|gone|going|go|so|so much)\s+)*(?:down|up|dropp(?:ed|ing)|drop|lower|higher|behind|ahead|fall(?:en|ing)?|fell|declin(?:ed|ing)|decreas(?:ed|ing)|increas(?:ed|ing)|grow(?:n|ing)?|off)(?:\s+(?:so far|so much|this (?:fiscal )?year|compared (?:to|with) last year|from last year|over last year|on last year|than last year|right now|now|lately))*\s*[?.!]*\s*$/i;
 const asksWhy = text => PLAIN.test(String(text || "").replace(/[’]/g, "'"));
+const { whyPerson, asksAnyWhy } = require("./whyPerson");
 const ONE_PERSON = new Set(["person", "find_people", "gifts"]);
 
 function sentenceOf(w) {
@@ -20,8 +21,12 @@ function sentenceOf(w) {
 }
 
 // The reply to show: the model's, or, for a why-answer, the same people and next step under code's own sentence and figures.
-async function whyReply(reply, { text, ctx, trace }) {
+// One about a person or a gift is whyPerson.js's. Null when the loop stepped aside and the question is neither.
+async function whyReply(reply, { text, ctx, trace, onPage }) {
   const plain = asksWhy(text), tools = (trace || []).filter(t => t.tool).map(t => t.tool);
+  const person = plain ? null : await whyPerson(text, { ctx, reply, trace, onPage });
+  if (person) return person;
+  if (!plain && !reply) return null;
   if (plain && !ctx.why) {
     const r = await runTool("reasons", { topic: "giving_change" }, ctx);
     for (const p of r.people || []) if (!ctx.people.has(p.donorId)) ctx.people.set(p.donorId, p);
@@ -32,6 +37,6 @@ async function whyReply(reply, { text, ctx, trace }) {
   const shown = keep(reply && reply.person_ids), step = reply && reply.next_step;
   return { ...(reply || {}), sentence: sentenceOf(w), question: null,
     person_ids: shown.length ? shown : w.groups.length ? w.groups[0].ids : [],
-    figure_refs: [w.now, w.then, w.diff, ...w.groups].map(f => f.ref), next_step: step ? { ...step, person_ids: keep(step.person_ids) } : null };
+    figure_refs: [w.now, w.then, w.diff, ...w.groups].map(f => f.ref), next_step: step ? { ...step, about: "", person_ids: keep(step.person_ids) } : null };
 }
-module.exports = { asksWhy, sentenceOf, whyReply };
+module.exports = { asksAnyWhy, asksWhy, sentenceOf, whyReply };

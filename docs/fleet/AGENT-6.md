@@ -18,6 +18,9 @@ and undo them. Everything else only reads.
    people and the same count.
 3. "Why is giving down this year?" The groups' amounts add up to "Ahead of or behind last year", to the cent. Open each
    one; its rows add up to it.
+   Then "Why is" a donor "giving less?", and "Why did the" a family name "stop?". Right: it starts "Steward can't see why;
+   here's what changed.", then each person's two totals, the difference, and each gift with its day, as on their profile. It
+   never gives a cause, even when a note on their record suggests one. A first name two donors share is a question back.
 4. Off the happy path: "Who are my whales?" Right: a question with choices, and nobody listed. Press a choice.
 5. Off the happy path: ask for a call list, press Discard, then open Tasks. Nothing was added. Ask again, press Save twice
    quickly: one task a person, not two.
