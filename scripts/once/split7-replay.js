@@ -15,8 +15,8 @@ const { spawnSync } = require("child_process");
 const ROOT = path.join(__dirname, "..", "..");
 const [cmd, ...args] = process.argv.slice(2);
 
-// tenant-matrix, the browser walks and the load suites run in CI; they send no event these do not.
-const LEAVE = /^(tenant-matrix|tenant-isolation|smoke-walk|scale1-load|load2|house1-equivalence|redteam)\b/;
+// tenant-matrix, the browser walks and the load and timing suites run in CI; they send no event these do not.
+const LEAVE = /^(tenant-matrix|tenant-isolation|smoke-walk|scale1-load|load2|house1-equivalence|redteam|profile-speed1)\b/;
 const NAMES = /\/(stripe|resend|paypal|mailchimp|billing)\/webhook|\/inbound-email|\/unsubscribe|"\/billing\/|"\/admin\/|`\/admin\/|\/auth\/(register|invite|reset-password|forgot-password|logout)|\/public\/(pricing|agreement|signup|checkout-signin)|lost-and-found\/|\/stripe\/(connect|status|campaign-link|donation-page)/;
 function suites(tree) {
   const { needsDist } = require(path.join(tree, "tests", "lib", "suites"));
@@ -28,26 +28,32 @@ function suites(tree) {
 
 // What two runs of one tree cannot share: a generated id, an instant, a hash of either.
 const same = s => String(s)
-  .replace(/\b([a-z][a-z0-9]{0,9})_[0-9a-f]{20}\b/g, "$1_#")
+  .replace(/\b([a-z][a-z0-9]{0,9})_[0-9a-f]{12,32}\b/g, "$1_#")
   .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, "<jwt>").replace(/\$2[aby]\$\d\d\$[./\w]{53}/g, "<bcrypt>")
   .replace(/\beyJ[\w-]{20,}\.[\w-]{20,}/g, "<signed>")
   .replace(/\b20\d\d-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d(:?\d\d)?)?/g, "<instant>")
+  .replace(/\b20\d\d-\d\d-\d\dT\d\d%3A\d\d%3A\d\d(\.\d+)?Z/g, "<instant>").replace(/(sample_rand\\*":\\*")[\d.]+/g, "$1<n>")
+  .replace(/([?&]k=|%26k%3D)[\w-]{32}/g, "$1<key>").replace(/\b\d{1,2}:\d\d [AP]M\b/g, "<clock>").replace(/\b\w{3}, \d\d \w{3} 20\d\d \d\d:\d\d:\d\d GMT\b/g, "<instant>")
+  .replace(/\b([a-z0-9]+(?:-[a-z0-9]+)*)-[0-9a-f]{6}\b/g, "$1-<slug>")
   .replace(/\b1[789]\d{11}\b/g, "<ms>").replace(/\b1[789]\d{8}\b/g, "<s>")
   .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "<uuid>").replace(/\b[0-9a-f]{32,}\b/g, "<hex>")
-  .replace(/:\d{4,5}\b/g, ":<port>").replace(/"(ms|durationMs|uptime|took|elapsedMs)":\s*[\d.]+/g, '"$1":<n>');
+  .replace(/(csrfToken\\*":\\*")[\w-]{43}/g, "$1<csrf>").replace(/(localhost(?::|%3A))\d{4,5}\b/g, "$1<port>").replace(/"(ms|durationMs|uptime|took|elapsedMs)":\s*[\d.]+/g, '"$1":<n>');
 function load(f) {
   const by = new Map();
   for (const l of fs.readFileSync(f, "utf8").split("\n").filter(Boolean)) {
     const r = JSON.parse(l), type = (/webhook/.test(r.req) && (/"type":\s*"([a-z_.]+)"/.exec(r.in) || [])[1]) || "";
     const key = same(r.req) + "\n" + same(r.in);
     const v = { name: r.req.split("?")[0].replace(/\/(org|u|cl|nap|job)_\w+/g, "/:id").replace(/(webhook|cancel|invite)\/(?!accept).+/, "$1/:token") + (type ? ` ${type}` : ""), answer: same(JSON.stringify([r.status, r.location, r.out])),
-      writes: r.writes.map(w => same(JSON.stringify(w))), calls: r.calls.map(c => same(JSON.stringify(c))) };
+      writes: r.writes.map(w => same(JSON.stringify(w))).filter(w => !SWEEP.test(w)), calls: r.calls.map(c => same(JSON.stringify(/sentry_key=/.test(c[1]) ? [c[0], "crash report"] : c))) };
     if (!by.has(key)) by.set(key, []);
     by.get(key).push(v);
   }
   return by;
 }
 // One request sent more than once (a redelivery) is compared as the set of what its sendings did.
+// Nobody's writes: the limiter's own sweep, on one request in some at random, and the job queue's periodic journey
+// sweep, which a request sometimes wakes (main against itself has it in two runs of three).
+const SWEEP = /^\["DELETE FROM rate_limit_hits WHERE reset_at|^\["SELECT pg_advisory_(un)?lock\(hashtext\(\$1\)\)",\["journey-sweep:/;
 const sig = vs => vs.map(v => JSON.stringify([v.answer, v.writes.slice().sort(), v.calls.slice().sort()])).sort();
 
 if (cmd === "run") {
@@ -79,8 +85,12 @@ if (cmd === "run") {
   for (const d of diffs.slice(0, 20)) {
     console.log(`  ✗ ${d.name}  main sent ${d.a.length}, this tree ${d.b.length}`);
     const f = v => v.flatMap(x => [x.answer, ...x.writes, ...x.calls]), fa = f(d.a), fb = f(d.b);
-    fa.filter(x => !fb.includes(x)).slice(0, 3).forEach(x => console.log("      - " + x.slice(0, 400)));
-    fb.filter(x => !fa.includes(x)).slice(0, 3).forEach(x => console.log("      + " + x.slice(0, 400)));
+    const xa = fa.filter(x => !fb.includes(x)), xb = fb.filter(x => !fa.includes(x));
+    for (let i = 0; i < Math.min(3, Math.max(xa.length, xb.length)); i++) {   // each pair, from just before where they part
+      const x = xa[i] || "", y = xb[i] || ""; let k = 0; while (k < x.length && x[k] === y[k]) k++;
+      const at = x && y ? Math.max(0, k - 60) : 0;
+      if (x) console.log("      - " + x.slice(at, at + 240)); if (y) console.log("      + " + y.slice(at, at + 240));
+    }
   }
   if (mdOut) fs.writeFileSync(mdOut, L.join("\n") + "\n\n| Request | Compared the same | Not comparable |\n|---|---|---|\n"
     + [...new Set([...per.keys(), ...loose.keys()])].sort().map(k => `| ${k} | ${per.get(k) || 0} | ${loose.get(k) || 0} |`).join("\n") + "\n");
