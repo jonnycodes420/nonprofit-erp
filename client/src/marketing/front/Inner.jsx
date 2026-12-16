@@ -4,7 +4,7 @@
 // then the statement beside a photo carrying Peter Block's line. How we help: three rows that open
 // into landscapes, then the cards. The Steward way: words around an arch, a scroll story of the five
 // steps, the stewardship path, the product room and a signed pledge. Offerings: the CRM,
-// stewardship and consulting. Portraits stay black and white.
+// stewardship and Executive Partner. Portraits stay black and white.
 import { useEffect, useRef, useState } from "react";
 import { TEAM_FRONT } from "../data/team.js";   // the founder bio lives with the team data
 import { Link } from "react-router-dom";
@@ -53,7 +53,7 @@ export function FrontAbout() {
     <section className="wstate"><div className="wrap" data-rv>
       <div>
         <h1 className="sf">Helping you steward what has been <u>entrusted</u> to you.</h1>
-        <p className="lead">Your relationships, your resources and your time. We serve you through a CRM, stewardship and consulting, so you can fulfill the mission of your organization and go to the next level.</p>
+        <p className="lead">Your relationships, your resources and your time. We serve you through a CRM, stewardship and an Executive Partner, so you can fulfill the mission of your organization and go to the next level.</p>
       </div>
       <div className="pic"><Pic k="swing" alt="A child on a rope swing" sizes="(max-width: 860px) 92vw, 560px" />
         <figure data-quote="book">
@@ -121,13 +121,13 @@ function Today() {
 const ROWS = [
   ["01", "The CRM", "Know who needs you today, and why.", "valley", 18, "c1"],
   ["02", "Stewardship", "We move you in, and we never leave.", "barn", 42, "c5"],
-  ["03", "Consulting", "An outside eye and a plan of your own.", "ridge", 28, "c2"],
+  ["03", "Executive Partner", "A seasoned fundraiser in your corner.", "ridge", 28, "c2"],
 ];
 
 export function FrontHelp() {
   return <>
     <section className="hrows" aria-label="How we help">
-      <h1 className="fd-hide">How we help: the CRM, stewardship and consulting</h1>
+      <h1 className="fd-hide">How we help: the CRM, stewardship and Executive Partner</h1>
       <ol>{ROWS.map(([n, t, line, k, down, go]) => <li key={n}>
         <span className="ph" aria-hidden="true"><Pic k={k} sizes="100vw" style={{ objectPosition: "center " + down + "%" }} /></span>
         <a href={"#" + go} onClick={e => { e.preventDefault(); const c = document.querySelector(".card." + go); if (c) window.scrollTo({ top: c.getBoundingClientRect().top + window.scrollY - 110, behavior: reduce() ? "auto" : "smooth" }); }}>
@@ -205,10 +205,10 @@ export function FrontHelp() {
       </article>
       <article className="card c2" style={{ "--i": 4 }} data-rv>
         <div className="txt">
-          <span className="kick">03 · Consulting</span>
-          <h3 className="sf">Consulting</h3>
-          <p>Consulting that starts by listening, then looks under the hood at how you raise money. When your plan needs more, we bring in experienced voices in fundraising and vision.</p>
-          <ul><li>It starts with an assessment of where you are</li><li>Then a growth plan of your own</li><li>Then six to twelve months walking it with you</li></ul>
+          <span className="kick">03 · Executive Partner</span>
+          <h3 className="sf">Executive Partner</h3>
+          <p>A seasoned fundraiser in your corner, working from your real numbers inside the tool you use every day. Before every conversation, Steward has already pulled who lapsed, who gave more and where the dollars moved. Your partner reads it with you and tells you what to do next.</p>
+          <ul><li><b>Advisory:</b> a strategy session each quarter and a review of your board report</li><li><b>Partner:</b> a monthly strategy call, an appeal calendar and your quarterly board reports</li><li><b>Embedded:</b> everything in Partner, plus hands-on help planning and running your big campaigns</li><li><b>A single project:</b> an appeal plan or a review of your donor file</li></ul>
         </div>
         <div className="vis"><Pic k="ridge" alt="Mountain slopes in evening light" sizes="(max-width: 860px) 100vw, 620px" /></div>
       </article>
