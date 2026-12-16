@@ -72,7 +72,7 @@ async function ledger(query, orgId, year, { plan, channels }) {
   if (last) {
     const all = await channels(last.id), print = all.filter(w => w.same && !w.held && !w.bad).length, late = all.filter(w => !w.same && !w.bad).length, held = all.filter(w => w.same && w.held && !w.bad).length, bad = all.filter(w => w.bad).length;
     const less = [late && `${num(late)} whose gifts changed since`, held && `${num(held)} waiting for a gift's day`, bad && `${num(bad)} made without a required field`].filter(Boolean);
-    files.push({ key: "print", n: print, sentence: `in the print file ("Print every one") of the newest run${less.length ? `: its ${num(all.length)} that stand, less ${less.join(", less ")}` : ", every one of its that stands"}.` });
+    files.push({ key: "print", n: print, sentence: `in the print file ("Print every one") of the newest run${less.length ? `: the ${num(all.length)} of its statements that stand, less ${less.join(", less ")}` : ": every statement of that run that still stands"}.` });
   }
   const x = await PEOPLE.exportRows(query, orgId);
   const on = plan.all.reduce((n, e) => n + e.people.length, 0);

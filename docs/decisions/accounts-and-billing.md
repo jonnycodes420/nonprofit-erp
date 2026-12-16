@@ -4,6 +4,10 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 
 ## Rules
 
+- **A role, a plan and the records count are each named by one function (HONEST-16).** A role: `shared/viewOnly.js roleWord`
+  and `ROLE_LABEL`, on Team, the setup screens, the owner pickers, /admin and the invitation. A plan:
+  `shared/pricing.js planDisplayName` and `planLine`. Records: `shared/numbers/records.js`, with its sentence, and
+  `recordsGap.js` says how it differs from the Donors tab. A screen never keeps its own list.
 - **ACCESS-4 (2026-11-29). What the Team table says is what the server does.** `server/auth/roleRules.js`,
   run in `requireAuth` after the route matched: every `/billing` route is an admin's except the chrome's two reads
   (`/billing/status`, `/billing/donor-band`), which a non-admin gets cut to the banners' state (no price, records,

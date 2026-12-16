@@ -23,7 +23,7 @@ async function leftOutOf(query, orgId, lapsedSql) {
             COUNT(*) FILTER (WHERE ${ON_FILE_ID("m.donor_id")} AND (m.status = 'renewed' OR (m.status = 'lapsed' AND NOT (${lapsedSql}))))::int AS earlier
        FROM memberships m WHERE m.org_id = ?`, [orgId]);
   const { trash = 0, trash_active: act = 0, earlier = 0 } = r || {}, parts = [];
-  if (trash) parts.push(`${trash} ${trash === 1 ? "membership belongs" : "memberships belong"} to people in the Trash${act ? ` (${act} active)` : ""}, so ${trash === 1 ? "it isn't" : "they aren't"} counted or listed until the person is restored.`);
+  if (trash) parts.push(`${trash} ${trash === 1 ? "membership belongs to someone" : "memberships belong to people"} in the Trash${act && trash > 1 ? ` (${act} active)` : ""}, so ${trash === 1 ? "it isn't" : "they aren't"} counted or listed until the person is restored.`);
   if (earlier) parts.push(`The list with no status chosen also shows ${earlier} earlier ${earlier === 1 ? "term" : "terms"} of someone's, renewed or followed by another, which the four counts leave out.`);
   return { sentence: parts.join(" "), trash, earlier };
 }
