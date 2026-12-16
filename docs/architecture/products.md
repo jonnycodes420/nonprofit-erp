@@ -9,7 +9,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1008 | 144 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1009 | 144 |
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 312 | 95 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 298 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 173 | 59 |
@@ -224,7 +224,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `digest_sends` | Core (2 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
 | `email_log` | Core (2 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
 | `email_marketing_activity` | Core (2 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
-| `email_marketing_campaigns` | Core (3 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
+| `email_marketing_campaigns` | Core (4 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
 | `email_marketing_connections` | Core (4 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
 | `email_suppressions` | Core (7 files), Imports (3 files), Atlas (1 file) | Signal `email.refused`: an address that may not be mailed |
 | `email_templates` | Core (2 files), Money (1 file), Atlas (1 file) | Signal `thanks.sent`: a person was thanked, by whom and how |
@@ -863,6 +863,7 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `server/connections/asks.js` | Money, Outreach |
 | `server/connections/cards.js` | Money, Outreach, Imports |
 | `server/connections/checks.js` | Money, Outreach |
+| `server/connections/emailMoved.js` | Outreach |
 | `server/connections/honest.js` | Money |
 | `server/connections/proof.js` | Money |
 | `server/connections/publicList.js` | Money |
@@ -1060,7 +1061,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/auth/`: access.js, auth.js, exportGuard.js, orgUsers.js, portfolio.js, portfolioMail.js, portfolioRoutes.js, rateLimitStore.js, roleRules.js, sessionCache.js, sessionCookie.js, supportAccess.js, tabOrg.js, totp.js, twoFactor.js
 - `server/billing/`: adminMetrics.js, adminOps.js, adminOrgs.js, lostAndFound.js, orders.js, plans.js, signIn.js
 - `server/boot/`: helpers-1.js, helpers-2.js, helpers-3.js, helpers-4.js, helpers-5.js, helpers-6.js, helpers-7.js, helpers-8.js, helpers-9.js, share.js, steps-1.js, steps-2.js, steps-3.js, steps-4.js
-- `server/connections/`: alertReach.js, asks.js, cardFacts.js, cards.js, checkNow.js, checks.js, firstRead.js, history.js, honest.js, proof.js, publicList.js, sameGift.js, sameGiftAnswers.js, sameGiftFile.js, setup.js, sourcePreview.js, sourceRefunds.js, status.js, stripeSameGift.js, weekWhy.js
+- `server/connections/`: alertReach.js, asks.js, cardFacts.js, cards.js, checkNow.js, checks.js, emailMoved.js, firstRead.js, history.js, honest.js, proof.js, publicList.js, sameGift.js, sameGiftAnswers.js, sameGiftFile.js, setup.js, sourcePreview.js, sourceRefunds.js, status.js, stripeSameGift.js, weekWhy.js
 - `server/dataHealth/`: dataHealth.js, integrity.js, mergeConnections.js, noticeCount.js, pairOwners.js, realValues.js, suggestionRoutes.js, suggestions.js, triggers.js
 - `server/db/`: jobActor.js, list5Indexes.js, pool.js, query.js, race1Indexes.js, scale4Indexes.js, schema.js, schemaHash.js, schemaSources.js, seed.js, sql.js
 - `server/db/ddl/`: access2.js, asks1.js, asks2.js, atlas8.js, book1.js, builds.js, close1.js, connect1.js, edit2.js, flows11.js, flows19.js, flows8.js, gifts3.js, landing6.js, ledger3.js, members3.js, money3thanks.js, nav1menu.js, numbers6.js, onboard1.js, onboard2.js, onboard3.js, onboard4.js, onboard4b.js, onboard5.js, order1.js, order2.js, order4.js, order5.js, part1.js, part2.js, part3.js, part4.js, part5.js, part6.js, part7.js, polish11.js, polish9.js, quickadd1.js, receipts1.js, safe2.js, safe3.js, safe4.js, sales1.js, sales1b.js, sales2.js, sales2b.js, sales3.js, sales3b.js, sales4.js, sends2.js, thanks1.js, touch1.js, truth6.js, undo1.js, vol3.js, wealth1.js

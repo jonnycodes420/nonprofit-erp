@@ -44,8 +44,9 @@ function disconnectOf(card) {
 function lastOf(card, act, stamp) {
   const at = card.proof && card.proof.last ? card.proof.last.at : null;
   if (!at) return null;
-  const count = card.kind === "email_marketing" ? Number(card.lastUpdatedCount) || 0 : card.kind === "bookkeeping" ? (card.lastSentCount ?? null) : act ? act.lastN : null;
-  const [one, many] = card.kind === "email_marketing" ? ["record updated", "records updated"] : card.kind === "bookkeeping" ? ["gift sent", "gifts sent"]
+  if (card.kind === "email_marketing") { const m = card.lastMoved; return m ? { at: m.at, count: m.count, words: `${n(m.count)} ${m.count === 1 ? m.one : m.many} ${stamp(m.at)}` } : null; }
+  const count = card.kind === "bookkeeping" ? (card.lastSentCount ?? null) : act ? act.lastN : null;
+  const [one, many] = card.kind === "bookkeeping" ? ["gift sent", "gifts sent"]
     : card.kind === "own_stripe" && !(act && act.history) ? ["gift taken", "gifts taken"] : ["gift read", "gifts read"];
   return { at, count, words: count == null ? stamp(at) : `${n(count)} ${count === 1 ? one : many} ${stamp(at)}` };
 }

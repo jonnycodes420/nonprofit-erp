@@ -26,6 +26,8 @@
 //   §7 With adding on, only an eligible person is offered, never one who asked
 //      to stop.
 //   §8 The card reads healthy with a last read time.
+//   §9 CONNECT-5: the card says Moving only for something that moved; a read that
+//      brought nothing back is "Set up, nothing has moved yet".
 //
 // HOW IT GOES RED: read only the first page of unsubscribes (§1); leave
 // pullActivity's early return for Constant Contact in place (§4); create a
@@ -182,11 +184,20 @@ async function run({ ok, login, api, q, ccPort }) {
     ok("CC §4 one line on Christine's timeline", first.length === 1 && /Opened October letter, clicked/.test(first[0].note), JSON.stringify(first));
     ok("CC §4 David's opt-out in the campaign report is Steward's opt-out", await sup(E("david")) === 1);
 
+    // §9, CONNECT-5: "Moving" is something that moved, with its count and day. A read that brought nothing is not that.
+    const shapeNow = async t => ((((await api("GET", "/connections", t)).body.cards || []).find(c => c.id === "email:constantcontact")) || {}).shape || {};
+    const moved1 = await shapeNow(tok);
+    ok("CC §9 people were updated: Moving, with how many", moved1.state === "moving" && moved1.last && moved1.last.count === r.body.updated && r.body.updated > 0, JSON.stringify(moved1));
+
     // §5
+    const beforeSecond = new Date().toISOString();   // the real clock: the server stamps rows with it
     const r2 = await api("POST", "/email-marketing/constantcontact/sync", tok);
     ok("CC §5 a second read succeeds", r2.status === 200, `${r2.status}`);
     ok("CC §5 …adds no second timeline line", (await lines()).length === 1);
     ok("CC §5 …and updates no record", r2.body.updated === 0, JSON.stringify(r2.body));
+    const moved2 = await shapeNow(tok);
+    ok("CC §9 a read that changes nothing leaves the last real movement on the card, not '0 records'",
+      moved2.state === "moving" && moved2.last && moved2.last.count > 0 && new Date(moved2.last.at).toISOString() < beforeSecond, JSON.stringify(moved2));
 
     // §6
     const writes = seen.requests.filter(x => x.method !== "GET");
@@ -210,6 +221,15 @@ async function run({ ok, login, api, q, ccPort }) {
     const card = cards.find(c => c.id === "email:constantcontact");
     ok("CC §8 the card reads healthy", card && card.status === "healthy", JSON.stringify(card && { status: card.status, sentence: card.sentence }));
     ok("CC §8 …with a last read time", !!(card && card.lastSyncedAt));
+
+    // §9, the walk's own case: connected, read this morning, and nothing has ever come through it.
+    await q("DELETE FROM email_marketing_activity WHERE org_id=$1", [ORG]);
+    await q("DELETE FROM email_marketing_campaigns WHERE org_id=$1", [ORG]);
+    await q("DELETE FROM interactions WHERE org_id=$1", [ORG]);
+    await q("UPDATE email_marketing_connections SET last_synced_at=NOW(), last_updated_count=0, last_pushed_count=0 WHERE org_id=$1", [ORG]);
+    const never = await shapeNow(tok2);
+    ok("CC §9 read, and nothing ever moved: 'Set up, nothing has moved yet', never Moving", never.state === "set_up" && never.label === "Set up, nothing has moved yet" && !never.last, JSON.stringify(never));
+    ok("CC §9 …and it says what is missing", /Nothing has been sent from it yet/.test(never.sentence || ""), never.sentence);
   } finally {
     await reset(q);
     await new Promise(r => srv.close(r));
