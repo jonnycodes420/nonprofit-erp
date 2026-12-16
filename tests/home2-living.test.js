@@ -149,6 +149,9 @@ const lead = async (tok, iso) => {
       const r = await fetch(BASE + "/home/lead/dismiss", { method: "POST", headers: { Authorization: "Bearer " + dir, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "season", key: `season:camp_h2_ye` }) });
       ok(`§6 Not now #${i + 1} is accepted`, r.status === 200, r.status);
     }
+    // The route stamps the real clock and Home counts the last 90 days before the day it is read for. From 16 December DAY3 is a
+    // year off, so the three are dated two days before DAY3, whatever day the suite runs.
+    await q(`UPDATE home_lead_dismissals SET created_at=$1 WHERE org_id=$2 AND user_id=$3`, [at(`${Y}-12-13`, "09:00"), ORG, DIR]);
     const d3b = await lead(dir, at(DAY3, "08:10")), o3b = await lead(off, at(DAY3, "08:10"));
     ok("§6 the kind ranks lower for that person", d3b.score("season") < before, { before, after: d3b.score("season"), lead: d3b.kinds });
     ok("§6 and not for anybody else", o3b.score("season") === offBefore && o3b.kinds[0] === "season", { offBefore, after: o3b.score("season") });
