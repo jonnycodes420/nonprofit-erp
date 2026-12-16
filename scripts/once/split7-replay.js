@@ -51,6 +51,7 @@ function load(f) {
 const sig = vs => vs.map(v => JSON.stringify([v.answer, v.writes.slice().sort(), v.calls.slice().sort()])).sort();
 
 if (cmd === "run") {
+  for (const k of ["BASE", "DATABASE_URL", "PGHOST"]) if (process.env[k] && !/localhost|127\.0\.0\.1/.test(process.env[k])) { console.error(`Refused: ${k} is not on this machine, and this runs suites that write.`); process.exit(2); }
   const tree = path.resolve(args[0]), out = path.resolve(args[1]), list = args.length > 2 ? args.slice(2) : suites(ROOT);
   fs.rmSync(out, { force: true });
   console.log(`${list.length} suites on ${tree}`);
