@@ -152,7 +152,8 @@ const SHELLS0 = new Set(["server.js", "db.js", "client/src/components/DonorProfi
 // are not capped here: like any file, each may grow to 1,500 lines (big-files).
 // SPLIT-5: shared/importShape.js is an index now; its code is in shared/importShape/, one part per job
 // (and one per source system in systems/), each up to 1,500 lines; shared/sheetRead.js and shared/sheetRead/ the same.
-const SHELLS = { has: f => SHELLS0.has(f) || f === "routes/give.js" || f === "routes/finance.js" || f === "shared/importShape.js" || f === "shared/sheetRead.js" };
+// SPLIT-7: routes/webhooks.js only shrinks too; its routes are in server/webhooks/, one module per provider.
+const SHELLS = { has: f => SHELLS0.has(f) || f === "routes/webhooks.js" || f === "routes/give.js" || f === "routes/finance.js" || f === "shared/importShape.js" || f === "shared/sheetRead.js" };
 
 // SPLIT-2 · A WRITE NOBODY ELSE SEES. server.js's statements live in
 // server/boot/, and each module reads another's names through its own copy,
@@ -357,7 +358,7 @@ const CHECKS = {
     worse: (key, now) => `${key}: ${now} write(s) not followed by __share({ name }); every other module keeps the old value (see server/boot/share.js)`,
   },
   "split-shells": {
-    what: "the files SPLIT-2 cut down to a shell (each capped at the size the split left it), part7.js (RULES-1), routes/give.js (SPLIT-3), routes/finance.js (SPLIT-4), shared/importShape.js and shared/sheetRead.js (SPLIT-5)",
+    what: "the files SPLIT-2 cut down to a shell (each capped at the size the split left it), part7.js (RULES-1), routes/give.js (SPLIT-3), routes/finance.js (SPLIT-4), shared/importShape.js and shared/sheetRead.js (SPLIT-5), routes/webhooks.js (SPLIT-7)",
     measure: files => Object.fromEntries(files.filter(f => SHELLS.has(f)).map(f => [f, lineCount(f)])),
     worse: (key, now, base) => base == null ? `${key} has no cap in the baseline`
       : now > base ? `${key} grew to ${now} lines (cap ${base}); put the new code in its parts` : null,

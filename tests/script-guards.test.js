@@ -340,6 +340,9 @@ const SELF_REFUSING = [
   // SPLIT-5 — imports every fixture into two LOCAL servers (main's and the branch's) and compares them, and the
   // preload that gives both servers the same random ids.
   "split5-import-diff", "split5-same-ids",
+  // SPLIT-7 — runs the suites that send a webhook or a billing request on main and on the branch, on LOCAL databases,
+  // and compares what each request did; the recorder is the preload that writes it down.
+  "split7-replay", "split7-record",
   // BUILD-75 B.1 — the route-inventory walker. BOOTS server.js (schema init
   // runs), so it hard-refuses any non-loopback DATABASE_URL outright.
   "build75-route-inventory", "seed-loadtest",

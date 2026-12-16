@@ -334,7 +334,7 @@ async function fixtures() {
     ok("reset: the same answer either way", JSON.stringify([fa.status, fa.body]) === JSON.stringify([fb.status, fb.body]), { fa: fa.body, fb: fb.body });
     ok("…in a similar time (within 250 ms)", Math.abs(fa.ms - fb.ms) < 250, { known: fa.ms, unknown: fb.ms });
 
-    const wh = fs.readFileSync(path.join(__dirname, "..", "routes", "webhooks.js"), "utf8");
+    const wh = require("../scripts/lib/readSource").splitText("routes/webhooks.js");   // SPLIT-7: its routes live in server/webhooks/
     const mc = wh.slice(wh.indexOf('app.post("/mailchimp/webhook/:secret"'), wh.indexOf('app.post("/mailchimp/webhook/:secret"') + 2500);
     ok("the Mailchimp webhook secret is compared with timingSafeEqual, not matched as a plain string",
       /timingSafeEqual/.test(mc) && !/WHERE webhook_secret=\?/.test(mc), mc.slice(0, 120));

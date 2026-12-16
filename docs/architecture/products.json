@@ -84,6 +84,7 @@
     "server/thanks/": "outreach",
     "server/volunteers/": "programs",
     "server/wealth/": "programs",
+    "server/webhooks/": "core",
     "shared/help/": "atlas",
     "shared/importShape/": "imports",
     "shared/numbers/": "core",
