@@ -253,6 +253,8 @@ const BARE_GIFT = /(?:\b(?:g|g2|gi|gx|gf|gm|gu|gt|gn|gc|ng|og|bg|al|x|gifts)|\$\
 const bareGift = l => BARE_GIFT.test(l) || (/\b(?:FROM|JOIN|UPDATE)\s+gifts\b/i.test(l) && /(?<![.\w])amount\s*>\s*0\b/.test(l));
 const countBareGift = f => read(f).split("\n").filter(l => !isCommentLine(l) && bareGift(l)).length;
 const SILENT = require("./silent-downloads");   // HOUSE-2 item 3
+// PRODUCTS-1 · SIX PRODUCTS ON ONE CORE (docs/architecture/products.json). A tree with no map (a planted one) has no products.
+const PRODUCTS = require("./products"), PRODUCT_MAP = PRODUCTS.loadMap(ROOT);
 // HOUSE-2 item 5 · THE CENSUS LISTS EVERY FIGURE MODULE (shared/numberCensus.js FIGURE_MODULES), and nothing that is gone.
 const CENSUS = "shared/numberCensus.js";
 const isFigureModule = f => /^(?:shared|server)\/numbers\/[^/]+\.js$/.test(f) && f !== "shared/numbers/index.js";
@@ -430,6 +432,12 @@ const CHECKS = {
     worse: (key, now) => now === 2 ? `${key} is in the census but not in the tree; take its line out of shared/numberCensus.js`
       : `${key} is not in the census; check shared/numberCensus.js for a module that already answers it, then add a line in this PR`,
   },
+  // PRODUCTS-1: a product never reads another product's tables or internals; it goes through Core. Keyed "<file> > <what>".
+  "cross-product": {
+    what: "a module importing another product's module, or SQL in one product naming another product's table (docs/architecture/products.md)",
+    measure: files => PRODUCT_MAP ? PRODUCTS.counts(files, read, PRODUCT_MAP) : {},
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} crossing(s) (baseline ${base || 0}); read it through a Core function, or have its product write a signal. node scripts/ci/products.js --list ${key.split(" > ")[0]} lists them` : null,
+  },
   "big-images": {
     what: `committed images over ${IMAGE_MAX / 1024} KB outside client/src/assets/ and assets/ (a hard rule)`,
     hard: true,
@@ -448,16 +456,23 @@ for (const [name, c] of Object.entries(CHECKS)) {
   let base = c.hard ? {} : (fs.existsSync(bPath) ? JSON.parse(fs.readFileSync(bPath, "utf8")).counts : null);
   if (base == null && INIT) base = { ...now };   // the first baseline is today, once
   if (base == null) { out.push(`  ✗ ${name}: no baseline at ${path.relative(ROOT, bPath)}`); failed++; continue; }
-  if (MOVED && UPDATE && !c.hard && name !== "big-files" && name !== "split-shells" && base[MOVED]) {
+  // A check's keys are files, or "<file> > <what>" (cross-product); each <what> is handed over on its own.
+  const movedKeys = MOVED && UPDATE && !c.hard && name !== "big-files" && name !== "split-shells" ? Object.keys(base).filter(k => k === MOVED || k.startsWith(MOVED + " > ")) : [];
+  if (movedKeys.length) {
     // what left the moved file is exactly what the new files hold, or nothing moves
-    const left = base[MOVED] - (now[MOVED] || 0);
-    const fresh = Object.keys(now).filter(k => !(k in base));
-    const got = fresh.reduce((n, k) => n + now[k], 0);
-    if (got !== left) { out.push(`  ✗ ${name}: ${left} line(s) left ${MOVED} but the new files hold ${got}; not moved`); failed++; continue; }
+    const gone = base;
+    let wrong = false;
     base = { ...base };
-    for (const k of fresh) base[k] = now[k];
-    if (now[MOVED]) base[MOVED] = now[MOVED]; else delete base[MOVED];
-    out.push(`  → ${name}: ${MOVED}'s ${left} line(s) moved to ${fresh.length} file(s)`);
+    for (const key of movedKeys) {
+      const what = key.slice(MOVED.length), left = gone[key] - (now[key] || 0);
+      const fresh = Object.keys(now).filter(k => !(k in gone) && (what ? k.endsWith(what) : true));
+      const got = fresh.reduce((n, k) => n + now[k], 0);
+      if (got !== left) { out.push(`  ✗ ${name}: ${left} line(s) left ${key} but the new files hold ${got}; not moved`); wrong = true; continue; }
+      for (const k of fresh) base[k] = now[k];
+      if (now[key]) base[key] = now[key]; else delete base[key];
+      out.push(`  → ${name}: ${key}'s ${left} line(s) moved to ${fresh.length} file(s)`);
+    }
+    if (wrong) { failed++; continue; }
   }
   const bad = Object.keys(now).map(k => c.worse(k, now[k], base[k])).filter(Boolean);
   const total = o => Object.values(o).reduce((s, n) => s + n, 0);
@@ -467,7 +482,7 @@ for (const [name, c] of Object.entries(CHECKS)) {
     for (const b of bad) out.push(`      ${b}`);
   } else {
     const lower = Object.keys(base).filter(k => (now[k] || 0) < base[k]).length;
-    out.push(`  ✓ ${name}: ${c.hard ? "none" : `${Object.keys(now).length} file(s), ${name === "big-files" || name === "scripts-root" ? "" : total(now) + (name === "real-clock" ? " read(s), " : " line(s), ")}within the baseline`}${lower ? ` (${lower} below it: run --update to lower it)` : ""}`);
+    out.push(`  ✓ ${name}: ${c.hard ? "none" : `${Object.keys(now).length} ${name === "cross-product" ? "file-and-target pair(s)" : "file(s)"}, ${name === "big-files" || name === "scripts-root" ? "" : total(now) + (name === "real-clock" ? " read(s), " : " line(s), ")}within the baseline`}${lower ? ` (${lower} below it: run --update to lower it)` : ""}`);
   }
   if (UPDATE && !c.hard && !bad.length) {
     // Only ever down: each key keeps the lower of its baseline and today, and a
