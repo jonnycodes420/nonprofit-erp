@@ -116,6 +116,23 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     ok(c.a && c.a.people.length === 1 && c.a.choices.some(o => /^Without "in Scott County": \d+ people$/.test(o.label)), "too few: it offers to let go of one filter, by name, with how many that gives", c.a);
   }
 
+  {
+    // Staging, 16 December: the model put one filter's count beside the other filter's name ("dropping the contact
+    // condition would match 174"; that was without the gift filter). Code words the offer, in people, and the model never sees the counts.
+    const few = [F("one_gift", "over", "1000"), F("last_contact", "before", w.yearAgo), F("county", "is", "Scott")];
+    const n = async fs => { const r = await ask(tok, "who", [() => find({ filters: fs, limit: 50 }), x => reply({ sentence: "Here they are.", person_ids: results(x)[0].people.map(p => p.id) })]); return r.a ? r.a.count : 0; };
+    const without = { '"one gift over $1,000"': await n(few.slice(1)), [`"no contact since ${day(w.yearAgo)}"`]: await n([few[0], few[2]]), '"in Scott County"': await n(few.slice(0, 2)) };
+    const right = (line, a) => { const said = [...line.matchAll(/[Ww]ithout ("[^"]+"), ([\d,]+) (?:person|people)/g)]; return said.length > 0 && said.every(([, f, c]) => without[f] === Number(c)) && a.choices.every(o => { const m = /^Without ("[^"]+"): ([\d,]+)/.exec(o.label); return m && without[m[1]] === Number(m[2]); }); };
+    let seen = "";
+    const a = await ask(tok, "Find me five donors in Scott County who gave over $1,000 and I haven't contacted", [() => find({ filters: few, limit: 5 }),
+      x => { seen = JSON.stringify(results(x)[0]); return reply({ sentence: "Only 1 person matches. Dropping the contact condition would add the most, so I can widen the search that way.", person_ids: results(x)[0].people.map(p => p.id) }); }]);
+    ok(a.a && right(a.line, a.a) && !/contact condition|widen/i.test(a.line) && /^Only 1 person matches\./.test(a.line), "too few: code says what each filter let go would give, and the model's own version is gone", { line: a.line, without, choices: a.a && a.a.choices });
+    ok(!/would_match|is_dropped/.test(seen), "and the model is never handed those counts", seen.slice(0, 400));
+    const none = [F("one_gift", "over", "900000"), F("county", "is", "Scott")];
+    const b = await ask(tok, "Find me five donors in Scott County who gave over $900,000", [() => find({ filters: none, limit: 5 }), () => reply({ sentence: "No donors match, even before the county filter is applied." })]);
+    ok(b.a && /^Nobody on file matches all of that\. Without "one gift over \$900,000", \d+ people match\.$/.test(b.line) && b.a.choices.length === 1, "nobody: it still says which filter to let go", { line: b.line, a: b.a });
+  }
+
   console.log("§2 a number or a name that isn't in the rows");
   for (const [what, bad, token] of [["$5,200 where the row says $5,000", "Silas Wetherby gave $5,200.", "$5,200"], ["a name in no result", "Silas Wetherby and Leopold Grantham both fit.", "Leopold Grantham"],
     ["somebody else's amount", "Silas Wetherby gave $9,999.", "$9,999"], ["the limit said as an amount", "Winifred Haldane gave $4,999.", "$4,999"]]) {
@@ -347,6 +364,9 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     ok(top.a && JSON.stringify(top.a.people.map(p => [p.name, p.life.cents])) === JSON.stringify(t.top.map(p => [p.name, p.cents])) && /Lifetime is every gift on file.*filed as more than one record is shown once/.test(top.a.basis || ""), "the top five: each person once, their records added up, and the basis said", top.a && [top.a.people.map(p => [p.name, p.life]), top.a.basis]);
     const same5 = await ask(wt, "Who gave the most, ever?", [() => fig("raised", { period: "all_time", top: 5 }), x => reply({ sentence: "These five.", person_ids: results(x)[0].people.map(p => p.id) })]);
     ok(same5.a && JSON.stringify(same5.a.people.map(p => p.name)) === JSON.stringify(t.top.map(p => p.name)) && /Gave is gifts dated in the period/.test(same5.a.basis || ""), "asked the other way, the same five in the same order, with their basis", same5.a);
+    const off = { one: F("one_gift", "over", "1"), far: F("one_gift", "over", "90000000") }, seen1 = await ask(wt, "who", [() => find({ filters: [off.one] }), x => reply({ sentence: "Here they are.", person_ids: results(x)[0].people.map(p => p.id) })]);
+    const recs = (await api("GET", "/donors/ids?giftOver=1", wt)).body.total, off1 = await ask(wt, "Find me five", [() => find({ filters: [off.one, off.far], limit: 5 }), () => reply({ sentence: "Nobody matches." })]);
+    ok(recs > seen1.a.count && off1.a && off1.a.choices.some(o => o.label.endsWith(`: ${seen1.a.count} people`)) && off1.line.includes(` ${seen1.a.count} people match`), "what letting go of a filter gives is people, not records", [recs, seen1.a && seen1.a.count, off1.line, off1.a && off1.a.choices]);
     const ly = await ask(wt, "Give me the LYBUNT list.", [() => find({ filters: [F("status", "is", "lybunt")] }), x => reply({ sentence: "Here they are.", person_ids: results(x)[0].people.map(p => p.id) })]);
     ok(ly.a && same(ly.a.people.map(p => p.donorId), t.lybunt), "LYBUNT leaves out a gift refunded in full", ly.a && ly.a.people.length);
     // The thank-you is the older path's. The model's draft is Jarvis's: no amount and no date.

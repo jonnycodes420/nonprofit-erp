@@ -30,6 +30,10 @@ The reply is a sentence, the people as cards, figures that open, and at most one
   totals with no basis; and a thank-you for "the $24,000 gift" that named no gift. Each is a question in the eval now.
 - The number check can't see a cause: "giving is down because of the economy" holds no number, and only the prompt stopped it.
   Code now words every why-answer, for the whole organization (`why.js`), and for a person, a family or a gift (`whyPerson.js`).
+- Re-checked on staging after the merge: asked for five, four matched, and the model said "dropping the contact condition would
+  match 174 people". That was the count without the gift filter; without the contact filter it was 6, and the button said 8,
+  counting records. The number check passed it, because 174 was in the result. Code now words that offer, in people, and the
+  model is not handed the counts.
 - "Why was Rufus's gift refunded?" was refused as an order to refund. A question that begins with why is looked up first.
 
 **Proved by** `tests/atlas-agent-ground.test.js` (red with the check stubbed, then green), the tenant matrix's probe of every

@@ -8,6 +8,7 @@ const { toCents } = require("../../money/cents");
 const { spreadDays } = require("../groupAsk");
 const { marksByIds } = require("../../donors/peopleByIds");
 const { peopleBasis, recordBasis } = require("./basis");
+const { wordValue } = require("./ground");
 
 const MAX_DRAFTS = 5;
 const WHY = { "do not call": "marked do not call", "do not email": "marked do not email", "do not contact": "marked do not contact" };
@@ -22,11 +23,29 @@ function personRow(p, scoped) {
     reason: p.reason || (p.inWindow ? `Gave ${p.inWindow}` : ""), detail: bits.join(" · "), lifetime: p.lifetime ? `${p.lifetime} lifetime` : "", amount: null };
 }
 
+// The look-up these people came from: the newest that holds them all. People from two look-ups are their own list.
+const shownOf = (reply, ctx) => [...new Set(reply.person_ids || [])].filter(id => ctx.people.has(id));
+const listOf = (reply, ctx, shown = shownOf(reply, ctx)) => [...ctx.lists].reverse().find(l => shown.length ? shown.every(id => l.shown.includes(id)) : !(reply.figure_refs || []).length) || null;
+const asks = reply => !!(reply.question && String(reply.question.ask || "").trim() && (reply.question.choices || []).length);
+const offersOf = list => ((list && list.loosen) || []).slice().sort((x, y) => y.would_match - x.would_match).slice(0, 2);
+
+// Too few matched: what letting go of one filter would give, said from the look-up's own counts. Anything the model wrote
+// about a looser search goes: the number check can't tell which filter a count belongs to.
+const LOOSER = /\b(?:dropping|loosening|widening|relaxing|removing|broadening|filters?|conditions?|criteria|(?:can|could|would|if|to|by|i'll|let me) (?:(?:you|we|i) )?(?:drop|loosen|widen|relax|remove|broaden))\b/i;
+const namesNumber = (text, n) => String(text || "").toLowerCase().split(/[^a-z0-9]+/).some(w => (/^\d+$/.test(w) ? Number(w) : wordValue(w)) === n);
+function sentenceOf(reply, ctx, text) {
+  const said = String(reply.sentence || "").trim(), list = listOf(reply, ctx);
+  if (!list || !list.short || !said) return said;
+  const kept = said.split(/(?<=[^.\s][.!?]["')]?)\s+(?=["'(]?[A-Z0-9$])/).filter(x => !LOOSER.test(x));
+  if (!kept.length) kept.push(list.total ? `${people(list.total)} ${list.total === 1 ? "matches" : "match"} all of that.` : "Nobody on file matches all of that.");
+  // In the sentence when she named a number of people or nobody matched; the buttons under it are always there.
+  const offers = asks(reply) || (list.total && !namesNumber(text, list.limit)) ? [] : offersOf(list).map((l, i) => `${i ? "without" : "Without"} "${l.without}", ${people(l.would_match)} ${l.would_match === 1 ? "matches" : "match"}`);
+  return [...kept, ...(offers.length ? [`${offers.join("; ")}.`] : [])].join(" ");
+}
+
 // { answer, ids } the request keeps, or null when the reply has neither rows, figures nor choices.
 function answerOf(reply, ctx, { question, scoped }) {
-  const shown = [...new Set(reply.person_ids || [])].filter(id => ctx.people.has(id));
-  // The look-up these people came from: the newest that holds them all. People from two look-ups are their own list.
-  const list = [...ctx.lists].reverse().find(l => shown.length ? shown.every(id => l.shown.includes(id)) : !reply.figure_refs.length) || null;
+  const shown = shownOf(reply, ctx), list = listOf(reply, ctx, shown);
   const rows = shown.map(id => personRow(ctx.people.get(id), scoped));
   const count = list ? Math.max(list.total, rows.length) : rows.length;
   // An amount she is told has its figure under it, whether or not the model pointed at it.
@@ -36,14 +55,14 @@ function answerOf(reply, ctx, { question, scoped }) {
   for (const [r, f] of ctx.figures.by) if (f.kind === "money" && amounts.has(f.shown) && !cited.has(f.shown)) { refs.add(r); cited.add(f.shown); }
   const figures = [...refs].map(r => ctx.figures.by.get(r)).filter(Boolean).map(({ ref, shown: _s, ...f }) => f);
   const ask = reply.question && String(reply.question.ask || "").trim() ? (reply.question.choices || []).slice(0, 4).map(c => ({ label: String(c.label).slice(0, 80), ask: String(c.ask).slice(0, 400) })) : [];
-  const loosen = !ask.length && list && rows.length ? (list.loosen || []).slice().sort((a, b) => b.would_match - a.would_match).slice(0, 2)
-    .map(l => ({ label: `Without "${l.without}": ${people(l.would_match)}`, ask: `The same question, leaving out "${l.without}"` })) : [];
+  const loosen = ask.length ? [] : offersOf(list)
+    .map(l => ({ label: `Without "${l.without}": ${people(l.would_match)}`, ask: `The same question, leaving out "${l.without}"` }));
   const out = list ? (list.left || []) : [];
   const leftOut = out.length ? `Left out ${people(out.reduce((n, x) => n + x.count, 0))}: ${out.map(x => `${x.count} ${x.why}`).join(", ")}.` : null;
   const who = shown.map(id => ctx.people.get(id));
   const basis = peopleBasis({ today: ctx.today, lifetime: rows.some(r => r.life), windows: [...new Set(who.filter(p => p.inWindow && p.windowSaid).map(p => p.windowSaid))], several: rows.some(r => r.records > 1) })
     || (amounts.size && !figures.length ? recordBasis(ctx.today) : null);
-  if (!rows.length && !figures.length && !ask.length && !leftOut && !basis) return null;
+  if (!rows.length && !figures.length && !ask.length && !loosen.length && !leftOut && !basis) return null;
   const ids = list && list.ids.length ? [...new Set([...shown, ...list.ids])] : shown;
   return { type: "agent", question, count, more: Math.max(0, count - rows.length), people: rows, ids, figures, choices: ask.length ? ask : loosen, leftOut, basis,
     reason: list ? (list.said || []).join("; ") : "", asked: list ? { filters: list.filters || null, purpose: list.purpose || null } : null };
@@ -66,4 +85,4 @@ async function proposalOf(reply, ctx, { today, newId, draft }) {
   return { left, items: who.map((p, i) => ({ pid: newId("pi"), kind: "follow_up", donorId: p.donorId, name: p.name, title: step.kind === "call_list" ? `Call ${p.name}` : `Follow up with ${p.name}`, due: days[i] })) };
 }
 
-module.exports = { answerOf, proposalOf, MAX_DRAFTS };
+module.exports = { answerOf, sentenceOf, proposalOf, MAX_DRAFTS };
