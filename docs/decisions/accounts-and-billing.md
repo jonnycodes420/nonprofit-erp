@@ -489,3 +489,14 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - One link per deal: `close_links.hubspot_deal_id` is unique and rides the same INSERT. A refusal or a missing property is a note on the deal, once per problem (`hubspot_deal_notes`). Writes are stamped `system:hubspot-close`. Steward sends the prospect nothing.
 - The deal hears the outcome from Stripe: the billing webhook's `checkout.session.completed` moves it to its pipeline's won stage with `steward_org_id` and `steward_amount_paid` (what Checkout collected at signing). `checkout.session.expired` leaves it in place with a note. `close_links.hubspot_told_at` is the claim that makes a redelivery a no-op. A failed HubSpot write is retried by the next sync.
 - `tests/close1-hubspot.test.js` holds it against a local HubSpot fake.
+
+## BILL-1 · the next charge (2026-12-16)
+
+- **What is charged next has one function, `server/billing/nextCharges.js`.** Billing's line, the seven-day reminder's amount, /admin's Next charges and `scripts/ops/bill1-next-charges.js` read it. Never work out a charge, its date or its card anywhere else.
+- A disagreement between Steward and Stripe is shown with the difference in words, never resolved quietly. Stripe's figure is Stripe's own previewed invoice.
+- Read a subscription's period and card through `server/billing/stripeDates.js`: Stripe keeps the period on the item now, and an absent date never overwrites a stored one.
+- A close link is a Steward page, `/close/<token>` (`closePage.js`), alive 14 days. It opens Stripe's Checkout when she presses, at the row's own terms (`closeTerms.js`), and one link never has two live Checkouts. A link's state comes from `closeState` / `linkState` alone.
+- A fresh link (`freshLink.js`) keeps the agreed price and first charge day and attaches to the organization that exists. It never reads today's price list. When the day can't be kept it refuses.
+- The first charge is at noon on its day in the organization's own zone.
+- Steward's receipt (`receipt.js`, kind `billing_receipt`) goes once per invoice and only while the switch on /admin is on. It ships off.
+- HubSpot follows every close (`hubspotFollow.js`) on the stages it has: signed moves the deal to the won stage, expired leaves it with a note. Exactly one open deal must match, or none is moved and /admin says so.

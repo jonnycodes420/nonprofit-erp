@@ -9,6 +9,8 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const express = require("express");
+const STRIPE_DATES = require("../billing/stripeDates");   // BILL-1: the period and card, wherever Stripe keeps them
+const CLOSE = require("../billing/closeDone");   // BILL-1: the one door to close links, HubSpot and the receipt
 const ORG_KIND = require("../orgs/orgKind");   // ADMIN-CLEAN: real subscription amounts
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -106,7 +108,7 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
           try {
             const sub = await billingStripe.subscriptions.retrieve(obj.subscription);
             subMrrCents = ORG_KIND.monthlyCentsFromSubscription(sub);
-            periodEnd = sub.current_period_end ? new Date(sub.current_period_end * 1000).toISOString() : null;
+            periodEnd = STRIPE_DATES.periodEndOf(sub);
             if (sub.status === "trialing") {
               status = "trialing";
               trialEnd = sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null;
@@ -115,10 +117,16 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
         }
         await run(
           `UPDATE orgs SET plan=?, subscription_status=?, stripe_subscription_id=?, current_period_end=?,
-                  trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL WHERE id=?`,
+                  trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL, billing_cancel_at=NULL WHERE id=?`,
           [plan, status, obj.subscription || null, periodEnd, trialEnd, orgId]
         );
         if (subMrrCents != null) await recordBillingMrr(orgId, subMrrCents);
+        // BILL-1: a close link for an org that already exists carries its orgId, so it lands here, and its row used to
+        // stay "Waiting" after she signed. The row and the card are brought up to date; no email is added.
+        if (obj.metadata?.closeLinkId) {
+          await CLOSE.markSigned({ run, billingCustomerColumn }, obj, orgId);
+          if (obj.subscription) await refreshBillingCard(orgId, STRIPE_DATES.idOf(obj.subscription));
+        }
       }
       // PRICING-1 · THE SETUP FEE, ONCE. Checkout charged it on the first
       // invoice; Steward records that it was paid so Billing can say so. The
@@ -132,11 +140,11 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
       }
       // CLOSE-1 item 4: a close link a HubSpot deal asked for tells its deal it
       // was won. Stripe's word, after the org exists; never Steward's guess.
-      if (obj.metadata?.closeLinkId) await require("../billing/hubspotClose").onCheckoutCompleted(obj);
+      if (obj.metadata?.closeLinkId) await CLOSE.onCheckoutCompleted(obj);
     } else if (event.type === "checkout.session.expired") {
       // CLOSE-1: an unpaid close link expired. Marked on the row; a HubSpot
       // deal gets a note and stays where it is.
-      if (obj.metadata?.closeLinkId) await require("../billing/hubspotClose").onCheckoutExpired(obj);
+      if (obj.metadata?.closeLinkId) await CLOSE.onCheckoutExpired(obj);
     } else if (event.type === "invoice.payment_succeeded") {
       // FIX-32: the $0 invoice Stripe issues when a trial STARTS is not a
       // payment. Reading it as one flipped a brand-new org from trialing to
@@ -151,20 +159,22 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
       if (orgId && obj.billing_reason === "subscription_create") {
         if (Number(obj.amount_paid) > 0) await recordPlatformPayment(orgId, obj);
       } else if (orgId) {
-        const periodEnd = obj.lines?.data?.[0]?.period?.end
-          ? new Date(obj.lines.data[0].period.end * 1000).toISOString()
-          : null;
+        const periodEnd = STRIPE_DATES.invoicePeriod(obj).end;
         await run(
-          "UPDATE orgs SET subscription_status='active', current_period_end=?, grace_until=NULL WHERE id=?",
+          `UPDATE orgs SET subscription_status='active', current_period_end=COALESCE(?, current_period_end), grace_until=NULL,
+                  billing_failed_cents=NULL, billing_failed_at=NULL, billing_next_attempt_at=NULL WHERE id=?`,
           [periodEnd, orgId]
         );
         await recordPlatformPayment(orgId, obj);
+        await CLOSE.sendReceipt({ query, run, resend, publicAppUrl }, orgId, obj.id);   // BILL-1: off until Jonathan turns it on
       }
     } else if (event.type === "invoice.payment_failed") {
       if (orgId) {
+        // BILL-1: what is owed and when Stripe tries again, so Billing can say what happens next.
         await run(
-          "UPDATE orgs SET subscription_status='past_due', grace_until=NOW() + INTERVAL '7 days' WHERE id=?",
-          [orgId]
+          `UPDATE orgs SET subscription_status='past_due', grace_until=NOW() + INTERVAL '7 days',
+                  billing_failed_cents=?, billing_failed_at=COALESCE(billing_failed_at, ?, NOW()), billing_next_attempt_at=? WHERE id=?`,
+          [Number.isInteger(obj.amount_remaining) ? obj.amount_remaining : obj.amount_due ?? null, STRIPE_DATES.iso(event.created), STRIPE_DATES.iso(obj.next_payment_attempt), orgId]
         );
       }
     } else if (event.type === "customer.subscription.updated") {
@@ -173,7 +183,8 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
       // canceled/unpaid (→ downgrade + re-lock, mirrors .deleted).
       if (orgId) {
         const s = obj.status;
-        const periodEnd = obj.current_period_end ? new Date(obj.current_period_end * 1000).toISOString() : null;
+        const periodEnd = STRIPE_DATES.periodEndOf(obj);
+        await run("UPDATE orgs SET billing_cancel_at=? WHERE id=?", [obj.cancel_at_period_end ? STRIPE_DATES.iso(obj.cancel_at) || periodEnd : STRIPE_DATES.iso(obj.cancel_at), orgId]);   // BILL-1
         if (s === "active" || s === "trialing") {
           // Derive from the live price so a Customer-Portal plan switch
           // (Core ↔ Team) flips the tier even though metadata.plan is stale.
@@ -190,9 +201,9 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
           if (obj.id) await refreshBillingCard(orgId, obj.id).catch(() => {});
           await recordBillingMrr(orgId, ORG_KIND.monthlyCentsFromSubscription(obj));
           if (plan) {
-            await run("UPDATE orgs SET plan=?, subscription_status=?, current_period_end=?, trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL WHERE id=?", [plan, status, periodEnd, trialEnd, orgId]);
+            await run("UPDATE orgs SET plan=?, subscription_status=?, current_period_end=COALESCE(?, current_period_end), trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL WHERE id=?", [plan, status, periodEnd, trialEnd, orgId]);
           } else {
-            await run("UPDATE orgs SET subscription_status=?, current_period_end=?, trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL WHERE id=?", [status, periodEnd, trialEnd, orgId]);
+            await run("UPDATE orgs SET subscription_status=?, current_period_end=COALESCE(?, current_period_end), trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL WHERE id=?", [status, periodEnd, trialEnd, orgId]);
           }
         } else if (s === "past_due") {
           await run("UPDATE orgs SET subscription_status='past_due', grace_until=NOW() + INTERVAL '7 days' WHERE id=?", [orgId]);
@@ -369,14 +380,13 @@ async function recordPlatformPayment(orgId, inv) {
   // Stripe's amount_paid is already integer cents: stored as it came.
   const paid = parseInt(inv?.amount_paid, 10);
   if (!orgId || !inv?.id || !(paid > 0)) return;
-  const period = inv.lines?.data?.[0]?.period || {};
-  const at = s => (s ? new Date(s * 1000).toISOString() : null);
+  const period = STRIPE_DATES.invoicePeriod(inv), at = STRIPE_DATES.iso;
   await run(
     `INSERT INTO platform_payments (id, org_id, stripe_invoice_id, amount_paid_cents, monthly_cents,
                                     period_start, period_end, paid_at, created_by, created_by_name)
      VALUES (?,?,?,?,?,?,?,COALESCE(?, NOW()),?,?) ON CONFLICT (stripe_invoice_id) DO NOTHING`,
     [newId("pp"), orgId, inv.id, paid, ORG_KIND.monthlyCentsFromInvoice(inv),
-     at(period.start), at(period.end), at(inv.status_transitions?.paid_at || inv.created),
+     period.start, period.end, at(inv.status_transitions?.paid_at || inv.created),
      "system:billing-webhook", "Stripe billing"]);
 }
 
@@ -408,7 +418,9 @@ async function provisionOrgFromCloseLink(session) {
     console.log(`[close-link] ${closeLinkId} already provisioned org ${link.org_id} — no-op`);
     return link.org_id;
   }
-  const plan = closePlan(link.plan) || closePlan("core");
+  // BILL-1: the emails name the price this link was sent with, not today's list price.
+  const listed = closePlan(link.plan) || closePlan("core");
+  const plan = link.price_cents != null && listed ? { ...listed, amountUsd: link.price_cents / 100 } : listed;
   const email = String(link.contact_email).trim().toLowerCase();
 
   // A link minted against an org that ALREADY EXISTS attaches a subscription

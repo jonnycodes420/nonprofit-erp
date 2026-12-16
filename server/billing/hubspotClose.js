@@ -25,6 +25,8 @@ const { closePlan, planAmountUsd, planInterval, formatChargeDate, usd } = requir
 const { computeTrialEnd } = require("./trialEnd");
 const PRICING = require("./pricing");
 const { query, run } = require("../db/query");
+const CT = require("./closeTerms");   // BILL-1: when a link has stopped working, and the URL it opens
+const pageUrl = row => CT.linkUrl(row, require("../shared/publicUrl").publicAppUrl());
 const { storedCentsOr0 } = require("../money/cents");   // a stored cents column, read once
 
 const ACTOR = Object.freeze({ id: "system:hubspot-close", name: "system:hubspot-close" });
@@ -61,6 +63,7 @@ async function ensureSetup({ fresh = false } = {}) {
 }
 async function readSetup() {
   const notes = [];
+  let stageRefused = null;   // BILL-1: HubSpot's reason, kept so /admin can say it
   for (const p of PROPERTIES()) {
     try { await api.get(`/crm/v3/properties/deals/${p.name}`); }
     catch (e) {
@@ -84,11 +87,11 @@ async function readSetup() {
       notes.push(`added the stage "${SEND_STAGE_LABEL}" to the pipeline "${p.label}"`);
       pipelines = ((await api.get("/crm/v3/pipelines/deals")) || {}).results || [];
       send = pipelines.flatMap(x => (x.stages || []).filter(s => sameLabel(s.label, SEND_STAGE_LABEL)).map(s => ({ pipelineId: x.id, stageId: s.id })));
-    } catch (e) { notes.push(`could not add the stage "${SEND_STAGE_LABEL}": ${e.message}`); }
+    } catch (e) { stageRefused = e.message; notes.push(`could not add the stage "${SEND_STAGE_LABEL}": ${e.message}`); }
   }
   const wonStage = Object.fromEntries(pipelines.map(p => [p.id, ((p.stages || []).find(isWonStage) || {}).id || null]));
   for (const n of notes) console.log(`[hubspot-close] ${n}`);
-  return { sendStageIds: send.map(s => s.stageId), wonStage, notes };
+  return { sendStageIds: send.map(s => s.stageId), wonStage, notes, stageRefused, pipelines: pipelines.length };
 }
 function isWonStage(s) {
   const m = s.metadata || {};
@@ -155,10 +158,10 @@ function mintedNote(plan, at = new Date()) {
 async function handleDeal(deal, setup) {
   const p = deal.properties || {};
   const dealId = String(deal.id);
-  const [existing] = await query(`SELECT id, plan, checkout_url, created_at FROM close_links WHERE hubspot_deal_id=?`, [dealId]);
+  const [existing] = await query(`SELECT id, plan, checkout_url, page_token, created_at FROM close_links WHERE hubspot_deal_id=?`, [dealId]);
   if (existing) {
     // Already minted. Finish what a failed HubSpot write left undone; never mint again.
-    if (norm(p.steward_close_link) !== existing.checkout_url) await api.updateDeal(dealId, { steward_close_link: existing.checkout_url });
+    if (norm(p.steward_close_link) !== pageUrl(existing)) await api.updateDeal(dealId, { steward_close_link: pageUrl(existing) });
     const plan = closePlan(existing.plan);
     if (plan) await noteOnce(dealId, `minted:${existing.id}`, mintedNote(plan, new Date(existing.created_at)));
     return "kept";
@@ -249,7 +252,9 @@ async function onCheckoutExpired(session) {
   if (!id) return null;
   const [row] = await query(
     `UPDATE close_links SET expired_at=COALESCE(expired_at, NOW())
-      WHERE id=? AND status='open' AND checkout_completed_at IS NULL RETURNING hubspot_deal_id`, [id]);
+      WHERE id=? AND status='open' AND checkout_completed_at IS NULL
+        -- BILL-1: a link with its own page outlives any one Checkout; it expires on its own day.
+        AND (page_token IS NULL OR expires_at <= NOW()) RETURNING hubspot_deal_id`, [id]);
   if (!row || !row.hubspot_deal_id || !api.configured()) return null;
   // Not awaited: the webhook answers Stripe now, and HubSpot hears in the
   // background. A failed tell is retried by the next sync.
@@ -265,7 +270,8 @@ async function checkStaleSessions() {
   const rows = await query(
     `SELECT id, stripe_session_id FROM close_links
       WHERE hubspot_deal_id IS NOT NULL AND status='open' AND checkout_completed_at IS NULL AND expired_at IS NULL
-        AND stripe_session_id IS NOT NULL AND created_at < NOW() - INTERVAL '25 hours' LIMIT 25`, []);
+        AND replaced_by IS NULL
+        AND stripe_session_id IS NOT NULL AND COALESCE(expires_at, created_at + INTERVAL '25 hours') < NOW() LIMIT 25`, []);
   for (const r of rows) {
     try {
       const s = await stripe.checkout.sessions.retrieve(r.stripe_session_id);
@@ -298,7 +304,9 @@ async function sync({ fresh = false } = {}) {
     try { if (await tellOne(w.id, setup)) counts.told++; }
     catch (e) { counts.error++; console.error(`[hubspot-close] telling ${w.id}:`, e.message); }
   }
-  return (lastRun = { at: new Date().toISOString(), configured: true, stageFound: setup.sendStageIds.length > 0, setupNotes: setup.notes, ...counts });
+  // BILL-1 item 3: the closes made in Steward itself (orders, and links no deal asked for) reach their deals too.
+  const followed = await require("./hubspotFollow").sweep({ setup, noteOnce, actor: ACTOR, fresh });
+  return (lastRun = { at: new Date().toISOString(), configured: true, followed, stageFound: setup.sendStageIds.length > 0, setupNotes: setup.notes, ...counts });
 }
 const status = () => ({ configured: api.configured(), stageLabel: SEND_STAGE_LABEL, lastRun });
 

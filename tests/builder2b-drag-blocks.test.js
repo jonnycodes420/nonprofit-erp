@@ -221,7 +221,8 @@ const lintOf = async html => { const EB = await import("../shared/emailBlocks.js
     await page.fill('[data-testid="save-as-block-name"]', "Our quote");
     await page.click('[data-testid="save-as-block-save"]');
     await page.click('[data-testid="builder-left-tabs-blocks"]');
-    await page.waitForSelector('[data-testid="saved-block"]', { timeout: 10000 }).catch(() => {});
+    // §2's block is already in the tab, so wait for THIS one: "any saved block" read the list before it had refreshed.
+    await page.locator('[data-testid="saved-block"]', { hasText: "Our quote" }).first().waitFor({ timeout: 10000 }).catch(() => {});
     const names = await page.$$eval('[data-testid="saved-block"]', c => c.map(x => x.innerText));
     ok("§4 Save as a block puts it in the Blocks tab, with its picture", names.some(n => /Our quote/.test(n)) && await page.locator('[data-testid="saved-block"] iframe').count() > 0, names);
     const ours = (await api("GET", "/email-blocks", TOK)).body.saved.find(s => s.name === "Our quote");

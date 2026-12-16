@@ -78,6 +78,7 @@ const GUARDED_WRITERS = [
   // SQUARE-1: Square sources whose history was marked as read by a check that could read nothing (counts only). Dry run
   // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
   "square1-first-read",
+  "bill1-close-links",
   // CONNECT-5: giving sources whose first read was made by the old rules, and possible doubles (counts only). Dry run by
   // default (READ ONLY); --apply --before=<day> offers their preview again through writerDbUrl, by system:connect-5. Never at deploy.
   "connect5-first-read",
@@ -421,6 +422,8 @@ const PROD_READONLY = [
   "integrity3-find-person",
   // INTEGRITY-3: counts, by org, people sent back to the trash on a new row instead of their own; READ ONLY, no --apply.
   "integrity3-trash-rows",
+  // BILL-1: each org's next charge, Steward beside Stripe; a READ ONLY session, Stripe reads only, no --apply.
+  "bill1-next-charges",
   // ASKS-1: lists sheet imports that kept an auction sheet's columns as custom fields; SELECTs only, no --apply.
   "asks1-auction-sheets-readonly",
   // PRICING-2: every org's plan today and its band under the new prices, by id; one READ ONLY session, SELECT only, no --apply.
