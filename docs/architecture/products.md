@@ -116,7 +116,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `donor_relationships` | Outreach (1 file), Programs (2 files), Imports (5 files) | Function `core.person`: who a person is: name, contact, stage, status, household, relationships, custom fields, scores |
 | `donor_rhythm` | Outreach (1 file) | Function `core.person`: who a person is: name, contact, stage, status, household, relationships, custom fields, scores |
 | `donor_scores` | Programs (1 file), Imports (1 file), Atlas (3 files) | Function `core.person`: who a person is: name, contact, stage, status, household, relationships, custom fields, scores |
-| `donors` | Money (40 files), Outreach (61 files), Programs (51 files), Imports (19 files), Atlas (29 files) | Function `core.person`: who a person is: name, contact, stage, status, household, relationships, custom fields, scores |
+| `donors` | Money (40 files), Outreach (61 files), Programs (50 files), Imports (19 files), Atlas (29 files) | Function `core.person`: who a person is: name, contact, stage, status, household, relationships, custom fields, scores |
 | `events_outbox` | Outreach (2 files) | Function `core.platform`: the queue, the event outbox, change marks, stored files, /ops checks and the staging walk's mail |
 | `fin_audit_log` | Money (1 file), Outreach (3 files) | Function `core.audit`: the one audit log, and the AI log |
 | `fin_funds` | Money (19 files), Outreach (4 files), Programs (6 files), Imports (5 files), Atlas (10 files) | Function `core.funds`: the org's funds |
