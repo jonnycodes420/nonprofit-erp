@@ -27,6 +27,7 @@ const ORG = "org_c2hon3", DEMO = "org_c2hon3demo";
 const ADMIN = "admin@c2hon3-fixture.org";
 const ROOT = path.join(__dirname, "..", "..");
 const read = p => { try { return require("fs").readFileSync(path.join(ROOT, p), "utf8"); } catch { return ""; } };
+const whole = p => require("../../scripts/lib/readSource").splitText(p);   // SPLIT-7: a route file read with the modules its routes moved to
 const TABLES = ["connection_checks", "gifts", "giving_sources", "giving_pages", "donors", "tasks", "portal_settings", "users"];
 const HOUR = 3600000;
 
@@ -99,7 +100,7 @@ async function run({ ok, login, api, q, BASE }) {
     (await AR.alertReach(qq, ORG)) === AR.STAFF_OFF && /Settings → Notifications/.test(AR.STAFF_OFF));
   ok("§3 the quiet sweep emails (pref- and switch-gated) and writes the sentence on its task; new orgs start with alerts on",
     /sweepQuietConnections\(\{ live: true, notify: true \}\)/.test(read("routes/jobs.js")) && /notes: reach/.test(read("server/boot/helpers-1.js"))
-    && (read("routes/billing.js").match(/newOrgAlertDefaults\(run, userId\)/g) || []).length === 2 && /newOrgAlertDefaults\(run, userId\)/.test(read("routes/webhooks.js")));
+    && (whole("routes/billing.js").match(/newOrgAlertDefaults\(run, userId\)/g) || []).length === 2 && /newOrgAlertDefaults\(run, userId\)/.test(whole("routes/webhooks.js")));
 
   // ── §4 · public pages say what is true ────────────────────────────────────
   const demoPub = await api("GET", "/org/honest-three-demo/public", null);

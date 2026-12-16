@@ -54,11 +54,11 @@ async function run({ ok, login, api, q }) {
            ('d_h5_d',$2,'Demo Person','demo@c2hon5demo-fixture.org','active','system:test','honest5 suite')`, [ORG, DEMO]);
   // Real org: Givebutter, weekly, quiet for 40 days (a sign-in held, read an hour ago); Zeffy, samples only.
   // Demo org: PayPal and Givebutter with no sign-in (as Harborlight), and QuickBooks never sent.
-  await q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,credentials_sealed,last_synced_at,created_by,created_by_name) VALUES
-           ('gs_h5_gb',$1,'givebutter','Givebutter','active','v1.sealed-fixture',$2,'system:test','honest5 suite'),
-           ('gs_h5_zf',$1,'zeffy','Zeffy','active','v1.sealed-fixture',$2,'system:test','honest5 suite'),
-           ('gs_h5_dpp',$3,'paypal','PayPal','active',NULL,$4,'system:test','honest5 suite'),
-           ('gs_h5_dgb',$3,'givebutter','Givebutter','active',NULL,$4,'system:test','honest5 suite')`,
+  await q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,credentials_sealed,last_synced_at,backfilled_at,created_by,created_by_name) VALUES
+           ('gs_h5_gb',$1,'givebutter','Givebutter','active','v1.sealed-fixture',$2,$2,'system:test','honest5 suite'),
+           ('gs_h5_zf',$1,'zeffy','Zeffy','active','v1.sealed-fixture',$2,$2,'system:test','honest5 suite'),
+           ('gs_h5_dpp',$3,'paypal','PayPal','active',NULL,$4,$4,'system:test','honest5 suite'),
+           ('gs_h5_dgb',$3,'givebutter','Givebutter','active',NULL,$4,$4,'system:test','honest5 suite')`,
     [ORG, new Date(now - 3600000), DEMO, new Date(now - 6 * DAY)]);
   await q(`INSERT INTO bookkeeping_connections (id,org_id,vendor,status,mapping,created_by,created_by_name)
            VALUES ('bk_h5_qbo',$1,'quickbooks','active','{}'::jsonb,'system:test','honest5 suite')`, [DEMO]);

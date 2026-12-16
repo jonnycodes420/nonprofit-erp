@@ -96,18 +96,18 @@ function callEnd(s, from) {
 
 // ── the routes ──────────────────────────────────────────────────────────────
 const REG = /\b(?:app|r|router|routers\.\w+)\.(get|post|put|patch|delete)\(\s*["'`](\/[^"'`]*)["'`]/g;
+const ctxOf = s => new Set([...s.matchAll(/(?:const|let)\s*\{([^}]*)\}\s*=\s*ctx\s*;/g)].flatMap(m => names(m[1]).map(n => n.local)));
 const routes = [];
 for (const [f, s] of SRC) {
   if (/^server\/db\//.test(f)) continue;
   const regs = [...s.matchAll(REG)];
-  const ctxNames = new Set([...s.matchAll(/\}\s*=\s*ctx\s*;/g)].length ? [...s.matchAll(/(?:const|let)\s*\{([^}]*)\}\s*=\s*ctx\s*;/g)].flatMap(m => names(m[1]).map(n => n.local)) : []);
+  const ctxNames = ctxOf(s);
   regs.forEach((m, i) => {
     const body = s.slice(m.index, Math.min(callEnd(s, m.index), regs[i + 1] ? regs[i + 1].index : s.length));
     const reach = new Map();   // module → Set(fn)
     const add = (mod, fn) => { if (!mod || INFRA.test(mod) || mod === f) return; if (!reach.has(mod)) reach.set(mod, new Set()); if (fn) reach.get(mod).add(fn); };
     for (const r of body.matchAll(/\brequire\(\s*["'](\.\.?\/[^"']+)["']\s*\)(?:\.([\w$]+))?/g)) add(resolve(f, r[1]), r[2]);
-    const own = bindings.get(f);
-    for (const w of new Set(body.match(/\b[A-Za-z_$][\w$]*\b/g) || [])) {
+    const words = (body, own, ctxNames) => { for (const w of new Set(body.match(/\b[A-Za-z_$][\w$]*\b/g) || [])) {
       const b = own.get(w) || (ctxNames.has(w) ? CTX.get(w) : null);
       if (!b) continue;
       if (b.fn) add(b.mod, b.fn);
@@ -115,6 +115,14 @@ for (const [f, s] of SRC) {
         const calls = [...body.matchAll(new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\.([\\w$]+)\\s*\\(", "g"))].map(x => x[1]);
         if (!calls.length) add(b.mod, null); else for (const c of calls) add(b.mod, c);
       }
+    } };
+    words(body, bindings.get(f), ctxNames);
+    // SPLIT-7: a handler's event families live in their own files (readSource.js readInPlace): the route reaches what they do
+    for (const p of body.matchAll(/\/\/ SPLIT-7: read in place from (\S+)/g)) {
+      const t = SRC.get(p[1]), line = body.slice(0, p.index).split("\n").pop(), fn = /await (\w+)\(/.exec(line)[1];
+      const a = t.indexOf(`\nasync function ${fn}(`), part = t.slice(a, t.indexOf("\n}\n", a));
+      for (const r of part.matchAll(/\brequire\(\s*["'](\.\.?\/[^"']+)["']\s*\)(?:\.([\w$]+))?/g)) add(resolve(p[1], r[1]), r[2]);
+      words(part, bindings.get(p[1]), ctxOf(t));
     }
     const math = new Set();
     for (const mod of reach.keys()) for (const d of requiresOf.get(mod) || []) if (isMath(d) && !reach.has(d)) math.add(d);

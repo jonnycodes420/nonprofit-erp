@@ -19,7 +19,9 @@ const {
   actor, checkWriteAccess, classifySourceError, ingestPosSale, orgTime, orgToday, orgTz,
   processGivingSources, query, recordGift, requireAdmin, requireAuth, run, sourceAdapters, sourceConfig,
   sourceErrorSentence, sweepMissedRecurring, sweepQuietConnections, syncSource, testMode, wrap,
+  previewSource, resolveSourceDonor,
 } = ctx;
+const FIRST_READ = require("../connections/firstRead");   // SQUARE-1
 
 // BUILD-95 §5A — the answers an organisation gave a source, as a plain object.
 // Never null: an adapter reads `config.locationIds` without guarding, and a
@@ -416,6 +418,8 @@ app.get("/giving-sources", requireAuth, wrap(async (req, res) => {
       // Deliberately never the credential, and never a prefix of it.
       hasCredentials: !!r.credentials_sealed,
       lastRun: lastRunOf(r.last_run_id),
+      // SQUARE-1: some of its history has not been read, and whether somebody already pressed Import.
+      firstRead: (f => ({ needed: f.needed, importing: f.approved }))(FIRST_READ.firstReadOf(r)),
       needsFund: r.default_fund_id ? [] : (askBySource.get(r.id) || []),
     })),
     // BUILD-92 B2 — what this organisation told us it also uses. No adapter,
@@ -523,6 +527,8 @@ app.get("/giving-sources/duplicates", requireAuth, wrap(async (req, res) => {
       sourceId: r.source_id, sourceName: r.source_name || r.source_provider,
       existingGiftId: r.existing_gift_id, existingSourceId: r.existing_source_id,
       existingSourceName: r.existing_source_name || null,
+      // SQUARE-1: who the provider says paid, so the answer can be given from the screen.
+      payer: (c => c?.donorName || c?.donorEmail || null)(typeof r.candidate === "string" ? JSON.parse(r.candidate) : r.candidate),
       createdAt: r.created_at,
     })),
   });
@@ -537,9 +543,17 @@ app.post("/giving-sources/duplicates/:id/same-gift", requireAuth, requireAdmin, 
   if (!q0) return res.status(404).json({ error: "question not found" });
   if (q0.status !== "open") return res.status(409).json({ error: "already_answered", status: q0.status });
   const a = actor(req);
-  await run(
-    `UPDATE gifts SET also_external_ids = COALESCE(also_external_ids, '[]'::jsonb) || ?::jsonb
-      WHERE id=? AND org_id=?`, [JSON.stringify([q0.external_key]), q0.existing_gift_id, orgId]);
+  // SQUARE-1: the payment's id goes onto the gift she typed, which keeps its fund, note and pledge. A gift with
+  // no id of its own takes it as its id, so a later refund of that payment finds it. One gift is one payment
+  // of one source: a second payment, or a gift deleted since, is refused, or that money would be nowhere.
+  const provider = String(q0.external_key).split(":")[0];
+  const put = await query(
+    `UPDATE gifts SET external_id = COALESCE(external_id, ?),
+                      also_external_ids = CASE WHEN external_id IS NULL THEN also_external_ids ELSE COALESCE(also_external_ids, '[]'::jsonb) || ?::jsonb END
+      WHERE id=? AND org_id=? AND COALESCE(external_id, '') NOT LIKE ? AND COALESCE(also_external_ids::text, '') NOT LIKE ? RETURNING id`,
+    [q0.external_key, JSON.stringify([q0.external_key]), q0.existing_gift_id, orgId, `${provider}:%`, `%"${provider}:%`]);
+  if (!put.length) return res.status(409).json({ error: "cannot_be_the_same",
+    message: "That gift was deleted, or it is already matched to another payment from here. Choose Two gifts to bring this one in." });
   await run(
     `UPDATE gift_duplicate_questions SET status='same_gift', resolved_at=NOW(), resolved_by=?, resolved_by_name=?
       WHERE id=? AND org_id=?`, [a.id, a.name, q0.id, orgId]);
@@ -558,8 +572,13 @@ app.post("/giving-sources/duplicates/:id/keep-both", requireAuth, requireAdmin, 
   if (!source) return res.status(404).json({ error: "source not found" });
   const row = typeof q0.candidate === "string" ? JSON.parse(q0.candidate) : q0.candidate;
   const a = actor(req);
+  // SQUARE-1: the gift lands where the read would have put it: the same person rule, and a payment from a
+  // first read is history (it does not post, and an old one starts nothing).
+  const firstRead = row?.firstRead === true;
+  const person = row && row.firstRead !== undefined
+    ? await resolveSourceDonor(orgId, source, row, { actorId: a.id, actorName: a.name, summary: { nameCollisions: [], donorsCreated: 0 } }) : null;
   const written = await recordGift({
-    orgId, donorId: q0.donor_id,
+    orgId, donorId: person ? person.id : q0.donor_id,
     amount: (Number(q0.amount_cents) || 0) / 100,
     date: q0.occurred_at,
     type: "cash",
@@ -572,7 +591,7 @@ app.post("/giving-sources/duplicates/:id/keep-both", requireAuth, requireAdmin, 
     givingSourceId: source.id,
     processorFeeAmount: (Number(row?.feeCents) || 0) / 100,
     providerRecurringRef: row?.recurringRef || null,
-    post: true,
+    post: !firstRead, history: firstRead,
     source: `giving-source:${source.provider}`,
     actorId: a.id, actorName: a.name,
     thankYou: true,
@@ -778,12 +797,13 @@ app.patch("/giving-sources/:id", requireAuth, requireAdmin, checkWriteAccess, wr
   // BUILD-95 §5A — the config is MERGED, not replaced: a PATCH that only
   // renames the source must not silently wipe the answer about which Square
   // locations are giving, which would stop every import with no error.
-  const nextConfig = req.body?.config !== undefined
-    ? { ...sourceConfig(s), ...normalizeSourceConfig(req.body.config) }
-    : sourceConfig(s);
-  await run("UPDATE giving_sources SET display_name=?, default_fund_id=?, sits_on_top_of=?, config=?::jsonb, updated_at=NOW() WHERE id=? AND org_id=?",
-            [displayName, fundId, sitsOnTopOf, JSON.stringify(nextConfig), req.params.id, orgId]);
-  res.json({ ok: true, displayName, defaultFundId: fundId, sitsOnTopOf });
+  // SQUARE-1: merged by the database, so an import finishing at the same moment keeps what it wrote, and a
+  // location added here is one whose history is still to be read.
+  const configPatch = req.body?.config !== undefined ? FIRST_READ.withHistory(s, normalizeSourceConfig(req.body.config)) : {};
+  await run("UPDATE giving_sources SET display_name=?, default_fund_id=?, sits_on_top_of=?, config=COALESCE(config, '{}'::jsonb) || ?::jsonb, updated_at=NOW() WHERE id=? AND org_id=?",
+            [displayName, fundId, sitsOnTopOf, JSON.stringify(configPatch), req.params.id, orgId]);
+  res.json({ ok: true, displayName, defaultFundId: fundId, sitsOnTopOf,
+    firstRead: FIRST_READ.firstReadOf({ ...s, config: { ...sourceConfig(s), ...configPatch } }).needed });
 }));
 
 // CONNECT-2 · ANSWERING "ASK ME EACH TIME". One gift from THIS source, one
@@ -839,6 +859,42 @@ app.post("/giving-sources/:id/square-locations", requireAuth, requireAdmin, wrap
   }
 }));
 
+// SQUARE-1 · SEE IT BEFORE IT COMES IN, THEN IMPORT. The preview writes nothing (a POST because asking may
+// renew the provider's token). Import says yes to the history on screen: the locations it was shown come back
+// with it, so a choice changed in another tab is looked at again first.
+app.post("/giving-sources/:id/preview", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const out = await previewSource(req.user.orgId, req.params.id, { today: testMode() ? req.body?.today || null : null });
+  if (out.error === "source_not_found") return res.status(404).json({ error: "source not found" });
+  res.json(out);
+}));
+// How long a person waits for an import before the screen says it is carrying on by itself.
+const IMPORT_WAIT_MS = 20000;
+app.post("/giving-sources/:id/import", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
+  const orgId = req.user.orgId;
+  const [s] = await query("SELECT * FROM giving_sources WHERE id=? AND org_id=? AND status <> 'disconnected'", [req.params.id, orgId]);
+  if (!s) return res.status(404).json({ error: "source not found" });
+  const state = FIRST_READ.firstReadOf(s);
+  if (!state.configured) return res.status(400).json({ error: "not_set_up", message: "Choose which locations take donations first." });
+  const seen = Array.isArray(req.body?.locationIds) ? req.body.locationIds.map(String) : null;
+  if (state.needed && seen && [...seen].sort().join() !== [...(state.pending || [])].sort().join())
+    return res.status(409).json({ error: "choice_changed", message: "The locations changed since you looked. Look again before you import." });
+  const who = actor(req);
+  if (state.needed) await run(`UPDATE giving_sources SET config = COALESCE(config, '{}'::jsonb) || ?::jsonb, updated_at=NOW() WHERE id=? AND org_id=?`,
+    [JSON.stringify({ importApproved: { locations: state.pending, by: who.id, at: new Date().toISOString() } }), s.id, orgId]);
+  const opts = { reason: "manual", actor: who, today: testMode() ? req.body?.today || null : null };
+  const work = (async () => {
+    const first = await syncSource(orgId, s.id, opts);
+    // A location read on its own: now the ordinary check, for the ones that were already being read.
+    if (first.ok && state.read && state.read.length) await syncSource(orgId, s.id, opts);
+    return first;
+  })();
+  work.catch(e => console.error(`[giving-source] import org=${orgId}:`, e.message));
+  let timer;
+  const out = await Promise.race([work, new Promise(r => { timer = setTimeout(() => r({ ok: true, running: true }), IMPORT_WAIT_MS); })]);
+  clearTimeout(timer);
+  res.json(out);
+}));
+
 // "Check now". Same function the schedule calls - there is no second path.
 app.post("/giving-sources/:id/sync", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const [s] = await query("SELECT id FROM giving_sources WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
@@ -861,7 +917,7 @@ app.post("/giving-sources/:id/sync-fixture", requireAuth, requireAdmin, wrap(asy
   if (!s) return res.status(404).json({ error: "source not found" });
   const pages = Array.isArray(req.body?.pages) ? req.body.pages : [req.body?.rows || []];
   const out = await syncSource(req.user.orgId, req.params.id, {
-    reason: "fixture", today: req.body?.today || null,
+    reason: "fixture", today: req.body?.today || null, firstRead: true,
     adapter: sourceAdapters.fakeAdapter(pages),
   });
   res.json(out);
@@ -876,7 +932,7 @@ app.delete("/giving-sources/:id", requireAuth, requireAdmin, checkWriteAccess, w
   const [s] = await query("SELECT id FROM giving_sources WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!s) return res.status(404).json({ error: "source not found" });
   const [kept] = await query("SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=? AND giving_source_id=?", [orgId, req.params.id]);
-  await run(`UPDATE giving_sources SET status='disconnected', credentials_sealed=NULL,
+  await run(`UPDATE giving_sources SET status='disconnected', credentials_sealed=NULL, config=config - 'importApproved',
                                        last_error=NULL, last_error_at=NULL, updated_at=NOW()
               WHERE id=? AND org_id=?`, [req.params.id, orgId]);
   // A disconnected source raises no more work.
