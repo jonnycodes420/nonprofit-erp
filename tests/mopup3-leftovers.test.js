@@ -57,7 +57,7 @@ async function person(name, kind = "individual") {
     const typed = await person("Pellow Harbour Rowing Club", "organization");
     await q(`UPDATE donors SET total_giving=37450, imported_total=37206 WHERE id=$1 AND org_id=$2`, [typed, ORG]);
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,244,$4,'gift','system:test','test fixture')`,
-      [`g_mp3_phr_${RUN}`, ORG, typed, daysAgo(31)]);
+      [`g_mp3_phr_${RUN}`, ORG, typed, daysAgo(131)]);
     // A file that stated a count: 12 gifts of $37,206 is about $3,100 each.
     const counted = await person("Tamsin Orrell");
     await q(`UPDATE donors SET total_giving=37450, imported_total=37206, imported_gift_count=12, imported_import_id=$3, imported_through=$4

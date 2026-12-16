@@ -580,6 +580,9 @@ async function suggestedAsk(q, orgId, donorId, opts = {}) {
   // PEOPLE-1: nobody is asked for a gift once they are marked deceased.
   const [dead] = await q(`SELECT 1 FROM donors WHERE id = ? AND org_id = ? AND deceased IS TRUE`, [donorId, orgId]);
   if (dead) return null;
+  // HONEST-15: nobody is asked while a gift of theirs waits for a thank-you, or inside the ninety days after a first one.
+  const hold = (await require("../../shared/numbers/mayAsk").holdsFor(q, orgId, [donorId])).get(donorId);
+  if (hold) return require("../../shared/numbers/mayAsk").noAskYet(hold);
   const rows = await q(ASK.GIFTS_SQL, [orgId, donorId]);
   if (!rows.length) return null;
   const { largestCents, lastThreeCents } = ASK.inputsOf(rows);

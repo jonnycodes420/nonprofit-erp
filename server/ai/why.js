@@ -632,6 +632,7 @@ async function more(orgId) {
   const knowsMap = await knowsBest(orgId, all);
   const knows = p => knowsMap.get(p.id) || null;
   const E = require("../insights/engagement");
+  const heldAll = await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, all.map(p => p.id));
   const top = all.slice(0, 5);
   const asks = new Map();
   for (const p of top) asks.set(p.id, await E.suggestedAsk(query, orgId, p.id, { screening: p.a.screening }).catch(() => null));
@@ -640,7 +641,8 @@ async function more(orgId) {
     const line = RT.summary(p.a) || `${p.a.label} room to give.`;
     return { donorId: p.id, name: p.name, cents: p.a.annualCents, word: p.a.word, label: p.a.label,
       reason: `${p.a.label}. ${line}`, reasons: p.a.reasons.map(r => r.text), knows: k,
-      ask: asks.has(p.id) && asks.get(p.id) ? { cents: asks.get(p.id).askCents, sentence: asks.get(p.id).sentence, screening: !!asks.get(p.id).screening } : null };
+      ...(asks.get(p.id) && asks.get(p.id).noAsk ? { askHold: asks.get(p.id).sentence, held: asks.get(p.id).hold } : {}),   // HONEST-15
+      ask: asks.get(p.id) && !asks.get(p.id).noAsk ? { cents: asks.get(p.id).askCents, sentence: asks.get(p.id).sentence, screening: !!asks.get(p.id).screening } : null };
   });
   const rowsOf = xs => xs.map(x => row(x.donorId, "donor", x.donorId, x.name, null, x.cents, x.reason));
   const strong = shaped.filter(x => x.word === "strong"), some = shaped.filter(x => x.word === "some");
@@ -650,7 +652,8 @@ async function more(orgId) {
     reason("some", "Some room to give", rowsOf(some), { measure: "count", phrase: "some room to give",
       definition: "Each person whose own file shows some room to give, with what they gave in the last twelve months. Closest first." }),
   ].filter(r => r.count > 0);
-  const five = shaped.slice(0, 5);
+  // HONEST-15: the visit is planned with the people who may be asked; the others say what comes first.
+  const five = shaped.filter(x => !heldAll.has(x.donorId)).slice(0, 5);
   const plan = five.length ? { kind: "plan", label: `Plan a visit with the top ${spell(five.length)}`, dueIn: 7,
     items: five.map(x => ({ donorId: x.donorId, name: x.name, label: "Visit", ownerId: x.knows ? x.knows.userId : null, ownerName: x.knows ? x.knows.name : null })) } : null;
   const screened = shaped.filter(x => x.reasons.some(t => /screening file/.test(t))).length;
@@ -788,9 +791,14 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
   const step = { kind: "plan", label: "Plan a call", items: items(askC ? `Call about an ask of ${fmt(askC)}` : "Call"), dueIn: 1 };
   const alsoSteps = [];
   if (askC) alsoSteps.push({ kind: "plan", label: `Set the ask at ${fmt(askC)}`, items: items(`Ask for ${fmt(askC)}`), dueIn: 14 });
-  alsoSteps.push({ kind: "journey", preset: drifting ? "welcome_back" : "major_donor", label: drifting ? "Start Welcome back" : "Start the Major donor journey",
+  // HONEST-15: nobody held for a thank-you starts a journey that ends in an ask; their step is the thank-you.
+  const hold = ask && ask.hold ? ask.hold : null;
+  if (hold === "thank") { step.label = "Thank them first"; step.items = items("Thank them for their gift"); }
+  else if (hold === "wait") { step.label = "Send a short note"; step.items = items("Send a short note on what their first gift did"); }
+  if (!hold) alsoSteps.push({ kind: "journey", preset: drifting ? "welcome_back" : "major_donor", label: drifting ? "Start Welcome back" : "Start the Major donor journey",
     donorIds: [d.id], fallback: { kind: "plan", items: items("Call"), dueIn: 7 } });
   const cantSee = [
+    hold ? ask.sentence : null,
     !lastContact ? `No conversation with ${f} is logged, so this is from their gifts alone.` : null,
     !maySee ? null : !room ? "No screening results are on file for them." : null,
   ].filter(Boolean)[0] || null;

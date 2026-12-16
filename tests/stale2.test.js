@@ -867,6 +867,7 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
   {
     await person("f5bea", "Bea Lindqvist");
     await api("POST", `/donors/${P("f5bea")}/gifts`, tok, { amount: 80, date: today, type: "one-time", payment_method: "check" });
+    await q(`UPDATE gifts SET thanked_at=NOW() WHERE donor_id=$1`, [P("f5bea")]);   // HONEST-15: thanked, so the pledge may be asked for
     const pl = await api("POST", `/donors/${P("f5bea")}/pledges`, tok, { amount: 1875, dueDate: require("./clock").dayOffset(90) });
     const plId = pl.body && (pl.body.id || (pl.body.pledge && pl.body.pledge.id));
     await api("GET", `/donors/${P("f5bea")}/status`, tok);   // TEST_MODE: waits for the build with the pledge in it

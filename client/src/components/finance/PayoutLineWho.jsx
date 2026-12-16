@@ -9,20 +9,27 @@ import { T } from "../shared";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { DonorLink } from "../RecordLink";
+import { useChanged } from "../../lib/changes";
 
 const btn = { background: T.white, color: T.ink, border: "1px solid " + T.ink, borderRadius: 7, padding: "3px 9px",
   fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", marginLeft: 8 };
 
 export function recordable(r) { return !!r && r.kind === "charge" && !r.giftId && !!r.paymentIntent && r.grossCents > 0; }
 
-export default function PayoutLineWho({ r, onNavigate, onRecorded }) {
+// HONEST-15 item 4 (stale2): the cell follows its line. The payout re-reads after any gift or person change (Finance.jsx
+// PayoutsView), so "Recorded as a gift" lasts only until the line says whose gift it is, and a gift deleted since offers
+// its step again; the people it offers are searched again when somebody is added or renamed.
+export default function PayoutLineWho({ r, onNavigate }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [said, setSaid] = useState("");
+  const [found, setFound] = useState(0);
   const t = useRef(null);
+  useChanged(["person"], () => { if (open) setFound(n => n + 1); });
+  useEffect(() => { if (r.giftId) { setSaid(""); setOpen(false); setQ(""); } }, [r.giftId]);
   useEffect(() => {
     if (!open) return;
     clearTimeout(t.current);
@@ -30,7 +37,7 @@ export default function PayoutLineWho({ r, onNavigate, onRecorded }) {
     t.current = setTimeout(() => apiFetch(`/donors?search=${encodeURIComponent(q.trim())}&limit=6`)
       .then(x => setHits(((x && (x.donors || x.rows)) || (Array.isArray(x) ? x : [])).slice(0, 6))).catch(() => setHits([])), 220);
     return () => clearTimeout(t.current);
-  }, [q, open]);
+  }, [q, open, found]);
 
   if (r.donorId) return <DonorLink id={r.donorId} onOpen={onNavigate ? () => onNavigate("donors", { selectDonorId: r.donorId }) : undefined}
     data-testid="payout-donor" style={{ color: T.greenMid, fontWeight: 700 }}>{r.donorName}</DonorLink>;
@@ -42,7 +49,7 @@ export default function PayoutLineWho({ r, onNavigate, onRecorded }) {
   const record = d => {
     setBusy(true); setErr("");
     apiFetch("/finance/payout-lines/record", { method: "POST", body: JSON.stringify({ line: r.id, donorId: d.id }) })
-      .then(x => { setBusy(false); setSaid(x.sentence || "Recorded as a gift."); onRecorded && onRecorded(); })
+      .then(x => { setBusy(false); setSaid(x.sentence || "Recorded as a gift."); })
       .catch(e => { setBusy(false); setErr(errorMessage(e, "Steward could not record that charge.")); });
   };
   return (

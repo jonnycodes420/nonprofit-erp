@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, Fragment } from "react";
+import { useChanged } from "../lib/changes";
 import { useLive, useLiveRev } from "../lib/liveRead";   // FEEL-1, FRESH-3: every Finance panel re-reads after a money write
 import { filteredEmptySentence } from "../../../shared/filteredEmpty.js";   // FLOWS-13 item 4
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
@@ -484,6 +485,7 @@ function PayoutsView({ onNavigate, openId, onOpen }) {
       .catch(e => { if (alive) setErr(errorMessage(e, "Steward could not open that payout.")); });
     return () => { alive = false; };
   }, [openId, rev]);
+  useChanged(["gift", "person"], () => { if (openId) setRev(n => n + 1); });   // HONEST-15 item 4: a gift recorded, deleted or moved to another person shows on its line
 
   if (!s) return <Card><div style={{ fontSize:12, color:T.ink3 }}>Checking your Stripe payouts…</div></Card>;
   if (!s.connected) return <ConnectStripeCard onNavigate={onNavigate}/>;
@@ -529,7 +531,7 @@ function PayoutsView({ onNavigate, openId, onOpen }) {
                 <tr key={r.id} data-testid="payout-line" style={{ borderTop:"1px solid "+T.bg3 }}>
                   <td style={{ padding:"8px" }}>{KIND_LABEL[r.kind] || r.kind}</td>
                   <td style={{ padding:"8px" }}>
-                    <PayoutLineWho r={r} onNavigate={onNavigate} onRecorded={() => setRev(n => n + 1)} />
+                    <PayoutLineWho r={r} onNavigate={onNavigate} />
                   </td>
                   <td style={{ padding:"8px", textAlign:"right" }}>{fmtFull(r.grossCents / 100)}</td>
                   <td style={{ padding:"8px", textAlign:"right", color:T.ink3 }}>{r.feeCents ? fmtFull(-r.feeCents / 100) : ""}</td>

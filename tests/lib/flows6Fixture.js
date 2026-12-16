@@ -94,8 +94,8 @@ async function buildFlows6Org(run = require("crypto").randomBytes(4).toString("h
   await q(`UPDATE donors SET assigned_to=$1, assigned_to_name='Ines Varro' WHERE id=$2`, [ME, ids.corinB]);
 
   // ── 03X: first-time givers, one note-sized and one call-sized ────────────
-  await P("nell", "Nell Ambry"); await gift(ids.nell, 100, civilPlusDays(-40)); await closeSteps(ids.nell);
-  await P("ozzie", "Osric Dunmore"); await gift(ids.ozzie, 600, civilPlusDays(-45)); await closeSteps(ids.ozzie);
+  await P("nell", "Nell Ambry"); await gift(ids.nell, 100, civilPlusDays(-100)); await closeSteps(ids.nell);
+  await P("ozzie", "Osric Dunmore"); await gift(ids.ozzie, 600, civilPlusDays(-105)); await closeSteps(ids.ozzie);
 
   return { org: ORG, email: EMAIL, password: PASSWORD, token: tok, ids, today, users: { me: ME, bram: BRAM } };
 }

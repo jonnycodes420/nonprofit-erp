@@ -162,16 +162,15 @@ export function interactive(onClick, opts = {}) {
 import { fmt, fmtFull, fmtTotal, fmtWhole, quietPhrase } from "../lib/money";
 import { errorMessage } from "../lib/domainError";
 import { rowOpenProps } from "../lib/rowOpen";
-import { civilDaysAgo } from "../lib/orgToday";
+import { daysAgo } from "../lib/orgToday";
 import { usePeoplePicker, peopleCounts, pickPeople } from "../lib/people";
 import { reopenAfterUpdate, isReopening, REOPENING_WORDS } from "../lib/chunkReload";   // FRESH-1 item 2
 export { fmt, fmtFull, fmtTotal, fmtWhole, quietPhrase };
 // FIX-14 Part 1 — a civil date ("2026-10-01") is counted on the ORG's calendar.
 // `new Date("2026-10-02")` is UTC midnight, which is 8pm the day before in New
 // York, so a meeting stored a day ahead read "(Today)" at 11pm.
-export const daysDiff = d => (/^\d{4}-\d{2}-\d{2}$/.test(String(d||""))
-  ? civilDaysAgo(d)
-  : Math.floor((new Date()-new Date(d))/86400000));
+// HONEST-15 item 5: an instant too, put on the org's calendar first (lib/orgToday.js daysAgo).
+export const daysDiff = d => daysAgo(d) ?? NaN;
 // BUILD-87 F.3.7 — A COLLEAGUE IS A FIRST NAME. "Admin User" on a row tells a
 // prospect they are looking at a fixture; "Margaret Chen · Admin User" tells a
 // real office that the software does not know who they are. Inside one org
