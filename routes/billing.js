@@ -2645,7 +2645,7 @@ app.delete("/admin/orgs/:id", requireAuth, requireSuperAdmin, wrap(async (req, r
   const blockers = deleteBlockers(orgs[0], (await orgKindFacts())(orgId));
   if (blockers.length) {
     return res.status(409).json({ error: "delete_refused", blockers,
-      message: `Steward will not delete ${orgs[0].name} because ${blockers.join(" and ")}. Archive it instead; that hides it and can be undone.` });
+      message: ["Steward will not delete", String(orgs[0].name), "because", blockers.join(" and ") + ".", "Archive it instead; that hides it and can be undone."].join(" ") });
   }
   if (String(confirmName || "").trim() !== String(orgs[0].name || "").trim()) {
     return res.status(400).json({ error: "confirm_name_required",
