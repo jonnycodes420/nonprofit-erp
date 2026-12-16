@@ -302,6 +302,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/giftCount.js": "how many gifts, and the average gift",
   "shared/numbers/giftFacts.js": "a person's first, last and largest gift",
   "shared/numbers/giftHistoryHead.js": "the Gift history header: its rows, added",
+  "shared/numbers/memberRows.js": "whose memberships are counted (on file: not in the Trash, not erased), each level's counts, and what they leave out",
   "shared/numbers/giftCheck.js": "a gift whose amount nobody has confirmed, kept out of every ask",
   "shared/numbers/giftOutlier.js": "whether a gift is far outside a person's pattern",
   "shared/numbers/giftPerson.js": "who a row names when the person was erased",

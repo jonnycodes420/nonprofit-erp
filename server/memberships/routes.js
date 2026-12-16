@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const TL = require("../donors/timelineLine");
+const MR = require("../../shared/numbers/memberRows");   // HONEST-16: whose memberships are counted
 const ML = require("./memberList");   // HONEST-11: the Members list, read once
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -32,10 +33,8 @@ require("./embed").mount(app, ctx);
 app.get("/membership-levels", requireAuth, wrap(async (req, res) => {
   await MB_READY;
   const levels = await query(`SELECT * FROM membership_levels WHERE org_id=? ORDER BY active DESC, position, price`, [req.user.orgId]);
-  const counts = await query(`SELECT level_id, status, COUNT(*)::int n FROM memberships WHERE org_id=? GROUP BY 1,2`, [req.user.orgId]);
-  const by = {};
-  for (const c of counts) (by[c.level_id] ||= { active: 0, grace: 0, lapsed: 0, cancelled: 0 })[c.status] = c.n;
-  res.json({ levels: levels.map(l => membershipLevelPayload(l, by[l.id] || { active: 0, grace: 0, lapsed: 0, cancelled: 0 })) });
+  const by = await MR.levelCounts(query, req.user.orgId, LAPSED_MEMBER_SQL);   // HONEST-16: the headline's own rule
+  res.json({ levels: levels.map(l => membershipLevelPayload(l, by[l.id] || MR.empty())) });
 }));
 
 // Prices and the value of benefits are the org's policy: admins set them.
@@ -192,7 +191,7 @@ app.get("/memberships", requireAuth, wrap(async (req, res) => {
     byStatusSource[st] = { key: "members", params: { status: st } };
     byStatus[st] = (await figureSources.figureValue(orgId, byStatusSource[st])).value;
   }
-  res.json({ members: rows, byStatus, byStatusSource,
+  res.json({ members: rows, byStatus, byStatusSource, leftOut: await MR.leftOutOf(query, orgId, LAPSED_MEMBER_SQL),
     sentence: "Each person counts once per membership. Active and in-grace members hold a current membership; lapsed ones have passed their grace period. Their page says whether they have opened the page that holds their card, their renewal and their receipts." });
 }));
 
