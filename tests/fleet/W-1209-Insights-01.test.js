@@ -7,7 +7,7 @@
 // and the words to say thank the donor for it ahead. Red on main: the item read "is already at work".
 "use strict";
 const { civilYear, dayOffset } = require("../clock");
-const { ok, api } = require("../helpers");
+const { ok, api, q } = require("../helpers");
 const { run, freshOrg, person, give } = require("./lib/org");
 
 const ORG = "org_fleet_w1209in";
@@ -20,6 +20,7 @@ run(async () => {
   const d = dayOffset(-20);
   await give(tok, past, { amount: 30, date: d });
 
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1`, [ORG]);   // HONEST-15: the note on what a gift did follows its thank-you
   const r = await api("GET", "/insights", tok);
   const card = ((r.body && r.body.cards) || []).find(c => c.kind === "impact_note");   // HONEST-15: under 90 days a first gift gets the note on what it did
   const itemOf = id => card && card.items.find(i => (i.ids || []).includes(id) || i.lead === id);
