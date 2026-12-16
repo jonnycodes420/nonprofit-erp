@@ -187,6 +187,7 @@ async function walk(chromium) {
   await q(`UPDATE events SET status='cancelled' WHERE id=$1 AND org_id=$2`, [ev.canceled, SEED.id]);
   await q(`UPDATE events SET status='upcoming' WHERE org_id=$1 AND id = ANY($2::text[])`, [SEED.id, [ev.past, ev.today]]);
   ok("walk fixture: two gifts and three events", g1.status < 300 && g2.status < 300 && ev.past && ev.today && ev.canceled, JSON.stringify({ g1: g1.status, g2: g2.status, ev }));
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1`, [SEED.id]);   // HONEST-15: nobody is asked before they are thanked, and this walk reads asks
   await fetch(BASE + "/insights?view=deck", { headers: { Authorization: "Bearer " + tok } }).then(r => r.json()).catch(() => null);
 
   const browser = await chromium.launch();

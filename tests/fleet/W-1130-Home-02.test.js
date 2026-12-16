@@ -50,7 +50,7 @@ run(async () => {
     for (const [i, id] of ids.entries())
       await q(`INSERT INTO home_week_five (id, org_id, user_id, week_of, donor_id, rank, move, state, created_by, created_by_name)
                VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, 'open', 'system:fleet', 'Fleet test')`,
-        [`wf_w1130h02_${i}`, ORG, "u_" + ORG, first.weekOf, id, i + 1, JSON.stringify({ kind: "thank", itemKey: `g:${i}`, ids: [id], name: "Ledger Recheck One", pill: "Keep",
+        [`wf_w1130h02_${i}`, ORG, "u_" + ORG, first.weekOf, id, i + 1, JSON.stringify({ kind: "review", itemKey: `g:${i}`, ids: [id], name: "Ledger Recheck One", pill: "Keep",
           stakeCents: 268620, figure: "year", what: i ? `Reason ${i + 1}.` : "Gave $2,686.20 on Nov 3.", say: "Thank you for your gift." })]);
     const five = (await api("GET", "/home/five", tok)).body || {};
     const theirs = (five.open || []).filter(r => ids.includes(r.donorId));
