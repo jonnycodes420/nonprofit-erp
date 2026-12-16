@@ -347,9 +347,9 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
       `SELECT * FROM email_marketing_connections WHERE org_id=? AND status <> 'disconnected'`, [orgId]);
     const byProvider = Object.fromEntries(emRows.map(r => [r.provider, r]));
     const campaignDates = await query(
-      `SELECT provider, sent_at::date::text AS d FROM email_marketing_campaigns
+      `SELECT provider, sent_at::date::text AS d, created_at AS "readAt" FROM email_marketing_campaigns
         WHERE org_id=? AND sent_at IS NOT NULL`, [orgId]);
-    const movedBy = await emailMoved(query, orgId, emRows);
+    const movedBy = await emailMoved(query, orgId, emRows, campaignDates);
     for (const key of EM.PROVIDER_KEYS) {
       const p = EM.PROVIDERS[key];
       const row = byProvider[key] || null;

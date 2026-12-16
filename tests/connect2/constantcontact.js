@@ -190,14 +190,14 @@ async function run({ ok, login, api, q, ccPort }) {
     ok("CC §9 people were updated: Moving, with how many", moved1.state === "moving" && moved1.last && moved1.last.count === r.body.updated && r.body.updated > 0, JSON.stringify(moved1));
 
     // §5
-    const beforeSecond = new Date().toISOString();   // the real clock: the server stamps rows with it
+    const [{ t: beforeSecond }] = await q("SELECT NOW() AS t");
     const r2 = await api("POST", "/email-marketing/constantcontact/sync", tok);
     ok("CC §5 a second read succeeds", r2.status === 200, `${r2.status}`);
     ok("CC §5 …adds no second timeline line", (await lines()).length === 1);
     ok("CC §5 …and updates no record", r2.body.updated === 0, JSON.stringify(r2.body));
     const moved2 = await shapeNow(tok);
     ok("CC §9 a read that changes nothing leaves the last real movement on the card, not '0 records'",
-      moved2.state === "moving" && moved2.last && moved2.last.count > 0 && new Date(moved2.last.at).toISOString() < beforeSecond, JSON.stringify(moved2));
+      moved2.state === "moving" && moved2.last && moved2.last.count > 0 && new Date(moved2.last.at) < new Date(beforeSecond), JSON.stringify(moved2));
 
     // §6
     const writes = seen.requests.filter(x => x.method !== "GET");

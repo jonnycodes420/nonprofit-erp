@@ -224,7 +224,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `digest_sends` | Core (2 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
 | `email_log` | Core (2 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
 | `email_marketing_activity` | Core (2 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
-| `email_marketing_campaigns` | Core (4 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
+| `email_marketing_campaigns` | Core (3 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
 | `email_marketing_connections` | Core (4 files) | Signal `appeal.sent, email.opened`: what was sent to a person, and what they did with it |
 | `email_suppressions` | Core (7 files), Imports (3 files), Atlas (1 file) | Signal `email.refused`: an address that may not be mailed |
 | `email_templates` | Core (2 files), Money (1 file), Atlas (1 file) | Signal `thanks.sent`: a person was thanked, by whom and how |
@@ -863,7 +863,6 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `server/connections/asks.js` | Money, Outreach |
 | `server/connections/cards.js` | Money, Outreach, Imports |
 | `server/connections/checks.js` | Money, Outreach |
-| `server/connections/emailMoved.js` | Outreach |
 | `server/connections/honest.js` | Money |
 | `server/connections/proof.js` | Money |
 | `server/connections/publicList.js` | Money |
