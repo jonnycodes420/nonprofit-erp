@@ -12,7 +12,7 @@
     "routes/agent.js": 3401,
     "routes/billing.js": 2906,
     "routes/volunteerScheduling.js": 2496,
-    "routes/webhooks.js": 3078,
+    "routes/webhooks.js": 1736,
     "scripts/ci/seed-demo.js": 4191,
     "tests/smoke-walk.test.js": 1896
   }

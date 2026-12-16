@@ -20,6 +20,7 @@ Steward's code belongs to these domains:
 | imports | file import, shape detection, the mapper, undo, exports |
 | finance | deposits, fees, month close, budgets, bookkeeping sync (routes in `server/finance/`, one module per family; `routes/finance.js` only mounts them, SPLIT-4) |
 | give | public giving pages, forms, the donor portal, Stripe Connect |
+| webhooks | what other services tell Steward: Stripe, Resend, Mailchimp, PayPal, inbound mail, unsubscribe (`server/webhooks/`, one module per provider; `routes/webhooks.js` mounts them, SPLIT-7) |
 | auth and orgs | sign-in, roles, invites, org settings, platform billing |
 | ai | Atlas, Ask, Why, drafting, the AI switch |
 | admin | the admin console, metrics, support access |
