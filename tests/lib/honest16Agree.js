@@ -17,8 +17,9 @@ async function membersAgree({ orgId, get, q, agree, diffs }) {
   if (!all || !all.byStatus || !Array.isArray(levels && (levels.levels || levels))) return;
   const list = levels.levels || levels;
   const latest = `m.id = (SELECT x.id FROM memberships x WHERE x.org_id = m.org_id AND x.donor_id = m.donor_id ORDER BY x.starts_on DESC, x.created_at DESC LIMIT 1)`;
+  // A membership always has its level (the foreign key): clean1-merge plants one without, its checks off.
   const rows = await q(`SELECT m.status, (d.deleted_at IS NULL AND d.erased_at IS NULL) AS here, (d.deleted_at IS NOT NULL AND d.erased_at IS NULL) AS bin, COUNT(*)::int AS n
-      FROM memberships m JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id WHERE m.org_id = $1 AND (m.status <> 'lapsed' OR ${latest}) GROUP BY 1, 2, 3`, [orgId]);
+      FROM memberships m JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id JOIN membership_levels l ON l.id = m.level_id WHERE m.org_id = $1 AND (m.status <> 'lapsed' OR ${latest}) GROUP BY 1, 2, 3`, [orgId]);
   for (const s of ["active", "grace", "lapsed", "cancelled"]) {
     const want = rows.filter(r => r.status === s && r.here).reduce((n, r) => n + r.n, 0);
     const src = (all.byStatusSource || {})[s], dialog = src ? await get(`/figures/${src.key}/rows?${new URLSearchParams({ ...src.params, page: "1", pageSize: "1" })}`).catch(() => null) : null;

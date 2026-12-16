@@ -28,7 +28,8 @@ async function oneMove({ ok, api, q, freshOrg }) {
     let lastDay = null;
     for (let k = 0; k < 11; k++) {   // every six months, the largest $50,000, the last $10,000 fourteen months ago
       const day = dayOffset(-425 - 180 * (10 - k)), amt = k === 3 || k === 8 ? "50000" : "10000";
-      await api("POST", `/donors/${d.id}/gifts`, tok, { amount: amt, date: day, type: "cash", confirmFarOutside: true });
+      const r = await api("POST", `/donors/${d.id}/gifts`, tok, { amount: amt, date: day, type: "cash", confirmFarOutside: true });
+      if (amt === "50000") await api("POST", `/gifts/${r.body.gift.id}/confirm-amount`, tok);   // HONEST-16: a young org's $50,000 waits for someone to confirm it
       lastDay = day;
     }
     for (let i = 0; i < 20; i++) { const x = (await api("POST", "/donors", tok, { name: `Filler Person${i}`, email: `f${i}@om1.test` })).body; await api("POST", `/donors/${x.id}/gifts`, tok, { amount: String(100 + i), date: dayOffset(-30 - i), type: "cash" }); }
