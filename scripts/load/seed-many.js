@@ -166,8 +166,8 @@ async function connect(c, o, adminId) {
      sealBag({ accessToken: `qbo-${o.slug}`, refreshToken: `qbo-r-${o.slug}` }, { aad: o.id }), far,
      JSON.stringify({ qbo: { read: { auto: "true", firstSavedAt: new Date().toISOString() } } })]);
   await c.query(`
-    INSERT INTO giving_sources (id, org_id, provider, display_name, status, credentials_sealed, created_by, created_by_name)
-    VALUES ($1,$2,'givebutter','Givebutter','active',$3,'${WHO}','SCALE-1 seed')`,
+    INSERT INTO giving_sources (id, org_id, provider, display_name, status, credentials_sealed, backfilled_at, created_by, created_by_name)
+    VALUES ($1,$2,'givebutter','Givebutter','active',$3,NOW(),'${WHO}','SCALE-1 seed')`,
     [`gs_${o.slug}`, o.id, sealBag({ apiKey: `gb-load-${o.slug}` }, { aad: o.id })]);
 }
 

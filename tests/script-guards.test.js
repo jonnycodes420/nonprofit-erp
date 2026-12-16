@@ -72,6 +72,9 @@ const GUARDED_WRITERS = [
   // counts only). Dry run by default (READ ONLY); --apply closes them through writerDbUrl, by system:erase-2. Jonathan
   // runs it on prod; never at deploy.
   "erase2-open-work",
+  // SQUARE-1: Square sources whose history was marked as read by a check that could read nothing (counts only). Dry run
+  // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
+  "square1-first-read",
   // YEAREND-1: year-end statements from before it that still name someone erased (ids and counts only). Dry run by
   // default (READ ONLY); --apply voids them through writerDbUrl, by system:yearend-1. Jonathan runs it; never at deploy.
   "yearend1-statements",
@@ -340,6 +343,9 @@ const SELF_REFUSING = [
   // SPLIT-5 — imports every fixture into two LOCAL servers (main's and the branch's) and compares them, and the
   // preload that gives both servers the same random ids.
   "split5-import-diff", "split5-same-ids",
+  // SPLIT-7 — runs the suites that send a webhook or a billing request on main and on the branch, on LOCAL databases,
+  // and compares what each request did; the recorder is the preload that writes it down.
+  "split7-replay", "split7-record",
   // BUILD-75 B.1 — the route-inventory walker. BOOTS server.js (schema init
   // runs), so it hard-refuses any non-loopback DATABASE_URL outright.
   "build75-route-inventory", "seed-loadtest",
@@ -564,6 +570,8 @@ const EXEMPT = {
   "needs-jonathan": "ARCH-1 — prints what waits on Jonathan from docs/needs-jonathan/. Reads only; no BASE, no DB, no network, no writes",
   "root-ratchet": "HOUSE-1 — the root ratchet. Reads the tracked tree (git ls-files) and docs/architecture/baseline/root-js.json; --update rewrites only that baseline. No BASE, no DB, no network",
   "route-map": "HOUSE-1 — the route map. Reads the tracked source and writes only docs/architecture/route-map.md (--check writes nothing). No BASE, no DB, no network",
+  "products": "PRODUCTS-1 — the product map. Reads the tracked source and docs/architecture/products.json and writes only docs/architecture/products.md (--check and --list write nothing). Its text names SQL only as the pattern it looks for. No BASE, no DB, no network",
+  "products-page": "PRODUCTS-1 — products.js's module for the text of docs/architecture/products.md. Pure; reads the source, writes nothing. No BASE, no DB, no network",
   "arch-check": "ARCH-1 — the architecture ratchet. Reads the tracked tree (git ls-files) and its own baselines in docs/architecture/baseline/; --update rewrites only those baselines. No BASE, no DB, no network",
   "prod-ai-smoke": "HARDEN-1 — signs in to the prod demo and POSTs ONLY to /ask/preview and /agent/preview, both declared read-only in auditTrail.READ_ONLY_POSTS (nothing saved); checked below",
   "error-digest": "HARDEN-1 — reads Railway log lines (stdin or a file) and writes one markdown file under docs/errors/; no BASE, no DB, no app write",

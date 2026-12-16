@@ -25,7 +25,7 @@
 //       below-the-fold bundle), two read the Donors list beside them, for
 //       twenty seconds. No request holds more than five connections
 //       (GET /perf/peaks, TEST_MODE), every answer is a 200, and the main pool
-//       holds its connections, per profile opened, under three quarters as
+//       holds its connections, per profile opened, under 85% as
 //       long as main's 13 separate calls, run the same way in the same test.
 //
 // HOW IT GOES RED (planted, seen red before green; PROFILE-SPEED-1 report):
@@ -195,7 +195,10 @@ const RUN_MS = 20000, OPENERS = 10, LISTERS = 2, THINK_MS = 1000;
 // 2-core runner both sat at ~75% (13 Nov), the pool full of statements
 // waiting for the CPU. Connection time per open does not move with that.
 // Planted (PS1_SHAPE=many) the two are the same shape and the ratio is ~1.
-const HELD_RATIO_MAX = 0.75;
+// SQUARE-1 (16 Dec): the ratio does move some with the runner. Sixteen CI runs of healthy code: 0.62 to 0.67 on a
+// quick runner, 0.71 to 0.75 on a slow one, and 0.7508 turned a branch red that never touched a profile. Planted it
+// is 0.94 or more. The bar is midway between the two.
+const HELD_RATIO_MAX = 0.85;
 
 async function keepItFast(sameTok) {
   const [have] = await q(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1`, [BIG.id]);

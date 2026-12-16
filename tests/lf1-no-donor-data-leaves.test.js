@@ -277,7 +277,7 @@ global.Image = function () { calls.push({ how: "Image", args: [] }); };
       ok("§5 …with every field filled, source book-a-demo",
         row.name === demo.name && row.organization === demo.organization && row.ref === "book-a-demo"
           && row.org_size === demo.orgSize && row.current_system === demo.currentSystem, row);
-      const billing = fs.readFileSync(path.join(ROOT, "routes", "billing.js"), "utf8");
+      const billing = require("../scripts/lib/readSource").splitText("routes/billing.js");   // SPLIT-7: its routes live in server/billing/
       ok("§5 …and super-admin's lead list reads both new fields",
         /SELECT id, name, email, organization, ref, org_size, current_system, created_at FROM lost_and_found_leads/.test(billing));
       let mail = null;

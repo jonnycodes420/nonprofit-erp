@@ -33,7 +33,9 @@ const sha = t => crypto.createHash("sha1").update(t).digest("hex").slice(0, 12);
 // HOUSE-1: a module split into a folder reads as the file it was ("../figures" is figureSources).
 // HOUSE-2: and a module renamed as it moved reads as its old name ("../money/cents" is money).
 const SPLIT_AS = (() => { try { const M = require("../lib/movedModules.json"); return Object.fromEntries([...Object.entries(M.split || {}), ...Object.entries(M.moved || {})].map(([n, o]) => [n.replace(/(\/index)?\.js$/, "").split("/").pop(), o.replace(/\.js$/, "").split("/").pop()]).filter(([n, o]) => n !== o)); } catch { return {}; } })();
-const fnSrc = fn => String(fn).replace(/\b(require|import)\((\s*)(["'`])(\.\.?\/[^"'`]*)/g, (m, kw, sp, q, spec) => kw + "(" + sp + q + (SPLIT_AS[spec.split("/").pop()] || spec.split("/").pop()));
+// SPLIT-7: a handler whose branches moved to their own files reads with them back in place.
+let walkRoot = ROOT;
+const fnSrc = fn => require("../lib/readSource").readInPlace(String(fn), walkRoot).replace(/\b(require|import)\((\s*)(["'`])(\.\.?\/[^"'`]*)/g, (m, kw, sp, q, spec) => kw + "(" + sp + q + (SPLIT_AS[spec.split("/").pop()] || spec.split("/").pop()));
 
 // ── the walk ────────────────────────────────────────────────────────────────
 function layerName(fn) {
@@ -77,6 +79,7 @@ async function write(outFile, root) {
     RESEND_BASE_URL: "http://127.0.0.1:9", PORT: "0", DISABLE_BACKGROUND_TICKS: "1",
   });
   process.chdir(root);
+  walkRoot = root;
   const app = require(path.join(root, "server.js"));
   // crm's routes register at the end of boot; wait until the walk stops growing
   let last = -1, same = 0;

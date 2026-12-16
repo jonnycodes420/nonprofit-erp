@@ -20,7 +20,8 @@ Steward's code belongs to these domains:
 | imports | file import, shape detection, the mapper, undo, exports |
 | finance | deposits, fees, month close, budgets, bookkeeping sync (routes in `server/finance/`, one module per family; `routes/finance.js` only mounts them, SPLIT-4) |
 | give | public giving pages, forms, the donor portal, Stripe Connect |
-| auth and orgs | sign-in, roles, invites, org settings, platform billing |
+| webhooks | what other services tell Steward: Stripe, Resend, Mailchimp, PayPal, inbound mail, unsubscribe (`server/webhooks/`, one module per provider; `routes/webhooks.js` mounts them, SPLIT-7) |
+| auth and orgs | sign-in, roles, invites, org settings, platform billing (routes in `server/billing/`, one module per family; `routes/billing.js` only mounts them, SPLIT-7) |
 | ai | Atlas, Ask, Why, drafting, the AI switch |
 | admin | the admin console, metrics, support access |
 
@@ -36,6 +37,19 @@ belongs to no domain is a sign the domain list needs a line, so ask.
 holds its main routes, with sibling files where one file would pass 1,500 lines, and `helpers.js`
 for what two of its files share. What two domains share is in `server/shared/`, one file per job.
 `routes/crm.js` keeps only the mounting: the order its routers sit in, and `mount()`.
+
+## Products
+
+The domains sit inside **six products on one shared core**: Core, Money, Outreach, Programs, Imports and Atlas (PRODUCTS-1).
+[`products.md`](products.md) says which product each module and table belongs to; it is generated from `products.json`.
+The boundaries are on code, never on data: there is one database and one picture of every person, and it is Core's.
+
+- A product never imports another product's module, and its SQL never names another product's table, Core's included. It
+  reads a person through Core's functions, and learns what another product noticed from the signals that product wrote to Core.
+- Core never imports a product.
+- A new module in a folder takes the folder's product. A new file straight under `shared/`, `routes/`, `client/src/lib/`,
+  `client/src/components/` or `client/src/pages/`, and a new table, is added to `products.json` by the build that makes it.
+- What crosses today is in the `cross-product` baseline and only goes down.
 
 ## The three patterns
 
@@ -292,7 +306,9 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
 - **A new route goes in its domain's file** under `server/<domain>/`. `routes/crm.js` registers
   none and only shrinks (the `crm-routes` check). A giving route goes in its family's file under
   `server/give/` (SPLIT-3); `routes/give.js` only mounts them and only shrinks (`split-shells`); each moved file may grow
-  to the 1,500-line rule (`big-files`). Import reading goes in its part of `shared/importShape/`, and one system's columns in
+  to the 1,500-line rule (`big-files`). A webhook goes in its provider's file under `server/webhooks/`, and a Stripe event in its
+  family's file under `server/webhooks/stripe/` (SPLIT-7): the door, `index.js`, asks each family in turn, and a family that
+  answers the webhook itself returns that answer. Import reading goes in its part of `shared/importShape/`, and one system's columns in
   `shared/importShape/systems/`; the one reader's is in `shared/sheetRead/` (SPLIT-5); `shared/importShape.js` and
   `shared/sheetRead.js` are only the indexes. A file that is moved verbatim keeps its ratchet
   counts: `node scripts/ci/arch-check.js --update --moved <old file>` hands them to the new files,
@@ -367,6 +383,7 @@ each one matches:
 | `bare-gift-rules` | per file, the lines that count a gift row by `amount > 0` alone (HOUSE-2) | a gift alias's `.amount > 0`, or `amount > 0` on a line that reads `gifts`; `GIFT` and `KEPT` also leave out a gift refunded in full |
 | `silent-downloads` | none (a hard rule, HOUSE-2) | per client file outside `lib/saveFile.js` and `lib/downloadFile.js`: `.download =`, a download link, `createObjectURL(` or `.blob()` (bytes shown on the page are listed with a reason in `scripts/ci/silent-downloads.js`), a `say` that drops the result, a blocked pop-up that just returns |
 | `figure-census` | none (a hard rule, HOUSE-2) | a module in `shared/numbers/` or `server/numbers/` with no line in `shared/numberCensus.js` `FIGURE_MODULES`, or a line whose module is gone |
+| `cross-product` | per file and target, the crossings between products (PRODUCTS-1), keyed `<file> > <table>` or `<file> > <product> modules` | `scripts/ci/products.js`, from `products.json`: a relative `require` or `import` of a file in another product (Core may be imported; the files in `wiring` only mount), or `FROM`, `JOIN`, `INTO`, `UPDATE`, `USING` or `TABLE` before another product's table in server code. `server/db/` is the schema's home and is not counted. It can't see a table name built at run time, a function handed over in `ctx` or `deps`, or a screen calling another product's route. `node scripts/ci/products.js --list <file>` lists them |
 | `big-images` | none (it is a hard rule, not a ratchet) | any committed image over 500 KB outside `client/src/assets/` and `assets/` |
 | `root-js` (`scripts/ci/root-ratchet.js`, HOUSE-1) | `root-js.json`: the allowed root files with their reasons, and the files still waiting to move | `git ls-files` with no `/`, ending `.js`; a file in neither list fails, and a file gone from the root must leave the list (`--update`, which never adds one) |
 

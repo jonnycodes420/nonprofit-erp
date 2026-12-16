@@ -2,12 +2,12 @@
   "check": "erased-name",
   "what": "an erased person's stored name written outside shared/numbers/giftPerson.js, or a query naming a person on a gift, hours or work row without asking whether they were erased",
   "counts": {
-    "routes/billing.js": 1,
     "routes/emailsSent.js": 1,
     "routes/grantMail.js": 1,
     "routes/grantReports.js": 1,
     "routes/removal.js": 1,
     "routes/volunteerScheduling.js": 11,
+    "server/billing/adminOrgs.js": 1,
     "server/donors/giftEdit.js": 1,
     "server/donors/giftOnFile.js": 1,
     "server/donors/interactions.js": 1,
