@@ -500,6 +500,9 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
   tool sees what that person's screens see. A new tool adds its probe to `tests/lib/agentToolsCross.js`, or that suite fails.
 - **A total, count or rate comes only from `figure`, `reasons` or a list's own total**, each a figure the app already shows
   with its rows. People come from the Donors list's own filters (`server/donors/donorList.js`).
+- **Why giving is up or down is worded by code** (`server/atlas/agent/why.js`), from the groups of `givingMoves.js` that foot to
+  the difference, each with its people and amount. The number check can't see a cause that holds no number. The model picks
+  who to show and the next step. One about a person, a fund or another year is not this question.
 - **Every amount says its period and what it counts, on the answer.** Both are written by `server/atlas/agent/basis.js` from
   the figure's own source, never by the model, and name the Finance figure when the number is one Finance prints. An amount in
   the sentence has its figure drawn under it whether or not the model pointed at it.

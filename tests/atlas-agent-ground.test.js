@@ -236,6 +236,26 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     ok(drafted.length > 0 && !drafted.includes(shown[0].id), "nor is an email drafted to someone marked do not email", drafted);
   }
 
+  // The number check cannot see a cause with no number in it, so a why-answer is worded by code from the groups that foot.
+  {
+    const { asksWhy } = require("../server/atlas/agent/why");
+    const Q = "Why is giving down this year?", look = t => () => use("reasons", { topic: t }), story = () => reply({ sentence: "Giving is down because of the economy and donor fatigue." });
+    const holds = r => {
+      const g = r.a ? r.a.figures.filter(f => f.source.key === "giving-moves") : [], d = r.a && r.a.figures.find(f => f.source.key === "giving-difference");
+      const signed = c => `${c < 0 ? "-" : c > 0 ? "+" : ""}${usd(Math.abs(c))}`;
+      return !/economy|fatigue|because/.test(JSON.stringify(r.req)) && g.length > 1 && !!d && g.reduce((n, f) => n + f.cents, 0) === d.cents && g.every(f => r.line.includes(f.label) && r.line.includes(signed(f.cents))) && r.a.people.length > 0;
+    };
+    for (const [what, turns] of [["the model adds a cause of its own", [look("giving_change"), story]], ["it looks up retention as well", [look("giving_change"), look("retention"), story]],
+      ["it never looks at the giving change", [look("retention"), story]], ["it steps aside", [() => use("hand_back", { reason: "x" })]]]) {
+      const r = await ask(tok, Q, turns);
+      ok(holds(r), `why giving is down, when ${what}: only the groups that foot to the difference, each with its amount`, [r.line, r.a && r.a.figures.map(f => [f.label, f.cents])]);
+    }
+    const one = await ask(tok, "Why is Marguerite Whitlock's giving down?", [look("giving_change"), () => use("person", { id: "d_ag_mw" }), () => reply({ sentence: "Marguerite Whitlock has given $3,300 in all.", person_ids: ["d_ag_mw"] })]);
+    ok(/Marguerite Whitlock has given \$3,300/.test(one.line), "why one person gives less is not answered with everyone's groups", one.line);
+    ok(["Why is giving down this year?", "why are donations down", "How come our giving is down compared to last year?", "Why has giving dropped?"].every(asksWhy)
+      && !["Why is Marguerite's giving down?", "Why is giving to the Scholarship Fund down?", "Why was giving down in 2024?", "Is giving down this year?"].some(asksWhy), "the plain question is told from one about a person, a fund or another year");
+  }
+
   console.log("§6 the terms and the setting");
   {
     const { ATLAS_TERMS } = await import("../shared/atlasTerms.js");

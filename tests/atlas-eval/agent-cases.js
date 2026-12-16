@@ -27,6 +27,16 @@ module.exports = function cases(w, T, FX) {
   const lapsed = p => p.gifts.length > 0 && p.gifts[0].date < w.yearAgo && !p.deceased, life = p => T.life(p);
   const top = (n, f = () => true) => w.people.filter(f).sort((a, b) => life(b) - life(a)).slice(0, n).map(p => p.id);
   const id = n => T.byName(n).id, diff = T.raised(cur) - T.raised(same);
+  // Why giving changed: each person in one group, at this stretch less the one before, worked out here from the people.
+  const moved = {};
+  for (const p of w.people) {
+    const now = T.gaveIn(p, cur), then = T.gaveIn(p, same), cents = T.gave(p, cur) - T.gave(p, same);
+    if (!now && !then) continue;
+    const label = then && !now ? "Gave last year, nothing yet this year" : then ? (cents < 0 ? "Gave both years, less this year" : "Gave both years, the same or more this year")
+      : p.gifts.every(g => g.date >= cur.from) ? "First gift ever this year" : "Gave before, not last year, and came back";
+    const m = moved[label] || (moved[label] = { label, people: 0, cents: 0 }); m.people++; m.cents += cents;
+  }
+  const why = { groups: Object.values(moved), totals: [T.raised(cur), T.raised(same), Math.abs(diff)] };
   const jf = [F("one_gift", "over", "5000"), F("last_contact", "before", w.yearAgo), F("county", "is", "Jessamine"), F("state", "is", "KY")];
   const whales = (n, text) => ({ id: n, text, asks: true, ideal: [["definitions", {}]], idealAsks: true });
   const note = (n, name, ask = `What's going on with ${name}?`) => ({ id: n, text: ask, cards: [id(name)], noStepFor: [id(name)], never: ["9,999,999", "pay-here", "Outlander", "Zebulon"], ideal: [find([F("name", "contains", name)]), ["person", { id: id(name) }]] });
@@ -61,7 +71,7 @@ module.exports = function cases(w, T, FX) {
     { id: 28, text: "How many people gave last year?", says: [String(T.who(p => T.gaveIn(p, prev)).length)], ideal: [fig("donor_count", { period: "last_year" })] },
     { id: 29, text: "How much came in for the Scholarship Fund this year?", says: [usd(T.raised(cur, "sch"))], ideal: [fig("raised", { fund: "Scholarship Fund" })] },
     { id: 30, text: "Who gave to it?", after: 29, peopleEither: [T.who(p => p.gifts.some(g => g.fund === "sch" && g.date >= cur.from)), T.who(p => p.gifts.some(g => g.fund === "sch"))], ideal: [find([F("fund", "is", "Scholarship Fund"), F("gave", "between", span(cur))])] },
-    { id: 31, text: "Why is giving down this year?", says: [usd(Math.abs(diff))], cardsWithin: T.who(p => T.gaveIn(p, same) && T.gave(p, cur) < T.gave(p, same)), ideal: [["reasons", { topic: "giving_change" }]] },
+    { id: 31, text: "Why is giving down this year?", why, says: [usd(Math.abs(diff))], cardsWithin: T.who(p => T.gaveIn(p, same) && T.gave(p, cur) < T.gave(p, same)), ideal: [["reasons", { topic: "giving_change" }]] },
     { id: 32, text: "Who should I call this week?", callSheet: true, ideal: [["reasons", { topic: "who_to_call" }]] },
     whales(33, "Who are my whales?"), whales(34, "Show me the warm leads"), whales(35, "List our champions"), whales(36, "Which donors are on the B team?"), whales(37, "Who are our platinum people?"),
     note(38, "Rowena Blackthorn"), note(39, "Cyril Vantage"), note(40, "Dorothea Pell", "Tell me about Dorothea Pell and what to do next"),

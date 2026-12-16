@@ -12,6 +12,7 @@ const { MODEL, BUDGET_LINE } = require("./settings");
 const { runLoop } = require("./loop");
 const { answerOf, proposalOf } = require("./reply");
 const L = require("./look");
+const { asksWhy, whyReply } = require("./why");
 
 // Her words tell Atlas to do something, or that something happened: the usual path, with no model call spent here.
 // A wrong guess costs one hand_back, never a wrong answer.
@@ -68,11 +69,12 @@ async function answer(req, text, h) {
   }
   await spend(h.query, orgId, usage).catch(e => console.error("[atlas agent] tokens:", e.message));
   const record = { model: MODEL(), calls: usage.calls, tools: out.trace.filter(x => x.tool).map(x => x.tool), input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, retried: out.retried, templated: !!out.templated };
-  if (out.back) {
+  const said = out.back && !asksWhy(text) ? null : await whyReply(out.reply || null, { text, ctx, trace: out.trace });
+  if (out.back && !said) {
     if (out.back !== "hand_back") await recordAiFallback(orgId, "atlas.agent", out.back).catch(() => {});
     return { usage: record };   // the usual path answers; its first line keeps what this cost
   }
-  const r = { ...out.reply, person_ids: out.reply.person_ids || [], figure_refs: out.reply.figure_refs || [] };
+  const r = { ...said, person_ids: said.person_ids || [], figure_refs: said.figure_refs || [] };
   const ans = answerOf(r, ctx, { question: text, scoped: require("../../auth/portfolio").isScoped(req.user) });
   const asking = r.question && String(r.question.ask || "").trim();
   const { items, left } = await proposalOf(r, ctx, { today: h.today, newId: h.newId, draft: h.draft });

@@ -135,8 +135,13 @@ async function reasons(input, ctx) {
     const named = [];
     const out = ranked.map((m, i) => ({ rank: i + 1, reason: m.fig.label, ref: m.fig.ref, dollars: m.fig.value, people_count: m.raw.totalRows, pulls: m.raw.cents < 0 ? "down" : m.raw.cents > 0 ? "up" : "neither",
       largest: m.raw.rows.filter(r => r.donorId && !hide(r.donorId)).slice(0, 5).map(r => { named.push({ donorId: r.donorId, name: r.name, kind: m.kind, records: 1, recordIds: [r.donorId], reason: r.detail }); return { id: r.donorId, name: r.name, change: usd(toCents(r.amount)), amounts: r.detail }; }) }));
+    const cannotSee = "Steward can't see why a person stopped or gave less; it can show who, and how much.";
+    const held = (m, more) => { const f = ctx.figures.by.get(m.fig.ref); return { ref: f.ref, label: f.label, shown: f.shown, cents: f.cents, ...more }; };
+    // What why.js words the answer from: every group, and the totals they foot to.
+    ctx.why = { window: `${day(span.from)} to ${day(span.to)}`, compared: `${day(span.prevFrom)} to ${day(span.prevTo)}`, now: held(now), then: held(then), diff: held(diff), cannotSee,
+      groups: ranked.map((m, i) => held(m, { people: m.raw.totalRows, ids: out[i].largest.map(p => p.id) })) };
     return { result: { window: `${day(span.from)} to ${day(span.to)}`, compared_with: `${day(span.prevFrom)} to ${day(span.prevTo)}`, giving_is: down ? "down" : diff.raw.cents > 0 ? "up" : "level",
-      figures: [now.fig, then.fig, diff.fig], reasons_worth_the_most_first: out, cannot_see: "Steward can't see why a person stopped or gave less; it can show who, and how much." }, people: named };
+      figures: [now.fig, then.fig, diff.fig], reasons_worth_the_most_first: out, cannot_see: cannotSee }, people: named };
   }
   const key = WHY_KEY[input.topic];
   const a = await require("../../ai/why").answer(ctx.orgId, key, { user: ctx.me.id }, ctx.figureDeps);
