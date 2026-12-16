@@ -12,8 +12,8 @@ None on purpose. These are the surfaces whose server code moved, by PR:
 - **PR 1, the other webhooks** (`server/webhooks/`): a bounce or spam report shown on a person, the unsubscribe page a
   donor opens from an email, mail filed to a person from the org's Steward address, Settings → Connections → Stripe
   (connect and its status), and what Steward's own Stripe tells it when an order is paid or a plan changes.
-- **PR 2, Stripe's donation webhook** (`server/webhooks/stripe/`): an online gift landing on Fundraising → Money in, the
-  person, Finance and Home; its receipt; a refund; a disputed charge; a monthly gift starting, charging, failing, changing and ending; a
+- **PR 2, Stripe's donation webhook** (`server/webhooks/stripe/`): an online gift landing in Finance → Transactions, on
+  the person and on Home; its receipt; a refund; a disputed charge; a monthly gift starting, charging, failing, changing and ending; a
   declined card in *Gifts started but not finished*; an event ticket or auction win paid online.
 - **PR 3, sign-in and an org's plan** (`server/billing/`): signing in and out, a forgotten password, an invite; Settings →
   Billing (status, invoices, the agreement, the record band's move, cancel); the order page a close link opens and the
@@ -27,23 +27,23 @@ None on purpose. These are the surfaces whose server code moved, by PR:
   then **Settings → Billing**. Right: Stripe says what it said the night before (connected, or the step that's left), and
   Billing shows the same plan, price and next charge. Reload each (second look): the same words.
 - **SPLIT-7-F2 (needs a write: org_stagewalk only).** Open org_stagewalk's published giving page signed out and give **$12**
-  once with Stripe's test card, under a made-up name at `example.org`. Right: within a minute it is on **Fundraising →
-  Money in** for $12.00, on the person's timeline once, and in **Finance → Transactions**, and the day's received total is $12.00 more on each. Off the happy
+  once with Stripe's test card, under a made-up name at `example.org`. Right: within a minute **Finance → Transactions**
+  lists it for $12.00 as "Online gift via Stripe", and it is on the person's Giving tab and timeline once. Off the happy
   path: press Back on the confirmation page and reload it; there is still one gift, not two.
-- **SPLIT-7-F3 (needs a write; uses F2's gift).** On that person's **Giving** tab refund **$5** of the gift, then the rest. Right:
-  after the first, Money in, the person's Lifetime and Finance each read $7.00 for it, with one refund line of $5.00; after the second, $0.00
-  and the gift says refunded. Off the happy path: open the refund again; it offers nothing more to refund.
+- **SPLIT-7-F3 (needs a write; uses F2's gift).** On that person's **Giving** tab refund **$5** of the gift, then the rest.
+  Right: after the first, the person's Lifetime reads $7.00, with one refund line of $5.00, in Transactions too; after
+  the second, $0.00 and the gift says refunded. Off the happy path: try to refund it again; nothing is left to refund.
 - **SPLIT-7-F4 (needs a write: org_stagewalk only).** On the same page give **$9 a month** with the test card. Right:
-  **Finance → Recurring giving** shows one active monthly gift of $9.00 and Money in shows its first charge once. Then cancel it from
-  Recurring giving. Right: it reads cancelled, the first gift stays, and no second gift appears. Off the happy path: press
-  Cancel twice quickly; one cancellation is on the timeline.
+  **Fundraising → Money in → Recurring giving** shows one active monthly gift of $9.00, and Transactions lists its first
+  charge once. Then cancel it from Recurring giving. Right: it reads cancelled, the first gift stays, and no second gift
+  appears. Off the happy path: press Cancel twice quickly; one cancellation is on the timeline.
 - **SPLIT-7-F5 (reads only).** Signed out, on the app's sign-in page, type the admin's address with a wrong password.
   Right: one plain line, "Invalid credentials", and the right password then works. In org_stagewalk open **Settings →
   Billing**: the plan, the price, the record count and any signed agreement show as the night before, and a reload says
   the same. The order page opens only from a close link, so it isn't clicked here: CI's staging walk signs a test order
   on it after every merge (its leg 9), and that leg should read passed.
 - **SPLIT-7-F6 (reads only).** As an admin in org_stagewalk, open `/admin`. Right: it lands on Home, as it did the night
-  before (the page is the super admin's), never a blank page or an error. Then Home, Fundraising → Money in, Finance and
+  before (the page is the super admin's), never a blank page or an error. Then Home, Fundraising, Finance and
   Settings → Billing each load with no error.
 
 ## What could have broken nearby
