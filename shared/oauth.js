@@ -91,6 +91,8 @@ export const PROVIDERS = {
     key: "square", label: "Square", kind: "source", vendor: "square",
     authorizeUrl: "https://connect.squareup.com/oauth2/authorize",
     tokenUrl: "https://connect.squareup.com/oauth2/token",
+    // A sandbox app exists only on Square's sandbox host (providerUrl below).
+    sandboxHost: "connect.squareupsandbox.com",
     // FIVE READ-ONLY SCOPES AND NOTHING ELSE. INT-POS reads a register; it
     // never takes a payment, never refunds one and never edits a catalogue.
     // Anything with WRITE in its name is a scope this product has no use for,
@@ -265,7 +267,7 @@ export const ENV_VARS = {
   intuit: { clientId: "INTUIT_CLIENT_ID", clientSecret: "INTUIT_CLIENT_SECRET",
             redirectUri: "INTUIT_REDIRECT_URI", apiBase: "INTUIT_API_BASE" },
   square: { clientId: "SQUARE_APP_ID", clientSecret: "SQUARE_APP_SECRET",
-            redirectUri: "SQUARE_REDIRECT_URI", webhookKey: "SQUARE_WEBHOOK_SIGNATURE_KEY" },
+            redirectUri: "SQUARE_REDIRECT_URI", apiBase: "SQUARE_API_BASE", webhookKey: "SQUARE_WEBHOOK_SIGNATURE_KEY" },
   mailchimp: { clientId: "MAILCHIMP_CLIENT_ID", clientSecret: "MAILCHIMP_CLIENT_SECRET",
                redirectUri: "MAILCHIMP_REDIRECT_URI" },
   constantcontact: { clientId: "CONSTANT_CONTACT_CLIENT_ID", clientSecret: "CONSTANT_CONTACT_CLIENT_SECRET",
@@ -295,11 +297,24 @@ export function decodeState(s) {
   } catch { return null; }
 }
 
+// CONNECT-5: WHICH SQUARE. Square's sandbox is another host, and a sandbox app signing in on the live one is told "Unable
+// to find client by that client_id" (staging). The API calls already go where SQUARE_API_BASE points, so the sign-in, the
+// code swap and the refresh follow it: the sandbox host there means the sandbox host here. Anything else, unset
+// included, is the live host. `apiBase` is the caller's oauthEnv(...).values.apiBase.
+function providerUrl(p, url, apiBase) {
+  if (!p.sandboxHost || !apiBase) return url;
+  let host = "";
+  try { host = new URL(String(apiBase)).hostname; } catch { return url; }
+  if (host !== p.sandboxHost) return url;
+  const u = new URL(url); u.hostname = p.sandboxHost;
+  return u.toString();
+}
+
 /**
  * The consent URL. Every value is escaped, and the scopes come from the
  * registry rather than the caller: a route cannot widen what is asked for.
  */
-export function authorizeUrl(providerKey, { clientId, redirectUri, state, codeChallenge }) {
+export function authorizeUrl(providerKey, { clientId, redirectUri, state, codeChallenge, apiBase }) {
   const p = PROVIDERS[providerKey];
   if (!p) return null;
   const q = new URLSearchParams({
@@ -322,17 +337,18 @@ export function authorizeUrl(providerKey, { clientId, redirectUri, state, codeCh
   // hour. They come from the registry, never from the caller, for the same
   // reason the scopes do.
   for (const [k, v] of Object.entries(p.extraAuthParams || {})) q.set(k, String(v));
-  return `${p.authorizeUrl}?${q.toString()}`;
+  return `${providerUrl(p, p.authorizeUrl, apiBase)}?${q.toString()}`;
 }
 
 // The token-exchange body, per provider. Square wants JSON with its app secret
 // in the body; Xero and Intuit want form-encoded with HTTP Basic auth.
-export function tokenRequest(providerKey, { code, redirectUri, clientId, clientSecret, codeVerifier, refreshToken }) {
+export function tokenRequest(providerKey, { code, redirectUri, clientId, clientSecret, codeVerifier, refreshToken, apiBase }) {
   const p = PROVIDERS[providerKey];
   if (!p) return null;
+  const url = providerUrl(p, p.tokenUrl, apiBase);
   const refreshing = !!refreshToken;
   if (providerKey === "square") {
-    return { url: p.tokenUrl, headers: { "Content-Type": "application/json", "Square-Version": "2025-01-23" },
+    return { url, headers: { "Content-Type": "application/json", "Square-Version": "2025-01-23" },
       body: JSON.stringify(refreshing
         ? { client_id: clientId, client_secret: clientSecret, grant_type: "refresh_token", refresh_token: refreshToken }
         : { client_id: clientId, client_secret: clientSecret, grant_type: "authorization_code",
@@ -352,11 +368,11 @@ export function tokenRequest(providerKey, { code, redirectUri, clientId, clientS
   if (p.tokenStyle === "body") {
     form.set("client_id", String(clientId || ""));
     form.set("client_secret", String(clientSecret || ""));
-    return { url: p.tokenUrl,
+    return { url,
       headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
       body: form.toString() };
   }
-  return { url: p.tokenUrl, basic: `${clientId}:${clientSecret}`,
+  return { url, basic: `${clientId}:${clientSecret}`,
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
     body: form.toString() };
 }

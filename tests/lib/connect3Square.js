@@ -23,6 +23,9 @@
 //       consent URL has no challenge → Complete with a good code → Connected,
 //       a giving_sources row with sealed tokens, and the stand-in saw the secret
 //       and no verifier
+//   §13 WHICH SQUARE (CONNECT-5): a server whose SQUARE_API_BASE is Square's sandbox signs in, swaps the code and refreshes
+//       on connect.squareupsandbox.com; one with the live host, or nothing set (prod), on connect.squareup.com. Red when
+//       the three read the registry's fixed URLs: staging's sandbox app was "Unable to find client by that client_id"
 //   §12 an expired code: the stand-in answers 400 with errors[].detail, and the
 //       sentence the failure page shows quotes that detail, not the status
 //       code and not the secret
@@ -48,6 +51,13 @@ const FAKE_ID = "sq0idp-connect3-fake-app";
 const FAKE_SECRET = "sq0csp-connect3-fake-secret-do-not-show";
 const EXPIRED_DETAIL = "Authorization code is expired (stand-in)";
 
+const childEnv = (port, self) => ({ ...process.env, PORT: String(port), BASE: self, DISABLE_BACKGROUND_TICKS: "1", TEST_MODE: "1", SENTRY_DSN: "",
+  JWT_SECRET: process.env.JWT_SECRET || "local-test-secret",
+  RESEND_API_KEY: process.env.RESEND_API_KEY || "re_dummy_local",
+  STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "connect3-suite-credential-key-0123456789",
+  SQUARE_APP_ID: FAKE_ID, SQUARE_APP_SECRET: FAKE_SECRET,
+  SQUARE_REDIRECT_URI: "https://app.example/oauth/square/callback" });
+
 async function squareSignIn({ ok, q }) {
   // ── THE STAND-IN FOR SQUARE'S TOKEN ENDPOINT ───────────────────────────
   const seen = [];
@@ -58,7 +68,7 @@ async function squareSignIn({ ok, q }) {
     req.on("end", () => {
       let b = {};
       try { b = JSON.parse(raw); } catch {}
-      seen.push({ path: req.url, body: b });
+      seen.push({ path: req.url, body: b, host: req.headers["x-square-host"] || null });
       const send = (status, obj) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); };
       if (req.url !== "/oauth2/token") return send(404, { errors: [{ detail: "not found" }] });
       // Square's rule: the code flow sends the secret, PKCE sends a verifier
@@ -80,7 +90,7 @@ async function squareSignIn({ ok, q }) {
 
   // ── A CHILD SERVER POINTED AT IT ───────────────────────────────────────
   const port = await freePort();
-  const self = `http://localhost:${port}`;
+  let self = `http://localhost:${port}`;
   const O = await import("../../shared/oauth.js");
   // The suite's helpers talk to the battery's server; these talk to the child.
   const call = async (method, p, token, body) => {
@@ -141,13 +151,7 @@ async function squareSignIn({ ok, q }) {
   // ── §11 / §12 · END TO END ───────────────────────────────────────────────
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, "..", ".."),
-    env: { ...process.env, PORT: String(port), BASE: self, DISABLE_BACKGROUND_TICKS: "1", TEST_MODE: "1", SENTRY_DSN: "",
-           JWT_SECRET: process.env.JWT_SECRET || "local-test-secret",
-           RESEND_API_KEY: process.env.RESEND_API_KEY || "re_dummy_local",
-           STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "connect3-suite-credential-key-0123456789",
-           OAUTH_TOKEN_BASE: `http://localhost:${mockPort}`,
-           SQUARE_APP_ID: FAKE_ID, SQUARE_APP_SECRET: FAKE_SECRET,
-           SQUARE_REDIRECT_URI: "https://app.example/oauth/square/callback" },
+    env: { ...childEnv(port, self), OAUTH_TOKEN_BASE: `http://localhost:${mockPort}` },
     stdio: ["ignore", "ignore", process.env.CONNECT3_DEBUG ? "inherit" : "ignore"],
   });
   try {
@@ -162,11 +166,13 @@ async function squareSignIn({ ok, q }) {
         await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
       await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
     };
-    await clean();
+    const seed = async () => {
     await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan)
              VALUES ($1,'Connect Three Test','connect3-test',1,'active','team')`, [ORG]);
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Admin','admin')`,
       [`u_${ORG}`, ORG, EMAIL, bcrypt.hashSync("loadtest1234", 10)]);
+    };
+    await clean(); await seed();
     const tok = await login(EMAIL);
 
     // The person's clicks: Connect → Square's screen → back with a code.
@@ -202,10 +208,45 @@ async function squareSignIn({ ok, q }) {
     ok("§12 …and it still says nothing was connected", /Nothing was connected\.$/.test(sentence), sentence);
 
     await clean();
+
+    // ── §13 · WHICH SQUARE ────────────────────────────────────────────────
+    const LIVE = "connect.squareup.com", SANDBOX = "connect.squareupsandbox.com";
+    for (const [label, base, want] of [["prod (nothing set)", null, LIVE], ["the live host named", `https://${LIVE}/v2`, LIVE], ["sandbox", `https://${SANDBOX}/v2`, SANDBOX]]) {
+      const a = new URL(O.authorizeUrl("square", { clientId: "x", redirectUri: "r", state: "s", apiBase: base }));
+      const swapUrl = O.tokenRequest("square", { code: "c", redirectUri: "r", clientId: "x", clientSecret: "y", apiBase: base }).url;
+      const freshUrl = O.tokenRequest("square", { refreshToken: "r", clientId: "x", clientSecret: "y", apiBase: base }).url;
+      ok(`§13 ${label}: the three addresses`, a.origin + a.pathname === `https://${want}/oauth2/authorize` && swapUrl === `https://${want}/oauth2/token` && freshUrl === swapUrl, { a: a.href, swapUrl, freshUrl });
+    }
+    ok("§13 a host that only looks like the sandbox is not it", new URL(O.authorizeUrl("square", { clientId: "x", apiBase: "https://connect.squareupsandbox.com.example/v2" })).hostname === LIVE);
+    child.kill();
+    for (const [label, base, want] of [["prod", null, LIVE], ["sandbox", `https://${SANDBOX}/v2`, SANDBOX]]) await whichSquare({ ok, q, O, seen, mockPort, label, base, want, clean, seed, call, login, at: p => { self = p; } });
   } finally {
     child.kill();
     mock.close();
   }
+}
+
+// One server per setting, driven as a person does: Connect, approve, and later a check after the token has run out.
+async function whichSquare({ ok, q, seen, mockPort, label, base, want, clean, seed, call, login, at }) {
+  const port = await freePort(), url = `http://localhost:${port}`; at(url);
+  const env = { ...childEnv(port, url), SQUARE_STAND_IN: `http://localhost:${mockPort}` };
+  delete env.OAUTH_TOKEN_BASE; delete env.SQUARE_API_BASE; if (base) env.SQUARE_API_BASE = base;
+  const child = spawn(process.execPath, ["--require", path.join(__dirname, "squareHostStub.js"), "server.js"], { cwd: path.join(__dirname, "..", ".."), env, stdio: ["ignore", "ignore", process.env.CONNECT3_DEBUG ? "inherit" : "ignore"] });
+  try {
+    for (let i = 0; i < 120; i++) { await new Promise(r => setTimeout(r, 1000)); if (await fetch(url + "/health").then(r => r.ok).catch(() => false)) break; }
+    await clean(); await seed();
+    const tok = await login(EMAIL), from = seen.length;
+    const hosts = grant => seen.slice(from).filter(x => x.body && x.body.grant_type === grant).map(x => x.host);
+    const u = new URL((await call("POST", "/oauth/square/start", tok, {})).body.url);
+    ok(`§13 ${label}: Connect opens ${want}`, u.hostname === want, u.hostname);
+    const done = await call("POST", "/oauth/square/complete", tok, { state: u.searchParams.get("state"), code: "good-code" });
+    ok(`§13 ${label}: the code is swapped there`, done.status === 200 && hosts("authorization_code").join() === want, { status: done.status, hosts: hosts("authorization_code") });
+    const [gs] = await q("UPDATE giving_sources SET token_expires_at = NOW() - INTERVAL '1 hour' WHERE org_id=$1 AND provider='square' RETURNING id", [ORG]);
+    await call("POST", `/giving-sources/${gs && gs.id}/sync`, tok, {});
+    const r = hosts("refresh_token");
+    ok(`§13 ${label}: and a token that ran out is refreshed there`, r.length > 0 && r.every(h => h === want), r);
+    await clean();
+  } finally { child.kill(); }
 }
 
 module.exports = { squareSignIn };
