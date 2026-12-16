@@ -9,7 +9,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 972 | 144 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 979 | 144 |
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 309 | 95 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 295 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 173 | 59 |
@@ -172,7 +172,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `donor_account_links` | Outreach (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
 | `donor_accounts` | Outreach (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
 | `ein_registry` | Core (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
-| `fin_transactions` | Core (16 files), Outreach (1 file), Programs (1 file), Imports (4 files) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
+| `fin_transactions` | Core (17 files), Outreach (1 file), Programs (1 file), Imports (4 files) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `form_events` | Core (2 files) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
 | `gift_bookkeeping_syncs` | Core (1 file) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `gift_starts` | Core (3 files), Outreach (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
@@ -190,7 +190,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `platform_payments` | Core (5 files) | Function `money.billing`: Steward's own billing of an org, for /ops |
 | `pledge_date_fixes` | Core (1 file) | Signal `pledge.made, pledge.paid, pledge.canceled`: a pledge and its installments; what is owed stays a Core figure (shared/numbers/pledges.js) |
 | `pledge_installments` | Core (13 files), Outreach (4 files), Programs (2 files), Imports (4 files) | Signal `pledge.made, pledge.paid, pledge.canceled`: a pledge and its installments; what is owed stays a Core figure (shared/numbers/pledges.js) |
-| `pledges` | Core (30 files), Outreach (7 files), Programs (2 files), Imports (5 files), Atlas (3 files) | Signal `pledge.made, pledge.paid, pledge.canceled`: a pledge and its installments; what is owed stays a Core figure (shared/numbers/pledges.js) |
+| `pledges` | Core (31 files), Outreach (7 files), Programs (2 files), Imports (5 files), Atlas (3 files) | Signal `pledge.made, pledge.paid, pledge.canceled`: a pledge and its installments; what is owed stays a Core figure (shared/numbers/pledges.js) |
 | `portal_audit_log` | Core (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
 | `portal_magic_links` | Core (1 file), Programs (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
 | `portal_pages` | Core (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
@@ -199,11 +199,11 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `pos_sales` | Core (3 files) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `qbo_read_lines` | Core (1 file) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `qbo_read_runs` | Core (1 file) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
-| `receipts` | Core (19 files), Outreach (2 files), Programs (1 file), Imports (2 files), Atlas (1 file) | Signal `receipt.sent`: a receipt or statement went to a person |
+| `receipts` | Core (20 files), Outreach (2 files), Programs (1 file), Imports (2 files), Atlas (1 file) | Signal `receipt.sent`: a receipt or statement went to a person |
 | `reconnect_sends` | Core (2 files) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
 | `recurring_change_log` | Core (1 file) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
 | `recurring_proposals` | Core (1 file) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
-| `recurring_subscriptions` | Core (19 files), Outreach (7 files), Programs (3 files), Imports (1 file), Atlas (6 files) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
+| `recurring_subscriptions` | Core (21 files), Outreach (7 files), Programs (3 files), Imports (1 file), Atlas (6 files) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
 | `sales_bookings` | Core (1 file) | Function `money.billing`: Steward's own billing of an org, for /ops |
 | `start_links` | Core (4 files), Imports (1 file) | Function `money.billing`: Steward's own billing of an org, for /ops |
 | `start_signatures` | Core (2 files) | Function `money.billing`: Steward's own billing of an org, for /ops |
@@ -257,7 +257,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `stored_insights_parts` | Core (1 file) | Function `core.insights`: what Steward learned about a person and suggests next |
 | `survey_responses` | Core (2 files) | Signal `survey.answered`: a person answered a survey |
 | `surveys` | Core (3 files), Programs (1 file) | Signal `survey.answered`: a person answered a survey |
-| `tasks` | Core (27 files), Money (5 files), Programs (11 files), Imports (5 files), Atlas (3 files) | Signal `task.done, thread.next_step`: a next step was set, done or dropped |
+| `tasks` | Core (29 files), Money (5 files), Programs (11 files), Imports (5 files), Atlas (3 files) | Signal `task.done, thread.next_step`: a next step was set, done or dropped |
 | `thank_you_drafts` | Core (7 files), Money (3 files), Programs (1 file), Imports (3 files), Atlas (1 file) | Signal `thanks.sent`: a person was thanked, by whom and how |
 | `threads` | Core (19 files), Money (1 file), Programs (7 files), Imports (1 file), Atlas (3 files) | Signal `task.done, thread.next_step`: a next step was set, done or dropped |
 | `video_thanks` | Core (1 file), Atlas (1 file) | Signal `thanks.sent`: a person was thanked, by whom and how |
@@ -289,8 +289,8 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `grant_reports` | Core (1 file), Outreach (1 file), Imports (1 file) | Signal `grant.awarded, grant.due`: a grant was awarded or declined, or something on it is due |
 | `grant_spend` | Core (2 files) | Signal `grant.awarded, grant.due`: a grant was awarded or declined, or something on it is due |
 | `grants` | Core (15 files), Money (1 file), Outreach (4 files), Imports (1 file), Atlas (2 files) | Signal `grant.awarded, grant.due`: a grant was awarded or declined, or something on it is due |
-| `membership_levels` | Core (9 files), Money (3 files), Outreach (1 file), Imports (1 file), Atlas (1 file) | Signal `membership.started, membership.lapsed`: a membership began, renewed or ran out |
-| `memberships` | Core (11 files), Money (2 files), Outreach (4 files), Imports (2 files), Atlas (1 file) | Signal `membership.started, membership.lapsed`: a membership began, renewed or ran out |
+| `membership_levels` | Core (11 files), Money (3 files), Outreach (1 file), Imports (1 file), Atlas (1 file) | Signal `membership.started, membership.lapsed`: a membership began, renewed or ran out |
+| `memberships` | Core (12 files), Money (2 files), Outreach (4 files), Imports (2 files), Atlas (1 file) | Signal `membership.started, membership.lapsed`: a membership began, renewed or ran out |
 | `milestone_drafts` | Core (6 files), Outreach (11 files) | Signal `grant.awarded, grant.due`: a grant was awarded or declined, or something on it is due |
 | `moves` | Core (3 files) | Signal `plan.step, ask.made`: a major-gifts plan moved, an ask was made or answered |
 | `opportunities` | Core (12 files), Outreach (2 files), Imports (1 file), Atlas (5 files) | Signal `plan.step, ask.made`: a major-gifts plan moved, an ask was made or answered |
@@ -841,7 +841,6 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `routes/removal.js` | Money, Outreach, Programs |
 | `routes/search.js` | Money, Outreach, Programs, Imports |
 | `routes/setup.js` | Atlas |
-| `routes/webhooks.js` | Money, Outreach, Programs |
 | `server/admin/opsJourney.js` | Money, Outreach, Imports |
 | `server/admin/opsRoutes.js` | Money |
 | `server/admin/opsSources.js` | Money |
@@ -968,6 +967,12 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `server/webhooks/paypal.js` | Money |
 | `server/webhooks/resend.js` | Outreach |
 | `server/webhooks/steward.js` | Money |
+| `server/webhooks/stripe/checkout.js` | Money, Outreach, Programs |
+| `server/webhooks/stripe/disputes.js` | Money, Outreach |
+| `server/webhooks/stripe/gifts.js` | Money, Outreach, Programs |
+| `server/webhooks/stripe/refunds.js` | Money |
+| `server/webhooks/stripe/shared.js` | Money, Programs |
+| `server/webhooks/stripe/subscriptions.js` | Money |
 | `server/webhooks/unsubscribe.js` | Outreach |
 | `shared/clientSafe.js` | Atlas |
 | `shared/customFieldShape.js` | Imports |
@@ -1075,7 +1080,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/reports/`: ackBacklogReport.js, boardDeck.js, boardPack.js, boardSoFar.js, bookkeeperReports.js, buntUnits.js, dashboard.js, fundraising.js, giftRows.js, goalPledgesSchema.js, handlers.js, helpers.js, homeCards.js, impact.js, ledgerSources.js, lostReport.js, majorNext.js, oldReports.js, overviewPeriod.js, periodNotes.js, periodsDiffer.js, reconcile.js, reportPdf.js, reportPeople.js, reportSchedules.js, retentionFigures.js, routes.js, scheduleLegacy.js, scheduleRules.js, sourceModules.js, splitGiftRows.js, storedRefresh.js, storedReports.js, storedServe.js, yourDashboard.js, yoySources.js
 - `server/shared/`: assetStore.js, auditLog.js, auditTrail.js, changeMarks.js, changedTables.js, clientSafe.js, contactInputs.js, crmCommon.js, csv.js, csvCell.js, dates1Schema.js, dbTls.js, fileLimiter.js, guards.js, inProcess.js, lifecycle.js, newId.js, oauthFlow.js, outbox.js, periodLabel.js, personLock.js, personMatch.js, phoneNormal.js, pictures.js, pools.js, product.js, publicUrl.js, raceHold.js, reasonWords.js, redact.js, reportLane.js, requestKey.js, requestLimits.js, safeFetch.js, stagingEnv.js, testPlants.js, trash.js, webAddress.js
 - `server/webhooks/`: inbound.js, mailchimp.js, paypal.js, resend.js, steward.js, unsubscribe.js
-- `server/webhooks/stripe/`: connect.js
+- `server/webhooks/stripe/`: checkout.js, connect.js, disputes.js, gifts.js, index.js, refunds.js, shared.js, subscriptions.js
 - `shared/`: anonymousWords.js, apiScopes.js, birthday.js, boardPack.js, brandKit.js, calendarLinks.js, changeTopics.cjs, changelog.js, clientSafe.js, connectionWords.js, connections.js, contactCheck.js, contactDetails.js, countWords.js, customFieldShape.js, dashboards.js, dateEntry.js, demoEin.js, displayDate.js, displayName.js, dpa.js, driftWords.js, dupeNames.js, endOnName.js, engagementWeights.js, erasedLabel.js, filteredEmpty.js, fiscalPeriod.js, formChecks.js, giftCredit.js, giftFooting.js, giftMethods.js, giftOrder.js, giftSentence.js, giftWords.js, givingStrength.js, greeting.js, impactLines.js, inboundEmail.js, included.json, institutional.js, itemLinks.js, lapseWords.js, legalEntity.js, lifetimeShare.js, listQuery.js, mailingAddress.js, nearNames.js, numberCensus.js, oauth.js, package.json, pageTheme.js, pageWidgets.js, passCode.js, pastGiving.js, periodWords.js, personType.js, phone.js, photoMatch.js, placeholderCopy.js, populationWords.js, publicPage.js, reportBuilder.js, reservedDomains.js, richText.js, roleCan.js, seats.js, secretBox.js, subprocessors.js, suggestionGuard.js, terms.json, textMatch.js, thresholds.js, timeEntry.js, touchKinds.js, tributeWords.js, usStates.js, viewOnly.js, vocabulary.js, webhookOut.js, yearAxis.js
 - `shared/numbers/`: allGifts.js, amount.js, anniversary.js, anonymousGifts.js, answerUnit.js, ask.js, atRisk.js, attach.js, audienceReasons.js, broughtIn.js, bunt.js, byYear.js, connectionGifts.js, deductible.js, defaultFund.js, depositMatch.js, deposited.js, donorCount.js, donorLabel.js, donorTotals.js, donorType.js, draftFigures.js, draftRender.js, drift.js, driftFigures.js, endsOn.js, eventFirstGift.js, events.js, everyone.js, everyoneBreakdown.js, exportFooting.js, financeBasis.js, firstGift.js, fiscalYear.js, fundBooks.js, fundCard.js, fundGap.js, fundLines.js, fundSplit.js, gaveOver.js, giftCount.js, giftFacts.js, giftHistoryHead.js, giftOutlier.js, giftPerson.js, giftSource.js, giftText.js, givesMonthly.js, givingBetween.js, goalPledges.js, householdGiving.js, households.js, index.js, isDonor.js, isOrganization.js, journeyCounts.js, ladderGifts.js, lapse.js, lapseRule.js, lapseWords.js, lastGift.js, ledgerSpan.js, ledgerStatus.js, ledgerTotals.js, lifetime.js, money.js, neverGave.js, nextShift.js, nextSteps.js, notGiftGroups.js, offlineMrr.js, onboardTotals.js, orderFigures.js, orgTime.js, pace.js, package.json, pageCard.js, partnerPayout.js, periodAmounts.js, pickable.js, pipeline.js, pledgeSchedule.js, pledges.js, populations.js, portfolioValue.js, reach.js, records.js, recordsGap.js, recurringPlans.js, refundUndoState.js, refunds.js, retained.js, retentionFigures.js, rhythm.js, sameGifts.js, scheduled.js, served.js, softThrough.js, starterCounts.js, statedAsk.js, statementYear.js, stewardStart.js, tags.js, taskDue.js, thankBacklog.js, thankDue.js, thanks.js, topDonors.js, trash.js, volunteerAsk.js, volunteerStatus.js, waitingToPost.js, wealthScore.js, wholeDollars.js
 
