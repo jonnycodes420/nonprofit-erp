@@ -105,6 +105,7 @@ import * as threadSection from "../../client/src/components/home/threadSection.j
 import * as threadCompact from "../../client/src/components/home/threadCompact.jsx";   // HOME-8
 import * as HomeLater from "../../client/src/components/home/HomeLater.js";
 import * as DriftList from "../../client/src/components/home/DriftList.jsx";
+import { HomeMailLine } from "../../client/src/components/home/HomeMailLine.jsx";   // HONEST-16
 import HandledMoves from "../../client/src/components/home/HandledMoves.jsx";   // NUMBERS-13 item 4
 import * as ReadoutPanel from "../../client/src/components/home/ReadoutPanel.jsx";
 import * as homeGrid from "../../client/src/components/home/homeGrid.js";
@@ -258,6 +259,7 @@ export const CASES = [
   ["home/HomeLater", () => <div>{["threadSection", "driftSection", "sectionStack", "homeOverlays", "cardsBlock"].filter(k => typeof HomeLater[k] === "function").join(" ")}</div>, /threadSection driftSection sectionStack homeOverlays cardsBlock/],
   // HOME-7: this week's five (while it reads), the panel, the cards and Home's work column.
   ["home/WeekFive", () => <WeekFive.WeekFive onNavigate={noop} isReadOnly={false}/>, /Reading your donors|could not be read/],
+  ["home/HomeMailLine", () => <HomeMailLine onNavigate={noop}/>, /^$/],   // nothing until the mail status has loaded
   ["home/HandledMoves", () => <HandledMoves onNavigate={noop} isReadOnly={false} initial={{ rows: [{ kind: "five", id: "wf1", donorId: "d1", name: "Odessa Penwright", state: "done", words: "Marked done", reopen: "/home/five/wf1/reopen" }], sentence: "1 move you marked done or set aside since Monday. Reopen puts one back." }}/>, /Odessa Penwright[\s\S]*Marked done[\s\S]*Reopen/],
   ["home/HomePanel", () => <HomePanel.HomePanel userId="u1" today="2026-11-27" threads={[{ id: "t1", donorId: "d1", donorName: "Odessa Penwright", overdue: true, overdueDays: 2, nextStep: { label: "Send the photos", due: "2026-11-25" } }]} threadOpen={9} finishRow={noop} onSeeThread={noop} cards={null} drift={null} openProfile={noop}/>, /The Thread · 9[\s\S]*2 days late[\s\S]*Odessa Penwright[\s\S]*See all 9 in the Thread/],
   ["home/YearEndReadyCard", () => <YearEndReadyCard.default onNavigate={noop} style={{}} eyebrow={{}}/>, /Year-end statements[\s\S]*41 donors get a 2026 statement[\s\S]*Fill in the EIN/],
