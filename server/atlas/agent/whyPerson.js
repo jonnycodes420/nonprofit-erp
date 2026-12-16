@@ -8,7 +8,7 @@ const { runTool } = require("./tools");
 const L = require("./look");
 const { usd, day, addDays, qs } = require("./words");
 const { toCents } = require("../../money/cents");
-const { isMoney } = require("../../../shared/numbers/money");
+const { isMoney, isGift, sumCents } = require("../../../shared/numbers/money");
 
 const CANNOT = "Steward can't see why; here's what changed.";
 const WHY = /\b(?:why|how come|(?:what|which|for what|the|any) reasons?|what(?:'s| is| was) behind|what (?:made|caused|explains|led))\b/i;
@@ -116,9 +116,8 @@ async function rowsOf(id, ctx) {
   }
   const r = await ctx.get(`/donors/${encodeURIComponent(id)}`);
   if (r.status >= 300 || !r.body || !Array.isArray(r.body.gifts)) return null;
-  return r.body.gifts.filter(g => isMoney(g) && g.date && String(g.date).slice(0, 10) <= ctx.today).map(g => ({ id: g.id, cents: toCents(g.amount), on: String(g.date).slice(0, 10), refundOf: g.refund_of || null, counted: toCents(g.amount) > 0 && g.refunded_in_full !== true }));
+  return r.body.gifts.filter(g => isMoney(g) && g.date && String(g.date).slice(0, 10) <= ctx.today).map(g => ({ id: g.id, cents: toCents(g.amount), on: String(g.date).slice(0, 10), refundOf: g.refund_of || null, counted: isGift(g) }));
 }
-const sum = rows => rows.reduce((n, r) => n + r.cents, 0);
 const within = (rows, from, to) => rows.filter(r => r.on >= from && r.on <= to);
 const saidGift = r => `${usd(Math.abs(r.cents))} ${r.cents < 0 ? "refunded " : ""}on ${day(r.on)}`;
 const listed = (rows, n) => `${rows.slice(0, n).map(saidGift).join("; ")}${rows.length > n ? `; and ${rows.length - n} more` : ""}`;
@@ -130,14 +129,14 @@ async function changeOf(p, s, text, ctx, n) {
   const each = await Promise.all(ids.map(id => rowsOf(id, ctx)));
   if (each.some(r => !r)) return null;
   const rows = each.flat().sort((a, b) => (a.on < b.on ? 1 : -1)), now = within(rows, s.from, s.to), then = within(rows, s.prevFrom, s.prevTo);
-  const a = sum(now), b = sum(then), refs = [];
+  const a = sumCents(now), b = sumCents(then), refs = [];
   if (!L.closed(ctx)) {
     for (const [i, id] of ids.entries()) {
       const who = ids.length > 1 ? `${p.name}, record ${i + 1}` : p.name;
       const f = await Promise.all([L.sourceFigure(ctx, "gifts", { donor: id, from: s.from, to: s.to }, "money", `${who} gave`), L.sourceFigure(ctx, "gifts", { donor: id, from: s.prevFrom, to: s.prevTo }, "money", `${who} gave`),
         L.sourceFigure(ctx, "giving-difference", { ...s, donor: id }, "money", `${who}, the difference`)]);
       // The rows said and the figures drawn are one read. If they ever differ, neither is said.
-      if (f.some(x => !x) || f[0].raw.cents !== sum(within(each[i], s.from, s.to)) || f[1].raw.cents !== sum(within(each[i], s.prevFrom, s.prevTo))) return null;
+      if (f.some(x => !x) || f[0].raw.cents !== sumCents(within(each[i], s.from, s.to)) || f[1].raw.cents !== sumCents(within(each[i], s.prevFrom, s.prevTo))) return null;
       refs.push(...f.map(x => x.fig.ref));
     }
   }
