@@ -15,7 +15,7 @@
 3. **(Needs a write: org_stagewalk.)** Add a person with one gift dated 95 days ago and mark it thanked. The next move is the second gift, with an amount.
 4. **(Needs a write: org_stagewalk.)** Add a person with one gift two months old, in memory of someone, and mark it thanked. Log a call. No legacy move. Their signs may still be listed on the profile.
 5. **(Read only.)** Connections: on each card, the word ("today", "yesterday", "N days ago") agrees with the date and time beside it. Best tried between 7 PM and midnight Eastern.
-6. **(Needs a write: org_stagewalk.)** On Home, record a gift, then open Tasks. The thank-you task is there at once, without a reload.
+6. **(Needs a write: org_stagewalk.)** On Home, record a gift dated today, then open Tasks, Upcoming. The thank-you is there without a reload, due in two days.
 
 **What could break nearby:**
 - Grow's count can be smaller and Keep's larger: the thank-yous sit under Keep.
