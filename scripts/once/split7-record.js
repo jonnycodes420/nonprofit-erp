@@ -9,7 +9,7 @@
 "use strict";
 const url = process.env.DATABASE_URL || "", OUT = process.env.SPLIT7_OUT;
 if (url && !/@(localhost|127\.0\.0\.1)[:/]/.test(url)) throw new Error("split7-record is for the local diff only");
-const fs = require("fs"), path = require("path"), crypto = require("crypto"), http = require("http"), https = require("https");
+const fs = require("fs"), path = require("path"), crypto = require("crypto"), http = require("http"), https = require("https"), zlib = require("zlib");
 const { AsyncLocalStorage } = require("async_hooks");
 const entry = path.basename(process.argv[1] || "");
 
@@ -42,6 +42,9 @@ if (OUT) {
     return m;
   };
   const bodyOf = chunks => Buffer.concat(chunks.map(c => Buffer.isBuffer(c) ? c : Buffer.from(String(c)))).toString("utf8");
+  // the answer as the caller reads it: the server compresses a long one
+  const answerOf = (chunks, how) => { const b = Buffer.concat(chunks.map(c => Buffer.isBuffer(c) ? c : Buffer.from(c)));
+    return (how === "gzip" ? zlib.gunzipSync(b) : how === "br" ? zlib.brotliDecompressSync(b) : how === "deflate" ? zlib.inflateSync(b) : b).toString("utf8"); };
   for (const lib of [http, https]) {
     const orig = lib.request;
     lib.request = function (...a) {
@@ -69,7 +72,7 @@ if (OUT) {
     res.end = function (c, ...m) { if (c && typeof c !== "function") sent.push(c); return e.call(this, c, ...m); };
     const save = () => {
       if (!open.delete(save)) return;
-      rec.in = bodyOf(got); rec.status = res.statusCode; rec.location = res.getHeader("location") || null; rec.out = bodyOf(sent).slice(0, 200000);
+      rec.in = bodyOf(got); rec.status = res.statusCode; rec.location = res.getHeader("location") || null; rec.out = answerOf(sent, res.getHeader("content-encoding")).slice(0, 200000);
       fs.appendFileSync(OUT, JSON.stringify(rec) + "\n");
     };
     open.add(save);
