@@ -17,7 +17,7 @@
 // keeps ("pair"), so the two never disagree.
 "use strict";
 
-const DH = require("./dataHealth");
+const DH = require("./dataHealth"), DG = require("./groups");
 
 const KINDS = ["duplicate", "name_case", "email_bounced", "address_no_zip", "gifts_no_address"];
 // The dismissal table's kind for each, and the words for the page's filter.
@@ -109,7 +109,18 @@ function buildSuggestions({ people, pairs, bounced, givers, dismissed = {}, only
 
   // 1 · likely duplicates, strongest first (findPairs' order). The one kept is
   // the one with more gifts, else the one on file longer (the bulk merge's rule).
-  for (const p of pairs) {
+  // HONEST-16: records of one name that are all pairs of each other are one row (groups.js).
+  const groups = DG.groupsOf(pairs.filter(p => byId.has(p.a) && byId.has(p.b) && !gone("duplicate", p.key || DH.pairKey(p.a, p.b))), byId);
+  const pairRows = groups.filter(g => g.ids.length === 2).map(g => g.pairs[0]);
+  for (const g of groups.filter(x => x.ids.length > 2 && x.ids.some(inScope))) {
+    const [K, ...rest] = DG.keepFirst(g.ids.map(id => byId.get(id)));
+    rows.push({ kind: "duplicate", key: g.key, donorId: K.id, name: K.name,
+      found: `${g.ids.length} records named ${K.name} may be one person: ${g.reasons.join("; ") || "similar records"}.`,
+      fix: `Merge the ${g.ids.length} into one, keeping the ${Number(K.gift_count || 0) > Number(rest[0].gift_count || 0) ? "record with the most gifts" : "record added first"}. Undo stays open for 30 days.`,
+      confidence: g.confidence, crossHousehold: g.crossHousehold, records: g.ids.length, keptId: K.id, mergedId: rest[0].id, mergedIds: rest.map(d => d.id),
+      kept: brief(K), merged: brief(rest[0]), canAccept: true });
+  }
+  for (const p of pairRows) {
     if (!inScope(p.a) && !inScope(p.b)) continue;
     const A = byId.get(p.a), B = byId.get(p.b);
     if (!A || !B || gone("duplicate", p.key || DH.pairKey(p.a, p.b))) continue;

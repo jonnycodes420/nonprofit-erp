@@ -9,7 +9,7 @@ summary: Data health finds the tidying your records need, such as duplicates, me
 Data health is a view of Donors, beside Directory, Re-engage and Map. It shows one line for each kind of mess: a count that opens its rows, a sentence that says what the count is, and the one action that fixes it. Steward suggests, and a person approves. Nothing changes until you press the button, and a merge can be undone for 30 days.
 
 ## Merge duplicates
-1. On "Possible duplicates", click "Review pairs". Each pair carries a High, Medium or Low confidence.
+1. On "Possible duplicates", click "Review duplicates". Records with one name are one group, however many there are. Each group carries a High, Medium or Low confidence.
 2. Click "Compare" to see the two records side by side, then "Compare and merge" to choose which record to keep. "Keep the other record instead" swaps them.
 3. If they are not the same person, click "Not a duplicate".
 4. "Merge all high-confidence pairs" merges every high-confidence pair at once. Pairs from two different households are left for you to merge one at a time.

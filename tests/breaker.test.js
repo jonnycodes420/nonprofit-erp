@@ -880,7 +880,7 @@ async function caseEnter() {
   // merge (Data health, two records compared, the merge confirm on screen)
   await page.goto(`${APP}/donors`, { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.getByText("Data health", { exact: true }).first().click({ timeout: 30000 }).catch(() => {});
-  await page.getByText("Review pairs", { exact: true }).first().click({ timeout: 20000 }).catch(() => {});
+  await page.getByText("Review duplicates", { exact: true }).first().click({ timeout: 20000 }).catch(() => {});
   const pair = page.locator('[data-testid="dh-pair"]').first();
   if (await pair.waitFor({ timeout: 20000 }).then(() => true).catch(() => false)) {
     await pair.getByRole("button", { name: "Compare" }).click();

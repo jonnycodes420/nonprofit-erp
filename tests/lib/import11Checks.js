@@ -12,9 +12,8 @@
 //          sentence; the gift form refuses it in the same words; the database
 //          refuses a write of one by any door; the receipt's footing reads the
 //          file's real dollars, never "File $0".
-//   §I11.3 a gift far outside the pattern asks on the form ("This is 81,000 times
-//          their usual gift and 20 times the largest gift your org has. Record
-//          it?"), saves only on "Record it"; on import it is listed and can be set aside.
+//   §I11.3 a gift far outside the pattern asks on the form ("This is larger
+//          than any gift on file (…). Save anyway?"), saves only on "Save anyway"; on import it is listed and can be set aside.
 //   §I11.4 ten exact copies are flagged with their lines, skipped by default and
 //          imported on "Import them anyway", counted on the receipt either way.
 //   §I11.5 future-dated rows are listed with their dates; the Giving summary's
@@ -170,6 +169,8 @@ async function import11({ ok, api, q, freshOrg, importJob, surfaces, XLSX, drain
     const g1 = await api("POST", `/donors/${edge.id}/gifts`, tok3, { amount: "123.45", date: "2025-03-01", type: "cash" });
     const g2 = await api("POST", `/donors/${big3.id}/gifts`, tok3, { amount: "500000", date: "2025-04-01", type: "cash", confirmFarOutside: true });
     ok("§I11.3 the two gifts the pattern is made of are saved", g1.status === 201 && g2.status === 201, JSON.stringify([g1.status, g2.status, g1.body]).slice(0, 300));
+    // HONEST-16: $500,000 is over a young org's $50,000 line, so it was saved through the question; confirmed, it is a gift to compare with
+    ok("§I11.3 the $500,000 is confirmed on the profile", (await api("POST", `/gifts/${g2.body.gift.id}/confirm-amount`, tok3)).status === 200);
     const gid = g1.body && g1.body.gift && g1.body.gift.id;
     // on import: the row is listed under its own heading, and "set them aside" sets it aside
     const ob = { fileName: "outlier.csv", sheets: [{ name: "Sheet1", grid: [["Name", "Email", "Amount", "Date"], ["Bea Largegift", "bea@i11.test", "$480.00", "2025-06-01"], ["Cy Newcomer", "cy@i11.test", "$400,000,000.00", "2025-06-02"]] }] };
@@ -183,12 +184,12 @@ async function import11({ ok, api, q, freshOrg, importJob, surfaces, XLSX, drain
       JSON.stringify([orow, (ou.counts || {}).gifts, (skip.counts || {}).gifts]));
     const asked = await api("PUT", `/gifts/${gid}`, tok3, { amount: "10000000" });
     const still = await one("SELECT amount::numeric AS a FROM gifts WHERE id=$1", [gid]);
-    ok("§I11.3 the edit to $10,000,000 asks \"This is 81,000 times their usual gift and 20 times the largest gift your org has. Record it?\" and saves nothing",
-      asked.status === 409 && asked.body.code === "far_outside" && asked.body.sentence === "This is 81,000 times their usual gift and 20 times the largest gift your org has. Record it?"
+    ok("§I11.3 the edit to $10,000,000 asks \"This is larger than any gift on file ($500,000). Save anyway?\" and saves nothing",
+      asked.status === 409 && asked.body.code === "far_outside" && asked.body.sentence === "This is larger than any gift on file ($500,000). Save anyway?"
       && centsOf(still.a) === 12345, JSON.stringify([asked.status, asked.body, still]));
     const yes = await api("PUT", `/gifts/${gid}`, tok3, { amount: "10000000", confirmFarOutside: true });
     const now = await one("SELECT amount::numeric AS a FROM gifts WHERE id=$1", [gid]);
-    ok("§I11.3 \"Record it\" saves it", yes.status === 200 && centsOf(now.a) === 1_000_000_000, JSON.stringify([yes.status, now]));
+    ok("§I11.3 \"Save anyway\" saves it", yes.status === 200 && centsOf(now.a) === 1_000_000_000, JSON.stringify([yes.status, now]));
   }
 
   // ── §I11.6 SAFE-2 item 5: a workbook's Pledges sheet lands as pledges ────────

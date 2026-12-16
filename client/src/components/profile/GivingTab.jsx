@@ -5,6 +5,7 @@ import { Figure } from "../Figure";
 import { PROPOSAL_STAGE_LABEL, UndatedGiftDate, cap } from "./profileShared";
 import { displayDate, displayDateShort } from "../../../../shared/displayDate";
 import { tributeLine } from "../../../../shared/tributeWords.js";   // SAFE-2 item 2: the tribute on the gift row
+import ConfirmAmount from "../gifts/ConfirmAmount";   // HONEST-16
 import { ANON_ROW } from "../../../../shared/anonymousWords.js";   // SAFE-3 item 3: the gift row says Anonymous
 import { Highlights, NextLine } from "../ProfileStatus";
 import { SuggestedAskLine } from "../ScoreWhy";
@@ -404,6 +405,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                             <td style={{padding:"9px 12px",fontWeight:700,color:T.greenDk,whiteSpace:"nowrap"}}>{Number(g.amount)===0?<span data-testid="gift-zero-label" style={{fontWeight:600,color:T.ink3}}>{ZERO_GIFT_LABEL}</span>:fmtFull(g.amount)}
                               {/* TRUTH-6: dated after today, so not in Lifetime, Last gift or any total until then. */}
                               {g.scheduled&&<div data-testid="dp-gift-scheduled" title="Dated after today: it counts in Lifetime, Last gift and the year's totals on its date, not before." style={{fontSize:11,fontWeight:600,color:T.ink3}}>{g.scheduled_label||"Scheduled"}, not counted yet</div>}
+                              {g.unconfirmed&&<ConfirmAmount giftId={g.id} isReadOnly={isReadOnly} onDone={()=>loadGiftsFull({money:true})}/>}
                               {/* FUNDRAISING-2: a gift for an event names it. */}
                               {g.event_name&&<div data-testid="dp-gift-event" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{g.event_name}</div>}
                               {(g.fund_lines||[]).length>1&&<div data-testid="dp-gift-fund-lines" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Split: {g.fund_lines.map(l=>`${fmtFull(Number(l.amount))} ${l.fundName||"a fund that is gone"}`).join(" · ")}</div>}

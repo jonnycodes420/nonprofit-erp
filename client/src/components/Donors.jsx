@@ -9,6 +9,7 @@ import { GrantImport } from "./GrantImport";
 import HistoryImport from "./HistoryImport";
 import { SheetDropTarget } from "./SheetDropTarget";
 import { newRequestKey } from "../lib/requestKey";   // SAFE-EDIT-1 item 1
+import { isPersonOnFile, askPersonOnFile } from "../lib/farOutside";   // HONEST-16
 import { askConfirm } from "./ConfirmDialog";   // PERF-4: the reader itself loads when a window opens (below)
 import Papa from "papaparse";
 import { HoursImportModal } from "./VolunteerPanel";
@@ -793,7 +794,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
     // (an email that is not one, a name too long) is read, not lost.
     setAddErr("");
     try{
-      const made=await apiFetch("/donors",{method:"POST",body:JSON.stringify({...newDonor,stage:newDonor.stage,assignedTo:assignTo,assignedToName:assignToName,requestKey:addKey.current,askFirst:!anyway})});
+      const made=await apiFetch("/donors",{method:"POST",body:JSON.stringify({...newDonor,stage:newDonor.stage,assignedTo:assignTo,assignedToName:assignToName,requestKey:addKey.current,askFirst:!anyway,confirmNew:!!anyway})});
       addKey.current=newRequestKey();
       setAddWarn(made&&made.warning?made.warning.sentence:"");
       patchPeople(list=>[...list,temp]);
@@ -807,13 +808,10 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       reloadDonors();
     }
     catch(e){
-      // SAFE-EDIT-1 item 1: the email is already on someone. Asked before anything is made.
-      if(e.error==="email_on_file"&&!anyway){
-        const a=await askConfirm({title:"Already in Steward?",body:e.sentence,yes:"Add a new person anyway",alt:"Open them",no:"Back to the form"});
-        if(a===true){addBusyRef.current=true;return addDonorOnce(then,true);}
-        if(a==="alt"&&e.others&&e.others[0]){
-          setShowAdd(false);selectDonor({id:e.others[0].id});
-        }
+      // SAFE-EDIT-1 item 1, HONEST-16: the email or the name is already on someone. Asked before anything is made.
+      if(isPersonOnFile(e)&&!anyway){
+        const a=await askPersonOnFile(askConfirm,e,p=>{setShowAdd(false);selectDonor({id:p.id});});
+        if(a==="add"){addBusyRef.current=true;return addDonorOnce(then,true);}
         return;
       }
       if(e.error==="record_limit"){

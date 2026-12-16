@@ -110,8 +110,8 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
   const quoted = names => (names && names.length ? ` (${names.map(n => `"${n}"`).join(", ")})` : "");
   const lines = [
     { id: "duplicates", label: "Possible duplicates", count: c.duplicates,
-      sentence: c.duplicates ? `${plural(c.duplicates, "pair")} that may be the same person: ${c.duplicatesByConfidence.high} high, ${c.duplicatesByConfidence.medium} medium, ${c.duplicatesByConfidence.low} low confidence.` : "No two people on file look like the same person.",
-      action: c.duplicates ? "Review pairs" : null },
+      sentence: c.duplicates ? `${plural(c.duplicates, "group")} of records that may be the same person: ${c.duplicatesByConfidence.high} high, ${c.duplicatesByConfidence.medium} medium, ${c.duplicatesByConfidence.low} low confidence.` : "No two people on file look like the same person.",
+      action: c.duplicates ? "Review duplicates" : null },
     { id: "addresses", label: "Addresses to tidy", count: c.addressesToTidy,
       sentence: `${plural(c.addressesToTidy, "address", "addresses")} can be written the standard US way${c.addressesUnreadable ? `; ${c.addressesUnreadable === 1 ? "1 can't be read and is" : `${c.addressesUnreadable.toLocaleString("en-US")} can't be read and are`} listed for you to fix by hand` : ""}.`,
       action: c.addressesToTidy || c.addressesUnreadable ? "Review changes" : null },
@@ -217,7 +217,9 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
     return apiFetch(`/data-health/duplicates?limit=${limit}`, ctl ? { signal: ctl.signal } : {})
       .then(r => {
         if (!r || !Array.isArray(r.pairs)) throw new Error("Steward couldn't read the pairs.");
-        setPairs(r.pairs); setTotal(r.total ?? r.pairs.length);
+        // HONEST-16: what is listed is the group ("3 records"), so the heading's number is the line's
+        const g = r.groups || r.pairs.map(p => ({ ...p, people: [p.left, p.right], pairs: [{ a: p.a, b: p.b }] }));
+        setPairs(g.map(x => ({ ...x, a: x.people[0].id, b: x.people[1].id, left: x.people[0], right: x.people[1] }))); setTotal(r.groupTotal ?? g.length);
       })
       .catch(e => setErr(e && e.name === "AbortError" ? "Finding pairs took too long. Try again in a minute." : (e && (e.sentence || e.message)) || "Steward couldn't find the pairs."))
       .finally(() => { if (timer) clearTimeout(timer); });
@@ -225,7 +227,10 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
   useEffect(() => { load(); }, [tick]);   // eslint-disable-line react-hooks/exhaustive-deps
   const more = () => { const n = shown + PAGE; setShown(n); load(n); };
   const notDup = async p => {
-    try { await apiFetch("/data-health/pairs/dismiss", { method: "POST", body: JSON.stringify({ a: p.a, b: p.b }) }); load(); onDone(`${p.left.name} and ${p.right.name} are marked as two different people. They won't be suggested again.`); }
+    try {
+      for (const x of p.pairs) await apiFetch("/data-health/pairs/dismiss", { method: "POST", body: JSON.stringify({ a: x.a, b: x.b }) });
+      load(); onDone(p.people.length > 2 ? `The ${p.people.length} records named ${p.left.name} are marked as different people. They won't be suggested again.` : `${p.left.name} and ${p.right.name} are marked as two different people. They won't be suggested again.`);
+    }
     catch (e) { setErr(e.sentence || e.message); }
   };
   const openBulk = async () => { try { setBulk(await apiFetch("/data-health/bulk-preview")); } catch (e) { setErr(e.message); } };
@@ -252,9 +257,9 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
         <div key={p.key} style={rowStyle} data-testid="dh-pair">
           <div style={{ flex: "1 1 260px", minWidth: 0 }}>
             <div style={{ fontSize: 14, color: T.ink }}>
-              <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(p.left.id)}>{p.left.name}</button>
-              <span style={{ color: T.ink3 }}> and </span>
-              <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(p.right.id)}>{p.right.name}</button>
+              {p.people.length > 2 && <span data-testid="dh-group-size" style={{ fontWeight: 700 }}>{p.people.length} records: </span>}
+              {p.people.map((x, i) => <span key={x.id}>{i > 0 && <span style={{ color: T.ink3 }}>{i === p.people.length - 1 ? " and " : ", "}</span>}
+                <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(x.id)}>{x.name}</button></span>)}
               {" "}<span style={chip(p.confidence)}>{CONF_WORD[p.confidence]}</span>
             </div>
             <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3 }}>
@@ -262,8 +267,8 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button style={btn(true, isReadOnly)} disabled={isReadOnly} onClick={() => setCmp(p)}>Compare</button>
-            <button style={btn(false, isReadOnly)} disabled={isReadOnly} onClick={() => notDup(p)}>Not a duplicate</button>
+            <button style={btn(true, isReadOnly)} disabled={isReadOnly} onClick={() => setCmp(p)}>{p.people.length > 2 ? "Compare the first two" : "Compare"}</button>
+            <button style={btn(false, isReadOnly)} disabled={isReadOnly} onClick={() => notDup(p)}>{p.people.length > 2 ? "Not duplicates" : "Not a duplicate"}</button>
           </div>
         </div>
       ))}

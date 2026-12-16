@@ -17,6 +17,6 @@ run(async () => {
   for (let i = 0; i < amounts.length; i++) await give(tok, await person(tok, `Pattern Person${String.fromCharCode(65 + i)}`), { amount: amounts[i], date: "2026-05-1" + (i % 9) });
   const n = async () => Number((await q(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1`, [ORG]))[0].n);
   const r = await api("POST", "/gifts/new-person", tok, { person: { firstName: "Pellam", lastName: "Newgrave" }, amount: "750000", date: civilDay(), type: "cash" });
-  ok("$750,000 to a new person asks \"…31 times the largest gift your org has. Record it?\" and writes nothing",
-    r.status === 409 && r.body.code === "far_outside" && /31 times the largest gift your org has\. Record it\?$/.test(r.body.sentence || "") && (await n()) === 12, { status: r.status, body: r.body });
+  ok("$750,000 to a new person asks \"This is larger than any gift on file ($24,000). Save anyway?\" and writes nothing",
+    r.status === 409 && r.body.code === "far_outside" && /^This is larger than any gift on file \(\$24,000\)\. Save anyway\?$/.test(r.body.sentence || "") && (await n()) === 12, { status: r.status, body: r.body });
 });

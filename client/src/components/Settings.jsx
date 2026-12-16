@@ -41,6 +41,7 @@ import { ProcessingRatesCard } from "./settings/ProcessingRatesCard";
 import { MatchingEmployersCard } from "./settings/MatchingEmployersCard";
 import { CoverFeesCard } from "./settings/CoverFeesCard";
 import { GivingLevelsCard } from "./settings/GivingLevelsCard";
+import { GiftCheckCard } from "./settings/GiftCheckCard";
 import { TaxReceiptsManager } from "./settings/TaxReceiptsManager";
 import { OrgNameCard } from "./settings/OrgNameCard";   // FLOWS-2
 import { useAuth } from "../main";   // FLOWS-2: refreshOrg, as Communications reads it
@@ -690,6 +691,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
         <TimezoneCard orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly} focused={initialFocus==="timezone"}/>
         <CoverFeesCard orgId={auth?.org?.id} isAdmin={isAdmin}/>
         <GivingLevelsCard isAdmin={isAdmin} isReadOnly={isReadOnly}/>
+        <GiftCheckCard isAdmin={isAdmin} isReadOnly={isReadOnly}/>
         <ProcessingRatesCard orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly}/>
         <MatchingEmployersCard isAdmin={isAdmin} isReadOnly={isReadOnly}/>
         <GivingPagesManager orgSlug={orgSlug} isAdmin={isAdmin} isReadOnly={isReadOnly}/>

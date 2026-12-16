@@ -56,7 +56,7 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
   const g0 = await giftsOf(fen);
   const blank = await gift(fen, "750000", "", { askIfOnFile: true, idempotencyKey: "s6-blank" });
   ok("§S6.1 the gift form's $750,000 with a blank date asks far outside first, not the date refusal (main: 400)",
-    blank.status === 409 && blank.body.code === "far_outside" && /31 times the largest gift your org has\. Record it\?$/.test(blank.body.sentence || "")
+    blank.status === 409 && blank.body.code === "far_outside" && /^This is larger than any gift on file \(\$24,000\)\. Save anyway\?$/.test(blank.body.sentence || "")
     && (await giftsOf(fen)) === g0, { status: blank.status, body: blank.body });
   const blankYes = await gift(fen, "750000", "", { askIfOnFile: true, idempotencyKey: "s6-blank", confirmFarOutside: true });
   ok("§S6.1 …and once she says Record it, the blank date is refused in its own words and nothing is written",
@@ -96,7 +96,7 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
   ok("§S6.3 Log a touch with $480,000 asks far outside and writes neither the gift nor the touch (main: both written)",
     tFar.status === 409 && tFar.body.code === "far_outside" && (await giftsOf(fen)) === g0t && (await touchesOf(fen)) === t0, { status: tFar.status, body: tFar.body });
   const tFarYes = await touch("480000", { confirmFarOutside: true });
-  ok("§S6.3 …\"Record it\" writes the gift and the touch once", tFarYes.status === 201 && (await giftsOf(fen)) === g0t + 1, { status: tFarYes.status, body: tFarYes.body });
+  ok("§S6.3 …\"Save anyway\" writes the gift and the touch once", tFarYes.status === 201 && (await giftsOf(fen)) === g0t + 1, { status: tFarYes.status, body: tFarYes.body });
   const tFarAgain = await touch("480000");
   ok("§S6.3 …the same save again is a replay: it asks nothing and writes no second gift",
     tFarAgain.status !== 409 && (await giftsOf(fen)) === g0t + 1, { status: tFarAgain.status, body: tFarAgain.body });
@@ -107,10 +107,10 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
     gift: { amount: "25", paymentMethod: "Check", confirmOnFile: true }, nextStep: { skipped: true } });
   ok("§S6.3 …\"Record it anyway\" (on the gift or the body) writes it", tDupYes.status === 201 && (await giftsOf(fen)) === g0t + 2, { status: tDupYes.status });
 
-  // 4, continued: "Record it" on the first card, after the touch door (its $480,000 is now the org's largest; the two written stay under $1M so the deck prints them on one line).
+  // 4, continued: "Save anyway" on the first card, after the touch door (its $480,000 is now the org's largest; the two written stay under $1M so the deck prints them on one line).
   const g1b = await giftsOf(fen);
   const cFarYes = await api("POST", `/capture/${c1}/confirm`, tok, { kind: "check", amountCents: 48000000, date: today, donorId: fen, confirmFarOutside: true });
-  ok("§S6.4 …\"Record it\" logs it", cFarYes.status === 200 && (await giftsOf(fen)) === g1b + 1, { status: cFarYes.status, body: cFarYes.body });
+  ok("§S6.4 …\"Save anyway\" logs it", cFarYes.status === 200 && (await giftsOf(fen)) === g1b + 1, { status: cFarYes.status, body: cFarYes.body });
   // 5. Atlas's Record this gift? (POST /atlas, then Confirm), a $25 already on file today.
   const ros = await person("Rosalind Atterbury");
   await gift(ros, 25, today, { payment_method: "Check" });

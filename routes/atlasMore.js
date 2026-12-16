@@ -96,7 +96,7 @@ function templateScript(f, caller = { name: "", title: "" }) {
     opening: `Hi ${first}, this is ${caller.name ? `${caller.name}${caller.title ? `, ${caller.title},` : ""}` : "(your name)"} from ${d.org_name}. Do you have a few minutes? I'm calling to say thank you and to catch up.`,
     thank_for: n ? `Thank you for your ${n === 1 ? "gift" : "support"}: ${usd(d.last_gift_amount)} on ${day(d.last_gift_date)}${n > 1 ? `, and ${usd(d.total_giving)} across ${n} gifts in all` : ""}. It made a real difference.`
       : "Thank you for being part of what we do.",
-    ask: hold ? `No ask on this call. ${hold === "thank" ? "They have a gift that isn't thanked yet, so thank them first" : "Their first gift is under 90 days old, so tell them one thing it did"}, and ask how they are.`
+    ask: hold ? `No ask on this call. ${hold === "check" ? "One of their gifts is waiting for someone to confirm its amount, so check it first" : hold === "thank" ? "They have a gift that isn't thanked yet, so thank them first" : "Their first gift is under 90 days old, so tell them one thing it did"}, and ask how they are.`
       : ask ? `There is an open ask on record: ${ask.name}${Number(ask.target_amount) > 0 ? ` (${usd(ask.target_amount)})` : ""}. Ask whether they'd like to talk it through.`
       : task ? `Check in on the next step you planned: ${task.title}.` : "Check in: ask how they are, and whether they'd like to hear what their support made possible this year.",
     questions: [

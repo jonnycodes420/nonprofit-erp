@@ -1399,7 +1399,7 @@ async function donorScreensSayNothingWrong(browser) {
       // the pair, merged and undone, from the screen
       trouble = [];
       await page.goto(APP + "/donors?view=health", { waitUntil: "networkidle" });
-      await page.getByRole("button", { name: "Review pairs", exact: true }).click();
+      await page.getByRole("button", { name: "Review duplicates", exact: true }).click();
       const pair = await page.locator('[data-testid="dh-pair"]').first().innerText().catch(() => "");
       ok("§sweep2 a pair's reason says the name relation once", (pair.match(/differ by a letter or two/g) || []).length === 1, pair);
       await page.getByRole("button", { name: "Compare", exact: true }).first().click();

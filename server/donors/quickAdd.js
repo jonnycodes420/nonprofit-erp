@@ -34,15 +34,9 @@ function fullName(p) {
   return clean([first, last].filter(Boolean).join(" ") || p.name, 200);
 }
 
-// The people already on file this new one could be: the same name, or the same email.
-async function lookalikes(query, orgId, name, email) {
-  const rows = await query(
-    `SELECT id, name, email FROM donors
-      WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL
-        AND (LOWER(TRIM(name)) = LOWER(?) OR (? <> '' AND LOWER(TRIM(email)) = LOWER(?)))
-      ORDER BY created_at DESC LIMIT 5`, [orgId, name, email, email]);
-  return rows.map(r => ({ id: r.id, name: r.name, email: r.email || null }));
-}
+// The people already on file this new one could be: the same name, or the same email (personOnFile.js, every form's rule).
+const lookalikes = async (query, orgId, name, email) =>
+  (await require("./personOnFile").onFile(query, orgId, { name, email })).map(r => ({ id: r.id, name: r.name, email: r.email }));
 
 // The gift route answers through res.status().json(); this keeps what it said.
 function capture() {
@@ -88,7 +82,7 @@ function mount(ctx) {
       if (matches.length) {
         const m = matches[0];
         return res.status(409).json({ error: "possible_duplicate", code: "possible_duplicate", matches,
-          sentence: `${m.name} is already on file${m.email ? ` (${m.email})` : ""}. Use that record?` });
+          sentence: `${m.name} is already on file${m.email ? ` (${m.email})` : ""}${matches.length > 1 ? `, with ${matches.length - 1} more like it` : ""}. Use that record?` });
       }
     }
 

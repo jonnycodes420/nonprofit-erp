@@ -744,6 +744,7 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
       idempotencyKey: convKey,
       conflict: "idempotency",
       actorId: userId, actorName: userName, source: "conversation",
+      amountAsked: await GA.savedAnyway(query, { orgId, donorId: req.params.id, cents: Math.round(giftAmt * 100), answers: GA.answersOf(req.body, giftIn) }),   // HONEST-16
     });
   }
   const giftIdForTimeline = giftWritten && giftWritten.gift ? giftWritten.gift.id : null;

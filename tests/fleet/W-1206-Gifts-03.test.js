@@ -20,8 +20,8 @@ run(async () => {
   const n = async () => Number((await q(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1`, [ORG]))[0].n);
   const before = await n();
   const form = await api("POST", `/donors/${co}/gifts`, tok, { amount: "750000", date: "", type: "cash", payment_method: "Check", askIfOnFile: true, idempotencyKey: "w1206g3" });
-  ok("the gift form's $750,000 with the date box cleared asks \"…31 times the largest gift your org has. Record it?\" and writes nothing",
-    form.status === 409 && form.body.code === "far_outside" && /31 times the largest gift your org has\. Record it\?$/.test(form.body.sentence || "") && (await n()) === before,
+  ok("the gift form's $750,000 with the date box cleared asks \"This is larger than any gift on file ($24,000). Save anyway?\" and writes nothing",
+    form.status === 409 && form.body.code === "far_outside" && /^This is larger than any gift on file \(\$24,000\)\. Save anyway\?$/.test(form.body.sentence || "") && (await n()) === before,
     { status: form.status, body: form.body });
   const touch = await api("POST", `/donors/${co}/conversations`, tok, { touch: "gift", line: "Handed over a check for the roof.", date: dayOffset(0),
     gift: { amount: "750000", paymentMethod: "Check" }, nextStep: { skipped: true } });

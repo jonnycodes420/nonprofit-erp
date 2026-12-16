@@ -115,7 +115,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
             Accept all {allN.toLocaleString("en-US")}
           </button>
           <span data-testid="dhq-accept-all-words">{kind === "duplicate"
-            ? `Merges the ${countLabel(allN, "high-confidence pair")} from one household, each person once. ${nAll - allN > 0 ? `The other ${(nAll - allN).toLocaleString("en-US")} stay for you to merge one at a time.` : ""}`
+            ? `Merges the ${countLabel(allN, "high-confidence group")} from one household, each person once. ${nAll - allN > 0 ? `The other ${(nAll - allN).toLocaleString("en-US")} stay for you to merge one at a time.` : ""}`
             : nAll - allN > 0 ? `${countLabel(nAll - allN, "row")} need${nAll - allN === 1 ? "s" : ""} you to type the fix, and stay.` : `Every ${KIND[kind].one} below takes its proposed fix.`}</span>
         </div>}
         {msg && <div role="status" data-testid="dhq-flash" style={{ background: T.green100, border: "1px solid " + T.green200, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: T.ink, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
