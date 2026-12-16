@@ -9,6 +9,7 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/billing.js") (scripts/lib/readSource.js).
 const express = require("express");
+const BILL1 = require("./bill1Routes");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -32,6 +33,7 @@ app.post("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, 
   res.status(out.status).json(out.json);
 }));
 require("./hubspotRoutes").mount(app, { ...ctx, handleBillingConfigError, mintSigninKey, signinSuccessUrl });   // CLOSE-1: configures closeMint; the HubSpot sync's /ops routes
+BILL1.mount(app, { ...ctx, mintSigninKey, signinSuccessUrl });   // BILL-1: Next charges, the close link's page, a fresh link
 
 // ── FIX-32 · CHECKOUT SIGNS HER IN ─────────────────────────────────────────
 // After paying she used to land on /login with no password. Now the success
@@ -55,7 +57,7 @@ async function checkoutSigninLink(b) {
   const hash = crypto.createHash("sha256").update(key).digest("hex");
   const rows = await query(
     `SELECT * FROM close_links WHERE stripe_session_id=? AND signin_key_hash=? AND target_org_id IS NULL
-        AND created_at > NOW() - (? * INTERVAL '1 hour')`, [sessionId, hash, SIGNIN_KEY_HOURS]);
+        AND COALESCE(session_at, created_at) > NOW() - (? * INTERVAL '1 hour')`, [sessionId, hash, SIGNIN_KEY_HOURS]);
   return rows[0] || null;
 }
 const CHECKOUT_SIGNIN_BAD = { error: "signin_link_invalid",
@@ -181,7 +183,7 @@ app.post("/public/signup", registerLimiter, wrap(async (req, res) => {
 app.get("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
   const rows = await query(
     `SELECT c.*, o.name AS created_org_name, o.trial_ends_at,
-            t.name AS target_org_name
+            t.name AS target_org_name, t.timezone
        FROM close_links c
        LEFT JOIN orgs o ON o.id = c.org_id
        LEFT JOIN orgs t ON t.id = c.target_org_id
@@ -209,11 +211,13 @@ app.get("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, r
     } catch (e) { row.error = "price_unreadable"; }
     return row;
   }));
+  // BILL-1 item 2: each link's state is the one its own page shows (closeTerms.closeState), orders included.
+  const more = await BILL1.adminLinks({ query, billingStripe, publicAppUrl }, rows);
   res.json({
-    plans,
+    plans, orderLinks: more.orderLinks,
     links: rows.map(r => ({
       id: r.id, orgName: r.org_name, contactEmail: r.contact_email, plan: r.plan,
-      status: r.status, url: r.checkout_url, orgId: r.org_id,
+      status: r.status, orgId: r.org_id,
       trialEndsAt: r.trial_ends_at, createdAt: r.created_at, completedAt: r.completed_at,
       createdByName: r.created_by_name,
       // GTM-1a 5 — every signup lists here. `signupSource` is 'public' when
@@ -231,9 +235,9 @@ app.get("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, r
       // names, it put one that was already here onto a plan.
       targetOrgId: r.target_org_id || null,
       targetOrgName: r.target_org_name || null,
-      ...require("./hubspotRoutes").listFields(r),   // CLOSE-1: the deal, its owner, expiry and what HubSpot was told
+      ...more.of(r),   // CLOSE-1: the deal, its owner and what HubSpot was told; BILL-1: the link, its terms and its state
     })),
-    hubspot: require("./hubspotClose").status(),
+    hubspot: more.hubspot,
   });
 }));
 require("../onboard/routes").mount(ctx);   // ONBOARD-1

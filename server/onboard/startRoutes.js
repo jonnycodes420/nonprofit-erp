@@ -24,6 +24,7 @@ const { newId } = require("../shared/newId");
 const SL = require("./startLink");
 const PRICING = require("../billing/pricing");
 const ORDER = require("./orderRoutes");   // ORDER-1
+const LT = require("./linkTruth");   // BILL-1
 
 const routers = { r1: express.Router() };
 const SIGNER_ACTOR = "system:onboard/start-link";
@@ -125,11 +126,8 @@ function mount(ctx) {
     const link = await linkByToken(req.params.token);
     const state = SL.linkState(link);
     if (state === "missing") return res.status(404).json({ error: "not_found", message: "This start link does not exist. Ask your Steward contact for a new one." });
-    if (state === "expired" || state === "revoked") {
-      return res.status(410).json({ error: state, message: state === "expired"
-        ? "This start link has expired. Links last 14 days; ask your Steward contact for a new one."
-        : "This start link was replaced by a newer one. Use the latest link Steward sent." });
-    }
+    const gone = LT.refusal(link, state, await orgTzName(link.org_id));   // BILL-1 item 2
+    if (gone) return res.status(410).json(gone);
     if (link.order_json) {   // ORDER-1: the order page
       const [org] = await query(`SELECT name, logo_data FROM orgs WHERE id=?`, [link.org_id]);
       const sig = await ORDER.signatureOf(link.id);
@@ -156,11 +154,9 @@ function mount(ctx) {
     const link = await linkByToken(req.params.token);
     const state = SL.linkState(link);
     if (state === "missing") return res.status(404).json({ error: "not_found" });
-    if (state === "expired" || state === "revoked" || state === "completed") {
-      return res.status(410).json({ error: state, message: state === "completed"
-        ? "This start link has been used: the agreement is signed and the card is saved."
-        : "This start link can no longer be used. Ask your Steward contact for a new one." });
-    }
+    if (state === "completed") return res.status(410).json({ error: state, message: "This start link has been used: the agreement is signed and the card is saved." });
+    const gone = LT.refusal(link, state, await orgTzName(link.org_id));   // BILL-1 item 2
+    if (gone) return res.status(410).json(gone);
     const b = req.body || {};
     if (link.order_json) {   // ORDER-1: the order is signed by ORDER.sign; the card step below is shared
       if (state === "open") {
@@ -267,7 +263,7 @@ function mount(ctx) {
       return {
         ...base, ...(signin ? { success_url: signin.successUrl } : {}), metadata: signin ? { ...meta, ...signin.metadata } : meta,
         mode: "subscription", line_items: [pieces.lineItem], payment_method_collection: "always",
-        subscription_data: ORDER.PLANT === "chargeearly" ? { metadata: meta } : { trial_end: Math.floor(firstCharge.getTime() / 1000), metadata: meta },
+        subscription_data: ORDER.PLANT === "chargeearly" ? { metadata: meta } : { trial_end: LT.trialEnd(firstCharge), metadata: meta },
         custom_text: { submit: { message: ORDER.confirmation(sig).replace(/^Signed\. /, "") } },
       };
     }
@@ -281,7 +277,7 @@ function mount(ctx) {
     }
     return {
       ...base, mode: "subscription", line_items: [lineItem], payment_method_collection: "always",
-      subscription_data: { trial_end: Math.floor(firstCharge.getTime() / 1000), metadata },
+      subscription_data: { trial_end: LT.trialEnd(firstCharge), metadata },
       custom_text: { submit: { message: SL.confirmationSentence({ priceCents: link.price_cents, firstChargeAt: firstCharge, tz })
         .replace(/^Signed\. /, "") } },
     };

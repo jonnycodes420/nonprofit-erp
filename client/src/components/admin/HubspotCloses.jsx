@@ -10,9 +10,10 @@ function lastRunWords(r) {
   if (!r) return "It has not run in this process yet.";
   if (r.configured === false) return "HUBSPOT_PRIVATE_APP_TOKEN is not set, so nothing is read.";
   if (r.error) return r.error;
-  if (r.stageFound === false) return 'HubSpot has no stage named "Send close link", so no deal is read. Add it to the deals pipeline.';
+  if (r.stageFound === false) return 'HubSpot has no "Send close link" stage, so no deal asks for a link here.';
   const parts = [`${r.minted || 0} made`, `${r.kept || 0} already had one`, `${r.missing || 0} missing a property`,
-    `${r.refused || 0} refused`, `${r.told || 0} outcomes told`];
+    `${r.refused || 0} refused`, `${(r.told || 0) + ((r.followed && r.followed.won + r.followed.noted) || 0)} outcomes told`];
+  if (r.followed && r.followed.unmatched) parts.push(`${r.followed.unmatched} with no one deal to move (the table says which)`);
   if (r.error > 0) parts.push(`${r.error} failed (see the logs)`);
   return `Last read ${new Date(r.at).toLocaleString("en-US")}: ${parts.join(", ")}.`;
 }
@@ -32,7 +33,8 @@ export function HubspotSyncLine({ status, closeFetch, onDone, A }) {
     <div data-testid="hubspot-close-line" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "8px 0 12px", fontSize: 12.5, color: A.secondary }}>
       <span>
         <strong style={{ color: A.ink }}>HubSpot:</strong>{" "}
-        {s.configured ? `a deal moved to "${s.stageLabel}" gets its link here, at list price, once.` : "not connected (HUBSPOT_PRIVATE_APP_TOKEN is not set)."}{" "}
+        {/* BILL-1 item 3: which stages the close uses, as the sync found them */}
+        {s.configured ? <span data-testid="hubspot-mapping" data-mode={s.mapping ? s.mapping.mode : ""}>{s.mapping ? s.mapping.words : `a deal moved to "${s.stageLabel}" gets its link here, at list price, once.`}{s.mapping && s.mapping.reason ? ` HubSpot's reason: ${s.mapping.reason}.` : ""}</span> : "not connected (HUBSPOT_PRIVATE_APP_TOKEN is not set)."}{" "}
         {note || lastRunWords(run || s.lastRun)}
       </span>
       {s.configured && (
@@ -56,5 +58,3 @@ export function HubspotSource({ link, A }) {
     </div>
   );
 }
-
-export const linkStatusWords = l => l.status === "completed" ? "Signed" : l.status === "expired" ? "Expired unpaid" : "Waiting";

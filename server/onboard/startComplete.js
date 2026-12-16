@@ -66,7 +66,7 @@ async function onCheckoutCompleted(session) {
     const trialEnd = (sub && iso(sub.trial_end)) || new Date(link.first_charge_at).toISOString();
     const plan = (session.metadata && session.metadata.plan) || `${link.tier_id}_monthly`;
     await run(`UPDATE orgs SET plan=?, subscription_status='trialing', trial_ends_at=?, stripe_subscription_id=?,
-                 signed_at = COALESCE(signed_at, ?), grace_until=NULL,
+                 signed_at = COALESCE(signed_at, ?), grace_until=NULL, billing_cancel_at=NULL,
                  billing_card_saved_at = COALESCE(billing_card_saved_at, NOW()),
                  billing_card_brand = COALESCE(?, billing_card_brand), billing_card_last4 = COALESCE(?, billing_card_last4)
                  ${customerId ? `, ${billingCustomerColumn()} = ?` : ""}

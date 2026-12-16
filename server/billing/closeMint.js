@@ -79,7 +79,8 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
     // neither link has been walked yet.
     const openAlready = await query(
       `SELECT id, plan, created_at FROM close_links
-        WHERE target_org_id=? AND status='open' ORDER BY created_at DESC LIMIT 1`, [v.orgId]);
+        WHERE target_org_id=? AND status='open' AND replaced_by IS NULL AND expired_at IS NULL
+          AND COALESCE(expires_at, created_at + INTERVAL '24 hours') > NOW() ORDER BY created_at DESC LIMIT 1`, [v.orgId]);
     if (openAlready.length) {
       return res.status(409).json({
         error: "close_link_open",
@@ -188,23 +189,30 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
     successUrl: targetOrg ? publicAppUrl() + "/login?welcome=1" : signinSuccessUrl(signin.key),
     cancelUrl: publicAppUrl() + "/pricing",
   });
+  // BILL-1 item 2: what he hands over is Steward's own page, alive fourteen days, and the row keeps the terms it was
+  // sent with. Stripe's Checkout (this one closes after 24 hours) is opened again from that page when she presses.
+  const pageToken = require("./closePage").newToken(), pageUrl = `${publicAppUrl()}/close/${pageToken}`;
+  const setupCents = params.metadata.setupFeeUsd ? Number(plan.setupUsd) * 100 : 0;
 
   try {
     const session = await billingStripe.checkout.sessions.create(params);
     await run(
       `INSERT INTO close_links (id, org_name, contact_email, plan, stripe_session_id, checkout_url, created_by, created_by_name, target_org_id, signin_key_hash,
-                                hubspot_deal_id, hubspot_deal_name, hubspot_owner_name, hubspot_pipeline_id)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+                                hubspot_deal_id, hubspot_deal_name, hubspot_owner_name, hubspot_pipeline_id,
+                                page_token, expires_at, price_cents, billing_every, stripe_price_id, setup_cents, setup_price_id, session_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, NOW() + make_interval(days => ?),?,?,?,?,?, NOW())`,
       [closeLinkId, orgName, contactEmail, plan.id, session.id, session.url, actor.id, actor.name, targetOrg ? targetOrg.id : null,
        targetOrg ? null : signin.hash,
        hubspot ? String(hubspot.dealId) : null, hubspot ? hubspot.dealName || null : null,
-       hubspot ? hubspot.ownerName || null : null, hubspot ? hubspot.pipelineId || null : null]
+       hubspot ? hubspot.ownerName || null : null, hubspot ? hubspot.pipelineId || null : null,
+       pageToken, require("./closeTerms").LINK_DAYS, planAmountUsd(plan) * 100, planInterval(plan), priceId, setupCents, setupCents ? process.env[plan.setupEnv] : null]
     );
     console.log(`[close-link] ${closeLinkId} created for ${orgName} (${contactEmail}) on ${plan.id} by ${actor.name}`
       + (targetOrg ? ` - EXISTING org ${targetOrg.id}` : ""));
     res.status(201).json({
       id: closeLinkId,
-      url: session.url,
+      url: pageUrl,
+      checkoutUrl: session.url,
       orgName, contactEmail,
       targetOrgId: targetOrg ? targetOrg.id : null,
       existingOrg: !!targetOrg,
