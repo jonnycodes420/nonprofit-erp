@@ -72,6 +72,9 @@ const GUARDED_WRITERS = [
   // counts only). Dry run by default (READ ONLY); --apply closes them through writerDbUrl, by system:erase-2. Jonathan
   // runs it on prod; never at deploy.
   "erase2-open-work",
+  // SQUARE-1: Square sources whose history was marked as read by a check that could read nothing (counts only). Dry run
+  // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
+  "square1-first-read",
   // YEAREND-1: year-end statements from before it that still name someone erased (ids and counts only). Dry run by
   // default (READ ONLY); --apply voids them through writerDbUrl, by system:yearend-1. Jonathan runs it; never at deploy.
   "yearend1-statements",

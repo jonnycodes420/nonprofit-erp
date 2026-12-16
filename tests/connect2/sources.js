@@ -140,7 +140,9 @@ async function run({ ok, login, api, q, mockPort }) {
     await api("PATCH", `/giving-sources/${zf.id}`, tok, { defaultFundId: null });
 
     const check = async id => (await api("POST", `/giving-sources/${id}/sync`, tok, {})).body;
-    const gb1 = await check(gb.id), zf1 = await check(zf.id), sq1 = await check(sq.id);
+    // SQUARE-1: a first read is an import somebody pressed.
+    const first = async id => (await api("POST", `/giving-sources/${id}/import`, tok, {})).body;
+    const gb1 = await first(gb.id), zf1 = await first(zf.id), sq1 = await first(sq.id);
 
     // ── §2 one bad row never breaks the run ────────────────────────────────
     ok("§2 the Givebutter run succeeds despite two bad rows", gb1.ok === true, JSON.stringify(gb1).slice(0, 400));

@@ -72,7 +72,7 @@ function ItemMapping({ isReadOnly, isAdmin }) {
   const [msg, setMsg] = useState("");
   const [open, setOpen] = useState(false);
   const load = () => apiFetch("/pos/mapping").then(r => { setD(r); setDraft({}); }).catch(() => setD({ items: [] }));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [version]);   // SQUARE-1: what the tile above it changed, this reads too
   if (!d) return null;
   if (!(d.items || []).length) return null;
   const set = (key, patch) => setDraft(x => ({ ...x, [key]: { ...(x[key] || {}), ...patch } }));
@@ -476,7 +476,7 @@ function EmailToolMapping({ card, onSaved, onError }) {
 // the card, `bare` drops the page header, and `mappings` names which folded
 // form ("books" or "pos") belongs under it. With no props it draws what it
 // always drew.
-export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyIds = null, bare = false, mappings = null }) {
+export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyIds = null, bare = false, mappings = null, version = 0 }) {
   const [d, setD] = useState(null);
   const [msg, setMsg] = useState("");
   const [openId, setOpenId] = useState("");
@@ -603,8 +603,8 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
             {!isReadOnly && isAdmin && c.connected && c.kind === "source" && (
               <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
                 <button style={btn(false)} data-testid="connection-log" onClick={() => openLog(c)}>History</button>
-                <button style={btn(false)} disabled={busy === c.id} data-testid="connection-check"
-                  onClick={() => check(c)}>{busy === c.id ? "Checking…" : "Check now"}</button>
+                {c.firstRead !== "waiting" && <button style={btn(false)} disabled={busy === c.id} data-testid="connection-check"
+                  onClick={() => check(c)}>{busy === c.id ? "Checking…" : "Check now"}</button>}
               </span>)}
             {/* INT-1 — DOES THE MONEY MATCH. Stripe's payouts are already
                 reconciled to the cent on Finance's Deposits and payouts
@@ -1077,6 +1077,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState("");
   const [nonce, setNonce] = useState(0);
+  const [rev, setRev] = useState(0);
   // POLISH-15 item 5: Statement imports' Upload opens the file import itself, and the card reads again after.
   const stmt = useStatementUpload(() => apiFetch("/connections").then(setD).catch(() => {}));
 
@@ -1124,7 +1125,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   const oauthNotReady = c => c.oauthProvider && oauth && oauth[c.oauthProvider] && oauth[c.oauthProvider].ready === false;
   // FIX-34 Y: the panel tells this page when a source changed, and the cards
   // are read again, so the card and the tile below it say the same thing.
-  const reloadCards = () => apiFetch("/connections").then(setD).catch(() => {});
+  const reloadCards = () => apiFetch("/connections").then(r => { setD(r); setRev(n => n + 1); }).catch(() => {});   // SQUARE-1: the panel below reads again too
   const giving = (k, only) => renderGivingSources ? renderGivingSources(k, nonce, reloadCards, only) : null;
   for (const c of d.cards || []) {
     let status = statusOf(c);
@@ -1145,8 +1146,10 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       {/* CONNECT-4: a connected register (Square) is a giving source too; its own tile (locations,
           Gifts go to, Check now) comes first, then the item mapping and the figures. */}
       {c.kind === "pos" && c.connected && c.mode !== "file" && giving(null, c.provider)}
+      {/* SQUARE-1: Stripe's history waits for Import and asks "Same gift?" like any source, on its own tile. */}
+      {c.kind === "own_stripe" && (c.firstRead || c.questions > 0) && giving(null, "stripe")}
       {c.kind === "own_stripe" && !c.connected && paymentsPanel}
-      <ConnectionsView key={nonce} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
+      <ConnectionsView key={nonce} version={rev} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
         mappings={c.kind === "bookkeeping" ? "books" : c.kind === "pos" ? "pos" : null} />
       {c.kind === "own_stripe" && c.connected && paymentsPanel}
       {c.kind === "source" && giving(null)}
