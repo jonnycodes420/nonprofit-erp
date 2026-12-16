@@ -29,8 +29,9 @@ const newPlanMemo = () => ({ keys: new Set(), asked: new Set(), settled: new Set
 // rows: [{ donorId?, donorEmail, donorName, amountCents, occurredAt }] -> Map of row index -> the gift it looks like.
 //   source     the giving source asking ({ id, provider, sits_on_top_of }): its own gifts are never looked at
 //   keyPrefix  a gift already carrying an id under this prefix IS another payment from this door, so it is no match
-//   arrived    "any" (default); "through" only gifts that came in by a source, Stripe or a file (the gift form: a hand
-//              gift keeps its own question, giftOnFile.js); "notFile" leaves out gifts a file brought in (a file
+//   arrived    "any" (default); "form" (the gift form, giftOnFile.js) gifts that came in by a source, Stripe or a file,
+//              else one of this person's own on the very same date (`onFile`), the email and name read from the record
+//              it names, all in this one statement; "notFile" leaves out gifts a file brought in (a file
 //              import: its own rule for those is server/imports/knownGifts.js); "notStripe" leaves out gifts paid
 //              through Steward's own pages (the donation webhook: two of those are two payments)
 //   memo       what this run has already matched, so two equal payments are asked about two equal gifts
@@ -39,30 +40,36 @@ async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = nu
   const found = new Map();
   const at = rows.map((r, n) => ({ r, n })).filter(x => ISO.test(String(x.r.occurredAt || "")) && x.r.amountCents > 0);
   if (!at.length) return found;
+  const form = arrived === "form";
+  const through = "(g.import_id IS NOT NULL OR g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL)";
+  const onDay = "(g.donor_id = r.did AND LEFT(g.date, 10) = r.day)";
   const hits = await query(
-    `WITH r AS (SELECT * FROM unnest(?::int[], ?::text[], ?::text[], ?::text[], ?::bigint[], ?::text[], ?::text[]) AS r(n, did, email, name, cents, lo, hi)),
+    `WITH r AS (SELECT u.n, u.did, ${form ? "LOWER(TRIM(COALESCE(p.email, ''))) AS email, LOWER(TRIM(COALESCE(p.name, ''))) AS name" : "u.email, u.name"}, u.cents, u.lo, u.hi, u.day
+                  FROM unnest(?::int[], ?::text[], ?::text[], ?::text[], ?::bigint[], ?::text[], ?::text[], ?::text[]) AS u(n, did, email, name, cents, lo, hi, day)
+                  ${form ? "JOIN donors p ON p.id = u.did AND p.org_id = ?" : ""}),
           who AS (SELECT r.n, d.id FROM r JOIN donors d ON d.org_id = ? AND r.did <> '' AND d.id = r.did WHERE d.deleted_at IS NULL AND d.erased_at IS NULL
                   UNION SELECT r.n, d.id FROM r JOIN donors d ON d.org_id = ? AND r.email <> '' AND LOWER(d.email) = r.email WHERE d.deleted_at IS NULL AND d.erased_at IS NULL
                   UNION SELECT r.n, d.id FROM r JOIN donors d ON d.org_id = ? AND r.name <> '' AND LOWER(TRIM(d.name)) = r.name WHERE d.deleted_at IS NULL AND d.erased_at IS NULL)
      SELECT r.n, g.id, LEFT(g.date, 10) AS date, g.donor_id, g.external_id, g.also_external_ids, g.stripe_payment_id, g.import_id, g.created_by, g.created_by_name,
+            ${form ? `NOT (${NOT_CREDIT("g")} AND ${through})` : "FALSE"} AS on_file, (SELECT gd.name FROM donors gd WHERE gd.id = g.donor_id AND gd.org_id = g.org_id) AS donor_name,
             s.id AS src_id, s.display_name AS src_name, s.provider AS src_provider, s.sits_on_top_of AS src_sits_on_top_of,
             EXISTS (SELECT 1 FROM gift_duplicate_questions q WHERE q.org_id = g.org_id AND q.existing_gift_id = g.id
                        AND q.source_id IS NOT DISTINCT FROM ? AND q.status = 'open') AS asked
        FROM r JOIN who ON who.n = r.n
        JOIN gifts g ON g.org_id = ? AND g.donor_id = who.id AND ROUND(g.amount * 100) = r.cents AND LEFT(g.date, 10) BETWEEN r.lo AND r.hi
        LEFT JOIN giving_sources s ON s.id = g.giving_source_id AND s.org_id = g.org_id
-      WHERE (?::text IS NULL OR g.giving_source_id IS DISTINCT FROM ?) AND g.refund_of IS NULL AND ${NOT_CREDIT("g")}
-        ${arrived === "notFile" ? "AND g.import_id IS NULL" : arrived === "notStripe" ? "AND g.stripe_payment_id IS NULL" : arrived === "through" ? "AND (g.import_id IS NOT NULL OR g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL)" : ""}`,
+      WHERE (?::text IS NULL OR g.giving_source_id IS DISTINCT FROM ?) AND g.refund_of IS NULL AND ${form ? `((${NOT_CREDIT("g")} AND ${through}) OR ${onDay})` : NOT_CREDIT("g")}
+        ${arrived === "notFile" ? "AND g.import_id IS NULL" : arrived === "notStripe" ? "AND g.stripe_payment_id IS NULL" : ""}`,
     [at.map(x => x.n), at.map(x => x.r.donorId || ""), at.map(x => String(x.r.donorEmail || "").trim().toLowerCase()), at.map(x => String(x.r.donorName || "").trim().toLowerCase()),
-     at.map(x => x.r.amountCents), at.map(x => addDays(x.r.occurredAt, -days)), at.map(x => addDays(x.r.occurredAt, days)),
-     orgId, orgId, orgId, source ? source.id : null, orgId, source ? source.id : null, source ? source.id : null]);
+     at.map(x => x.r.amountCents), at.map(x => addDays(x.r.occurredAt, -days)), at.map(x => addDays(x.r.occurredAt, days)), at.map(x => x.r.occurredAt),
+     ...(form ? [orgId] : []), orgId, orgId, orgId, source ? source.id : null, orgId, source ? source.id : null, source ? source.id : null]);
   const ours = k => !!keyPrefix && String(k || "").startsWith(keyPrefix);
   const apart = (h, row) => Math.abs(Date.parse(h.date) - Date.parse(row.occurredAt));
   const byRow = new Map();
   for (const h of hits) byRow.set(h.n, [...(byRow.get(h.n) || []), h]);
   for (const { r: row, n } of at) {
     const mine = (byRow.get(n) || []).filter(h => !ours(h.external_id) && !(h.also_external_ids || []).some(ours) && !memo.settled.has(h.id));
-    mine.sort((a, b) => (Number(a.asked || memo.asked.has(a.id)) - Number(b.asked || memo.asked.has(b.id)))
+    mine.sort((a, b) => (Number(a.on_file) - Number(b.on_file)) || (Number(a.asked || memo.asked.has(a.id)) - Number(b.asked || memo.asked.has(b.id)))
       || apart(a, row) - apart(b, row) || (a.id < b.id ? -1 : 1));
     if (!mine.length) continue;
     found.set(n, mine[0]);

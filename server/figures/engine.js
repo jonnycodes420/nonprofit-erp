@@ -232,10 +232,11 @@ function giftStartFinishedSql(a) {
               AND g.date >= TO_CHAR(${a}.started_at - INTERVAL '1 day', 'YYYY-MM-DD')
             ORDER BY g.created_at LIMIT 1)`;
 }
+// CONNECT-5: not open once they paid and the payment became a "Same gift?" question, or went onto the gift already here.
+// (Said here and not in the SQL: a question mark inside a query is read as a parameter.)
 function giftStartOpenSql(a) {
   return `${a}.dismissed_at IS NULL AND (${a}.expired_at IS NOT NULL OR ${a}.declined_at IS NOT NULL OR ${a}.started_at < NOW() - INTERVAL '60 minutes')
           AND ${giftStartFinishedSql(a)} IS NULL
-          -- CONNECT-5: they paid, and the payment became a "Same gift?" question, or went onto the gift already here
           AND NOT EXISTS (SELECT 1 FROM gift_duplicate_questions dq WHERE dq.org_id = ${a}.org_id AND dq.door = 'stripe'
                              AND LOWER(dq.candidate->>'donorEmail') = LOWER(${a}.email) AND dq.created_at >= ${a}.started_at)`;
 }
