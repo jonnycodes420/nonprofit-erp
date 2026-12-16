@@ -207,6 +207,12 @@ jobs:
       - name: Route map is fresh
         run: node scripts/ci/route-map.js --check
 
+      # PRODUCTS-1 · every module and table has one product (docs/architecture/products.json),
+      # and docs/architecture/products.md matches the source. The crossings themselves are
+      # arch-check's cross-product, above.
+      - name: The product map is whole and fresh
+        run: node scripts/ci/products.js --check
+
       # HARDEN-1 · the daily error digest's parser, against a fixture log. No
       # server, no database: a parser that stops grouping by type and route
       # fails here, not on the morning the digest is wrong.
