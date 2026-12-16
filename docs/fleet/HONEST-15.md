@@ -23,3 +23,4 @@
 - A household is held together: one member's unthanked gift holds the other member's ask.
 - An open pledge is not chased while a gift of theirs waits for a thank-you. It still shows on the pledge's own pages.
 - This week's five can change a person's line during the week, or bring in someone new, when a gift arrives or a thank-you is sent.
+- A person whose gifts are all from before the org started with Steward, with no thank-you logged: Home may ask them, and their profile does not say "Next: thank them". Open a thank-you draft for one of those gifts and both change: thank them, no ask.

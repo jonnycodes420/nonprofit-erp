@@ -13,6 +13,7 @@
 //   · a Stripe gift's refund is also made in Stripe, only after a confirm that
 //     names the amount (409 stripe_confirm first). Stripe's later
 //     charge.refunded echo finds the refund on file and changes nothing.
+// What a refund writes is refundCore.js (CONNECT-5), which a giving source's refund goes through too.
 //   GET  /gifts/:id/refunds   what has been refunded, and what is left to refund
 //   POST /gifts/:id/refund    { amount, date, reason, confirmStripe? }
 //   POST /refunds/:id/undo    { reason }   UNDO-1, server/donors/refundUndo.js
@@ -30,8 +31,7 @@ async function refundedCents(query, orgId, giftId) {
 }
 
 function mount(ctx) {
-  const { query, run, requireAuth, checkWriteAccess, wrap, actor, recordGift, recalcPledgePayment, recalcDonorSummary,
-    issueGiftReceipt, parseMoneyOrThrow, orgToday, orgTz, withAdvisoryLock } = ctx;
+  const { query, requireAuth, checkWriteAccess, wrap, actor, parseMoneyOrThrow, orgToday, orgTz, withAdvisoryLock } = ctx;
   const app = routers.r1;
 
   async function ownGift(req) {
@@ -87,53 +87,14 @@ function mount(ctx) {
         }
       }
       const who = actor(req);
-      const w = await recordGift({
-        orgId, donorId: g.donor_id, amount: -cents / 100, date: day, type: "refund", fundId: g.fund_id || null,
-        paymentMethod: g.payment_method || null, pledgeId: g.pledge_id || null, campaign: g.campaign || "", campaignId: g.campaign_id || null,
-        notes: `Refund: ${reason}`,
-        refundOf: g.id, refundReason: reason, applyInstallment: false, membershipRenewal: false,
-        thankYou: false, alreadyThanked: true, defaultFund: false, door: "refund", source: "refund",
-        ledgerDescription: `Refund: ${g.donor_name || "gift"}`, actorId: who.id, actorName: who.name,
-      });
-      const refundId = w && w.gift ? w.gift.id : null;
-      await run("UPDATE gifts SET refunded_in_full=? WHERE id=? AND org_id=?", [full, g.id, orgId]);
-      if (g.pledge_id) await recalcPledgePayment(g.pledge_id, orgId).catch(() => {});
-      await recalcDonorSummary(g.donor_id, orgId).catch(() => {});
-
-      // The receipt: voided, and reissued for what remains.
-      let voided = null, reissued = null;
-      const [rc] = await query("SELECT id, receipt_number, amount FROM receipts WHERE gift_id=? AND org_id=? AND type='gift' AND voided_at IS NULL", [g.id, orgId]);
-      if (rc) {
-        const netC = left - cents;
-        const why = `Refunded ${usd(cents)} on ${day} (${reason}). Voided by ${who.name}.`;
-        await run("UPDATE receipts SET voided_at=NOW(), void_reason=? WHERE id=? AND org_id=? AND voided_at IS NULL", [why, rc.id, orgId]);
-        voided = { id: rc.id, number: rc.receipt_number };
-        if (netC > 0) {
-          const [o] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
-          const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [g.donor_id, orgId]);
-          const r = await issueGiftReceipt({ ...g, amount: netC / 100, refund_net: true, refunded_in_full: false }, o, d, { send: false, by: who, manual: true });
-          if (r && r.receipt) {
-            reissued = { id: r.receipt.id, number: r.receipt.receipt_number, cents: toC(r.receipt.amount) };
-            await run("UPDATE receipts SET void_reason=? WHERE id=? AND org_id=?", [`${why} Reissued as #${r.receipt.receipt_number} for ${usd(netC)}.`, rc.id, orgId]);
-          }
-        }
-      }
-      const netC = left - cents;
-      // UNDO-1 item 2: the refund is a write with an Undo, and what it did to the receipt is recorded.
-      await require("./refundUndo").recordRefund(ctx, { orgId, g, refundId, cents, reason, who, voided, reissued, usd });
-      // SAFE-4 item 5: a full refund cancels the gift's waiting thank-you task, a partial one notes it; Undo refund reverses either
-      const thanks = await require("./refundThanks").onRefund({ query, run }, { orgId, g, refundId, cents, full, leftCents: netC, day, who });
-      // MONEY-2 item 3: the unsent draft thanks for what is left (or is marked, when the words are hers); Undo refund puts it back
-      const drafted = full ? { sentence: "" } : await require("./refundDraft").onPartialRefund({ query, run },
-        { orgId, giftId: g.id, cents, giftC: toC(g.amount), day, parent: { orgId, kind: "refund", id: refundId, donorId: g.donor_id, who } });
+      const { refundId, voided, reissued, netC, words } = await require("./refundCore").writeRefund(ctx, { orgId, g, cents, left, day, reason, who });
       if (req.audit) { req.audit.entity("gift", g.id, g.donor_name || null); req.audit.action("refunded");
         req.audit.summary(`Refunded ${usd(cents)} of ${g.donor_name || "a donor"}'s ${usd(toC(g.amount))} gift on ${day}. Reason: ${reason}`); }
       return { status: 201, body: {
         refundId, giftId: g.id, cents, full, netCents: netC, stripe: !!g.stripe_payment_id, voided, reissued,
         sentence: [`Recorded a ${usd(cents)} refund of the ${usd(toC(g.amount))} gift${full ? ", refunded in full" : `; ${usd(netC)} remains`}.`,
           g.stripe_payment_id ? `Stripe is refunding ${usd(cents)} to the card.` : null,
-          voided ? (reissued ? `Receipt #${voided.number} is void, and #${reissued.number} for ${usd(reissued.cents)} is ready.` : `Receipt #${voided.number} is void.`) : null,
-          thanks.sentence || null, drafted.sentence || null].filter(Boolean).join(" "),
+          ...words].filter(Boolean).join(" "),
       } };
     });
     res.status(out.status).json(out.body);

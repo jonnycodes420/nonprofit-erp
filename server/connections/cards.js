@@ -6,6 +6,7 @@
 "use strict";
 const { needsLocations } = require("./squareLocations.js");   // CONNECT-4
 const { firstReadOf } = require("./firstRead");   // SQUARE-1
+const { emailMoved } = require("./emailMoved");   // CONNECT-5
 
 // FIX-34 Y · ONE CONNECTION, ONE STATUS. A giving source is connected when its
 // row is not disconnected. The Connections card and the "Connects directly"
@@ -117,8 +118,9 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
   }
 
   // SQUARE-1: the payments that look like gifts already here, waiting for an answer, per source.
+  // CONNECT-5: or per door ('file', 'stripe') when a file or the giving pages asked.
   const asking = new Map((await query(
-    `SELECT source_id, COUNT(*)::int AS n FROM gift_duplicate_questions WHERE org_id=? AND status='open' GROUP BY source_id`, [orgId])).map(r => [r.source_id, r.n]));
+    `SELECT COALESCE(door, source_id) AS k, COUNT(*)::int AS n FROM gift_duplicate_questions WHERE org_id=? AND status='open' GROUP BY 1`, [orgId])).map(r => [r.k, r.n]));
   const byProvider = new Map(sources.filter(sourceIsConnected).map(s => [s.provider, s]));
   let stripeHistory = null;
   // FIX-10 D — what the SECOND half of the Stripe card says, built from the
@@ -186,7 +188,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
     // Stripe card, so a customer never has to guess which Stripe to connect.
     if (key === "stripe" && stripeCard) {
       stripeCard.parts.push(stripePart(card));
-      Object.assign(stripeCard, { firstRead: card.firstRead, questions: card.questions, firstReadLabel: "Stripe history", historySourceId: card.id });   // SQUARE-1
+      Object.assign(stripeCard, { firstRead: card.firstRead, questions: card.questions + (asking.get("stripe") || 0), firstReadLabel: card.questions || card.firstRead ? "Stripe history" : "your giving pages", historySourceId: card.id });   // SQUARE-1
       stripeHistory = { card, dates: b.dates };   // FLOWS-15 item 6: settled below (server/give/stripeCard.js)
       // The card's own status is the worse of its two halves: a screen sorted
       // by what is wrong must not read "healthy" over a broken half.
@@ -223,7 +225,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
       label_: null,
       sentence: last ? `The last file was brought in on ${last}.` : C.STATUSES.not_connected.definition,
       gifts30: 0, dollars30Cents: 0, lastGiftDate: last,
-      importCount: (imp && imp.n) || 0,
+      importCount: (imp && imp.n) || 0, questions: asking.get("file") || 0,
       lastFile: lf && lf.file ? { name: String(lf.file), day: last, undone: lf.undone === true } : null,
     });
   }
@@ -245,7 +247,9 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
     const [qboFlag] = await query("SELECT qbo_sync_enabled FROM orgs WHERE id=?", [orgId]);
     for (const key of BK.VENDOR_KEYS) {
       const b = byVendor.get(key);
-      if (key === "quickbooks" && !b && !(qboFlag && qboFlag.qbo_sync_enabled === true)) continue;
+      // CONNECT-5: and said either way. It used to be no card at all until then, and to vanish when it was disconnected,
+      // while Finance, setup and the public page named it. Now it is always here: "Not available yet", or a card.
+      const heldForOrg = key === "quickbooks" && !b && !(qboFlag && qboFlag.qbo_sync_enabled === true);
       // FIX-9 Part A.3 — AN ACCOUNTING CONNECTION HAS ITS OWN SHAPE. It was
       // reusing the money-in card, so QuickBooks and Xero each read
       // "$0 in the last 30 days · 0 gifts · never last gift". An accounting
@@ -283,6 +287,8 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
         sentN = Number(m30 && m30.n) || 0; sentCents = Number(m30 && m30.cents) || 0; heldN = 0;
         lastSent = x.lastAt || null;
       }
+      // CONNECT-5: how many gifts went on the last day anything did.
+      const lastSentCount = QSm || XSm ? await (QSm || XSm).lastDaySent(query, orgId, key, b.realm_id, lastSent) : null;
       const sentNoun = QSm ? (qMap.mode === "deposit" ? "deposit" : "sales receipt") : XSm ? "bank transaction" : "deposit";
       // FIX-20 Part 4: Xero's send does not exist yet, and its card says so
       // rather than counting deposits that cannot have happened.
@@ -303,7 +309,8 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
         continue;
       }
       cards.push({
-        id: b ? b.id : `unconnected:${key}`, kind: "bookkeeping", provider: key,
+        id: b ? b.id : `unconnected:${key}`, kind: "bookkeeping", provider: key, heldForOrg, lastSentCount,
+        ...(heldForOrg ? { unavailableWhy: "Steward turns QuickBooks on for each organization. Ask, and we switch it on for yours." } : {}),
         label: BK.VENDORS[key].label,
         subtitle: QSm ? QSm.sendsSentence(qMap)
           : key === "xero" ? "Steward sends one bank transaction per gift when you press Sync. It never sends the same gift twice."
@@ -340,8 +347,9 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
       `SELECT * FROM email_marketing_connections WHERE org_id=? AND status <> 'disconnected'`, [orgId]);
     const byProvider = Object.fromEntries(emRows.map(r => [r.provider, r]));
     const campaignDates = await query(
-      `SELECT provider, sent_at::date::text AS d FROM email_marketing_campaigns
+      `SELECT provider, sent_at::date::text AS d, created_at AS "readAt" FROM email_marketing_campaigns
         WHERE org_id=? AND sent_at IS NOT NULL`, [orgId]);
+    const movedBy = await emailMoved(query, orgId, emRows, campaignDates);
     for (const key of EM.PROVIDER_KEYS) {
       const p = EM.PROVIDERS[key];
       const row = byProvider[key] || null;
@@ -391,6 +399,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
         // changed, and the addresses the tool refused, each with its own reason.
         // A refusal never makes the card broken; only a dead connection does.
         lastUpdatedCount: row?.last_updated_count ?? null,
+        lastMoved: movedBy[key] || null,
         pushOn: mapping?.push === true,
         refused: refusedList,
         refusedSentence: refusedList.length ? EM.refusedSentence(refusedList.length, key) : null,

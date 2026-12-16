@@ -6,10 +6,11 @@
 // so the card read "Send thank-you note · $24,000 received · Sep 15, 2016" while the 2026 gift waited. The year was the
 // gift's own; the card named the wrong gift.
 //
-// A thank step now names the newest gift of that person not yet thanked (shared/numbers/thanks.js AWAITING, the one rule),
+// A thank step now names the newest gift of that person owed a thank-you (shared/numbers/mayAsk.js OWED, the rule the
+// profile's line and the hold on an ask read; HONEST-15: never a gift dated ahead, which has not come in)
 // (the profile's banner, afterMove.js, counts the older ones). With none waiting it names the gift that opened it.
 "use strict";
-const { AWAITING } = require("../../shared/numbers/thanks");
+const { newestOwed } = require("../../shared/numbers/mayAsk");
 const { NET_AMOUNT } = require("../../shared/numbers/refunds");
 const { giftSourceWord } = require("../../shared/numbers/giftSource");
 const { storedCents, toDollars } = require("../money/cents");
@@ -22,16 +23,18 @@ const THANK_TYPES = ["thank", "thank_you_note"];
 async function waitingGifts(query, orgId, threads) {
   const ids = threads.filter(t => t.opening_gift_id && THANK_TYPES.includes(String(t.next_step_type || ""))).map(t => t.id);
   if (!ids.length) return {};
+  const failed = e => { console.error("[thank step] which gift waits:", e.message); return null; };
+  const newest = await newestOwed(query, orgId, threads.filter(t => ids.includes(t.id)).map(t => t.donor_id)).catch(failed);
+  if (!newest) return {};
   const rows = await query(
     `SELECT t.id AS thread_id, w.id, w.amount, w.date, w.giving_page_id, w.stripe_payment_id, w.payment_method,
             og.net AS open_net, og.giving_page_id AS open_page, og.stripe_payment_id AS open_stripe, og.payment_method AS open_method
        FROM threads t
        LEFT JOIN LATERAL (SELECT g.id, ${NET_AMOUNT("g")} AS amount, g.date, g.giving_page_id, g.stripe_payment_id, g.payment_method FROM gifts g
-                      WHERE g.org_id = t.org_id AND g.donor_id = t.donor_id AND ${AWAITING("g")} AND COALESCE(g.is_sample, false) = false
-                      ORDER BY g.date DESC NULLS LAST, g.created_at DESC LIMIT 1) w ON true
+                      WHERE g.org_id = t.org_id AND g.donor_id = t.donor_id AND g.id = ANY(?::text[]) LIMIT 1) w ON true
        LEFT JOIN LATERAL (SELECT ${NET_AMOUNT("o")} AS net, o.giving_page_id, o.stripe_payment_id, o.payment_method FROM gifts o
                       WHERE o.org_id = t.org_id AND o.id = t.opening_gift_id) og ON true
-      WHERE t.org_id = ? AND t.id = ANY(?::text[])`, [orgId, ids]).catch(() => []);
+      WHERE t.org_id = ? AND t.id = ANY(?::text[])`, [[...newest.values()], orgId, ids]).catch(failed) || [];
   const out = {};
   for (const r of rows) {
     out[r.thread_id] = r.id

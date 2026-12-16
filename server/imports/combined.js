@@ -781,6 +781,9 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
     giftsToInsert.splice(0, Math.min(sabotageBudget, giftsToInsert.length));
   }
 
+  // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
+  const SGF = require("../connections/sameGiftFile"), txq = (sql, p) => queryTx(txc, sql, p);
+  const asked = await SGF.takeOut(txq, { orgId, importId: runId, gifts: giftsToInsert, day: importToday, ledger });
   const resolvedDonorIds = [...new Set(giftsToInsert.map(g => g.donorId))];
   const existingGiftFps = new Set();
   if (resolvedDonorIds.length) {
@@ -829,7 +832,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   const fundIdByKey = new Map();
   {
     const wanted = new Map();   // key → the file's own spelling (first wins)
-    for (const g of giftsToInsert) { const k = fundKey(g.fund); if (k && !wanted.has(k)) wanted.set(k, String(g.fund).trim()); }
+    for (const g of [...giftsToInsert, ...asked.map(x => x.row)]) { const k = fundKey(g.fund); if (k && !wanted.has(k)) wanted.set(k, String(g.fund).trim()); }
     if (wanted.size) {
       // FIX-45: oldest first, so a name two funds share resolves the same way every time.
       const existing = await queryTx(txc, "SELECT id, name FROM fin_funds WHERE org_id=? ORDER BY created_at, id", [orgId]);
@@ -871,6 +874,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // (13 before A.7 added payment_method), interactions 8, so 2,000 rows/batch
   // is 28,000 and 16,000 — comfortably
   // inside it — and takes the trip count from ~1,800 to ~185.
+  await SGF.writeRows((sql, p) => runTx(txc, sql, p), { orgId, importId: runId, who: actor(req), asked, fundOf: g => (g.fund && fundIdByKey.get(fundKey(g.fund))) || null });
   const GIFT_BATCH = IMPORT_GIFT_BATCH;   // 16 params/row (WIRE-1 added campaign_id) → 32,000 of the 65,535 cap
   const campaignIdOf = await campaignIdResolver(orgId);
   // GIFTS-1: an Event or Campaign column that names an event exactly links the gift.

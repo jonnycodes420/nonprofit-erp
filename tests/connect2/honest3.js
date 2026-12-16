@@ -68,12 +68,13 @@ async function run({ ok, login, api, q, BASE }) {
   pp = await card("gs_hon3_pp");
   ok("§1 a passing check 25 hours old can't show Connected: Needs attention · not checked since …",
     pp && pp.badge.state === "attention" && /^not checked since /.test(pp.badge.reason || ""), pp && pp.badge);
-  await check("gs_hon3_pp", 2, false, ["last check failed"]);
+  // CONNECT-5: a failed check stands until a read since it goes through (this source was read an hour ago).
+  await check("gs_hon3_pp", 0.5, false, ["last check failed"]);
   pp = await card("gs_hon3_pp");
   ok("§1 a failed check today is Needs attention with its reason", pp && pp.badge.state === "attention" && pp.badge.reason === "last check failed", pp && pp.badge);
-  await check("gs_hon3_pp", 1, true);
+  await check("gs_hon3_pp", 0.2, true);
   pp = await card("gs_hon3_pp");
-  ok("§1 a sign-in held, connecting on and a passing check an hour ago: Connected", pp && pp.badge.state === "connected" && pp.badge.label === "Connected", pp && pp.badge);
+  ok("§1 a sign-in held, connecting on and a passing check, and nothing through it yet: Set up, nothing has moved yet", pp && pp.badge.state === "connected" && pp.badge.label === "Set up, nothing has moved yet", pp && pp.badge);
   const gb = await card("gs_hon3_gb");
   ok("§1 a source holding no sign-in is Needs attention · no sign-in held, whatever the stamp says",
     gb && gb.badge.state === "attention" && /no sign-in held/.test(gb.badge.reason || ""), gb && gb.badge);

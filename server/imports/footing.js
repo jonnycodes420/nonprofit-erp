@@ -32,6 +32,7 @@ const REASONS = [
   ["refundNoGift", "refunds with no gift to match", /refund with no gift to match/i],
   ["total", "total lines", /a total line/i],
   ["emailOnly", "only an email", /only an email/i],
+  ["same", "asked about as the same gift", /looks like the same|already asked about/i],   // CONNECT-5
   ["here", "already here", /already here|duplicate|same gift listed twice/i],
   ["refund", "refunds and money paid out", /refund|reversal|paid out/i],
   ["zero", "$0 or no amount", /\$0|no amount|not a number|zero/i],

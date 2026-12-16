@@ -27,7 +27,9 @@ const LOCK_TIMEOUT = "1s";
 const RETRIES = 20;
 const ACTOR = { id: "system:connections/checks", name: "Steward (daily connection check)" };
 
-const LABEL = { connected: "Connected", attention: "Needs attention", not_connected: "Not connected",
+// CONNECT-5: the words are the one card shape's (shared/connectionCard.js); honest.js puts the card's own on its badge.
+const { STATE_WORDS: SW } = require("../../shared/connectionCard.js");
+const LABEL = { connected: SW.moving.label, attention: SW.stopped.label, not_connected: SW.not_set_up.label,
   unavailable: "Not available yet", file: "", example: "Example data" };
 const DEFINITION = {
   connected: "A sign-in is held, connecting is on, and Steward's check in the last 24 hours passed.",
@@ -82,7 +84,7 @@ const monDay = at => { const d = new Date(at); return isNaN(d) ? "" : d.toLocale
 
 /**
  * @param card   a card from buildConnectionCards, with its flow
- * @param facts  { demo, oauthReady, qbo, qboAutoSync, now }
+ * @param facts  { demo, oauthReady, books, autoSync, now }
  */
 function reasonsOf(card, facts = {}) {
   if (!card.connected || isFileCard(card)) return [];
@@ -94,11 +96,12 @@ function reasonsOf(card, facts = {}) {
   if (card.status === "broken") r.push("last check failed");
   if (card.status === "quiet" && card.silentDays != null) r.push(W.quietReason(card.silentDays));
   if (card.kind === "own_stripe" && card.takesGifts === false) r.push("giving pages off");
-  if (card.kind === "bookkeeping" && card.provider === "quickbooks") {
-    const q = facts.qbo;
+  // CONNECT-5: Xero by the same rule as QuickBooks (it read "Connected" with nothing ever sent and 56 gifts waiting).
+  if (card.kind === "bookkeeping" && card.sends !== false) {
+    const q = facts.books;
     if (q && q.gapFunds && q.gapFunds.length) r.push(`${plural(q.gapFunds.length, "fund")} not mapped`);
-    if (q && q.noDeposit) r.push("no deposit account");
-    if (facts.qboAutoSync === false) r.push("auto-sync off");
+    if (q && q.noDeposit) r.push(card.provider === "xero" ? "no bank account chosen" : "no deposit account");
+    if (facts.autoSync === false) r.push("auto-sync off");
     if (q && !q.sentEver) r.push("nothing sent yet");
     if (q && q.paused) r.unshift(q.paused.words);   // HONEST-4 item 2: the pause leads
   }
@@ -115,6 +118,7 @@ function reasonsOf(card, facts = {}) {
   return [...new Set(r)];
 }
 
+const READ_REASON = /^(not read since|never read|last check failed|nothing (since|in) )/;   // CONNECT-5: and quiet, which is worked out again on every read
 const isFileCard = c => c.kind === "statements" || c.mode === "file";
 
 // HONEST-11 item 3 (fleet: Constant Contact and Xero read "Needs attention, connecting turned off" in the list and
@@ -147,7 +151,11 @@ function badgeOf(card, { reasons = [], checks = [], now = null, example = false 
   if (!last) return { ...out("attention", "not checked yet"), next: N.nextStep(card) };
   const at = new Date(last.at).getTime();
   if (!(t - at <= DAY_MS)) return { ...out("attention", `not checked since ${monDay(last.at)}`), next: N.nextStep(card, { day: monDay(last.at) }) };
-  if (!last.ok) return out("attention", (last.reasons && last.reasons[0]) || "last check failed");
+  // CONNECT-5: a reason about when it was last read is answered by a read since that check. Constant Contact said "not
+  // read since Dec 8" beside "Last read Dec 16, 12:14 AM": the first was yesterday's check, the second was this morning.
+  const readSince = card.lastSyncedAt && new Date(card.lastSyncedAt).getTime() > at;
+  const standing = (last.reasons || []).filter(r => !(readSince && READ_REASON.test(r)));
+  if (!last.ok && !(readSince && (last.reasons || []).length && !standing.length)) return out("attention", standing[0] || "last check failed");
   return out("connected");
 }
 
@@ -158,7 +166,7 @@ function countsOf(card, facts = {}) {
   else if (card.kind === "bookkeeping") c.sent = Number(card.deposits30) || 0;
   else if (card.kind === "email_marketing") c.updated = Number(card.lastUpdatedCount) || 0;
   else c.seen = Number(card.gifts30) || 0;
-  if (card.kind === "bookkeeping" && card.provider === "quickbooks" && facts.qbo) c.waiting = Number(facts.qbo.pendingCount) || 0;
+  if (card.kind === "bookkeeping" && facts.qbo) c.waiting = Number(facts.qbo.pendingCount) || 0;
   if (facts.week && facts.week[card.id] != null) c.week = facts.week[card.id];
   return c;
 }

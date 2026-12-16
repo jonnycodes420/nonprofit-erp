@@ -214,6 +214,7 @@ async function copyList(auth) {
   const upId = up.body && (up.body.id || (up.body.donor && up.body.donor.id));
   for (const [amount, date] of [[300, "2024-11-15"], [200, "2025-06-01"], [5000, "2026-02-10"], [400, "2026-09-20"]])
     await api("POST", `/donors/${upId}/gifts`, auth.token, { amount, date });
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1 AND donor_id=$2`, [ORG, upId]);   // HONEST-15: the upgrade move follows the thank-you
   for (let i = 0; i < 40; i++) {   // INSIGHTS-2: the org's Insights rebuild on the worker after a gift
     const r = await api("GET", `/insights/donor/${upId}`, auth.token);
     if (r.status === 200 && r.body && !r.body.preparing) break;

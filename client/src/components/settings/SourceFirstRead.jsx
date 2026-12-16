@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { T, Modal, fmtFull } from "../shared";
 import { errorMessage } from "../../lib/domainError";
+import { giftHref } from "../../lib/appUrls";
 import { useChanged } from "../../lib/changes";
 import { displayDate } from "../../../../shared/displayDate";
 import { countLabel } from "../../../../shared/countWords.js";
@@ -32,11 +33,40 @@ function Part({ id, part, children }) {
     </details>);
 }
 
+// Each one is still there to open: the payment, the gift it looks like, a link to that gift, and Two gifts.
+function MatchAll({ ask, byHand, on, setOn, apart, setApart }) {
+  const n = ask.count, same = n - apart.length;
+  const flip = key => setApart(a => (a.includes(key) ? a.filter(k => k !== key) : [...a, key]));
+  return (
+    <div data-testid="gs-match" data-on={on ? "1" : "0"} style={{ border: "1px solid " + (on ? T.green : T.bg3), borderRadius: 10, padding: "12px 14px", margin: "4px 0 12px" }}>
+      <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.55 }}>
+        {on ? <><strong>{same}</strong> will be matched to the {same === 1 ? "gift" : "gifts"} you already have{apart.length ? `, and ${apart.length} added as ${apart.length === 1 ? "another gift" : "other gifts"}` : ""}. Nothing is asked afterwards.</>
+          : <>{n} of these {n === 1 ? "looks like a gift" : "look like gifts"} you already {byHand ? "logged by hand" : "have"}.</>}
+      </div>
+      <button type="button" data-testid="gs-preview-match-all" aria-pressed={on} onClick={() => setOn(v => !v)} style={{ ...(on ? quiet : solid), marginTop: 8 }}>{on ? "Ask me about each one instead" : n === 1 ? "Match it" : "Match them all"}</button>
+      {on && <details data-testid="gs-match-rows" style={{ marginTop: 10 }}>
+        <summary style={{ cursor: "pointer", fontSize: 13, color: T.ink }}>See each one</summary>
+        {ask.rows.map(r => (
+          <div key={r.key} data-testid="gs-match-row" style={{ borderTop: "1px solid " + T.bg3, padding: "8px 0", marginTop: 6, fontSize: 12.5, lineHeight: 1.5, color: T.ink, overflowWrap: "anywhere" }}>
+            <div>{r.who || "No name"}, {money(r.cents)} on {displayDate(r.on)}</div>
+            {r.sentence && <div style={{ color: T.ink3 }}>{r.sentence}</div>}
+            <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
+              <label style={{ display: "inline-flex", gap: 6, alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={apart.includes(r.key)} onChange={() => flip(r.key)} />Two gifts</label>
+              {r.giftId && r.donorId && <a href={giftHref(r.donorId, r.giftId)} target="_blank" rel="noreferrer" style={{ color: T.ink, fontWeight: 700 }}>Open that gift</a>}
+            </div>
+          </div>))}
+      </details>}
+    </div>);
+}
+
 export function SourcePreview({ source, onClose, onImported }) {
   const [p, setP] = useState(null);      // the preview
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [again, setAgain] = useState(0);
+  // CONNECT-5: "Match them all". One choice for every payment that looks like a gift already here; any one can be set apart.
+  const [match, setMatch] = useState(false);
+  const [apart, setApart] = useState([]);
   const name = source.displayName;
   useEffect(() => {
     let live = true;
@@ -49,11 +79,12 @@ export function SourcePreview({ source, onClose, onImported }) {
   const bringIn = async () => {
     setBusy(true); setError("");
     try {
-      const r = await apiFetch(`/giving-sources/${source.id}/import`, { method: "POST", body: JSON.stringify({ locationIds: p.locationIds }) });
+      const r = await apiFetch(`/giving-sources/${source.id}/import`, { method: "POST", body: JSON.stringify({ locationIds: p.locationIds,
+        ...(match ? { match: { keys: p.ask.rows.map(r => r.key), two: apart } } : {}) }) });
       if (r.ok === false) { setError(r.message || "The import stopped part way. Steward tries again by itself."); setBusy(false); return; }
-      const asks = r.duplicateQuestions || 0;
+      const asks = r.duplicateQuestions || 0, came = r.giftsCreated || 0;
       onImported(r.running ? `Steward is bringing in what ${name} holds. It carries on if you leave this page.`
-        : `${countLabel(r.giftsCreated || 0, "gift")} came in from ${name}.${asks ? ` ${countLabel(asks, "payment")} ${asks === 1 ? "is" : "are"} waiting for you to say if ${asks === 1 ? "it is" : "they are"} the same gift.` : ""}`);
+        : `${countLabel(came, "gift")} came in from ${name}.${r.matched ? ` ${countLabel(r.matched, "payment")} matched to ${r.matched === 1 ? "the gift" : "gifts"} you already had.` : ""}${asks ? ` ${countLabel(asks, "payment")} ${asks === 1 ? "is" : "are"} waiting for you to say if ${asks === 1 ? "it is" : "they are"} the same gift.` : ""}`);
     } catch (e) { setError(errorMessage(e, "The import did not start.")); setBusy(false); if (e?.status === 409) setAgain(n => n + 1); }
   };
   const one = n => n === 1;
@@ -73,21 +104,34 @@ export function SourcePreview({ source, onClose, onImported }) {
             : `${name} holds no payments yet. Press Import and Steward checks every six hours from now on.`}
         </p>
         <Part id="ask" part={p.ask}><strong>{p.ask.count}</strong> {one(p.ask.count) ? "looks like a gift" : "look like gifts"} already {byHand ? "logged by hand" : "here"}, {money(p.ask.cents)}. {one(p.ask.count) ? "It will be asked about, not added." : "They will be asked about, not added."}</Part>
+        {p.ask.count > 0 && <MatchAll ask={p.ask} byHand={byHand} on={match} setOn={setMatch} apart={apart} setApart={setApart} />}
         <Part id="fresh" part={p.fresh}><strong>{p.fresh.count}</strong> {one(p.fresh.count) ? "is" : "are"} new, {money(p.fresh.cents)}. Import adds {one(p.fresh.count) ? "it" : "them"}.</Part>
         <Part id="onfile" part={p.onFile}><strong>{p.onFile.count}</strong> {one(p.onFile.count) ? "is" : "are"} already in Steward, {money(p.onFile.cents)}. Nothing happens to {one(p.onFile.count) ? "it" : "them"}.</Part>
+        {p.refunds && p.refunds.count > 0 && <p data-testid="gs-preview-refunds" style={{ margin: 0, borderTop: "1px solid " + T.bg3, padding: "10px 0", fontSize: 13.5, color: T.ink, lineHeight: 1.55 }}><strong>{countLabel(p.refunds.count, "refund")}</strong>, {money(p.refunds.cents)}, {one(p.refunds.count) ? "is" : "are"} recorded on the {one(p.refunds.count) ? "gift it belongs" : "gifts they belong"} to.</p>}
         <Part id="nobody" part={p.nobody}><strong>{p.nobody.count}</strong> {one(p.nobody.count) ? "has" : "have"} no name or email in {name}, {money(p.nobody.cents)}. Steward can't tell who gave, so {one(p.nobody.count) ? "it stays" : "they stay"} out. Log {one(p.nobody.count) ? "it" : "them"} by hand.</Part>
         <Part id="unreadable" part={p.unreadable}><strong>{p.unreadable.count}</strong> can't be saved as {one(p.unreadable.count) ? "it is" : "they are"}, {money(p.unreadable.cents)}. {one(p.unreadable.count) ? "It stays" : "They stay"} out.</Part>
       </div>}
     </Modal>);
 }
 
-export function SameGiftList({ sourceId, disabled, version, onAnswered }) {
+// `sourceId` is a giving source's list; `door` ("file", "stripe") the payments a file or the giving pages asked about.
+export function SameGiftList({ sourceId = null, door = null, disabled, version, onAnswered }) {
   const [list, setList] = useState([]);
+  const [said, setSaid] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const load = () => apiFetch("/giving-sources/duplicates").then(r => setList((r.questions || []).filter(x => x.sourceId === sourceId)))
+  const load = () => apiFetch("/giving-sources/duplicates").then(r => setList((r.questions || []).filter(x => (door ? x.door === door : x.sourceId === sourceId))))
     .catch(e => setError(errorMessage(e, "The questions did not load.")));
   useEffect(() => { load(); }, [sourceId, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const matchAll = async () => {
+    setBusy("all"); setError(""); setSaid("");
+    try {
+      const r = await apiFetch(`/giving-sources/${sourceId}/match-all`, { method: "POST", body: JSON.stringify({ keys: list.map(x => x.key) }) });
+      setSaid(`${countLabel(r.matched, "payment")} matched.${r.left ? ` ${r.left} could not be, and ${r.left === 1 ? "waits" : "wait"} below.` : ""}`);
+      await load(); onAnswered && onAnswered();
+    } catch (e) { setError(errorMessage(e, "Those answers were not saved.")); }
+    setBusy("");
+  };
   useChanged(["gift", "person"], () => { load(); });   // HONEST-15 item 4: a question answered in another tab, or its gift deleted, leaves this list
   const answer = async (x, how) => {
     setBusy(x.id); setError("");
@@ -99,17 +143,20 @@ export function SameGiftList({ sourceId, disabled, version, onAnswered }) {
     catch (e) { setError(errorMessage(e, "That answer was not saved.")); }
     setBusy("");
   };
-  if (!list.length && !error) return null;
+  if (!list.length && !error && !said) return null;
   return (
     <div data-testid="gs-same-gift" data-count={list.length} style={{ marginTop: 12, borderTop: "1px solid " + T.bg3, paddingTop: 10 }}>
       {list.length > 0 && <>
         <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>Same gift? ({list.length})</div>
         <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>None of these is added until you answer. Same gift keeps the one you have. Two gifts adds the payment as another gift.</div>
       </>}
+      {sourceId && list.length > 1 && <button type="button" data-testid="gs-match-all" title={disabled ? "An administrator answers these." : "Answers Same gift to every one below."} disabled={disabled || !!busy} onClick={matchAll}
+        style={{ ...solid, fontSize: 12.5, padding: "6px 12px", marginTop: 8, opacity: disabled ? 0.5 : 1 }}>{busy === "all" ? "Matching…" : `Match them all (${list.length})`}</button>}
+      {said && <div role="status" data-testid="gs-match-said" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>{said}</div>}
       {error && <div role="alert" style={{ fontSize: 12.5, color: T.terra700, lineHeight: 1.5, marginTop: 6 }}>{error}</div>}
       {list.map(x => (
         <div key={x.id} data-testid="gs-same-gift-row" style={{ padding: "10px 0", borderTop: "1px solid " + T.bg3, marginTop: 8 }}>
-          <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, overflowWrap: "anywhere" }}><strong>{x.donorName || x.payer || "No name"}</strong>, {money(x.amountCents)} in {x.sourceName} on {displayDate(x.occurredAt)}.</div>
+          <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, overflowWrap: "anywhere" }}><strong>{x.donorName || x.payer || "No name"}</strong>, {money(x.amountCents)} {`${x.door === "stripe" ? "through" : "in"} ${x.sourceName}${x.door === "file" ? ", dated" : " on"} ${displayDate(x.occurredAt)}.`}</div>
           <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, overflowWrap: "anywhere" }}>{x.sentence}</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             <button type="button" data-testid="gs-same" title={disabled ? "An administrator answers these." : undefined} disabled={disabled || busy === x.id} onClick={() => answer(x, "same")} style={{ ...solid, fontSize: 12.5, padding: "6px 12px", opacity: disabled ? 0.5 : 1 }}>Same gift</button>

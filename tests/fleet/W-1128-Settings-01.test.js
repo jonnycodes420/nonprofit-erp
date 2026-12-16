@@ -8,7 +8,7 @@
 //   · his pledge move names all three: "One of 3 open pledges ($310, $310, $300), $920 still to come in all.", never
 //     one $310 pledge alone.
 "use strict";
-const { ok, api } = require("../helpers");
+const { ok, api, q } = require("../helpers");
 const { dayOffset } = require("../clock");
 const { freshOrg, person, give, run, wait } = require("./lib/org");
 
@@ -19,6 +19,7 @@ run(async () => {
   const rid = await person(tok, "Rufus Penhallow");
   for (let k = 0; k < 8; k++) await give(tok, rid, { amount: 11, date: dayOffset(-300 + k * 30), paymentMethod: "check" });
   await give(tok, rid, { amount: 325, date: dayOffset(-90), paymentMethod: "check" });
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1`, [ORG]);   // HONEST-15: a pledge is asked for once their gifts are thanked
   for (const [a, d] of [[310, 20], [310, 110], [300, 200]]) await api("POST", `/donors/${rid}/pledges`, tok, { amount: a, dueDate: dayOffset(d) });
 
   const st = (await api("GET", `/donors/${rid}/status`, tok)).body || {};

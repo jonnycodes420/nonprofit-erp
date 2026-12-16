@@ -122,7 +122,7 @@ app.get("/stripe/status", requireAuth, wrap(async (req, res) => {
   }
   res.json({
     connected: !!org?.stripe_connected && chargesEnabled === true,
-    onboardingStarted: !!accountId,
+    onboardingStarted: !!accountId, turnedOff: !!accountId && !org?.stripe_connected,   // CONNECT-5: somebody disconnected it
     checked: chargesEnabled !== null,
     accountId,
     connectedAt: org?.stripe_connected_at || null,
