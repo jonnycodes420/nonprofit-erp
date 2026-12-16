@@ -220,6 +220,12 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
       const newGiftIds = summary.newGiftIds || []; delete summary.newGiftIds;
       const ac = await AFTER.afterChangeNow(orgId, [...touchedDonors], { door: "giving_source_read", history: isBackfill,
         fire: (did, gid) => maybeStartJourneyFromServer(orgId, did, "joined_group", { groupId: gid }) });
+      // CONNECT-5: "Match them all", pressed on the preview this read was approved from.
+      const pressed = isBackfill && sourceConfig(source).importApproved;
+      if (pressed && pressed.match) {
+        const m = await require("../connections/sameGiftAnswers").matchAll(__boot.ctx, { orgId, sourceId, ...pressed.match, who: { id: pressed.by, name: pressed.byName || actorName } });
+        Object.assign(summary, { matched: m.matched, matchedAdded: m.added, duplicateQuestions: Math.max(0, summary.duplicateQuestions - m.matched - m.added) });
+      }
       const runId = await recordSourceRun(orgId, source, summary, { actorId, actorName, day });
       if (newGiftIds.length) {
         await require("../insights/readout").writeReadout(orgId, {

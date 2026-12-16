@@ -25,7 +25,7 @@ async function listQuestions(query, orgId) {
       WHERE q.org_id = ? AND q.status = 'open'
       ORDER BY q.created_at ASC, q.id ASC`, [orgId]);
   return rows.map(r => ({
-    id: r.id, sentence: r.sentence,
+    id: r.id, key: r.external_key, sentence: r.sentence,
     donorId: r.donor_id, donorName: r.donor_name || null,
     amountCents: Number(r.amount_cents) || 0, occurredAt: r.occurred_at,
     sourceId: r.source_id, door: r.door || null, importId: r.import_id || null,
@@ -109,4 +109,21 @@ async function twoFromFile(ctx, { orgId, q, row, who }) {
   return { giftId, duplicate: w?.duplicate };
 }
 
-module.exports = { listQuestions, answer, registerDoor };
+// "MATCH THEM ALL" (the preview of a first read, and the list on the card). One press answers many questions, each through
+// answer() above, so the set matched is exactly what answering them one at a time would match. Only the payments the
+// person was shown (`keys`) are touched: one that turns up later is still asked about. `two` are the ones set to Two gifts.
+const MATCH_AT_ONCE = 5;
+async function matchAll(ctx, { orgId, sourceId, keys, two = [], who }) {
+  const open = await ctx.query(`SELECT id, external_key FROM gift_duplicate_questions WHERE org_id=? AND source_id=? AND status='open' AND external_key = ANY(?::text[])
+    ORDER BY created_at, id`, [orgId, sourceId, keys]);
+  const out = { matched: 0, added: 0, left: 0 }, apart = new Set(two);
+  for (let i = 0; i < open.length; i += MATCH_AT_ONCE)
+    await Promise.all(open.slice(i, i + MATCH_AT_ONCE).map(async q => {
+      const how = apart.has(q.external_key) ? "two" : "same";
+      const r = await answer(ctx, { orgId, id: q.id, how, who }).catch(e => { console.error(`[same-gift] org=${orgId}:`, e.message); return { status: 500 }; });
+      if (r.status !== 200) out.left++; else if (how === "two") out.added++; else out.matched++;
+    }));
+  return out;
+}
+
+module.exports = { listQuestions, answer, matchAll, registerDoor };

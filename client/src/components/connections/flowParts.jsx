@@ -6,12 +6,14 @@ import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { Figure } from "../Figure";
 import { errorMessage } from "../../lib/domainError";
+import { STATE_WORDS as SW } from "../../../../shared/connectionCard.js";
 
 // The badge word for a card. `flow` cards (every API connection) use the flow's own label; the
 // page's other cards (inbox, BCC, keys) keep their words.
-export const FLOW_WORD = { working: "Working", waiting: "Connected, nothing flowing yet", needs_you: "Needs you",
-  not_connected: "Not connected", unavailable: "Not available yet", example: "Example data",   // HONEST-2, HONEST-4: a made-up connection
-  connected: "Connected", attention: "Needs attention", ready: "Ready" };
+// CONNECT-5: the words are the one card shape's (shared/connectionCard.js).
+export const FLOW_WORD = { working: SW.moving.label, waiting: SW.set_up.label, needs_you: SW.stopped.label,
+  not_connected: SW.not_set_up.label, unavailable: "Not available yet", example: "Example data",   // HONEST-2, HONEST-4: a made-up connection
+  connected: SW.moving.label, attention: SW.stopped.label, ready: "Ready" };
 // The summary line's three buckets.
 export const bucketOf = s => s === "needs_you" || s === "attention" ? "needs_you"
   : s === "waiting" ? "waiting" : s === "working" || s === "connected" || s === "ready" ? "working" : "off";
@@ -34,8 +36,8 @@ export function FlowSentence({ flow, style, onFix = null }) {
   const m = f && f.source ? /^(.*?)\((\$[\d,]+\.\d\d)\)(.*)$/.exec(text) : null;
   if (!m) return <span style={style}>{text}{tail}</span>;
   return <span style={style}>{m[1]}(<Figure variant="inline" kind="money" value={f.value} figureKey="connection-waiting"
-    label="Waiting to go to QuickBooks" source={f.source}
-    definition="Every gift dated on or after the QuickBooks start date that has not been sent to QuickBooks or skipped. Real money only." />){m[3]}{tail}</span>;
+    label={f.label || "Waiting to go to QuickBooks"} source={f.source}
+    definition="Every gift dated on or after the start date that has not been sent to the books or skipped. Real money only." />){m[3]}{tail}</span>;
 }
 
 // "Bring in a file": a tool with no account to connect. One row, one Upload button (ONBOARD-5's words).

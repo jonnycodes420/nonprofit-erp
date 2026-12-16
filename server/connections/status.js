@@ -19,11 +19,12 @@
 "use strict";
 const W = require("../../shared/connectionWords.js");   // HONEST-5: the one set of connection words
 
+const { STATE_WORDS: SW } = require("../../shared/connectionCard.js");   // CONNECT-5: the one card shape's words
 const STATES = {
-  working: { label: "Working", definition: "Something came through it recently. The line says what and when." },
-  waiting: { label: "Connected, nothing flowing yet", definition: "It is connected, but nothing has come through it yet. The line says what is missing." },
-  needs_you: { label: "Needs you", definition: "Something has stopped or is stuck, and one step from a person starts it again." },
-  not_connected: { label: "Not connected", definition: "Steward is not reading this one." },
+  working: { label: SW.moving.label, definition: "Something came through it recently. The line says what and when." },
+  waiting: { label: SW.set_up.label, definition: "It is connected, but nothing has come through it yet. The line says what is missing." },
+  needs_you: { label: SW.stopped.label, definition: "Something has stopped or is stuck, and one step from a person starts it again." },
+  not_connected: { label: SW.not_set_up.label, definition: "Steward is not reading this one." },
   unavailable: { label: "Not available yet", definition: "Steward cannot connect to this one yet." },
 };
 // HONEST-2 item 1 (W-1126-Integrations-01): in the demo, a connection is a made-up example and
@@ -67,7 +68,7 @@ const out = (state, sentence, extra = {}) => ({ state, label: STATES[state].labe
 /**
  * The one status of one connection card.
  * @param card  a card from buildConnectionCards (kind, provider, connected, status, …)
- * @param facts { today, oauthReady?: boolean|null, qbo?: { pendingCount, pendingCents, gapFunds, noDeposit, sentEver, lastSentAt, figureSource } }
+ * @param facts { today, oauthReady?: boolean|null, books?: { pendingCount, pendingCents, gapFunds, noDeposit, sentEver, lastSentAt, figureSource } }
  */
 function flowOf(card, facts = {}) {
   const f = flowOfReal(card, facts);
@@ -86,8 +87,8 @@ function flowOfReal(card, facts = {}) {
   if (card.kind === "own_stripe" && card.stripeRefusal)
     return out("needs_you", card.stripeRefusal, { step: step("Fix it in Stripe", { section: "connections", focus: "stripe" }), lastFlow: lastGift(card, today) });
   if (!card.connected) {
-    if (card.oauthProvider && facts.oauthReady === false)
-      return out("unavailable", `${card.label} isn't available in Steward yet.`, { step: { label: "Tell us you need it", ask: card.provider } });
+    if (card.heldForOrg || (card.oauthProvider && facts.oauthReady === false))
+      return out("unavailable", card.unavailableWhy || `${card.label} isn't available in Steward yet.`, { step: { label: "Tell us you need it", ask: card.provider } });
     return out("not_connected", card.sentence || STATES.not_connected.definition);
   }
   if (card.status === "broken")
@@ -115,26 +116,33 @@ function flowOfReal(card, facts = {}) {
   // ── QUICKBOOKS: what is waiting to go, and what is stopping it. ──────────────────────────
   // HONEST-4 item 2: the headline is the waiting count and dollars; each reason after it is its own
   // sentence and a link to the control that fixes it (`fixes`, the panel's anchors). A pause leads.
-  if (card.kind === "bookkeeping" && card.provider === "quickbooks" && facts.qbo) {
-    const q = facts.qbo;
+  // CONNECT-5: and for Xero, whose card knew nothing of its mapping or its queue.
+  if (card.kind === "bookkeeping" && facts.books && card.sends !== false) {
+    const q = facts.books, xero = card.provider === "xero", focus = card.provider;
+    const at = xero ? { auto: "xero-auto", map: "xero-map" } : { auto: "qbo-auto", map: "qbo-map-open" };
     const fixes = [];
     const fix = (words, anchor) => fixes.push({ words, anchor });
     if (q.paused) fix(`Needs attention: ${q.paused.words}.`, "qbo-try-again");
-    if (q.autoSync === false && (q.pendingCount || !q.sentEver)) fix("Auto-sync is off.", "qbo-auto");
-    if (q.gapFunds && q.gapFunds.length) fix(`${plural(q.gapFunds.length, "fund")} ${q.gapFunds.length === 1 ? "isn't" : "aren't"} mapped (${list(q.gapFunds)}).`, "qbo-map-open");
-    if (q.noDeposit) fix("The account the money lands in isn't chosen.", "qbo-map-open");
+    if (q.autoSync === false && (q.pendingCount || !q.sentEver)) fix("Auto-sync is off.", at.auto);
+    if (q.noMatch) fix("The mapping was made for another Xero organization.", at.map);
+    if (q.gapFunds && q.gapFunds.length) fix(xero ? `Choose a Xero account for ${list(q.gapFunds)}.`
+      : `${plural(q.gapFunds.length, "fund")} ${q.gapFunds.length === 1 ? "isn't" : "aren't"} mapped (${list(q.gapFunds)}).`, at.map);
+    if (q.noDeposit) fix(xero ? "The bank account the money lands in isn't chosen." : "The account the money lands in isn't chosen.", at.map);
     const head = q.pendingCount ? `${plural(q.pendingCount, "gift")} (${money(q.pendingCents)}) waiting.` : "Nothing is waiting.";
-    const figure = q.pendingCount ? { value: q.pendingCents / 100, kind: "money", source: q.figureSource, count: q.pendingCount } : null;
+    const figure = q.pendingCount ? { value: q.pendingCents / 100, kind: "money", source: q.figureSource, count: q.pendingCount, label: `Waiting to go to ${card.label}` } : null;
     const sentence = [head, ...fixes.map(f => f.words)].join(" ");
     const extra = { figure, head, fixes };
-    if (q.paused) return out("needs_you", sentence, { ...extra, step: step("Try again", { section: "connections", focus: "quickbooks" }) });
-    const blocked = (q.gapFunds && q.gapFunds.length) || q.noDeposit;
-    if (blocked) return out(q.sentEver ? "needs_you" : "waiting", sentence, { ...extra, step: step("Map them", { section: "connections", focus: "quickbooks" }) });
+    if (q.paused) return out("needs_you", sentence, { ...extra, step: step("Try again", { section: "connections", focus }) });
+    const blocked = (q.gapFunds && q.gapFunds.length) || q.noDeposit || q.noMatch;
+    if (blocked) return out(q.sentEver ? "needs_you" : "waiting", sentence, { ...extra, step: step(xero ? "Choose the accounts" : "Map them", { section: "connections", focus }) });
     if (!q.sentEver)
       return out("waiting", `${sentence} Everything is mapped; nothing has been sent yet.`,
-        { ...extra, step: step("Send to QuickBooks", { section: "connections", focus: "quickbooks" }) });
-    return out("working", `Last sent to QuickBooks ${agoWords(daysSince(q.lastSentAt, today))}. ${sentence}`,
-      { ...extra, head: `Last sent to QuickBooks ${agoWords(daysSince(q.lastSentAt, today))}. ${head}`, lastFlow: { what: "sent to QuickBooks", at: q.lastSentAt } });
+        { ...extra, step: step(xero ? "Send to Xero" : "Send to QuickBooks", { section: "connections", focus }) });
+    // CONNECT-5: gifts waiting with auto-sync off go nowhere until somebody sends them, so that is the step.
+    if (q.pendingCount && q.autoSync === false)
+      return out("needs_you", sentence, { ...extra, step: step(xero ? "Send to Xero" : "Send to QuickBooks", { section: "connections", focus }) });
+    const when = `Last sent to ${xero ? "Xero" : "QuickBooks"} ${agoWords(daysSince(q.lastSentAt, today))}.`;
+    return out("working", `${when} ${sentence}`, { ...extra, head: `${when} ${head}`, lastFlow: { what: `sent to ${xero ? "Xero" : "QuickBooks"}`, at: q.lastSentAt } });
   }
   if (card.kind === "bookkeeping") {
     if (card.sends === false) return out("waiting", card.sentence || "Connected. Sending is not available yet.");

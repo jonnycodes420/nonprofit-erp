@@ -65,21 +65,31 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   const demo = require("../orgs/orgKind").isDemoOrg(org);   // HONEST-2 item 1: a demo's connections are examples
   const checks = skipChecks ? {} : await CK.recentChecks(deps.query, orgId, 3, { now });
   // HONEST-4 item 1: each card's proof (its last real activity, what moved in 30 days), from its own rows.
-  const PF = require("./proof");
+  const PF = require("./proof"), CF = require("./cardFacts");
   const act = await PF.realActivity(deps.query, orgId);
+  const xero = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "xero" && c.connected) ? await CF.xeroFacts(deps.query, orgId) : null;   // CONNECT-5
   const [tzRow] = await deps.query("SELECT timezone FROM orgs WHERE id=?", [orgId]);
   const tz = (tzRow && tzRow.timezone) || "America/New_York";
   for (const card of body.cards) {
     const oauthReady = card.oauthProvider ? ready[card.oauthProvider] !== false : null;
-    card.flow = flowOf(card, { today, qbo, demo, oauthReady });
     const isQbo = card.kind === "bookkeeping" && card.provider === "quickbooks";
-    card.reasons = CK.reasonsOf(card, { demo, oauthReady, now, qbo: isQbo ? qbo : null, qboAutoSync: isQbo ? org && org.qbo_auto_sync === true : null });
+    const books = isQbo ? qbo : card.provider === "xero" ? xero : null;
+    card.flow = flowOf(card, { today, books, demo, oauthReady });
+    card.reasons = CK.reasonsOf(card, { demo, oauthReady, now, books, autoSync: isQbo ? org && org.qbo_auto_sync === true : books ? books.autoSync : null });
     if (isQbo && skipChecks) Object.defineProperty(card, "_qbo", { value: qbo, enumerable: false });
+    if (books && !isQbo && skipChecks) Object.defineProperty(card, "_qbo", { value: books, enumerable: false });
     card.checks = checks[card.id] || [];
     card.proof = PF.proofOf(card, { demo, act: act[card.id] || null, tz });
     card.example = !!(card.proof && card.proof.example);
     if (card.example && card.flow) card.flow = { ...card.flow, example: true };
     card.badge = CK.badgeOf(card, { reasons: card.reasons, checks: card.checks, now, example: card.example });
+    // CONNECT-5 item 6: the one card shape, and its words on the badge every screen draws.
+    card.shape = CF.cardShape(card, { act: act[card.id] || null, stamp: at => PF.stampWords(at, tz), waiting: books ? books.pendingCount : 0 });
+    if (!card.example && card.badge && card.badge.state !== "file" && card.badge.state !== "unavailable") {
+      const reason = card.badge.reason;
+      card.badge = { ...card.badge, label: card.shape.label, words: reason ? `${card.shape.label} · ${reason}` : card.shape.label, definition: card.shape.definition };
+      if (card.flow) card.flow = { ...card.flow, label: card.shape.label };
+    }
     wordOf(card);
   }
   // HONEST-4 item 6: a 30-day figure that moved since the last check says why.

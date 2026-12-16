@@ -518,6 +518,19 @@ const answerQuestion = how => wrap(async (req, res) => {
   const out = await SAME_GIFT.answer(ctx, { orgId: req.user.orgId, id: req.params.id, how, who: actor(req) });
   res.status(out.status).json(out.body);
 });
+// "Match them all" on the list a card shows: the same answer, for every one that is listed.
+const matchOf = (s, m) => {
+  const keys = v => (Array.isArray(v) ? v : []).slice(0, 5000).map(k => String(k).slice(0, 300)).filter(k => k.startsWith(`${s.provider}:`));
+  return m && keys(m.keys).length ? { keys: keys(m.keys), two: keys(m.two) } : null;
+};
+app.post("/giving-sources/:id/match-all", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
+  const orgId = req.user.orgId;
+  const [s] = await query("SELECT id, provider FROM giving_sources WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  if (!s) return res.status(404).json({ error: "source not found" });
+  const m = matchOf(s, { keys: req.body?.keys });
+  if (!m) return res.status(400).json({ error: "nothing_chosen" });
+  res.json({ ok: true, ...(await SAME_GIFT.matchAll(ctx, { orgId, sourceId: s.id, ...m, who: actor(req) })) });
+}));
 app.post("/giving-sources/duplicates/:id/same-gift", requireAuth, requireAdmin, checkWriteAccess, answerQuestion("same"));
 app.post("/giving-sources/duplicates/:id/keep-both", requireAuth, requireAdmin, checkWriteAccess, answerQuestion("two"));
 
@@ -798,8 +811,9 @@ app.post("/giving-sources/:id/import", requireAuth, requireAdmin, checkWriteAcce
   if (state.needed && seen && [...seen].sort().join() !== [...(state.pending || [])].sort().join())
     return res.status(409).json({ error: "choice_changed", message: "The locations changed since you looked. Look again before you import." });
   const who = actor(req);
+  const match = matchOf(s, req.body?.match);
   if (state.needed) await run(`UPDATE giving_sources SET config = COALESCE(config, '{}'::jsonb) || ?::jsonb, updated_at=NOW() WHERE id=? AND org_id=?`,
-    [JSON.stringify({ importApproved: { locations: state.pending, by: who.id, at: new Date().toISOString() } }), s.id, orgId]);
+    [JSON.stringify({ importApproved: { locations: state.pending, by: who.id, byName: who.name, at: new Date().toISOString(), ...(match ? { match } : {}) } }), s.id, orgId]);
   const opts = { reason: "manual", actor: who, today: testMode() ? req.body?.today || null : null };
   const work = (async () => {
     const first = await syncSource(orgId, s.id, opts);

@@ -6,7 +6,11 @@
 // not a refund) is "Already on file: $25 from Ana Ruiz, Dec 5. Record it anyway?". It asks; she can still record
 // it (confirmOnFile). SAFE-6: asked by server/donors/giftAsks.js, the one step every door a person types a gift
 // into calls; a replay of the same press is never asked.
+// CONNECT-5 item 5: a gift of theirs that came in from a giving source, Stripe or a file, for the same amount and within
+// two days, asks too: "This looks like the $3,000 that came in from PayPal on Dec 10." Whether it looks like it is the
+// rule every source and import uses (server/connections/sameGift.js), so the form never misses one they would ask about.
 "use strict";
+const SAME = require("../connections/sameGift");
 
 const toCents = v => Math.round(Number(v || 0) * 100);
 
@@ -22,6 +26,9 @@ async function giftOnFile(query, { orgId, donorId, cents, date }) {
 
 // The form's question, or null: { code, sentence, giftId } for a 409.
 async function askOnFile(query, { orgId, donorId, cents, date }) {
+  const [p] = donorId ? await query("SELECT name, email FROM donors WHERE id=? AND org_id=?", [donorId, orgId]) : [];
+  const came = p ? (await SAME.findSameGifts(query, orgId, [{ donorId, donorEmail: p.email, donorName: p.name, amountCents: cents, occurredAt: String(date).slice(0, 10) }], { arrived: "through" })).get(0) : null;
+  if (came) return { error: "already_on_file", code: "already_on_file", cameIn: true, giftId: came.id, donorId: came.donor_id, sentence: `${SAME.cameInSentence(cents, came, date)}.` };
   const g = await giftOnFile(query, { orgId, donorId, cents, date });
   if (!g) return null;
   const { onFileWords } = await import("../../shared/depositSheet.js");

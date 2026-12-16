@@ -30,6 +30,8 @@ import { PrivacyLine, usePrivacy } from "./PrivacyPanel";
 import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
 import { FLOW_WORD, bucketOf, isBrass, FlowSentence, FileRow, UnavailableLine } from "./connections/flowParts";   // HONEST-1
 import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL } from "../../../shared/connectionWords.js";   // HONEST-5: one bucket per card
+import { CardFacts, mailboxShape, bccShape, keysShape, hooksShape } from "./connections/cardParts";   // CONNECT-5 item 6
+import { SameGiftList } from "./settings/SourceFirstRead";
 import { useStatementUpload, lastFileLine } from "./connections/statementUpload";   // POLISH-15 item 5
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3 };
@@ -476,7 +478,7 @@ function EmailToolMapping({ card, onSaved, onError }) {
 // the card, `bare` drops the page header, and `mappings` names which folded
 // form ("books" or "pos") belongs under it. With no props it draws what it
 // always drew.
-export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyIds = null, bare = false, mappings = null, version = 0 }) {
+export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyIds = null, bare = false, mappings = null, version = 0, onPart = null }) {
   const [d, setD] = useState(null);
   const [msg, setMsg] = useState("");
   const [openId, setOpenId] = useState("");
@@ -666,7 +668,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                   {!part.connected && part.action && !isReadOnly && isAdmin && (
                     <button style={{ ...btn(false), marginLeft: "auto" }}
                       data-testid="connection-part-connect" data-part-action={part.key}
-                      onClick={() => onNavigate && onNavigate("settings", { section: "connections", focus: "stripe" })}>
+                      onClick={() => (onPart ? onPart(part.key) : onNavigate && onNavigate("settings", { section: "connections", focus: "stripe" }))}>
                       {part.actionLabel || "Connect"}
                     </button>)}
                 </div>))}
@@ -1005,7 +1007,7 @@ const PAGE_CSS = `.conn-grid{display:grid;grid-template-columns:repeat(2,minmax(
 .conn-grid > .conn-detail{grid-column:1 / -1}
 @media (max-width:760px){.conn-grid{grid-template-columns:minmax(0,1fr)}}`;
 
-function ConnCard({ card, open, onButton, isAdmin, isReadOnly }) {
+function ConnCard({ card, open, onButton, isAdmin, isReadOnly, onChanged }) {
   const Icon = CONN_ICON[card.icon] || FileText;
   // HONEST-3 item 1: the badge is the server's one badge (server/connections/checks.js badgeOf) when the
   // card carries one: Connected only with a sign-in held, connecting on and a passing check today.
@@ -1049,13 +1051,14 @@ function ConnCard({ card, open, onButton, isAdmin, isReadOnly }) {
             style={{ fontSize: 12, fontWeight: 700, color: att ? T.gold700 : card.status === "not_connected" ? T.ink3 : T.ink }}>
             {badge ? badge.label : STATUS_WORD[card.status]}</span>
           {badge && badge.reason && <span data-testid="conn-badge-reason" style={{ fontSize: 12, color: att ? T.gold700 : T.ink3 }}>· {badge.reason}</span>}
-          {bucket === "working" && !card.flow && card.synced && <span style={{ fontSize: 12, color: T.ink3 }}>· {card.synced}</span>}
+          {card.shape && card.shape.last && <span data-testid="conn-last" style={{ fontSize: 12, color: T.ink3 }}>· {card.shape.last.words}</span>}
         </div>
         {card.flow && card.status !== "not_connected"
           ? <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.gold700 : T.ink, lineHeight: 1.5, marginTop: 4 }}><FlowSentence flow={card.flow} onFix={onButton ? anchor => { if (!open) onButton(); goTo(anchor); } : null} /></div>
           : card.reason && <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.gold700 : T.ink3, lineHeight: 1.5, marginTop: 4 }}>{card.reason}</div>}
         {card.proof && <div data-testid="conn-proof" data-example={card.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>
           {card.proof.lastWords} · {card.proof.moved30.words}{card.proof.moved30.why ? <span data-testid="proof-why"> · {card.proof.moved30.why}</span> : null}</div>}
+        <CardFacts shape={card.shape} canPress={!isReadOnly && (isAdmin || card.own)} onAnswer={open ? undefined : onButton} onChanged={onChanged} />
         {card.note}
       </div>
     </div>
@@ -1066,7 +1069,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   stripe = null, stripeLoading = false, onConnectStripe, paymentsPanel = null,
   renderGivingSources, bccPanel = null, apiKeysPanel = null }) {
   const [d, setD] = useState(null);
-  const [mail] = useMailbox();
+  const [mail, reloadMail] = useMailbox();
   const [privacy] = usePrivacy();
   const [inbound, setInbound] = useState(null);
   const [keys, setKeys] = useState(null);
@@ -1078,16 +1081,19 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   const [busy, setBusy] = useState("");
   const [nonce, setNonce] = useState(0);
   const [rev, setRev] = useState(0);
+  const [historyForm, setHistoryForm] = useState(0);
   // POLISH-15 item 5: Statement imports' Upload opens the file import itself, and the card reads again after.
   const stmt = useStatementUpload(() => apiFetch("/connections").then(setD).catch(() => {}));
 
+  const loadInbound = () => apiFetch("/settings/inbound-email").then(setInbound).catch(() => setInbound({ enabled: false }));
+  const loadKeys = () => apiFetch("/api-keys").then(r => setKeys(r.keys || [])).catch(() => setKeys(null));
   const loadHooks = () => apiFetch("/webhooks").then(setHooks).catch(() => setHooks(null));
   useEffect(() => {
     apiFetch("/connections").then(setD).catch(e => { setD({ cards: [] }); setMsg(errorMessage(e, "Connections did not load.")); });
-    apiFetch("/settings/inbound-email").then(setInbound).catch(() => setInbound({ enabled: false }));
+    loadInbound();
     apiFetch("/oauth/status").then(r => setOauth(r.providers || {})).catch(() => setOauth({}));
     if (isAdmin) {
-      apiFetch("/api-keys").then(r => setKeys(r.keys || [])).catch(() => setKeys(null));
+      loadKeys();
       loadHooks();
     }
   }, [isAdmin]); // eslint-disable-line
@@ -1126,6 +1132,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   // FIX-34 Y: the panel tells this page when a source changed, and the cards
   // are read again, so the card and the tile below it say the same thing.
   const reloadCards = () => apiFetch("/connections").then(r => { setD(r); setRev(n => n + 1); }).catch(() => {});   // SQUARE-1: the panel below reads again too
+  const reloadAll = () => { reloadCards(); loadInbound(); reloadMail && reloadMail(); if (isAdmin) { loadKeys(); loadHooks(); } };   // CONNECT-5: after a Disconnect
   const giving = (k, only) => renderGivingSources ? renderGivingSources(k, nonce, reloadCards, only) : null;
   for (const c of d.cards || []) {
     let status = statusOf(c);
@@ -1134,7 +1141,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     const isFile = c.action === "import";
     const isSource = c.kind === "source" || c.kind === "statements";
     // Stripe set up but not finished is a thing to fix, in Settings' own words.
-    if (c.kind === "own_stripe" && stripe && stripe.onboardingStarted && !stripe.connected && status !== "working") {
+    if (c.kind === "own_stripe" && stripe && stripe.onboardingStarted && !stripe.turnedOff && !stripe.connected && status !== "working") {
       status = "attention";
       // SAFE-3 item 1: Stripe's own reason, kept on the org when Stripe refused or said it can't charge, wins.
       reason = c.stripeRefusal || (stripe.checked ? "Stripe setup isn't finished. Stripe cannot take gifts on it until it is." : "Steward could not check with Stripe just now.");
@@ -1147,9 +1154,13 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
           Gifts go to, Check now) comes first, then the item mapping and the figures. */}
       {c.kind === "pos" && c.connected && c.mode !== "file" && giving(null, c.provider)}
       {/* SQUARE-1: Stripe's history waits for Import and asks "Same gift?" like any source, on its own tile. */}
-      {c.kind === "own_stripe" && (c.firstRead || c.questions > 0) && giving(null, "stripe")}
+      {c.kind === "own_stripe" && (c.readsHistory || c.firstRead || c.questions > 0) && giving(null, "stripe")}
+      {/* CONNECT-5: the history half's own Connect. It used to go to the page it was already on. */}
+      {c.kind === "own_stripe" && !c.readsHistory && historyForm > 0 && <div key={"history" + historyForm} data-testid="stripe-history-form">{giving("stripe", "stripe")}</div>}
       {c.kind === "own_stripe" && !c.connected && paymentsPanel}
-      <ConnectionsView key={nonce} version={rev} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
+      {/* CONNECT-5: a donation through the pages that looks like a gift already here is answered on this card. */}
+      {c.kind === "own_stripe" && <SameGiftList door="stripe" disabled={isReadOnly || !isAdmin} version={rev} onAnswered={reloadCards} />}
+      <ConnectionsView key={nonce} version={rev} onPart={part => (part === "history" ? setHistoryForm(n => n + 1) : onConnectStripe && onConnectStripe())} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
         mappings={c.kind === "bookkeeping" ? "books" : c.kind === "pos" ? "pos" : null} />
       {c.kind === "own_stripe" && c.connected && paymentsPanel}
       {c.kind === "source" && giving(null)}
@@ -1179,7 +1190,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     const section = isFile || c.kind === "statements" ? "files" : sectionOf(c);
     cards.push({ key, section, provider: c.provider, flow: status === "attention" ? null : c.flow,
       icon: c.kind === "own_stripe" ? "stripe" : c.kind === "source" || c.kind === "statements" ? key : c.kind,
-      name: c.label, line: c.subtitle, status, badge: status === "attention" ? { state: "attention", label: "Needs attention", reason: null } : c.badge,
+      name: c.label, line: c.subtitle, status, badge: status === "attention" ? { state: "attention", label: FLOW_WORD.attention, reason: "setup isn't finished" } : c.badge, shape: c.example ? null : c.shape,
       reason: reason || (c.kind === "statements" ? lastFileLine(c) : "") || (isFile && c.flow && c.connected ? c.flow.sentence : ""),
       synced: sinceWord(c.lastSyncedAt || c.lastSentAt || c.lastGiftDate), button, proof: c.proof || null,
       // HONEST-5 item 3: the server's one word for the card decides its bucket in the header.
@@ -1202,11 +1213,12 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     const st = broken ? "attention" : mail.connected ? "connected" : "not_connected";
     // HONEST-3 item 1: the server's one badge (checks.js mailboxBadge); the worst of the connected ones.
     const badges = conn.map(p => p.badge).filter(Boolean);
-    const inboxBadge = badges.find(b => b.state === "attention") || badges[0] || null;
+    const mailBadge = badges.find(b => b.state === "attention") || badges[0] || null;
+    const { shape: inboxShape, badge: inboxBadge } = mailboxShape(mail, mailBadge);   // CONNECT-5 item 6
     cards.push({ key: "inbox", section: "inbox", icon: "inbox", name: "Gmail and Outlook",
       line: "Emails and meetings with people on file land on their timeline. Each person connects their own.",
-      badge: inboxBadge, status: inboxBadge && inboxBadge.state === "example" ? "example" : inboxBadge && inboxBadge.state === "attention" ? "attention" : st, reason: broken ? broken.lastError : inboxBadge && inboxBadge.state === "example" ? `${EXAMPLE_LABEL}: a made-up inbox (${conn.map(p => p.address).filter(Boolean).join(", ")}).`   // HONEST-5 item 1
-        : st === "connected" ? `Connected as ${conn.map(p => p.address).filter(Boolean).join(", ")}.` : "",
+      badge: inboxBadge, shape: inboxBadge.state === "example" ? null : inboxShape, own: true, status: inboxBadge && inboxBadge.state === "example" ? "example" : inboxBadge && inboxBadge.state === "attention" ? "attention" : st, reason: broken ? broken.lastError : inboxBadge && inboxBadge.state === "example" ? `${EXAMPLE_LABEL}: a made-up inbox (${conn.map(p => p.address).filter(Boolean).join(", ")}).`   // HONEST-5 item 1
+        : st === "connected" ? `Signed in as ${conn.map(p => p.address).filter(Boolean).join(", ")}.` : "",
       synced: sinceWord(last), note: privacy && privacy.on ? <PrivacyLine data={privacy} /> : null,
       button: { kind: st === "attention" ? "fix" : st === "connected" ? "manage" : "connect", label: st === "attention" ? "Fix" : st === "connected" ? "Manage" : "Connect",
         opens: true, onClick: () => toggle("inbox"),
@@ -1215,9 +1227,11 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   if (inbound) {
     const on = !!(inbound.enabled && inbound.address);
     cards.push({ key: "bcc", section: "inbox", icon: "bcc", name: "BCC address",
-      line: on ? `BCC ${inbound.address} on an email and it is logged to the person it names.` : "One address for the organization: BCC it on an email and it is logged to the person it names.",
+      line: on ? `BCC ${inbound.address} on an email and it is logged to the person it names.` : "One address for the organization: BCC it on an email and it is logged to the person it names.", ...bccShape(inbound),
       status: on ? "connected" : "not_connected",
-      button: { kind: on ? "manage" : "connect", label: on ? "Manage" : "Connect", opens: true, onClick: () => toggle("bcc"), detail: () => bccPanel } });
+      button: inbound.deploymentEnabled && inbound.orgEnabled === false
+        ? { kind: "connect", label: "Turn on", adminOnly: true, writes: true, onClick: () => apiFetch("/settings/inbound-email/switch", { method: "POST", body: JSON.stringify({ on: true }) }).then(r => { setMsg(r.sentence); loadInbound(); }).catch(e => setMsg(errorMessage(e, "That did not change."))) }
+        : { kind: on ? "manage" : "connect", label: on ? "Manage" : "Connect", opens: true, onClick: () => toggle("bcc"), detail: () => bccPanel } });
   }
   // Books: the bookkeeper file needs nothing connected; it is always ready.
   cards.push({ key: "bookkeeper-file", section: "books", icon: "bookkeeperFile", name: "Bookkeeper file",
@@ -1228,7 +1242,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     const live = (keys || []).filter(k => !k.revokedAt);
     const used = live.map(k => k.lastUsedAt).filter(Boolean).sort().pop();
     cards.push({ key: "api", section: "api", icon: "apiKeys", name: "API keys",
-      line: "For Zapier or your own tools. A key reads your people and gifts and is shown once.",
+      line: "For Zapier or your own tools. A key reads your people and gifts and is shown once.", ...keysShape(live),
       status: live.length ? "connected" : "not_connected",
       reason: live.length ? `${live.length} ${live.length === 1 ? "key" : "keys"} in use.` : "",
       synced: used ? sinceWord(used).replace(/^synced/, "last used") : "",
@@ -1251,14 +1265,14 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       </div>);
     const hst = paused ? "attention" : eps.length ? "connected" : "not_connected";
     cards.push({ key: "webhooks", section: "api", icon: "webhooks", name: "Webhooks",
-      line: "Steward posts to an address you choose when something happens here, signed and retried for a day.",
+      line: "Steward posts to an address you choose when something happens here, signed and retried for a day.", ...hooksShape(eps),
       status: hst, reason: paused ? paused.sentence : "", synced: lastHook ? sinceWord(lastHook).replace(/^synced/, "last delivered") : "",
       button: { kind: hst === "attention" ? "fix" : hst === "connected" ? "manage" : "connect", label: hst === "attention" ? "Fix" : hst === "connected" ? "Manage" : "Connect",
         opens: true, onClick: () => toggle("webhooks"), detail: hookDetail } });
     const zap = eps.filter(e => /zapier\.com/i.test(e.url || ""));
     cards.push({ key: "zapier", section: "api", icon: "zapier", name: "Zapier",
       // HONEST-5 item 4: Zapier's one true line (shared/connectionWords.js), the help article's and the public page's.
-      line: ZAPIER.line,
+      line: ZAPIER.line, ...hooksShape(zap, { zap: true }),
       status: zap.length ? "connected" : "not_connected",
       reason: zap.length ? `${zap.length} ${zap.length === 1 ? "Zap is" : "Zaps are"} listening.` : "",
       button: { kind: zap.length ? "manage" : "connect", label: zap.length ? "Manage" : "Connect", opens: true, onClick: () => toggle("zapier"),
@@ -1316,13 +1330,14 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
               {sec.id === "files" ? list.flatMap(c => {
                 const isOpen = open === c.key && c.button && c.button.detail;
                 const out = [<FileRow key={c.key} card={c} canPress={isAdmin} onUpload={c.button ? c.button.onClick : () => toggle(c.key)} />];
+                if (c.key === "statements" && c.shape && c.shape.questions > 0) out.push(<div key="statements:same" className="conn-detail" data-testid="statements-same-gift"><SameGiftList door="file" disabled={isReadOnly || !isAdmin} version={rev} onAnswered={reloadCards} /></div>);
                 if (isOpen) out.push(<div key={c.key + ":detail"} className="conn-detail" data-testid="conn-detail" data-key={c.key}
                   style={{ minWidth: 0 }}>{c.button.detail()}</div>);
                 return out;
               }) : list.flatMap(c => {
                 const isOpen = open === c.key && c.button && c.button.detail;
                 const out = [<ConnCard key={c.key} card={c} open={isOpen} isAdmin={isAdmin} isReadOnly={isReadOnly}
-                  onButton={c.button ? c.button.onClick : undefined} />];
+                  onButton={c.button ? c.button.onClick : undefined} onChanged={reloadAll} />];
                 if (isOpen) out.push(<div key={c.key + ":detail"} className="conn-detail" data-testid="conn-detail" data-key={c.key}
                   style={{ minWidth: 0 }}>{c.button.detail()}</div>);
                 return out;

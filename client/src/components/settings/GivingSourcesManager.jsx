@@ -77,7 +77,7 @@ export function sourceState(s){
   if(s.lastError) return WAITING_RE.test(s.lastError)?"waiting":"failed";
   return "connected";
 }
-export const STATE_LABEL={none:"Not connected",connected:"Connected",waiting:"Waiting on the provider",failed:"Could not check"};
+export const STATE_LABEL={none:"Not set up",connected:"Set up",waiting:"Waiting on the provider",failed:"Could not check"};
 
 // THE LOGO SLOT.
 // The slot is built and the names are set in type. No company's mark is drawn,

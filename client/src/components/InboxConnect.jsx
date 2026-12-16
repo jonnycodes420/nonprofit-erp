@@ -168,7 +168,7 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
     if (!(await askConfirm(purge
       ? { title: `Disconnect ${p.label} and remove what it logged?`, body: "Every conversation it logged comes off the records. This cannot be undone.", yes: "Disconnect and remove", danger: true }
       : { title: `Disconnect ${p.label}?`, body: "Steward stops reading it. What is already logged stays on the records.", yes: "Disconnect" }))) return;
-    act(p.key, `/oauth/${p.key}/disconnect`, purge ? { purge: true } : {}, "disconnect");
+    act(p.key, `/oauth/${p.key}/disconnect`, purge ? { removeLogged: true } : {}, "disconnect");
   };
   const teamLink = name => {
     const url = `${window.location.origin}/dashboard?tab=settings&sub=connections`;
