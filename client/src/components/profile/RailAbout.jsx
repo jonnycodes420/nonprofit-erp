@@ -1,4 +1,5 @@
 // components/profile/RailAbout.jsx (PROFILE-3): part of the donor profile, cut from DonorProfile.jsx.
+import { roleWord } from "../../../../shared/viewOnly.js";   // HONEST-16 item 5: one name for a role
 import { ContactExtras, RAIL, RailSection, RhythmCard } from "../ProfileRail";
 import { RecordLink } from "../RecordLink";
 import { householdHref } from "../../lib/appUrls";
@@ -151,7 +152,7 @@ function RailAboutSections({setRelPickerOpen,nothingLogged,noGifts,R,aboutStatus
               {showReassign&&isAdmin&&isTeam&&<div style={{marginTop:10,display:"flex",flexDirection:"column",gap:8}}>
                 <select value={reassignId} onChange={e=>setReassignId(e.target.value)} style={{width:"100%",background:T.white,border:"1px solid "+RAIL.line,borderRadius:8,padding:"8px 10px",color:RAIL.text,fontSize:12,outline:"none",cursor:"pointer"}}>
                   <option value="">Select team member…</option>
-                  {orgTeam.map(u=><option key={u.id} value={u.id}>{u.name} ({u.role})</option>)}
+                  {orgTeam.map(u=><option key={u.id} value={u.id}>{u.name} ({roleWord(u.role)})</option>)}
                 </select>
                 <button onClick={handleReassign} disabled={reassignLoading||!reassignId} style={{background:reassignId?T.greenDk:RAIL.line,border:"none",borderRadius:8,padding:"8px",color:reassignId?T.white:RAIL.dim,fontSize:12,fontWeight:700,cursor:reassignId?"pointer":"not-allowed"}}>
                   {reassignLoading?"Saving…":"Confirm reassignment"}
