@@ -20,3 +20,5 @@
 - HubSpot: no match, or more than one, moves nothing and says so.
 
 **Not done here.** Billing's "Price" still names the record count's band for an organization that outgrew it; the line below it and the charge don't. Where that happens, Next charges and Billing's line are right.
+
+**Seen on staging (16 Dec, build 1de9b7186, Stripe test mode, a test clock moved forward).** A made-up org signed a yearly $1,490 order starting January 1. At 11:30 am on January 1 in New York nothing had been charged; by 2 pm one charge of $1,490.00 had, and by February 2 still one. (Stripe finalizes the invoice about an hour after noon.) The receipt, Billing and `bill1-next-charges.js` said the same before and after. With a card that fails: no charge, $1,490 owed, the next try on January 3, and Stripe and Steward agreed. /admin's own screen was seen on a local build only: no super-admin sign-in exists for a builder on staging.
