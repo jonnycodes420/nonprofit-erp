@@ -520,6 +520,9 @@ async function askAnswer(orgId, plan, ctx, C) {
     a.also = b; a.alsoFig = b.value;
   }
   const s = C.answerSentence(a, plan, ctx);
+  // ATLAS-26 item 2: the count is the screen's (records); the list is people, and says so when the two differ.
+  const once = a.people && !plan.top ? require("../server/atlas/onePerson").note({ records: a.peopleRecords, people: a.peopleCount }) : "";
+  if (once) { s.plain += once; s.parts = [...s.parts, once]; }
   const steps = [];
   const f = plan.filters || {};
   if (plan.kind === "who" && a.people && a.people.length)
@@ -535,7 +538,7 @@ async function askAnswer(orgId, plan, ctx, C) {
     figures: { value: a.value, compare: a.compare || null, change: a.changeFig || null, also: a.alsoFig || null,
       part0: (a.parts || [])[0] || null, part1: (a.parts || [])[1] || null, group0: a.groups && a.groups[0] ? a.groups[0].value : null },
     parts: a.parts || null, table, chart: table && ["month", "quarter", "year"].includes(plan.groupBy) ? "bars" : null,
-    people: a.people || null, peopleCount: a.peopleCount ?? null, peopleSource: a.peopleSource || null,
+    people: a.people || null, peopleGroups: a.peopleGroups || [], peopleCount: a.peopleCount ?? null, peopleSource: a.peopleSource || null,
     counted: a.counted, steps };
 }
 
@@ -569,7 +572,9 @@ async function runQueryPlan(req, plan, typed, source) {
   // since Jan 1"), for the header over a list (Atlas's list reads it).
   const reasonWords = require("../server/shared/reasonWords").reasonWords(plan, today, AQ.queryWords);
   // TRUTH-5 (W-1109-Atlas-01): each person's amount is the period's, Lifetime labeled (shared/numbers/periodAmounts.js).
+  const all = a.people ? await require("../server/atlas/onePerson").askPeople(AQ, { query, orgId: req.user.orgId }, plan, a, today) : null;   // ATLAS-26 item 2
   if (a.people && plan.entity === "people") Object.assign(a, await require("../server/atlas/periodAnswer").periodAnswer(query, req.user.orgId, plan, a, today));
+  if (all) a.people = all.finish(a.people);
   return { ...a, reasonWords, question: { text: typed }, planSource: source, followUps: queryFollowUps(plan) };
 }
 async function tryQuery(req, typed, previousQuery = null) {

@@ -407,7 +407,7 @@ export const STANDARD_REPORTS = [
   { key: "lybunt", name: "Gave last year, not this year", question: "Who gave last year and not yet this year?", kind: "handler", handler: "lybunt", params: { yearMode: "fiscal" } },
   { key: "sybunt", name: "Gave before, not this year", question: "Who gave in some earlier year and not this one?", kind: "handler", handler: "sybunt", params: { yearMode: "fiscal" } },
   { key: "first-time", name: "First-time donors this year", question: "Who gave for the very first time this year?", kind: "builder",
-    def: { entity: "people", columns: ["name", "first_gift_date", "lifetime", "email"], filter: { op: "and", rules: [{ field: "first_gift_date", cmp: "on_or_after", value: "{{fyStart}}" }] }, sort: { field: "first_gift_date", dir: "desc" } } },
+    def: { entity: "people", columns: ["name", "first_gift_date", "lifetime", "email"], filter: { op: "and", rules: [{ field: "first_gift_date", cmp: "on_or_after", value: "{{fyStart}}" }, { field: "first_gift_date", cmp: "before", value: "{{fyNext}}" }] }, sort: { field: "first_gift_date", dir: "desc" } } },   // ATLAS-26: "this year" ends when the year does
   { key: "by-fund", name: "Donors by fund", question: "How much came in to each fund this year, and from how many gifts?", kind: "builder",
     def: { entity: "gifts", columns: [], groupBy: "fund", filter: { op: "and", rules: [{ field: "date", cmp: "on_or_after", value: "{{fyStart}}" }] } } },
   { key: "top-50", name: "Top 50 lifetime", question: "Who has given the most, ever?", kind: "handler", handler: "top-donors", params: { scope: "lifetime", limit: 50 } },
@@ -482,7 +482,7 @@ export function resolveDateTokens(def, tokens) {
 
 // Validates a definition before it is stored, without compiling it for a run.
 export function validateDefinition(def, opts) {
-  const c = compile(resolveDateTokens(def, { fyStart: "2000-01-01", twoYearsAgo: "2000-01-01", today: "2000-01-01" }), opts);
+  const c = compile(resolveDateTokens(def, { fyStart: "2000-01-01", fyNext: "2001-01-01", twoYearsAgo: "2000-01-01", today: "2000-01-01" }), opts);
   return c.ok ? { ok: true, errors: [] } : { ok: false, errors: c.errors };
 }
 

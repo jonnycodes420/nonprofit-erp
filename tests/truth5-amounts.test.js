@@ -64,7 +64,7 @@ const cents = v => Math.round(Number(v || 0) * 100);
   const { query } = require("../db");
   const list = await AN.listAnswer({ ask: a, query, orgId: f.org, asHer: async () => ({ status: 404 }), req: {}, today: f.today });
   const al = ((list && list.people) || []).find(p => p.donorId === f.ids.sterling) || {};
-  ok("§1 Atlas's list says $2,144 in December and Lifetime $8,929, labeled", al.amount === `$2,144 in Dec ${dec.from.slice(0, 4)}` && al.lifetime === "Lifetime $8,929", al);
+  ok("§1 Atlas's list says $2,144 in December and Lifetime $8,929, labeled", al.amount === `$2,144 in Dec ${dec.from.slice(0, 4)}, 1 gift` && al.lifetime === "Lifetime $8,929", al);
 
   // ── §2 LYBUNT: a giving unit is a household; gives through is not ────────
   const ly = (await api("GET", "/reports/lybunt", tok)).body || {};

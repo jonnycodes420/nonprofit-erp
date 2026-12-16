@@ -3460,6 +3460,22 @@
    "test": "tests/fleet/W-1215-Atlas-08.test.js",
    "words": "signing out and in again showed the last Atlas answer still on the panel",
    "evidence": ".claude/reports/ATLAS-25.md"
+  },
+  {
+   "id": "W-1215-Atlas-09",
+   "status": "fixed",
+   "build": "ATLAS-26",
+   "test": "tests/fleet/W-1215-Atlas-09.test.js",
+   "words": "\"How many first-time donors this year?\" asked after another question said 89 (everyone who gave) while the Reports tile said 81",
+   "evidence": ".claude/reports/ATLAS-26.md"
+  },
+  {
+   "id": "W-1215-Atlas-10",
+   "status": "fixed",
+   "build": "ATLAS-26",
+   "test": "tests/fleet/W-1215-Atlas-10.test.js",
+   "words": "\"Who gave this year?\" named one person three times with different amounts while saying each person was counted once",
+   "evidence": ".claude/reports/ATLAS-26.md"
   }
  ]
 }

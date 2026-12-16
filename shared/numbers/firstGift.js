@@ -14,7 +14,7 @@
 // Donors filters and groups (donorStatus.statusSql), the `givers` source
 // (first: new), the calls list and the groups' first-gift rule.
 "use strict";
-const { GIFT } = require("./money");
+const { GIFT, LIVE } = require("./money");
 
 // FIX-49 · THE OLD SYSTEM'S FIRST GIFT. The file's first gift date when it
 // gave one; when it gave only a last gift date, that date, because the person
@@ -47,6 +47,15 @@ async function firstDates(query, orgId, ids) {
   return new Map(rows.map(r => [r.id, r.first ? String(r.first).slice(0, 10) : null]));
 }
 
+// ATLAS-26 · THE PEOPLE WHOSE FIRST GIFT FALLS IN A SPAN. Reports' "First-time givers this year" and the first-time
+// answer in Ask and Atlas are this one count. It reads the stored first_gift_date, which donorSummary.js keeps by
+// the rule above, so a first gift an old system stated counts with no gift row in Steward.
+async function firstTimePeople(query, orgId, span) {
+  return query(`SELECT d.id AS donor_id, d.name, LEFT(d.first_gift_date, 10) AS first FROM donors d
+                 WHERE d.org_id = ? AND ${LIVE("d")} AND d.erased_at IS NULL AND d.is_sample IS NOT TRUE AND NULLIF(d.first_gift_date, '') IS NOT NULL
+                   AND LEFT(d.first_gift_date, 10) >= ? AND LEFT(d.first_gift_date, 10) <= ? ORDER BY d.id`, [orgId, span.from, span.to]);
+}
+
 // The same rule over rows already read.
 function firstOf(rows, importedFirst = null) {
   const { isGift } = require("./money");
@@ -56,4 +65,4 @@ function firstOf(rows, importedFirst = null) {
 }
 const isFirstTimeIn = (first, span) => !!first && first >= span.from && first <= span.to;
 
-module.exports = { IMPORTED_FIRST, FIRST_ON_FILE_AGG, FIRST_GIFT_ORDER, EARLIER, FIRST_DATE, firstDates, firstOf, isFirstTimeIn };
+module.exports = { IMPORTED_FIRST, FIRST_ON_FILE_AGG, FIRST_GIFT_ORDER, EARLIER, FIRST_DATE, firstDates, firstTimePeople, firstOf, isFirstTimeIn };

@@ -79,6 +79,8 @@ const pad = n => String(n).padStart(2, "0");
   for (const [k, date, amt, fund, camp, ev] of G)
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,fund_id,campaign_id,event_id,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'system:test','test')`,
       [`g_a2_${++gi}`, ORG, `d_a2_${k}`, amt, date, fund, camp, ev]);
+  // ATLAS-26: gifts written by SQL skip recordGift, so the stored first gift (donorSummary.js; the first-time tile reads it) is set here.
+  await q(`UPDATE donors d SET first_gift_date = (SELECT MIN(LEFT(g.date,10)) FROM gifts g WHERE g.donor_id=d.id AND g.amount > 0) WHERE d.org_id=$1`, [ORG]);
 
   // ── BY HAND ──────────────────────────────────────────────────────────
   const inY = g => g[1] >= `${Y}-01-01` && g[1] <= T, inLast = g => g[1] >= `${Y - 1}-01-01` && g[1] <= `${Y - 1}-12-31`;

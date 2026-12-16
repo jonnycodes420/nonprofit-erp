@@ -36,7 +36,9 @@
 //   §13 ATLAS-25: the briefings (lapsed, major, memberships, a person by the first word of their name) and the counting
 //       questions (a range of amounts, dates, anonymous, campaigns active and ranked, events, members) in both modes
 //       and both roles, and a sign-in that starts an empty conversation (tests/lib/atlasFoots.js). Planted: active
-//       campaigns counted by campaigns.status.
+//       campaigns counted by campaigns.status. ATLAS-26: first-time donors this year (the Reports tile), alone and after
+//       another question; "Who gave this year?" with each person once; the Members list's rows. Planted: new_donor_count
+//       answered by the all-donors count (server/ai/askEngine.js).
 // Planted defects (each turns a section red): the plan bridge off (routes/atlas.js PB.stepOf returning null) is
 // §2's 109; a calendar-year LYBUNT (populationAsk TWO_YEARS removed) is §1's LYBUNT; recurring.csv from the card
 // table alone is §3's 0 rows; CF.guard returning null (routes/atlas.js) is §2's ATLAS-19 lines; sameName.collapse
@@ -697,8 +699,10 @@ function families(S) {
     const ppl = answerOf(mon).people || [];
     let refunded = 0;
     for (const p of ppl) {
-      const want = figCents(await fig("donor-gifts-between", { donor: p.donorId, from: first, to: today }));
-      const [g] = await q(`SELECT COALESCE(SUM(ROUND(amount*100)) FILTER (WHERE amount > 0),0)::bigint AS gross FROM gifts WHERE org_id=$1 AND donor_id=$2 AND LEFT(date,10) BETWEEN $3 AND $4 AND COALESCE(type,'') NOT IN ('soft_credit','matching')`, [ORG, p.donorId, first, today]);
+      // ATLAS-26: a person filed as several records (one name, one email) is one row with what all of them gave.
+      const recs = (await q(`SELECT b.id FROM donors a JOIN donors b ON b.org_id=a.org_id AND b.deleted_at IS NULL AND (b.id=a.id OR (b.name=a.name AND NULLIF(b.email,'')=a.email)) WHERE a.id=$1`, [p.donorId])).map(r => r.id);
+      let want = 0; for (const donor of recs) want += figCents(await fig("donor-gifts-between", { donor, from: first, to: today }));
+      const [g] = await q(`SELECT COALESCE(SUM(ROUND(amount*100)) FILTER (WHERE amount > 0),0)::bigint AS gross FROM gifts WHERE org_id=$1 AND donor_id=ANY($2::text[]) AND LEFT(date,10) BETWEEN $3 AND $4 AND COALESCE(type,'') NOT IN ('soft_credit','matching')`, [ORG, recs, first, today]);
       if (Number(g.gross) !== want) refunded++;
       if (centsIn(p.amount) !== want) bad.push(`item 1 ${p.name}: the list says ${p.amount}, the Donors list's figure is ${usd(want)}`);
     }

@@ -495,6 +495,7 @@ export function templatePlan(text, ctx = {}) {
   take(/\bhow many (donors|givers|supporters) (do|have) (we|i) (have|got)\b/g, () => { M("donor_count"); if (!out.period) out.period = { kind: "all_time" }; });
   take(/\bhow many (people|donors|givers|supporters)( gave)?\b|\bnumber of donors\b|\bdonor count\b|\bhow many gave\b/g, () => M("donor_count"));
   take(/\bhow much (did we |have we |has |was |is )?(raise|raised|come in|came in|bring in|brought in|make|made|give|given)\b|\bhow much\b|\b(total )?(amount )?raised\b|\btotal giving\b|\b(revenue|income|giving|donations)\b|\bhow (did|is|was) (it|the [a-z0-9 -]+?) do(ing)?\b|\bhow did (it|we) do\b|\bbring in\b|\bcame in\b|\bcome in\b/g, () => M("raised"));
+  const metricSaid = !!out.metric;   // ATLAS-26: the question names its own subject, before the defaults below fill one in
   if (out._who === "monthly" && /\bhow many\b/.test(String(text).toLowerCase()) && (!out.metric || out.metric === "donor_count")) { out.metric = "recurring_donors"; delete rules.monthly; }
   if (out._who === "monthly" && out.metric === "donor_count" && !out.period) { out.metric = "recurring_donors"; delete rules.monthly; }
   if (out.metric === "recurring_monthly_value" || out.metric === "recurring_donors") delete rules.monthly;
@@ -523,14 +524,29 @@ export function templatePlan(text, ctx = {}) {
   if (left.length) unsupported = unsupported ? `${unsupported}, ${left.join(" ")}` : left.join(" ");
   if (Object.keys(rules).length) out.filters.rules = rules;
   if (!Object.keys(out.filters).length) delete out.filters;
-  return { plan: unsupported ? null : (periodSaid ? Object.defineProperty(out, "_periodSaid", { value: true, enumerable: false }) : out), unsupported };
+  if (periodSaid) Object.defineProperty(out, "_periodSaid", { value: true, enumerable: false });
+  if (metricSaid) Object.defineProperty(out, "_metricSaid", { value: true, enumerable: false });
+  return { plan: unsupported ? null : out, unsupported };
 }
 
 // ── FOLLOW-UPS ─────────────────────────────────────────────────────────────
 // One change to the last plan: a period, a comparison, a breakdown, a people
 // filter, or "who are they?". Null when the text is not a follow-up.
+// ATLAS-26 item 1 · A QUESTION WITH ITS OWN SUBJECT IS NOT A FOLLOW-UP. Jarvis (15 Dec): "How many first-time donors
+// this year?" answered "89 people gave this year", the all-donors count again, beside a tile saying 81. Staging's
+// question log has it: "ask: donor_count (follow-up)", right after "How many people gave this fiscal year?". Only the
+// period was taken from her words and the subject before it stayed. Now words that name another figure, a ranking, or
+// who gave in a period they say, are read whole.
+function standsAlone(prev, text, ctx) {
+  const p = templatePlan(text, ctx).plan;
+  if (!p || !p._metricSaid) return false;
+  if (p.top) return true;
+  if (p.kind === "who" && p.metric === "donor_count") return !!p._periodSaid;
+  return p.metric !== prev.metric;
+}
 export function followUp(prev, text, ctx = {}) {
   if (!prev || !prev.metric) return null;
+  if (standsAlone(prev, text, ctx)) return null;
   const t = " " + String(text || "").toLowerCase().replace(/[‘’]/g, "'").replace(/[?.!]+/g, " ").replace(/\s+/g, " ") + " ";
   const next = JSON.parse(JSON.stringify(prev));
   next.kind = prev.kind || "metric";
@@ -668,7 +684,7 @@ export function answerSentence(a, plan, ctx = {}) {
   const sc = a.scope || "";
   const per2 = sc && per === " ever" ? "" : per;
   if (plan.kind === "who" && a.people) {
-    const n = a.peopleCount;
+    const n = plan.top ? a.peopleCount : a.peopleRecords ?? a.peopleCount;   // ATLAS-26: the count every screen says; the list is each person once
     if (!n) { t(`Nobody matches${per}.`); return pack(P, a); }
     if (plan.top) { t(`Your top ${Math.min(plan.top, n)} donors${per} gave `); f("value"); t(" between them; "); }
     else {
