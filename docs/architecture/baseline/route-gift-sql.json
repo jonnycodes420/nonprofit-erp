@@ -3,7 +3,6 @@
   "what": "lines in server code (outside shared/numbers/) that sum an amount or window a gift's date",
   "counts": {
     "routes/agent.js": 1,
-    "routes/billing.js": 1,
     "routes/dataHealth.js": 1,
     "routes/homeCalls.js": 1,
     "routes/homeLead.js": 6,
@@ -16,6 +15,7 @@
     "server/ai/askEngine.js": 2,
     "server/ai/askQuery.js": 1,
     "server/ai/why.js": 5,
+    "server/billing/adminOrgs.js": 1,
     "server/boot/helpers-2.js": 1,
     "server/boot/helpers-3.js": 1,
     "server/boot/helpers-4.js": 4,

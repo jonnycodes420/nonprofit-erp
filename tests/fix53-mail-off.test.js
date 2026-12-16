@@ -124,7 +124,7 @@ function handlerRange(src) {
 
 (async () => {
   console.log("— §4 · the static guard —");
-  const billing = path.join(ROOT, "routes", "billing.js");
+  const billing = path.join(ROOT, "server", "billing", "adminOrgs.js");   // SPLIT-7 moved the console toggle here
   const found = [];
   let range = null;
   for (const f of jsFiles(ROOT)) {
