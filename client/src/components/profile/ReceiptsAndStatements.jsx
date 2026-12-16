@@ -195,17 +195,17 @@ export function YearEndPanel({ rc, donor, household, isReadOnly }) {
             <tbody>
               {(snap.lineItems || []).map((l, i) => (
                 <tr key={i} data-testid="dp-year-end-line" style={{ borderTop: "1px solid " + T.bg2 }}>
-                  <td style={{ padding: "4px 0", color: T.ink }}>{l.date}{l.giver ? <span style={{ color: T.ink3 }}> · {l.giver}</span> : null}</td>
-                  <td style={{ padding: "4px 0", textAlign: "right", color: T.ink }}>{fmtFull(l.amount)}</td>
+                  <td style={{ padding: "4px 0", color: T.ink }}>{l.date}{l.giver ? <span style={{ color: T.ink3 }}> · {l.giver}</span> : null}{l.kind === "property" ? <span> · {l.description}</span> : null}</td>
+                  <td style={{ padding: "4px 0", textAlign: "right", color: T.ink }}>{l.kind === "property" ? "No value stated" : fmtFull(l.amount)}</td>
                 </tr>))}
               <tr style={{ borderTop: "1px solid " + T.ink }}>
-                <td style={{ padding: "6px 0", fontWeight: 700 }}>Total given in {snap.taxYear}</td>
+                <td style={{ padding: "6px 0", fontWeight: 700 }}>Total given in {snap.taxYear}{snap.noValueSentence ? ", gifts of money" : ""}</td>
                 <td data-testid="dp-year-end-total" style={{ padding: "6px 0", textAlign: "right", fontWeight: 700 }}>{fmtFull(snap.totalAmount)}</td>
               </tr>
             </tbody>
           </table>
-          {Array.isArray(snap.members) && <div data-testid="dp-year-end-members" style={{ fontSize: 11.5, color: T.ink, marginTop: 4 }}>{snap.members.map(m => `${m.name} gave ${fmtFull(m.totalAmount)}`).join("; ")}. Together, {fmtFull(snap.totalAmount)}.</div>}
-          <div style={{ fontSize: 11, color: T.ink3, marginTop: 4 }}>The total is every {snap.taxYear} gift above; the tax-deductible part is {fmtFull(snap.totalDeductible)}.</div>
+          {Array.isArray(snap.members) && <div data-testid="dp-year-end-members" style={{ fontSize: 11.5, color: T.ink, marginTop: 4 }}>{snap.members.map(m => `${m.name} gave ${m.property && !m.totalAmount ? "property" : fmtFull(m.totalAmount) + (m.property ? " and property" : "")}`).join("; ")}. Together, {fmtFull(snap.totalAmount)}.</div>}
+          <div style={{ fontSize: 11, color: T.ink3, marginTop: 4 }}>{snap.noValueSentence ? `The total is every ${snap.taxYear} gift of money above. ${snap.noValueSentence} The` : `The total is every ${snap.taxYear} gift above; the`} tax-deductible part is {fmtFull(snap.totalDeductible)}.</div>
           {snap.hoursGiven && snap.hoursGiven.sentence ? <div data-testid="dp-year-end-hours-line" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>{snap.hoursGiven.sentence}</div>
             : rc.includeHours ? <div data-testid="dp-year-end-hours-none" style={{ fontSize: 11.5, color: T.ink3, marginTop: 6 }}>No volunteer hours in {snap.taxYear} on {snap.household ? "their records" : "their record"}, so no hours line was added.</div> : null}
           <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>

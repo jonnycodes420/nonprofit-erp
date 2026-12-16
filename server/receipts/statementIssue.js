@@ -76,15 +76,19 @@ function make(ctx) {
       ...block,   // RECEIPTS-1: the donor's own address, "" when none
       taxYear: year,
       // civil dates formatted from their own Y/M/D — never round-tripped through new Date()
-      lineItems: entry.lines.map(l => ({
+      lineItems: entry.lines.map(l => (l.kind === "property" ? {   // YEAREND-1b: described, and no value is stored either
+        date: l.date ? orgTime.formatCivil(l.date) : "", kind: l.kind, description: l.description, ...(l.stock ? { stock: l.stock } : {}), ...(l.partReturned ? { partReturned: true } : {}),
+        ...(l.goodsCents > 0 ? { goods: l.goods, goodsValue: toDollars(l.goodsCents) } : {}), ...(l.giver ? { giver: l.giver } : {}),
+      } : {
         date: l.date ? orgTime.formatCivil(l.date) : "", amount: toDollars(l.amountCents), deductibleAmount: toDollars(l.deductibleCents),
         paymentMethod: methods.methodValue(l.paymentMethod) || "", kind: l.kind,
         ...(l.ofDate ? { ofDate: orgTime.formatCivil(l.ofDate) } : {}),
         ...(l.goodsCents > 0 ? { goods: l.goods, goodsValue: toDollars(l.goodsCents), goodsTakenOff: l.goodsTakenOff } : {}),
         ...(l.giver ? { giver: l.giver } : {}),
       })),
-      ...(entry.household ? { members: entry.people.map(p => ({ name: p.name, totalAmount: toDollars(p.totalCents), gifts: p.gifts })) } : {}),
+      ...(entry.household ? { members: entry.people.map(p => ({ name: p.name, totalAmount: toDollars(p.totalCents), gifts: p.gifts, ...(p.property ? { property: p.property } : {}) })) } : {}),
       totalAmount: toDollars(entry.totalCents), totalDeductible: toDollars(entry.deductibleCents),
+      ...(entry.property ? { noValueSentence: require("./receiptParts").NO_VALUE_SENTENCE } : {}),
       yourYear,
       ...(hoursGiven ? { hoursGiven } : {}),
       ...(replaces ? { replaces, replacesSent } : {}),

@@ -8,7 +8,8 @@
 //   each giver named, addressed to the primary member.
 // LEFT OUT, each with its reason (REASONS): erased (counted, never named), marked deceased (a family's statement is
 //   made from the profile), the holding record for gifts that came with no name, refunded in full, or nothing but
-//   credits, lost disputes or samples. People in Trash are in no list and no total, as everywhere.
+//   credits, lost disputes or samples. And one who gave property nobody described waits until it is (YEAREND-1b): a
+//   statement describes property and never values it, as a receipt does. People in Trash are in no list and no total, as everywhere.
 // A gift marked anonymous by someone on file is on their own statement: it is a private paper to the giver.
 // A gift dated later this year (scheduled) is on the statement, since it is a gift of that year, and the statement
 //   can't go out before its day (`holdUntil`).
@@ -19,6 +20,8 @@ const { add, yearGifts, refundParents } = require("../../shared/numbers/statemen
 
 const cents = v => toCents(String(v ?? "0")) ?? 0;
 const day = d => (d ? String(d).slice(0, 10) : "");
+
+const isGift = l => l.kind === "gift" || l.kind === "property";
 
 const PERSON_COLS = `d.id, d.name, d.email, d.kind, d.deceased, d.household_id, d.address, d.address2, d.city, d.state, d.zip, d.erased_at, d.deleted_at`;
 
@@ -51,6 +54,7 @@ const REASONS = {
   lost_dispute: "Their only gift was lost to a card dispute, so the money went back.",
   credits_only: "Only soft or matching credits. Those are recognition, not money they gave.",
   sample: "Only sample gifts, which are not real.",
+  no_description: "Gave property with no description, and a statement says what it was, never its value. Add a Description of property to the gift, then make the statements again.",
   zero: "Only $0 gifts, so there is nothing to state.",
 };
 
@@ -71,9 +75,11 @@ function assemble({ people, gifts, refunded, households, today, combine = true }
     if (!mine.length) continue;
     const why = personReason(d);
     const ST = statementLines(mine, { year: true, refunded });
-    const out = r => leftOut.push({ donorId: d.id, name: r === "erased" ? null : d.name, reason: r, cents: ST.totalCents, gifts: ST.lines.filter(l => l.kind === "gift").length });
+    const property = new Set(ST.propertyIds);   // what is left out is money in the books, property at the value on file
+    const out = r => leftOut.push({ donorId: d.id, name: r === "erased" ? null : d.name, reason: r, cents: ST.totalCents + add(mine, g => (property.has(g.id) ? cents(g.amount) : 0)), gifts: ST.lines.filter(isGift).length });
     if (why) { out(why); continue; }
-    if (!(ST.totalCents > 0)) { out(emptyReason(mine, refunded)); continue; }
+    if (ST.lines.some(l => l.kind === "property" && !l.description)) { out("no_description"); continue; }
+    if (!(ST.totalCents > 0) && !ST.lines.some(l => l.kind === "property")) { out(emptyReason(mine, refunded)); continue; }
     able.push({ d, ST, gifts: mine });
   }
   const groups = new Map();
@@ -109,13 +115,13 @@ function entryOf(group, hh, today) {
     household: hh ? { id: hh.id, name: hh.name, primaryId: hh.primary_donor_id || null } : null,
     donorId: hh && group.some(p => p.d.id === hh.primary_donor_id) ? hh.primary_donor_id : group[0].d.id,
     name: hh ? hh.name : group[0].d.name,
-    people: group.map(p => ({ id: p.d.id, name: p.d.name, totalCents: p.ST.totalCents, deductibleCents: p.ST.deductibleCents, gifts: p.ST.lines.filter(l => l.kind === "gift").length })),
+    people: group.map(p => ({ id: p.d.id, name: p.d.name, totalCents: p.ST.totalCents, deductibleCents: p.ST.deductibleCents, gifts: p.ST.lines.filter(isGift).length, property: p.ST.lines.filter(l => l.kind === "property").length })),
     emailTo: to ? { donorId: to.d.id, name: to.d.name, email: emailOf(to.d) } : null,
     mailable: !!post,
     lines, totalCents: add(lines, l => l.amountCents), deductibleCents: add(lines, l => l.deductibleCents),
-    giftCount: lines.filter(l => l.kind === "gift").length,
+    giftCount: lines.filter(isGift).length,
     holdUntil: today && last > today ? last : null,
-    property: allGifts.filter(g => require("./receiptParts").isNonCashGift(g)).length,
+    property: lines.filter(l => l.kind === "property").length, propertyIds: group.flatMap(p => p.ST.propertyIds),
     // a gift names its campaign by id, or (an older one) by the campaign's name
     campaigns: [...new Set(allGifts.filter(g => cents(g.amount) > 0 && !offStatement(g)).map(g => g.campaign_id || (g.campaign ? `name:${String(g.campaign).trim().toLowerCase()}` : null)).filter(Boolean))],
   };
@@ -186,6 +192,8 @@ async function planHousehold(query, orgId, householdId, year, { today, asked = f
   const gifts = people.length ? await yearGifts(query, orgId, year, people.map(p => p.id)) : [];
   const refunded = await refundParents(query, orgId, year, gifts);
   const r = assemble({ people, gifts, refunded, households: new Map([[hh.id, hh]]), today });
+  const bare = asked && r.leftOut.find(x => x.reason === "no_description");   // asked for by hand: nobody is dropped from it in silence
+  if (bare) return { reason: bare.reason, sentence: `${bare.name}: ${REASONS.no_description}`, household: hh };
   const whole = r.entries.find(e => e.household);
   if (whole) return { entry: whole, household: hh };
   if (asked && r.entries.length) {

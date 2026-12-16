@@ -9,7 +9,7 @@ const { MONEY, GIFT } = require("./money");
 const { POSTED } = require("./ledgerStatus");
 
 const COLS = `g.id, g.donor_id, g.date, g.amount, g.type, g.payment_method, g.deductible_amount, g.quid_pro_quo_desc, g.quid_pro_quo_value,
-  g.refund_of, g.refunded_in_full, g.is_sample, g.dispute_status, g.scheduled_on, g.campaign_id, g.campaign, g.notes, g.property_description`;
+  g.refund_of, g.refunded_in_full, g.is_sample, g.dispute_status, g.scheduled_on, g.campaign_id, g.campaign, g.notes, g.property_description, g.stock_shares, g.stock_ticker`;
 const days = year => [`${year}-01-01`, `${year}-12-31`];
 // `pick` of each, added up (whole cents, or people).
 const add = (list, pick) => list.reduce((n, x) => n + (pick(x) || 0), 0);

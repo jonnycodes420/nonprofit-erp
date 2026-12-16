@@ -130,7 +130,9 @@ function draw(doc, snapshot, { logos = null } = {}) {
 function lineNote(item) {
   const bits = [];
   if (item.kind === "refund") bits.push(item.ofDate ? `Refund of the gift of ${item.ofDate}` : "Refund");
-  if (item.goodsValue > 0) bits.push(item.goodsTakenOff
+  if (item.partReturned) bits.push("Part of it was returned");
+  if (item.kind === "property" && item.goodsValue > 0) bits.push(`You received ${item.goods} worth ${fmtD(item.goodsValue)} for it`);
+  else if (item.goodsValue > 0) bits.push(item.goodsTakenOff
     ? `You received ${item.goods} worth ${fmtD(item.goodsValue)}, which is not deductible`
     : `The gift part of a payment; you also received ${item.goods} worth ${fmtD(item.goodsValue)}, which is not in this amount`);
   return bits.join(". ");
@@ -138,6 +140,8 @@ function lineNote(item) {
 
 function statementBody(doc, snapshot, y, { PW, room, para }) {
   const items = snapshot.lineItems || [];
+  // YEAREND-1b: property is described and has no figure, as on its receipt; the totals are the gifts of money.
+  const property = items.some(i => i.kind === "property"), money = items.some(i => i.kind !== "property");
   const split = items.some(i => Math.round((i.amount || 0) * 100) !== Math.round((i.deductibleAmount || 0) * 100));
   const X = { method: 160, amount: split ? PW - 250 : PW - 150, ded: PW - 150 };
   const methodW = X.amount - X.method - 8;
@@ -156,7 +160,8 @@ function statementBody(doc, snapshot, y, { PW, room, para }) {
   doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text(`Tax Year ${snapshot.taxYear} Giving Summary`, 50, y); y += 18;
   y = heads(y);
   items.forEach((item, i) => {
-    const method = item.kind === "refund" ? "Refund" : (item.paymentMethod || "Not set");
+    const given = item.kind === "property";
+    const method = given ? `Property: ${item.description}${item.stock ? ` (${item.stock})` : ""}` : item.kind === "refund" ? "Refund" : (item.paymentMethod || "Not set");
     const what = item.giver ? `${item.giver} · ${method}` : method;   // FLOWS-11: a household's statement names each giver
     const note = lineNote(item);
     doc.font("Helvetica").fontSize(8);
@@ -168,15 +173,16 @@ function statementBody(doc, snapshot, y, { PW, room, para }) {
     doc.font("Helvetica").fontSize(8).fillColor(INK).text(item.date, 58, y + 5, { width: X.method - 62 });
     doc.fillColor(INK3).text(what, X.method, y + 5, { width: methodW });
     if (note) doc.fontSize(7).text(note, X.method, y + 5 + whatH + 1, { width: methodW });
-    doc.font("Helvetica-Bold").fontSize(8).fillColor(item.amount < 0 ? INK : GREEN).text(fmtD(item.amount), X.amount, y + 5, { width: 92, align: "right" });
-    if (split) doc.font("Helvetica").fillColor(INK).text(fmtD(item.deductibleAmount), X.ded, y + 5, { width: 92, align: "right" });
+    if (given) doc.fontSize(7).text("No value stated", X.amount, y + 5, { width: 92, align: "right" });
+    else doc.font("Helvetica-Bold").fontSize(8).fillColor(item.amount < 0 ? INK : GREEN).text(fmtD(item.amount), X.amount, y + 5, { width: 92, align: "right" });
+    if (split && !given) doc.font("Helvetica").fillColor(INK).text(fmtD(item.deductibleAmount), X.ded, y + 5, { width: 92, align: "right" });
     y += h;
   });
   y = room(y + 10, 60);
   doc.moveTo(50, y).lineTo(PW - 50, y).strokeColor("#e5e7eb").lineWidth(0.5).stroke(); y += 12;
   // FLOWS-11: a household's statement says what each member gave, and the total is theirs combined.
   if (Array.isArray(snapshot.members) && snapshot.members.length) {
-    y = para(snapshot.members.map(m => `${m.name} gave ${fmtD(m.totalAmount)}`).join("; ") + `. Together, ${fmtD(snapshot.totalAmount)}.`, y);
+    y = para(snapshot.members.map(m => (m.property && !m.totalAmount ? `${m.name} gave property` : `${m.name} gave ${fmtD(m.totalAmount)}${m.property ? " and property" : ""}`)).join("; ") + (money ? `. Together, ${fmtD(snapshot.totalAmount)}${property ? " in gifts of money" : ""}.` : "."), y);
   }
   const total = (words, n, size) => {
     doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text(words, 50, y);
@@ -187,10 +193,11 @@ function statementBody(doc, snapshot, y, { PW, room, para }) {
   // COMMS-2 — when some of what was given bought something (a ticket's
   // fair market value), the statement says both numbers.
   const differ = snapshot.totalAmount != null && Math.round(snapshot.totalAmount * 100) !== Math.round(snapshot.totalDeductible * 100);
-  if (differ) total(`Total given in ${snapshot.taxYear}`, snapshot.totalAmount, 11);
-  total("Total tax-deductible contributions", snapshot.totalDeductible, 13);
+  if (money && differ) total(`Total given in ${snapshot.taxYear}`, snapshot.totalAmount, 11);
+  if (money) total("Total tax-deductible contributions", snapshot.totalDeductible, 13);
   y += 2;
   if (differ) y = para("The difference is the value of goods or services you received, shown beside each gift.", y, { color: INK3, after: 8 });
+  if (property) y = para(`${money ? "The totals are your gifts of money. " : ""}${snapshot.noValueSentence}`, y, { after: 8 });
   y = para(goodsSentence(items), y, { after: 16 });
   // COMMS-2 §3 — YOUR YEAR WITH US. Not money, and never part of a total:
   // the hours they gave and the events they came to. The org can turn it off.
@@ -210,7 +217,7 @@ function statementBody(doc, snapshot, y, { PW, room, para }) {
 // recorded what was received, so it keeps the words it was issued with.
 function goodsSentence(items) {
   if (items.length && items.every(i => i.kind === undefined)) return "No goods or services were provided in exchange for these contributions, unless otherwise noted on the individual gift receipt for a specific contribution.";
-  const n = items.filter(i => i.goodsValue > 0).length, gifts = items.filter(i => i.kind === "gift").length;
+  const n = items.filter(i => i.goodsValue > 0).length, gifts = items.filter(i => i.kind === "gift" || i.kind === "property").length;
   if (!n) return "No goods or services were provided in exchange for these contributions.";
   if (n === gifts) return `Goods or services were provided in exchange for ${n === 1 ? "this contribution, with its value" : "these contributions, with their value"} shown beside ${n === 1 ? "it" : "each"}.`;
   return `Goods or services were provided in exchange for ${n === 1 ? "one" : n} of these contributions, with ${n === 1 ? "its" : "their"} value shown beside ${n === 1 ? "it" : "each"}. No goods or services were provided in exchange for the others.`;

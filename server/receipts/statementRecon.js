@@ -25,10 +25,12 @@ const WORDS = {
   lost_dispute: (c, n) => `${usd(c)} in ${gifts(n)} lost to a card dispute: still on file as a gift, never on a statement.`,
   nothing_left: (c, n) => `${usd(c)} in ${gifts(n)} from people with nothing left to state after refunds.`,
   credit: (c, n) => `${usd(c)} in ${gifts(n)} tied to a soft or matching credit: recognition, not on a statement.`,
+  property: (c, n) => `${usd(c)} in ${gifts(n)} of property: in your totals at the value on file, described on the statements with no value.`,
+  no_description: (c, n) => `${usd(c)} in ${gifts(n)} from people whose gift of property has no description yet: their statements wait for it.`,
   scheduled: (c, n) => `${usd(-c)} in ${gifts(n)} dated later this year: on the statements, and in your totals from ${n === 1 ? "its" : "their"} day. ${n === 1 ? "That statement waits" : "Those statements wait"} until then to go out.`,
   not_chosen: (c, n) => `${usd(c)} in ${gifts(n)} from people who are not in this list.`,
 };
-const ORDER = ["erased", "no_name", "deceased", "nothing_left", "lost_dispute", "sample", "credit", "scheduled", "not_chosen"];
+const ORDER = ["erased", "no_name", "deceased", "no_description", "nothing_left", "property", "lost_dispute", "sample", "credit", "scheduled", "not_chosen"];
 
 // `plan` is planYear's; `shownCents` the sum of the statements on the screen (the run's own papers), which can be behind
 // the gifts as they are now. Returns the figures in cents and the sentences between them.
@@ -36,8 +38,8 @@ async function reconcile(query, orgId, plan, { today, shownCents = null } = {}) 
   const { year } = plan, from = `${year}-01-01`, to = `${year}-12-31`;
   const on = new Map();   // gift id -> cents on a statement in this list
   for (const e of plan.entries) for (const l of e.lines) on.set(l.id, l.amountCents);
-  const elsewhere = new Set();
-  for (const e of plan.all) if (!plan.entries.includes(e)) for (const l of e.lines) elsewhere.add(l.id);
+  const elsewhere = new Set(), property = new Set(plan.entries.flatMap(e => e.propertyIds));
+  for (const e of plan.all) if (!plan.entries.includes(e)) for (const id of [...e.lines.map(l => l.id), ...e.propertyIds]) elsewhere.add(id);
   const left = new Map(plan.leftOut.map(x => [x.donorId, x.reason]));
   const rows = await bookRows(query, orgId, year);
   const diff = new Map(), credits = { n: 0, cents: 0 }, waiting = { n: 0, cents: 0 };
@@ -50,8 +52,8 @@ async function reconcile(query, orgId, plan, { today, shownCents = null } = {}) 
     if (counts && r.posted === true) posted += c; else if (counts && c) { waiting.n++; waiting.cents += c; }
     if (offStatement(r) === "credit" && !r.trashed) { credits.n++; credits.cents += c; }
     if (g === s) continue;
-    const why = s && !g ? "scheduled" : elsewhere.has(r.id) ? "not_chosen"
-      : ["erased", "no_name", "deceased"].includes(left.get(r.donor_id)) ? left.get(r.donor_id)
+    const why = s && !g ? "scheduled" : elsewhere.has(r.id) ? "not_chosen" : property.has(r.id) ? "property"
+      : ["erased", "no_name", "deceased", "no_description"].includes(left.get(r.donor_id)) ? left.get(r.donor_id)
       : offStatement(r) || (left.has(r.donor_id) ? "nothing_left" : "credit");
     const d = diff.get(why) || { n: 0, cents: 0 };
     d.n++; d.cents += g - s; diff.set(why, d);
