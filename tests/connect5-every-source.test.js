@@ -21,11 +21,11 @@
 const http = require("http");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
-const { testNow } = require("./clock");
+const { testNow, dayOffset } = require("./clock");
 const { PROVIDERS, handler } = require("./connect5/providers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
-const back = n => new Date(testNow() - n * 86400000).toISOString().slice(0, 10);
+const back = n => dayOffset(-n, testNow(), "UTC");   // the org's own day: every org here keeps UTC
 const world = Object.fromEntries(Object.keys(PROVIDERS).map(k => [k, { list: [], deny: false }]));
 const seen = [];
 const TABLES = ["merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
@@ -184,7 +184,7 @@ async function matchAll() {
   };
   const one = await run("each", false), all = await run("all", true);
   ok("§8 the preview lists every one that looks alike, with the gift to open", all.pv.ask && all.pv.ask.count === 5 && all.pv.ask.rows.length === 5 && all.pv.ask.rows.every(r => r.key && r.giftId && r.donorId), all.pv.ask);
-  ok("§8 one press matches four, adds the one set to Two gifts, and leaves nothing to ask", all.im && all.im.matched === 4 && all.im.matchedAdded === 1 && all.left === 0, JSON.stringify(all.im).slice(0, 400));
+  ok("§8 one press matches four, adds the one set to Two gifts, and leaves nothing to ask", all.im && all.im.matched === 4 && all.im.matchedAdded === 1 && all.im.giftsCreated === 3 && all.left === 0, JSON.stringify(all.im).slice(0, 400));
   ok("§8 the gifts are exactly those of answering one at a time", one.left === 0 && JSON.stringify(one.rows) === JSON.stringify(all.rows), { one: one.rows, all: all.rows });
   const r = await assertSurfacesAgree(all.o.org, { token: all.o.tok, soft: true, label: "after Match them all" });
   ok("§8 every screen agrees on the money", r.ok, r.diffs.slice(0, 4));

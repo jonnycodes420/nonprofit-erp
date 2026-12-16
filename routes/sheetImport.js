@@ -581,7 +581,7 @@ async function buildUnderstanding(req, body, opts = {}) {
   // IMPORT-13: what the org already holds (a gift ID resent, twins, a refund's gift) decides what this file adds
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
   await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, answers: body.answers || {}, timeZone: (tz || {}).timezone });
-  await require("../server/connections/sameGiftFile").askInPlan({ query }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
+  await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
   await require("../server/imports/softCreditsHeld").placeHeldSoftCredits({ query }, { orgId, u, idOf });   // HONOR-1: a soft credit finds its gift in Steward
   // TRUST-3 item 5: the deposit question asks about the gifts that will be written, read after every step that
   // holds gifts back (someone deleted, a gift Steward already has), and is not asked when none are left.

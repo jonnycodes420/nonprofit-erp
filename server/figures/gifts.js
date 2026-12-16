@@ -332,17 +332,6 @@ module.exports = [
       };
     },
   },
-  // CONNECT-5: the gifts on Xero's card, the same rows its Pending list is drawn from.
-  "xero-pending": {
-    label: "Waiting to go to Xero",
-    measure: () => "sum",
-    params: { since: "date:required" },
-    sentence: (p, dd) => `Every gift dated on or after ${dd(p.since)} that has not been sent to Xero. Real money only: never a sample, a refund, stock or in-kind.`,
-    sql: (orgId, p) => {
-      const q = require("../finance/xeroSync").pendingRowsSql(orgId, p.since);
-      return { sql: `SELECT x.id, 'gift' AS type, x.donor_id, x.donor_name AS name, x.date, x.amount, COALESCE(x.fund_name, 'Unrestricted') AS detail FROM (${q.sql}) x`, args: q.args };
-    },
-  },
   // QBO-IN · EVERY NUMBER ON THE QUICKBOOKS READ'S REVIEW SCREEN. The rows
   // are the run's own lines (qboRead.js wrote them when it read), so a count
   // and the lines behind it are one table. `bucket` "donation" is every line

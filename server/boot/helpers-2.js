@@ -224,7 +224,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
       const pressed = isBackfill && sourceConfig(source).importApproved;
       if (pressed && pressed.match) {
         const m = await require("../connections/sameGiftAnswers").matchAll(__boot.ctx, { orgId, sourceId, ...pressed.match, who: { id: pressed.by, name: pressed.byName || actorName } });
-        Object.assign(summary, { matched: m.matched, matchedAdded: m.added, duplicateQuestions: Math.max(0, summary.duplicateQuestions - m.matched - m.added) });
+        Object.assign(summary, { matched: m.matched, matchedAdded: m.added, giftsCreated: summary.giftsCreated + m.added, centsCreated: summary.centsCreated + m.addedCents, duplicateQuestions: Math.max(0, summary.duplicateQuestions - m.matched - m.added) });
       }
       const runId = await recordSourceRun(orgId, source, summary, { actorId, actorName, day });
       if (newGiftIds.length) {
@@ -1395,4 +1395,4 @@ function applyReceiptTokens(str, org, donor) {
 }
 // SPLIT-2 end
 
-__share({ syncSource, previewSource, noteSkippedRow, writeSourceRow, resolveSourceDonor, recordSourceRun, classifySourceError, sourceErrorSentence, queueThankYouDraft, processPledgeInstallmentReminders, onPledgeSettled, healthBody, statusCheckOnce, dpaViewer, _titleCaseWord, displayNameCase, orgOwns, orgPlanTier, requireCrm, recordMove, recordAutoMove, autoLapseOrg, unlapseHeldByPledge, recalcDonorSummary, writeAuditLog, mfaVerifyForUser, inviteeDisplayName, round2, pledgeStatusFor, pledgeDisplayStatus, recalcPledgePayment, allocateReceiptNumber, applyReceiptTokens });
+__share({ loadGivingSource, syncSource, previewSource, noteSkippedRow, writeSourceRow, resolveSourceDonor, recordSourceRun, classifySourceError, sourceErrorSentence, queueThankYouDraft, processPledgeInstallmentReminders, onPledgeSettled, healthBody, statusCheckOnce, dpaViewer, _titleCaseWord, displayNameCase, orgOwns, orgPlanTier, requireCrm, recordMove, recordAutoMove, autoLapseOrg, unlapseHeldByPledge, recalcDonorSummary, writeAuditLog, mfaVerifyForUser, inviteeDisplayName, round2, pledgeStatusFor, pledgeDisplayStatus, recalcPledgePayment, allocateReceiptNumber, applyReceiptTokens });

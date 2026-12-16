@@ -80,9 +80,9 @@ export function UnavailableLine({ card, canPress }) {
 
 // HONEST-2 item 1: a surface outside Connections that names a connection's state (Finance's Money in,
 // the Stripe payments panel) shows the card's own flow word, never a "Connected" of its own.
-export function FlowWord({ kind = null, provider = null, fallback = "", style, testid = "flow-word" }) {
+export function FlowWord({ kind = null, provider = null, fallback = "", style, testid = "flow-word", version = 0 }) {
   const [card, setCard] = useState(undefined);
-  useEffect(() => { apiFetch("/connections").then(r => setCard((r.cards || []).find(c => (kind ? c.kind === kind : c.provider === provider)) || null)).catch(() => setCard(null)); }, [kind, provider]);
+  useEffect(() => { apiFetch("/connections").then(r => setCard((r.cards || []).find(c => (kind ? c.kind === kind : c.provider === provider)) || null)).catch(() => setCard(null)); }, [kind, provider, version]);   // CONNECT-5: `version` moves when what is around it was read again
   // HONEST-3 item 1: the card's one badge (server/connections/checks.js), the same words as Settings.
   const word = card && card.badge ? card.badge.words : card && card.flow ? card.flow.label : fallback;
   if (!word) return null;

@@ -1160,7 +1160,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       {c.kind === "own_stripe" && !c.connected && paymentsPanel}
       {/* CONNECT-5: a donation through the pages that looks like a gift already here is answered on this card. */}
       {c.kind === "own_stripe" && <SameGiftList door="stripe" disabled={isReadOnly || !isAdmin} version={rev} onAnswered={reloadCards} />}
-      <ConnectionsView key={nonce} version={rev} onPart={part => (part === "history" ? setHistoryForm(n => n + 1) : onConnectStripe && onConnectStripe())} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
+      <ConnectionsView key={"view" + nonce} version={rev} onPart={part => (part === "history" ? setHistoryForm(n => n + 1) : onConnectStripe && onConnectStripe())} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
         mappings={c.kind === "bookkeeping" ? "books" : c.kind === "pos" ? "pos" : null} />
       {c.kind === "own_stripe" && c.connected && paymentsPanel}
       {c.kind === "source" && giving(null)}

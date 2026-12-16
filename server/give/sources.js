@@ -512,7 +512,8 @@ function verifyBeforeSaving(provider) {
 // CONNECT-5: asked by a source, a file or the giving pages; the list and both answers are server/connections/sameGiftAnswers.js.
 const SAME_GIFT = require("../connections/sameGiftAnswers");
 app.get("/giving-sources/duplicates", requireAuth, wrap(async (req, res) => {
-  res.json({ questions: await SAME_GIFT.listQuestions(query, req.user.orgId) });
+  res.json({ questions: await SAME_GIFT.listQuestions(query, req.user.orgId,
+    await query("SELECT id, display_name, provider FROM giving_sources WHERE org_id=?", [req.user.orgId])) });
 }));
 const answerQuestion = how => wrap(async (req, res) => {
   const out = await SAME_GIFT.answer(ctx, { orgId: req.user.orgId, id: req.params.id, how, who: actor(req) });
@@ -819,6 +820,9 @@ app.post("/giving-sources/:id/import", requireAuth, requireAdmin, checkWriteAcce
     const first = await syncSource(orgId, s.id, opts);
     // A location read on its own: now the ordinary check, for the ones that were already being read.
     if (first.ok && state.read && state.read.length) await syncSource(orgId, s.id, opts);
+    // CONNECT-5: a source somebody just watched come in is checked now, not tonight. Until then its card said Moving
+    // while the header counted it as needing someone ("not checked yet").
+    if (first.ok) await require("../connections/checks").checkOrg({ query, run, orgTz, orgToday, orgTime }, orgId).catch(e => console.error("[connection-checks]", orgId, e.message));
     return first;
   })();
   work.catch(e => console.error(`[giving-source] import org=${orgId}:`, e.message));

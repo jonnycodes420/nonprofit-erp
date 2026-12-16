@@ -61,7 +61,7 @@ async function writeFileQuestions(run, orgId, importId, who, list) {
 // ── THE SPREADSHEET READER'S PLAN (routes/sheetImport.js) ────────────────────────────────────────────────────────
 // Called after knownGifts.js: every gift row still to be written is matched. A match leaves the plan's gifts for its
 // set-aside list, with the sentence, and is kept on u.sameGift for the write. A refund of it in the file goes with it.
-async function askInPlan({ query }, { orgId, u, idOf, day }) {
+async function askInPlan({ query, moveAside }, { orgId, u, idOf, day }) {
   const people = new Map(u.people.map(p => [p.key, p]));
   const gifts = u.gifts.filter(g => g.kind === "gift" && !g.alreadyHere && g.date && g.cents > 0);
   const rows = gifts.map(g => ({ donorId: idOf(g.personKey), donorEmail: (people.get(g.personKey) || {}).email || null, donorName: g.who,
@@ -74,7 +74,7 @@ async function askInPlan({ query }, { orgId, u, idOf, day }) {
     why.set(gifts[i], m);
     if (!m.settled) u.sameGift.push({ ...m, row: gifts[i], amountCents: gifts[i].cents, occurredAt: rows[i].occurredAt, donorEmail: rows[i].donorEmail });
   }
-  require("../imports/knownGifts").moveAside(u, [...why.keys()], g => { const m = why.get(g); return m.settled ? { reason: m.reason }
+  moveAside(u, [...why.keys()], g => { const m = why.get(g); return m.settled ? { reason: m.reason }
     : { reason: `${m.sentence.replace(/\.$/, "")}. Steward asks before adding it`, sameGift: { giftId: m.gift.id, sentence: m.sentence } }; });
   const asked = new Map([...why.keys()].map(g => [g.rowId, g]));
   const going = (u.refunds || []).filter(r => asked.has(r.refundOf));
@@ -105,7 +105,7 @@ async function writePlan({ run }, { orgId, u, importId, who, argsOf }) {
 // ── THE COLUMN-MAPPED DOORS (server/imports/combined.js, server/imports/gifts.js) ────────────────────────────────
 // `gifts` is the door's own list, changed in place: a row that looks like a gift already here leaves it, counted on the
 // import's ledger as "same_gift_asked" (or "same_gift_answered" when she has said so before). -> what to ask, for writeRows.
-async function takeOut(query, { orgId, importId, gifts, day, ledger, nameOf }) {
+async function takeOut(query, { orgId, importId, gifts, day, ledger }) {
   if (!importId || !gifts.length) return [];
   const rows = gifts.map(g => ({ donorId: g.donorId, donorEmail: null, donorName: null, amountCents: Math.round(g.amount * 100), occurredAt: g.date, externalId: g.externalId || null }));
   const found = await matchFileRows(query, orgId, rows, { day, importId }), asked = [], keep = [];
@@ -113,10 +113,12 @@ async function takeOut(query, { orgId, importId, gifts, day, ledger, nameOf }) {
     const m = found.get(i);
     if (!m) return keep.push(g);
     ledger.skipped(m.settled === "same_gift" ? "same_gift_answered" : "same_gift_asked", g.amount);
-    if (!m.settled) asked.push({ ...m, row: g, amountCents: rows[i].amountCents, occurredAt: g.date, who: nameOf(g.donorId) });
+    if (!m.settled) asked.push({ ...m, row: g, amountCents: rows[i].amountCents, occurredAt: g.date });
   });
   gifts.splice(0, gifts.length, ...keep);
-  return asked;
+  if (!asked.length) return asked;
+  const names = new Map((await query("SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, asked.map(x => x.row.donorId)])).map(d => [d.id, d.name]));
+  return asked.map(x => ({ ...x, who: names.get(x.row.donorId) || null }));
 }
 const writeRows = (run, { orgId, importId, who, asked, fundOf }) => writeFileQuestions(run, orgId, importId, who, asked.map(x => ({ ...x,
   candidate: { donorName: x.who, args: { donorId: x.row.donorId, amount: x.row.amount, date: x.row.date, type: x.row.type || "cash", campaign: x.row.campaign || "", notes: x.row.notes || "",

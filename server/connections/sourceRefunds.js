@@ -18,6 +18,12 @@
 // person undid stays counted in `recorded`, so the next check does not record it again.
 "use strict";
 const CORE = require("../donors/refundCore");
+const { sumDollars } = require("../money/cents");
+const { centsOf } = require("../../shared/numbers/money");
+
+// Is a gift on the books? The books are Money's, so Money hands over the answer (server/boot/steps-4.js).
+const books = { giftPosted: null };
+const registerBooks = b => Object.assign(books, b);
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const whole = v => (Number.isInteger(v) && v > 0 ? v : 0);
@@ -54,7 +60,8 @@ function refundSteps(had, group, giftCents, paymentId, provider) {
   const was = state.by[provider] || {}, st = { refunds: { ...(was.refunds || {}) }, total: was.total || 0 };
   state.by[provider] = st;
   const steps = [];
-  let sum = Object.values(st.refunds).reduce((n, c) => n + c, 0);
+  let sum = 0;
+  for (const c of Object.values(st.refunds)) sum += c;
   const take = (key, upTo, cents, on) => {
     const c = Math.min(cents, upTo - state.recorded, giftCents - state.recorded);
     if (c > 0) { steps.push({ key, cents: c, on }); state.recorded += c; }
@@ -86,7 +93,7 @@ async function previewRefunds(query, orgId, provider, groups, externalKey, bring
   const ids = [...groups.keys()].filter(id => saysAnything(groups.get(id)));
   const gifts = await giftsByKey(query, orgId, ids.map(id => externalKey(provider, id)));
   for (const id of ids) {
-    const g = gifts.get(externalKey(provider, id)), cents = g ? Number(g.cents) : bringing.get(id);
+    const g = gifts.get(externalKey(provider, id)), cents = g ? centsOf(g) : bringing.get(id);
     if (!cents) continue;
     for (const s of refundSteps(g ? parse(g.source_refunds) : null, groups.get(id), cents, id, provider).steps) { out.count++; out.cents += s.cents; }
   }
@@ -105,16 +112,16 @@ async function refundGift(ctx, { orgId, giftId, paymentId, group, provider, labe
     if (!(giftCents > 0)) return out;
     const had = parse(g.source_refunds);
     const { steps, state } = refundSteps(had, group, giftCents, paymentId, provider);
-    const [books] = await ctx.query("SELECT 1 AS posted FROM fin_transactions WHERE org_id=? AND gift_id=? LIMIT 1", [orgId, giftId]);
+    const onBooks = await books.giftPosted(ctx.query, orgId, giftId);
     for (const s of steps) {
       const rows = await ctx.query("SELECT id, amount, external_id FROM gifts WHERE org_id=? AND refund_of=?", [orgId, giftId]);
-      const already = rows.reduce((n, r) => n - CORE.toC(r.amount), 0);
+      const already = -sumDollars(rows.map(r => r.amount));
       const hers = rows.find(r => !r.external_id && !state.claimed.includes(r.id) && -CORE.toC(r.amount) === s.cents);
       if (hers) { state.claimed.push(hers.id); continue; }
       const left = giftCents - already, cents = Math.min(s.cents, left);
       if (cents <= 0) continue;
       const w = await CORE.writeRefund(ctx, { orgId, g, cents, left, day: s.on || day, today: day, reason: `Given back in ${label}`, who,
-        externalId: `${provider}:refund:${s.key}`, post: !!books });
+        externalId: `${provider}:refund:${s.key}`, post: onBooks });
       if (!w.duplicate) { out.recorded.push({ refundId: w.refundId, cents }); out.cents += cents; }
     }
     if (JSON.stringify(state) !== JSON.stringify(had)) await ctx.run("UPDATE gifts SET source_refunds=?::jsonb WHERE id=? AND org_id=?", [JSON.stringify(state), giftId, orgId]);
@@ -140,7 +147,7 @@ async function applySourceRefunds(ctx, { orgId, source, groups, externalKey, who
       out.held++;
       continue;
     }
-    if (!gift || !refundSteps(parse(gift.source_refunds), group, Number(gift.cents), id, source.provider).steps.length) continue;
+    if (!gift || !refundSteps(parse(gift.source_refunds), group, centsOf(gift), id, source.provider).steps.length) continue;
     // One refund the database refuses never stops the read: it is listed, and tried again at the next one.
     try {
       const r = await refundGift(ctx, { orgId, giftId: gift.id, paymentId: id, group, provider: source.provider, label: source.display_name || source.provider, who, day });
@@ -154,4 +161,4 @@ async function applySourceRefunds(ctx, { orgId, source, groups, externalKey, who
   return out;
 }
 
-module.exports = { addRefund, collectRefunds, mergeGroups, saysAnything, refundSteps, previewRefunds, refundGift, applySourceRefunds };
+module.exports = { registerBooks, addRefund, collectRefunds, mergeGroups, saysAnything, refundSteps, previewRefunds, refundGift, applySourceRefunds };

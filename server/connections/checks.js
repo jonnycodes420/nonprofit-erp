@@ -118,7 +118,7 @@ function reasonsOf(card, facts = {}) {
   return [...new Set(r)];
 }
 
-const READ_REASON = /^(not read since|never read|last check failed)/;
+const READ_REASON = /^(not read since|never read|last check failed|nothing (since|in) )/;   // CONNECT-5: and quiet, which is worked out again on every read
 const isFileCard = c => c.kind === "statements" || c.mode === "file";
 
 // HONEST-11 item 3 (fleet: Constant Contact and Xero read "Needs attention, connecting turned off" in the list and

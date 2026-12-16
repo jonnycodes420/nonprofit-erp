@@ -11,31 +11,6 @@ const { buildConnectionCards } = require("./cards");
 const { flowOf, summarize } = require("./status");
 const W = require("../../shared/connectionWords.js");   // HONEST-5: one word per connection
 
-// QuickBooks: what is waiting, what is stopping it, and whether anything has ever gone.
-// Pending is qboSync.pendingRowsSql, the same definition as the Pending list and its figure.
-async function qboFacts(query, orgId) {
-  const [c] = await query(
-    `SELECT * FROM bookkeeping_connections WHERE org_id=? AND vendor='quickbooks' AND status <> 'disconnected'`, [orgId]);
-  const [o] = await query("SELECT qbo_sync_enabled, qbo_auto_sync FROM orgs WHERE id=?", [orgId]);
-  if (!c || !o || o.qbo_sync_enabled !== true) return null;
-  const QS = require("../qbo/qboSync");
-  const map = QS.readMapping(c);
-  const since = QS.startDateOf(c, map);
-  const q = QS.pendingRowsSql(orgId, since);
-  const rows = await query(q.sql, q.args);
-  const gaps = await QS.mappingGaps(orgId, map);
-  const ever = await QS.sentSummary(orgId, "1900-01-01");
-  const [tzRow] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]);
-  return {
-    paused: require("../finance/qboPause").pausedOf(c, (tzRow && tzRow.timezone) || undefined),   // HONEST-4 item 2
-    autoSync: o.qbo_auto_sync === true,
-    pendingCount: rows.length, pendingCents: rows.reduce((t, r) => t + Number(r.cents || 0), 0),
-    gapFunds: gaps.ok ? [] : gaps.funds, noDeposit: !gaps.ok && gaps.depositAccount === false,
-    sentEver: ever.gifts > 0, lastSentAt: ever.lastAt,
-    figureSource: { key: "qbo-pending", params: { since } },
-  };
-}
-
 // Whether a provider can be connected on this deployment at all: its OAuth app is configured and
 // not held back. The same test as GET /oauth/status, so a card and its Connect button agree.
 async function oauthReadiness() {
@@ -60,16 +35,17 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   const today = deps.orgToday(await deps.orgTz(orgId));                // ORG_TZ_SEAM_OK
   const ready = await oauthReadiness();
   const needsQbo = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "quickbooks" && c.connected);
-  const qbo = needsQbo ? await qboFacts(deps.query, orgId) : null;
-  const [org] = await deps.query("SELECT org_kind, qbo_auto_sync FROM orgs WHERE id=?", [orgId]);
+  const [org] = await deps.query("SELECT org_kind, qbo_auto_sync, qbo_sync_enabled, xero_auto_sync, timezone FROM orgs WHERE id=?", [orgId]);
+  // What waits for the books and why: server/finance/booksFacts.js, for QuickBooks and Xero alike (CONNECT-5).
+  const BF = require("../finance/booksFacts");
+  const qbo = needsQbo ? await BF.qboFacts(deps.query, orgId, org) : null;
   const demo = require("../orgs/orgKind").isDemoOrg(org);   // HONEST-2 item 1: a demo's connections are examples
   const checks = skipChecks ? {} : await CK.recentChecks(deps.query, orgId, 3, { now });
   // HONEST-4 item 1: each card's proof (its last real activity, what moved in 30 days), from its own rows.
   const PF = require("./proof"), CF = require("./cardFacts");
   const act = await PF.realActivity(deps.query, orgId);
-  const xero = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "xero" && c.connected) ? await CF.xeroFacts(deps.query, orgId) : null;   // CONNECT-5
-  const [tzRow] = await deps.query("SELECT timezone FROM orgs WHERE id=?", [orgId]);
-  const tz = (tzRow && tzRow.timezone) || "America/New_York";
+  const xero = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "xero" && c.connected) ? await BF.xeroFacts(deps.query, orgId, org) : null;
+  const tz = (org && org.timezone) || "America/New_York";
   // CONNECT-5: Stripe's card is two halves. What the history half read last is the card's last too, when it is the later.
   const actOf = card => {
     const h = card.kind === "own_stripe" && act[(((card.parts || []).find(p => p.key === "history")) || {}).id], own = act[card.id] || null;
@@ -136,4 +112,4 @@ function headerOf(cards) {
   return { counts, ids, sentence: W.headerWords(counts), definitions: Object.fromEntries(W.BUCKETS.map(b => [b, W.BUCKET_WORDS[b].definition])) };
 }
 
-module.exports = { connectionsFor, qboFacts, oauthReadiness, wordOf, headerOf };
+module.exports = { connectionsFor, oauthReadiness, wordOf, headerOf };

@@ -236,10 +236,11 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
 - **Source de-duplication is provider plus the provider's id, namespaced** (`paypal:…`). Donor match is
   exact email, then the one person of that exact name with no email on file, else a new donor; fund is the
   source default or nothing. (BUILD-89S, CONNECT-2)
-- **A payment that looks like a gift already here is a question, never a second gift.** `findCrossSourceGift` is the
-  one match, for every source: same person (email or exact name), same cents, within two days, against any gift this
-  source did not bring in: typed by hand, from a file, Stripe or another source. "Same gift" puts the payment's id on
-  the gift that is here; "Two gifts" adds it. Both are answered on the source's tile. (BUILD-92, SQUARE-1)
+- **A payment that looks like a gift already here is a question, never a second gift.** `findSameGifts`
+  (`server/connections/sameGift.js`) is the one match, for every source, a file import and the gift form: same person
+  (record, email or exact name), same cents, within two days, against any gift this door did not bring in. "Same gift"
+  puts the payment's id on the gift that is here, and the gift counts as that source's; "Two gifts" adds it. "Match them
+  all" gives the same answer to each one listed, through the same function. (BUILD-92, SQUARE-1, CONNECT-5)
 - **A source's first read waits for Import.** `server/connections/firstRead.js` says what has never been read (all of
   it, or the Square locations added since). Until a person presses Import, a check writes nothing, whoever runs it;
   a source that isn't set up has not been read. The preview and the read share `planSourceRows`. (SQUARE-1)
@@ -250,8 +251,13 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   location and one year unless asked otherwise, so each chosen location and a start date are always named. (BUILD-95, SQUARE-1)
 - **A statement file is a preset on the one mapper, never a second importer** (`shared/sourcePresets.js`).
   A named non-gift movement is refused whichever sign it carries. (BUILD-89S)
-- **Source refunds are counted and named, not reversed.** A delete would be re-created by the next
-  sync. Full Stripe refunds do reverse; partials shrink the gift and its stamp. (BUILD-89S, FIX attribution)
+- **Money a source gave back reverses its own gift, once.** `server/connections/sourceRefunds.js` writes the same linked
+  negative row as "Record a refund" (`refundCore.js`), on the gift carrying the payment's id, matched gifts included.
+  `gifts.source_refunds` remembers what the provider has said, so it is never recorded twice, nor again after an Undo. (CONNECT-5)
+- **An adapter names its window and its missing step.** The first read names its start, a payment naming only a customer
+  has the customer read, and `notConfigured` / `PERMISSION` say what is left to do. (CONNECT-5)
+- **Every connection card has one shape** (`shared/connectionCard.js`, `server/connections/cardFacts.js`): Not set up, Set
+  up and the step that is missing, or Moving and its last count and day; and Disconnect, which says what it keeps. (CONNECT-5)
 - **Online money is idempotent in the database.** `uq_gifts_stripe_pi` + `INSERT … ON CONFLICT DO
   NOTHING RETURNING`, with side effects only if a row was reserved. (BUILD-27)
 - **Label money honestly.** "Recovered" is only what the failed-card workflow won back (re-engaged is

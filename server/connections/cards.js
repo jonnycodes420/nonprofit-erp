@@ -287,11 +287,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
         lastSent = x.lastAt || null;
       }
       // CONNECT-5: how many gifts went on the last day anything did.
-      const [ls] = (QSm || XSm) && lastSent ? await query(
-        `SELECT COUNT(*)::int AS n FROM gift_bookkeeping_syncs s WHERE s.org_id=? AND s.vendor=? AND s.status='synced' AND s.realm_id=?
-            AND ${orgTime.orgDateOfSql("s.synced_at", orgTime.orgTzSql("s.org_id"))} = ${orgTime.orgDateOfSql("?::timestamptz", orgTime.orgTzSql("s.org_id"))}`,
-        [orgId, key, String(b.realm_id || ""), new Date(lastSent).toISOString()]) : [null];
-      const lastSentCount = ls ? Number(ls.n) || 0 : null;
+      const lastSentCount = QSm || XSm ? await (QSm || XSm).lastDaySent(query, orgId, key, b.realm_id, lastSent) : null;
       const sentNoun = QSm ? (qMap.mode === "deposit" ? "deposit" : "sales receipt") : XSm ? "bank transaction" : "deposit";
       // FIX-20 Part 4: Xero's send does not exist yet, and its card says so
       // rather than counting deposits that cannot have happened.

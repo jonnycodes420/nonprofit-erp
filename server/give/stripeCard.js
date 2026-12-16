@@ -58,7 +58,8 @@ function settleStripeCard(card, { org, C, ownDates = [], historyDates = [], hist
   Object.assign(card, {
     connected, status: a.status, sentence: a.sentence, statusDefinition: a.definition,
     rhythmSentence: a.rhythm ? a.rhythm.sentence : null, rhythm: a.rhythm || null, silentDays: a.silentDays ?? null, quietAfterDays: a.quietAfterDays ?? null,
-    takesGifts: takes, readsHistory: reads, credentialHeld: card.credentialHeld || !!(historyCard && historyCard.credentialHeld),   // CONNECT-5: by either half stripeRefusal: refusal,
+    takesGifts: takes, readsHistory: reads, stripeRefusal: refusal,
+    credentialHeld: card.credentialHeld || !!(historyCard && historyCard.credentialHeld),   // CONNECT-5: by either half
   });
   return card;
 }

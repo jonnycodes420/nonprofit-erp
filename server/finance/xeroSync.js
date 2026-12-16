@@ -441,5 +441,5 @@ async function fetchPreview(ctx) {
 module.exports = {
   VENDOR, NO_FUND, RUN_LIMIT, GENERIC_CONTACT,
   apiBase, txnLink, readMapping, startDateOf, landingFor, mappingGaps, pendingRowsSql,
-  buildBankTransaction, idempotencyKey, plainError, connection, syncGifts, sentSummary, fetchPreview, undatedWaiting, UNDATED_REASON,
+  buildBankTransaction, idempotencyKey, plainError, connection, syncGifts, lastDaySent: require("./booksFacts").lastDaySent, sentSummary, fetchPreview, undatedWaiting, UNDATED_REASON,
 };

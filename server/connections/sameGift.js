@@ -36,7 +36,7 @@ const newPlanMemo = () => ({ keys: new Set(), asked: new Set(), settled: new Set
 // Of several, one no open question is about goes first, then the nearest date.
 async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = null, arrived = "any", memo = newPlanMemo(), days = CROSS_SOURCE_DAY_WINDOW } = {}) {
   const found = new Map();
-  const at = rows.map((r, n) => ({ r, n })).filter(x => ISO.test(String(x.r.occurredAt || "")) && Number(x.r.amountCents) > 0);
+  const at = rows.map((r, n) => ({ r, n })).filter(x => ISO.test(String(x.r.occurredAt || "")) && x.r.amountCents > 0);
   if (!at.length) return found;
   const hits = await query(
     `WITH r AS (SELECT * FROM unnest(?::int[], ?::text[], ?::text[], ?::text[], ?::bigint[], ?::text[], ?::text[]) AS r(n, did, email, name, cents, lo, hi)),

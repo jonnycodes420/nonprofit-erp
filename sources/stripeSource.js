@@ -86,7 +86,7 @@ function mapCharge(ch) {
   let mapped;
   if (status === "pending") return { drop: "pending", id };
   else if (status === "failed") mapped = "failed";
-  else if (status === "succeeded") mapped = (ch.refunded === true || Number(ch.amount_refunded) >= amount) ? "refunded" : "completed";
+  else if (status === "succeeded") mapped = (ch.refunded === true || ch.amount_refunded >= amount) ? "refunded" : "completed";
   else return { drop: "unknown_status", id };
 
   // A disputed charge is money HELD, not money returned, and Steward already
@@ -101,7 +101,7 @@ function mapCharge(ch) {
 
   // CONNECT-5: one given back in part is still a gift, with how much came back beside it. Any refund at all used to
   // make the whole charge "refunded", so a $500 gift with $20 returned never came in.
-  const back = Number(ch.amount_refunded);
+  const back = ch.amount_refunded;   // whole cents, from Stripe
   return {
     row: {
       refundedCents: mapped === "refunded" ? amount : Number.isInteger(back) && back > 0 ? back : null,

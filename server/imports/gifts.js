@@ -773,8 +773,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
   // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
   const runId = IMPORT_RUN_ID_RE.test(String(req.body.importId || "")) ? String(req.body.importId) : null;
   const SGF = require("../connections/sameGiftFile");
-  const names = new Map((await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?)", [orgId, donorIds])).map(d => [d.id, d.name]));
-  const asked = await SGF.takeOut(query, { orgId, importId: runId, gifts: toInsert, day: importToday, ledger, nameOf: id => names.get(id) || null });
+  const asked = await SGF.takeOut(query, { orgId, importId: runId, gifts: toInsert, day: importToday, ledger });
   const askedKeys = new Set(asked.map(x => x.row.rowKey));
   const duplicateCandidates = {
     withinFile: [...fileFpCounts.values()].filter(n => n > 1).reduce((s, n) => s + (n - 1), 0),

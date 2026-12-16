@@ -783,7 +783,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
 
   // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
   const SGF = require("../connections/sameGiftFile"), txq = (sql, p) => queryTx(txc, sql, p);
-  const asked = await SGF.takeOut(txq, { orgId, importId: runId, gifts: giftsToInsert, day: importToday, ledger, nameOf: id => (n => (n === id ? null : n))(donorNameById(id)) });
+  const asked = await SGF.takeOut(txq, { orgId, importId: runId, gifts: giftsToInsert, day: importToday, ledger });
   const resolvedDonorIds = [...new Set(giftsToInsert.map(g => g.donorId))];
   const existingGiftFps = new Set();
   if (resolvedDonorIds.length) {

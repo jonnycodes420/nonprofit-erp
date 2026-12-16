@@ -94,7 +94,8 @@ function mapTransaction(t) {
   const nested = Array.isArray(t.transactions) ? t.transactions : [];
   const gone = nested.filter(wasRefunded);
   const said = toCents(firstOf(t, FIELD_MAP.refundedAmount));
-  const backCents = said != null && said > 0 ? said : gone.reduce((n, x) => n + (toCents(x.amount) || 0), 0);
+  let backCents = said != null && said > 0 ? said : 0;
+  if (!backCents) for (const x of gone) backCents += toCents(x.amount) || 0;
   const partial = raw === "partially_refunded" || (gone.length > 0 && gone.length < nested.length) || (backCents > 0 && backCents < cents && !REFUNDED.includes(raw));
   if (REFUNDED.includes(raw) || (gone.length > 0 && !partial)) status = "refunded";
   else if (FAILED.includes(raw)) status = "failed";

@@ -8,30 +8,31 @@
 // `door` is null for a giving source, 'file' for an import, 'stripe' for the giving pages (stripeSameGift.js).
 "use strict";
 const { refundGift } = require("./sourceRefunds");
+const { centsOf } = require("../../shared/numbers/money");
 
 const parse = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
 const DOOR = { file: { name: "a file you imported", label: "the file you imported" }, stripe: { name: "your giving pages", label: "Stripe" } };
-const DOORS = new Map();   // 'stripe' -> { same, two }, registered by the module that owns the door
+// What the product that owns a door does itself: 'stripe' -> { same, two }; 'file' -> { stands }, is that import still in place.
+const DOORS = new Map();
 const registerDoor = (door, answers) => DOORS.set(door, answers);
 
-async function listQuestions(query, orgId) {
+// `sources` is the org's giving sources (Money's table, read by the route).
+async function listQuestions(query, orgId, sources) {
+  const named = new Map(sources.map(s => [s.id, s.display_name || s.provider]));
   const rows = await query(
-    `SELECT q.*, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, s.display_name AS source_name, s.provider AS source_provider,
-            e.display_name AS existing_source_name
+    `SELECT q.*, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
        FROM gift_duplicate_questions q
        LEFT JOIN donors d ON d.id = q.donor_id AND d.org_id = q.org_id
-       LEFT JOIN giving_sources s ON s.id = q.source_id AND s.org_id = q.org_id
-       LEFT JOIN giving_sources e ON e.id = q.existing_source_id AND e.org_id = q.org_id
       WHERE q.org_id = ? AND q.status = 'open'
       ORDER BY q.created_at ASC, q.id ASC`, [orgId]);
   return rows.map(r => ({
     id: r.id, key: r.external_key, sentence: r.sentence,
     donorId: r.donor_id, donorName: r.donor_name || null,
-    amountCents: Number(r.amount_cents) || 0, occurredAt: r.occurred_at,
+    amountCents: centsOf({ cents: r.amount_cents }), occurredAt: r.occurred_at,
     sourceId: r.source_id, door: r.door || null, importId: r.import_id || null,
-    sourceName: r.door ? DOOR[r.door].name : r.source_name || r.source_provider,
+    sourceName: r.door ? DOOR[r.door].name : named.get(r.source_id) || null,
     existingGiftId: r.existing_gift_id, existingSourceId: r.existing_source_id,
-    existingSourceName: r.existing_source_name || null,
+    existingSourceName: named.get(r.existing_source_id) || null,
     // SQUARE-1: who the provider says paid, so the answer can be given from the screen.
     payer: (c => c.donorName || c.donorEmail || null)(parse(r.candidate)),
     createdAt: r.created_at,
@@ -47,12 +48,12 @@ async function answer(ctx, { orgId, id, how, who }) {
     const [q] = await ctx.query("SELECT * FROM gift_duplicate_questions WHERE id=? AND org_id=?", [id, orgId]);
     if (!q) return { status: 404, body: { error: "question not found" } };
     if (q.status !== "open") return { status: 409, body: { error: "already_answered", status: q.status } };
-    const [source] = q.door ? [null] : await ctx.query("SELECT * FROM giving_sources WHERE id=? AND org_id=?", [q.source_id, orgId]);
+    const [source] = q.door ? [null] : [await ctx.loadGivingSource(orgId, q.source_id)];
     if (!q.door && !source && how === "two") return { status: 404, body: { error: "source not found" } };
     const row = parse(q.candidate), provider = String(q.external_key).split(":")[0];
     const own = DOORS.get(q.door);
-    const done = how === "same" ? await (own ? own.same(ctx, { orgId, q, row, who }) : same(ctx, { orgId, q, provider }))
-      : await (own ? own.two(ctx, { orgId, q, row, who }) : q.door === "file" ? twoFromFile(ctx, { orgId, q, row, who }) : twoFromSource(ctx, { orgId, q, row, source, who }));
+    const done = how === "same" ? await (own && own.same ? own.same(ctx, { orgId, q, row, who }) : same(ctx, { orgId, q, provider }))
+      : await (own && own.two ? own.two(ctx, { orgId, q, row, who }) : q.door === "file" ? twoFromFile(ctx, { orgId, q, row, who }) : twoFromSource(ctx, { orgId, q, row, source, who }));
     if (done.status) return done;
     const status = how === "same" ? "same_gift" : "kept_both";
     await ctx.run("UPDATE gift_duplicate_questions SET status=?, resolved_at=NOW(), resolved_by=?, resolved_by_name=? WHERE id=? AND org_id=?",
@@ -90,9 +91,9 @@ async function twoFromSource(ctx, { orgId, q, row, source, who }) {
   const person = row.firstRead !== undefined
     ? await ctx.resolveSourceDonor(orgId, source, row, { actorId: who.id, actorName: who.name, summary: { nameCollisions: [], donorsCreated: 0 } }) : null;
   const w = await ctx.recordGift({
-    orgId, donorId: person ? person.id : q.donor_id, amount: (Number(q.amount_cents) || 0) / 100, date: q.occurred_at, type: "cash",
+    orgId, donorId: person ? person.id : q.donor_id, amount: centsOf({ cents: q.amount_cents }) / 100, date: q.occurred_at, type: "cash",
     notes: row.memo || "", fundId: source.default_fund_id || null, defaultFund: false, paymentMethod: source.display_name,
-    externalId: q.external_key, conflict: "external", givingSourceId: source.id, processorFeeAmount: (Number(row.feeCents) || 0) / 100,
+    externalId: q.external_key, conflict: "external", givingSourceId: source.id, processorFeeAmount: (row.feeCents || 0) / 100,
     providerRecurringRef: row.recurringRef || null, post: !firstRead, history: firstRead, source: `giving-source:${source.provider}`,
     actorId: who.id, actorName: who.name, thankYou: true,
   });
@@ -102,8 +103,8 @@ async function twoFromSource(ctx, { orgId, q, row, source, who }) {
 // The row as the import would have written it, in that import, so undoing the import takes it too.
 async function twoFromFile(ctx, { orgId, q, row, who }) {
   const [p] = await ctx.query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [(row.args || {}).donorId || "", orgId]);
-  const [imp] = await ctx.query("SELECT reversed_at FROM imports WHERE id=? AND org_id=?", [q.import_id, orgId]);
-  const w = await ctx.recordGift({ ...row.args, orgId, donorId: p ? p.id : q.donor_id, importId: imp && !imp.reversed_at ? q.import_id : null,
+  const stands = (DOORS.get("file") || {}).stands;   // is that import still in place? (server/boot/steps-4.js)
+  const w = await ctx.recordGift({ ...row.args, orgId, donorId: p ? p.id : q.donor_id, importId: stands && await stands(ctx.query, orgId, q.import_id) ? q.import_id : null,
     afterChange: undefined, actorId: who.id, actorName: who.name, ...(row.anonymous ? { anonymous: true } : {}) });
   const giftId = w?.gift?.id || w?.giftId || null;
   if (giftId && row.tribute) await ctx.run("UPDATE gifts SET tribute_type=?, tribute_name=? WHERE id=? AND org_id=? AND tribute_type IS NULL",
@@ -115,16 +116,17 @@ async function twoFromFile(ctx, { orgId, q, row, who }) {
 // "MATCH THEM ALL" (the preview of a first read, and the list on the card). One press answers many questions, each through
 // answer() above, so the set matched is exactly what answering them one at a time would match. Only the payments the
 // person was shown (`keys`) are touched: one that turns up later is still asked about. `two` are the ones set to Two gifts.
-const MATCH_AT_ONCE = 5;
+// Two at once: each holds its question's lock (a connection) while it works, and a request may hold five (POOL-2).
+const MATCH_AT_ONCE = 2;
 async function matchAll(ctx, { orgId, sourceId, keys, two = [], who }) {
-  const open = await ctx.query(`SELECT id, external_key FROM gift_duplicate_questions WHERE org_id=? AND source_id=? AND status='open' AND external_key = ANY(?::text[])
+  const open = await ctx.query(`SELECT id, external_key, amount_cents FROM gift_duplicate_questions WHERE org_id=? AND source_id=? AND status='open' AND external_key = ANY(?::text[])
     ORDER BY created_at, id`, [orgId, sourceId, keys]);
-  const out = { matched: 0, added: 0, left: 0 }, apart = new Set(two);
+  const out = { matched: 0, added: 0, addedCents: 0, left: 0 }, apart = new Set(two);
   for (let i = 0; i < open.length; i += MATCH_AT_ONCE)
     await Promise.all(open.slice(i, i + MATCH_AT_ONCE).map(async q => {
       const how = apart.has(q.external_key) ? "two" : "same";
       const r = await answer(ctx, { orgId, id: q.id, how, who }).catch(e => { console.error(`[same-gift] org=${orgId}:`, e.message); return { status: 500 }; });
-      if (r.status !== 200) out.left++; else if (how === "two") out.added++; else out.matched++;
+      if (r.status !== 200) out.left++; else if (how === "two") { if (!r.body.duplicate) { out.added++; out.addedCents += centsOf({ cents: q.amount_cents }); } } else out.matched++;
     }));
   return out;
 }

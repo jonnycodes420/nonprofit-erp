@@ -6,8 +6,6 @@
 //   4  the "Same gift?" questions waiting for an answer    shape.questions
 // and how to disconnect it, with what is kept. honest.js connectionsFor puts it on every card, so Settings, the panel,
 // Finance, Home and setup say the same words (shared/connectionCard.js has them).
-//
-// Also here: what is waiting for Xero and why it can't go (the QuickBooks twin is honest.js qboFacts).
 "use strict";
 const { shapeOf } = require("../../shared/connectionCard.js");
 
@@ -63,18 +61,4 @@ function cardShape(card, { act = null, stamp, waiting = 0 }) {
   return shapeOf({ connected: !!card.connected, last, stopped, step, sentence: flow.sentence || card.sentence || "", questions: card.questions, disconnect: disconnectOf(card) });
 }
 
-// ── XERO: what is waiting to go, and what is stopping it ───────────────────────────────────────
-async function xeroFacts(query, orgId) {
-  const XS = require("../finance/xeroSync");
-  const [c] = await query("SELECT * FROM bookkeeping_connections WHERE org_id=? AND vendor='xero' AND status <> 'disconnected'", [orgId]);
-  if (!c) return null;
-  const [o] = await query("SELECT xero_auto_sync FROM orgs WHERE id=?", [orgId]);
-  const map = XS.readMapping(c), since = XS.startDateOf(c, map);
-  const q = XS.pendingRowsSql(orgId, since);
-  const rows = await query(q.sql, q.args), gaps = await XS.mappingGaps(orgId, map), ever = await XS.sentSummary(orgId, c.realm_id);
-  return { autoSync: !!(o && o.xero_auto_sync === true), pendingCount: rows.length, pendingCents: rows.reduce((t, r) => t + Number(r.cents || 0), 0),
-    gapFunds: gaps.funds || [], noDeposit: gaps.bankAccount === false, noMatch: !!map.otherTenant, sentEver: ever.gifts > 0, lastSentAt: ever.lastAt,
-    figureSource: { key: "xero-pending", params: { since } } };
-}
-
-module.exports = { cardShape, disconnectOf, xeroFacts };
+module.exports = { cardShape, disconnectOf };

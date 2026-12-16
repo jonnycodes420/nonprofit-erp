@@ -81,7 +81,7 @@ export function SourcePreview({ source, onClose, onImported }) {
       const r = await apiFetch(`/giving-sources/${source.id}/import`, { method: "POST", body: JSON.stringify({ locationIds: p.locationIds,
         ...(match ? { match: { keys: p.ask.rows.map(r => r.key), two: apart } } : {}) }) });
       if (r.ok === false) { setError(r.message || "The import stopped part way. Steward tries again by itself."); setBusy(false); return; }
-      const asks = r.duplicateQuestions || 0, came = (r.giftsCreated || 0) + (r.matchedAdded || 0);
+      const asks = r.duplicateQuestions || 0, came = r.giftsCreated || 0;
       onImported(r.running ? `Steward is bringing in what ${name} holds. It carries on if you leave this page.`
         : `${countLabel(came, "gift")} came in from ${name}.${r.matched ? ` ${countLabel(r.matched, "payment")} matched to ${r.matched === 1 ? "the gift" : "gifts"} you already had.` : ""}${asks ? ` ${countLabel(asks, "payment")} ${asks === 1 ? "is" : "are"} waiting for you to say if ${asks === 1 ? "it is" : "they are"} the same gift.` : ""}`);
     } catch (e) { setError(errorMessage(e, "The import did not start.")); setBusy(false); if (e?.status === 409) setAgain(n => n + 1); }

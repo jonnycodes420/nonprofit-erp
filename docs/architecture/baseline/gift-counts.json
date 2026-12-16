@@ -18,7 +18,7 @@
     "server/db/ddl/part3.js": 1,
     "server/donors/donorMatch.js": 2,
     "server/donors/donorSummary.js": 2,
-    "server/donors/gifts.js": 2,
+    "server/donors/gifts.js": 1,
     "server/donors/helpers.js": 1,
     "server/donors/personLinks.js": 1,
     "server/donors/relationships.js": 1,
