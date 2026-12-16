@@ -16,7 +16,9 @@ export function AtlasSettings({ isReadOnly, isAdmin, onNavigate }) {
   const [paused, setPaused] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [words, setWords] = useState(null);   // AGENT-6: what Atlas means by each word, and whether it looks things up
   const load = () => {
+    apiFetch("/atlas/agent/terms").then(setWords).catch(() => setWords(null));
     apiFetch("/atlas/status").then(setStatus).catch(() => setStatus(null));
     apiFetch("/agent/instructions").then(r => setPaused(!!(r && r.pausedAll))).catch(() => setPaused(null));
   };
@@ -24,6 +26,12 @@ export function AtlasSettings({ isReadOnly, isAdmin, onNavigate }) {
   const toggle = async () => {
     setBusy(true); setErr("");
     try { await apiFetch(paused ? "/agent/resume-all" : "/agent/pause-all", { method: "POST", body: "{}" }); load(); }
+    catch (e) { setErr(errorMessage(e, "That didn't save.")); }
+    setBusy(false);
+  };
+  const setLooks = async on => {
+    setBusy(true); setErr("");
+    try { await apiFetch("/atlas/agent/setting", { method: "POST", body: JSON.stringify({ on }) }); load(); }
     catch (e) { setErr(errorMessage(e, "That didn't save.")); }
     setBusy(false);
   };
@@ -55,6 +63,26 @@ export function AtlasSettings({ isReadOnly, isAdmin, onNavigate }) {
         {((status && status.rules) || []).map(r => (
           <div key={r.key} data-testid="settings-atlas-rule" style={{ fontSize: 14, color: T.ink, lineHeight: 1.5, padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>{r.line}</div>))}
       </div>
+      {words && (words.agent.on || words.agent.mayChange) && <div style={{ ...card, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }} data-testid="settings-atlas-looks">
+        <div style={{ flex: "1 1 260px" }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{words.agent.on ? `${name} looks up your questions` : `${name} is not looking up your questions`}</div>
+          <div style={{ fontSize: 13.5, color: T.ink3, lineHeight: 1.55, marginTop: 4 }}>{words.agent.on
+            ? `Ask in your own words. ${name} reads your records to answer and shows the rows it used${words.agent.ai ? "." : ", once AI is on."}`
+            : `${name} answers the questions it already knows, the simpler way.`}</div>
+        </div>
+        {words.agent.mayChange && <button type="button" data-testid="settings-atlas-looks-switch" disabled={isReadOnly || busy} onClick={() => setLooks(!words.agent.on)}
+          style={{ background: T.white, color: T.ink, border: "1px solid " + T.ink, borderRadius: 9, padding: "10px 18px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{words.agent.on ? "Turn it off" : "Turn it on"}</button>}
+      </div>}
+      {words && <div style={card} data-testid="settings-atlas-terms">
+        <div style={label}>What {name} means by each word</div>
+        <dl style={{ margin: 0 }}>
+          {words.terms.map(t => (
+            <div key={t.key} data-testid="settings-atlas-term" style={{ padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>
+              <dt style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{t.term}</dt>
+              <dd style={{ margin: "2px 0 0", fontSize: 13.5, color: T.ink2, lineHeight: 1.5 }}>{t.means}</dd>
+            </div>))}
+        </dl>
+      </div>}
     </div>
   );
 }

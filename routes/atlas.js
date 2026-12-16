@@ -38,6 +38,8 @@ const ADm = () => import("../shared/atlasDates.js");   // ATLAS-5: dates in code
 const routers = { r0: express.Router() };
 // ATLAS-3: the profile's Call script rides on Atlas's router (server.js is at its size ceiling).
 routers.r0.use(require("./atlasMore").routers.r0);
+const ASR = require("../server/atlas/agent/settingsRoutes");   // AGENT-6: Settings > Atlas
+routers.r0.use(ASR.routers.r0);
 routers.r0.use(require("../server/atlas/conversation").routers.r0);   // ATLAS-11 item 4: the conversation, kept server-side
 // Set by mount(); the after-change step settles waiting lines through it.
 let settleForDonors = async () => 0;
@@ -72,13 +74,15 @@ const WP = require("../server/atlas/whichPerson"), GQ = require("../server/atlas
 const BA = require("../server/atlas/briefAsk"), CN = require("../server/atlas/callNote");   // ATLAS-12 items 6, 4
 const CA = require("../server/atlas/campaignAsk");   // ATLAS-11 item 1: a campaign, appeal or fund by any part of its name   // ATLAS-8: "list them", LYBUNT, Home's figures; the question kept
 
+const AG = require("../server/atlas/agent");   // AGENT-6: Atlas answers by looking
 const PROP = require("../server/atlas/proposal");   // SENDS-1: Atlas proposes, she saves
 const RQ = require("../server/atlas/resume");   // FLOWS-16: a question resumes whole; a follow-up finds the person talked about
 const IC = require("../server/atlas/inContext");
 const GC = require("../server/atlas/giftConfirm");   // ATLAS-15 item 2: a gift suggestion waits for her confirm, to the cent   // ATLAS-14: the screen, the hard lines, a fix and its Approve
 function mount(ctx) {
-const { query, run, wrap, requireAuth, checkWriteAccess, actor, uuid, orgTz, agentGate, maybeStartJourneyFromServer } = ctx;
+const { query, run, wrap, requireAuth, checkWriteAccess, actor, uuid, orgTz, agentGate, maybeStartJourneyFromServer, computeRetentionRate, computeDriftForDonors } = ctx;
 require("./atlasMore").mount({ query, wrap, requireAuth, agentGate });   // ATLAS-3
+ASR.mount({ query, run, wrap, requireAuth, checkWriteAccess, agentGate });   // AGENT-6
 IC.mount({ app: routers.r0, query, run, wrap, requireAuth, checkWriteAccess, actor });   // ATLAS-14: Approve, Undo, Discard
 const app = routers.r0;
 const AT = () => import("../shared/atlas.js");
@@ -977,6 +981,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-14: the hard lines, a question about the screen, and a fix, read in code before anything else.
   const ic = await IC.read(req, text, req.body, { query, run, actor, today, org: (await query("SELECT vocabulary_json FROM orgs WHERE id=?", [orgId]))[0] || {} });
   if (ic && ic.text) text = ic.text;
+  const asked = text;   // AGENT-6: her own words, before a follow-up is rewritten for the readers below
   // ATLAS-15 item 5: "and in October?" is the question before it with the period changed, read the same way.
   const fp = await require("../server/atlas/followPeriod").rewrite(text, prior, { query, orgId });
   if (fp && fp.text) text = fp.text;
@@ -1004,6 +1009,9 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-8: "list them" after an answer, LYBUNT, Home's figures: rows a screen already holds.
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk). ATLAS-17: another org named (otherOrg.js).
   const other = erasedLine || pageNo || inCtx || group ? null : await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) });
+  // AGENT-6: a question is answered by looking (server/atlas/agent); null leaves everything below as it was.
+  const looked = erasedLine || pageNo || inCtx || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
+  if (looked && looked.memoId) { PG.lap(req, "agent"); return res.status(201).json({ request: await requestOut(orgId, looked.memoId) }); }
   const early = erasedLine ? [{ kind: "cant_know", line: erasedLine, words: text }] : pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : fp && fp.ask ? [{ kind: "cant_know", line: fp.ask, words: text }] : inCtx ? inCtx : group ? null : other ? [other] : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
     || await CA.readBrief(text, { query, orgId, all: await all.catch(() => []) })   // ATLAS-23 item 2: a briefing on a campaign or fund
     || (SN.read(text) ? [SN.read(text)] : null) || BA.read(text, await all.catch(() => [])) || require("../server/atlas/bareName").read(text, await all.catch(() => []))   // ATLAS-23 item 4: a name alone
@@ -1036,12 +1044,18 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
      JSON.stringify({ atlas: { steps, questions, spoke, onPage: onPage ? onPage.id : null, follows: prior ? prior.id : null, timings: { readMs: t1 - t0 } } }), actor(req).id, actor(req).name]);
   if (questions.length) return res.json({ request: await requestOut(orgId, id) });
   const [m] = await query("SELECT * FROM voice_memos WHERE id=? AND org_id=?", [id, orgId]);
+  if (looked && looked.notice) await logAction(req, { requestId: id, kind: "cant", state: "refused", line: looked.notice });   // AGENT-6 item 6
   await execute(req, m, steps, { today, ai: read.ai, prior });
+  if (looked && looked.usage) await AG.keepUsage(query, orgId, id, looked.usage);
   PG.lap(req, "run");
   await finishRequest(orgId, id, steps, { readMs: t1 - t0, totalMs: Date.now() - t0, laps: req.atlasLaps || [] });
   if (req.audit) req.audit.summary(`${atlasName()}: ${steps.length} steps`, { count: steps.length });
   res.status(201).json({ request: await requestOut(orgId, id) });
 }));
+
+// AGENT-6: what the agent borrows from this file. It reads as her and writes only Atlas's own request, lines and proposal.
+const agentLends = (req, { today, tz, prior, onPage }) => require("../server/atlas/agent/lend").lend(req, { today, tz, prior, onPage }, { query, run, newId, actor, parse: j, asHer, anthropicFor, logAction, saveAnswer,
+  finishRequest, writeDraft, atlasToday, PG, PROP, figureDeps: { computeRetentionRate, computeDriftForDonors } });
 
 async function finishRequest(orgId, id, steps, timings) {
   const [m] = await query("SELECT read FROM voice_memos WHERE id=? AND org_id=?", [id, orgId]);
@@ -1128,7 +1142,7 @@ async function listAnswerOf(orgId, actionId) {
   if (!a || !a.request_id) return { a: null, ans: null };
   const [m] = await query("SELECT read FROM voice_memos WHERE id=? AND org_id=?", [a.request_id, orgId]);
   const ans = ((j(m && m.read) || {}).answers || {})[a.id];
-  return { a, ans: ans && ["list", "why"].includes(ans.type) && Array.isArray(ans.ids) && ans.ids.length ? ans : null };
+  return { a, ans: ans && ["list", "why", "agent"].includes(ans.type) && Array.isArray(ans.ids) && ans.ids.length ? ans : null };
 }
 app.get("/atlas/actions/:id/list", requireAuth, wrap(async (req, res) => {
   const { a, ans } = await listAnswerOf(req.user.orgId, req.params.id);

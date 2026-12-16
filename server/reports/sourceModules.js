@@ -7,6 +7,7 @@ module.exports = function sourceModules({ FigureParamError, query }) {
   return Object.assign({},
     // HISTORY-1: By year (the profile) and Year over year (Reports), in their own module.
     require("./yoySources")({ FigureParamError }),
+    require("./movesSource")({ FigureParamError }),   // AGENT-6: why giving changed, person by person
     require("./ledgerSources")({ FigureParamError }),   // TRUTH-3: the ledger's three figures
     require("../donors/broughtInSources")(), require("../donors/householdSources")(),   // CONNECT-1: who someone brought in; HOUSEHOLD-1: a household row's this year
     require("../donors/recordsGapSources")(),   // FLOWS-10 item 14: who is on the Donors tab and not a record

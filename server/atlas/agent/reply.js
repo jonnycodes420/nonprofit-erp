@@ -1,0 +1,51 @@
+// server/atlas/agent/reply.js · AGENT-6. THE REPLY AS ATLAS KEEPS IT: ROWS, FIGURES, CHOICES, AND WHAT SAVE WOULD WRITE.
+//
+// Code draws everything but the sentence. The list keeps every id that matched, so "Open list" opens them all; who was
+// left out and why, and what loosening a filter would add, are said by code from the same look-up, so they are there
+// whether or not the model said them.
+"use strict";
+const { toCents } = require("../../money/cents");
+const { spreadDays } = require("../../insights/taskSpread");
+
+const MAX_DRAFTS = 5;
+const people = n => `${Number(n).toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
+const has = v => v && v !== "none";
+
+function personRow(p, scoped) {
+  const bits = [p.lastContact ? (p.lastContact === "never contacted" ? "Never contacted" : `Last contact ${p.lastContact}`) : null, p.phone ? (p.phone === "no phone on file" ? "No phone on file" : p.phone) : null].filter(Boolean);
+  return { donorId: p.donorId, name: p.name, records: p.records || 1, recordIds: p.recordIds || [p.donorId],
+    ...(has(p.largest) ? { figure: { label: "Largest gift", on: p.largestOn || null, cents: toCents(p.largest.replace(/[$,]/g, "")), source: scoped ? null : { key: "donor-largest-gift", params: { donor: p.donorId } } } } : {}),
+    reason: p.reason || "", detail: bits.join(" · "), lifetime: p.lifetime ? `${p.lifetime} lifetime` : "", amount: null };
+}
+
+// { answer, ids } the request keeps, or null when the reply has neither rows, figures nor choices.
+function answerOf(reply, ctx, { question, scoped }) {
+  const shown = [...new Set(reply.person_ids || [])].filter(id => ctx.people.has(id));
+  // The look-up these people came from: the newest that holds them all. People from two look-ups are their own list.
+  const list = [...ctx.lists].reverse().find(l => shown.length ? shown.every(id => l.shown.includes(id)) : !reply.figure_refs.length) || null;
+  const rows = shown.map(id => personRow(ctx.people.get(id), scoped));
+  const count = list ? Math.max(list.total, rows.length) : rows.length;
+  const figures = (reply.figure_refs || []).map(r => ctx.figures.by.get(r)).filter(Boolean).map(({ ref, ...f }) => f);
+  const ask = reply.question && String(reply.question.ask || "").trim() ? (reply.question.choices || []).slice(0, 4).map(c => ({ label: String(c.label).slice(0, 80), ask: String(c.ask).slice(0, 400) })) : [];
+  const loosen = !ask.length && list && rows.length ? (list.loosen || []).slice().sort((a, b) => b.would_match - a.would_match).slice(0, 2)
+    .map(l => ({ label: `Without "${l.without}": ${people(l.would_match)}`, ask: `The same question, leaving out "${l.without}"` })) : [];
+  const out = list ? (list.left || []) : [];
+  const leftOut = out.length ? `Left out ${people(out.reduce((n, x) => n + x.count, 0))}: ${out.map(x => `${x.count} ${x.why}`).join(", ")}.` : null;
+  if (!rows.length && !figures.length && !ask.length && !leftOut) return null;
+  const ids = list && list.ids.length ? [...new Set([...shown, ...list.ids])] : shown;
+  return { type: "agent", question, count, more: Math.max(0, count - rows.length), people: rows, ids, figures, choices: ask.length ? ask : loosen, leftOut,
+    reason: list ? (list.said || []).join("; ") : "", asked: list ? { filters: list.filters || null, purpose: list.purpose || null } : null };
+}
+
+// The next step as Save would write it (server/atlas/proposal.js). Nothing is written here.
+async function proposalOf(reply, ctx, { today, newId, draft }) {
+  const step = reply.next_step;
+  if (!step || !["call_list", "task_each", "draft"].includes(step.kind)) return [];
+  const barred = step.kind === "call_list" ? ["do not call", "do not contact", "deceased"] : step.kind === "draft" ? ["do not email", "do not contact", "deceased"] : ["do not contact", "deceased"];
+  const who = [...new Set(step.person_ids || [])].map(id => ctx.people.get(id)).filter(p => p && !(p.marks || []).some(m => barred.includes(m)));
+  if (step.kind === "draft") return (await Promise.all(who.slice(0, MAX_DRAFTS).map(p => draft(p, String(step.about || ""))))).filter(Boolean);
+  const days = spreadDays(who.length, today);
+  return who.map((p, i) => ({ pid: newId("pi"), kind: "follow_up", donorId: p.donorId, name: p.name, title: step.kind === "call_list" ? `Call ${p.name}` : `Follow up with ${p.name}`, due: days[i] }));
+}
+
+module.exports = { answerOf, proposalOf, MAX_DRAFTS };
