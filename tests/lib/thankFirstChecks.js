@@ -131,6 +131,9 @@ async function thankFirst({ ok, api, q, freshOrg }) {
   ok("§TF6 this week's five: Monday's ask for somebody now held leaves the list, a thank-you since sent is done, and Monday's legacy row goes when it is no longer due",
     row("lapsing", "thank").drop === true && (row("thank", null).by || {}).words === "thanked" && row("planned", null).drop === true && !row("lapsing", null).drop, [row("lapsing", "thank"), row("thank", null), row("planned", null)]);
 
+  const G2 = (n, id, donorId, date) => ({ id, donorId, cents: n, date }), TW = TF.thankWords({ greet: "Hi Ada", gifts: [G2(750000, "x", "a", "2026-05-20"), G2(2500, "y", "a", "2026-05-20"), G2(4000, "z", "a", "2026-03-01")] });
+  ok("§TF6 two gifts on one day are each named in the thank-you, never as one gift or one sum", /your gifts of \$7,500 and \$25 on May 20, 2026\. They are/.test(TW.say) && /^3 gifts .+The newest are \$7,500 and \$25 on/.test(TW.what), TW);
+
   // ── §TF7 ── found on staging after #775: gifts from before the org started with Steward, never marked thanked. Home
   // waits for no thanks for them, so the person may be asked, and then the profile must not say "thank them first" beside it.
   const ORG7 = "org_h15hist", t7 = await freshOrg(ORG7, "Thank First History (test)"), H = `${ORG7}_a`, G7 = [200, 170, 140].map(n => `g_h15hist_${n}`);

@@ -121,6 +121,7 @@ async function n11Moves({ ok, api, q, freshOrg, surfaces }) {
   for (let k = 0; k < 8; k++) await gift(rid, 11, day(-300 + k * 30));
   await gift(rid, 325, day(-90));
   for (const [a, d] of [[310, 20], [310, 110], [300, 200]]) await api("POST", `/donors/${rid}/pledges`, tok, { amount: a, dueDate: day(d) });
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1 AND donor_id=$2`, [ORG, rid]);   // HONEST-15: his pledge move comes once his gifts are thanked
   // Epsilon: a $100 gift a year ago opened the thank-you step; a second $100 gift since, neither thanked
   const eid = await person("Epsilon Varga");
   await gift(eid, 100, day(-427)); await gift(eid, 100, day(-32));
