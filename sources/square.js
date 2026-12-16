@@ -179,19 +179,67 @@ const nextCursor = (body) => {
   return c && String(c).trim() ? String(c) : null;
 };
 
-async function fetchRows({ credentials, since, cursor, http, today, config, env = process.env }) {
+// SQUARE-1 · "Nothing is imported until this is set" is a fact the runner asks for: a source that is not
+// configured has not had its first read, however many times it was checked.
+const isConfigured = (config) =>
+  !!((Array.isArray(config?.locationIds) && config.locationIds.filter(Boolean).length) || String(config?.onlyNoteContains || "").trim());
+
+// SQUARE-1 · SQUARE'S OWN DEFAULTS LEAVE MONEY OUT (its ListPayments reference, read 16 Dec 2026). With no
+// location_id it answers for the seller's MAIN location only, and with no begin_time for the last year only.
+// So each chosen location is asked for by name, one after the other, and a first read starts before Square did.
+// The cursor is "<location>~<Square's cursor>".
+const HISTORY_START = "2009-01-01T00:00:00Z";
+async function locationsToRead(config, ctx) {
+  const chosen = (config?.locationIds || []).filter(Boolean).map(String);
+  if (chosen.length) return chosen;
+  if (!isConfigured(config)) return [""];                       // nothing will pass the gate: one look is enough
+  const all = (await listLocations(ctx)).map(l => l.id);         // a phrase alone: every location
+  return all.length ? all : [""];
+}
+
+// SQUARE-1 · WHO PAID. An invoice's payment often names only a customer_id, and a payment with no name and no
+// email cannot be put on anybody. Square's customer record (CUSTOMERS_READ, a scope Steward already holds) has
+// both. Read only when the payment is missing one, once per customer per read; a refusal leaves the row as it was.
+const CUSTOMERS = new WeakMap();   // http handle -> Map(customer id -> customer | null)
+const missingPerson = (p) => p && p.customer_id && !p.customer
+  && (!firstOf(p, FIELD_MAP.donorEmail) || !(firstOf(p, FIELD_MAP.donorFirst) || firstOf(p, FIELD_MAP.donorLast) || firstOf(p, FIELD_MAP.donorName)));
+async function attachCustomers(list, { base, token, http }) {
+  if (!CUSTOMERS.has(http)) CUSTOMERS.set(http, new Map());
+  const known = CUSTOMERS.get(http);
+  const ids = [...new Set(list.filter(missingPerson).map(p => String(p.customer_id)))].filter(id => !known.has(id));
+  for (let i = 0; i < ids.length; i += 5) {
+    await Promise.all(ids.slice(i, i + 5).map(async id => {
+      try { known.set(id, (await get(http, `${base}/customers/${encodeURIComponent(id)}`, token)).customer || null); }
+      catch (e) { if (![401, 403, 404].includes(e.status)) throw e; known.set(id, null); }   // a blip stops the read, so the next one tries again
+    }));
+  }
+  return list.map(p => (missingPerson(p) && known.get(String(p.customer_id)) ? { ...p, customer: known.get(String(p.customer_id)) } : p));
+}
+
+async function fetchRows({ credentials, since, cursor, http, today, backfill, config, env = process.env }) {
   const token = credentials?.accessToken;
   if (!token) throw Object.assign(new Error("Square: no access token"), { code: "NO_CREDENTIALS" });
   const base = String(env.SQUARE_API_BASE || BASE).replace(/\/$/, "");
 
+  const locations = await locationsToRead(config, { credentials, http, env });
+  const cut = String(cursor || "").indexOf("~");
+  const at = Math.max(0, cut < 0 ? 0 : locations.indexOf(String(cursor).slice(0, cut)));
+  const inner = cut < 0 ? String(cursor || "") : locations[at] === String(cursor).slice(0, cut) ? String(cursor).slice(cut + 1) : "";
+
   const params = new URLSearchParams({ limit: String(PAGE_LIMIT), sort_order: "ASC" });
   if (since) params.set("begin_time", `${String(since).slice(0, 10)}T00:00:00Z`);
-  if (cursor) params.set("cursor", String(cursor));
+  else if (backfill) params.set("begin_time", HISTORY_START);
+  if (locations[at]) params.set("location_id", locations[at]);
+  if (inner) params.set("cursor", inner);
 
   const body = await get(http, `${base}/payments?${params}`, token);
+  // Only the payments the organisation's gate lets through are worth asking who paid.
+  const passing = items(body).map(p => ({ p, refused: gateReason(p, config) }));
+  const named = await attachCustomers(passing.filter(x => !x.refused).map(x => x.p), { base, token, http });
+  const list = [...named, ...passing.filter(x => x.refused).map(x => x.p)];
 
   const rows = [], drops = {}, skipped = [];
-  for (const p of items(body)) {
+  for (const p of list) {
     const out = mapPayment(p, { config });
     if (out.drop) { drops[out.drop] = (drops[out.drop] || 0) + 1; listSkip(skipped, out); continue; }
     rows.push(out.row);
@@ -214,7 +262,8 @@ async function fetchRows({ credentials, since, cursor, http, today, config, env 
   }
   const n = dropNotice("Square", drops); if (n) notices.push(n);
 
-  const next = nextCursor(body);
+  const more = nextCursor(body);
+  const next = more ? `${locations[at]}~${more}` : at + 1 < locations.length ? `${locations[at + 1]}~` : null;
   return { rows, cursor: next, done: !next, notices, skipped };
 }
 
@@ -234,7 +283,7 @@ async function testCredentials({ credentials, http, today, config, env = process
 
   // The connect screen gets the truth in both directions: the key works AND
   // whether the gate is letting anything through.
-  const gated = !config || (!(config.locationIds || []).length && !String(config.onlyNoteContains || "").trim());
+  const gated = !isConfigured(config);
   return {
     ok: true,
     count: money.length,
@@ -262,7 +311,7 @@ async function listLocations({ credentials, http, env = process.env }) {
 }
 
 module.exports = {
-  key: "square", listLocations,
+  key: "square", listLocations, isConfigured,
   fetchRows,
   testCredentials,
   mapPayment, gateReason, items, nextCursor,

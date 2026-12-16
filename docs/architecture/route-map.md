@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1919 routes · 288 screens · 0 Two sources rows
+1921 routes · 289 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -950,11 +950,13 @@ None.
 | `POST /giving-recurring/:id/confirm` | `server/give/sources.js` | the handler itself |
 | `POST /giving-recurring/:id/dismiss` | `server/give/sources.js` | the handler itself |
 | `POST /giving-recurring/sweep` | `server/give/sources.js` | the handler itself |
-| `GET /giving-sources` | `server/give/sources.js` | `server/connections/cards.js` sourceIsConnected()<br>`server/connections/weekWhy.js` weekWhys()<br>`shared/numbers/giftPerson.js` PERSON_NAME()<br>→ `shared/numbers/connectionGifts.js`, `shared/numbers/orgTime.js` |
+| `GET /giving-sources` | `server/give/sources.js` | `server/connections/cards.js` sourceIsConnected()<br>`server/connections/firstRead.js` firstReadOf()<br>`server/connections/weekWhy.js` weekWhys()<br>`shared/numbers/giftPerson.js` PERSON_NAME()<br>→ `shared/numbers/connectionGifts.js`, `shared/numbers/orgTime.js` |
 | `POST /giving-sources` | `server/give/sources.js` | the handler itself |
 | `DELETE /giving-sources/:id` | `server/give/sources.js` | the handler itself |
-| `PATCH /giving-sources/:id` | `server/give/sources.js` | the handler itself |
+| `PATCH /giving-sources/:id` | `server/give/sources.js` | `server/connections/firstRead.js` firstReadOf(), withHistory() |
 | `POST /giving-sources/:id/fund` | `server/give/sources.js` | the handler itself |
+| `POST /giving-sources/:id/import` | `server/give/sources.js` | `server/connections/firstRead.js` firstReadOf() |
+| `POST /giving-sources/:id/preview` | `server/give/sources.js` | the handler itself |
 | `POST /giving-sources/:id/square-locations` | `server/give/sources.js` | `routes/finance.js` accessTokenFor() |
 | `POST /giving-sources/:id/sync` | `server/give/sources.js` | the handler itself |
 | `POST /giving-sources/:id/sync-fixture` | `server/give/sources.js` | the handler itself |
@@ -2561,6 +2563,7 @@ None.
 | `client/src/components/settings/ProcessingRatesCard.jsx` | `GET /give-settings/payment-methods`, `PATCH /orgs/:id` |
 | `client/src/components/settings/RoleTable.jsx` | `GET /org/viewer-exports`, `PUT /org/viewer-exports` |
 | `client/src/components/settings/SavedMappings.jsx` | `GET /import-mappings` |
+| `client/src/components/settings/SourceFirstRead.jsx` | `DELETE /giving-sources/:id`, `GET /giving-sources/duplicates`, `PATCH /giving-sources/:id`, `POST /giving-sources/:id/import`, `POST /giving-sources/:id/preview`, `POST /giving-sources/duplicates/:id/keep-both`, `POST /giving-sources/duplicates/:id/same-gift` |
 | `client/src/components/settings/StaffBoardList.jsx` | `GET /people` |
 | `client/src/components/settings/TaxReceiptsManager.jsx` | `GET /org`, `PATCH /orgs/:id` |
 | `client/src/components/settings/TeamAccess.jsx` | `PUT /org/users/:id/access` |
