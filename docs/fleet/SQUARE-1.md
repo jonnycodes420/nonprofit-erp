@@ -9,6 +9,8 @@
 - The last check's sentence now says "1 payment with no name or email, left out" in place of "1 row that were not gifts".
 
 **Clicks to try for the next three nights** (all **need a write**: org_stagewalk only, never Harborlight)
+
+Staging can connect Square only once its sandbox secret is set (docs/needs-jonathan/SQUARE-1.md). If the Square card isn't offered, report "blocked: no Square on staging", not a failure.
 1. Log a gift by hand for someone who also paid by Square on the same day for the same amount. Square → **Choose which Square locations take donations** → tick one → **Save locations**. The window opens and counts that payment under "look like gifts already logged by hand".
 2. Open each line of the window. The payments under it add up to the line, and the lines add up to the top.
 3. Press **Not yet**. The donor list, the gift list and Home have not moved. The tile still offers **See what will come in**.
