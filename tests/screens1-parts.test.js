@@ -48,6 +48,11 @@ const FAKE = {
   "/settings/giving-levels": { midCents: 100000, majorCents: 500000 },
   // WALKB-2: one pending invite under Team
   "/billing/invoices": { invoices: [], sentence: "No invoices yet. Your first one appears here after your first charge." },   // HONEST-2
+  // SQUARE-1
+  "/giving-sources/duplicates": { questions: [{ id: "gdq1", sourceId: "gs1", sourceName: "Square", donorName: "Harlan Quist", amountCents: 300000, occurredAt: "2026-12-10", sentence: "Looks like the same $3,000 gift Rosa Admin entered by hand, dated Dec 10." }] },
+  "/giving-sources/gs1/preview": { ok: true, needed: true, locationIds: ["L1"], since: "2026-11-10", askByHand: 1, held: { count: 2, cents: 305000 },
+    ask: { count: 1, cents: 300000, rows: [{ who: "Harlan Quist", on: "2026-12-10", cents: 300000 }] }, fresh: { count: 1, cents: 5000, rows: [{ who: "Ada Brooks", on: "2026-11-10", cents: 5000 }] },
+    onFile: { count: 0, cents: 0, rows: [] }, nobody: { count: 0, cents: 0, rows: [] }, unreadable: { count: 0, cents: 0, rows: [] } },
   "/org/invites": { invites: [{ id: "inv_fake", email: "wren.halloway@example.org", role: "staff", createdAt: "2026-11-05T15:00:00Z", expiresAt: "2026-11-12T15:00:00Z", expired: false, invitedBy: "Allie Test", link: "http://localhost/invite/fake" }] },
   // ACCESS-1: the admin's switch for view-only exports, on
   "/org/wealth-scores": { team: false, maySee: true },   // WEALTH-1
