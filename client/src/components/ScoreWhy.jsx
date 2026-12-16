@@ -160,7 +160,7 @@ export function SuggestedAskLine({ ask, style }) {
   // ONE-MOVE-1: the ask is the person's one move (the one Home shows); a Planned move asks no money
   if (ask.noAsk) return (
     <div data-testid="suggested-ask" style={{ fontSize: 13, color: T.ink2, lineHeight: 1.55, ...style }}>
-      <strong style={{ color: T.ink }}>Suggested ask:</strong> {ask.sentence} <span style={{ color: T.ink3 }}>The same next move Home shows.</span>
+      <strong style={{ color: T.ink }}>Suggested ask:</strong> {ask.sentence}{ask.hold ? null : <span style={{ color: T.ink3 }}> The same next move Home shows.</span>}
     </div>
   );
   return (

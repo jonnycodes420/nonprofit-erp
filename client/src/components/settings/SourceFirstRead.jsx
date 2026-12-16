@@ -9,6 +9,7 @@ import { apiFetch } from "../../api";
 import { T, Modal, fmtFull } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { giftHref } from "../../lib/appUrls";
+import { useChanged } from "../../lib/changes";
 import { displayDate } from "../../../../shared/displayDate";
 import { countLabel } from "../../../../shared/countWords.js";
 
@@ -131,6 +132,7 @@ export function SameGiftList({ sourceId = null, door = null, disabled, version, 
     } catch (e) { setError(errorMessage(e, "Those answers were not saved.")); }
     setBusy("");
   };
+  useChanged(["gift", "person"], () => { load(); });   // HONEST-15 item 4: a question answered in another tab, or its gift deleted, leaves this list
   const answer = async (x, how) => {
     setBusy(x.id); setError("");
     try {

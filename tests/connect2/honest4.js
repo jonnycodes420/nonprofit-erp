@@ -174,6 +174,37 @@ async function run({ ok, login, api, q }) {
     recov.status === 200 && recov.body.cardPlans === 2
     && /!au\.count && !data\.cardPlans\) return null;/.test(require("fs").readFileSync(path.join(ROOT, "client", "src", "components", "RecurringGiving.jsx"), "utf8")), recov.body && recov.body.cardPlans);
 
+  // ── §6 · HONEST-15 item 5: a relative day is the org's, and one card tells one event ──
+  // Red on main: no daysAgo; "The last gift came through yesterday" beside "Last gift read Dec 16, 4:52 AM" on Dec 16.
+  {
+    const OT = require(path.join(ROOT, "shared/numbers/orgTime.js")), EAST = { timezone: "America/New_York" };
+    const LT = await import(path.join(ROOT, "client/src/lib/orgToday.js"));
+    LT.setOrgTimezone("America/New_York");
+    const at = "2026-12-16T04:52:00.000Z", soon = new Date("2026-12-16T04:58:00Z"), next = new Date("2026-12-16T15:00:00Z");   // 11:52 PM on Dec 15, Eastern
+    ok("§6 a gift at 4:52 AM UTC on an Eastern org reads today that evening and yesterday the next morning, on the server and in the browser",
+      OT.daysAgo(at, EAST, soon) === 0 && OT.agoWords(OT.daysAgo(at, EAST, soon)) === "today" && OT.daysAgo(at, EAST, next) === 1
+      && LT.daysAgo(at, soon) === 0 && LT.daysAgo(at, next) === 1 && PF.stampWords(at, EAST.timezone) === "Dec 15, 11:52 PM", [OT.daysAgo(at, EAST, soon), LT.daysAgo(at, soon)]);
+    ok("§6 a plain day is that day in every zone, and nothing reads as nothing",
+      OT.daysAgo("2026-12-15", EAST, soon) === 0 && LT.daysAgo("2026-12-15", soon) === 0 && OT.daysAgo("2026-12-15", { timezone: "Pacific/Auckland" }, soon) === 1 && OT.daysAgo(null, EAST) === null && LT.daysAgo("") === null, "");
+    const ST = require(path.join(ROOT, "server/connections/status.js"));
+    const came = (gift, read, today) => {
+      const c = { kind: "giving", provider: "stripe", label: "Stripe", connected: true, status: "healthy", lastGiftDate: gift, sentence: "The last gift through it arrived yesterday. Nothing more." };
+      const act = { at: read, n: 3, realN: 3 };
+      c.cameDay = PF.cameDay(c, act, { tz: EAST.timezone });
+      if (c.cameDay) c.sentence = PF.arrivedOn(c.sentence, c.cameDay, today);
+      return [ST.flowOf(c, { today, tz: EAST.timezone }).sentence, PF.proofOf(c, { act, tz: EAST.timezone }).lastWords, c.sentence];
+    };
+    const night = came("2026-12-15", "2026-12-16T09:52:00.000Z", "2026-12-16");   // given late on Dec 15, read at 4:52 AM Eastern on Dec 16
+    ok("§6 a gift read at 4:52 AM today came through today, on the line, the sentence and beside its stamp", /came through today\./.test(night[0]) && / Dec 16, 4:52 AM$/.test(night[1]) && /arrived today\./.test(night[2]), night);
+    const same = came("2026-12-15", at, "2026-12-15");
+    ok("§6 the 4:52 AM UTC gift, that evening: came through today, read Dec 15, 11:52 PM", /came through today\./.test(same[0]) && / Dec 15, 11:52 PM$/.test(same[1]), same);
+    const bulk = came("2026-11-20", "2026-12-16T09:52:00.000Z", "2026-12-16");
+    ok("§6 a read of old gifts never makes a quiet source look busy: the gift's own day stands", /came through 26 days ago\./.test(bulk[0]), bulk);
+    const raw = ["server/connections/status.js", "server/give/stripeCard.js", "server/reports/dashboard.js", "server/majorGifts/routes.js", "client/src/components/Connections.jsx", "client/src/components/MorningBrief.jsx",
+      "client/src/components/home/sectionStack.jsx", "client/src/components/donorShared.jsx"].filter(f => /(?:Date\.now\(\)|today|new Date\(\))\s*-\s*(?:new Date\([^)]*(?:gift|contact|failed)|t\b)[^\n]*(?:864e5|86400000)/i.test(require("fs").readFileSync(path.join(ROOT, f), "utf8")));
+    ok("§6 no card file counts days as raw milliseconds", raw.length === 0, raw);
+  }
+
   // ── §5 · a stored quiet sentence names a date ──────────────────────────────
   const ST = require(path.join(ROOT, "server", "connections", "status.js"));
   ok("§5 the task's sentence names the day it went quiet; the live one counts from today",

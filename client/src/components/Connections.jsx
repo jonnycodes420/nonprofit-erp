@@ -21,6 +21,7 @@ import { apiFetch } from "../api";
 import { T, Card } from "./shared";
 import { displayDate } from "../../../shared/displayDate.js";
 import { errorMessage } from "../lib/domainError";
+import { civilDayOf, daysAgo } from "../lib/orgToday";
 import { InboxConnectCard, useMailbox } from "./InboxConnect";
 import QboSync from "./QboSync";
 import XeroSync from "./XeroSync";
@@ -56,7 +57,7 @@ const goTo = anchor => setTimeout(() => {
 const dotOf = c => c.flow ? FLOW_DOT[c.flow.state] : DOT[c.status];
 
 // MONEY-5: a date reads "Dec 13, 2026" (shared/displayDate.js), never "2026-12-13".
-const shortDate = v => (v ? displayDate(String(v).slice(0, 10)) || String(v) : "never");
+const shortDate = v => (v ? displayDate(/T\d{2}:/.test(String(v)) ? civilDayOf(v) : String(v).slice(0, 10)) || String(v) : "never");   // HONEST-15 item 5: an instant's day is the org's
 
 // ── INT-POS · THE ITEM MAPPING ─────────────────────────────────────────────
 // A register cannot tell a donation from a drink, so the organisation does,
@@ -990,7 +991,7 @@ const sinceWord = ts => {
   if (!ts) return "";
   const t = new Date(ts);
   if (isNaN(t)) return "";
-  const days = Math.floor((Date.now() - t) / 864e5);
+  const days = daysAgo(ts);   // HONEST-15 item 5: the org's calendar days
   if (days < 1) return "synced today";
   if (days === 1) return "synced yesterday";
   if (days < 30) return `synced ${days} days ago`;

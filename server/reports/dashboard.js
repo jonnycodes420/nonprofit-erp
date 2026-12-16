@@ -862,9 +862,9 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
 
   for (const d of noContact) {
     const daysSinceContact = d.last_contact
-      ? Math.floor((today - new Date(d.last_contact)) / 86400000) : null;
+      ? orgTime.daysAgo(d.last_contact, org, today) : null;   // HONEST-15 item 5: the org's days, never UTC's
     const daysSinceGift = d.last_gift_date
-      ? Math.floor((today - new Date(d.last_gift_date)) / 86400000) : null;
+      ? orgTime.daysAgo(d.last_gift_date, org, today) : null;
     const totalGiving = parseFloat(d.total_giving) || 0;
     const lastAmt = parseFloat(d.last_gift_amount) || 0;
 
@@ -896,7 +896,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
   // lapsed/no-contact/overdue-task/milestone in one ranked list, so they
   // need their own bucket rather than never appearing at all.
   for (const l of lapsedDonorRows) {
-    const daysSince = l.last_gift_date ? Math.floor((today - new Date(l.last_gift_date)) / 86400000) : null;
+    const daysSince = l.last_gift_date ? orgTime.daysAgo(l.last_gift_date, org, today) : null;
     const totalGiving = parseFloat(l.total_giving) || 0;
     const lapsedItem = {
       donorId: l.id, donorName: l.name,

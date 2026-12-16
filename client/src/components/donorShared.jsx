@@ -4,6 +4,7 @@
 // FIX-1 split: moved VERBATIM out of Donors.jsx. Nothing in it changed.
 // Tests read it through readSource("client/src/components/Donors.jsx").
 import { T, STAGES } from "./shared";
+import { daysAgo } from "../lib/orgToday";
 import { containsTokenRun, tokenizeText } from "../../../shared/importShape";
 
 const IMPORT_STAGES = ["prospect","qualify","cultivate","solicit","steward","lapsed"];
@@ -23,7 +24,7 @@ const NEGATOR_PHRASES = ["do not", "don't", "opt out", "opt-out", "unsubscribe",
 function inferStage(total, lastGiftStr, hasContactInfo) {
   const amount = parseFloat(String(total || "0").replace(/[$,]/g, "")) || 0;
   const d = lastGiftStr ? new Date(lastGiftStr) : null;
-  const days = d && !isNaN(d) ? Math.floor((Date.now() - d) / 86400000) : null;
+  const days = d && !isNaN(d) ? daysAgo(lastGiftStr) : null;
   if (!amount && days === null) return hasContactInfo ? "qualify" : "prospect";
   if (days !== null && days >= 365) return "lapsed";   // FIX-49: lapseRule.js, a year with no gift
   if (days !== null && days < 90 && amount > 0) return "steward";

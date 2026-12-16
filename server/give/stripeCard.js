@@ -25,11 +25,9 @@ const PAGES_OFF = "Off. Your giving pages show donors \"Not open yet\" until Str
 // date said "4 days ago" for a read 5 org-days ago every evening in a US org
 // (flows15 §6 red after 7 PM Eastern). A bare date stays as it is.
 function ago(at, today, org = null) {
-  const inst = at instanceof Date ? at : (/^\d{4}-\d{2}-\d{2}[T ]\d/.test(String(at || "")) ? new Date(at) : null);
-  const d = inst ? (isNaN(inst) ? "" : require("../../shared/numbers/orgTime").orgToday(org || {}, inst)) : String(at || "").slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !today) return null;
-  const n = Math.round((Date.parse(String(today).slice(0, 10) + "T00:00:00Z") - Date.parse(d + "T00:00:00Z")) / 86400000);
-  return n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`;
+  const OT = require("../../shared/numbers/orgTime");   // HONEST-15 item 5: the one relative day
+  const d = OT.orgDayOf(at, org || {});
+  return d && today ? OT.agoWords(OT.daysBetween(d, String(today).slice(0, 10))) : null;
 }
 
 // card: the Stripe card as routes/give.js built it; org: the orgs row; C: shared/connections.js;

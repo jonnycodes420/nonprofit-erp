@@ -740,7 +740,7 @@ export function FirstLook({ onNavigate, isReadOnly, onClose }) {
 // REPORTS: what happened after each kind of card.
 const KIND_LABEL = { review: "Rows that may not be gifts", year_end: "Year-end givers due", sponsors: "Sponsors to renew", second_gift: "First gift, no second yet",
   gave_before: "Gave before Steward, once since",  upgraded: "Upgraded on their own", major_slipping: "Major donor slipping", pledges: "Open pledges to collect", planned: "Planned-gift signals", family: "Family or network to link",
-  lapsing: "Lapsing donors" };
+  lapsing: "Lapsing donors", thank: "Thank them first", impact_note: "What their first gift did" };
 export function WhatWorked() {
   const [d, setD] = useState(null);
   useEffect(() => { apiFetch("/insights/worked").then(setD).catch(() => setD(null)); }, []);

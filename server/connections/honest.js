@@ -45,27 +45,30 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   const PF = require("./proof"), CF = require("./cardFacts");
   const act = await PF.realActivity(deps.query, orgId);
   const xero = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "xero" && c.connected) ? await BF.xeroFacts(deps.query, orgId, org) : null;
+  // The one Stripe card is two halves: its last activity is the later of the two.
+  const hist = body.cards.map(c => c.historySourceId).find(Boolean);
+  if (hist && act[hist]) act.own_stripe = PF.laterOf(act.own_stripe, { ...act[hist], history: true });   // CONNECT-5: the card names which half
   const tz = (org && org.timezone) || "America/New_York";
-  // CONNECT-5: Stripe's card is two halves. What the history half read last is the card's last too, when it is the later.
-  const actOf = card => {
-    const h = card.kind === "own_stripe" && act[(((card.parts || []).find(p => p.key === "history")) || {}).id], own = act[card.id] || null;
-    return h && h.at && (!own || !own.at || h.at > own.at) ? { ...h, history: true } : own;
-  };
   for (const card of body.cards) {
     const oauthReady = card.oauthProvider ? ready[card.oauthProvider] !== false : null;
+    // HONEST-15 item 5: "The last gift came through yesterday" stood beside "Last gift read Dec 16, 4:52 AM" on Dec 16: the
+    // words counted from the gift's own day, the stamp from when Steward read it. One card, one event: when the newest gift
+    // was read on its day or the day after, "came through" is the day it was read. A bulk read of old gifts keeps the gift's day.
+    card.cameDay = PF.cameDay(card, act[card.id] || null, { tz });
+    if (card.cameDay) card.sentence = PF.arrivedOn(card.sentence, card.cameDay, today);
     const isQbo = card.kind === "bookkeeping" && card.provider === "quickbooks";
     const books = isQbo ? qbo : card.provider === "xero" ? xero : null;
-    card.flow = flowOf(card, { today, books, demo, oauthReady });
+    card.flow = flowOf(card, { today, books, demo, oauthReady, tz });
     card.reasons = CK.reasonsOf(card, { demo, oauthReady, now, books, autoSync: isQbo ? org && org.qbo_auto_sync === true : books ? books.autoSync : null });
     if (isQbo && skipChecks) Object.defineProperty(card, "_qbo", { value: qbo, enumerable: false });
     if (books && !isQbo && skipChecks) Object.defineProperty(card, "_qbo", { value: books, enumerable: false });
     card.checks = checks[card.id] || [];
-    card.proof = PF.proofOf(card, { demo, act: actOf(card), tz });
+    card.proof = PF.proofOf(card, { demo, act: act[card.id] || null, tz });
     card.example = !!(card.proof && card.proof.example);
     if (card.example && card.flow) card.flow = { ...card.flow, example: true };
     card.badge = CK.badgeOf(card, { reasons: card.reasons, checks: card.checks, now, example: card.example });
     // CONNECT-5 item 6: the one card shape, and its words on the badge every screen draws.
-    card.shape = CF.cardShape(card, { act: actOf(card), stamp: at => PF.stampWords(at, tz), waiting: books ? books.pendingCount : 0 });
+    card.shape = CF.cardShape(card, { act: act[card.id] || null, stamp: at => PF.stampWords(at, tz), waiting: books ? books.pendingCount : 0 });
     if (!card.example && card.badge && card.badge.state !== "file" && card.badge.state !== "unavailable") {
       const reason = card.badge.reason;
       card.badge = { ...card.badge, label: card.shape.label, words: reason ? `${card.shape.label} · ${reason}` : card.shape.label, definition: card.shape.definition };
