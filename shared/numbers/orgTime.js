@@ -373,7 +373,28 @@ function orgDateOfSql(col, tzSql) {
   return `((${col}) AT TIME ZONE ${tzSql})::date`;
 }
 
+// HONEST-15 item 5 · "TODAY", "YESTERDAY", "N DAYS AGO", ONE WAY. A day counted as milliseconds over 86,400,000 is the
+// server's clock, or UTC's: a gift at 11:52 PM Eastern read "yesterday" a few minutes later. An instant is first put on
+// the org's calendar; a civil date already is a day. Then calendar days are counted to the org's today.
+// The client's half is client/src/lib/orgToday.js daysAgo.
+const INSTANT = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:/;
+function orgDayOf(value, org) {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) return isNaN(value.getTime()) ? null : orgToday(org, value);
+  const s = String(value);
+  if (INSTANT.test(s)) { const d = new Date(s); return isNaN(d.getTime()) ? null : orgToday(org, d); }
+  return civilOf(s.slice(0, 10));
+}
+function daysAgo(value, org, atInstant = new Date()) {
+  const day = orgDayOf(value, org);
+  return day ? daysBetween(day, orgToday(org, atInstant)) : null;
+}
+function agoWords(days) {
+  return days == null ? "" : days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+}
+
 module.exports = {
+  orgDayOf, daysAgo, agoWords,
   samePointLastYear, equalYearSpans,
   DEFAULT_TZ, PERIODS,
   isValidTimezone, normalizeTimezone,

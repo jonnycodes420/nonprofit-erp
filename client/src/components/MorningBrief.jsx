@@ -11,7 +11,7 @@ import { useState, useEffect, lazy, Suspense } from "react";
 import { apiFetch } from "../api";
 import { T, firstNameOf } from "./shared";
 import { errorMessage } from "../lib/domainError";
-import { civilDaysAgo } from "../lib/orgToday";
+import { civilDaysAgo, daysAgo } from "../lib/orgToday";
 import { retryImport } from "../lib/lazyRetry";
 
 export const DARK_BRASS = T.gold700;      // the artboards' #8A6D1F
@@ -24,7 +24,6 @@ export const btnOutline = { padding: "12px 18px", minHeight: 44, border: "1.5px 
 export const input = { font: "16px 'DM Sans',sans-serif", color: T.ink, border: "1px solid " + T.bg2, borderRadius: 12, padding: 12,
   minHeight: 44, boxSizing: "border-box", width: "100%", background: T.white };
 export const MEAL_WORDS = ["coffee", "lunch", "breakfast", "dinner", "tea", "drinks", "call", "visit", "tour"];
-export const dayKey = d => { const x = new Date(d); return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
 const AfterMeetingForm = lazy(() => retryImport(() => import("./MeetingPanels")).then(m => ({ default: m.AfterMeetingForm })));
 
 export function relDay(dateLike) {
@@ -34,7 +33,7 @@ export function relDay(dateLike) {
   const d = civil ? new Date(s + "T12:00:00") : new Date(s);
   // FIX-14 Part 1 — a civil date is compared with the ORG's today, as civil
   // dates; only an instant is placed on the browser's clock.
-  const days = civil ? -civilDaysAgo(s) : Math.round((dayKey(d) - dayKey(Date.now())) / 864e5);
+  const days = -(civil ? civilDaysAgo(s) : daysAgo(d));   // HONEST-15 item 5: an instant on the org's calendar too
   if (days === 0) return "Today";
   if (days === -1) return "Yesterday";
   if (days === 1) return "Tomorrow";

@@ -29,7 +29,7 @@ import BeforeYourMeeting from "./BeforeYourMeeting";   // VOICE-3
 import { Figure } from "./Figure";
 import { errorMessage } from "../lib/domainError";
 import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: the meeting's gift asks like the gift form
-import { civilDayOf, orgTodayPlus, orgTodayCivil } from "../lib/orgToday";
+import { civilDayOf, daysAgo, orgTodayPlus, orgTodayCivil } from "../lib/orgToday";
 import { TaskTick } from "./profile/TaskTick";   // FLOWS-17: the box beside a task ticks it
 import { TaskTitleButton, useProfileTaskSheet } from "./profile/ProfileTaskSheet";   // EDIT-1: a task's title opens it
 import { orgDayOf } from "../lib/orgDay";
@@ -38,7 +38,7 @@ import { TIMELINE_FILTERS, loadTimelinePrefs, saveTimelinePrefs, isMassEmail, in
   TimelineListView, AttachmentChips, AttachButton, stageMoveOf } from "./ProfileTimelineParts";
 import { countLabel, plural } from "../../../shared/countWords.js";
 // PERF-2: Home's meetings card and the small pieces it shares with these panels.
-import { DARK_BRASS, SERIF, btnPrimary, btnOutline, input, dayKey, relDay, meetingNoun } from "./MorningBrief";
+import { DARK_BRASS, SERIF, btnPrimary, btnOutline, input, relDay, meetingNoun } from "./MorningBrief";
 import { shownNote } from "../lib/internalLabels";
 import { giftTypeLabel } from "../../../shared/giftWords.js";   // FEEL-1
 import { tributeLine, honoreeLine } from "../../../shared/tributeWords.js";   // SAFE-2 item 2
@@ -58,7 +58,7 @@ const PROVIDER_CAL = { google: "Google Calendar", microsoft: "Outlook calendar" 
 
 export function whenLabel(iso) {
   const d = new Date(iso);
-  const days = Math.round((dayKey(d) - dayKey(Date.now())) / 864e5);
+  const days = -daysAgo(d);
   const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   const day = days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday"
     : d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });

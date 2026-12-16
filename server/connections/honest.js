@@ -67,11 +67,19 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   // HONEST-4 item 1: each card's proof (its last real activity, what moved in 30 days), from its own rows.
   const PF = require("./proof");
   const act = await PF.realActivity(deps.query, orgId);
+  // The one Stripe card is two halves: its last activity is the later of the two.
+  const hist = body.cards.map(c => c.historySourceId).find(Boolean);
+  if (hist && act[hist]) act.own_stripe = PF.laterOf(act.own_stripe, act[hist]);
   const [tzRow] = await deps.query("SELECT timezone FROM orgs WHERE id=?", [orgId]);
   const tz = (tzRow && tzRow.timezone) || "America/New_York";
   for (const card of body.cards) {
     const oauthReady = card.oauthProvider ? ready[card.oauthProvider] !== false : null;
-    card.flow = flowOf(card, { today, qbo, demo, oauthReady });
+    // HONEST-15 item 5: "The last gift came through yesterday" stood beside "Last gift read Dec 16, 4:52 AM" on Dec 16: the
+    // words counted from the gift's own day, the stamp from when Steward read it. One card, one event: when the newest gift
+    // was read on its day or the day after, "came through" is the day it was read. A bulk read of old gifts keeps the gift's day.
+    card.cameDay = PF.cameDay(card, act[card.id] || null, { tz });
+    if (card.cameDay) card.sentence = PF.arrivedOn(card.sentence, card.cameDay, today);
+    card.flow = flowOf(card, { today, qbo, demo, oauthReady, tz });
     const isQbo = card.kind === "bookkeeping" && card.provider === "quickbooks";
     card.reasons = CK.reasonsOf(card, { demo, oauthReady, now, qbo: isQbo ? qbo : null, qboAutoSync: isQbo ? org && org.qbo_auto_sync === true : null });
     if (isQbo && skipChecks) Object.defineProperty(card, "_qbo", { value: qbo, enumerable: false });

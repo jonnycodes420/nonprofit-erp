@@ -594,7 +594,7 @@ function AppShell() {
   // SWEEP-4: a task drafted from a profile counts at once. STALE-1: through the
   // one channel now, and only the slice a change touched is read again.
   const dataRef=useRef(null);dataRef.current=data;
-  useBootSlices(!!data,setData,dataRef);
+  useBootSlices(!!data,setData,dataRef,tab);
   const taskBadge=useTaskBadge(!!data);   // COUNTS-1: the server's count of the list it opens
 
   // HOME-4: clip, not hidden, where the browser has it. Both stop a sideways

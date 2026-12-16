@@ -1,0 +1,134 @@
+// tests/lib/thankFirstChecks.js · HONEST-15 items 1 to 3, run by tests/insights.test.js (§TF). Made-up people only.
+//
+//   §TF1 a first-time donor 15 days after an unthanked first gift gets the thank-you, never an ask
+//        (main: "Would you give again before the year is out?" beside "not thanked yet").
+//   §TF2 thanked, at day 30: one short note on what the gift did, with no ask (main: the second-gift ask).
+//   §TF3 at day 95: the second-gift ask is due (a rule that never asks again fails here).
+//   §TF4 a giver of two months whose gift was a memorial, and a card payment whose memo names a foundation, get no
+//        legacy move (main: both did); someone who earned it (years, a conversation, all thanked) still does, and the
+//        same person with no conversation, or with a gift not thanked, does not.
+//   §TF5 THE PAGE'S TRUTH: nobody is in an ask (or a legacy suggestion) and in the not-thanked list at once, on Home's
+//        five, the whole deck, the cards, the profile, the Giving tab and the scores. Proven able to fail.
+//   §TF6 a deck stored before today's gift: the ask becomes the thank-you at the read (applyHolds), and goes when thanked.
+//
+// Dates are the run's own (tests/clock.js).
+"use strict";
+const { dayOffset, testNow } = require("../clock");
+const MA = require("../../shared/numbers/mayAsk");
+const TF = require("../../server/insights/thankFirst");
+
+const ASKS = m => !!(m && ((m.ask && m.ask.cents != null) || (m.ask && /^Ask\b/.test(m.ask.words || "")) || m.kind === "planned" || /would you (give|consider)/i.test(m.say || "")));
+// people both asked and waiting: the page-level truth, over any list of moves
+const both = (moves, waiting) => moves.filter(m => ASKS(m) && [m.lead || m.donorId, ...(m.ids || [])].some(id => waiting.has(id))).map(m => `${m.name}: ${m.kind}`);
+
+async function thankFirst({ ok, api, q, freshOrg }) {
+  const ORG = "org_h15thank";
+  const tok = await freshOrg(ORG, "Thank First (test)");
+  const settled = async path => { let r; for (let i = 0; i < 30; i++) { r = await api("GET", path, tok); if (r.status === 200 && r.body && !r.body.preparing && !r.body.stale) return r.body; await new Promise(s => setTimeout(s, 500)); } return r.body; };
+  const P = {};
+  let n = 0;
+  // Everyone has been on file since before any gift here, so every gift is one that waits for its thanks.
+  const person = async (key, name, gifts, { talk = false, household = null } = {}) => {
+    const id = P[key] = `${ORG}_${key}`;
+    await q(`INSERT INTO donors (id,org_id,name,email,household_id,created_at) VALUES ($1,$2,$3,$4,$5,NOW() - INTERVAL '3000 days')`, [id, ORG, name, `${key}@h15.test`, household]);
+    for (const [days, amount, thanked, extra = {}] of gifts) {
+      const gid = `g_h15_${key}_${++n}`;
+      await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,notes,tribute_type,tribute_name,thanked_at,created_by) VALUES ($1,$2,$3,$4,$5,'one-time',$6,$7,$8,$9,$10,'system:test')`,
+        [gid, ORG, id, amount, dayOffset(-days), extra.method || "check", extra.memo || "", extra.tribute || null, extra.tributeName || null, thanked ? new Date(testNow()).toISOString() : null]);
+    }
+    if (talk) await api("POST", `/donors/${id}/conversations`, tok, { touchKind: "call", outcome: "reached", line: "Talked for a while", date: dayOffset(-20), nextStep: { skipped: true } });
+    await q(`UPDATE donors d SET total_giving=(SELECT COALESCE(SUM(amount),0) FROM gifts WHERE donor_id=d.id), gift_count=(SELECT COUNT(*) FROM gifts WHERE donor_id=d.id),
+               last_gift_date=(SELECT MAX(date) FROM gifts WHERE donor_id=d.id), last_gift_amount=(SELECT amount FROM gifts WHERE donor_id=d.id ORDER BY date DESC LIMIT 1) WHERE id=$1`, [id]);
+    return id;
+  };
+  const years = (k, amt, lastThanked = true, extra = {}) => Array.from({ length: k }, (_, i) => [40 + 365 * (k - 1 - i), amt, i < k - 1 || lastThanked, i === 0 ? extra : {}]);
+  await person("day15", "Fern Hollowell", [[15, 100, false]]);
+  await person("day30", "Otis Marlbrook", [[30, 120, true]]);
+  await person("day95", "Nell Copperfield", [[95, 140, true]]);
+  await person("newmem", "Ivo Larkspur", [[60, 300, true, { tribute: "memorial", tributeName: "Dorothea Larkspur", memo: "In memory of Dorothea Larkspur" }]], { talk: true });
+  await person("cardmemo", "Petra Windermere", [[800, 90, true], [420, 90, true, { method: "Visa", memo: "Square invoice #1043 · Lantern Community Foundation" }]], { talk: true });
+  await person("earned", "Harlan Osgood", years(4, 250, true, { tribute: "memorial", tributeName: "Wilma Osgood", memo: "In memory of Wilma Osgood" }), { talk: true });
+  await person("untalked", "Beatrix Fennimore", years(4, 250, true, { tribute: "memorial", tributeName: "Cyril Fennimore", memo: "In memory of Cyril Fennimore" }));
+  await person("owedlegacy", "Lucius Thornby", years(4, 250, false, { tribute: "memorial", tributeName: "Edna Thornby", memo: "In memory of Edna Thornby" }), { talk: true });
+  // gave twice a year, stopped, and the last gift was never thanked: Lapsing (or Drift) would ask them back
+  await person("lapsed", "Cordelia Plum", [[965, 500, true], [785, 500, true], [605, 500, true], [425, 500, false]]);
+  await person("older", "Amos Tattersall", [[965, 400, true], [785, 400, false], [605, 400, true], [425, 400, true]]);   // the newest is thanked, an older one is not
+  await q(`INSERT INTO households (id,org_id,name) VALUES ($1,$2,'Winslow household') ON CONFLICT DO NOTHING`, [`${ORG}_hh`, ORG]);
+  await person("wina", "Greta Winslow", [[1200, 300, true], [430, 300, true]], { household: `${ORG}_hh` });
+  await person("winb", "Rolf Winslow", [[20, 75, false]], { household: `${ORG}_hh` });
+
+  // the not-thanked list is Home's own (shared/numbers/thankBacklog.js WAITING), read from the rows
+  const { WAITING } = require("../../shared/numbers/thankBacklog");
+  const unthanked = async () => new Set((await q(`SELECT DISTINCT g.donor_id AS id FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$2 AND ${WAITING("g", "d", "$1")}`, [dayOffset(-2900), ORG])).map(r => r.id));
+  const look = async () => {
+    const r = await settled("/insights?moves=all"), five = (await api("GET", "/home/five", tok)).body;
+    const moves = ((r.deck && r.deck.tabs) || []).flatMap(t => t.moves.map(m => ({ ...m, tab: t.key })));
+    const items = (r.cards || []).flatMap(c => c.items.map(i => ({ ...i, kind: c.kind, ask: i.how && i.how.ask, say: i.how && i.how.say })));
+    return { r, moves, items, five: (five.open || []), of: k => moves.find(m => (m.ids || []).includes(P[k])), cards: (r.cards || []).map(c => c.kind) };
+  };
+  const L = await look();
+  const brief = m => m && { kind: m.kind, what: m.what, say: m.say, ask: m.ask && m.ask.words };
+
+  // ── §TF1 to §TF3 ──
+  const f = L.of("day15"), o = L.of("day30"), c = L.of("day95");
+  ok("§TF1 day 15, the first gift not thanked: the move is the thank-you, and nothing asks", !!f && f.kind === "thank" && !ASKS(f) && /\$100 gift on .+ isn't thanked yet/.test(f.what), brief(f));
+  ok("§TF2 day 30, thanked: one short note on what the gift did, and nothing asks", !!o && o.kind === "impact_note" && !ASKS(o) && !/give again/i.test(o.say || ""), brief(o));
+  ok("§TF3 day 95, thanked: the second-gift ask is due", !!c && c.kind === "second_gift" && ASKS(c) && /give again/i.test(c.say || ""), brief(c));
+  const D = "2026-06-01", at = (d, w = 0, g = 1, stated = false) => MA.askHold({ waiting: w, gifts: g, firstGift: d, stated }, D);
+  ok("§TF3 the rule's edges: day 89 waits, day 90 may be asked, a second gift or a stated history may be asked, and one waiting gift holds anybody",
+    at("2026-03-04") === "wait" && at("2026-03-03") === null && at("2026-05-20", 0, 2) === null && at("2026-05-20", 0, 1, true) === null && at("2020-01-01", 1, 9) === "thank" && MA.mayAsk({ waiting: 0, gifts: 9, firstGift: "2020-01-01" }, D), at("2026-03-04"));
+
+  // ── §TF4 ──
+  const planned = L.moves.concat(L.items).filter(m => m.kind === "planned" || (m.also || []).some(a => a.kind === "planned"));
+  const isP = k => planned.some(m => (m.ids || []).includes(P[k]));
+  ok("§TF4 a giver of two months with a memorial gift (thanked, and talked with) gets no legacy move", !isP("newmem"), brief(L.of("newmem")));
+  const cm = (await settled(`/insights/donor/${P.cardmemo}`)).unit;
+  ok("§TF4 a card payment whose memo names a foundation is no sign of legacy at all", !isP("cardmemo") && !!cm && (cm.plannedWhy || []).length === 0, cm && cm.plannedWhy);
+  ok("§TF4 four years of giving, every gift thanked and a conversation on file: the legacy conversation still shows", isP("earned"), brief(L.of("earned")));
+  ok("§TF4 …and not with no conversation logged, nor with a gift not thanked", !isP("untalked") && !isP("owedlegacy"), [brief(L.of("untalked")), brief(L.of("owedlegacy"))]);
+
+  // ── §TF5 ──
+  const owed = await unthanked();
+  ok("§TF5 the fixture: five people wait for a thank-you", owed.size === 5 && ["day15", "owedlegacy", "lapsed", "older", "winb"].every(k => owed.has(P[k])), [...owed]);
+  const hh = new Set([...owed, P.wina]);   // a household is asked together
+  ok("§TF5 the deck, the cards and this week's five: nobody is asked who is in the not-thanked list", [both(L.moves, hh), both(L.items, hh), both(L.five, hh)].every(x => x.length === 0),
+    { deck: both(L.moves, hh), cards: both(L.items, hh), five: both(L.five, hh) });
+  ok("§TF5 …each of them who would have been asked has the thank-you as their move", ["day15", "lapsed", "older"].every(k => (L.of(k) || {}).kind === "thank"), ["day15", "lapsed", "older"].map(k => brief(L.of(k))));
+  ok("§TF5 …and the check can fail: the same deck with one of them asked", both([...L.moves, { kind: "second_gift", name: "planted", lead: P.day15, ids: [P.day15], ask: { cents: 10000, words: "Ask $100" } }], hh).length === 1, "");
+  const bad = [];
+  for (const k of ["day15", "day30", "lapsed", "older", "owedlegacy", "wina", "winb"]) {
+    const prof = await settled(`/insights/donor/${P[k]}`), st = (await api("GET", `/donors/${P[k]}/status`, tok)).body, sc = (await api("GET", `/donors/${P[k]}/scores`, tok)).body;
+    const m = prof.move && { ...prof.move, ask: prof.move.item.how.ask, say: prof.move.item.how.say };
+    if (ASKS(m)) bad.push([k, "profile", m.kind]);
+    if (st.next && st.next.ask && st.next.ask.cents != null) bad.push([k, "giving tab", st.next.text]);
+    if (st.next && /ask (them back|for|about)/i.test(st.next.step)) bad.push([k, "giving tab step", st.next.text]);
+    if (sc.suggestedAsk && sc.suggestedAsk.askCents != null) bad.push([k, "scores", sc.suggestedAsk.sentence]);
+    if (k !== "day30" && !(prof.after && prof.after.thank)) bad.push([k, "the profile doesn't say thank them", JSON.stringify(prof.after)]);
+  }
+  ok("§TF5 the profile's next move, the Giving tab and the suggested ask ask none of them either, and the profile says to thank them", bad.length === 0, bad);
+  const why = (await api("POST", "/why/ask", tok, { key: "person", donor: P.lapsed })).body, whyTxt = JSON.stringify(why || {});
+  ok("§TF5 Ask why plans no ask for them", !/Ask for \$|Set the ask|an ask of \$/.test(whyTxt), whyTxt.slice(0, 500));
+  const script = (await api("POST", `/donors/${P.day15}/call-script`, tok, {})).body;
+  ok("§TF5 the call script thanks them and raises no ask", !!script.script && /No ask on this call/.test(script.script.ask), script.script && script.script.ask);
+
+  // ── §TF6 ──
+  await api("POST", "/home/five/start", tok, {});
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1 AND donor_id=$2`, [ORG, P.day15]);
+  const L2 = await look();
+  ok("§TF6 thanked: the thank-you move goes, and at day 15 the note on what it did takes its place", (L2.of("day15") || {}).kind === "impact_note", brief(L2.of("day15")));
+  await q(`UPDATE gifts SET thanked_at=NULL WHERE org_id=$1 AND donor_id=$2`, [ORG, P.day95]);
+  const L3 = await look();
+  ok("§TF6 a thank-you taken back holds the ask again", (L3.of("day95") || {}).kind === "thank", brief(L3.of("day95")));
+  const stored = { open: "grow", tabs: [{ key: "keep", count: 0, cents: 0, moves: [] },
+    { key: "grow", count: 2, cents: 30000, split: { secondGifts: 2, more: 0 }, moves: [{ kind: "second_gift", lead: "a", ids: ["a"], name: "Ada", cents: 10000, ask: { cents: 1 } }, { kind: "second_gift", lead: "b", ids: ["b"], name: "Bea", cents: 20000, ask: { cents: 1 } }] }] };
+  const one = new Map([["a", { hold: "thank", gifts: [{ id: "g1", donorId: "a", giver: "Ada", greet: "Hi Ada", cents: 10000, date: "2026-05-20" }] }]]);
+  const fixed = TF.applyHolds(stored, one, { asOf: D });
+  ok("§TF6 a deck stored before the gift: the ask becomes the thank-you under Keep, and both tabs count right",
+    fixed.tabs[0].count === 1 && fixed.tabs[0].moves[0].kind === "thank" && fixed.tabs[0].moves[0].ask === null && fixed.tabs[1].count === 1 && fixed.tabs[1].split.secondGifts === 1 && both(fixed.tabs.flatMap(t => t.moves), new Set(["a"])).length === 0, fixed.tabs.map(t => [t.key, t.count, t.moves.map(m => m.kind)]));
+  ok("§TF6 …a thank-you marked done is not made again", TF.applyHolds(stored, one, { asOf: D, gone: () => true }).tabs[0].moves.length === 0, "");
+  const W5 = require("../../server/insights/weekFive");
+  const row = (kind, held) => W5.rowToday({ donor_id: "a", move: { kind, itemKey: "a", ids: ["a"] }, state: "open" }, null, { deck: { tabs: [] }, exact: new Map(), byLead: new Map(), held: new Map(held ? [["a", held]] : []) });
+  ok("§TF6 this week's five: Monday's ask for somebody now held leaves the list, a thank-you since sent is done, and Monday's legacy row goes when it is no longer due",
+    row("lapsing", "thank").drop === true && (row("thank", null).by || {}).words === "thanked" && row("planned", null).drop === true && !row("lapsing", null).drop, [row("lapsing", "thank"), row("thank", null), row("planned", null)]);
+}
+module.exports = { thankFirst };

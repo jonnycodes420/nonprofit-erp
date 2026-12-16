@@ -25,6 +25,8 @@ const VERB = { draft: "Drafting a note", calls: "Adding them to your calls", vis
 const lower1 = s => String(s || "").replace(/^[A-Z](?![A-Z])/, c => c.toLowerCase()).replace(/\.\s*$/, "");
 
 function actionWhy(kind, act, it) {
+  if (kind === "thank") return act === "calls" ? "Adding them to your calls because a gift of $250 or more that isn't thanked yet gets a call. No ask until it is."
+    : "Drafting a thank-you because a gift of theirs isn't thanked yet. No ask until it is.";   // HONEST-15
   const verb = VERB[act] || "This step";
   const rule = CALL_AT[kind];
   const f = rule && (it.facts || []).find(([k]) => rule.fact(String(k)));

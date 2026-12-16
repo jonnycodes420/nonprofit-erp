@@ -1,6 +1,7 @@
 import { GoldMoment, T, PersonMark, fmtFull } from "../shared";
 import { SetupChecklist } from "../HomeSetup";
 import { capitalize } from "../../../../shared/vocabulary";
+import { daysAgo } from "../../lib/orgToday";
 import { countLabel } from "../../../../shared/countWords";
 import { DonorLink } from "../RecordLink";
 import { surfaceOf, sectionMeta, moveToTop } from "../../lib/homeLayout";
@@ -43,7 +44,7 @@ export function sectionStack({ agentSection, cPad, cardWrap, dragSectionId, edit
             </div>
             <ul style={{listStyle:"none",margin:0,padding:0}}>
               {atRisk.map((r,i)=>{
-                const days=r.first_failed_at?Math.max(0,Math.floor((Date.now()-new Date(r.first_failed_at).getTime())/86400000)):null;
+                const days=r.first_failed_at?Math.max(0,daysAgo(r.first_failed_at)||0):null;
                 return(
                   <li key={r.id} style={{display:"flex",alignItems:"center",gap:12,padding:"12px 20px",borderLeft:"3px solid "+T.gold500,
                                          borderBottom:i<atRisk.length-1?"1px solid "+T.bg3:"none"}}>
