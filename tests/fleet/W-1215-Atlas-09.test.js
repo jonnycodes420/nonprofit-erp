@@ -18,7 +18,10 @@ run(async () => {
   for (const n of ["Tamsin Ferrywell", "Osbert Larkspur", "Philippa Grandholm"]) await give(tok, await person(tok, n), { amount: 25, date: today });
   // A first gift an old system stated, with no gift row in Steward: the tile counts them, so every answer does.
   const told = await person(tok, "Imelda Stonecroft");
-  await q(`UPDATE donors SET imported_first_gift_date=$1, first_gift_date=$1, last_gift_date=$1 WHERE id=$2`, [today, told]);
+  // Kept as an import keeps it (donorSummary.js KEEP_IMPORTED_TOTAL), then the app's own recompute writes the stored dates.
+  await q(`UPDATE donors SET imported_total=30, imported_gift_count=1, imported_first_gift_date=$1, imported_last_gift_date=$1, imported_last_gift_amount=30,
+             imported_through=$1, imported_source='the old system', imported_on=$1, imported_import_id='imp_fleet_w1215a09' WHERE id=$2 AND org_id=$3`, [today, told, ORG]);
+  await q(require("../../server/donors/donorSummary").DONOR_SUMMARY_UPDATE("AND d.id = ANY($2)"), [ORG, [told]]);
   const tile = ((await api("GET", "/your-dashboard", tok)).body.tiles || []).flatMap(t => t.figures || []).find(f => f.label === "First-time givers this year");
   ok("the Reports tile counts the four first-time givers", tile && tile.value === 4, tile);
   const gave = (await api("POST", "/ask", tok, { text: "How many people gave this year?" })).body;
