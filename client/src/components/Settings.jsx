@@ -681,7 +681,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
         )}
       </div>
         </>}
-        renderGivingSources={(k,n,onChanged,only)=><GivingSourcesManager key={n} isReadOnly={isReadOnly} isAdmin={isAdmin} autoConnect={k} onChanged={onChanged} only={only}/>}
+        renderGivingSources={(k,n,onChanged,only)=><GivingSourcesManager key={"sources"+n} isReadOnly={isReadOnly} isAdmin={isAdmin} autoConnect={k} onChanged={onChanged} only={only}/>}
         bccPanel={<InboundEmailCard isReadOnly={isReadOnly}/>}
         apiKeysPanel={<ApiKeysPanel isReadOnly={isReadOnly}/>}/>}
 

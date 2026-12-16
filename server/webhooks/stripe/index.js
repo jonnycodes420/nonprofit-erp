@@ -17,8 +17,9 @@ const routers = {
 
 function mount(ctx) {
 const {
-  checkoutEvents, disputeEvents, giftEvents, refundEvents, stripe, subscriptionEvents,
+  checkoutEvents, disputeEvents, giftEvents, refundEvents, sameGift, stripe, subscriptionEvents,
 } = ctx;
+sameGift.mount(ctx, { giftEvents, refundEvents, disputeEvents });   // CONNECT-5 item 3
 let app = routers.r0;
 
 // FIX-44 · A BAD BODY IS A CLEAN 400, AND SAYS WHY IN ONE LOG LINE. The raw
@@ -50,6 +51,7 @@ app.post("/stripe/webhook", (req, res, next) => stripeWebhookRaw(req, res, err =
   }
 
   try {
+    if (await sameGift.hold(event)) return res.json({ received: true, question: true });   // CONNECT-5: on a payment still being asked about
     if (await giftEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/gifts.js
     if (await checkoutEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/checkout.js
     if (await refundEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/refunds.js

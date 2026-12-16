@@ -117,7 +117,7 @@ async function run({ ok, login, api, q }) {
   const home = await get(tok, "/home/cards");
   const hgb = (home.connections || []).find(c => c.id === "gs_h5_gb");
   ok("§2 Home's rail names the same 40 days, and its last line is the Connections page's",
-    hgb && /^Needs attention · nothing in 40 days/.test(hgb.words || "") && hgb.last === gb.proof.lastWords, { home: hgb, page: gb && gb.proof });
+    hgb && /^Set up, nothing moving now · nothing in 40 days/.test(hgb.words || "") && hgb.last === gb.proof.lastWords, { home: hgb, page: gb && gb.proof });
   ok("§2 the public page's example row says it in the app's own words", /quietReason\(12\)/.test(require("fs").readFileSync(path.join(ROOT, "client/src/marketing/pages/product.jsx"), "utf8"))
     && !/none in 12 days/.test(require("fs").readFileSync(path.join(ROOT, "client/src/marketing/pages/product.jsx"), "utf8")));
 
@@ -133,7 +133,7 @@ async function run({ ok, login, api, q }) {
   ok("§3 a file tool is never counted as working", hr && !hr.ids.working.includes("statements") && !hd.ids.working.includes("statements"), { real: hr && hr.ids, demo: hd && hd.ids });
   ok("§3 waiting counts as needing you", W.bucketOf({ badgeState: null, flowState: "waiting" }) === "needs_you"
     && W.bucketOf({ badgeState: "connected", flowState: "working" }) === "working" && W.bucketOf({ status: "ready" }) === "file");
-  ok("§3 the header says what each number means", hd && /0 working, 0 need you, 3 examples/.test(hd.sentence) && Object.keys(hd.definitions).length === 5, hd && hd.sentence);
+  ok("§3 the header says what each number means", hd && /0 moving, 0 need you, 3 examples/.test(hd.sentence) && Object.keys(hd.definitions).length === 5, hd && hd.sentence);
   await reset(q);
 }
 

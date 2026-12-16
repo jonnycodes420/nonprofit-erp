@@ -50,7 +50,7 @@ function SourceRow({ p, connected, onDone }) {
       <Logo name={p.label} src={LOGO[p.key]} />
       <div style={{ flex: "1 1 220px", minWidth: 0 }}>
         <h3 style={{ margin: 0, fontSize: 17, color: C.ink }}>{p.label}</h3>
-        <p style={{ margin: "2px 0 0", color: C.dim, fontSize: 14 }}>{connected ? <Status>{connected.as} · <FlowWord provider={p.key} fallback="Connected" /></Status> : BRINGS[p.key]}</p>
+        <p style={{ margin: "2px 0 0", color: C.dim, fontSize: 14 }}>{connected ? <Status>{connected.as} · <FlowWord provider={p.key} fallback="Set up" /></Status> : BRINGS[p.key]}</p>
       </div>
       <div className="setup-act">{connected ? <button type="button" style={btn("quiet")} onClick={() => manage("connections")}>Manage</button>
         : <button type="button" data-testid={`setup-source-${p.key}-connect`} style={btn("primary")} aria-expanded={open} onClick={() => setOpen(o => !o)}>Connect {p.label}</button>}</div>

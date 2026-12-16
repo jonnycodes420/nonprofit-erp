@@ -581,6 +581,7 @@ async function buildUnderstanding(req, body, opts = {}) {
   // IMPORT-13: what the org already holds (a gift ID resent, twins, a refund's gift) decides what this file adds
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
   await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, answers: body.answers || {}, timeZone: (tz || {}).timezone });
+  await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
   await require("../server/imports/softCreditsHeld").placeHeldSoftCredits({ query }, { orgId, u, idOf });   // HONOR-1: a soft credit finds its gift in Steward
   // TRUST-3 item 5: the deposit question asks about the gifts that will be written, read after every step that
   // holds gifts back (someone deleted, a gift Steward already has), and is not asked when none are left.
@@ -1021,8 +1022,7 @@ async function writePlan({ req, body, importId, who, report }) {
     ? (await query("SELECT id, pledge_id FROM pledge_installments WHERE org_id=? AND pledge_id = ANY(?) AND seq=1", [orgId, instPids])).map(r => [r.pledge_id, r.id]) : []);
   const giftArgs = [], giftOf = [];
   const eventIdOf = eventId ? () => null : await require("../server/events/eventGifts").eventIdsByName(query, orgId);
-  for (const g of u.gifts) {
-    const args = {
+  const argsOf = async g => ({
       undated: !g.date, alreadyThanked: !g.date || undefined,
       orgId, donorId: personId.get(g.personKey), amount: g.cents / 100, date: g.date || null,
       paymentMethod: g.method || undefined, notes: g.note || "", campaign: g.campaign || "",
@@ -1037,7 +1037,9 @@ async function writePlan({ req, body, importId, who, report }) {
       giftType: giftTypeOf([g.methodOriginal, g.note].filter(Boolean).join(" ")) || null,
       // ASKS-1: an auction purchase: type "auction", the item and what it was worth
       ...(g.auction && g.auction.fmvCents != null ? { type: "auction", quidProQuoValue: g.auction.fmvCents / 100, quidProQuoDesc: g.auction.item } : {}),
-    };
+    });
+  for (const g of u.gifts) {
+    const args = await argsOf(g);
     if (g.alreadyHere) { duplicates++; duplicateCents += g.cents; dupLines.add(`${g.sheet}:${g.line}`); continue; }   // IMPORT-13: knownGifts.js
     if (g.kind === "refund") Object.assign(args, { type: "refund", giftType: null, alreadyThanked: true });   // IMPORT-12
     if (g.kind === "installment") {
@@ -1047,6 +1049,7 @@ async function writePlan({ req, body, importId, who, report }) {
     }
     giftArgs.push(args); giftOf.push(g);
   }
+  summary.sameGiftAsked = await require("../server/connections/sameGiftFile").writePlan({ run }, { orgId, u, importId, who, argsOf });   // CONNECT-5
   const auctionWritten = [];   // ASKS-1
   let refundsMade = 0, refundCentsMade = 0;   // IMPORT-13: refunds are written with the gifts and said apart from them
   const giftIdByRow = new Map();   // IMPORT-12: the plan's row → the gift written for it

@@ -920,6 +920,8 @@ async function reconcileStripeVsGifts() {
           continue;
         }
       }
+      // CONNECT-5: a payment waiting on "Same gift?" is accounted for, on its card, until somebody answers.
+      if (!giftRows.length && await require("../connections/stripeSameGift").waiting(query, org.id, piId)) continue;
       if (!giftRows.length) {
         unrecorded++;
         const ageMin = Math.round((nowSec - (ch.created || nowSec)) / 60);

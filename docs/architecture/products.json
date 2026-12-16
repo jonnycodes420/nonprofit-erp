@@ -329,6 +329,7 @@
       "shared/changelog.js",
       "shared/clientSafe.js",
       "shared/connectionWords.js",
+      "shared/connectionCard.js",
       "shared/connections.js",
       "shared/contactCheck.js",
       "shared/contactDetails.js",

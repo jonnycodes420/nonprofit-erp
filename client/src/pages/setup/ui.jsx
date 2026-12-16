@@ -102,7 +102,7 @@ export function Connection({ name, logo, minutes, connectedAs, onConnect, onMana
       <Logo name={name} src={logo} />
       <div style={{ flex: "1 1 220px", minWidth: 0 }}>
         <h3 style={{ margin: 0, fontSize: 17, color: C.ink }}>{name}</h3>
-        <p style={{ margin: "2px 0 0", color: C.dim, fontSize: 14 }}>{connectedAs ? <Status>{flowProvider ? <>{connectedAs} · <FlowWord provider={flowProvider} fallback="Connected" /></> : <>Connected as {connectedAs}</>}</Status>
+        <p style={{ margin: "2px 0 0", color: C.dim, fontSize: 14 }}>{connectedAs ? <Status>{flowProvider ? <>{connectedAs} · <FlowWord provider={flowProvider} fallback="Set up" /></> : <>Connected as {connectedAs}</>}</Status>
           : `Takes about ${countLabel(minutes, "minute")}. You sign in on ${name}'s own page.`}</p>
       </div>
       <div className="setup-act">{connectedAs

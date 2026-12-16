@@ -79,6 +79,9 @@ const GUARDED_WRITERS = [
   // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
   "square1-first-read",
   "bill1-close-links",
+  // CONNECT-5: giving sources whose first read was made by the old rules, and possible doubles (counts only). Dry run by
+  // default (READ ONLY); --apply --before=<day> offers their preview again through writerDbUrl, by system:connect-5. Never at deploy.
+  "connect5-first-read",
   // YEAREND-1: year-end statements from before it that still name someone erased (ids and counts only). Dry run by
   // default (READ ONLY); --apply voids them through writerDbUrl, by system:yearend-1. Jonathan runs it; never at deploy.
   "yearend1-statements",

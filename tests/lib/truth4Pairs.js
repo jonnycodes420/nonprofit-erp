@@ -35,7 +35,7 @@ async function truth4Pairs({ orgId, get, q, agree, diffs, today }) {
   const from = period.start, to = tday < period.end ? tday : period.end;
 
   // ── gifts ─────────────────────────────────────────────────────────────────
-  const [t] = await q(`SELECT COUNT(*) FILTER (WHERE ${NOT_CREDIT} AND g.amount > 0)::int AS counted,
+  const [t] = await q(`SELECT COUNT(*) FILTER (WHERE ${NOT_CREDIT} AND g.amount > 0 AND g.refunded_in_full IS NOT TRUE)::int AS counted,
                               COUNT(*) FILTER (WHERE ${NOT_CREDIT} AND g.amount = 0)::int AS zero,
                               COUNT(*) FILTER (WHERE ${NOT_CREDIT} AND g.amount <> 0)::int AS nonzero
                          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id

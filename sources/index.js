@@ -17,6 +17,25 @@
 //                   that is not money coming in — a bank transfer, a payout, a
 //                   fee billed as its own line, a purchase.
 //
+//   notConfigured({ config, refusedStatus })   (CONNECT-5)
+//                 → null, or the one setup step that is missing:
+//                   { step, label, sentence }. `refusedStatus` is the status of
+//                   the provider's last refusal, so a key that was never given
+//                   permission names the permission. Every card shows it
+//                   (server/connections/setup.js), and a source with a step
+//                   missing in its own config reads nothing.
+//   fetchRefunds({ credentials, since, cursor, http, today, backfill, config })
+//                 → { refunds, cursor, done }   (CONNECT-5, optional)
+//                   For a provider whose payment list is read by the day of the
+//                   PAYMENT: what was given back since, whatever day the payment
+//                   was. fetchRows may also answer `refunds` beside `rows`.
+//
+// THREE THINGS EVERY ADAPTER DOES (SQUARE-1 found Square doing none of them):
+// it names its window and its scope in the request, because a provider's
+// default leaves money out; its first read goes as far back as the provider
+// allows; and a payment that names only a customer has the customer read
+// (sources/people.js).
+//
 // An adapter never touches the database, never sees an org id, and cannot
 // write a gift. It is handed an `http` and can reach the network through
 // nothing else.
@@ -120,9 +139,10 @@ function fakeAdapter(rowsByCall = []) {
       return { ok: true, count: rows.length, totalCents: rows.reduce((s, r) => s + (r.amountCents || 0), 0) };
     },
     async fetchRows() {
-      const rows = rowsByCall[call] || [];
+      const page = rowsByCall[call] || [];
       call++;
-      return { rows, cursor: null, done: call >= rowsByCall.length, notices: [] };
+      const rows = Array.isArray(page) ? page : page.rows || [];
+      return { rows, refunds: page.refunds || [], cursor: null, done: call >= rowsByCall.length, notices: [] };
     },
   };
 }

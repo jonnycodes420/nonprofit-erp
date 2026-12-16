@@ -890,5 +890,5 @@ async function fetchPreview(ctx) {
 module.exports = {
   VENDOR, NO_FUND, MINOR_VERSION, apiBase, environment, appHost, txnLink,
   RUN_LIMIT, readMapping, startDateOf, landingFor, pendingWhere, pendingRowsSql, plainError, requestId,
-  undatedWaiting, UNDATED_REASON, buildSalesReceipt, buildPayoutDeposit, syncGifts, mappingGaps, sentSummary, sendsSentence, receiptMemo, fetchLists, fetchPreview, qboCall, qboQuery, safeName,
+  undatedWaiting, UNDATED_REASON, buildSalesReceipt, buildPayoutDeposit, syncGifts, mappingGaps, lastDaySent: require("../finance/booksFacts").lastDaySent, sentSummary, sendsSentence, receiptMemo, fetchLists, fetchPreview, qboCall, qboQuery, safeName,
 };

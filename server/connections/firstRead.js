@@ -14,14 +14,7 @@
 //   importApproved   { locations, by, at }, from Import until the read finishes
 // Pure: no database and no clock.
 "use strict";
-const adapters = require("../../sources");
-
-function configOf(source) {
-  const v = source && source.config;
-  if (!v) return {};
-  if (typeof v === "string") { try { return JSON.parse(v) || {}; } catch { return {}; } }
-  return typeof v === "object" ? v : {};
-}
+const { configOf, readsNothing } = require("./setup");   // CONNECT-5: what is missing is the adapter's to say
 const idsOf = v => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
 
 // The locations already read. A source read before SQUARE-1 has no list: the ones it was reading count.
@@ -30,8 +23,7 @@ const readBefore = (source, cfg) => (!source.backfilled_at ? []
 
 function firstReadOf(source) {
   const cfg = configOf(source);
-  const adapter = adapters.getAdapter(source.provider);
-  if (adapter && adapter.isConfigured && !adapter.isConfigured(cfg))
+  if (readsNothing(source))
     return { configured: false, needed: false, approved: false, pending: null, read: null };
   const chosen = idsOf(cfg.locationIds);
   const byLocation = source.provider === "square" && chosen.length > 0;

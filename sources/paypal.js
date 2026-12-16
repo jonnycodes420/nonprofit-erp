@@ -49,21 +49,28 @@ const EVENT = {
   PREAPPROVED: "T0003",
   REFUND: "T1107",
   GENERAL_REVERSAL: "T1100",
+  PAYMENT_REVERSAL: "T1106",
+  CHARGEBACK: "T1201",
 };
+// CONNECT-5: money PayPal gave back to a payer. Each is its own negative line naming the payment it is of
+// (paypal_reference_id), so it reverses that gift. A hold for a dispute (T1110 and the rest) is not money given back.
+const GIVEN_BACK = [EVENT.REFUND, EVENT.GENERAL_REVERSAL, EVENT.PAYMENT_REVERSAL, EVENT.CHARGEBACK];
+const PERMISSION = { step: "permission", label: "Turn on Transaction Search in PayPal",
+  sentence: "PayPal has not allowed this yet. A newly enabled Transaction Search permission can take up to a day. Steward will keep trying." };
 const WITHDRAWAL_PREFIX = "T04";          // T0400 bank · T0401 auto-sweep · T0403 manual
 
 const PAGE_SIZE = 500;                    // PayPal's documented maximum
 const WINDOW_DAYS = 31;                   // PayPal's documented maximum
 const FIRST_PAGE = 1;                     // PayPal: page minimum 1, default 1
-// Transaction Search reaches about three years back. Walking further is a
-// guaranteed refusal, so the walk stops itself rather than collecting errors.
-// PayPal: "This call lists transaction for the previous three years." 38
-// windows of 31 days is 1,178 days - beyond that limit, so the last windows
-// could only ever be refused. 35 windows is 1,085 days, inside it.
-const MAX_BACKFILL_WINDOWS = 35;
-// Three consecutive empty months is where a backfill stops. A single quiet
-// month is a quiet month; three in a row is the beginning of the account.
-const BACKFILL_EMPTY_WINDOWS = 3;
+// PayPal: "This call lists transaction for the previous three years." The first
+// read walks to that edge (a day inside it) and stops there, or where PayPal
+// refuses the range.
+//
+// CONNECT-5: it used to stop after three empty months running, "the beginning
+// of the account". An organisation that runs one appeal a year has ten empty
+// months in every year, so everything before the last quiet spell was never
+// read, and nothing said so. An empty window costs one request.
+const HISTORY_DAYS = 3 * 365 - 1;
 
 const iso = d => d.toISOString().slice(0, 10);
 function addDays(dateStr, n) {
@@ -142,9 +149,12 @@ function mapTransaction(t) {
   // own line and a refund posted as its own transaction are all negative.
   if (gross <= 0) {
     const why = code.startsWith(WITHDRAWAL_PREFIX) ? "bank_transfer"
-      : (code === EVENT.REFUND || code === EVENT.GENERAL_REVERSAL) ? "refund_line"
+      : GIVEN_BACK.includes(code) ? "refund_line"
       : "not_money_in";
-    return { drop: why, id };
+    const of = String(info.paypal_reference_id || "").trim();
+    if (why !== "refund_line" || !of || gross === 0 || String(info.transaction_status || "S").toUpperCase() !== "S") return { drop: why, id };
+    return { drop: why, id, refund: { paymentId: of, refundId: id, amountCents: Math.abs(Math.round(gross * 100)),
+      occurredOn: String(info.transaction_initiation_date || info.transaction_updated_date || "").slice(0, 10) } };
   }
 
   // Pending is not received money. It is not dropped as an error either: the
@@ -177,7 +187,10 @@ function mapTransaction(t) {
   const name = payer.payer_name || {};
   const donorName = String(
     name.alternate_full_name ||
-    [name.given_name, name.surname].filter(Boolean).join(" ") || ""
+    [name.given_name, name.surname].filter(Boolean).join(" ") ||
+    // CONNECT-5: some payments name the payer only by account id, which PayPal offers no way to look up. The name on
+    // the delivery address is the payer's own.
+    t?.shipping_info?.name || ""
   ).trim();
 
   return {
@@ -232,7 +245,7 @@ async function readPage({ base, token, http, start, end, page, notices }) {
     // gives: /start_date, /end_date.
     const rangeField = details.some(d => /start_date|end_date/i.test(String(d.field || "")));
     if (rangeField || (/INVALID_REQUEST|DATA_RETRIEVAL/i.test(name) && /date|range|period/i.test(msg))) {
-      return { rows: [], drops: {}, morePages: false, rangeRefused: true };
+      return { rows: [], refunds: [], drops: {}, morePages: false, rangeRefused: true };
     }
     // The token already worked to get here, so this is the REPORTING call.
     // A 403 is the Transaction Search permission, which really can take a day.
@@ -242,14 +255,15 @@ async function readPage({ base, token, http, start, end, page, notices }) {
         providerCode: name || null, providerDetails: fieldNotes, debugId });
   }
   const details = Array.isArray(res.body?.transaction_details) ? res.body.transaction_details : [];
-  const rows = [], drops = {};
+  const rows = [], drops = {}, refunds = [];
   for (const t of details) {
     const out = mapTransaction(t);
+    if (out.refund) refunds.push(out.refund);
     if (out.drop) { drops[out.drop] = (drops[out.drop] || 0) + 1; continue; }
     rows.push(out.row);
   }
   const totalPages = Number(res.body?.total_pages) || 0;
-  return { rows, drops, morePages: page < totalPages, rangeRefused: false };
+  return { rows, refunds, drops, morePages: page < totalPages, rangeRefused: false };
 }
 
 function dropNotice(drops) {
@@ -263,8 +277,8 @@ function dropNotice(drops) {
 // three-year backfill is the same loop as a nightly sync and neither one holds
 // a window's worth of rows in memory.
 //
-// The cursor is JSON: { end, page, empties } for a backfill walking BACKWARDS
-// in 31-day windows, or { start, end, page } for an incremental read forwards.
+// The cursor is JSON: { end, page } for a backfill walking BACKWARDS in 31-day
+// windows, or { start, page } for an ordinary read walking FORWARDS in them.
 async function fetchRows({ credentials, since, until, cursor, http, today, backfill = false, env = process.env }) {
   const base = apiBase(credentials, env);
   const token = await accessToken({ credentials, http, env });
@@ -273,55 +287,38 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
   try { state = cursor ? JSON.parse(cursor) : null; } catch { state = null; }
 
   if (!backfill) {
-    // INCREMENTAL. One window, clamped to PayPal's 31 days. `since` already
-    // reaches back past the last sync (the runner subtracts a few days for the
-    // publish delay); de-duplication absorbs everything that overlaps.
-    const end = state?.end || until || today;
-    let start = state?.start || since || addDays(end, -WINDOW_DAYS + 1);
-    if (start < addDays(end, -WINDOW_DAYS + 1)) start = addDays(end, -WINDOW_DAYS + 1);
+    // AN ORDINARY READ, from `since` to today, forwards, a window at a time.
+    // `since` already reaches back past the last sync (the runner subtracts a
+    // few days for the publish delay); de-duplication absorbs the overlap.
+    // CONNECT-5: it used to be ONE window clamped to the last 31 days, so a
+    // source nobody could read for six weeks (a key that was refused) lost the
+    // first weeks of it for good.
+    const last = until || today;
+    const start = state?.start || since || addDays(last, -WINDOW_DAYS + 1);
+    const full = addDays(start, WINDOW_DAYS - 1), end = full < last ? full : last;
     const page = state?.page || FIRST_PAGE;
     const out = await readPage({ base, token, http, start, end, page, notices });
     const n = dropNotice(out.drops); if (n) notices.push(n);
-    return {
-      rows: out.rows,
-      cursor: out.morePages ? JSON.stringify({ start, end, page: page + 1 }) : null,
-      done: !out.morePages,
-      notices,
-    };
+    const next = out.morePages ? { start, page: page + 1 } : end < last ? { start: addDays(end, 1), page: FIRST_PAGE } : null;
+    return { rows: out.rows, refunds: out.refunds, cursor: next ? JSON.stringify(next) : null, done: !next, notices };
   }
 
-  // BACKFILL. Walk backwards in 31-day windows until PayPal returns nothing
-  // three windows running, refuses the range, or we reach the documented edge
-  // of Transaction Search. Every one of those three is a CLEAN stop.
+  // THE FIRST READ. Walk backwards in 31-day windows to the edge of what
+  // Transaction Search holds, or until PayPal refuses the range.
   const end = state?.end || until || today;
   const page = state?.page || FIRST_PAGE;
-  const empties = state?.empties || 0;
-  const walked = state?.walked || 0;
-  const start = addDays(end, -WINDOW_DAYS + 1);
+  const edge = addDays(until || today, -HISTORY_DAYS);
+  const back = addDays(end, -WINDOW_DAYS + 1), start = back > edge ? back : edge;
 
   const out = await readPage({ base, token, http, start, end, page, notices });
   const n = dropNotice(out.drops); if (n) notices.push(n);
 
   if (out.rangeRefused) {
-    notices.push(`PayPal would not return transactions before ${start}, so the history starts there.`);
-    return { rows: out.rows, cursor: null, done: true, notices };
+    notices.push(`PayPal would not return transactions before ${addDays(end, 1)}, so the history starts there.`);
+    return { rows: out.rows, refunds: out.refunds, cursor: null, done: true, notices };
   }
-  if (out.morePages) {
-    return { rows: out.rows, cursor: JSON.stringify({ end, page: page + 1, empties, walked }), done: false, notices };
-  }
-
-  const foundThisWindow = out.rows.length > 0 || page > FIRST_PAGE;
-  const nextEmpties = foundThisWindow ? 0 : empties + 1;
-  const nextWalked = walked + 1;
-  if (nextEmpties >= BACKFILL_EMPTY_WINDOWS || nextWalked >= MAX_BACKFILL_WINDOWS) {
-    return { rows: out.rows, cursor: null, done: true, notices };
-  }
-  return {
-    rows: out.rows,
-    cursor: JSON.stringify({ end: addDays(start, -1), page: FIRST_PAGE, empties: nextEmpties, walked: nextWalked }),
-    done: false,
-    notices,
-  };
+  const next = out.morePages ? { end, page: page + 1 } : start > edge ? { end: addDays(start, -1), page: FIRST_PAGE } : null;
+  return { rows: out.rows, refunds: out.refunds, cursor: next ? JSON.stringify(next) : null, done: !next, notices };
 }
 
 // The Connect screen's "Test" button: the last seven days, a count and a
@@ -346,7 +343,8 @@ module.exports = {
   key: "paypal",
   fetchRows,
   testCredentials,
+  PERMISSION, notConfigured: ({ refusedStatus } = {}) => (refusedStatus === 403 ? PERMISSION : null),
   // exported for the suite
   mapTransaction, accessToken, apiBase, addDays,
-  EVENT, PAGE_SIZE, WINDOW_DAYS, MAX_BACKFILL_WINDOWS, BACKFILL_EMPTY_WINDOWS,
+  EVENT, PAGE_SIZE, WINDOW_DAYS, HISTORY_DAYS,
 };

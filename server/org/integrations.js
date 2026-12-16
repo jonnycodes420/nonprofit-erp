@@ -828,6 +828,9 @@ app.get("/settings/inbound-email", requireAuth, wrap(async (req, res) => {
     `SELECT id, kind, from_email, to_emails, subject, body, message_date, candidates, created_at
        FROM inbound_email_unmatched WHERE org_id = ? ORDER BY created_at DESC LIMIT 100`,
     [req.user.orgId]);
+  // CONNECT-5: the last day it logged anything, and how many, for its card.
+  const [lg] = await query(`SELECT MAX(created_at) AS at, COUNT(*) FILTER (WHERE created_at::date = (SELECT MAX(x.created_at)::date FROM interactions x
+      WHERE x.org_id = ? AND x.created_by = 'system:inbound-email'))::int AS n FROM interactions WHERE org_id = ? AND created_by = 'system:inbound-email'`, [req.user.orgId, req.user.orgId]);
   const drops = await query(
     "SELECT COUNT(*)::int AS n FROM inbound_email_drops WHERE org_id = ?", [req.user.orgId]);
   // FIX-11 Part 5 — TWO gates, reported separately, because "off" for a
@@ -837,7 +840,7 @@ app.get("/settings/inbound-email", requireAuth, wrap(async (req, res) => {
   res.json({
     enabled: INBOUND_EMAIL_ENABLED && orgOn,
     deploymentEnabled: INBOUND_EMAIL_ENABLED,
-    orgEnabled: orgOn,
+    orgEnabled: orgOn, lastLogged: lg && lg.at ? { at: new Date(lg.at).toISOString(), count: Number(lg.n) || 0 } : null,
     address,
     // ONE address for the organisation, and Steward knows which staff member
     // sent a message because the sender has to be one of its users. Said out
@@ -857,6 +860,13 @@ app.get("/settings/inbound-email", requireAuth, wrap(async (req, res) => {
     })),
     droppedCount: drops[0]?.n || 0,
   });
+}));
+
+// CONNECT-5: turning the BCC address off and on. Off, mail to it is logged nowhere; what it logged stays.
+app.post("/settings/inbound-email/switch", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
+  if (typeof req.body?.on !== "boolean") return res.status(400).json({ error: "on must be true or false" });
+  await run("UPDATE orgs SET inbound_email_enabled=? WHERE id=?", [req.body.on, req.user.orgId]);
+  res.json({ ok: true, on: req.body.on, sentence: req.body.on ? "The BCC address is on." : "The BCC address is off. Every email it logged is still on the person's timeline." });
 }));
 
 // POST /settings/inbound-email/assign — a human files a held message on a
