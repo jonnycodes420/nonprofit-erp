@@ -8,6 +8,7 @@
 const { day } = require("./words");
 
 const GIFTS = "Gifts dated in this period, refunds taken off, matching and soft credits left out.";
+const ALL_GIFTS = "Every gift on file, with or without a date, refunds taken off, matching and soft credits left out.";
 const LIFETIME = today => `Lifetime is every gift on file to ${day(today)}, refunds taken off, matching and soft credits left out.`;
 const SEVERAL = " Someone filed as more than one record is shown once, with those records added up.";
 
@@ -45,7 +46,7 @@ function financeName(source, span, { today, fyMonth }) {
 function basisOf(f, span, ctx) {
   const { key = "", params: p = {} } = f.source || {}, plan = key === "ask" ? planOf(p) : null;
   const gifts = f.kind === "money" && (["gifts", "giving-difference", "giving-moves"].includes(key) || (plan && plan.metric === "raised"));
-  const what = gifts ? GIFTS : String(f.definition || "").trim();
+  const what = key === "gifts-all" ? ALL_GIFTS : gifts ? GIFTS : String(f.definition || "").trim();
   return `${what}${plan && p.cell === "top" ? SEVERAL : ""}${financeName(f.source, span, ctx)}`;
 }
 
