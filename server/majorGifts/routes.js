@@ -33,7 +33,7 @@ function computeMoveSuggestions(donor, ctx = {}) {
   const out = [];
   const stage = donor.stage;
   const lastGift = donor.last_gift_date && donor.last_gift_date !== "" ? donor.last_gift_date : null;
-  const daysSinceGift = lastGift ? Math.floor((Date.now() - new Date(lastGift)) / 86400000) : null;
+  const daysSinceGift = lastGift && ctx.today ? orgTime.daysBetween(String(lastGift).slice(0, 10), ctx.today) : null;   // HONEST-15 item 5: the org's days, never UTC's
   // FIX-51: the org's civil today, for the one lapse rule (the caller passes it).
   // FIX-60: ctx.pledges (shared/numbers/lapse.js pledgesFor) holds a pledger off lapsing.
   const quietState = lastGift && ctx.today ? lapseRule.lapseState(lastGift, ctx.today, ctx.rhythm || null, ctx.pledges || null) : null;

@@ -118,6 +118,7 @@ const instRows = id => q(`SELECT seq, LEFT(due_date::text,10) AS due, ROUND(amou
   const CORA = await person("d_pl2_cora", "Cora Waddell");
   const PL3 = (await api("POST", `/donors/${CORA}/pledges`, tok, { amount: 400, dueDate: TODAY, installments: sched })).body.id;
   await api("POST", `/donors/${CORA}/gifts`, tok, { amount: 150, date: TODAY, pledgeId: PL3, idempotencyKey: crypto.randomUUID() });
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE donor_id=$1`, [CORA]);   // HONEST-15: thanked first, then the rest is collected
   await drainQueue(q).catch(() => {});
   const mv = (await api("GET", `/insights/donor/${CORA}`, tok)).body || {};
   const say = (mv.move && mv.move.item && mv.move.item.how && mv.move.item.how.say) || "";
@@ -145,7 +146,8 @@ const instRows = id => q(`SELECT seq, LEFT(due_date::text,10) AS due, ROUND(amou
   // second gift; once it is thanked, the profile says why nothing is due.
   console.log("\n— §2b · after a second gift —");
   const QUIL = await person("d_pl2_quil", "Quill Fennimore");
-  await api("POST", `/donors/${QUIL}/gifts`, tok, { amount: 60, date: plusDays(-40), idempotencyKey: crypto.randomUUID() });
+  await api("POST", `/donors/${QUIL}/gifts`, tok, { amount: 60, date: plusDays(-100), idempotencyKey: crypto.randomUUID() });
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE donor_id=$1`, [QUIL]);   // HONEST-15: thanked, and 90 days on
   await drainQueue(q).catch(() => {});
   const mv1 = (await api("GET", `/insights/donor/${QUIL}`, tok)).body || {};
   ok("fixture: after one gift the move is First gift, no second yet", mv1.move && mv1.move.kind === "second_gift", mv1.move && mv1.move.kind);

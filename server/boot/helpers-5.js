@@ -1308,7 +1308,7 @@ async function generateAtRiskDraft(recipient, orgId) {
   const F = await figuresForDraft(orgId, donor.id);   // TRUTH-2
   const totalGiving = F.lifetime;
   const daysSinceGift = F.lastGift
-    ? Math.floor((Date.now() - new Date(F.lastGift.date).getTime()) / 86400000) : null;
+    ? orgTime.daysAgo(F.lastGift.date, await orgTz(orgId)) : null;   // HONEST-15 item 5
   const firstName = await greetFor(donor);
 
   try {

@@ -53,6 +53,18 @@ async function realActivity(query, orgId) {
   return out;
 }
 
+const laterOf = (a, b) => !a ? b : !b ? a : { at: [a.at, b.at].filter(Boolean).sort().pop() || null, n: a.n + b.n, realN: a.realN + b.realN };
+const OT = require("../../shared/numbers/orgTime");
+// HONEST-15 item 5: the org's day the newest gift came through Steward, when that is its own day or the day after (a late
+// evening gift read before dawn); null when the gift's own day stands.
+function cameDay(card, act, { tz } = {}) {
+  if (!card.lastGiftDate || !act || !act.at || card.kind === "bookkeeping" || card.kind === "email_marketing") return null;
+  const read = OT.orgDayOf(act.at, { timezone: tz }), gap = read ? OT.daysBetween(String(card.lastGiftDate).slice(0, 10), read) : null;
+  return gap === 1 ? read : null;
+}
+// The card's own sentence (shared/connections.js) says the same day as its flow and its stamp.
+const arrivedOn = (sentence, day, today) => String(sentence || "").replace(/(The last gift through it arrived )(?:today|yesterday|\d+ days ago)\./, `$1${OT.agoWords(OT.daysBetween(day, today))}.`);
+
 const isExample = (card, { demo = false, act = null } = {}) =>
   !!card.connected && (demo || (!!act && act.n > 0 && act.realN === 0));
 
@@ -151,5 +163,5 @@ async function applyPublicLines(query, results) {
   }
 }
 
-module.exports = { QUIET, applyPublicLines, proofOf, realActivity, isExample, stampWords, platformActivity, publicLine,
+module.exports = { laterOf, cameDay, arrivedOn, QUIET, applyPublicLines, proofOf, realActivity, isExample, stampWords, platformActivity, publicLine,
   EXAMPLE_WORDS, EXAMPLE_SENTENCE, PUBLIC_WINDOW_DAYS };

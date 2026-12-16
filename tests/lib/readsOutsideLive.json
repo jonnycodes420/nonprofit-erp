@@ -121,7 +121,6 @@
   "components/events/EventVolunteerTeam.jsx",
   "components/finance/MergeFunds.jsx",
   "components/finance/TxnSplit.jsx",
-  "components/fundraising/OverviewPeriodBar.jsx",
   "components/fundraising/ThankClock.jsx",
   "components/gifts/AttributionField.jsx",
   "components/gifts/EventField.jsx",

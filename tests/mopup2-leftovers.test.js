@@ -99,10 +99,10 @@ async function person(name, kind = "individual") {
               WHERE id=$1 AND org_id=$2`, [org, ORG, imp, daysAgo(200)]);
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,244,$4,'gift','system:test','test fixture')`,
       [`g_mp2_btw_${RUN}`, ORG, org, daysAgo(30)]);
-    // A real first-time giver beside it keeps the first-gift card honest.
+    // A real first-time giver beside it keeps the first-gift card honest (HONEST-15: 90 days on, when a second gift may be asked for).
     const fresh = await person("Odile Fernsby");
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,60,$4,'gift','system:test','test fixture')`,
-      [`g_mp2_of_${RUN}`, ORG, fresh, daysAgo(20)]);
+      [`g_mp2_of_${RUN}`, ORG, fresh, daysAgo(120)]);
     await q(`UPDATE donors SET updated_at=NOW() WHERE org_id=$1`, [ORG]);
     let moves = [];
     for (let i = 0; i < 60; i++) {

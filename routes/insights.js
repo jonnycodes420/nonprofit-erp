@@ -80,7 +80,11 @@ const cardOut = c => ({
 // ERASE-2: a stored deck never names someone erased since (server/insights/erasedMoves.js).
 const EM = require("../server/insights/erasedMoves");
 const noErased = async (req, result) => EM.withoutErased(result, await EM.erasedIds(query, req.user.orgId));
-async function deckWithDrift(req, deck, asOf) {
+// HONEST-15 item 1: whatever the stored answer, Drift or the event guests put on the deck, nobody is asked
+// while a gift of theirs waits for a thank-you (server/insights/askHolds.js, read from the rows now).
+const AH = require("../server/insights/askHolds");
+const deckWithDrift = async (req, deck, asOf) => AH.heldDeck(query, req.user.orgId, await deckAndDrift(req, deck, asOf), asOf);
+async function deckAndDrift(req, deck, asOf) {
   let drift = null;
   try {
     const r = await require("../server/shared/inProcess").get("/drift?all=1&includeMedium=1", { headers: req.headers, remoteAddress: req.socket && req.socket.remoteAddress });
@@ -139,6 +143,7 @@ app.get("/insights", requireAuth, wrap(async (req, res) => {
   // follows the cards about people (Jonathan, 27 Oct).
   let cards = r.cards.filter(c => !(first && c.homeOnly));
   if (!first) cards = [...cards.filter(c => c.kind !== "review" && c.kind !== "family"), ...cards.filter(c => c.kind === "review"), ...cards.filter(c => c.kind === "family")];
+  if (got.stale) cards = await AH.heldCards(query, req.user.orgId, cards, asOf);   // HONEST-15 item 1
   cards = cards.slice(0, first ? 7 : 20);
   // HOME-3: the first look says what each recent event raised, the way she
   // says it (received + pledged), from the one function Reports and the event page read.
