@@ -17,7 +17,8 @@ run(async () => {
   const ORG = "org_fleet_w1206a05";
   const tok = await freshOrg(ORG, "Fleet W-1206-Atlas-05 (test)", { sql: FY7 });
   const a = await person(tok, "Perpetua Gallowglass"), b = await person(tok, "Ignatius Fernhollow");
-  const m1 = dayOffset(-45), m2 = dayOffset(-75);
+  // Two different months on every day of the year: 45 and 75 days ago were both October on Dec 15. m2 is the 15th of the month before m1's.
+  const m1 = dayOffset(-45), [y1, n1] = m1.split("-").map(Number), m2 = `${n1 === 1 ? y1 - 1 : y1}-${String(n1 === 1 ? 12 : n1 - 1).padStart(2, "0")}-15`;
   await give(tok, a, { amount: 400, date: m1, paymentMethod: "check" });
   await give(tok, b, { amount: 250, date: m2, paymentMethod: "check" });
   const f = said(await askAtlas(tok, "Brief me on our fundraising"));
