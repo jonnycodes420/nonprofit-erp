@@ -422,7 +422,7 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
     throw Object.assign(new Error(said), { status: res.status, ...err, message: said });
   }
   if (meta && meta.raw) return res;   // FRESH-5: apiWriteFile reads the bytes itself
-  return res.json();
+  return res.json().catch(e => { throw abortIfLeaving(e); });   // FLAKE-3, and the body: cut off after its headers is the same leaving (lag1 §A)
 }
 
 // FRESH-5 item 2 · A WRITE WHOSE ANSWER IS A FILE GOES THROUGH HERE TOO. Printed letters, the
