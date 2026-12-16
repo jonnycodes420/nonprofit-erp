@@ -464,7 +464,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   const off = surfaces.filter(([, words, m, y]) => words !== PAIR || m !== 14900 || y !== 178800);
   ok("§7 every surface says \"$1,788 a year ($149/mo)\": MRR is the year ÷ 12 ($149) and ARR is the $1,788 exactly", off.length === 0, off);
   ok("§7 Billing and the reminder name the day it is billed, and Billing's setup fee is the order's $300 (not the band's), from the signed order",
-    bill.priceSource === "order" && bill.firstChargeSentence === `Your first charge is ${PAIR}, billed once on ${chargeOn}.` && rem.sentence === bill.firstChargeSentence
+    bill.priceSource === "order" && bill.firstChargeSentence === `Your first charge is ${PAIR}, billed once on ${chargeOn}, plus the $300 setup fee: $2,088 in all.` && rem.sentence === bill.firstChargeSentence
     && bill.setupFee && bill.setupFee.usd === 300 && bill.setupFee.waived === false, { billing: bill.firstChargeSentence, reminder: rem.sentence, src: bill.priceSource, setup: bill.setupFee });
   const drift = require("../server/admin/sales/customerPrice").pick({ dealValueCents: 0, order: { priceCents: 12417, yearlyCents: 149000, startOn: startE, at: 1 } });
   ok("§7 a year that doesn't divide by 12 has no drift: $1,490 a year is $124.17/mo and ARR $1,490.00, not $1,490.04", drift.cents === 12417 && drift.arrCents === 149000 && drift.words === "$1,490 a year ($124.17/mo)", drift);

@@ -174,7 +174,7 @@ async function reset() {
        && !/price_data|discounts|coupon/.test(mySessions[0].raw), mySessions.map(s => s.raw));
   ok("…stamped system:hubspot-close, with the deal's name and owner",
      link.created_by === "system:hubspot-close" && link.hubspot_deal_name === "Lantern Arts Fund" && link.hubspot_owner_name === "Robin Fieldwell", link);
-  ok("…written back to the deal as steward_close_link", hs.deals.get("c1test_1").properties.steward_close_link === link.checkout_url, hs.deals.get("c1test_1").properties);
+  ok("…written back to the deal as steward_close_link", hs.deals.get("c1test_1").properties.steward_close_link.endsWith("/close/" + link.page_token), hs.deals.get("c1test_1").properties);
   const n1 = hs.notes.filter(n => n.dealId === "c1test_1");
   ok("…with one note on the deal saying when and at what plan, at the list price",
      n1.length === 1 && n1[0].type === 214 && n1[0].body.includes(`$${R500.monthlyUsd} a month`) && /Steward made a close link on /.test(n1[0].body), n1);
@@ -223,6 +223,10 @@ async function reset() {
   const [l5] = await q(`SELECT * FROM close_links WHERE hubspot_deal_id='c1test_5'`);
   ok("a yearly deal is minted at the yearly list price", l5 && l5.plan === "r500_yearly"
      && sessions.some(s => s.form.get("metadata[closeLinkId]") === l5.id && s.form.get("line_items[0][price]") === "price_test_r500y"), l5);
+  // BILL-1: the link is Steward's page now and outlives its 24-hour Checkout, so a Checkout expiring early changes nothing.
+  await fireBilling("evt_c1_early", "checkout.session.expired", { id: l5 ? l5.stripe_session_id : "x", object: "checkout.session", status: "expired", metadata: { closeLinkId: l5 && l5.id } });
+  ok("a Checkout that closes while the link still works doesn't expire the link", l5 && (await q(`SELECT expired_at FROM close_links WHERE id=$1`, [l5.id]))[0].expired_at === null);
+  if (l5) await q(`UPDATE close_links SET expires_at = NOW() - INTERVAL '1 minute' WHERE id=$1`, [l5.id]);
   r = await fireBilling("evt_c1_expired", "checkout.session.expired", { id: l5 ? l5.stripe_session_id : "x", object: "checkout.session", status: "expired", metadata: { closeLinkId: l5 && l5.id } });
   ok("the billing webhook takes the expiry", r.status === 200, r.body);
   ok("the deal gets a note that the link expired", await until(() => hs.notes.some(n => n.dealId === "c1test_5" && /expired unpaid/.test(n.body))), hs.notes.filter(n => n.dealId === "c1test_5"));

@@ -1035,7 +1035,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                 <div>
                   <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:4}}>First Charge</div>
                   <div style={{fontSize:14,fontWeight:600,color:billing.trialDaysLeft<=7?T.gold600:T.ink}}>
-                    {new Date(billing.trialEndsAt).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}
+                    {billing.trialEndsDay||new Date(billing.trialEndsAt).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}
                     {billing.trialDaysLeft!=null&&<span style={{fontSize:12,color:T.ink3,fontWeight:400,marginLeft:6}}>({billing.trialDaysLeft} days left)</span>}
                   </div>
                 </div>

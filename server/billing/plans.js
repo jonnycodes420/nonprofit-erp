@@ -92,8 +92,12 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
   const priced = await require("../admin/priceTerms").priceOfOrg(query, req.user.orgId);
   const price = priced.price, records = priced.records;
   const chargeUsd = price.chargeUsd;
+  // BILL-1: the charge ahead, from the one function /admin and Stripe are checked against (nextCharges.js).
+  const NC = require("./nextCharges");
+  const side = await NC.stewardNext(query, req.user.orgId);
+  const firstUsd = side && side.state === "scheduled" && side.recurringCents != null ? side.recurringCents / 100 : chargeUsd;
   const firstChargeSentenceText = isTrial && trialEndsAt && chargeUsd != null && price.source !== "free_until"
-    ? firstChargeSentence({ monthlyUsd: chargeUsd, firstChargeAt: trialEndsAt, tz, priceWords: price.source === "order" && price.interval === "yearly" ? price.priceWords : null })
+    ? firstChargeSentence({ monthlyUsd: firstUsd, firstChargeAt: trialEndsAt, tz, priceWords: price.source === "order" && price.interval === "yearly" ? price.priceWords : null, setupUsd: price.source === "order" ? price.setupUsd : 0 })
     : null;
 
   const [[seatRow], [recordRow]] = await Promise.all([
@@ -154,19 +158,20 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
   // HONEST-7 item 2 (fleet: Billing said "Nothing billed" while the org's signed order charged $3,990 on Dec 15): before
   // the first charge, one line says so, with the date and the amount. The order's own first charge when a live order
   // (signed, not withdrawn) has one ahead; the trial's end and its price otherwise; and when neither, that none is set.
-  const charged = !!org.stripe_subscription_id && !isTrial;
-  let chargeLine = null;
-  if (!charged) {
-    const [live] = await query(`SELECT s.price_cents, s.first_charge_at, l.order_number FROM start_signatures s JOIN start_links l ON l.id = s.start_link_id AND l.org_id = s.org_id
-      WHERE s.org_id=? AND l.status IN ('signed','completed') AND s.first_charge_at > NOW() ORDER BY s.signed_at DESC LIMIT 1`, [req.user.orgId]);
+  // BILL-1: the line, the date beside it and /admin's Next charges are one function (nextCharges.js), so Billing can't
+  // name an amount or a day Stripe won't use. It also says when a charge was paid, failed or won't come.
+  let chargeLine = NC.chargeLine(side);
+  if (!chargeLine && !org.stripe_subscription_id) {
     const fmt = at => require("./closeLink").formatChargeDate(at, tz);
-    const dollars = c => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+    const dollars = require("../../shared/numbers/orderFigures").usd;
     const setupDue = !org.setup_fee_paid_at && !price.setupWaived && pricing1.setupFee.usd != null ? Math.round(pricing1.setupFee.usd * 100) : 0;
-    if (live) chargeLine = `Nothing charged yet. First charge ${fmt(live.first_charge_at)}: ${dollars(live.price_cents)}${live.order_number ? `, as order ${live.order_number} says` : ""}.`;
-    else if (isTrial && trialEndsAt && trialEndsAt.getTime() > Date.now() && chargeUsd != null && price.source !== "free_until")
-      chargeLine = `Nothing charged yet. First charge ${fmt(trialEndsAt)}: ${dollars(Math.round(chargeUsd * 100) + setupDue)}${setupDue ? ", the setup fee included" : ""}.`;
-    else if (!org.stripe_subscription_id) chargeLine = "Nothing charged yet, and no charge is set.";
+    chargeLine = isTrial && trialEndsAt && trialEndsAt.getTime() > Date.now() && chargeUsd != null && price.source !== "free_until"
+      ? `Nothing charged yet. First charge ${fmt(trialEndsAt)}: ${dollars(Math.round(chargeUsd * 100) + setupDue)}${setupDue ? ", the setup fee included" : ""}.`
+      : "Nothing charged yet, and no charge is set.";
   }
+  if (side && side.state !== "none") pricing1.nextChargeAt = side.state === "canceling" ? null : side.at;
+  pricing1.nextChargeDay = pricing1.nextChargeAt ? require("./closeLink").formatChargeDate(pricing1.nextChargeAt, tz) : null;   // her day, not her browser's
+  pricing1.trialEndsDay = trialEndsAt ? require("./closeLink").formatChargeDate(trialEndsAt, tz) : null;
 
   res.json({
     plan,
@@ -541,8 +546,8 @@ async function cancelOrgSubscription(orgId) {
       return { ok: true, when: "now", freeOfCharge: true };
     }
     const sub = await billingStripe.subscriptions.update(org.stripe_subscription_id, { cancel_at_period_end: true });
-    const periodEnd = sub?.current_period_end ? new Date(sub.current_period_end * 1000).toISOString() : org.current_period_end;
-    await run("UPDATE orgs SET current_period_end=COALESCE(?, current_period_end) WHERE id=?", [periodEnd, orgId]);
+    const periodEnd = require("./stripeDates").periodEndOf(sub) || org.current_period_end;
+    await run("UPDATE orgs SET current_period_end=COALESCE(?, current_period_end), billing_cancel_at=? WHERE id=?", [periodEnd, periodEnd, orgId]);
     console.log(`[billing] ${orgId} set to cancel at period end ${periodEnd}`);
     return { ok: true, when: "period_end", periodEnd };
   } catch (e) {
