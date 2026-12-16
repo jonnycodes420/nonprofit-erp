@@ -7,7 +7,7 @@
 // With no flag it lists every organization's setting and writes nothing. Ids only, no names.
 //   DATABASE_URL=… node scripts/ops/agent6-atlas-agent.js
 //   DATABASE_URL=… node scripts/ops/agent6-atlas-agent.js --org=org_x --on            says what it would change
-//   DATABASE_URL=… node scripts/ops/agent6-atlas-agent.js --org=org_x --on --apply    changes it (--off closes it)
+//   DATABASE_URL=… node scripts/ops/agent6-atlas-agent.js --org=org_x --on --apply    changes it (--off closes it: unset)
 "use strict";
 const arg = n => (process.argv.find(a => a.startsWith(`--${n}=`)) || "").split("=")[1] || null;
 const has = n => process.argv.includes(`--${n}`);
@@ -26,7 +26,7 @@ async function main() {
   if (has("on") === has("off")) throw new Error("say --on or --off");
   const [o] = await query("SELECT id, atlas_agent FROM orgs WHERE id=?", [org]);
   if (!o) throw new Error(`no organization ${org}`);
-  const on = has("on");
+  const on = has("on") ? true : null;
   console.log(`${org}: atlas_agent ${o.atlas_agent} -> ${on}`);
   if (!has("apply")) return console.log("Nothing was written. Add --apply to change it.");
   await run("UPDATE orgs SET atlas_agent=? WHERE id=?", [on, org]);

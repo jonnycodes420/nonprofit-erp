@@ -4,8 +4,8 @@ const { DEMO_ORG_IDS, inferKind } = require("../../orgs/orgKind");
 const { isStaging } = require("../../shared/stagingEnv");
 
 // Unset means: on everywhere on staging (the walk organization is there, and no customer is), and on prod for the demos and
-// Steward's own orgs; off for every other organization, until Steward
-// turns it on there (docs/needs-jonathan/AGENT-6.md says what that waits on).
+// Steward's own orgs; off for every other organization, until Steward opens it there (scripts/ops/agent6-atlas-agent.js;
+// docs/needs-jonathan/AGENT-6.md says what that waits on). Set either way means it was opened, so an admin may change it.
 async function agentSetting(query, orgId) {
   const [org] = await query("SELECT id, name, org_kind, atlas_agent, stripe_subscription_id, subscription_status FROM orgs WHERE id=?", [orgId]);
   if (!org) return { on: false, set: false, mayTurnOn: false };
@@ -17,7 +17,7 @@ async function agentSetting(query, orgId) {
     byDefault = k.kind === "demo" || (k.kind === "internal_test" && (k.source === "set" || /every login/.test(k.reason)));
   }
   const set = org.atlas_agent === true || org.atlas_agent === false;
-  return { on: set ? org.atlas_agent : byDefault, set, mayTurnOn: byDefault || org.atlas_agent === true };
+  return { on: set ? org.atlas_agent : byDefault, set, mayTurnOn: byDefault || set };
 }
 
 // A day's budget in input-token equivalents. $1 buys 500,000 of them at $2 a million (Claude Sonnet 5.5).
@@ -35,6 +35,6 @@ async function spend(query, orgId, usage) {
 }
 
 const MODEL = () => process.env.ATLAS_AGENT_MODEL || "claude-sonnet-5-5";
-const BUDGET_LINE = "I've used today's budget for looking things up, so I'm answering the simpler way until midnight UTC.";
+const BUDGET_LINE = "I've used today's budget for looking things up, so I'm answering the simpler way for now.";
 
 module.exports = { agentSetting, tokensLeft, spend, weigh, DAILY_TOKENS, MODEL, BUDGET_LINE };
