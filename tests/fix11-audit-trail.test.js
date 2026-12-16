@@ -216,7 +216,7 @@ async function waitForRow(orgId, pred, label, ms = 4000) {
   }
 
   const gift = await mfetch("POST", `/donors/${donorId}/gifts`, token,
-    { amount: 100000, date: "2026-09-30", payment_method: "ACH", idempotencyKey: "f11-k1" });
+    { amount: 100000, date: "2026-09-30", payment_method: "ACH", idempotencyKey: "f11-k1", confirmFarOutside: true });
   const giftId = gift.body && gift.body.gift && gift.body.gift.id;
   ok("§2 a $100,000 gift was recorded", gift.status < 300 && !!giftId, { status: gift.status });
 
@@ -228,7 +228,7 @@ async function waitForRow(orgId, pred, label, ms = 4000) {
   // THE DOUBLE TAP. The same idempotency key replays: one gift, and therefore
   // one gift in the log, not two.
   const dup = await mfetch("POST", `/donors/${donorId}/gifts`, token,
-    { amount: 100000, date: "2026-09-30", payment_method: "ACH", idempotencyKey: "f11-k1" });
+    { amount: 100000, date: "2026-09-30", payment_method: "ACH", idempotencyKey: "f11-k1", confirmFarOutside: true });
   await new Promise(r => setTimeout(r, 700));
   const afterDup = await rowsFor(ORG_A);
   const giftsInDb = await q(`SELECT id FROM gifts WHERE org_id=$1`, [ORG_A]);

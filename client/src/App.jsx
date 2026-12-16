@@ -34,7 +34,7 @@ import { TABS, BOTTOM_TABS, PORTAL_TIER_TABS, CRM_HIDDEN_TABS, FR_PART_TABS, leg
 import { personNavLayout, flattenNav, moveNavItem, reorderWithin, setNavVisible } from "./lib/navGroups";
 import { usePortfolio, portfolioNav } from "./lib/portfolioAccess";   // ACCESS-2
 import { NavIcon, NAV_ICON_SIZE } from "./components/NavIcon";
-import { openRecentChanges } from "./components/RecentChanges";
+import { openRecentChanges } from "./lib/openRecentChanges";
 import { retryImport } from "./lib/lazyRetry";
 import { useMajorGiftsAccess } from "./lib/majorGiftsAccess";   // ASKS-1
 import { routeMajorGifts, mgInFundraising } from "./lib/majorGiftsTab";   // ASKS-1, NAV-2

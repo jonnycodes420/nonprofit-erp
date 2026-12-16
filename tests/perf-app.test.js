@@ -523,6 +523,14 @@ function preloaderAllowed() {
   timed(`Home, its rail included, usable under 1 s on a desktop (${homeD.usable} ms)`, { ms: homeD.usable, budget: BUDGET.homeDesktop });
   timed(`Home, its rail included, usable under ${BUDGET.homePhone / 1000} s on a phone (${homeP.usable} ms)`, { ms: homeP.usable, budget: BUDGET.homePhone });
   ok(`Home's first look downloads at most ${JS_FIRST_KB} KB of JavaScript on a phone (${homeP.jsFirstKB} KB)`, homeP.jsFirstKB > 0 && homeP.jsFirstKB <= JS_FIRST_KB, homeP.jsFirstKB);
+  // HONEST-16: Home shows one line of the mail switches and none of Recent changes until it is opened, yet downloaded both
+  // whole (264 KB against 260). Neither's code may ride on Home's first look again.
+  {
+    const files = [...new Set(homeP.scripts.map(u => new URL(u).pathname).filter(f => f.startsWith("/assets/")))];
+    const has = (re, what) => files.filter(f => re.test(fs.readFileSync(path.join(DIST, f), "utf8"))).map(f => `${f} has ${what}`);
+    const rides = [...has(/recent-change-undo/, "Recent changes"), ...has(/mail-type-state-/, "the mail switches")];
+    ok("Home's first look carries neither the mail switches' page nor the Recent changes panel", files.length > 3 && !rides.length, rides);
+  }
   // PERF-5: none of What's new rides on Home: no script Home loaded is the
   // changelog chunk or carries the newest entry (tests/lib/changelogOffHome.js).
   {

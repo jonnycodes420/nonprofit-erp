@@ -2,7 +2,7 @@
 //
 // Home (components/Dashboard.jsx) is a lazy section now, loaded when it is
 // opened, so a first load on another page downloads none of it. The parts Home
-// shares with other sections (the Thread's menus, the mail-type switches, the
+// shares with other sections (the Thread's menus, the mail types' read, the
 // sticky Ask rail, the morning brief, goal rows, the mailbox banner and a few
 // word helpers) were in App's chunk while Home was. Once Home left, Rollup cut
 // them into ten small chunks, one per set of sections that use each, and Home's
@@ -12,7 +12,7 @@
 // App's chunk, where every section already finds them, exactly as before.
 // Home's own code (Dashboard.jsx and components/home/) stays out.
 // A bare `import "x"` would not do: Rollup drops a module nothing uses.
-export { MailTypeSwitch } from "../components/MailTypes";
+export { useMailTypes } from "./mailTypes";
 export { MailboxBanner } from "../components/MailboxBanner";
 export { GoalRow } from "../components/GoalRow";
 export { ThreadDismissMenu } from "../components/ThreadMenus";

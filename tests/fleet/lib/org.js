@@ -36,7 +36,7 @@ async function person(tok, name, extra = {}) {
 
 // A gift through the one gift path (POST /donors/:id/gifts → recordGift). Returns the gift id.
 async function give(tok, donorId, body) {
-  const r = await api("POST", `/donors/${donorId}/gifts`, tok, { type: "one-time", ...body });
+  const r = await require("../../lib/typedGift").typedGift(api, tok, donorId, { type: "one-time", ...body });
   const g = r.body && (r.body.gift || r.body);
   if (!g || !g.id) throw new Error("gift not recorded: " + JSON.stringify(r.body).slice(0, 200));
   return g.id;

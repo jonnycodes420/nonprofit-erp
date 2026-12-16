@@ -62,6 +62,7 @@ async function sendInvite({ query, run, resend }, { orgId, inviteId, email, role
   let out;
   try {
     out = await resend.emails.send({
+      _stewardKind: KIND, _stewardOrgId: orgId,
       from: stewardFrom(),
       to,
       subject: `You've been invited to join ${orgName} on Steward`,
@@ -69,7 +70,6 @@ async function sendInvite({ query, run, resend }, { orgId, inviteId, email, role
              <p><a href="${esc(link)}" style="background:#C9A84C;color:#0F1A12;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;margin:16px 0">Accept Invitation</a></p>
              <p>This link expires in 7 days.</p>`,
       text: `You've been invited to join ${orgName} on Steward. Your role: ${word}.\n\nAccept the invitation: ${link}\n\nThis link expires in 7 days.`,
-      _stewardKind: KIND, _stewardOrgId: orgId,
     });
   } catch (e) { out = { error: { message: e && e.message } }; }
   if (!out || out.error) {

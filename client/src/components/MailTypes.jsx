@@ -5,7 +5,7 @@
 //                      that uses the email (giving pages, events, auctions…).
 //   MailTypesSettings  Settings, "What Steward sends automatically".
 //   GoingOut           Settings, "Going out": next 7 days, Sent, Held.
-//   HomeMailLine       the one line at the top of Home.
+//   The one line at the top of Home is home/HomeMailLine.jsx: Home downloads that line and none of this file.
 //
 // Off is the normal, safe state: it reads calm, never as a warning. The server
 // decides everything (routes/mailTypes.js); this file asks and shows.
@@ -305,15 +305,3 @@ export function GoingOut({ onNavigate, isReadOnly, data: given, orgPath = "" }) 
 }
 
 // ── Home's one line ─────────────────────────────────────────────────────
-export function HomeMailLine({ onNavigate }) {
-  const { status } = useMailTypes();
-  if (!status) return null;
-  const on = status.state !== "off";
-  return (
-    <div data-testid="home-mail-line" style={{ fontSize: 13.5, color: T.ink2, lineHeight: 1.5, padding: "0 2px" }}>
-      {status.home}{status.mailSentence && status.state !== "off" ? " " + status.mailSentence : ""}{" "}
-      <button type="button" style={{ ...linkBtn, fontSize: 13.5 }} data-testid="home-mail-link"
-        onClick={() => onNavigate && onNavigate("settings", { section: on ? "going-out" : "automatic" })}>{on ? "See what's going out" : "Choose what's automatic"}</button>
-    </div>
-  );
-}

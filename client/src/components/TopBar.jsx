@@ -4,7 +4,7 @@ import { T, DriftBadge, firstNameOf, PersonMark } from "./shared";
 import { PERSON_TYPES, typeLabels } from "../../../shared/personType.js";
 import { RecordLink } from "./RecordLink";
 import { donorHref, tabHref, isPlainLeftClick } from "../lib/appUrls";
-import { openRecentChanges } from "./RecentChanges";
+import { openRecentChanges } from "../lib/openRecentChanges";
 import { AtlasBell } from "./AtlasNote";   // AGENT-5
 import { orgsSeenCount } from "../lib/orgBinding"; // HARDEN-1
 import { useMyOrgs } from "../lib/myOrgs";   // ACCESS-1

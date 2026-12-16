@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
-import { HomeMailLine } from "./MailTypes";   // SEND-GATE-2
+import { HomeMailLine } from "./home/HomeMailLine";   // SEND-GATE-2
 import { apiFetch, adaptDonor, prefetch, takeParked } from "../api";
 import { usePeopleById, peopleCounts } from "../lib/people";
 import { useAuth } from "../main";
