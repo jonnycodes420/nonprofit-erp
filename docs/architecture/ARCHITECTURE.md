@@ -37,6 +37,19 @@ holds its main routes, with sibling files where one file would pass 1,500 lines,
 for what two of its files share. What two domains share is in `server/shared/`, one file per job.
 `routes/crm.js` keeps only the mounting: the order its routers sit in, and `mount()`.
 
+## Products
+
+The domains sit inside **six products on one shared core**: Core, Money, Outreach, Programs, Imports and Atlas (PRODUCTS-1).
+[`products.md`](products.md) says which product each module and table belongs to; it is generated from `products.json`.
+The boundaries are on code, never on data: there is one database and one picture of every person, and it is Core's.
+
+- A product never imports another product's module, and its SQL never names another product's table, Core's included. It
+  reads a person through Core's functions, and learns what another product noticed from the signals that product wrote to Core.
+- Core never imports a product.
+- A new module in a folder takes the folder's product. A new file straight under `shared/`, `routes/`, `client/src/lib/`,
+  `client/src/components/` or `client/src/pages/`, and a new table, is added to `products.json` by the build that makes it.
+- What crosses today is in the `cross-product` baseline and only goes down.
+
 ## The three patterns
 
 Steward is **one modular monolith**: one deployable, split inside by domain. Not microservices.
@@ -367,6 +380,7 @@ each one matches:
 | `bare-gift-rules` | per file, the lines that count a gift row by `amount > 0` alone (HOUSE-2) | a gift alias's `.amount > 0`, or `amount > 0` on a line that reads `gifts`; `GIFT` and `KEPT` also leave out a gift refunded in full |
 | `silent-downloads` | none (a hard rule, HOUSE-2) | per client file outside `lib/saveFile.js` and `lib/downloadFile.js`: `.download =`, a download link, `createObjectURL(` or `.blob()` (bytes shown on the page are listed with a reason in `scripts/ci/silent-downloads.js`), a `say` that drops the result, a blocked pop-up that just returns |
 | `figure-census` | none (a hard rule, HOUSE-2) | a module in `shared/numbers/` or `server/numbers/` with no line in `shared/numberCensus.js` `FIGURE_MODULES`, or a line whose module is gone |
+| `cross-product` | per file and target, the crossings between products (PRODUCTS-1), keyed `<file> > <table>` or `<file> > <product> modules` | `scripts/ci/products.js`, from `products.json`: a relative `require` or `import` of a file in another product (Core may be imported; the files in `wiring` only mount), or `FROM`, `JOIN`, `INTO`, `UPDATE`, `USING` or `TABLE` before another product's table in server code. `server/db/` is the schema's home and is not counted. It can't see a table name built at run time, a function handed over in `ctx` or `deps`, or a screen calling another product's route. `node scripts/ci/products.js --list <file>` lists them |
 | `big-images` | none (it is a hard rule, not a ratchet) | any committed image over 500 KB outside `client/src/assets/` and `assets/` |
 | `root-js` (`scripts/ci/root-ratchet.js`, HOUSE-1) | `root-js.json`: the allowed root files with their reasons, and the files still waiting to move | `git ls-files` with no `/`, ending `.js`; a file in neither list fails, and a file gone from the root must leave the list (`--update`, which never adds one) |
 

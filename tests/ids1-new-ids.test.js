@@ -13,7 +13,8 @@
 // §3 Old ids still work: an email template with a 12-hex id loads, and a
 //    widget with an 8-hex id keeps it.
 // §4 The arch-check's short-ids rule goes red on a planted uuid().slice(0, 8).
-// §5 HOUSE-2: the arch-check's one-gift-rule, silent-download and census rules each go red on the defect planted for it.
+// §5 HOUSE-2: the arch-check's one-gift-rule, silent-download and census rules each go red on the defect planted for it
+//    (PRODUCTS-1: and cross-product).
 
 "use strict";
 
@@ -167,6 +168,14 @@ async function reset() {
       { "client/src/components/Hush.jsx": "export const get = () => downloadFile(\"/x.csv\", \"x.csv\", { say: () => {} });\n" });
     red5("a figure module the census doesn't list turns figure-census red and names it", "figure-census", ["shared/numbers/orphan.js"],
       { "shared/numbers/orphan.js": "module.exports = { ORPHAN: () => 1 };\n", "shared/numberCensus.js": "export const FIGURE_MODULES = {\n};\n" });
+    // PRODUCTS-1: Money reading Programs' hours table, and Money importing Programs' module, each go red; through Core is fine.
+    const MAP = JSON.stringify({ folders: { "server/receipts/": "money", "server/volunteers/": "programs", "server/donors/": "core", "routes/": "core", "docs/": "core" },
+      files: {}, tables: { core: ["donors"], programs: ["volunteer_shifts"] }, wiring: {}, movesTo: {}, becomes: [], signals: [] });
+    const HOURS = { "docs/architecture/products.json": MAP, "server/volunteers/hours.js": CLEAN, "server/donors/person.js": CLEAN };
+    red5("SQL in one product naming another's table turns cross-product red and names both", "cross-product", ["server/receipts/planted.js > volunteer_shifts"],
+      { ...HOURS, "server/receipts/planted.js": "const p = require(\"../donors/person\");\nconst q = `SELECT SUM(x)\n  FROM volunteer_shifts s`;\n" });
+    red5("…and so does importing another product's module", "cross-product", ["server/receipts/planted.js > programs modules"],
+      { ...HOURS, "server/receipts/planted.js": "const p = require(\"../donors/person\");\nconst h = require(\"../volunteers/hours\");\n" });
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 
   await reset();

@@ -86,6 +86,13 @@ if [ -f scripts/ci/route-map.js ] && ! node scripts/ci/route-map.js --check; the
   exit 1
 fi
 
+# PRODUCTS-1 · every module and table has one product, and the page matches.
+echo "[pre-push] products"
+if [ -f scripts/ci/products.js ] && ! node scripts/ci/products.js --check; then
+  echo "[pre-push] BLOCKED: docs/architecture/products.json or products.md (see above)."
+  exit 1
+fi
+
 zero=0000000000000000000000000000000000000000
 mode=""
 reason=""
