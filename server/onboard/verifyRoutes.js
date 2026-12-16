@@ -44,7 +44,11 @@ function mount(ctx) {
     const summary = parse(r.summary_json);
     const file = summary.moveFile || null;
     const vf = summary.verifyFile || {};
-    const held = await ST.heldFacts(query, req.user.orgId, r.id, MONEY_CENTS, MONEY);
+    const own = await ST.heldFacts(query, req.user.orgId, r.id, MONEY_CENTS, MONEY);
+    // FIX-61: the file's gifts Steward already had, as they stand now when they are one earlier import's, else as they stood then
+    const before = vf.already && vf.already.from ? await ST.heldFacts(query, req.user.orgId, vf.already.from, MONEY_CENTS, MONEY) : null;
+    const already = vf.already ? (before ? { ...before, people: vf.already.people, from: vf.already.from } : vf.already) : null;
+    const held = require("./alreadyHeld").withAlready(own, already);
     // A spreadsheet import (the one reader since HARDEN-1) stored its own file
     // figures and gaps (sheetVerify.js); the older mapper stored moveFile and
     // its reconciliation.
@@ -59,6 +63,9 @@ function mount(ctx) {
       words: "dated after today, so they count on their dates, not yet" }] : [];
     const money = sheet ? V.moneyFootingFromGaps({ fileCents: fileCentsOne != null ? fileCentsOne : vf.fileCents, gaps: [...(vf.gaps || []), ...schedGap], heldCents: held.cents })
       : V.moneyFooting({ reconciliation: summary.reconciliation, refusedRows: summary.refusedRows || [], heldCents: held.cents });
+    // what each total opens: this import's gifts, or the earlier import's when the file brought nothing new
+    if (already && already.gifts) Object.assign(money, { alreadyCents: already.cents, alreadySentence: `${already.gifts.toLocaleString("en-US")} of these gifts were in Steward before this import, so it did not add them again.` });
+    money.opens = !already || !already.gifts ? r.id : own.gifts === 0 ? already.from : null;
     const spotKeys = (vf.spot || []).map(s => s.key).filter(Boolean);
     const heldByKey = sheet ? await ST.heldForIds(query, req.user.orgId, r.id, spotKeys, { LIFETIME, GIFT_COUNT, LAST_DATE })
       : await ST.heldForKeys(query, req.user.orgId, r.id, spotKeys, { LIFETIME, GIFT_COUNT, LAST_DATE });
@@ -77,7 +84,7 @@ function mount(ctx) {
       canAccept: stateOf(r) === "staged",
       reasonRequired: actingForCustomer(req),
       sentences: {
-        money: "Your file's total is the money in it, read once when the file was opened: every gift, less its refunds. A pledge not yet given is a promise, so it is listed, not added. In Steward is what this import holds, to the cent.",
+        money: "Your file's total is the money in it, read once when the file was opened: every gift, less its refunds. A pledge not yet given is a promise, so it is listed, not added. In Steward is those gifts in Steward now: what this import wrote, and any that were already here, to the cent.",
         spot: "Ten donors picked at random from the file when it was imported: the file's own rows for each, beside their lifetime, last gift and gift count in Steward.",
       },
     };

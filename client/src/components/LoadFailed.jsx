@@ -11,3 +11,5 @@ export function LoadFailed({ what, onRetry }) {
     </div>
   );
 }
+
+export { isAbort } from "../lib/leaving";

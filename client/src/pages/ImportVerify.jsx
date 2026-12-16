@@ -66,7 +66,7 @@ export default function ImportVerify() {
   if (!d) return shell(<div style={card}>Opening…</div>);
   const imp = d.import;
   const m = d.money;
-  const rowsOf = { key: "import-gifts", params: { import: imp.id } };
+  const rowsOf = { key: "import-gifts", params: { import: m.opens || imp.id } };
 
   return shell(<>
     <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 30, margin: "14px 0 4px" }}>Check your file</h1>
@@ -84,11 +84,12 @@ export default function ImportVerify() {
         Also in your file, and not money received, so in neither total:
         <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{m.notMoney.map((g, i) => <li key={i} style={{ marginBottom: 4 }}>{g.sentence}</li>)}</ul>
       </div> : null}
+      {m.alreadySentence && <p data-testid="verify-already" style={{ margin: "12px 0 0", fontSize: 14 }}>{m.alreadySentence}</p>}
       {/* FIX-61: each total opens the gifts behind it. The file's opens them when the two are the same rows; otherwise the rows between them are listed above. */}
-      <div data-testid="verify-open-rows" style={{ marginTop: 12, fontSize: 14, display: "flex", gap: 20, flexWrap: "wrap" }}>
+      {m.opens !== null && <div data-testid="verify-open-rows" style={{ marginTop: 12, fontSize: 14, display: "flex", gap: 20, flexWrap: "wrap" }}>
         {m.matches && <span>Your file: <Figure variant="inline" kind="money" value={m.fileCents / 100} label="Your file" source={rowsOf} why={false} /></span>}
         <span>In Steward: <Figure variant="inline" kind="money" value={m.heldCents / 100} label="In Steward" source={rowsOf} why={false} /></span>
-      </div>
+      </div>}
     </div>
 
     <div style={card}>

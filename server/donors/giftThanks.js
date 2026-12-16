@@ -39,12 +39,6 @@ async function stopJourneysOfGift(client, orgId, donorId, giftId, who, snap = nu
   out.tasks -= out.drafts.reopened || 0;   // a thank-you step kept for the day's other gifts was not cancelled, so the sentences don't say it was
   return out;
 }
-// FIX-61: a gift removed by Stripe (a full refund, a lost dispute), inside its transaction and before the row goes: the
-// day's shared draft lets go of it as it does on a delete, so no draft names, or thanks for, a gift that is gone.
-async function draftsFollow(client, orgId, giftId) {
-  const db = { query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) };
-  return require("../thanks/thankPair").onGiftDelete(db, { orgId, giftId, who: null, snap: null });
-}
 async function stopPlans(client, orgId, donorId, giftId, who) {
   if (!donorId) return { tasks: 0, journeys: [] };
   const plans = await queryTx(client, STARTED_BY, [orgId, donorId, giftId, giftId, giftId]);
@@ -148,4 +142,4 @@ function cancelledWords(tasks, journeys = []) {
   return n ? n.replace(/^Gift removed, thank-you cancelled\.\s*/, "Its thank-you was cancelled. ").trim() : "";
 }
 
-module.exports = { draftsFollow, stopJourneysOfGift, deleteNote, cancelledWords, cancelLine, cancelWords, deleteLines, deletedWords, STARTED_BY, SKIPPED };
+module.exports = { stopJourneysOfGift, deleteNote, cancelledWords, cancelLine, cancelWords, deleteLines, deletedWords, STARTED_BY, SKIPPED };

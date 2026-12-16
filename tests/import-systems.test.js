@@ -164,6 +164,11 @@ async function apiLeg(k) {
   const after = await held(O.id);
   ok(`§1 ${k}: importing the same files again changes nothing`, again.end && again.end.status === "done" && JSON.stringify(before) === JSON.stringify(after),
     Object.keys(before).filter(x => String(before[x]) !== String(after[x])).map(x => `${x} ${before[x]} → ${after[x]}`).join(", ") || (again.end && again.end.status));
+  // FIX-61: the second page read "Your file: $6,901,325.26 · In Steward: $0.00" with eleven lines that differ; Steward held it all
+  const second = again.importId;
+  const v2 = second ? (await api("GET", `/imports/${encodeURIComponent(second)}/verify`, O.token)).body : null, off = v2 ? [...v2.lines, ...v2.byYear, ...(v2.funds || []), ...v2.spot].filter(l => !l.matches) : [];
+  ok(`§1 ${k}: and its own check page still reads ${usd(key.cents)} on both sides, every line agreeing`, !!(v2 && v2.money.matches && v2.money.fileCents === key.cents && !off.length && v2.money.opens === imp.importId && /before this import/.test(v2.money.alreadySentence || "")),
+    v2 && { sentence: v2.money.sentence, opens: v2.money.opens, off: off.slice(0, 4) });
   TABLE.push({ system: key.system, people: h.people, gifts: h.gifts, cents: Number(h.cents), questions: blocking.length, aside: (u.aside || []).length,
     asideWhy: [...new Set((u.aside || []).map(a => String(a.reason).replace(/\(.*?\)/g, "").slice(0, 60)))].slice(0, 3).join("; "), secs, agree: footed, gaps: v && v.money ? v.money.gaps.map(g => g.sentence) : [] });
 }

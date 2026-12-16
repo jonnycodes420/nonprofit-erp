@@ -2,8 +2,7 @@ import { Figure } from "./Figure";
 import { useState, useEffect, useRef } from "react";
 import CampaignTidy from "./campaigns/CampaignTidy";   // LETTERS-1: drafts and same-name campaigns, merge with Undo
 import { apiFetch, apiWriteFile } from "../api";
-import { isAbort } from "../lib/leaving";
-import { LoadFailed } from "./LoadFailed";
+import { LoadFailed, isAbort } from "./LoadFailed";
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { useChanged } from "../lib/changes";   // STALE-1
 import { T, activeMark, fmt, fmtFull, fmtTotal, PageTitle, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";

@@ -30,7 +30,8 @@ const gapSentence = g => `${g.rows.toLocaleString("en-US")} ${g.rows === 1 ? "ro
 const SPLIT_TOTAL = /^marked "(m|main|split main)" in your file/i;   // how an import made before FIX-61 stored it
 const isNotMoney = g => g.notMoney === true || g.bucket === "pledged" || SPLIT_TOTAL.test(String(g.reason || ""));
 const notMoneyOf = gaps => (gaps || []).filter(isNotMoney);
-const notMoneyCents = gaps => notMoneyOf(gaps).reduce((s, g) => s + n(g.cents), 0);
+const gapCents = gaps => gaps.reduce((s, g) => s + n(g.cents), 0);
+const notMoneyCents = gaps => gapCents(notMoneyOf(gaps));
 
 // The spreadsheet reader's own gaps (sheetVerify.js), already by row. `fileCents`: every amount in the file.
 function moneyFootingFromGaps({ fileCents, gaps = [], heldCents }) {
@@ -61,7 +62,7 @@ function moneyFooting({ reconciliation, refusedRows = [], heldCents }) {
 }
 
 function finish(fileC, gaps, heldCents) {
-  const explainedC = gaps.reduce((s, g) => s + g.cents, 0);
+  const explainedC = gapCents(gaps);
   const unexplainedC = fileC == null ? null : fileC - heldCents - explainedC;
   return {
     fileCents: fileC, heldCents, explainedCents: explainedC, unexplainedCents: unexplainedC,

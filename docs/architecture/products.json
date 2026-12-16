@@ -401,7 +401,10 @@
       "shared/vocabulary.js",
       "shared/webhookOut.js",
       "shared/yearAxis.js",
-      "worker.js"
+      "worker.js",
+      "client/src/components/LoadFailed.jsx",
+      "client/src/components/RecentChangesDoor.jsx",
+      "client/src/components/SuggestedAskLine.jsx"
     ],
     "money": [
       "client/src/components/BillingBand.jsx",
