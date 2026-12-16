@@ -1,9 +1,8 @@
-// tests/lib/honest16Agree.js · HONEST-16 items 3, 4 and 5. MEMBERSHIPS, YEAR-END COUNTS AND RECORDS, IN THE TRUTH CHECK.
+// tests/lib/honest16Agree.js · HONEST-16 items 3 and 4. MEMBERSHIPS AND YEAR-END COUNTS, IN THE TRUTH CHECK.
 //
 //   members    each status's headline = its dialog's rows = the list's rows = the level rows added up = the report's, all
 //              of them the memberships typed into the database for people on file; the members in the Trash are named.
 //   statements the year's one sum foots, and each number in it is the receipts in the database.
-//   records    Billing's count and the sentence beside it foot to the Donors tab.
 // The expected figures are written out here in SQL, with no app code.
 "use strict";
 
