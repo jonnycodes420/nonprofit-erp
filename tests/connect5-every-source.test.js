@@ -14,6 +14,9 @@
 //       both writes, and "Two gifts" brings it in.
 //   §7  THE GIFT FORM asks before a gift that came in from a source, and "Save anyway" records it.
 //   §8  MATCH THEM ALL is exactly the set the rule asks one at a time, with any one set to Two gifts.
+//   §9  A DONATION THROUGH STEWARD'S OWN PAGES (the Stripe webhook) that looks like a typed gift: a 200, one question, no
+//       second gift and no second person, however often Stripe sends it. Both answers; money given back while it waited.
+//       The donor is told it arrived, it is never "started, not finished", and the next month's payment is its own gift.
 //
 // HOW IT GOES RED (run against main): see docs/history/CONNECT-5.md for the count per section.
 // Standard scratch stack (tests/README.md). Sends nothing; every provider is local.
@@ -23,20 +26,24 @@ const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { testNow, dayOffset } = require("./clock");
 const { PROVIDERS, handler } = require("./connect5/providers");
+const stripeLib = require("stripe")("sk_test_fixture");
+const { BASE } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
 const back = n => dayOffset(-n, testNow(), "UTC");   // the org's own day: every org here keeps UTC
 const world = Object.fromEntries(Object.keys(PROVIDERS).map(k => [k, { list: [], deny: false }]));
 const seen = [];
-const TABLES = ["merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
+const TABLES = ["mail_blocked", "ledger_post_batches", "user_sessions", "receipts", "gift_starts", "giving_page_versions", "tribute_notices", "giving_pages", "merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
   "interactions", "connection_checks", "thank_you_drafts", "fin_transactions", "gifts", "giving_sources", "donors", "budgets", "accounts", "fin_funds", "users"];
 const orgs = [];
 async function wipe(org) {
+  let why = "";
   for (let i = 0; i < 8; i++) {
     for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [org]).catch(() => {});
-    if (await q("DELETE FROM orgs WHERE id=$1", [org]).then(() => true).catch(() => false)) return;
+    if (await q("DELETE FROM orgs WHERE id=$1", [org]).then(() => true).catch(e => { why = e.message; return false; })) return;
     await new Promise(r => setTimeout(r, 300));
   }
+  ok(`${org} is cleared away`, false, why);
 }
 async function fresh(tag) {
   const org = `org_c5_${tag}`; orgs.push(org); await wipe(org);
@@ -190,6 +197,82 @@ async function matchAll() {
   ok("§8 every screen agrees on the money", r.ok, r.diffs.slice(0, 4));
 }
 
+// §9
+const settle = () => new Promise(r => setTimeout(r, 1200));
+async function ownPages() {
+  const o = await fresh("own"), acct = "acct_c5_own", day = dayOffset(0, testNow(), "UTC");
+  await q("UPDATE orgs SET stripe_account_id=$2, stripe_connected=true, receipts_enabled=true, legal_name='Every source own', ein='12-3456789' WHERE id=$1", [o.org, acct]);
+  await q("INSERT INTO giving_pages (id,org_id,slug,title,status) VALUES ('gp_c5_own',$1,'c5-own','Give','active')", [o.org]);
+  let seq = 0;
+  const fire = async (type, object, id = `evt_c5_${++seq}`) => {
+    const payload = JSON.stringify({ id, type, account: acct, data: { object } });
+    const r = await fetch(BASE + "/stripe/webhook", { method: "POST", body: payload, headers: { "Content-Type": "application/json",
+      "stripe-signature": stripeLib.webhooks.generateTestHeaderString({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest" }) } });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  };
+  const pays = (id, email, name, cents, md = {}) => fire("payment_intent.succeeded", { id, object: "payment_intent", amount_received: cents, receipt_email: email,
+    metadata: { donor_email: email, donor_name: name, giving_page_id: "gp_c5_own", ...md } });
+  const back = (pi, cents, of) => fire("charge.refunded", { id: `ch_${pi}`, object: "charge", payment_intent: pi, amount: of, amount_refunded: cents });
+  const of = async name => o.gifts("d.name=$2 AND g.refund_of IS NULL", [name]);
+  const people = async name => (await q("SELECT id FROM donors WHERE org_id=$1 AND name=$2", [o.org, name])).length;
+  const ask = async name => (await o.asks()).filter(x => x.door === "stripe" && x.donorName === name);
+  const say = (x, how) => api("POST", `/giving-sources/duplicates/${x.id}/${how}`, o.tok, {});
+
+  await o.typed("jo", "Jo", "Keller", 25000, dayOffset(-1, testNow(), "UTC"));
+  await q("INSERT INTO gift_starts (id,org_id,checkout_session_id,giving_page_id,form_name,amount,frequency,email,started_at) VALUES ('gs_c5_own',$1,'cs_c5_own','gp_c5_own','Give',250,'once',$2,NOW())", [o.org, o.mail("Jo")]);
+  const one = await pays("pi_c5_jo", o.mail("Jo"), "Jo Keller", 25000, { tribute_type: "memory", tribute_name: "Lou Keller" });
+  const again = await pays("pi_c5_jo", o.mail("Jo"), "Jo Keller", 25000);
+  ok("§9 Stripe gets its 200, both times it sends it", one.status === 200 && again.status === 200, { one, again });
+  ok("§9 a donation that looks like a typed gift is one question and no second gift", (await of("Jo Keller")).length === 1 && (await ask("Jo Keller")).length === 1, { g: await of("Jo Keller"), asks: await o.asks() });
+  const x = (await ask("Jo Keller"))[0] || {};
+  ok("§9 the question says whose gift it looks like, and when the receipt goes", /same \$250 gift Rosa Admin entered by hand/.test(x.sentence) && /receipt goes out when you answer/.test(x.sentence), x.sentence);
+  const card = await o.card("stripe");
+  ok("§9 the Stripe card carries the question", card.shape && card.shape.questions === 1, card.shape);
+  const conf = (await api("GET", "/give/every-source-own/confirmation?s=cs_c5_own")).body;
+  ok("§9 the donor's page says it was received", conf.landed === true && conf.amount === 250 && /has been received/.test(conf.sentence), conf);
+  await q("UPDATE gift_starts SET expired_at=NOW() WHERE id='gs_c5_own'");
+  const open = (await api("GET", "/gift-starts", o.tok)).body;
+  ok("§9 it is never on the 'started, not finished' list", !(open.rows || []).some(r => r.status === "open"), open.rows);
+  const same = await say(x, "same-gift"); await settle();
+  const [jo] = await q("SELECT * FROM gifts WHERE org_id=$1 AND stripe_payment_id='pi_c5_jo'", [o.org]);
+  ok("§9 Same gift: one gift, its note kept, carrying the payment, its page and the tribute", same.status === 200 && (await of("Jo Keller")).length === 1 && jo && jo.id === "g_own_jo" && jo.notes === "typed note" && jo.giving_page_id === "gp_c5_own" && jo.tribute_name === "Lou Keller", { same: same.body, jo });
+  ok("§9 and one receipt", (await q("SELECT id FROM receipts WHERE org_id=$1 AND gift_id='g_own_jo' AND voided_at IS NULL", [o.org])).length === 1);
+  await pays("pi_c5_jo", o.mail("Jo"), "Jo Keller", 25000);
+  const month = await pays("pi_c5_jo2", o.mail("Jo"), "Jo Keller", 25000);
+  ok("§9 the same event again adds nothing, and her next payment is its own gift", month.status === 200 && (await of("Jo Keller")).length === 2 && (await ask("Jo Keller")).length === 0, await of("Jo Keller"));
+
+  // Typed with no email, then given online with one: no second person while it waits. $30 comes back before the answer.
+  await o.typed("kit", "Kit", "Moreno", 9000, day);
+  await q("UPDATE donors SET email=NULL WHERE id='d_own_kit'");
+  await pays("pi_c5_kit", o.mail("Kit"), "Kit Moreno", 9000);
+  ok("§9 a donor typed with no email is asked about, and is still one person", await people("Kit Moreno") === 1 && (await ask("Kit Moreno")).length === 1);
+  const held = await back("pi_c5_kit", 3000, 9000);
+  const kitAsk = (await ask("Kit Moreno"))[0] || {};
+  ok("§9 money given back while it waits is kept, and said", held.status === 200 && /Part of it has since been given back/.test(kitAsk.sentence) && (await of("Kit Moreno"))[0].cents === 9000, kitAsk.sentence);
+  await say(kitAsk, "same-gift"); await settle();
+  const kit = await of("Kit Moreno");
+  ok("§9 and comes off the one gift when it is answered", kit.length === 1 && kit[0].cents === 6000, kit);
+
+  // Two gifts: the payment as the page would have written it, on the day it came.
+  await o.typed("lee", "Lee", "Osei", 4000, day);
+  await pays("pi_c5_lee", o.mail("Lee"), "Lee Osei", 4000);
+  const lee = (await ask("Lee Osei"))[0] || {};
+  await q("UPDATE gift_duplicate_questions SET occurred_at=$2 WHERE id=$1", [lee.id, dayOffset(-1, testNow(), "UTC")]);
+  const two = await say(lee, "keep-both"); await settle();
+  const leeNow = await q("SELECT id, date, giving_page_id, stripe_payment_id FROM gifts WHERE org_id=$1 AND donor_id='d_own_lee'", [o.org]);
+  const online = leeNow.find(g => g.stripe_payment_id === "pi_c5_lee");
+  ok("§9 Two gifts: the second is the page's, dated the day it came", two.status === 200 && leeNow.length === 2 && !!online && online.giving_page_id === "gp_c5_own" && String(online.date).slice(0, 10) === dayOffset(-1, testNow(), "UTC"), { two: two.body, leeNow });
+
+  // Given back in full while it waited: Two gifts adds no second one.
+  await o.typed("max", "Max", "Petrov", 7000, day);
+  await pays("pi_c5_max", o.mail("Max"), "Max Petrov", 7000);
+  await back("pi_c5_max", 7000, 7000);
+  await say((await ask("Max Petrov"))[0] || {}, "keep-both");
+  ok("§9 one given back in full while it waited adds nothing", (await of("Max Petrov")).length === 1 && (await o.asks()).length === 0, await of("Max Petrov"));
+  const r = await assertSurfacesAgree(o.org, { token: o.tok, soft: true, label: "after the giving pages' answers" });
+  ok("§9 every screen agrees on the money", r.ok, r.diffs.slice(0, 4));
+}
+
 (async () => {
   const ports = [...new Set([Number(process.env.CALENDAR_MOCK_PORT || 5618), Number(process.env.STRIPE_MOCK_PORT || 5603)])];
   const servers = [];
@@ -199,6 +282,7 @@ async function matchAll() {
     for (const key of Object.keys(PROVIDERS)) await part(key, () => everySource(key));
     await part("a file and the form", otherDoors);
     await part("match them all", matchAll);
+    await part("Steward's own giving pages", ownPages);
     ok("Steward only ever read from a provider", seen.length > 0 && seen.every(s => s.method === "GET" || s.token));
   } finally {
     for (const s of servers) await new Promise(r => s.close(r));

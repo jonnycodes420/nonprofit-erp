@@ -831,6 +831,7 @@
     "server/connections/checks.js > bookkeeping_connections": 1,
     "server/connections/checks.js > email_marketing_connections": 1,
     "server/connections/checks.js > giving_sources": 1,
+    "server/connections/honest.js > money modules": 1,
     "server/connections/proof.js > giving_sources": 2,
     "server/connections/publicList.js > money modules": 1,
     "server/connections/sameGift.js > giving_sources": 1,

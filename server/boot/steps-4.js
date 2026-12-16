@@ -704,6 +704,7 @@ for (const k of Object.keys(RETENTION_FLOOR)) {
 
 // ── FIX-1 split: register the moved routes (every binding exists by now) ──
 require("../../routes/webhooks").mount({
+  sameGift: require("../connections/stripeSameGift"), paysForMembership: require("../give/planFacts").paysForMembership,   // CONNECT-5 item 3
   BILLING_PLAN_VALUES, DUNNING_SCHEDULE_DAYS, EV_READY, GC_READY, INBOUND_EMAIL_DOMAIN,
   INBOUND_EMAIL_ENABLED, MB_READY, Sentry, SvixWebhook, UNSUB_SECRET, bcrypt, billingCustomerColumn,
   billingStripe, bumpFormEvent, checkGiftExtras, closePlan, computeTrialEnd, crypto,
@@ -1006,6 +1007,7 @@ require("../../routes/atlas").mount({ query, run, wrap, requireAuth, checkWriteA
 // CONNECT-5: what the "Same gift?" answers and a source's refunds ask of Money and Imports, handed over.
 require("../connections/sourceRefunds").registerBooks({ giftPosted: require("../finance/booksFacts").giftPosted });
 require("../connections/sameGiftAnswers").registerDoor("file", { stands: require("../imports/runStands").runStands });
+require("../connections/sameGiftAnswers").registerDoor("stripe", require("../connections/stripeSameGift"));   // its answers: { same, two }
 require("../../routes/give").mount({
   ASSET_ID_RE, CARD_CHECK_BUDGET, DONOR_ACCOUNTS_ENABLED, DONOR_MAIL_ADDR, GIVE_MONTHLY_DEFAULT,
   GIVE_ONETIME_DEFAULT, GIVE_THEME_COLS, NETWORK_SIGNUP_ENABLED, PORTAL_CARD_STYLES,

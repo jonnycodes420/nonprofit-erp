@@ -14,7 +14,7 @@ function mount(ctx) {
 const {
   attachOnlineMembership, bumpFormEvent, checkGiftExtras, donorByNameOrCreate, EV_READY, fireWorkflows,
   GC_READY, invoiceSubscriptionId, issueGiftReceipt, linkEmailToAccounts, MB_READY, money, orgToday,
-  orgTz, query, recordAutoMove, recordGift, registerForEvent, run, stripe, SYS_STRIPE,
+  orgTz, query, recordAutoMove, recordGift, registerForEvent, run, sameGift, stripe, SYS_STRIPE,
   withAdvisoryLock, writeGiftExtras,
 } = ctx;
 // server.js loads this ESM module at boot; the code below reads it only after
@@ -118,6 +118,10 @@ async function giftEvents(event, res) {
         const orgRow = await query("SELECT id FROM orgs WHERE stripe_account_id=$1", [accountId]);
         if (orgRow.length) {
           const orgId = orgRow[0].id;
+          // CONNECT-5 item 3: one that looks like a gift already here is a question, before a person or a gift is written.
+          // `answered` is that question's answer running this same handler (server/connections/stripeSameGift.js).
+          const matched = event.answered && event.answered.giftId ? event.answered : null;
+          if (await sameGift.ask(event, { orgId, donorId: subResolvedDonorId, email, donorName })) return res.json({ received: true, question: true });
           // BUILD-23 — idempotency guard. Stripe redelivers/retries webhook events
           // (on any non-2xx, timeout, or at-least-once redelivery), and this
           // handler previously inserted a fresh gift on every call — so a single
@@ -132,7 +136,7 @@ async function giftEvents(event, res) {
           // donor email can't both SELECT-nothing and both INSERT a donor (which
           // would split the gift/total across two rows). The lock serializes only
           // same-email concurrent creates; everything else stays parallel.
-          let donorRow = subResolvedDonorId
+          let donorRow = matched ? await query("SELECT id FROM donors WHERE id=$1 AND org_id=$2", [matched.donorId, orgId]) : subResolvedDonorId
             ? await query("SELECT id FROM donors WHERE id=$1 AND org_id=$2", [subResolvedDonorId, orgId])
             : await withAdvisoryLock(`donor:${orgId}:${(email || "").toLowerCase()}`, async () => {
             let dr = await query("SELECT id FROM donors WHERE org_id=$1 AND email ILIKE $2", [orgId, email]);
@@ -153,11 +157,11 @@ async function giftEvents(event, res) {
             // holds attaches to that account (idempotent, fire-and-forget;
             // no-op with accounts off or no matching account).
             if (email) linkEmailToAccounts(orgId, email).catch(() => {});
-            const giftId = newId("g");
+            const giftId = matched ? matched.giftId : newId("g");
             // ORG_TZ_SEAM_OK (BUILD-75) — the gift DATE is the org's civil date.
             // The UTC slice dated a 9pm-ET Dec-31 gift as Jan 1: the wrong TAX
             // YEAR on the row every year-end statement and receipt reads.
-            const today = orgToday(await orgTz(orgId));
+            const today = event.answered ? event.answered.date : orgToday(await orgTz(orgId));
             // Recurring RENEWAL attribution (attribution FIX): an invoice-generated
             // PI carries none of the checkout metadata, so a renewal charge through
             // a giving page used to land unattributed after the first month. The
@@ -376,7 +380,8 @@ async function giftEvents(event, res) {
                 }
               }
             }
-            const written = await recordGift({
+            const written = matched ? await sameGift.attach({ orgId, giftId, paymentId: pi.id, campaignId, givingPageId, peerFundraiserId,
+              subscriptionId: recurringSubDbId, fee: feeAmount, feeSource }) : await recordGift({
               ...(auWin ? {
                 quidProQuoValue: Math.min(Number(auWin.item.fmv) || 0, amount),
                 quidProQuoDesc: AC.quidProQuoDesc(auWin.item),
@@ -517,7 +522,7 @@ async function giftEvents(event, res) {
             // The ledger stamp is recordGift's — one place, BUILD-58 W-3's
             // self-healing chart included, under the BUILD-83 posting rule.
             // SENDS-1: one thank-you task per gift, through its one writer (an open thank-you step counts).
-            await require("../../shared/thankYouOnce").thankYouTaskOnce({ orgId, donorId, giftId,
+            if (!matched) await require("../../shared/thankYouOnce").thankYouTaskOnce({ orgId, donorId, giftId,
               title: `Send personal thank-you to ${thankName} for $${amount} online gift`, actor: SYS_STRIPE })
               .catch(e => console.error("[webhook] thank-you task:", e.message));
 
@@ -532,14 +537,15 @@ async function giftEvents(event, res) {
                 const [orgFull] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
                 const [donorFull] = await query("SELECT * FROM donors WHERE id=?", [donorId]);
                 const [giftFull] = await query("SELECT * FROM gifts WHERE id=?", [giftId]);
-                if (orgFull && donorFull && giftFull) await issueGiftReceipt(giftFull, orgFull, donorFull, { send: true, by: SYS_STRIPE });
+                if (matched && donorFull && !donorFull.email) donorFull.email = email;   // typed with no address: the one they gave with
+                if (orgFull && donorFull && giftFull && !(event.answered && !event.answered.receipt)) await issueGiftReceipt(giftFull, orgFull, donorFull, { send: true, by: SYS_STRIPE });
               } catch (e) { console.error("[receipts] webhook issueGiftReceipt failed:", e.message); }
             })().catch(console.error);
 
             // BUILD-13 workflows — gift_received (covers new-donor + major-gift
             // recipes). Fire-and-forget; must never 500 the webhook (Stripe
             // retries on 500, and fireWorkflows is idempotent per giftId anyway).
-            fireWorkflows(orgId, "gift_received", {
+            if (!matched) fireWorkflows(orgId, "gift_received", {
               dedupKey: `gift:${giftId}`, donorId, giftId, amount, isFirstGift: wasFirstGift,
               entityType: "gift", entityId: giftId,
             }).catch(e => console.error("[workflow] gift_received:", e.message));

@@ -234,7 +234,10 @@ function giftStartFinishedSql(a) {
 }
 function giftStartOpenSql(a) {
   return `${a}.dismissed_at IS NULL AND (${a}.expired_at IS NOT NULL OR ${a}.declined_at IS NOT NULL OR ${a}.started_at < NOW() - INTERVAL '60 minutes')
-          AND ${giftStartFinishedSql(a)} IS NULL`;
+          AND ${giftStartFinishedSql(a)} IS NULL
+          -- CONNECT-5: they paid, and the payment became a "Same gift?" question, or went onto the gift already here
+          AND NOT EXISTS (SELECT 1 FROM gift_duplicate_questions dq WHERE dq.org_id = ${a}.org_id AND dq.door = 'stripe'
+                             AND LOWER(dq.candidate->>'donorEmail') = LOWER(${a}.email) AND dq.created_at >= ${a}.started_at)`;
 }
 const STATUS_WORD = `CASE s.status WHEN 'active' THEN 'Giving' WHEN 'recovered' THEN 'Giving again after a failed card'
   WHEN 'past_due' THEN 'Card failing' WHEN 'recovering' THEN 'Card being retried' WHEN 'paused' THEN 'Paused'

@@ -31,7 +31,8 @@ const newPlanMemo = () => ({ keys: new Set(), asked: new Set(), settled: new Set
 //   keyPrefix  a gift already carrying an id under this prefix IS another payment from this door, so it is no match
 //   arrived    "any" (default); "through" only gifts that came in by a source, Stripe or a file (the gift form: a hand
 //              gift keeps its own question, giftOnFile.js); "notFile" leaves out gifts a file brought in (a file
-//              import: its own rule for those is server/imports/knownGifts.js)
+//              import: its own rule for those is server/imports/knownGifts.js); "notStripe" leaves out gifts paid
+//              through Steward's own pages (the donation webhook: two of those are two payments)
 //   memo       what this run has already matched, so two equal payments are asked about two equal gifts
 // Of several, one no open question is about goes first, then the nearest date.
 async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = null, arrived = "any", memo = newPlanMemo(), days = CROSS_SOURCE_DAY_WINDOW } = {}) {
@@ -51,7 +52,7 @@ async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = nu
        JOIN gifts g ON g.org_id = ? AND g.donor_id = who.id AND ROUND(g.amount * 100) = r.cents AND LEFT(g.date, 10) BETWEEN r.lo AND r.hi
        LEFT JOIN giving_sources s ON s.id = g.giving_source_id AND s.org_id = g.org_id
       WHERE (?::text IS NULL OR g.giving_source_id IS DISTINCT FROM ?) AND g.refund_of IS NULL AND ${NOT_CREDIT("g")}
-        ${arrived === "notFile" ? "AND g.import_id IS NULL" : arrived === "through" ? "AND (g.import_id IS NOT NULL OR g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL)" : ""}`,
+        ${arrived === "notFile" ? "AND g.import_id IS NULL" : arrived === "notStripe" ? "AND g.stripe_payment_id IS NULL" : arrived === "through" ? "AND (g.import_id IS NOT NULL OR g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL)" : ""}`,
     [at.map(x => x.n), at.map(x => x.r.donorId || ""), at.map(x => String(x.r.donorEmail || "").trim().toLowerCase()), at.map(x => String(x.r.donorName || "").trim().toLowerCase()),
      at.map(x => x.r.amountCents), at.map(x => addDays(x.r.occurredAt, -days)), at.map(x => addDays(x.r.occurredAt, days)),
      orgId, orgId, orgId, source ? source.id : null, orgId, source ? source.id : null, source ? source.id : null]);

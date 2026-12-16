@@ -36,14 +36,17 @@ async function confirmationOf(query, orgSlug, sessionId, stripe = null) {
       WHERE g.org_id = ? AND LOWER(d.email) = LOWER(?) AND g.giving_page_id IS NOT DISTINCT FROM ?
         AND g.stripe_payment_id IS NOT NULL AND g.created_at >= ?::timestamptz - INTERVAL '1 minute'
       ORDER BY g.created_at ASC LIMIT 1`, [o.id, st.email, st.giving_page_id || null, st.started_at]);
-  const cents = storedCents(g ? g.amount : st.amount);
+  // CONNECT-5: the payment came, and the office is being asked whether it is a gift they already have (or has answered
+  // that it is). The donor's side of it is done either way.
+  const asked = g ? null : await require("../connections/stripeSameGift").arrived(query, { orgId: o.id, email: st.email, givingPageId: st.giving_page_id, since: st.started_at });
+  const cents = g || !asked ? storedCents(g ? g.amount : st.amount) : asked.amount_cents;
   const amount = toDollars(cents);
   return {
-    landed: !!g, orgName: o.name, amount, amountWords: usd(cents),
+    landed: !!(g || asked), orgName: o.name, amount, amountWords: usd(cents),
     reference: g ? (g.receipt_number ? String(g.receipt_number) : giftRef(g.id)) : null,
     referenceKind: g ? (g.receipt_number ? "receipt" : "gift") : null,
     stripeReceipt: await stripeReceiptFor(stripe, sid, o.stripe_account_id),
-    sentence: g
+    sentence: g || asked
       ? `Your gift of ${usd(cents)} to ${o.name} has been received.`
       : `Your gift of ${usd(cents)} to ${o.name} is going through. This page finds it in a few seconds.`,
   };
