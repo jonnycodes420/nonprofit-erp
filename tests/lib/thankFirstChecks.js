@@ -130,5 +130,24 @@ async function thankFirst({ ok, api, q, freshOrg }) {
   const row = (kind, held) => W5.rowToday({ donor_id: "a", move: { kind, itemKey: "a", ids: ["a"] }, state: "open" }, null, { deck: { tabs: [] }, exact: new Map(), byLead: new Map(), held: new Map(held ? [["a", held]] : []) });
   ok("§TF6 this week's five: Monday's ask for somebody now held leaves the list, a thank-you since sent is done, and Monday's legacy row goes when it is no longer due",
     row("lapsing", "thank").drop === true && (row("thank", null).by || {}).words === "thanked" && row("planned", null).drop === true && !row("lapsing", null).drop, [row("lapsing", "thank"), row("thank", null), row("planned", null)]);
+
+  // ── §TF7 ── found on staging after #775: gifts from before the org started with Steward, never marked thanked. Home
+  // waits for no thanks for them, so the person may be asked, and then the profile must not say "thank them first" beside it.
+  const ORG7 = "org_h15hist", t7 = await freshOrg(ORG7, "Thank First History (test)"), H = `${ORG7}_a`, G7 = [200, 170, 140].map(n => `g_h15hist_${n}`);
+  await q(`UPDATE orgs SET created_at=NOW() WHERE id=$1`, [ORG7]);
+  await q(`INSERT INTO donors (id,org_id,name,email,total_giving,gift_count,last_gift_date,last_gift_amount,created_at) VALUES ($1,$2,'Marigold Penhallow','marigold@h15.test',120,3,$3,40,NOW())`, [H, ORG7, dayOffset(-140)]);
+  for (const [i, n] of [200, 170, 140].entries()) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by) VALUES ($1,$2,$3,40,$4,'one-time','check','system:test')`, [G7[i], ORG7, H, dayOffset(-n)]);
+  const at7 = async () => { let pr; for (let i = 0; i < 30; i++) { pr = (await api("GET", `/insights/donor/${H}`, t7)).body; if (pr && !pr.preparing && !pr.stale) break; await new Promise(s => setTimeout(s, 400)); }
+    const sc = (await api("GET", `/donors/${H}/scores`, t7)).body, dk = (await api("GET", "/insights?view=deck&moves=all", t7)).body;
+    const mv = ((dk.deck && dk.deck.tabs) || []).flatMap(t => t.moves).filter(m => (m.ids || []).includes(H));
+    return { thank: !!(pr.after && pr.after.thank), why: pr.after && pr.after.why, asks: !!(sc.suggestedAsk && sc.suggestedAsk.askCents != null) || mv.some(ASKS) || ASKS(pr.move && { ask: pr.move.item.how.ask }) }; };
+  const h1 = await at7();
+  ok("§TF7 gifts from before Steward, none marked thanked: they may be asked, and the profile doesn't say to thank them first", h1.asks && !h1.thank && !/isn't thanked yet|is thanked\./.test(h1.why || ""), h1);
+  await q(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,created_at) VALUES ('tyd_h15hist',$1,$2,$3,'Thank you for your gift.',NOW())`, [ORG7, H, G7[2]]);
+  const h2 = await at7();
+  ok("§TF7 …with a thank-you draft open for one of them, the profile says to thank them and nothing asks", h2.thank && !h2.asks, h2);
+  await q(`UPDATE thank_you_drafts SET skipped_at=NOW() WHERE id='tyd_h15hist'`);
+  const h3 = await at7();
+  ok("§TF7 …and skipped, the ask may come back and the line goes", h3.asks && !h3.thank, h3);
 }
 module.exports = { thankFirst };

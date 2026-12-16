@@ -257,8 +257,8 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `stored_insights_parts` | Core (1 file) | Function `core.insights`: what Steward learned about a person and suggests next |
 | `survey_responses` | Core (2 files) | Signal `survey.answered`: a person answered a survey |
 | `surveys` | Core (3 files), Programs (1 file) | Signal `survey.answered`: a person answered a survey |
-| `tasks` | Core (29 files), Money (5 files), Programs (11 files), Imports (5 files), Atlas (3 files) | Signal `task.done, thread.next_step`: a next step was set, done or dropped |
-| `thank_you_drafts` | Core (7 files), Money (3 files), Programs (1 file), Imports (3 files), Atlas (1 file) | Signal `thanks.sent`: a person was thanked, by whom and how |
+| `tasks` | Core (30 files), Money (5 files), Programs (11 files), Imports (5 files), Atlas (3 files) | Signal `task.done, thread.next_step`: a next step was set, done or dropped |
+| `thank_you_drafts` | Core (8 files), Money (3 files), Programs (1 file), Imports (3 files), Atlas (1 file) | Signal `thanks.sent`: a person was thanked, by whom and how |
 | `threads` | Core (19 files), Money (1 file), Programs (7 files), Imports (1 file), Atlas (3 files) | Signal `task.done, thread.next_step`: a next step was set, done or dropped |
 | `video_thanks` | Core (1 file), Atlas (1 file) | Signal `thanks.sent`: a person was thanked, by whom and how |
 | `workflow_runs` | Core (1 file), Atlas (1 file) | Signal `journey.step`: a person entered, moved in or left a journey or a sequence |
@@ -996,6 +996,7 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `shared/numbers/lapse.js` | Money |
 | `shared/numbers/ledgerSpan.js` | Money |
 | `shared/numbers/ledgerStatus.js` | Money |
+| `shared/numbers/mayAsk.js` | Outreach |
 | `shared/numbers/nextShift.js` | Programs |
 | `shared/numbers/nextSteps.js` | Outreach |
 | `shared/numbers/offlineMrr.js` | Money |
