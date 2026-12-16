@@ -1,3 +1,4 @@
+import { giftHref } from "./appUrls";
 // IMPORT-11 · A GIFT FAR OUTSIDE THE PATTERN ASKS FIRST. The server's question
 // (shared/numbers/giftOutlier.js, a 409 far_outside) in its own words; "Record
 // it" sends the same gift again with confirmFarOutside, "Go back" saves nothing.
@@ -12,6 +13,12 @@ export async function askFarOutside(askConfirm, e) {
 export const isOnFile = e => !!e && (e.code === "already_on_file" || (e.body && e.body.code === "already_on_file"));
 export async function askOnFile(askConfirm, e) {
   const q = (e && e.body) || e || {};
+  // CONNECT-5 item 5: it came in from a source, Stripe or a file. "Open that gift" leaves the form and shows it.
+  if (q.cameIn) {
+    const said = await askConfirm({ title: "Is this the same gift?", body: q.sentence, yes: "Save anyway", no: "Go back", alt: "Open that gift" });
+    if (said === "alt") window.open(giftHref(q.donorId, q.giftId), "_blank", "noopener");   // beside the form, so what she typed stays
+    return said === true;
+  }
   return !!(await askConfirm({ title: "Already on file", body: q.sentence, yes: "Record it anyway", no: "Go back" }));
 }
 

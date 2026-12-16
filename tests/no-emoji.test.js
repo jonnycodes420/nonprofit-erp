@@ -103,8 +103,8 @@ if (offenders.length) {
       // JOURNEYS-3 follow-up: the dash codemod turned SEPARATORS (" \u2014 " between two values)
       // into the words "Not set" ("charge of $199 Not set"). "Not set" is only ever a whole
       // placeholder: alone in its literal (JSX line breaks around it are fine) or the select
-      // option "Not set yet". A space or tab beside it means it sits between other copy.
-      if (text && /Not set/.test(text) && text.trim() !== "Not set yet" && /[ \t]Not set|Not set[ \t]/.test(text)) {
+      // option "Not set yet", or a connection card's state "Not set up" (CONNECT-5). A space or tab beside it means it sits between other copy.
+      if (text && /Not set/.test(text) && text.trim() !== "Not set yet" && text.trim() !== "Not set up" && /[ \t]Not set|Not set[ \t]/.test(text)) {
         notSet.push(`${rel}:${n.loc.start.line}  ${JSON.stringify(text.slice(0, 80))}`);
       }
       for (const k of Object.keys(n)) {

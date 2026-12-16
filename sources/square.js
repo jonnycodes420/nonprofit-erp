@@ -41,6 +41,12 @@
 // when deciding what to recommend to them.
 
 const { firstOf, toCents, toCivilDate, dropNotice, listSkip } = require("./field.js");
+const { attachPeople } = require("./people.js");   // CONNECT-5: the customer read below, shared by every adapter
+
+const LOCATIONS_STEP = { step: "locations", label: "Choose which locations take donations",
+  sentence: "Choose which locations take donations. Until then Steward reads nothing from Square." };
+const PERMISSION = { step: "permission", label: "Connect Square again",
+  sentence: "Square accepted this connection but has not allowed it to read payments. Disconnect it, connect it again, and allow everything Square asks." };
 
 const BASE = "https://connect.squareup.com/v2";
 // Pinned deliberately. Square dates its API and changes behaviour between
@@ -134,6 +140,7 @@ function mapPayment(p, { config } = {}) {
 
   return {
     row: {
+      refundedCents: refundedCents > 0 ? Math.min(refundedCents, cents) : null,
       externalId: id,
       occurredAt: when,
       amountCents: cents,
@@ -200,21 +207,12 @@ async function locationsToRead(config, ctx) {
 // SQUARE-1 · WHO PAID. An invoice's payment often names only a customer_id, and a payment with no name and no
 // email cannot be put on anybody. Square's customer record (CUSTOMERS_READ, a scope Steward already holds) has
 // both. Read only when the payment is missing one, once per customer per read; a refusal leaves the row as it was.
-const CUSTOMERS = new WeakMap();   // http handle -> Map(customer id -> customer | null)
 const missingPerson = (p) => p && p.customer_id && !p.customer
   && (!firstOf(p, FIELD_MAP.donorEmail) || !(firstOf(p, FIELD_MAP.donorFirst) || firstOf(p, FIELD_MAP.donorLast) || firstOf(p, FIELD_MAP.donorName)));
-async function attachCustomers(list, { base, token, http }) {
-  if (!CUSTOMERS.has(http)) CUSTOMERS.set(http, new Map());
-  const known = CUSTOMERS.get(http);
-  const ids = [...new Set(list.filter(missingPerson).map(p => String(p.customer_id)))].filter(id => !known.has(id));
-  for (let i = 0; i < ids.length; i += 5) {
-    await Promise.all(ids.slice(i, i + 5).map(async id => {
-      try { known.set(id, (await get(http, `${base}/customers/${encodeURIComponent(id)}`, token)).customer || null); }
-      catch (e) { if (![401, 403, 404].includes(e.status)) throw e; known.set(id, null); }   // a blip stops the read, so the next one tries again
-    }));
-  }
-  return list.map(p => (missingPerson(p) && known.get(String(p.customer_id)) ? { ...p, customer: known.get(String(p.customer_id)) } : p));
-}
+const attachCustomers = (list, { base, token, http }) => attachPeople(list, { http, kind: "customer",
+  idOf: p => (missingPerson(p) ? p.customer_id : null),
+  read: async id => (await get(http, `${base}/customers/${encodeURIComponent(id)}`, token)).customer || null,
+  attach: (p, customer) => ({ ...p, customer }) });
 
 async function fetchRows({ credentials, since, cursor, http, today, backfill, config, env = process.env }) {
   const token = credentials?.accessToken;
@@ -267,6 +265,24 @@ async function fetchRows({ credentials, since, cursor, http, today, backfill, co
   return { rows, cursor: next, done: !next, notices, skipped };
 }
 
+// CONNECT-5 · WHAT WAS GIVEN BACK SINCE, whatever day the payment was. /payments is read by the day of the payment, so
+// a refund of last month's gift never showed. GET /v2/refunds (PAYMENTS_READ, the scope the payments read already
+// uses) names its window and, like the payments, each chosen location in turn.
+async function fetchRefunds({ credentials, since, cursor, http, backfill = false, config, env = process.env }) {
+  const token = credentials?.accessToken, base = String(env.SQUARE_API_BASE || BASE).replace(/\/$/, "");
+  const locations = await locationsToRead(config, { credentials, http, env });
+  const cut = String(cursor || "").indexOf("~"), at = Math.max(0, cut < 0 ? 0 : locations.indexOf(String(cursor).slice(0, cut)));
+  const params = new URLSearchParams({ limit: String(PAGE_LIMIT), sort_order: "ASC", begin_time: backfill || !since ? HISTORY_START : `${since}T00:00:00Z` });
+  if (locations[at]) params.set("location_id", locations[at]);
+  if (cut >= 0 && String(cursor).slice(cut + 1)) params.set("cursor", String(cursor).slice(cut + 1));
+  const body = await get(http, `${base}/refunds?${params}`, token);
+  const refunds = (Array.isArray(body?.refunds) ? body.refunds : []).filter(r => r && r.id && r.payment_id && String(r.status || "COMPLETED").toUpperCase() === "COMPLETED")
+    .map(r => ({ paymentId: String(r.payment_id), refundId: String(r.id), amountCents: toCents(r.amount_money, { unit: "cents" }), occurredOn: toCivilDate(r.created_at) }));
+  const more = nextCursor(body);
+  const next = more ? `${locations[at]}~${more}` : at + 1 < locations.length ? `${locations[at + 1]}~` : null;
+  return { refunds, cursor: next, done: !next };
+}
+
 async function testCredentials({ credentials, http, today, config, env = process.env }) {
   const token = credentials?.accessToken;
   if (!token) throw Object.assign(new Error("Square: no access token"), { code: "NO_CREDENTIALS" });
@@ -312,7 +328,9 @@ async function listLocations({ credentials, http, env = process.env }) {
 
 module.exports = {
   key: "square", listLocations, isConfigured,
-  fetchRows,
+  fetchRows, fetchRefunds,
+  PERMISSION, LOCATIONS_STEP,
+  notConfigured: ({ config, refusedStatus } = {}) => (!isConfigured(config) ? LOCATIONS_STEP : refusedStatus === 403 ? PERMISSION : null),
   testCredentials,
   mapPayment, gateReason, items, nextCursor,
   FIELD_MAP, BASE, SQUARE_VERSION, PAGE_LIMIT, NEVER_A_GIFT_SOURCE,

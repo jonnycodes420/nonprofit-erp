@@ -37,7 +37,7 @@
 #        GMAIL_API_BASE=http://localhost:5618 GRAPH_API_BASE=http://localhost:5618 \
 #        MAILCHIMP_API_BASE=http://localhost:5618/mailchimp/3.0 \
 #        GIVEBUTTER_API_BASE=http://localhost:5618/givebutter/v1 \
-#        ZEFFY_API_BASE=http://localhost:5618/zeffy/api/v1 SQUARE_API_BASE=http://localhost:5618/square/v2 \
+#        ZEFFY_API_BASE=http://localhost:5618/zeffy/api/v1 SQUARE_API_BASE=http://localhost:5618/square/v2 PAYPAL_API_BASE=http://localhost:5618/paypal \
 #        CONSTANT_CONTACT_API_BASE=http://localhost:5618/constantcontact/v3 \
 #        HUBSPOT_API_BASE=http://localhost:5618/hubspot HUBSPOT_PRIVATE_APP_TOKEN=hs_test_local \
 #        node server.js

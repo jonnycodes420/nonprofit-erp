@@ -187,7 +187,10 @@ export function requestAllowed(provider, method, url) {
 //   externalId (the provider's own id for this payment: the dedupe key),
 //   occurredAt (civil date, YYYY-MM-DD), amountCents (GROSS, integer cents),
 //   feeCents (what the provider took, 0 when unknown), currency, donorName,
-//   donorEmail, recurringRef (subscription/plan id, or null), status, memo.
+//   donorEmail, recurringRef (subscription/plan id, or null), status, memo,
+//   refundedCents (given back so far, when the provider says; server/connections/sourceRefunds.js records it once).
+// `refunded` is a payment given back IN FULL. One given back in part is `completed`, at its full amount, with
+// refundedCents beside it (CONNECT-5): it used to be read as refunded, so what was kept never came in.
 export const ROW_STATUSES = ["completed", "refunded", "failed"];
 
 const MONEY_RE = /^-?\d+$/;
@@ -229,6 +232,8 @@ export function normalizeRow(raw, { provider = "" } = {}) {
       donorEmail: String(r.donorEmail || "").trim().toLowerCase().slice(0, 200),
       recurringRef: r.recurringRef ? String(r.recurringRef).trim().slice(0, 120) : null,
       status, memo: String(r.memo || "").trim().slice(0, 500),
+      // CONNECT-5: how much of this payment the provider has given back, when it says so (whole cents, never over the payment).
+      refundedCents: Number.isInteger(r.refundedCents) && r.refundedCents > 0 ? Math.min(r.refundedCents, amountCents) : null,
       provider: provider || null,
     },
   };
