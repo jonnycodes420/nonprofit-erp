@@ -9,7 +9,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 972 | 144 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 976 | 144 |
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 309 | 95 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 295 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 173 | 59 |
@@ -165,7 +165,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `budgets` | Core (3 files) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `capture_batches` | Core (1 file) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `capture_items` | Core (2 files), Outreach (1 file) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
-| `close_links` | Core (5 files), Imports (1 file) | Function `money.billing`: Steward's own billing of an org, for /ops |
+| `close_links` | Core (7 files), Imports (1 file) | Function `money.billing`: Steward's own billing of an org, for /ops |
 | `dispute_reversals` | Core (2 files) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `donor_account_aliases` | Outreach (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
 | `donor_account_audit` | Core (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
@@ -828,7 +828,7 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `client/src/pages/ops/OnboardStuck.jsx` | Imports |
 | `client/src/pages/setup/StepsBrand.jsx` | Outreach |
 | `middleware/auditTrail.js` | Atlas |
-| `routes/billing.js` | Money, Outreach, Programs, Atlas, The marketing site |
+| `routes/billing.js` | Money, Outreach, Programs, Atlas |
 | `routes/catchUp.js` | Outreach |
 | `routes/dataHealth.js` | Money, Outreach, Programs, Imports, Atlas |
 | `routes/donorList.js` | Programs |
@@ -848,6 +848,9 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `server/admin/shipRoutes.js` | Money |
 | `server/auth/portfolio.js` | Money, Outreach |
 | `server/auth/twoFactor.js` | Outreach |
+| `server/billing/lostAndFound.js` | Money, The marketing site |
+| `server/billing/orders.js` | Money |
+| `server/billing/plans.js` | Money |
 | `server/boot/helpers-1.js` | Money, Outreach, Programs |
 | `server/boot/helpers-2.js` | Money, Outreach, Programs, Imports |
 | `server/boot/helpers-3.js` | Money, Outreach, Programs |
@@ -1048,6 +1051,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/admin/gate/`: fleetChecks.js, fleetLedger.js, gateRoutes.js, invariants.js, verification.js
 - `server/ai/`: aiClient.js
 - `server/auth/`: access.js, auth.js, exportGuard.js, orgUsers.js, portfolio.js, portfolioMail.js, portfolioRoutes.js, rateLimitStore.js, roleRules.js, sessionCache.js, sessionCookie.js, supportAccess.js, tabOrg.js, totp.js, twoFactor.js
+- `server/billing/`: lostAndFound.js, orders.js, plans.js, signIn.js
 - `server/boot/`: helpers-1.js, helpers-2.js, helpers-3.js, helpers-4.js, helpers-5.js, helpers-6.js, helpers-7.js, helpers-8.js, helpers-9.js, share.js, steps-1.js, steps-2.js, steps-3.js, steps-4.js
 - `server/connections/`: alertReach.js, asks.js, cards.js, checkNow.js, checks.js, history.js, honest.js, proof.js, publicList.js, status.js, weekWhy.js
 - `server/dataHealth/`: dataHealth.js, integrity.js, mergeConnections.js, noticeCount.js, pairOwners.js, realValues.js, suggestionRoutes.js, suggestions.js, triggers.js
