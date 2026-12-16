@@ -8,6 +8,8 @@ import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../api";
 import { T, PageTitle, EmptyState, fmt, fmtFull, interactive, DriftBadge, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
+import { isAbort } from "../lib/leaving";
+import { LoadFailed } from "./LoadFailed";
 import { censusById } from "../../../shared/numberCensus.js";
 import { DonorLink } from "./RecordLink";
 import { StageTopDonors } from "./majorGifts/StageTopDonors";   // COMMS-3: from an Audience card at 0
@@ -147,6 +149,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
   const [staging, setStaging] = useState(!!stageTop);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState("");       // FIX-61: a read that failed says so, never an empty board
   const [scope, setScope] = useState(initialScope === "all" ? "all" : "mine");
   const [assignedTo, setAssignedTo] = useState("");
   const [designation, setDesignation] = useState("");
@@ -173,8 +176,9 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
     if (minGiving) qs.set("minGiving", minGiving);
     if (sort) qs.set("sort", sort);
     if (dSearch) qs.set("search", dSearch);
-    setLoading(true);
-    apiFetch("/pipeline?" + qs).then(d => { setData(d); setShown({}); setLoading(false); }).catch(() => setLoading(false));
+    setLoading(true); setFailed("");
+    apiFetch("/pipeline?" + qs).then(d => { setData(d); setShown({}); setLoading(false); })
+      .catch(e => { if (!isAbort(e)) setFailed(errorMessage(e, "The pipeline didn't load.")); setLoading(false); });
   };
   useEffect(load, [scope, assignedTo, designation, minGiving, sort, dSearch]);
 
@@ -245,6 +249,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
   };
 
   if (loading && !data) return <div style={{ padding: 40, color: T.ink3 }}>Loading pipeline…</div>;
+  if (failed && !data) return <LoadFailed what="The pipeline" onRetry={load} />;
 
   const f = data?.forecast;
   const officers = data?.officers || [];

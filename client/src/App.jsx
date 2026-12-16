@@ -34,7 +34,7 @@ import { TABS, BOTTOM_TABS, PORTAL_TIER_TABS, CRM_HIDDEN_TABS, FR_PART_TABS, leg
 import { personNavLayout, flattenNav, moveNavItem, reorderWithin, setNavVisible } from "./lib/navGroups";
 import { usePortfolio, portfolioNav } from "./lib/portfolioAccess";   // ACCESS-2
 import { NavIcon, NAV_ICON_SIZE } from "./components/NavIcon";
-import { openRecentChanges } from "./components/RecentChanges";
+import { openRecentChanges } from "./components/RecentChangesDoor";
 import { retryImport } from "./lib/lazyRetry";
 import { useMajorGiftsAccess } from "./lib/majorGiftsAccess";   // ASKS-1
 import { routeMajorGifts, mgInFundraising } from "./lib/majorGiftsTab";   // ASKS-1, NAV-2
@@ -207,6 +207,7 @@ function AppShell() {
   // rail — nobody's navigation is blocked by a preference that would not fetch.
   const [navSaved,setNavSaved]=useState(null);
   const [navOrg,setNavOrg]=useState(null);   // NAV-1 (menu): the org's layer, its Major Gifts tabs, hasP2p (server/org/menu.js)
+  const [navRead,setNavRead]=useState(false);   // FIX-61: the menu read has answered, or failed
   const [navCustomizeOpen,setNavCustomizeOpen]=useState(false);
   const [navError,setNavError]=useState("");
   useEffect(()=>{
@@ -216,7 +217,7 @@ function AppShell() {
     // lands — a nav that is not there yet is worse than one that settles.
     const readNav=()=>apiFetch("/me/nav-layout")
       .then(r=>{setNavSaved(Array.isArray(r?.layout)?r.layout:null);setNavOrg(r?.org||null);})
-      .catch(()=>{});
+      .catch(()=>{}).finally(()=>setNavRead(true));
     readNav();
     // NAV-1 (menu): Settings → Menu / Major gifts saved; the rail follows without a reload
     const onOrgMenu=e=>setNavOrg(e.detail||null);
@@ -1115,7 +1116,10 @@ function AppShell() {
       {tab==="communications"&&<Communications key={navNonce} data={data} isReadOnly={isReadOnly} initialNav={commsInitialNav} highlightDraftId={commsHighlightDraftId} onInitialNavConsumed={()=>{setCommsInitialNav(null);setCommsHighlightDraftId(null);}} onNavigate={navigateTo}/>}
       {tab==="reports"&&<Reports key={navNonce} appData={data} onNavigate={navigateTo} initialReport={reportsIntent?.report} initialParams={reportsIntent} initialSavedReport={reportsIntent?.savedReport}/>}
       {tab==="fundraising"&&<AtlasNote place="gifts" onNavigate={navigateTo}/>}
-      {tab==="majorgifts"&&canMG===true&&<MajorGiftsPage key={navNonce} isReadOnly={isReadOnly} onNavigate={navigateTo} initialView={mgIntent?.view} initialScope={mgIntent?.scope} stageTop={mgIntent?.stageTop} views={navOrg?.mgViews}/>}
+      {/* FIX-61: drawn once it is known who may see it and where it lives. Drawn sooner, the page showed, the menu
+          answered, and the move into Fundraising wiped it to an empty frame. */}
+      {tab==="majorgifts"&&canMG!==false&&(canMG===null||!navRead||mgOnRail===false)&&<SkeletonPage/>}
+      {tab==="majorgifts"&&canMG===true&&navRead&&mgOnRail!==false&&<MajorGiftsPage key={navNonce} isReadOnly={isReadOnly} onNavigate={navigateTo} initialView={mgIntent?.view} initialScope={mgIntent?.scope} stageTop={mgIntent?.stageTop} views={navOrg?.mgViews}/>}
       {tab==="fundraising"&&<Fundraising key={navNonce} data={data} isReadOnly={isReadOnly} isAdmin={auth?.user?.role==="admin"} onNavigate={navigateTo} initialSection={fundraisingIntent?.section} initialScope={pipelineIntent?.scope} hasP2p={navOrg?navOrg.hasP2p:undefined} mgViews={mgInFundraising(canMG,mgOnRail,navOrg?.mgViews)} mgStageTop={fundraisingIntent?.stageTop}/>}
       {/* FIX-4 2 — the builder, in its own room. The SAME component Settings
           renders, with the page header every other screen has around it; the

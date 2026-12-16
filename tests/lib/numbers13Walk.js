@@ -151,20 +151,63 @@ async function everyAddressTyped(browser, { api, ok, APP, path, ROOT }) {
     [auth.token, JSON.stringify(auth.user), JSON.stringify(auth.org)]);
   const page = await ctx.newPage();
   const { APP_ADDRESSES } = await import(path.join(ROOT, "client/src/lib/tabRegistry.js"));
+  // FIX-61: drawn means the page's own words, not its loading shape, and the judgement is ONE reading. It was two (wait
+  // for text, then read again), and between them the page could move on: /app/majorgifts showed its page, then emptied to
+  // a frame while Fundraising loaded, so the second reading said "49 parts, no words" about a page that had drawn.
+  const judge = () => {
+    const m = document.querySelector(".app-content") || document.querySelector("main") || document.body, t = (m.innerText || "").trim();
+    const st = { text: t.length, nodes: m.querySelectorAll("*").length, loading: !!m.querySelector('[data-testid="skeleton"]'),
+      boundary: /Something went wrong|An error occurred in this part/i.test(t), at: location.pathname + location.search };
+    return st.text > 0 && st.nodes > 8 && !st.loading ? st : null;
+  };
+  const said = new Set();
+  page.on("request", r => said.add(r)); for (const e of ["requestfinished", "requestfailed"]) page.on(e, r => said.delete(r));
   for (const addr of [...APP_ADDRESSES, "/app/no-such-place"]) {
     await page.goto(APP + addr, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await page.waitForFunction(() => {
-      const m = document.querySelector(".app-content") || document.querySelector("main") || document.body;
-      return (m.innerText || "").trim().length > 0 && m.querySelectorAll("*").length > 8;
-    }, null, { timeout: 8000 }).catch(() => {});
-    const st = await page.evaluate(() => {
-      const m = document.querySelector(".app-content") || document.querySelector("main") || document.body;
-      return { text: (m.innerText || "").trim().length, nodes: m.querySelectorAll("*").length,
-        boundary: /Something went wrong|An error occurred in this part/i.test(m.innerText || ""), at: location.pathname + location.search };
-    });
-    ok(`${addr} typed in the address bar — draws a screen (${st.at})`, st.text > 0 && st.nodes > 8 && !st.boundary, st);
+    const st = await page.waitForFunction(judge, null, { timeout: 15000 }).then(h => h.jsonValue()).catch(() => null);
+    ok(`${addr} typed in the address bar — draws a screen (${st ? st.at : addr})`, st && !st.boundary,
+      st || { at: page.url(), waitingOn: [...said].map(r => r.url().replace(/^https?:\/\/[^/]+/, "").slice(0, 90)), html: (await page.locator(".app-content, main").first().innerHTML().catch(() => "")).slice(0, 200) });
   }
   await ctx.close();
+  await neverNothing(browser, { api, ok, APP, q, org });
+}
+
+// FIX-61 item 1 · A PAGE ON ITS WAY SAYS SO, AND NEVER GOES BACK TO NOTHING. Every frame of Major Gifts and Pipeline is
+// read while the code they need is slow. Red on main: the page draws, then an empty frame replaces it (and an officer's
+// page is empty until GET /me answers; a pipeline that failed to load reads as an empty pipeline).
+async function neverNothing(browser, { api, ok, APP, q, org }) {
+  const bcrypt = require("bcryptjs");
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,can_major_gifts) VALUES ($1,$2,$3,$4,'Corin Addleby','staff',true) ON CONFLICT (id) DO NOTHING`, ["us_" + org, org, `staff-${org}@test.local`, bcrypt.hashSync("loadtest1234", 4)]);
+  for (const [who, email] of [["an admin", `${org}@test.local`], ["an officer", `staff-${org}@test.local`]]) {
+    const auth = (await api("POST", "/auth/login", null, { email, password: "loadtest1234" })).body;
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+    await ctx.addInitScript(([t, u, o]) => {
+      localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o);
+      window.__frames = [];
+      const look = () => {
+        const m = document.querySelector(".app-content");
+        if (m) { const now = !(m.innerText || "").trim() ? "nothing" : m.querySelector('[data-testid="skeleton"]') ? "loading" : "page", f = window.__frames;
+          if (!f.length || f[f.length - 1].is !== now) f.push({ is: now, at: Math.round(performance.now()) }); }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }, [auth.token, JSON.stringify(auth.user), JSON.stringify(auth.org)]);
+    const page = await ctx.newPage();
+    const late = ms => async r => { await new Promise(go => setTimeout(go, ms)); await r.continue().catch(() => {}); };
+    await page.route(/\/assets\/Fundraising-[^/]+\.js/, late(900));
+    await page.route(u => u.pathname === "/me", late(700));
+    for (const addr of ["/app/majorgifts", "/app/pipeline"]) {
+      await page.goto(APP + addr, { waitUntil: "domcontentloaded", timeout: 45000 });
+      await page.waitForFunction(() => /fr=/.test(location.search) && (window.__frames.at(-1) || {}).is === "page", null, { timeout: 20000 }).catch(() => {});
+      const f = await page.evaluate(() => window.__frames);
+      ok(`${addr} as ${who}, its code slow: a loading state, then the page, never an empty frame`, f.length > 0 && f.at(-1).is === "page" && !f.some(x => x.is === "nothing") && f.filter(x => x.is === "page").length === 1, f);
+    }
+    await page.route(u => u.pathname === "/pipeline", r => r.fulfill({ status: 500, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"error":"Internal server error"}' }));
+    await page.goto(`${APP}/app/pipeline`, { waitUntil: "domcontentloaded", timeout: 45000 });
+    const failed = await page.locator('[data-testid="load-failed"]').innerText({ timeout: 15000 }).catch(() => null);
+    ok(`a pipeline that failed to load says so to ${who}, and is not an empty pipeline`, /didn't load just now/.test(failed || ""), failed);
+    await ctx.close();
+  }
 }
 
 // The walk's one call (after the nav walk, in its signed-in page) and SMOKE_LEG's names for the two browser legs.
