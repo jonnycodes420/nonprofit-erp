@@ -306,7 +306,9 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
 - **A new route goes in its domain's file** under `server/<domain>/`. `routes/crm.js` registers
   none and only shrinks (the `crm-routes` check). A giving route goes in its family's file under
   `server/give/` (SPLIT-3); `routes/give.js` only mounts them and only shrinks (`split-shells`); each moved file may grow
-  to the 1,500-line rule (`big-files`). Import reading goes in its part of `shared/importShape/`, and one system's columns in
+  to the 1,500-line rule (`big-files`). A webhook goes in its provider's file under `server/webhooks/`, and a Stripe event in its
+  family's file under `server/webhooks/stripe/` (SPLIT-7): the door, `index.js`, asks each family in turn, and a family that
+  answers the webhook itself returns that answer. Import reading goes in its part of `shared/importShape/`, and one system's columns in
   `shared/importShape/systems/`; the one reader's is in `shared/sheetRead/` (SPLIT-5); `shared/importShape.js` and
   `shared/sheetRead.js` are only the indexes. A file that is moved verbatim keeps its ratchet
   counts: `node scripts/ci/arch-check.js --update --moved <old file>` hands them to the new files,
