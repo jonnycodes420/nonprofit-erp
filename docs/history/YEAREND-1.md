@@ -17,5 +17,5 @@ one foots, nothing goes without her click, and anything that blocks the run says
   send that had finished, because the screen stopped asking.
 - **The truth check's new leg was wrong before the product was.** It read any gift type with "match" in it as a credit;
   an employer's matching gift is money.
-- **Left as it was:** what an in-kind gift prints on a statement, and a person whose gifts are marked anonymous still gets
-  their own private statement. Both are questions for Jonathan in `docs/needs-jonathan/YEAREND-1.md`.
+- **Two questions went to Jonathan,** answered the same day: an in-kind gift is described with no value (built as
+  YEAREND-1b, `docs/history/YEAREND-1b.md`), and a person whose gifts are marked anonymous still gets their own statement.

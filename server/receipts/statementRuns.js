@@ -112,7 +112,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
       email: { to: e.emailTo ? e.emailTo.email : null, subject: mail.subject, html: mail.html },
       lines: s.lineItems, givenCents: e.totalCents, deductibleCents: e.deductibleCents, gifts: e.giftCount, holdUntil: e.holdUntil,
       missing, signatureMissing: R.signatureMissing(org),
-      sentence: `${e.name} gave ${RECON.usd(e.totalCents)} in ${year}${e.deductibleCents !== e.totalCents ? `, ${RECON.usd(e.deductibleCents)} of it tax-deductible` : ", all of it tax-deductible"}. Nothing is saved or sent by looking.` });
+      sentence: !e.lines.some(l => l.kind !== "property") ? `${e.name} gave property in ${year}. The statement describes it and states no value. Nothing is saved or sent by looking.` : `${e.name} gave ${RECON.usd(e.totalCents)} in ${year}${e.deductibleCents !== e.totalCents ? `, ${RECON.usd(e.deductibleCents)} of it tax-deductible` : ", all of it tax-deductible"}${e.property ? ", and property, described with no value" : ""}. Nothing is saved or sent by looking.` });
   }));
   app.get("/receipts/year-end/preview.pdf", requireAuth, requireAdmin, wrap(async (req, res) => {
     const p = await preview(req, res);
@@ -210,7 +210,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const rows = await query(`SELECT r.id, r.donor_id, r.household_id, r.type, r.snapshot::jsonb -> 'memberIds' AS members FROM receipts r
         WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL AND r.type IN ('year_end','household_year_end')
           AND NOT EXISTS (SELECT 1 FROM statement_run_items i WHERE i.run_id = ? AND i.receipt_id = r.id)`, [orgId, year, runId]);
-    const KEEP = new Set(["deceased", "erased", "no_name"]);
+    const KEEP = new Set(["deceased", "erased", "no_name", "no_description"]);
     const go = rows.filter(r => {
       const ids = r.type === "year_end" ? [r.donor_id] : (r.members || [r.donor_id]);
       if (r.type === "household_year_end" && keys.has(`h:${r.household_id}`)) return false;   // its own failure is already named
