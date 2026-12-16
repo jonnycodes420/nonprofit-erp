@@ -4,9 +4,10 @@
 // The server under test is booted with a DUMMY key and ANTHROPIC_BASE_URL
 // pointed here, so this process is the only one that ever holds the real key.
 // It forwards each request to api.anthropic.com with the real key swapped in,
-// prices the usage it reads back at claude-opus-5 rates ($5 per million input
-// tokens, $25 per million output tokens; cache reads and writes are priced as
-// input, which over-counts and never under-counts), and REFUSES any call once
+// prices the usage it reads back (RATES below; a model not listed is priced at
+// claude-opus-5 rates, $5 per million input tokens and $25 per million output,
+// with cache reads and writes as input, which over-counts and never
+// under-counts), and REFUSES any call once
 // the running spend has reached the cap. A refused call answers 429 with an
 // Anthropic-shaped error, so the server takes its normal failure path and the
 // run sees it as a failure, never as a quiet pass.
@@ -40,7 +41,10 @@ const PORT = Number(process.env.PROXY_PORT || 6524);
 const CAP = Number(process.env.CAP_USD || 2);
 const SPEND_FILE = process.env.SPEND_FILE || "";
 const UPSTREAM = new URL(process.env.UPSTREAM || "https://api.anthropic.com");
-const IN_PER_TOK = 5 / 1e6, OUT_PER_TOK = 25 / 1e6;
+// Dollars per token. AGENT-6: Atlas's look-ups run on Sonnet 5.5 and re-read a cached prompt on every step, so pricing a
+// cache read as Opus input counted fifty times its cost and reached the cap early.
+const PER = (input, output, cacheRead, cacheWrite) => ({ input: input / 1e6, output: output / 1e6, cacheRead: cacheRead / 1e6, cacheWrite: cacheWrite / 1e6 });
+const RATES = { "claude-sonnet-5-5": PER(2, 10, 0.1, 2.5) }, OTHER = PER(5, 25, 5, 5);
 
 if (!KEY) {
   console.error("The proxy needs ANTHROPIC_EVAL_KEY and it is not set, so no model call can be made.");
@@ -48,14 +52,16 @@ if (!KEY) {
 }
 
 const ledger = { calls: 0, refused: 0, errors: 0, inputTokens: 0, outputTokens: 0, usd: 0, cap: CAP, capReached: false, creditOut: null, byStatus: {}, byModel: {} };
+let exact = 0;   // dollars, unrounded
 const save = () => { if (SPEND_FILE) try { fs.writeFileSync(SPEND_FILE, JSON.stringify(ledger, null, 2)); } catch { /* the ledger in memory still answers /__spend */ } };
 save();
 
 // Usage from a JSON body or from a server-sent-events stream.
 function usageOf(body, contentType) {
-  let inT = 0, outT = 0;
+  let inT = 0, outT = 0, read = 0, write = 0;
   const add = u => {
     if (!u || typeof u !== "object") return;
+    read += u.cache_read_input_tokens || 0; write += u.cache_creation_input_tokens || 0;
     inT += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
   };
   if (/event-stream/.test(contentType || "")) {
@@ -71,7 +77,7 @@ function usageOf(body, contentType) {
   } else {
     try { const j = JSON.parse(body); add(j.usage); outT = (j.usage && j.usage.output_tokens) || 0; } catch { /* an error body has no usage */ }
   }
-  return { inT, outT };
+  return { inT, outT, read, write };
 }
 
 // Anthropic answers an empty account with a 400 invalid_request_error whose
@@ -113,7 +119,7 @@ const server = http.createServer((req, res) => {
       ur.on("end", () => {
         res.end();
         const text = Buffer.concat(out).toString("utf8");
-        const { inT, outT } = usageOf(text, ur.headers["content-type"]);
+        const { inT, outT, read, write } = usageOf(text, ur.headers["content-type"]);
         if (ur.statusCode === 400 && !ledger.creditOut && CREDIT_OUT.test(text)) {
           ledger.creditOut = { afterCalls: ledger.calls, usd: ledger.usd, at: new Date().toISOString() };
           console.log(`[nightly-ai proxy] Anthropic credit ran out after ${ledger.calls} calls, $${ledger.usd.toFixed(2)} spent; later calls are not sent`);
@@ -125,7 +131,9 @@ const server = http.createServer((req, res) => {
         m.calls++; if (ur.statusCode >= 400) m.errors++;
         console.log(`[nightly-ai proxy] ${req.method} ${req.url.split("?")[0]} ${model} -> ${ur.statusCode} (in ${inT}, out ${outT})`);
         ledger.inputTokens += inT; ledger.outputTokens += outT;
-        ledger.usd = Math.round((ledger.inputTokens * IN_PER_TOK + ledger.outputTokens * OUT_PER_TOK) * 1e6) / 1e6;
+        const r = RATES[model] || OTHER;
+        exact += (inT - read - write) * r.input + read * r.cacheRead + write * r.cacheWrite + outT * r.output;
+        ledger.usd = Math.round(exact * 1e6) / 1e6;
         if (ledger.usd >= CAP) ledger.capReached = true;
         save();
       });

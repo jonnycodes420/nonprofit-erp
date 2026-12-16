@@ -1342,6 +1342,9 @@ function sign(payload, opts) { return jwt.sign(payload, process.env.JWT_SECRET, 
   await require("./lib/bodyCrossProbe").runBodyCrossProbe({ inv, mfetch, q, ok, A, B, tok: aAdmin, bResolver, fillPath, scanLeak, keyOf });
   ok(`§8 …and no body probe leaked a B marker (${failures.leak.length})`, failures.leak.length === 0, failures.leak.slice(0, 12));
 
+  // AGENT-6: every read-only tool Atlas's agent has, signed in to A and asked for B's rows.
+  await require("./lib/agentToolsCross").runAgentToolsCross({ ok, A, B, tok: aAdmin, get, mark: "ZZMARKB", today: TODAY });
+
   await require("./lib/changedHeaderGuard").check({ ok, q });   // LIVE-2 item 4: every 2xx write says what it changed
   console.log("\n— §5 · B-integrity: the battery wrote nothing across the wall —");
   const bAfter = await hashOrgB();
