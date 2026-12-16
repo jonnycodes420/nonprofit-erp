@@ -12,12 +12,26 @@ None on purpose. These are the surfaces whose server code moved, by PR:
 - **PR 1, the other webhooks** (`server/webhooks/`): a bounce or spam report shown on a person, the unsubscribe page a
   donor opens from an email, mail filed to a person from the org's Steward address, Settings → Connections → Stripe
   (connect and its status), and what Steward's own Stripe tells it when an order is paid or a plan changes.
+- **PR 2, Stripe's donation webhook** (`server/webhooks/stripe/`): an online gift landing on Gifts, the person, Finance and
+  Home; its receipt; a refund; a disputed charge; a monthly gift starting, charging, failing, changing and ending; a
+  declined card in *Gifts started but not finished*; an event ticket or auction win paid online.
 
 ## Checks
 
 - **SPLIT-7-F1 (reads only).** As an admin in org_stagewalk, open **Settings → Connections** and look at the Stripe card,
   then **Settings → Billing**. Right: Stripe says what it said the night before (connected, or the step that's left), and
   Billing shows the same plan, price and next charge. Reload each (second look): the same words.
+- **SPLIT-7-F2 (needs a write: org_stagewalk only).** Open org_stagewalk's published giving page signed out and give **$12**
+  once with Stripe's test card, under a made-up name at `example.org`. Right: within a minute it is on **Gifts** for $12.00,
+  on the person's timeline once, and in **Finance**, and the day's received total is $12.00 more on each. Off the happy
+  path: press Back on the confirmation page and reload it; there is still one gift, not two.
+- **SPLIT-7-F3 (needs a write; uses F2's gift).** Open that gift and refund **$5**, then the rest. Right: after the first,
+  Gifts, the person's Lifetime and Finance each read $7.00 for it, with one refund line of $5.00; after the second, $0.00
+  and the gift says refunded. Off the happy path: open the refund again; it offers nothing more to refund.
+- **SPLIT-7-F4 (needs a write: org_stagewalk only).** On the same page give **$9 a month** with the test card. Right:
+  **Recurring giving** shows one active monthly gift of $9.00 and Gifts shows its first charge once. Then cancel it from
+  Recurring giving. Right: it reads cancelled, the first gift stays, and no second gift appears. Off the happy path: press
+  Cancel twice quickly; one cancellation is on the timeline.
 
 ## What could have broken nearby
 
@@ -25,7 +39,10 @@ None on purpose. These are the surfaces whose server code moved, by PR:
 - Mailchimp's and QuickBooks's screens call the one unsubscribe write through `routes/webhooks.js`, which now hands it to
   `server/webhooks/unsubscribe.js`.
 - A new customer's first sign-in: the org a paid order makes is written by `server/webhooks/steward.js`.
+- A gift's thank-you, its receipt email and the journeys a first gift starts all begin in the same webhook.
+- The nightly money check, which compares Stripe's charges with the gifts this webhook wrote.
 
 ## Needs a write
 
-None in PR 1.
+F2, F3 and F4, in org_stagewalk only, with made-up names. Stripe's page challenges a robot browser: finish the card step
+by hand, and leave a few minutes between checkouts (the page refuses a burst with a 429).
