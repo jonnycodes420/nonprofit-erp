@@ -1035,7 +1035,7 @@ require("../receipts/householdStatement").mountHousehold(app, { ...ctx, issuer: 
 app.get("/receipts/:id/pdf", requireAuth, wrap(async (req, res) => {
   const [receipt] = await query("SELECT id, receipt_number, type, tax_year, pdf_data, snapshot FROM receipts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!receipt || !receipt.pdf_data) return res.status(404).json({ error: "Receipt not found" });
-  const bare = require("../receipts/statementOut").paperBlock(receipt);   // YEAREND-2: a statement made with no real EIN isn't handed out
+  const bare = YER.paperBlock(receipt);   // YEAREND-2: a statement made with no real EIN isn't handed out
   if (bare) return res.status(409).json(bare);
   const buf = Buffer.from(receipt.pdf_data, "base64");
   const filename = receipt.type === "year_end" ? `${receipt.tax_year}-giving-statement.pdf` : `receipt-${receipt.receipt_number}.pdf`;

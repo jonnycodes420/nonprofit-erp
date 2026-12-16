@@ -305,7 +305,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     res.json({ mailed: done.length, sentence: done.length ? `${done.length.toLocaleString("en-US")} ${done.length === 1 ? "statement is" : "statements are"} marked as mailed.` : "Every one of these was already marked as mailed." });
   }));
 
-  return { refusal, emailOne: SEND.emailOne };
+  return { refusal, emailOne: SEND.emailOne, paperBlock: require("./statementOut").paperBlock };
 }
 
 module.exports = { mount };
