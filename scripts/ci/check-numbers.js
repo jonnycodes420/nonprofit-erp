@@ -28,6 +28,7 @@ const money = require("../../server/money/cents");
 const { isGift: isGiftRow } = require("../../shared/numbers/money");
 const orgTime = require("../../shared/numbers/orgTime");
 const { statementLines } = require("../../server/receipts/statementTotals");
+const { isNonCashGift } = require("../../server/receipts/receiptParts");
 const DS = require("../../server/donors/donorStatus");
 const lapseRule = require("../../shared/numbers/lapseRule");
 const CT = require("../../server/money/creditTotals");   // FIX-51: the census lines' two figures
@@ -425,7 +426,9 @@ async function checkOrg(orgId, opts = {}) {
       if (sample && !sample.has(donorId)) continue;
       const inYear = gs.filter(g => String(g.date).slice(0, 4) === last);
       if (!inYear.length) continue;
-      const want = inYear.filter(g => g.is_sample !== true && String(g.dispute_status || "") !== "lost" && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
+      // YEAREND-1b: property is on a statement with no value, so it is in no total; nor is a return of it.
+      const property = new Set(gs.filter(g => isNonCashGift(g)).map(g => g.id));
+      const want = inYear.filter(g => !property.has(g.id) && !property.has(g.refund_of)).filter(g => g.is_sample !== true && String(g.dispute_status || "") !== "lost" && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
       if (statementLines(inYear, { year: true }).totalCents !== want) add("statement", { donor: donorId, year: last });
     }
   }

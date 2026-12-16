@@ -73,9 +73,12 @@ const person = (id, name, f = {}) => q(
   await person("bram", "Bram Okoro");
   await person("cleo", "Cleo Marchetti");
   await person("dov", "Dov Haldane");
+  await person("esme", "Esme Tarrant");
   // L1: Ada's one $100 gift. L2: Bram's $80 gift with an issued receipt.
   const g1 = await api("POST", `/donors/${P("ada")}/gifts`, tok, { amount: 100, date: civilPlusDays(-20), type: "cash", paymentMethod: "Cash" });
   const g2 = await api("POST", `/donors/${P("bram")}/gifts`, tok, { amount: 80, date: civilPlusDays(-15), type: "check", paymentMethod: "Check" });
+  // L5: Esme's one gift keeps a move on the deck after Ada's leaves it, so the fresh deck is never an empty one.
+  await api("POST", `/donors/${P("esme")}/gifts`, tok, { amount: 60, date: civilPlusDays(-18), type: "cash", paymentMethod: "Cash" });
   const G2 = g2.body && (g2.body.id || (g2.body.gift && g2.body.gift.id));
   await q(`INSERT INTO receipts (id,org_id,donor_id,gift_id,type,receipt_number,amount,deductible_amount,snapshot)
            VALUES ($1,$2,$3,$4,'gift','LAG-0001',80,80,'{}'::jsonb)`, [P("rcpt"), ORG, P("bram"), G2]);
@@ -180,6 +183,28 @@ const person = (id, name, f = {}) => q(
     await pa.waitForTimeout(300);
     ok("A FLAKE-3: the Donors list's read was in flight when the page was left, and Tasks opened", held > 0 && there, { held, there });
     ok("A FLAKE-3: a read cut off by leaving the page logs no error", errs.length === 0, errs.slice(0, 2));
+    // MAIN-FIX (16 Dec, #768's red): the same read cut off one step later, its headers in and its
+    // body still on the way. fetch() has answered by then, so the rejection comes from res.json().
+    // The read is answered by a server here that sends the headers and half the body, then nothing.
+    errs.length = 0;
+    let half = 0;
+    const slow = require("http").createServer((rq, rs) => {
+      rs.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": APP, "Access-Control-Allow-Credentials": "true", "Access-Control-Allow-Headers": rq.headers["access-control-request-headers"] || "*" });
+      if (rq.method === "OPTIONS") { rs.end(); return; }
+      half++; rs.write('{"donors":[');
+    });
+    await new Promise(r => slow.listen(0, "127.0.0.1", r));
+    await pa.unroute(/\/donors\?/);
+    await pa.route(/\/donors\?/, r => r.continue({ url: `http://127.0.0.1:${slow.address().port}/donors?half=1` }));
+    const headersIn = pa.waitForResponse(r => /\/donors\?/.test(r.url()), { timeout: 20000 }).then(r => r.status()).catch(() => 0);
+    await pa.goto(`${APP}/donors`, { waitUntil: "commit", timeout: 60000 });
+    const st = await headersIn;
+    await pa.waitForTimeout(300);
+    await pa.goto(`${APP}/app/tasks`, { waitUntil: "networkidle", timeout: 60000 });
+    await pa.waitForTimeout(300);
+    ok("A MAIN-FIX: the Donors list's answer was half in when the page was left", half > 0 && st === 200, { half, st });
+    ok("A MAIN-FIX: an answer cut off half way by leaving the page logs no error", errs.length === 0, errs.slice(0, 2));
+    slow.closeAllConnections(); slow.close();
     await ctx.close();
   }
 
@@ -293,26 +318,38 @@ const person = (id, name, f = {}) => q(
       await page.locator('[data-testid="dp-add-gift-save"]').click({ timeout: 8000 });
       const a = await post;
       await go(`/dashboard?moves=all`);
+      // MAIN-FIX (16 Dec, #761's red): the server's deck is read BESIDE the looks at the screen, never
+      // between them. A TEST_MODE read waits for the queued build, and with the queue busy (the suite
+      // before left four score passes) one read held the loop 19.8 s: one look, before Home had drawn.
+      // `fresh` is null until the build is in ("" is an answer: a deck with no moves), and a look counts
+      // only once the deck itself is drawn (data-stale), not its "Reading your donors…" stand-in.
       const samples = [];
       const screen = () => page.evaluate(() => {
-        const d = document.querySelector('[data-testid="home-moves"]');
+        const d = document.querySelector('[data-testid="home-moves"][data-stale]');
         if (!d) return null;
         return { updating: !!d.querySelector('[data-testid="moves-updating"]'),
           tabs: [...d.querySelectorAll('[data-testid^="moves-tab-"]')].map(t => (t.querySelector("span") || t).textContent.replace(/\s+/g, " ").trim()).filter(x => !/· 0$/.test(x)).sort().join(" | ") };
       }).catch(() => null);
-      let fresh = null, freshAt = null;
-      const end = a.at + 20000;
-      while (performance.now() < end) {
+      let fresh = null, freshAt = null, looking = true;
+      const reading = (async () => {
+        while (looking && fresh == null) {
+          const d = await deckNow();
+          if (d.deck && !d.stale && !d.preparing) { freshAt = performance.now() - a.at; fresh = tabsOf(d); }
+          else await new Promise(r => setTimeout(r, 150));
+        }
+      })().catch(() => {});
+      // Up to 60 s for the worker's build (a busy queue is not this check's subject), then 5 s for the screen.
+      while (performance.now() - a.at < (freshAt == null ? 60000 : freshAt + 5000)) {
         const sc = await screen();
         if (sc) samples.push({ t: performance.now() - a.at, ...sc });
-        if (!fresh) { const d = await deckNow(); if (!d.stale && !d.preparing) { fresh = tabsOf(d); freshAt = performance.now() - a.at; } }
-        if (fresh && sc && !sc.updating && sc.tabs === fresh && performance.now() - a.at > freshAt) break;
+        if (fresh != null && sc && !sc.updating && sc.tabs === fresh) break;
         await page.waitForTimeout(150);
       }
+      looking = false; await reading;
       const last = samples[samples.length - 1] || {};
       const moved = fresh != null && fresh !== before;
-      // Before the fresh build: any count shown as current must already be the fresh one.
-      const lied = fresh ? samples.filter(x => !x.updating && x.tabs && x.tabs !== fresh) : [];
+      // Any count shown as current must already be the fresh one.
+      const lied = fresh != null ? samples.filter(x => !x.updating && x.tabs !== fresh) : [];
       const shownAt = (samples.find(x => !x.updating && x.tabs === fresh) || {}).t;
       timings.L5 = shownAt == null ? null : shownAt;
       ok("L5 the gift moved the deck's counts on the server (the check can tell old from new)", moved, { before, fresh, freshAt });

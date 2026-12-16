@@ -15,6 +15,7 @@ const SEND_PLAN = require("../mail/sendPlan");
 const CONFIRM_SCOPE = require("../mail/confirmScope");
 const PLAN = require("./statementPlan");
 const { toCents } = require("../money/cents");
+const { propertyKey } = require("./statementTotals");
 
 const PACE_MS = () => Math.max(0, Number(process.env.YEAR_END_SEND_PACE_MS ?? 150));
 const MAX = 20000;
@@ -102,8 +103,9 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     const who = [], on = await issuer.dayIn(org.id);
     for (const r of rows) {
       const e = byKey.get(r.entry_key) || null;
-      // The same people, the same two totals: the paper still says what is on file.
-      const same = !!e && e.totalCents === toCents(String(r.amount)) && e.deductibleCents === toCents(String(r.deductible_amount));
+      // The same people, the same two totals, the same property described: the paper still says what is on file.
+      const same = !!e && e.totalCents === toCents(String(r.amount)) && e.deductibleCents === toCents(String(r.deductible_amount))
+        && propertyKey(e.lines, day) === propertyKey(snap(r).lineItems);
       who.push({ r, e, same, to: e && e.emailTo, name: snap(r).donorName, mailable: !!(e && e.mailable) });
     }
     const decisions = await donorMailDecisions("year_end", who.filter(w => w.to).map(w => ({ id: w.to.donorId, email: w.to.email })), org.id);

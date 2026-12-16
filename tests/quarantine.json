@@ -138,6 +138,12 @@
    "cause": "§11 red once on CI (#687, 8 Dec, shard 3), passed on retry: after tab B switched org, tab A never showed the 'You switched' banner and went to /login instead. Cause not found: the server logged no 401, tab B wrote a new token (none removed), apiFetch already retries a 401 with the new token after a switch, nothing called /ai/stream, and main passed 3 of 3 locally with retries off. §11 now records tab A's 401/409 responses, its /login URLs and the sign-out message, so the next red names what sent it there",
    "added": "2026-12-08",
    "until": "2026-12-22"
+  },
+  {
+   "suite": "ci-speed1-affected",
+   "cause": "§3 'both took a slot at once' gives each run 1,500 ms from spawn, but affected.js reads every suite and builds its plan before it asks for a slot, about 1.2 to 1.7 s alone on a Mac. On #761 (run 49695330883, shard 3) both runs took slots together and only the limit was missed: 1,658 and 1,665 ms, then 1,714 and 1,683 ms on the retry; neither waited on the other. Fix: compare the two slot times or read 'after Ns', not time since spawn",
+   "added": "2026-12-15",
+   "until": "2026-12-29"
   }
  ]
 }

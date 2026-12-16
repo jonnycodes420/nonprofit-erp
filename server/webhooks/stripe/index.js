@@ -1,0 +1,68 @@
+// server/webhooks/stripe/index.js · POST /stripe/webhook, the donation webhook's one door. The raw body, the
+// signature check and the answer are here; each event family is asked in the order its branch
+// held in the one handler.
+//
+// SPLIT-7: moved VERBATIM from routes/webhooks.js. Nothing in it changed.
+//
+// routes/webhooks.js mounts it: its router sits inside routes/webhooks.js's r0, at the place
+// its routes held in the one file, under the same middleware.
+// mount() runs once at the end of boot with server.js's ctx and what the modules
+// mounted before it hand back. A relative require() or import() reads from this folder.
+// Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
+const express = require("express");
+
+const routers = {
+  r0: express.Router(),
+};
+
+function mount(ctx) {
+const {
+  checkoutEvents, disputeEvents, giftEvents, refundEvents, stripe, subscriptionEvents,
+} = ctx;
+let app = routers.r0;
+
+// FIX-44 · A BAD BODY IS A CLEAN 400, AND SAYS WHY IN ONE LOG LINE. The raw
+// parser's own error (a body past the limit, a broken stream) used to fall
+// through to the final handler as a 500, and a real Stripe event past the old
+// 100kb default would have been retried by Stripe for days. tenant-matrix's
+// anonymous probe of this route twice got ECONNRESET on CI (RECONCILE-1,
+// FIX-43); it never reproduced locally (300 bad bodies, server up), so each
+// refusal now names what it saw: the next one tells us whether the request
+// arrived at all.
+const stripeWebhookRaw = express.raw({ type: "application/json", limit: "1mb" });
+function stripeWebhookRefused(req, reason) {
+  console.warn(`[stripe-webhook] refused (${reason}): ${req.headers["content-length"] || "?"} bytes, content-type ${req.headers["content-type"] || "none"}, signature ${req.headers["stripe-signature"] ? "present" : "absent"}, connection ${req.headers.connection || "none"}`);
+}
+// Stripe webhook must receive raw body — register BEFORE express.json()
+app.post("/stripe/webhook", (req, res, next) => stripeWebhookRaw(req, res, err => {
+  if (!err) return next();
+  stripeWebhookRefused(req, err.type || err.code || "unreadable body");
+  return res.status(400).json({ error: "Webhook body could not be read." });
+}), async (req, res) => {
+  if (!stripe) return res.status(503).json({ error: "Stripe not configured" });
+  const sig = req.headers["stripe-signature"];
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(req.body, sig, process.env.STRIPE_WEBHOOK_SECRET);
+  } catch (err) {
+    stripeWebhookRefused(req, sig ? "signature did not verify" : "no signature");
+    return res.status(400).json({ error: `Webhook signature failed: ${err.message}` });
+  }
+
+  try {
+    if (await giftEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/gifts.js
+    if (await checkoutEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/checkout.js
+    if (await refundEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/refunds.js
+    if (await disputeEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/disputes.js
+    if (await subscriptionEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/subscriptions.js
+  } catch (err) {
+    console.error("Webhook processing error:", err);
+  }
+
+  res.json({ received: true });
+});
+}
+
+module.exports = {
+  routers, mount,
+};
