@@ -72,7 +72,7 @@ if (OUT) {
     res.end = function (c, ...m) { if (c && typeof c !== "function") sent.push(c); return e.call(this, c, ...m); };
     const save = () => {
       if (!open.delete(save)) return;
-      rec.in = bodyOf(got); rec.status = res.statusCode; rec.location = res.getHeader("location") || null; rec.out = answerOf(sent, res.getHeader("content-encoding")).slice(0, 200000);
+      rec.in = bodyOf(got); rec.status = res.statusCode; rec.location = res.getHeader("location") || null; rec.out = answerOf(sent, res.getHeader("content-encoding")).slice(0, 2000000);
       fs.appendFileSync(OUT, JSON.stringify(rec) + "\n");
     };
     open.add(save);
