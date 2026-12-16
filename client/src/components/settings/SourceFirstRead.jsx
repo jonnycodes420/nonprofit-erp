@@ -11,7 +11,7 @@ import { errorMessage } from "../../lib/domainError";
 import { displayDate } from "../../../../shared/displayDate";
 import { countLabel } from "../../../../shared/countWords.js";
 
-const money = cents => fmtFull((Number(cents) || 0) / 100);
+const money = cents => fmtFull(cents / 100);
 const solid = { font: "inherit", fontSize: 13, fontWeight: 700, padding: "8px 16px", borderRadius: 8, border: "none", background: T.green, color: T.white, cursor: "pointer" };
 const quiet = { font: "inherit", fontSize: 13, padding: "8px 14px", borderRadius: 8, border: "1px solid " + T.bg3, background: T.white, color: T.ink, cursor: "pointer" };
 
@@ -61,7 +61,7 @@ export function SourcePreview({ source, onClose, onImported }) {
     <Modal onClose={busy ? () => {} : onClose} width={560} title={`What ${name} will bring in`} subtitle="Nothing is added to your records until you press Import."
       footer={<>
         <button type="button" data-testid="gs-preview-later" disabled={busy} onClick={onClose} style={quiet}>Not yet</button>
-        <button type="button" data-testid="gs-preview-import" disabled={!p || busy} onClick={bringIn} style={{ ...solid, opacity: !p || busy ? 0.5 : 1 }}>{busy ? "Importing…" : "Import"}</button>
+        <button type="button" data-testid="gs-preview-import" title={!p ? "Steward is still reading what it holds." : undefined} disabled={!p || busy} onClick={bringIn} style={{ ...solid, opacity: !p || busy ? 0.5 : 1 }}>{busy ? "Importing…" : "Import"}</button>
       </>}>
       {error && <div role="alert" data-testid="gs-preview-error" style={{ fontSize: 13, color: T.terra700, lineHeight: 1.55, marginBottom: 10 }}>{error}{" "}
         {!p && <button type="button" onClick={() => setAgain(n => n + 1)} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.ink, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>Try again</button>}</div>}

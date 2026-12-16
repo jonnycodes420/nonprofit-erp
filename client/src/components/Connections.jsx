@@ -72,7 +72,7 @@ function ItemMapping({ isReadOnly, isAdmin }) {
   const [msg, setMsg] = useState("");
   const [open, setOpen] = useState(false);
   const load = () => apiFetch("/pos/mapping").then(r => { setD(r); setDraft({}); }).catch(() => setD({ items: [] }));
-  useEffect(() => { load(); }, [version]);   // SQUARE-1: what the tile above it changed, this reads too
+  useEffect(() => { load(); }, []);
   if (!d) return null;
   if (!(d.items || []).length) return null;
   const set = (key, patch) => setDraft(x => ({ ...x, [key]: { ...(x[key] || {}), ...patch } }));
@@ -494,7 +494,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
 
   const load = () => apiFetch("/connections").then(setD)
     .catch(e => { setD({ cards: [] }); setMsg(errorMessage(e, "Connections did not load.")); });
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [version]);   // SQUARE-1: what the tile above it changed, this reads too
 
   // INT-OAUTH — WHETHER A CONNECT BUTTON CAN ACTUALLY FINISH. The server says
   // which providers have app credentials on this deployment, in booleans and
