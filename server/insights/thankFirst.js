@@ -21,17 +21,21 @@ const NO_ASK_KINDS = new Set(["thank", "impact_note", "came_no_gift", "review", 
 // A pledge already made is collected as promised: it waits for a thank-you, not for the second-gift ninety days.
 const allowed = (kind, hold) => !hold || NO_ASK_KINDS.has(kind) || (hold === "wait" && kind === "pledges");
 
-// The words of the thank-you move. gifts: the waiting gifts, newest first, [{ id, cents, date, giver }]; `greet` is
+// The words of the thank-you move. gifts: the waiting gifts, newest first, [{ id, donorId, cents, date }]; `greet` is
 // the opening line ("Hi Ann"); `whose` names the giver when the move is a household's.
 function thankWords({ gifts, greet, whose = null }) {
   const g = gifts[0], total = sumCents(gifts);
+  // NUMBERS-11: two gifts on one day are two gifts. Each is named, never one of them and never their sum as one gift.
+  const day = gifts.filter(x => x.date === g.date && x.donorId === g.donorId), many = day.length > 1 && day.length <= 4;
+  const each = many ? `${day.slice(0, -1).map(x => usd(x.cents)).join(", ")} and ${usd(day[day.length - 1].cents)}` : usd(g.cents);
   const of = whose ? `${whose}'s` : "Their";
   return {
     cents: total,
-    what: gifts.length === 1 ? `${of} ${usd(g.cents)} gift on ${dayLong(g.date)} isn't thanked yet.`
-      : `${gifts.length} gifts (${usd(total)}) aren't thanked yet. The newest is ${whose ? `${whose}'s ` : ""}${usd(g.cents)} on ${dayLong(g.date)}.`,
-    say: `${greet}, thank you for your gift of ${usd(g.cents)} on ${dayLong(g.date)}. It is already at work, and we're grateful you chose us.`,
-    facts: [["waiting gift", usd(g.cents)], ["waiting gift date", dayLong(g.date)], ...(gifts.length > 1 ? [["gifts waiting", String(gifts.length)], ["waiting in all", usd(total)]] : [])],
+    what: gifts.length === 1 ? `${of} ${each} gift on ${dayLong(g.date)} isn't thanked yet.`
+      : many && day.length === gifts.length ? `${of} gifts of ${each} on ${dayLong(g.date)} aren't thanked yet.`
+      : `${gifts.length} gifts (${usd(total)}) aren't thanked yet. The newest ${many ? "are" : "is"} ${whose ? `${whose}'s ` : ""}${each} on ${dayLong(g.date)}.`,
+    say: `${greet}, thank you for your ${many ? "gifts" : "gift"} of ${each} on ${dayLong(g.date)}. ${many ? "They are" : "It is"} already at work, and we're grateful you chose us.`,
+    facts: [...(many ? day : [g]).map(x => ["waiting gift", usd(x.cents)]), ["waiting gift date", dayLong(g.date)], ...(gifts.length > 1 ? [["gifts waiting", String(gifts.length)], ["waiting in all", usd(total)]] : [])],
   };
 }
 

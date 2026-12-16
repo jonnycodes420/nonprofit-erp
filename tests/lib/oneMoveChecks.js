@@ -32,6 +32,7 @@ async function oneMove({ ok, api, q, freshOrg }) {
       lastDay = day;
     }
     for (let i = 0; i < 20; i++) { const x = (await api("POST", "/donors", tok, { name: `Filler Person${i}`, email: `f${i}@om1.test` })).body; await api("POST", `/donors/${x.id}/gifts`, tok, { amount: String(100 + i), date: dayOffset(-30 - i), type: "cash" }); }
+    await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1`, ["org_om1one"]);   // HONEST-15: each typed gift opens a thank-you draft, and nobody is asked before it is sent
     const home = await settled(tok, "/insights");
     const hm = [].concat(...((home.body.deck && home.body.deck.tabs) || []).map(t => t.moves)).find(m => (m.ids || []).includes(d.id));
     const pm = (await settled(tok, `/insights/donor/${d.id}`)).body.move;

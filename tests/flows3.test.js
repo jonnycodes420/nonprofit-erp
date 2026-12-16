@@ -224,6 +224,8 @@ const runVolunteers = () => require("./lib/flows3Volunteers")().catch(e => ok("v
     ok("§2 browser: a next gift whose day has passed reads \"Due now\"", /^Due now/.test(robSaid), { robSaid });
 
     // §3 · the next move's fund
+    await q(`UPDATE gifts SET thanked_at=NOW() WHERE donor_id=$1`, [P("gwen")]);   // HONEST-15: the move after the thank-you is the one read here
+    await api("GET", `/insights/donor/${P("gwen")}`, tok);
     await open(`/donors/${P("gwen")}`);
     await page.locator('[data-testid="dp-next-move-draft"], [data-testid="dp-next-move-none"]').first().waitFor({ timeout: 30000 }).catch(() => {});
     const say = await text1('[data-testid="dp-next-move-draft"]');

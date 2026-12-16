@@ -38,9 +38,14 @@ const WAITING = (g = "g", d = "d", since = "?") =>
 // opens them read the same net amount. A gift refunded in full already waits for no thanks (thanks.js AWAITING).
 const AMOUNT = (g = "g") => require("./refunds").NET_AMOUNT(g);
 
-// SQL: gift `g` has a thank-you draft ready (not sent, not skipped).
+// SQL: an org's open drafts (not sent, not skipped), `where` naming the org: the one reading of the table for both forms below.
+const openDrafts = where => `FROM thank_you_drafts td WHERE ${where} AND td.sent_at IS NULL AND td.skipped_at IS NULL`;
+// SQL: gift `g` has a thank-you draft ready.
 const DRAFTED = (g = "g") =>
-  `EXISTS (SELECT 1 FROM thank_you_drafts td WHERE td.org_id = ${g}.org_id AND (td.gift_id = ${g}.id OR ${g}.id = ANY(td.also_gift_ids)) AND td.sent_at IS NULL AND td.skipped_at IS NULL)`;   // ONE-MOVE-1: a gift folded into its day's draft is drafted
+  `EXISTS (SELECT 1 ${openDrafts(`td.org_id = ${g}.org_id AND (td.gift_id = ${g}.id OR ${g}.id = ANY(td.also_gift_ids))`)})`;   // ONE-MOVE-1: a gift folded into the day's one draft is drafted
+// SQL: the same gifts as one set, for `g.id IN (…)` over a whole org: one bound org id, read once, not once per gift (HONEST-15:
+// 60,000 imported gifts and 500 drafts took 3.9 s the other way).
+const DRAFTED_IDS = `SELECT unnest(td.gift_id || td.also_gift_ids) ${openDrafts("td.org_id = ?")}`;
 
 // IMPORT-14 item 5: a thank-you draft is READY when its gift still waits (WAITING of any date, EVER): a
 // draft for a scheduled gift whose day has not come, a refunded gift, sample data or a thanked gift is not
@@ -120,4 +125,4 @@ function backlogWords(b, sinceWords, drafts = null) {
   return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${tail}.`;
 }
 
-module.exports = { AMOUNT, EVER, READY, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, backlog, backlogWords, SENTENCE };
+module.exports = { AMOUNT, EVER, READY, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };

@@ -108,6 +108,7 @@ const until = async (fn, tries = 20) => { for (let i = 0; i < tries; i++) { cons
     await person("d_f14_sam2", "Samir T. Okafor", { household_id: "hh_f14" });
     await gift(tok, "d_f14_sam1", 250, { date: civilPlusDays(-60) }); await gift(tok, "d_f14_sam1", 125.5, { date: civilPlusDays(-30) });
     await gift(tok, "d_f14_sam2", 75.25, { date: civilPlusDays(-400) });
+    await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1 AND donor_id IN ('d_f14_sam1','d_f14_sam2')`, [ORG]);   // HONEST-15: an ask comes after the thank-you
     const ins = await until(async () => { const b = (await api("GET", "/insights/donor/d_f14_sam2", tok)).body; return b && !b.preparing && !b.stale && /Ask \$/.test(JSON.stringify(b)) ? b : null; }, 30);
     const words = (JSON.stringify(ins || {}).match(/Ask \$[\d,]+: [^"]*/) || [""])[0];
     ok("§3 Samir T.'s ask names the household when it reads Samir's $250 (never 'largest gift $250' as his own)",
