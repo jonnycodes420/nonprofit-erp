@@ -18,6 +18,8 @@ None on purpose. These are the surfaces whose server code moved, by PR:
 - **PR 3, sign-in and an org's plan** (`server/billing/`): signing in and out, a forgotten password, an invite; Settings →
   Billing (status, invoices, the agreement, the record band's move, cancel); the order page a close link opens and the
   sign-in it lands on; the public prices; Lost & Found's form.
+- **PR 4, the super admin's console** (`server/billing/admin*.js`): the org list and one org's page (kind, trial, price, plan,
+  mail switches, sample data), Metrics, and the checks on /ops. The fleet's admin and officer sign-ins do not reach them.
 
 ## Checks
 
@@ -40,6 +42,9 @@ None on purpose. These are the surfaces whose server code moved, by PR:
   Billing**: the plan, the price, the record count and any signed agreement show as the night before, and a reload says
   the same. The order page opens only from a close link, so it isn't clicked here: CI's staging walk signs a test order
   on it after every merge (its leg 9), and that leg should read passed.
+- **SPLIT-7-F6 (reads only).** As an admin in org_stagewalk, open `/admin`. Right: it lands on Home, as it did the night
+  before (the page is the super admin's), never a blank page or an error. Then Home, Fundraising → Money in, Finance and
+  Settings → Billing each load with no error.
 
 ## What could have broken nearby
 
