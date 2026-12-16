@@ -1022,7 +1022,7 @@ require("../../routes/give").mount({
   recordAssetPointerHistory, recordGift, refreshCardsOnFile, requireAdmin, requireAuth, requireFlag,
   resend, resolveSourceDonor, resolveWidgetsPublic, run, sendDonorLifecycleEmail, sendDunningEmail, signToken,
   slugifyGivingPage, sourceAdapters, sourceConfig, sourceErrorSentence, stripe,
-  ingestPosSale,
+  ingestPosSale, issueGiftReceipt, recalcDonorSummary, recalcPledgePayment,   // CONNECT-5: a refund a source reports (sourceRefunds.js)
   stripeChargesEnabled, sustainerFileFacts, sweepMissedRecurring, sweepQuietConnections, syncSource, previewSource, testMode, toCents,
   toDollars, uploadImageError, uuid, validateStoryBlocks, widgetMod, withAdvisoryLock, wrap,
 });

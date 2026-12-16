@@ -70,13 +70,16 @@ async function answer(ctx, { orgId, id, how, who }) {
 // its own takes it as its id, so a later refund of that payment finds it. One gift is one payment of one source: a
 // second payment, or a gift deleted since, is refused, or that money would be nowhere. A file's row never becomes a
 // gift's own id: the next payment that really is this gift has to be able to take it.
+// CONNECT-5: and the gift is that source's now (giving_source_id), unless it came in another way: a person who typed a
+// year of Square payments and matched them all had a Square card saying nothing had come through it.
 async function same(ctx, { orgId, q, provider }) {
   const alsoOnly = q.door === "file";
   const put = await ctx.query(
     `UPDATE gifts SET external_id = CASE WHEN ? THEN external_id ELSE COALESCE(external_id, ?) END,
-                      also_external_ids = CASE WHEN external_id IS NULL AND NOT ? THEN also_external_ids ELSE COALESCE(also_external_ids, '[]'::jsonb) || ?::jsonb END
+                      also_external_ids = CASE WHEN external_id IS NULL AND NOT ? THEN also_external_ids ELSE COALESCE(also_external_ids, '[]'::jsonb) || ?::jsonb END,
+                      giving_source_id = CASE WHEN stripe_payment_id IS NULL THEN COALESCE(giving_source_id, ?) ELSE giving_source_id END
       WHERE id=? AND org_id=? AND COALESCE(external_id, '') NOT LIKE ? AND COALESCE(also_external_ids::text, '') NOT LIKE ? RETURNING id`,
-    [alsoOnly, q.external_key, alsoOnly, JSON.stringify([q.external_key]), q.existing_gift_id, orgId, `${provider}:%`, `%"${provider}:%`]);
+    [alsoOnly, q.external_key, alsoOnly, JSON.stringify([q.external_key]), q.source_id || null, q.existing_gift_id, orgId, `${provider}:%`, `%"${provider}:%`]);
   return put.length ? { giftId: q.existing_gift_id } : gone;
 }
 

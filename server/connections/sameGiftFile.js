@@ -16,22 +16,24 @@ const PREFIX = "file:";
 const ALREADY = { open: "already asked about: answer it under Connections, Statement imports", same_gift: "already here: you said it is the same gift" };
 
 // A row's lasting name: its own gift ID, or who, when, how much, and which of several equal ones.
-function keysOf(rows) {
+// `mine`: the keys this same import asked about already (a big file arrives in parts), so a twin in a later part is its own row.
+function keysOf(rows, mine = []) {
   const seen = new Map();
   return rows.map(r => {
     const base = r.externalId ? `${PREFIX}${String(r.externalId).slice(0, 120)}`
       : `${PREFIX}${String(r.donorId || r.donorEmail || r.donorName || "").trim().toLowerCase()}|${r.occurredAt}|${r.amountCents}`;
-    const n = (seen.get(base) || 0) + 1; seen.set(base, n);
+    const n = (seen.has(base) ? seen.get(base) : mine.filter(k => k === base || k.startsWith(`${base}|`)).length) + 1; seen.set(base, n);
     return n === 1 ? base : `${base}|${n}`;
   });
 }
 
 // rows: [{ donorId, donorEmail, donorName, amountCents, occurredAt, externalId }]
 // -> Map of index -> { key, gift, sentence } to ask about, or { key, settled: "open" | "same_gift" } answered or asked before.
-async function matchFileRows(query, orgId, rows, { day }) {
+async function matchFileRows(query, orgId, rows, { day, importId = null }) {
   const out = new Map();
   if (!rows.length) return out;
-  const keys = keysOf(rows);
+  const mine = importId ? (await query("SELECT external_key FROM gift_duplicate_questions WHERE org_id=? AND import_id=?", [orgId, importId])).map(q => q.external_key) : [];
+  const keys = keysOf(rows, mine);
   const before = new Map((await query("SELECT external_key, status FROM gift_duplicate_questions WHERE org_id=? AND external_key = ANY(?::text[])", [orgId, keys])).map(q => [q.external_key, q.status]));
   const ask = [];
   rows.forEach((r, i) => {
@@ -100,8 +102,29 @@ async function writePlan({ run }, { orgId, u, importId, who, argsOf }) {
   return writeFileQuestions(run, orgId, importId, who, list);
 }
 
+// ── THE COLUMN-MAPPED DOORS (server/imports/combined.js, server/imports/gifts.js) ────────────────────────────────
+// `gifts` is the door's own list, changed in place: a row that looks like a gift already here leaves it, counted on the
+// import's ledger as "same_gift_asked" (or "same_gift_answered" when she has said so before). -> what to ask, for writeRows.
+async function takeOut(query, { orgId, importId, gifts, day, ledger, nameOf }) {
+  if (!importId || !gifts.length) return [];
+  const rows = gifts.map(g => ({ donorId: g.donorId, donorEmail: null, donorName: null, amountCents: Math.round(g.amount * 100), occurredAt: g.date, externalId: g.externalId || null }));
+  const found = await matchFileRows(query, orgId, rows, { day, importId }), asked = [], keep = [];
+  gifts.forEach((g, i) => {
+    const m = found.get(i);
+    if (!m) return keep.push(g);
+    ledger.skipped(m.settled === "same_gift" ? "same_gift_answered" : "same_gift_asked", g.amount);
+    if (!m.settled) asked.push({ ...m, row: g, amountCents: rows[i].amountCents, occurredAt: g.date, who: nameOf(g.donorId) });
+  });
+  gifts.splice(0, gifts.length, ...keep);
+  return asked;
+}
+const writeRows = (run, { orgId, importId, who, asked, fundOf }) => writeFileQuestions(run, orgId, importId, who, asked.map(x => ({ ...x,
+  candidate: { donorName: x.who, args: { donorId: x.row.donorId, amount: x.row.amount, date: x.row.date, type: x.row.type || "cash", campaign: x.row.campaign || "", notes: x.row.notes || "",
+    fundId: fundOf(x.row), paymentMethod: x.row.paymentMethod || undefined, importId, externalId: x.row.externalId || null, conflict: x.row.externalId ? "external" : undefined,
+    history: true, post: false, source: "file_import" } } })));
+
 // Undoing an import takes away the questions it asked that nobody has answered.
 const undoQuestions = async (query, orgId, importId) =>
   (await query("DELETE FROM gift_duplicate_questions WHERE org_id=? AND import_id=? AND status='open' RETURNING id", [orgId, importId])).length;
 
-module.exports = { matchFileRows, writeFileQuestions, askInPlan, writePlan, undoQuestions, PREFIX };
+module.exports = { matchFileRows, writeFileQuestions, askInPlan, writePlan, takeOut, writeRows, undoQuestions, PREFIX };

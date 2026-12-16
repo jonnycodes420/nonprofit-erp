@@ -16,7 +16,8 @@ const n = x => Number(x || 0).toLocaleString("en-US");
 // A reason that says the card needs a look, but doesn't stop anything from moving.
 function stops(card, reasons, waiting) {
   return reasons.filter(r => !(r === "giving pages off" && card.readsHistory) && !(r === "auto-sync off" && !waiting)
-    && r !== "nothing sent yet" && r !== "example data");
+    && r !== "nothing sent yet" && r !== "example data"
+    && r !== "connecting turned off");   // nobody new can sign in today; the sign-in that is held still reads
 }
 // The step behind a reason no flow names one for.
 const STEP = [[/no sign-in held/, "Connect it again"], [/^not read since|never read|last check failed/, "Check now"]];
@@ -25,6 +26,7 @@ const keeps = card => {
   const gifts = "Every gift it brought in stays in Steward.";
   if (card.kind === "bookkeeping") return `Steward stops sending. What it already sent stays in ${card.label}, and your gifts stay in Steward.`;
   if (card.kind === "email_marketing") return `Steward stops reading ${card.label}. The people, campaigns and opt-outs it brought in stay in Steward.`;
+  if (card.kind === "own_stripe" && !card.takesGifts) return `Steward stops reading your Stripe history. ${gifts}`;
   if (card.kind === "own_stripe") return "Your giving pages stop taking gifts until you connect it again. Every gift already taken stays in Steward, "
     + "and monthly gifts already running in Stripe keep running and still arrive here.";
   if (card.kind === "pos") return `Steward stops reading ${card.label}. Every sale and gift it brought in stays in Steward.`;
@@ -36,8 +38,8 @@ function disconnectOf(card) {
   const id = encodeURIComponent(card.id);
   const call = card.kind === "bookkeeping" ? ["POST", `/bookkeeping/${id}/disconnect`]
     : card.kind === "email_marketing" ? ["POST", `/oauth/${encodeURIComponent(card.oauthProvider)}/disconnect`]
-    : card.kind === "own_stripe" ? (card.takesGifts ? ["POST", "/stripe/disconnect"] : null) : ["DELETE", `/giving-sources/${id}`];
-  return call && { method: call[0], path: call[1], title: card.kind === "own_stripe" ? "Turn off gifts on your giving pages?" : `Disconnect ${card.label}?`, keeps: keeps(card) };
+    : card.kind === "own_stripe" ? (card.takesGifts ? ["POST", "/stripe/disconnect"] : card.readsHistory ? ["DELETE", `/giving-sources/${encodeURIComponent(card.parts.find(p => p.key === "history").id)}`] : null) : ["DELETE", `/giving-sources/${id}`];
+  return call && { method: call[0], path: call[1], title: card.kind === "own_stripe" && card.takesGifts ? "Turn off gifts on your giving pages?" : `Disconnect ${card.label}?`, keeps: keeps(card) };
 }
 
 // `act` is proof.js realActivity for this card; `sent` is the last day's count for a books connection.
@@ -46,7 +48,7 @@ function lastOf(card, act, stamp) {
   if (!at) return null;
   const count = card.kind === "email_marketing" ? Number(card.lastUpdatedCount) || 0 : card.kind === "bookkeeping" ? (card.lastSentCount ?? null) : act ? act.lastN : null;
   const [one, many] = card.kind === "email_marketing" ? ["record updated", "records updated"] : card.kind === "bookkeeping" ? ["gift sent", "gifts sent"]
-    : card.kind === "own_stripe" ? ["gift taken", "gifts taken"] : ["gift read", "gifts read"];
+    : card.kind === "own_stripe" && !(act && act.history) ? ["gift taken", "gifts taken"] : ["gift read", "gifts read"];
   return { at, count, words: count == null ? stamp(at) : `${n(count)} ${count === 1 ? one : many} ${stamp(at)}` };
 }
 

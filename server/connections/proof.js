@@ -48,9 +48,12 @@ async function realActivity(query, orgId) {
             COUNT(*) FILTER (WHERE COALESCE(is_sample, false) = false AND day = last_day)::int AS last_n,
             COUNT(*)::int AS n, COUNT(*) FILTER (WHERE COALESCE(is_sample, false) = false)::int AS real_n
        FROM (SELECT x.*, MAX(day) FILTER (WHERE COALESCE(is_sample, false) = false) OVER (PARTITION BY k) AS last_day
-               FROM (SELECT COALESCE(g.giving_source_id, CASE WHEN g.stripe_payment_id IS NOT NULL THEN 'own_stripe' END) AS k, g.created_at, g.is_sample,
-                            ${OT.orgDateOfSql("g.created_at", OT.orgTzSql("g.org_id"))} AS day
-                       FROM gifts g WHERE g.org_id = ? AND (g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL)) x) y
+               FROM (SELECT COALESCE(g.giving_source_id, CASE WHEN g.stripe_payment_id IS NOT NULL THEN 'own_stripe' END) AS k, COALESCE(q.created_at, g.created_at) AS created_at, g.is_sample,
+                            ${OT.orgDateOfSql("COALESCE(q.created_at, g.created_at)", OT.orgTzSql("g.org_id"))} AS day
+                       FROM gifts g
+                       -- CONNECT-5: a typed gift matched to a payment was read when the payment was, not when it was typed
+                       LEFT JOIN gift_duplicate_questions q ON q.org_id = g.org_id AND q.existing_gift_id = g.id AND q.status = 'same_gift' AND q.source_id = g.giving_source_id
+                      WHERE g.org_id = ? AND (g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL)) x) y
       GROUP BY k`, [orgId]);
   const out = {};
   for (const r of rows) if (r.k) out[r.k] = { at: r.real_at ? new Date(r.real_at).toISOString() : null, n: Number(r.n) || 0, realN: Number(r.real_n) || 0, lastN: Number(r.last_n) || 0 };

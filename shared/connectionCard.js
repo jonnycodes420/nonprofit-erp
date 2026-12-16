@@ -14,7 +14,7 @@
 export const STATE_WORDS = {
   not_set_up: { label: "Not set up", definition: "Nothing comes in or goes out through it yet." },
   set_up: { label: "Set up, nothing has moved yet", definition: "It is set up, and nothing has come through it yet. The step that is missing is beside it." },
-  stopped: { label: "Set up, nothing moving now", definition: "Something came through it before, and something stops it now. The step that starts it again is beside it." },
+  stopped: { label: "Set up, nothing moving now", definition: "Something came through it before, and nothing is coming through now. What to do about it is beside it." },
   moving: { label: "Moving", definition: "Something came through it, and nothing stops the next one. The last count and day are beside it." },
 };
 

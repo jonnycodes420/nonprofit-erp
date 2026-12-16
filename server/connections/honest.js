@@ -70,6 +70,11 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   const xero = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "xero" && c.connected) ? await CF.xeroFacts(deps.query, orgId) : null;   // CONNECT-5
   const [tzRow] = await deps.query("SELECT timezone FROM orgs WHERE id=?", [orgId]);
   const tz = (tzRow && tzRow.timezone) || "America/New_York";
+  // CONNECT-5: Stripe's card is two halves. What the history half read last is the card's last too, when it is the later.
+  const actOf = card => {
+    const h = card.kind === "own_stripe" && act[(((card.parts || []).find(p => p.key === "history")) || {}).id], own = act[card.id] || null;
+    return h && h.at && (!own || !own.at || h.at > own.at) ? { ...h, history: true } : own;
+  };
   for (const card of body.cards) {
     const oauthReady = card.oauthProvider ? ready[card.oauthProvider] !== false : null;
     const isQbo = card.kind === "bookkeeping" && card.provider === "quickbooks";
@@ -79,12 +84,12 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
     if (isQbo && skipChecks) Object.defineProperty(card, "_qbo", { value: qbo, enumerable: false });
     if (books && !isQbo && skipChecks) Object.defineProperty(card, "_qbo", { value: books, enumerable: false });
     card.checks = checks[card.id] || [];
-    card.proof = PF.proofOf(card, { demo, act: act[card.id] || null, tz });
+    card.proof = PF.proofOf(card, { demo, act: actOf(card), tz });
     card.example = !!(card.proof && card.proof.example);
     if (card.example && card.flow) card.flow = { ...card.flow, example: true };
     card.badge = CK.badgeOf(card, { reasons: card.reasons, checks: card.checks, now, example: card.example });
     // CONNECT-5 item 6: the one card shape, and its words on the badge every screen draws.
-    card.shape = CF.cardShape(card, { act: act[card.id] || null, stamp: at => PF.stampWords(at, tz), waiting: books ? books.pendingCount : 0 });
+    card.shape = CF.cardShape(card, { act: actOf(card), stamp: at => PF.stampWords(at, tz), waiting: books ? books.pendingCount : 0 });
     if (!card.example && card.badge && card.badge.state !== "file" && card.badge.state !== "unavailable") {
       const reason = card.badge.reason;
       card.badge = { ...card.badge, label: card.shape.label, words: reason ? `${card.shape.label} · ${reason}` : card.shape.label, definition: card.shape.definition };
