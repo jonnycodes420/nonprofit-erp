@@ -39,6 +39,15 @@
 // `NEEDS-JONATHAN.md` §6 names the live walk that closes it.
 
 const { firstOf, toCents, toCivilDate, dropNotice, listSkip } = require("./field.js");
+const { attachPeople } = require("./people.js");
+
+const PERMISSION = { step: "permission", label: "Give the key payment access in Zeffy",
+  sentence: "Zeffy accepted this key but has not allowed it to read payments. Ask a Zeffy administrator to give the key payment access." };
+// CONNECT-5: the first read names its own start. Zeffy opened in 2017, so this is every payment there can be.
+const HISTORY_START = "2010-01-01";
+// Zeffy has no list of refunds: a payment says it was refunded. So each check reads the last six months of payments
+// again, for refunds only. A refund of an older payment is seen when the history is read again.
+const REFUND_LOOKBACK_DAYS = 180;
 
 const BASE = "https://api.zeffy.com/api/v1";
 
@@ -80,6 +89,11 @@ const FIELD_MAP = {
   // `refund_status` is none | partial | full. Only "full" means the gift is
   // gone; a partial refund leaves a gift, and is said in the memo.
   refundStatus: ["refund_status", "refundStatus"],
+  // CONNECT-5: how much came back on a partial refund, when Zeffy says; and the contact, when the payment names no
+  // buyer. Neither is confirmed against a live account (docs/needs-jonathan/CONNECT-5.md).
+  refundedAmount: ["refunded_amount", "amount_refunded", "refundedAmount", "refund.amount", "refunds.0.amount"],
+  refundedOn: ["refunded_at", "refundedAt", "refund.created", "refunds.0.created"],
+  contactId: ["contact_id", "contactId", "buyer.contact_id", "contact.id"],
   memo: ["description", "campaignName", "campaign.name", "campaign_name", "note"],
   type: ["type", "paymentType", "payment_type"],
 };
@@ -125,9 +139,13 @@ function mapPayment(p) {
   const recurringRef = ref ? String(ref).trim() : null;
 
   const feeCents = toCents(firstOf(p, FIELD_MAP.fee), { unit: AMOUNT_UNIT });
+  const said = toCents(firstOf(p, FIELD_MAP.refundedAmount), { unit: AMOUNT_UNIT });
+  const refundedCents = status === "refunded" ? cents : status === "completed" && said > 0 ? Math.min(said, cents) : null;
 
   return {
+    refund: refundedCents ? { paymentId: id, totalCents: refundedCents, occurredOn: toCivilDate(firstOf(p, FIELD_MAP.refundedOn)) } : null,
     row: {
+      refundedCents,
       externalId: id,
       occurredAt: when,
       amountCents: cents,
@@ -197,28 +215,51 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
   if (!key) throw Object.assign(new Error("Zeffy: no API key"), { code: "NO_CREDENTIALS" });
   const base = (env.ZEFFY_API_BASE || BASE).replace(/\/$/, "");
   const qs = new URLSearchParams({ limit: String(PAGE_LIMIT) });
-  // A backfill asks for everything and lets the cursor walk it; an
-  // incremental read asks from the last sync, a few days back.
+  // A first read asks from before Zeffy opened and lets the cursor walk it; an
+  // ordinary one asks from the last sync, a few days back.
   // Zeffy filters on `created[gte]` / `created[lte]`, in unix seconds.
-  if (!backfill && since) qs.set("created[gte]", String(unixOf(since, false)));
-  if (!backfill && until) qs.set("created[lte]", String(unixOf(until, true)));
+  const from = backfill ? HISTORY_START : since;
+  if (from) qs.set("created[gte]", String(unixOf(from, false)));
+  if (until) qs.set("created[lte]", String(unixOf(until, true)));
   if (cursor) qs.set(CURSOR_PARAM, cursor);
 
   const res = await pacedGet(http, `${base}/payments?${qs}`, { key, sleep });
   assertOk(res);
 
   const items = readItems(res.body);
-  const rows = [], drops = {}, skipped = [];
-  for (const p of items) {
+  const rows = [], drops = {}, skipped = [], refunds = [];
+  for (const p of await nameBuyers(items, { base, key, http, sleep })) {
     const out = mapPayment(p);
     if (out.drop) { drops[out.drop] = (drops[out.drop] || 0) + 1; listSkip(skipped, out); continue; }
+    if (out.refund) refunds.push(out.refund);
     rows.push(out.row);
   }
   const { more, next } = readCursor(res.body);
   const notices = [];
   const n = dropNotice("Zeffy", drops); if (n) notices.push(n);
 
-  return { rows, cursor: more ? String(next) : null, done: !more, notices, skipped };
+  return { rows, refunds, cursor: more ? String(next) : null, done: !more, notices, skipped };
+}
+
+// CONNECT-5 · WHO PAID, when the payment names only a contact.
+const unnamed = p => !firstOf(p, FIELD_MAP.donorEmail) || !(firstOf(p, FIELD_MAP.donorFirst) || firstOf(p, FIELD_MAP.donorLast) || firstOf(p, FIELD_MAP.donorName));
+const nameBuyers = (list, { base, key, http, sleep }) => attachPeople(list, { http, kind: "contact",
+  idOf: p => (unnamed(p) ? firstOf(p, FIELD_MAP.contactId) || null : null),
+  read: async id => { const res = await pacedGet(http, `${base}/contacts/${encodeURIComponent(id)}`, { key, sleep }); assertOk(res); const c = res.body?.contact || res.body?.data || res.body;
+    return c && { email: firstOf(c, ["email"]), first_name: firstOf(c, ["first_name", "firstName"]), last_name: firstOf(c, ["last_name", "lastName"]), name: firstOf(c, ["company_name", "name"]) }; },
+  attach: (p, buyer) => ({ ...p, buyer: { ...buyer, ...Object.fromEntries(Object.entries(p.buyer || {}).filter(([, v]) => v)) } }) });
+
+// CONNECT-5 · WHAT WAS GIVEN BACK SINCE. See REFUND_LOOKBACK_DAYS. A first read has every payment in hand already.
+async function fetchRefunds({ credentials, cursor, http, today, backfill = false, sleep, env = process.env }) {
+  if (backfill) return { refunds: [], cursor: null, done: true };
+  const key = credentials?.apiKey, base = (env.ZEFFY_API_BASE || BASE).replace(/\/$/, "");
+  const from = new Date(Date.parse(`${today}T00:00:00Z`) - REFUND_LOOKBACK_DAYS * 86400000).toISOString().slice(0, 10);
+  const qs = new URLSearchParams({ limit: String(PAGE_LIMIT), "created[gte]": String(unixOf(from, false)), "created[lte]": String(unixOf(today, true)) });
+  if (cursor) qs.set(CURSOR_PARAM, cursor);
+  const res = await pacedGet(http, `${base}/payments?${qs}`, { key, sleep });
+  assertOk(res);
+  const { more, next } = readCursor(res.body);
+  return { refunds: readItems(res.body).map(p => mapPayment(p).refund).filter(Boolean), cursor: more ? String(next) : null, done: !more };
 }
 
 async function testCredentials({ credentials, http, today, sleep, env = process.env }) {
@@ -249,7 +290,8 @@ async function testCredentials({ credentials, http, today, sleep, env = process.
 
 module.exports = {
   key: "zeffy",
-  fetchRows,
+  fetchRows, fetchRefunds,
+  PERMISSION, notConfigured: ({ refusedStatus } = {}) => (refusedStatus === 403 ? PERMISSION : null),
   testCredentials,
   // exported for the suite
   mapPayment, readCursor, readItems, toCents, firstOf,

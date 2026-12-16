@@ -10,13 +10,13 @@ var __dirname = require("path").join(__dirname, "..", "..");   // server.js's fo
 const __boot = require("./share");
 const __share = __boot.share;
 const FIRST_READ = require("../connections/firstRead");   // SQUARE-1
-const { NOT_CREDIT } = require("../money/creditTypes");
-let AFTER, AUTO_MOVE_OFFICER, BUILD_SHA, CROSS_SOURCE_DAY_WINDOW, DB_NAME, DONOR_SUMMARY_UPDATE, GREET, HISTORY, LAPSE_DAYS, PRODUCT_ID, SKIPPED_KEPT, SKIP_LISTED_REASONS, SOURCE_AUTH_SENTENCE, SOURCE_PERMISSION_SENTENCE, SOURCE_SYNC_MAX_PAGES, SOURCE_SYNC_RESYNC_DAYS, SYS_AUTO, SYS_SOURCE, THANK_YOU_PLEDGE_FLOOR_CENTS, TOTP, _ROMAN_SUFFIX, assetHealth, billingModeStatus, dbReady, givingSourcesMod, guardFailures, guardState, guardsOk, ledgerChartSelfHeals, mailboxSyncHealth, maybeStartJourneyFromServer, money, newId, notifyFailedPending, openSourceCredentials, openThreadTx, orgTime, orgToday, orgTz, query, raiseToldFailures, reconciliationHealth, recordGift, refreshRecurringForDonors, resolvePublicAppUrl, run, signToken, sourceAdapters, sourceConfig, sweepMissedRecurring, webhookSubHealth, withAdvisoryLock, withTransaction;
+const { findSameGifts, newPlanMemo, sourcesRideTogether, enteredByHand, sameGiftSentence } = require("../connections/sameGift");   // CONNECT-5
+const REFUNDS = require("../connections/sourceRefunds");   // CONNECT-5
+let AFTER, AUTO_MOVE_OFFICER, BUILD_SHA, DB_NAME, DONOR_SUMMARY_UPDATE, GREET, HISTORY, LAPSE_DAYS, PRODUCT_ID, SKIPPED_KEPT, SKIP_LISTED_REASONS, SOURCE_AUTH_SENTENCE, SOURCE_PERMISSION_SENTENCE, SOURCE_SYNC_MAX_PAGES, SOURCE_SYNC_RESYNC_DAYS, SYS_AUTO, SYS_SOURCE, THANK_YOU_PLEDGE_FLOOR_CENTS, TOTP, _ROMAN_SUFFIX, assetHealth, billingModeStatus, dbReady, givingSourcesMod, guardFailures, guardState, guardsOk, ledgerChartSelfHeals, mailboxSyncHealth, maybeStartJourneyFromServer, money, newId, notifyFailedPending, openSourceCredentials, openThreadTx, orgTime, orgToday, orgTz, query, raiseToldFailures, reconciliationHealth, recordGift, refreshRecurringForDonors, resolvePublicAppUrl, run, signToken, sourceAdapters, sourceConfig, sweepMissedRecurring, webhookSubHealth, withAdvisoryLock, withTransaction;
 __boot.register(c => {
   if ("AFTER" in c) AFTER = c.AFTER;
   if ("AUTO_MOVE_OFFICER" in c) AUTO_MOVE_OFFICER = c.AUTO_MOVE_OFFICER;
   if ("BUILD_SHA" in c) BUILD_SHA = c.BUILD_SHA;
-  if ("CROSS_SOURCE_DAY_WINDOW" in c) CROSS_SOURCE_DAY_WINDOW = c.CROSS_SOURCE_DAY_WINDOW;
   if ("DB_NAME" in c) DB_NAME = c.DB_NAME;
   if ("DONOR_SUMMARY_UPDATE" in c) DONOR_SUMMARY_UPDATE = c.DONOR_SUMMARY_UPDATE;
   if ("GREET" in c) GREET = c.GREET;
@@ -128,7 +128,8 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
     historyNote: isBackfill ? HISTORY.HISTORY_NOTE : null,
     rowsRead: 0, giftsCreated: 0, duplicates: 0, donorsCreated: 0,
     centsCreated: 0, feeCents: 0,
-    refundsSkipped: 0, refundsOnFile: [], failedSkipped: 0, failedRecurring: [],
+    // CONNECT-5: money the provider gave back, recorded on its own gift once (server/connections/sourceRefunds.js).
+    refundsSkipped: 0, refundsRecorded: 0, refundCents: 0, failedSkipped: 0, failedRecurring: [],
     dropped: {}, nameCollisions: [], notices: [],
     // BUILD-92 A3 — two counters, deliberately separate. `duplicateQuestions`
     // is money Steward did NOT write and a human still has to answer for;
@@ -142,6 +143,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
     skipped: [],
   };
   const touchedDonors = new Set();
+  const refundsHeard = new Map();
 
     try {
       const { use, credentials, http } = await openSourceReader(orgId, source, { adapter, fetchImpl });
@@ -185,6 +187,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
           }
           good.push(norm.row);
         }
+        REFUNDS.collectRefunds(refundsHeard, out, good);
         // SQUARE-1: what happens to each row is decided for the page at once, by the function the preview reads.
         for (const plan of await planSourceRows(orgId, source, good, { externalKey, day, memo })) {
           // CONNECT-2 · ONE BAD ROW NEVER BREAKS THE RUN (MAILCHIMP-1's rule,
@@ -193,7 +196,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
           // broken, and every gift after that row was never read. Now the row
           // is skipped and LISTED with the reason, and the run carries on.
           try {
-            await writeSourceRow(orgId, source, plan, { day, actorId, actorName, isBackfill, summary, touchedDonors });
+            await writeSourceRow(orgId, source, plan, { day, actorId, actorName, isBackfill, summary, touchedDonors, refundOf: r => refundsHeard.get(r.externalId) });
           } catch (rowErr) {
             console.error(`[giving-source] ${source.provider} org=${orgId} skipped one row: ${rowErr.code || rowErr.message}`);
             noteSkippedRow(summary, plan.row, "Steward could not save this row, so it was skipped. The rest of the check carried on.");
@@ -203,6 +206,8 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
         done = out?.done !== false || !cursor;
       }
       if (page >= SOURCE_SYNC_MAX_PAGES) summary.notices.push(`Stopped after ${SOURCE_SYNC_MAX_PAGES} pages; the next check will continue.`);
+
+      await recordSourceRefunds(orgId, source, { use, credentials, http, since, day, isBackfill, config, summary, heard: refundsHeard, externalKey, touchedDonors, who: { id: actorId, name: actorName } });
 
       const rec = await refreshRecurringForDonors(orgId, sourceId, source.provider, [...touchedDonors], day);
       summary.recurring = rec;
@@ -249,6 +254,30 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
     }
 }
 
+// CONNECT-5 · WHAT WAS GIVEN BACK. After every page, so a refund of a payment this run brought in finds its gift. A
+// provider that won't let Steward read refunds (403), or has no such list (404), says so on the card and the read goes
+// on; anything else fails the run, so the next one reads the same days again.
+async function recordSourceRefunds(orgId, source, { use, credentials, http, since, day, isBackfill, config, summary, heard, externalKey, touchedDonors, who }) {
+  try { await readSourceRefunds({ use, credentials, http, since, day, backfill: isBackfill, config, heard }); }
+  catch (e) {
+    if (![403, 404].includes(e.status)) throw e;
+    summary.notices.push(`${source.display_name || source.provider} did not let Steward read its list of refunds, so a refund of an older gift has to be recorded by hand.`);
+  }
+  const r = await REFUNDS.applySourceRefunds(__boot.ctx, { orgId, source, groups: heard, externalKey, who, day });
+  summary.refundsRecorded = r.recorded; summary.refundCents = r.cents;
+  for (const id of r.donorIds) touchedDonors.add(id);
+  for (const f of r.failed) noteSkippedRow(summary, f, "Steward could not record the refund of this payment. The next check tries again.");
+}
+async function readSourceRefunds({ use, credentials, http, since, day, backfill, config, heard }) {
+  let cursor = null, done = !use.fetchRefunds;
+  for (let page = 0; !done && page < SOURCE_SYNC_MAX_PAGES; page++) {
+    const out = await use.fetchRefunds({ credentials, since, cursor, http, today: day, backfill, config });
+    REFUNDS.collectRefunds(heard, out, []);
+    cursor = out?.cursor ?? null;
+    done = out?.done !== false || !cursor;
+  }
+}
+
 // A check that went through, whatever it was allowed to read.
 async function markSourceChecked(orgId, sourceId, { cursor = null, runId = null, backfilled = false, config = {}, keepDay = false }) {
   await run(
@@ -263,7 +292,7 @@ async function markSourceChecked(orgId, sourceId, { cursor = null, runId = null,
 
 // SQUARE-1: what Import would do, without doing it (server/connections/sourcePreview.js).
 const previewSource = (orgId, sourceId, opts = {}) => require("../connections/sourcePreview").previewSource(orgId, sourceId, opts,
-  { loadGivingSource, openSourceReader, planSourceRows, newPlanMemo, givingSourcesMod, sourceConfig, classifySourceError, sourceErrorSentence,
+  { loadGivingSource, openSourceReader, planSourceRows, newPlanMemo, givingSourcesMod, sourceConfig, classifySourceError, sourceErrorSentence, readSourceRefunds, query,
     today: async () => orgToday(await orgTz(orgId)), maxPages: SOURCE_SYNC_MAX_PAGES });   // ORG_TZ_SEAM_OK
 // SPLIT-2 end
 // SPLIT-2 server.js piece 237
@@ -281,73 +310,11 @@ function noteSkippedRow(summary, row, reason) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 239
 
-// Does one of these two sources ride on the other? THE ONE SHORTCUT, per
-// source, set by a human who knows their own stack ("Donorbox sits on top of
-// Stripe"). Either direction counts: the relationship is about the money
-// being the same money, not about which row was typed first.
-function sourcesRideTogether(a, b) {
-  // A gift from Steward's own Stripe has no source row at all (id null), and
-  // null === null must never read as "these two are one stack".
-  if (!a || !b || !a.id || !b.id) return false;
-  return a.sits_on_top_of === b.id || b.sits_on_top_of === a.id;
-}
-// SPLIT-2 end
-// SPLIT-2 server.js piece 240
-
-// The gift already on file that this provider row looks like, or null.
-// Ordered by how close the dates are, so the nearest candidate is the one a
-// human is asked about.
-//
-// CONNECT-2: the other side may also be a gift Steward's OWN Stripe recorded
-// (the donation webhook leaves no source and a payment id). Givebutter or
-// Zeffy reporting money the org also took on its giving page through Stripe
-// is the same money, and it is asked about once, never written twice.
-//
-// SQUARE-1: and the other side may be a gift SOMEBODY TYPED IN, or one that came in from a file. Those were
-// never looked at, so a payment typed in by hand came in a second time from its source. Any gift that this
-// source did not bring in is looked at, for a page of rows in one statement. Two things narrow it:
-//   · a gift already carrying one of this provider's payment ids IS that payment, so it is no other one;
-//   · of several, one that no open question is about yet goes first, so two equal gifts get two questions.
-// The person is the provider's email, or their exact name: asking costs a click, and a name under another
-// address is how one gift lands on two people. Answers a Map of row index -> the gift.
-async function findCrossSourceGift(orgId, source, rows, memo) {
-  const found = new Map();
-  if (!rows.length) return found;
-  const back = d => orgTime.addDays(d, -CROSS_SOURCE_DAY_WINDOW), on = d => orgTime.addDays(d, CROSS_SOURCE_DAY_WINDOW);
-  const hits = await query(
-    `WITH r AS (SELECT * FROM unnest(?::int[], ?::text[], ?::text[], ?::bigint[], ?::text[], ?::text[]) AS r(n, email, name, cents, lo, hi)),
-          who AS (SELECT r.n, d.id FROM r JOIN donors d ON d.org_id = ? AND r.email <> '' AND LOWER(d.email) = r.email WHERE d.deleted_at IS NULL AND d.erased_at IS NULL
-                  UNION SELECT r.n, d.id FROM r JOIN donors d ON d.org_id = ? AND r.name <> '' AND LOWER(TRIM(d.name)) = r.name WHERE d.deleted_at IS NULL AND d.erased_at IS NULL)
-     SELECT r.n, g.id, LEFT(g.date, 10) AS date, g.donor_id, g.external_id, g.also_external_ids, g.stripe_payment_id, g.import_id, g.created_by, g.created_by_name,
-            s.id AS src_id, s.display_name AS src_name, s.provider AS src_provider, s.sits_on_top_of AS src_sits_on_top_of,
-            EXISTS (SELECT 1 FROM gift_duplicate_questions q WHERE q.org_id = g.org_id AND q.existing_gift_id = g.id AND q.source_id = ? AND q.status = 'open') AS asked
-       FROM r JOIN who ON who.n = r.n
-       JOIN gifts g ON g.org_id = ? AND g.donor_id = who.id AND ROUND(g.amount * 100) = r.cents AND LEFT(g.date, 10) BETWEEN r.lo AND r.hi
-       LEFT JOIN giving_sources s ON s.id = g.giving_source_id AND s.org_id = g.org_id
-      WHERE g.giving_source_id IS DISTINCT FROM ? AND ${NOT_CREDIT("g")}`,
-    [rows.map((_, i) => i), rows.map(x => (x.donorEmail || "").trim().toLowerCase()), rows.map(x => (x.donorName || "").trim().toLowerCase()),
-     rows.map(x => x.amountCents), rows.map(x => back(x.occurredAt)), rows.map(x => on(x.occurredAt)),
-     orgId, orgId, source.id, orgId, source.id]);
-  const ours = k => String(k || "").startsWith(`${source.provider}:`);
-  const apart = (h, row) => Math.abs(Date.parse(h.date) - Date.parse(row.occurredAt));
-  rows.forEach((row, i) => {
-    const mine = hits.filter(h => h.n === i && !ours(h.external_id) && !(h.also_external_ids || []).some(ours) && !memo.settled.has(h.id));
-    mine.sort((a, b) => (Number(a.asked || memo.asked.has(a.id)) - Number(b.asked || memo.asked.has(b.id)))
-      || apart(a, row) - apart(b, row) || (a.id < b.id ? -1 : 1));
-    if (!mine.length) return;
-    found.set(i, mine[0]);
-    const rides = mine[0].src_id && sourcesRideTogether(source, { id: mine[0].src_id, sits_on_top_of: mine[0].src_sits_on_top_of });
-    (rides ? memo.settled : memo.asked).add(mine[0].id);
-  });
-  return found;
-}
-
-// What one run already knows, page after page, that the database may not say yet (a preview writes nothing).
-const newPlanMemo = () => ({ keys: new Set(), asked: new Set(), settled: new Set() });
-
+// Whether a payment is a gift Steward already has is server/connections/sameGift.js (CONNECT-5): the read, its
+// preview, a file import and the gift form all ask it. A gift this source brought in is never looked at.
 // SQUARE-1 · WHAT HAPPENS TO EACH ROW, DECIDED BEFORE ANYTHING IS WRITTEN. The read and its preview both
 // call this, so the preview cannot say one thing and Import do another. It only reads. The actions:
-//   failed, refunded   no gift: counted, and a refund of a gift on file is named
+//   failed, refunded   no gift to add (a refund of a gift that is here is sourceRefunds.js's to record)
 //   on_file            this payment is already a gift, or was answered "Same gift"
 //   file_match         the same payment, brought in from the provider's own file
 //   asked, ask         a question already waiting, or one to ask now (`sentence`, `byHand`)
@@ -386,11 +353,14 @@ async function planSourceRows(orgId, source, rows, { externalKey, day, memo }) {
     const file = files.find(f => f.external_id === String(row.externalId) && String(f.cents) === String(row.amountCents));
     const st = standing.get(key);
     if (row.status === "failed") p.action = "failed";
-    else if (row.status === "refunded") Object.assign(p, { action: "refunded", gift: heldBy.get(key) || alsoBy.get(key) || null });
+    else if (row.status === "refunded" && (had || st)) Object.assign(p, { action: "refunded", gift: had });
     else if (had || memo.keys.has(key)) Object.assign(p, { action: "on_file", gift: had });
     else if (file) Object.assign(p, { action: "file_match", gift: file });
     else if (st === "open") p.action = "asked";
     else if (st === "same_gift") p.action = "on_file";
+    // CONNECT-5: a payment given back in full is not brought in. One that looks like a gift somebody typed is asked
+    // about like any other, or the typed gift would stand for money that went back.
+    else if (row.status === "refunded") { p.action = "refunded"; if (row.donorEmail || row.donorName) toMatch.push(p); }
     else if (!row.donorEmail && !row.donorName) p.action = "nobody";
     else {
       p.action = "fresh";
@@ -399,7 +369,7 @@ async function planSourceRows(orgId, source, rows, { externalKey, day, memo }) {
     }
     if (p.action !== "failed" && p.action !== "refunded") memo.keys.add(key);
   }
-  const others = await findCrossSourceGift(orgId, source, toMatch.map(p => p.row), memo);
+  const others = await findSameGifts(query, orgId, toMatch.map(p => p.row), { source, keyPrefix: `${source.provider}:`, memo });
   toMatch.forEach((p, i) => {
     const other = others.get(i);
     if (!other) return;
@@ -407,32 +377,13 @@ async function planSourceRows(orgId, source, rows, { externalKey, day, memo }) {
     if (other.src_id && sourcesRideTogether(source, { id: other.src_id, sits_on_top_of: other.src_sits_on_top_of })) { p.action = "rides"; return; }
     p.action = "ask";
     p.byHand = enteredByHand(other);
-    p.sentence = crossSourceSentence(p.row.amountCents, other, day);
+    p.sentence = sameGiftSentence(p.row.amountCents, other, day);
   });
   return plans;
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 241
 
-// The line a human reads. One sentence, the money and the place it already
-// came from, because that is what makes the answer obvious.
-const enteredByHand = g => !g.src_id && !g.stripe_payment_id && !g.import_id && !/^system:/.test(String(g.created_by || ""));
-function crossSourceSentence(amountCents, other, day) {
-  // money.js is the ONE renderer. A whole-dollar amount drops the ".00" by
-  // TRIMMING THE RENDERED STRING - never by rounding the number, which is the
-  // fingerprint tests/money-cents.test.js §5 exists to refuse and which caught
-  // the first draft of this line.
-  const dollars = money.formatCents(amountCents).replace(/\.00$/, "");
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(other.date || ""));
-  const MONTHS = ["Jan", "Feb", "March", "April", "May", "June", "July", "Aug", "Sept", "Oct", "Nov", "Dec"];
-  // A first read goes back years, so a day in another year says which.
-  const when = m ? `${MONTHS[+m[2] - 1]} ${+m[3]}${m[1] === String(day || "").slice(0, 4) ? "" : `, ${m[1]}`}` : String(other.date || "");
-  const same = `Looks like the same ${dollars} gift`;
-  if (other.src_id) return `${same} already here from ${other.src_name || other.src_provider} on ${when}.`;
-  if (other.stripe_payment_id) return `${same} already here from Stripe on ${when}.`;
-  if (enteredByHand(other)) return `${same} ${other.created_by_name ? `${other.created_by_name} entered by hand` : "entered by hand"}, dated ${when}.`;
-  return `${same} already here${other.import_id ? " from a file you imported" : ""}, dated ${when}.`;
-}
 // SPLIT-2 end
 // SPLIT-2 server.js piece 242
 
@@ -456,18 +407,15 @@ async function writeSourceRow(orgId, source, plan, ctx) {
     }
     return;
   }
-  if (action === "refunded") {
-    // See the refund note at the top of this section. A refund whose gift is
-    // already on file is NAMED, not silently miscounted.
-    if (gift) {
-      const [d] = await query("SELECT name FROM donors WHERE id=? AND org_id=?", [gift.donor_id, orgId]);
-      summary.refundsOnFile.push({ giftId: gift.id, donor: d?.name || "", amount: Number(gift.amount) || 0 });
-    } else summary.refundsSkipped++;
-    return;
-  }
+  // CONNECT-5: given back in full. With a gift here, recordSourceRefunds below records the refund on it.
+  if (action === "refunded") { if (!gift) summary.refundsSkipped++; return; }
   if (action === "on_file") { if (gift && gift.donor_id) touchedDonors.add(gift.donor_id); summary.duplicates++; return; }
   if (action === "asked") { summary.duplicateQuestions++; return; }
-  if (action === "nobody") { summary.dropped.no_donor_identity = (summary.dropped.no_donor_identity || 0) + 1; return; }
+  if (action === "nobody") {
+    summary.dropped.no_donor_identity = (summary.dropped.no_donor_identity || 0) + 1;
+    // CONNECT-5: listed, not only counted, so somebody can log it by hand.
+    return noteSkippedRow(summary, row, "The provider gives no name or email for this payment, so Steward can't tell who gave. Log it by hand.");
+  }
   if (action === "file_match" || action === "rides") {
     // The second id goes onto the gift that is here. For `rides`, somebody has already said these two
     // sources are one stack, so nobody is asked anything (BUILD-92's one shortcut).
@@ -486,7 +434,7 @@ async function writeSourceRow(orgId, source, plan, ctx) {
        VALUES (?,?,?,?,?,?,?,?,?,?,?::jsonb,?,?)
        ON CONFLICT (org_id, external_key) DO NOTHING`,
       [newId("gdq"), orgId, source.id, gift.id, gift.src_id, key, gift.donor_id,
-       row.amountCents, row.occurredAt, plan.sentence, JSON.stringify({ ...row, firstRead: isBackfill }), actorId, actorName]);
+       row.amountCents, row.occurredAt, plan.sentence, JSON.stringify({ ...row, firstRead: isBackfill, ...(ctx.refundOf(row) ? { refund: ctx.refundOf(row) } : {}) }), actorId, actorName]);
     summary.duplicateQuestions++;
     return;
   }
@@ -1441,4 +1389,4 @@ function applyReceiptTokens(str, org, donor) {
 }
 // SPLIT-2 end
 
-__share({ syncSource, previewSource, noteSkippedRow, sourcesRideTogether, findCrossSourceGift, crossSourceSentence, writeSourceRow, resolveSourceDonor, recordSourceRun, classifySourceError, sourceErrorSentence, queueThankYouDraft, processPledgeInstallmentReminders, onPledgeSettled, healthBody, statusCheckOnce, dpaViewer, _titleCaseWord, displayNameCase, orgOwns, orgPlanTier, requireCrm, recordMove, recordAutoMove, autoLapseOrg, unlapseHeldByPledge, recalcDonorSummary, writeAuditLog, mfaVerifyForUser, inviteeDisplayName, round2, pledgeStatusFor, pledgeDisplayStatus, recalcPledgePayment, allocateReceiptNumber, applyReceiptTokens });
+__share({ syncSource, previewSource, noteSkippedRow, writeSourceRow, resolveSourceDonor, recordSourceRun, classifySourceError, sourceErrorSentence, queueThankYouDraft, processPledgeInstallmentReminders, onPledgeSettled, healthBody, statusCheckOnce, dpaViewer, _titleCaseWord, displayNameCase, orgOwns, orgPlanTier, requireCrm, recordMove, recordAutoMove, autoLapseOrg, unlapseHeldByPledge, recalcDonorSummary, writeAuditLog, mfaVerifyForUser, inviteeDisplayName, round2, pledgeStatusFor, pledgeDisplayStatus, recalcPledgePayment, allocateReceiptNumber, applyReceiptTokens });

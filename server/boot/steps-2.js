@@ -521,9 +521,8 @@ __share({ SKIPPED_KEPT });
 //
 // CROSS-SOURCE ONLY. Two genuine same-day $50 gifts from one donor inside ONE
 // source are two gifts and always were; this rule cannot see them.
-const CROSS_SOURCE_DAY_WINDOW = 2;
+// CONNECT-5: the window and the rule live in server/connections/sameGift.js.
 // SPLIT-2 end
-__share({ CROSS_SOURCE_DAY_WINDOW });
 // SPLIT-2 server.js piece 246
 
 // The sentence for a refused CREDENTIAL, per provider. It names the exact
@@ -541,12 +540,9 @@ __share({ SOURCE_AUTH_SENTENCE });
 // The sentence for a key that IS the right key but has not been allowed yet.
 // PayPal's is the only one that can honestly promise a delay: Transaction
 // Search really is a switch that takes time to come into effect.
-const SOURCE_PERMISSION_SENTENCE = {
-  paypal: "PayPal has not allowed this yet. A newly enabled Transaction Search permission can take up to a day. Steward will keep trying.",
-  zeffy: "Zeffy accepted this key but has not allowed it to read payments. Ask a Zeffy administrator to give the key payment access.",
-  stripe: "Stripe accepted this key but it does not have permission to read charges. Edit the restricted key and give it read access to Charges, Subscriptions, Invoices and Customers.",
-  givebutter: "Givebutter accepted this key but has not allowed it to read transactions. Check the key's permissions in Account, then Integrations, then API.",
-};
+// CONNECT-5: each adapter says its own (`PERMISSION`), the step every card shows.
+const SOURCE_PERMISSION_SENTENCE = Object.fromEntries(["paypal", "zeffy", "stripe", "givebutter", "square"]
+  .map(k => [k, require("../../sources").getAdapter(k)?.PERMISSION?.sentence]).filter(([, v]) => v));
 // SPLIT-2 end
 __share({ SOURCE_PERMISSION_SENTENCE });
 // SPLIT-2 server.js piece 249

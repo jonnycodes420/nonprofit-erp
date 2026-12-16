@@ -3,6 +3,8 @@
 // read: the same adapter, the same pages and the same planSourceRows as the read itself, and no write.
 "use strict";
 const { firstReadOf } = require("./firstRead");
+const { setupStep } = require("./setup");
+const REFUNDS = require("./sourceRefunds");   // CONNECT-5
 
 const PREVIEW_KEPT = 200;
 async function previewSource(orgId, sourceId, { today = null, adapter = null } = {}, deps) {
@@ -11,12 +13,12 @@ async function previewSource(orgId, sourceId, { today = null, adapter = null } =
   const source = await loadGivingSource(orgId, sourceId);
   if (!source || source.status === "disconnected") return { ok: false, error: "source_not_found" };
   const state = firstReadOf(source);
-  if (!state.configured) return { ok: false, error: "not_set_up", message: "Choose which locations take donations first." };
+  if (!state.configured) return { ok: false, error: "not_set_up", message: (setupStep(source) || {}).sentence };
   if (!state.needed) return { ok: true, needed: false };
   const day = today || await deps.today();
   const tally = () => ({ count: 0, cents: 0, rows: [] });
   const p = { ok: true, needed: true, sourceName: source.display_name, locationIds: state.pending, since: null,
-              held: tally(), ask: tally(), fresh: tally(), onFile: tally(), nobody: tally(), unreadable: tally(), askByHand: 0 };
+              held: tally(), ask: tally(), fresh: tally(), onFile: tally(), nobody: tally(), unreadable: tally(), askByHand: 0, refunds: { count: 0, cents: 0 } };
   const PUT = { ask: "ask", fresh: "fresh", on_file: "onFile", file_match: "onFile", asked: "ask", rides: "onFile", nobody: "nobody", unreadable: "unreadable" };
   const add = (t, row, sentence) => {
     t.count++; t.cents += row.amountCents;
@@ -27,20 +29,26 @@ async function previewSource(orgId, sourceId, { today = null, adapter = null } =
     const config = { ...sourceConfig(source), ...(state.pending ? { locationIds: state.pending } : {}) };
     const memo = newPlanMemo();
     let cursor = null, done = false;
+    const heard = new Map(), bringing = new Map();
     for (let page = 0; !done && page < deps.maxPages; page++) {
       const out = await use.fetchRows({ credentials, since: null, until: day, cursor, http, today: day, backfill: true, config });
       const good = (out?.rows || []).map(raw => normalizeRow(raw, { provider: source.provider })).filter(n => n.ok).map(n => n.row);
+      REFUNDS.collectRefunds(heard, out, good);
       for (const plan of await planSourceRows(orgId, source, good, { externalKey, day, memo })) {
         const bucket = PUT[plan.action];
         if (!bucket) continue;                       // failed, or given back: no money to bring in
         add(p[bucket], plan.row, plan.sentence);
         add(p.held, plan.row);
+        if (plan.action === "fresh") bringing.set(plan.row.externalId, plan.row.amountCents);
         if (plan.byHand) p.askByHand++;
         if (!p.since || plan.row.occurredAt < p.since) p.since = plan.row.occurredAt;
       }
       cursor = out?.cursor ?? null;
       done = out?.done !== false || !cursor;
     }
+    // What was given back, and would be recorded on the gifts above. A provider that won't list its refunds is said by the read.
+    await deps.readSourceRefunds({ use, credentials, http, since: null, day, backfill: true, config, heard }).catch(e => { if (![403, 404].includes(e.status)) throw e; });
+    p.refunds = await REFUNDS.previewRefunds(deps.query, orgId, source.provider, heard, externalKey, bringing);
     delete p.held.rows;
     return p;
   } catch (e) {

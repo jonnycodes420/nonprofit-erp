@@ -40,10 +40,15 @@
 // cannot import the server's normalizer (it must not depend on server.js at
 // all), so the three-line read is repeated deliberately, with the reason.
 
-const { toCivilDate, dropNotice } = require("./field.js");
+const { toCivilDate, dropNotice, listSkip } = require("./field.js");
+const { attachPeople } = require("./people.js");
 
 const BASE = "https://api.stripe.com";
 const PAGE_LIMIT = 100;
+// CONNECT-5: the first read names its own start. Stripe opened in 2011, so this is every charge there can be.
+const HISTORY_START = "2010-01-01";
+const PERMISSION = { step: "permission", label: "Give the key read access in Stripe",
+  sentence: "Stripe accepted this key but it does not have permission to read charges. Edit the restricted key and give it read access to Charges, Subscriptions, Invoices and Customers." };
 
 function apiBase(env = process.env) {
   // The same local-test seam BUILD-45 established for the donation client,
@@ -81,7 +86,7 @@ function mapCharge(ch) {
   let mapped;
   if (status === "pending") return { drop: "pending", id };
   else if (status === "failed") mapped = "failed";
-  else if (status === "succeeded") mapped = (ch.refunded || Number(ch.amount_refunded) > 0) ? "refunded" : "completed";
+  else if (status === "succeeded") mapped = (ch.refunded === true || Number(ch.amount_refunded) >= amount) ? "refunded" : "completed";
   else return { drop: "unknown_status", id };
 
   // A disputed charge is money HELD, not money returned, and Steward already
@@ -94,8 +99,12 @@ function mapCharge(ch) {
   const donorEmail = String(ch.receipt_email || bd.email || ch.customer?.email || "").trim();
   const donorName = String(bd.name || ch.customer?.name || "").trim();
 
+  // CONNECT-5: one given back in part is still a gift, with how much came back beside it. Any refund at all used to
+  // make the whole charge "refunded", so a $500 gift with $20 returned never came in.
+  const back = Number(ch.amount_refunded);
   return {
     row: {
+      refundedCents: mapped === "refunded" ? amount : Number.isInteger(back) && back > 0 ? back : null,
       externalId: id,
       occurredAt: when,
       amountCents: amount,
@@ -148,22 +157,45 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
   const base = apiBase(env);
   const body = await get(http, chargesUrl({
     base,
-    since: backfill ? null : since,
-    until: backfill ? null : until,
+    since: backfill ? HISTORY_START : since,
+    until,
     startingAfter: cursor || null,
   }), key);
 
   const data = Array.isArray(body?.data) ? body.data : [];
-  const rows = [], drops = {};
-  for (const ch of data) {
+  const rows = [], drops = {}, skipped = [];
+  for (const ch of await namePayers(data, { base, key, http })) {
     const out = mapCharge(ch);
-    if (out.drop) { drops[out.drop] = (drops[out.drop] || 0) + 1; continue; }
+    if (out.drop) { drops[out.drop] = (drops[out.drop] || 0) + 1; listSkip(skipped, out); continue; }
     rows.push(out.row);
   }
   const notices = [];
   const n = dropNotice("Stripe", drops); if (n) notices.push(n);
   const more = !!body?.has_more && data.length > 0;
-  return { rows, cursor: more ? data[data.length - 1].id : null, done: !more, notices };
+  return { rows, cursor: more ? data[data.length - 1].id : null, done: !more, notices, skipped };
+}
+
+// CONNECT-5 · WHO PAID, when the charge names only a customer (`cus_…`). The customer is read by id rather than
+// expanded on the list: an expansion a restricted key may not see refuses the whole page.
+const payerMissing = ch => !(ch.receipt_email || ch.billing_details?.email) || !ch.billing_details?.name;
+const namePayers = (list, { base, key, http }) => attachPeople(list, { http, kind: "customer",
+  idOf: ch => (typeof ch?.customer === "string" && ch.customer && payerMissing(ch) ? ch.customer : null),
+  read: async id => { const c = await get(http, `${base}/v1/customers/${encodeURIComponent(id)}`, key); return c?.deleted ? null : c; },
+  attach: (ch, customer) => ({ ...ch, customer }) });
+
+// CONNECT-5 · WHAT WAS GIVEN BACK SINCE, whatever day the charge was. /v1/charges is read by the day of the charge,
+// so a refund of last month's gift never showed. "Charges and Refunds" is one permission on a restricted key.
+async function fetchRefunds({ credentials, since, cursor, http, backfill = false, env = process.env }) {
+  const qs = new URLSearchParams({ limit: String(PAGE_LIMIT) });
+  const unix = Math.floor(Date.parse(`${backfill || !since ? HISTORY_START : since}T00:00:00Z`) / 1000);
+  qs.set("created[gte]", String(unix));
+  if (cursor) qs.set("starting_after", cursor);
+  const body = await get(http, `${apiBase(env)}/v1/refunds?${qs}`, credentials?.apiKey);
+  const data = Array.isArray(body?.data) ? body.data : [];
+  const refunds = data.filter(r => r && r.id && r.charge && Number.isInteger(r.amount) && r.amount > 0 && !["failed", "canceled", "requires_action", "pending"].includes(String(r.status || "succeeded")))
+    .map(r => ({ paymentId: typeof r.charge === "string" ? r.charge : r.charge.id, refundId: String(r.id), amountCents: r.amount, occurredOn: toCivilDate(r.created) }));
+  const more = !!body?.has_more && data.length > 0;
+  return { refunds, cursor: more ? data[data.length - 1].id : null, done: !more };
 }
 
 async function testCredentials({ credentials, http, today, env = process.env }) {
@@ -186,7 +218,8 @@ async function testCredentials({ credentials, http, today, env = process.env }) 
 
 module.exports = {
   key: "stripe",
-  fetchRows,
+  fetchRows, fetchRefunds,
+  PERMISSION, notConfigured: ({ refusedStatus } = {}) => (refusedStatus === 403 ? PERMISSION : null),
   testCredentials,
-  mapCharge, subscriptionIdOf, chargesUrl, apiBase, PAGE_LIMIT,
+  mapCharge, subscriptionIdOf, chargesUrl, apiBase, PAGE_LIMIT, HISTORY_START,
 };
