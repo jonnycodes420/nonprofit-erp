@@ -190,7 +190,7 @@ async function invites() {
     srv.close();
   }
   const fs = require("fs");
-  const billing = fs.readFileSync(path.join(__dirname, "..", "routes/billing.js"), "utf8");
+  const billing = require("../scripts/lib/readSource").splitText("routes/billing.js");   // SPLIT-7: its routes live in server/billing/
   ok("§3 POST /auth/invite sends through the same inviteMail.sendInvite", /require\("\.\.\/server\/org\/inviteMail"\)\.sendInvite\(/.test(billing));
 }
 
