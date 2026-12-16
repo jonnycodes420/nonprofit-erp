@@ -32,7 +32,8 @@ const WALK_DOMAIN = /@walk\.staging\.invalid$/i;
 // The org's billing columns the order leg can change (startComplete.js, checkoutParams), put back after each run.
 const BILLING_COLUMNS = ["plan", "subscription_status", "trial_ends_at", "stripe_subscription_id", "stripe_customer_id_test", "signed_at",
   "grace_until", "totals_due_at", "current_period_end", "billing_card_saved_at", "billing_card_brand", "billing_card_last4",
-  "paper_done_at", "setup_fee_cents", "setup_fee_paid_at", "billing_mrr_cents"];
+  "paper_done_at", "setup_fee_cents", "setup_fee_paid_at", "billing_mrr_cents",
+  "billing_failed_cents", "billing_failed_at", "billing_next_attempt_at", "billing_cancel_at"];   // BILL-1
 const SIGNER = { first: "Wren", last: "Walker", title: "Board Treasurer" };
 const LEAD_DAYS = 10;   // the start day: far enough for Stripe's trial_end and the order link's three days
 
