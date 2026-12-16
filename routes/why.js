@@ -597,6 +597,7 @@ async function tryQuery(req, typed, previousQuery = null) {
     return { answer: await runQueryPlan(req, chk.plan, typed, "query") };
   } catch (e) {
     recordAiFallback(orgId, "ask.query_layer", e);
+    req.askLookFailed = true;   // FIX-61
     return null;
   }
 }
@@ -608,6 +609,11 @@ async function askRefuse(req, res, typed, what, C, extra = {}, sentence = null) 
     if (ca) { await logQuestion(req.user.orgId, typed, "atlas", true); return res.json(ca); }
   }
   await logQuestion(req.user.orgId, typed || "(plan)", "ask: refused", false);
+  // FIX-61 item 4: the model could not be reached, so whether Steward can answer this is not known: say that, and the page.
+  if (req.askLookFailed && !sentence && !extra.top100) {
+    const cl = require("../server/atlas/couldntLook").couldntLook(typed);
+    return res.json({ answered: false, refused: true, couldntLook: true, kind: "answer", sentence: cl.line, page: cl.page, question: { text: typed }, followUps: [], ...extra });
+  }
   // ASK-3: never a neighbouring list; the three closest questions it can answer.
   const G = await guide();
   const [campaigns, canSeeMore] = await Promise.all([WHY.comparableCampaigns(req.user.orgId), P.canSee(req.user.userId, req.user.orgId)]);
@@ -1129,6 +1135,7 @@ async function askHandler(req, res) {
   if (!raw && typed && !RECOMMEND.test(typed)) {
     const q = await tryQuery(req, typed, body.previousQuery);
     if (q && q.answer) return res.json(q.answer);
+    if (req.askLookFailed) return askRefuse(req, res, typed, null, C);   // FIX-61: never the nearest question instead ("Nobody on file matches" to "over $10,000 in one gift")
   }
   // A why or who question: Ask why and Show me, unchanged.
   if (!raw && typed && (Sx.matchQuestion(typed) || SM.listFirst(typed) || SM.isShowMe(typed))) {
@@ -1152,7 +1159,7 @@ async function askHandler(req, res) {
           restatement = r && G.sentenceIsPlain(r) && Sx.numbersIn(r).every(n => allowed.has(Math.round(n * 100) / 100)) ? r : null;
           delete m.restatement; raw = m; source = "ai";
         }
-      } catch (e) { recordAiFallback(orgId, "ask.plan", e); /* the template's reading stands, and is counted */ }
+      } catch (e) { req.askLookFailed = true; recordAiFallback(orgId, "ask.plan", e); /* the template's reading stands, and is counted */ }
     }
   }
   if (!raw) {

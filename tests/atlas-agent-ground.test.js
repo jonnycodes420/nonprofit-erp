@@ -14,6 +14,9 @@
 //   §7  What Jarvis asked on 16 December, on those rows: the basis and period under every amount, what is left on a pledge,
 //       the monthly donors, one ranking for a person filed twice, and a thank-you that names its gift.
 //   §6  Each term in shared/atlasTerms.js names a function that exists; the settings route refuses without the write gate.
+//   §8  FIX-61: every question of the eval with the model refusing every call (the usage limit): Atlas says it couldn't look
+//       just now and links the page, never that Steward doesn't keep it, and gives no number. AI turned off mid-question, Ask's
+//       own box and a staff login the same; AI off from the start keeps its template answers. Red on main: 48 of 54.
 // Planted: ground.js `ground` returning { ok: true, bad: [], why: [] } turns §2 red (AGENT_GROUND_STUB=1 does it).
 "use strict";
 const http = require("http");
@@ -34,6 +37,7 @@ const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].s
 
 // ── THE SCRIPTED MODEL ──────────────────────────────────────────────────────
 // `script`: one function per model call, each given the request and answering its tool calls.
+let down = false, during = null;   // §8: the model refusing every call; something that happens while it is being asked
 let script = [], asked = [], plain = {};   // plain: what the path that writes emails is answered, by tool name
 const use = (name, input) => ({ name, input });
 const NONE = { next_step: { kind: "none", person_ids: [], about: "" }, question: { ask: "", choices: [] } };
@@ -45,9 +49,11 @@ function standIn() {
   let n = 0;
   const srv = http.createServer((req, res) => {
     let body = ""; req.on("data", d => { body += d; });
-    req.on("end", () => {
+    req.on("end", async () => {
       const x = JSON.parse(body || "{}");
       res.setHeader("Content-Type", "application/json");
+      if (during) { const f = during; during = null; await f(); }
+      if (down) { res.statusCode = 400; return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "You have reached your specified API usage limits." } })); }
       const agent = (x.tools || []).some(t => t.name === "find_people");
       if (agent) asked.push(x);
       const step = agent ? script.shift() : null;
@@ -356,6 +362,46 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     ok(dr && dr.donorId === t.fenwick.id && dr.body.includes("$24,000") && dr.body.includes(long), "a thank-you for a gift she named names it, its amount and its day", dr);
     plain = {};
     await WALK.clear();
+  }
+
+  console.log("§8 the model can't be reached: Atlas couldn't look, which is not that Steward doesn't have it");
+  {
+    const SAID = /^I couldn't look that up just now\. Ask me again in a minute(?:, or open [^.]+ yourself)?\.$/, FALSE = /from what Steward keeps|can't see that in your data|can't filter by that/i;
+    const cases = require("./atlas-eval/agent-cases")(w, T, FX), before = await writes();
+    await q("UPDATE orgs SET atlas_agent=true WHERE id=$1", [FX.ORG]);
+    down = true;
+    const wrong = [], noPage = []; let why = 0;
+    for (const c of cases) {
+      const r = await ask(tok, c.text, []), line = r.req.lines.map(l => l.line).join(" ");
+      if (c.why || c.whyOf) { if (/couldn't look/.test(line) || FALSE.test(line)) wrong.push([c.text, line]); else why++; continue; }   // code words a why from the gifts
+      if (!SAID.test(line) || FALSE.test(`${line} ${r.req.spoke || ""}`)) wrong.push([c.text, line]);
+      else if ((c.people || c.says) && !c.after && !(r.req.lines[0].link && r.req.lines[0].link.tab)) noPage.push([c.text, line]);
+    }
+    ok(cases.length >= 40 && !wrong.length, `${cases.length} questions with the model refusing: each says it couldn't look just now (${why} whys worded from the gifts)`, wrong.slice(0, 6));
+    ok(!noPage.length, "and each whose answer is on a page links that page", noPage.slice(0, 6));
+    ok(JSON.stringify(await writes()) === JSON.stringify(before), "and nothing is written");
+    const one = await ask(tok, "What's going on with Rowena Blackthorn?", []);
+    ok(/open Rowena Blackthorn's profile yourself/.test(one.line) && one.req.lines[0].link.donorId === "d_ag_rb", "a person she names: their own profile", one.req.lines);
+    const st = await ask(staff, "Who gave more than $10,000 in one gift?", []);
+    ok(SAID.test(st.line), "a staff login is told the same", st.line);
+    const home = (await api("POST", "/ask", tok, { text: "Which gifts over $2,000 came in this year?" })).body;
+    ok(home.couldntLook === true && SAID.test(home.sentence) && home.page && home.page.href.startsWith("/app/"), "Home's question box and Reports' Ask say it too, with the page", home);
+    // With the look-ups switched off in Settings the readers from before AGENT-6 answer; they may not say it isn't kept either.
+    await q("UPDATE orgs SET atlas_agent=false WHERE id=$1", [FX.ORG]);
+    const older = [];
+    for (const c of cases.filter(x => x.people || x.says)) { const l = (await ask(tok, c.text, [])).req.lines.map(x => x.line).join(" "); if (FALSE.test(l) || /ran out of time/.test(l)) older.push([c.text, l]); }
+    ok(!older.length, "look-ups off and the model refusing: no answer says it isn't there", older.slice(0, 8));
+    await q("UPDATE orgs SET atlas_agent=true WHERE id=$1", [FX.ORG]);
+    down = false;
+    // AI switched off after she asked: the look was under way, so what Steward keeps was never checked.
+    during = () => q("UPDATE orgs SET ai_enabled=false WHERE id=$1", [FX.ORG]);
+    const mid = await ask(tok, "Which gifts over $2,000 came in this year?", [() => use("hand_back", { reason: "x" })]);
+    ok(SAID.test(mid.line), "AI turned off mid-question: couldn't look, never \"not kept\"", mid.req.lines);
+    const off = await ask(tok, "Which gifts over $2,000 came in this year?", []);
+    ok(off.req.ai === "off" && !/couldn't look/.test(off.line), "AI off before she asks keeps its template answer", off.line);
+    await q("UPDATE orgs SET ai_enabled=true WHERE id=$1", [FX.ORG]);
+    const never = await ask(tok, "What is Rowena Blackthorn's favorite color?", [() => use("hand_back", { reason: "not kept" })]);
+    ok(/Steward doesn't know .*favorite color/.test(never.line), "what Steward really doesn't hold is still said as that", never.line);
   }
 
   await FX.clear();

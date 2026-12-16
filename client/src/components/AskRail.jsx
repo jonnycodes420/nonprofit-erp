@@ -357,7 +357,7 @@ export function AskRail({ mode: startMode, replay, scope, isReadOnly, onStepTake
                             </button>))}
                         </div>
                     : a.answered === false
-                      ? <div data-testid="ask-refused" style={{ fontSize: 15, color: T.ink2, lineHeight: 1.55 }}>{a.sentence}</div>
+                      ? <div data-testid="ask-refused" style={{ fontSize: 15, color: T.ink2, lineHeight: 1.55 }}>{a.sentence}{a.page&&<> <a href={a.page.href} data-testid="ask-open-page" style={{color:T.greenDk,fontWeight:700}}>Open {a.page.label}</a></>}</div>
                       : <Suspense fallback={null}><WhyAnswerBody answer={a} isReadOnly={isReadOnly} onStepTaken={onStepTaken} /></Suspense>)}
                   {isLast && a && (a.followUps || []).length > 0 && (
                     <div data-testid="ask-followups" style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 4 }}>
