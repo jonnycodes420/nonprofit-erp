@@ -63,12 +63,12 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     scheduled: entries.filter(e => e.holdUntil).length, property: entries.filter(e => e.property).length,
   });
   // Who is left out, each with the reason. Someone erased is a count and a sum, never a row.
-  async function leftOutRows(orgId, left) {
-    const ids = left.filter(x => x.reason !== "erased").map(x => x.donorId);
-    const names = new Map(ids.length ? (await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND erased_at IS NULL", [orgId, ids])).map(d => [d.id, d.name]) : []);
-    const gone = left.filter(x => x.reason === "erased" || !names.has(x.donorId));
-    const rows = left.filter(x => !gone.includes(x)).map(x => ({ donorId: x.donorId, name: names.get(x.donorId), cents: x.cents, reason: x.reason, why: PLAN.REASONS[x.reason] }));
-    if (gone.length) rows.push({ donorId: null, name: `${gone.length.toLocaleString("en-US")} erased ${gone.length === 1 ? "person" : "people"}`, cents: add(gone, x => x.cents), reason: "erased", why: PLAN.REASONS.erased });
+  // YEAREND-2: the money is the books' (RECON.leftCents), never added up a second time here, and someone erased is said with
+  // the reconciliation's own sentence.
+  function leftOutRows(left, leftCents, books) {
+    const gone = left.filter(x => x.reason === "erased"), line = ((books && books.lines) || []).find(l => l.key === "erased");
+    const rows = left.filter(x => x.reason !== "erased").map(x => ({ donorId: x.donorId, name: x.name, cents: leftCents.get(x.donorId) || 0, reason: x.reason, why: PLAN.REASONS[x.reason] }));
+    if (gone.length) rows.push({ donorId: null, name: `${gone.length.toLocaleString("en-US")} erased ${gone.length === 1 ? "person" : "people"}`, cents: line ? line.cents : 0, reason: "erased", why: line ? line.sentence : PLAN.REASONS.erased });
     return rows;
   }
 
@@ -114,7 +114,11 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
       missing, signatureMissing: R.signatureMissing(org),
       sentence: !e.lines.some(l => l.kind !== "property") ? `${e.name} gave property in ${year}. The statement describes it and states no value. Nothing is saved or sent by looking.` : `${e.name} gave ${RECON.usd(e.totalCents)} in ${year}${e.deductibleCents !== e.totalCents ? `, ${RECON.usd(e.deductibleCents)} of it tax-deductible` : ", all of it tax-deductible"}${e.property ? ", and property, described with no value" : ""}. Nothing is saved or sent by looking.` });
   }));
+  // The PDF is the paper as it would go, so it waits for the fields as every other door does (YEAREND-2). The preview on
+  // the screen still opens and says which are missing.
   app.get("/receipts/year-end/preview.pdf", requireAuth, requireAdmin, wrap(async (req, res) => {
+    const missing = (await READY()).statementFieldsMissing(await orgOf(req.user.orgId));
+    if (missing.length) { const s = (await READY()).statementBlockSentence(missing); return res.status(409).json({ error: s, code: "statement_fields_missing", missing, sentence: s }); }
     const p = await preview(req, res);
     if (!p) return;
     const pdf = await require("./receiptPdf").renderReceiptPdf(p.snapshot);
@@ -206,7 +210,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
   // After a run for everyone: a statement still standing for someone who has nothing left to state (the gift was refunded,
   // moved or deleted since) is voided, with the reason. One made by hand for a family stays.
   async function withdraw(orgId, year, runId, p) {
-    const reason = new Map(p.leftOut.map(x => [x.donorId, x.reason])), keys = new Set(p.all.map(e => e.key)), on = new Set(p.all.flatMap(e => e.people.map(x => x.id)));
+    const reason = new Map(p.leftOutAll.map(x => [x.donorId, x.reason])), keys = new Set(p.all.map(e => e.key)), on = new Set(p.all.flatMap(e => e.people.map(x => x.id)));
     const rows = await query(`SELECT r.id, r.donor_id, r.household_id, r.type, r.snapshot::jsonb -> 'memberIds' AS members FROM receipts r
         WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL AND r.type IN ('year_end','household_year_end')
           AND NOT EXISTS (SELECT 1 FROM statement_run_items i WHERE i.run_id = ? AND i.receipt_id = r.id)`, [orgId, year, runId]);
@@ -246,20 +250,22 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const [newer] = await query(`SELECT id FROM statement_runs WHERE org_id = ? AND tax_year = ? AND status = 'done' AND id <> ? AND filter IS NULL
         AND created_at > (SELECT created_at FROM statement_runs WHERE id = ?) ORDER BY created_at DESC LIMIT 1`, [org.id, r.tax_year, r.id, r.id]);
     const all = await SEND.channels(org, r), cents = add(all, w => toCents(String(w.r.amount)));
-    let p, recon = null;
-    try { p = await PLAN.planYear(query, org.id, r.tax_year, { today, filter: r.filter }); recon = await RECON.reconcile(query, org.id, p, { today, shownCents: cents }); }
-    catch (e) { if (!e.sentence) throw e; p = { leftOut: [] }; }
+    let p, recon = null, leftCents = new Map();
+    try {
+      p = await PLAN.planYear(query, org.id, r.tax_year, { today, filter: r.filter });
+      ({ leftCents, ...recon } = await RECON.reconcile(query, org.id, p, { today, papers: all.map(w => ({ key: w.r.entry_key, donorId: w.r.donor_id, name: w.name, cents: toCents(String(w.r.amount)) })) }));
+    } catch (e) { if (!e.sentence) throw e; p = { leftOut: [] }; }
     const row = w => ({ receiptId: w.r.id, donorId: w.r.donor_id, name: w.name, household: w.r.type === "household_year_end", number: w.r.receipt_number, cents: toCents(String(w.r.amount)), deductibleCents: toCents(String(w.r.deductible_amount)),
       email: w.to ? w.to.email : null, change: w.r.change, sentAt: w.r.sent_at, sentTo: w.r.sent_to, mailedAt: w.r.mailed_at, canEmail: w.canEmail, paperOnly: w.paperOnly, unreachable: w.unreachable, why: w.why });
     const failedNames = new Map((r.failed || []).length ? (await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND erased_at IS NULL", [org.id, r.failed.map(f => f.donorId)])).map(d => [d.id, d.name]) : []);
     const paper = all.filter(w => w.paperOnly), emails = all.filter(w => w.canEmail), n = v => v.toLocaleString("en-US");
-    const stale = all.filter(w => !w.same && !w.r.sent_at).length, staleSent = all.filter(w => !w.same && w.r.sent_at).length;
+    const stale = all.filter(w => !w.same && !w.bad && !w.r.sent_at).length, staleSent = all.filter(w => !w.same && w.r.sent_at).length;
     res.json({ run: { ...base, changeSentence: changeSentence(r) }, current: !newer, newerId: newer ? newer.id : null,
       statements: all.length, cents, first: all.slice(0, 10).map(row), rows: all.map(row),
       waiting: all.filter(w => w.held && !w.r.sent_at && w.same).map(row),   // a gift dated later this year: named, with its day
       paper: paper.map(row), canEmail: emails.length, sent: all.filter(w => w.r.sent_at).length, mailed: all.filter(w => w.r.mailed_at).length, held: all.filter(w => w.held).length, stale, staleSent,
       notSent: base.send && base.send.notSent ? base.send.notSent.map(x => ({ ...x, name: (all.find(w => w.r.id === x.receiptId) || {}).name || "A statement since replaced" })) : [],
-      leftOut: await leftOutRows(org.id, p.leftOut || []), failed: (r.failed || []).filter(f => failedNames.has(f.donorId)).map(f => ({ name: failedNames.get(f.donorId), why: f.why })),
+      noField: all.filter(w => w.bad && !w.r.sent_at).length, leftOut: leftOutRows(p.leftOut || [], leftCents, recon), failed: (r.failed || []).filter(f => failedNames.has(f.donorId)).map(f => ({ name: failedNames.get(f.donorId), why: f.why })),
       books: recon, blocked: not ? not.body : null,
       emailSentence: emails.length ? `${n(emails.length)} can go by email.` : "None can go by email right now.",
       paperSentence: paper.length ? `${n(paper.length)} ${paper.length === 1 ? "is" : "are"} paper only${paper.filter(w => w.unreachable).length ? `, ${n(paper.filter(w => w.unreachable).length)} of them with no postal address either` : ""}. They are in the print file, and nobody is skipped without being named.` : "Nobody is paper only.",
@@ -267,7 +273,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
   }));
 
   const printable = async (orgId, r, who) => {
-    const org = await orgOf(orgId), all = (await SEND.channels(org, r)).filter(w => w.same && !w.held);
+    const org = await orgOf(orgId), all = (await SEND.channels(org, r)).filter(w => w.same && !w.held && !w.bad);
     return all.filter(w => who === "all" || w.paperOnly).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   };
   app.get("/receipts/year-end/runs/:id/print.pdf", requireAuth, requireAdmin, wrap(async (req, res) => {
@@ -299,7 +305,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     res.json({ mailed: done.length, sentence: done.length ? `${done.length.toLocaleString("en-US")} ${done.length === 1 ? "statement is" : "statements are"} marked as mailed.` : "Every one of these was already marked as mailed." });
   }));
 
-  return { refusal, emailOne: SEND.emailOne };
+  return { refusal, emailOne: SEND.emailOne, paperBlock: require("./statementOut").paperBlock };
 }
 
 module.exports = { mount };

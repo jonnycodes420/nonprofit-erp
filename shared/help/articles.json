@@ -1488,7 +1488,7 @@
    {
     "h": "Before you start",
     "p": [
-     "Your legal name, EIN and receipt address must be filled in under Settings, Tax Receipts, with receipts enabled. If one is missing, the card names it with a link to its box, and nothing can be made or sent until it is filled in. Only an admin can make statements. In December and January a Year-end statements card on Home says how many donors get one and what is missing.",
+     "Your legal name, EIN and receipt address must be filled in under Settings, Tax Receipts, with receipts enabled. The EIN must be nine digits and your own, not an example. If one is missing, or a box is changed and not saved, the page names it with a link to its box, and nothing can be made, printed or sent until it is right. Only an admin can make statements. In December and January a Year-end statements card on Home says how many donors get one and what is missing.",
      "Each statement covers January 1 to December 31, whatever your fiscal year is. A refund is taken off. Soft credits, matching credits, unpaid pledges, sample gifts and lost disputes are never on it as money given.",
      "A gift of property, such as equipment or stock, is described with no dollar value, the same as on its receipt, and the totals are gifts of money. If such a gift has no Description of property, that person's statement waits until you add one, and the review names them."
     ]
@@ -1500,7 +1500,7 @@
      "Click \"Preview\" to see your top giver's real statement and email, or type another name first. Looking saves nothing and sends nothing.",
      "To make them for some people only, choose a campaign, a group, or \"Gave more than\". Click \"See who gets one\" to see the list.",
      "Click \"Make the statements\". This emails nobody.",
-     "Read the review: how many, the total beside your books with each difference explained, the first ten to open, and who is left out and why.",
+     "Read the review: how many, the total beside your books, with each difference on its own line (\"Show them\" opens the gifts behind it), the first ten to open, and who is left out and why.",
      "Click \"Email\", check the list, and send. Click \"Print the paper only\" for the people an email can't reach, then \"I mailed the paper ones\" once they are in the post."
     ]
    },

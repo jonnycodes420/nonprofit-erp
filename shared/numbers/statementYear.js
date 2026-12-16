@@ -34,7 +34,7 @@ async function refundParents(query, orgId, year, gifts) {
 // The year's rows as the books have them: whole cents, whether Reports counts the row, whether Finance has posted it.
 async function bookRows(query, orgId, year) {
   const rows = await query(
-    `SELECT g.id, g.donor_id, ROUND(g.amount * 100)::bigint AS c, g.type, g.is_sample, g.dispute_status, (d.deleted_at IS NOT NULL) AS trashed,
+    `SELECT g.id, g.donor_id, ROUND(g.amount * 100)::bigint AS c, g.date::text AS date, g.type, g.is_sample, g.dispute_status, (d.id IS NULL OR d.deleted_at IS NOT NULL) AS trashed,
             ${MONEY("g")} AS money, ${POSTED("g")} AS posted
        FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND g.date >= ? AND g.date <= ?`, [orgId, ...days(year)]);

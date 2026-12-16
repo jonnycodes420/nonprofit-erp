@@ -37,6 +37,26 @@ async function yearend1Agree({ orgId, get, q, agree, diffs, skip }) {
     agree(`statements: ${p.name}, the deductible total`, [["its lines", p.lines.reduce((n, l) => n + cents(l.deductibleAmount), 0)], ["its total", p.deductibleCents]], money);
     if (p.deductibleCents > p.givenCents || p.deductibleCents < 0) diffs.push(`statements: ${p.name}: deductible ${money(p.deductibleCents)} of ${money(p.givenCents)} given`);
   }
+  await taxReceiptsAgree({ orgId, get, q, agree, diffs, money, year: r.year });
 }
 
-module.exports = { yearend1Agree };
+// YEAREND-2 · THE TAX RECEIPTS PAGE FOOTS. The newest finished run for the year: the lines Beside the books add up to the
+// difference it states, each line's rows add up to the line, the giving beside them is the gift rows, and the money of
+// people since erased is one figure: the gift rows', the reconciliation's and Left out's. Nobody in Trash is in it.
+async function taxReceiptsAgree({ orgId, get, q, agree, diffs, money, year }) {
+  const h = await get(`/receipts/year-end/runs?year=${year}`).catch(() => null), run = ((h && h.runs) || []).find(x => x.status === "done");
+  if (!run) return;
+  const v = await get(`/receipts/year-end/runs/${run.id}`).catch(() => null), b = v && v.books;
+  if (!b) { diffs.push(`Tax Receipts: the ${year} run has no books beside it`); return; }
+  const sum = a => (a || []).reduce((n, x) => n + x.cents, 0);
+  const credit = `COALESCE(g.type,'') ~* '^\\s*(soft[ _-]?credit|match(ing|ed) gift credit|hard credit reversal)\\s*$'`;
+  const [w] = await q(`SELECT COALESCE(SUM(ROUND(g.amount * 100)),0)::bigint AS given, COALESCE(SUM(ROUND(g.amount * 100)) FILTER (WHERE d.erased_at IS NOT NULL),0)::bigint AS erased
+      FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+     WHERE g.org_id = $1 AND g.date >= $2 AND g.date <= LEAST($3, $4) AND d.deleted_at IS NULL AND NOT ${credit}`, [orgId, `${year}-01-01`, `${year}-12-31`, require("../clock").civilDay()]);
+  agree(`Tax Receipts ${year}: all giving beside the statements`, [["the gift rows", Number(w.given)], ["Beside the books", b.givenCents]], money);
+  agree(`Tax Receipts ${year}: the difference`, [["giving less the statements", b.givenCents - v.cents], ["the lines added up", sum(b.lines)]], money);
+  for (const l of b.lines) if (l.key !== "unexplained") agree(`Tax Receipts ${year}: the "${l.key}" line`, [["the line", l.cents], ["its rows", sum(l.rows) + (l.rest ? l.rest.cents : 0)]], money);
+  agree(`Tax Receipts ${year}: money from people since erased`, [["the gift rows", Number(w.erased)], ["Beside the books", sum(b.lines.filter(l => l.key === "erased"))], ["Left out, and why", sum(v.leftOut.filter(x => x.reason === "erased"))]], money);
+}
+
+module.exports = { yearend1Agree, taxReceiptsAgree };

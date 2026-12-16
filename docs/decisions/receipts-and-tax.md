@@ -107,6 +107,12 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
 - **Legal name, EIN and receipt address block; a signature doesn't (YEAREND-1).** `shared/receiptsReady.js`
   `statementFieldsMissing`. An example EIN counts as missing. Checked when a run starts, for each paper, when the list is
   built and again at each email. A preview is allowed and says what is missing.
+- **No statement is made, opened as a PDF, printed or sent without a real EIN (YEAREND-2).** `einProblem`: filled in, nine
+  digits, not an example. The preview PDF waits too; only the look on the page is open, and it says what is missing. A paper is
+  also judged by what is printed on it (`paperFieldsMissing`), so one made with no EIN stays stopped after the EIN is filled
+  in, and the next run makes it again. A legal box changed and not saved holds the buttons: the statement would print the
+  one on file. `scripts/ops/yearend2-no-ein.js` voids old ones that never went out; one a donor already holds is left
+  standing, and its replacement says which it corrects.
 - **A refund on a statement is its own line and takes back only what was still deductible (YEAREND-1).**
   `shared/numbers/deductible.js` `netDeductibleCents`: goods received come off what is left after refunds, never below
   $0. A refund of an earlier year's gift is a line on its own day; the refund of a row that isn't on the statement isn't
@@ -116,7 +122,9 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   earlier one was sent or mailed. A run for everyone withdraws an unsent paper for somebody with nothing left to state.
 - **The run stands beside the books (YEAREND-1).** `statementRecon.js`: the statements' sum, all giving dated in the year
   (`givingBetween`, what Reports opens), each difference named once, and what Finance has posted. Anything left over
-  prints as "not explained" and is a defect. The gift SQL is `shared/numbers/statementYear.js`.
+  prints as "not explained" and is a defect. Each line carries its own signed amount and its rows, and the rows add up to the
+  line and the lines to the difference (YEAREND-2; `taxReceiptsAgree` in the truth check). Money beside somebody left out is
+  this same books figure, so erased people are one number and one sentence in both places; nobody in Trash is in either. The gift SQL is `shared/numbers/statementYear.js`.
 - **Property on a statement is described with no value, the same as its receipt (Jonathan, 15 Dec 2026; IRS Pub 1771;
   YEAREND-1b).** An in-kind or stock gift is a line with its day and Description of property and "No value stated"; it is in
   neither total, and no value is stored in the snapshot or said in the email. The paper carries the receipt's own sentence
