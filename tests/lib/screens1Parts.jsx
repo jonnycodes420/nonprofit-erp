@@ -272,7 +272,11 @@ window.__case = async name => {
   document.body.appendChild(el);
   const root = createRoot(el);
   root.render(<MemoryRouter><Boundary><Draw make={c[1]}/></Boundary></MemoryRouter>);
+  // The 250 ms lets a part that breaks after its first draw break. A part that draws nothing until a read answers
+  // (DpaDownload) can need longer on a busy runner (#776, shard 4, 16 Dec), so wait for its text, not for a clock.
   await new Promise(r => setTimeout(r, 250));
+  const broke = () => el.querySelector("[data-render-error]"), until = Date.now() + 10000;
+  while (!broke() && !c[2].test(document.body.innerText) && Date.now() < until) await new Promise(r => setTimeout(r, 50));
   const text = document.body.innerText;   // a modal draws into the body, beside el
   const error = el.querySelector("[data-render-error]") ? text : null;
   root.unmount(); el.remove();
