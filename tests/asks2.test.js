@@ -43,6 +43,7 @@ const query = (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () =>
   };
   const gift = async (id, amount, date, memo) => {
     const r = await api("POST", `/donors/${id}/gifts`, tok, { amount, date, payment_method: "check", ...(memo ? { notes: memo } : {}) });
+    await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1 AND donor_id=$2`, [ORG, id]);   // HONEST-15: nobody is asked before they are thanked
     if (!(r.status === 200 || r.status === 201)) throw new Error(`fixture gift ${amount} ${date}: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
     return r.body && (r.body.id || (r.body.gift && r.body.gift.id));
   };
