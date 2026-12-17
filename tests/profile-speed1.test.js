@@ -43,7 +43,9 @@
 //       bundles the browser sends at once when Home opens (the boot's, the
 //       shell's, the deck's, the rail's and the first reads'), three times over
 //       for one person: together they hold at most five connections, and the
-//       pool always keeps room for someone else.
+//       pool always keeps room for someone else. Counted on web requests' connections (webPeak): the
+//       journey check this suite's own POSTs set off 1.2 s later, the outbox and the job queue run in
+//       this process too, may hold up to eight, and on a slow runner filled the pool beside her (CI, 17 Dec).
 //
 // Standard scratch stack (tests/README.md), booted with TEST_MODE=1. Sends nothing.
 // battery: last — §2 is load-shaped (a 10,000-person org, 20 s of profile opens) and measures the pool, so it goes after the rest of its shard.
@@ -250,10 +252,10 @@ async function oneHome() {
   await api("POST", "/perf/peaks/reset", tok);
   for (let round = 0; round < 3; round++) await Promise.all(HOME_BUNDLES.map(bundle));
   const p = (await api("GET", "/perf/peaks", tok)).body || {};
-  console.log(`   one person opening Home three times in one tab: the pool's peak ${p.poolPeak} of ${p.poolMax}, her bundles' peak ${p.personPeak}, cap ${p.perRequestMax}`);
+  console.log(`   one person opening Home three times in one tab: the pool's peak ${p.poolPeak} of ${p.poolMax}, web requests' peak ${p.webPeak}, her bundles' peak ${p.personPeak}, cap ${p.perRequestMax}`);
   ok("§3 every bundle Home sends answered 200", statuses.length === 1 + 3 * HOME_BUNDLES.length && statuses.every(s => s === 200), statuses);
   ok(`§3 one tab's Home bundles held at most ${p.perRequestMax} connections at once together, and never the whole pool`,
-    p.perRequestMax === 5 && p.personPeak >= 1 && p.personPeak <= p.perRequestMax && p.poolPeak < p.poolMax, p);
+    p.perRequestMax === 5 && p.personPeak >= 1 && p.personPeak <= p.perRequestMax && p.webPeak >= p.personPeak && p.webPeak < p.poolMax, p);
 }
 
 async function loadShape(tok, shape) {

@@ -145,6 +145,31 @@ const surfaces = async (tok, label) => { const r = await assertSurfacesAgree(ORG
     && open2.next_step_label === "Call about the welcome pack" && end[0].status === "open" && end[1].status === "pending" && openEnd.id === t2.thread_id,
     { mid, open2, end, openEnd });
 
+  // The same tick and reopen when Postgres hands the steps back in the other order: step one's row is
+  // moved behind step two's while the tick is held between its move and the record of it. A plan has one
+  // open step (cult_step_one_open), so step two must go back before step one reopens, whatever order the
+  // rows were read in. RED WITHOUT advanceWithEffects recording the closed step first: step one stayed
+  // done ("a newer next step is already open") with its own Thread open again (CI on main, 17 Dec).
+  const TAM = await person("d_undo1_tam", "Tam Larkspur");
+  await api("POST", `/journeys/${j2.body.id}/apply`, tok, { donorIds: [TAM] });
+  const it = await one(`SELECT id, thread_id FROM tasks WHERE org_id=$1 AND donor_id=$2 AND link_kind='next_step' AND done=0`, [ORG, TAM]);
+  const tam = async () => q(`SELECT s.id, s.status, s.ctid::text AS at FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id=s.plan_id WHERE p.org_id=$1 AND p.donor_id=$2 ORDER BY s.seq`, [ORG, TAM]);
+  const hm = await hold(`journey-moved:${TAM}`);
+  const tamTick = api("POST", `/tasks/${it.id}/complete`, tok, { done: true });
+  const atMoved = await until(async () => (await waiters(q, hm.key)) >= 1, 30000);
+  const behind = async () => (await one(`SELECT a.ctid > b.ctid AS yes FROM cultivation_plan_steps a, cultivation_plan_steps b WHERE a.id=$1 AND b.id=$2`, (await tam()).map(s => s.id))).yes === true;
+  for (let i = 0; i < 50 && !(await behind()); i++) await q(`UPDATE cultivation_plan_steps SET label=label WHERE id=$1`, [(await tam())[0].id]);
+  await q(`ANALYZE cultivation_plan_steps`);   // with statistics Postgres scans the small table in row order; with none it used the (plan_id, seq) index, which hid this
+  const moved = await behind();
+  await hm.release();
+  await tamTick;
+  await api("POST", `/tasks/${it.id}/complete`, tok, { done: false });
+  const tamEnd = await tam();
+  const tamOpen = await q(`SELECT id FROM threads WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL`, [ORG, TAM]);
+  ok("§2 whatever order Postgres reads the steps in, reopening step one opens it and step two waits again",
+    atMoved && moved && tamEnd[0].status === "open" && tamEnd[1].status === "pending" && tamOpen.length === 1 && tamOpen[0].id === it.thread_id,
+    { atMoved, moved, tamEnd, kept: await q(`SELECT kind, undo_reason FROM write_effects WHERE org_id=$1 AND donor_id=$2 AND undone_at IS NOT NULL`, [ORG, TAM]) });
+
   // FIX-62: another journey move for the same person at the worst moment, held there: once between the
   // close and the record of what it moved, once between the journey going back and the step reopening.
   // It waits its turn, and the reopen still leaves step one open and step two waiting. RED WITHOUT:
