@@ -40,7 +40,11 @@ function discover(dir = TESTS) {
 // on purpose: a non-browser suite flagged here only costs a dist.
 const NEEDS_DIST = /playwright|client\/dist|"client",\s*"dist"|lib\/dist/;
 function needsDist(name, dir = TESTS) {
-  try { return NEEDS_DIST.test(fs.readFileSync(path.join(dir, `${name}.test.js`), "utf8")); }
+  const needs = f => { try { return NEEDS_DIST.test(fs.readFileSync(f, "utf8")); } catch { return false; } };
+  if (needs(path.join(dir, `${name}.test.js`))) return true;
+  // FIX-62: a suite that runs a folder of files (fleet, tests/fleet/) walks a browser when one of them does. Read only
+  // by its own file, fleet was given no client: red on a shard where no other suite had asked for one.
+  try { return fs.readdirSync(path.join(dir, name)).some(f => f.endsWith(".test.js") && needs(path.join(dir, name, f))); }
   catch { return false; }
 }
 
