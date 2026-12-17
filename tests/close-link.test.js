@@ -210,7 +210,8 @@ async function reset() {
 
   console.log("\n— §3 · the link, and what it leaves behind before it is walked —");
   r = await api("POST", "/admin/close-links", supr, { orgName: "Sparrow Ministries", contactEmail: NEW_ED, plan: "r500_monthly" });
-  ok("a super-admin gets a Checkout URL", r.status === 201 && /^https:\/\/checkout\.stripe\.test\//.test(r.body.url || ""), r.body);
+  // BILL-1: what is handed over is Steward's own page; Stripe's Checkout behind it is opened when she presses the button.
+  ok("a super-admin gets a link to Steward's page, and its Checkout exists", r.status === 201 && /\/close\/[\w-]{20,}$/.test(r.body.url || "") && /^https:\/\/checkout\.stripe\.test\//.test(r.body.checkoutUrl || ""), r.body);
   const linkId = r.body.id;
   ok("…the response states the plan, the price and the first charge date",
      r.body.plan === "r500_monthly" && r.body.monthlyUsd === 249 && /^\d{4}-\d{2}-\d{2}T/.test(r.body.firstChargeAt || ""), r.body);

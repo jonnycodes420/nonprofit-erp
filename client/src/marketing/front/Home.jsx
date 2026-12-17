@@ -91,7 +91,7 @@ function Opening() {
       <span className="cue" aria-hidden="true">Scroll to open</span>
       <div className="hcopy">
         <h1 className="sf">Steward your <em className={"rot mark" + (out ? " out" : "")} data-rot>{WORDS[wi]}</em></h1>
-        <p className="hsub">so your mission can thrive. We serve the nonprofits that serve others, with a CRM, stewardship and consulting.</p>
+        <p className="hsub">so your mission can thrive. We serve the nonprofits that serve others, with a CRM, stewardship and an Executive Partner in your corner.</p>
         <div className="hcta"><Link className="btn" to={BOOK_HREF} data-mag>Book a conversation</Link><Link className="btn ghost" to="/how-we-help">See how we help</Link></div>
       </div>
     </div>
@@ -147,7 +147,7 @@ export default function FrontHome() {
       <div className="g">
         <Link className="door" to="/how-we-help"><Pic k="valley" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "50% 20%" }} /><div><b>The CRM</b><small>Know who needs you today, and why.</small></div></Link>
         <Link className="door" to="/how-we-help"><Pic k="barn" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "55% 45%" }} /><div><b>Stewardship</b><small>We move you in, and we never leave.</small></div></Link>
-        <Link className="door" to="/how-we-help"><Pic k="ridge" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "50% 35%" }} /><div><b>Consulting</b><small>An outside eye and a plan of your own.</small></div></Link>
+        <Link className="door" to="/how-we-help"><Pic k="ridge" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "50% 35%" }} /><div><b>Executive Partner</b><small>A seasoned fundraiser in your corner.</small></div></Link>
       </div>
       <div className="next"><span><small>Next</small><Link to="/about">Who we are</Link></span><Link className="btn" to={BOOK_HREF} data-mag>Book a conversation</Link></div>
     </div></section>

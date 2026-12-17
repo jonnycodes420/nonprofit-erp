@@ -39,9 +39,9 @@ export const ROUTES = [
   // LANDING-6: the front door. Home, then the four tabs: Who we are, How we help, The Steward way
   // and Talk with us (/book). Every other page left the nav and stays here, live and in the sitemap.
   { path: "/", page: "home", title: HOME_TITLE,
-    description: "Steward serves the nonprofits that serve others, with a donor CRM, coaching and training, so your mission can thrive and no relationship falls through the cracks." },
+    description: "Steward serves the nonprofits that serve others, with a donor CRM, stewardship and an Executive Partner, so your mission can thrive and no relationship falls through the cracks." },
   { path: "/how-we-help", page: "howWeHelp", title: "Steward · How we help · We come alongside you",
-    description: "A state-of-the-art CRM with a managed, white-glove migration, plus coaching and training, shaped around what your community needs to thrive." },
+    description: "A state-of-the-art CRM with a managed, white-glove migration, plus an Executive Partner: a seasoned fundraiser working from your real numbers, shaped around what your community needs to thrive." },
   { path: "/steward-way", page: "stewardWay", title: "Steward · The Steward way · We listen first",
     description: "How we coach and how we teach: an assessment, the process, a growth plan of your own, and walking it with you. Best practices and design thinking for nonprofits." },
 

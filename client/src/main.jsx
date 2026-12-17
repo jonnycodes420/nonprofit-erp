@@ -358,6 +358,7 @@ function Root() {
           <Route path="/app/review/:id" element={<RequireOnboarded><ReviewPage inside /></RequireOnboarded>} />
           <Route path="/invite/:token" element={<InvitePage />} />
           <Route path="/start/:token" element={<OnboardPages />} />
+          <Route path="/close/:token" element={<OnboardPages page="close" />} />
           <Route path="/imports/:importId/verify" element={<RequireOnboarded><OnboardPages page="verify" /></RequireOnboarded>} />
           <Route path="/onboard/totals" element={<RequireOnboarded><OnboardPages page="totals" /></RequireOnboarded>} />
           <Route path="/onboard/setup" element={<RequireOnboarded><OnboardPages page="setup" /></RequireOnboarded>} />

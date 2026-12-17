@@ -54,7 +54,7 @@ export function BillingBand({ billing, isAdmin }) {
         {b.intervalLabel && b.priceSource !== "free_until" && b.priceUsd != null && cell("Billed", b.intervalLabel,
           b.interval === "yearly" ? (b.priceSource === "order" ? "Once a year, as your signed order says." : "Once a year: ten months' price for twelve.") : "Every month.", "billing-interval")}
         {cell("Records", Number(b.records).toLocaleString("en-US"), b.recordSentence, "billing-records")}
-        {b.nextChargeAt && cell("Next charge", day(b.nextChargeAt), null, "billing-next-charge")}
+        {b.nextChargeAt && cell("Next charge", b.nextChargeDay || day(b.nextChargeAt), null, "billing-next-charge")}
         {b.setupFee && (b.setupFee.paid || b.setupFee.usd != null || b.setupFee.waived) && cell("Setup fee",
           b.setupFee.paid ? `${usd(b.setupFee.usd)} paid` : b.setupFee.waived ? "Waived" : `${usd(b.setupFee.usd)}, once`,
           b.setupFee.paid ? `Charged once, on ${day(b.setupFee.paidAt)}.` : b.setupFee.waived ? "Agreed with Steward." : "Charged once, when the plan starts.", "billing-setup")}

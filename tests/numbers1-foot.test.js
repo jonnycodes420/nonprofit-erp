@@ -410,6 +410,28 @@ async function shrink(seq, today) {
     const why = await runSequence(sequenceOf(seed, n), today, log);
     ok(`§3a seed ${seed} sequence ${n} (${what}) keeps every rule`, !why, { steps: log, why });
   }
+  // 16 Dec 2026, seed 803447600 sequence 18 ("delete answered 500"): two gifts of one day share one thank-you draft. A
+  // card refund in full takes the second gift off file, and its id stayed in the draft's list; deleting the first gift
+  // then moved the draft to a gift that wasn't there. With a third gift that day the draft moves to that one.
+  for (const n of [2, 3]) {
+    const o = await makeOrg(today), donor = `d_${o.org}_4`, ids = [];
+    const draft = async () => (await q(`SELECT gift_id, also_gift_ids FROM thank_you_drafts WHERE org_id=$1 AND donor_id=$2`, [o.org, donor]))[0] || null;
+    for (let i = 0; i < n; i++) {
+      const res = await api("POST", `/donors/${donor}/gifts`, o.tok, { amount: 40 + i, date: today });
+      ids.push((res.body.gift || res.body).id);
+      await require("./lib/drainQueue").drainQueue(q, { orgId: o.org });
+      for (let t = 0; t < 100; t++) { const d = await draft(); if (d && 1 + d.also_gift_ids.length === i + 1) break; await new Promise(r => setTimeout(r, 50)); }
+    }
+    const before = await draft();
+    await q(`UPDATE gifts SET stripe_payment_id=$1 WHERE id=$2`, [`pi_${ids[1]}`, ids[1]]);
+    const st = await fire({ id: `evt_day_${ids[1]}`, type: "charge.refunded", account: `acct_${o.org}`,
+      data: { object: { id: `ch_${ids[1]}`, payment_intent: `pi_${ids[1]}`, amount: 4100, amount_refunded: 4100 } } });
+    const left = (await q(`SELECT id FROM gifts WHERE id = ANY($1::text[])`, [ids])).length;
+    const del = await api("DELETE", `/gifts/${ids[0]}`, o.tok), after = await draft();
+    ok(`§3a ${n} gifts in one day, the second refunded in full: the first can still be deleted, and the draft ${n === 2 ? "goes with it" : "thanks for the third"}`,
+      before && before.gift_id === ids[0] && before.also_gift_ids.length === n - 1 && st === 200 && left === n - 1 && del.status === 200
+        && (n === 2 ? !after : after && after.gift_id === ids[2] && !after.also_gift_ids.length), { before, st, left, del: del.status, after });
+  }
   await wipe(`${PREFIX}${SEED}_%`);
 
   // ── §3 random sequences ─────────────────────────────────────────────────

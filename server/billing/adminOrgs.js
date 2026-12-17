@@ -102,7 +102,7 @@ app.post("/admin/orgs/:id/reconcile-subscription", requireAuth, requireSuperAdmi
     : ["past_due", "unpaid"].includes(sub.status) ? "past_due"
     : sub.status === "canceled" ? "cancelled" : org.subscription_status;
   const trialEnd = sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null;
-  const periodEnd = sub.current_period_end ? new Date(sub.current_period_end * 1000).toISOString() : null;
+  const periodEnd = require("./stripeDates").periodEndOf(sub);
   const cust = typeof sub.customer === "string" ? sub.customer : sub.customer?.id || customerId;
 
   await run(

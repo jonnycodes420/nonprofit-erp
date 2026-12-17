@@ -103,8 +103,11 @@ function formatChargeDate(at, tz = DEFAULT_TZ) {
 // reminder, and in Settings → Billing, built HERE in all three places so those
 // three surfaces cannot drift into disagreeing about one number.
 // ORDER-2: a price billed once a year passes its pair (orderFigures.priceWords, "$1,788 a year ($149/mo)").
-function firstChargeSentence({ monthlyUsd, firstChargeAt, tz = DEFAULT_TZ, priceWords = null }) {
-  if (priceWords) return `Your first charge is ${priceWords}, billed once on ${formatChargeDate(firstChargeAt, tz)}.`;
+// BILL-1: an order's setup fee is charged with the first charge, so the sentence names the whole amount Stripe takes.
+function firstChargeSentence({ monthlyUsd, firstChargeAt, tz = DEFAULT_TZ, priceWords = null, setupUsd = 0 }) {
+  const on = formatChargeDate(firstChargeAt, tz), all = usd(Number(monthlyUsd) + Number(setupUsd || 0));
+  if (priceWords) return `Your first charge is ${priceWords}, billed once on ${on}${setupUsd ? `, plus the ${usd(setupUsd)} setup fee: ${all} in all` : ""}.`;
+  if (setupUsd) return `Your first charge is ${all} on ${on}: ${usd(monthlyUsd)} plus the ${usd(setupUsd)} setup fee.`;
   return `Your first charge is ${usd(monthlyUsd)} on ${formatChargeDate(firstChargeAt, tz)}.`;
 }
 
@@ -181,8 +184,10 @@ function checkoutSessionParams({
   plan, orgName, contactEmail, closeLinkId,
   priceId, successUrl, cancelUrl, now = Date.now(), tz = DEFAULT_TZ,
   customerId = null, targetOrgId = null, setupPriceId = null,
+  // BILL-1: a link that names its own first charge day bills from that instant, and an archived price is sold inline.
+  firstChargeAt: fixedAt = null, lineItem = null,
 }) {
-  const firstChargeAt = computeTrialEnd(now);
+  const firstChargeAt = fixedAt ? new Date(fixedAt) : computeTrialEnd(now);
   // `orgId` rides the metadata whenever the link targets an org that already
   // exists, so a customer minted by Checkout can be traced back to it in the
   // Stripe dashboard. A NEW-org link has no org id to give yet - the org does
@@ -196,7 +201,7 @@ function checkoutSessionParams({
                      ...(targetOrgId ? { orgId: targetOrgId } : {}) };
   return {
     mode: "subscription",
-    line_items: [{ price: priceId, quantity: 1 }, ...(setupUsd ? [{ price: setupPriceId, quantity: 1 }] : [])],
+    line_items: [lineItem || { price: priceId, quantity: 1 }, ...(setupUsd ? [{ price: setupPriceId, quantity: 1 }] : [])],
     // ONE ORGANISATION, ONE STRIPE CUSTOMER.
     //
     // `customer_email` makes Checkout MINT A NEW CUSTOMER every time. For a new
@@ -212,7 +217,7 @@ function checkoutSessionParams({
     ...(customerId ? { customer: customerId } : { customer_email: contactEmail }),
     payment_method_collection: "always",
     subscription_data: {
-      trial_period_days: TRIAL_DAYS,
+      ...(fixedAt ? { trial_end: Math.floor(firstChargeAt.getTime() / 1000) } : { trial_period_days: TRIAL_DAYS }),
       metadata,
     },
     metadata,

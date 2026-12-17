@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1926 routes · 289 screens · 0 Two sources rows
+1932 routes · 289 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -304,8 +304,9 @@ None.
 | Route | Registered in | Computed by |
 |---|---|---|
 | `GET /admin/billing-diagnostic` | `server/billing/adminOps.js` | the handler itself |
-| `GET /admin/close-links` | `server/billing/orders.js` | `server/billing/closeLink.js` CLOSE_PLANS(), planAmountUsd(), planInterval()<br>`server/billing/hubspotClose.js` status()<br>`server/billing/hubspotRoutes.js` listFields()<br>→ `shared/numbers/orgTime.js` |
+| `GET /admin/close-links` | `server/billing/orders.js` | `server/billing/bill1Routes.js` adminLinks()<br>`server/billing/closeLink.js` CLOSE_PLANS(), planAmountUsd(), planInterval()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `POST /admin/close-links` | `server/billing/orders.js` | `server/billing/closeMint.js` mintCloseLink() |
+| `POST /admin/close-links/:id/fresh` | `server/billing/bill1Routes.js` | the handler itself |
 | `GET /admin/data-integrity` | `server/billing/adminOps.js` | the handler itself |
 | `POST /admin/data-integrity/fix` | `server/billing/adminOps.js` | the handler itself |
 | `POST /admin/debug/sentry-test` | `server/billing/adminOps.js` | the handler itself |
@@ -318,9 +319,12 @@ None.
 | `GET /admin/network/applications` | `server/billing/adminOps.js` | the handler itself |
 | `POST /admin/network/applications/:id/decide` | `server/billing/adminOps.js` | the handler itself |
 | `POST /admin/network/run-gate-sweep` | `server/billing/adminOps.js` | the handler itself |
+| `GET /admin/next-charges` | `server/billing/bill1Routes.js` | `server/billing/nextCharges.js` nextCharges()<br>`server/billing/receipt.js` isOn()<br>→ `shared/numbers/amount.js`, `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
+| `POST /admin/next-charges/receipts` | `server/billing/bill1Routes.js` | `server/billing/receipt.js` setOn()<br>→ `shared/numbers/orderFigures.js` |
 | `POST /admin/notifications/retry` | `server/billing/adminOps.js` | the handler itself |
 | `GET /admin/observability` | `server/billing/adminOps.js` | `server/orgs/orgKind.js` demoOrgSql(), isDemoOrg() |
 | `POST /admin/observability/run-checks` | `server/billing/adminOps.js` | the handler itself |
+| `POST /admin/orders/:id/fresh` | `server/billing/bill1Routes.js` | the handler itself |
 | `GET /admin/orgs` | `server/billing/adminOrgs.js` | the handler itself |
 | `DELETE /admin/orgs/:id` | `server/billing/adminOrgs.js` | the handler itself |
 | `GET /admin/orgs/:id` | `server/billing/adminOrgs.js` | the handler itself |
@@ -338,7 +342,7 @@ None.
 | `POST /admin/orgs/:id/mail-test` | `server/billing/adminOrgs.js` | the handler itself |
 | `POST /admin/orgs/:id/mark-onboarded` | `server/billing/adminOrgs.js` | the handler itself |
 | `POST /admin/orgs/:id/qbo-sync` | `server/billing/adminOrgs.js` | the handler itself |
-| `POST /admin/orgs/:id/reconcile-subscription` | `server/billing/adminOrgs.js` | `server/billing/billingPlans.js` planFromSubscription()<br>`server/billing/pricing.js` planDisplayName()<br>→ `shared/numbers/records.js` |
+| `POST /admin/orgs/:id/reconcile-subscription` | `server/billing/adminOrgs.js` | `server/billing/billingPlans.js` planFromSubscription()<br>`server/billing/pricing.js` planDisplayName()<br>`server/billing/stripeDates.js` periodEndOf()<br>→ `shared/numbers/records.js` |
 | `GET /admin/orgs/:id/sample-data` | `server/billing/adminOrgs.js` | `server/onboard/sampleData.js` countSampleData()<br>→ `shared/numbers/donorTotals.js` |
 | `POST /admin/orgs/:id/unarchive` | `server/billing/adminOrgs.js` | the handler itself |
 | `POST /admin/reconcile/run` | `server/billing/adminOps.js` | the handler itself |
@@ -357,13 +361,13 @@ None.
 | `POST /billing/band/move-down` | `server/billing/plans.js` | the handler itself |
 | `POST /billing/cancel` | `server/billing/plans.js` | the handler itself |
 | `GET /billing/cancel/:token` | `server/billing/plans.js` | `server/billing/closeLink.js` closePlan(), firstChargeSentence()<br>→ `shared/numbers/orgTime.js` |
-| `POST /billing/cancel/:token` | `server/billing/plans.js` | the handler itself |
+| `POST /billing/cancel/:token` | `server/billing/plans.js` | `server/billing/stripeDates.js` |
 | `POST /billing/create-checkout` | `server/billing/plans.js` | `server/billing/pricing.js` tierById()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/records.js` |
 | `POST /billing/create-portal` | `server/billing/plans.js` | `server/billing/stripeKeys.js` billingStripeMode()<br>`server/shared/publicUrl.js` publicAppUrl() |
 | `GET /billing/donor-band` | `server/billing/plans.js` | `server/billing/pricing.js` planDisplayName(), tierById()<br>→ `shared/numbers/records.js` |
 | `POST /billing/donor-band/dismiss` | `server/billing/plans.js` | the handler itself |
 | `GET /billing/invoices` | `server/billing/invoices.js` | the handler itself |
-| `GET /billing/status` | `server/billing/plans.js` | `server/admin/priceTerms.js` priceOfOrg()<br>`server/billing/closeLink.js` firstChargeSentence(), formatChargeDate()<br>`server/billing/pricing.js` bandById(), ladderWords(), planLine()<br>`shared/numbers/orgTime.js` civilOf()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/records.js` |
+| `GET /billing/status` | `server/billing/plans.js` | `server/admin/priceTerms.js` priceOfOrg()<br>`server/billing/closeLink.js` firstChargeSentence(), formatChargeDate()<br>`server/billing/nextCharges.js` chargeLine(), stewardNext()<br>`server/billing/pricing.js` bandById(), ladderWords(), planLine()<br>`shared/numbers/orderFigures.js` usd()<br>`shared/numbers/orgTime.js` civilOf()<br>→ `shared/numbers/amount.js`, `shared/numbers/records.js` |
 | `POST /billing/trial-reminders/run` | `server/billing/plans.js` | the handler itself |
 | `POST /lost-and-found/benchmark` | `server/billing/lostAndFound.js` | the handler itself |
 | `POST /lost-and-found/lead` | `server/billing/lostAndFound.js` | `server/admin/sales/inbound.js` after() |
@@ -371,6 +375,8 @@ None.
 | `GET /public/checkout-signin` | `server/billing/orders.js` | the handler itself |
 | `POST /public/checkout-signin` | `server/billing/orders.js` | `server/auth/twoFactor.js` issueSession() |
 | `POST /public/checkout-signin/email` | `server/billing/orders.js` | the handler itself |
+| `GET /public/close/:token` | `server/billing/closePage.js` | `server/billing/closeTerms.js` closeState()<br>→ `shared/numbers/amount.js`, `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
+| `POST /public/close/:token/checkout` | `server/billing/closePage.js` | `server/billing/closeTerms.js` closeState(), termsFromRow()<br>`server/orgs/billingOrg.js` orgById(), subscribed()<br>→ `shared/numbers/amount.js`, `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
 | `GET /public/pricing` | `server/billing/plans.js` | `server/billing/pricing.js`<br>→ `shared/numbers/records.js` |
 | `POST /public/signup` | `server/billing/orders.js` | the handler itself |
 
@@ -1514,9 +1520,9 @@ None.
 | `GET /ops/onboarding/stuck` | `server/onboard/opsConciergeRoutes.js` | `server/onboard/stuck.js` list() |
 | `POST /public/order-signin` | `server/onboard/orderSignin.js` | `server/auth/twoFactor.js` issueSession() |
 | `POST /public/order-signin/email` | `server/onboard/orderSignin.js` | `server/shared/publicUrl.js` publicAppUrl() |
-| `GET /public/start/:token` | `server/onboard/startRoutes.js` | `server/onboard/orderRoutes.js` confirmation(), page(), signatureOf()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
+| `GET /public/start/:token` | `server/onboard/startRoutes.js` | `server/onboard/linkTruth.js` refusal()<br>`server/onboard/orderRoutes.js` confirmation(), page(), signatureOf()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
 | `GET /public/start/:token/order.pdf` | `server/onboard/orderRoutes.js` | `server/onboard/cardStep.js`<br>`server/onboard/startLink.js` linkState()<br>→ `shared/numbers/orgTime.js` |
-| `POST /public/start/:token/sign` | `server/onboard/startRoutes.js` | `server/onboard/cardStep.js` cleared(), failed()<br>`server/onboard/orderRoutes.js` confirmation(), page(), sign(), signatureOf()<br>`server/onboard/signedCopy.js` sendOnce()<br>`server/onboard/startComplete.js` stampPaperDone()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orgTime.js` |
+| `POST /public/start/:token/sign` | `server/onboard/startRoutes.js` | `server/onboard/cardStep.js` cleared(), failed()<br>`server/onboard/linkTruth.js` refusal()<br>`server/onboard/orderRoutes.js` confirmation(), page(), sign(), signatureOf()<br>`server/onboard/signedCopy.js` sendOnce()<br>`server/onboard/startComplete.js` stampPaperDone()<br>`server/onboard/startLink.js` confirmationSentence(), linkState()<br>→ `shared/numbers/orderFigures.js`, `shared/numbers/orgTime.js` |
 | `GET /staging/walk-order/:id` | `server/onboard/walkOrder.js` | `server/onboard/walkNewOrg.js` facts() |
 | `POST /staging/walk-order/:id/card` | `server/onboard/walkOrder.js` | `server/onboard/walkNewOrg.js` card() |
 | `POST /staging/walk-order/:id/cleanup` | `server/onboard/walkOrder.js` | the handler itself |
@@ -2288,7 +2294,7 @@ None.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `POST /billing/webhook` | `server/webhooks/steward.js` | `server/admin/sales/quotes.js` cardSaved()<br>`server/billing/billingPlans.js` BILLING_PLAN_VALUES(), planFromSubscription()<br>`server/billing/hubspotClose.js` onCheckoutCompleted(), onCheckoutExpired()<br>`server/onboard/startComplete.js` onCheckoutCompleted()<br>`server/orgs/orgKind.js` monthlyCentsFromSubscription()<br>→ `shared/numbers/amount.js` |
+| `POST /billing/webhook` | `server/webhooks/steward.js` | `server/admin/sales/quotes.js` cardSaved()<br>`server/billing/billingPlans.js` BILLING_PLAN_VALUES(), planFromSubscription()<br>`server/billing/closeDone.js` markSigned(), onCheckoutCompleted(), onCheckoutExpired(), sendReceipt()<br>`server/billing/stripeDates.js` idOf(), invoicePeriod(), iso(), periodEndOf()<br>`server/onboard/startComplete.js` onCheckoutCompleted()<br>`server/orgs/orgKind.js` monthlyCentsFromSubscription()<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/amount.js` |
 | `POST /inbound-email` | `server/webhooks/inbound.js` | `routes/grantMail.js` bccAttachmentLoader(), bccMessageId(), routeToFunderGrant()<br>`server/figures/engine.js` orgTz()<br>`server/money/capture.js`<br>`server/shared/clientSafe.js` privacyFor(), recordHold(), screenForStore()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/defaultFund.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /mailchimp/webhook/:secret` | `server/webhooks/mailchimp.js` | the handler itself |
 | `POST /mailchimp/webhook/:secret` | `server/webhooks/mailchimp.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
