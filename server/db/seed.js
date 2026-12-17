@@ -74,10 +74,10 @@ async function householdsFromLinks(pool, orgId = null) {
 // stored total standing above a person's gifts (stale or not) into a
 // permanent "imported total", in every org but org_creo: a row change at
 // every deploy, and a stale total frozen so no recompute could correct it.
-async function keepEarlierTotals(pool, orgId = null) {
-  // `orgId` narrows it to one org (the boot seed runs on every boot, prod
-  // included, and may only ever touch its own fixture org).
-  const only = orgId ? [orgId] : [];
+async function keepEarlierTotals(pool, orgId) {
+  // One org, always named (the boot seed runs on every boot, prod included, and
+  // may only ever touch its own fixture org). ORG-1: the every-org form is gone.
+  if (!orgId) throw new Error("keepEarlierTotals needs an org id");
   // A person already carrying a stored total above their gifts (a donor file
   // or the quick-add form, before this build) keeps exactly the Lifetime they
   // show today: the difference becomes the imported total, covering the days
@@ -97,8 +97,8 @@ async function keepEarlierTotals(pool, orgId = null) {
                                      MIN(date) FILTER (WHERE amount > 0) AS first
                                 FROM gifts GROUP BY donor_id, org_id) g ON g.donor_id = dd.id AND g.org_id = dd.org_id
     WHERE d.id = dd.id AND d.imported_total IS NULL AND d.is_sample IS NOT TRUE
-      AND d.total_giving > COALESCE(g.t, 0)${orgId ? " AND d.org_id = $1" : " AND d.org_id <> 'org_creo'"}
-  `, only);
+      AND d.total_giving > COALESCE(g.t, 0) AND d.org_id = $1
+  `, [orgId]);
   // NUMBERS-6: first_gift_date is not written here. It is one of the totals
   // kept on a person, and only shared/numbers/donorTotals.js writes those; the
   // statement that stood here counted any row above zero (a soft credit, a gift
@@ -112,8 +112,9 @@ async function seedData() {
   const userId = "user_admin";
 
   await pool.query(
-    `INSERT INTO orgs (id, name, mission, ein, onboarding_complete)
-     VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`,
+    // ORG-1: the seed says its org is a demo; nothing else knows it by id.
+    `INSERT INTO orgs (id, name, mission, ein, onboarding_complete, org_kind)
+     VALUES ($1, $2, $3, $4, $5, 'demo') ON CONFLICT (id) DO NOTHING`,
     [orgId, "CREO Arts", "Transformative arts education for underserved NYC youth", "47-1234567", 1]
   );
 

@@ -77,7 +77,9 @@ async function shape(org) {
   ok("§1 internal test and fixture are not live; customer, prospect trial and demo are",
     !ORG_KIND.isLiveOrg({ id: "x", org_kind: "internal_test" }) && !ORG_KIND.isLiveOrg({ id: "x", org_kind: "fixture" })
     && ["customer", "prospect_trial", "demo"].every(k => ORG_KIND.isLiveOrg({ id: "x", org_kind: k })));
-  ok("§1 CREO is kept by id, as ADMIN-CLEAN keeps it", ORG_KIND.isLiveOrg({ id: "org_creo", org_kind: "fixture" }));
+  ok("§1 ORG-1: no org is live by its id; a fixture with the switch on is, one without it is not",
+    !ORG_KIND.isLiveOrg({ id: "org_creo", org_kind: "fixture" }) && !ORG_KIND.isLiveOrg({ id: "org_stagewalk", org_kind: "fixture" })
+    && ORG_KIND.isLiveOrg({ id: "x", org_kind: "fixture", run_background_work: true }));
   ok("§1 a kind not set is inferred: a name like 's' is a test, not live", !ORG_KIND.isLiveOrg({ id: "x", name: "s" }, { users: [{ email: "someone@realcharity.org" }] }));
 
   await seedOrg(A, "customer"); await seedOrg(B, "customer"); await seedOrg(X, "customer", { archived: true }); await seedOrg(F, "fixture");

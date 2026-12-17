@@ -2,8 +2,8 @@
 //
 // One answer for every per-org sweep (smart moves, digests, nudges, the
 // scorer, drift, the nightly passes): the ids of orgs somebody uses
-// (orgKind.isLiveOrg: not archived; customer, prospect trial or demo; CREO
-// kept by id). The kind is orgKind.inferKind's, from the same facts the
+// (orgKind.isLiveOrg: not archived; customer, prospect trial or demo; or a
+// test org whose background work a super admin switched on). The kind is orgKind.inferKind's, from the same facts the
 // console reads (its logins and paid Steward invoices), so a sweep never
 // disagrees with /admin about what an org is.
 //
@@ -41,6 +41,11 @@ async function liveOrgIds(query, { fresh = false } = {}) {
 async function liveOrgFilter(query, col = "id") {
   return { sql: `${col} = ANY(?::text[])`, args: [await liveOrgIds(query)] };
 }
+// ORG-1: the test org somebody switched background work on for, by its web name (the oldest, when there are two).
+async function switchedOnSlug(query) {
+  const [o] = await query(`SELECT org_slug FROM orgs WHERE run_background_work IS TRUE AND org_slug IS NOT NULL AND archived_at IS NULL ORDER BY created_at, id LIMIT 1`);
+  return (o && o.org_slug) || null;
+}
 const forget = () => { cache = null; };
 
-module.exports = { liveOrgIds, liveOrgFilter, forget };
+module.exports = { liveOrgIds, liveOrgFilter, switchedOnSlug, forget };

@@ -192,10 +192,10 @@ async function s3() {
     }
     if (typeof AS.moveFallbackAssetsToS3 !== "function") { ok("§4 the move exists", false); return; }
     failPuts = 3;   // every try of the first pass fails: nothing may change
-    const p1 = await AS.moveFallbackAssetsToS3();
+    const p1 = await AS.moveFallbackAssetsToS3({ skipOrgs: [CREO] });   // as the ops script runs it
     const [still] = await q(`SELECT storage, data FROM portal_assets WHERE id=$1`, [left]);
     ok("§4 a move whose put fails leaves the row exactly as it was", still.storage === "db" && still.data === bytes.toString("base64") && p1.moved === 0, { still: still.storage, p1 });
-    const p2 = await AS.moveFallbackAssetsToS3();
+    const p2 = await AS.moveFallbackAssetsToS3({ skipOrgs: [CREO] });   // as the ops script runs it
     const [moved] = await q(`SELECT storage, s3_key, data, s3_fallback FROM portal_assets WHERE id=$1`, [left]);
     ok("§4 the next pass moves it to S3 and clears the Postgres copy", moved.storage === "s3" && moved.data == null && moved.s3_fallback === false
       && objects.get(`/f51/${moved.s3_key}`) && objects.get(`/f51/${moved.s3_key}`).equals(bytes), { moved, p2 });

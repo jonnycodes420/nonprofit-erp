@@ -236,7 +236,7 @@ function deleteBlockers(org, facts) {
   if (org.stripe_subscription_id) out.push("it has a Stripe subscription");
   if (facts.payments > 0) out.push(`it has ${facts.payments} paid Steward invoice${facts.payments === 1 ? "" : "s"}`);
   if (facts.realDonors > 0) out.push(`it has ${facts.realDonors} real (non-sample) donor${facts.realDonors === 1 ? "" : "s"}`);
-  if (ORG_KIND.DEMO_ORG_IDS.includes(org.id)) out.push("it is one of the demo orgs");
+  if (ORG_KIND.isDemoOrg(org)) out.push("its Kind is Demo");
   return out;
 }
 
@@ -641,7 +641,7 @@ app.post("/admin/orgs/:id/qbo-sync", requireAuth, requireSuperAdmin, wrap(async 
 }));
 
 // ── BUILD-96 Part 2 — CLEAR SAMPLE DATA, on somebody else's org ────────────
-// org_justinsplace holds invented people under a real organisation's name.
+// A provisioned org holds invented people under a real organisation's name.
 // Before Allie's real export loads, all of that has to go and NOTHING else —
 // her users, her five real funds, her vocabulary, the Welcome sequence
 // definition and every setting stay exactly as they are.

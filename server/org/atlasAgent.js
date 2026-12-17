@@ -3,7 +3,7 @@
 // Core's: the setting is the organization's own and the day's tokens sit on its AI usage row. Atlas, Settings and the
 // Privacy tab all read it here (PRODUCTS-1).
 "use strict";
-const { DEMO_ORG_IDS, inferKind } = require("../orgs/orgKind");
+const { inferKind, isDemoOrg } = require("../orgs/orgKind");
 const { isStaging } = require("../shared/stagingEnv");
 
 // Unset means: on everywhere on staging (the walk organization is there, and no customer is), and on prod for the demos and
@@ -12,12 +12,12 @@ const { isStaging } = require("../shared/stagingEnv");
 async function agentSetting(query, orgId) {
   const [org] = await query("SELECT id, name, org_kind, atlas_agent, stripe_subscription_id, subscription_status FROM orgs WHERE id=?", [orgId]);
   if (!org) return { on: false, set: false, mayTurnOn: false };
-  let byDefault = DEMO_ORG_IDS.includes(org.id) || isStaging();
+  let byDefault = isDemoOrg(org) || isStaging();
   if (!byDefault) {
     const users = await query("SELECT email FROM users WHERE org_id=? AND deactivated_at IS NULL", [orgId]);
     // a person's own word for what an org is wins; otherwise "every login is Steward's"
     const k = inferKind(org, { users });
-    byDefault = k.kind === "demo" || (k.kind === "internal_test" && (k.source === "set" || /every login/.test(k.reason)));
+    byDefault = k.kind === "internal_test" && (k.source === "set" || /every login/.test(k.reason));
   }
   const set = org.atlas_agent === true || org.atlas_agent === false;
   return { on: set ? org.atlas_agent : byDefault, set, mayTurnOn: byDefault || set };

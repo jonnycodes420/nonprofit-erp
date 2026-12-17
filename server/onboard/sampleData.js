@@ -4,7 +4,7 @@
 // people, cleared by a route that fired a dozen deletes and swallowed every
 // error. That was fine while the only orgs holding it were ours.
 //
-// It is not fine now. `org_justinsplace` holds invented people under a REAL
+// It is not fine now. One provisioned org holds invented people under a REAL
 // organisation's name, and the person who will sign in to it is a real
 // fundraiser who is about to load her real file. Clearing that org has to mean
 // exactly the rows the provisioning path wrote — not approximately, and never
