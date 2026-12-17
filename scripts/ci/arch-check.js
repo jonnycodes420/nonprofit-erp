@@ -111,8 +111,9 @@ const countClock = f => read(f).split("\n").filter(l => REAL_CLOCK.test(l.replac
 
 // Code for one customer: an org id written into app code, or a branch on one
 // org's slug. Differences between orgs are settings or data. Tests, scripts and
-// fixtures are exempt (a fixture org is supposed to have an id).
-const ORG_SPECIFIC = /["'`]org_[a-z0-9][a-z0-9_]{2,}["'`]|org_slug\s*===?\s*["'`]|\borgId\s*===?\s*["'`]org_/;
+// fixtures are exempt (a fixture org is supposed to have an id). ORG-1: what
+// names an org, and what is only Steward's own word (org_not_found), is org-names.js.
+const { orgLines } = require("./org-names");
 
 // IDS-1: a row id built from a cut-down UUID ("th_" + uuid().slice(0, 8)) collides at
 // tens of thousands of rows. Server code makes ids with server/shared/newId.js (20 hex).
@@ -323,8 +324,8 @@ const CHECKS = {
   },
   "org-specific": {
     what: "app code naming one org (an org id or slug in code; tests, scripts and fixtures excepted)",
-    measure: files => Object.fromEntries(files.filter(isAppCode).map(f => [f, countLines(f, ORG_SPECIFIC)]).filter(([, n]) => n > 0)),
-    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} lines naming one org (baseline ${base || 0}); make it a setting or data` : null,
+    measure: files => Object.fromEntries(files.filter(isAppCode).map(f => [f, orgLines(read(f)).length]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} line(s) naming one org (baseline ${base || 0}); make it a setting or data. node scripts/ci/org-names.js ${key} lists them; a new code or field name goes in its ORG_WORDS` : null,
   },
   // SPLIT-1: routes/crm.js only shrinks. Its routes moved to server/<domain>/,
   // and a new route goes in its domain's file (ARCHITECTURE.md "Routes").
