@@ -471,7 +471,7 @@ function Headline({ result, onAnother, open, setOpen }) {
           <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: "rgba(240,237,230,0.6)" }}>On file</div>
           <div style={{ fontFamily: SERIF, fontSize: 40, lineHeight: 1.05 }}>{result.totals.donors.toLocaleString()}</div>
           <div style={{ fontSize: 14, color: "rgba(240,237,230,0.72)", lineHeight: 1.55, marginTop: 4 }}>
-            {result.totals.donors.toLocaleString()} donors and {result.totals.gifts.toLocaleString()} gifts,
+            {result.totals.donors.toLocaleString()} {result.totals.donors === 1 ? "donor" : "donors"} and {result.totals.gifts.toLocaleString()} {result.totals.gifts === 1 ? "gift" : "gifts"},
             {" "}{money(result.totals.lifetimeCents)} in all, from {result.totals.firstGiftDate} to {result.totals.lastGiftDate}.
           </div>
         </div>

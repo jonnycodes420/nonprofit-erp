@@ -435,7 +435,7 @@ function renderWeeklyBody(w, org, user) {
     lines.push(w.giftCount
       ? `${plural(w.giftCount, "gift", "gifts")} came in, ${digestMoney(w.giftDollars)} in all.`
       : "No gifts came in.");
-    if (w.unthanked) lines.push(`${plural(w.unthanked, "gift is", "gifts are")} still waiting for a thank-you.`);
+    if (w.unthanked) lines.push(`${plural(w.unthanked, "gift is", "gifts are")} still waiting for a thank-you, of those given ${require("../../shared/numbers/thankWindow").sinceWords(w.sources.unthanked.params.since)}.`);
     if (w.lapsed.length) {
       const named = w.lapsed.slice(0, 3).map(p => person(p.id, p.name, p.email));
       const rest = w.lapsed.length - named.length;

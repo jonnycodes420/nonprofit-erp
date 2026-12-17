@@ -247,6 +247,9 @@ const timeline = async donor => (await one(`SELECT COUNT(*)::int AS n FROM inter
   // §11 to §13: MONEY-3 item 6, a thank-you's task and its draft move together (tests/lib/money3TaskDraftChecks.js)
   await require("./lib/money3TaskDraftChecks").money3TaskDraft({ ok, api, q, ORG, tok, TODAY, assertSurfacesAgree });
 
+  // §14: FIX-64 item 5, one window on every count of a person's waiting gifts, and LYBUNT's last gift (tests/lib/fix64Checks.js)
+  await require("./lib/fix64Checks").windows({ ok, api, q, ORG, tok, person, TODAY, dayOffset, ACT });
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });

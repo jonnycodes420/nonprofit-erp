@@ -131,6 +131,10 @@ export function rescuePlan(gifts, { today }) {
   ];
   const atRiskCents = out.reduce((a, g) => a + g.cents, 0);
   const atRiskCount = out.reduce((a, g) => a + g.count, 0);
+  // FIX-64 item 2: "one gift" is said only of people with one gift; someone who gave twice in one day is said as that.
+  const ones = notJudged.filter(d => d.gifts.length === 1).length, oneDay = notJudged.length - ones;
+  const few = [ones && `${ones} ${plural(ones, "donor has", "donors have")} one gift on file`,
+    oneDay && `${oneDay} ${ones ? plural(oneDay, "has", "have") : plural(oneDay, "donor has", "donors have")} more than one gift, all on one day`].filter(Boolean).join(" and ");
   return {
     today,
     groups: out,
@@ -140,7 +144,7 @@ export function rescuePlan(gifts, { today }) {
       : "Nobody on this file is past their own usual time.",
     notJudged: notJudged.length,
     notJudgedSentence: notJudged.length
-      ? `${notJudged.length} ${plural(notJudged.length, "donor has", "donors have")} one gift on file in the last 12 months, so there is no usual time to be past yet. They are not in these groups.`
+      ? `${few}, in the last 12 months, so there is no usual time to be past yet. ${plural(notJudged.length, "That donor is", "They are")} not in these groups.`
       : "",
   };
 }

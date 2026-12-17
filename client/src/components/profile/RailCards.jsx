@@ -32,7 +32,7 @@ function RailPersonCards({nothingLogged,R,donor,donorEvents,inboxConnected,isRea
               {/* PROFILE-2 · 8 GROUPS, as small chips, with Add to a group. */}
               <RailGroups donorId={donor.id} isReadOnly={isReadOnly}/>
               <RecurringCard recurring={R.recurring}/>
-              <ThankYousCard thankYous={R.thankYous} source={R.thankYousSource} donorId={donor.id}/>
+              <ThankYousCard thankYous={R.thankYous} source={R.thankYousSource} donorId={donor.id} since={R.thankYousWindow}/>
               <ComingUpCard items={R.comingUp} onNavigate={onNavigate}/>
               {rel&&!nothingLogged&&<RelationshipRail rel={rel} donor={donor} onReload={loadRel} inboxConnected={inboxConnected} yearOnly/>}
           {/* SEND-GATE-1: the person's automatic-email switch and what it held. */}

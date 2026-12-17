@@ -229,7 +229,12 @@ async function run({ ok, login, api, q, ccPort }) {
     await q("UPDATE email_marketing_connections SET last_synced_at=NOW(), last_updated_count=0, last_pushed_count=0 WHERE org_id=$1", [ORG]);
     const never = await shapeNow(tok2);
     ok("CC §9 read, and nothing ever moved: 'Set up, nothing has moved yet', never Moving", never.state === "set_up" && never.label === "Set up, nothing has moved yet" && !never.last, JSON.stringify(never));
-    ok("CC §9 …and it says what is missing", /Nothing has been sent from it yet/.test(never.sentence || ""), never.sentence);
+    // FIX-64 item 6 (fleet: "the card body still says 'Connected. Nothing has been sent or read yet'"): the line agrees with
+    // the pill, and says what is off. Red on main: "Connected. Nothing has been sent from it yet…".
+    ok("CC §9 …and its line says the same, and why", /^Set up\. Nothing has moved yet: nobody has been added/.test(never.sentence || "") && !/Connected/.test(never.sentence || ""), never.sentence);
+    const ccCard = ((await api("GET", "/connections", tok2)).body.cards || []).find(c => c.provider === "constantcontact");
+    const [saved] = await q("SELECT mapping->>'audienceId' AS id FROM email_marketing_connections WHERE org_id=$1", [ORG]);
+    ok("CC §9 the card carries the saved list, for the settings box to open on", !!saved.id && ccCard && ccCard.audienceId === saved.id, { saved, card: ccCard && ccCard.audienceId });
   } finally {
     await reset(q);
     await new Promise(r => srv.close(r));

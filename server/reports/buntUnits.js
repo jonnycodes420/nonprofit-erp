@@ -54,6 +54,8 @@ async function buntUnits(query, orgId, rows) {
     // NUMBERS-9 item 4 (W-1126-Atlas-01): a household line's Lifetime is its people's added, so its
     // name never reads as one person's: a household named for one of them says "household".
     const hhLabel = hhName && members.some(m => m.name === hhName.household_name) ? `${hhName.household_name} household` : hhName && hhName.household_name;
+    // FIX-64 item 5: the household line shows its newest last gift, the amount of the same gift as the date
+    const newest = members.reduce((a, m) => (String(m.lastGiftDate || "") > String(a.lastGiftDate || "") ? m : a), lead);
     const name = members.length === 1 ? lead.name : hhLabel || members.map(m => m.name).join(" and ");
     const mine = new Set(members.map(m => m.id));
     // Also connected: an Owner / Works at link to someone else on this list, their own amount, on their own row.
@@ -71,7 +73,7 @@ async function buntUnits(query, orgId, rows) {
       priorYearTotal: Math.round(members.reduce((s, m) => s + Math.round(m.priorYearTotal * 100), 0)) / 100,
       lifetimeGiving: Math.round(members.reduce((s, m) => s + Math.round(m.lifetimeGiving * 100), 0)) / 100,
       lastGiftDate: members.map(m => m.lastGiftDate).filter(Boolean).sort().pop() || null,
-      lastGiftAmount: lead.lastGiftAmount, lastYear: lead.lastYear,
+      lastGiftAmount: newest.lastGiftAmount, lastYear: lead.lastYear,
     });
   }
   return out.sort((a, b) => b.lifetimeGiving - a.lifetimeGiving || String(a.id).localeCompare(String(b.id)));

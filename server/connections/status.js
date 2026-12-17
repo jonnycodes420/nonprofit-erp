@@ -155,13 +155,13 @@ function flowOfReal(card, facts = {}) {
   // ── THE EMAIL TOOL: an audience to read, and campaigns read back. ────────────────────────
   if (card.kind === "email_marketing") {
     if (!card.mapped)
-      return out("waiting", `Connected, and reading nothing yet. Choose which ${card.audienceNoun || "audience"} to read from.`,
+      return out("waiting", card.sentence,   // FIX-64 item 6: the card's one sentence (emailMoved.js)
         { step: check(`Choose the ${card.audienceNoun || "audience"}`) });
     if (card.status === "quiet")
       return out("needs_you", card.sentence, { step: check("Check it") });
     return card.lastCampaignDate
       ? out("working", card.sentence, { lastFlow: { what: "campaign read back", at: card.lastCampaignDate } })
-      : out("waiting", "Connected. Nothing has been sent from it yet, so there is nothing to read back.");
+      : out("waiting", card.sentence);
   }
 
   // ── A DOOR MONEY COMES IN THROUGH (sources, registers, files, Stripe) ────────────────────

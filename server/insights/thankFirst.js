@@ -8,6 +8,7 @@
 "use strict";
 const MA = require("../../shared/numbers/mayAsk");
 const { sumCents } = require("../../shared/numbers/money");
+const TW = require("../../shared/numbers/thankWindow");   // FIX-64 item 5: a count of them says since when
 
 const usd = c => { const v = (c || 0) / 100; return "$" + v.toLocaleString("en-US", v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); };
 const dayLong = d => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -22,8 +23,8 @@ const NO_ASK_KINDS = new Set(["thank", "impact_note", "came_no_gift", "review", 
 const allowed = (kind, hold) => !hold || NO_ASK_KINDS.has(kind) || (hold === "wait" && kind === "pledges");
 
 // The words of the thank-you move. gifts: the waiting gifts, newest first, [{ id, donorId, cents, date }]; `greet` is
-// the opening line ("Hi Ann"); `whose` names the giver when the move is a household's.
-function thankWords({ gifts, greet, whose = null }) {
+// the opening line ("Hi Ann"); `whose` names the giver when the move is a household's; `since` the day the org started.
+function thankWords({ gifts, greet, whose = null, since = null }) {
   const g = gifts[0], total = sumCents(gifts);
   // NUMBERS-11: two gifts on one day are two gifts. Each is named, never one of them and never their sum as one gift.
   const day = gifts.filter(x => x.date === g.date && x.donorId === g.donorId), many = day.length > 1 && day.length <= 4;
@@ -33,9 +34,9 @@ function thankWords({ gifts, greet, whose = null }) {
     cents: total,
     what: gifts.length === 1 ? `${of} ${each} gift on ${dayLong(g.date)} isn't thanked yet.`
       : many && day.length === gifts.length ? `${of} gifts of ${each} on ${dayLong(g.date)} aren't thanked yet.`
-      : `${gifts.length} gifts (${usd(total)}) aren't thanked yet. The newest ${many ? "are" : "is"} ${whose ? `${whose}'s ` : ""}${each} on ${dayLong(g.date)}.`,
+      : `${TW.countWords(gifts, since)} ${gifts.length === 1 ? "isn't" : "aren't"} thanked yet, ${usd(total)} in all. The newest ${many ? "are" : "is"} ${whose ? `${whose}'s ` : ""}${each} on ${dayLong(g.date)}.`,
     say: `${greet}, thank you for your ${many ? "gifts" : "gift"} of ${each} on ${dayLong(g.date)}. ${many ? "They are" : "It is"} already at work, and we're grateful you chose us.`,
-    facts: [...(many ? day : [g]).map(x => ["waiting gift", usd(x.cents)]), ["waiting gift date", dayLong(g.date)], ...(gifts.length > 1 ? [["gifts waiting", String(gifts.length)], ["waiting in all", usd(total)]] : [])],
+    facts: [...(many ? day : [g]).map(x => ["waiting gift", usd(x.cents)]), ["waiting gift date", dayLong(g.date)], ...(gifts.length > 1 ? [["gifts waiting", TW.countWords(gifts, since)], ["waiting in all", usd(total)]] : [])],
   };
 }
 
@@ -88,7 +89,7 @@ function applyHolds(deck, owed, { asOf, gone = () => false } = {}) {
 // The thank-you move that stands where `m` asked: the same person, the waiting gift, and no ask.
 function thankMove(m, h, asOf) {
   const first = String(h.gifts[0].greet || "").trim() || "Hello";
-  const w = thankWords({ gifts: h.gifts, greet: first, whose: (m.ids || []).length > 1 ? h.gifts[0].giver : null });
+  const w = thankWords({ gifts: h.gifts, since: h.since, greet: first, whose: (m.ids || []).length > 1 ? h.gifts[0].giver : null });
   const until = plusDays(asOf, 2), when = `between ${dayLong(asOf)} and ${dayLong(until)}`;
   return { id: `thank:${m.lead}:${h.gifts[0].id}`, kind: "thank", itemKey: `${m.lead}:${h.gifts[0].id}`, tab: "keep", label: "Keep · Thank first",
     name: m.name, lead: h.gifts[0].donorId || m.lead, ids: m.ids, cents: w.cents, what: w.what, why: THANK_WHY, say: w.say, who: m.who || null, channel: "Note",

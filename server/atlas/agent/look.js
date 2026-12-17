@@ -63,7 +63,9 @@ async function figure(input, ctx) {
     return n && c ? { result: { figures: [n.fig, c.fig] } } : err("That figure couldn't be read.");
   }
   if (input.name === "unthanked") {
-    const s = await sourceFigure(ctx, "unthanked", { since: T.addDays(ctx.today, -365) }, "count", "Gifts not yet thanked");
+    // FIX-64 item 5: Home's own window (it was the last 365 days, with no words for it)
+    const since = await require("../../../shared/numbers/stewardStart").stewardStartFor(require("../../../db").query, ctx.orgId);
+    const s = await sourceFigure(ctx, "unthanked", { since }, "count", `Gifts not yet thanked ${require("../../../shared/numbers/thankWindow").sinceWords(since)}`);
     return s ? { result: { figures: [s.fig] } } : err("That figure couldn't be read.");
   }
   if (input.name === "calls_to_make") {

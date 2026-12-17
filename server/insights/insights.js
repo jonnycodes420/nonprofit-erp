@@ -1171,7 +1171,7 @@ function impactNote(U, ctx) {
 function thankFirst(U, ctx) {
   const items = U.filter(x => reachable(x) && ctx.owed.has(x.key) && x.waiting.length).map(x => {
     const g = x.waiting[0], giver = x.unit.people.find(p => p.id === g.donor_id);
-    const w = THANK.thankWords({ greet: hello({ name: giver.name, unit: { people: [giver] } }), whose: x.unit.people.length > 1 ? giver.name : null,
+    const w = THANK.thankWords({ since: g.waiting_since || null, greet: hello({ name: giver.name, unit: { people: [giver] } }), whose: x.unit.people.length > 1 ? giver.name : null,
       gifts: x.waiting.map(v => ({ id: v.id, donorId: v.donor_id, cents: v.waiting_cents ?? v.amount_cents, date: v.date })) });
     return { key: `${x.key}:${g.id}`, unit: x.key, name: x.name, ids: x.ids, lead: giver.id, cents: w.cents, what: w.what, facts: w.facts,
       how: { who: whoFor(x, x.rung), channel: g.amount_cents >= 25000 ? "Call" : "Note", when: windowWords(ctx.asOf, addDays(ctx.asOf, 2)), say: w.say, ask: null } };

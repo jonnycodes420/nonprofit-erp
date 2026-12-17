@@ -5,7 +5,7 @@ import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { T, fmtFull, Card, EmptyState, PageTitle, StartHere, activeMark } from "./shared";
 import { ReportTable, ReportRunView, BuilderView } from "./ReportBuilder";
-import { resolveReportId, railGroups, reportLabel, isTabReport, BUILD_ID, PDF_TWIN, filterRail, groupOfReport, collapseKey, isDashboard, dashKeyOf, isSavedDashboard, savedDashIdOf, SDASH_PREFIX, BOARD_PACK_ID, NEW_DASH_ID, STORED_REPORTS_ID, WHAT_WORKED_ID, YOUR_DASH_ID, DEFAULT_REPORT } from "../lib/reportsRail";
+import { resolveReportId, railGroups, reportLabel, isTabReport, BUILD_ID, PDF_TWIN, filterRail, groupOfReport, collapseKey, isDashboard, dashKeyOf, isSavedDashboard, savedDashIdOf, SDASH_PREFIX, BOARD_PACK_ID, NEW_DASH_ID, STORED_REPORTS_ID, WHAT_WORKED_ID, STAFF_MEETINGS_ID, YOUR_DASH_ID, DEFAULT_REPORT } from "../lib/reportsRail";
 import { YourDashboard } from "./reports/YourDashboard";   // REPORTS-6 item 4
 import { ReportActions } from "./reports/ReportActions";   // REPORTS-6 item 2
 import StoredReports from "./StoredReports";
@@ -337,6 +337,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   const onNewDashboard = active === NEW_DASH_ID;
   const onStored = active === STORED_REPORTS_ID;
   const onWorked = active === WHAT_WORKED_ID;   // INSIGHTS-1
+  const onStaffMeetings = active === STAFF_MEETINGS_ID;
   const onYourDash = active === YOUR_DASH_ID;   // REPORTS-6
   const fsm = fiscalStart || 7;
   const CUR_FY = serverYears ? serverYears.fy : null;
@@ -838,14 +839,14 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {/* NAV-1 §2 — a dashboard, drawn by the component that always drew it.
             It has no rail of its own in here: this rail IS its rail, which is
             the whole point of the fold (FIX-2 B — Reports has ONE way in). */}
-        {onDashboard && <Dashboards data={appData} onNavigate={onNavigate} dashKey={dashKeyOf(active)} />}
+        {onDashboard && <Dashboards data={appData} onNavigate={onNavigate} dashKey={dashKeyOf(active)} dashLabel={label} />}
 
         {/* REPORTS-3 — a dashboard she built. Editing it is the tile picker
             over the same screen, so "edit" is not a second destination. */}
         {onSavedDashboard && (editingDash === savedDashIdOf(active)
           ? <DashboardBuilder editId={savedDashIdOf(active)} onCancel={() => setEditingDash(null)}
               onSaved={id => { setEditingDash(null); loadSavedDashboards().then(() => setActive(SDASH_PREFIX + id)); }} />
-          : <SavedDashboardView id={savedDashIdOf(active)} onNavigate={onNavigate}
+          : <SavedDashboardView key={active} id={savedDashIdOf(active)} name={label} onNavigate={onNavigate}
               onEdit={() => setEditingDash(savedDashIdOf(active))}
               onDeleted={() => { loadSavedDashboards(); pick(""); }} />)}
 
@@ -858,8 +859,10 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {onYourDash && <YourDashboard onPick={pick} />}
         {onStored && <StoredReports onNavigate={onNavigate} />}
         {onWorked && <WhatWorked />}
+        {/* INT-BUILD-1 Part 6, FIX-64 item 1: its own place in the list (fleet: the table stood under every report) */}
+        {onStaffMeetings && <MeetingsByStaffCard />}
 
-        {!isTab && !onDashboard && !onSavedDashboard && !onBoardPack && !onNewDashboard && !onStored && !onWorked && !onYourDash && active !== BUILD_ID
+        {!isTab && !onDashboard && !onSavedDashboard && !onBoardPack && !onNewDashboard && !onStored && !onWorked && !onYourDash && !onStaffMeetings && active !== BUILD_ID
           && <ReportRunView id={active} meta={stdMeta} onOpen={openPerson}
                onListChanged={back => { loadList(); if (back === null) pick(""); else if (back) pick(back); }} />}
 
@@ -944,8 +947,5 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         </Card>}
       </div>
     </div>
-    {/* INT-BUILD-1 Part 6 — meetings per staff member per month. HONEST-10 item 6 (fleet: the pinned "Meetings by staff
-        member" report sat above every Reports dashboard): a pinned report goes below the dashboard or report she opened. */}
-    <MeetingsByStaffCard hideWhenNone wrapStyle={{ marginTop: 14 }} />
   </div></FigureContext.Provider>;
 }

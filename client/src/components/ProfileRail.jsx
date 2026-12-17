@@ -141,12 +141,14 @@ function ThankYouRow({ t, donorId }) {
   );
 }
 
-export function ThankYousCard({ thankYous, source, donorId }) {
+export function ThankYousCard({ thankYous, source, donorId, since }) {
   if (!thankYous || !thankYous.length) return null;
   return (
     <RailSection title="Thank-yous" testid="dp-rail-thankyous"
       actionNode={source ? <span style={{ textTransform: "none", letterSpacing: 0 }}><Figure value={thankYous.length} kind="count" label="Gifts waiting for a thank-you"
-        definition="Gifts from this person still waiting for a thank-you." source={source} variant="inline" figureKey="profile.rail.thankyous" /></span> : null}>
+        definition={`Gifts from this person ${since ? since + " " : ""}still waiting for a thank-you.`} source={source} variant="inline" figureKey="profile.rail.thankyous" /></span> : null}>
+      {/* FIX-64 item 5: the count says which days it counts (thankWindow.js), the words Home and Atlas use */}
+      {since && <div data-testid="dp-rail-thankyous-since" style={{ ...DIM, fontSize: 12, marginBottom: 6 }}>{thankYous.length.toLocaleString("en-US")} {thankYous.length === 1 ? "gift" : "gifts"} {since}</div>}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {thankYous.map(t => <ThankYouRow key={t.giftId} t={t} donorId={donorId} />)}
       </div>

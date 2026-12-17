@@ -6,7 +6,7 @@
 "use strict";
 const { needsLocations } = require("./squareLocations.js");   // CONNECT-4
 const { firstReadOf } = require("./firstRead");   // SQUARE-1
-const { emailMoved } = require("./emailMoved");   // CONNECT-5
+const { emailMoved, emailSentence } = require("./emailMoved");   // CONNECT-5
 
 // FIX-34 Y · ONE CONNECTION, ONE STATUS. A giving source is connected when its
 // row is not disconnected. The Connections card and the "Connects directly"
@@ -381,12 +381,8 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
         lastGiftDate: last, giftDates: dates, today }));
       const nCampaigns = dates.length;
       const daysSince = last ? orgTime.daysBetween(last, today) : null;
-      const campaignSentence =
-        state.status === "quiet"
-          ? `Connected, but nothing has gone out through it for ${daysSince} days. That is either a quiet spell or a newsletter that has stopped.`
-        : nCampaigns
-          ? `${nCampaigns} campaign${nCampaigns === 1 ? "" : "s"} read back${daysSince === null ? "" : daysSince === 0 ? ", the last one today" : `, the last one ${daysSince} day${daysSince === 1 ? "" : "s"} ago`}.`
-          : "Connected. Nothing has been sent from it yet, so there is nothing to read back.";
+      const ownSentence = emailSentence({ mapped, noun: p.audienceNoun, pushOn: mapping?.push === true, moved: movedBy[key] || null, campaigns: nCampaigns,
+        days: daysSince, quiet: state.status === "quiet" });
       cards.push({
         id: "email:" + key, kind: "email_marketing", provider: key, label: p.label,
         money: false,
@@ -405,7 +401,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
         refusedSentence: refusedList.length ? EM.refusedSentence(refusedList.length, key) : null,
         lastErrorAt: row?.last_error_at || null,
         mapped, audienceNoun: p.audienceNoun, lastCampaignDate: last,   // HONEST-1
-        audienceName: row?.audience_name || null,
+        audienceName: row?.audience_name || null, audienceId: mapping?.audienceId || null, groups: mapping?.groups || {},   // FIX-64 item 6: the settings box opens on what is saved
         needsMapping: connected && !mapped,
         ...state,
         // NOT THE MONEY SENTENCE. The shared not-connected definition ends
@@ -417,8 +413,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
         sentence: !connected
           ? `Steward is not reading this one. Who opened, who clicked and who asked to stop is only in ${p.label}.`
           : row.last_error ? String(row.last_error)
-          : !mapped ? `Connected, and reading nothing yet. Choose which ${p.audienceNoun} to read from.`
-          : campaignSentence,
+          : ownSentence,
         // The rhythm sentence is money-shaped too, so it does not travel here.
         rhythmSentence: null,
       });

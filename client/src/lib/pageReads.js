@@ -25,7 +25,7 @@ export const PAGE_READS = [
   [/^\/app\/fundraising\/?$/, () => ["/atlas/notes?place=gifts", "/fundraising/overview", "/fundraising/campaigns", "/giving-pages"]],
   // PROFILE-SPEED-1: the rail opens Reports with no report named, and lands on Giving summary.
   [/^\/app\/reports\/?$/, search => (["giving-summary", null].includes(new URLSearchParams(search).get("report"))
-    ? ["/ask/suggestions", "/meetings/by-staff", "/saved-reports", "/dashboards", "/saved-dashboards", "/finance/funds",
+    ? ["/ask/suggestions", "/saved-reports", "/dashboards", "/saved-dashboards", "/finance/funds",
        "/reports/top-donors?scope=lifetime&limit=1", "/campaigns", "/reports/giving-summary?yearMode=fiscal"]
     : null)],
   // PROFILE-SPEED-1: the pages that opened with more than eight requests.

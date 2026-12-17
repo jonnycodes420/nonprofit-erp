@@ -16,6 +16,7 @@
 "use strict";
 
 const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const TW = require("../../shared/numbers/thankWindow");   // FIX-64 item 5: the count says which days it counts
 const usd = cents => require("../money/cents").formatCentsPlain(Math.round(Number(cents) || 0));
 const cents = v => Math.round((Number(v) || 0) * 100);
 const isDay = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
@@ -60,7 +61,7 @@ async function openItems(query, orgId, donorId, { today = null, first = "They", 
   if (asks.length > SHOW) out.push({ kind: "open_ask", line: `And ${asks.length - SHOW} more open ${asks.length - SHOW === 1 ? "ask" : "asks"} on ${first}'s record.`, link: { tab: "donor", donorId, section: "giving" } });
   for (const g of unthanked.slice(0, SHOW))
     out.push({ kind: "unthanked", id: g.id, line: `Not yet thanked: ${usd(cents(g.amount))} on ${dayWords(g.date)}.`, link: { tab: "donor", donorId, section: "giving" } });
-  if (unthanked.length > SHOW) out.push({ kind: "unthanked", line: `And ${unthanked.length - SHOW} more ${unthanked.length - SHOW === 1 ? "gift" : "gifts"} not yet thanked.`, link: { tab: "donor", donorId, section: "giving" } });
+  if (unthanked.length > SHOW) out.push({ kind: "unthanked", line: `And ${unthanked.length - SHOW} more. In all, ${TW.countWords(unthanked, since)} are not yet thanked.`, link: { tab: "donor", donorId, section: "giving" } });
   // The soonest meeting still to come (meetingsWith is newest first).
   const next = coming.filter(m => isDay(String(m.date || "").slice(0, 10)) && String(m.date).slice(0, 10) >= day)
     .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.starts_at || "").localeCompare(String(b.starts_at || "")))[0];
