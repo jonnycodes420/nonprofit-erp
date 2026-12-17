@@ -11,7 +11,7 @@
 "use strict";
 const { queryTx, runTx } = require("../db/query");
 const SG = require("../../shared/numbers/sameGifts");
-const GDU = require("../donors/giftDeleteUndo"), PARTS = require("../donors/mergeParts");
+const GDU = require("../donors/giftDeleteUndo"), PARTS = require("../donors/mergeParts"), GSIG = require("../donors/giftSignals");
 const { usd, longDay } = require("../../shared/numbers/giftText");
 
 const db = client => ({ query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) });
@@ -41,6 +41,7 @@ async function takeCopies(client, { orgId, keptId, mergedId, answers, unseen, by
     await PARTS.copyGoing(client, { orgId, gift: g, who: by, snap });
     await runTx(client, GDU.TIMELINE_SQL, [orgId, id]);
     await runTx(client, "DELETE FROM gifts WHERE id=? AND org_id=?", [id, orgId]);
+    await GSIG.changed(orgId, "deleted", g, null, { id: by.id, name: by.name }, { on: client });   // SIGNALS-1: a gift taken off is told, whichever door
     const copy = pair.gifts.find(x => x.id === id);
     out.removed.push(snap); out.cents += copy.cents; said.push(pair);
     if (copy.counts) { out.lifeCents += copy.cents; out.lifeCount++; }
@@ -52,10 +53,10 @@ async function takeCopies(client, { orgId, keptId, mergedId, answers, unseen, by
 
 // The merge's Undo, after both people and every moved row are back. `u` is donor_merges.gift_undo. The parts first, since
 // a copy coming back may put one of its own drafts back too.
-async function putBack(client, orgId, u) {
+async function putBack(client, orgId, u, who) {
   if (!u) return;
   await PARTS.unmerged(client, { orgId, undo: u.parts });
-  for (const s of (u.removed || []).slice().reverse()) await GDU.putBack(db(client), orgId, s);
+  for (const s of (u.removed || []).slice().reverse()) await GDU.putBack(db(client), orgId, s, who, client);
 }
 
 // The audit row's own words for a merge (middleware/auditTrail.js writes it). The row is the kept person's, by id; the log

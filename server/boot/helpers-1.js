@@ -505,11 +505,15 @@ async function recordGift(o) {
     armedJourneys: o.armed && o.armed.journeys ? [...o.armed.journeys] : null,
   }, { donorIds: [o.donorId], ready: false, actor: actorId ? { id: actorId, name: actorName } : null });
   const n = cols.length;
+  // SIGNALS-1: and its signal, in the same statement (server/core/signals.js).
+  const sig = require("../core/signals").statement(orgId, { personId: o.donorId, kind: "gift.recorded", sourceId: giftId, importId: o.importId || null,
+    facts: { cents: Math.round(amount * 100), date: orgTime.civilOf(date) || null, fundId, refundOf: o.refundOf || null } }, { id: actorId || ev.by, name: actorName || ev.byName }, { from: "g", n: n + 7 });
   const inserted = await query(
-    `WITH g AS (INSERT INTO gifts (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")}) ${conflict} RETURNING id)
+    `WITH g AS (INSERT INTO gifts (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")}) ${conflict} RETURNING id),
+          told AS (${sig.sql})
      INSERT INTO events_outbox (id, org_id, type, payload, donor_ids, ready, created_by, created_by_name)
      SELECT $${n + 1}, $${n + 2}, $${n + 3}, $${n + 4}::jsonb, $${n + 5}::text[], FALSE, $${n + 6}, $${n + 7} FROM g RETURNING id`,
-    [...vals, ev.id, ev.orgId, ev.type, ev.payload, ev.donorIds, ev.by, ev.byName]);
+    [...vals, ev.id, ev.orgId, ev.type, ev.payload, ev.donorIds, ev.by, ev.byName, ...sig.params]);
   if (!inserted.length) return { gift: null, duplicate: true };
   // A test proves the event survives the process dying right here (JOBS-1).
   if (testMode() && process.env.JOBS_TEST_CRASH_AFTER_OUTBOX === "1") process.exit(86);

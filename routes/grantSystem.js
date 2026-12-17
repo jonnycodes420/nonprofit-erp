@@ -18,6 +18,7 @@
 // Every write is recorded by the one audit write; nothing here writes one.
 "use strict";
 const express = require("express");
+const SIG = require("../server/core/signals");   // SIGNALS-1
 const TL = require("../server/donors/timelineLine");   // WIRE-1 rule 2: grant moves land on the funder
 
 const routers = { r0: express.Router() };
@@ -255,8 +256,9 @@ app.patch("/grants/:id/stage", requireAuth, checkWriteAccess, wrap(async (req, r
   if (req.body?.awardedAt !== undefined && G.AWARDED_STATUS_KEYS.includes(status)) awardedAt = req.body.awardedAt || awardedAt;   // Undo puts the first stamp back
   const closedOn = status === "closed" ? (g.closed_on || today) : null;
   req.audit = { ...(req.audit || {}), before: { status: prev }, after: { status } };
-  await run(`UPDATE grants SET status=?, awarded_at=?, decline_reason=?, declined_on=?, closed_on=?, updated_at=NOW() WHERE id=? AND org_id=?`,
+  await SIG.together(async () => { await run(`UPDATE grants SET status=?, awarded_at=?, decline_reason=?, declined_on=?, closed_on=?, updated_at=NOW() WHERE id=? AND org_id=?`,
     [status, awardedAt, declineReason, declinedOn, closedOn, g.id, orgId]);
+    if (awardedAt) await SIG.tell(orgId, "grant.awarded", g.id, actor(req)); });   // SIGNALS-1
   // WIRE-1: the move is on the funder's own timeline, when the grant has one.
   if (g.funder_donor_id && status !== prev) {
     const [u] = await query("SELECT name FROM users WHERE id=? AND org_id=?", [req.user.userId, orgId]).catch(() => []);

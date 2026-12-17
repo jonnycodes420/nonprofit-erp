@@ -8,6 +8,7 @@
 // eslint-disable-next-line no-var, no-global-assign
 var __dirname = require("path").join(__dirname, "..", "..");   // server.js's folder, as the moved code expects
 const __boot = require("./share");
+const SIG = require("../core/signals");   // SIGNALS-1
 const __share = __boot.share;
 let AFTER, AGENT_TRIAL_PLAN_ALLOWANCE, APIC, CAL_FULL_EVERY_MS, CANCEL_LINK_DAYS, CLIENT_SAFE, GMAIL_BASE, GRAPH_BASE, GRAPH_DELTA_FULL_MS, MBF, MONTHS_OVER_BEFORE_NOTE, PLAN_LIMITS, PLAN_PRICE_ENV, PLEDGE_REMINDER_SCHEDULE_DAYS, PRICING, PUSH_AHEAD_DAYS, PUSH_TYPES, RECOVERY_SECRET, SEALED_MAIL, SOFT_BAND_PLANS, SYNC_STALE_MS, TIER_NOTICE_DAYS, _logOutboundEmail, backedOff, billingConfigError, billingModeStatus, billingStripe, billingStripeMode, closePlan, closeThreadStepForContact, crypto, escapeHtml, fetchMailboxAttachments, firstChargeSentence, formatChargeDate, gmailToMessage, graphDeltaStart, graphToMessage, isReminderDue, mailPolicy, mailRefusal, mailboxSyncHealth, newId, orgTime, orgToday, orgTz, orgTzName, planAmountUsd, processUnansweredMail, providerFetch, publicAppUrl, query, resend, run, sendPledgeReminderEmail, syncLockKey, trialReminderEmailHtml, withTryAdvisoryLock;
 __boot.register(c => {
@@ -787,7 +788,7 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
     for (const donorId of decision.donorIds) {
       const intId = newId("int");
       const sealedCols = SEALED_MAIL.sealedEmailColumns(orgId, intId, note, decision.body);
-      await run(
+      await SIG.together(async () => { await run(
         `INSERT INTO interactions (id, org_id, donor_id, type, note, body_sealed, body_key_id, date, created_at, created_by, logged_by_name, metadata)
          VALUES (?,?,?,'email',?,?,?,?,?,?,?,?)`,
         [intId, orgId, donorId, sealedCols.note, sealedCols.body_sealed, sealedCols.body_key_id, decision.date,
@@ -802,6 +803,7 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
                           ...(screened.held ? { held_back: "health" } : {}),
                           ...(screened.metadataOnly ? { metadata_only: true } : {}),
                           logged_by: userId })]);
+        await SIG.tell(orgId, "mail.synced", intId, { id: actorId, name: staffName }); });   // SIGNALS-1
       if (screened.held) await CLIENT_SAFE.recordHold(orgId, { donorIds: [donorId], interactionId: intId, source: "mailbox", actorId });
       logged++;
       // A CONVERSATION IS A TOUCH, AND NOTHING MORE. It can close a Thread
@@ -942,7 +944,7 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
     seen.add(String(ev.id));
     // A person a human linked (or a visit booked in Steward) stays linked:
     // the sync never overwrites who a meeting is with once somebody said.
-    const [row] = await query(
+    const [row] = await SIG.together(async () => { const ins = await query(
       `INSERT INTO calendar_events (id,org_id,owner_user_id,provider,provider_event_id,title,starts_at,ends_at,location,person_ids,
                                     candidate_ids,matched_by,created_by,created_by_name)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -958,6 +960,7 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
        RETURNING id`,
       [newId("cal"), orgId, userId, providerKey, String(ev.id), r.title, r.startsAt, r.endsAt,
        r.location, r.personIds, r.candidateIds || [], r.matchedBy || null, actorId, "Calendar sync"]);
+      await SIG.tell(orgId, "mail.synced", ins.map(x => x.id), { id: actorId, name: "Calendar sync" }); return ins; });   // SIGNALS-1
     kept++;
     // FIX-33 Part 3: a meeting with somebody on file changes their record,
     // and a moved one moves what it changed.

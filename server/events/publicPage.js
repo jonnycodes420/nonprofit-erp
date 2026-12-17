@@ -355,15 +355,17 @@ app.post("/e/:slug/register", donateLimiter, express.urlencoded({ extended: fals
   // the office confirms it, and that is the one writer that turns a
   // registration into a gift with its deductible split.
   const attId = newId("att");
-  await run(
+  const PAGE = { id: "system:event-registration", name: "The registration page" }, { wrote: GUESTS } = require("../core/signals");   // SIGNALS-1
+  await GUESTS(e.org_id, "event.registered", PAGE, () => query(
     `INSERT INTO event_attendees (id,event_id,org_id,donor_id,name,email,status,level_id,quantity,dietary,source,notes)
      VALUES (?,?,?,?,?,?,'registered',?,?,?,'public',?)
      ON CONFLICT (event_id, donor_id) DO UPDATE SET
        level_id=EXCLUDED.level_id, quantity=EXCLUDED.quantity, dietary=COALESCE(EXCLUDED.dietary, event_attendees.dietary),
-       status=CASE WHEN event_attendees.status='cancelled' THEN 'registered' ELSE event_attendees.status END`,
+       status=CASE WHEN event_attendees.status='cancelled' THEN 'registered' ELSE event_attendees.status END
+     RETURNING id`,
     [attId, e.id, e.org_id, donorId, name, email, level.id, level.kind === "ticket" ? qty : 1,
      String(req.body?.dietary || "").trim().slice(0, 200) || null,
-     `From the registration page. ${level.name}.`]);
+     `From the registration page. ${level.name}.`]));
   // WIRE-1: the request is on the person's timeline, once per registration.
   const [attRow] = await query("SELECT id FROM event_attendees WHERE event_id=? AND donor_id=? AND org_id=?", [e.id, donorId, e.org_id]);
   await logEventRegistered(e.org_id, { id: attRow?.id || attId, donor_id: donorId }, e,
@@ -376,10 +378,10 @@ app.post("/e/:slug/register", donateLimiter, express.urlencoded({ extended: fals
     if (g.toLowerCase() === name.toLowerCase()) continue;
     // JOURNEYS-4 — the guest is a person record of their own.
     const gid = await PM.findOrCreateGuest(e.org_id, g, { id: "system:event-registration", name: "The registration page" }).catch(() => null);
-    await run(
+    await GUESTS(e.org_id, "event.registered", PAGE, () => query(
       `INSERT INTO event_attendees (id,event_id,org_id,donor_id,name,status,level_id,quantity,source,guest_of,notes)
-       VALUES (?,?,?,?,?,'registered',?,0,'public',?,?) ON CONFLICT (event_id, donor_id) DO NOTHING`,
-      [newId("att"), e.id, e.org_id, gid, g.slice(0, 200), level.id, attId, `Guest of ${name}.`]).catch(() => {});
+       VALUES (?,?,?,?,?,'registered',?,0,'public',?,?) ON CONFLICT (event_id, donor_id) DO NOTHING RETURNING id`,
+      [newId("att"), e.id, e.org_id, gid, g.slice(0, 200), level.id, attId, `Guest of ${name}.`])).catch(() => {});
   }
 
   const deductible = (Number(level.price) - Number(level.fmv)) * (level.kind === "ticket" ? qty : 1);

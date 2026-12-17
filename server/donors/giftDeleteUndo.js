@@ -124,9 +124,10 @@ async function reopenWhatItStopped(db, orgId, s) {
 
 // Every row a removed gift took with it, back as the snapshot has it (the delete's Undo here, a merge's Undo in
 // server/dataHealth/mergeGifts.js). Answers how many next steps stayed closed because a newer one is open.
-async function putBack(db, orgId, s) {
+async function putBack(db, orgId, s, who, client) {
   const giftId = s.gift.id;
   await db.run("INSERT INTO gifts SELECT * FROM jsonb_populate_record(NULL::gifts, ?::jsonb)", [JSON.stringify(s.gift)]);
+  await require("./giftSignals").changed(orgId, "restored", null, s.gift, who, { on: client });   // SIGNALS-1
   for (const row of s.ledger || []) await db.run("INSERT INTO fin_transactions SELECT * FROM jsonb_populate_record(NULL::fin_transactions, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify(row)]);
   for (const c of s.cascade || []) {
     if (!IDENT.test(c.table)) continue;
@@ -172,7 +173,7 @@ function mount(app, ctx) {
         const [d] = await db.query("SELECT deleted_at FROM donors WHERE id = ? AND org_id = ?", [s.gift.donor_id, orgId]);
         if (!d || d.deleted_at) return { status: 409, body: { error: "donor_gone", sentence: "The person this gift was from is in the trash. Restore them first." } };
       }
-      const keptThreads = await putBack(db, orgId, s);
+      const keptThreads = await putBack(db, orgId, s, who, client);
       await WE.finish(db, orgId, KIND, giftId, who, "Undo");
       const kept = [keptThreads ? "A newer next step is open, so the one this gift started stays closed." : "",
         s.guestListChanged ? "The guest list stays as it is." : ""].filter(Boolean).join(" ");

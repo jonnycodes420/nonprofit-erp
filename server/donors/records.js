@@ -635,6 +635,8 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
       const assetIds = [...new Set(JSON.stringify(data || {}).match(/pa_[a-f0-9]{24}/g) || [])];
       if (assetIds.length) await runTx(client, "UPDATE portal_assets SET deleted_at = NULL WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NOT NULL", [req.user.orgId, assetIds]);
       await runTx(client, "UPDATE deleted_records SET restored_at = NOW() WHERE id = ?", [t.id]);
+      const told = { pledges: "pledge.made", interactions: "touch.logged" }[t.table_name];   // SIGNALS-1: back, so its signal is too
+      if (told) await require("../core/signals").tell(req.user.orgId, told, t.record_id, actor(req), { on: client });
     });
   } catch (e) {
     if (e.code === "23505") return res.status(409).json({ error: "conflict", sentence: "It could not come back, because something now stands in its place (an open next step, most likely)." });
@@ -714,7 +716,7 @@ app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(
   req.audit.before({ erased: true }); req.audit.after({ erased: true });
   req.audit.entity("person", req.params.id, "A person (details erased)");
   req.audit.action("erased a person at their request");
-  const out = await PD.erasePerson(req.user.orgId, req.params.id);
+  const out = await PD.erasePerson(req.user.orgId, req.params.id, actor(req));
   if (!out) return res.status(404).json({ error: "Not found" });
   res.json({ ok: true, sentence: "Erased. Their gifts stay as anonymous gifts, so every total still matches. Nothing else about them is left." });
 }));

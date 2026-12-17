@@ -88,7 +88,8 @@
     "shared/help/": "atlas",
     "shared/importShape/": "imports",
     "shared/numbers/": "core",
-    "shared/sheetRead/": "imports"
+    "shared/sheetRead/": "imports",
+    "server/core/": "core"
   },
   "files": {
     "core": [
@@ -244,6 +245,7 @@
       "client/src/lib/portfolioRoutes.js",
       "client/src/lib/profileFiles.js",
       "client/src/lib/profileReads.js",
+      "client/src/lib/profileAnchor.js",
       "client/src/lib/profileRefresh.js",
       "client/src/lib/recentUndo.js",
       "client/src/lib/redactEvent.js",
@@ -366,6 +368,7 @@
       "shared/included.json",
       "shared/institutional.js",
       "shared/itemLinks.js",
+      "shared/signalLines.js",
       "shared/lapseWords.js",
       "shared/legalEntity.js",
       "shared/lifetimeShare.js",
@@ -1042,6 +1045,7 @@
       "org_yearly_events",
       "orgs",
       "password_reset_tokens",
+      "person_signals",
       "portal_assets",
       "privacy_holds",
       "process_heartbeats",
@@ -1369,7 +1373,8 @@
     "server/figures/index.js": "the one index of every figure source",
     "client/src/App.jsx": "the shell: draws each product's tab",
     "client/src/main.jsx": "the client's routes",
-    "client/src/lib/tabRegistry.js": "the list of tabs"
+    "client/src/lib/tabRegistry.js": "the list of tabs",
+    "server/boot/signalReaders.js": "loads each product's signal readers"
   },
   "movesTo": {
     "server/mail/sendGate.js": "core",
@@ -2618,6 +2623,7 @@
       "lib/scale5Idle.js",
       "lib/screens1Parts.jsx",
       "lib/shardResults.js",
+      "lib/signalsRefused.js",
       "lib/smokeProduct.js",
       "lib/squareHostStub.js",
       "lib/stale2Profile.js",
@@ -2721,6 +2727,7 @@
       "shard.sh",
       "sheets1-import.test.js",
       "signal1-gate.test.js",
+      "signals1.test.js",
       "smoke-walk.test.js",
       "stale1.test.js",
       "stale2.test.js",
@@ -2934,6 +2941,7 @@
     "sends3": "atlas money outreach programs",
     "session-privilege": "programs",
     "sheets1-import": "imports programs",
+    "signals1": "atlas imports outreach programs",
     "stale1": "imports outreach programs",
     "stale2": "atlas imports money outreach programs",
     "status1-on-time": "atlas imports money outreach programs",

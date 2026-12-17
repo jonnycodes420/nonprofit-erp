@@ -25,6 +25,7 @@
 "use strict";
 
 const WE = require("../effects/writeEffects");
+const GSIG = require("../donors/giftSignals");   // SIGNALS-1
 const { AWAITING } = require("../../shared/numbers/thanks");
 const { usd: GT_USD } = require("../../shared/numbers/giftText");
 const { NET_AMOUNT } = require("../../shared/numbers/refunds");
@@ -108,9 +109,9 @@ async function afterDone(db, { orgId, task = null, threadId = null, answer, who,
       const [g] = await db.query("SELECT * FROM gifts WHERE id=? AND org_id=?", [x.id, orgId]);
       if (!g) continue;
       await WE.record(db, parent, { kind: "gift_thanked", table: "gifts", rowId: g.id, before: GIFT_BEFORE(g) });
-      await db.run(`UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()),
+      await GSIG.thanked(orgId, g.id, { id: who.id, name: signed }, () => db.run(`UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()),
                       acknowledged_by=COALESCE(acknowledged_by, ?), acknowledged_by_name=COALESCE(acknowledged_by_name, ?) WHERE id=? AND org_id=?`,
-        [who.id, signed, g.id, orgId]);
+        [who.id, signed, g.id, orgId]));
       thanked++;
     }
   }

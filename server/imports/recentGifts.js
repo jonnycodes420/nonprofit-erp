@@ -158,7 +158,10 @@ async function runRecentWork(orgId, runId, job) {
   if (left.length || job.cancelled) return;   // another chunk arrived; the loop runs again
   // Done, then the readout, then finished: the screen reads "done" only once
   // finished_at is set, so it never shows a finished run without its readout.
-  await run(`UPDATE import_recent_jobs SET status='done', finished_at=NULL WHERE import_id=? AND status='running'`, [runId]);
+  await require("../core/signals").together(async () => {   // SIGNALS-1
+    await run(`UPDATE import_recent_jobs SET status='done', finished_at=NULL WHERE import_id=? AND status='running'`, [runId]);
+    await require("../core/importSignals").landed(orgId, runId, { id: jr.created_by || "system:import", name: jr.created_by_name || null });
+  });
   await writeImportReadoutOnce(orgId, runId).catch(e => console.error("[readout] import job:", e.message));
   await run(`UPDATE import_recent_jobs SET finished_at=NOW() WHERE import_id=? AND status='done'`, [runId]);
 }

@@ -8,6 +8,8 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
+const SIG = require("../core/signals");   // SIGNALS-1
+const GSIG = require("./giftSignals");   // SIGNALS-1
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-11 Part 1 — the audit log's own vocabulary (the sentence a row reads as).
 // The WRITING of a row happens in middleware/auditTrail.js and nowhere else.
@@ -417,13 +419,13 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // editors — a P1 coherence race, not P0 single-user corruption.
   const fundMoved = fund_id !== undefined && (fund_id || null) !== (g.fund_id || null);   // MONEY-5 item 5
   const rows = await withAdvisoryLock(`gift:${req.params.id}`, async () => {
-    await run(
+    await SIG.together(async () => { const [now] = await query(
       `UPDATE gifts SET amount=?,date=?,type=?,campaign=?,campaign_id=?,event_id=?,notes=?,fund_id=?,payment_method=?,
               ${require("./giftThankedBox").THANKED_BOX_SET},   -- THANKS-1: the "Thanked" box is the thank-you clock
               scheduled_on=?,   -- TRUTH-6: a date moved after today makes it scheduled; one moved to today or before, a gift
               property_description=?, stock_shares=?, stock_ticker=?,   -- RECEIPTS-1
               appeal_id=?, giving_page_id=?, peer_fundraiser_id=?, anonymous=?   -- GIFTS-3
-        WHERE id=? AND org_id=?`,
+        WHERE id=? AND org_id=? RETURNING *`,
       [newAmt, newDate, type||g.type, newCampaign, newCampaignId, newEventId,
        notes!==undefined?notes:g.notes, fund_id!==undefined?fund_id:g.fund_id,
        payment_method!==undefined?payment_method:g.payment_method,
@@ -436,6 +438,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
        G.anonymous !== undefined ? G.anonymous : g.anonymous === true,
        req.params.id, req.user.orgId]
     );
+    if (now) await GSIG.changed(req.user.orgId, "edited", g, now, actor(req));   // SIGNALS-1: the edit and what it tells, one transaction
+    if (now && thanked === true) await SIG.tell(req.user.orgId, "thanks.sent", now.id, actor(req)); });
     await require("./giftConfirm").afterAmountEdit({ query, run }, { orgId: req.user.orgId, g, newCents: Math.round(newAmt * 100), answers: GA.answersOf(req.body) });   // HONEST-16
     // NUMBERS-1: a soft credit follows the gift's new amount.
     for (const sql of require("./donorSummary").SOFT_CREDIT_RESIZE) await run(sql, [req.params.id, req.user.orgId]);
@@ -588,6 +592,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     const guest = await require("../events/registrationEffects").reverseForGift(_fx, req.user.orgId, req.params.id, actor(req));   // UNDO-1 item 5
     await runTx(client, GDU.TIMELINE_SQL, [req.user.orgId, req.params.id]);   // POLISH-13 item 2: its own timeline line goes with it
     await runTx(client, "DELETE FROM gifts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+    await GSIG.changed(req.user.orgId, "deleted", g, null, actor(req), { on: client });   // SIGNALS-1
     const [_dn] = g.donor_id ? await _fx.query("SELECT name FROM donors WHERE id=? AND org_id=?", [g.donor_id, req.user.orgId]) : [];
     removedLine = await GDU.recordDelete(_fx, { orgId: req.user.orgId, g, donorName: _dn && _dn.name, snap, who: actor(req),
       cancelled: require("./giftThanks").cancelledWords(voidedTaskCount, stoppedJourneys), withRefunds: refundsRemoved > 0,
@@ -911,7 +916,7 @@ app.put("/pledges/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
     catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
   }
 
-  await run(
+  await SIG.together(async () => { await run(
     `UPDATE pledges SET amount=?, due_date=?, notes=?, status=?, campaign_id=?,
        next_reminder_at = CASE WHEN ? THEN NULL ELSE next_reminder_at END,
        updated_at=NOW()
@@ -926,6 +931,8 @@ app.put("/pledges/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
       req.params.id, req.user.orgId,
     ]
   );
+  // SIGNALS-1: a promise whose amount, day or standing moved
+  await GSIG.pledgeChanged(req.user.orgId, p, { amount: pledgeNewAmt, due_date: dueDate || p.due_date, status: newStatus }, actor(req)); });
   // FIX-14 Part 2b — "Edited by, when", only when something a person typed moved.
   if (!auditTrailMod.sameValue(p.amount, pledgeNewAmt) || !auditTrailMod.sameValue(p.due_date, dueDate || p.due_date)
       || (notes !== undefined && !auditTrailMod.sameValue(p.notes, notes)) || newStatus !== p.status || newCampaignId !== p.campaign_id) {

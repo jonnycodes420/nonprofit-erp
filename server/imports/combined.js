@@ -934,6 +934,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
          RETURNING id`,
         giftParams
       );
+      await require("../core/signals").tell(orgId, "gift.recorded", kept.map(r => r.id), actor(req), { on: txc });   // SIGNALS-1
       const intParams = [], intTuples = [], ftParams = [], ftTuples = [];
       for (const r of kept) {
         const g = rowByGid.get(r.id);

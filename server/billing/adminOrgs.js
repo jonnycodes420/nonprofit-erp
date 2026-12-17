@@ -774,6 +774,7 @@ app.delete("/admin/orgs/:id", requireAuth, requireSuperAdmin, wrap(async (req, r
   await run("DELETE FROM receipts WHERE org_id=?", [orgId]).catch(() => {});
   await run("DELETE FROM payment_recovery_events WHERE org_id=?", [orgId]).catch(() => {});
   await run("DELETE FROM recurring_subscriptions WHERE org_id=?", [orgId]).catch(() => {});
+  await run("DELETE FROM person_signals WHERE org_id=?", [orgId]).catch(() => {});   // SIGNALS-1
   await run("DELETE FROM interactions WHERE org_id=?", [orgId]).catch(() => {});
   await run("DELETE FROM gifts WHERE org_id=?", [orgId]).catch(() => {});
   await run("DELETE FROM donors WHERE org_id=?", [orgId]).catch(() => {});

@@ -30,6 +30,7 @@ const M = require("../money/cents");
 const { query, run, withTransaction, withAdvisoryLock, queryTx, runTx } = require("../../db");
 const { SOFT_CREDIT_RESIZE } = require("../donors/donorSummary");
 const { newId } = require("../shared/newId");
+const GSIG = require("../donors/giftSignals");   // SIGNALS-1
 
 const AS_TYPE = { tickets: "ticket", ticket: "ticket", raffle: "ticket", auction: "purchase", purchase: "purchase", reimbursement: "reimbursement", refund: "reimbursement" };
 const TYPE_WORD = { purchase: "a purchase", ticket: "tickets", reimbursement: "a reimbursement" };
@@ -82,6 +83,7 @@ async function decide(orgId, a, g, b = {}) {
                              created_by_name=EXCLUDED.created_by_name, created_at=NOW()`,
         [orgId, giftId, type, finId, stamp ? JSON.stringify(stamp) : null, g.donor_id, batchId, a.id, a.name, giftId, orgId]);
       await runTx(client, "DELETE FROM gifts WHERE id=? AND org_id=?", [giftId, orgId]);
+      await GSIG.changed(orgId, "deleted", g, null, a, { on: client });
     });
   } catch (e) {
     if (e.code === "23503") return out(409, { error: "attached", sentence: "Something else in Steward points at this gift, so it is changed from the gift itself. Open it from the person's profile." });
@@ -143,6 +145,7 @@ async function partlyAGift(orgId, a, g, b) {
       [orgId, giftId, type, finId, stamp ? JSON.stringify(stamp) : null, g.donor_id, value, batchId, a.id, a.name, giftId, orgId]);
     await runTx(client, "UPDATE gifts SET amount=?, deductible_amount=?, quid_pro_quo_value=?, quid_pro_quo_desc=? WHERE id=? AND org_id=?",
       [rest, rest, value, received, giftId, orgId]);
+    await GSIG.changed(orgId, "edited", now, { ...now, amount: rest }, a, { on: client });
     // NUMBERS-1: a soft credit follows the gift's new amount (as PUT /gifts/:id)
     for (const sql of SOFT_CREDIT_RESIZE) await client.query(sql, [giftId, orgId]);
     // BUILD-43: the gift's ledger stamp moves with it (as PUT /gifts/:id)
@@ -161,7 +164,7 @@ async function partlyAGift(orgId, a, g, b) {
 // Undo a Partly: the gift's amount and its goods-or-services columns go back
 // to what they were, its soft credits and ledger stamp follow, the revenue
 // line goes. A receipt issued since names the gift part, so it is voided first.
-async function undoPartly(orgId, r) {
+async function undoPartly(orgId, r, who) {
   const giftId = r.gift_id, was = r.row_data || {};
   const [rc] = await query("SELECT COUNT(*)::int AS n FROM receipts WHERE gift_id=? AND org_id=? AND voided_at IS NULL", [giftId, orgId]);
   if (rc.n) return out(409, { error: "receipt", sentence: "A receipt was issued for the gift part since. Void that receipt first, then undo." });
@@ -172,6 +175,7 @@ async function undoPartly(orgId, r) {
       await runTx(client, `UPDATE gifts t SET amount=(r.row_data->>'amount')::numeric, deductible_amount=(r.row_data->>'deductible_amount')::numeric,
                                   quid_pro_quo_value=(r.row_data->>'quid_pro_quo_value')::numeric, quid_pro_quo_desc=r.row_data->>'quid_pro_quo_desc'
                              FROM insight_reviews r WHERE r.org_id=t.org_id AND r.gift_id=t.id AND t.id=? AND t.org_id=?`, [giftId, orgId]);
+      await GSIG.changed(orgId, "edited", g, { ...g, amount: was.amount }, who, { on: client });
       for (const sql of SOFT_CREDIT_RESIZE) await client.query(sql, [giftId, orgId]);
       if (r.fin_prev) await runTx(client, `UPDATE fin_transactions t SET amount=(r.fin_prev->>'amount')::numeric FROM insight_reviews r
                                            WHERE r.org_id=t.org_id AND r.gift_id=? AND t.id=r.fin_prev->>'id' AND t.org_id=?`, [giftId, orgId]);
@@ -182,13 +186,15 @@ async function undoPartly(orgId, r) {
   return out(200, { ok: true, sentence: "Put back as it was." }, g ? g.donor_id : null, { before: g || null, after: was });
 }
 
-async function undo(orgId, r) {
-  if (r.decision === "partly") return undoPartly(orgId, r);
+// `who`: who pressed Undo.
+async function undo(orgId, r, who) {
+  if (r.decision === "partly") return undoPartly(orgId, r, who);
   const giftId = r.gift_id;
   await withTransaction(async client => {
     if (r.decision === "not_gift" && r.row_data) {
       // back on the person the review now points at (a merge since moves it, dataHealth.js MERGE_REFS)
       await runTx(client, "INSERT INTO gifts SELECT * FROM jsonb_populate_record(NULL::gifts, ?::jsonb)", [JSON.stringify({ ...r.row_data, donor_id: r.donor_id || r.row_data.donor_id })]);
+      await GSIG.changed(orgId, "restored", null, { ...r.row_data, donor_id: r.donor_id || r.row_data.donor_id }, who, { on: client });
       if (r.fin_prev) {
         const f = r.fin_prev;
         await runTx(client, "UPDATE fin_transactions SET gift_id=?, account_id=?, description=?, donor_id=?, source=? WHERE id=? AND org_id=?",

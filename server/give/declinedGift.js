@@ -29,6 +29,7 @@
 "use strict";
 const { query, run, withAdvisoryLock } = require("../../db");
 const { newId } = require("../shared/newId");
+const SIG = require("../core/signals");   // SIGNALS-1
 const M = require("../../middleware/auditTrail");
 const TL = require("../donors/timelineLine");
 const { orgToday, formatCivil } = require("../../shared/numbers/orgTime");
@@ -140,9 +141,10 @@ async function recordDeclinedAttempt(event, deps = {}) {
                  VALUES (?,?,?,?,?,?,?,'incomplete',1,NOW(),NOW(),?) ON CONFLICT (stripe_subscription_id) DO NOTHING`,
         [planId, org.id, person.id, `declined_${pi.id}`, pi.customer || null, amount, interval, md.fund_id || null]);
     }
-    await run(`UPDATE gift_starts SET declined_at=NOW(), decline_reason=?, decline_count=1, decline_event_id=?, payment_intent_id=?,
+    await SIG.together(async () => { await run(`UPDATE gift_starts SET declined_at=NOW(), decline_reason=?, decline_count=1, decline_event_id=?, payment_intent_id=?,
                                       donor_id=?, declined_plan_id=? WHERE id=?`,
       [reason, event.id, pi.id, person.id, planId, start.id]);
+      await SIG.tell(org.id, "recurring.failed", start.id, ACTOR, { key: event.id }); });   // Stripe telling it again is the same one
 
     const dateWords = formatCivil(today);
     const [owner] = await query("SELECT assigned_to, assigned_to_name FROM donors WHERE id=?", [person.id]);

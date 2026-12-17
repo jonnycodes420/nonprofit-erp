@@ -308,7 +308,7 @@ app.post("/insights/review/:giftId/undo", requireAuth, checkWriteAccess, wrap(as
   const orgId = req.user.orgId, giftId = String(req.params.giftId);
   const [row] = await query("SELECT * FROM insight_reviews WHERE org_id=? AND gift_id=?", [orgId, giftId]);
   if (!row) return res.status(404).json({ error: "Not found" });
-  const r = await DECIDE.undo(orgId, row);
+  const r = await DECIDE.undo(orgId, row, actor(req));
   if (r.status === 200 && r.donorId) await moved(orgId, r.donorId);
   if (r.audit && req.audit) { req.audit.entity("gift", giftId); if (r.audit.before) req.audit.before(r.audit.before); req.audit.after(r.audit.after); }
   res.status(r.status).json(r.body);

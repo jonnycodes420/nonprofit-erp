@@ -321,6 +321,7 @@ app.put("/grants/:id/award", requireAuth, requireCrm, checkWriteAccess, wrap(asy
     [toDollars(awardedCents), pledgeId,
      req.body.restriction || null, req.body.restrictedFrom || null, req.body.restrictedUntil || null,
      g.id, orgId]);
+  await require("../core/signals").tell(orgId, "grant.awarded", g.id, actor(req));   // SIGNALS-1
   return null;
   });
   if (refused) return res.status(refused.status).json(refused.body);
@@ -1024,6 +1025,7 @@ app.post("/grants/import", requireAuth, requireCrm, checkWriteAccess, wrap(async
       if (GS.AWARDED_STATUS_KEYS.includes(g.status)) {
         await trun("UPDATE grants SET awarded_at=COALESCE(awarded_at, ?::date::timestamptz, NOW()) WHERE id=? AND org_id=?",
           [g.decidedOn || null, id, orgId]);
+        await require("../core/signals").tell(orgId, "grant.awarded", id, { id: who.id, name: byName }, { on: client });   // SIGNALS-1
       }
       // The report the file says is due becomes the grant's report_due
       // deadline, so it reaches Home, the calendar and the grant's timeline.

@@ -19,6 +19,7 @@
 // deceased" reopens it; journeys already ended stay ended, and it says so.
 "use strict";
 const express = require("express");
+const SIG = require("../core/signals");   // SIGNALS-1
 const { newId } = require("../shared/newId");
 const TP = require("../thanks/thankPair");   // MONEY-3 item 6: a thank-you's task and its draft move together
 
@@ -196,6 +197,7 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
       [markId, orgId, donorId, died.value, d.deceased_date || null, JSON.stringify(askTaskIds), JSON.stringify(closedThreads.map(t => t.id)),
         JSON.stringify(planIds), JSON.stringify(enr.map(e => e.id)), memorialId, JSON.stringify(retiredDraftIds),
         beforeAuto ? JSON.stringify(beforeAuto) : null, who.id, who.name]);
+    await SIG.signal(donorId, "person.deceased", { deceased: true, date: today }, who, { orgId, sourceId: markId, on: client });
     return { markId, planIds, enrollmentIds: enr.map(e => e.id), askTaskIds, closedThreads, memorialId, retiredDraftIds, autoNever: !!beforeAuto && !beforeAuto.auto_email_never };
   });
 
@@ -253,6 +255,7 @@ async function unmarkDeceased(orgId, donorId, who, req = null) {
           WHERE id = ? AND org_id = ? AND auto_email_never = true`, [ba.auto_email === true, who.id, who.name, donorId, orgId]);
       await runTx(client, `UPDATE deceased_marks SET undone_at = NOW(), undone_by = ?, undone_by_name = ? WHERE id = ?`, [who.id, who.name, mark.id]);
     }
+    await SIG.signal(donorId, "person.deceased", { deceased: false }, who, { orgId, sourceId: mark ? mark.id : null, key: `off:${mark ? mark.id : newId("dmark")}`, on: client });
     return { reopened, threadsBack, ended, drafts };
   });
   if (req && req.audit) { req.audit.after({ deceased: false }); req.audit.summary(`Undid marking ${d.name} deceased.`, out); }

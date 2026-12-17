@@ -594,7 +594,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     rowsSetAside: plan.counts.notAGift, rowsErrored: 0,
     dollarsIn: money.toDollars(plan.totals.slipCents || 0), dollarsCreated: money.toDollars(created.giftCents),
   };
-  await run(
+  await require("../core/signals").together(async () => { await run(   // SIGNALS-1
     `INSERT INTO imports (id,org_id,name,source_filename,shape,started_at,rows_in,gifts_created,donors_created,
                           donors_merged,rows_set_aside,rows_errored,dollars_in,dollars_created,
                           actor_user_id,actor_user_name,summary_json)
@@ -603,6 +603,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
      plan.counts.total, created.gifts, created.donors, 0, plan.counts.notAGift, 0,
      money.toDollars(plan.totals.slipCents || 0), money.toDollars(created.giftCents),
      actorInfo.id, actorInfo.name, JSON.stringify(summary)]);
+    await require("../core/importSignals").landed(orgId, importId2, actorInfo); });
   require("../../routes/dataHealth").afterImport(orgId, importId2);   // CLEAN-1
 
   // THE ARITHMETIC, READ BACK FROM THE DATABASE. The plan is a promise; this is
@@ -846,7 +847,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
     const keptRows = [];
     {
       const bres = await withSavepoint(txc, `hbatch_${bi}`, async () => {
-        const client = txc;
+        const client = txc, keptIds = [];
         for (const g of batch) {
           const id = importId("g_");
           // F-4: external-ID rows are cross-run idempotent at the DB — a
@@ -860,7 +861,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
              g.paymentMethod, runId, actor(req).id, actor(req).name, eventIdOf(g.campaign)]
           );
           if (!kept.length) { g._conflicted = true; continue; }
-          keptInBatch++; keptRows.push(g);
+          keptInBatch++; keptRows.push(g); keptIds.push(kept[0].id);
           // BUILD-88a A.1 — linked, not copied (see /donors/import-combined).
           await runTx(client,
             "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,gift_id) VALUES (?,?,?,?,?,?,?,?,?)",
@@ -877,6 +878,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
           // minute. The gift rows are untouched; Reports still show every dollar,
           // and Finance's unledgered-giving explainer (BUILD-26 B1) says so.
         }
+        await require("../core/signals").tell(orgId, "gift.recorded", keptIds, actor(req), { on: client });   // SIGNALS-1
         // One bulk INSERT for all FY fin_transactions in this batch — same tx as gifts
         if (ftTuples.length) {
           await runTx(client,

@@ -8,6 +8,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
+const GSIG = require("../donors/giftSignals");   // SIGNALS-1
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
@@ -178,7 +179,7 @@ app.post("/thank-yous/:id/sent", requireAuth, checkWriteAccess, wrap(async (req,
     const [dn] = await query("SELECT name FROM donors WHERE id=? AND org_id=?", [d.donor_id, orgId]);
     req.audit.summary(TYB.auditWords(1, dn && dn.name), { count: 1 });
   }
-  await run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [dayIds, orgId]);
+  await GSIG.thanked(orgId, dayIds, { id: act.id, name: actorName }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [dayIds, orgId]));
   // The thread cycle: a thank-you thread this closes closes as an OUTCOME.
   const closed = await query(
     `UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=?
@@ -260,7 +261,8 @@ app.post("/thank-yous/mark-all-sent", requireAuth, checkWriteAccess, wrap(async 
        VALUES (?,?,?,?,?,?,?,?,?,?)`,
       [newId("int"), orgId, full.donor_id, "stewardship", "Thank-you sent.", today, act.id, actorNameAll,
        full.gift_id, JSON.stringify({ via: "thank_you_queue_all", draftId: d.id, previousGifts })]);
-    await run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [require("./draftGifts").giftIdsOf(full), orgId]);   // ONE-MOVE-1: the day's gifts
+    const fullIds = require("./draftGifts").giftIdsOf(full);
+    await GSIG.thanked(orgId, fullIds, { id: act.id, name: actorNameAll }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [fullIds, orgId]));   // ONE-MOVE-1: the day's gifts
     marked++;
   }
   await run("UPDATE thank_you_drafts SET sent_at=NOW(), sent_batch_id=?, sent_by=? WHERE org_id=? AND id = ANY(?) AND sent_at IS NULL AND skipped_at IS NULL", [batchId, req.user.userId, orgId, open.map(d => d.id)]);
@@ -460,11 +462,11 @@ app.post("/acknowledgments/mark", requireAuth, checkWriteAccess, wrap(async (req
   // name is the login email, which is an audit stamp, not a signature.
   const [u] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
   const who = u?.name || actor(req).name;
-  const rows = await query(
+  const rows = await GSIG.thanked(req.user.orgId, ids, { id: actor(req).id, name: who }, () => query(
     `UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()),
                       acknowledged_by=COALESCE(acknowledged_by, ?), acknowledged_by_name=COALESCE(acknowledged_by_name, ?),
                       acknowledged_via=COALESCE(acknowledged_via, ?)
-      WHERE org_id=? AND id = ANY(?) RETURNING id`, [actor(req).id, who, via, req.user.orgId, ids]);
+      WHERE org_id=? AND id = ANY(?) RETURNING id`, [actor(req).id, who, via, req.user.orgId, ids]));
   // The drafted thank-you (88b) for these gifts is done too; leaving it in the
   // queue would ask her to thank somebody twice.
   await run("UPDATE thank_you_drafts SET sent_at=COALESCE(sent_at, NOW()) WHERE org_id=? AND (gift_id = ANY(?) OR also_gift_ids && ?::text[]) AND sent_at IS NULL AND skipped_at IS NULL", [req.user.orgId, ids, ids]).catch(() => {});

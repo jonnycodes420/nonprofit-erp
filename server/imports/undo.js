@@ -226,6 +226,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     await keep();
   }
   await step("removing the rest of the file");
+  await require("../core/signals").dropImport(orgId, id);   // SIGNALS-1: what it told goes with what it wrote
   await require("../connections/sameGiftFile").undoQuestions(query, orgId, id);   // CONNECT-5: what it asked and nobody answered
   // The not-a-gift payments the deposit recorded, and the people it created —
   // a person created by a reversed deposit has no gift and no history, so

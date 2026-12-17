@@ -392,13 +392,13 @@ async function registerForEvent({ orgId, event, level, donorId, qty, paid = true
   // public page. That is the whole of what this build sells.
   if (giftId) await run("UPDATE gifts SET event_id=? WHERE id=? AND org_id=? AND event_id IS NULL", [event.id, giftId, orgId]);
   const recognition = level.kind === "sponsor" ? EV.recognitionLine({ donorName: donor.name, levelName: level.name, recognition: level.recognition }) : null;
-  const id = newId("att");
+  const id = newId("att"), GUESTS = require("../core/signals").wrote;   // SIGNALS-1
   // UNDO-1 item 5: a person on the list only as invited (or who had declined or
   // cancelled) is CONVERTED: registered, with the places bought. Only a second
   // real purchase adds to the places they already hold. The row as it was is
   // recorded against the gift, so deleting the gift puts it back (REG_FX).
   const [wasRow] = await query("SELECT * FROM event_attendees WHERE event_id=? AND donor_id=? AND org_id=?", [event.id, donorId, orgId]);
-  const rows = await query(
+  const rows = await GUESTS(orgId, "event.registered", who, () => query(
     `INSERT INTO event_attendees (id,event_id,org_id,donor_id,name,email,status,level_id,quantity,registration_gift_id,sponsor_pledge_id,recognition,gift_amount)
      VALUES (?,?,?,?,?,?,'registered',?,?,?,?,?,?)
      ON CONFLICT (event_id, donor_id) DO UPDATE SET
@@ -409,7 +409,7 @@ async function registerForEvent({ orgId, event, level, donorId, qty, paid = true
        recognition=COALESCE(EXCLUDED.recognition, event_attendees.recognition),
        status=CASE WHEN ${REG_FX.CONVERTS_SQL} THEN 'registered' ELSE event_attendees.status END
      RETURNING *`,
-    [id, event.id, orgId, donorId, donor.name, donor.email || "", level.id, split.qty, giftId, pledgeId, recognition, split.totalCents / 100]);
+    [id, event.id, orgId, donorId, donor.name, donor.email || "", level.id, split.qty, giftId, pledgeId, recognition, split.totalCents / 100]));
   const attendee = rows[0];
   if (giftId) await REG_FX.recordRegistration({ query, run }, { orgId, giftId, donorId, attendee, wasRow, who })
     .catch(e => console.error("[event] registration effect:", e.message));
@@ -426,9 +426,9 @@ async function registerForEvent({ orgId, event, level, donorId, qty, paid = true
     if (!g || g.toLowerCase() === String(donor.name || "").toLowerCase()) continue;
     // JOURNEYS-4 — the guest is a person record of their own (personMatch.js).
     const gid = await require("../shared/personMatch").findOrCreateGuest(orgId, String(g), who).catch(() => null);
-    await run(`INSERT INTO event_attendees (id,event_id,org_id,donor_id,name,status,level_id,quantity,source,guest_of,notes)
-               VALUES (?,?,?,?,?,'registered',?,0,'public',?,?) ON CONFLICT (event_id, donor_id) DO NOTHING`,
-      [newId("att"), event.id, orgId, gid, String(g).slice(0, 200), level.id, attendee.id, `Guest of ${donor.name}.`]).catch(() => {});
+    await GUESTS(orgId, "event.registered", who, () => query(`INSERT INTO event_attendees (id,event_id,org_id,donor_id,name,status,level_id,quantity,source,guest_of,notes)
+               VALUES (?,?,?,?,?,'registered',?,0,'public',?,?) ON CONFLICT (event_id, donor_id) DO NOTHING RETURNING id`,
+      [newId("att"), event.id, orgId, gid, String(g).slice(0, 200), level.id, attendee.id, `Guest of ${donor.name}.`])).catch(() => {});
   }
   // EVENTS-2 — the confirmation, sent only when somebody paid on the public
   // page. It is transactional (they were just charged for a seat), and it
@@ -804,8 +804,8 @@ async function processMembershipRenewals(opts = {}) {
                   WHERE org_id=? AND status IN ('active','grace') AND ends_at_term IS TRUE AND expires_on IS NOT NULL AND expires_on < ?`, [today, org.id, today]);
     const g = await query(`UPDATE memberships SET status='grace', status_changed_on=?, updated_at=NOW()
                             WHERE org_id=? AND status='active' AND expires_on IS NOT NULL AND expires_on < ? RETURNING id`, [today, org.id, today]);
-    const l = await query(`UPDATE memberships SET status='lapsed', status_changed_on=?, updated_at=NOW()
-                            WHERE org_id=? AND status='grace' AND expires_on < ? RETURNING id`, [today, org.id, MB.addDaysCivil(today, -graceDays)]);
+    const l = await require("../core/signals").wrote(org.id, "membership.lapsed", { id: "system:memberships", name: "Memberships" }, () => query(`UPDATE memberships SET status='lapsed', status_changed_on=?, updated_at=NOW()
+                            WHERE org_id=? AND status='grace' AND expires_on < ? RETURNING id`, [today, org.id, MB.addDaysCivil(today, -graceDays)]));   // SIGNALS-1
     out.toGrace += g.length; out.toLapsed += l.length;
     // WIRE-1: a membership that lapsed opens one step for a person. The step
     // is remembered on the membership (renewal_thread_for = 'lapsed'), so a

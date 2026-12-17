@@ -5,8 +5,9 @@
 import { apiFetch } from "../../api";
 import { downloadFile, saveFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { offerUndo } from "../EditHistory";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useProfileRefresh } from "../../lib/profileRefresh";
+import { PROFILE_ANCHOR, PART_TAB } from "../../lib/profileAnchor";   // SIGNALS-1
 import { renderCustomValue } from "../../../../shared/customFieldShape";
 import { errorMessage } from "../../lib/domainError";
 import { T, fmtFull, firstNameOf } from "../shared";
@@ -111,17 +112,25 @@ export function useProfileFiles({ loadMaterials, donor, onInteractionAdded, setT
   // timeline entry (#item-: a note, an email, a logged meeting), and #gifts
   // opens the Gifts tab. Each names the tab its row lives on; the tab opens
   // first, then the row is found, scrolled to and marked.
+  // SIGNALS-1: the same for a shift (#shift-) and for the parts of the page a link can name (lib/profileAnchor.js); a link
+  // pressed on this page says so with PROFILE_ANCHOR, since no new page is opened.
+  const [anchorAsked,setAnchorAsked]=useState(0);const led=useRef(null);
+  useEffect(()=>{
+    const go=()=>{document.querySelectorAll("[data-marked]").forEach(x=>{delete x.dataset.marked;});setAnchorAsked(n=>n+1);};
+    window.addEventListener(PROFILE_ANCHOR,go);return()=>window.removeEventListener(PROFILE_ANCHOR,go);
+  },[]);
   useEffect(()=>{
     const h=typeof window!=="undefined"?decodeURIComponent(window.location.hash.slice(1)):"";
-    const m=h.match(/^(gift|pledge|plan|item)-(.+)$/);
-    if(!m&&h!=="gifts")return undefined;
+    const m=h.match(/^(gift|pledge|plan|item|shift)-(.+)$/),part=m?null:PART_TAB[h];
+    if(!m&&!part)return undefined;
     // PROFILE-1 (header): a timeline entry lives on the tab of its kind.
     const itemType=m&&m[1]==="item"?String(((localInts??donor.interactions??[]).find(i=>i.id===m[2])||{}).type||""):"";
-    const wantTab=m&&m[1]==="item"?(itemType==="note"?"notes":itemType==="email"?"emails":"conversations"):"giving";
+    const wantTab=m&&m[1]==="item"?(itemType==="note"?"notes":itemType==="email"?"emails":"conversations"):part||(m[1]==="shift"?"activity":"giving");
     if(m&&m[1]==="gift"&&!giftsFull.length)return undefined;
-    const el=m?document.getElementById(h):null;
+    const el=h==="gifts"?null:document.getElementById(h);
     if(!el){
-      if(dpTab!==wantTab&&(dpTab==="activity"||h==="gifts"))setDpTab(wantTab);
+      const way=`${anchorAsked}|${h}|${wantTab}`;   // SIGNALS-1: led there once; after that the tab is hers to change
+      if(dpTab!==wantTab&&led.current!==way&&(dpTab==="activity"||part||anchorAsked)){led.current=way;setDpTab(wantTab);}
       return undefined;
     }
     if(el.dataset.marked)return undefined;
@@ -131,7 +140,7 @@ export function useProfileFiles({ loadMaterials, donor, onInteractionAdded, setT
     const t=setTimeout(()=>{el.style.outline="";el.style.outlineOffset="";},4000);
     return ()=>clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[giftsFull,dpTab,rel,pledges,recurringSub,actMode,localInts]);
+  },[giftsFull,dpTab,rel,pledges,recurringSub,actMode,localInts,anchorAsked]);
   const openForNextMove=useMemo(()=>{
     const today=new Date();
     const steps=dpItems.map(it=>({

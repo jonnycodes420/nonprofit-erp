@@ -14,7 +14,7 @@
     "server/ai/appealWhy.js": 2,
     "server/ai/askEngine.js": 2,
     "server/ai/askQuery.js": 1,
-    "server/ai/why.js": 5,
+    "server/ai/why.js": 4,
     "server/billing/adminOrgs.js": 1,
     "server/boot/helpers-2.js": 1,
     "server/boot/helpers-3.js": 1,

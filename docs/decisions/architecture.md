@@ -12,6 +12,12 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   other:** a product writes what it noticed about a person to Core, from the after-change step, and every product reads the
   whole person from Core. A product never reads another's tables or imports its modules (`cross-product` in `arch-check`:
   today's crossings are the baseline, a new one fails). A new signal kind goes in `products.json` `signals` with its sentence, in the same PR.
+- **SIGNALS-1 (2026-12-17): how a signal is written and read.**
+  - **Written** by `server/core/signals.js` only, in the same transaction as the row it is about (`together`, `wrote`, or `{ on: client }`), so neither is ever saved without the other. One per kind and source row; told twice is one.
+  - **Facts are cents, dates, ids and counts, never words anybody typed.** A name or a note is read from its own row when it is shown, so an erasure has one place to clean.
+  - **Read** with `signalsFor(personId)` or `recentSignals(org)`. Each product states its own rows as signals too (`server/<product>/signals.js`, registered in `server/boot/signalReaders.js`), so what was there before this build is read with no backfill. Another product's table named in your SQL fails CI.
+  - **Core's rules:** a merge moves them and says `people.merged`; an erasure deletes them and leaves one nameless `person.erased`; `forAsk` leaves out anybody who has died or asked not to be contacted; undoing an import removes its signals.
+  - **A person reads them** as the sentences in `shared/signalLines.js`, on the timeline and from Atlas, each with the row it opens. A kind with no sentence is not shown.
 - **HOUSE-2 (2026-12-14): look in the census before you write a figure.** `shared/numberCensus.js` `FIGURE_MODULES`
   lists every module that works out a figure, with the one thing it answers. A new figure's module is added to the
   census in the same PR; `arch-check` (`figure-census`) fails one it doesn't list.
