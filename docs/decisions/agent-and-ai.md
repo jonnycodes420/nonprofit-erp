@@ -519,8 +519,16 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
 - **Nothing is written before Save.** A next step is the same proposal card as before (SENDS-1).
 - **The switch is `orgs.atlas_agent`.** Unset: on for staging, the demos and Steward's own organizations, off for a
   customer until Jonathan opens it (`scripts/ops/agent6-atlas-agent.js`). Off, AI off, or past
-  `ATLAS_AGENT_DAILY_TOKENS` (500,000 input-token equivalents, about $1 an organization a day), the path before AGENT-6
-  answers. The older handlers stay for exactly that.
+  the day's AI budget, the path before AGENT-6 answers. The older handlers stay for exactly that.
+- **The AI budget: one a day, one rule, one sentence** (`server/org/aiBudget.js`, FIX-63). An organization has 2,000
+  model calls (`AI_DAILY_CALLS_PER_ORG`) and 2,000,000 look-up tokens (`ATLAS_AGENT_DAILY_TOKENS`, input-token
+  equivalents, about $4) a day; whichever runs out first is the budget running out, for every AI feature. It starts
+  again at midnight UTC, said in the organization's own time. The last tenth is kept for briefings. Spent, Atlas and Ask
+  say the sentence, answer what code can count, and name the page for the rest. They never say the figure isn't in
+  Steward, because they didn't look. The Atlas panel shows what is left before anything is asked. No other file words it.
+  **Why these numbers:** a question costs about 7,600 tokens on staging, so the budget is about 260 questions a day. On
+  17 December the fleet and the walks together used 500,000 tokens and 436 calls by 5:17 AM Eastern, which was the old
+  limit. Staging sets neither variable, so it has the same limits as production.
 - **The gate is the eval:** `gh workflow run nightly-ai.yml --ref <branch> -f suite=agent`. 95 in 100 exact (52 of 54)
   and every miss safe. Twelve of them ask what Jarvis asked on 16 December of the walk org's own rows (`walk-rows.json`).
   Run it after any change to the prompt, the tools or the model.

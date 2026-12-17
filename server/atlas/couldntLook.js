@@ -45,9 +45,11 @@ function pageFor(text, { all = [], onPage = null } = {}) {
 
 const SAID = "I couldn't look that up just now.";
 const isLate = e => /timed? ?out|timeout|out of time/i.test(`${(e && e.name) || ""} ${(e && e.message) || e || ""}`);
+// `until`: the day's AI budget is spent, and when it starts again (budgetDoor.js, after the budget's own sentence).
 // `late`: the model was reached and ran past its time (ATLAS-21 item 6 says so in words).
 function couldntLook(text, opts) {
   const page = pageFor(text, opts);
+  if (opts && opts.until) return { line: `I couldn't look that up without it. Ask me again after ${opts.until}${page ? `, or open ${page.label} yourself` : ""}.`, link: page ? page.link : null, page: page ? { label: page.label, href: page.href } : null };
   return { line: `${SAID}${opts && opts.late ? " I ran out of time." : ""} Ask me again in a minute${page ? `, or open ${page.label} yourself` : ""}.`, link: page ? page.link : null, page: page ? { label: page.label, href: page.href } : null };
 }
 

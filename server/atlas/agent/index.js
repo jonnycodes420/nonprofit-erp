@@ -8,8 +8,10 @@
 "use strict";
 const { isLate } = require("../couldntLook");
 const { recordAiFallback } = require("../../ai/aiClient");
-const { agentSetting, tokensLeft, spend } = require("../../org/atlasAgent");
-const { MODEL, BUDGET_LINE } = require("./settings");
+const { agentSetting, spend } = require("../../org/atlasAgent");
+const { budget } = require("../../org/aiBudget");
+const { isBriefing } = require("../budgetDoor");
+const { MODEL } = require("./settings");
 const { runLoop } = require("./loop");
 const { answerOf, sentenceOf, proposalOf } = require("./reply");
 const L = require("./look");
@@ -41,16 +43,20 @@ async function priorTurns(query, orgId, ids, parse) {
   return { turns: out, lastList };
 }
 
-// { memoId } when the agent answered, { notice } when the budget is spent, { failed } when the model could not be reached (FIX-61: couldntLook.js),
+// { memoId } when the agent answered, { notice } when the day's AI budget is spent (req.atlasBudget, read by ../budgetDoor.js), { failed } when the model could not be reached (FIX-61: couldntLook.js),
 // { unsure } when it was reached and gave nothing usable, else null.
 // `h`: what routes/atlas.js lends: { query, run, newId, actor, parse, today, gate, get, client, figureDeps, conversation(), log(action), saveAnswer, storeProposal,
 //       proposalLine, draft(person, about), say(line), finish(memoId, timings), screen, onPage, follows }
 async function answer(req, text, h) {
   const orgId = req.user.orgId;
-  if (isTask(text)) return null;
-  const [setting, gate] = await Promise.all([agentSetting(h.query, orgId), h.gate]);
-  if (!setting.on || !gate.ok) return null;
-  if ((await tokensLeft(h.query, orgId)) <= 0) return { notice: BUDGET_LINE, unsure: true };
+  const [setting, gate, day] = await Promise.all([agentSetting(h.query, orgId), h.gate, budget(h.query, orgId)]);
+  if (!gate.ok) return null;
+  // FIX-63: spent for everything; nearly spent, the rest is kept for briefings.
+  if (day.spent || (day.low && setting.on && !isTask(text) && !isBriefing(text))) {
+    req.atlasBudget = day;
+    return isTask(text) ? null : { notice: day.sentence, unsure: true };
+  }
+  if (isTask(text) || !setting.on) return null;
   const t0 = Date.now();
   const privacy = await require("../../shared/clientSafe").privacyFor(orgId);
   const who = h.actor(req);
