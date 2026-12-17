@@ -44,6 +44,7 @@ async function oauthReadyMap() {
 async function publicConnections() {
   const { PROVIDERS, providerLabel } = await import("../../shared/givingSources.js");
   const { out: ready, O } = await oauthReadyMap();
+  const { isLive } = await import("../../shared/connectionsLive.js");   // BOOKS-1 item 4: what isn't proven live is not yet
   const oauthOfVendor = {};
   for (const k of O.PROVIDER_KEYS) oauthOfVendor[O.vendorKeyOf(k)] = k;
   const g = { connects: [], files: [], notYet: [] };
@@ -54,7 +55,7 @@ async function publicConnections() {
     const name = providerLabel(key);
     if (PROVIDERS[key].mode === "file") { put("files", key, name, LINES.file); continue; }
     const o = oauthOfVendor[key];
-    put(o && !ready[o] ? "notYet" : "connects", key, name, LINES[key] || LINES.paypal);
+    put((o && !ready[o]) || !isLive(key) ? "notYet" : "connects", key, name, LINES[key] || LINES.paypal);
   }
   for (const [o, name] of [["intuit", "QuickBooks Online"], ["xero", "Xero"], ["mailchimp", "Mailchimp"], ["constantcontact", "Constant Contact"]])
     if (O.PROVIDERS[o]) put(ready[o] ? "connects" : "notYet", o, name, LINES[o]);
