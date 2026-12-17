@@ -67,6 +67,8 @@ jobs:
       trusted: ${{ steps.t.outputs.trusted }}
       docs_only: ${{ steps.d.outputs.docs_only }}
       lane: ${{ steps.d.outputs.lane }}
+      product: ${{ steps.d.outputs.product }}
+      lane_base: ${{ steps.d.outputs.base }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -78,6 +80,9 @@ jobs:
       #   marketing  every path is the marketing site (client/src/marketing/**,
       #              client/public/front|team|fonts/**, assets/stock/**) or docs: the
       #              guards, semgrep and the `marketing` job run, and `test` judges them.
+      #   product:X  LANES-1: every path belongs to Programs, Outreach or Atlas and none is a
+      #              `full` trigger: the same jobs as `full`, planned from that product's suites
+      #              (scripts/ci/lane-suites.js). A PR or queue run only; a push is never one.
       #   full       anything else: the battery, exactly as before.
       # On a PR and a queue run the base is the PR's (or the queue entry's); on a
       # push it is the commit before the push, and a docs-only push whose tree was
@@ -97,6 +102,8 @@ jobs:
         # $GITHUB_STEP_SUMMARY saying which run it trusted, or why it did not.
         # FASTLANE-1: it trusts a run only when that run's lane covers this push
         # (a marketing-lane run vouches for a marketing-only push, never more).
+        # LANES-1: no product-lane run vouches for a push, so main runs the whole battery after
+        # one, and staging deploys from that.
 
   # ── CHORE-2 · THE GUARDS THAT ARE NOT SUITES ──────────────────────────────
   # Lint, the TDZ scan and the dependency audit are one-shot checks of the
@@ -401,14 +408,19 @@ jobs:
   # would run some suites twice and others never. The same planner is what
   # `SHARDS=6 bash tests/run-all.sh` runs on a laptop.
   plan:
+    # LANES-1: the name says which lane the shards ran; tree-already-passed.js reads it back.
+    name: plan (${{ needs.tree-check.outputs.lane }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: [tree-check]
     if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing'
     env:
       SHARDS: "6"
+      SUITE_LANE: ${{ needs.tree-check.outputs.lane }}        # LANES-1: full, or product:<name>
+      LANE_BASE: ${{ needs.tree-check.outputs.lane_base }}
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: "${{ needs.tree-check.outputs.product != '' && '0' || '1' }}" }   # a lane's plan reads the diff
       # The newest timings this ref can see: this PR's own last run, else
       # main's (a PR's cache is visible to that PR only; main's to everyone).
       # The key never matches exactly, so restore-keys picks the newest.
@@ -427,7 +439,7 @@ jobs:
           # THEM with this run's seconds (a suite this run did not time keeps
           # its old number).
           if [ -f .generated/suite-timings.json ]; then cp .generated/suite-timings.json /tmp/plan/; fi
-          echo "Plan: $(node -e 'const p=require("/tmp/plan/plan.json");console.log(p.totals.map((t,i)=>`shard ${i+1} ${t}s/${p.shards[i].length}`).join(" · "), "· untimed:", p.untimed.length)')" >> "$GITHUB_STEP_SUMMARY"
+          echo "Plan (lane \`$SUITE_LANE\`): $(node -e 'const p=require("/tmp/plan/plan.json");console.log(p.totals.map((t,i)=>`shard ${i+1} ${t}s/${p.shards[i].length}`).join(" · "), "· untimed:", p.untimed.length)')" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: shard-plan
@@ -548,6 +560,8 @@ jobs:
       SHARDS: "6"
       SHARD_ONLY: ${{ matrix.shard }}
       SHARD_PLAN: /tmp/plan/plan.json
+      # LANES-1: on a product lane smoke-walk walks that product's screens (tests/lib/smokeProduct.js).
+      SMOKE_PRODUCT: ${{ needs.tree-check.outputs.product }}
       SHARD_PGUSER: steward
       PGPASSWORD: steward
       # ── GTM-1a A · THE BROWSER LEGS RUN HERE NOW ─────────────────────────
@@ -747,6 +761,11 @@ jobs:
       contents: read
       actions: read
       pull-requests: write
+    env:
+      # LANES-1: what "every suite" means below: the battery, or this product lane's suites, which
+      # scripts/ci/lane-suites.js works out again here from the tree.
+      SUITE_LANE: ${{ needs.tree-check.outputs.lane }}
+      LANE_PLAN: /tmp/plan/plan.json
     steps:
       - uses: actions/checkout@v4
       # FASTLANE-1 · ON THE MARKETING LANE `test` IS GREEN ONLY WHEN the guards, semgrep and
@@ -878,14 +897,15 @@ jobs:
       # The timings this run measured, for the next plan: in this ref's cache,
       # and as an artifact, which main's `timings` job carries into main's cache
       # when the tree check skips the battery after a squash.
+      # LANES-1: not from a product lane, whose smoke-walk is one product's and would mislead the next plan.
       - name: Save suite timings
-        if: always() && hashFiles('.generated/suite-timings.json') != '' && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && hashFiles('.generated/suite-timings.json') != '' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.product == ''
         uses: actions/cache/save@v4
         with:
           path: .generated/suite-timings.json
           key: suite-timings-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('.generated/suite-timings.json') != '' && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && hashFiles('.generated/suite-timings.json') != '' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.product == ''
         with:
           name: suite-timings
           path: .generated/suite-timings.json

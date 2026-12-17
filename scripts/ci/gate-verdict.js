@@ -15,6 +15,7 @@
 //              fine. Every shard's exit is counted, not only its file.
 //   · NUMBERS  a shard's after-battery check (NUMBERS-6) found a stale total
 //   · ONCE     a suite in this tree did not run exactly once across the shards
+//   · LANE     the plan is not this run's lane, or left out a suite the lane requires (LANES-1)
 //   · QUARANTINE  tests/quarantine.json has an entry it refuses
 //
 // RE-RUNS. "Re-run failed jobs" makes a new attempt of the same run, and until
@@ -42,7 +43,7 @@ const { ranOnce } = require("../../tests/lib/shardResults");
 
 const BATTERY_STEP = /battery/i;
 
-function verdict({ want = [], shards = 6, runs = {}, quarantine = new Map(), quarantineProblems = [], shardJobsResult = "" } = {}) {
+function verdict({ want = [], shards = 6, runs = {}, quarantine = new Map(), quarantineProblems = [], shardJobsResult = "", lane = "full", planProblems = [] } = {}) {
   const reds = [], quarantined = [], notes = [];
   const latestSuites = [];
   let jobsKnown = false;
@@ -104,6 +105,7 @@ function verdict({ want = [], shards = 6, runs = {}, quarantine = new Map(), qua
   if (!reds.some(r => r.kind === "DEAD" && !r.line.startsWith("attempt ")))
     for (const p of ranOnce(want, latestSuites)) reds.push({ kind: "ONCE", shard: null, attempt: null, suite: p.split(" ")[0], line: p });
 
+  for (const p of planProblems) reds.push({ kind: "LANE", shard: null, attempt: null, suite: null, line: p });   // LANES-1
   for (const p of quarantineProblems) reds.push({ kind: "QUARANTINE", shard: null, attempt: null, suite: null, line: p });
 
   // The backstop: the matrix says a shard job failed, the jobs could not be
@@ -113,7 +115,7 @@ function verdict({ want = [], shards = 6, runs = {}, quarantine = new Map(), qua
 
   const ranSuites = latestSuites.filter(s => !s.missing);
   const firstTime = ranSuites.filter(s => s.rc === 0 && (s.tries || 1) === 1 && s.flaky !== true).length;
-  return { green: reds.length === 0, reds, quarantined, notes, suites: ranSuites.length, firstTime };
+  return { green: reds.length === 0, reds, quarantined, notes, suites: ranSuites.length, firstTime, lane };
 }
 
 // The report, as markdown: the step summary and the PR comment.
@@ -123,6 +125,7 @@ function markdown(v, { runUrl = "" } = {}) {
     ? `**test: GREEN.** ${v.firstTime} of ${v.suites} suites passed on their first run; ${v.quarantined.length} quarantined (below) did not gate.`
     : `**test: GREEN.** All ${v.suites} suites passed on their first run, in every shard.`);
   else out.push(`**test: RED, not green.** ${v.reds.length} thing${v.reds.length === 1 ? "" : "s"} failed. ${v.firstTime} of ${v.suites} suites passed on their first run.`);
+  if (v.lane && v.lane !== "full") out.push("", `Lane \`${v.lane}\`: the battery's other suites run on main, after the merge.`);
   if (v.reds.length) {
     out.push("", "| | shard | what |", "|---|---|---|");
     for (const r of v.reds) out.push(`| ${r.kind} | ${r.shard ?? "·"} | ${String(r.line).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\n/g, " ")} |`);

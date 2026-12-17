@@ -42,7 +42,12 @@ const suites = got.results;
 const seen = SHARDS - got.problems.length;
 if (!seen) problems.push("no shard produced a result — the battery did not run");
 // 4. (CI-2) every suite this tree has ran exactly once, by name, across the shards.
-const once = ranOnce(discover().run, suites);
+// LANES-1: on a product lane, that lane's suites (scripts/ci/lane-suites.js), and smoke-walk's count is not
+// compared: it walked one product's screens.
+const LANE = process.env.SUITE_LANE && process.env.SUITE_LANE !== "full" ? process.env.SUITE_LANE : "";
+let want = discover().run;
+if (LANE) try { want = require("./lane-suites").want(); } catch (e) { problems.push(e.message); }
+const once = ranOnce(want, suites);
 if (seen === SHARDS && once.length) problems.push(`not every suite ran exactly once:\n    ` + once.join("\n    "));
 
 // SIGNAL-1: a quarantined suite (tests/quarantine.json, until its date) still
@@ -81,15 +86,15 @@ catch { console.log(`${Y}no ${BASELINE} yet — this run writes the first one${Z
 const legless = suites.filter(s => (s.legSkips || 0) > 0).map(s => s.name);
 if (process.env.REQUIRE_BROWSER === "1" && legless.length)
   problems.push(`REQUIRE_BROWSER=1 but a browser leg still skipped: ${legless.join(" ")}`);
-const skipped = new Set([...legless, ...unsteady]);
+const skipped = new Set([...legless, ...unsteady, ...(LANE ? ["smoke-walk"] : [])]);
 const dropped = [];
 const notCompared = [];
 for (const [name, was] of Object.entries(base)) {
   if (!(name in counts)) continue;               // a retired suite is not a drop
-  if (skipped.has(name)) { notCompared.push(`${name} (${was} → ${counts[name]}, the browser leg skipped here)`); continue; }
+  if (skipped.has(name)) { notCompared.push(`${name} (${was} → ${counts[name]}, ${LANE && name === "smoke-walk" ? "one product's screens" : "the browser leg skipped here"})`); continue; }
   if (counts[name] < was) dropped.push(`${name}: ${was} → ${counts[name]}`);
 }
-if (notCompared.length) console.log(`  ${Y}not compared, the browser leg skipped in this environment:${Z} ${notCompared.join(" · ")}`);
+if (notCompared.length) console.log(`  ${Y}not compared (a partial walk, or a skipped browser leg):${Z} ${notCompared.join(" · ")}`);
 if (dropped.length) problems.push(`a suite is asserting LESS than it did:\n    ` + dropped.join("\n    "));
 
 console.log("");
@@ -126,4 +131,4 @@ try {
   if (raised) console.log(`  (the floor rose for ${raised} suite(s) — commit audit/suite-counts.json to keep it)`);
 } catch (e) { console.log(`  (could not write ${BASELINE}: ${e.message})`); }
 
-console.log(`\n${G}The full battery passed, across ${seen} shards.${Z}`);
+console.log(`\n${G}${LANE ? `The ${LANE} lane's ${suites.length} suites` : "The full battery"} passed, across ${seen} shards.${Z}`);

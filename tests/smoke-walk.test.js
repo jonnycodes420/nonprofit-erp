@@ -1444,7 +1444,7 @@ async function donorScreensSayNothingWrong(browser) {
   ok("logged in to the demo", true);
   const auth = login.body;
 
-  await groupsAreQuick();
+  if (!process.env.SMOKE_PRODUCT) await groupsAreQuick();
 
   const donors = await api("GET", "/donors?limit=3", auth.token);
   const three = (Array.isArray(donors.body) ? donors.body : (donors.body.donors || donors.body.rows || [])).slice(0, 3);
@@ -1579,7 +1579,7 @@ async function donorScreensSayNothingWrong(browser) {
   // walk visits each LABEL once.
   const want = [...new Map(routes().filter(id => id !== "dashboard")
     .map(id => [(LABELS[id] || id).toLowerCase(), id])).values()];
-  const seen = [];
+  const seen = []; if (process.env.SMOKE_PRODUCT) { await require("./lib/smokeProduct").walkProduct(process.env.SMOKE_PRODUCT, { browser, page, auth, api, ok, look, legs: { ...LEGS, emailEditorEverywhere }, want, csp, APP, password: DEMO.password }); await browser.close(); await closeDb(); return summary("smoke-walk"); }   // LANES-1: a product lane walks its own screens
   for (const id of want) {
     trouble = [];
     // NAV-1 — the rail is groups now and nothing is behind a fold, so every

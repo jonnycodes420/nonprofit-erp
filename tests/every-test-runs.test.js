@@ -90,8 +90,14 @@ const { read, ranOnce } = require("./lib/shardResults");
 if (process.env.SHARD_RESULTS) {
   const got = read(process.env.SHARD_RESULTS, Number(process.env.SHARD_COUNT || 0));
   ok(`every shard reported (${process.env.SHARD_COUNT} shards)`, Number(process.env.SHARD_COUNT) > 0 && got.problems.length === 0, got.problems.join("; "));
-  const once = ranOnce(listed, got.results);
-  ok(`every one of the ${listed.length} suites ran exactly once across the shards`, once.length === 0, once.slice(0, 10).join("; "));
+  // LANES-1: on a product lane, the lane's suites (the plan must hold every one the lane requires)
+  let want = listed, lane = "";
+  if (process.env.SUITE_LANE && process.env.SUITE_LANE !== "full") {
+    try { want = require("../scripts/ci/lane-suites").want(); lane = ` of the ${process.env.SUITE_LANE} lane`; }
+    catch (e) { ok("the plan is this lane's, with every suite the lane requires", false, e.message); }
+  }
+  const once = ranOnce(want, got.results);
+  ok(`every one of the ${want.length} suites${lane} ran exactly once across the shards`, once.length === 0, once.slice(0, 10).join("; "));
 }
 
 // ── proven able to fail ────────────────────────────────────────────────────
