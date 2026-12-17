@@ -32,3 +32,11 @@
 - A person counted as having come to an event they were only invited to. That was wrong before and should be gone.
 - The same thing twice on a timeline (a line and its signal side by side).
 - Home and the profile opening more slowly.
+
+## After an erase (the follow-up)
+
+In org_stagewalk, with a made-up person: decline a test card as them, check them in at an event, then Erase this person.
+
+- Their page shows no signal, though the event still counts them.
+- Settings, Audit: the declined line reads "A $10 gift was declined", and the person "Erased person". Rows written before this are read the same way.
+- **OPEN, older than this build:** an audit row for a task keeps the task's title. "Send personal thank-you to <name>" still names them after an erase. The log is append-only, so the title has to be stored without the name, and old rows read without it.
