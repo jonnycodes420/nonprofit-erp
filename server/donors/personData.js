@@ -91,7 +91,12 @@ async function exportPerson(orgId, donorId) {
 }
 
 async function erasePerson(orgId, donorId) {
-  return withTransaction(async client => {
+  const ERASE = require("../erasure/storedAnswers");   // FIX-62
+  const forgetInsights = async step => {
+    await step(`DELETE FROM stored_insights WHERE org_id=$1`, [orgId]);
+    await step(`DELETE FROM stored_insights_parts WHERE org_id=$1`, [orgId]);   // LOAD-2: the same answer, cut up by person
+  };
+  const out = await withTransaction(async client => {
     let n = 0;
     const step = async (sql, args) => {
       await client.query("SAVEPOINT s");
@@ -160,10 +165,12 @@ async function erasePerson(orgId, donorId) {
     await step(`DELETE FROM donor_drift WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
     await step(`DELETE FROM org_summary WHERE org_key=$1`, [orgId]);
     // INSIGHTS-2: the org's stored Insights carry names too; the worker rebuilds them.
-    await step(`DELETE FROM stored_insights WHERE org_id=$1`, [orgId]);
-    await step(`DELETE FROM stored_insights_parts WHERE org_id=$1`, [orgId]);   // LOAD-2: the same answer, cut up by person
+    await forgetInsights(step);
+    await ERASE.noteErase(client, orgId);   // FIX-62: an answer being worked out now is not stored after this
     return { erased: true, rowsTouched: n };
   });
+  if (out) await ERASE.sweep(withTransaction, orgId, forgetInsights);
+  return out;
 }
 
 module.exports = { exportPerson, erasePerson, ERASED_NAME };

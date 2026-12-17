@@ -2,32 +2,14 @@
  "note": "SIGNAL-1. Suites that may fail or pass only on their retry without turning `test` red, each with its cause and the day it gates again (tests/lib/quarantine.js). A quarantined suite still runs and is reported, yellow, in the merge report. At most 28 days; tenant-matrix and security never. Fix it and delete its line; never move a date to keep one.",
  "suites": [
   {
-   "suite": "sales3-keep",
-   "cause": "One assertion red on the first run; the logs expired before they could be read (5 retry-only passes in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
    "suite": "mopup2-leftovers",
    "cause": "One assertion red on the first run; the logs expired before they could be read (3 retry-only passes in the 14 days to Dec 7)",
    "added": "2026-12-07",
    "until": "2026-12-21"
   },
   {
-   "suite": "trust2-erase",
-   "cause": "Two assertions red on the first run; the logs expired before they could be read (2 retry-only passes in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
    "suite": "home6-layout",
    "cause": "One layout assertion red on the first run; the logs expired before they could be read (2 retry-only passes in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
-   "suite": "pricing2",
-   "cause": "Section 1's band at 10,001 records came back without a records count, almost certainly a 503 (busy or too long) on the count under CI load; retry once on 503 in its status helper (2 retry-only passes in the 14 days to Dec 7)",
    "added": "2026-12-07",
    "until": "2026-12-21"
   },
@@ -64,18 +46,6 @@
   {
    "suite": "parity3-volunteers",
    "cause": "One assertion red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
-   "suite": "asks2",
-   "cause": "Eight assertions red once, which reads like a server that was not ready; the log expired (1 retry-only pass in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
-   "suite": "race1-concurrency",
-   "cause": "Real product race: ten ticks of one yearly task at once, two answered 500 'advisory lock task-repeat not free after 60000 ms' (personLock.js); one holder kept the lock for 60 s (1 retry-only pass in the 14 days to Dec 7)",
    "added": "2026-12-07",
    "until": "2026-12-21"
   },

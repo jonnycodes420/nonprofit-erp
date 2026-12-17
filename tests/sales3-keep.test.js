@@ -35,7 +35,10 @@ async function wipeSales() {
   for (const x of t) await q(`DELETE FROM "${x}"`);
   await q(`DELETE FROM ops_checks WHERE customer IS NOT NULL`).catch(() => {});
 }
-const leaks = s => [DONOR.name, "Wrenfield", DONOR.email, "777.31", "77731", "777"].filter(x => s.includes(x));
+// FIX-62: the amount is looked for as a figure standing alone (777, 777.31, $777, 77731), never as
+// digits inside an id: a random record id holding "777" read as a leak (CI, 14 Dec).
+const FIGURE = /(?<![\w.])(777(\.31)?|77731)(?![\w])/;
+const leaks = s => [DONOR.name, "Wrenfield", DONOR.email].filter(x => s.includes(x)).concat((FIGURE.exec(s) || []).slice(0, 1));
 
 (async () => {
   await wipeSales();
@@ -75,6 +78,8 @@ const leaks = s => [DONOR.name, "Wrenfield", DONOR.email, "777.31", "77731", "77
     fr.facts.daysSinceSignIn === 1 && fr.facts.signIns14 === 3 && fr.facts.people === 2 && fr.facts.gifts30 === 1 && fr.facts.journeysOn === 0 && fr.facts.dataHealthOpen === null, fr.facts);
   ok("§5 a customer no one has signed in to reads Needs a call, in words", pr.health.ok === false && /^Needs a call: no one has signed in yet\./.test(pr.health.says) && /No donors in yet: 0 people in Steward/.test(pr.health.says), pr.health.says);
   ok("§5 the active one reads On track, in words, not a score", fr.health.ok === true && fr.health.says === "On track: last sign-in 1 day ago, 3 sign-ins in the last 14 days, 1 gift recorded in the last 30 days.", fr.health.says);
+  ok("§5 the leak check finds the amount as money, and not the same digits in an id",
+    ["$777", "777.31", ":777,", "\"77731\""].every(x => leaks(x).length === 1) && ["sorg_4a777b", "0.777", "d77731f", "T14:02:11.777Z"].every(x => leaks(x).length === 0));
   ok("§5 the board never carries the customer's donor: no name, email or gift amount", leaks(JSON.stringify(b1.body)).length === 0, leaks(JSON.stringify(b1.body)));
   // The rule is Jonathan's: tighten it and the farm needs a call.
   await S(sup, "PUT", "/health", { rules: [{ fact: "daysSinceSignIn", op: ">=", value: 1, says: "Needs a call" }, { fact: "signIns14", op: "<", value: 5, says: "Quiet" }] });

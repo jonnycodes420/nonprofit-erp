@@ -196,6 +196,50 @@ async function gifts(tok) {
      { s: statuses(more), n, rh, dr });
 }
 
+// §3 TWO WAITS THAT NEVER END (FIX-62).
+// a: a lock try that times out as the lock is granted keeps the lock in Postgres.
+//    lockAdvisory must give it back, or the next person waits on an idle connection.
+//    RED WITHOUT: the pg_advisory_unlock_all in server/db/query.js.
+// b: adding up a person's giving must not wait on (or deadlock with) a new row about
+//    them, which holds a key lock on the person until it commits.
+//    RED WITHOUT: FOR NO KEY UPDATE in server/donors/donorSummary.js.
+async function locksLetGo(tok) {
+  const { Client } = require("pg");
+  const { lockAdvisory, unlockAdvisory } = require("../server/db/query");
+  const { pool } = require("../server/db/pool");
+  const other = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
+  await other.connect();
+  const ROUNDS_A = 400, TRY = 20;
+  let kept = 0;
+  for (let i = 0; i < ROUNDS_A; i++) {
+    const key = `race1-leak:${i}`;
+    await other.query("SELECT pg_advisory_lock(hashtext($1))", [key]);
+    const t = performance.now(), wait = TRY - 1 + (i % 40) * 0.05;   // let go either side of the moment the try gives up
+    const p = lockAdvisory(key, { tryMs: TRY });
+    while (performance.now() - t < wait) if (performance.now() - t < wait - 3) await new Promise(r => setTimeout(r, 1));
+    await other.query("SELECT pg_advisory_unlock(hashtext($1))", [key]);
+    await unlockAdvisory(await p, key);
+    const [{ n }] = (await other.query(`SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND granted
+      AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND objid::text::bigint = (hashtext($1)::bigint & 4294967295)`, [key])).rows;
+    kept += n;
+  }
+  ok(`§3a ${ROUNDS_A} locks let go as a waiting try gives up: none is left held by nobody`, kept === 0, { kept });
+
+  const who = "d_race1_keyshare";
+  await person(who, "Race Key Share");
+  await other.query("BEGIN");
+  await other.query("SELECT 1 FROM donors WHERE id=$1 FOR KEY SHARE", [who]);   // what a new row about them holds until it commits
+  const gift = api("POST", `/donors/${who}/gifts`, tok, { amount: 25, date: civilToday(), idempotencyKey: "race1-keyshare" });
+  let answered = null;
+  await Promise.race([gift.then(r => { answered = r.status; }), until(() => answered !== null, 5000)]);
+  const during = answered;   // read before the other write commits
+  await other.query("COMMIT");
+  await gift;
+  await other.end();
+  await pool.end();
+  ok("§3b a gift saves while another new row about the same person is still being written", during === 201, { during, after: answered });
+}
+
 (async () => {
   await freshOrg();
   const tok = await login(ADMIN);
@@ -205,6 +249,7 @@ async function gifts(tok) {
   await yearly(tok);
   await receipts(tok);
   await gifts(tok);
+  await locksLetGo(tok);
   console.log(`race1: ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   await closeDb();
   summary();

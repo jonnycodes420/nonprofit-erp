@@ -285,6 +285,9 @@ const GUARDED_WRITERS = [
   // the page's unattributed gifts to it; lists one-fund gifts whose ledger stamp names another fund. Dry run by default;
   // --apply writes part 1 through writerDbUrl, stamped system:money5-repair. org_creo and the demo left out.
   "money5-repair",
+  // FIX-62: gifts saved just before a deadlock since 8 Dec, with no ledger row and no timeline line; --apply writes both,
+  // stamped system:fix62-half-saved-gifts. Dry run by default; writes through writerDbUrl. org_creo and the demo left out.
+  "fix62-half-saved-gifts",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",
