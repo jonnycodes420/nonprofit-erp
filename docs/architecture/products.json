@@ -2494,6 +2494,7 @@
       "lib/busyNoticeLeg.js",
       "lib/changedHeaderGuard.js",
       "lib/changelogOffHome.js",
+      "lib/checkPageAgrees.js",
       "lib/connect3Square.js",
       "lib/counts1Item3.js",
       "lib/counts1Org.js",
