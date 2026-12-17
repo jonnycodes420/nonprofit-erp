@@ -5,6 +5,7 @@
 import { roleWord } from "../../../shared/viewOnly.js";   // HONEST-16 item 5: one name for a role
 import { RANK_RULES, rankBy, rankWords } from "../lib/reengageRank";   // TRUTH-3
 import { useState, useEffect, useMemo, Fragment } from "react";
+import ErasedGiving from "./ErasedGiving";   // FIX-63 item 6
 import { Figure } from "./Figure";
 import { EXPLANATION as ENGAGEMENT_EXPLANATION, bandFor } from "../../../shared/engagementWeights.js";
 import { givingStrengthOf, givingStrengthSentence, givingStrengthPending, givingStrengthNone } from "../../../shared/givingStrength.js";   // LIST-6: the one stored score
@@ -821,7 +822,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
               <span style={{fontSize:11,color:T.ink3}}><Figure variant="cell" value={Number(portfolioMeta.file.unassigned.portfolio_count)} label="Unassigned donors" source={{key:"officer-portfolio",params:{officer:"none",measure:"count"}}}/> · <Figure variant="cell" kind="money" value={Number(portfolioMeta.file.unassigned.portfolio_giving)} label="Unassigned donors, given in total" source={{key:"officer-portfolio",params:{officer:"none"}}}/></span>
             </div>
           )}
-          {portfolioMeta.file&&portfolioMeta.file.sentence&&<div data-testid="portfolio-foot" style={{flexBasis:"100%",fontSize:11,color:T.ink3}}>{portfolioMeta.file.sentence}</div>}
+          {portfolioMeta.file&&portfolioMeta.file.sentence&&<div data-testid="portfolio-foot" style={{flexBasis:"100%",fontSize:11,color:T.ink3}}>{portfolioMeta.file.sentence}<ErasedGiving line={portfolioMeta.file.erased}/></div>}
         </div>
       )}
 

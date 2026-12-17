@@ -332,6 +332,7 @@ function mount(ctx) {
     rows.push(...await require("../server/donors/touchBatchChanges").recentBatchRows(query, orgId, userId));
     rows.push(...await require("../server/outreach/thankYouBatch").recentRows(query, orgId, userId));   // SAFE-3 item 5: Mark sent, with Undo
     rows.push(...await require("../server/outreach/skippedThanks").recentRows(query, orgId, userId));   // SAFE-4 item 1: a skipped thank-you, with Undo
+    rows.push(...await require("../server/outreach/beforeSteward").recentRows(query, orgId, userId));   // FIX-63 item 5: old thank-yous cleared, as one
     // UNDO-1: a refund, a tick, a Done, a touch that closed a step: each write with side effects, and its Undo.
     rows.push(...await require("../server/effects/writeEffects").recentRows(query, orgId, userId));
     // MONEY-2 item 1: her postings to the books, with Finance's one undo state (server/finance/postingState.js).

@@ -17,6 +17,7 @@
 "use strict";
 const { PICKABLE } = require("../../shared/numbers/pickable");
 const { LIFETIME } = require("../../shared/numbers/lifetime");
+const AG = require("../../shared/numbers/allGifts");
 
 const UNASSIGNED = (d = "d") => `(${d}.assigned_to IS NULL AND ${d}.pending_assignee_invite_id IS NULL)`;
 const UNASSIGNED_WORDS = "Unassigned";
@@ -35,6 +36,7 @@ const n = x => Number(x).toLocaleString("en-US");
 // The rows below the officers', and the sentence. `officers` is /portfolio/officers' list.
 async function footing(query, orgId, officers) {
   const file = await fileSql("d");
+  const everyGift = AG.allGifts(query, orgId);   // FIX-63 item 6: Finance's total, and the erased people's part of it
   const [r] = await query(
     `SELECT COUNT(*) FILTER (WHERE ${file})::int AS file_n,
             ROUND(COALESCE(SUM(${LIFETIME("d")}) FILTER (WHERE ${file}), 0)::numeric, 2) AS file_g,
@@ -69,6 +71,7 @@ async function footing(query, orgId, officers) {
     outside: outN ? { count: outN, giving: outC / 100 } : null,
     file: { count: fileN, giving: fileC / 100 },
     allGiving: allC / 100,   // FLOWS-18: everyone on file's lifetime; equal to file.giving when every giver is a donor
+    erased: AG.erasedLine(await everyGift, "donors"),
     foots: sumN === fileN && sumC === fileC,
     sentence: parts.join(" "),
   };

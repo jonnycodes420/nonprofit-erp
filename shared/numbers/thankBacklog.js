@@ -43,17 +43,20 @@ const openDrafts = where => `FROM thank_you_drafts td WHERE ${where} AND td.sent
 // SQL: gift `g` has a thank-you draft ready.
 const DRAFTED = (g = "g") =>
   `EXISTS (SELECT 1 ${openDrafts(`td.org_id = ${g}.org_id AND (td.gift_id = ${g}.id OR ${g}.id = ANY(td.also_gift_ids))`)})`;   // ONE-MOVE-1: a gift folded into the day's one draft is drafted
-// SQL: the same gifts as one set, for `g.id IN (…)` over a whole org: one bound org id, read once, not once per gift (HONEST-15:
-// 60,000 imported gifts and 500 drafts took 3.9 s the other way).
-const DRAFTED_IDS = `SELECT unnest(td.gift_id || td.also_gift_ids) ${openDrafts("td.org_id = ?")}`;
 
 // IMPORT-14 item 5: a thank-you draft is READY when its gift still waits (WAITING of any date, EVER): a
 // draft for a scheduled gift whose day has not come, a refunded gift, sample data or a thanked gift is not
 // ready. Home's headline counted every open draft ("139 thank-yous ready") while its own detail line and
 // the Reports backlog said 132 gifts: the extra seven were drafts for scheduled December gifts. The card's
 // list and its headline both read this.
-const READY = (t = "td", g = "g", d = "d") =>
+const OPEN_DRAFT = (t = "td", g = "g", d = "d") =>
   `(${t}.sent_at IS NULL AND ${t}.skipped_at IS NULL AND ${d}.deceased IS NOT TRUE AND ${WAITING(g, d, "'0001-01-01'")})`;
+
+// FIX-63 item 5: ready also means the gift is dated on or after the day the org started with Steward (`since`, a bound
+// placeholder after the gift's own): nobody owes a thank-you today for a gift from 2016. BEFORE is the rest of the open
+// drafts, kept in a section of their own (server/outreach/beforeSteward.js).
+const READY = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}.date >= ?)`;
+const BEFORE = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}.date < ?)`;
 
 // { n, cents, drafted, ready, since } for one org. `ready` is the drafts READY (the headline's number).
 async function backlog(query, orgId, since) {
@@ -64,7 +67,7 @@ async function backlog(query, orgId, since) {
                JOIN donors d ON d.id = td.donor_id AND d.org_id = td.org_id
               WHERE td.org_id = ? AND ${READY("td", "g", "d")}) AS ready
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, orgId, since]);
+      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, since, orgId, since]);
   return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, drafted: Number(r && r.drafted) || 0, ready: Number(r && r.ready) || 0, since };
 }
 
@@ -125,4 +128,4 @@ function backlogWords(b, sinceWords, drafts = null) {
   return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${tail}.`;
 }
 
-module.exports = { AMOUNT, EVER, READY, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };
+module.exports = { AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, backlog, backlogWords, SENTENCE };

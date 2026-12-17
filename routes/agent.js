@@ -2523,9 +2523,9 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
   }
   const ty = await query(
     `SELECT t.id, t.donor_id, t.body, t.created_at, d.name, d.kind, d.funder_type
-       FROM thank_you_drafts t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-      WHERE t.org_id=? AND t.sent_at IS NULL AND t.skipped_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
-      ORDER BY t.created_at ASC LIMIT 200`, [orgId]);
+       FROM thank_you_drafts t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id JOIN gifts g ON g.id = t.gift_id AND g.org_id = t.org_id
+      WHERE t.org_id=? AND ${require("../shared/numbers/thankBacklog").READY("t", "g", "d")}   -- FIX-63: the one rule for a ready draft
+      ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC LIMIT 200`, [orgId, await require("./crm").reportHooks.thanksSince(orgId)]);
   for (const t of ty) items.push({ kind: "thank_you", id: t.id, createdAt: t.created_at, donorId: t.donor_id,
     title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(t.body) });
   const tn = await query(

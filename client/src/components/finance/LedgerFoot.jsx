@@ -5,6 +5,7 @@
 // (shared/numbers/ledgerStatus.js footOf). The server writes the sentence; this only shows it.
 import { T } from "../shared";
 import { Figure } from "../Figure";
+import ErasedGiving from "../ErasedGiving";
 
 export default function LedgerFoot({ foot }) {
   if (!foot) return null;
@@ -19,6 +20,9 @@ export default function LedgerFoot({ foot }) {
         </span>)}
         {`${foot.onFile.toLocaleString("en-US")} ${foot.onFile === 1 ? "gift" : "gifts"} on file.`}
       </> : foot.sentence}
+      {/* FIX-63 item 6: the total in dollars, and what of it the Donors tab's total leaves out. */}
+      {foot.total ? <>{" All gifts on file come to "}<Figure variant="inline" kind="money" value={foot.total} label="All gifts on file" source={{ key: "gifts-all", params: {} }} />{"."}</> : null}
+      <ErasedGiving line={foot.erased} />
     </div>
   );
 }
