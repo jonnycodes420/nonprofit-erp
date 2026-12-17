@@ -62,6 +62,7 @@ const LIVE_REALM_SQL = `(SELECT COALESCE(bc.realm_id, '') FROM bookkeeping_conne
 // she marked deposited is never "waiting for its payout". Credit rows are not
 // money and are never sent (shared/numbers/money.js).
 const NUMBERS = require("../../shared/numbers");
+const BG = require("../../shared/numbers/booksGifts");
 const GP = require("./giftParts");   // MOPUP-3: a split gift is sent as its fund lines
 const orgTime = require("../../shared/numbers/orgTime");   // CLOCK-1: "sent since a day" counts from the org's midnight
 const NON_CASH_SQL = [...NON_CASH_TYPES].map(t => `'${String(t).replace(/'/g, "''")}'`).join(",");
@@ -660,7 +661,8 @@ async function syncPayout(ctx, payoutRef, gifts) {
 // `giftIds` null with `all` true is Sync all; otherwise only those gifts. The
 // caller is a person (routes/finance.js) or the org's own auto-sync tick, and
 // `who` is stamped on every row either way.
-async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, limit = RUN_LIMIT, runStartedAt = null, everyFundMapped = false }) {
+// BOOKS-1: whether Sync may run at all, for the preview and the send alike: { ok, conn, map } or the refusal.
+async function readyToSync({ orgId, giftIds = null, all = false, everyFundMapped = false }) {
   const refuse = (error, sentence, status = 409) => ({ ok: false, status, error, sentence });
   const [org] = await query(`SELECT id, org_kind, qbo_sync_enabled FROM orgs WHERE id=?`, [orgId]);
   if (!org || org.qbo_sync_enabled !== true)
@@ -679,6 +681,17 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
   // FIX-34 Q: refused here, for the button and the hourly tick alike.
   const gaps = await mappingGaps(orgId, map);
   if (!gaps.ok && (everyFundMapped || !gaps.canSync)) return refuse("needs_mapping", gaps.sentence);
+  return { ok: true, conn, map };
+}
+
+// BOOKS-1 item 3: `shown` is the list the person saw ([{ id, sig }], syncPlan.js). Only those gifts go, and the first
+// batch sends nothing at all unless every one of them would still be written exactly as shown.
+async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who, tokenFor, limit = RUN_LIMIT, runStartedAt = null, everyFundMapped = false }) {
+  const refuse = (error, sentence, status = 409) => ({ ok: false, status, error, sentence });
+  if (shown) { all = true; giftIds = null; }
+  const ready = await readyToSync({ orgId, giftIds, all, everyFundMapped });
+  if (!ready.ok) return ready;
+  const { conn, map } = ready;
 
   // ONE RUN PER ORG AT A TIME. A lease on the connection row, taken with a
   // conditional UPDATE, so a second press waits for nothing and holds no
@@ -698,7 +711,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
   const ctx = { orgId, realmId: String(conn.realm_id), connId: conn.id, map, who,
                 token: conn.credentials_sealed && tokenFor ? force => tokenFor(conn, force) : null };
   const results = [];
-  let remaining = 0;
+  let remaining = 0, changed = null, sentCents = 0;
   const [{ now: runNow }] = await query(`SELECT NOW() AS now`, []);
   let threw = false;
   try {
@@ -720,6 +733,15 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
     const continuing = !!(runStartedAt && !isNaN(new Date(runStartedAt)));
     const runStart = continuing ? new Date(runStartedAt) : runNow;
     const failedThisRun = g => runStart && g.sync_status === "failed" && g.sync_updated_at && new Date(g.sync_updated_at) >= runStart;
+    if (shown) {
+      const SP = require("./syncPlan"), lines = await GP.loadLines(query, orgId, pending), plan = SP.planOf({ map, pending, lines });
+      if (!continuing) changed = SP.verify({ plan, pending, shown, mode: map.mode });
+      const seen = new Map(shown.map(x => [String(x.id), String(x.sig)]));
+      // A later batch leaves out a gift that changed since, and in deposit mode its whole deposit.
+      const off = g => !seen.has(g.id) || seen.get(g.id) !== plan.sigs.get(g.id);
+      const offRefs = new Set(map.mode === "deposit" ? pending.filter(off).map(g => g.deposit_ref) : []);
+      pending = changed ? [] : pending.filter(g => !off(g) && !offRefs.has(g.deposit_ref));
+    }
     if (!wanted && map.mode === "deposit") {
       const heldRefs = new Set(pending.filter(failedThisRun).map(g => g.deposit_ref).filter(Boolean));
       pending = pending.filter(g => !failedThisRun(g) && !(g.deposit_ref && heldRefs.has(g.deposit_ref)));
@@ -791,6 +813,9 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
     } else {
       for (const g of pending) results.push(await syncSalesReceipt(ctx, g));
     }
+    // What went, in cents: a deposit goes net of its fees.
+    const went = new Set(results.filter(r => r.status === "synced").map(r => r.giftId));
+    sentCents = BG.total(pending.filter(g => went.has(g.id)), g => g.cents - (map.mode === "deposit" ? g.fee_cents || 0 : 0));
   } catch (e) { threw = true; throw e; } finally {
     await PAUSE.afterRun({ run }, conn, { results, threw }).catch(e => console.error("[qbo-pause]", e.message));
     const sentNow = results.some(r => r.status === "synced");
@@ -805,10 +830,11 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
       [sentNow, nFailed ? `${nFailed} ${nFailed === 1 ? "gift is" : "gifts are"} waiting in Pending with a problem to fix.` : null,
        nFailed > 0, conn.id, orgId]);
   }
+  if (changed) return refuse("changed", changed);
   const count = s => results.filter(r => r.status === s).length;
   const synced = count("synced"), failed = count("failed") + count("needs_mapping"), already = count("already");
   return {
-    ok: true, synced, failed, already, results, remaining,
+    ok: true, synced, failed, already, results, remaining, sentCents,
     runStartedAt: runStartedAt && !isNaN(new Date(runStartedAt)) ? new Date(runStartedAt).toISOString() : new Date(runNow).toISOString(),
     batchSize: Math.max(1, Math.min(Number(limit) || RUN_LIMIT, 500)),
     sentence: !results.length ? "Nothing was waiting. Every gift in Pending is already in QuickBooks or skipped."
@@ -890,5 +916,5 @@ async function fetchPreview(ctx) {
 module.exports = {
   VENDOR, NO_FUND, MINOR_VERSION, apiBase, environment, appHost, txnLink,
   RUN_LIMIT, readMapping, startDateOf, landingFor, pendingWhere, pendingRowsSql, plainError, requestId,
-  undatedWaiting, UNDATED_REASON, buildSalesReceipt, buildPayoutDeposit, syncGifts, mappingGaps, lastDaySent: require("../finance/booksFacts").lastDaySent, sentSummary, sendsSentence, receiptMemo, fetchLists, fetchPreview, qboCall, qboQuery, safeName,
+  undatedWaiting, UNDATED_REASON, buildSalesReceipt, buildPayoutDeposit, syncGifts, readyToSync, previewSync: o => require("./syncPlan").previewSync(o), lastMapping: (...a) => require("./lastMapping").lastMapping(...a), mappingGaps, lastDaySent: require("../finance/booksFacts").lastDaySent, sentSummary, sendsSentence, receiptMemo, fetchLists, fetchPreview, qboCall, qboQuery, safeName,
 };

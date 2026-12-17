@@ -39,6 +39,7 @@ const REFS = [
   { table: "recurring_proposals", col: "proposed_fund_id", key: "id", word: "recurring proposals" },
   { table: "old_report_fund_maps", col: "fund_id", key: "id", word: "report mappings" },
   { table: "qbo_read_lines", col: "fund_id", key: "id", word: "QuickBooks lines" },
+  { table: "books_check_rows", col: "fund_id", key: "id", word: "QuickBooks check rows" },
   { table: "capture_fund_words", col: "fund_id", key: "phrase", word: "memo words" },
 ];
 

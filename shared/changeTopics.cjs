@@ -23,7 +23,7 @@ const RULES = [
   [/^(imports?|import_|sheet_import_jobs|setup_runs|setup_files|old_report_|screening_imports|statement_mappings|stored_sheets)/, ["import"]],
   [/^(agent_drafts|milestone_drafts|thank_you_drafts|video_thanks|tribute_notices|email_starter_reviews)$/, ["draft", "task"]],
   [/^(pledges?|pledge_|planned_gifts)/, ["pledge", "gift", "person", "totals"]],
-  [/^(gifts|gift_|giving_recurring|recurring_|receipts|statement_run|deposit_marks|capture_|ledger_|fin_transactions|dispute_reversals|payment_recovery_events|offline_recurring_plans|qbo_read_|bookkeeping_deposits|pos_sales|historical_totals|donations|soft_credits|deposits|checks|batches|auto_mail_sent|reconnect_sends)/, GIFT],
+  [/^(gifts|gift_|giving_recurring|recurring_|receipts|statement_run|deposit_marks|capture_|ledger_|fin_transactions|dispute_reversals|payment_recovery_events|offline_recurring_plans|qbo_read_|books_check|bookkeeping_deposits|pos_sales|historical_totals|donations|soft_credits|deposits|checks|batches|auto_mail_sent|reconnect_sends)/, GIFT],
   [/^(grants?|grant_|program_grants|funders?|programs)$|^grant_/, ["grant", "pledge", "totals", "task"]],
   [/^(events?|event_|auction|attendee|guest|ticket|table_)/, ["event", "person"]],
   [/^(tasks|note_reminders|call_snoozes|cultivation_|care_|journey_|sequence_enrollments|sequences|plan_steps|moves)$|^(cultivation_|care_|journey_)/, ["task", "person"]],

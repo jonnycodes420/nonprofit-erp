@@ -1,0 +1,80 @@
+// client/src/components/qbo/SyncPreview.jsx · BOOKS-1 item 3. WHAT SYNC WILL WRITE, BEFORE IT WRITES IT.
+//
+// Every way to send gifts to QuickBooks (Sync, Sync all, Try again, and Send to QuickBooks on Finance) opens this first:
+// each line QuickBooks will hold, its account, class and amount, footed to the cent by the server (POST /qbo/sync/preview).
+// Send passes back exactly the list shown; if any of it changed meanwhile the server sends nothing and says so
+// (server/qbo/syncPlan.js). Opening and closing this writes nothing anywhere.
+import { useEffect, useState } from "react";
+import { apiFetch } from "../../api";
+import { T, Modal } from "../shared";
+import { errorMessage } from "../../lib/domainError";
+import { displayDate } from "../../../../shared/displayDate.js";
+import { countLabel } from "../../../../shared/countWords.js";
+
+const btn = primary => ({ background: primary ? T.green : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.green : T.ink),
+  borderRadius: 8, padding: "9px 16px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
+const td = { padding: "7px 8px 7px 0", borderTop: "1px solid " + T.bg3, verticalAlign: "top", overflowWrap: "anywhere" };
+const num = { ...td, textAlign: "right", whiteSpace: "nowrap", paddingRight: 0, fontVariantNumeric: "tabular-nums" };
+const said = e => errorMessage(e, "That didn't go through. Try again in a minute.");
+
+export default function SyncPreview({ ask, onClose, onDone }) {
+  const [p, setP] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState("");
+  const load = () => apiFetch("/qbo/sync/preview", { method: "POST", body: JSON.stringify(ask) }).then(setP).catch(e => { setP(null); setErr(said(e)); });
+  useEffect(() => { load(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The same list in batches until the server says none are left. The first batch is refused whole if the list changed.
+  const send = async () => {
+    setErr(""); setBusy("Sending…");
+    let runStartedAt = null, sent = 0, held = 0, cents = 0;
+    try {
+      for (let i = 0; i < 500; i++) {
+        const r = await apiFetch("/qbo/sync", { method: "POST", body: JSON.stringify({ shown: p.shown, ...(runStartedAt ? { runStartedAt } : {}) }) });
+        runStartedAt = r.runStartedAt; sent += r.synced || 0; held += r.failed || 0; cents += r.sentCents || 0;
+        if (!r.remaining || !((r.synced || 0) + (r.failed || 0))) break;
+        setBusy(`${sent} sent, ${r.remaining} to go…`);
+      }
+      const money = "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      onDone(cents === p.totalCents ? `Sent ${countLabel(sent, "gift")}, ${money}: everything on the list.`
+        : `Sent ${money} of the ${p.total} on the list.${held ? ` QuickBooks didn't take ${countLabel(held, "gift")}; each stays in Pending with the reason.` : ""}`);
+    } catch (e) {
+      setBusy("");
+      if (sent) return onDone(`Sent ${countLabel(sent, "gift")}, then it stopped: ${said(e)} The rest stay in Pending.`);
+      setErr(said(e)); load();
+    }
+  };
+
+  return (
+    <Modal onClose={onClose} title="What will go to QuickBooks" width={760} padding="22px 24px">
+      <div data-testid="qbo-send-preview">
+        {err && <div role="alert" data-testid="qbo-send-err" style={{ fontSize: 13, color: T.gold700, lineHeight: 1.5, marginBottom: 10 }}>{err}</div>}
+        {!p && !err && <div style={{ fontSize: 13, color: T.ink3 }}>Listing every row…</div>}
+        {p && <>
+          <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{p.sentence}{p.rows.length > 0 && p.landsIn ? ` The money lands in ${p.landsIn}.` : ""}</div>
+          {p.rows.length > 0 && <div style={{ maxHeight: "46vh", overflow: "auto", marginTop: 12 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, color: T.ink }}>
+              <thead><tr style={{ textAlign: "left", fontSize: 12, color: T.ink3 }}>
+                <th style={{ padding: "0 8px 6px 0" }}>Gift</th><th style={{ padding: "0 8px 6px 0" }}>Account</th><th style={{ padding: "0 8px 6px 0" }}>Class</th><th style={{ textAlign: "right", paddingBottom: 6 }}>Amount</th></tr></thead>
+              <tbody>{p.rows.map((r, i) => (
+                <tr key={i} data-testid="qbo-send-row" data-cents={r.cents}>
+                  <td style={td}>{r.name}<div style={{ fontSize: 12, color: T.ink3 }}>{displayDate(r.date)}{r.deposit ? ` · ${r.deposit}` : ""}</div></td>
+                  <td style={td}>{r.account}</td><td style={td}>{r.class || "None"}</td><td style={num}>{r.words}</td></tr>))}</tbody>
+              <tfoot><tr><td colSpan={3} style={{ ...td, fontWeight: 700 }}>Total</td>
+                <td data-testid="qbo-send-total" data-cents={p.totalCents} style={{ ...num, fontWeight: 800 }}>{p.total}</td></tr></tfoot>
+            </table></div>}
+          {p.held.length > 0 && <div data-testid="qbo-send-held" style={{ marginTop: 14 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{countLabel(p.held.length, "gift")} {p.held.length === 1 ? "stays" : "stay"} in Pending</div>
+            <div style={{ maxHeight: 160, overflow: "auto" }}>{p.held.map(h => (
+              <div key={h.giftId} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, padding: "5px 0", borderTop: "1px solid " + T.bg3 }}>
+                {h.name}, {h.words}: <span style={{ color: T.gold700 }}>{h.sentence}</span></div>))}</div>
+          </div>}
+        </>}
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 18, flexWrap: "wrap" }}>
+          <button type="button" data-testid="qbo-send-cancel" style={btn(false)} onClick={onClose} disabled={busy}>{p && !p.rows.length ? "Close" : "Don't send"}</button>
+          {p && p.rows.length > 0 && <button type="button" data-testid="qbo-send-confirm" style={btn(true)} onClick={send} disabled={busy}>{busy || `Send ${p.total} to QuickBooks`}</button>}
+        </div>
+      </div>
+    </Modal>
+  );
+}

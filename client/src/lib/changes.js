@@ -71,6 +71,8 @@ const RULES = [
   [/^\/gift-attribution\b/, ["gift", "person", "totals"]],
   // LETTERS-1: "Mark these as sent" stamps each printed gift's acknowledgment (and its thank-you when she says so).
   [/^\/letters\/giving\/mark\b/, ["gift", "person", "task", "draft"]],
+  // BOOKS-1: "Record this gift" on Finance's QuickBooks card.
+  [/^\/qbo\/morning\/record$/, GIFT],
   [/^\/fundraising\/(campaigns?|appeals?|goals?)\b/, ["totals", "gift", "pledge"]],
   // SAFE-4 item 3: Turn off peer-to-peer (and its Undo) unpublishes supporter pages, whose raised figures are totals.
   [/^\/(giving-pages\/[^/]+\/p2p\/off|p2p-off\/[^/]+\/undo)\b/, ["org", "totals"]],

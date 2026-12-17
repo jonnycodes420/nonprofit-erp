@@ -13,12 +13,13 @@ const W = require("../../shared/connectionWords.js");   // HONEST-5: one word pe
 
 // Whether a provider can be connected on this deployment at all: its OAuth app is configured and
 // not held back. The same test as GET /oauth/status, so a card and its Connect button agree.
-async function oauthReadiness() {
+// `setUpOnly` leaves the hold out (BOOKS-1): closing new sign-ins to Xero stops nobody who is already connected.
+async function oauthReadiness({ setUpOnly = false } = {}) {
   const O = await import("../../shared/oauth.js");
   const { oauthEnv } = require("../shared/oauthFlow");
   const out = {};
   for (const key of O.PROVIDER_KEYS) {
-    if (O.PROVIDERS[key].held) { out[key] = false; continue; }
+    if (O.PROVIDERS[key].held && !setUpOnly) { out[key] = false; continue; }
     const { values } = oauthEnv(key, O.ENV_VARS);
     out[key] = !!(values.clientId && values.clientSecret && values.redirectUri);
   }
@@ -33,7 +34,7 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   const CK = require("./checks");
   const body = await buildConnectionCards(deps, orgId);
   const today = deps.orgToday(await deps.orgTz(orgId));                // ORG_TZ_SEAM_OK
-  const ready = await oauthReadiness();
+  const ready = await oauthReadiness(), setUp = await oauthReadiness({ setUpOnly: true });
   const needsQbo = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "quickbooks" && c.connected);
   const [org] = await deps.query("SELECT org_kind, qbo_auto_sync, qbo_sync_enabled, xero_auto_sync, timezone FROM orgs WHERE id=?", [orgId]);
   // What waits for the books and why: server/finance/booksFacts.js, for QuickBooks and Xero alike (CONNECT-5).
@@ -50,7 +51,7 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   if (hist && act[hist]) act.own_stripe = PF.laterOf(act.own_stripe, { ...act[hist], history: true });   // CONNECT-5: the card names which half
   const tz = (org && org.timezone) || "America/New_York";
   for (const card of body.cards) {
-    const oauthReady = card.oauthProvider ? ready[card.oauthProvider] !== false : null;
+    const oauthReady = card.oauthProvider ? (card.connected ? setUp : ready)[card.oauthProvider] !== false : null;
     // HONEST-15 item 5: "The last gift came through yesterday" stood beside "Last gift read Dec 16, 4:52 AM" on Dec 16: the
     // words counted from the gift's own day, the stamp from when Steward read it. One card, one event: when the newest gift
     // was read on its day or the day after, "came through" is the day it was read. A bulk read of old gifts keeps the gift's day.

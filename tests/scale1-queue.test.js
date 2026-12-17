@@ -38,8 +38,8 @@ async function boot(role, extra = {}) {
     env: { ...process.env, PORT: String(port), STEWARD_PROCESS: role, TEST_MODE: "1", DISABLE_BACKGROUND_TICKS: "1", STEWARD_TEST_PROBE: "1",
       JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: process.env.RESEND_API_KEY || "re_dummy_local", SENTRY_DSN: "",
       WORKER_CONCURRENCY: "4", JOB_ORG_CAP: "2", JOB_POLL_MS: "100", JOB_BACKOFF_MS: "50",
-      XERO_CLIENT_ID: "scale1-xero-client", XERO_CLIENT_SECRET: "scale1-xero-secret",
-      XERO_REDIRECT_URI: "http://localhost:4173/oauth/xero/landing", ...extra },
+      SQUARE_APP_ID: "scale1-square-app", SQUARE_APP_SECRET: "scale1-square-secret",
+      SQUARE_REDIRECT_URI: "http://localhost:4173/oauth/square/landing", ...extra },
   });
   let log = "";
   child.stdout.on("data", d => { log += d; }); child.stderr.on("data", d => { log += d; });
@@ -182,12 +182,12 @@ const settled = (keys) => waitFor(async () => {
   const login = await (await fetch(`${web1.base}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ email: "admin@scale1q.local", password: "loadtest1234" }) })).json();
   const auth = { authorization: `Bearer ${login.token}`, "content-type": "application/json" };
-  const start = await (await fetch(`${web1.base}/oauth/xero/start`, { method: "POST", headers: auth, body: "{}" })).json();
+  const start = await (await fetch(`${web1.base}/oauth/square/start`, { method: "POST", headers: auth, body: "{}" })).json();
   const state = start.url ? new URL(start.url).searchParams.get("state") : null;
   ok("§6 web 1 starts the sign-in", !!state, JSON.stringify(start).slice(0, 200));
-  const done1 = await (await fetch(`${web2.base}/oauth/xero/complete`, { method: "POST", headers: auth, body: JSON.stringify({ state }) })).json();
+  const done1 = await (await fetch(`${web2.base}/oauth/square/complete`, { method: "POST", headers: auth, body: JSON.stringify({ state }) })).json();
   ok("§6 web 2 recognises web 1's state (refuses only for the missing code)", done1.error === "no_code", JSON.stringify(done1));
-  const done2 = await (await fetch(`${web1.base}/oauth/xero/complete`, { method: "POST", headers: auth, body: JSON.stringify({ state }) })).json();
+  const done2 = await (await fetch(`${web1.base}/oauth/square/complete`, { method: "POST", headers: auth, body: JSON.stringify({ state }) })).json();
   ok("§6 and the state is single-use across both", done2.error === "state_spent", JSON.stringify(done2));
 
   // §7 The per-account sign-in limit (6 per 15 minutes) counts across both
