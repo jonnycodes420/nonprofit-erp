@@ -32,3 +32,11 @@ Walking Outreach alone reached them. They are off now until a task is ticked, an
 **The first timed run missed the target.** A one-line Volunteers change (#792) was green in 16 minutes 37 seconds: `fleet` hit its
 quarantined flake and ran twice on one shard (725 seconds), while the other five finished inside nine minutes. A related suite
 over 150 seconds is now left to main, unless the change is to a fleet check.
+
+**The second timed run depends on what you count.** #797, another one-line Volunteers change: every shard ran in under nine minutes
+(longest 8 minutes 35), but it took 24 minutes 7 seconds from opening to green, because other builds held the runners and its
+jobs waited. The lane sets how long the tests run. It cannot set how long they queue.
+
+**`core-contract` itself went red on main once, on its first run.** It logged a conversation, which rescores the person a moment
+later, and read the surfaces without waiting: the Directory answered from the old score and the profile from the new one. It
+waits for the scores now (`drainQueue({ scores: true })`), proven by forcing the scores to land between the two reads.
