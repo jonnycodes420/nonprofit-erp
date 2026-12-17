@@ -11,6 +11,7 @@
 //   §5 one imported gift edited: "Changed since signed on …", the changed gift opens, the PDF's bytes are the same.
 //   §6 TYPES-1's generated files (every kind of row mixed): the file's side and Steward's foot with nothing unexplained.
 //   §7 a person erased is erased from the rows the sheet keeps.
+//   §8 an import is in one move only, and undoing one after signing shows.
 //
 // RED WHEN: a reason is dropped from migrationSheet.js groupOf or a row kind from keepRows.js (§1, §3, §6); giftState stops reading
 // the amount (§5); the route's maySign is loosened (§4). Standard scratch stack. Sends nothing.
@@ -170,6 +171,16 @@ async function types1() {
   ok("§6 nothing on the file's side is unexplained, on any line", s.sections.flatMap(x => x.lines).every(l => !l.unexplained), s.sections.flatMap(x => x.lines).filter(l => l.unexplained));
   const bad = await truth(O);
   ok("§6 the truth check agrees", !bad, bad && bad.slice(0, 600));
+  // §8: an import undone after its sheet was signed
+  const at = `/migrations/${mig}`, one = sug[0].imports[0].id;
+  const again = await api("POST", "/migrations", O.a, { system: "spreadsheet", importIds: [one] });
+  ok("§8 an import is in one move only", again.status >= 400 && /another move/.test(JSON.stringify(again.body)), again.body);
+  const signed = await api("POST", at + "/sign", O.a, { name: "Mabel Thornquist", title: "Director", stateKey: s.stateKey });
+  const undo = await api("POST", `/imports/${one}/reverse`, O.a, {});
+  for (let i = 0; i < 60 && !(await q("SELECT reversed_at FROM imports WHERE id=$1", [one]))[0].reversed_at; i++) await new Promise(r => setTimeout(r, 250));
+  const after = (await api("GET", at, O.a)).body;
+  ok("§8 an import undone after signing reads Changed since signed, and leaves the sheet", signed.status === 201 && /^Changed since signed/.test(after.stateWords) && after.runs.length === 4 && after.signatures.length === 1, [signed.status, undo.status, undo.body, after.stateWords, after.runs.length]);
+  ok("§8 … and what is left still adds up", after.sections.flatMap(x => x.lines).every(l => !l.unexplained) && lineOf(after, "total").diff === lineOf(after, "total").reasons.reduce((n, r) => n + r.value, 0), lineOf(after, "total"));
 }
 
 (async () => {
