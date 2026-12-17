@@ -70,12 +70,15 @@ async function flows11Checks({ orgId, get, q, agree, diffs, skip, today }) {
   }
 
   // ── householdStatement ──────────────────────────────────────────────────
+  // FIX-61: a member whose only gift that year was refunded in full gave nothing (shared/numbers/donorCount.js), and the
+  // statement rightly leaves them out. This key counted them, so it went red whenever one of the four households it
+  // reads (random ids) had such a member: 8 of 927 in import-systems' files.
   if (on("householdStatement")) {
     const hhs = await q(`SELECT h.id, LEFT(MAX(g.date), 4) AS y FROM households h JOIN donors d ON d.household_id = h.id AND d.org_id = h.org_id AND d.deleted_at IS NULL
                            JOIN gifts g ON g.donor_id = d.id AND g.org_id = h.org_id AND g.date IS NOT NULL
                           WHERE h.org_id = $1 GROUP BY h.id HAVING COUNT(DISTINCT d.id) > 1 ORDER BY h.id LIMIT 4`, [orgId]);
     for (const h of hhs) {
-      const [k] = await q(`SELECT COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS c, COUNT(DISTINCT g.donor_id)::int AS givers
+      const [k] = await q(`SELECT COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS c, COUNT(DISTINCT g.donor_id) FILTER (WHERE ${KEPT("g")})::int AS givers
                              FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                             WHERE g.org_id = $1 AND d.household_id = $2 AND d.deleted_at IS NULL AND g.is_sample IS NOT TRUE
                               AND g.date >= $3 AND g.date <= $4 AND COALESCE(g.dispute_status, '') <> 'lost'

@@ -619,7 +619,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       if (!isRefund && type && TYPE_ASIDE.test(type) && !TYPE_GIFT.test(type)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `a ${type.toLowerCase()}, not a gift`, cents: cents(amt) }); continue; }
       // IMPORT-12, TYPES-1: a soft-credit row (Status, Type or Method, however spelled) is recognition, never money
       if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method"))) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate })); continue; }
-      if (!isRefund && status && STATUS_ASIDE.has(status)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `marked "${s(get(b, "status"))}" in your file`, cents: cents(amt) }); continue; }
+      if (!isRefund && status && STATUS_ASIDE.has(status)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `marked "${s(get(b, "status"))}" in your file`, cents: cents(amt), ...(status === "split main" ? { splitTotal: true } : {}) }); continue; }
       const rk = isRefund ? { mark: {} } : rowCk.check({ t, b, cents: cents(amt), rowKey: `${t.sheet}:${b.line}`, hasId: !!(s(get(b, "giftId")) || s(get(b, "externalId"))) });   // IMPORT-11, IMPORT-13
       if (rk.aside) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), ...rk.aside }); continue; }
       const ownId = role("giftId") && GR.isGiftIdHeader(role("giftId").header) ? get(b, "giftId") : null;   // a check number is not the gift

@@ -118,15 +118,7 @@ async function linkedTaskChange(req, taskId, { done, due }) {
         [intId, th.id, orgId]);
     });
   }
-  if (done === 0 && th.closed_at) {
-    await require("../effects/planEffects").reverseForThread({ query, run }, orgId, th.id, who);   // UNDO-1: its journey move goes back first
-    const [busy] = await query("SELECT id FROM threads WHERE org_id=? AND donor_id=? AND closed_at IS NULL AND id<>?", [orgId, th.donor_id, th.id]);
-    if (busy) return { refused: { error: "step_replaced", sentence: "A newer next step is already open for this person, so this one stays done." } };
-    await withTransaction(async client => {
-      await runTx(client, `UPDATE threads SET closed_at=NULL, close_kind=NULL, close_reason=NULL, closing_interaction_id=NULL WHERE id=? AND org_id=?`, [th.id, orgId]);
-      if (th.closing_interaction_id) await runTx(client, `DELETE FROM interactions WHERE id=? AND org_id=? AND metadata->>'via' = 'task_done'`, [th.closing_interaction_id, orgId]);
-    });
-  }
+  if (done === 0 && th.closed_at) return TDONE.reopenStep({ query, run, withTransaction, runTx }, orgId, th, who);
   return { ok: true };
 }
 
@@ -654,10 +646,14 @@ app.post("/tasks/:id/complete", requireAuth, checkWriteAccess, DONE_UNDO.askFirs
   // and the record's trigger ticks the task: one record, every view. When the
   // conversation already closed the next step, there is nothing left to tick.
   const fresh = viaConversation ? (await query("SELECT done FROM tasks WHERE id=? AND org_id=?", [t.id, orgId]))[0] : null;
-  const linked = fresh && fresh.done === 1 ? { ok: true } : await linkedTaskChange(req, t.id, { done });
+  const linked = await require("../effects/planEffects").oneMove(orgId, t.donor_id, async () => {   // FIX-62: the close and what it moved, one turn
+    const linked = fresh && fresh.done === 1 ? { ok: true } : await linkedTaskChange(req, t.id, { done });
+    if (linked && linked.refused) return linked;
+    if (!linked) await run("UPDATE tasks SET done=?, closed_reason=CASE WHEN ?::int = 0 THEN NULL ELSE closed_reason END, updated_at=NOW() WHERE id=? AND org_id=?", [done, done, t.id, orgId]);
+    if (done !== (t.done ? 1 : 0)) await require("./taskTickEffects").afterTick({ query, run, actor, advanceCultivationPlan }, req, t, done);   // UNDO-1 item 3
+    return linked;
+  });
   if (linked && linked.refused) return res.status(409).json(linked.refused);
-  if (!linked) await run("UPDATE tasks SET done=?, closed_reason=CASE WHEN ?::int = 0 THEN NULL ELSE closed_reason END, updated_at=NOW() WHERE id=? AND org_id=?", [done, done, t.id, orgId]);
-  if (done !== (t.done ? 1 : 0)) await require("./taskTickEffects").afterTick({ query, run, actor, advanceCultivationPlan }, req, t, done);   // UNDO-1 item 3
   await run(`UPDATE tasks SET completed_at=${done ? "COALESCE(completed_at, NOW())" : "NULL"}, completed_by_name=? WHERE id=? AND org_id=?`,
     [done ? actor(req).name : null, t.id, orgId]);
   // TASKS-2 · A REPEAT. Finishing a repeating task makes the next one, once;

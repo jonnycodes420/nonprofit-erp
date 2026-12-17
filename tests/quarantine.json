@@ -2,26 +2,8 @@
  "note": "SIGNAL-1. Suites that may fail or pass only on their retry without turning `test` red, each with its cause and the day it gates again (tests/lib/quarantine.js). A quarantined suite still runs and is reported, yellow, in the merge report. At most 28 days; tenant-matrix and security never. Fix it and delete its line; never move a date to keep one.",
  "suites": [
   {
-   "suite": "list3-gaps",
-   "cause": "Real product hang: page.goto('/donors') right after the Cmd+K profile open waits 30 s on GET /privacy, /me and /donors/counts that never answer, with no 503 or pool wait in the server log; needs a timed capture of the client's parked boot reads (55 retry-only passes in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
    "suite": "sales3-keep",
    "cause": "One assertion red on the first run; the logs expired before they could be read (5 retry-only passes in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
-   "suite": "import-systems",
-   "cause": "\"Totals agree, 1 differ\" (5 retry-only passes in the 14 days to Dec 7). Read on Dec 13 (run 49208715112, §2 donorperfect): Steward's side was right ($6,430,325.26, the file's §1 total) and the check page's Your file side over-read by $599,413.78, so it is the file-side figure, not the recent-gift queue. Tagged @no-retry: its ~18-minute retry overran the 45-minute shard",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
-   "suite": "smoke-walk",
-   "cause": "The every-address check finds /app/majorgifts or /app/pipeline blank 8 s after loading: both land on /app/fundraising?fr=pipeline with 49 nodes and no text. Comes and goes on CI, on branches with nothing in common (8 of the 31 runs read on 16 Dec, some on both tries; #775 run 49822151865); not reproduced locally in 60 loads on an empty org. What the page is waiting for is not known. Open since POOL-2, which ruled out shared connections",
    "added": "2026-12-07",
    "until": "2026-12-21"
   },
@@ -62,12 +44,6 @@
    "until": "2026-12-21"
   },
   {
-   "suite": "ledger2-money-figures",
-   "cause": "One money-figure assertion red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
    "suite": "flows8",
    "cause": "One assertion red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
    "added": "2026-12-07",
@@ -98,20 +74,8 @@
    "until": "2026-12-21"
   },
   {
-   "suite": "fix55-import-reads",
-   "cause": "Section 7's saved column answer read not_found right after it was saved: the save or its read races (1 retry-only pass in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
    "suite": "race1-concurrency",
    "cause": "Real product race: ten ticks of one yearly task at once, two answered 500 'advisory lock task-repeat not free after 60000 ms' (personLock.js); one holder kept the lock for 60 s (1 retry-only pass in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
-   "suite": "undo1-effects",
-   "cause": "Reopening step one left it done and opened a new thread: the first tick's queued journey advance probably landed after the un-tick (effects out of order) (1 retry-only pass in the 14 days to Dec 7)",
    "added": "2026-12-07",
    "until": "2026-12-21"
   },

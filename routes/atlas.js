@@ -300,6 +300,7 @@ async function readSteps(orgId, text, { today, onPage, gateP = null }) {
   // ATLAS-5: a known shape skips the model's read (each clause read in code, all of them known).
   const inCode = AT_.readInCode(text);
   if (inCode.length && inCode.every(x => CODE_SHAPES.has(x.kind) && (x.kind === "question" || x.who))) return { ai: gate.ok ? "on" : "off", steps: inCode, code: true };
+  let late = false;   // FIX-61: the read ran past its time, said in those words
   if (gate.ok) {
     const prompt = AT_.buildAtlasPrompt(text, { today, onPage });
     try {
@@ -324,9 +325,10 @@ async function readSteps(orgId, text, { today, onPage, gateP = null }) {
       }
     } catch (e) {
       console.error("[atlas] read failed:", e && e.status ? e.status : "", String(e && e.message || e).slice(0, 160));
+      late = CL.isLate(e);
       await recordAiFallback(orgId, "atlas", e).catch(() => {});
     }
-    return { ai: "failed", steps: CN.read(text) || AT_.readInCode(text) };   // ATLAS-12 item 4: a call she reports, read in code
+    return { ai: "failed", late, steps: CN.read(text) || AT_.readInCode(text) };   // ATLAS-12 item 4: a call she reports, read in code
   }
   return { ai: "off", steps: CN.read(text) || AT_.readInCode(text) };
 }
@@ -774,7 +776,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         await log({ kind: "answer", state: "done", line: of6 ? of6.sentence : "I couldn't read that from your settings just now." });
         break;
       }
-      case "cant_know": await log({ kind: "answer", state: "done", line: st.line }); break;   // ATLAS-6: said plainly, never the question echoed
+      case "cant_know": await log({ kind: "answer", state: "done", line: st.line, ...(st.link ? { link: st.link } : {}) }); break;   // ATLAS-6: said plainly, never the question echoed
       case "in_context": {   // ATLAS-14: a hard line, an answer about the screen, or a fix's card (Approve writes it)
         if (st.refused) { await log({ kind: "refused", state: "refused", line: st.line }); break; }
         if (st.fixId) await IC.attach({ run }, orgId, st.fixId, m.id);
@@ -834,7 +836,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
           .finally(() => clearTimeout(budget));
         if (r.timedOut) {
           await log({ kind: "answer", state: "done", link: { tab: "ask", text: st.target || st.words },
-            line: `I stopped after ${Math.round(budgetMs / 1000)} seconds: looking that up took longer than it should. Open it in Ask, where the full answer will finish.` });
+            line: `I couldn't look that up just now: I stopped after ${Math.round(budgetMs / 1000)} seconds. Ask me again in a minute, or open it in Ask, where the full answer will finish.` });
           break;
         }
         // ATLAS-16 item 1: whatever Ask planned, a count in a screen family is that screen's, or refused (planBridge.js).
@@ -845,6 +847,10 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         const cf = r.status < 300 ? CF.guard(r.body, { words: st.target || st.words, today }) : null;
         if (cf) { for (const s19 of cf) await RS.run(s19, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role }); break; }
         const said0 = r.status < 300 && r.body && (r.body.sentence || (r.body.answer && r.body.answer.sentence) || r.body.headline);
+        // FIX-61 item 4: Ask could not reach the model, AI was turned off since she asked, or the agent's own look came to nothing:
+        // then "Steward doesn't keep that" is not known, so it is not said.
+        const cant0 = r.status >= 300 || !said0 || !!AT_.plainCant(st.target || st.words, said0);
+        if (cant0 && (r.status >= 300 || !said0 || (r.body && r.body.couldntLook) || req.atlasUnsure || (ai === "on" && !(await agentGate(orgId)).ok))) { await sayMissed(req, log, st.target || st.words); break; }
         const said1 = AT_.plainCant(st.target || st.words, said0, { failed: req.atlasLookFailed }) || said0;   // ATLAS-5: plain words when Ask can't answer
         // ATLAS-6: every amount and date in the sentence is one Ask read, or the template goes instead.
         const read6 = r.body && typeof r.body === "object" ? (({ sentence, headline, answer, ...rest }) => rest)(r.body) : {};
@@ -876,6 +882,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         // ATLAS-20: every kind rowsSteps answers runs here, so a new reader needs no second list (KINDS is the one list).
         if (RS.KINDS.has(st.kind)) { await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role }); break; }
         // ATLAS-21 item 6: a read that failed or ran out of time says so, never "AI is off" (it is on) or nothing.
+        if (ai === "failed" && !AG.isTask(m.text)) { if (!req.atlasMissed) await sayMissed(req, log, m.text); req.atlasMissed = true; break; }   // FIX-61: a question, not something to do; said once
         await log({ kind: "cant", state: "refused", line: ai === "on" ? AT_.CANT_LINE(st.words) : ai === "failed" ? RS.READ_FAILED : AT_.AI_OFF_REFUSAL });   // ATLAS-11 item 5: the header says AI is off
     }
   }
@@ -1011,15 +1018,19 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const other = erasedLine || pageNo || inCtx || group ? null : await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) });
   // AGENT-6: a question is answered by looking (server/atlas/agent); null leaves everything below as it was.
   const looked = erasedLine || pageNo || (inCtx && !AG.mayLook(ic, asked)) || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
-  req.atlasLookFailed = !!(looked && looked.failed);
+  req.atlasLookFailed = !!(looked && looked.failed); req.atlasLate = !!(looked && looked.late);
   if (looked && looked.memoId) { PG.lap(req, "agent"); return res.status(201).json({ request: await requestOut(orgId, looked.memoId) }); }
-  const early = erasedLine ? [{ kind: "cant_know", line: erasedLine, words: text }] : pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : fp && fp.ask ? [{ kind: "cant_know", line: fp.ask, words: text }] : inCtx ? inCtx : group ? null : other ? [other] : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
+  // FIX-61 item 4: the model could not be reached, so Atlas says that and names the page, and no older reader guesses.
+  req.atlasUnsure = !!(looked && looked.unsure);
+  const missed = looked && looked.failed ? { kind: "cant_know", ...CL.couldntLook(text, { all: await all.catch(() => []), onPage: onPage || talkedAbout, late: req.atlasLate }), words: text } : null;
+  const early = missed ? [missed] : erasedLine ? [{ kind: "cant_know", line: erasedLine, words: text }] : pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : fp && fp.ask ? [{ kind: "cant_know", line: fp.ask, words: text }] : inCtx ? inCtx : group ? null : other ? [other] : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
     || await CA.readBrief(text, { query, orgId, all: await all.catch(() => []) })   // ATLAS-23 item 2: a briefing on a campaign or fund
     || (SN.read(text) ? [SN.read(text)] : null) || BA.read(text, await all.catch(() => [])) || require("../server/atlas/bareName").read(text, await all.catch(() => []))   // ATLAS-23 item 4: a name alone
     || await answeredInCode(orgId, text, { today, all }));
   const read = group ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: [group], code: true }
     : early ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: early, code: true }
     : await readSteps(orgId, text, { today, onPage: onPage ? onPage.name : null, gateP: req.atlasCtx.gate });
+  if (read.late) req.atlasLate = true;
   // TRUTH-3: "how much did Marlowe and Renee give together" is one question
   // about each named person, answered in code (server/atlas/givingTotal.js),
   // whatever the read made of it. Never /ask with the names run together.
@@ -1055,6 +1066,8 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
 }));
 
 // AGENT-6: what the agent borrows from this file. It reads as her and writes only Atlas's own request, lines and proposal.
+const CL = require("../server/atlas/couldntLook");   // FIX-61 item 4
+const sayMissed = async (req, log, asked) => { const { line, link } = CL.couldntLook(asked, { all: await people(req.user.orgId, req).catch(() => []), late: req.atlasLate }); return log({ kind: "answer", state: "done", line, link }); };
 const agentLends = (req, { today, tz, prior, onPage }) => require("../server/atlas/agent/lend").lend(req, { today, tz, prior, onPage }, { query, run, newId, actor, parse: j, asHer, anthropicFor, logAction, saveAnswer,
   finishRequest, writeDraft, atlasToday, PG, PROP, figureDeps: { computeRetentionRate, computeDriftForDonors } });
 

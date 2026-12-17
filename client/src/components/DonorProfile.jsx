@@ -3,7 +3,7 @@
 // FIX-1 split: moved VERBATIM out of Donors.jsx. Nothing in it changed.
 // Tests read it through readSource("client/src/components/Donors.jsx").
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { useScores, SuggestedAskLine } from "./ScoreWhy";
+import { useScores } from "./ScoreWhy";
 import { usePublicFiling, PublicFilingLookupModal, ProspectBriefModal } from "./RoomToGive";
 import { useCanMajorGifts } from "../lib/majorGifts";
 import { VolunteerPanel, AddVolunteerModal } from "./VolunteerPanel";

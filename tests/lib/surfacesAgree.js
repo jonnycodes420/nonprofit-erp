@@ -830,6 +830,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
     }
   }
 
+  if (!skip.has("imports")) await require("./checkPageAgrees")({ q, get, agree, diffs, money, orgId, today, imports, fileKey: ctx.fileKey });   // FIX-61
+
   // ── THE MOVE REPORT: what Steward holds is live people's gifts ───────────
   if (!skip.has("moveReport") && Array.isArray(reports)) {
     for (const [imp, body] of reports) {

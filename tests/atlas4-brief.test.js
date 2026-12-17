@@ -148,7 +148,7 @@ const mock = http.createServer((req, res) => {
   t0 = performance.now();
   const rs = await atlas({ text: "Slowly, who gave the most?" });
   const slowMs = Math.round(performance.now() - t0);
-  ok("§2 a question past its budget answers at the budget with what it has and where it will finish", slowMs < 8000 && /^I stopped after 4 seconds/.test(lineOf(rs).line || "") && lineOf(rs).link && lineOf(rs).link.tab === "ask",
+  ok("§2 a question past its budget answers at the budget with what it has and where it will finish", slowMs < 8000 && /I stopped after 4 seconds/.test(lineOf(rs).line || "") && lineOf(rs).link && lineOf(rs).link.tab === "ask",
     { slowMs, line: lineOf(rs) });
   const ts = fs.readFileSync(path.join(ROOT, "client/src/components/TellSteward.jsx"), "utf8");
   ok("§2 the dialog says \"Still working: <step>\" past 15 s", /const SLOW_MS = 15000;/.test(ts) && /Still working: \$\{l\}/.test(ts), null);

@@ -28,3 +28,7 @@ one timeline, `assertSurfacesAgree`, and org scoping on a sample of each product
 **The shorter walk found a dead button the battery had missed.** Smoke-walk's every-control pass stops at 40 clicks a screen,
 and Tasks' bulk bar sat past the cap. With nothing ticked, Move, Mark done, Delete and Reassign looked live and did nothing.
 Walking Outreach alone reached them. They are off now until a task is ticked, and say why.
+
+**The first timed run missed the target.** A one-line Volunteers change (#792) was green in 16 minutes 37 seconds: `fleet` hit its
+quarantined flake and ran twice on one shard (725 seconds), while the other five finished inside nine minutes. A related suite
+over 150 seconds is now left to main, unless the change is to a fleet check.

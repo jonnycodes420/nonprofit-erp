@@ -171,6 +171,34 @@ async function reset(org) {
   ok("§1 the arrow keys move through the results and Enter opens the highlighted one", /\/donors\/d_l3_(17|93|181)$/.test(new URL(page.url()).pathname), page.url());
   await page.unroute(u => /\/search\?q=/.test(String(u))).catch(() => {});
 
+  // ── FIX-61 · a page she has left asks for nothing more ──
+  // Leaving a profile cut off its bundles, and the closing page asked for every read in them again, one by one; some went
+  // out as Donors opened and never ended, so "/donors" waited on them. The bundles are held here, so each leaving happens
+  // while they are out, at moments swept across the opening. Red on main: about 3 of the 10 hang, waiting on /privacy and /me.
+  {
+    const isBundle = u => /\/bundle(\?|$)/.test(String(u));
+    await page.route(isBundle, async r => { await new Promise(go => setTimeout(go, 800)); await r.continue().catch(() => {}); });
+    const out = new Set(), hung = []; let slowest = 0;
+    const asks = r => out.add(r), ends = r => out.delete(r);
+    page.on("request", asks); page.on("requestfinished", ends); page.on("requestfailed", ends);
+    for (let i = 0; i < 10; i++) {
+      await page.goto(`${APP}/dashboard`, { waitUntil: "load" });
+      await page.locator('[data-testid="global-search"]').waitFor();
+      await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+      await page.keyboard.type("Marlowe");
+      await page.locator('[data-testid="search-dropdown"]').getByText("Ines Marlowe").first().waitFor();
+      await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter");
+      await page.waitForURL(/\/donors\/d_l3_/, { timeout: 8000 });
+      await page.waitForTimeout(i * 40);
+      out.clear(); const from = performance.now();
+      await page.goto(`${APP}/donors`, { waitUntil: "networkidle", timeout: 12000 }).catch(() => { hung.push([...out].map(r => new URL(r.url()).pathname)); });
+      await page.locator(".dir-donor-row").first().waitFor({ timeout: 20000 });
+      slowest = Math.max(slowest, performance.now() - from);
+    }
+    page.off("request", asks); page.off("requestfinished", ends); page.off("requestfailed", ends); await page.unroute(isBundle);
+    ok("§1 Donors opens and goes quiet after a profile left while it loads, 10 of 10", hung.length === 0, { neverEnded: hung, slowest: Math.round(slowest) });
+  }
+
   // ── §2 (screen half) picking the view puts its sort back ──
   // PROFILE-SPEED-1: when the page never goes quiet, say what was still on its way.
   const inflight = new Map(), t0 = performance.now(), seen = r => inflight.delete(r);

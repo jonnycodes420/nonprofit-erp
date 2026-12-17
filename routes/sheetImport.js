@@ -475,6 +475,7 @@ async function saveMappingAfter(orgId, body, who) {
   const fresh = Rm.mappingFromOverrides(body.sheets, body.overrides);
   const prior = body.answers && body.answers.savedMapping === "off" ? null : await savedMappingFor(orgId, body, Rm);
   const mapping = { ...((prior && prior.mapping) || {}), ...fresh };
+  await require("../server/shared/raceHold").at(`import-mapping:${orgId}`);
   if (!Object.keys(fresh).length) {
     if (prior) await run("UPDATE import_shape_mappings SET times_used = times_used + 1, last_used_at = NOW() WHERE id=? AND org_id=?", [prior.id, orgId]);
     return;
@@ -1162,7 +1163,8 @@ async function writePlan({ req, body, importId, who, report }) {
   summary.notesSheets = u.notesSheets;
   summary.figureChecks = u.figureChecks;
   summary.rowChecks = u.rowChecks || null;   // IMPORT-11: copies, over the cap, far outside, future-dated, counted either way
-  summary.verifyFile = require("../server/onboard/sheetVerify").fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, installmentCents });   // ONBOARD-1
+  const hereBefore = await require("../server/onboard/alreadyHeld").alreadyHeld(query, { orgId, importId, u, personId, dupLines });   // FIX-61
+  summary.verifyFile = require("../server/onboard/sheetVerify").fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, installmentCents, already: hereBefore });   // ONBOARD-1
   await run(`INSERT INTO imports (id, org_id, name, source_filename, shape, started_at, rows_in, gifts_created, donors_created,
                                   rows_set_aside, rows_errored, dollars_in, dollars_created, actor_user_id, actor_user_name, summary_json)
              VALUES (?,?,?,?,'sheet',NOW(),?,?,?,?,?,?,?,?,?,?)`,
@@ -1290,11 +1292,14 @@ async function runJob(req, body, importId, who) {
       .catch(e => console.error("[sheet-import] totals due:", e.message));
     // LIST-2: the tables the next screen reads, before she sees "done" (guarded, never blocks)
     await require("../middleware/analyzeAfterImport").analyzeAfterImportGuarded("sheet-import");
-    await finishJob(importId, "done", { status: out.status, body: out.body });
+    // FIX-62: her column answers are saved before it says done, or the next file could ask them again.
     await saveMappingAfter(orgId, body, who).catch(e => console.error("[sheet-import] saved mapping:", e.message));
-    // after the commit, outside it: the one after-change step for everyone touched
+    // after the commit, outside it: the one after-change step for everyone touched. FIX-62: written before it says done,
+    // or a restart between the two lost the step, and the lists read Lapsing and On track from before the file (ledger2).
     await require("../server/effects/afterChange").afterChange(orgId, out.touched, { door: "sheet_import", history: true })
       .catch(e => console.error("[sheet-import] after change:", e.message));
+    await require("../server/shared/raceHold").at(`import-done:${orgId}`);
+    await finishJob(importId, "done", { status: out.status, body: out.body });
   } catch (e) {
     if (e && e.refused) { await finishJob(importId, "failed", e.refused, e.refused.body.message); return; }
     console.error("[sheet-import] job failed, rolled back:", importId, e && (e.stack || e.message));

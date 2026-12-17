@@ -13,14 +13,21 @@
 // rejects with the same "Failed to fetch", from res.json().
 // `pageshow` puts it back for a page restored from the back-forward cache.
 let left = false;
+const waiting = [];
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => { left = true; }, true);
-  window.addEventListener("pageshow", () => { left = false; }, true);
+  window.addEventListener("pageshow", () => { left = false; waiting.splice(0).forEach(go => go()); }, true);
 }
 
 export function abortIfLeaving(e) {
   if (!left || !e || e.name === "AbortError") return e;
   return Object.assign(new Error("The page was left before this answer came back."), { name: "AbortError", leftPage: true });
 }
+
+// FIX-61: a page she has left asks for nothing more. Leaving a profile cut off its bundles, and the closing page took
+// that for "the bundle couldn't answer" and asked for every read in it again, one by one (some thirty). The browser
+// let a few of those out as the next page opened, where they used its connections and never ended: the Donors list
+// waited on them. Null while she is here; else a promise that resolves if she comes Back to this same page.
+export const untilBack = () => (left ? new Promise(go => { waiting.push(go); }) : null);
 
 export const isAbort = e => !!e && e.name === "AbortError";

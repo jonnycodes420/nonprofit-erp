@@ -71,6 +71,10 @@ const GUARDED_WRITERS = [
   // AGENT-6 — opens or closes "Atlas looks up your questions" for one organization. Lists ids and writes nothing by
   // default; --apply writes through writerDbUrl. Jonathan runs it; never at deploy.
   "agent6-atlas-agent",
+  // FIX-61 — open thank-you drafts still naming a gift that is gone (org ids, draft ids and counts only). Dry run by
+  // default (READ ONLY); --apply takes the missing ids off through writerDbUrl. Skips org_creo and the demo. Jonathan
+  // runs it; never at deploy.
+  "fix61-stale-draft-gifts",
   // ERASE-2 — open tasks, Thread steps, thank-yous, drafts, journeys and grant tasks about an erased person (ids and
   // counts only). Dry run by default (READ ONLY); --apply closes them through writerDbUrl, by system:erase-2. Jonathan
   // runs it on prod; never at deploy.

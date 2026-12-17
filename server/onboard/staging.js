@@ -72,28 +72,35 @@ async function restoredBy(query, orgId, importId) {
 }
 
 // What Steward holds for the batch: people, gifts, cents, by year, by fund.
+// FIX-61 · AN IMPORT'S GIFTS ARE ITS GIFTS, WHOEVER CREATED THE PERSON. A second file with gifts for people already in Steward
+// read "$18,550.00 of the difference is not explained by any row. Something is off", because only the gifts of people the
+// import itself had created were counted. Args: [orgId].
+const GIFT_PEOPLE = (d = "d", g = "g") => `(${d}.org_id = ? AND ${d}.erased_at IS NULL AND (${d}.deleted_at IS NULL OR ${d}.staged_import_id = ${g}.import_id))`;
 async function heldFacts(query, orgId, importId, MONEY_CENTS, MONEY) {
   const back = await restoredBy(query, orgId, importId);
-  const P = [orgId, importId, back, importId];
+  const P = [orgId, importId];
   const [g] = await query(`SELECT COUNT(*)::int AS gifts, ${MONEY_CENTS("g")} AS cents, COUNT(DISTINCT g.donor_id)::int AS people
-      FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE ${HELD_PEOPLE("d")} AND g.import_id = ?`, P);
+      FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE ${GIFT_PEOPLE("d")} AND g.import_id = ?`, P);
   // Each gift's day and cents (MONEY's rule), grouped by year here: the year is the day's first four characters.
-  const dated = await query(`SELECT g.date AS day, ROUND(g.amount * 100)::bigint AS cents
-      FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE ${HELD_PEOPLE("d")} AND g.import_id = ?
-       AND g.date IS NOT NULL AND ${MONEY("g")}`, P);
+  // FIX-61: `here` is false for a gift whose person has been deleted since. The check page names those; it called them "not explained".
+  const money$ = await query(`SELECT g.date AS day, g.import_row AS line, ROUND(g.amount * 100)::bigint AS cents, ${GIFT_PEOPLE("d")} IS TRUE AS here
+      FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE g.import_id = ? AND ${MONEY("g")}`, P);
+  const dated = money$.filter(r => r.here && r.day);
   const yearMap = new Map();
   for (const r of dated) { const y = Number(String(r.day).slice(0, 4)); if (y) yearMap.set(y, (yearMap.get(y) || 0) + Number(r.cents)); }
   const years = [...yearMap.entries()].sort((a, b) => b[0] - a[0]).map(([year, cents]) => ({ year, cents }));
   const funds = await query(`SELECT COALESCE(f.name, '(no fund named)') AS name, ${MONEY_CENTS("g")} AS cents, COUNT(*)::int AS gifts
       FROM gifts g JOIN donors d ON d.id = g.donor_id LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
-     WHERE ${HELD_PEOPLE("d")} AND g.import_id = ? GROUP BY 1 ORDER BY 1`, P);
-  const [all] = await query(`SELECT COUNT(*)::int AS n FROM donors d WHERE ${HELD_PEOPLE("d")}`, P.slice(0, 3));
+     WHERE ${GIFT_PEOPLE("d")} AND g.import_id = ? GROUP BY 1 ORDER BY 1`, P);
+  const [all] = await query(`SELECT COUNT(*)::int AS n FROM donors d WHERE ${HELD_PEOPLE("d")}`, [orgId, importId, back]);
   // IMPORT-11: the batch's gifts dated after today, which In Steward leaves out until their day (TRUTH-6)
-  const { SCHEDULED } = require("../../shared/numbers/scheduled");
-  const sched = await query(`SELECT g.date AS day, g.import_row AS line, ROUND(g.amount * 100)::bigint AS cents
-      FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE ${HELD_PEOPLE("d")} AND g.import_id = ? AND g.amount > 0 AND ${SCHEDULED("g")}
+  const { SCHEDULED } = require("../../shared/numbers/scheduled"), { sumCents } = require("../../shared/numbers/money");
+  const ahead = await query(`SELECT g.date AS day, g.import_row AS line, ROUND(g.amount * 100)::bigint AS cents, ${GIFT_PEOPLE("d")} IS TRUE AS here
+      FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE g.import_id = ? AND g.amount > 0 AND ${SCHEDULED("g")}
      ORDER BY g.date`, P);
+  const sched = ahead.filter(r => r.here), gone = [...money$, ...ahead].filter(r => !r.here);
   return {
+    removed: { rows: gone.length, cents: sumCents(gone), lines: gone.map(r => r.line).filter(x => x != null).sort((a, b) => a - b).slice(0, 50) },
     scheduled: { rows: sched.length, cents: sched.reduce((n, r) => n + Number(r.cents), 0), lines: sched.map(r => r.line).filter(x => x != null).slice(0, 50) },
     peopleAll: Number(all && all.n) || 0,
     people: Number(g && g.people) || 0, gifts: Number(g && g.gifts) || 0, cents: Number(g && g.cents) || 0,
@@ -116,10 +123,11 @@ async function heldForKeys(query, orgId, importId, keys, { LIFETIME, GIFT_COUNT,
 }
 
 // The same, for a spreadsheet import: its spot check is keyed by the person's id.
+// FIX-61: the ids are the people the import itself matched its rows to, so one who was here before it counts too.
 async function heldForIds(query, orgId, importId, ids, { LIFETIME, GIFT_COUNT, LAST_DATE }) {
   if (!ids.length) return new Map();
   const rows = await query(`SELECT d.id, d.name, ROUND(${LIFETIME("d")} * 100)::bigint AS cents, ${GIFT_COUNT("d")} AS gifts, ${LAST_DATE("d")} AS last
-      FROM donors d WHERE ${HELD_PEOPLE("d")} AND d.id = ANY(?::text[])`, [orgId, importId, await restoredBy(query, orgId, importId), ids]);
+      FROM donors d WHERE ${HELD_PEOPLE("d")} AND d.id = ANY(?::text[])`, [orgId, importId, ids, ids]);
   return new Map(rows.map(r => [String(r.id).toLowerCase(), { id: r.id, name: r.name, cents: Number(r.cents) || 0, gifts: Number(r.gifts) || 0,
     last: r.last ? String(r.last).slice(0, 10) : null }]));
 }

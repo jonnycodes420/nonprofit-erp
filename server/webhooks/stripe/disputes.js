@@ -66,6 +66,7 @@ async function disputeEvents(event, res) {
                   await runTx(client, "UPDATE receipts SET gift_id=NULL WHERE gift_id=$1 AND org_id=$2", [g.id, orgId]);
                   await runTx(client, "UPDATE pledges SET fulfilled_gift_id=NULL, updated_at=NOW() WHERE fulfilled_gift_id=$1 AND org_id=$2", [g.id, orgId]);
                   await runTx(client, "DELETE FROM fin_transactions WHERE gift_id=$1 AND org_id=$2", [g.id, orgId]);
+                  await require("../../donors/giftRemoved").removing(client, orgId, g.id);   // FIX-61: the day's shared thank-you draft lets go of it
                   await runTx(client, "DELETE FROM gifts WHERE id=$1 AND org_id=$2", [g.id, orgId]);
                 });
                 if (g.pledge_id) await recalcPledgePayment(g.pledge_id, orgId).catch(() => {});

@@ -45,6 +45,7 @@ const os = require("os");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, api, q, closeDb, BASE, browserLegOrSkip } = require("./helpers");
+const { hold, waiters, until } = require("./lib/raceHold");
 const { testNow } = require("./clock");
 
 const ROOT = path.join(__dirname, "..");
@@ -122,7 +123,15 @@ async function apiLegs() {
   const u1 = (await api("POST", "/sheet-import/understand", E.token, f1)).body;
   const c1 = (u1.questions || []).find(x => x.kind === "column");
   ok("§7 the first export asks what Figure is", !!c1 && u1.ready === false && !u1.savedMapping, JSON.stringify((u1.questions || []).map(x => x.kind)));
-  const i1 = await importJob(E.token, { ...f1, overrides: { [c1.key]: "amount" } });
+  // FIX-62: the import said done before her answer was saved, so the next file could ask it again (CI,
+  // before 7 Dec). The save is held: the import may not say done yet. RED WITHOUT: runJob saving first.
+  const saving = await hold(`import-mapping:${E.id}`);
+  const importing = importJob(E.token, { ...f1, overrides: { [c1.key]: "amount" } });
+  const held = await until(async () => (await waiters(q, saving.key)) >= 1, 30000);
+  const early = (await q(`SELECT status FROM sheet_import_jobs WHERE org_id=$1`, [E.id])).map(j => j.status);
+  await saving.release();
+  const i1 = await importing;
+  ok("§7 the import says done only once her answer is saved", held && early.length === 1 && early[0] === "running", JSON.stringify({ held, early }));
   ok("§7 it imports with her answer", i1.end && i1.end.status === "done", JSON.stringify(i1.end || i1.start.body).slice(0, 200));
   const f2 = { fileName: "export-2.csv", sheets: gridOf([["Figure", "Name", "Date"], ["99.50", "Bea Vance", "2026-09-05"]]) };
   const u2 = (await api("POST", "/sheet-import/understand", E.token, f2)).body;

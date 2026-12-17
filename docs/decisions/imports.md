@@ -660,3 +660,4 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   row; with no readable amount it is a person with no gift. Only a row wider than its header "reads shifted".
 - **The receipt foots to the file.** It starts from the file's own Amount column and names each part not counted: "File
   total $4,310 · total row $2,155 not counted · 1 email-only row with no amount" (`server/imports/fileTotal.js`).
+- **"Done" is the last thing an import writes (FIX-62).** Her column answers, and the after-change step (totals, Lapsing, On track), are written before the job says done. A restart between the two lost them.

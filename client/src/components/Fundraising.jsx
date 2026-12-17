@@ -2,6 +2,7 @@ import { Figure } from "./Figure";
 import { useState, useEffect, useRef } from "react";
 import CampaignTidy from "./campaigns/CampaignTidy";   // LETTERS-1: drafts and same-name campaigns, merge with Undo
 import { apiFetch, apiWriteFile } from "../api";
+import { LoadFailed, isAbort } from "./LoadFailed";
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { useChanged } from "../lib/changes";   // STALE-1
 import { T, activeMark, fmt, fmtFull, fmtTotal, PageTitle, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";
@@ -133,6 +134,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
   const [campaigns, setCampaigns] = useState([]);
   const [pages, setPages] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);   // FIX-61
   const [modal, setModal] = useState(null); // {mode:'new'|'edit', campaign}
   // FIX-7 Part 4 — a campaign created WITH peer-to-peer lands on its own
   // Peer-to-peer tab, on its own page, with Add a team and the public link
@@ -159,8 +161,8 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
       apiFetch("/giving-pages").catch(() => []),
     ]).then(([o, c, p]) => {
       if (periodReads.current.lands(ticket, overviewUrl())) setOverview(o && typeof o === "object" ? { ...o, __url: ticket.url } : o);
-      setCampaigns(c); setPages(p || []); setLoading(false);
-    }).catch(e => { console.error(e); setLoading(false); });
+      setCampaigns(c); setPages(p || []); setLoadFailed(false); setLoading(false);
+    }).catch(e => { if (!isAbort(e)) { console.error(e); setLoadFailed(true); } setLoading(false); });
   };
   useEffect(() => { load(); }, []);
   // STALE-1: a gift, pledge or grant payment made anywhere moves the overview
@@ -274,7 +276,8 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
           Part 1 members (a membership payment is a gift, so that screen counts
           people, never a second money total). */}
       <div data-fr-view={subtab}>
-      {!loading && subtab === "overview" && (
+      {!loading && loadFailed && ["overview", "campaigns", "pages"].includes(subtab) && <LoadFailed what="Fundraising" onRetry={load} />}
+      {!loading && !loadFailed && subtab === "overview" && (
         <>
           <OverviewView overview={overview} campaigns={campaigns} isReadOnly={isReadOnly} isAdmin={isAdmin && !isReadOnly} onRefresh={refresh} periodState={periodState}
             onNewCampaign={() => setSubtab("campaigns")} onGoto={setSubtab} onNavigate={onNavigate} primaryBtn={primaryBtn} onOpenCampaign={openCampaign} />

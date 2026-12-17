@@ -317,6 +317,9 @@ const person = (id, name, f = {}) => q(
       const post = answered(/\/donors\/[^/]+\/gifts$/, "POST");
       await page.locator('[data-testid="dp-add-gift-save"]').click({ timeout: 8000 });
       const a = await post;
+      // FIX-61 (red on #789, 17 Dec: "drawnAt": null): the answer is in before the form has heard it, so leaving in that
+      // instant met "Leave without saving?" and Home never opened. She leaves once the form has closed.
+      await page.waitForSelector('[data-testid="dp-add-gift-form"]', { state: "detached", timeout: 10000 });
       await go(`/dashboard?moves=all`);
       // MAIN-FIX (16 Dec, #761's red): the server's deck is read BESIDE the looks at the screen, never
       // between them. A TEST_MODE read waits for the queued build, and with the queue busy (the suite
@@ -359,6 +362,24 @@ const person = (id, name, f = {}) => q(
       await check("L5 W-1108-Donors-02X: until the worker's build lands the deck says \"Updating…\", never its old counts as current", lied.length === 0, { lied: lied.slice(0, 2), before, fresh });
       await check("L5 the fresh counts are on screen within 3 s of the worker's build, with no reload", fresh != null && !last.updating && last.tabs === fresh && shownAt != null && shownAt - since() <= 3000, { freshAt, drawnAt: samples.length ? samples[0].t : null, shownAt, last, fresh });
     });
+  }
+
+  // ── L5b · FIX-61 · ONE READ OF THE DECK FAILS, WITH NOTHING LEFT TO CHANGE ──
+  // The build has landed before Home opens, so no change will bring another read. The deck's one read fails (500).
+  // Before FIX-61 Home drew nothing there at all, for good: CI's red of 17 Dec ("drawnAt": null).
+  if (leg("L5b")) {
+    const fail = { n: 0 }, hold = r => (++fail.n <= 1 ? r.fulfill({ status: 500, contentType: "application/json", headers: { "access-control-allow-origin": APP, "access-control-allow-credentials": "true" }, body: '{"error":"internal error"}' }) : r.continue());
+    const had = errors.length;
+    await open(`/donors/${P("ada")}`);
+    await page.context().route(/\/insights\?view=deck/, hold);
+    await go(`/dashboard?moves=all`);
+    const said = await page.waitForSelector('[data-testid="home-moves-failed"]', { timeout: 10000 }).then(e => e.innerText()).catch(() => "");
+    await check("L5b a deck whose read failed says so, with Try again, never an empty space", /didn't load/.test(said) && /Try again/.test(said), { said });
+    const drew = await page.waitForSelector('[data-testid="home-moves"][data-stale]', { timeout: 10000 }).then(() => true).catch(() => false);
+    await check("L5b ...and it reads again by itself and draws", drew && fail.n >= 2, { drew, reads: fail.n });
+    await page.context().unroute(/\/insights\?view=deck/, hold);
+    // the one planted 500 is logged by the browser; anything else it logged still counts
+    for (let i = errors.length - 1, out = 0; i >= had && out < 2; i--) if (/status of 500|insights\?view=deck/.test(String(errors[i]))) { errors.splice(i, 1); out++; }
   }
 
   // ── L6 · A MEETING DRAGGED TO A NEW DAY ───────────────────────────────────

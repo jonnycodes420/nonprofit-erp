@@ -303,5 +303,3 @@ export function GoingOut({ onNavigate, isReadOnly, data: given, orgPath = "" }) 
     </div>
   );
 }
-
-// ── Home's one line ─────────────────────────────────────────────────────

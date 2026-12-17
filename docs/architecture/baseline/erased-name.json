@@ -9,7 +9,6 @@
     "routes/volunteerScheduling.js": 11,
     "server/billing/adminOrgs.js": 1,
     "server/donors/giftEdit.js": 1,
-    "server/donors/giftOnFile.js": 1,
     "server/donors/interactions.js": 1,
     "server/events/auctionImport.js": 1,
     "server/figures/grants.js": 1,

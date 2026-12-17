@@ -641,6 +641,8 @@ app.post("/plan-steps/:id/done", requireAuth, requireCrm, checkWriteAccess, wrap
   const today = orgToday(await orgTz(orgId));                 // ORG_TZ_SEAM_OK
   // SENDS-3 item 6: a write with an Undo. What it is about to close is recorded first (planStepUndo.js).
   const SU = require("./planStepUndo");
+  const intId = newId("int");
+  await require("../effects/planEffects").oneMove(orgId, s.donor_id, async () => {   // FIX-62: the close and what it moved, one turn
   const parent = await SU.beginDone({ query, run }, orgId, s, actor(req));
 
   // THE INTERACTION IS WRITTEN FIRST, AND THE THREAD CLOSES ONTO IT.
@@ -657,7 +659,6 @@ app.post("/plan-steps/:id/done", requireAuth, requireCrm, checkWriteAccess, wrap
   // closes pointing at it. That is also what makes a completed journey step
   // count towards Last contact — a step done that left no trace would leave
   // the record saying nobody had spoken to them.
-  const intId = newId("int");
   await run(
     `INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by,logged_by_name,metadata)
      VALUES (?,?,?,?,?,?,?,?,?)`,
@@ -673,6 +674,7 @@ app.post("/plan-steps/:id/done", requireAuth, requireCrm, checkWriteAccess, wrap
 
   // AND SCHEDULES THE NEXT. Same call the rest of the plan machinery makes, every change recorded.
   await SU.advance(advanceCultivationPlan, parent, s, { actorId: actor(req).id, actorName: actor(req).name, today });
+  });
   // `listed`: Recent changes lists this from the server, so the toast keeps no second copy.
   res.json({ plan: await readPlan(orgId, s.plan_id), done: req.params.id, note, interactionId: intId, listed: true });
 }));
@@ -698,6 +700,8 @@ app.post("/plan-steps/:id/skip", requireAuth, requireCrm, checkWriteAccess, wrap
       WHERE st.id=? AND st.org_id=?`, [req.params.id, orgId]);
   if (!s) return res.status(404).json({ error: "Step not found" });
   if (s.status === "done" || s.status === "skipped") return res.status(409).json({ error: "That step is already closed." });
+  const why = String((req.body && req.body.reason) || "").replace(/\s+/g, " ").trim().slice(0, 200) || null;
+  await require("../effects/planEffects").oneMove(orgId, s.donor_id, async () => {   // FIX-62: one turn
   // Skipping the OPEN step dismisses its thread with a reason — a thread may
   // not close without one (the BUILD-81 CHECK constraint), and "we decided not
   // to" is exactly the kind of reason that rule exists to preserve.
@@ -709,7 +713,6 @@ app.post("/plan-steps/:id/skip", requireAuth, requireCrm, checkWriteAccess, wrap
   // an essay, and it is stored: six months later "why did nobody send her the
   // impact report?" has an answer. It is optional at the route (an older
   // client, a bulk skip during a replacement) and the screen makes it one tap.
-  const why = String((req.body && req.body.reason) || "").replace(/\s+/g, " ").trim().slice(0, 200) || null;
   await run("UPDATE cultivation_plan_steps SET status='skipped', closed_at=NOW(), closed_by=?, closed_by_name=?, skip_reason=? WHERE id=? AND org_id=?",
     [actor(req).id, actor(req).name, why, req.params.id, orgId]);
   if (why) {
@@ -721,6 +724,7 @@ app.post("/plan-steps/:id/skip", requireAuth, requireCrm, checkWriteAccess, wrap
       .catch(e => console.error("[journey] skip note:", e.message));
   }
   await advanceCultivationPlan(orgId, s.donor_id, { actorId: actor(req).id, actorName: actor(req).name });
+  });
   const out = await readPlan(orgId, s.plan_id);
   res.json({ plan: out, skipped: req.params.id, reason: why });
 }));

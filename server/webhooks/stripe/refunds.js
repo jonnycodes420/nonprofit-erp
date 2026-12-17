@@ -65,6 +65,7 @@ async function refundEvents(event, res) {
                    WHERE fulfilled_gift_id=$1 AND org_id=$2`,
                   [g.id, orgId]);
                 await runTx(client, "DELETE FROM fin_transactions WHERE gift_id=$1 AND org_id=$2", [g.id, orgId]);
+                await require("../../donors/giftRemoved").removing(client, orgId, g.id);   // FIX-61: the day's shared thank-you draft lets go of it
                 await runTx(client, "DELETE FROM gifts WHERE id=$1 AND org_id=$2", [g.id, orgId]);
               });
               // F-5: recompute the pledge this gift was paying down (reopens

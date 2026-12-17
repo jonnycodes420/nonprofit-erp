@@ -157,8 +157,9 @@ async function onGiftDelete(db, { orgId, giftId, who, snap, closedThreadIds = []
     [orgId, giftId, giftId]);
   if (!drafts.length) return { changed: 0, reopened: 0 };
   // This gift, and the day's other gifts still on file: also_gift_ids has no foreign key, and a card refund in full or a
-  // lost dispute takes a gift off file without passing here.
-  const onFile = new Map((await db.query("SELECT id, amount, LEFT(date, 10) AS date FROM gifts WHERE org_id=? AND id = ANY(?::text[])",
+  // lost dispute took a gift off file without passing here until FIX-61 (server/donors/giftRemoved.js), and
+  // older drafts still name those. Held in id order, so two removals on one day wait for each other.
+  const onFile = new Map((await db.query("SELECT id, amount, LEFT(date, 10) AS date FROM gifts WHERE org_id=? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE",
     [orgId, [...new Set([giftId, ...drafts.flatMap(d => d.also_gift_ids || [])])]])).map(g => [g.id, g]));
   const gone = onFile.get(giftId);
   // The thank-you steps this delete closed: the gift's own (closed in this transaction, NOW() is its start) and a journey's.

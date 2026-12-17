@@ -144,7 +144,7 @@ export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = fa
   const [allPeople, setAllPeople] = useState(false);
   if (!answer) return null;
   if (answer.kind !== "answer") return <WhyAnswerBody answer={answer} isReadOnly={isReadOnly} onStepTaken={onStepTaken} />;
-  if (!answer.answered) return <div data-testid="ask-refused" style={{ fontSize: 15, color: T.ink2, lineHeight: 1.55 }}>{answer.sentence}</div>;
+  if (!answer.answered) return <div data-testid="ask-refused" style={{ fontSize: 15, color: T.ink2, lineHeight: 1.55 }}>{answer.sentence}{answer.page&&<> <a href={answer.page.href} data-testid="ask-open-page" style={{color:T.greenDk,fontWeight:700}}>Open {answer.page.label}</a></>}</div>;
   const figs = answer.figures || {};
   const plan = answer.plan;
   const pin = async () => {

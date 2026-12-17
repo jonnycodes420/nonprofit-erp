@@ -143,6 +143,7 @@ export function ImportsHistory(){
                 <div data-testid="import-receipt-footing-rows">{open.footing.rowsSentence}</div>
                 {open.footing.fileTotalSentence&&<div data-testid="import-receipt-file-total">{open.footing.fileTotalSentence}</div>}
                 <div data-testid="import-receipt-footing-dollars" style={{fontWeight:700}}>{open.footing.dollarsSentence}</div>
+                {open.footing.dollars&&open.footing.dollars.moneySentence&&<div data-testid="import-receipt-footing-money">{open.footing.dollars.moneySentence}.</div>}
                 {/* ATLAS-14: Atlas proposes a fix for each set-aside row it can read again; nothing is written before Approve */}
                 {open.footing.rows&&open.footing.rows.setAside>0&&!open.reversedAt&&<button type="button" data-testid="import-receipt-ask-atlas" onClick={()=>openAtlas(null,{text:"Fix the set-aside rows",send:true})}
                   style={{background:"none",border:"none",padding:0,marginTop:4,font:"inherit",color:T.greenDk,textDecoration:"underline",cursor:"pointer"}}>Ask Atlas which set-aside rows it can fix</button>}

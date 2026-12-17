@@ -37,6 +37,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { civilDay, dayOffset } = require("./clock");
+const { hold, waiters, until } = require("./lib/raceHold");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
 const XLSX = require(path.join(__dirname, "..", "client", "node_modules", "xlsx"));
@@ -82,7 +83,17 @@ const gift = (tok, id, amount, date, fundId) => api("POST", `/donors/${id}/gifts
 
 async function main() {
   const tok = await freshOrg(ORG, "Ledger money figures (test)");
-  ok("the gift file goes in", (await importGiftFile(tok)) === "done");
+  // FIX-62: the import said done before the step that rewrites totals, Lapsing and On track was on the queue, so for a
+  // moment a profile said On track and the Directory's On track filter left them out (§2's truth check, red once on CI).
+  // Held just before done: the step is already written. RED WITHOUT: runJob calling afterChange after finishJob.
+  const saying = await hold(`import-done:${ORG}`);
+  const importing = importGiftFile(tok);
+  const held = await until(async () => (await waiters(q, saying.key)) >= 1, 120000);
+  const [queued] = await q(`SELECT COUNT(*)::int AS n FROM events_outbox WHERE org_id=$1 AND type='donor.changed'`, [ORG]);
+  const [job] = await q(`SELECT status FROM sheet_import_jobs WHERE org_id=$1`, [ORG]);
+  await saying.release();
+  ok("the import writes its after-step before it says done", held && queued.n > 0 && job.status === "running", JSON.stringify({ held, queued: queued.n, job: job.status }));
+  ok("the gift file goes in", (await importing) === "done");
 
   // ── §1 one fiscal year ──────────────────────────────────────────────────
   {
@@ -205,7 +216,6 @@ async function main() {
     const rel = await api("POST", `/donors/${lapsedP}/relationships`, tok, { relatedDonorId: biz, relationshipType: "owner" });
     ok("§5 the person is linked: gives through the business", rel.status === 200 || rel.status === 201, rel.status);
     await gift(tok, biz, 1000, TODAY);
-    await new Promise(s => setTimeout(s, 1500));   // the after-change step runs soon after the write
     const st = (await api("GET", `/donors/${lapsedP}/status`, tok)).body || {};
     const counts = (await api("GET", "/donors/counts", tok)).body || {};
     const listed = await q(`SELECT stage FROM donors WHERE org_id=$1 AND id=$2`, [ORG, lapsedP]);

@@ -1,7 +1,10 @@
-import { T, fmtFull, daysDiff, daysUntil, fmt } from "../shared";
+import { lazy, Suspense } from "react";
+import { T, STAGES, fmtFull, daysDiff, daysUntil, fmt } from "../shared";
+import { retryImport } from "../../lib/lazyRetry";
 import { countLabel, plural } from "../../../../shared/countWords";
 import { Figure } from "../Figure";
-import FunnelChart from "../FunnelChart";
+// FIX-61: only the Dashboard board draws the funnel, so Home does not download it; its room is held while it loads.
+const FunnelChart = lazy(() => retryImport(() => import("../FunnelChart")));
 
 export function retentionSection({ DonorChip, MoreChip, Sparkline, driftData, firstTouchOpen, heroIsDrift, myStats, onNavigate, openDebtBreakdown, openRetentionBreakdown, retentionBreakdown, retentionBreakdownLoading, retentionColor, retentionCurrent, retentionThin, retentionTooEarly, setFirstTouchOpen, stewardMetrics }) {
   return (
@@ -180,12 +183,12 @@ export function retentionPipelineSection({ cPad, cardWrap, countsByStage, driftD
               <button onClick={()=>onNavigate("donors")} style={sLink}>View all →</button>
             </div>
             <div style={{padding:"16px 20px"}}>
-              <FunnelChart counts={countsByStage} onStageClick={s=>onNavigate("donors",{stageFilter:s})}
+              <Suspense fallback={<div role="status" style={{minHeight:STAGES.length*46,fontSize:13,color:T.ink3}}>Loading…</div>}><FunnelChart counts={countsByStage} onStageClick={s=>onNavigate("donors",{stageFilter:s})}
                 drift={driftData&&driftData.counts.driftingHigh>0?{
                   count:driftData.counts.driftingHigh,
                   amount:driftData.atRiskAmount,
                   onClick:()=>document.getElementById("dash-drifting")?.scrollIntoView({behavior:"smooth",block:"start"}),
-                }:null}/>
+                }:null}/></Suspense>
             </div>
           </div>
 
