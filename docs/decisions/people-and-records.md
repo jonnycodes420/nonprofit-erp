@@ -244,6 +244,13 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   proposal per fund, active plan, a source's recurring gift) is `refuse` and the merge stops with a sentence.
   The money foots inside the transaction or nothing is written. Undo restores both people and every row
   exactly for 30 days. Never merge two people from different households in bulk. (BUILD-08, BUILD-98, CLEAN-1)
+- **A merge asks about a gift both records hold (FIX-63).** `shared/numbers/sameGifts.js` is the one rule: the same
+  payment id, or the same day, amount, fund and source unless each carries its own payment id. Compare lists each pair as
+  "Same gift?", starting on Same gift; one copy goes, kept whole in `donor_merges.gift_undo` for Undo. A copy with a
+  receipt, refund or pledge never goes, and staff can drop only a gift they entered (SECURE-1). A door with no compare
+  screen (bulk, Accept, an event pair, `POST /donors/merge`) refuses and says to press Compare. Each product does its own part
+  of a merge (`server/donors/mergeParts.js`): Money the receipt and ledger line, Outreach one thank-you draft per person.
+  The audit row is the kept person's, names nobody in its sentence, and is one per merge.
 - **Steward suggests; staff apply.** Data health (`dataHealth.js` is the pure rules) proposes duplicates,
   address tidies (offline, `parse-address`, flagged rather than guessed whenever a word would be lost),
   email fixes and change-of-address moves; each change is a POST a person pressed. "Not a duplicate" is a
