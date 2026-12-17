@@ -26,6 +26,7 @@ const path = require("path");
 const http = require("http");
 const bcrypt = require("bcryptjs");
 const h = require("./helpers");
+const { until } = require("./lib/raceHold");   // FIX-62: the audit row is written as the response finishes, so a suite waits for it
 const { testNow } = require("./clock");
 const { ok, api, q, STRIPE_MOCK_PORT } = h;
 
@@ -162,7 +163,8 @@ async function main() {
     await api("POST", `/removals/undo`, T, { undoIds: d2.body.undoIds });
     const [back] = await q(`SELECT name, price::float AS price FROM event_levels WHERE id=$1`, [L.spare]);
     ok("§ticket Undo puts it back exactly", back && back.name === "Early bird" && back.price === 50, JSON.stringify(back));
-    const audit = await q(`SELECT action, summary FROM fin_audit_log WHERE org_id=$1 AND entity_id=$2 ORDER BY created_at`, [ORG, L.vip]).catch(() => []);
+    let audit = [];
+    await until(async () => (audit = await q(`SELECT action, summary FROM fin_audit_log WHERE org_id=$1 AND entity_id=$2 ORDER BY created_at`, [ORG, L.vip]).catch(() => [])).some(a => /Retired/.test(a.summary || "")), 30000);
     ok("§ticket the retire is in the audit log", audit.some(a => /Retired the VIP ticket type/.test(a.summary || "")), JSON.stringify(audit));
   }
 
@@ -308,7 +310,9 @@ async function recent(T, T2) {
   const skipped = await api("GET", `/capture/skipped`, T);
   ok("§recent a skipped card is listed under Skipped", sk.status === 200 && (skipped.body?.skipped || []).some(c => c.id === "cap_fix45_pl" && c.status === "skipped"), JSON.stringify(skipped.body).slice(0, 200));
   const added = await api("POST", `/donors`, T, { name: "Fay Added", email: "fay@fix45.test" });
-  const list = await api("GET", `/recent-changes`, T);
+  // An added person is listed from their audit row, written as the response finishes: read until it is there.
+  let list = {};
+  await until(async () => ((list = await api("GET", `/recent-changes`, T)).body?.rows || []).some(r => r.id === "add:" + added.body?.id), 30000);
   const rows = list.body?.rows || [];
   const byId = id => rows.find(r => r.id === id);
   const rmRow = byId(rm.body?.undoIds?.[0]), skRow = byId("skip:cap_fix45_pl"), addRow = byId("add:" + added.body?.id);

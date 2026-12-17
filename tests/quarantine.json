@@ -1,35 +1,4 @@
 {
  "note": "SIGNAL-1. Suites that may fail or pass only on their retry without turning `test` red, each with its cause and the day it gates again (tests/lib/quarantine.js). A quarantined suite still runs and is reported, yellow, in the merge report. At most 28 days; tenant-matrix and security never. Fix it and delete its line; never move a date to keep one.",
- "suites": [
-  {
-   "suite": "mopup2-leftovers",
-   "cause": "One assertion red on the first run; the logs expired before they could be read (3 retry-only passes in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
-   "suite": "home6-layout",
-   "cause": "One layout assertion red on the first run; the logs expired before they could be read (2 retry-only passes in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
-   "suite": "sends2",
-   "cause": "Five assertions red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
-   "suite": "fix41-remove-and-pictures",
-   "cause": "Three assertions red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
-   "suite": "parity3-volunteers",
-   "cause": "One assertion red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  }
- ]
+ "suites": []
 }
