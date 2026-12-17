@@ -24,3 +24,7 @@ so it stayed.
 **`core-contract`** is the one new suite: `recordGift` writes and foots, the after-change step runs, a person is one row with
 one timeline, `assertSurfacesAgree`, and org scoping on a sample of each product's routes. Planting a missing `org_id` in
 `GET /events/:id` first looked like the guard was blind; the plant had landed on another route's identical line.
+
+**The shorter walk found a dead button the battery had missed.** Smoke-walk's every-control pass stops at 40 clicks a screen,
+and Tasks' bulk bar sat past the cap. With nothing ticked, Move, Mark done, Delete and Reassign looked live and did nothing.
+Walking Outreach alone reached them. They are off now until a task is ticked, and say why.
