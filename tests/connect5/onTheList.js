@@ -37,6 +37,13 @@ module.exports = async function onTheList({ ok, api, o }) {
     ok("§10 turning a key source off in the list takes it off the public Connects", less.notYet.some(x => x.key === "zeffy") && !less.connects.some(x => x.key === "zeffy"), less.notYet);
   } finally { for (const [n, v] of Object.entries(was)) if (v === undefined) delete process.env[n]; else process.env[n] = v; }
 
+  const H = require("fs").readFileSync(require.resolve("../../server/connections/honest"), "utf8");
+  for (const v of Object.values(O.ENV_VARS.xero)) { was[v] = process.env[v]; process.env[v] = "made-up-for-this-check"; }
+  try {
+    const Hn = require("../../server/connections/honest");
+    ok("§10 an organization already connected to Xero isn't told connecting is turned off: only a new sign-in is closed",
+      (await Hn.oauthReadiness()).xero === false && (await Hn.oauthReadiness({ setUpOnly: true })).xero === true && /card\.connected \? setUp : ready/.test(H), null);
+  } finally { for (const v of Object.values(O.ENV_VARS.xero)) if (was[v] === undefined) delete process.env[v]; else process.env[v] = was[v]; }
   for (const k of off) {
     const s = await api("POST", `/oauth/${k}/start`, o.tok, {});
     ok(`§10 ${k}: its sign-in is refused in plain words, with no address to go to`, s.status === 503 && s.body.sentence === L.notLiveSentence(k) && !s.body.url, s.body);
