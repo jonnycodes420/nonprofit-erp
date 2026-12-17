@@ -66,4 +66,11 @@ run(async () => {
   for (const id of merges.reverse()) { const u = await api("POST", `/data-health/merges/${id}/undo`, tok, {}); if (u.status !== 200) ok("undo answers", false, u.body); }
   const back = await state();
   ok("undoing both puts every record, gift, ledger line and draft back as it was", back === start, { start: start.slice(0, 900), back: back.slice(0, 900) });
+
+  // An erased person leaves no words behind in what the merge kept for its Undo. Red without personData.js's line.
+  const p = (await api("GET", `/data-health/pair?a=${kept}&b=${ids[0]}&keep=${kept}`, tok)).body, g = (p.sameGifts || []).filter(x => x.same);
+  const again = await api("POST", "/data-health/merge", tok, { keptId: kept, mergedId: ids[0], choices: p.choices, oneGift: g.map(x => x.removeId) });
+  const held = async () => (await q(`SELECT gift_undo FROM donor_merges WHERE id=$1`, [again.body.mergeId]))[0].gift_undo;
+  const had = !!(await held()), er = await api("POST", `/donors/${kept}/erase`, tok, { confirm: "ERASE" });
+  ok("erasing the person clears the gift and the letter the merge had kept", had && er.status === 200 && (await held()) === null, { had, er: er.status });
 });

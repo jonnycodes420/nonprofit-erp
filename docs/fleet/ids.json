@@ -3546,6 +3546,46 @@
    "build": "HONEST-16",
    "words": "Team lists different role names in different sessions (wave 53)",
    "why": "Not reproduced: the list the fleet read is nowhere in the code. Two real second lists were found and removed (the setup screens, the owner pickers). Open for the fleet's exact clicks."
+  },
+  {
+   "id": "W-1217-Gifts-01",
+   "status": "fixed",
+   "build": "FIX-63",
+   "test": "tests/fleet/W-1217-Gifts-01.test.js",
+   "words": "A $999,999.99 gift and a $750,000 gift saved with no warning, no confirmation, no sanity check, on every build walked, retested at least twice per segment in segments 1, 2, 6, 9, 12 and 15.",
+   "evidence": ".claude/reports/FIX-63.md"
+  },
+  {
+   "id": "W-1217-Grants-01",
+   "status": "fixed",
+   "build": "FIX-63",
+   "test": "tests/fleet/W-1217-Grants-01.test.js",
+   "words": "Editing a grant ask of $124 saved $120 in segments 7, 8, 9 and 12, and $121 in segments 12 and 15, never $124, across four builds, with the field verified reading 124 before save and the audit log confirming 100 to 121.",
+   "evidence": ".claude/reports/FIX-63.md"
+  },
+  {
+   "id": "W-1217-Merge-01",
+   "status": "fixed",
+   "build": "FIX-63",
+   "test": "tests/fleet/W-1217-Merge-01.test.js",
+   "words": "Merging keeps every gift, so the identical $50 gift counted twice ($100 lifetime), and the director must delete the extra by hand. Also: the audit log has no merge row, despite its own text saying merges are included.",
+   "evidence": ".claude/reports/FIX-63.md"
+  },
+  {
+   "id": "W-1217-Thanks-01",
+   "status": "fixed",
+   "build": "FIX-63",
+   "test": "tests/fleet/W-1217-Thanks-01.test.js",
+   "words": "Thank-you queue: the first drafts are for gifts from 2016, ahead of this week's gifts.",
+   "evidence": ".claude/reports/FIX-63.md"
+  },
+  {
+   "id": "W-1217-Finance-01",
+   "status": "fixed",
+   "build": "FIX-63",
+   "test": "tests/fleet/W-1217-Finance-01.test.js",
+   "words": "Finance's gift total $6,808,099.02 against the Donors tab $6,807,866.02: $233.00 apart, every count identical.",
+   "evidence": ".claude/reports/FIX-63.md"
   }
  ]
 }

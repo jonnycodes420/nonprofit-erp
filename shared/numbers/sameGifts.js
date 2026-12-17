@@ -15,6 +15,7 @@ const { GIFT } = require("./money");
 const { DUE } = require("./scheduled");
 const { storedCentsOr0 } = require("../../server/money/cents");
 
+const { THANKED } = require("./thanks");
 // Every payment id gift `g` carries, as one text[].
 const IDS = g => `ARRAY_REMOVE(ARRAY[${g}.external_id, ${g}.stripe_payment_id] || ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(${g}.also_external_ids) = 'array' THEN ${g}.also_external_ids ELSE '[]'::jsonb END)), NULL)`;
 const SOURCE = g => `COALESCE(${g}.giving_source_id, CASE WHEN ${g}.stripe_payment_id IS NOT NULL THEN 'stripe' ELSE '' END)`;
@@ -27,9 +28,9 @@ const SAME_MONEY = (a, b) => `COALESCE(${ONE_ID(a, b)} OR (${ALIKE(a, b)} AND ${
 const side = g => `json_build_object('id', ${g}.id, 'donorId', ${g}.donor_id, 'amount', ${g}.amount, 'date', ${DAY(g)}, 'createdBy', ${g}.created_by, 'createdByName', ${g}.created_by_name,
     'fund', (SELECT f.name FROM fin_funds f WHERE f.id = ${g}.fund_id AND f.org_id = ${g}.org_id),
     'sourceId', ${g}.giving_source_id, 'stripe', ${g}.stripe_payment_id IS NOT NULL, 'file', ${g}.import_id IS NOT NULL,
-    'paymentId', cardinality(${IDS(g)}) > 0, 'pledge', ${g}.pledge_id IS NOT NULL, 'thanked', (${g}.acknowledgement_sent IS TRUE OR ${g}.thanked_at IS NOT NULL),
+    'paymentId', cardinality(${IDS(g)}) > 0, 'pledge', ${g}.pledge_id IS NOT NULL, 'thanked', ${THANKED(g)},
     'counts', ${DUE(g)} AND NOT EXISTS (SELECT 1 FROM donors p WHERE p.id = ${g}.donor_id AND p.org_id = ${g}.org_id AND p.imported_total IS NOT NULL AND ${DAY(g)} <= LEFT(p.imported_through::text, 10)),
-    'refund', EXISTS (SELECT 1 FROM gifts rf WHERE rf.refund_of = ${g}.id AND rf.org_id = ${g}.org_id))`;   // ACK-READ-OK: which copy carries a thank-you, never whether one is owed
+    'refund', EXISTS (SELECT 1 FROM gifts rf WHERE rf.refund_of = ${g}.id AND rf.org_id = ${g}.org_id))`;
 
 const stays = (g, by) => g.receipt ? "has a tax receipt" : g.refund ? "has a refund against it" : g.pledge ? "pays a pledge"
   : !(by && (by.admin || (g.createdBy && g.createdBy === by.id))) ? "not yours" : null;
