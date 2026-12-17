@@ -25,7 +25,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const { verdict, markdown } = require("./gate-verdict");
 const quarantine = require("../../tests/lib/quarantine");
-const { discover } = require("../../tests/lib/suites");
+const laneSuites = require("./lane-suites");   // LANES-1: the battery's suites, or this product lane's
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf("--" + n); return i === -1 ? d : argv[i + 1]; };
@@ -117,8 +117,11 @@ function main() {
   const today = quarantine.todayUTC();
   const q = quarantine.load(flag("quarantine", quarantine.FILE));
   const runs = runsFrom({ inDir, shards, history, attempt: Number(process.env.GITHUB_RUN_ATTEMPT || 1) });
+  // LANES-1: the plan must be this lane's and hold every suite the lane requires; anything else is red.
+  let want = [], planProblem = [];
+  try { want = laneSuites.want(); } catch (e) { planProblem = [e.message]; }
   const v = verdict({
-    want: discover().run, shards, runs,
+    want, shards, runs, lane: laneSuites.lane(), planProblems: planProblem,
     quarantine: quarantine.active(q.entries, today), quarantineProblems: q.problems,
     shardJobsResult: flag("shard-result", ""),
   });

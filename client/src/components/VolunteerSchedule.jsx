@@ -285,7 +285,7 @@ export function ScheduleView({ isReadOnly, narrow, onOpenPerson, initialSlot }) 
       )}
       {view === "list" && (
         <div data-testid="sched-list" style={{ ...card, padding: 0, overflowX: "auto" }}>
-          {!shifts.length && <div style={{ padding: 16, fontSize: 13, color: T.ink3 }}>No shifts in these dates.</div>}
+          {!shifts.length && <div style={{ padding: 16, fontSize: 13, color: T.ink3 }}>No shifts between these dates.</div>}
           {shifts.length > 0 && (narrow ? (
             <div style={{ display: "flex", flexDirection: "column" }}>
               {shifts.map(s => (

@@ -24,7 +24,7 @@
 
 const { deadControls } = require("./deadControls");
 
-async function everyControlAnswers(browser, { auth, api, password, officer = null, APP, ok, tabs, donorId, profileTabs }) {
+async function everyControlAnswers(browser, { auth, api, password, officer = null, APP, ok, tabs, donorId, profileTabs, only = false }) {   // LANES-1: only = Home and `tabs`, one product's
   profileTabs = profileTabs.filter(t => t !== "related");   // the rail's Household and related is a dialog, reached from its tabs
   if (!officer && api) {   // the seeded staff member, who has no Major Gifts tick
     const off = await api("POST", "/auth/login", null, { email: "officer@harborlight.demo", password });
@@ -67,8 +67,8 @@ async function everyControlAnswers(browser, { auth, api, password, officer = nul
   for (const id of tabs) await screen(page, `tab ${id}`, `/app/${id}`);
   // TRUST-3 item 6: the Donors list's two controls a click can't judge, the search box and the sort menu, each
   // driven the way a person does and checked against what the screen then says. The pass never typed or picked.
-  await donorsListAnswers(page, { APP, ok });
-  await require("./donorsFiltersWalk").donorsFiltersAnswer(page, { APP, ok });   // HONEST-9 item 5: Donors' filters
+  if (!only) await donorsListAnswers(page, { APP, ok });
+  if (!only) await require("./donorsFiltersWalk").donorsFiltersAnswer(page, { APP, ok });   // HONEST-9 item 5: Donors' filters
   // The profile's header and rail are the same on every tab: clicked on the first, and each tab's own
   // controls on its own.
   const profileDone = new Set();
@@ -81,6 +81,7 @@ async function everyControlAnswers(browser, { auth, api, password, officer = nul
   }
   await page.close();
 
+  if (only) return void console.log(`  · every-control pass: ${((performance.now() - t0) / 1000).toFixed(0)} s`);
   const pub = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await screen(pub, "Lost and Found (no file)", "/tools/lost-and-found");
   await pub.close();

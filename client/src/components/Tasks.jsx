@@ -461,6 +461,7 @@ function BulkBar({ n, team, today, allPicked, onAll, onClear, onBulk }) {
   const [who, setWho] = useState("");
   const [note, setNote] = useState("");
   const [day, setDay] = useState(addDays(today, 1));
+  const needsOne = n ? {} : { disabled: true, title: "Tick a task first" };   // LANES-1: with nothing ticked these did nothing when pressed
   return (
     <div data-testid="tasks-bulk" style={{ position: "sticky", top: 0, zIndex: 20,
       display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", background: T.ink, color: T.white, borderRadius: 10, padding: "10px 12px", boxShadow: T.shadow }}>
@@ -472,11 +473,11 @@ function BulkBar({ n, team, today, allPicked, onAll, onClear, onBulk }) {
         {team.map(u => <option key={u.id} value={u.id}>{u.name || u.email}</option>)}
       </select>
       {who && <input value={note} onChange={e => setNote(e.target.value)} placeholder="A note (optional)" style={{ ...inp, width: 160, padding: "5px 8px" }} />}
-      {who && <button onClick={() => onBulk("reassign", { assignedTo: who, note })} data-testid="bulk-reassign" style={barBtn}>Reassign</button>}
+      {who && <button onClick={() => onBulk("reassign", { assignedTo: who, note })} data-testid="bulk-reassign" {...needsOne} style={{ ...barBtn, opacity: n ? 1 : 0.55 }}>Reassign</button>}
       <DateInput value={day} onChange={e => setDay(e.target.value)} aria-label="Move to" style={{ ...inp, width: "auto", padding: "5px 8px" }} />
-      <button onClick={() => onBulk("move", { due: day })} data-testid="bulk-move" style={barBtn}>Move</button>
-      <button onClick={() => onBulk("done")} data-testid="bulk-done" style={barBtn}>Mark done</button>
-      <button onClick={() => onBulk("delete")} data-testid="bulk-delete" style={barBtn}>Delete</button>
+      <button onClick={() => onBulk("move", { due: day })} data-testid="bulk-move" {...needsOne} style={{ ...barBtn, opacity: n ? 1 : 0.55 }}>Move</button>
+      <button onClick={() => onBulk("done")} data-testid="bulk-done" {...needsOne} style={{ ...barBtn, opacity: n ? 1 : 0.55 }}>Mark done</button>
+      <button onClick={() => onBulk("delete")} data-testid="bulk-delete" {...needsOne} style={{ ...barBtn, opacity: n ? 1 : 0.55 }}>Delete</button>
       <button onClick={onClear} data-testid="bulk-cancel" style={{ ...barBtn, background: "transparent", border: "none", color: T.white, textDecoration: "underline" }}>Cancel</button>
     </div>
   );

@@ -204,7 +204,7 @@ function loadTimings() {
   if (!fresh() && !has("no-fetch") && !flag("timings", "")) {
     // The newest CI run that kept its timings (each PR run uploads them).
     try {
-      const runs = JSON.parse(execFileSync("gh", ["run", "list", "--workflow", "CI", "--status", "success", "--limit", "8", "--json", "databaseId"],
+      const runs = JSON.parse(execFileSync("gh", ["run", "list", "--workflow", "CI", "--status", "success", "--limit", "30", "--json", "databaseId"],
         { cwd: ROOT, encoding: "utf8", timeout: 20000, stdio: ["ignore", "pipe", "ignore"] }));
       const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "affected-timings-"));
       for (const r of runs) {

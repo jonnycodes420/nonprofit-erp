@@ -49,6 +49,8 @@ The boundaries are on code, never on data: there is one database and one picture
 - Core never imports a product.
 - A new module in a folder takes the folder's product. A new file straight under `shared/`, `routes/`, `client/src/lib/`,
   `client/src/components/` or `client/src/pages/`, and a new table, is added to `products.json` by the build that makes it.
+- Every test has a product too, or is `core` or `all` (`node scripts/ci/products.js` works it out); a change inside Programs,
+  Outreach or Atlas runs that product's lane (LANES-1, `docs/decisions/tests-and-ci.md`).
 - What crosses today is in the `cross-product` baseline and only goes down.
 
 ## The three patterns
