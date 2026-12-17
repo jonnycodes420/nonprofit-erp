@@ -159,7 +159,7 @@ function mount(ctx) {
     if (!name || !title) return no(res, 400, "name_and_title", "Type your name and your title to sign.");
     // she signs the sheet she read: one that moved under her is shown again, never signed unseen
     if (b.stateKey !== v.stateKey) return no(res, 409, "sheet_moved", "Something in this move changed while you were reading. Read the sheet again, then sign.");
-    const sig = await storeSignature({ run }, { L, sheet: v, name, title, who });
+    const sig = await storeSignature({ run }, { L, sheet: v, name, title, who, buildSha: ctx.buildSha });
     if (req.audit) req.audit.summary(`Signed the verification sheet for ${L.m.name}`);
     res.status(201).json({ id: sig.id });
   }));
@@ -175,7 +175,7 @@ function mount(ctx) {
 // The signed row: the sheet with no donor's name, its PDF, and each gift's state. The demo seed writes through here too.
 async function storeSignature({ run }, { L, sheet, name, title, who, at = new Date(), buildSha = null }) {
   const paper = G.forPaper(sheet), sig = { id: newId("msg"), signer_name: name, signer_title: title, signed_at: at.toISOString(), state_key: G.stateKey(L),
-    build_sha: buildSha || process.env.RAILWAY_GIT_COMMIT_SHA || process.env.BUILD_SHA || "not recorded" };
+    build_sha: buildSha || "not recorded" };
   const pdf = await require("./sheetPdf").render({ sheet: paper, sig, tz: L.org.timezone || "America/New_York" });
   await run(`INSERT INTO migration_signatures (id, org_id, migration_id, signer_name, signer_title, signed_at, sheet, state_key, gift_state, pdf, pdf_sha256, build_sha, created_by, created_by_name)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [sig.id, L.m.org_id, L.m.id, name, title, sig.signed_at, JSON.stringify({ sections: paper.sections, headline: paper.headline, cantSee: paper.cantSee }), sig.state_key, G.stateText(G.giftState(L)), pdf, G.sha(pdf), sig.build_sha, who.id, who.name]);

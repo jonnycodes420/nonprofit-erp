@@ -20,3 +20,5 @@ system printed. This build sets the two beside each other and lets her sign it.
 - **Found on staging, after the merge.** An import from before this build had 10,002 of its gifts deleted since. With no kept rows
   the sheet called their $2.3 million "Not explained". It is "Changed in Steward since the import" now, with a row that says how many
   gifts and that Steward can't say which. Local runs had only tried an older import nobody had touched.
+- **Also from that walk.** The signed PDF said "build not recorded" on staging: a deploy stamps `.build-sha`, and the sheet read only
+  environment variables. It takes the server's own build now, the one /health reports. The page was 6px wider than a phone.

@@ -126,8 +126,9 @@ async function signing({ O, mig, f }) {
   const pdf = async () => Buffer.from(await (await fetch(`${BASE}${at}/signatures/${signed.body.id}/pdf`, { headers: { Authorization: `Bearer ${O.a}` } })).arrayBuffer());
   const one = await pdf(), raw = one.toString("latin1"), words = [...raw.matchAll(/\[([^\]]*)\] TJ/g)].map(m => [...m[1].matchAll(/<([0-9a-f]+)>/g)].map(h => Buffer.from(h[1], "hex").toString("latin1")).join("")).join("\n"), flat = words.replace(/\s+/g, "");
   const has = t => flat.includes(String(t).replace(/\s+/g, ""));
+  const build = (await api("GET", "/health")).body.buildSha || "not recorded";   // red on staging once: the stamp is a file, not an environment variable
   ok("§4 the PDF has the legal name, both files and their SHA-256", has("Fernhollow Library Friends, Inc.") && f.files.every(x => has(x.name) && has(sha(x.text))), words.slice(0, 300));
-  ok("§4 … the report by name, the total, Not explained, the signer and the build", has(`${f.system} Giving Summary`) && has((f.total / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })) && has("Not explained") && has("$12.34") && has("Odessa Fennimore, Executive Director") && /Steward build \S+/.test(words), words.slice(-500));
+  ok("§4 … the report by name, the total, Not explained, the signer and the build", has(`${f.system} Giving Summary`) && has((f.total / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })) && has("Not explained") && has("$12.34") && has("Odessa Fennimore, Executive Director") && has(`Steward build ${build}.`), [build, words.slice(-500)]);
   const names = (await q(`SELECT name FROM donors WHERE org_id=$1 AND name IS NOT NULL`, [O.id])).map(r => r.name), leaked = names.filter(n => n.includes(" ") && has(n));
   ok("§4 … and no donor's name", !leaked.length, leaked.slice(0, 3));
   ok("§4 its hash is the one the page keeps", sha(one) === now.signatures[0].pdfSha256);
