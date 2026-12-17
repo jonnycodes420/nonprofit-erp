@@ -4,7 +4,7 @@
 // Jarvis (6 Dec, staging, b338c03): "FAIL: a $750,000 manual gift for Fenwick (largest gift $24,000) produced no outlier
 // warning anywhere before saving. Nothing was saved." Staging's log: the save sent a blank date and was refused 400
 // for the date before the question. The leg: Donors → Record a gift → someone on file → 750000 → Save shows "Is this
-// amount right?" with Go back and Record it, drawn on top (the point under Record it is Record it); Go back writes
+// amount right?" with Go back and Save anyway, drawn on top (the point under Save anyway is Save anyway); Go back writes
 // nothing. Then the date box cleared and Save says "Type the date." beside Date and sends nothing.
 //
 // RED ON MAIN: the blank date reaches the server and comes back as the developer's date sentence, no "Type the date.".
@@ -41,8 +41,8 @@ async function giftAskShows(browser, auth, { ok, api, APP }) {
     const box = await yes.boundingBox().catch(() => null);
     const onTop = box ? await page.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return !!el && !!el.closest('[data-testid="confirm-yes"]'); }, [box.x + box.width / 2, box.y + box.height / 2]) : false;
     const words = ((await page.locator('[role="dialog"]').filter({ hasText: "Is this amount right?" }).last().innerText().catch(() => "")) || "").replace(/\s+/g, " ");
-    ok("§SAFE-6 Record a gift's $750,000 shows \"Is this amount right?\" with Go back and Record it, drawn on top of the form",
-      (await title.count()) > 0 && /times the largest gift your org has\. Record it\?/.test(words) && /Go back/.test(words) && onTop && answers.includes(409),
+    ok("§SAFE-6 Record a gift's $750,000 shows \"Is this amount right?\" with Go back and Save anyway, drawn on top of the form",
+      (await title.count()) > 0 && /This is larger than any gift on file \(\$[\d,.]+\)\. Save anyway\?/.test(words) && /Go back/.test(words) && onTop && answers.includes(409),
       { words: words.slice(0, 200), onTop, answers });
     await page.locator('[data-testid="confirm-no"]').last().click().catch(() => {});
     await wait(800);

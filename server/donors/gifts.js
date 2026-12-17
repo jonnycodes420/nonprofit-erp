@@ -114,6 +114,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     const ask = await GA.askBeforeGift(query, { orgId: req.user.orgId, donorId: req.params.id, cents: typedCents, date: normalizeGiftDate(date),
       answers: GA.answersOf(req.body), replayKey: req.body.idempotencyKey, ask: { onFile: req.body.askIfOnFile === true } });
     if (ask) return res.status(409).json(ask); }
+  const amountAsked = await GA.savedAnyway(query, { orgId: req.user.orgId, donorId: req.params.id, cents: typedCents, answers: GA.answersOf(req.body) });   // HONEST-16
 
   // Optional fund designation (the client's "Finance Fund" selector). Validated
   // org-scoped so a foreign fund id can't be pinned onto this gift's ledger row.
@@ -250,6 +251,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     appealId: attr.appealId, givingPageId: attr.givingPageId, peerFundraiserId: attr.peerFundraiserId,
     actorId: actor(req).id, actorName: actor(req).name, source: "gift_form", ...propIn,
     anonymous: G.anonymous === true,   // GIFTS-3 item 6
+    amountAsked,
     extras: giftExtras, thread: { id: req.user.userId, name: actor(req).name },
   });
   if (written.duplicate) {
@@ -267,7 +269,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
       type: type && type !== "pledge payment" ? type : "cash", campaign: campaignName || "", campaignId: effectiveCampaignId || null,
       notes: "Given over the pledge balance.", fundId: fundId || null, paymentMethod: paymentMethodIn,
       idempotencyKey: idemKey ? `${idemKey}:extra`.slice(0, 128) : null, conflict: "idempotency", applyInstallment: false,
-      eventId: giftEvent ? giftEvent.id : null, actorId: actor(req).id, actorName: actor(req).name, source: "gift_form",
+      eventId: giftEvent ? giftEvent.id : null, actorId: actor(req).id, actorName: actor(req).name, source: "gift_form", amountAsked,
     });
     extraGift = extra.gift || null;
   }
@@ -434,6 +436,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
        G.anonymous !== undefined ? G.anonymous : g.anonymous === true,
        req.params.id, req.user.orgId]
     );
+    await require("./giftConfirm").afterAmountEdit({ query, run }, { orgId: req.user.orgId, g, newCents: Math.round(newAmt * 100), answers: GA.answersOf(req.body) });   // HONEST-16
     // NUMBERS-1: a soft credit follows the gift's new amount.
     for (const sql of require("./donorSummary").SOFT_CREDIT_RESIZE) await run(sql, [req.params.id, req.user.orgId]);
     // Full recalc replaces the old delta — delta was wrong when editing a non-latest gift's amount

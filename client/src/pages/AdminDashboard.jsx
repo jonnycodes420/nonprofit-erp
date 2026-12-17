@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { roleWord } from "../../../shared/viewOnly.js";
 import { GoingOut } from "../components/MailTypes";   // SEND-GATE-2: read-only, for any org
 import { useNavigate } from "react-router-dom";
 import { rowOpenProps } from "../lib/rowOpen";
@@ -851,7 +852,7 @@ function OrgPanel({ org, onClose, onRefresh }) {
                     <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", borderRadius: 99, padding: "3px 8px",
                       color: u.role === "admin" ? A.amberInk : A.secondary,
                       background: u.role === "admin" ? A.amberWash : A.surface,
-                    }}>{u.role}</span>
+                    }}>{roleWord(u.role)}</span>
                   </div>
                 ))}
               </div>

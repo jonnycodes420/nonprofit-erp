@@ -46,7 +46,7 @@ const JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP/////////
     if (!r.body || !r.body.id) throw new Error(`fixture ${name}: ${r.status} ${JSON.stringify(r.body).slice(0, 160)}`);
     return (ids[key] = r.body.id);
   };
-  const gift = (id, amount, date) => api("POST", `/donors/${id}/gifts`, tok, { amount, date, payment_method: "check" });
+  const gift = (id, amount, date) => require("./lib/typedGift").typedGift(api, tok, id, { amount, date, payment_method: "check" });
 
   // ── §1 the write-to-read list ────────────────────────────────────────────
   const ch = await import(path.join(ROOT, "client/src/lib/changes.js"));

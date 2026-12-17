@@ -461,6 +461,10 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     const r = await F4.sameTick({ api, tok, donorId: P("ada"), post, drain: () => drainQueue(q, { orgId: ORG, scores: true, timeout: 20000 }),
       gift: { amount: 9100, date: today, type: "one-time", payment_method: "check", confirmFarOutside: true } });
     for (const row of r.rows) ok(`§L ${row.what}: read in the same tick as the gift, it is the answer after the queue finished`, r.write < 300 && row.status === 200 && row.same, { write: r.write, ...row });
+    // HONEST-16: the $9,100 was saved through "Save anyway?", so it is no gift to compare with (and §K's $4,321 would ask) until someone confirms it.
+    const [big] = await q(`SELECT id FROM gifts WHERE org_id=$1 AND amount=9100 ORDER BY created_at DESC LIMIT 1`, [ORG]);
+    const conf = big && await api("POST", `/gifts/${big.id}/confirm-amount`, tok);
+    ok("§L the $9,100 saved through the question is confirmed", !!conf && conf.status === 200 && conf.body.confirmed === true, conf && conf.body);
   }
 
   // ── §M · FRESH-4 item 5: THE CENSUS. EVERY WRITE ROUTE IN A FAMILY NAMES A STEP OF THE WALK ──

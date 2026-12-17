@@ -22,6 +22,10 @@ Read this when you touch memberships, levels, renewals or member benefits.
   no expiry. (BUILD-101)
 - **Status is DERIVED from the dates by `statusOn`: active, then grace for `orgs.membership_grace_days`,
   then lapsed.** The sweep only writes that status down. (BUILD-101)
+- **Whose memberships are counted is one rule: `shared/numbers/memberRows.js` (HONEST-16).** A membership counts while its
+  person is on file: not in the Trash, not erased. The headline, its dialogs, the list and its PDF, the level rows, the
+  member reports and the membership page's goal read it. What it leaves out (people in the Trash, earlier terms) is said
+  under the headline by `server/memberships/memberCounts.js leftOutOf`. `memberships` in the truth check holds it.
 - **Cancelling is never write-gated and never refunds.** A refund is its own act on the gift. (BUILD-101)
 - **`processMembershipRenewals` opens ONE renewal thread per expiry and sends nothing.** It fires inside
   `orgs.membership_renewal_days`, with the note drafted on `threads.draft_note` (`membershipRenewalDraft`).

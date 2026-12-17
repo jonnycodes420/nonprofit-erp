@@ -5,7 +5,7 @@
 //                      that uses the email (giving pages, events, auctions…).
 //   MailTypesSettings  Settings, "What Steward sends automatically".
 //   GoingOut           Settings, "Going out": next 7 days, Sent, Held.
-//   (Home's one line is home/HomeMailLine.jsx, so Home downloads none of this.)
+//   The one line at the top of Home is home/HomeMailLine.jsx: Home downloads that line and none of this file.
 //
 // Off is the normal, safe state: it reads calm, never as a warning. The server
 // decides everything (routes/mailTypes.js); this file asks and shows.

@@ -14,6 +14,7 @@ import { askConfirm } from "../ConfirmDialog";
 import { askSendPlan } from "../SendPlanDialog";
 import { T, SectionLabel } from "../shared";
 import { Figure } from "../Figure";
+import { StatementLedger } from "./StatementLedger";   // HONEST-16: the year's one sum
 import { fieldList } from "../../../../shared/receiptsReady.js";
 
 const usd = c => { const n = Math.round(Number(c) || 0); return (n < 0 ? "-$" : "$") + (Math.abs(n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
@@ -220,7 +221,7 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
   const [campaign, setCampaign] = useState(""), [group, setGroup] = useState(""), [over, setOver] = useState("");
   const [lists, setLists] = useState({ campaigns: [], groups: [] });
   const [dry, setDry] = useState(null), [busy, setBusy] = useState("");
-  const [runs, setRuns] = useState([]), [openId, setOpenId] = useState(null), [view, setView] = useState(null);
+  const [runs, setRuns] = useState([]), [ledger, setLedger] = useState(null), [openId, setOpenId] = useState(null), [view, setView] = useState(null);
   const [poke, setPoke] = useState(0);   // after a send or a "mailed": read the run again, and follow it
   const seq = useRef(0);
 
@@ -231,7 +232,7 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
       const r = await apiFetch(`/receipts/year-end/ready${y ? `?year=${y}` : ""}`);
       const h = await apiFetch(`/receipts/year-end/runs?year=${r.year}`);
       if (mine !== seq.current) return;
-      setReady(r); setRuns(h.runs); setErr(""); if (!y) setYear(r.year);
+      setReady(r); setRuns(h.runs); setLedger(h.ledger || null); setErr(""); if (!y) setYear(r.year);
       setOpenId(id => (id && h.runs.some(x => x.id === id) ? id : (h.runs[0] || {}).id || null));
     } catch (e) { if (mine === seq.current) setErr(said(e, "The year-end statements did not load.")); }
   }, []);
@@ -331,6 +332,7 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
       {run && run.status === "void" && <Say text={`${run.error || "This run is void."} Make the statements again.`} testid="year-end-void" />}
       {run && run.status === "done" && <Review v={view} wait={unsavedWait} reload={() => setPoke(n => n + 1)} onFill={onFill} isReadOnly={isReadOnly} />}
 
+      <StatementLedger ledger={ledger} />
       {runs.length > 0 && <div data-testid="year-end-history">
         <H>Runs for {ready.year}</H>
         {runs.map(r => (

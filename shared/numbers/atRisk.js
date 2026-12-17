@@ -10,6 +10,7 @@
 // and their rows all read LAST_YEAR_OF_GIVING.
 "use strict";
 const { MONEY, GIFT } = require("./money");
+const { CONFIRMED, isUnconfirmed } = require("./giftCheck");   // HONEST-16: an amount nobody confirmed is not at stake
 
 const LABEL = "Last year of giving";
 const SENTENCE = "At risk: each person's last year of giving, the money they gave in the twelve months ending on their last gift, added up. Lifetime is shown beside it.";
@@ -23,7 +24,7 @@ const SENTENCE = "At risk: each person's last year of giving, the money they gav
 const LAST_GIFT_DAY = d => `(SELECT LEFT(MAX(al.date), 10) FROM gifts al WHERE al.org_id = ${d}.org_id AND al.donor_id = ${d}.id AND ${GIFT("al")}
           AND al.date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}')`;
 const LAST_YEAR_OF_GIVING = (d = "d") => `(SELECT COALESCE(SUM(ay.amount), 0) FROM gifts ay
-     WHERE ay.org_id = ${d}.org_id AND ay.donor_id = ${d}.id AND ${MONEY("ay")}
+     WHERE ay.org_id = ${d}.org_id AND ay.donor_id = ${d}.id AND ${MONEY("ay")} AND ${CONFIRMED("ay")}
        AND LEFT(ay.date, 10) <= ${LAST_GIFT_DAY(d)}
        AND LEFT(ay.date, 10) > to_char(${LAST_GIFT_DAY(d)}::date - INTERVAL '12 months', 'YYYY-MM-DD'))`;
 
@@ -35,7 +36,7 @@ function lastYearOfGivingCents(rows) {
   if (!last) return 0;
   const d = new Date(last + "T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 12);
   const from = d.toISOString().slice(0, 10);
-  return dated.filter(r => isMoney(r) && String(r.date).slice(0, 10) <= last && String(r.date).slice(0, 10) > from).reduce((n, r) => n + centsOf(r), 0);
+  return dated.filter(r => isMoney(r) && !isUnconfirmed(r) && String(r.date).slice(0, 10) <= last && String(r.date).slice(0, 10) > from).reduce((n, r) => n + centsOf(r), 0);
 }
 
 module.exports = { LABEL, SENTENCE, LAST_YEAR_OF_GIVING, lastYearOfGivingCents };

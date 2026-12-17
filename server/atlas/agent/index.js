@@ -10,7 +10,7 @@ const { recordAiFallback } = require("../../ai/aiClient");
 const { agentSetting, tokensLeft, spend } = require("../../org/atlasAgent");
 const { MODEL, BUDGET_LINE } = require("./settings");
 const { runLoop } = require("./loop");
-const { answerOf, proposalOf } = require("./reply");
+const { answerOf, sentenceOf, proposalOf } = require("./reply");
 const L = require("./look");
 const { asksAnyWhy, whyReply } = require("./why");
 
@@ -78,11 +78,13 @@ async function answer(req, text, h) {
     return { usage: record, unsure: out.back !== "hand_back" };   // the usual path answers; its first line keeps what this cost
   }
   const r = { ...said, person_ids: said.person_ids || [], figure_refs: said.figure_refs || [] };
+  // "Which gifts came in?" answered from the gifts alone: who gave them is drawn, whether or not the model listed them.
+  if (!r.person_ids.length && ctx.givers && record.tools.every(t => t === "gifts") && !(r.question && String(r.question.ask || "").trim()) && !/\bhow (?:many|much)\b/i.test(text)) r.person_ids = ctx.givers.filter(id => ctx.people.has(id));
   const ans = answerOf(r, ctx, { question: text, scoped: require("../../auth/portfolio").isScoped(req.user) });
   const asking = r.question && String(r.question.ask || "").trim();
   const { items, left } = await proposalOf(r, ctx, { today: h.today, newId: h.newId, draft: h.draft });
   if (ans && left) ans.leftOut = [ans.leftOut, left].filter(Boolean).join(" ");
-  const line = [String(r.sentence || "").trim(), ans ? null : left, asking].filter(Boolean).join(" ");
+  const line = [sentenceOf(r, ctx, text), ans ? null : left, asking].filter(Boolean).join(" ");
   const memoId = h.newId("vm");
   await h.run(`INSERT INTO voice_memos (id,org_id,text,source,status,ai,donor_ids,read,cards,run_ids,created_by,created_by_name) VALUES (?,?,?,?,'planned','on',?,?,'[]','[]',?,?)`,
     [memoId, orgId, text, req.body && req.body.source === "speech" ? "atlas_speech" : "atlas", JSON.stringify(r.person_ids.slice(0, 50)),

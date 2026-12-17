@@ -1,7 +1,7 @@
 // server/imports/depositFar.js · SAFE-5 item 1. THE DEPOSIT SHEET ASKS BEFORE IT RECORDS A GIFT FAR OUTSIDE THE PATTERN.
 //
 // The gift form's rule (shared/numbers/giftOutlier.js), asked of every line the commit is about to write. The
-// commit answers 409 far_outside naming the lines, in the form's own sentence per line; "Record it" sends the
+// commit answers 409 far_outside naming the lines, in the form's own sentence per line; "Save anyway" sends the
 // same slip again with confirmFarOutsideLines (the line numbers she said yes to). Nothing is written until then.
 "use strict";
 const O = require("../../shared/numbers/giftOutlier");
@@ -13,13 +13,13 @@ async function depositFarAsk(query, orgId, lines, confirmed = []) {
     if ((l.state !== "placed" && l.state !== "placed_new_donor") || !(l.cents > 0) || ok.has(Number(l.line))) continue;
     const p = await O.patternOf(query, orgId, l.donorId || null);
     const f = O.farOutside({ cents: l.cents, ...p });
-    if (f) asks.push({ line: Number(l.line), name: l.donorName || null, cents: l.cents, sentence: O.sentence(f) });
+    if (f) asks.push({ line: Number(l.line), name: l.donorName || null, cents: l.cents, sentence: O.sentence(p) });
   }
   if (!asks.length) return null;
   const who = a => `$${(a.cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}${a.name ? ` from ${a.name}` : ""}`;
   const sentence = asks.length === 1
     ? `${who(asks[0])}: ${asks[0].sentence}`
-    : `${asks.length} lines are far outside your pattern. ${asks.map(a => `${who(a)}: ${a.sentence.replace(/ Record it\?$/, "")}`).join(" ")} Record them?`;
+    : `${asks.length} lines are larger than any gift on file. ${asks.map(a => `${who(a)}: ${a.sentence.replace(/ Save anyway\?$/, "")}`).join(" ")} Save them anyway?`;
   return { error: "far_outside", code: "far_outside", lines: asks.map(a => a.line), sentence };
 }
 

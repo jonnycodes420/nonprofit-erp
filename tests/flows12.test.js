@@ -40,7 +40,7 @@ const PASSWORD = "loadtest1234";
     if (!r.body || !r.body.id) throw new Error(`fixture ${name}: ${r.status} ${JSON.stringify(r.body).slice(0, 160)}`);
     return (ids[key] = r.body.id);
   };
-  const gift = (id, amount, date) => api("POST", `/donors/${id}/gifts`, tok, { amount, date, payment_method: "check" });
+  const gift = (id, amount, date) => require("./lib/typedGift").typedGift(api, tok, id, { amount, date, payment_method: "check" });
   const ABOUT = "Loves the Saltmarsh Rowing program; ask about Tobin's kiln at Thursday's coffee.";
   await P("marguerite", "Marguerite Okonkwo");
   await q(`UPDATE donors SET about_them=$2 WHERE id=$1`, [ids.marguerite, ABOUT]);   // the profile's About box writes this column
@@ -114,7 +114,8 @@ const PASSWORD = "loadtest1234";
   ok("§4 each date is the one the start writes", st.status < 300 && wi === di && wd === dd, { start: st.status, preview: [di, dd], written: [wi, wd] });
 
   // ── §5 erased means erased ───────────────────────────────────────────────
-  await P("ghost", "Quill Erasmore"); await gift(ids.ghost, 100000, civilPlusDays(-20));
+  await P("ghost", "Quill Erasmore"); const big = await gift(ids.ghost, 100000, civilPlusDays(-20));
+  ok("§5 a young org's typed $100,000 is asked about, and saved once someone says yes (HONEST-16)", big.asked && big.status < 300, { asked: big.asked, status: big.status });
   await q(`UPDATE donors SET assigned_to=$2, stage='cultivate' WHERE id=ANY($1)`, [[ids.ghost, ids.marguerite], ME]);
   const before = await api("GET", "/portfolio/officers", tok);
   const er = await api("POST", `/donors/${ids.ghost}/erase`, tok, { confirm: "ERASE" });

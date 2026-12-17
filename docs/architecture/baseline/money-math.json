@@ -86,7 +86,6 @@
     "server/onboard/board.js": 2,
     "server/onboard/dayOne.js": 1,
     "server/onboard/setupData.js": 1,
-    "server/onboard/sheetVerify.js": 3,
     "server/onboard/staging.js": 1,
     "server/onboard/totals.js": 1,
     "server/onboard/verify.js": 2,

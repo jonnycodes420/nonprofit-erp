@@ -519,6 +519,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     created.donors++;
   }
 
+  const saidYes = new Set((Array.isArray(body.confirmFarOutsideLines) ? body.confirmFarOutsideLines : []).map(Number));   // HONEST-16
   for (const l of plan.lines) {
     if (l.state === "not_a_gift") {
       // MONEY ON THE SLIP THAT IS NOT A CONTRIBUTION. On a known person it is a
@@ -564,6 +565,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
       actorId: actorInfo.id, actorName: actorInfo.name,
       timelineNote: l.memo || `Deposited ${depositDate}`,
       source: "deposit",
+      amountAsked: await require("../donors/giftAsks").savedAnyway(query, { orgId, donorId, cents: l.cents, answers: { confirmFarOutside: saidYes.has(Number(l.line)) } }),
     });
     if (w.duplicate || !w.gift) continue;
     await run("UPDATE gifts SET import_id=? WHERE id=?", [importId2, w.gift.id]);

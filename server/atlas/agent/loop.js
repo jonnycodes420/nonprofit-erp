@@ -13,6 +13,9 @@ const { runTool, saying } = require("./tools");
 
 const MAX_LOOKUPS = 10;
 const MAX_TURNS = 14;
+// One model call takes 2 to 5 seconds. One that hangs is dropped at this and asked again: at 45 seconds a single stuck call
+// made "Which gifts over $2,000 came in this year?" take 50.
+const CALL_MS = () => Number(process.env.ATLAS_AGENT_CALL_MS) || 15000;
 const DEADLINE_MS = () => Number(process.env.ATLAS_AGENT_MS) || 75000;
 
 // Everything the reply would put on screen in the model's own words.
@@ -59,7 +62,7 @@ async function runLoop({ client, model, messages, about, ctx, seed = [], say = (
       model, max_tokens: 6000, thinking: { type: "adaptive" }, output_config: { effort: process.env.ATLAS_AGENT_EFFORT || "low" },
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }, { type: "text", text: about }],
       tools: ALL_TOOLS, tool_choice: { type: "auto" }, messages: talk,
-    }, { timeout: Math.min(left, 45000), maxRetries: 1 });
+    }, { timeout: Math.min(left, CALL_MS()), maxRetries: Math.max(0, Math.min(2, Math.floor(left / CALL_MS()) - 1)) });
     const u = msg.usage || {};
     usage.calls++; usage.input += u.input_tokens || 0; usage.output += u.output_tokens || 0;
     usage.cacheRead += u.cache_read_input_tokens || 0; usage.cacheWrite += u.cache_creation_input_tokens || 0;

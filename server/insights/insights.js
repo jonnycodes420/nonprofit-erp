@@ -46,6 +46,7 @@ const RHY = require("../../shared/numbers/rhythm");   // STATUS-1: the one rhyth
 const LIFE = require("../../shared/numbers/lifetime");   // MOPUP-2: what counts after a stated total
 const { scheduledOn } = require("../../shared/numbers/scheduled");   // HONEST-11: a gift dated after today is scheduled
 const SECOND_MAX_DAYS = 365;
+const CHECK = require("../../shared/numbers/giftCheck");   // HONEST-16
 const MAY_ASK = require("../../shared/numbers/mayAsk");   // HONEST-15: who may be asked today
 const THANK = require("./thankFirst"), LEGACY = require("./legacy");   // HONEST-15
 const OUTCOME_DAYS = 60;
@@ -388,7 +389,8 @@ function computeInsights(input) {
   for (const g of gifts) (giftsOfUnit.get(g.unit) || giftsOfUnit.set(g.unit, []).get(g.unit)).push(g);
   for (const p of pledges) (pledgesOfUnit.get(p.unit) || pledgesOfUnit.set(p.unit, []).get(p.unit)).push(p);
   for (const u of units.values()) {
-    const gs = (giftsOfUnit.get(u) || []).filter(g => g.amount_cents > 0 && reviewed[g.id] !== "not_gift");
+    const all = (giftsOfUnit.get(u) || []).filter(g => g.amount_cents > 0 && reviewed[g.id] !== "not_gift");
+    const gs = all.filter(g => !CHECK.isUnconfirmed(g));   // HONEST-16: an amount nobody confirmed is in no ask and at no stake
     const dated = gs.filter(g => g.date).sort((a, b) => (a.date < b.date ? -1 : 1));
     const sum = arr => arr.reduce((n, g) => n + g.amount_cents, 0);
     const inSpan = (a, b) => dated.filter(g => g.date >= a && g.date <= b);
@@ -442,7 +444,7 @@ function computeInsights(input) {
     // HONEST-15 items 1 and 2: the living members' gifts that wait for a thank-you, newest first, and whether anyone
     // may ask this person (or household) today. Every asking move below reads `hold`.
     x.waiting = gs.filter(g => g.waiting === true && !(u.people.find(p => p.id === g.donor_id) || {}).deceased).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
-    x.hold = MAY_ASK.askHold({ waiting: x.waiting.length, gifts: x.count, firstGift: x.first && x.first.date, stated: x.statedCents > 0 }, asOf);
+    x.hold = MAY_ASK.askHold({ unconfirmed: all.length - gs.length, waiting: x.waiting.length, gifts: x.count, firstGift: x.first && x.first.date, stated: x.statedCents > 0 }, asOf);
     x.talked = u.people.some(p => input.talked && input.talked.has(p.id));
     U.push(x);
   }

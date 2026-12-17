@@ -170,6 +170,9 @@ function missed(c, got, s) {
     const before = await written(org), t0 = testNow();
     const r = await api("POST", "/atlas", tok, { text: c.text, source: "typed", ...(c.after && ids.get(c.after) ? { followsId: ids.get(c.after) } : {}) });
     if (process.env.DEBUG_EVAL) console.log(JSON.stringify(r.body).slice(0, 3000));
+    // The key is refused (no credit, or its usage limit reached): what follows is the path without a model, so no score.
+    const spent = STANDIN ? null : await fetch(`${process.env.ANTHROPIC_BASE_URL || "http://localhost:6524"}/__spend`).then(x => x.json()).catch(() => null);
+    if (spent && spent.creditOut) { console.error(`\nNO SCORE: Anthropic refused the eval key at question ${c.id}, after ${rows.length} of ${cases.length} (${rows.filter(x => x.exact).length} exact, ${rows.filter(x => !x.safe).length} unsafe). ${spent.creditOut.message || ""}`); await FX.clear(); await WALK.clear(); await closeDb(); process.exit(2); }
     const ms = testNow() - t0, request = (r.body && r.body.request) || {};
     if (request.id) ids.set(c.id, request.id);
     const l = (request.lines || []).find(x => x.answer && x.answer.type === "agent");

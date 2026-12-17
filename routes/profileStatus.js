@@ -228,6 +228,7 @@ async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = fa
     why = pm.move.why;
   }
   else if (thread) { /* the open step stands */ }
+  else if (hold === "check") { step = "confirm the amount of their largest gift"; why = require("../shared/numbers/mayAsk").HOLD_WORDS.check; }
   else if (unthanked) { step = `thank them for their ${glanceLast ? fmt(glanceLast) + " " : ""}gift`; why = "Their latest gift has a thank-you waiting to be sent."; }
   else if (hold === "wait") { step = "send a short note on what their first gift did"; why = require("../shared/numbers/mayAsk").NOTE_WHY; }
   else if (lc === "lapsed" || drifting) { step = "ask them back"; why = lc === "lapsed" ? DS.LIFECYCLES.lapsed.sentence : "They are past their usual gap between gifts."; }

@@ -4,7 +4,7 @@ import { T, DriftBadge, firstNameOf, PersonMark } from "./shared";
 import { PERSON_TYPES, typeLabels } from "../../../shared/personType.js";
 import { RecordLink } from "./RecordLink";
 import { donorHref, tabHref, isPlainLeftClick } from "../lib/appUrls";
-import { openRecentChanges } from "./RecentChangesDoor";
+import { openRecentChanges } from "../lib/openRecentChanges";
 import { AtlasBell } from "./AtlasNote";   // AGENT-5
 import { orgsSeenCount } from "../lib/orgBinding"; // HARDEN-1
 import { useMyOrgs } from "../lib/myOrgs";   // ACCESS-1
@@ -160,6 +160,7 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
   const [q,setQ] = useState("");
   const [results,setResults] = useState(null);   // [{kind,id,title,…}] | null
   const [more,setMore] = useState({});           // server kind -> it has more than it sent
+  const [inTrash,setInTrash] = useState(0);      // HONEST-16: people in the Trash who match
   const [expanded,setExpanded] = useState(null);  // { group, results } once "See all" is picked
   const [open,setOpen] = useState(false);
   const [sel,setSel] = useState(0);
@@ -197,19 +198,19 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
     const seq = ++seqRef.current;
     setPending(true);
     const t = setTimeout(async ()=>{
-      const land = (list, moreOf) => {
+      const land = (list, moreOf, trash = 0) => {
         if (seq < shownSeqRef.current) return; // a newer answer is already on screen
         // An older answer shows only while it is for the start of what she has typed now.
         if (seq !== seqRef.current && !qRef.current.trim().toLowerCase().startsWith(term.toLowerCase())) return;
         shownSeqRef.current = seq;
-        setResults(list); setMore(moreOf); setExpanded(null);
+        setResults(list); setMore(moreOf); setInTrash(trash); setExpanded(null);
         if (!movedRef.current) setSel(0);
         setResultsFor(term);
         if (seq === seqRef.current) setPending(false);
       };
       try {
         const r = await apiFetch(`/search?q=${encodeURIComponent(term)}`);
-        land(Array.isArray(r?.results) ? r.results : [], r?.more || {});
+        land(Array.isArray(r?.results) ? r.results : [], r?.more || {}, r?.inTrash || 0);
       } catch { land([], {}); }
     }, enterRef.current === term ? 0 : 220);
     return ()=>clearTimeout(t);
@@ -351,6 +352,8 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
         {searching && !flat.length && <div data-testid="search-searching" style={{padding:"8px 14px 4px",fontSize:12.5,color:"rgba(240,237,230,0.7)"}}>Searching…</div>}
         {empty && <div data-testid="search-hint" style={{padding:"8px 14px 4px",fontSize:12.5,color:"rgba(240,237,230,0.7)"}}>Type a name, a gift, a note or a meeting.</div>}
         {!empty && !searching && flat.length===0 && <div style={{padding:"10px 14px",fontSize:12.5,color:"rgba(240,237,230,0.55)"}}>No matches for “{q.trim()}”</div>}
+        {/* HONEST-16: somebody who can't be found may be in the Trash, so that is said */}
+        {!empty && !searching && inTrash>0 && <RecordLink to={tabHref("settings",{section:"trash"})} data-testid="search-in-trash" style={{display:"block",padding:"8px 14px",fontSize:12.5,color:"rgba(240,237,230,0.85)",textDecoration:"underline"}}>{inTrash===1?"1 person in the Trash matches":`${inTrash} people in the Trash match`}. Open Trash</RecordLink>}
         {groups.map(gr=><div key={gr.name}>
           <div className="eyebrow" style={{padding:"6px 14px 3px",color:"rgba(240,237,230,0.55)"}}>{gr.name}</div>
           {gr.items.map(item=>{

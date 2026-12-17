@@ -35,7 +35,7 @@ async function freshFoots(org, { q, login }) {
 async function seedFoots(tok, org, { api, q }) {
   const today = CLOCK.civilDay(), day = n => CLOCK.dayOffset(n);
   const person = async (name, extra = {}) => { const b = await must(api, "POST", "/donors", tok, { name, email: `${name.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@fixture.invalid`, ...extra }); return b.id || b.donor.id; };
-  const give = async (id, amount) => { const b = await must(api, "POST", `/donors/${id}/gifts`, tok, { type: "one-time", amount, date: today, method: "check" }); return (b.gift || b).id; };
+  const give = async (id, amount) => { const r = await require("./typedGift").typedGift(api, tok, id, { type: "one-time", amount, date: today, method: "check" }), b = r.body || {}; if (r.status >= 300) throw new Error(`gift of ${amount}: ${r.status} ${JSON.stringify(b).slice(0, 200)}`); return (b.gift || b).id; };
   const coded = await person("Q407 Permutation Larkspur"), b = await person("Tamsin Ferrywell"), gone = await person("Osbert Vanishford");
   for (const a of [9.99, 10, 17.5, 25, 25.01]) await give(coded, a);
   const anon = await give(b, 15);

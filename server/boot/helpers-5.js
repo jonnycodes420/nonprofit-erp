@@ -957,6 +957,7 @@ async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true }
   const giftAgg = await query(`SELECT g.donor_id,
                   json_agg(g.date::text ORDER BY g.date) AS dates,
                   json_agg(g.amount ORDER BY g.date) AS amounts,
+                  json_agg(${require("../../shared/numbers/giftCheck").UNCONFIRMED("g")} ORDER BY g.date) AS unconfirmed,
                   bool_or((g.notes ~* 'pledge (payment|installment)' OR g.pledge_id IS NOT NULL)
                           AND g.date::date >= ?::date - INTERVAL '730 days') AS pledge_recent
              FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
@@ -968,7 +969,7 @@ async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true }
   for (const id of need) {
     const agg = giftsByDonor.get(id);
     const gifts = agg
-      ? agg.dates.map((date, i) => ({ date: String(date).slice(0, 10), amount: parseFloat(agg.amounts[i]) || 0 }))
+      ? require("../../shared/numbers/giftCheck").atUsual(agg.dates.map((date, i) => ({ date: String(date).slice(0, 10), amount: parseFloat(agg.amounts[i]) || 0, unconfirmed: agg.unconfirmed[i] })))   // HONEST-16
       : [];
     const refusedRows = refusedById.get(id) || 0;
     const a = driftEngine.assessDrift(gifts, today, { refusedRows });

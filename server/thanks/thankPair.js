@@ -156,12 +156,12 @@ async function onGiftDelete(db, { orgId, giftId, who, snap, closedThreadIds = []
   const drafts = await db.query(`SELECT * FROM thank_you_drafts WHERE org_id=? AND (gift_id=? OR ? = ANY(COALESCE(also_gift_ids, ARRAY[]::text[]))) AND ${DRAFT_OPEN}`,
     [orgId, giftId, giftId]);
   if (!drafts.length) return { changed: 0, reopened: 0 };
-  // FIX-61: a draft may still name a gift another door has removed (Stripe's full refund left it behind; numbers1-foot
-  // seed 803447600), and moving the draft to it broke the delete. Only gifts still on file count, held in id order so
-  // two removals on one day wait for each other.
-  const named = [...new Set([giftId, ...drafts.flatMap(d => d.also_gift_ids || [])])];
-  const there = await db.query("SELECT id, donor_id, amount, LEFT(date, 10) AS date FROM gifts WHERE org_id=? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE", [orgId, named]);
-  const onFile = new Set(there.map(r => r.id)), gone = there.find(r => r.id === giftId);
+  // This gift, and the day's other gifts still on file: also_gift_ids has no foreign key, and a card refund in full or a
+  // lost dispute took a gift off file without passing here until FIX-61 (server/donors/giftRemoved.js), and
+  // older drafts still name those. Held in id order, so two removals on one day wait for each other.
+  const onFile = new Map((await db.query("SELECT id, amount, LEFT(date, 10) AS date FROM gifts WHERE org_id=? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE",
+    [orgId, [...new Set([giftId, ...drafts.flatMap(d => d.also_gift_ids || [])])]])).map(g => [g.id, g]));
+  const gone = onFile.get(giftId);
   // The thank-you steps this delete closed: the gift's own (closed in this transaction, NOW() is its start) and a journey's.
   const closed = (await db.query(`SELECT id, donor_id, next_step_type, next_step_label, opening_gift_id FROM threads WHERE org_id=? AND close_reason='gift_deleted'
       AND closed_at = NOW() AND (opening_gift_id=? OR id = ANY(?::text[]))`, [orgId, giftId, closedThreadIds])).filter(isThankThread);

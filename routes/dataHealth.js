@@ -45,7 +45,7 @@
 // neither, so a table added next month cannot be silently left behind.
 "use strict";
 const express = require("express");
-const DH = require("../server/dataHealth/dataHealth");
+const DH = require("../server/dataHealth/dataHealth"), DG = require("../server/dataHealth/groups");   // HONEST-16: three records of one name are one group
 const NMONEY = require("../shared/numbers/money");   // NUMBERS-5
 const MOVES = require("../server/donors/mergeMoves");   // SPEED-2: the merge's moves, set-based
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -375,14 +375,13 @@ async function healthCounts(orgId) {
     coupleRows(orgId, people), nameNoteRows(orgId, people), eventPairRows(orgId, people), pledgeEventDayRows(orgId),
     businessRows(orgId, people),
   ]);
-  const pairs = found.pairs;
+  const pairs = found.pairs, groups = DG.groupsOf(pairs, new Map(people.map(d => [d.id, d])));
   const DI = require("../server/dataHealth/integrity");   // INTEGRITY-1
   const [sharedEmails, identicalGifts] = await Promise.all([DI.sharedEmailRows(query, orgId), DI.identicalGiftRows(query, orgId)]);
   const [{ n: ncoaFiles } = { n: 0 }] = await query("SELECT COUNT(*)::int AS n FROM ncoa_batches WHERE org_id=?", [orgId]);
   return {
     people: people.length,
-    duplicates: pairs.length,
-    duplicatesByConfidence: { high: pairs.filter(p => p.confidence === "high").length, medium: pairs.filter(p => p.confidence === "medium").length, low: pairs.filter(p => p.confidence === "low").length },
+    duplicates: groups.length, duplicatesByConfidence: DG.byConfidence(groups),   // HONEST-16: groups, not pairs
     addressesToTidy: addresses.tidy.length,
     addressesUnreadable: addresses.unreadable.length,
     moved: moves[0].n,
@@ -551,7 +550,10 @@ app.get("/data-health/duplicates", requireAuth, wrap(async (req, res) => {
   const all = [...top, ...pairs.filter(p => !topKeys.has(key(p.a, p.b)))];
   // SWEEP-2: a page at a time (?limit=&offset=), with the total for the heading
   const { limit, offset } = pageOf(req);
-  res.json({ total: all.length, offset, pairs: all.slice(offset, offset + limit).map(p => ({ ...p, left: brief(byId.get(p.a)), right: brief(byId.get(p.b)) })) });
+  const groups = DG.groupsOf(all.map(p => ({ ...p, key: p.key || key(p.a, p.b) })), byId);   // what the panel lists; the pairs stay for Atlas and the API
+  res.json({ total: all.length, offset, groupTotal: groups.length,
+    groups: groups.slice(offset, offset + limit).map(g => ({ ...g, pairs: g.pairs.map(p => ({ a: p.a, b: p.b })), people: DG.keepFirst(g.ids.map(id => byId.get(id))).map(brief) })),
+    pairs: all.slice(offset, offset + limit).map(p => ({ ...p, left: brief(byId.get(p.a)), right: brief(byId.get(p.b)) })) });
 }));
 // AGENT-2: propose that two people are one. Nothing merges here: the pair
 // joins the duplicate queue above, and a person commits it with Merge.

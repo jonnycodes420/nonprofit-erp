@@ -1,12 +1,11 @@
-// home/HomeMailLine.jsx · SEND-GATE-2, out of MailTypes.jsx (FIX-61 item 2):
-// Home draws this one line, and for it every phone downloaded the whole of
-// Settings' "What Steward sends for you" before Home's first look.
+// client/src/components/home/HomeMailLine.jsx · the one line at the top of Home that says what mail goes out on its own.
+// HONEST-16: moved out of MailTypes.jsx, which is Settings' page of switches. Home's first look downloaded all of it
+// (about 7 KB gzipped) for this one line, and was over its budget (tests/perf-app.test.js).
 import { T } from "../shared";
 import { useMailTypes } from "../../lib/mailTypes";
 
 const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" };
 
-// ── Home's one line ─────────────────────────────────────────────────────
 export function HomeMailLine({ onNavigate }) {
   const { status } = useMailTypes();
   if (!status) return null;

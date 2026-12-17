@@ -116,7 +116,7 @@ function GiftRows({ rows, who }) {
     <div key={g.id} data-testid="home-gift-row" style={{ ...LI, alignItems: "flex-start" }}>
       <span style={{ flex: 1, minWidth: 0 }}>{who(g.donorId, g.name)}<div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>{[dayOf(g.date), g.how, g.fund].filter(Boolean).join(" · ")}</div></span>
       {/* HONEST-6 item 5: each amount opens its gift */}
-      <span style={{ textAlign: "right" }}><span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}><Figure variant="inline" kind="money" whole value={g.cents / 100} label={`${g.name}: the gift`} source={{ key: "one-gift", params: { id: g.id } }} figureKey="home-gift-row" why={false} /></span>
+      <span style={{ textAlign: "right" }}><span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}><Figure variant="inline" kind="money" value={g.cents / 100} label={`${g.name}: the gift`} source={{ key: "one-gift", params: { id: g.id } }} figureKey="home-gift-row" why={false} /></span>
         <div style={{ fontSize: 12.5, color: g.status === "To thank" ? T.gold700 || T.gold : T.ink3, marginTop: 2 }}>{g.status}</div></span>
     </div>
   ));

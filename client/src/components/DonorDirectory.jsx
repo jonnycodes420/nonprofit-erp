@@ -2,6 +2,7 @@
 //
 // FIX-1 split: moved VERBATIM out of Donors.jsx. Nothing in it changed.
 // Tests read it through readSource("client/src/components/Donors.jsx").
+import { roleWord } from "../../../shared/viewOnly.js";   // HONEST-16 item 5: one name for a role
 import { RANK_RULES, rankBy, rankWords } from "../lib/reengageRank";   // TRUTH-3
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { Figure } from "./Figure";
@@ -300,7 +301,7 @@ function AssignModal({donor,orgTeam,onSave,onClose}){
         <div style={{fontSize:12,color:T.ink3,marginBottom:16}}>{donor.name}</div>
         <select value={selectedId} onChange={e=>setSelectedId(e.target.value)} style={{...inp,marginBottom:16}}>
           <option value="">Unassigned</option>
-          {orgTeam.map(u=><option key={u.id} value={u.id}>{u.name} ({u.role})</option>)}
+          {orgTeam.map(u=><option key={u.id} value={u.id}>{u.name} ({roleWord(u.role)})</option>)}
         </select>
         <div style={{display:"flex",gap:8}}>
           <button onClick={save} disabled={loading||!selectedId} style={{flex:1,background:selectedId?T.greenDk:T.bg2,border:"none",borderRadius:10,padding:"11px",color:T.white,fontSize:13,fontWeight:700,cursor:selectedId?"pointer":"not-allowed"}}>

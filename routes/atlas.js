@@ -849,7 +849,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         // then "Steward doesn't keep that" is not known, so it is not said.
         const cant0 = r.status >= 300 || !said0 || !!AT_.plainCant(st.target || st.words, said0);
         if (cant0 && (r.status >= 300 || !said0 || (r.body && r.body.couldntLook) || req.atlasUnsure || (ai === "on" && !(await agentGate(orgId)).ok))) { await sayMissed(req, log, st.target || st.words); break; }
-        const said1 = AT_.plainCant(st.target || st.words, said0) || said0;   // ATLAS-5: plain words when Ask can't answer
+        const said1 = AT_.plainCant(st.target || st.words, said0, { failed: req.atlasLookFailed }) || said0;   // ATLAS-5: plain words when Ask can't answer
         // ATLAS-6: every amount and date in the sentence is one Ask read, or the template goes instead.
         const read6 = r.body && typeof r.body === "object" ? (({ sentence, headline, answer, ...rest }) => rest)(r.body) : {};
         let said = said1 && r.status < 300 && said1 !== said0 ? said1 : said1 ? GR.groundedReply(String(said1), GR.factsOf(read6, answerFacts(r.body)), r.body.template || "Here's what I found. Open it in Ask for the details.").sentence : said1;
@@ -1016,6 +1016,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const other = erasedLine || pageNo || inCtx || group ? null : await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) });
   // AGENT-6: a question is answered by looking (server/atlas/agent); null leaves everything below as it was.
   const looked = erasedLine || pageNo || (inCtx && !AG.mayLook(ic, asked)) || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
+  req.atlasLookFailed = !!(looked && looked.failed);
   if (looked && looked.memoId) { PG.lap(req, "agent"); return res.status(201).json({ request: await requestOut(orgId, looked.memoId) }); }
   // FIX-61 item 4: the model could not be reached, so Atlas says that and names the page, and no older reader guesses.
   req.atlasUnsure = !!(looked && looked.unsure);

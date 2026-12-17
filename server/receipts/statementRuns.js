@@ -5,7 +5,7 @@
 //   GET  /receipts/year-end/preview.pdf            the same, as the PDF
 //   POST /receipts/year-end-run                    { year, campaign, group, over, includeHours, dryRun } makes the statements
 //                                                  (dryRun: says who, makes nothing). MAKING NEVER SENDS.
-//   GET  /receipts/year-end/runs?year=             every run, newest first
+//   GET  /receipts/year-end/runs?year=             every run, newest first, and the year's one sum (statementLedger.js)
 //   GET  /receipts/year-end/runs/:id               the review: count, total, the first ten, who is left out and why, the books
 //   GET  /receipts/year-end/runs/:id/print.pdf     one file for the printer (?who=paper|all)
 //   POST /receipts/year-end/runs/:id/mailed        "I mailed these" (the donor's own page then lists theirs)
@@ -236,7 +236,13 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const rows = await query(`SELECT * FROM statement_runs WHERE org_id = ?${year ? " AND tax_year = ?" : ""} ORDER BY created_at DESC LIMIT 50`, year ? [orgId, year] : [orgId]);
     const runs = [];
     for (const r of rows) runs.push({ ...(await shape(orgId, r)), changeSentence: changeSentence(r) });
-    res.json({ runs });
+    // HONEST-16 item 4: the year's statements as one sum, beside the runs (statementLedger.js).
+    let ledger = null;
+    if (year) {
+      const org = await orgOf(orgId), plan = await PLAN.planYear(query, orgId, year, { today: await issuer.today(orgId) });
+      ledger = await require("./statementLedger").ledger(query, orgId, year, { plan, channels: id => SEND.channels(org, rows.find(r => r.id === id) || { id, tax_year: year }) });
+    }
+    res.json({ runs, ledger });
   }));
 
   app.get("/receipts/year-end/runs/:id", requireAuth, requireAdmin, wrap(async (req, res) => {

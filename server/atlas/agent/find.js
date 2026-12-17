@@ -182,7 +182,8 @@ async function findPeople(input, ctx) {
     const dead = outs[outs.length - 2].total - outs[outs.length - 1].total;
     if (dead > 0) left.push({ count: dead, why: "marked deceased" });
   }
-  // Fewer than she asked for: how many there would be with one filter let go, so the offer names it and its number.
+  // Fewer than she asked for: how many there would be with one filter let go. Code words the offer (reply.js) and the model
+  // never sees the counts: on staging it put one filter's count beside the other's name.
   let loosen = null, unplaced = null;
   const asked = input.filters || [];
   if (total < limit && asked.length > 1) {
@@ -191,7 +192,10 @@ async function findPeople(input, ctx) {
       if (c2.error) return null;
       if (input.only_last_list) c2.q.fromAtlas = ctx.lastList.actionId;
       const r = await idsOf(ctx, c2, purpose ? [...c2.where, ...FOR[purpose].map(([k]) => ({ field: k, op: "no", value: null }))] : c2.where, extra);
-      return r.error || r.total <= total ? null : { without: c.said[i + (input.only_last_list ? 1 : 0)], would_match: r.total };
+      if (r.error) return null;
+      // People, as the list itself counts them: each once, and no client.
+      const n = r.total <= IDS_CAP ? (await collapse(r.ids.filter(id => !hidden.has(id)).map(donorId => ({ donorId })), null, db)).rows.length : r.total;
+      return n <= total ? null : { without: c.said[i + (input.only_last_list ? 1 : 0)], would_match: n };
     }))).filter(Boolean);
   }
   // A county is known only where the address was placed on the map: people it can't see are counted, never guessed.
@@ -202,8 +206,8 @@ async function findPeople(input, ctx) {
   const clients = all.ids.length - visible.length;
   if (clients) left.push({ count: clients, why: "kept private as clients" });
   const result = { filters: c.said, shown: people.length, total_matching: total, ...(total > people.length ? { not_shown: total - people.length } : {}), left_out: left,
-    ...(loosen && loosen.length ? { if_one_filter_is_dropped: loosen } : {}), ...(unplaced ? { match_the_rest_but_have_no_county_on_file: unplaced } : {}), people };
-  return { result, people: people.map((p, i) => ({ ...card(p, rows[i]), ...(c.window ? { windowSaid: spanWords(c.window.from, c.window.to, ctx.today) } : {}) })), list: { ids: folded ? folded.map(x => x.donorId) : visible, said: c.said, loosen: loosen || [], filters: input.filters, total, purpose, left } };
+    ...(loosen ? { fewer_than_asked: "Steward adds what letting go of one filter would give. Do not write about that." } : {}), ...(unplaced ? { match_the_rest_but_have_no_county_on_file: unplaced } : {}), people };
+  return { result, people: people.map((p, i) => ({ ...card(p, rows[i]), ...(c.window ? { windowSaid: spanWords(c.window.from, c.window.to, ctx.today) } : {}) })), list: { ids: folded ? folded.map(x => x.donorId) : visible, said: c.said, loosen: loosen || [], short: !!loosen, limit, filters: input.filters, total, purpose, left } };
 }
 
 function personRow(d, { donorId, records = 1, big, window, today }) {

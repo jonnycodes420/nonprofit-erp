@@ -1249,8 +1249,8 @@ async function reportMembersByLevel(orgId) {
   const fy = reportYearBounds(reportCurrentYear("fiscal", yo), "fiscal", orgTime.orgFiscalStartMonth(yo));   // ORG_TZ_SEAM_OK
   const rows = await query(
     `SELECT l.id, l.name, l.price,
-            (SELECT COUNT(*)::int FROM memberships m WHERE m.org_id=l.org_id AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("m.donor_id")} AND m.level_id=l.id AND m.status IN ('active','grace')) AS current,
-            (SELECT COUNT(*)::int FROM memberships m WHERE m.org_id=l.org_id AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("m.donor_id")} AND m.level_id=l.id AND m.status='lapsed' AND ${LAPSED_MEMBER_SQL}) AS lapsed,
+            (SELECT COUNT(*)::int FROM memberships m WHERE m.org_id=l.org_id AND ${require("../../shared/numbers/memberRows").ON_FILE_ID("m.donor_id")} AND m.level_id=l.id AND m.status IN ('active','grace')) AS current,
+            (SELECT COUNT(*)::int FROM memberships m WHERE m.org_id=l.org_id AND ${require("../../shared/numbers/memberRows").ON_FILE_ID("m.donor_id")} AND m.level_id=l.id AND m.status='lapsed' AND ${LAPSED_MEMBER_SQL}) AS lapsed,
             (SELECT ${NUMBERS.givingBetween.SPAN_CENTS("g")} FROM gifts g JOIN memberships m ON m.gift_id=g.id AND m.org_id=g.org_id
                JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
               WHERE g.org_id=l.org_id AND m.level_id=l.id) AS revenue_cents
@@ -1295,7 +1295,7 @@ async function reportMembersNewRenewed(orgId) {
             COUNT(*) FILTER (WHERE m.renewed_from IS NULL)::int AS new_members,
             COUNT(*) FILTER (WHERE m.renewed_from IS NOT NULL)::int AS renewed
        FROM memberships m LEFT JOIN gifts g ON g.id=m.gift_id AND g.org_id=m.org_id
-      WHERE m.org_id=? AND COALESCE(g.date, m.starts_on) BETWEEN ? AND ?
+      WHERE m.org_id=? AND ${require("../../shared/numbers/memberRows").ON_FILE_ID("m.donor_id")} AND COALESCE(g.date, m.starts_on) BETWEEN ? AND ?
       GROUP BY 1 ORDER BY 1`, [orgId, start, today]);
   return { from: start, to: today, rows,
     totals: { newMembers: rows.reduce((a, r) => a + r.new_members, 0), renewed: rows.reduce((a, r) => a + r.renewed, 0) },

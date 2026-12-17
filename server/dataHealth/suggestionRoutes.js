@@ -19,6 +19,7 @@
 "use strict";
 
 const S = require("./suggestions");
+const { pairKey } = require("./dataHealth");
 const { newId } = require("../shared/newId");
 
 function mount(c) {
@@ -69,6 +70,7 @@ function mount(c) {
     });
   }));
 
+  const mergedOf = r => r.mergedIds || [r.mergedId];   // HONEST-16: a group of three merges two records in, one merge each
   // Accept all of a kind takes only the rows with a fix to make. For duplicates,
   // only high-confidence pairs from one household, each person in one pair: the
   // bulk merge's own rule. The rest stay in the queue for her to do one by one.
@@ -77,8 +79,9 @@ function mount(c) {
     if (kind !== "duplicate") return of;
     const used = new Set(), out = [];
     for (const r of of) {
-      if (r.confidence !== "high" || r.crossHousehold || used.has(r.keptId) || used.has(r.mergedId)) continue;
-      used.add(r.keptId); used.add(r.mergedId); out.push(r);
+      const ids = [r.keptId, ...mergedOf(r)];
+      if (r.confidence !== "high" || r.crossHousehold || ids.some(id => used.has(id))) continue;
+      ids.forEach(id => used.add(id)); out.push(r);
     }
     return out;
   }
@@ -108,10 +111,13 @@ function mount(c) {
       const r = byKey.get(`duplicate|${a.key}`);
       if (!r) { skipped.push({ kind: a.kind, key: a.key, why: "This pair isn't a suggestion any more." }); continue; }
       try {
-        const out = await mergePeople(orgId, r.keptId, r.mergedId, { me, confidence: r.confidence, reasons: null, bulk: asked.length > 1 });
-        await afterMerge(orgId, r.keptId);
-        accepted.push({ kind: "duplicate", key: a.key, mergeId: out.mergeId, keptId: r.keptId });
-        audit.push({ entityType: "donor", entityId: r.keptId, action: "merged", summary: "Data health suggestion: a likely duplicate merged in", before: { merged_id: r.mergedId }, after: { merge_id: out.mergeId } });
+        const into = mergedOf(r);
+        for (const [i, mergedId] of into.entries()) {
+          const out = await mergePeople(orgId, r.keptId, mergedId, { me, confidence: r.confidence, reasons: null, bulk: asked.length > 1 || into.length > 1 });
+          await afterMerge(orgId, r.keptId);
+          if (i === 0) accepted.push({ kind: "duplicate", key: a.key, mergeId: out.mergeId, keptId: r.keptId });
+          audit.push({ entityType: "donor", entityId: r.keptId, action: "merged", summary: "Data health suggestion: a likely duplicate merged in", before: { merged_id: mergedId }, after: { merge_id: out.mergeId } });
+        }
       } catch (e) {
         if (!(MergeRefused && e instanceof MergeRefused)) throw e;
         skipped.push({ kind: a.kind, key: a.key, why: e.sentence });
@@ -192,8 +198,10 @@ function mount(c) {
     let n = 0;
     for (const i of items) {
       if (!known.has(`${i.kind}|${i.key}`)) continue;
-      await run(`INSERT INTO data_health_dismissals (id, org_id, kind, key, created_by, created_by_name) VALUES (?,?,?,?,?,?) ON CONFLICT (org_id, kind, key) DO NOTHING`,
-        [newId("dhd"), orgId, S.DISMISS_KIND[i.kind], i.key, me.id, me.name]);
+      const ids = i.kind === "duplicate" ? i.key.split("|") : [];   // HONEST-16: a group's dismissal is each of its pairs'
+      const keys = ids.length > 2 ? ids.flatMap((x, k) => ids.slice(k + 1).map(y => pairKey(x, y))) : [i.key];
+      for (const key of keys) await run(`INSERT INTO data_health_dismissals (id, org_id, kind, key, created_by, created_by_name) VALUES (?,?,?,?,?,?) ON CONFLICT (org_id, kind, key) DO NOTHING`,
+        [newId("dhd"), orgId, S.DISMISS_KIND[i.kind], key, me.id, me.name]);
       n++;
     }
     if (!n) return res.status(404).json({ error: "not_found", sentence: "Those aren't suggestions any more." });

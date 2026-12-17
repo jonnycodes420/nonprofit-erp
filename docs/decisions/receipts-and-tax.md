@@ -107,6 +107,11 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
 - **Legal name, EIN and receipt address block; a signature doesn't (YEAREND-1).** `shared/receiptsReady.js`
   `statementFieldsMissing`. An example EIN counts as missing. Checked when a run starts, for each paper, when the list is
   built and again at each email. A preview is allowed and says what is missing.
+- **A year's statements are one sum, on Tax Receipts (HONEST-16, `server/receipts/statementLedger.js`).** Who gets one today,
+  less who has none yet, plus those standing for someone today's list leaves out = standing; standing plus reissued,
+  withdrawn and voided = every one ever made = each run's added up, and the ones made one at a time. The print file and the
+  Donors export (which counts people) are named beside it. Someone erased is a count, never a name. A new reason a statement
+  stands or is voided needs its line there; `statements` in the truth check fails when the sum doesn't foot.
 - **No statement is made, opened as a PDF, printed or sent without a real EIN (YEAREND-2).** `einProblem`: filled in, nine
   digits, not an example. The preview PDF waits too; only the look on the page is open, and it says what is missing. A paper is
   also judged by what is printed on it (`paperFieldsMissing`), so one made with no EIN stays stopped after the EIN is filled

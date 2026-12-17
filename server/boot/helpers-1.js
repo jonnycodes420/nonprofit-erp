@@ -451,7 +451,9 @@ async function recordGift(o) {
                 // RECEIPTS-1: what a gift of property was (the receipt describes it, never values it).
                 "property_description", "stock_shares", "stock_ticker",
                 // GIFTS-3: the donor asked not to be named for this gift (still theirs).
-                "anonymous"];
+                "anonymous",
+                // HONEST-16: saved through "Save anyway?"; feeds no ask until confirmed (shared/numbers/giftCheck.js).
+                "amount_asked_at"];
   const vals = [giftId, orgId, o.donorId, amount, date, giftType, o.campaign || "",
                 o.campaignId || null, o.notes || "", fundId, paymentMethod, o.pledgeId || null,
                 o.externalId || null, o.idempotencyKey || null, o.stripePaymentId || null,
@@ -477,7 +479,7 @@ async function recordGift(o) {
                 o.propertyDescription ? String(o.propertyDescription).trim().slice(0, 500) || null : null,
                 Number(o.stockShares) > 0 ? Number(o.stockShares) : null,
                 o.stockTicker ? String(o.stockTicker).trim().toUpperCase().slice(0, 12) || null : null,
-                o.anonymous === true];
+                o.anonymous === true, o.amountAsked === true ? new Date().toISOString() : null];
   // The conflict key is the caller's, because what makes a gift the SAME gift
   // differs by door: Stripe's payment intent, the form's idempotency key, the
   // source system's gift id. One of them, never a guess at (donor, amount, date)
