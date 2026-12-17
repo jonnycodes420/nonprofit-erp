@@ -1481,7 +1481,7 @@ None.
 | `GET /onboard/first-session` | `server/onboard/firstWinRoutes.js` | `server/insights/insightsData.js` insightsFor()<br>`server/onboard/firstSession.js` active(), read()<br>→ `shared/numbers/ask.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/lastGift.js`, `shared/numbers/mayAsk.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/tags.js` |
 | `POST /onboard/first-session/${what}` | `server/onboard/firstWinRoutes.js` | `server/onboard/firstSession.js` mark()<br>→ `shared/numbers/fiscalYear.js`, `shared/numbers/lastGift.js` |
 | `GET /onboard/order.pdf` | `server/onboard/firstPassword.js` | `server/onboard/orderPdf.js` render() |
-| `GET /onboard/preview-eligible` | `server/onboard/verifyRoutes.js` | `server/onboard/staging.js` previewEligible()<br>→ `shared/numbers/scheduled.js` |
+| `GET /onboard/preview-eligible` | `server/onboard/verifyRoutes.js` | `server/onboard/staging.js` previewEligible()<br>→ `shared/numbers/money.js`, `shared/numbers/scheduled.js` |
 | `GET /onboard/readout` | `server/onboard/firstWinRoutes.js` | `server/onboard/dayOne.js` readout()<br>→ `server/figures/index.js`, `shared/numbers/onboardTotals.js`, `shared/numbers/orgTime.js` |
 | `POST /onboard/readout/dismiss` | `server/onboard/firstWinRoutes.js` | the handler itself |
 | `GET /onboard/totals` | `server/onboard/firstWinRoutes.js` | `server/onboard/totals.js` isDue()<br>→ `shared/numbers/byYear.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/onboardTotals.js` |
