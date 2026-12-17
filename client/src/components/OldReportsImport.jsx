@@ -93,7 +93,9 @@ export default function OldReportsImport({ onClose, onDone }) {
         next.push({ ...f, dataUrl, xl, read, url: /\.pdf$/i.test(f.name) ? URL.createObjectURL(f.blob) : null,
           title: (t => t.charAt(0).toUpperCase() + t.slice(1))(f.name.replace(/\.[^.]+$/, "").replace(/[-_.]+/g, " ").replace(/\s+/g, " ").trim()), kind: read.kind, system: read.system,
           from: read.period ? read.period.from : "", to: read.period ? read.period.to : "",
-          pull: !!(read.readable && (read.kind === "giving_summary" || read.kind === "by_fund")), mapping: read.mapping || {}, preview: null });
+          pull: !!(read.readable && (read.kind === "giving_summary" || read.kind === "by_fund")
+            && (read.period || read.wide || (read.mapping && Number.isInteger(read.mapping.period)))),   // MIGRATE-1: a report with no dates has no period to pull into, so it starts as kept, not as a refusal
+          mapping: read.mapping || {}, preview: null });
       } catch (e) { setRefused(r => [...r, `${f.name}: ${errorMessage(e, "it could not be read")}`]); }
     }
     setItems(xs => [...xs, ...next]);
@@ -126,7 +128,7 @@ export default function OldReportsImport({ onClose, onDone }) {
       setResult({ batchId: b.id, done, undo });
       offerUndo({ message: `Brought in ${done.length} old ${done.length === 1 ? "report" : "reports"}.`, undoAction: undo }, "import", () => setResult(r => r && { ...r, undone: true }));
       changed();
-      onDone && onDone();
+      onDone && onDone(done);   // MIGRATE-1: the verification sheet takes up the reports just kept
     } catch (e) { setMsg(errorMessage(e, "The import did not finish. Nothing after the last kept file was brought in.")); }
     setBusy(false);
   };

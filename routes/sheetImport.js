@@ -1166,6 +1166,9 @@ async function writePlan({ req, body, importId, who, report }) {
   summary.rowChecks = u.rowChecks || null;   // IMPORT-11: copies, over the cap, far outside, future-dated, counted either way
   const hereBefore = await require("../server/onboard/alreadyHeld").alreadyHeld(query, { orgId, importId, u, personId, dupLines });   // FIX-61
   summary.verifyFile = require("../server/onboard/sheetVerify").fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, installmentCents, already: hereBefore });   // ONBOARD-1
+  summary.files = require("../server/imports/migrations/keepRows").cleanFiles(req.body && req.body.files);   // MIGRATE-1: each file's SHA-256, worked out where the file was opened
+  summary.fromSystem = (u.knownShape && u.knownShape.system) || null;
+  await require("../server/imports/migrations/keepRows").keepFileRows({ query, run }, { orgId, importId, u, personId, giftIdByRow, dupLines });
   await run(`INSERT INTO imports (id, org_id, name, source_filename, shape, started_at, rows_in, gifts_created, donors_created,
                                   rows_set_aside, rows_errored, dollars_in, dollars_created, actor_user_id, actor_user_name, summary_json)
              VALUES (?,?,?,?,'sheet',NOW(),?,?,?,?,?,?,?,?,?,?)`,

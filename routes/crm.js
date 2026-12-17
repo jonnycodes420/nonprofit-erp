@@ -67,6 +67,7 @@ const MODULES = [
   "../server/grants/routes",
   "../server/imports/combined",
   "../server/imports/gifts",
+  "../server/imports/migrations/routes",   // MIGRATE-1
   "../server/imports/recentGifts",
   "../server/imports/routes",
   "../server/imports/undo",
@@ -148,6 +149,7 @@ routers.r1.use(require("../server/donors/routes").routers.r1);
 routers.r1.use(require("../server/donors/records").routers.r1);
 routers.r1.use(require("../server/donors/routes").routers.r1_2);
 routers.r1.use(require("../server/imports/routes").routers.r1);
+routers.r1.use(require("../server/imports/migrations/routes").routers.r1);   // MIGRATE-1
 routers.r1.use(require("../server/imports/undo").routers.r1);
 routers.r1.use(require("../server/imports/combined").routers.r1);
 routers.r1.use(require("../server/donors/interactions").routers.r1);

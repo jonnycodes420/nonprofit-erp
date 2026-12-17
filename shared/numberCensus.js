@@ -260,6 +260,8 @@ export const FIGURE_MODULES = {
   "server/numbers/screenTotals.js": "the totals a screen reads, each asked of the modules above",
   "shared/numbers/allGifts.js": "every gift on file, dated or not",
   "shared/numbers/amount.js": "reads an amount from text, to the cent",
+  "shared/numbers/migrationLedger.js": "an import's gifts as they stand now, for its verification sheet",
+  "shared/numbers/migrationSheet.js": "a verification sheet's lines: the old system's number, Steward's, and the named parts between",
   "shared/numbers/anniversary.js": "the day a giving anniversary falls on",
   "shared/numbers/anonymousGifts.js": "which gifts are anonymous: marked so, or given with no name",
   "shared/numbers/answerUnit.js": "the unit an Atlas answer's figure carries",

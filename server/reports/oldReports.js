@@ -314,7 +314,7 @@ function guessMapping(headers = []) {
   if (period >= 0) m.period = period;
   const gifts = find(/^(gifts|# of gifts|no of gifts|number of gifts|gift count|count)$/);
   if (gifts >= 0) m.gifts = gifts;
-  const donors = find(/^(donors|# of donors|donor count|unique donors)$/);
+  const donors = find(/^(donors|# of donors|no of donors|number of donors|donor count|unique donors)$/);
   if (donors >= 0) m.donors = donors;
   return m;
 }

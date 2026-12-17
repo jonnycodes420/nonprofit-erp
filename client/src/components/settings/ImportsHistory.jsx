@@ -16,6 +16,7 @@ import { useAtlasScreen } from "../../lib/atlasScreen";   // ATLAS-14: the recei
 import { useChanged } from "../../lib/changes";
 import { openAtlas } from "../TellStewardOpen";
 
+export { VerificationSheets } from "../import/VerificationSheets";   // MIGRATE-1
 export function ImportsHistory(){
   const [rows,setRows]=useState(null);
   const [err,setErr]=useState("");

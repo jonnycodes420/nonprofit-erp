@@ -28,4 +28,17 @@ module.exports = async function checkPageAgrees({ q, get, agree, diffs, money, o
     for (const l of v.byYear || []) if (!l.matches && !aside) diffs.push(`import ${imp.id}, the check page's "${l.label}" line differs: the file ${l.file}, Steward ${l.held}`);
     for (const s of v.spot || []) if (!s.matches) diffs.push(`import ${imp.id}, the check page's donor check differs for one person: the file ${JSON.stringify(s.file)}, Steward ${JSON.stringify(s.held && { cents: s.held.cents, gifts: s.held.gifts, last: s.held.last })}`);
   }));
+  // MIGRATE-1: a verification sheet can't disagree with the check page of any import on it, and every difference on it is its named parts.
+  const moves = await get("/migrations").catch(() => null);
+  for (const m of (moves && moves.migrations) || []) {
+    const s = await get(`/migrations/${m.id}`).catch(() => null);
+    if (!s || !s.sections) { diffs.push(`verification sheet ${m.id} did not open`); continue; }
+    const pages = await Promise.all(s.runs.map(r => get(`/imports/${encodeURIComponent(r.id)}/verify`).catch(() => null)));
+    const total = s.sections[0].lines.find(l => l.key === "total");
+    if (pages.every(v => v && v.money && v.money.fileCents != null)) {
+      agree(`verification sheet ${m.id}, Steward`, [["the sheet", total.steward], ["its imports' check pages, less gifts already here", pages.reduce((n, v) => n + v.money.heldCents - (v.money.alreadyCents || 0), 0)]], money);
+      if (s.sections[0].from === "From your export file") agree(`verification sheet ${m.id}, the export file`, [["the sheet", total.old], ["its imports' check pages", pages.reduce((n, v) => n + v.money.fileCents, 0)]], money);
+    }
+    for (const l of s.sections.flatMap(x => x.lines)) if (l.old != null) agree(`verification sheet ${m.id}, "${l.label}"`, [["the difference", l.old - l.steward], ["its named parts and Not explained", l.reasons.reduce((n, r) => n + r.value, 0) + l.unexplained]], l.kind === "money" ? money : String);
+  }
 };
