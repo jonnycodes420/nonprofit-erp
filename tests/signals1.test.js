@@ -109,6 +109,13 @@ run(async () => {
   const none = await api("POST", "/atlas", tok, { text: "What's new with Cyrus Vandermeer?" });
   ok("§8 nothing new is said plainly", /Nothing new with Cyrus Vandermeer/.test(JSON.stringify(none.body || {})), none.body);
 
+  // A check-in taken back is taken back everywhere.
+  const [gst] = await q(`SELECT id FROM event_attendees WHERE org_id=$1 AND donor_id=$2`, [ORG, ana]);
+  await api("POST", `/events/${ev}/check-in`, tok, { attendeeId: gst.id, undo: true });
+  const rel2 = await api("GET", `/donors/${ana}/relationship`, tok);
+  ok("§8 a check-in undone: no signal and no line says they came", (await of(ana, "event.attended")).length === 0 && !/Came to/.test(JSON.stringify(rel2.body.signals)), rel2.body.signals);
+  await api("POST", `/events/${ev}/check-in`, tok, { attendeeId: gst.id });
+
   // §3: the database refuses every signal of one person. The row each door writes must not be there either.
   await withoutSignals(bea, async () => {
     for (const [name, kind, , act, row, before] of doors("b", bea, "bettina.holloway@fleet.invalid")) {
