@@ -1,8 +1,9 @@
 // client/src/components/import/VerificationSheets.jsx · MIGRATE-1. THE MOVES FROM AN OLD SYSTEM, AND THEIR SIGNED SHEETS.
 // On Settings → Imports (with the imports that look like one move, to start one) and on Settings → Organization.
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
+import { useLiveRead } from "../../lib/liveRead";
 import { downloadFile } from "../../lib/downloadLater";
 import { displayOrgDate } from "../../lib/orgDay";
 import { T, SectionLabel } from "../shared";
@@ -12,12 +13,11 @@ const btn = { background: T.green600, color: T.white, border: 0, borderRadius: 1
 const link = { background: "none", border: 0, padding: 0, color: T.green600, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
 
 export function VerificationSheets({ isReadOnly, start = false }) {
-  const [d, setD] = useState(null);
   const [err, setErr] = useState("");
   const [off, setOff] = useState({});   // the imports she took out of a suggestion
   const [busy, setBusy] = useState(false);
-  const load = () => apiFetch("/migrations").then(setD).catch(e => setErr(errorMessage(e, "Could not load your moves.")));
-  useEffect(() => { load(); }, []);
+  const { data: d, error } = useLiveRead("imports.verification-sheets", ["import", "gift", "person"], () => apiFetch("/migrations"));
+  const failed = error && error.status !== 404 ? errorMessage(error, "Could not load your moves.") : "";   // 404: someone who sees only their own people
   const begin = async s => {
     const importIds = s.imports.map(i => i.id).filter(i => !off[i]);
     setBusy(true); setErr("");
@@ -28,7 +28,7 @@ export function VerificationSheets({ isReadOnly, start = false }) {
       window.location.href = `/migrations/${id}`;
     } catch (e) { setErr(errorMessage(e, "Could not start the sheet.")); setBusy(false); }
   };
-  if (!d && !err) return null;
+  if (!d && !failed) return null;
   const suggestions = start && !isReadOnly && d ? d.suggestions : [];
   if (d && !d.migrations.length && !suggestions.length) return null;
   return (
@@ -57,7 +57,7 @@ export function VerificationSheets({ isReadOnly, start = false }) {
           <button type="button" data-testid="migration-start" title={s.imports.every(x => off[x.id]) ? "Tick at least one import first" : undefined} disabled={busy || s.imports.every(x => off[x.id])} onClick={() => begin(s)} style={{ ...btn, marginTop: 10, opacity: busy || s.imports.every(x => off[x.id]) ? 0.55 : 1 }}>{s.into ? "Add to that sheet" : "Start the verification sheet"}</button>
         </div>
       ))}
-      {err && <div role="alert" style={{ fontSize: 13, color: T.ink, fontWeight: 600, marginTop: 12 }}>{err}</div>}
+      {(err || failed) && <div role="alert" style={{ fontSize: 13, color: T.ink, fontWeight: 600, marginTop: 12 }}>{err || failed}</div>}
     </div>
   );
 }

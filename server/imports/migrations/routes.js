@@ -108,7 +108,7 @@ function mount(ctx) {
       v.canName ? C.staffOf(query, orgId) : []]);
     res.json({ ...v, otherImports: rest.map(r => ({ id: r.id, fileName: r.source_filename || r.name, on: r.committed_at })),
       otherReports: sheets.filter(s => !L.reports.some(r => r.id === s.id)).map(s => ({ id: s.id, title: s.title || s.file_name, fileName: s.file_name })),
-      people: users.filter(u => u.role !== "admin" && u.role !== "volunteer_coordinator").map(u => ({ userId: u.id, name: u.name || u.email })) });
+      people: users.filter(u => u.role !== "admin" && u.role !== "volunteer_coordinator" && u.sees !== "assigned").map(u => ({ userId: u.id, name: u.name || u.email })) });
   }));
 
   app.patch("/migrations/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -128,6 +128,7 @@ function mount(ctx) {
     const orgId = req.user.orgId, who = actor(req), { COUNTS } = require("../../../shared/numbers/migrationSheet"), want = new Map();
     for (const r of (Array.isArray((req.body || {}).reports) ? req.body.reports : []).slice(0, 20)) if (r && r.id) want.set(String(r.id), Object.fromEntries(Object.keys(COUNTS).filter(k => r.counts && typeof r.counts[k] === "boolean").map(k => [k, r.counts[k]])));
     const ids = [...want.keys()], found = ids.length ? await C.oldReportsOf(query, orgId, ids) : [];
+    if (found.some(u => u.sees === "assigned")) return no(res, 400, "cannot_open", "Someone you named sees only the people assigned to them, so they can't open this sheet.");
     if (found.length !== ids.length) return no(res, 404, "no_report", "That report isn't in Steward any more. Add it again.");
     await withTransaction(async t => {
       await t.query("DELETE FROM migration_reports WHERE org_id=$1 AND migration_id=$2 AND NOT (sheet_id = ANY($3::text[]))", [orgId, L.m.id, ids]);

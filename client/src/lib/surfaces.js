@@ -24,6 +24,7 @@ export const SURFACES = [
   { name: "data-health.suggestions", file: "components/dataHealth/SuggestionQueue.jsx", read: "Data health: the suggestions, their count and each kind's", shows: ["donors", "gifts"] },
   { name: "donors.tab-counts", file: "components/donors/PinnedTabs.jsx", read: "Donors: each pinned tab's count", shows: ["donors", "gifts"] },
   { name: "profile.field-history", file: "components/profile/FieldTools.jsx", read: "A field's History on the profile", shows: ["donors"] },
+  { name: "imports.verification-sheets", file: "components/import/VerificationSheets.jsx", read: "Verification sheets: each move, its state, and the imports that could be in one", shows: ["imports", "migrations", "migration_signatures", "gifts", "donors"] },
   { name: "imports.receipt-suggestions", file: "components/settings/ImportReceiptExtras.jsx", read: "An import's receipt: the suggestions for its people", shows: ["donors", "imports"] },
   { name: "profile.record", file: "components/Donors.jsx", read: "the open record: Notes summary line, header, and what the profile was handed", shows: ["donors", "gifts", "interactions"] },
   { name: "donors.list", file: "components/Donors.jsx", read: "Directory, the people count, the whole-org list", shows: ["donors"] },

@@ -54,6 +54,10 @@ const FAKE = {
   "/giving-sources/gs1/preview": { ok: true, needed: true, locationIds: ["L1"], since: "2026-11-10", askByHand: 1, held: { count: 2, cents: 305000 },
     ask: { count: 1, cents: 300000, rows: [{ who: "Harlan Quist", on: "2026-12-10", cents: 300000 }] }, fresh: { count: 1, cents: 5000, rows: [{ who: "Ada Brooks", on: "2026-11-10", cents: 5000 }] },
     onFile: { count: 0, cents: 0, rows: [] }, nobody: { count: 0, cents: 0, rows: [] }, unreadable: { count: 0, cents: 0, rows: [] } },
+  // MIGRATE-1: one signed move, and two imports that look like another
+  "/migrations": { migrations: [{ id: "mig_fake", name: "Move from DonorPerfect", systemLabel: "DonorPerfect", state: "signed", stateWords: "Signed", headline: "Every line ties to the cent.", changed: false, runs: [],
+      signatures: [{ id: "msg_fake", name: "Odessa Fennimore", title: "Executive Director", at: "2026-12-10T15:00:00Z", on: "Dec 10, 2026" }] }],
+    suggestions: [{ system: "bloomerang", systemLabel: "Bloomerang", imports: [{ id: "imp_a", fileName: "constituents.csv", on: "2026-12-11T15:00:00Z" }, { id: "imp_b", fileName: "transactions.csv", on: "2026-12-11T15:05:00Z" }] }] },
   "/org/invites": { invites: [{ id: "inv_fake", email: "wren.halloway@example.org", role: "staff", createdAt: "2026-11-05T15:00:00Z", expiresAt: "2026-11-12T15:00:00Z", expired: false, invitedBy: "Allie Test", link: "http://localhost/invite/fake" }] },
   // ACCESS-1: the admin's switch for view-only exports, on
   "/org/wealth-scores": { team: false, maySee: true },   // WEALTH-1

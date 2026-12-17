@@ -5,7 +5,7 @@ const orgOf = async (query, orgId) => (await query("SELECT * FROM orgs WHERE id 
 const fundsOf = (query, orgId) => query("SELECT id, name FROM fin_funds WHERE org_id = ? ORDER BY created_at, id", [orgId]);
 const fundMapsOf = (query, orgId) => query("SELECT label_key, fund_id FROM old_report_fund_maps WHERE org_id = ?", [orgId]);
 // the staff named by id, or everyone on staff
-const staffOf = (query, orgId, ids = null) => query(`SELECT id, name, email, role FROM users WHERE org_id = ?${ids ? " AND id = ANY(?::text[])" : ""} ORDER BY name, id`, ids ? [orgId, ids] : [orgId]);
+const staffOf = (query, orgId, ids = null) => query(`SELECT id, name, email, role, sees FROM users WHERE org_id = ?${ids ? " AND id = ANY(?::text[])" : ""} ORDER BY name, id`, ids ? [orgId, ids] : [orgId]);
 // the old reports on file, newest first, or the ones asked for
 const oldReportsOf = (query, orgId, ids = null) => query(`SELECT id, title, file_name, created_at, source_system FROM stored_sheets WHERE org_id = ? AND kind = 'old_report' AND removed_at IS NULL
   ${ids ? "AND id = ANY(?::text[])" : ""} ORDER BY created_at DESC, id LIMIT 100`, ids ? [orgId, ids] : [orgId]);
