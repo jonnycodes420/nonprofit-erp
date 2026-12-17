@@ -619,7 +619,7 @@ function ShiftDrawer({ shift, defs, isReadOnly, onClose, onChanged, onOpenPerson
                 <input autoFocus aria-label="Find a volunteer" placeholder="Find a volunteer" value={search} onChange={e => setSearch(e.target.value)} style={{ ...inp, width: "100%" }} />
                 {candidates.map(c => <button key={c.id} style={{ ...btnLink, display: "block", padding: "6px 0" }} disabled={busy}
                   onClick={() => { act("/volunteer-hub/signups", { slotId: shift.id, personId: c.id, ...(g.id ? { roleId: g.id } : {}) }, "That sign-up did not work.", signUpForShift); setAdding(null); setSearch(""); }}>{c.name}</button>)}
-                {roster && !candidates.length && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 6 }}>Nobody on the roster matches.</div>}
+                {roster && !candidates.length && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 6 }}>Nobody else on the roster matches.</div>}
               </div>
             ) : <button style={{ ...btnLink, marginTop: 8 }} onClick={() => setAdding(g.id)}>Add somebody{g.id ? ` to ${g.name}` : ""}</button>)}
           </div>
