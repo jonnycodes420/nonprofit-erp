@@ -177,7 +177,10 @@ async function read(orgId, { people = null, kinds = null, since = null, until = 
     out.push({ id: s.id, personId: s.person_id, kind: s.kind, date: f.date || s.day, at: stamp(s.occurred_at), facts: f, sourceId: s.source_id,
       importId: s.import_id, label: null, by: String(s.created_by).startsWith("system:") ? null : s.created_by_name, ref: null, told: true });
   }
-  const rows = forAsk || onFile ? await only(q, orgId, out, forAsk) : out;
+  // Somebody erased has no signals, though rows of theirs stay in the figures with no name on them (an event's count).
+  const gone = who && out.length ? new Set((await q("SELECT id FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND erased_at IS NOT NULL", [orgId, who])).map(d => d.id)) : new Set();
+  const theirs = gone.size ? out.filter(s => !gone.has(s.personId)) : out;
+  const rows = forAsk || onFile ? await only(q, orgId, theirs, forAsk) : theirs;
   rows.sort((a, b) => (String(b.date || "").localeCompare(String(a.date || "")) || String(b.at || "").localeCompare(String(a.at || "")) || String(b.id).localeCompare(String(a.id))));
   return limit ? rows.slice(0, limit) : rows;
 }

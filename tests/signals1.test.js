@@ -165,6 +165,10 @@ run(async () => {
   const gone = await q(`SELECT * FROM person_signals WHERE org_id=$1 AND (person_id=$2 OR facts::text LIKE '%'||$2||'%')`, [ORG, ana]);
   const said = await q(`SELECT * FROM person_signals WHERE org_id=$1 AND kind='person.erased'`, [ORG]);
   ok("§6 erased: no signal of theirs is left", er.status === 200 && gone.length === 0, [er.body, gone]);
+  require("../server/boot/signalReaders");
+  const readBack = await require("../server/core/signals").signalsFor(ana);
+  const theirPage = await api("GET", `/donors/${ana}/relationship`, tok);
+  ok("§6 and none is read back from a row that stays (an event's count)", readBack.length === 0 && ((theirPage.body || {}).signals || []).length === 0, [readBack.map(s => s.kind), (theirPage.body || {}).signals]);
   ok("§6 and the one person.erased names no one", said.length === 1 && said[0].person_id === null && said[0].source_id === null && JSON.stringify(said[0].facts) === "{}" && !JSON.stringify(said[0]).includes(ana), said);
 
   // §7

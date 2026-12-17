@@ -168,7 +168,7 @@ async function recordDeclinedAttempt(event, deps = {}) {
         action: "declined", entityType: "donor", entityId: person.id, entityLabel: name || email,
         changes: { amount, frequency, reason, payment_intent: pi.id, gift_start_id: start.id, plan_id: planId, person_created: person.created },
         before: null, after: null,
-        summary: `A ${what} from ${name || email} was declined (${reason}). No gift was recorded; a follow-up task was opened.${person.created ? " Their record was created from the attempt." : ""}`,
+        summary: `A ${what} was declined (${reason}). No gift was recorded; a follow-up task was opened.${person.created ? " Their record was created from the attempt." : ""}`,
         recordCount: 1, method: null, path: null, status: null, ip: null,
       });
     } catch (e) { console.error("[declined] audit row:", e.message); }
