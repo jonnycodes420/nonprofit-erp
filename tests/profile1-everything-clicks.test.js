@@ -28,6 +28,7 @@ const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const h = require("./helpers");
+const { until } = require("./lib/raceHold");   // FIX-62: the audit row is written as the response finishes, so a suite waits for it
 const { open } = require("./polish1/browser-p567");
 const { ok, q, api, BASE } = h;
 
@@ -261,7 +262,8 @@ function inventory() {
     await page.waitForTimeout(1200);
     const [{ stage }] = await q(`SELECT stage FROM donors WHERE id=$1`, [A]);
     ok("§5 the stage was saved", stage === "solicit", stage);
-    const audit = await q(`SELECT request_method, request_path FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE $2`, [ORG, `%/donors/${A}/stage%`]);
+    let audit = [];
+    await until(async () => (audit = await q(`SELECT request_method, request_path FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE $2`, [ORG, `%/donors/${A}/stage%`])).length > 0, 30000);
     ok("§5 the change went through the one audit write", audit.length >= 1, audit);
     ok("§5 the stage bar shows Solicit filled", await page.locator('[data-testid=dp-stage-bar] [data-stage=solicit][aria-checked=true]').count() === 1);
 
@@ -342,6 +344,10 @@ function inventory() {
         if (path === "/billing/status" && body && readOnly) return { ...body, accessState: "read_only" };
         return body;
       };
+      // FIX-62: closing waits for a read this is still passing on. Closed under it, its fetch rejected with nobody
+      // to catch it and Node ended the suite with no summary line (CI, before 7 Dec).
+      const close = s.ctx.close.bind(s.ctx);
+      s.ctx.close = async () => { await s.ctx.unrouteAll({ behavior: "wait" }); await close(); };
       await s.ctx.route(/\/(org|billing\/status|home\/bundle)(\?.*)?$/, async route => {
         const r = await route.fetch(); const j = await r.json().catch(() => null);
         if (!j) return route.fulfill({ response: r });

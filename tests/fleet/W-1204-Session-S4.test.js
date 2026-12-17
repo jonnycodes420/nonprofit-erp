@@ -36,6 +36,8 @@ run(async () => {
     await b.waitForURL(/\/login/, { timeout: 15000 }).catch(() => {});
     const url = new URL(b.url());
     ok("tab B goes to the sign-in page by itself, its address kept as next", url.pathname === "/login" && url.searchParams.get("next") === bPath, { url: b.url(), bPath });
+    // FIX-62: the address changes before the page has drawn; read too soon it was empty (CI, 15 runs of 15 and 16 Dec).
+    await b.getByText("You signed out in another tab.").first().waitFor({ timeout: 30000 }).catch(() => {});
     const said = (await b.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ");
     ok("…saying why, never '0 donors' or 'The list didn't load'", /You signed out in another tab\./.test(said) && !/0 donors|didn't load/.test(said), said.slice(0, 300));
     await b.reload({ waitUntil: "networkidle" });
