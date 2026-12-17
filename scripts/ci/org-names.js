@@ -29,6 +29,9 @@ const ORG_WORDS = new Set([
   "org_default", "org_distribution", "org_form", "org_list", "org_samples",
 ]);
 
+// An id can't be waved through as a word: every id Steward makes has a digit in it, and the made-up orgs are named.
+for (const w of ORG_WORDS) if (/\d/.test(w) || FIXTURE_ORG_IDS.includes(w)) throw new Error(`org-names: "${w}" is an organization's id, not one of Steward's words`);
+
 const esc = s => s.replace(/[-.*+?^${}()|[\]\\]/g, "\\$&");
 const QUOTED = /["'`](org_[a-z0-9][a-z0-9_]*)["'`]/gi;
 const FIXTURE_ID = new RegExp(`\\b(?:${FIXTURE_ORG_IDS.map(esc).join("|")})\\b`);

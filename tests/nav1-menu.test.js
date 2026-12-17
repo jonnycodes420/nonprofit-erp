@@ -18,7 +18,7 @@
 //       Auction panel, Events → Auctions lists every auction, an org that hides
 //       Auctions loses it from the rail without a reload, and Major Gifts set to
 //       Top 100 has no strip
-//   §8  no org id in the code: the org-specific baseline is unchanged
+//   §8  no org id in the code: arch-check org-specific is a hard rule (ORG-1)
 //   §9  NAV-2 (27 Nov): an org with no saved layout has Auctions, Peer-to-peer,
 //       Memberships and Major Gifts off; an org that saved one as visible keeps
 //       it; Add puts it back for everybody who never took it off; Major Gifts
@@ -363,13 +363,9 @@ const call = async (tok, method, p, body) => {
   console.log("\n§8 · no org id in the code");
   let archOk = true, archOut = "";
   try { archOut = execFileSync("node", ["scripts/ci/arch-check.js"], { cwd: ROOT, encoding: "utf8" }); } catch (e) { archOk = false; archOut = String(e.stdout || e.message); }
-  ok("§8 the org-specific ratchet is green", archOk && /org-specific: (none|.*within the baseline)/.test(archOut), archOut.split("\n").filter(l => /org-specific/.test(l)));
-  const base = fs.readFileSync(path.join(ROOT, "docs/architecture/baseline/org-specific.json"), "utf8");
-  // The baseline is a ratchet: no file this build added or changed is in it (CI's checkout has no origin/main to diff against).
-  const counted = Object.keys((JSON.parse(base).counts) || {});
-  const mine = ["server/org/menu.js", "server/db/ddl/nav1menu.js", "client/src/lib/navGroups.js", "client/src/lib/navMoves.js", "client/src/lib/majorGiftsTab.js",
-    "client/src/components/settings/OrgMenuEditor.jsx", "client/src/components/admin/OrgMenuPanel.jsx", "client/src/components/events/EventAuction.jsx", "client/src/components/MajorGiftsPage.jsx"];
-  ok("§8 the org-specific baseline counts none of this build's files", mine.every(f => !counted.includes(f)), counted.filter(f => mine.includes(f)));
+  ok("§8 no app code names one org", archOk && /org-specific: none/.test(archOut), archOut.split("\n").filter(l => /org-specific/.test(l)));
+  // ORG-1: a hard rule now. There is no baseline for a file to hide in.
+  ok("§8 the org-specific rule has no baseline", /org-specific: none/.test(archOut) && !fs.existsSync(path.join(ROOT, "docs/architecture/baseline/org-specific.json")));
   for (const f of ["server/org/menu.js", "client/src/lib/navGroups.js", "client/src/lib/majorGiftsTab.js", "client/src/components/settings/OrgMenuEditor.jsx"])
     ok(`§8 ${f} names no org`, !/org_[a-z0-9]{4,}|[Jj]ustin/.test(fs.readFileSync(path.join(ROOT, f), "utf8").replace(/^\/\/.*$/gm, "")), f);
 

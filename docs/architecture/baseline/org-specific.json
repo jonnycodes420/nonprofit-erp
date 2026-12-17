@@ -1,7 +1,0 @@
-{
-  "check": "org-specific",
-  "what": "app code naming one org (an org id or slug in code; tests, scripts and fixtures excepted)",
-  "counts": {
-    "server/db/seed.js": 1
-  }
-}
