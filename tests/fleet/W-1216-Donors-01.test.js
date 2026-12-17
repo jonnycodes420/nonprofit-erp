@@ -44,4 +44,11 @@ run(async () => {
   const after = (await api("GET", "/data-health/duplicates", tok)).body;
   ok("Accept merges the three into one, the first added kept", acc.status === 201 && (await n()) === 1 && after.groupTotal === 0
     && (await q(`SELECT id FROM donors WHERE org_id=$1 AND deleted_at IS NULL`, [ORG]))[0].id === one.id, { acc: acc.body, left: await n() });
+
+  // HONEST-16b: the walk on staging typed a name and nothing else, three times. "Jon"/"John" was offered on the name alone; the same name never was.
+  for (let i = 0; i < 3; i++) await add({ name: "Odalys Penhallow", confirmNew: true });
+  await add({ name: "Tamsin Orrery", email: "tamsin@orrery.invalid", confirmNew: true }); await add({ name: "Tamsin Orrery", email: "t.orrery@elsewhere.invalid", confirmNew: true });
+  const bare = (await api("GET", "/data-health/suggestions?kind=duplicate", tok)).body;
+  ok("three records of one name and nothing else are one group of three, low confidence; two with different emails and no gifts are left alone",
+    bare.byKind.duplicate === 1 && bare.rows[0].records === 3 && bare.rows[0].confidence === "low" && /name only: the names are the same; no address, phone or email in common/.test(bare.rows[0].found), bare.rows);
 });
