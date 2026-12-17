@@ -403,7 +403,9 @@
       "shared/vocabulary.js",
       "shared/webhookOut.js",
       "shared/yearAxis.js",
-      "worker.js"
+      "worker.js",
+      "client/src/components/LoadFailed.jsx",
+      "client/src/components/SuggestedAskLine.jsx"
     ],
     "money": [
       "client/src/components/BillingBand.jsx",
@@ -847,6 +849,7 @@
       "client/src/components/AgentDraftsWaiting.jsx",
       "client/src/components/AskPanel.jsx",
       "client/src/components/AskRail.jsx",
+      "client/src/components/AskRailPanel.jsx",
       "client/src/components/AtlasNote.jsx",
       "client/src/components/AtlasSettings.jsx",
       "client/src/components/HelpPanel.jsx",
@@ -2491,6 +2494,7 @@
       "lib/busyNoticeLeg.js",
       "lib/changedHeaderGuard.js",
       "lib/changelogOffHome.js",
+      "lib/checkPageAgrees.js",
       "lib/connect3Square.js",
       "lib/counts1Item3.js",
       "lib/counts1Org.js",

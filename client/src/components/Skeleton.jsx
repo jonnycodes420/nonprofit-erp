@@ -4,7 +4,21 @@
 // entry chunk can use it as the Suspense fallback without pulling the app in.
 // The colours are the palette's own: cream ground, white cards, cream's shade.
 const CREAM = "#f0ede6", SHADE = "#e8e4db", WHITE = "#ffffff", INK = "#0f1a12";
-const PULSE = "@keyframes stwSkel{0%,100%{opacity:1}50%{opacity:.55}}";
+const PULSE = "@keyframes stwSkel{0%,100%{opacity:1}50%{opacity:.55}}@keyframes stwLate{to{visibility:visible}}";
+
+// FIX-61: a page on its way says so in words, and after ten seconds says it is slow and offers a reload
+// (a CSS delay, so nothing has to run for it to show).
+function LoadingLine() {
+  return (
+    <div style={{ fontSize: 13, lineHeight: "18px", color: INK, marginBottom: 12 }}>
+      Loading…{" "}
+      <span data-testid="skeleton-slow" style={{ visibility: "hidden", animation: "stwLate 0s 10s forwards" }}>
+        This is taking longer than usual. <button type="button" onClick={() => window.location.reload()}
+          style={{ border: 0, background: "none", padding: 0, font: "inherit", color: "#0d5c3a", textDecoration: "underline", cursor: "pointer" }}>Reload the page</button>
+      </span>
+    </div>
+  );
+}
 
 export function SkeletonBar({ width = "100%", height = 12, style }) {
   return <span aria-hidden="true" style={{ display: "block", width, height, borderRadius: 6, background: SHADE,
@@ -36,7 +50,7 @@ export function SkeletonPage({ tiles = 5, rows = 8, label = "Loading" }) {
     <div role="status" aria-label={label} data-testid="skeleton">
       <style>{PULSE}</style>
       <SkeletonBar width={260} height={26} style={{ marginBottom: 10 }} />
-      <SkeletonBar width="min(520px, 90%)" style={{ marginBottom: 18 }} />
+      <LoadingLine />
       {tiles > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 16 }}>
           {Array.from({ length: tiles }, (_, i) => (

@@ -134,7 +134,7 @@ const KINDS = ["add", "add", "editAmount", "editDate", "moveCampaign", "refund",
 
 async function live(o) {
   const donors = (await q(`SELECT id FROM donors WHERE org_id=$1 AND deleted_at IS NULL ORDER BY id`, [o.org])).map(r => r.id);
-  const gifts = await q(`SELECT id, donor_id, amount::text AS amount, date, campaign_id, fund_id, stripe_payment_id FROM gifts WHERE org_id=$1 ORDER BY id`, [o.org]);
+  const gifts = await q(`SELECT id, donor_id, amount::text AS amount, date, campaign_id, fund_id, stripe_payment_id FROM gifts WHERE org_id=$1 ORDER BY created_at, amount, date, id`, [o.org]);   // FIX-61: never by id alone (ids are random, so a printed seed picked other gifts on its replay)
   return { donors, gifts };
 }
 const money = r => (int(r, 1, 5000) * 100 + pick(r, [0, 0, 25, 50, 99])) / 100;
@@ -405,7 +405,8 @@ async function shrink(seq, today) {
   // the checker could read the tags and the rhythm a moment apart. Every step
   // now waits for that work before the checker reads.
   for (const [seed, n, what] of [[695574508, 146, "a matching gift credit dated before an imported first gift"],
-    [407634524, 66, "an undated gift, then a person gone quiet, read after midnight UTC"]]) {
+    [407634524, 66, "an undated gift, then a person gone quiet, read after midnight UTC"],
+    [803447600, 18, "two gifts of one day, one refunded in full, then the other deleted (FIX-61)"]]) {
     const log = [];
     const why = await runSequence(sequenceOf(seed, n), today, log);
     ok(`§3a seed ${seed} sequence ${n} (${what}) keeps every rule`, !why, { steps: log, why });
@@ -431,6 +432,39 @@ async function shrink(seq, today) {
     ok(`§3a ${n} gifts in one day, the second refunded in full: the first can still be deleted, and the draft ${n === 2 ? "goes with it" : "thanks for the third"}`,
       before && before.gift_id === ids[0] && before.also_gift_ids.length === n - 1 && st === 200 && left === n - 1 && del.status === 200
         && (n === 2 ? !after : after && after.gift_id === ids[2] && !after.also_gift_ids.length), { before, st, left, del: del.status, after });
+  }
+  // FIX-61: seed 803447600, sequence 18 answered a delete with a 500 (CI run 49908507084). Two gifts of one day
+  // share one thank-you draft; Stripe's full refund removed the second gift and left its id on the draft; deleting
+  // the first then moved the draft to a gift that was gone. Which gift a seed picked hung on random ids, so the
+  // case is also written out here. Red before #785: the delete answers 500. Still red after it: the refunded gift's id
+  // stays on the draft, and a full refund of the draft's own gift takes the other gift's thank-you with it.
+  {
+    const o = await makeOrg(today), donor = `d_${o.org}_4`, day = civilPlusDays(-40);
+    const add = async amount => (await api("POST", `/donors/${donor}/gifts`, o.tok, { amount, date: day, confirmFarOutside: true })).body;
+    const idOf = b => (b.gift && b.gift.id) || b.id;
+    const first = idOf(await add(100.24)), second = idOf(await add(200.26)), third = idOf(await add(50));
+    const draft = async () => (await q(`SELECT gift_id, also_gift_ids FROM thank_you_drafts WHERE org_id=$1 AND donor_id=$2 AND sent_at IS NULL AND skipped_at IS NULL`, [o.org, donor]));
+    const [shared] = await draft();
+    ok("§3a three gifts of one day share one thank-you draft", shared && shared.gift_id === first && shared.also_gift_ids.length === 2, shared);
+    const refundAll = async (id, cents) => { await q(`UPDATE gifts SET stripe_payment_id=$1 WHERE id=$2`, [`pi_${id}`, id]);
+      return fire({ id: `evt_${id}`, type: "charge.refunded", account: `acct_${o.org}`, data: { object: { id: `ch_${id}`, payment_intent: `pi_${id}`, amount: cents, amount_refunded: cents } } }); };
+    ok("§3a Stripe refunds the second in full", (await refundAll(second, 20026)) === 200);
+    ok("§3a ...and the draft no longer names it", !JSON.stringify(await draft()).includes(second), await draft());
+    const del = await api("DELETE", `/gifts/${first}`, o.tok);
+    ok("§3a deleting the first gift answers 200, never a 500", del.status === 200, del);
+    const [left] = await draft();
+    ok("§3a ...and the draft stays for the day's third gift", left && left.gift_id === third && !left.also_gift_ids.length, left);
+    // A draft written before this fix still names a gift that is gone: the delete copes with it too.
+    const fourth = idOf(await add(75));
+    await q(`UPDATE thank_you_drafts SET also_gift_ids=$3 WHERE org_id=$1 AND donor_id=$2`, [o.org, donor, [second, fourth]]);
+    const del2 = await api("DELETE", `/gifts/${third}`, o.tok);
+    const [last] = await draft();
+    ok("§3a an old draft naming a gift that is gone does not stop a delete either", del2.status === 200 && last && last.gift_id === fourth && !last.also_gift_ids.length, { del2, last });
+    // The draft's own gift refunded in full: the day's other gift keeps its thank-you.
+    const fifth = idOf(await add(30));
+    ok("§3a a full refund of the draft's own gift leaves the draft thanking for the other", (await refundAll(fourth, 7500)) === 200 && (await draft())[0]?.gift_id === fifth, await draft());
+    const chk = await checkOrg(o.org, { screens: NUM.screens });
+    ok("§3a every figure still agrees", !chk.problems.length, chk.problems);
   }
   await wipe(`${PREFIX}${SEED}_%`);
 

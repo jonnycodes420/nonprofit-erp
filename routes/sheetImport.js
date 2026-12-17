@@ -1162,7 +1162,8 @@ async function writePlan({ req, body, importId, who, report }) {
   summary.notesSheets = u.notesSheets;
   summary.figureChecks = u.figureChecks;
   summary.rowChecks = u.rowChecks || null;   // IMPORT-11: copies, over the cap, far outside, future-dated, counted either way
-  summary.verifyFile = require("../server/onboard/sheetVerify").fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, installmentCents });   // ONBOARD-1
+  const hereBefore = await require("../server/onboard/alreadyHeld").alreadyHeld(query, { orgId, importId, u, personId, dupLines });   // FIX-61
+  summary.verifyFile = require("../server/onboard/sheetVerify").fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, installmentCents, already: hereBefore });   // ONBOARD-1
   await run(`INSERT INTO imports (id, org_id, name, source_filename, shape, started_at, rows_in, gifts_created, donors_created,
                                   rows_set_aside, rows_errored, dollars_in, dollars_created, actor_user_id, actor_user_name, summary_json)
              VALUES (?,?,?,?,'sheet',NOW(),?,?,?,?,?,?,?,?,?,?)`,

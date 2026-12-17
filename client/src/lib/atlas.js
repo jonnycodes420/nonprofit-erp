@@ -38,6 +38,8 @@ export function linkTarget(link) {
     case "fundraising": return ["fundraising", link.section ? { frSection: link.section } : {}];
     // BUILDER-3: a comment that mentions her opens the email it is on (followLink goes by its address).
     case "template": return ["communications", { subtab: "templates" }];
+    // FIX-61: "open Finance yourself" opens Finance (these were named on lines and opened nothing).
+    case "finance": case "volunteers": case "grants": return [link.tab, {}];
     default: return null;
   }
 }

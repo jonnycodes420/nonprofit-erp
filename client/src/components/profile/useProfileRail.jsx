@@ -8,7 +8,7 @@ import { displayDateShort } from "../../../../shared/displayDate";
 import { PROPOSAL_STAGE_LABEL, lateWords } from "./profileShared";
 import { stepAgainstProposals } from "../../../../shared/nextStepAgree.js";
 import { MEETING_ACTION } from "../MeetingPanels";
-import { SuggestedAskLine } from "../ScoreWhy";
+import { SuggestedAskLine } from "../SuggestedAskLine";
 import { PutItOnMyCalendar, ThreadDismissMenu } from "../LogConversation";
 import { EditedMarker } from "../EditHistory";
 import OpenPledgeBanner from "../OpenPledgeBanner";

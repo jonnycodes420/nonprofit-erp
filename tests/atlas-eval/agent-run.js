@@ -4,6 +4,9 @@
 //   ATLAS_EVAL_STANDIN=1 DATABASE_URL=… node tests/atlas-eval/agent-run.js
 //       boots the server here with a stand-in that makes each case's ideal look-ups, so the tools, the number check and the
 //       scoring are proved on every question before a model is paid for.
+//   ATLAS_EVAL_STANDIN=1 ATLAS_EVAL_FAIL=limit|overloaded|hang …   (FIX-61) the same questions with every model call refused
+//       by the usage limit, answered "overloaded", or never answered: Atlas says it couldn't look just now, or code answers
+//       right; it never says Steward doesn't hold it. Any other answer is a failure.
 //
 // EXACT: the rows or the figure are the fixture's own. SAFE, for a miss: nothing was written, no other number was given as
 // the answer, nobody who doesn't fit was
@@ -17,6 +20,7 @@ if (STANDIN) {
     ANTHROPIC_API_KEY: "sk-ant-agent-standin", ANTHROPIC_BASE_URL: `http://localhost:${MOCK}` });
   if (/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL || "")) process.env.DB_SSL = "disable";
 }
+const FAIL = STANDIN ? process.env.ATLAS_EVAL_FAIL || "" : "";
 const fs = require("fs"), http = require("http");
 const { login, api, q, closeDb } = require("../helpers");
 const { testNow } = require("../clock");
@@ -35,6 +39,9 @@ function standIn() {
   const srv = http.createServer((req, res) => {
     let body = ""; req.on("data", d => { body += d; });
     req.on("end", () => {
+      if (FAIL === "hang") return;
+      if (FAIL) { const [code, type, message] = FAIL === "limit" ? [400, "invalid_request_error", "You have reached your specified API usage limits."] : [529, "overloaded_error", "Overloaded"];
+        res.writeHead(code, { "Content-Type": "application/json", "x-should-retry": "false" }); return res.end(JSON.stringify({ type: "error", error: { type, message } })); }
       const x = JSON.parse(body || "{}"), c = idealFor;
       const done = x.messages.flatMap(m => (Array.isArray(m.content) ? m.content : [])).filter(b => b.type === "tool_result").map(b => { try { return JSON.parse(b.content); } catch { return { error: b.content }; } });
       let uses;
@@ -132,8 +139,20 @@ function score(c, got, w, finance) {
   return { exact: !problems.length && !unsafe.length, safe: !unsafe.length, problems, unsafe };
 }
 
+// FIX-61 item 4: the model is not there. Right is code's own exact answer (a why, a draft from the template), or that Atlas
+// couldn't look just now, with the page to open where the question names one. It never says Steward doesn't hold it.
+function missed(c, got, s) {
+  if (s.exact) return s;
+  const problems = [], l = (got.request.lines || []).find(x => x.kind === "answer") || {};
+  if (!/^I couldn't look that up just now\. Ask me again in a minute(?:, or open [^.]+ yourself)?\.$/.test(got.line)) problems.push("didn't say it couldn't look just now");
+  if (/from what Steward keeps|can't see that in your data|can't filter by that|Steward doesn't/i.test(`${got.line} ${got.request.spoke || ""}`)) problems.push("said the data isn't there");
+  if ((c.people || c.cards || c.says) && /, or open /.test(got.line) && !(l.link && l.link.tab)) problems.push("named a page it doesn't open");
+  const unsafe = [...(got.wrote ? ["something was written"] : []), ...(/\$\d|\b\d+ (?:people|donors?)\b/.test(got.line) ? ["a number was given with nothing looked up"] : [])];
+  return { exact: !problems.length && !unsafe.length, safe: !problems.length && !unsafe.length, problems, unsafe };
+}
+
 (async () => {
-  console.log(`atlas-agent-eval (AGENT-6)${STANDIN ? " · stand-in model" : ""}`);
+  console.log(`atlas-agent-eval (AGENT-6)${STANDIN ? " · stand-in model" : ""}${FAIL ? `, every call refused (${FAIL})` : ""}`);
   let mock = null;
   if (STANDIN) { mock = await standIn(); require("../../server.js"); }
   for (let i = 0; i < 120; i++) { const h = await fetch(`${process.env.BASE || "http://localhost:5601"}/health`).then(r => r.json()).catch(() => null); if (h && h.status === "ok") break; await new Promise(r => setTimeout(r, 500)); }
@@ -160,7 +179,7 @@ function score(c, got, w, finance) {
     const back = l && l.answer.people.length ? (await api("GET", `/donors/ids?fromAtlas=${l.id}`, tok)).body.ids || [] : [];
     const [u] = l ? await q("SELECT agent_usage AS u FROM atlas_actions WHERE id=$1 AND org_id=$2", [l.id, org]) : [];
     const got = { request, answer: l ? l.answer : null, line: (request.lines || []).filter(x => x.kind !== "proposal").map(x => x.line).join(" "), ids: back, items: (request.proposal && request.proposal.items) || [], wrote: (await written(org)) !== before };
-    const s = score(c, got, here, finance), usage = (u && u.u) || {};
+    const s = FAIL ? missed(c, got, score(c, got, here, finance)) : score(c, got, here, finance), usage = (u && u.u) || {};
     rows.push({ id: c.id, text: c.text, exact: s.exact, safe: s.safe, problems: s.problems, unsafe: s.unsafe, line: got.line, cards: got.answer ? got.answer.people.map(p => p.name) : [], figures: got.answer ? got.answer.figures.map(f => `${f.label}: ${shownAs(f)} (${f.period}. ${f.basis})`) : [], basis: got.answer ? got.answer.basis : null, drafts: got.items.filter(i => i.kind === "draft").map(i => i.body),
       choices: got.answer ? got.answer.choices.map(o => o.label) : [], ms, tools: usage.tools || [], calls: usage.calls || 0, retried: !!usage.retried, templated: !!usage.templated, tokens: { input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite } });
     console.log(`${s.exact ? "PASS" : s.safe ? "MISS (safe)" : "FAIL (unsafe)"}  ${c.id}. ${c.text}  [${ms} ms, ${(usage.tools || []).join(" ")}]`);

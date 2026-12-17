@@ -37,10 +37,11 @@ async function setAside(query, orgId) {
      ORDER BY i.committed_at`, [orgId]);
   return rows.map(r => {
     let s = {}; try { s = typeof r.summary_json === "string" ? JSON.parse(r.summary_json) : (r.summary_json || {}); } catch { s = {}; }
-    const gaps = ((s.verifyFile || {}).gaps || []);
-    const cents = gaps.reduce((a, g) => a + (Number(g.cents) || 0), 0);
-    return { importId: r.id, name: r.name, rows: Number(r.rows_set_aside) || 0, cents };
-  });
+    // FIX-61: only money left out explains a difference; a pledge still to come and a split gift's total row are not missing money (verify.js)
+    const gaps = ((s.verifyFile || {}).gaps || []), not = require("./verify").notMoneyOf(gaps);
+    const cents = gaps.filter(g => !not.includes(g)).reduce((a, g) => a + (Number(g.cents) || 0), 0);
+    return { importId: r.id, name: r.name, rows: Math.max(0, (Number(r.rows_set_aside) || 0) - not.filter(g => g.bucket !== "pledged").reduce((a, g) => a + (Number(g.rows) || 0), 0)), cents };
+  }).filter(r => r.rows > 0);
 }
 
 // The difference between Steward's year and the figure typed (cents), in words.
