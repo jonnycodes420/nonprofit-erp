@@ -1,0 +1,26 @@
+## LANES-1 · A product's own change runs its own tests (2026-12-16)
+
+Every PR ran the whole battery: 380 suites, 20 to 50 minutes a shard, for a word on the Grants screen as for a change to how
+a gift is written. PRODUCTS-1 had just said which product every module belongs to. This build says it for the tests too and
+lets a change inside Programs, Outreach or Atlas run that product's tests and Core's contract.
+
+**The first trap was trust.** Main skips its battery when the same tree already passed, and it read "some shard passed" as
+"the battery passed". A product run's shards pass too, so without a change main would have trusted a 15-minute run as a full
+one and deployed staging from it. The plan job now carries its lane in its name and the tree check reads it back. A product
+push is classed as full, so only a whole battery is ever trusted for it.
+
+**The second was the map.** `products.json` is under `docs/`, so editing it was a docs change. It now picks which tests run:
+moving a Core file into Programs would have been a docs-only way around the gate. A lane accepts a change to it only when
+every entry that moved belongs to that one product.
+
+**A product's own suites are thin.** Programs has nine, about a minute. Most tests that cover volunteers also open an Atlas
+or Core screen, so they are `all`. A lane that ran only the required list would have been quick and nearly blind, so it also
+runs the suites the diff reaches and the light `all` suites that touch the product, up to its time.
+
+**The replay says it will be rare for now.** None of the last 400 merged PRs would have taken a product lane. 18 kept their
+code inside one lane product, and most of those also changed a suite that is `all`. The brief's rule is "any doubt is full",
+so it stayed.
+
+**`core-contract`** is the one new suite: `recordGift` writes and foots, the after-change step runs, a person is one row with
+one timeline, `assertSurfacesAgree`, and org scoping on a sample of each product's routes. Planting a missing `org_id` in
+`GET /events/:id` first looked like the guard was blind; the plant had landed on another route's identical line.

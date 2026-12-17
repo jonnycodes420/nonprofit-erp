@@ -33,7 +33,7 @@
 // $GITHUB_STEP_SUMMARY saying which run it trusted or why it did not.
 const { execFileSync } = require("child_process");
 const fs = require("fs");
-const { covers } = require("./change-lane");
+const { covers, productLane } = require("./change-lane");
 
 // FASTLANE-1 · a run that took a lane narrower than the battery tested only what the
 // PR changed, on top of the commit it sat on. That commit must itself have passed on
@@ -46,11 +46,17 @@ function beforeGreen(runs) {
   return !!(newest && newest.status === "completed" && newest.conclusion === "success");
 }
 
-// The lane a successful run took, from its jobs: the battery's shards passed → full;
-// else the marketing job passed → marketing; else only the guards ran → docs.
+// The lane a successful run took, from its jobs: the battery's shards passed → full,
+// unless the plan job's name says the shards ran a product lane (LANES-1: ci.yml names it
+// "plan (full)" or "plan (product:programs)"; a run from before that has a bare "plan", and only
+// ever ran the battery). Shards under any other plan name vouch for nothing but docs. Else the marketing job passed → marketing; else only the guards ran → docs.
 function runLane(jobs) {
   const passed = name => (jobs || []).some(j => name(j.name || "") && j.conclusion === "success");
-  if (passed(n => /^shard\b/.test(n))) return "full";
+  if (passed(n => /^shard\b/.test(n))) {
+    const plan = ((jobs || []).find(j => /^plan\b/.test(j.name || "") && j.conclusion === "success") || {}).name;
+    const lane = plan === "plan" ? "full" : (/^plan \((.+)\)$/.exec(plan || "") || [])[1];
+    return lane === "full" || productLane(lane) ? lane : "docs";
+  }
   if (passed(n => n === "marketing")) return "marketing";
   return "docs";
 }
@@ -68,6 +74,8 @@ const isSha = v => typeof v === "string" && /^[0-9a-f]{7,40}$/.test(v);
 if (require.main !== module) { module.exports = { runLane, beforeGreen }; return; }
 
 const tree = git("rev-parse", "HEAD^{tree}");
+// LANES-1: a push that changed one product reads as `full` here, so only a run of the whole battery
+// vouches for it: main runs everything after a product-lane merge.
 const PUSH_CLASS = ["docs", "marketing", "full"].includes(process.env.PUSH_CLASS) ? process.env.PUSH_CLASS : "full";
 out("tree", tree);
 

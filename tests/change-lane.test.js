@@ -15,11 +15,14 @@
 //   §5 ci.yml reads the lane: plan and shard skip on marketing, the marketing job runs only
 //      there, and `test` on the marketing lane is green only when guards, semgrep and the
 //      marketing job all passed
+//   §6 LANES-1 · the product lanes: each product's own paths take its lane; every `full` trigger wins;
+//      the gate's suite list holds what the lane requires; main never trusts a product run
 //
 // WHAT MAKES IT FAIL (planted and watched go red, then restored): a classifier that lets
 // server/ paths through as marketing (§1, §2); `git diff` without --no-renames (§2); a
 // tree check that trusts any successful run, or a marketing run on top of a main commit that has
-// not passed (§3); a hold that lets a full merge through
+// not passed (§3); a Core path let through in a Programs diff, the runLane line that reads a product
+// plan as `full`, and a plan missing core-contract (§6); a hold that lets a full merge through
 // inside the window (§4); `test` on the marketing lane not reading the marketing job (§5).
 //
 // No database, no server, no network: git in a temp folder and the files on disk.
@@ -111,14 +114,16 @@ o = run({ GITHUB_EVENT_NAME: "push", BEFORE: "0".repeat(40) });
 ok("a push with no previous commit means full", o.lane === "full", o);
 o = run({ GITHUB_EVENT_NAME: "workflow_dispatch" });
 ok("any other event means full", o.lane === "full", o);
-fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(tmp + ".out", { force: true });
 
 console.log("\n§3 · main trusts a run only when its lane covers the push");
 const job = (name, conclusion) => ({ name, conclusion });
 const battery = [job("guards", "success"), job("shard (1)", "success"), job("shard (2)", "success"), job("marketing", "skipped"), job("test", "success")];
 const mlane = [job("guards", "success"), job("shard", "skipped"), job("marketing", "success"), job("test", "success")];
 const docs = [job("guards", "success"), job("shard", "skipped"), job("marketing", "skipped")];
-ok("a run whose shards passed took the full lane", runLane(battery) === "full");
+const ran = plan => [...battery, job(plan, "success")];
+ok("a run whose shards passed on the battery's plan took the full lane", runLane(ran("plan (full)")) === "full" && runLane(ran("plan")) === "full");
+ok("LANES-1: a run whose shards ran a product's plan took that product's lane, never full", runLane(ran("plan (product:programs)")) === "product:programs", runLane(ran("plan (product:programs)")));
+ok("…and shards under no plan, or one nobody knows, vouch for docs at most", runLane(battery) === "docs" && runLane(ran("plan (product:money)")) === "docs" && runLane(ran("plan ()")) === "docs");
 ok("a run whose marketing job passed took the marketing lane", runLane(mlane) === "marketing");
 ok("a run with only the guards took the docs lane", runLane(docs) === "docs");
 ok("a marketing-lane run vouches for a marketing push", covers("marketing", "marketing") && covers("marketing", "docs"));
@@ -169,5 +174,76 @@ ok("deploy-staging asks what changed since staging's web and passes it to the ho
   /change-lane\.js --since-health/.test(ds) && /FRONTEND_ONLY: \$\{\{ steps\.since\.outputs\.frontend_only \}\}/.test(ds));
 ok("…and Railway deploys only when the hold says backend", /- name: Deploy staging's web and worker\n        if: steps\.hold\.outputs\.deploy == 'true' && steps\.hold\.outputs\.backend == 'true'/.test(ds));
 
+console.log("\n§6 · LANES-1: the product lanes");
+const P = require(path.join(ROOT, "scripts/ci/products.js"));
+const { mapMoves, productLane } = require(path.join(ROOT, "scripts/ci/change-lane.js"));
+const L = require(path.join(ROOT, "scripts/ci/lane-suites.js"));
+const map = P.loadMap(ROOT);
+const ctxOf = (over = {}) => ({ map, read: () => "const a = 1;\n", changed: () => [], baseMap: () => map.raw, ...over });
+const lane = (paths, over) => classify(paths, ctxOf(over));
+const suiteOfProduct = p => "tests/" + map.suites[p].find(t => /^[^/]+\.test\.js$/.test(t) && !/access|session|role|scope|auth/.test(t));
+const LISTS = {
+  programs: ["client/src/components/Grants.jsx", "client/src/components/Auctions.jsx", "docs/changelog/x.md"],
+  outreach: ["client/src/components/Communications.jsx", "client/src/components/Tasks.jsx"],
+  atlas: ["server/atlas/answers.js", "client/src/components/AtlasNote.jsx"],
+};
+for (const [p, paths] of Object.entries(LISTS)) {
+  const c = lane([...paths, suiteOfProduct(p)]);
+  ok(`${p}'s modules, screens and suite take product:${p}, and the reason says so`, c.lane === `product:${p}` && /^all \d paths are (Programs|Outreach|Atlas) \(/.test(c.why), c);
+}
+const PROG = LISTS.programs;
+for (const [what, extra] of [
+  ["a Core path (the planted defect)", "client/src/App.jsx"], ["shared/numbers/", "shared/numbers/money.js"], ["a Money path", "client/src/components/Finance.jsx"],
+  ["an Imports path", map.files.imports[0]], ["sign-in", "server/auth/auth.js"], ["server.js", "server.js"], ["db.js", "db.js"],
+  ["boot DDL", "server/db/ddl/part1.js"], ["package.json", "package.json"], ["the lockfile", "package-lock.json"], ["a workflow", ".github/workflows/ci.yml"],
+  ["scripts/ci/", "scripts/ci/change-lane.js"], ["tests/lib/", "tests/lib/surfacesAgree.js"], ["a browser walk", "tests/smoke-walk.test.js"], ["the tenant matrix", "tests/tenant-matrix.test.js"],
+  ["core-contract", "tests/core-contract.test.js"], ["the quarantine list", "tests/quarantine.json"], ["a second product", "client/src/components/Tasks.jsx"],
+  ["a marketing path", "client/src/marketing/front/Home.jsx"], ["a path nobody placed", "server/nobody/knows.js"], ["a file named for access", "client/src/lib/majorGiftsAccess.js"],
+]) { const c = lane([...PROG, extra]); ok(`…plus ${what} (${extra}) says full`, c.lane === "full" && c.why.length > 10, c); }
+for (const [what, text] of [["records a gift", "await recordGift({})"], ["talks to Stripe", "stripe.charges"], ["writes a money table", "INSERT INTO gifts (id)"], ["holds a table definition", "ALTER TABLE events ADD COLUMN x TEXT"]])
+  ok(`a Programs file that ${what} says full`, lane(PROG, { read: () => text }).lane === "full", lane(PROG, { read: () => text }));
+ok("a file that can't be read says full", lane(PROG, { read: () => null }).lane === "full");
+for (const line of ['app.get("/events/x", requireAuth, h)', "WHERE e.id=$1 AND e.org_id=$2", "const orgId = req.body.orgId;"])
+  ok(`a server line that changes a route, its check or its scope says full (${line.slice(0, 34)})`, lane(["server/atlas/answers.js"], { changed: () => [line] }).lane === "full");
+ok("…and passing the org id along does not", lane(["server/atlas/answers.js"], { changed: () => ["const n = await counted(orgId, id);"] }).lane === "product:atlas");
+const M = "docs/architecture/products.json", copy = () => JSON.parse(JSON.stringify(map.raw));
+const withMap = edit => { const base = copy(); edit(base); return classify([...PROG, M], ctxOf({ baseMap: () => base })); };
+ok("products.json with one new Programs file stays in the lane", withMap(b => b.files.programs.pop()).lane === "product:programs", withMap(b => b.files.programs.pop()));
+ok("…but moving a Core file into Programs says full", withMap(b => { b.files.core.push(b.files.programs.pop()); }).lane === "full");
+ok("…and so does any other change to it, or a base nobody can read", withMap(b => { b.signals = "other"; }).lane === "full" && lane([...PROG, M], { baseMap: () => null }).lane === "full" && lane([M, "docs/a.md"]).lane === "full");
+ok("a new site file named in products.json is still the marketing lane", (() => { const b = copy(); b.files.site = (b.files.site || []).slice(1); return mapMoves(b, map.raw) && classify(["client/src/marketing/front/Home.jsx", M], ctxOf({ baseMap: () => b })).lane; })() === "marketing");
+ok("a product run vouches for its own product and docs only", covers("product:programs", "product:programs") && covers("product:programs", "docs") && covers("full", "product:atlas")
+  && !["product:atlas", "marketing", "full", undefined].some(c => covers("product:programs", c)) && !covers("marketing", "product:programs") && !covers("docs", "product:programs"));
+ok("money, imports and core have no lane", !["money", "imports", "core", "all", ""].some(p => productLane("product:" + p)));
+const tc = fs.readFileSync(path.join(ROOT, "scripts/ci/tree-already-passed.js"), "utf8");
+ok("main reads a product push as full, so only a whole battery is trusted", /PUSH_CLASS = \["docs", "marketing", "full"\]\.includes\(/.test(tc));
+// From git, as CI runs it: the same copy change is a lane on a PR and the battery on main.
+{
+  const gg = (...a) => execFileSync("git", a, { cwd: tmp, encoding: "utf8" }).trim();
+  write("docs/architecture/products.json", JSON.stringify(map.raw)); write("client/src/components/Grants.jsx", "export default 'a';\n"); write("client/src/App.jsx", "export default 1;\n");
+  gg("add", "-A"); gg("commit", "-q", "-m", "map"); const b0 = gg("rev-parse", "HEAD");
+  write("client/src/components/Grants.jsx", "export default 'b';\n"); gg("commit", "-qam", "copy");
+  const pr = run({ GITHUB_EVENT_NAME: "pull_request", BASE_SHA: b0 }), push = run({ GITHUB_EVENT_NAME: "push", BEFORE: b0 });
+  ok("a one-line Programs change on a PR: lane product:programs, with its base", pr.lane === "product:programs" && pr.product === "programs" && pr.base === b0 && pr.docs_only === "false", pr);
+  ok("…the same change pushed to main runs the full battery", push.lane === "full" && push.product === "", push);
+  write("client/src/App.jsx", "export default 2;\n"); gg("commit", "-qam", "core");
+  ok("…and with a Core line beside it the PR is full", run({ GITHUB_EVENT_NAME: "pull_request", BASE_SHA: b0 }).lane === "full");
+}
+// The suites: what the gate insists on.
+for (const p of Object.keys(LISTS)) {
+  const must = L.required(p);
+  ok(`${p}'s lane requires its suites, core-contract, tenant-isolation and smoke-walk`, ["core-contract", "tenant-isolation", "smoke-walk"].every(n => must.includes(n)) && must.length > 5, must);
+}
+const planFile = tmp + ".plan.json", planOf = (names, l = "product:programs") => { fs.writeFileSync(planFile, JSON.stringify({ lane: l, shards: [names.map(name => ({ name }))] })); };
+const wants = () => { const was = process.env.SUITE_LANE; process.env.SUITE_LANE = "product:programs"; try { return L.want(planFile).length; } catch (e) { return e.message; } finally { if (was === undefined) delete process.env.SUITE_LANE; else process.env.SUITE_LANE = was; } };
+const need = L.required("programs");
+planOf([...need, "fleet"]); ok("the gate takes a plan that holds them", wants() === need.length + 1, wants());
+planOf(need.filter(n => n !== "core-contract")); ok("…refuses one without core-contract, by name", /core-contract/.test(String(wants())), wants());
+planOf(need, "product:atlas"); ok("…and one made for another lane", /the plan is for product:atlas/.test(String(wants())), wants());
+ok("ci.yml names the plan with its lane, gives the shards the product, and hands the gate the lane",
+  /name: plan \(\$\{\{ needs\.tree-check\.outputs\.lane \}\}\)/.test(jobBlock("plan")) && /SUITE_LANE: \$\{\{ needs\.tree-check\.outputs\.lane \}\}/.test(jobBlock("plan"))
+  && /SMOKE_PRODUCT: \$\{\{ needs\.tree-check\.outputs\.product \}\}/.test(jobBlock("shard")) && /SUITE_LANE: \$\{\{ needs\.tree-check\.outputs\.lane \}\}/.test(comb) && /LANE_PLAN: \/tmp\/plan\/plan\.json/.test(comb));
+
+fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(tmp + ".out", { force: true }); fs.rmSync(planFile, { force: true });
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

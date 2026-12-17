@@ -130,7 +130,13 @@ if [ "${1:-}" = "--list" ]; then printf '%s\n' "${CORE[@]}"; exit 0; fi
 # CI-2: `bash tests/run-all.sh --plan <file>` writes the plan this run would use
 # for SHARDS shards (default 3) and nothing else. CI's `plan` job writes it once
 # and every matrix job runs its own shard of THAT plan (SHARD_PLAN, below).
+# LANES-1: on a product lane (SUITE_LANE=product:<name>) it plans that lane's suites
+# (scripts/ci/lane-suites.js) instead of every one.
 if [ "${1:-}" = "--plan" ]; then
+  if [ -n "${SUITE_LANE:-}" ] && [ "$SUITE_LANE" != "full" ]; then
+    lane_names=$(node scripts/ci/lane-suites.js) || exit 2
+    CORE=(); while IFS= read -r _suite; do [ -n "$_suite" ] && CORE+=("$_suite"); done <<<"$lane_names"
+  fi
   node scripts/ci/shard-plan.js --shards "${SHARDS:-3}" --timings "${SHARD_TIMINGS:-.generated/suite-timings.json}" \
     --out "${2:?usage: run-all.sh --plan <file>}" ${SHARD_SHUFFLE:+--shuffle "$SHARD_SHUFFLE"} "${CORE[@]}"
   exit $?

@@ -52,7 +52,10 @@ try {
 
 const known = names.map(n => timings[n]).filter(v => Number.isFinite(v)).sort((a, b) => a - b);
 const median = known.length ? known[Math.floor(known.length / 2)] : 1;
-const weightOf = n => (Number.isFinite(timings[n]) ? timings[n] : median);
+// LANES-1: on a product lane smoke-walk walks one product's screens, not the hour its recorded time is for.
+const LANE = process.env.SUITE_LANE && process.env.SUITE_LANE !== "full" ? process.env.SUITE_LANE : "";
+const SMOKE_S = LANE ? require("./lane-suites").SMOKE_S : 0;
+const weightOf = n => (LANE && n === "smoke-walk" ? SMOKE_S : Number.isFinite(timings[n]) ? timings[n] : median);
 
 // --shuffle <seed>: a different, seeded, random plan: which suites share a
 // shard and their order in it. CI-2 uses it to prove the suites do not lean
@@ -79,7 +82,7 @@ if (rand) {
   // Longest first into the lightest shard (LPT). Ties broken by NAME, so the
   // same list always produces the same plan: a plan that shuffles between
   // runs makes a flake impossible to reproduce.
-  for (const name of [...timed].sort((a, b) => (timings[b] - timings[a]) || a.localeCompare(b))) place(name);
+  for (const name of [...timed].sort((a, b) => (weightOf(b) - weightOf(a)) || a.localeCompare(b))) place(name);
 }
 // A suite with no timing yet (new, or renamed) goes to the lightest shard,
 // weighed at the median so several new suites spread out.
@@ -102,6 +105,7 @@ const plan = {
   browserShards,
   browserSuites: bins.reduce((n, b) => n + b.suites.filter(s => s.dist).length, 0),
   untimed,
+  ...(LANE ? { lane: LANE } : {}),
   ...(shuffleSeed ? { shuffle: shuffleSeed } : {}),
 };
 if (outPath) fs.writeFileSync(outPath, JSON.stringify(plan, null, 1));
