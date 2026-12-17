@@ -9,9 +9,9 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   refuses the write. A value Steward stored is read with `storedCents` / `storedCentsOr0`, never `toCents(x) || 0`,
   which turned a stored $1,000,000,000 into $0. Old rows: `scripts/ops/import11-over-cap.js`.
 - **A typed gift at or above the org's line asks first, whatever is on file (IMPORT-11, SAFE-5, HONEST-16, FIX-63, `shared/numbers/giftOutlier.js`).**
-  The line (`lineCents`) is the amount set in Settings ("Gifts that look too big", `orgs.gift_ask_over_cents`), else 10 times
-  the org's usual large gift (`ORG_TIMES`; the 95th percentile, `TYPICAL`, of its gifts of the last 3 years, `RECENT_YEARS`)
-  once it has 10 of them (`ORG_PATTERN`), else $50,000 (`FIRST_LINE`). Never the single largest gift: one giant gift had
+  The line (`lineCents`) is the amount set in Settings ("Gifts that look too big", `orgs.gift_ask_over_cents`), else
+  10 times the org's usual large gift (`ORG_TIMES`; the 95th percentile, `TYPICAL`, of its gifts of the last 3 years, `RECENT_YEARS`)
+  once it has 10 of them (`ORG_PATTERN`) and never below $25,000 (`LOWEST_LINE`), else $50,000 (`FIRST_LINE`). Never the single largest gift: one giant gift had
   switched the question off for good, three builds running. Scheduled, refunded and unconfirmed gifts, and those of people
   in the Trash, never feed it (`FEEDS`). An org with too little history also asks at 100 times the person's usual gift and
   10 times the largest on file. The answer is a 409 `far_outside`: "This is far larger than this organization's usual

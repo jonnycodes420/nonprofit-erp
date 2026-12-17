@@ -34,6 +34,7 @@ const CHECK_STEP = "A gift on file is far larger than usual and nobody has confi
 async function lineFor(query, orgId) {
   const p = await O.orgPattern(query, orgId);
   const how = p.setCents ? "the amount set here"
+    : p.gifts >= O.ORG_PATTERN && p.typicalCents > 0 && p.line > O.ORG_TIMES * p.typicalCents ? `the lowest amount Steward checks on its own (${O.ORG_TIMES} times your usual large gift of the last ${O.RECENT_YEARS} years, ${usd(p.typicalCents)}, is less)`
     : p.gifts >= O.ORG_PATTERN && p.typicalCents > 0 ? `${O.ORG_TIMES} times your usual large gift of the last ${O.RECENT_YEARS} years (${usd(p.typicalCents)}: ${Math.round(O.TYPICAL * 100)} of every 100 gifts are that size or smaller)`
     : `Steward's first line, until you have ${O.ORG_PATTERN} gifts from the last ${O.RECENT_YEARS} years to compare with`;
   return { setCents: p.setCents, lineCents: p.line, typicalCents: p.typicalCents,

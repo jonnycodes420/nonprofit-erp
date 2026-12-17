@@ -12,8 +12,8 @@
 //             is under SECOND_ASK_DAYS old. One short note on what the gift did, and no ask.
 //   null      they may be asked.
 //
-// OWED is the gift that holds the ask: one WAITING counts (dated since the org started with Steward). FIX-63 item 5: a draft
-// for an older gift is no longer ready, so it no longer holds an ask either. Older
+// OWED is the gift that holds the ask: one WAITING counts (dated since the org started with Steward), or one from
+// before that day with a thank-you draft open (FIX-63: kept in "From before you used Steward" until it is sent or cleared), because then Steward itself is asking for it. Other older
 // gifts are history: Home and Acknowledgments wait for no thanks for them, and neither does this.
 // The profile's "thank them" line (server/insights/afterMove.js) reads OWED too, so it never stands beside an ask.
 //
@@ -50,9 +50,10 @@ const NOTE_WHY = `Their first gift is thanked and under ${SECOND_ASK_DAYS} days 
 const noAskYet = hold => ({ askCents: null, noAsk: true, hold, sentence: HOLD_WORDS[hold], monthly: false });
 
 // ── THE ONE READ ───────────────────────────────────────────────────────────
-// SQL: gift `g` of person `d` is owed a thank-you. One bound value: the start day (WAITING's `since`).
+// SQL: gift `g` of person `d` is owed a thank-you. Two bound values: the start day (WAITING's `since`), then the org id.
 function OWED(g = "g", d = "d") {
-  return require("./thankBacklog").WAITING(g, d);
+  const { WAITING, DRAFTED_IDS, EVER } = require("./thankBacklog");
+  return `(${WAITING(g, d)} OR (${g}.id IN (${DRAFTED_IDS}) AND ${WAITING(g, d, `'${EVER}'`)}))`;
 }
 
 // donorId -> "check" | "thank" | "wait", for the people held today (a person who may be asked is not in the map).
@@ -77,7 +78,7 @@ async function heldFor(query, orgId, donorIds, today, since) {
        FROM unit u
        LEFT JOIN donors gd ON gd.id = u.id AND gd.org_id = ?
        LEFT JOIN gifts g ON g.donor_id = u.id AND g.org_id = gd.org_id AND COALESCE(g.is_sample, false) = false
-      GROUP BY u.asked_id`, [orgId, ids, orgId, since, orgId]);
+      GROUP BY u.asked_id`, [orgId, ids, orgId, since, orgId, orgId]);
   for (const r of rows) {
     const h = askHold({ unconfirmed: r.unconfirmed, waiting: r.waiting, gifts: r.gifts, firstGift: r.first, stated: r.stated === true }, today);
     if (h) out.set(r.id, h);
@@ -118,7 +119,7 @@ async function owedFor(query, orgId, donorIds, today = null) {
        JOIN donors d ON d.org_id = a.org_id AND d.deceased IS NOT TRUE AND (d.id = a.id OR (NULLIF(a.household_id, '') IS NOT NULL AND d.household_id = a.household_id))
        JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id
       WHERE a.org_id = ? AND a.id = ANY(?::text[]) AND d.erased_at IS NULL AND ${OWED("g", "d")}
-      ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, await sinceOf(query, orgId)]);
+      ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, await sinceOf(query, orgId), orgId]);
   for (const r of rows) out.get(r.asked_id).gifts.push({ id: r.id, donorId: r.donor_id, giver: r.name, cents: r.cents, date: r.date,
     greet: G.greetingLine({ name: r.name, kind: r.kind, salutation: r.salutation, contactName: r.contact_name, spouseName: r.spouse_name }, { word: "Hi", punct: "" }) });
   for (const [id, o] of out) if (o.hold === "thank" && !o.gifts.length) out.delete(id);
@@ -132,7 +133,7 @@ async function newestOwed(query, orgId, donorIds) {
   const rows = await query(
     `SELECT DISTINCT ON (g.donor_id) g.donor_id, g.id FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${OWED("g", "d")}
-      ORDER BY g.donor_id, g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, await sinceOf(query, orgId)]);
+      ORDER BY g.donor_id, g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, await sinceOf(query, orgId), orgId]);
   return new Map(rows.map(r => [r.donor_id, r.id]));
 }
 
@@ -141,7 +142,7 @@ async function waitingGifts(query, orgId) {
   const { AMOUNT } = require("./thankBacklog");
   const rows = await query(
     `SELECT g.id, ROUND(${AMOUNT("g")} * 100)::float8 AS cents FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND COALESCE(g.is_sample, false) = false AND ${OWED("g", "d")}`, [orgId, await sinceOf(query, orgId)]);
+      WHERE g.org_id = ? AND COALESCE(g.is_sample, false) = false AND ${OWED("g", "d")}`, [orgId, await sinceOf(query, orgId), orgId]);
   return new Map(rows.map(r => [r.id, r.cents]));
 }
 

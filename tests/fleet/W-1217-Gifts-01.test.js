@@ -41,4 +41,13 @@ run(async () => {
   const conf = await api("POST", `/gifts/${id}/confirm-amount`, tok);
   const after = await form("750000", { confirmOnFile: true });
   ok("Save anyway saves it, and the next $750,000 still asks, before and after The amount is right", yes.status === 201 && asks(next) && conf.status === 200 && asks(after), { yes: yes.status, next: next.status, after: after.body });
+
+  // Never below $25,000 (LOWEST_LINE): an org whose usual large gift is $75 is asked of no ordinary gift, and its own amount in Settings still wins.
+  const SMALL = "org_fleet_w1217g2", st = await freshOrg(SMALL, "Fleet W-1217-Gifts-01 small (test)"), sp = await person(st, "Wendeline Smallcote");
+  for (let i = 0; i < 12; i++) await give(st, sp, { amount: 20 + i * 5, date: dayOffset(-10 - i) });
+  const typed = amount => api("POST", `/donors/${sp}/gifts`, st, { amount, date: civilDay(), type: "cash" });
+  const under = [await typed("1000"), await typed("24999")], at = await typed("25000");
+  const set = await api("PUT", "/settings/gift-check", st, { over: "500" }), own = await typed("600");
+  ok("a small org's $1,000 and $24,999 ask nothing, its $25,000 asks, and the amount it sets itself ($500) wins", under.every(r => r.status === 201) && at.status === 409 && set.status === 200 && own.status === 409,
+    { under: under.map(r => r.status), at: at.status, set: set.status, own: own.status });
 });

@@ -1,10 +1,13 @@
-import { BeforeSteward, inDollars } from "../fundraising/BeforeSteward";   // FIX-63 item 5
+import { lazy, Suspense } from "react";
 import { T, PersonMark, fmtFull, interactive } from "../shared";
 import { DonorLink } from "../RecordLink";
 import { displayName } from "../../../../shared/displayName.js";
 import { displayDateShort } from "../../../../shared/displayDate";
 import { openTellSteward } from "../TellStewardOpen";
 import { atlasName } from "../../lib/atlas";
+
+// FIX-63 item 5: only when there are old drafts, so Home's first look doesn't carry it.
+const BeforeSteward = lazy(() => import("../fundraising/BeforeSteward").then(m => ({ default: m.BeforeSteward })));
 
 export function monthlySection({ cPad, cardWrap, onNavigate, recurringHealth, sHdr, sHdrPad, sLink, sSerif, t }) {
   return (
@@ -42,7 +45,6 @@ export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel,
       <div className="dash-cpad" style={{...cPad,...sHdrPad,...sHdr}}>
         <div style={{minWidth:0,display:"flex",flexDirection:"column",alignItems:"flex-start",gap:8}}>
           <span style={sSerif}>{thankYous.headline||"No thank-you is waiting to be sent."}</span>
-          {thankYous.count>0&&<div data-testid="ty-drafts-money" style={{fontSize:12,lineHeight:1.5,color:T.ink3}}>{`${thankYous.count===1?"This draft thanks":"These drafts thank"} for ${inDollars(thankYous.drafts)}, newest gift first.`}</div>}
           {/* NUMBERS-9 item 6: the gifts waiting to be thanked behind the drafts, when the counts differ */}
           {thankYous.backlog&&thankYous.backlog.sentence&&<div data-testid="ty-backlog-line" style={{fontSize:12,lineHeight:1.5,color:T.ink3}}>{thankYous.backlog.sentence}</div>}
           {thankYous.voice&&!thankYous.voice.ready&&(
@@ -90,7 +92,7 @@ export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel,
           </div>
         ))}
       </div>
-      <div style={{padding:onPanel?"10px 0 0":"10px 24px 14px"}}><BeforeSteward before={thankYous.before} rows={(thankYous.before&&thankYous.before.drafts)||[]} onNavigate={onNavigate} onChanged={tyReload}/></div>
+      <div style={{padding:onPanel?"10px 0 0":"10px 24px 14px"}}>{thankYous.before&&thankYous.before.count>0&&<Suspense fallback={null}><BeforeSteward before={thankYous.before} rows={thankYous.before.drafts||[]} onNavigate={onNavigate} onChanged={tyReload}/></Suspense>}</div>
       {tyFooter&&(
       <div style={{padding:onPanel?"10px 0 0":"10px 24px 14px",display:"flex",gap:12,alignItems:"center",flexWrap:"wrap"}}>
         {thankYous.drafts.length>6&&(

@@ -29,7 +29,7 @@
 //   · the amount the org set in Settings (orgs.gift_ask_over_cents), when it set one;
 //   · else ORG_TIMES the org's USUAL LARGE GIFT: the 95th percentile (TYPICAL) of its gifts of the last RECENT_YEARS
 //     years, never the largest one, for an org with ORG_PATTERN such gifts or more. One giant gift in a hundred moves it
-//     by nothing;
+//     by nothing. Never below LOWEST_LINE ($25,000): an org whose usual large gift is $75 is asked of no ordinary gift;
 //   · else FIRST_LINE ($50,000): an org with too little history to compare with.
 // Below FIRST_LINE, an org with that little history also asks by the person's own pattern, as before: 100 times their usual gift
 // and 10 times the org's largest. (With a usual large gift that could only be true above the line, so it isn't read.)
@@ -49,11 +49,12 @@ const ORG_PATTERN = 10;   // SAFE-5: gifts of money the org holds before its own
 const RECENT_YEARS = 3;
 const TYPICAL = 0.95;
 const FIRST_LINE = 5000000;   // $50,000, in cents
+const LOWEST_LINE = 2500000;  // $25,000, in cents: an org's own line is never below it, unless the org set it there
 
 // The amount at which a typed gift asks, in cents. `gifts` is how many gifts the usual large gift was read from.
 function lineCents({ setCents = null, typicalCents = 0, gifts = 0 } = {}) {
   if (Number(setCents) > 0) return Number(setCents);
-  if (Number(gifts) >= ORG_PATTERN && Number(typicalCents) > 0) return ORG_TIMES * Number(typicalCents);
+  if (Number(gifts) >= ORG_PATTERN && Number(typicalCents) > 0) return Math.max(LOWEST_LINE, ORG_TIMES * Number(typicalCents));
   return FIRST_LINE;
 }
 
@@ -138,4 +139,4 @@ async function askFor(query, { orgId, donorId, cents, except = null, org = null 
   return f ? { error: "far_outside", code: "far_outside", sentence: sentence({ ...p, by: f.by }), ...p } : null;
 }
 
-module.exports = { farOutside, sentence, compared, times, orgPattern, patternOf, askFor, lineCents, typicalOf, usd, FEEDS, PERSON_TIMES, ORG_TIMES, ORG_PATTERN, RECENT_YEARS, TYPICAL, FIRST_LINE };
+module.exports = { farOutside, sentence, compared, times, orgPattern, patternOf, askFor, lineCents, typicalOf, usd, FEEDS, PERSON_TIMES, ORG_TIMES, ORG_PATTERN, RECENT_YEARS, TYPICAL, FIRST_LINE, LOWEST_LINE };

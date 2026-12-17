@@ -16,7 +16,8 @@ Finance and Donors name the amount between them.
 
 **Clicks to try for the next three nights:**
 - **FIX-63-F1** · Record a gift on an existing person: $999,999.99, then $750,000, then $9,999,999. Cancel each. Right: each
-  asks "Save anyway?" and nothing is saved. Then $25: saves with no question. **(Needs a write: org_stagewalk.)**
+  asks "Save anyway?" and nothing is saved. Then $25: saves with no question. The question starts at ten times the
+  organization's usual large gift and never below $25,000, unless Settings names an amount. **(Needs a write: org_stagewalk.)**
 - **FIX-63-F2** · Record a gift → + New person, $750,000. Right: it asks before it adds the person or the gift.
 - **FIX-63-F3** · Edit a $25 gift up to $750,000. Right: it asks. Press Save anyway, then record another $750,000 on anyone.
   Right: it still asks. Put the gift back to $25. **(Needs a write.)**

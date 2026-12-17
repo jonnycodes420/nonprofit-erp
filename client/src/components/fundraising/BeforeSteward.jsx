@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
+import { Figure } from "../Figure";
 import { DonorLink } from "../RecordLink";
 import { offerUndo } from "../EditHistory";
 import { errorMessage } from "../../lib/domainError";
@@ -15,13 +16,13 @@ import SUMS from "../../../../shared/numbers/chosenSums.js";
 import { displayDate } from "../../../../shared/displayDate";
 
 // What a list of drafts thanks for: each gift in it, after refunds.
-export const inDollars = drafts => {
+const inDollars = drafts => {
   const c = SUMS.draftsCents(drafts);
   return "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 };
 const SHOWN = 50;
 
-export function BeforeSteward({ before, rows, children, startOpen = false, onChanged, onNavigate }) {
+export function BeforeSteward({ before, rows, children, startOpen = false, onChanged, onNavigate, donorId = null }) {
   const [open, setOpen] = useState(startOpen);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -49,7 +50,7 @@ export function BeforeSteward({ before, rows, children, startOpen = false, onCha
       </div>
       {open && <div data-testid="ty-before-list">
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginBottom: 6 }}>
-          {`${rows.length === 1 ? "This draft is" : "These drafts are"} for gifts dated before ${before.sinceWords}, the day you started with Steward: ${inDollars(rows)} in all. They aren't in the count above. Clear sets them aside; Steward sends nothing.`}
+          {`${rows.length === 1 ? "This draft is" : "These drafts are"} for gifts dated before ${before.sinceWords}, the day you started with Steward: `}<Figure variant="inline" kind="money" value={SUMS.draftsCents(rows) / 100} label={before.label} source={{ key: "thanks-before", params: donorId ? { donor: donorId } : {} }} />{" in all. They aren't in the count above. Clear sets them aside; Steward sends nothing."}
         </div>
         <div style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12 }}>
           {children || rows.slice(0, SHOWN).map((d, i) => (

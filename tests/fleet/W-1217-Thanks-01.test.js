@@ -26,6 +26,9 @@ run(async () => {
   const r = await list();
   ok("the ready list is the three gifts since Steward, newest first, and its count and dollars are theirs", JSON.stringify(of(r)) === JSON.stringify([ids.c, ids.b, ids.a]) && r.count === 3 && r.cents === 63500 && /^Three thank-yous ready/.test(r.headline || ""), { n: of(r).length, count: r.count, cents: r.cents });
   ok("the two 2016 gifts are in their own section, with a count and dollars", r.before && r.before.label === "From before you used Steward" && r.before.count === 2 && r.before.cents === 904000 && old(r).length === 2, r.before && { count: r.before.count, cents: r.before.cents });
+  const opens = async k => { const f = (await api("GET", `/figures/${k}/rows`, tok)).body || {}; return (f.rows || []).reduce((n, x) => n + Math.round(Number(x.amount) * 100), 0); };
+  const sums = [await opens("thanks-ready"), await opens("thanks-before")];
+  ok("each total opens the gifts behind it, to the cent", sums[0] === 63500 && sums[1] === 904000, sums);
   const cards = (await api("GET", "/home/cards", tok)).body || {}, q1 = (await api("GET", "/agent/waiting", tok)).body || {};
   ok("Home's Thank-yous tab counts the same three", cards.thankYous && cards.thankYous.ready === 3, cards.thankYous && cards.thankYous.ready);
   ok("and no other queue offers a 2016 one", !JSON.stringify(q1).includes("tyd_w1217_old"), Object.keys(q1));

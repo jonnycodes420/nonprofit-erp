@@ -44,6 +44,10 @@ const openDrafts = where => `FROM thank_you_drafts td WHERE ${where} AND td.sent
 const DRAFTED = (g = "g") =>
   `EXISTS (SELECT 1 ${openDrafts(`td.org_id = ${g}.org_id AND (td.gift_id = ${g}.id OR ${g}.id = ANY(td.also_gift_ids))`)})`;   // ONE-MOVE-1: a gift folded into the day's one draft is drafted
 
+// SQL: the same gifts as one set, for `g.id IN (…)` over a whole org: one bound org id, read once, not once per gift (HONEST-15:
+// 60,000 imported gifts and 500 drafts took 3.9 s the other way).
+const DRAFTED_IDS = `SELECT unnest(td.gift_id || td.also_gift_ids) ${openDrafts("td.org_id = ?")}`;
+
 // IMPORT-14 item 5: a thank-you draft is READY when its gift still waits (WAITING of any date, EVER): a
 // draft for a scheduled gift whose day has not come, a refunded gift, sample data or a thanked gift is not
 // ready. Home's headline counted every open draft ("139 thank-yous ready") while its own detail line and
@@ -131,6 +135,14 @@ async function donorOfGifts(query, orgId, ids) {
   return new Map((await query("SELECT id, donor_id FROM gifts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids])).map(r => [r.id, r.donor_id]));
 }
 
+// The gifts a subquery names (`ids`, with its `args`), one row each, less its refunds (server/outreach/thanksSources.js).
+const GIFT_ROWS = (orgId, ids, args) => ({
+  sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND((${AMOUNT("g")})::numeric, 2) AS amount, COALESCE(f.name, 'Unrestricted') AS detail
+          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
+         WHERE g.org_id = ? AND d.erased_at IS NULL AND g.id IN (${ids})`,
+  args: [orgId, ...args],
+});
+
 const SENTENCE = "Waiting to be thanked: every gift dated on or after the day you started with Steward with no thank-you logged. A refund, a gift refunded in full, sample data and a deleted person's gifts wait for no thanks. A drafted thank-you still waits until it is marked sent.";
 
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -149,4 +161,4 @@ function backlogWords(b, sinceWords, drafts = null) {
   return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${tail}.`;
 }
 
-module.exports = { OF_DRAFT, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, backlog, backlogWords, SENTENCE };
+module.exports = { OF_DRAFT, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };

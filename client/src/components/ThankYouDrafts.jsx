@@ -31,7 +31,9 @@ import { giftOnDate, giftListWords } from "../../../shared/draftNote";
 import { dismissDrafts, SelectBox } from "./DraftDismiss";   // COMMS-1 item 4
 import { offerUndo } from "./EditHistory";
 import { useLiveRead } from "../lib/liveRead";
-import { BeforeSteward, inDollars } from "./fundraising/BeforeSteward";   // FIX-63 item 5: drafts for gifts from before Steward
+import { Figure } from "./Figure";
+import SUMS from "../../../shared/numbers/chosenSums.js";
+import { BeforeSteward } from "./fundraising/BeforeSteward";   // FIX-63 item 5: drafts for gifts from before Steward
 import { SkippedThanks } from "./fundraising/SkippedThanks";   // SAFE-4 item 1: Acknowledgments' Skipped list, with Restore
 // NUMBERS-10 item 4: a draft for one person's day of gifts names each one ("$1,000 and $25 on …").
 const giftsOnDate = d => {
@@ -184,7 +186,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
   return (
     <section data-testid={testid} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div>
-        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{title}{rows.length ? <span data-testid="ty-drafts-count"> · {rows.length.toLocaleString("en-US")} {rows.length === 1 ? "draft" : "drafts"}, {inDollars(rows)}</span> : ""}</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{title}{rows.length ? <span data-testid="ty-drafts-count"> · {rows.length.toLocaleString("en-US")} {rows.length === 1 ? "draft" : "drafts"}, <Figure variant="inline" kind="money" value={SUMS.draftsCents(rows) / 100} label="Gifts these thank-yous are for" source={{ key: "thanks-ready", params: donorId ? { donor: donorId } : {} }} /></span> : ""}</div>
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>
           {intro || "Steward wrote these for you. Read one, send it from your own email, then mark it sent."}
         </div>
@@ -196,7 +198,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
           {rows.map(row)}
         </div>
       )}
-      <BeforeSteward before={old} rows={oldRows} startOpen={!!highlightId && oldRows.some(d => d.id === highlightId)} onChanged={() => { reload(); announce(); }}>{oldRows.map(row)}</BeforeSteward>
+      <BeforeSteward donorId={donorId} before={old} rows={oldRows} startOpen={!!highlightId && oldRows.some(d => d.id === highlightId)} onChanged={() => { reload(); announce(); }}>{oldRows.map(row)}</BeforeSteward>
       {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8 }}>{err}</div>}
       {skipped && <SkippedThanks {...skipped} />}
     </section>
