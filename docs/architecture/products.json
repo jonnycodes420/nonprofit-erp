@@ -2043,7 +2043,6 @@
       "stage3-walk-window.test.js",
       "table1-columns-clean.test.js",
       "tidy1-atlas-groups.test.js",
-      "trust2-erase.test.js",
       "webhook-ordering.test.js"
     ],
     "money": [
@@ -2149,7 +2148,8 @@
       "reports6-schedule.test.js",
       "survey1-anonymous.test.js",
       "sweep3-comms.test.js",
-      "tidy1-morning.test.js"
+      "tidy1-morning.test.js",
+      "trust2-erase.test.js"
     ],
     "programs": [
       "connect5/providers.js",

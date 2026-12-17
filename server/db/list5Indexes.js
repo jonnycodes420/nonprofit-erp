@@ -30,17 +30,7 @@ const INDEXES = [
 ];
 
 const LOCK_TIMEOUT = "1s";
-const RETRIES = 20;
-
-async function withRetry(client, sql) {
-  for (let attempt = 1; ; attempt++) {
-    try { return await client.query(sql); }
-    catch (e) {
-      if (e.code !== "55P03" || attempt >= RETRIES) throw e;   // lock_not_available
-      await new Promise(r => setTimeout(r, Math.min(3000, 200 * attempt)));
-    }
-  }
-}
+const { stateOf, buildIndex } = require("./concurrentIndex");   // FIX-62: a timed-out try is cleared before the next
 
 async function ensureList5Indexes(pool) {
   const client = await pool.connect();
@@ -51,12 +41,8 @@ async function ensureList5Indexes(pool) {
     await client.query("SELECT pg_advisory_lock(hashtext('list5-indexes'))");
     for (const ix of INDEXES) {
       try {
-        const [have] = (await client.query(
-          `SELECT i.indisvalid FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid
-            WHERE c.relname = $1 AND c.relnamespace = 'public'::regnamespace`, [ix.name])).rows;
-        if (have && have.indisvalid) { out[ix.name] = "present"; continue; }
-        if (have) await withRetry(client, `DROP INDEX CONCURRENTLY IF EXISTS ${ix.name}`);
-        await withRetry(client, `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${ix.name} ON ${ix.table} ${ix.sql}`);
+        if (await stateOf(client, ix.name)) { out[ix.name] = "present"; continue; }
+        await buildIndex(client, ix.name, `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${ix.name} ON ${ix.table} ${ix.sql}`);
         out[ix.name] = "built";
       } catch (e) {
         console.error(`[list5-indexes] ${ix.name}: ${e.message}`);

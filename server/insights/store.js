@@ -35,6 +35,7 @@
 "use strict";
 const { query, run } = require("../../db");
 const JQ = require("../jobs/jobQueue");
+const ERASE = require("../erasure/storedAnswers");   // FIX-62
 const PP = require("./peopleParts");   // LOAD-2: the answer cut up by person
 
 const BUILD_DEBOUNCE_MS = () => Number(process.env.INSIGHTS_BUILD_DEBOUNCE_MS ?? 1500);
@@ -76,18 +77,23 @@ async function build(orgId, asOf = null) {
   const day = asOf || await orgTodayOf(orgId);
   if (!day) return null;
   const t0 = Date.now();
+  const mark = await ERASE.mark(query);   // FIX-62: before any row is read
   const key = await fingerprint(orgId);
   const result = await require("./insightsData").computeFor(orgId, day);
+  await require("../shared/raceHold").at(`insights-store:${orgId}`);
   const body = JSON.stringify(result);
   const ms = Date.now() - t0;
   // MOPUP-3: the deck's move count beside the body, for Home's first paint on a phone (deckMoves.js).
   const moves = require("./deckMoves").countOf(result);
   // LOAD-2: the answer and its parts by person, one statement, so a part's built_at is the answer's or it isn't read.
   const pieces = PP.cut(result), P = PP.insertSql(pieces);
-  await run(`WITH main AS (INSERT INTO stored_insights (org_id, as_of, fingerprint, body, built_at, ms, deck_moves) VALUES (?,?,?,?,NOW(),?,?)
+  const stored = await run(`WITH main AS (INSERT INTO stored_insights (org_id, as_of, fingerprint, body, built_at, ms, deck_moves)
+             SELECT ?::text,?::text,?::text,?::text,NOW(),?::int,?::int WHERE ${ERASE.MAY_STORE}
              ON CONFLICT (org_id, as_of) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, body = EXCLUDED.body, built_at = NOW(), ms = EXCLUDED.ms, deck_moves = EXCLUDED.deck_moves
              RETURNING org_id, as_of, built_at) ${P.sql}`,
-    [orgId, day, key, body, ms, moves, ...P.args]);
+    [orgId, day, key, body, ms, moves, ...ERASE.args(orgId, mark), ...P.args]);
+  // FIX-62: somebody was erased while this was worked out, so it was not kept: worked out again.
+  if (!stored.changes) { await schedule(orgId, { asOf }); return { orgId, asOf: day, ms, bytes: 0, again: true }; }
   await PP.tidy(orgId, day, pieces.length - 1, asOf ? "" : shiftDay(day, -KEEP_DAYS));
   if (!asOf) await run(`DELETE FROM stored_insights WHERE org_id = ? AND as_of < ?`, [orgId, shiftDay(day, -KEEP_DAYS)]);
   stats.builds++; stats.lastMs = ms;
@@ -126,8 +132,12 @@ async function parsed(orgId, row) {
   const k = `${orgId}|${row.as_of}`;
   const m = PARSED.get(k);
   if (m && m.builtAt === row.built_at) return m.result;
+  await require("../shared/raceHold").at(`insights-read:${orgId}`);
   const [b] = await query(`SELECT body, built_at::text AS built_at FROM stored_insights WHERE org_id = ? AND as_of = ?`, [orgId, row.as_of]);
-  if (!b) return m ? m.result : null;
+  // FIX-62: the stored answer is gone, so this process's older copy goes with it and the next read
+  // builds one. It was handed out as the fresh answer: without the rows written since (a day's build
+  // tidies old days away between the two reads; asks2, CI 16 Dec), or naming someone erased.
+  if (!b) { PARSED.delete(k); return null; }
   const result = JSON.parse(b.body);
   PARSED.set(k, { builtAt: b.built_at, result });
   return result;
@@ -184,13 +194,14 @@ async function current(orgId, asOf, { waitMs = 0, explicitDay = false } = {}) {
     while (Date.now() < until) {
       await new Promise(r => setTimeout(r, 100));
       const r2 = await storedRow(orgId, asOf);
-      if (fresh(r2)) { row = r2; break; }
+      row = r2;   // FIX-62: never an answer held from before the wait: an erasure may have deleted it
+      if (fresh(r2)) break;
       // A build landed from rows newer than the ask (a write since): fresh if
       // nothing has changed since it was built.
       if (r2 && r2.as_of === asOf && r2.built_at !== seen) {
         seen = r2.built_at;
         key = await fingerprint(orgId);
-        if (fresh(r2)) { row = r2; break; }
+        if (fresh(r2)) break;
       }
     }
   }

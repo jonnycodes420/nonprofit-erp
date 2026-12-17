@@ -33,6 +33,7 @@
 // same statement that deletes, and an answer marked below its org's floor is
 // never stored or served.
 "use strict";
+const ERASE = require("../erasure/storedAnswers");   // FIX-62: never stored after an erasure it was worked out before
 const { query, run } = require("../../db");
 const { sql } = require("../db/sql");   // REDTEAM-2
 const inProcess = require("../shared/inProcess");
@@ -95,6 +96,8 @@ function schemaSql() {
        org_key TEXT PRIMARY KEY,
        xid XID8 NOT NULL,
        at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+    // FIX-62: the org's last erasure, so an answer worked out before it is not stored after it (server/erasure/storedAnswers.js).
+    `ALTER TABLE org_changes_floor ADD COLUMN IF NOT EXISTS erased_xid XID8`,
     `CREATE OR REPLACE FUNCTION steward_note_org_change() RETURNS TRIGGER AS $fn$
      BEGIN
        IF TG_OP = 'INSERT' THEN
@@ -198,7 +201,7 @@ function cached(name, { perUser = true, when = null, reads = null, ignores = nul
       // POOL-2 item 3: a stored report (one that names the tables it reads) is never computed on the
       // person's request: she reads what is stored, said to be stale, and it refreshes in the background.
       if (reads && !req[FRESH] && await require("../reports/storedServe").serve({ req, res, orgId, key, today })) return;
-      const [{ x }] = await query(`SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS x`);
+      const [{ x, snap }] = await query(`SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS x, pg_current_snapshot()::text AS snap`);
       const t0 = Date.now();
       const json = res.json.bind(res);
       const depList = ignores ? ignores.map(t => `!${t}`) : typeof reads === "function" ? reads(req) : reads;   // REPORTS-SPEED-1: the tables it reads
@@ -211,12 +214,13 @@ function cached(name, { perUser = true, when = null, reads = null, ignores = nul
           `INSERT INTO org_summary (org_key, key, path, user_id, body, snap_xmin, computed_for, ms, valid_until, deps)
            SELECT ?::text, ?::text, ?::text, ?::text, ?::text, ?::xid8, ?::text, ?::int, ?::timestamptz, ?::text[]
             WHERE ?::xid8 >= COALESCE((SELECT xid FROM org_changes_floor WHERE org_key = ?), '0'::xid8)
+              AND ${ERASE.MAY_STORE}
            ON CONFLICT (org_key, key) DO UPDATE SET body = EXCLUDED.body, path = EXCLUDED.path, user_id = EXCLUDED.user_id,
              snap_xmin = EXCLUDED.snap_xmin, computed_for = EXCLUDED.computed_for, computed_at = NOW(), ms = EXCLUDED.ms,
              valid_until = EXCLUDED.valid_until, deps = EXCLUDED.deps
            WHERE org_summary.snap_xmin <= EXCLUDED.snap_xmin`,
           [orgId, key, req.originalUrl, perUser ? req.user.userId : null, JSON.stringify(body), x, today, Date.now() - t0,
-           res.locals.orgSummaryValidUntil || null, depList && depList.length ? depList : null, x, orgId])
+           res.locals.orgSummaryValidUntil || null, depList && depList.length ? depList : null, x, orgId, ...ERASE.args(orgId, snap)])
           .then(() => { stats.stores++; }, e => console.error("[org-summary] store", e.message))
           .then(() => json(body));
         return res;

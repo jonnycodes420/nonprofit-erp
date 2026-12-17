@@ -179,7 +179,11 @@ async function inBatches(ids, fn) {
 // query/run outside one is wrapped in one here; a caller already in a transaction
 // (an import, a merge's client) keeps the lock until it commits, on its own
 // connection, which is the one that can see its uncommitted gifts.
-const LOCK_PEOPLE = `SELECT id FROM donors WHERE org_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE`;
+// FIX-62: NO KEY UPDATE, the lock the UPDATE itself takes. It still makes two
+// recomputes take turns. FOR UPDATE also fought the key lock every new row about a
+// person takes on them (a gift, a task, a timeline line), and two of those at once
+// deadlocked on the one row: the gift was saved, and the answer was a 500 (race1 §2e).
+const LOCK_PEOPLE = `SELECT id FROM donors WHERE org_id = $1 AND id = ANY($2) ORDER BY id FOR NO KEY UPDATE`;
 function recomputeSummaries(run, orgId, ids) {
   const Q = require("../db/query");
   const people = [...new Set((ids || []).filter(Boolean))].sort();

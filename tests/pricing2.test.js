@@ -29,7 +29,7 @@ const path = require("path");
 const http = require("http");
 const bcrypt = require("bcryptjs");
 const { execFileSync, spawn } = require("child_process");
-const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { ok, summary, login, api, q, closeDb, waitFor } = require("./helpers");
 const { testNow } = require("./clock");
 const P = require("../shared/pricing.js");
 const R = require("../shared/numbers/records");
@@ -137,7 +137,8 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES ('u_p2_super',$1,$2,$3,'Jonathan Test','admin',true)`, [NY, SUPER, hash]);
   const tok = {}; for (const o of ORGS) tok[o] = await login(admin(o));
   const sup = await login(SUPER);
-  const status = async o => (await api("GET", "/billing/status", tok[o])).body || {};
+  // FIX-62: an answer that isn't 200 says so in the failure, not as a missing count.
+  const status = async o => { const r = await api("GET", "/billing/status", tok[o]); return r.status === 200 ? r.body : { http: r.status, said: r.body, ms: Math.round(r.ms) }; };
 
   // ── §2 · THE 24-MONTH WINDOW, ON THE ORG'S OWN DAYS ───────────────────────────────
   {
@@ -173,9 +174,26 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
     let have = 0;
     const growTo = async n => { await addGivers(BIG, `p2b${have}_`, n - have, today); have = n; return status(BIG); };
     const edges = [];
+    // FIX-62: a new database has no statistics on gifts until the server's background index build ends in an
+    // ANALYZE (server/db/scale4Indexes.js). A count before that was planned on gifts_recent, rereading the whole
+    // org's gifts for every person: past the 10 s limit at 10,000 people, and Billing had no count (CI, 14 and
+    // 16 Dec, once each, then fine). That moment, held. RED WITHOUT: the one pass in records.js COUNTS_SQL.
+    // (This suite has a database of its own: tests/lib/pinnedStack.js.)
+    // Two builders work on gifts at once (list5 and scale4): both sets there, both locks let go, or the ALTER below
+    // meets the other's CREATE INDEX CONCURRENTLY and one of them is a deadlock.
+    const names = ["list5Indexes", "scale4Indexes"].flatMap(f => require(`../server/db/${f}`).INDEXES.map(x => x.name));
+    const built = await waitFor(async () => (await q(`SELECT (SELECT last_analyze FROM pg_stat_user_tables WHERE relname = 'gifts') IS NOT NULL
+        AND (SELECT COUNT(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = ANY($1) AND i.indisvalid) = $2
+        AND NOT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+              AND objid::bigint IN (hashtext('list5-indexes')::bigint & 4294967295, hashtext('scale4-indexes')::bigint & 4294967295)) AS done`, [names, names.length]))[0].done, { timeout: 60000 });
+    ok("§1 the server's own background index build has finished", !!built, built);
+    for (const t of ["donors", "gifts"]) await q(`ALTER TABLE ${t} SET (autovacuum_enabled = off)`);
+    await q(`DELETE FROM pg_statistic WHERE starelid = 'gifts'::regclass`);
+    await q(`UPDATE pg_class SET reltuples = -1, relpages = 0, relallvisible = 0 WHERE oid = 'gifts'::regclass`);
     for (const [n, band] of [[500, "r500"], [501, "r2500"], [2500, "r2500"], [2501, "r10000"], [10000, "r10000"], [10001, "quote"]]) {
       const s = await growTo(n);
-      edges.push({ n, records: s.records, band: s.band && s.band.id, want: band });
+      if (n === 500) await q(`ANALYZE donors`);
+      edges.push({ n, ...(s.http ? s : {}), records: s.records, band: s.band && s.band.id, want: band });
     }
     ok("§1 Billing's band at each edge, from the server's own count", edges.every(e => e.records === e.n && e.band === e.want), edges);
   }

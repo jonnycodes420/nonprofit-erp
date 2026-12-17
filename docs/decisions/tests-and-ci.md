@@ -477,3 +477,10 @@ Full before/after + break-glass: `audit/deploy-rewire.md`. The shape:
   own `request` event for a marked request, ended by its `finish`); the job worker's polls are not yours.
 - **The smoke walk fails on a sentence with a hole in it (FIX-57):** " for .", "Dear ,", two spaces, "undefined",
   "null", "NaN", sampled every 100 ms from first paint, so a loading moment counts.
+- **What made seventeen suites flaky, and the rule each left (FIX-62).** Read the failure in hand before blaming the test: seven of them were faults in Steward.
+  - The audit row is written as the response finishes, after the caller has its answer. A suite that reads one waits for it (`until`, `tests/lib/raceHold.js`), never reads once.
+  - A suite that intercepts requests calls `ctx.unrouteAll({ behavior: "wait" })` before `ctx.close()`. Closed under it, `route.fetch()` rejects with nobody to catch it and Node ends the suite with no summary line.
+  - A suite never leaves a page a fixed time after pressing Save. It waits for the response to that press.
+  - A suite counts its own mail, rows and SQL (an address or id made for the run), never everybody's.
+  - To prove a race, hold it open at a named point (`server/shared/raceHold.js`, test mode only) and let the other side in. Repeating until it fails proves nothing about the fix.
+- **A background index is built by `server/db/concurrentIndex.js` (FIX-62).** `CREATE INDEX CONCURRENTLY` that times out leaves an INVALID index; a retry with `IF NOT EXISTS` skips it and it is never read. `buildIndex` drops it first, and says built only of a valid one.

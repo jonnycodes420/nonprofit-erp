@@ -32,9 +32,15 @@ const RECORD = (d = "d", since = SINCE(`${d}.org_id`)) => `(${PERSON(d)} AND EXI
     WHERE g.org_id = ${d}.org_id AND g.donor_id = ${d}.id AND ${GIFT("g")} AND LEFT(g.date, 10) >= ${since}))`;
 
 // One statement for many orgs: the window is worked out once per org, never per row.
-const COUNTS_SQL = `WITH w AS (SELECT o.id, ${SINCE("o.id")} AS since FROM orgs o WHERE o.id = ANY(?))
-  SELECT w.id AS org_id, COUNT(d.id)::int AS c
-    FROM w LEFT JOIN donors d ON d.org_id = w.id AND ${RECORD("d", "w.since")}
+// FIX-62: it reads each org's gifts ONCE and finds each giver by id. It used to ask, person by person,
+// whether they had a gift (RECORD). With no statistics on gifts yet (a new database), or ones from when few
+// were on file, Postgres answered each by rereading the whole org's gifts: 10 to 18 s at 10,000 people,
+// past the 10 s limit, so Billing had no count.
+// `IS TRUE` keeps the org test off an index, so the giver is always found by id.
+const COUNTS_SQL = `WITH w AS MATERIALIZED (SELECT o.id, ${SINCE("o.id")} AS since FROM orgs o WHERE o.id = ANY(?))
+  SELECT w.id AS org_id, COUNT(DISTINCT d.id)::int AS c
+    FROM w JOIN gifts g ON g.org_id = w.id AND ${GIFT("g")} AND LEFT(g.date, 10) >= w.since
+           JOIN donors d ON d.id = g.donor_id AND (d.org_id = w.id) IS TRUE AND ${PERSON("d")}
    GROUP BY w.id`;
 
 // Many orgs at once (/ops, the census): { [orgId]: count }.

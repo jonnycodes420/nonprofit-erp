@@ -22,6 +22,7 @@
 "use strict";
 const bcrypt = require("bcryptjs");
 const { ok, summary, api, q, login, closeDb, mailTypesOn } = require("./helpers");
+const { hold, waiters, until } = require("./lib/raceHold");
 
 const PW = "loadtest1234";
 const NOV12 = "2026-11-12", OCT27 = "2026-10-27";
@@ -121,6 +122,21 @@ const query = (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () =>
   await gift(raff, 20, "2024-03-01", "Raffle tickets 2024"); await gift(raff, 40, "2025-03-01", "Raffle tickets 2025");
   const lifetimeNow = async () => Number((await q(`SELECT ROUND(COALESCE(SUM(${require("../shared/numbers/lifetime").LIFETIME("d")}), 0) * 100)::bigint AS c FROM donors d WHERE d.org_id = $1 AND ${require("../shared/numbers/everyone").EVERYONE("d")}`, [ORG]))[0].c);
   const giftCount = async () => Number((await q(`SELECT COUNT(*)::int AS n FROM gifts WHERE org_id = $1`, [ORG]))[0].n);
+  // FIX-62: the read has found its new answer and not yet fetched it when the day's build tidies that
+  // answer away (store.js deletes days older than three). It was handed the answer from before these
+  // rows, marked fresh. RED WITHOUT: parsed()'s `if (!b)` line in server/insights/store.js.
+  const reading = await hold(`insights-read:${ORG}`);
+  // A read that comes back before the new answer is built never fetches it: read again until one is held.
+  let early = null, atBody = false;
+  for (let i = 0; i < 20 && !atBody; i++) {
+    let back = false;
+    early = api("GET", `/insights?asOf=${NOV12}`, tok).finally(() => { back = true; });
+    await until(async () => back || (atBody = (await waiters(q, reading.key)) >= 1), 30000);
+  }
+  await q(`DELETE FROM stored_insights WHERE org_id = $1 AND as_of = $2`, [ORG, NOV12]);
+  await reading.release();
+  const eb = (await early).body || {};
+  ok("§3 an answer tidied away mid-read is never replaced by the one from before the new rows", atBody && (eb.preparing || cardsOf(eb).some(c => c.kind === "review")), { atBody, stale: eb.stale, cards: cardsOf(eb).map(c => c.kind) });
   const n12b = await insights(NOV12);
   const rev = cardsOf(n12b).find(c => c.kind === "review");
   if (!rev) console.log("  (cards:", cardsOf(n12b).map(c => c.kind).join(", "), "stale:", n12b.stale, ")");

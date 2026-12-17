@@ -227,19 +227,26 @@ async function withTransaction(fn) {
 // new org at once (ensureOrgLedger's lock) ended in nine statement timeouts.
 // A waiter now asks with a short lock_timeout and hands its connection back
 // between tries. `giveUpMs` 0 waits as long as it takes, as before.
+// FIX-62 · A TRY THAT TIMED OUT MAY STILL HOLD THE LOCK. When the holder lets go in
+// the same moment lock_timeout fires, Postgres grants the lock and still raises
+// 55P03, and a session lock outlives the failed statement (142 of 890 timeouts in a
+// timed test). The connection went back to the pool holding it, and everyone else
+// who wanted that person or that org's ledger waited until the pool closed it: a
+// 500 after 60 s (race1 on CI, five runs of 8 to 15 Dec). So a try that did not
+// win gives back every advisory lock on its connection, which should hold none.
 const LOCK_TRY_MS = 150;
-async function lockAdvisory(key, { giveUpMs = 0 } = {}) {
+async function lockAdvisory(key, { giveUpMs = 0, tryMs = LOCK_TRY_MS } = {}) {
   const deadline = giveUpMs ? Date.now() + giveUpMs : Infinity;
   for (;;) {
     const client = await LIMITS.checkout(pool);
     let got = false;
     try {
-      await client.query(`SET lock_timeout = '${LOCK_TRY_MS}ms'`);
+      await client.query(`SET lock_timeout = '${Number(tryMs) | 0}ms'`);
       try { await client.query("SELECT pg_advisory_lock(hashtext($1))", [String(key)]); got = true; }
       catch (e) { if (e.code !== "55P03") throw e; }          // lock_not_available: try again
-      await client.query("RESET lock_timeout");
+      await client.query(got ? "RESET lock_timeout" : "RESET lock_timeout; SELECT pg_advisory_unlock_all()");
     } catch (e) {
-      if (got) await client.query("SELECT pg_advisory_unlock(hashtext($1))", [String(key)]).catch(() => {});
+      await client.query("RESET lock_timeout; SELECT pg_advisory_unlock_all()").catch(() => {});
       LIMITS.release(client);
       throw e;
     }

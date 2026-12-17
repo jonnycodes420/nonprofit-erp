@@ -18,6 +18,8 @@
 
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { BASE } = require("./helpers");
+const { hold, waiters, until } = require("./lib/raceHold");
 
 const ORG = "org_trust2";
 const NAME = "Ottilie Quarrington-Vane";
@@ -78,13 +80,30 @@ async function findAnywhere(needle) {
   await q(`INSERT INTO receipts (id,org_id,donor_id,receipt_number,amount,deductible_amount,snapshot,sent_to) VALUES ('rcp_t2',$1,$2,'T2-1',250,250,$3::jsonb,$4)`,
     [ORG, id, JSON.stringify({ donorName: NAME, amount: 250 }), EMAIL]).catch(e => console.error("receipt seed:", e.message));
 
-  const before = await totals();
   ok("before: the name is on the record in several places", (await findAnywhere(NAME)).length >= 3, (await findAnywhere(NAME)).join(", "));
 
-  const refused = await api("POST", `/donors/${id}/erase`, tok, {});
+  // FIX-62: Insights being worked out as the erasure runs had read the name already, and stored it
+  // back after the erasure's deletes (CI, 8 Dec). One build is held with its rows read, the person
+  // is erased, and then it may write. RED WITHOUT: MAY_STORE in server/insights/store.js.
+  await api("GET", "/insights", tok);   // an answer naming them is stored, and kept in the server's memory
+  // A plain request: helpers.api waits for the job queue after a write, and the queue is what is held.
+  const raw = async (path, body) => { const r = await fetch(BASE + path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  const build = await hold(`insights-store:${ORG}`);
+  await raw(`/donors/${other.body.id}/gifts`, { amount: 15, date: "2025-04-05", fundId: "fnd_t2_gen" });   // so the stored answer is out of date
+  const asked = api("GET", "/insights", tok);
+  const reached = await until(async () => (await waiters(q, build.key)) >= 1, 20000);
+  ok("an Insights build has read their rows and not yet stored its answer", reached);
+
+  const before = await totals();
+  const refused = await raw(`/donors/${id}/erase`, {});
   ok("erasing asks to be confirmed", refused.status === 400, refused.status);
-  const done = await api("POST", `/donors/${id}/erase`, tok, { confirm: "ERASE" });
+  const done = await raw(`/donors/${id}/erase`, { confirm: "ERASE" });
   ok("the erasure runs", done.status === 200, done.status + " " + JSON.stringify(done.body));
+
+  await build.release();
+  const answered = await asked;
+  ok("Insights answer after the erasure, without the person", answered.status === 200 && !answered.body.preparing && !JSON.stringify(answered.body).includes("Quarrington"),
+    { s: answered.status, preparing: answered.body.preparing, stale: answered.body.stale, named: (JSON.stringify(answered.body).match(/.{80}Quarrington/) || [])[0] });
 
   // §1 — nothing personal is left anywhere in the org.
   for (const [label, needle] of [["name", NAME], ["surname", "Quarrington"], ["email", EMAIL], ["phone", "555-0199"], ["private words", "hospice bequest"]]) {

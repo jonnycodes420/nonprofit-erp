@@ -39,17 +39,7 @@ const INDEXES = [
 ];
 
 const LOCK_TIMEOUT = "1s";
-const RETRIES = 20;
-
-async function withRetry(client, sql, params) {
-  for (let attempt = 1; ; attempt++) {
-    try { return await client.query(sql, params); }
-    catch (e) {
-      if (e.code !== "55P03" || attempt >= RETRIES) throw e;   // lock_not_available
-      await new Promise(r => setTimeout(r, Math.min(3000, 200 * attempt)));
-    }
-  }
-}
+const { stateOf, buildIndex } = require("./concurrentIndex");   // FIX-62: a timed-out try is cleared before the next
 
 async function ensureRace1Indexes(pool) {
   const client = await pool.connect();
@@ -60,11 +50,7 @@ async function ensureRace1Indexes(pool) {
     await client.query("SELECT pg_advisory_lock(hashtext('race1-indexes'))");
     for (const ix of INDEXES) {
       try {
-        const [have] = (await client.query(
-          `SELECT i.indisvalid FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid
-            WHERE c.relname = $1 AND c.relnamespace = 'public'::regnamespace`, [ix.name])).rows;
-        if (have && have.indisvalid) { out[ix.name] = "present"; continue; }
-        if (have) await withRetry(client, `DROP INDEX CONCURRENTLY IF EXISTS ${ix.name}`);
+        if (await stateOf(client, ix.name)) { out[ix.name] = "present"; continue; }
         const [dup] = (await client.query(
           `SELECT COUNT(*)::int AS n FROM (SELECT 1 FROM ${ix.table} WHERE ${ix.where}
              GROUP BY ${ix.cols.slice(1, -1)} HAVING COUNT(*) > 1) d`)).rows;
@@ -73,7 +59,7 @@ async function ensureRace1Indexes(pool) {
           out[ix.name] = `skipped: ${dup.n} repeated`;
           continue;
         }
-        await withRetry(client, `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ${ix.name} ON ${ix.table} ${ix.cols} WHERE ${ix.where}`);
+        await buildIndex(client, ix.name, `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ${ix.name} ON ${ix.table} ${ix.cols} WHERE ${ix.where}`);
         out[ix.name] = "built";
       } catch (e) {
         console.error(`[race1-indexes] ${ix.name}: ${e.message}`);
