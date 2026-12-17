@@ -137,7 +137,6 @@
     "server/connections/proof.js": 3,
     "server/connections/status.js": 1,
     "server/dataHealth/suggestions.js": 1,
-    "server/db/seed.js": 1,
     "server/donors/connections.js": 1,
     "server/donors/donorStatus.js": 1,
     "server/donors/gifts.js": 16,
