@@ -23,3 +23,9 @@ export { agoPhrase } from "../../../shared/homeNote.js";
 export { useMorningEmail } from "./morningEmail";
 export { useStickyTop } from "./stickyRail";
 export { PROFILE_KINDS } from "./profileRefresh";
+// FIX-61: four small parts Home always needs. As chunks of their own they cost no bytes but a wait each: a phone on slow 4G
+// fetches six files at a time, and Home was ready 0.29 s later for them.
+export { SuggestedAskLine } from "../components/SuggestedAskLine";
+export { openRecentChanges } from "../components/RecentChangesDoor";
+export { UNDONE } from "./recentUndo";
+export { reloadMailTypes } from "./mailTypes";

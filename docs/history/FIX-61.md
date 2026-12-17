@@ -25,4 +25,7 @@ the check's own key was.
   and the worst were not "I can't answer that" but confident: the Scholarship Fund question got every fund's total, "between
   July 1 and today" got today's. The readers from before AGENT-6 were still answering. A look that fails stops there.
 - **Home had grown by parts it never draws.** One line on Home pulled in Settings' whole mail screen; one sentence pulled in
-  the scores' working. 7.3 KB off, budget untouched.
+  the scores' working. The panel Ask opens and the Dashboard's funnel came
+  too. A real phone's load went from 264 to 252 KB of JavaScript and 337 to 326 KB in all, budget untouched. **Measure the load, not the
+  build:** the build's own sums said 7.3 KB when a browser saved 3, and the first cut, smaller, was 0.29 s slower than main,
+  because a phone fetches six files at a time and it had made four more small ones. lib/homeInShell.js puts those back in App.
