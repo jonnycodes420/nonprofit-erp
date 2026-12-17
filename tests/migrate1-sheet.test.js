@@ -12,6 +12,7 @@
 //   §6 TYPES-1's generated files (every kind of row mixed): the file's side and Steward's foot with nothing unexplained.
 //   §7 a person erased is erased from the rows the sheet keeps.
 //   §8 an import is in one move only, and undoing one after signing shows.
+//   §9 an import from before its rows were kept, with gifts deleted since, names them as changed.
 //
 // RED WHEN: a reason is dropped from migrationSheet.js groupOf or a row kind from keepRows.js (§1, §3, §6); giftState stops reading
 // the amount (§5); the route's maySign is loosened (§4). Standard scratch stack. Sends nothing.
@@ -125,8 +126,9 @@ async function signing({ O, mig, f }) {
   const pdf = async () => Buffer.from(await (await fetch(`${BASE}${at}/signatures/${signed.body.id}/pdf`, { headers: { Authorization: `Bearer ${O.a}` } })).arrayBuffer());
   const one = await pdf(), raw = one.toString("latin1"), words = [...raw.matchAll(/\[([^\]]*)\] TJ/g)].map(m => [...m[1].matchAll(/<([0-9a-f]+)>/g)].map(h => Buffer.from(h[1], "hex").toString("latin1")).join("")).join("\n"), flat = words.replace(/\s+/g, "");
   const has = t => flat.includes(String(t).replace(/\s+/g, ""));
+  const build = (await api("GET", "/health")).body.buildSha || "not recorded";   // red on staging once: the stamp is a file, not an environment variable
   ok("§4 the PDF has the legal name, both files and their SHA-256", has("Fernhollow Library Friends, Inc.") && f.files.every(x => has(x.name) && has(sha(x.text))), words.slice(0, 300));
-  ok("§4 … the report by name, the total, Not explained, the signer and the build", has(`${f.system} Giving Summary`) && has((f.total / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })) && has("Not explained") && has("$12.34") && has("Odessa Fennimore, Executive Director") && /Steward build \S+/.test(words), words.slice(-500));
+  ok("§4 … the report by name, the total, Not explained, the signer and the build", has(`${f.system} Giving Summary`) && has((f.total / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })) && has("Not explained") && has("$12.34") && has("Odessa Fennimore, Executive Director") && has(`Steward build ${build}.`), [build, words.slice(-500)]);
   const names = (await q(`SELECT name FROM donors WHERE org_id=$1 AND name IS NOT NULL`, [O.id])).map(r => r.name), leaked = names.filter(n => n.includes(" ") && has(n));
   ok("§4 … and no donor's name", !leaked.length, leaked.slice(0, 3));
   ok("§4 its hash is the one the page keeps", sha(one) === now.signatures[0].pdfSha256);
@@ -153,6 +155,22 @@ async function erased({ O }) {
   const r = await require("./helpers").api("POST", `/donors/${d.id}/erase`, O.a, { confirm: "ERASE" });
   const [left] = await q(`SELECT who FROM import_file_rows WHERE org_id=$1 AND n=99999`, [O.id]);
   ok("§7 a person erased is erased from the file's rows", r.status === 200 && left.who === null, [r.status, r.body, left]);
+}
+
+// An import from before Steward kept a file's rows, with gifts deleted since: named as changed, never "Not explained".
+async function before() {
+  const O = await freshOrg("org_migrate1_before"), f = F.donorPerfect();
+  await importFiles(O, f.files);
+  const sug = (await api("GET", "/migrations", O.a)).body.suggestions, mig = (await api("POST", "/migrations", O.a, { system: "donorperfect", importIds: sug[0].imports.map(i => i.id) })).body.id;
+  await q(`DELETE FROM import_file_rows WHERE org_id=$1`, [O.id]);
+  const a = (await api("GET", `/migrations/${mig}`, O.a)).body;
+  ok("§9 an older import, untouched, has nothing unexplained and nothing changed", a.sections.flatMap(x => x.lines).every(l => !l.unexplained) && !part(lineOf(a, "total"), "changed"), lineOf(a, "total"));
+  const gone = await q(`SELECT id, ROUND(amount*100)::int AS c FROM gifts WHERE org_id=$1 AND amount > 0 AND pledge_id IS NULL AND scheduled_on IS NULL AND NOT COALESCE(refunded_in_full, FALSE) AND NOT EXISTS (SELECT 1 FROM gifts r WHERE r.refund_of=gifts.id) ORDER BY id LIMIT 3`, [O.id]);
+  for (const g of gone) await api("DELETE", `/gifts/${g.id}`, O.a);
+  const b = (await api("GET", `/migrations/${mig}`, O.a)).body, t = lineOf(b, "total"), cents = gone.reduce((n, g) => n + g.c, 0);
+  ok("§9 three gifts deleted are Changed in Steward since the import, to the cent", part(t, "changed") === cents && t.unexplained === 0 && part(lineOf(b, "gifts"), "changed") === 3 && !lineOf(b, "gifts").unexplained, [cents, t, lineOf(b, "gifts")]);
+  const open = await rowsOf(O, { key: "migration-money", params: { migration: mig, line: "total", part: "changed" } });
+  ok("§9 … and it opens a row that says so", open.body.rows.length === 1 && Math.round(open.body.rows[0].amount * 100) === cents && /3 of the gifts this import brought in are no longer in Steward/.test(open.body.rows[0].detail), open.body.rows);
 }
 
 async function types1() {
@@ -191,6 +209,7 @@ async function types1() {
   await system("bloomerang");
   await signing(dp);
   await erased(dp);
+  await before();
   await types1();
   summary();
   await closeDb(); process.exit(process.exitCode || 0);

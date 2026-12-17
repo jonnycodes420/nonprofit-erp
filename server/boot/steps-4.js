@@ -1034,7 +1034,7 @@ require("../../routes/give").mount({
 });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 803
-require("../../routes/crm").mount({
+require("../../routes/crm").mount({ buildSha: BUILD_SHA,
   sendStaffWrittenEmail, orgSendClock,   // AUTO-1: the one sender, and the org's clock for the send window
   openAdminTask,   // WIRE-1: a peer-to-peer page waiting for approval is a task for an admin
   registerDraftSender: fn => { _sendDraft = fn; __share({ _sendDraft }); },
