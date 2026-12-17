@@ -432,10 +432,12 @@ async function shrink(seq, today) {
     ok(`§3a ${n} gifts in one day, the second refunded in full: the first can still be deleted, and the draft ${n === 2 ? "goes with it" : "thanks for the third"}`,
       before && before.gift_id === ids[0] && before.also_gift_ids.length === n - 1 && st === 200 && left === n - 1 && del.status === 200
         && (n === 2 ? !after : after && after.gift_id === ids[2] && !after.also_gift_ids.length), { before, st, left, del: del.status, after });
+  }
   // FIX-61: seed 803447600, sequence 18 answered a delete with a 500 (CI run 49908507084). Two gifts of one day
   // share one thank-you draft; Stripe's full refund removed the second gift and left its id on the draft; deleting
   // the first then moved the draft to a gift that was gone. Which gift a seed picked hung on random ids, so the
-  // case is also written out here. Red on main: the delete answers 500.
+  // case is also written out here. Red before #785: the delete answers 500. Still red after it: the refunded gift's id
+  // stays on the draft, and a full refund of the draft's own gift takes the other gift's thank-you with it.
   {
     const o = await makeOrg(today), donor = `d_${o.org}_4`, day = civilPlusDays(-40);
     const add = async amount => (await api("POST", `/donors/${donor}/gifts`, o.tok, { amount, date: day, confirmFarOutside: true })).body;

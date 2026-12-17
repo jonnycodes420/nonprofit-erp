@@ -178,7 +178,7 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
                       ? <div data-testid="ask-choose" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           <div style={{ fontSize: 15, color: T.ink, lineHeight: 1.55 }}>{a.sentence}</div>
                           {(a.candidates || []).map(c => (
-                            <button key={c.donorId} type="button" data-testid="ask-candidate" disabled={busy || !isLast} onClick={() => ask({ text: c.name, go: c.go })}
+                            <button key={c.donorId} type="button" data-testid="ask-candidate" disabled={busy || !isLast} title={busy ? "Wait for this answer first" : !isLast ? "You have already chosen here" : undefined} onClick={() => ask({ text: c.name, go: c.go })}
                               style={{ ...CHIP, borderRadius: 10, display: "flex", flexDirection: "column", gap: 2 }}>
                               <span style={{ fontWeight: 700, color: T.ink }}>{c.name}</span>
                               <span style={{ fontSize: 12.5, fontWeight: 500, color: T.ink3 }}>
@@ -211,7 +211,7 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
               style={{ display: "flex", gap: 8 }}>
               <input aria-label="Ask a follow-up" data-testid="ask-chat-input" value={text} onChange={e => setText(e.target.value)}
                 placeholder={mode === "thread" ? "Ask about this in your own words" : mode === "why" ? "Or ask why in your own words" : "Or ask your own question"} style={INPUT} />
-              <button type="submit" disabled={busy || !text.trim()} style={{ ...BTN, opacity: busy || !text.trim() ? 0.5 : 1 }}>Ask</button>
+              <button type="submit" disabled={busy || !text.trim()} title={busy ? "Wait for this answer first" : !text.trim() ? "Type a question first" : undefined} style={{ ...BTN, opacity: busy || !text.trim() ? 0.5 : 1 }}>Ask</button>
             </form>
           ) : <div data-testid="ask-chat-off" style={{ fontSize: 13, color: T.ink3 }}>{turns.length ? "Follow-up questions return when AI is on." : "Questions in your own words return when AI is on."}</div>}
           {!scope && turns.length > 0 && mode === "thread" && <div style={{ display: "flex", gap: 12 }}>
