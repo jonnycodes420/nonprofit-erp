@@ -676,7 +676,7 @@ export function RosterModeView({ isReadOnly, narrow }) {
       </div>
       {msg && <div role="status" style={{ fontSize: 13, color: T.ink2 }}>{msg}</div>}
       {picked && <div style={{ fontSize: 13, color: T.ink }}>Placing <strong>{picked.name}</strong>. Pick a role. <button style={btnLink} onClick={() => setPicked(null)}>Cancel</button></div>}
-      {!data.shifts.length && <div style={{ ...card, fontSize: 13, color: T.ink3 }}>No shifts this week.</div>}
+      {!data.shifts.length && <div style={{ ...card, fontSize: 13, color: T.ink3 }}>No shifts in this week.</div>}
       {data.shifts.length > 0 && (
         <div style={{ overflowX: "auto", border: "1px solid " + T.bg2, borderRadius: 12, background: T.white }}>
           <table style={{ borderCollapse: "collapse", fontSize: 12.5, minWidth: Math.max(600, 180 + data.shifts.length * 150) }}>
