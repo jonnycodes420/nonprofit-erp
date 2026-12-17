@@ -2295,8 +2295,6 @@
       "asks1-three-asks.test.js",
       "asks2.test.js",
       "atlas-agent-ground.test.js",
-      "atlas-agent-ground.test.js",
-      "atlas-agent-ground.test.js",
       "atlas-eval/agent-cases.js",
       "atlas-eval/agent-run.js",
       "atlas-eval/cases.js",
