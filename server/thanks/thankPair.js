@@ -156,13 +156,17 @@ async function onGiftDelete(db, { orgId, giftId, who, snap, closedThreadIds = []
   const drafts = await db.query(`SELECT * FROM thank_you_drafts WHERE org_id=? AND (gift_id=? OR ? = ANY(COALESCE(also_gift_ids, ARRAY[]::text[]))) AND ${DRAFT_OPEN}`,
     [orgId, giftId, giftId]);
   if (!drafts.length) return { changed: 0, reopened: 0 };
-  const [gone] = await db.query("SELECT donor_id, amount, LEFT(date, 10) AS date FROM gifts WHERE id=? AND org_id=?", [giftId, orgId]);
+  // This gift, and the day's other gifts still on file: also_gift_ids has no foreign key, and a card refund in full or a
+  // lost dispute takes a gift off file without passing here.
+  const onFile = new Map((await db.query("SELECT id, amount, LEFT(date, 10) AS date FROM gifts WHERE org_id=? AND id = ANY(?::text[])",
+    [orgId, [...new Set([giftId, ...drafts.flatMap(d => d.also_gift_ids || [])])]])).map(g => [g.id, g]));
+  const gone = onFile.get(giftId);
   // The thank-you steps this delete closed: the gift's own (closed in this transaction, NOW() is its start) and a journey's.
   const closed = (await db.query(`SELECT id, donor_id, next_step_type, next_step_label, opening_gift_id FROM threads WHERE org_id=? AND close_reason='gift_deleted'
       AND closed_at = NOW() AND (opening_gift_id=? OR id = ANY(?::text[]))`, [orgId, giftId, closedThreadIds])).filter(isThankThread);
   let changed = 0, reopened = 0;
   for (const d of drafts) {
-    const also = (d.also_gift_ids || []).filter(id => id !== giftId);
+    const also = (d.also_gift_ids || []).filter(id => id !== giftId && onFile.has(id));
     if (d.gift_id === giftId && !also.length) continue;
     // A draft names one gift (unique per org): move it only to a gift with no draft of its own. A gift that has one is
     // already thanked by it, so with none free this draft goes with the removed gift, as a lone gift's does.
