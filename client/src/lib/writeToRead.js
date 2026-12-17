@@ -78,6 +78,9 @@ export const WRITE_TO_READ = [
 // fails CI on a write in client/src that announces nothing (lib/changes.js kindsOfWrite
 // answers "other") unless it is named here, with why no figure on any screen shows it.
 export const NO_SCREEN_READS = [
+  // MIGRATE-1: starting or widening a move opens its sheet, a page of its own that reads itself. No gift or person changes.
+  { method: "POST", re: /^\/migrations$/, why: "it goes straight to the new sheet, which reads itself" },
+  { method: "PATCH", re: /^\/migrations\/[^/]+$/, why: "the sheet re-reads itself; no other screen shows a move's files" },
   // BOOKS-1: the QuickBooks card reads itself again after a check or its switch; the list before Sync writes nothing; and a
   // sign-in leaves the app for QuickBooks' own page.
   { method: "POST", re: /^\/qbo\/(morning\/run|sync\/preview)$/, why: "the QuickBooks card re-reads itself; the list before Sync writes nothing" },

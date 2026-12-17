@@ -315,6 +315,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
 
   const people = new Map();   // key → the record
   const byId = new Map(), byEmail = new Map(), byName = new Map();
+  const rowFacts = new Map();   // MIGRATE-1
   const gifts = [], pledges = [], aside = [], totals = [], flags = [], totalChecks = [];   // IMPORT-10: totals that do not foot
   const refundCands = [], columnCredits = [], rowCredits = [];   // IMPORT-12: settled after every row is read
   const nearMisses = [];
@@ -601,6 +602,9 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const fromTotal = (amt === 0 || (amt == null && isBlank(amtRaw))) && totalOnRow != null && totalOnRow > 0;
       if (fromTotal) amt = totalOnRow;
       tidier.note(t.sheet, b.line, amtRaw, amt);
+      // MIGRATE-1: what this row said beside its amount, kept for the row's ledger line even when the row is set aside
+      rowFacts.set(`${t.sheet}:${b.line}`, { date: dateCol && !isBlank(get(b, "date")) ? dateOf(get(b, "date"), { ...dctx, year: answers.year || null }) || null : null,
+        fund: s(get(b, "fund")) || null, campaign: s(get(b, "campaign")) || null, oldId: s(get(b, "externalId")) || null, personKey: pkey });
       for (const m of moneyCols) { const v = moneyOf(cellOf(t, b, m)); if (v != null) { tableSums[m.index] += cents(v); sinceSubtotal[m.index] += cents(v); } }
       if (amt == null) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: isBlank(amtRaw) ? "no amount on this row" : `the amount "${s(amtRaw)}" is not a number` }); continue; }
       if (amt === 0) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: "the amount is $0", cents: 0 }); continue; }
@@ -996,7 +1000,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       columns: t.cols.map(c => ({ index: c.index, header: c.header, role: c.role, roleLabel: c.role ? ROLE_LABELS[c.role] : null, by: c.by,
         reason: c.disposition === "skipped" ? c.skipReason : c.reason, disposition: c.disposition, links: !!c.links, sample: c.profile.sample })),
       refused: t.refused })),
-    refused, amountColumnCents: giftTables.length ? amountColumnCents : null, emailOnlyNoAmount: [...aside.filter(a => a.emailOnly), ...emailOnlyUsed].filter(r => r.cents == null).length, people: peopleList, gifts, pledges, aside, refunds, softCredits: soft.credits, totals, flags, notes, questions, help, nearMisses, totalOfChecks, totalChecks, checkLine: checkHeadline(usable.reduce((a, t) => a + (t.readCount || 0), 0), totalChecks), peopleSheetGifts, merged, rowAccount, rowLedger, commsLines, prefNotes, mergedLines, countLines: null, householdGroups: [...householdGroups].map(([k, g]) => ({ key: k, ...g })), householdLine,
+    refused, amountColumnCents: giftTables.length ? amountColumnCents : null, emailOnlyNoAmount: [...aside.filter(a => a.emailOnly), ...emailOnlyUsed].filter(r => r.cents == null).length, people: peopleList, gifts, pledges, aside, refunds, softCredits: soft.credits, totals, flags, notes, questions, help, nearMisses, totalOfChecks, totalChecks, checkLine: checkHeadline(usable.reduce((a, t) => a + (t.readCount || 0), 0), totalChecks), peopleSheetGifts, merged, rowAccount, rowLedger, rowFacts, commsLines, prefNotes, mergedLines, countLines: null, householdGroups: [...householdGroups].map(([k, g]) => ({ key: k, ...g })), householdLine,
     nearDuplicates: nearDupes, noteRows, namesCleaned, giftsDeposited: answers.giftsDeposited === "no" ? "no" : "yes",
     addressExample: (() => { const p = peopleList.find(x => x.addressFrom); return p ? { from: p.addressFrom, address: p.address, address2: p.address2, city: p.city, state: p.state, zip: p.zip } : null; })(),
     columns: columnList, columnAccount, keptHeaders: [...keptHeaders.values()], notesSheets, figureChecks, sheetKindRefused,

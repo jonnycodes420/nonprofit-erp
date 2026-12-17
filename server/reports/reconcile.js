@@ -527,4 +527,4 @@ function scheduleRecheck(orgId) {
   pendingOrgs.set(orgId, t);
 }
 
-module.exports = { ACTOR, CHECKABLE, NOT_CHECKABLE, checkSheet, checkAndStore, stored, recheckOrg, scheduleRecheck, reportPeople, peopleColumns, nameKey, money, periodLabel };
+module.exports = { ACTOR, CHECKABLE, NOT_CHECKABLE, checkSheet, checkAndStore, stored, recheckOrg, scheduleRecheck, loadSheet, matchPeople, reportPeople, peopleColumns, nameKey, money, periodLabel };

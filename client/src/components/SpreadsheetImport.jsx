@@ -8,6 +8,7 @@
 // read with its row number. It asks only what it truly cannot tell (when, a
 // blank "paid?" cell, a column it cannot name, which of two people). One
 // Import button; Undo removes the whole file.
+import { fileHashes } from "../lib/fileHash";   // MIGRATE-1
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
@@ -305,7 +306,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
     setBusy("commit"); setMsg(""); setFailed(null);
     const importId = previewRun;
     // the assistant's proposals from the preview go with it, so the write is this plan
-    const payload = { importId, background: true, preview: previewChoice.on || undefined, fileName: file.name, sheets, answers: { ...answers, suggestedDate }, overrides: { ...((u && u.modelOverrides) || {}), ...overrides },
+    const payload = { importId, background: true, preview: previewChoice.on || undefined, fileName: file.name, files: await fileHashes(file), sheets, answers: { ...answers, suggestedDate }, overrides: { ...((u && u.modelOverrides) || {}), ...overrides },
       // HARDEN-1: the org this preview was read for; the server refuses the write if the session moved
       previewOrgId: (u && u.org && u.org.id) || undefined };
     try {

@@ -39,7 +39,7 @@ function rowsError(e) {
 // the Dashboard's root retained a `transform` from `.fade-in`'s fill-mode,
 // which made it the containing block for every position:fixed descendant and
 // dropped this panel at the vertical middle of the whole tall page.
-const UNITS = { months: "months", days: "days", points: "points", hours: "hours", views: "views" };
+const UNITS = { months: "months", days: "days", points: "points", hours: "hours", views: "views", gifts: "gifts", donors: "donors" };   // MIGRATE-1: gifts and donors
 // ENGAGE-1: points carry up to two decimals (a touch fades with age); months
 // and days are whole.
 // REPORTS-3: so do HOURS. A volunteer shift is recorded to the quarter hour,
@@ -52,7 +52,7 @@ const UNITS = { months: "months", days: "days", points: "points", hours: "hours"
 const UNIT_DECIMALS = new Set(["points", "hours", "days"]);
 const unitAmount = (v, unit) => UNIT_DECIMALS.has(unit)
   ? `${Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${unit}`
-  : `${Math.round(v)} ${unit}`;
+  : `${Math.round(v)} ${Math.round(v) === 1 && (unit === "gifts" || unit === "donors") ? unit.slice(0, -1) : unit}`;
 const PAGE_SIZE = 50;
 const qs = params => Object.entries(params || {})
   .filter(([, v]) => v !== undefined && v !== null && v !== "")
