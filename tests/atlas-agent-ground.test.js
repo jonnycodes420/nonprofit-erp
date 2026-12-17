@@ -335,7 +335,9 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     await q("UPDATE donors SET assigned_to='u_agent_staff' WHERE org_id=$1 AND id=$2", [FX.ORG, mw]); await q("UPDATE users SET sees='assigned' WHERE id='u_agent_staff'");
     const st = await login(FX.STAFF), mine = await ask(st, Q, [person(mw), story([mw])]), other = await ask(st, "Why did Anders Halvorsen stop?", [story()]);
     ok(clean(mine) && mine.line.startsWith(CAN) && mine.line.includes("gave $1,800 from ") && mine.line.includes("against $2,400 from ") && mine.a.people.length === 1, "an officer with a portfolio: their own person", mine.line);
-    ok(!/600/.test(JSON.stringify(other.req)), "and not someone outside it", other.line);
+    // Their $600, in words or in cents, anywhere in the answer but its random ids and its time: "vm_600c…" is not their giving.
+    const theirs = r => JSON.stringify(r, (k, v) => (["id", "requestId", "at"].includes(k) ? undefined : v));
+    ok(!/600/.test(theirs(other.req)), "and not someone outside it", theirs(other.req));
     await q("UPDATE donors SET assigned_to=NULL WHERE org_id=$1 AND id=$2", [FX.ORG, mw]); await q("UPDATE users SET sees='everyone' WHERE id='u_agent_staff'");
 
     const WP = require("../server/atlas/agent/whyPerson"), names = (text, ...ns) => WP.namedIn(ns.map(name => ({ name })), WP.nameTokens(text)).map(x => x.person.name);
