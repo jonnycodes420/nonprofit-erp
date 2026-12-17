@@ -749,6 +749,7 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
   }
   const giftIdForTimeline = giftWritten && giftWritten.gift ? giftWritten.gift.id : null;
 
+  const out = await require("../effects/planEffects").oneMove(orgId, req.params.id, async () => {   // FIX-62: the close and what it moved, one turn
   const out = await withTransaction(async (client) => {
     const intId = newId("int");
     await runTx(client,
@@ -791,6 +792,18 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
     }
     return { interactionId: intId, closedThreadId: closedRows[0]?.id || null, closedIds: closedRows.map(r => r.id), openedId: step && !carried && thread ? thread.id : null, thread };
   });
+  // BUILD-99 Part 3 — A PLAN STEP IS DONE WHEN ITS THREAD CLOSES, and the next
+  // one opens. Called AFTER the transaction, so the plan reads the thread rows
+  // this conversation actually committed. It is idempotent and self-healing: if
+  // the officer's own next step already took the donor's one open thread slot,
+  // the plan's next step stays PENDING and the next close advances it — which is
+  // what makes this work with no background tick (production has none).
+  // UNDO-1 item 4: what the log closed and opened is recorded, and the plan's move with it (touchUndo.js).
+  await require("./touchUndo").afterTouch({ query, run, actor, advanceCultivationPlan, today: date }, req,
+    { donorId: req.params.id, interactionId: out.interactionId, closedIds: out.closedIds, openedId: out.openedId,
+      closeTaskId: !nsSkipped && typeof req.body?.closeTaskId === "string" ? req.body.closeTaskId : null, kindLabel: ({ letter: "handwritten note", other: "touch", gift_sent: "gift" })[touch.interactionType] || touch.interactionType || "touch" });
+  return out;
+  });
 
   calcWealthScore(req.params.id, orgId).catch(e => console.error("score recalc:", e.message));
   // JOURNEYS-4 — a call or meeting logged on the Thread closes its step's task
@@ -807,16 +820,6 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
     req.audit.entity("interaction", out.interactionId);
     req.audit.after(logged ? { ...logged, next_step: step ? { label: step.label, due: step.due } : "skipped" } : null);
   }
-  // BUILD-99 Part 3 — A PLAN STEP IS DONE WHEN ITS THREAD CLOSES, and the next
-  // one opens. Called AFTER the transaction, so the plan reads the thread rows
-  // this conversation actually committed. It is idempotent and self-healing: if
-  // the officer's own next step already took the donor's one open thread slot,
-  // the plan's next step stays PENDING and the next close advances it — which is
-  // what makes this work with no background tick (production has none).
-  // UNDO-1 item 4: what the log closed and opened is recorded, and the plan's move with it (touchUndo.js).
-  await require("./touchUndo").afterTouch({ query, run, actor, advanceCultivationPlan, today: date }, req,
-    { donorId: req.params.id, interactionId: out.interactionId, closedIds: out.closedIds, openedId: out.openedId,
-      closeTaskId: !nsSkipped && typeof req.body?.closeTaskId === "string" ? req.body.closeTaskId : null, kindLabel: ({ letter: "handwritten note", other: "touch", gift_sent: "gift" })[touch.interactionType] || touch.interactionType || "touch" });
   // A.1 — the gift the conversation carried, named in the response so the
   // screen can say what it recorded instead of the user going to look.
   const giftOut = giftWritten && giftWritten.gift

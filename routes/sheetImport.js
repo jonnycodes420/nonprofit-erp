@@ -475,6 +475,7 @@ async function saveMappingAfter(orgId, body, who) {
   const fresh = Rm.mappingFromOverrides(body.sheets, body.overrides);
   const prior = body.answers && body.answers.savedMapping === "off" ? null : await savedMappingFor(orgId, body, Rm);
   const mapping = { ...((prior && prior.mapping) || {}), ...fresh };
+  await require("../server/shared/raceHold").at(`import-mapping:${orgId}`);
   if (!Object.keys(fresh).length) {
     if (prior) await run("UPDATE import_shape_mappings SET times_used = times_used + 1, last_used_at = NOW() WHERE id=? AND org_id=?", [prior.id, orgId]);
     return;
@@ -1291,11 +1292,14 @@ async function runJob(req, body, importId, who) {
       .catch(e => console.error("[sheet-import] totals due:", e.message));
     // LIST-2: the tables the next screen reads, before she sees "done" (guarded, never blocks)
     await require("../middleware/analyzeAfterImport").analyzeAfterImportGuarded("sheet-import");
-    await finishJob(importId, "done", { status: out.status, body: out.body });
+    // FIX-62: her column answers are saved before it says done, or the next file could ask them again.
     await saveMappingAfter(orgId, body, who).catch(e => console.error("[sheet-import] saved mapping:", e.message));
-    // after the commit, outside it: the one after-change step for everyone touched
+    // after the commit, outside it: the one after-change step for everyone touched. FIX-62: written before it says done,
+    // or a restart between the two lost the step, and the lists read Lapsing and On track from before the file (ledger2).
     await require("../server/effects/afterChange").afterChange(orgId, out.touched, { door: "sheet_import", history: true })
       .catch(e => console.error("[sheet-import] after change:", e.message));
+    await require("../server/shared/raceHold").at(`import-done:${orgId}`);
+    await finishJob(importId, "done", { status: out.status, body: out.body });
   } catch (e) {
     if (e && e.refused) { await finishJob(importId, "failed", e.refused, e.refused.body.message); return; }
     console.error("[sheet-import] job failed, rolled back:", importId, e && (e.stack || e.message));

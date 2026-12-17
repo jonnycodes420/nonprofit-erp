@@ -44,12 +44,6 @@
    "until": "2026-12-21"
   },
   {
-   "suite": "ledger2-money-figures",
-   "cause": "One money-figure assertion red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
    "suite": "flows8",
    "cause": "One assertion red once; the log expired before it could be read (1 retry-only pass in the 14 days to Dec 7)",
    "added": "2026-12-07",
@@ -80,20 +74,8 @@
    "until": "2026-12-21"
   },
   {
-   "suite": "fix55-import-reads",
-   "cause": "Section 7's saved column answer read not_found right after it was saved: the save or its read races (1 retry-only pass in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
    "suite": "race1-concurrency",
    "cause": "Real product race: ten ticks of one yearly task at once, two answered 500 'advisory lock task-repeat not free after 60000 ms' (personLock.js); one holder kept the lock for 60 s (1 retry-only pass in the 14 days to Dec 7)",
-   "added": "2026-12-07",
-   "until": "2026-12-21"
-  },
-  {
-   "suite": "undo1-effects",
-   "cause": "Reopening step one left it done and opened a new thread: the first tick's queued journey advance probably landed after the un-tick (effects out of order) (1 retry-only pass in the 14 days to Dec 7)",
    "added": "2026-12-07",
    "until": "2026-12-21"
   },

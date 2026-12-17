@@ -15,6 +15,14 @@
 const { query: dbQuery, run: dbRun } = require("../../db");
 const WE = require("./writeEffects");
 
+// FIX-62 · ONE MOVE AT A TIME. Closing a step and recording what that moved is
+// one turn for the person, and so is putting the journey back and reopening the
+// step. Between the two halves anything else that advances the person's journeys
+// (a journey applied, a trigger, another tab) saw a closed step: it moved the
+// journey itself, recorded nothing, and the reopen then left step one done with
+// step two's Thread open. The lock is the journey's own, and re-entrant.
+const oneMove = (orgId, donorId, fn) => donorId ? require("../shared/personLock").withPersonLock("journey", orgId, donorId, fn) : fn();
+
 async function snapshot(orgId, donorId) {
   const plans = await dbQuery("SELECT id, status, closed_at FROM cultivation_plans WHERE org_id=? AND donor_id=?", [orgId, donorId]);
   const steps = plans.length ? await dbQuery(
@@ -27,6 +35,7 @@ async function snapshot(orgId, donorId) {
 // ({ orgId, kind, id, donorId, who }); `causeThreadId` the step that closed.
 async function advanceWithEffects(advance, parent, causeThreadId, opts = {}) {
   const { orgId, donorId } = parent;
+  await require("../shared/raceHold").at(`journey-close:${donorId}`);
   const before = await snapshot(orgId, donorId);
   const out = await advance(orgId, donorId, opts);
   if (!before.plans.size) return out;
@@ -82,6 +91,7 @@ async function reverseForThread(db, orgId, threadId, who) {
   const out = await WE.reverse(D, orgId, { causeThreadId: threadId }, who,
     { kinds: ["plan_advanced", "journey_completed", "step_opened"], reason: "the step was reopened" });
   await retireReopened(D, orgId, out);
+  await require("../shared/raceHold").at(`journey-reopen:${threadId}`);
   return out;
 }
 
@@ -93,4 +103,4 @@ async function reverseForParent(db, orgId, parentKind, parentId, who) {
   return out;
 }
 
-module.exports = { advanceWithEffects, reverseForThread, reverseForParent, retireReopened, snapshot };
+module.exports = { oneMove, advanceWithEffects, reverseForThread, reverseForParent, retireReopened, snapshot };
