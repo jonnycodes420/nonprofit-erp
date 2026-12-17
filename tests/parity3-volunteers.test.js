@@ -42,6 +42,7 @@
 //   BASE=http://localhost:5601 node tests/parity3-volunteers.test.js
 const bcrypt = require("bcryptjs");
 const { ok, summary, q, closeDb, login, api, civilToday, civilPlusDays } = require("./helpers");
+const { until } = require("./lib/raceHold");
 
 const ORG = "org_par3v";
 const ADMIN = "admin@par3v.local";
@@ -256,8 +257,8 @@ const T = civilToday();
   const ed = await api("PATCH", `/volunteer-shifts/${vsId}`, tok, { date: civilPlusDays(-4), hours: "3.5", role: "Driving" });
   const [vrow] = await q(`SELECT date::text AS date, hours::float AS hours, role FROM volunteer_shifts WHERE id=$1`, [vsId]);
   ok("§5 (12) a logged shift's hours, date and role change", ed.status === 200 && vrow.hours === 3.5 && vrow.date === civilPlusDays(-4) && vrow.role === "Driving", { status: ed.status, vrow });
-  let aud = null;   // the audit trail writes as the response finishes; give it a moment
-  for (let i = 0; i < 20 && !aud; i++) { [aud] = await q(`SELECT * FROM fin_audit_log WHERE org_id=$1 AND changes::text LIKE '%Driving%' ORDER BY created_at DESC LIMIT 1`, [ORG]); if (!aud) await new Promise(r => setTimeout(r, 150)); }
+  let aud = null;   // the audit row is written as the response finishes. FIX-62: waited for; this gave up after 3 s
+  await until(async () => !!([aud] = await q(`SELECT * FROM fin_audit_log WHERE org_id=$1 AND changes::text LIKE '%Driving%' ORDER BY created_at DESC LIMIT 1`, [ORG])) && !!aud, 30000);
   ok("§5 …and the audit row holds the before and the after", !!aud && /Sorting/.test(JSON.stringify(aud)) && /Driving/.test(JSON.stringify(aud)), aud ? Object.keys(aud) : null);
 
   // 24 · Scheduled shifts on the profile, ahead and behind.

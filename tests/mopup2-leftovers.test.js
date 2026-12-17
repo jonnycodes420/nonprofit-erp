@@ -14,6 +14,7 @@
 "use strict";
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, BASE } = require("./helpers");
+const { until } = require("./lib/raceHold");   // FIX-62: the audit row is written as the response finishes, so a suite waits for it
 const { testNow } = require("./clock");
 const orgTime = require("../shared/numbers/orgTime");
 
@@ -150,13 +151,13 @@ async function person(name, kind = "individual") {
     ok("§4 taking the people with gifts needs the confirm to have named how many: 4 is refused, nobody moves",
        wrong.status === 409 && wrong.body.error === "with_gifts_changed" && (await alive()) === 50, wrong.body);
 
-    const t0 = (await q("SELECT NOW() AS t"))[0].t;
     const del = await api("POST", "/donors/bulk-delete", tok, { ids, count: 50, withGifts: "skip", withGiftsCount: 5 });
     const leftIds = (await q(`SELECT id FROM donors WHERE org_id=$1 AND id = ANY($2) AND deleted_at IS NULL`, [ORG, ids])).map(r => r.id).sort();
     ok("§4 Move to trash moves the 45 without gifts in one batch and leaves the 5 with gifts",
        del.status === 200 && del.body.deleted === 45 && del.body.skippedWithGifts === 5 && (del.body.undoIds || []).length === 45
        && JSON.stringify(leftIds) === JSON.stringify([...givers].sort()), { status: del.status, body: { ...del.body, undoIds: (del.body.undoIds || []).length }, left: leftIds.length });
-    const audits = (await q(`SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND created_at >= $2`, [ORG, t0]))[0].n;
+    let audits = 0;
+    await until(async () => (audits = (await q(`SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND request_path='/donors/bulk-delete' AND status_code < 300`, [ORG]))[0].n) > 0, 30000);
     ok("§4 one audit row for the batch", audits === 1, audits);
     const trash = (await q(`SELECT COUNT(*)::int AS n FROM deleted_records WHERE org_id=$1 AND record_id = ANY($2) AND restored_at IS NULL`, [ORG, ids]))[0].n;
     ok("§4 the 45 are in the trash", trash === 45, trash);

@@ -55,8 +55,11 @@ function startSink(port = SINK_PORT) {
   const sink = await startSink();
   if (!sink) { console.error(`could not bind :${SINK_PORT}`); process.exit(1); }
   const { state } = sink;
-  const to = addr => state.captured.filter(m => (Array.isArray(m.to) ? m.to : [m.to]).map(x => String(x).toLowerCase()).includes(addr.toLowerCase()));
+  // FIX-62: what left for THIS run's people. The sink also takes a staff email of this org's and anything another
+  // suite's queue sends late, and one of those turned every "nothing was sent" and "exactly two" check red at once.
   const RUN = require("crypto").randomBytes(4).toString("hex");
+  const toPeople = () => state.captured.filter(m => [].concat(m.to, m.cc, m.bcc).some(x => String(x || "").toLowerCase().includes(`-${RUN}@sends2.invalid`)));
+  const to = addr => state.captured.filter(m => (Array.isArray(m.to) ? m.to : [m.to]).map(x => String(x).toLowerCase()).includes(addr.toLowerCase()));
 
   const reg = await fetch(BASE + "/auth/register-org", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ orgName: `Sends Two Lanternfield Commons ${RUN}`, userName: "Odile Marchbank", email: `owner-${RUN}@sends2.local`, password: PASSWORD }) });
@@ -147,7 +150,7 @@ async function many(req, ds) { for (const d of ds) await viaHelper(req, d); }`);
     ok("§1 volunteer drafts: two ids at once are refused, send_list_required", two.status === 409 && two.body.error === "send_list_required", two);
     ok("§1 Send all reviewed without a plan is refused", rv.status === 409 && rv.body.error === "send_list_required", rv);
     ok("§1 reconnect to two people without a plan is refused", rc.status === 409 && rc.body.error === "send_list_required", rc);
-    ok("§1 …and nothing reached the sink", state.captured.length === 0, state.captured.length);
+    ok("§1 …and nothing reached the sink", toPeople().length === 0, toPeople().length);
   }
 
   // ── §2 a plan sends exactly its list ─────────────────────────────────────
@@ -161,12 +164,12 @@ async function many(req, ds) { for (const d of ds) await viaHelper(req, d); }`);
     ok("§2 it reads \"Send 3 reminders? To Ana Ruiz, Ben Cho and Corin Ashdown. Each goes now.\"",
       /^Send 3 reminders\? To [A-Z][a-z]+ [A-Z][a-z]+, [A-Z][a-z]+ [A-Z][a-z]+ and [A-Z][a-z]+ [A-Z][a-z]+\. Each goes now\.$/.test(b.sentence || "")
       && b.toLine === b.sentence.replace(/^Send 3 reminders\? /, "") && b.noun[1] === "reminders", b.sentence);
-    ok("§2 building a plan sends nothing", (await settle(), state.captured.length === 0), state.captured.length);
+    ok("§2 building a plan sends nothing", (await settle(), toPeople().length === 0), toPeople().length);
 
     const byB = await api("POST", `/send-plans/${b.planId}/commit`, tokB, {});
     await settle();
     ok("§2 another person's commit is refused and names who prepared it", byB.status === 403 && /Odile Marchbank prepared this list/.test(byB.body.sentence || ""), byB.body);
-    ok("§2 …and sends nothing", state.captured.length === 0, state.captured.length);
+    ok("§2 …and sends nothing", toPeople().length === 0, toPeople().length);
 
     // Ben's reminder is edited after she looked: it is skipped and named.
     const ben = reminders.find(d => d.name === "Ben Cho");
@@ -177,21 +180,21 @@ async function many(req, ds) { for (const d of ds) await viaHelper(req, d); }`);
     ok("§2 the changed one is skipped and named", (c.body.skipped || []).length === 1 && c.body.skipped[0].name === "Ben Cho"
       && /Ben Cho/.test(c.body.message || ""), c.body);
     ok("§2 exactly Ana and Corin reached the sink, once each", to(people.Ana.email).length === 1 && to(people.Corin.email).length === 1
-      && to(people.Ben.email).length === 0 && state.captured.length === 2, state.captured.map(m => m.to));
+      && to(people.Ben.email).length === 0 && toPeople().length === 2, toPeople().map(m => m.to));
     const conf = await q(`SELECT plan_id FROM send_confirms WHERE org_id = $1`, [ORG]);
     ok("§2 each confirm carries the plan's id", conf.length === 2 && conf.every(r => r.plan_id === b.planId), conf);
 
     state.captured.length = 0;
     const again = await api("POST", `/send-plans/${b.planId}/commit`, tokA, {});
     await settle();
-    ok("§2 a second press sends nothing twice", again.status === 409 && again.body.error === "already_sent" && state.captured.length === 0, again.body);
+    ok("§2 a second press sends nothing twice", again.status === 409 && again.body.error === "already_sent" && toPeople().length === 0, again.body);
 
     const p2 = (await api("POST", "/send-plans", tokA, { kind: "volunteer", ids: [ben.id] })).body;
     await q(`UPDATE send_plans SET created_at = NOW() - INTERVAL '11 minutes' WHERE id = $1`, [p2.planId]);
     const old = await api("POST", `/send-plans/${p2.planId}/commit`, tokA, {});
     await settle();
     ok("§2 a plan older than 10 minutes is refused: look again", old.status === 410 && /more than 10 minutes/.test(old.body.sentence || "")
-      && state.captured.length === 0, old.body);
+      && toPeople().length === 0, old.body);
   }
 
   // ── §3 a reminder is only a reminder while its shift is tomorrow ─────────
@@ -211,7 +214,7 @@ async function many(req, ds) { for (const d of ds) await viaHelper(req, d); }`);
     await settle();
     ok("§3 asked for by id, yesterday's reminder is refused with why", byId.status === 409 && byId.body.error === "out_of_date"
       && byId.body.sentence === `Ana's shift was ${shortDate(yesterday)}, so this reminder is out of date.`, byId.body);
-    ok("§3 …and nothing reached the sink", state.captured.length === 0, state.captured.length);
+    ok("§3 …and nothing reached the sink", toPeople().length === 0, toPeople().length);
     // The sweep sets a waiting one aside.
     const stale2 = `md_s2_stale2_${RUN}`;
     const delphine = await signup("Delphine", `vsl_s2y_${RUN}`);
