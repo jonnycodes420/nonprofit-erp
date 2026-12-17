@@ -9,12 +9,15 @@
 "use strict";
 const HOLDERS = [];
 const register = h => { HOLDERS.push(h); };
+let loaded = false;   // every product's readers, as signalSources.js loads them: the first question asks them all
+function load() { if (!loaded) { loaded = true; require("../boot/signalReaders"); } }
 
 async function pointing(query, orgId, giftIds) {
+  load();
   const out = {};
   for (const h of HOLDERS) out[h.kind] = [...(out[h.kind] || []), ...(giftIds.length ? await h.pointing(query, orgId, giftIds) : [])];
   return out;
 }
-async function letGo(x, orgId, giftIds) { for (const h of HOLDERS) await h.letGo(x, orgId, giftIds); }
+async function letGo(x, orgId, giftIds) { load(); for (const h of HOLDERS) await h.letGo(x, orgId, giftIds); }
 
 module.exports = { register, pointing, letGo };
