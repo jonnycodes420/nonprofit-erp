@@ -11,3 +11,11 @@
 7. **Roles had three lists.** Setup said "Reports only" for a viewer, and the owner pickers printed the stored word ("admin", "member"). The records count was already one function: 99, 100 and 105 were three moments of an org the fleet was writing to.
 
 **Not found.** Why one save showed two audit rows: every gift on file has one. The test holds it at one.
+
+## HONEST-16b, the same night
+
+The staging walk added one name three times with no email. The form asked each time, but Data health listed nothing: a
+letter apart ("Jon", "John") was offered on the name alone, and the same name exactly was not, because `nearNames.js`
+answers null when two names are equal. `judgePair` now treats the same name as the plainest name-only pair: low
+confidence, never when two emails, phones or addresses say two people. The first fleet test missed it because its three
+records shared an email.
