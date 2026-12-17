@@ -9,6 +9,7 @@
 // the public list not reading it; a key dropped from the list; a source added to setup that isn't live.
 "use strict";
 const fs = require("fs"), path = require("path");
+const { q } = require("../helpers");
 const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
 const listIn = (f, name) => { const m = read(f).match(new RegExp(`const ${name} ?= ?\\[([^\\]]*)\\]`)); return m ? [...m[1].matchAll(/"([a-z]+)"/g)].map(x => x[1]) : []; };
 
@@ -54,6 +55,11 @@ module.exports = async function onTheList({ ok, api, o }) {
   ok("§10 the giving sources offer none that isn't proven", src.length > 0 && src.every(p => p.mode === "file" || !p.available || L.isLive(p.key)), src.map(p => [p.key, p.available]));
   const setup = listIn("client/src/pages/setup/StepsConnect.jsx", "API_ORDER"), tiles = listIn("client/src/components/settings/GivingSourcesManager.jsx", "DIRECT_ORDER");
   ok("§10 onboarding and Connections name only sources on the list, and onboarding offers Square", setup.length > 3 && tiles.length > 3 && setup.includes("square") && [...setup, ...tiles].every(k => L.isLive(k) || off.includes(k)), { setup, tiles });
+  // "How you take gifts": QuickBooks is picked by an organization it isn't switched on for. The plan names it with no Connect.
+  const made = (await api("POST", "/setup/runs", o.tok, { files: [{ name: "people.csv", text: "First Name,Last Name,Email\nOna,Bright,ona@list-fixture.org\n" }], tools: ["givebutter", "quickbooks"] })).body || {};
+  const said = ((made.plan || {}).prepared || []).filter(p => p.step === "connections").map(p => p.sentence);
+  ok("§10 setup's plan offers Givebutter and says QuickBooks isn't available for them yet", said.length === 2 && /^Connections for Givebutter\. /.test(said[0]) && /^QuickBooks isn't available for your organization yet/.test(said[1]), { said, made });
+  for (const t of ["setup_files", "setup_invites", "setup_runs", "agent_runs", "agent_instructions"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o.org || "org_c5_list"]);
   const gets = read("client/src/pages/setup/StepsConnect.jsx");
   ok("§10 no screen names one that isn't proven as a choice in onboarding", off.every(k => !new RegExp(`["'\`]${k}["'\`]`).test(gets + read("client/src/pages/SetupPage.jsx"))), off);
 };

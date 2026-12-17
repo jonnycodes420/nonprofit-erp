@@ -9,7 +9,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1037 | 144 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1038 | 144 |
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 330 | 98 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 301 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 174 | 59 |
@@ -1081,7 +1081,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/jobs/`: bootGate.js, jobAudit.js, jobQueue.js, jobTick.js, wake.js
 - `server/money/`: campaignMatch.js, cents.js, creditTotals.js, creditTypes.js, giftAudit.js, giftAuditFields.js, giftTypeStored.js, historyGifts.js, matchingGifts.js, negativeGift.js, recordGifts.js, takenOut.js
 - `server/numbers/`: cameDue.js, numberCheck.js, screenTotals.js
-- `server/onboard/`: alreadyHeld.js, board.js, dayOne.js, firstPassword.js, firstSession.js, firstWinRoutes.js, guided.js, guidedRoutes.js, jobs.js, opsBoardRoutes.js, routes.js, sampleData.js, setup.js, setupData.js, setupPageRoutes.js, setupRoutes.js, setupSite.js, setupSources.js, signals.js, stages.js, stuck.js
+- `server/onboard/`: alreadyHeld.js, board.js, dayOne.js, firstPassword.js, firstSession.js, firstWinRoutes.js, guided.js, guidedRoutes.js, jobs.js, offered.js, opsBoardRoutes.js, routes.js, sampleData.js, setup.js, setupData.js, setupPageRoutes.js, setupRoutes.js, setupSite.js, setupSources.js, signals.js, stages.js, stuck.js
 - `server/org/`: apiCheck.js, atlasAgent.js, booksSwitch.js, branding.js, data.js, einLine.js, helpers.js, integrations.js, inviteMail.js, invites.js, joinOrg.js, me.js, menu.js, navTurnOn.js, publicPages.js, routes.js, switchOrg.js, teamAccess.js
 - `server/orgs/`: billingOrg.js, liveOrgs.js, orgDemoMigration.js, orgKind.js, orgSummary.js
 - `server/perf/`: capacity.js, connectionBudget.js, holders.js, pageTiming.js, poolSignals.js

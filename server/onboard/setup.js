@@ -215,7 +215,7 @@ function buildQuestions({ siteRead }) {
 
 // Each step its own line with its own tick (FIX-55): `step` is the key Start
 // receives when it is ticked.
-function planSentences({ siteRead, oldReports = [], tools, staff }) {
+function planSentences({ siteRead, oldReports = [], tools, staff, closed = [] }) {
   const auto = [], prepared = [];
   if (siteRead && siteRead.ok) {
     const got = ["mission", "logoUrl", "brandPrimary", "address", "ein", "legalName"].filter(k => siteRead.facts[k]);
@@ -227,8 +227,9 @@ function planSentences({ siteRead, oldReports = [], tools, staff }) {
   auto.push({ step: "templates", sentence: "Write a thank-you email and two variations in your words, as drafts for you to read." });
   auto.push({ step: "journeys", sentence: "Build three journeys, all paused: a new-donor welcome, a gone-quiet note and a card-failed note for monthly donors." });
   if (staff.length) prepared.push({ step: "invites", sentence: `Invitations for ${staff.map(s => s.name).join(", ")}, ready for you to send.` });
-  const conn = [...new Set(tools)].filter(t => TOOL_CARDS[t] && TOOL_CARDS[t].focus);
+  const conn = [...new Set(tools)].filter(t => TOOL_CARDS[t] && TOOL_CARDS[t].focus && !closed.includes(t));
   if (conn.length) prepared.push({ step: "connections", sentence: `Connections for ${conn.map(t => TOOL_CARDS[t].label).join(", ")}. Connecting is your click.` });
+  for (const t of closed) prepared.push({ step: "connections", sentence: require("./offered").closedSentence(TOOL_CARDS[t].label), fixed: true });
   prepared.push({ step: "receipts", sentence: "Your receipt with your legal name, address and EIN. Turning receipts on stays your decision.", fixed: true });
   return { auto, prepared };
 }
@@ -263,7 +264,8 @@ async function planRun(orgId, runId, { call = null } = {}) {
   const users = new Set((await query(`SELECT lower(name) AS n FROM users WHERE org_id=? AND name IS NOT NULL`, [orgId])).map(u => u.n));
   const staff = (siteRead && siteRead.facts.staff ? siteRead.facts.staff.value : []).filter(p => !users.has(p.name.toLowerCase()));
   const questions = buildQuestions({ siteRead });
-  const sentences = planSentences({ siteRead, oldReports, tools, staff });
+  const { closed } = await require("./offered").offered(orgId, tools.filter(t => TOOL_CARDS[t].focus));   // BOOKS-1 item 4
+  const sentences = planSentences({ siteRead, oldReports, tools, staff, closed });
   const plan = { ...sentences, questions: questions.now, later: questions.later, files, tools, staff,
     choosable: CHOOSABLE.filter(k => [...sentences.auto, ...sentences.prepared].some(a => a.step === k && !a.fixed)) };
   const answers = Object.fromEntries(questions.now.map(q => [q.key, q.default]));
@@ -495,8 +497,9 @@ const STEPS = {
   async connections(ctx) {
     const P = ctx.run.plan || {};
     const fromFile = (ctx.run.answers || {}).connect_from_file === "no" ? [] : (P.fileTools || []);
-    const keys = [...new Set([...(P.tools || []), ...fromFile])].filter(t => TOOL_CARDS[t] && TOOL_CARDS[t].focus);
-    return { sentence: keys.length ? `${plural(keys.length, "connection is", "connections are")} ready for your click: ${keys.map(k => TOOL_CARDS[k].label).join(", ")}.` : "No connections to make.", cards: keys };
+    const named = [...new Set([...(P.tools || []), ...fromFile])].filter(t => TOOL_CARDS[t] && TOOL_CARDS[t].focus);
+    const { open: keys, closed } = await require("./offered").offered(ctx.orgId, named);
+    return { sentence: keys.length ? `${plural(keys.length, "connection is", "connections are")} ready for your click: ${keys.map(k => TOOL_CARDS[k].label).join(", ")}.` : "No connections to make.", cards: keys, closed };
   },
 
   async finish(ctx) {
@@ -671,6 +674,7 @@ async function finishReadout(orgId, r, call, today) {
   const inv = await query(`SELECT id, name, title, email FROM setup_invites WHERE org_id=? AND status='prepared' ORDER BY created_at`, [orgId]);
   for (const i of inv) waiting.push({ kind: "invite", id: i.id, sentence: `Send ${i.name}'s invitation${i.title ? ` (${i.title})` : ""}.` });
   for (const c of res("connections").cards || []) waiting.push({ kind: "connection", key: c, sentence: `Connect ${TOOL_CARDS[c].label}.`, focus: TOOL_CARDS[c].focus });
+  for (const c of res("connections").closed || []) waiting.push({ kind: "note", key: c, sentence: require("./offered").closedSentence(TOOL_CARDS[c].label) });
   const [o] = await query(`SELECT ein, legal_name, receipt_address FROM orgs WHERE id=?`, [orgId]);
   if (!o.ein || !o.legal_name || !o.receipt_address) waiting.push({ kind: "receipt", sentence: "Add your legal name, address and EIN so receipts can go out." });
   const dup = await healthDuplicates(call);
