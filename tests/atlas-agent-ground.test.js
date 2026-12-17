@@ -332,8 +332,13 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     // Their $600, in words or in cents, anywhere in the answer but its random ids and its time: "vm_600c…" is not their giving.
     const theirs = r => JSON.stringify(r, (k, v) => (["id", "requestId", "at"].includes(k) ? undefined : v));
     ok(!/600/.test(theirs(other.req)), "and not someone outside it", theirs(other.req));
+    const none = await ask(st, "Why did Barnaby Quillfeather stop?", [story()]), looked = await ask(st, "Why did Anders Halvorsen stop?", [() => find({ filters: [F("name", "contains", "Halvorsen")], limit: 5 }), story()]);
+    const lost3 = [[other, "Anders Halvorsen"], [looked, "Anders Halvorsen"], [none, "Barnaby Quillfeather"], [await ask(st, "Why hasn't Barnaby Quillfeather given this year?", [story()]), "Barnaby Quillfeather"]];
+    ok(lost3.every(([r, n]) => clean(r) && r.line === `Steward can't see why, and finds nobody named ${n} among the people you can open.`), "someone Atlas can't find for her: no cause, and the same words whether they are not hers to see or not on file", lost3.map(([r]) => r.line));
     await q("UPDATE donors SET assigned_to=NULL WHERE org_id=$1 AND id=$2", [FX.ORG, mw]); await q("UPDATE users SET sees='everyone' WHERE id='u_agent_staff'");
 
+    const guess = await ask(tok, "Why was attendance so low?", [story()]);
+    ok(clean(guess) && guess.line.startsWith("Steward can't see why."), "a why answered with nothing looked up: never the model's guess", guess.line);
     const WP = require("../server/atlas/agent/whyPerson"), names = (text, ...ns) => WP.namedIn(ns.map(name => ({ name })), WP.nameTokens(text)).map(x => x.person.name);
     ok(!names("Why is giving to the Scholarship Fund down?", "Scholarship Alumni Circle").length && !names("Why did donors in Lexington stop?", "Lexington Rotary Club").length && !names("Why has June been so slow?", "June Carter").length
       && same(names("Why did Marguerite Whitlock stop?", "Marguerite Whitlock", "Desmond Whitlock"), ["Marguerite Whitlock"]) && same(names("why did hayes' giving drop", "Orla Hayes", "Huey Long"), ["Orla Hayes"])
