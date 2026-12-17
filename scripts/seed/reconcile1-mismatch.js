@@ -40,7 +40,7 @@ const KNOWN_CENTS = BUILDING_GIFTS.reduce((s, c) => s + c, 0) + NEW_PEOPLE.reduc
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const cell = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
 
-async function seedReconcile1(q, ORG) {
+async function seedReconcile1(q, ORG, when = null) {
   const [sheet] = await q(`SELECT id FROM stored_sheets WHERE id=$1 AND org_id=$2`, [SHEET, ORG]);
   if (!sheet) throw new Error("reconcile1 seed: the REPORTS-5 2024 file is not there to replace");
   for (const [name, email] of NEW_PEOPLE) {
@@ -126,6 +126,7 @@ async function seedReconcile1(q, ORG) {
     said = res.sentence;
   }
   console.log(`[seed] reconcile-1: 2024 DonorPerfect file rebuilt from Harborlight's gifts, ${usd(KNOWN_CENTS)} more than Steward (${BUILDING} + 3 people Steward has no record of). Check: ${said}`);
+  if (when) await require("./migrate1-sheet").seedMigrate1(q, ORG, when);   // MIGRATE-1: and the move from DonorPerfect, with its signed sheet
   return { knownCents: KNOWN_CENTS, total, stewardCents };
 }
 

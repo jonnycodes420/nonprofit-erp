@@ -3,6 +3,12 @@
 Read this when you touch file import (CSV, xlsx, workbooks), shape detection, the column mapper, money or date parsing, dedupe on import, exclusions, or export files.
 
 ## Rules
+- **The verification sheet is worked out from the file's own rows (MIGRATE-1).** `import_file_rows` holds every money row
+  of a spreadsheet import as the file said it, written in the import's transaction by `server/imports/migrations/keepRows.js`.
+  `shared/numbers/migrationSheet.js` is the one place a difference is worked out and named: the parts plus Not explained are
+  always the difference. A new reason for setting a row aside needs its group there (`groupOf`), or it reads "Set aside for another reason".
+  What a report counts is hers to say; never choose it to make a total tie. A signed sheet is never updated, only signed again.
+  Salesperson's steps: `docs/migrations/RUNBOOK.md`.
 - **Every row is accounted for (IMPORT-6).** `understand`'s `rowLedger`: rows read = written + set aside, and
   every row set aside is on the preview with its line and reason. A row with only a name is a person. A new
   rule that skips a row adds it to the set-aside list with its reason; `tests/import6.test.js` §1 runs the

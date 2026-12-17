@@ -83,6 +83,7 @@ import * as EventPick from "../../client/src/components/import/EventPick.jsx";  
 import * as ImportedBefore from "../../client/src/components/import/ImportedBefore.jsx";   // IMPORT-10
 import * as FileChoices from "../../client/src/components/import/FileChoices.jsx";   // IMPORT-13
 import * as NewFunds from "../../client/src/components/import/NewFunds.jsx";   // IMPORT-14
+import * as VerificationSheets from "../../client/src/components/import/VerificationSheets.jsx";   // MIGRATE-1
 import * as PeopleQuestions from "../../client/src/components/import/PeopleQuestions.jsx";   // IMPORT-14
 
 import * as driftSection from "../../client/src/components/home/driftSection.jsx";
@@ -180,6 +181,7 @@ export const CASES = [
 
   // ── the import wizard's steps ─────────────────────────────────────────
   ["import/DateQuestions", () => <DateQuestions.MixedDatesQuestion dateConvEvidence={{ convention: "mixed", dayFirstEvidence: 12, monthFirstEvidence: 9, dayFirstExamples: ["25/03/2024"], monthFirstExamples: ["03/25/2024"], slashCells: 40 }} dateConventionChoice={null} setDateConventionChoice={noop}/>, /mixes conventions/],
+  ["import/VerificationSheets", () => <VerificationSheets.VerificationSheets start isReadOnly={false}/>, /Move from DonorPerfect[\s\S]*Signed by Odessa Fennimore, Executive Director, on Dec 10, 2026[\s\S]*transactions\.csv/],
   ["import/fields", () => <div>{fields.plainFieldLabel("email")}</div>, /mail/i],
   ["import/GiftHistoryImport", () => <GiftHistoryImport.GiftHistoryImport donors={[person]} onClose={noop} onImported={noop}/>, /Import Giving History/],
   ["import/ImportDetection", () => <ImportDetection.ImportDetection parsed={{ headers: ["Name", "Amount", "Date"], rows: [["Marisol Quentin", "50", "2026-10-01"]] }} effectiveShape="transaction" shapeDetail={{ shape: "transaction", confidence: "high", reasons: [] }} parseReport={null} setShapeOverride={noop}/>, /We detected: individual gifts/],

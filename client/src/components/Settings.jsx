@@ -54,7 +54,7 @@ import { EmptyTrash } from "./settings/EmptyTrash";
 import { TrashLink, useTrashCount, trashLabel } from "./settings/TrashLink";   // FLOWS-4
 import { DataSectionTop } from "./settings/DataSectionTop";   // FLOWS-4
 import { SavedMappings } from "./settings/SavedMappings";
-import { ImportsHistory } from "./settings/ImportsHistory";
+import { ImportsHistory, VerificationSheets } from "./settings/ImportsHistory";   // MIGRATE-1: the sheets
 import { InboundEmailCard } from "./settings/InboundEmailCard";
 import { GivingSourcesManager } from "./settings/GivingSourcesManager";
 import { BccAddressCard } from "./settings/BccAddressCard";
@@ -564,7 +564,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       </div>}
 
       {/* FIX-1 D — the organisation's own people: staff and board. */}
-      {section==="org"&&<StaffBoardList onNavigate={onNavigate}/>}
+      {section==="org"&&<><StaffBoardList onNavigate={onNavigate}/><VerificationSheets/></>}
       {/* ONBOARD-1 — the same "Set up Steward for me" a new org lands on. */}
       {section==="org"&&isAdmin&&<div data-testid="settings-setup-door" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"18px 24px",marginTop:16,display:"flex",gap:14,alignItems:"center",flexWrap:"wrap"}}>
         <div style={{flex:"1 1 260px"}}>
@@ -858,7 +858,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
 
       {/* ── Your Data ─────────────────────────────────────────────────────── */}
 
-      {section==="imports"&&<ImportsDrop isReadOnly={isReadOnly}><BringInAFile onNavigate={onNavigate} isReadOnly={isReadOnly}/><MoveCard isReadOnly={isReadOnly}/><AddPhotos isReadOnly={isReadOnly}/><ImportsHistory/><SavedMappings isReadOnly={isReadOnly}/><TrashLink isAdmin={isAdmin} onNavigate={onNavigate} lead="People you deleted, with Restore and Empty trash, are in " style={{padding:"4px 4px 12px"}}/></ImportsDrop>}
+      {section==="imports"&&<ImportsDrop isReadOnly={isReadOnly}><BringInAFile onNavigate={onNavigate} isReadOnly={isReadOnly}/><MoveCard isReadOnly={isReadOnly}/><AddPhotos isReadOnly={isReadOnly}/><VerificationSheets start isReadOnly={isReadOnly}/><ImportsHistory/><SavedMappings isReadOnly={isReadOnly}/><TrashLink isAdmin={isAdmin} onNavigate={onNavigate} lead="People you deleted, with Restore and Empty trash, are in " style={{padding:"4px 4px 12px"}}/></ImportsDrop>}
       {section==="trash"&&<EmptyTrash isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
 
       {/* ── Audit log ─────────────────────────────────────────────────────── */}

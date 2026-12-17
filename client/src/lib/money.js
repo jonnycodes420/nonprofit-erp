@@ -94,3 +94,6 @@ export const quietPhrase = days => {
   const m = Math.round(d / 30);
   return m <= 1 ? "a month" : m === 12 ? "a year" : `${m} months`;
 };
+
+// MIGRATE-1: money on a page that says it ties to the cent, so the cents are always there ($750.00).
+export const fmtCents = n => { const v = Number(n) || 0; return `${v < 0 ? "-" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; };

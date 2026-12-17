@@ -4,7 +4,7 @@
 // the file. Every gap is the rows that make it up. Then one of two buttons:
 // "These match, make it live" (recorded with who and when) or "Something's
 // off" (a note to Jonathan). Until then the rows are in no count and no list.
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { useParams } from "react-router-dom";
 import { apiFetch } from "../api";
 import { Figure } from "../components/Figure";
@@ -27,7 +27,14 @@ function Table({ head, rows, testid }) {
   );
 }
 
-export default function ImportVerify() {
+// MIGRATE-1: /migrations/:migrationId is the sheet for a whole move, its own chunk; /imports/:importId/verify is one file.
+const MigrationSheet = lazy(() => import("./MigrationSheet"));
+export default function VerifyPages() {
+  const { migrationId } = useParams();
+  return migrationId ? <Suspense fallback={null}><MigrationSheet /></Suspense> : <ImportVerify />;
+}
+
+function ImportVerify() {
   const { importId } = useParams();
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);

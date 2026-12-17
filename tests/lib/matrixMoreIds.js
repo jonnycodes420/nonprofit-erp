@@ -79,6 +79,10 @@ async function seed(q, o, tag) {
   // under §8 takes nothing of org A's off.
   await ins(q, "stored_sheets", { id: `sht_${o}`, org_id: o, kind: "grant_import", title: `${mark} Sheet`, file_name: `${mark}.csv`,
     content_type: "text/csv", bytes: 10, headers: ["a"], rows: [[`${mark} cell`]], grant_ids: [] });
+  // MIGRATE-1 — a move with its signed sheet: org A can't read, change, sign or download org B's.
+  await ins(q, "migrations", { id: `mig_${o}`, org_id: o, system: "other", name: `${mark} move` });
+  await ins(q, "migration_signatures", { id: `msg_${o}`, org_id: o, migration_id: `mig_${o}`, signer_name: `${mark} signer`, signer_title: "Director",
+    signed_at: new Date(testNow()).toISOString(), sheet: {}, state_key: "x", gift_state: "", pdf: "\\x25504446", pdf_sha256: "x", build_sha: "x" });
   // EMAILS SENT — a sequence step 1, and a journey email that went.
   await ins(q, "sequence_steps", { id: `sqs_${o}`, sequence_id: `sq_${o}`, step_order: 1, delay_days: 0, subject: `${mark} step`, body: `${mark} step body` });
   await ins(q, "milestone_drafts", { id: `mds_${o}`, org_id: o, donor_id: d, milestone_key: "threshold_500", subject: `${mark} sent journey`,
@@ -162,6 +166,7 @@ function resolve(p, n, B) {
     [/^\/grant-reports\//, { id: `grpt_${B}` }],
     [/^\/funders\/:id\//, { id: `d_${B}` }],
     [/^\/sheets\//, { id: `sht_${B}` }],
+    [/^\/migrations\/:id/, { id: `mig_${B}`, sid: `msg_${B}` }],   // MIGRATE-1
     [/^\/sequences\/:id\/steps\/:order/, { order: "1" }],
     [/^\/emails\/journey\//, { draftId: `mds_${B}` }],
     [/^\/capture\/:id\/(?!settled)/, { id: `cap_${B}` }],

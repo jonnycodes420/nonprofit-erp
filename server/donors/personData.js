@@ -120,6 +120,7 @@ async function erasePerson(orgId, donorId) {
                 WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId, ERASED_NAME]);
     await require("../receipts/statementErase").eraseFromStatements({ client, step, orgId, donorId, name: d.name, household: d.household_id, erasedName: ERASED_NAME });   // YEAREND-1
     await step(`UPDATE pledges SET notes=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
+    await require("../erasure/alsoErase").run({ step, orgId, donorId, name: d.name });   // MIGRATE-1: names other products keep
     await step(`UPDATE pos_sales SET buyer_name=NULL, buyer_email=NULL, buyer_phone=NULL WHERE org_id=$1 AND person_id=$2`, [orgId, donorId]);
     await step(`UPDATE payment_recovery_events SET detail=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
     await step(`UPDATE event_attendees SET name=$3, email=NULL, notes=NULL, dietary=NULL, recognition=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId, ERASED_NAME]);

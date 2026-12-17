@@ -109,7 +109,7 @@ const CLOSED_SEGMENTS = new Set(`
   grant-outlines grant-overview grant-reports grant-sends grants groups help history-import home households
   impact impact-metrics impact-updates import-field-mappings import-mappings import-merges import-shapes
   import-values imports insights interactions journey-sends journeys mail-types mailbox major-gifts matching-employers
-  materials me media meetings membership-levels memberships metrics milestone-drafts move network note-reminders
+  materials me media meetings membership-levels memberships metrics migrations milestone-drafts move network note-reminders
   nudges oauth offline-plans old-reports onboard onboarding opportunities org org-form org-summary orgs p2p-off p2p-teams
   peer-fundraisers people perf photos pictures pipeline plan-steps planned-gifts plans pledges portal-audit
   portal-engagement portal-page portal-settings portfolio pos privacy programs proposals prospects qbo readout-kinds
