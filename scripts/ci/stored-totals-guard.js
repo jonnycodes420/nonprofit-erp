@@ -11,7 +11,7 @@
 //   node scripts/ci/stored-totals-guard.js        exit 1 and the lines, or "none"
 //
 // Not scanned: tests and their fixtures, the seeds (scripts/seed, scripts/load,
-// scripts/ci/seed-demo.js, server/db/seed.js's boot fixture) and scripts/once,
+// scripts/ci/seed-demo.js, scripts/seed/boot-fixture.js's boot fixture) and scripts/once,
 // which ran once and are history. A new row that INSERTs a person with a
 // stated total is not a write this scan can read; the after-battery check
 // (scripts/ci/after-battery-numbers.js) catches that by its result instead.
@@ -25,7 +25,7 @@ const COLS = ["total_giving", "gift_count", "first_gift_date", "last_gift_date",
 const ALLOWED = new Set(["server/donors/donorSummary.js", "shared/numbers/donorTotals.js", "scripts/ci/stored-totals-guard.js"]);
 const SKIP_DIRS = new Set(["node_modules", ".git", ".generated", "client", "tests", "dist", "coverage", "_briefs", ".claude", "docs"]);
 const SKIP_PREFIX = ["scripts/seed/", "scripts/load/", "scripts/once/"];
-const SKIP_FILES = new Set(["scripts/ci/seed-demo.js", "server/db/seed.js",
+const SKIP_FILES = new Set(["scripts/ci/seed-demo.js", "scripts/seed/boot-fixture.js",
   // Frozen, each with its reason: a one-off repair that ran (BUILD-88a), and a
   // drill that zeroes its own fixture person before it starts (BUILD-76).
   "scripts/ci/build88a-dedupe-gifts.js", "scripts/ops/build76-drift-drill.js"]);

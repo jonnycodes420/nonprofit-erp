@@ -44,7 +44,6 @@
     "server/boot/steps-2.js": 1,
     "server/connections/cards.js": 2,
     "server/db/ddl/part2.js": 3,
-    "server/db/seed.js": 1,
     "server/donors/donorList.js": 2,
     "server/donors/donorStatus.js": 1,
     "server/donors/donorSummary.js": 2,

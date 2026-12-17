@@ -116,7 +116,7 @@ const DB_PARTS = (() => {
   walk("server/db");
   return out;
 })();
-FILES["db.js"] = ["db.js", ...DB_PARTS];
+FILES["db.js"] = ["db.js", ...DB_PARTS, "scripts/seed/boot-fixture.js"];   // ORG-1: the boot fixture's pieces moved to the seeds
 // SPLIT-2: server.js's statements moved to server/boot/ the same way, marked
 // "// SPLIT-2 server.js piece N". The wiring added inside a moved function (a
 // write followed by " __share({ x });") is dropped, so the text is server.js's.

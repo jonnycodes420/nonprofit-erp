@@ -1144,7 +1144,7 @@ async function run1(pool) {
   await pool.query(`ALTER TABLE donors ADD COLUMN IF NOT EXISTS imported_through TEXT`);
   await pool.query(`ALTER TABLE donors ADD COLUMN IF NOT EXISTS imported_source TEXT`);
   await pool.query(`ALTER TABLE donors ADD COLUMN IF NOT EXISTS imported_on TEXT`);
-  // NUMBERS-6: keepEarlierTotals no longer runs here (server/db/seed.js says why).
+  // NUMBERS-6: keepEarlierTotals no longer runs here (scripts/seed/boot-fixture.js says why).
 
   // Stores which specific milestone (threshold/anniversary) an enrollment
   // represents, so the sequences engine can tell a genuinely new milestone

@@ -70,12 +70,12 @@ const WALK_PEOPLE = ["Marisol Vantreese", "Odell Brightwater", "Pernille Ashcomb
 
 const norm = s => String(s == null ? "" : s).trim().replace(/\s+/g, " ").toLowerCase();
 
-// org_creo on a fresh database is the boot seed's fiction (server/db/seed.js): "Margaret
+// org_creo on a fresh database is the boot seed's fiction (scripts/seed/boot-fixture.js): "Margaret
 // Chen" is in it on purpose, and in the demo too, as the landing page's example. So a
 // name the boot seed itself writes is fiction. An org_creo person the boot seed did NOT
 // write is real CREO data that reached staging: it is a hit, and so is anyone with its name.
 function bootSeedFiction() {
-  const src = fs.readFileSync(path.join(ROOT, "server", "db", "seed.js"), "utf8");
+  const src = fs.readFileSync(path.join(ROOT, "scripts", "seed", "boot-fixture.js"), "utf8");
   return new Set([...src.matchAll(/"([^"\n]{1,80})"/g)].map(m => norm(m[1])));
 }
 

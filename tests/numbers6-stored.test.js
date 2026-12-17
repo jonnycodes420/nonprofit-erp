@@ -226,7 +226,7 @@ const must = (r, what, codes = [200, 201]) => { if (!codes.includes(r.status)) t
     must(await api("POST", `/donors/${P("eli")}/gifts`, tok, { amount: 90, date: D(700), type: "soft credit", fund_id: "ff_n6_gen" }), "credit row");
     const { Pool } = require("pg");
     const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });
-    try { await require("../server/db/seed").keepEarlierTotals(pool, ORG); } finally { await pool.end(); }
+    try { await require("../scripts/seed/boot-fixture").keepEarlierTotals(pool, ORG); } finally { await pool.end(); }
   });
 
   // The trash: a person with a gift on the ledger, deleted, then the trash emptied.
