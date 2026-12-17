@@ -40,6 +40,9 @@ import { countLabel, plural } from "../../../shared/countWords.js";
 // PERF-2: Home's meetings card and the small pieces it shares with these panels.
 import { DARK_BRASS, SERIF, btnPrimary, btnOutline, input, relDay, meetingNoun } from "./MorningBrief";
 import { shownNote } from "../lib/internalLabels";
+import { RefLink } from "./Linked";
+import { refLabel } from "../../../shared/itemLinks.js";
+import { PROFILE_ANCHOR } from "../lib/profileAnchor";   // SIGNALS-1
 import { giftTypeLabel } from "../../../shared/giftWords.js";   // FEEL-1
 import { tributeLine, honoreeLine } from "../../../shared/tributeWords.js";   // SAFE-2 item 2
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
@@ -260,7 +263,9 @@ TILE_BG.task = T.white; TILE_BG.file = T.bg;
 // PARITY-3 — a volunteer shift: a hand, in the same stroke as the others.
 ICON.service = <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 11V6a1.5 1.5 0 0 1 3 0v5"/><path d="M10 10V4.5a1.5 1.5 0 0 1 3 0V10"/><path d="M13 10V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M16 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7L3.5 14a1.5 1.5 0 0 1 2.5-1.7L7 14"/></svg>;
 TILE_BG.service = T.white;
-const KIND_LABEL = { email: "Email", meeting: "Meeting", gift: "Gift", pledge: "Pledge", task: "Task", file: "File", service: "Volunteer service" };
+ICON.signal = <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>;
+TILE_BG.signal = T.white;
+const KIND_LABEL = { email: "Email", meeting: "Meeting", gift: "Gift", pledge: "Pledge", task: "Task", file: "File", service: "Volunteer service", signal: "Activity" };
 const TYPE_WORD = { meeting: "Meeting", call: "Call", visit: "Visit", ask: "Ask", stewardship: "Stewardship", event: "Event", letter: "Handwritten note", text: "Text", gift_sent: "Gift sent", event_invite: "Event invite" };
 // TOUCH-1 · a touch from "Log a touch" reads in her words: "Handwritten note:
 // Sent a thank-you card with a photo of Rocket", then the day, then who did it.
@@ -323,6 +328,13 @@ export function buildTimelineItems({ rel, gifts = [], pledges = [], interactions
     { const m = metaOf(i); if (m.via === "pledge" && m.pledge_id && pledgeRows.has(m.pledge_id)) continue; }
     items.push({ kind: "talk", bucket: interactionBucket(i), mass: isMassEmail(i), id: "n:" + i.id, date: String(i.date || "").slice(0, 10), logged: i });
   }
+  // SIGNALS-1: what another product noticed (came, declined, thanked, opened). One Steward already wrote a line for is
+  // that line, with the row it opens; any other is a line of its own.
+  for (const s of rel.signals || []) {
+    const line = s.lineId && items.find(i => i.logged && i.logged.id === s.lineId);
+    if (line) line.sig = s;
+    else items.push({ kind: "signal", bucket: "activity", mass: !!s.mass, id: "s:" + s.id, date: s.date || "", undated: !s.date, sig: s });
+  }
   for (const t of tasks || []) {
     items.push({ kind: "task", bucket: "task", id: "k:" + t.id, date: taskRowOf(t, orgTodayCivil()).date, task: t });
   }
@@ -363,6 +375,13 @@ export function timelineCounts(built) {
   return c;
 }
 
+// SIGNALS-1: the row a line came from. One on this same page is brought into view here; any other opens its own screen.
+function SignalLink({ refItem, donorId }) {
+  const here = refItem.donorId && refItem.donorId === donorId;
+  return <RefLink refItem={refItem} data-testid="tl-signal-open" style={{ alignSelf: "flex-start", fontSize: 13, fontWeight: 600, color: T.greenDk }}
+    onOpen={here ? (_r, to) => { window.history.replaceState(window.history.state, "", to); window.dispatchEvent(new Event(PROFILE_ANCHOR)); } : undefined}>Open {refLabel({ ...refItem, name: null })}</RefLink>;
+}
+
 export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], interactions = [], onLog, onChanged, renderActions = null, inboxConnected = true, onConnect = null,
   tasks = [], attachments = [], service = [], canWrite = false, fixed = null, subChips = null, lately = 0, onSeeAll = null,
   byMonth = false, search = "", heading = null, noChips = false, onTaskOutcome = null }) {
@@ -378,7 +397,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
   const setPref = patch => setPrefs(p => { const n = { ...p, ...patch }; saveTimelinePrefs(n); return n; });
   const setFilter = f => setPrefs(p => ({ ...p, filter: f }));   // this record only (POLISH-1)
   const [openId, setOpenId] = useState(null);
-  const [limit, setLimit] = useState(lately || 12);
+  const [limit, setLimit] = useState(lately || (/^#shift-/.test(window.location.hash) ? 500 : 12));   // SIGNALS-1: a link to a shift finds it however far back
   const [tickSaid, setTickSaid] = useState({});   // FLOWS-17: what the server said about a tick, by task
   const taskSheet = useProfileTaskSheet({ isReadOnly: !canWrite, onTaskOutcome });   // EDIT-1: the Tasks page's own sheet
   if (!rel) return null;
@@ -406,7 +425,9 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
   );
   const describe = (it) => {
     let title, body = null, meta = null, by = "", type = KIND_LABEL[it.kind] || "";
-    if (it.kind === "email") {
+    if (it.kind === "signal") {
+      title = it.sig.sentence; by = it.sig.by || ""; meta = by ? `By ${by}` : null;
+    } else if (it.kind === "email") {
       const t = it.t;
       title = t.subject;
       body = t.lastQuote ? `${t.lastDirection === "inbound" ? first : "You"}: "${t.lastQuote}"` : null;
@@ -459,7 +480,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
       meta = by ? `For ${by}` : null;
     } else if (it.kind === "service") {
       const v = it.v;
-      title = `${v.hours} ${Number(v.hours) === 1 ? "hour" : "hours"}${v.opportunityName || v.role ? ` · ${v.opportunityName || v.role}` : ""}`;
+      title = `Volunteered ${v.hours} ${Number(v.hours) === 1 ? "hour" : "hours"}${v.opportunityName || v.role ? `, ${v.opportunityName || v.role}` : ""}`;
       body = v.note || (v.startTime ? `${v.startTime} to ${v.endTime}.` : null);
       by = v.enteredBy || "";
       meta = by ? `Logged by ${by}` : null;
@@ -583,7 +604,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
             {canWrite && isOpen && <AttachButton interactionId={lg.id}/>}
           </div>) : null;
         const card = (
-          <div key={it.id} className="tl-card" id={it.kind === "gift" && !it.g.matched ? `gift-${it.g.id}` : undefined} role="button" tabIndex={0} aria-expanded={isOpen} data-kind={it.kind}
+          <div key={it.id} className="tl-card" id={it.kind === "gift" && !it.g.matched ? `gift-${it.g.id}` : it.kind === "service" ? `shift-${it.v.id}` : undefined} role="button" tabIndex={0} aria-expanded={isOpen} data-kind={it.kind}
             data-task-id={it.kind === "task" ? it.task.id : undefined} data-task-state={it.kind === "task" ? taskRowOf(it.task).state : undefined}
             onClick={() => setOpenId(isOpen ? null : it.id)} onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenId(isOpen ? null : it.id); } }}
             style={{ background: T.white, borderRadius: 16, padding: "22px 26px", display: "grid", gridTemplateColumns: "44px minmax(0, 1fr) auto", gap: 18, alignItems: "start", cursor: "pointer" }}>
@@ -598,6 +619,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
               {body && <div style={{ fontSize: 15, lineHeight: 1.5, color: T.ink3, whiteSpace: typeof body === "string" ? "pre-wrap" : undefined }}>{body}</div>}
               {meta && <div style={{ fontSize: 13, color: it.kind === "meeting" && meta.startsWith("Next") ? T.greenDk : T.ink3, fontWeight: it.kind === "meeting" && meta.startsWith("Next") ? 600 : 400 }}>{meta}</div>}
               {extra}
+              {it.sig && it.sig.ref && <SignalLink refItem={it.sig.ref} donorId={donor && donor.id}/>}
               {it.kind === "task" && tickSaid[it.task.id] && <div role="status" data-testid="tl-task-said" style={{ fontSize: 13, color: T.ink3 }}>{tickSaid[it.task.id]}</div>}
               {attachRow}
             </div>

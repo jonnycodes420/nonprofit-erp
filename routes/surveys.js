@@ -16,6 +16,7 @@
 // anonymous row, and the audit row for the submission is written without the
 // IP (req.audit.withoutIp). It is never put on a timeline.
 const express = require("express");
+const SIG = require("../server/core/signals");   // SIGNALS-1
 const SL = require("../server/mail/surveyLinks");
 const GR = require("../server/groups/groups");   // PARITY-1 Part D: a survey can be for a Group
 const orgTime = require("../shared/numbers/orgTime");   // CLOCK-1: a look-back counts the org's days
@@ -325,10 +326,11 @@ app.post("/survey/:orgSlug/:slug", donateLimiter, express.urlencoded({ extended:
     }
   }
   const id = newId("svr");
-  await run(`INSERT INTO survey_responses (id,org_id,survey_id,anonymous,donor_id,respondent_name,respondent_email,answers,created_by,created_by_name)
+  const BY = { id: anonymous ? "system:survey-anonymous" : "system:survey", name: anonymous ? "An anonymous survey answer" : "A survey answer" };
+  await SIG.together(async () => { await run(`INSERT INTO survey_responses (id,org_id,survey_id,anonymous,donor_id,respondent_name,respondent_email,answers,created_by,created_by_name)
              VALUES (?,?,?,?,?,?,?,?::jsonb,?,?)`,
-    [id, r.org_id, r.id, anonymous, donorId, name, email, JSON.stringify(got.answers),
-     anonymous ? "system:survey-anonymous" : "system:survey", anonymous ? "An anonymous survey answer" : "A survey answer"]);
+    [id, r.org_id, r.id, anonymous, donorId, name, email, JSON.stringify(got.answers), BY.id, BY.name]);
+    if (donorId) await SIG.tell(r.org_id, "survey.answered", id, BY); });   // SIGNALS-1
   // ON THE TIMELINE, for a named answer that reached a person. It is a touch:
   // engagement.js counts the response itself, so this line is what a person
   // reads, not a second count.

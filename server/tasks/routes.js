@@ -714,11 +714,11 @@ app.post("/tasks/:id/thank", requireAuth, checkWriteAccess, wrap(async (req, res
     acknowledged_by: g.acknowledged_by || null, acknowledged_by_name: g.acknowledged_by_name || null, acknowledged_via: g.acknowledged_via || null };
   const [u] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
   const whoName = u?.name || actor(req).name;
-  await run(
+  await require("../donors/giftSignals").thanked(orgId, g.id, { id: actor(req).id, name: whoName }, () => run(   // SIGNALS-1
     `UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()),
                       acknowledged_by=COALESCE(acknowledged_by, ?), acknowledged_by_name=COALESCE(acknowledged_by_name, ?),
                       acknowledged_via=COALESCE(acknowledged_via, 'email')
-      WHERE org_id=? AND id=?`, [actor(req).id, whoName, orgId, g.id]);
+      WHERE org_id=? AND id=?`, [actor(req).id, whoName, orgId, g.id]));
   const drafts = await query("UPDATE thank_you_drafts SET sent_at=NOW() WHERE org_id=? AND (gift_id=? OR ? = ANY(also_gift_ids)) AND sent_at IS NULL AND skipped_at IS NULL RETURNING id", [orgId, g.id, g.id]).catch(() => []);
   const linked = await linkedTaskChange(req, t.id, { done: 1 });
   if (linked && linked.refused) return res.status(409).json(linked.refused);

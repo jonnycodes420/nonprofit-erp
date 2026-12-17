@@ -45,6 +45,7 @@
 // neither, so a table added next month cannot be silently left behind.
 "use strict";
 const express = require("express");
+const SIG = require("../server/core/signals");   // SIGNALS-1
 const DH = require("../server/dataHealth/dataHealth"), DG = require("../server/dataHealth/groups");   // HONEST-16: three records of one name are one group
 const NMONEY = require("../shared/numbers/money");   // NUMBERS-5
 const MOVES = require("../server/donors/mergeMoves");   // SPEED-2: the merge's moves, set-based
@@ -64,7 +65,7 @@ const routers = { r0: express.Router() };
 // person's row aside (the kept person's twin wins). Set-aside rows are kept
 // whole on the merge record and come back on undo.
 const MERGE_REFS = [
-  ["agent_drafts", "donor_id"], ["atlas_actions", "donor_id"], ["auction_bidders", "donor_id"], ["auction_items", "donor_id"],   // AGENT-5: Atlas's lines follow the person
+  ["person_signals", "person_id"], ["agent_drafts", "donor_id"], ["atlas_actions", "donor_id"], ["auction_bidders", "donor_id"], ["auction_items", "donor_id"],   // AGENT-5: Atlas's lines follow the person
   ["auction_refund_flags", "donor_id"], ["bookkeeping_customers", "donor_id"], ["campaign_recipients", "donor_id"],
   ["cultivation_plans", "donor_id", "refuse"], ["portfolio_members", "donor_id"], ["care_plans", "donor_id"], ["custom_field_values", "donor_id"], ["donor_account_links", "donor_id"],   // TOP100-1: Top 100 and plan of care follow the person; the kept twin wins
   ["donor_address_history", "donor_id"], ["donor_designations", "donor_id"], ["donor_materials", "donor_id"],
@@ -785,6 +786,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
        VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?,?,?::jsonb,?,?,?)`,
       [mergeId, orgId, keptId, mergedId, kept.name, other.name, JSON.stringify(keptJ), JSON.stringify(mergedJ),
        JSON.stringify(moved), JSON.stringify(setAside), JSON.stringify(pick), noteId, confidence, JSON.stringify(reasons || []), bulk, me.id, me.name]);
+    await SIG.signal(keptId, "people.merged", { mergeId, date: today }, me, { orgId, sourceId: mergeId, on: client });
     return { mergeId, keptId, mergedId, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
       setAside: setAside.map(s => ({ table: s.table, why: s.why })),
       lifetime: { keptBeforeCents: lifeBefore.get(keptId) || 0, mergedBeforeCents: lifeBefore.get(mergedId) || 0, keptAfterCents: keptLifetimeAfter } };
@@ -967,6 +969,7 @@ async function undoMergeIn(client, orgId, mergeId, me) {
         }
       }
       await runTx(client, "UPDATE donor_merges SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [me.id, me.name, m.id, orgId]);
+      await SIG.forget(orgId, "people.merged", m.id, { on: client });
       return { undone: true, keptId: m.kept_id, mergedId: m.merged_id };
 }
 app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {

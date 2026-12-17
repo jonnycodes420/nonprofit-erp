@@ -125,6 +125,7 @@ function register(app, ctx) {
         `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata, touch_batch_id)
          SELECT u.id, ?, u.donor_id, ?, ?, ?, ?, ?, ?::jsonb, ? FROM UNNEST(?::text[], ?::text[]) AS u(id, donor_id)`,
         [orgId, kind.interactionType, words, date, who.id, who.name, meta, batchId, intIds, ids]);
+      await require("../core/signals").tell(orgId, "touch.logged", intIds, who, { on: client });   // SIGNALS-1
       if (fu) {
         // One follow-up per person, hers, only because she ticked the box.
         await runTx(client,

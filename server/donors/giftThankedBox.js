@@ -34,7 +34,8 @@ function thankedBoxArgs(thanked, who) {
 
 // A new gift saved with the box ticked: thanked as it is written.
 async function markThankedOnCreate(run, orgId, giftId, who) {
-  await run(`UPDATE gifts SET ${THANKED_BOX_SET} WHERE id = ? AND org_id = ?`, [...thankedBoxArgs(true, who), giftId, orgId]);
+  await require("./giftSignals").thanked(orgId, giftId, who, () =>   // SIGNALS-1
+    run(`UPDATE gifts SET ${THANKED_BOX_SET} WHERE id = ? AND org_id = ?`, [...thankedBoxArgs(true, who), giftId, orgId]));
 }
 
 module.exports = { THANKED_BOX_SET, thankedBoxArgs, markThankedOnCreate };

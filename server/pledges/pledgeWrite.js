@@ -25,6 +25,7 @@
 // writes an audit row: the route's audit middleware records the request.
 "use strict";
 const { query, run, uuid } = require("../../db");
+const SIG = require("../core/signals");   // SIGNALS-1
 const money = require("../money/cents");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -129,8 +130,11 @@ async function writePledges(items, opts = {}) {
       it.campaignId || null, !!it.isMatch, it.matchesGiftId || null]);
     // no conflict target: an idempotency key or a matched gift already there
     // (both partial unique indexes) is the same pledge, and is not written twice
-    const ins = await query(`INSERT INTO pledges (${PCOLS.join(",")}) VALUES ${vals.map(() => "(" + PCOLS.map(() => "?").join(",") + ")").join(",")}
+    const ins = await SIG.together(async () => { const made = await query(`INSERT INTO pledges (${PCOLS.join(",")}) VALUES ${vals.map(() => "(" + PCOLS.map(() => "?").join(",") + ")").join(",")}
                               ON CONFLICT DO NOTHING RETURNING id`, vals.flat());
+      const of = new Map(slice.map(x => [x.id, x.it]));   // SIGNALS-1: each promise and its signal
+      for (const { id } of made) { const it = of.get(id); await SIG.tell(it.orgId, "pledge.made", id, { id: it.createdBy, name: it.createdByName || null }); }
+      return made; });
     for (const r of ins) madeIds.add(r.id);
   }
   const inst = [];

@@ -17,6 +17,7 @@
 // full pass rescores the org; both write only the rows that changed.
 
 const { meetingsSql } = require("../donors/meetings");
+const SIGNALS = require("../core/signals");
 const driftEngine = require("../../shared/numbers/drift");
 const RHYTHM = require("../../shared/numbers/rhythm");   // STATUS-1: the one rhythm
 
@@ -90,37 +91,17 @@ async function touchRows(q, orgId, today, donorId = null) {
     [orgId, from, today, ...dA]);
   for (const r of replies) push("replies", r, w.TOUCH_POINTS.replies.points, "Email reply");
 
-  const events = await q(
-    `SELECT a.id, a.donor_id, e.date::text AS date, e.name FROM event_attendees a
-       JOIN events e ON e.id = a.event_id JOIN donors d ON d.id = a.donor_id AND d.org_id = e.org_id
-      WHERE e.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND (a.status = 'attended' OR a.checked_in_at IS NOT NULL)
-        AND e.date BETWEEN ?::date AND ?::date${dF}`, [orgId, from, today, ...dA]);
-  for (const r of events) push("events", r, w.TOUCH_POINTS.events.points, `Attended ${r.name || "an event"}`);
-
-  const shifts = await q(
-    `SELECT s.id, s.person_id AS donor_id, LEFT(s.date, 10) AS date, s.hours FROM volunteer_shifts s
-       JOIN donors d ON d.id = s.person_id AND d.org_id = s.org_id
-      WHERE s.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND LEFT(s.date, 10) BETWEEN ? AND ?${dF}`, [orgId, from, today, ...dA]);
-  for (const r of shifts) push("volunteering", r, w.TOUCH_POINTS.volunteering.points, `Volunteer shift${r.hours ? `, ${Number(r.hours)} hours` : ""}`);
-
-  const email = await q(
-    `SELECT a.id, a.donor_id, (a.occurred_at AT TIME ZONE 'UTC')::date::text AS date, a.clicked, c.name FROM email_marketing_activity a
-       JOIN email_marketing_campaigns c ON c.id = a.campaign_id JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
-      WHERE a.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND (a.opened OR a.clicked) AND a.occurred_at IS NOT NULL
-        AND (a.occurred_at AT TIME ZONE 'UTC')::date BETWEEN ?::date AND ?::date${dF}`, [orgId, from, today, ...dA]);
-  for (const r of email) push("email", r, r.clicked ? w.TOUCH_POINTS.email.points : w.OPEN_POINTS, `${r.clicked ? "Clicked" : "Opened"} ${r.name || "a newsletter"}`);
-
-  // Named survey answers (SURVEY-1). The table may not exist yet on an old
-  // database; a missing table is "no answers", never an error. Asked first
-  // rather than caught, because a failed statement inside a transaction (the
-  // seed's) would poison every statement after it.
-  const [{ t: hasSurveys } = {}] = await q(`SELECT to_regclass('survey_responses') IS NOT NULL AS t`, []);
-  const surveys = !hasSurveys ? [] : await q(
-    `SELECT r.id, r.donor_id, (r.submitted_at AT TIME ZONE 'UTC')::date::text AS date, s.title FROM survey_responses r
-       JOIN surveys s ON s.id = r.survey_id JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id
-      WHERE r.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND r.donor_id IS NOT NULL
-        AND (r.submitted_at AT TIME ZONE 'UTC')::date BETWEEN ?::date AND ?::date${dF}`, [orgId, from, today, ...dA]);
-  for (const r of surveys) push("surveys", r, w.TOUCH_POINTS.surveys.points, `Answered ${r.title || "a survey"}`);
+  // SIGNALS-1: what Programs and Outreach noticed, as signals through Core. A signal's day is the org's; an open, an
+  // answer and a ticket are scored on their UTC day, as they always were, so those are asked for a day wider and cut here.
+  const told = (await SIGNALS.recentSignals(orgId, { q, people: ids, live: true, rowsOnly: true, since: addDays(from, -1),
+    kinds: ["event.attended", "shift.worked", "email.opened", "survey.answered", "event.registered"] }))
+    .map(s => ({ ...s, donor_id: s.personId, id: s.sourceId, utc: String(s.at || "").slice(0, 10) }));
+  const of = (kind, day = "date") => told.filter(s => s.kind === kind && s[day] >= from && s[day] <= today).map(s => ({ ...s, date: s[day] }));
+  for (const r of of("event.attended")) push("events", r, w.TOUCH_POINTS.events.points, `Attended ${r.label || "an event"}`);
+  for (const r of of("shift.worked")) push("volunteering", r, w.TOUCH_POINTS.volunteering.points, `Volunteer shift${r.facts.hundredths ? `, ${r.facts.hundredths / 100} hours` : ""}`);
+  for (const r of of("email.opened", "utc").filter(s => s.facts.via === "newsletter"))
+    push("email", r, r.facts.clicked ? w.TOUCH_POINTS.email.points : w.OPEN_POINTS, `${r.facts.clicked ? "Clicked" : "Opened"} ${r.label || "a newsletter"}`);
+  for (const r of of("survey.answered", "utc")) push("surveys", r, w.TOUCH_POINTS.surveys.points, `Answered ${r.label || "a survey"}`);
 
   // WIRE-1 addendum · WHAT THEY DO FOR YOU. Each from its own table, org-scoped
   // on both sides of every join, so a row can only be this org's.
@@ -144,12 +125,10 @@ async function touchRows(q, orgId, today, donorId = null) {
 
   // A ticket or registration for an event they have not (yet) been marked at.
   // Bought on the day it was made, or the event day if that came first.
-  const tickets = await q(
-    `SELECT a.id, a.donor_id, LEAST(e.date::date, (a.created_at AT TIME ZONE 'UTC')::date, ?::date)::text AS date, e.name FROM event_attendees a
-       JOIN events e ON e.id = a.event_id AND e.org_id = a.org_id JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
-      WHERE a.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND a.status IN ('registered','confirmed') AND a.checked_in_at IS NULL
-        AND LEAST(e.date::date, (a.created_at AT TIME ZONE 'UTC')::date, ?::date) >= ?::date${dF}`, [today, orgId, today, from, ...dA]);
-  for (const r of tickets) push("tickets", r, w.TOUCH_POINTS.tickets.points, `Ticket for ${r.name || "an event"}`);
+  for (const s of told.filter(x => x.kind === "event.registered" && x.facts.state === "registered")) {
+    const date = [s.facts.eventDate, s.utc, today].filter(Boolean).sort()[0];
+    if (date >= from) push("tickets", { ...s, date }, w.TOUCH_POINTS.tickets.points, `Ticket for ${s.label || "an event"}`);
+  }
 
   // An auction they bid in: one row per auction, dated by their latest bid.
   const bids = await q(

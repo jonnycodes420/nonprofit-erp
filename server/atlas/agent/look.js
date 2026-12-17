@@ -204,6 +204,7 @@ async function person(input, ctx) {
     d.household_id ? PEOPLE.othersInHousehold(ctx.query, ctx.orgId, { householdId: d.household_id, donorId: d.id }, ctx.req) : [],
     sourceFigure(ctx, "pledges-open", { donor: d.id }, "money", `Left on ${d.name}'s pledges`),   // Jarvis, 16 Dec: what is left on a pledge could not be answered
   ]);
+  const news = await require("../whatsNew").lines(ctx.orgId, d.id, ctx.today).catch(() => []);   // SIGNALS-1: what each product noticed
   const pledges = owed && owed.raw.totalRows ? { figure: owed.fig, open: owed.raw.rows.map(p => ({ left: usd(toCents(p.amount)), next_due: day(p.date), paid_so_far: p.detail })) } : null;
   if (life.has(d.id)) d.total_giving = life.get(d.id) / 100;
   const row = personRow({ ...d, cells: list.get(d.id) || {} }, { donorId: d.id, big: big.get(d.id), window: null, today: ctx.today });
@@ -213,6 +214,7 @@ async function person(input, ctx) {
   return { result: { ...row, email: d.email || null, employer: d.employer || null, kind: d.kind || null,
     in_household_with: hh.filter(x => !(ctx.privacy && ctx.privacy.on && ctx.privacy.clientIds.has(x.id))).map(x => ({ id: x.id, person: x.name })),
     ...(owed ? { open_pledges: pledges || "none" } : {}),
+    lately: news.slice(0, 12).map(x => held(x.line)),
     steward_says: lines.filter(f => !typed.has(f.kind)).map(f => f.line),
     recent_gifts: (d.gifts || []).filter(g => toCents(g.amount) && !g.scheduled).slice(0, 12).map(g => ({ amount: usd(toCents(g.amount)), on: day(g.date), was: ago(String(g.date || "").slice(0, 10), ctx.today), fund: g.fund_name || null, campaign: g.campaign_name || null, thanked: g.thanked === true })),
     about_note: untrusted(held(d.about_them)), timeline: touches.map(i => ({ type: i.type, on: day(i.date), note: untrusted(held(i.note), 400) })) },

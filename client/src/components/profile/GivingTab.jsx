@@ -158,7 +158,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                       <button type="button" style={link} onClick={()=>setPgOpen(false)}>Done</button>
                     </div>}
                   </div>
-                  <div data-testid="dp-membership-cell" style={{...cell,borderTop:"1px solid "+T.bg3}}>
+                  <div id="membership" data-testid="dp-membership-cell" style={{...cell,borderTop:"1px solid "+T.bg3}}>
                     <span style={head}>Membership</span>
                     <MembershipPanel donor={donor} isReadOnly={isReadOnly} bare/>
                   </div>

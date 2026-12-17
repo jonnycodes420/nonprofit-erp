@@ -328,6 +328,7 @@ async function writeEngagement({ orgId, u, importId, eventId, personIds, who, su
                                                               ELSE (e.date::date + time '12:00') AT TIME ZONE ? END
                  FROM events e WHERE e.id = a.event_id AND e.org_id = a.org_id
                   AND a.org_id=? AND a.event_id=? AND a.import_id=? AND a.status='attended' AND a.checked_in_at IS NULL`, [tzName, orgId, eventId, importId]);
+    for (const kind of ["event.registered", "event.attended"]) await require("../server/core/signals").tell(orgId, kind, rows.map(r => r[0]), who);   // SIGNALS-1
     // FIX-59 · THE CHART'S TABLES ARE TABLES. Each label the file seats people
     // at becomes one of the event's tables, sized to the people the file seats
     // there (Table 2 with 13 is a 13-seat table, never "13 of 10"), and each
@@ -1170,6 +1171,7 @@ async function writePlan({ req, body, importId, who, report }) {
              VALUES (?,?,?,?,'sheet',NOW(),?,?,?,?,?,?,?,?,?,?)`,
     [importId, orgId, (body.fileName || "Spreadsheet").slice(0, 200), body.fileName || null,
      rowsIn + lostN, giftsCreated, donorsCreated, receipt.parts.aside + receipt.parts.already, lostN, dollarsInCents / 100, giftCents / 100, who.id, who.name, JSON.stringify(summary)]);
+  await require("../server/core/importSignals").landed(orgId, importId, who);   // SIGNALS-1: in this same transaction
   // ONBOARD-1: "Preview first" hides the batch in this same transaction; if it cannot be held back whole, nothing is written.
   const staged = req.body && req.body.preview === true ? await require("../server/onboard/staging").stageImport({ query, run }, orgId, importId, { rollback: true }) : null;
   if (staged && !staged.staged) return { status: 409, body: { error: "preview_not_possible", message: staged.sentence, sentence: staged.sentence } };

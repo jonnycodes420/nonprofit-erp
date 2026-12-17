@@ -11,6 +11,7 @@ import { apiFetch } from "../api";
 import { T, Modal } from "./shared";
 import { Figure, FigureContext } from "./Figure";
 import { errorMessage } from "../lib/domainError";
+import { urlParam } from "../lib/appUrls";
 import { displayDate } from "../../../shared/displayDate";
 import { displayOrgDate } from "../lib/orgDay";
 
@@ -66,6 +67,9 @@ export function StartedNotFinished({ isReadOnly = false, isAdmin = false, onNavi
   const [flash, setFlash] = useState("");
   const load = () => apiFetch("/gift-starts").then(setData).catch(e => setErr(errorMessage(e, "This list could not load.")));
   useEffect(() => { load(); apiFetch("/gift-starts/notice/seen", { method: "POST", body: "{}" }).catch(() => {}); }, []);
+  // SIGNALS-1: a link names one gift in this list ("Card declined" on a timeline): it is brought into view and marked.
+  const [named] = useState(() => urlParam("fundraising", "focus"));
+  useEffect(() => { const el = data && named && document.getElementById("unfinished-" + named); if (el) el.scrollIntoView({ block: "center" }); }, [data, named]);
   const openPerson = id => onNavigate && onNavigate("donors", { selectDonorId: id });
   const setAside = async r => { try { await apiFetch(`/gift-starts/${r.id}/dismiss`, { method: "POST", body: "{}" }); load(); } catch (e) { setErr(errorMessage(e, "It could not be set aside.")); } };
   if (err) return <div style={{ fontSize: 14, color: T.ink }}>{err}</div>;
@@ -96,7 +100,7 @@ export function StartedNotFinished({ isReadOnly = false, isAdmin = false, onNavi
         <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "6px 18px" }}>
           {open.length === 0 && <div style={{ fontSize: 13, color: T.ink3, padding: "12px 0" }}>Nobody is waiting. Every gift started in the last 60 days either came in or was set aside.</div>}
           {open.map(r => (
-            <div key={r.id} data-testid="unfinished-row" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid " + T.bg2 }}>
+            <div key={r.id} id={"unfinished-" + r.id} data-testid="unfinished-row" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid " + T.bg2, ...(r.id === named ? { outline: "3px solid " + T.gold, outlineOffset: 2 } : {}) }}>
               <div style={{ flex: "1 1 260px", minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>
                   {r.donorId ? <button type="button" onClick={() => openPerson(r.donorId)} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.ink, textDecoration: "underline", cursor: "pointer" }}>{r.name || r.email}</button> : (r.name || r.email)}
@@ -115,7 +119,7 @@ export function StartedNotFinished({ isReadOnly = false, isAdmin = false, onNavi
         {done.length > 0 && <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 18px" }}>
           <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>Finished later</div>
           {done.map(r => (
-            <div key={r.id} style={{ fontSize: 13, color: T.ink3, padding: "6px 0", borderTop: "1px solid " + T.bg2 }}>
+            <div key={r.id} id={"unfinished-" + r.id} style={{ fontSize: 13, color: T.ink3, padding: "6px 0", borderTop: "1px solid " + T.bg2, ...(r.id === named ? { outline: "3px solid " + T.gold, outlineOffset: 2 } : {}) }}>
               {r.donorId ? <button type="button" onClick={() => openPerson(r.donorId)} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.ink, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>{r.name || r.email}</button> : <b style={{ color: T.ink }}>{r.name || r.email}</b>}
               {" "}started on {r.form} and gave{r.giftId && r.donorId ? <> (<a href={`/donors/${r.donorId}#gift-${r.giftId}`} onClick={e => { e.preventDefault(); onNavigate && onNavigate("donors", { selectDonorId: r.donorId }); }} style={{ color: T.greenDk }}>the gift</a>)</> : null}.
             </div>

@@ -90,7 +90,7 @@ async function exportPerson(orgId, donorId) {
   return out;
 }
 
-async function erasePerson(orgId, donorId) {
+async function erasePerson(orgId, donorId, who) {
   const ERASE = require("../erasure/storedAnswers");   // FIX-62
   const forgetInsights = async step => {
     await step(`DELETE FROM stored_insights WHERE org_id=$1`, [orgId]);
@@ -163,6 +163,8 @@ async function erasePerson(orgId, donorId) {
     // every one of them unservable, and these take the bytes away too. Each
     // recomputes on its next read.
     await step(`DELETE FROM donor_drift WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
+    // SIGNALS-1: their signals go, and the one that says a person was erased names nobody.
+    await require("../core/signals").erasePerson(client, orgId, donorId, who);
     await step(`DELETE FROM org_summary WHERE org_key=$1`, [orgId]);
     // INSIGHTS-2: the org's stored Insights carry names too; the worker rebuilds them.
     await forgetInsights(step);

@@ -521,7 +521,8 @@ function volunteerRecordSentence(r) {
 // SPLIT-2 server.js piece 343
 
 async function insertShift(orgId, personId, shift, { via, importKey = null, who }) {
-  const rows = await query(
+  const SIG = require("../core/signals");
+  const rows = await SIG.together(async () => { const ins = await query(
     `INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role,note,via,import_key,created_by,created_by_name,
                                    opportunity_id,slot_id,start_time,end_time)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -531,6 +532,7 @@ async function insertShift(orgId, personId, shift, { via, importKey = null, who 
      // PARITY-3 — which opportunity and shift the hours were given to, and the
      // clock times when they were logged that way. All optional.
      shift.opportunityId || null, shift.slotId || null, shift.startTime || null, shift.endTime || null]);
+    await SIG.tell(orgId, "shift.worked", ins.map(r => r.id), who); return ins; });   // SIGNALS-1
   if (rows.length) await markVolunteer(orgId, personId);
   // LIVE-1 — hours are a change to the person: the one after-change step.
   if (rows.length) AFTER.afterChangeSoon(orgId, [personId], { door: "volunteer_hours", recalc: false });
@@ -1128,11 +1130,14 @@ function buildCardUpdateUrl(subscriptionId, orgId) {
 // SPLIT-2 server.js piece 419
 
 async function logRecoveryEvent(orgId, donorId, subscriptionId, type, stripeEventId, detail) {
-  await run(
+  const id = newId("pre"), SIG = require("../core/signals");
+  await SIG.together(async () => { await run(
     `INSERT INTO payment_recovery_events (id, org_id, donor_id, subscription_id, type, stripe_event_id, detail)
      VALUES (?,?,?,?,?,?,?)`,
-    [newId("pre"), orgId, donorId || null, subscriptionId || null, type, stripeEventId || null, JSON.stringify(detail || {})]
+    [id, orgId, donorId || null, subscriptionId || null, type, stripeEventId || null, JSON.stringify(detail || {})]
   );
+  // SIGNALS-1: a failed charge is a signal, once for each event Stripe sends
+  if (type === "payment_failed") await SIG.tell(orgId, "recurring.failed", id, { id: "system:stripe", name: "Stripe" }, { key: stripeEventId || null }); });
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 421

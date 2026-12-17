@@ -9,6 +9,7 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/finance.js") (scripts/lib/readSource.js).
 const express = require("express");
+const SIG = require("../core/signals");   // SIGNALS-1
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -820,16 +821,18 @@ async function pullActivity(orgId, provider, row, campaignRowId, campaign, touch
         touched.add(donorId);
       }
     }
-    await run(
+    await SIG.together(async () => { const [row] = await query(
       `INSERT INTO email_marketing_activity
          (id,org_id,campaign_id,donor_id,email,opened,clicked,clicked_label,unsubscribed,occurred_at)
        VALUES (?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT (campaign_id, donor_id) WHERE donor_id IS NOT NULL
        DO UPDATE SET opened=EXCLUDED.opened, clicked=EXCLUDED.clicked,
                      clicked_label=EXCLUDED.clicked_label, unsubscribed=EXCLUDED.unsubscribed,
-                     occurred_at=EXCLUDED.occurred_at`,
+                     occurred_at=EXCLUDED.occurred_at
+       RETURNING id`,
       [newId("emact"), orgId, campaignRowId, donorId, email,
        opened, clicked, clickedLabel, unsubscribed, occurred]);
+      if (row && (opened || clicked)) await SIG.tell(orgId, "email.opened", row.id, { id: `system:email-marketing/${provider}`, name: "Email" }); });   // SIGNALS-1
 
     // ONE LINE ON THE TIMELINE, and only one however many times this runs.
     // The note is the whole key: re-reading the same campaign writes the same

@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const TL = require("../donors/timelineLine");
+const { wrote: GUESTS } = require("../core/signals");   // SIGNALS-1: a write to the list and its signal, saved together
 const AL = require("./attendanceLines");   // STALE-2: a guest's timeline lines follow the guest row
 const MY = require("./missedYou");   // FLOWS-4: "Missed you" follows the guest list as it stands
 const DL = require("../../shared/numbers/donorLabel");   // WALKB-2: who is a donor, the profile's rule
@@ -447,7 +448,7 @@ app.post("/events/:id/attendance", requireAuth, checkWriteAccess, wrap(async (re
   let logged = 0;
   for (const a of rows) {
     const status = came.has(a.id) ? "attended" : "no_show";
-    await run("UPDATE event_attendees SET status=? WHERE id=? AND org_id=?", [status, a.id, orgId]);
+    await GUESTS(orgId, "event.attended", { id: who.id, name: u?.name || who.name }, () => query("UPDATE event_attendees SET status=? WHERE id=? AND org_id=? RETURNING id", [status, a.id, orgId]));
     if (await logEventAttendance(orgId, a, event, status, { id: who.id, name: u?.name || who.name }, day)) logged++;
     // STALE-2: a guest already marked the other way has their line rewritten.
     else if (a.status !== status) await AL.syncAttendanceLine(orgId, a.id);
@@ -734,14 +735,14 @@ app.post("/events/:id/check-in", requireAuth, checkWriteAccess, wrap(async (req,
         sentence: `${was.name} is already checked in, since ${await doorTime(orgId, was.checked_in_at)}.` });
     }
   }
-  const rows = await query(
+  const rows = await GUESTS(orgId, "event.attended", await staffWho(req), () => query(
     undo
       // FIX-59: out again is not attending either, or Came would still count them
       ? `UPDATE event_attendees SET checked_in_at=NULL, status=CASE WHEN status='attended' THEN 'registered' ELSE status END
           WHERE id=? AND event_id=? AND org_id=? RETURNING id, name, checked_in_at`
       : `UPDATE event_attendees SET checked_in_at=COALESCE(checked_in_at, NOW()), status='attended'
           WHERE id=? AND event_id=? AND org_id=? RETURNING id, name, checked_in_at, donor_id`,
-    [String(req.body?.attendeeId || ""), event.id, orgId]);
+    [String(req.body?.attendeeId || ""), event.id, orgId]));
   if (!rows.length) return res.status(404).json({ error: "Not found" });
   // WIRE-1: through the door is "Came to X." on the person, once.
   if (!undo) await logEventAttendance(orgId, rows[0], event, "attended", await staffWho(req));
@@ -784,11 +785,11 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
       return res.json({ ok: false, kind: "ticket", reason: "already_in", already: true, attendee: was,
         sentence: `Already scanned. ${was.name} came in at ${await doorTime(orgId, was.checked_in_at)}${was.table_label ? `, ${was.table_label}` : ""}.` });
     }
-    const rows = await query(
+    const rows = await GUESTS(orgId, "event.attended", await staffWho(req), () => query(
       `UPDATE event_attendees SET checked_in_at=COALESCE(checked_in_at, NOW()), status='attended'
         WHERE id=? AND event_id=? AND org_id=? AND status <> 'cancelled'
         RETURNING id, name, table_label, quantity, checked_in_at, donor_id`,
-      [read.id, event.id, orgId]);
+      [read.id, event.id, orgId]));
     if (!rows.length) {
       // A real, signed ticket for a DIFFERENT event: say which, rather than
       // "invalid", because the person is standing there holding it.
@@ -821,9 +822,9 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
       return res.json({ ok: false, kind: "membership", reason: "not_registered", member: m,
         sentence: `${m.name} is a ${m.level_name} member${m.status === "active" ? "" : ", " + m.status} but is not on the list for ${event.name}. Add them or take a payment.` });
     }
-    const rows = await query(
+    const rows = await GUESTS(orgId, "event.attended", await staffWho(req), () => query(
       `UPDATE event_attendees SET checked_in_at=COALESCE(checked_in_at, NOW()), status='attended'
-        WHERE id=? AND org_id=? RETURNING id, name, table_label`, [att.id, orgId]);
+        WHERE id=? AND org_id=? RETURNING id, name, table_label`, [att.id, orgId]));
     return res.json({ ok: true, kind: "membership", attendee: rows[0], member: m,
       sentence: `${rows[0].name} is in${rows[0].table_label ? `, table ${rows[0].table_label}` : ""} · ${m.level_name} member.` });
   }
@@ -1182,11 +1183,11 @@ app.post("/events/:id/attendees", requireAuth, checkWriteAccess, require("./capa
         const d = dr[0];
         const attId = newId("att");
         try {
-          const ins = await query(
+          const ins = await GUESTS(orgId, "event.registered", who, () => query(
             `INSERT INTO event_attendees (id, event_id, org_id, donor_id, name, email, notes)
              VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (event_id, donor_id) DO NOTHING RETURNING id`,
             [attId, eventId, orgId, donorId, d.name, d.email || "", notes || null]
-          );
+          ));
           if (ins.length) {
             ids.push(ins[0].id);
             await logEventRegistered(orgId, { id: ins[0].id, donor_id: donorId }, evts[0], who);   // WIRE-1
@@ -1248,10 +1249,10 @@ app.patch("/events/:id/attendees/:attendeeId", requireAuth, checkWriteAccess, as
       }
       newGuestOf = want;
     }
-    await run(
-      "UPDATE event_attendees SET status=$1, gift_amount=$2, notes=$3, guest_of=$4 WHERE id=$5 AND org_id=$6",
+    await GUESTS(orgId, newStatus === "attended" ? "event.attended" : "event.registered", await staffWho(req), () => query(
+      "UPDATE event_attendees SET status=$1, gift_amount=$2, notes=$3, guest_of=$4 WHERE id=$5 AND org_id=$6 RETURNING id",
       [newStatus, newGift, newNotes, newGuestOf, req.params.attendeeId, orgId]
-    );
+    ));
     // PARITY-4: a VIP mark is a mark for the room (who to greet, who sits
     // near the stage), never a giving level printed on a badge.
     if (req.body.vip !== undefined) {

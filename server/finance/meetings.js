@@ -170,6 +170,10 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
   const brief = calUpcoming[0] ? await meetingBrief(orgId, donorId, calUpcoming[0].startsAt) : null;
   const nextMeeting = soon ? { ...soon, brief } : null;
 
+  // SIGNALS-1: what the other products noticed about them, in sentences, for their timeline.
+  const signals = await require("../donors/signalLines").signalLines(orgId, donorId, today)
+    .catch(e => { console.error("[signals] timeline:", e.message); return []; });
+
   // THE RHYTHM: the last twelve calendar months, this one last, each month's
   // count from the ONE meetings source. A month with a meeting still to come
   // says so, which is what the dashed cell on the profile means.
@@ -259,7 +263,7 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
       WHERE g.org_id=? AND g.match_employer_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [orgId, donorId]).catch(() => []);
   res.json({
-    today, upcoming, past, meetings, nextMeeting, brief, rhythm, thisYear, matchedGifts,
+    today, upcoming, past, meetings, nextMeeting, brief, rhythm, thisYear, matchedGifts, signals,
     emailThreads: [...threads.values()],
     nextStep: thread ? { id: thread.id, label: thread.next_step_label, due: thread.due_date } : null,
     // FIX-34: the calendars a visit can be booked on, for "Add to:".

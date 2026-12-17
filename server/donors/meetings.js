@@ -35,6 +35,11 @@ const TZ_OF = alias => `(SELECT COALESCE(NULLIF(oz.timezone, ''), 'America/New_Y
 // A calendar meeting's civil day, in the org's zone.
 const CAL_DATE = `TO_CHAR(c.starts_at AT TIME ZONE ${TZ_OF("c")}, 'YYYY-MM-DD')`;
 // The org's civil today, at the instant the query runs.
+// The events somebody came to, up to the org's today, newest first: Programs' signals, read through Core (SIGNALS-1).
+async function cameTo(orgId, people, limit = null) {
+  const [o] = await query(`SELECT ${ORG_TODAY("x")} AS today FROM (SELECT ?::text AS org_id) x`, [orgId]);
+  return require("../core/signals").recentSignals(orgId, { people, kinds: ["event.attended"], until: o.today, limit, live: true, rowsOnly: true });
+}
 const ORG_TODAY = alias => `TO_CHAR(NOW() AT TIME ZONE ${TZ_OF(alias)}, 'YYYY-MM-DD')`;
 
 // meetingsSql — THE ONE QUERY. Every column a surface needs; the figure
@@ -124,7 +129,6 @@ const CONVERSATION_TYPES = ["call", "email", "ask", "stewardship", "letter", "te
 const TOUCH_LOGGED = "(i.metadata->>'touch_kind') IS NOT NULL";
 async function conversationsWith(orgId, donorId, { limit = 500 } = {}) {
   const lim = Math.max(1, Math.min(1000, Number(limit) || 500));
-  const { EVENT_CAME } = require("../../shared/numbers/events");
   const [talk, came] = await Promise.all([query(
     `SELECT i.id, 'logged' AS kind, i.donor_id, i.type, i.note, LEFT(i.date, 10) AS date, i.logged_by_name AS who
        FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id
@@ -133,13 +137,7 @@ async function conversationsWith(orgId, donorId, { limit = 500 } = {}) {
         AND COALESCE(i.created_by, '') NOT LIKE 'system:email-marketing%'
         AND i.date IS NOT NULL AND i.date <> '' AND LEFT(i.date, 10) <= ${ORG_TODAY("i")}
       ORDER BY i.date DESC NULLS LAST, i.id DESC LIMIT ${lim}`, [orgId, donorId, CONVERSATION_TYPES]),
-    query(
-    `SELECT * FROM (SELECT DISTINCT ON (e.id) a.id, 'event' AS kind, a.donor_id, 'event' AS type, e.name AS note, LEFT(e.date::text, 10) AS date, NULL AS who
-       FROM event_attendees a JOIN events e ON e.id = a.event_id AND e.org_id = a.org_id
-       JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
-      WHERE a.org_id = ? AND a.donor_id = ? AND d.deleted_at IS NULL AND ${EVENT_CAME("a")}
-        AND e.date IS NOT NULL AND LEFT(e.date::text, 10) <= ${ORG_TODAY("a")}
-      ORDER BY e.id, a.id) x ORDER BY x.date DESC, x.id DESC LIMIT ${lim}`, [orgId, donorId])]);
+    cameTo(orgId, [donorId], lim).then(rows => rows.filter(s => s.date).map(s => ({ id: s.sourceId, kind: "event", donor_id: s.personId, type: "event", note: s.label, date: s.date, who: null })))]);
   const met = (await meetingsWith(orgId, donorId, { held: true, limit: lim }))
     .map(m => ({ id: m.id, kind: m.kind, donor_id: m.donor_id, type: "meeting", note: m.kind === "calendar" ? (m.title || "Meeting") : m.note, date: m.date, who: m.who }));
   return [...talk, ...came, ...met].sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id))).slice(0, lim);
@@ -158,7 +156,6 @@ async function lastContactsFor(orgId, donorIds) {
   const ids = [...new Set((donorIds || []).filter(Boolean).map(String))];
   const out = new Map();
   if (!ids.length) return out;
-  const { EVENT_CAME } = require("../../shared/numbers/events");
   const m = meetingsSql(orgId, { held: true, eachPerson: true, people: ids });
   const [talk, came, met] = await Promise.all([query(
     `SELECT DISTINCT ON (i.donor_id) i.donor_id, i.type, 'logged' AS kind, LEFT(i.date, 10) AS date
@@ -168,13 +165,7 @@ async function lastContactsFor(orgId, donorIds) {
         AND COALESCE(i.created_by, '') NOT LIKE 'system:email-marketing%'
         AND i.date IS NOT NULL AND i.date <> '' AND LEFT(i.date, 10) <= ${ORG_TODAY("i")}
       ORDER BY i.donor_id, LEFT(i.date, 10) DESC, i.id DESC`, [orgId, ids, CONVERSATION_TYPES]),
-    query(
-    `SELECT a.donor_id, 'event' AS type, 'event' AS kind, MAX(LEFT(e.date::text, 10)) AS date
-       FROM event_attendees a JOIN events e ON e.id = a.event_id AND e.org_id = a.org_id
-       JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
-      WHERE a.org_id = ? AND a.donor_id = ANY(?::text[]) AND d.deleted_at IS NULL AND ${EVENT_CAME("a")}
-        AND e.date IS NOT NULL AND LEFT(e.date::text, 10) <= ${ORG_TODAY("a")}
-      GROUP BY a.donor_id`, [orgId, ids]),
+    cameTo(orgId, ids).then(rows => rows.map(s => ({ donor_id: s.personId, type: "event", kind: "event", date: s.date }))),
     query(`SELECT x.donor_id, 'meeting' AS type, MAX(x.kind) AS kind, MAX(x.date) AS date FROM (${m.sql}) x
             WHERE x.donor_id = ANY(?::text[]) GROUP BY x.donor_id`, [...m.args, ids])]);
   for (const r of [...talk, ...came, ...met]) {
@@ -201,4 +192,4 @@ async function talksMark(query, orgId) {
   return r ? r.t : "";
 }
 module.exports = {
-  talkedWith, talksMark, meetingsSql, meetingsWith, lastMeetingWith, conversationsWith, lastContactWith, lastContactsFor, CONVERSATION_TYPES, CAL_DATE };
+  talkedWith, talksMark, meetingsSql, meetingsWith, lastMeetingWith, conversationsWith, lastContactWith, lastContactsFor, CONVERSATION_TYPES, TOUCH_LOGGED, CAL_DATE };
