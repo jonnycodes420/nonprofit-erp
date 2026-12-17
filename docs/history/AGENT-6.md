@@ -37,6 +37,8 @@ The reply is a sentence, the people as cards, figures that open, and at most one
 - "Which gifts over $2,000 came in this year?" had the right count and total and showed nobody. When the gifts are the whole
   answer and all of them were read, code puts who gave them on cards. One stuck model call had made it take 50 seconds; a call
   is now dropped at 15 and asked again.
+- On staging those cards showed one person three times, filed as three records, under "6 people". The gift look-up now counts
+  each person once, the way the people look-up does, and says the card is several records.
 - The eval workspace reached its spending limit mid-run, and Atlas said of a pledge on file "I can't answer that from what
   Steward keeps". With the model out of reach it now says it couldn't look. The eval stops with "no score" when its key is refused.
 - "Why was Rufus's gift refunded?" was refused as an order to refund. A question that begins with why is looked up first.
