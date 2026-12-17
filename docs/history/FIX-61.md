@@ -29,3 +29,7 @@ the check's own key was.
   too. A real phone's load went from 264 to 252 KB of JavaScript and 337 to 326 KB in all, budget untouched. **Measure the load, not the
   build:** the build's own sums said 7.3 KB when a browser saved 3, and the first cut, smaller, was 0.29 s slower than main,
   because a phone fetches six files at a time and it had made four more small ones. lib/homeInShell.js puts those back in App.
+- **A listener drawn on one tab is a dead button on the other seven (FIX-61b, 17 Dec).** smoke-walk went red on #795: the
+  meetings under Coming up did nothing. The rail shows beside every tab, but the card that heard the press was drawn on
+  Activity alone, for the next meeting alone, and only answered once. The profile hears it now, turns to Activity and opens
+  the meeting asked for. The walk met it one run in several; lag1's L7 presses each meeting on four tabs and meets it every time.

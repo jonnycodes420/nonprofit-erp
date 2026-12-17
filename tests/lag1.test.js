@@ -18,6 +18,11 @@
 //                           old count shown as current
 //   L6 W-1107-Volunteers-18X a meeting dragged to a new day: its next-step
 //                           task's title and due date move with it
+//   L7 FIX-61: a meeting under Coming up, pressed from any tab of the profile, opens its
+//                           card: the next one, a later one, one past 30 days, one logged by
+//                           hand, one pressed again, one pressed before the record is read,
+//                           and all of it as staff. Planted defect: take setDpTab("activity")
+//                           out of MeetingPanels.jsx and every press off Activity is red.
 //   H  every org GET answers Cache-Control: no-store
 //   A  FLAKE-3: a read cut off by leaving the page is not an error. The Donors
 //      list's read is held in flight, the page is left, and nothing is logged
@@ -433,6 +438,56 @@ const person = (id, name, f = {}) => q(
       const [t] = await q(`SELECT title, due FROM tasks WHERE org_id=$1 AND link_kind='next_step' AND donor_id=$2`, [ORG, P("dov")]);
       await check(`L6 W-1107-Volunteers-18X: the meeting's next-step task moved to ${newDay} (title and due) on screen within ${WITHIN} ms`, within(ms) && t && t.due === newDay, { ms, status: a.status, row: t, dayWord });
     });
+  }
+
+  // ── L7 · FIX-61 · A MEETING UNDER COMING UP OPENS, WHATEVER TAB IS SHOWING ──
+  // smoke-walk's red on #795 (17 Dec): the card that listened was drawn on Activity alone, for the next meeting alone.
+  if (leg("L7")) {
+    await person("tamsin", "Tamsin Larkhill");
+    const meet = (id, title, days) => q(`INSERT INTO calendar_events (id,org_id,owner_user_id,provider,provider_event_id,title,starts_at,ends_at,person_ids,created_by,created_by_name)
+      VALUES ($1,$2,$3,'steward',$1,$4,$5::date + time '15:00',$5::date + time '16:00',ARRAY[$6]::text[],$3,'Corin Vale')`, [P(id), ORG, ME, title, civilPlusDays(days), P("tamsin")]);
+    await meet("m1", "Tea with Tamsin", 3); await meet("m2", "Garden tour", 12); await meet("m3", "Spring lunch", 45);
+    await q(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by) VALUES ($1,$2,$3,'meeting','Bring the plans',$4,$5)`, [P("i1"), ORG, P("tamsin"), civilPlusDays(20), ME]);
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Perrin Oake','staff')`, ["u_lag1_staff", ORG, "staff@lag1.test.local", bcrypt.hashSync(PASSWORD, 4)]);
+    const asStaff = (await api("POST", "/auth/login", null, { email: "staff@lag1.test.local", password: PASSWORD })).body || {};
+    const tab = t => page.locator(`.dp-tabs [data-tab="${t}"]`).first().click({ timeout: 10000 });
+    const press = title => page.locator('[data-testid="dp-rail-coming-meeting"]', { hasText: title }).first().click({ timeout: 10000 });
+    const marked = title => page.waitForFunction(t => [...document.querySelectorAll('[data-testid="dp-meeting-card"][data-marked]')].some(c => c.textContent.includes(t) && c.querySelector('[data-testid="dp-brief-full"]')), title, { timeout: 5000 }).then(() => true).catch(() => false);
+    const run = async who => {
+      for (const t of ["activity", "emails", "tasks", "giving"]) for (const title of ["Tea with Tamsin", "Garden tour", "Spring lunch"]) {
+        await open(`/donors/${P("tamsin")}`);
+        if (t !== "activity") await tab(t);
+        await press(title);
+        await check(`L7 ${who}: "${title}" pressed on the ${t} tab opens its card and its brief`, await marked(title));
+      }
+      await page.waitForFunction(() => !document.querySelector("[data-marked]"), null, { timeout: 5000 }).catch(() => {});
+      await press("Spring lunch");
+      await check(`L7 ${who}: pressed again with its brief open, the card marks itself`, await marked("Spring lunch"));
+      await tab("emails"); await tab("activity");
+      await page.waitForSelector('[data-testid="dp-meeting-card"]', { timeout: 10000 }).catch(() => {});
+      await check(`L7 ${who}: coming back to Activity does not open it a second time`, (await page.locator("[data-marked]").count()) === 0);
+      await tab("emails");
+      await press("Meeting");
+      await check(`L7 ${who}: a meeting logged by hand shows what is written down`, await page.locator('[data-testid="dp-meeting-logged"]', { hasText: "Bring the plans" }).waitFor({ timeout: 5000 }).then(() => true).catch(() => false));
+    };
+    await run("admin");
+    // pressed before its meetings are read: it says it is opening, then opens. They come in the profile's one read with the
+    // rail; that part is taken out of the answer here (as when it failed), and the read it makes instead is held.
+    let free; const held = new Promise(r => { free = r; }), hold = async r => { await held; await r.continue().catch(() => {}); };
+    const part = `/donors/${P("tamsin")}/relationship`;
+    const without = async r => { const a = await r.fetch(), b = await a.json(); delete b[part]; await r.fulfill({ response: a, json: b }); };
+    await page.context().route(/\/donors\/[^/]+\/profile(\?|$)/, without);
+    await page.context().route(/\/donors\/[^/]+\/relationship$/, hold);
+    await page.goto(`${APP}/donors/${P("tamsin")}`, { waitUntil: "domcontentloaded", timeout: 60000 });
+    await press("Garden tour");
+    await check("L7 pressed before the record is read, it says the meeting is opening", await page.waitForSelector('[data-testid="dp-meeting-asked"]', { timeout: 5000 }).then(e => e.innerText()).then(t => /Opening the meeting/.test(t)).catch(() => false));
+    free();
+    await check("L7 ...and then the meeting opens", await marked("Garden tour"));
+    await page.context().unroute(/\/donors\/[^/]+\/relationship$/, hold);
+    await page.context().unroute(/\/donors\/[^/]+\/profile(\?|$)/, without);
+    await page.evaluate(([t, u]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); }, [asStaff.token, JSON.stringify(asStaff.user)]);
+    await page.context().addInitScript(([t, u]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); }, [asStaff.token, JSON.stringify(asStaff.user)]);
+    await run("staff");
   }
 
   ok("no console error or 5xx on the walk", errors.length === 0, errors.slice(0, 4));

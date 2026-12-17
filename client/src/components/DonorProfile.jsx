@@ -14,7 +14,7 @@ import { rethrowProgrammerError, errorMessage } from "../lib/domainError";
 import { stepAgainstProposals } from "../../../shared/nextStepAgree.js";   // FIX-24 2c
 import { renderCustomValue } from "../../../shared/customFieldShape";
 import { useMailbox } from "./InboxConnect";
-import { MeetingCard, AfterMeetingForm, HeardCard, MEETING_ACTION } from "./MeetingPanels";
+import { MeetingCards, useAskedMeeting, AfterMeetingForm, HeardCard, MEETING_ACTION } from "./MeetingPanels";   // FIX-61: MeetingCards
 import { ProfileTimeline, useTimelineExtras } from "./ProfileTimeline";
 import { AtlasNote } from "./AtlasNote";   // AGENT-5
 import { atlasName } from "../lib/atlas";
@@ -72,7 +72,7 @@ function DonorProfile({donor,onClose,onStageChange,onLogTouchpoint,aiMap,aiErr={
   const { viewMaterial, deleteMaterial, impactPdfLoading, videoThanksOpen, setVideoThanksOpen, volOpen, setVolOpen, makeVolOpen, setMakeVolOpen, setMadeVol, isVolunteer, yourPageMsg, sendYourPageLink, downloadImpactSummary, exportGiftsCSV, saveStep, deleteStep, openForNextMove, yearDrill, setYearDrill, snoozing, snoozeErr, snoozeThread, contactPerson, headName, callName, noGifts, headTags, aboutStatusTags } = useProfileFiles({ loadMaterials, donor, onInteractionAdded, setToldNonce, loadRel, reloadProps, loadDpThread, loadGiftsFull, giftCfDefs, giftsFull, stepEdit, setStepEdit, setStepBusy, localInts, rel, dpTab, setDpTab, pledges, actMode, recurringSub, dpItems, openProposals, aiMap, getAI, dpItemsLoaded, gifts, giftLoading, giftReadErr, figs, status, railData });
   const { railNextNode, railPledgeNode, nothingLogged, nextMoveNode } = useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit, setStepEdit, stepBusy, dpThread, dpItems, setConvoOpen, setPlanOpen, openProposals, proposalsKnown, loadDpThread, saveStep, deleteStep, snoozing, snoozeErr, snoozeThread, callName, setDpTab, pledges, setAddGiftForm, setAddGiftOpen, tasks, gifts, giftLoading, giftReadErr, giftsFull, tlCounts, getAI, org, setSuggestOpen, isTeam, openForNextMove });
   const { onTaskOutcome, finishUi } = useProfileFinish({ donor });   // FLOWS-20: a call or meeting ticked on the profile opens the Tasks page's finish dialog
-  const stuckTabs = useStuckTabs({ isPhone, dpTab });   // PROFILE-4: the tab row sticks with the name
+  const askedMeeting = useAskedMeeting({ donorId: donor.id, rel, loadRel, setDpTab }); const stuckTabs = useStuckTabs({ isPhone, dpTab });   // PROFILE-4: the tab row sticks with the name; FIX-61: a meeting pressed on any tab opens
 
   return(
     <div className="fade-in page-takeover dp3-frame" data-testid="donor-profile" ref={frameRef} style={{position:"relative",background:T.bg,display:"flex",flexDirection:"column"}}>{finishUi}
@@ -138,7 +138,7 @@ function DonorProfile({donor,onClose,onStageChange,onLogTouchpoint,aiMap,aiErr={
             {!rel&&<ActivityReading name={callName}/>}{nothingLogged&&<StartCard name={callName} isReadOnly={isReadOnly} onCall={()=>setConvoOpen(true)} onNote={()=>setNoteOpen(true)} onGift={()=>{setDpTab("giving");setAddGiftOpen(true);}}/>}
             {!isPhone&&nextMoveNode}
             <ComingUpMain tasks={tlExtras.tasks} meetings={(rel&&rel.upcoming)||[]} onTaskOutcome={onTaskOutcome} isReadOnly={isReadOnly} onAddTask={onAddTask}/>
-            {rel?.nextMeeting&&<MeetingCard meeting={rel.nextMeeting} donor={donor} before={before&&before.meeting.id===rel.nextMeeting.id?before:null} onReload={()=>{loadRel();loadDpThread();}}/>}
+            <MeetingCards asked={askedMeeting} rel={rel} donor={donor} before={before} onReload={()=>{loadRel();loadDpThread();}}/>
             {/* VOICE-3 · a meeting logged ahead by hand has no calendar card, so the brief stands alone. */}
             {before&&!(rel?.nextMeeting&&before.meeting.id===rel.nextMeeting.id)&&<BeforeYourMeeting data={before}/>}
             {/* FIX-33 · once the meeting time has passed, the profile asks. */}
