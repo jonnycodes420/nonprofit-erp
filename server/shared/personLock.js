@@ -16,6 +16,12 @@
 // RE-ENTRANT. A start calls the advance inside it; the inner call, already
 // holding the key in this async context, runs straight through.
 //
+// ONLY WHILE IT IS HELD. Work set going inside and left to run later (the
+// journey nudge's 1.2 s timer) keeps this async context after the lock is let
+// go, so a key counts as held only while its own holder still has it. Until
+// then such a timer moved a journey with no lock, between an Undo's two halves,
+// and step one read done with its Thread open (undo1-effects §2).
+//
 // IT DOES NOT SIT ON A POOL CONNECTION WHILE IT WAITS (lockAdvisory in
 // server/db/query.js), so ten callers queued on one person cannot starve the
 // holder of the connections its own queries need.
@@ -33,17 +39,18 @@ const GIVE_UP_MS = 60000;      // a lock held this long is a bug; say so, never 
 async function withPersonLock(kind, orgId, donorId, fn) {
   const key = `${kind}:${orgId}:${donorId}`;
   const mine = held.getStore();
-  if (mine && mine.has(key)) return fn();
-  const next = new Set(mine || []);
-  next.add(key);
+  if (mine && mine.has(key) && mine.get(key).open) return fn();
+  const hold = { open: true };
+  const next = new Map(mine || []);
+  next.set(key, hold);
   const Q = require("../db/query");
   if (Q.inAmbientTransaction()) {
     await Q.query("SELECT pg_advisory_xact_lock(hashtext(?))", [key]);
-    return held.run(next, fn);
+    try { return await held.run(next, fn); } finally { hold.open = false; }
   }
   const client = await Q.lockAdvisory(key, { giveUpMs: GIVE_UP_MS });
   // PROFILE-SPEED-1: the lock's connection holds one of the request's places, and what fn asks for is nested (requestLimits).
-  try { return await held.run(next, () => require("./requestLimits").holding(fn, client)); } finally { await Q.unlockAdvisory(client, key); }
+  try { return await held.run(next, () => require("./requestLimits").holding(fn, client)); } finally { hold.open = false; await Q.unlockAdvisory(client, key); }
 }
 
 module.exports = { withPersonLock };
