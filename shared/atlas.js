@@ -407,9 +407,12 @@ export function cantKnow(words, { anyCase = false, name = null } = {}) {
   return `Steward doesn't know ${who ? `${who}'s` : "their"} ${what}. I can add it as a note if you tell me.`;
 }
 // What Ask said when it could not answer, in plain words: never a quoted fragment of the question.
-export function plainCant(words, said) {
+// `failed`: the model could not be reached, so nothing was looked up. That is not "Steward doesn't keep it" (16 December: a
+// pledge on file, while Anthropic refused every call).
+export const COULDNT_LOOK = "I couldn't look that up just now. Ask me again in a few minutes.";
+export function plainCant(words, said, { failed = false } = {}) {
   if (!/can['’]t answer|couldn['’]t answer|not able to answer/i.test(String(said || ""))) return null;
-  return cantKnow(words, { anyCase: true }) || "I can't answer that from what Steward keeps. If it's something to remember, tell me and I'll add it as a note.";
+  return cantKnow(words, { anyCase: true }) || (failed && COULDNT_LOOK) || "I can't answer that from what Steward keeps. If it's something to remember, tell me and I'll add it as a note.";
 }
 export const CANT_LINE = words => cantKnow(words) || "I can't do that part yet, so I did the rest.";
 export const REFUSE = {

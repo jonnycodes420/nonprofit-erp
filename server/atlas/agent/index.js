@@ -10,7 +10,7 @@ const { recordAiFallback } = require("../../ai/aiClient");
 const { agentSetting, tokensLeft, spend } = require("../../org/atlasAgent");
 const { MODEL, BUDGET_LINE } = require("./settings");
 const { runLoop } = require("./loop");
-const { answerOf, proposalOf } = require("./reply");
+const { answerOf, sentenceOf, proposalOf } = require("./reply");
 const L = require("./look");
 const { asksAnyWhy, whyReply } = require("./why");
 
@@ -40,7 +40,7 @@ async function priorTurns(query, orgId, ids, parse) {
   return { turns: out, lastList };
 }
 
-// { memoId } when the agent answered, { notice } when the budget is spent, else null.
+// { memoId } when the agent answered, { notice } when the budget is spent, { failed } when the model could not be reached, else null.
 // `h`: what routes/atlas.js lends: { query, run, newId, actor, parse, today, gate, get, client, figureDeps, conversation(), log(action), saveAnswer, storeProposal,
 //       proposalLine, draft(person, about), say(line), finish(memoId, timings), screen, onPage, follows }
 async function answer(req, text, h) {
@@ -65,7 +65,7 @@ async function answer(req, text, h) {
     usage = out.usage;
   } catch (e) {
     await recordAiFallback(orgId, "atlas.agent", e).catch(() => {});
-    if (!asksAnyWhy(text)) return null;
+    if (!asksAnyWhy(text)) return { failed: true };
     out = { back: "failed", trace: [] }; usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 };   // a why needs no model: code words it (why.js)
   }
   await spend(h.query, orgId, usage).catch(e => console.error("[atlas agent] tokens:", e.message));
@@ -76,11 +76,13 @@ async function answer(req, text, h) {
     return { usage: record };   // the usual path answers; its first line keeps what this cost
   }
   const r = { ...said, person_ids: said.person_ids || [], figure_refs: said.figure_refs || [] };
+  // "Which gifts came in?" answered from the gifts alone: who gave them is drawn, whether or not the model listed them.
+  if (!r.person_ids.length && ctx.givers && record.tools.every(t => t === "gifts") && !(r.question && String(r.question.ask || "").trim()) && !/\bhow (?:many|much)\b/i.test(text)) r.person_ids = ctx.givers.filter(id => ctx.people.has(id));
   const ans = answerOf(r, ctx, { question: text, scoped: require("../../auth/portfolio").isScoped(req.user) });
   const asking = r.question && String(r.question.ask || "").trim();
   const { items, left } = await proposalOf(r, ctx, { today: h.today, newId: h.newId, draft: h.draft });
   if (ans && left) ans.leftOut = [ans.leftOut, left].filter(Boolean).join(" ");
-  const line = [String(r.sentence || "").trim(), ans ? null : left, asking].filter(Boolean).join(" ");
+  const line = [sentenceOf(r, ctx, text), ans ? null : left, asking].filter(Boolean).join(" ");
   const memoId = h.newId("vm");
   await h.run(`INSERT INTO voice_memos (id,org_id,text,source,status,ai,donor_ids,read,cards,run_ids,created_by,created_by_name) VALUES (?,?,?,?,'planned','on',?,?,'[]','[]',?,?)`,
     [memoId, orgId, text, req.body && req.body.source === "speech" ? "atlas_speech" : "atlas", JSON.stringify(r.person_ids.slice(0, 50)),

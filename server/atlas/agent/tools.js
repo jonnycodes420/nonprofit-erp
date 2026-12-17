@@ -15,7 +15,7 @@ const FILTERS = { type: "array", description: `Every filter must hold (and). ${F
   properties: { field: S("The field."), op: S("How to match it."), value: S("The value as text; empty for yes, no, blank and not_blank.") } } };
 
 const TOOLS = [
-  tool("find_people", "Find people with the Donors list's own filters. Returns up to `limit` rows with their amounts, dates and phone, how many match in all, who was left out and why, and, when fewer match than `limit`, how many would match with each one filter dropped.", {
+  tool("find_people", "Find people with the Donors list's own filters. Returns up to `limit` rows with their amounts, dates and phone, how many match in all, and who was left out and why.", {
     filters: FILTERS,
     purpose: S("call, email or ask when she means to do that with them: people marked do not call, email or solicit (and do not contact, and deceased) are left out and counted. Otherwise look.", { enum: ["look", "call", "email", "ask"] }),
     only_last_list: { type: "boolean", description: "True to look only among the people in the last list of this conversation." },

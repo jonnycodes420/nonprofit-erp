@@ -36,6 +36,7 @@ const { BASE, ok, summary, api, q, closeDb, browserLegOrSkip } = require("./help
 
 const ORG = "org_builder3", ORG2 = "org_builder3_other";
 const { DIST } = require("./lib/dist");
+const { landed } = require("./lib/auditLanded");
 const APP = process.env.APP_URL || "http://localhost:4173";
 const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright");
 
@@ -107,6 +108,8 @@ const raw = (method, p, token) => fetch(BASE + p, { method, headers: token ? { A
   const tokAs = (shareAs.body.url || "").split("/review/")[1];
   ok("§1 an outside link is made, for 7 days, and only its hash is kept", shareAs.status === 200 && /^[A-Za-z0-9_-]{20,}$/.test(tokAs || "")
     && (await q(`SELECT token_hash FROM email_review_links WHERE id=$1`, [shareAs.body.id]))[0].token_hash !== tokAs, shareAs.body);
+  // The share's own audit row first (FLAKE-3), or it lands between the two snapshots and looks like the GET's.
+  await landed(q, `SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE $2`, [ORG, `%/email-templates/${t.id}/share`], 1);
   const before = await snapshot(ORG);
   const g1 = await api("GET", `/public/email-review/${tokAs}`, null);
   const g2 = await api("GET", `/public/email-review/${tokAs}`, null);
@@ -200,6 +203,8 @@ const raw = (method, p, token) => fetch(BASE + p, { method, headers: token ? { A
   const fin = await liveOf(t4.id, NAT);
   ok("§4 both saves from the same version are kept: Natalie's words and Owen's title", sN.status === 200 && sO.status === 200
     && JSON.stringify(fin.blocks[i4]).includes("Natalie's words.") && fin.blocks[s4].title === "Owen's title" && fin.rev === 2, { merged: sO.body.merged, rev: fin.rev });
+  // The audit row is written on the response's finish, after the answer has gone (FLAKE-3): wait for both, then read them.
+  await landed(q, `SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE entity_id=$1 AND request_method='PUT' AND created_at >= $2`, [t4.id, t0], 2);
   const aud = await q(`SELECT user_id, COUNT(*)::int AS n FROM fin_audit_log WHERE entity_id=$1 AND request_method='PUT' AND created_at >= $2 GROUP BY user_id`, [t4.id, t0]);
   const byU = Object.fromEntries(aud.map(r => [r.user_id, r.n]));
   ok("§4 the audit shows each actor once", byU[`u_${ORG}_nat`] === 1 && byU[`u_${ORG}_owen`] === 1 && aud.length === 2, aud);

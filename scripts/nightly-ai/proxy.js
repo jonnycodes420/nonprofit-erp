@@ -82,8 +82,10 @@ function usageOf(body, contentType) {
 
 // Anthropic answers an empty account with a 400 invalid_request_error whose
 // message reads "Your credit balance is too low to access the Anthropic API".
-const CREDIT_OUT = /credit balance is too low/i;
-const creditError = () => JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API (already seen this run; call not sent by the counting proxy)." } });
+// Or the workspace reached the usage limit set for it: the same thing to a run, and its message says when access returns.
+const CREDIT_OUT = /credit balance is too low|reached your specified (?:workspace )?API usage limits/i;
+const messageOf = t => { try { return String(JSON.parse(t).error.message).slice(0, 300); } catch { return ""; } };
+const creditError = () => JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: `${ledger.creditOut.message || "Your credit balance is too low to access the Anthropic API"} (already seen this run; call not sent by the counting proxy).` } });
 
 const server = http.createServer((req, res) => {
   if (req.url === "/__spend") {
@@ -121,8 +123,8 @@ const server = http.createServer((req, res) => {
         const text = Buffer.concat(out).toString("utf8");
         const { inT, outT, read, write } = usageOf(text, ur.headers["content-type"]);
         if (ur.statusCode === 400 && !ledger.creditOut && CREDIT_OUT.test(text)) {
-          ledger.creditOut = { afterCalls: ledger.calls, usd: ledger.usd, at: new Date().toISOString() };
-          console.log(`[nightly-ai proxy] Anthropic credit ran out after ${ledger.calls} calls, $${ledger.usd.toFixed(2)} spent; later calls are not sent`);
+          ledger.creditOut = { afterCalls: ledger.calls, usd: ledger.usd, at: new Date().toISOString(), message: messageOf(text) };
+          console.log(`[nightly-ai proxy] Anthropic credit ran out after ${ledger.calls} calls, $${ledger.usd.toFixed(2)} spent (${messageOf(text)}); later calls are not sent`);
         }
         ledger.calls++;
         ledger.byStatus[ur.statusCode] = (ledger.byStatus[ur.statusCode] || 0) + 1;
