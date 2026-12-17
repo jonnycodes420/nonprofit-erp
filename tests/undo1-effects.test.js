@@ -27,6 +27,7 @@
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { hold, waiters, until } = require("./lib/raceHold");
 const { civilDay, dayOffset } = require("./clock");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
@@ -77,7 +78,9 @@ const surfaces = async (tok, label) => { const r = await assertSurfacesAgree(ORG
   ok("§1 the refund is a line in Recent changes with Undo refund and the reason", rf.status === 201 && afterRefund.t === 190 && line
     && line.undoLabel === "Undo refund" && line.ask === "reason" && /Refunded \$100 of Wren Halloway's \$250 gift\. Reason: Charged twice at the gala/.test(line.sentence),
     { s: rf.status, afterRefund, line });
-  const audit1 = await one(`SELECT summary FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE $2 ORDER BY created_at DESC LIMIT 1`, [ORG, `/gifts/${g}/refund%`]);
+  // FIX-62: the audit row is written as the response finishes, so it is waited for.
+  const auditLine = async (path, starts) => { let r = {}; await until(async () => starts.test((r = await one(`SELECT summary FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE $2 ORDER BY created_at DESC LIMIT 1`, [ORG, path])).summary || ""), 30000); return r; };
+  const audit1 = await auditLine(`/gifts/${g}/refund%`, /^Refunded/);
   ok("§1 the refund's audit row is a sentence with the reason", /^Refunded \$100 of Wren Halloway's \$250 gift on \d{4}-\d{2}-\d{2}\. Reason: Charged twice at the gala$/.test(audit1.summary || ""), audit1);
 
   const noReason = await api("POST", `/refunds/${refundId}/undo`, tok, {});
@@ -91,7 +94,7 @@ const surfaces = async (tok, label) => { const r = await assertSurfacesAgree(ORG
     && new RegExp(`Receipt #${rcs[0].receipt_number} is live again`).test(un.body.sentence || ""), { rcs, s: un.body.sentence });
   const s1 = await surfaces(tok, "after the refund was undone");
   ok("§1 every surface foots to the cent after the Undo", s1.ok, s1.diffs);
-  const audit2 = await one(`SELECT summary FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE $2 ORDER BY created_at DESC LIMIT 1`, [ORG, `/refunds/${refundId}/undo%`]);
+  const audit2 = await auditLine(`/refunds/${refundId}/undo%`, /^Undid/);
   ok("§1 the Undo's audit row is a sentence with her reason", audit2.summary === "Undid the $100 refund of Wren Halloway's $250 gift. Reason: Recorded on the wrong gift", audit2);
   ok("§1 the line has left Recent changes, and a second Undo finds nothing", !(await recent(tok)).some(r => r.id === line.id)
     && (await api("POST", `/refunds/${refundId}/undo`, tok, { reason: "again" })).status === 404);
@@ -141,6 +144,33 @@ const surfaces = async (tok, label) => { const r = await assertSurfacesAgree(ORG
   ok("§2 two steps: the tick opened step two; reopening step one takes step two back to waiting", mid[0].status === "done" && mid[1].status === "open"
     && open2.next_step_label === "Call about the welcome pack" && end[0].status === "open" && end[1].status === "pending" && openEnd.id === t2.thread_id,
     { mid, open2, end, openEnd });
+
+  // FIX-62: another journey move for the same person at the worst moment, held there: once between the
+  // close and the record of what it moved, once between the journey going back and the step reopening.
+  // It waits its turn, and the reopen still leaves step one open and step two waiting. RED WITHOUT:
+  // planEffects.oneMove running fn with no lock (step one stayed done with step two's Thread open: CI, 3 Dec).
+  const JOY = await person("d_undo1_joy", "Joy Tamarind");
+  await api("POST", `/journeys/${j2.body.id}/apply`, tok, { donorIds: [JOY] });
+  const jt = await one(`SELECT id, thread_id FROM tasks WHERE org_id=$1 AND donor_id=$2 AND link_kind='next_step' AND done=0`, [ORG, JOY]);
+  const other = async (key, start) => {
+    const h = await hold(key);
+    const first = start();
+    const at = await until(async () => (await waiters(q, h.key)) >= 1, 30000);
+    let back = false;
+    const second = api("POST", `/journeys/${j1.body.id}/apply`, tok, { donorIds: [JOY] }).finally(() => { back = true; });
+    const waited = await until(async () => back || (await waiters(q, `journey:${ORG}:${JOY}`)) >= 1, 30000);
+    await h.release();
+    return { at, waited, waiting: !back, first: (await first).status, second: (await second).status };
+  };
+  const mid1 = await other(`journey-close:${JOY}`, () => api("POST", `/tasks/${jt.id}/complete`, tok, { done: true }));
+  await q(`DELETE FROM cultivation_plan_steps WHERE org_id=$1 AND plan_id IN (SELECT id FROM cultivation_plans WHERE org_id=$1 AND donor_id=$2 AND template_id=$3)`, [ORG, JOY, j1.body.id]);
+  await q(`DELETE FROM cultivation_plans WHERE org_id=$1 AND donor_id=$2 AND template_id=$3`, [ORG, JOY, j1.body.id]);
+  const mid2 = await other(`journey-reopen:${jt.thread_id}`, () => api("POST", `/tasks/${jt.id}/complete`, tok, { done: false }));
+  const joy = await q(`SELECT s.label, s.status FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id=s.plan_id WHERE p.org_id=$1 AND p.donor_id=$2 AND p.template_id=$3 ORDER BY s.seq`, [ORG, JOY, j2.body.id]);
+  const joyOpen = await q(`SELECT id FROM threads WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL`, [ORG, JOY]);
+  ok("§2 another journey move in the middle of the tick, then of the reopen, waits: step one is open again and step two is waiting",
+    mid1.at && mid2.at && mid1.first === 200 && mid2.first === 200 && joy[0].status === "open" && joy[1].status === "pending"
+    && joyOpen.length === 1 && joyOpen[0].id === jt.thread_id, { mid1, mid2, joy, joyOpen, thread: jt.thread_id });
 
   // Home's Done on the step, and its Undo.
   const RUE = await person("d_undo1_rue", "Rue Calloway");

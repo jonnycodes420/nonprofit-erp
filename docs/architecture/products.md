@@ -132,7 +132,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `households` | Money (4 files), Outreach (2 files), Programs (2 files), Imports (4 files), Atlas (2 files) | Function `core.person`: who a person is: name, contact, stage, status, household, relationships, custom fields, scores |
 | `impact_updates` | Money (3 files) | Function `core.reports`: saved reports and impact figures |
 | `interaction_attachments` | Imports (1 file), Atlas (1 file) | Function `core.timeline`: what happened with a person, in order |
-| `interactions` | Money (6 files), Outreach (20 files), Programs (12 files), Imports (10 files), Atlas (6 files) | Function `core.timeline`: what happened with a person, in order |
+| `interactions` | Money (6 files), Outreach (21 files), Programs (12 files), Imports (10 files), Atlas (6 files) | Function `core.timeline`: what happened with a person, in order |
 | `invitation_requests` | Money (1 file) | Function `core.staff`: who works here, their role and their session |
 | `invites` | Programs (1 file), Imports (1 file) | Function `core.staff`: who works here, their role and their session |
 | `job_queue` | Money (1 file), Outreach (1 file), Imports (2 files) | Function `core.platform`: the queue, the event outbox, change marks, stored files, /ops checks and the staging walk's mail |

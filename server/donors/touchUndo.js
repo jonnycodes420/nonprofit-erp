@@ -64,7 +64,9 @@ function mount(ctx) {
     const orgId = req.user.orgId, who = actor(req), db = { query, run };
     const [h] = await query(`SELECT * FROM write_effects WHERE org_id=? AND parent_kind='touch' AND parent_id=? AND kind='write' ORDER BY created_at DESC LIMIT 1`, [orgId, req.params.id]);
     if (!h || h.undone_at) return res.status(404).json({ error: "not_found", sentence: h ? "That touch was already undone." : "There is nothing to undo for that touch." });
-    const back = await WE.reverse(db, orgId, { parentKind: "touch", parentId: req.params.id }, who, { reason: "touch undone" });
+    const [whose] = await query("SELECT donor_id FROM interactions WHERE id=? AND org_id=?", [req.params.id, orgId]);
+    const back = await PE.oneMove(orgId, whose && whose.donor_id, () =>   // FIX-62: the journey goes back and the step reopens in one turn
+      WE.reverse(db, orgId, { parentKind: "touch", parentId: req.params.id }, who, { reason: "touch undone" }));
     const [i] = await query("SELECT id, gift_id FROM interactions WHERE id=? AND org_id=?", [req.params.id, orgId]);
     let lineWords = "";
     if (i && !i.gift_id) { await trashRow("interactions", i.id, req); lineWords = " The touch is in Recent changes if you want it back."; }

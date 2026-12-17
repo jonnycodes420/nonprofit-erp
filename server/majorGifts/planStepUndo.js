@@ -49,7 +49,7 @@ async function reopen({ query, run }, orgId, step, who) {
   const [h] = await query(`SELECT id FROM write_effects WHERE org_id=? AND parent_kind=? AND parent_id=? AND kind='write' AND undone_at IS NULL`,
     [orgId, KIND, step.id]);
   if (!h) return { status: 409, body: { error: "no_undo", sentence: "This step was marked done before Steward kept a record of what that changed, so it can't be undone here." } };
-  const back = await PE.reverseForParent(db, orgId, KIND, step.id, who);
+  const back = await PE.oneMove(orgId, step.donor_id, () => PE.reverseForParent(db, orgId, KIND, step.id, who));   // FIX-62: one turn
   // The line Mark done wrote, once nothing points at it any more.
   await run(`DELETE FROM interactions i WHERE i.org_id=? AND i.donor_id=? AND i.metadata->>'via' = ? AND i.metadata->>'step_id' = ?
                AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.org_id = i.org_id AND t.closing_interaction_id = i.id)`,

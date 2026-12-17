@@ -24,6 +24,8 @@ function register(app, { query, run, wrap, requireAuth, checkWriteAccess, actor,
     const { orgId } = req.user;
     const who = actor(req);
     const db = { query, run };
+    const [own] = await query("SELECT donor_id FROM threads WHERE id=? AND org_id=?", [req.params.id, orgId]);
+    return PE.oneMove(orgId, own && own.donor_id, async () => {   // FIX-62: the close (or the reopen) and its journey move, one turn
     const [t] = await query("SELECT id, donor_id, next_step_label, closed_at, close_kind, close_reason, closing_interaction_id FROM threads WHERE id=? AND org_id=?", [req.params.id, orgId]);
     if (!t) return res.status(404).json({ error: "not_found", sentence: "That next step is no longer here." });
     if (req.body && req.body.done === false) {
@@ -54,7 +56,23 @@ function register(app, { query, run, wrap, requireAuth, checkWriteAccess, actor,
     await PE.advanceWithEffects(advanceCultivationPlan, parent, t.id, { actorId: who.id, actorName: who.name })
       .catch(e => console.error("[plan] advance:", e.message));
     res.json({ ok: true, sentence: `Done: ${t.next_step_label}.`, listed: true });   // SENDS-3: Recent changes lists it from the server
+    });
   })));
 }
 
-module.exports = { register };
+// A next step's task unticked: the journey move its close caused goes back, then the step opens again (TASKS-2, UNDO-1).
+// FIX-62: in one turn, so nothing can advance the journey while the step still reads closed.
+async function reopenStep({ query, run, withTransaction, runTx }, orgId, th, who) {
+  return PE.oneMove(orgId, th.donor_id, async () => {
+    await PE.reverseForThread({ query, run }, orgId, th.id, who);
+    const [busy] = await query("SELECT id FROM threads WHERE org_id=? AND donor_id=? AND closed_at IS NULL AND id<>?", [orgId, th.donor_id, th.id]);
+    if (busy) return { refused: { error: "step_replaced", sentence: "A newer next step is already open for this person, so this one stays done." } };
+    await withTransaction(async client => {
+      await runTx(client, `UPDATE threads SET closed_at=NULL, close_kind=NULL, close_reason=NULL, closing_interaction_id=NULL WHERE id=? AND org_id=?`, [th.id, orgId]);
+      if (th.closing_interaction_id) await runTx(client, `DELETE FROM interactions WHERE id=? AND org_id=? AND metadata->>'via' = 'task_done'`, [th.closing_interaction_id, orgId]);
+    });
+    return { ok: true };
+  });
+}
+
+module.exports = { register, reopenStep };
