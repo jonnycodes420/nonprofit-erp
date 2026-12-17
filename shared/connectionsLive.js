@@ -29,7 +29,7 @@ export const CONNECTIONS = {
   square: { label: "Square", live: true, connect: "real", read: "stand-in", write: null, disconnect: "stand-in",
     evidence: "Read only. Connect opens Square's own sign-in, and nothing is read until somebody names the locations that take gifts. The first real read is the pilot (docs/needs-jonathan/SQUARE-1.md)." },
   intuit: { label: "QuickBooks Online", live: true, connect: "real", read: "real", write: "stand-in", disconnect: "real",
-    evidence: "Intuit approved the app and its live keys were set on 2026-10-07 (docs/needs-jonathan/KEYS.md). Sending has only been run against our copy of QuickBooks, so it is offered one organization at a time, when Jonathan turns it on for them (docs/needs-jonathan/BOOKS-1.md)." },
+    evidence: "Intuit approved the app and its live keys were set on 2026-10-07 (docs/needs-jonathan/KEYS.md). Sending has only been run against our copy of QuickBooks, so it is offered one organization at a time, when Steward turns it on for them (docs/needs-jonathan/BOOKS-1.md)." },
   xero: { label: "Xero", live: false, connect: "stand-in", read: "stand-in", write: "stand-in", disconnect: "stand-in",
     evidence: "It writes bank transactions, and has only ever been run against our copy of Xero. Needs a walk on Xero's Demo Company (docs/connect-2/xero-walk.md)." },
   mailchimp: { label: "Mailchimp", live: true, connect: "real", read: "real", write: "real", disconnect: "stand-in",
