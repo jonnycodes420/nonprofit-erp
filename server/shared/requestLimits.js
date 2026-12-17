@@ -53,7 +53,11 @@ const abandoned = () => Object.assign(new Error("The request was closed before i
 const isCancel = (e) => !!e && e.code === "57014";
 
 const scopes = new AsyncLocalStorage();
-const counters = { busyAnswers: 0, backgroundWaits: 0, checkoutTimeouts: 0, statementTimeouts: 0, cancelled: 0, capWaits: 0, overCap: 0, perRequestPeak: 0, personPeak: 0, poolPeak: 0, heldMs: 0 };   // heldMs: PROFILE-SPEED-1, web requests' connection time
+// The main pool's connections web requests hold now. poolPeak counts background work's too (the journey
+// check a write sets off, the outbox, the job queue), so it can't say what a person's own reads took; webPeak can.
+let webHeld = 0;
+const gaveWeb = (client) => { if (client.__stewardWeb) { client.__stewardWeb = false; webHeld--; } };
+const counters = { busyAnswers: 0, backgroundWaits: 0, checkoutTimeouts: 0, statementTimeouts: 0, cancelled: 0, capWaits: 0, overCap: 0, perRequestPeak: 0, personPeak: 0, poolPeak: 0, webPeak: 0, heldMs: 0 };   // heldMs: PROFILE-SPEED-1, web requests' connection time
 
 // SCALE-6 item 2 · THE LAST TWO CONNECTIONS ARE THE WEB'S. In the web process, work
 // outside any request (a background tick, an after-change pass once the answer has
@@ -257,7 +261,11 @@ async function checkout(pool) {
     console.warn(`[conn-cap] ${sc.route || "shared work"} went past ${PER_REQUEST()} connections: every one it held was a callback waiting on another`);
   }
   const busy = pool.totalCount - pool.idleCount;
-  if (pool.options && pool.options.max === require("./pools").POOL_MAX && busy > counters.poolPeak) counters.poolPeak = busy;
+  if (pool.options && pool.options.max === require("./pools").POOL_MAX) {
+    if (busy > counters.poolPeak) counters.poolPeak = busy;
+    client.__stewardWeb = true;
+    if (++webHeld > counters.webPeak) counters.webPeak = webHeld;
+  }
   const aligned = await align(client, sc.limitMs, sc);
   HOLD.took(aligned, sc);
   return aligned;
@@ -271,7 +279,7 @@ async function align(client, ms, sc) {
       if (needPid) client.__stewardPid = r[1].rows[0].pid;
       client.__stewardLimit = ms;
     }
-  } catch (e) { if (sc && client.__stewardPlace) { client.__stewardPlace = false; givePlace(sc); } client.release(e); throw e; }
+  } catch (e) { gaveWeb(client); if (sc && client.__stewardPlace) { client.__stewardPlace = false; givePlace(sc); } client.release(e); throw e; }
   if (sc) {
     sc.held.add(client); client.__stewardScope = sc; client.__stewardHeldAt = Date.now();
     if (sc.held.size > (sc.peak || 0)) sc.peak = sc.held.size;
@@ -282,6 +290,7 @@ async function align(client, ms, sc) {
 }
 function release(client, err) {
   HOLD.gave(client);
+  gaveWeb(client);
   const sc = client.__stewardScope;
   client.__stewardScope = null;
   if (client.__stewardBackground) { client.__stewardBackground = false; BG.held--; }
@@ -361,6 +370,6 @@ function memoize() { const sc = live(); if (sc && sc.read && !sc.memo) sc.memo =
 function memoFor() { const sc = live(); return sc && sc.memo ? sc.memo : null; }
 
 // TEST_MODE harnesses read the peaks for a window of their own.
-function resetPeaks() { counters.heldMs = 0; counters.perRequestPeak = 0; counters.personPeak = 0; counters.poolPeak = 0; counters.capWaits = 0; counters.overCap = 0; }
+function resetPeaks() { counters.heldMs = 0; counters.perRequestPeak = 0; counters.personPeak = 0; counters.poolPeak = 0; counters.webPeak = webHeld; counters.capWaits = 0; counters.overCap = 0; }
 module.exports = { sharePlaces, peopleSharing: () => people.size, memoize, memoFor, holding, resetPeaks, answerError, cancelWith, DEFAULT_MS, NAMED, LONGER, limitFor, TOO_LONG, WAIT_MS, BUSY, RESERVE, middleware, checkout, release, translate, guard, useLimit, shared,
   cancelPool, live, stats: () => ({ ...counters }), isCancel };

@@ -39,12 +39,17 @@ async function advanceWithEffects(advance, parent, causeThreadId, opts = {}) {
   const before = await snapshot(orgId, donorId);
   const out = await advance(orgId, donorId, opts);
   if (!before.plans.size) return out;
+  await require("../shared/raceHold").at(`journey-moved:${donorId}`);
   const after = await snapshot(orgId, donorId);
   const db = { query: dbQuery, run: dbRun };
-  for (const [id, s] of after.steps) {
-    const b = before.steps.get(id);
-    if (!b || (b.status === s.status && b.thread_id === s.thread_id)) continue;
-    await WE.record(db, parent, { kind: "plan_advanced", table: "cultivation_plan_steps", rowId: id, before: b,
+  // A plan has one open step (cult_step_one_open) and a reverse runs newest first, so the step that
+  // opened is recorded last: it goes back to waiting before the one that closed opens again. Recorded in
+  // the order the rows were read, it depended on the plan Postgres chose (the index by seq until the table
+  // has statistics, then row order), and step one now and then stayed done after its reopen.
+  const moved = [...after.steps].filter(([id, s]) => { const b = before.steps.get(id); return b && !(b.status === s.status && b.thread_id === s.thread_id); })
+    .sort(([, x], [, y]) => (x.status === "open") - (y.status === "open"));
+  for (const [id, s] of moved) {
+    await WE.record(db, parent, { kind: "plan_advanced", table: "cultivation_plan_steps", rowId: id, before: before.steps.get(id),
       after: { status: s.status }, causeThreadId });
   }
   for (const [id, p] of after.plans) {
