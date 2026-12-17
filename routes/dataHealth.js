@@ -49,6 +49,7 @@ const DH = require("../server/dataHealth/dataHealth"), DG = require("../server/d
 const NMONEY = require("../shared/numbers/money");   // NUMBERS-5
 const MOVES = require("../server/donors/mergeMoves");   // SPEED-2: the merge's moves, set-based
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const MG = require("../server/dataHealth/mergeGifts"), SAME = require("../shared/numbers/sameGifts");   // FIX-63 item 4: the gifts both records hold
 const { sql } = require("../server/db/sql");   // REDTEAM-2: SQL text only from the code
 
 const routers = { r0: express.Router() };
@@ -175,8 +176,8 @@ const { backgroundTicksDisabled, checkWriteAccess, markDonorsForGeocoding, orgTo
 const app = routers.r0;
 
 async function who(req) {
-  const [u] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
-  return { id: req.user.userId, name: (u && u.name) || req.user.email || "" };
+  const [u] = await query("SELECT name, role FROM users WHERE id=?", [req.user.userId]);
+  return { id: req.user.userId, name: (u && u.name) || req.user.email || "", admin: !!u && u.role === "admin" };
 }
 
 // ── What the page reads ─────────────────────────────────────────────────────
@@ -613,7 +614,7 @@ async function pairBody(req) {
     query("SELECT id, name FROM households WHERE org_id=? AND id = ANY(?)", [req.user.orgId, [A.household_id, B.household_id].filter(Boolean)]).catch(() => []),
     judge(A, B), movingCounts(req.user.orgId, A.id), movingCounts(req.user.orgId, B.id),
     require("../server/dataHealth/pairOwners").ownersByName(query, req.user.orgId, [A.assigned_to, B.assigned_to]),
-    require("../shared/numbers/sameGifts").sameGifts(query, req.user.orgId, A.id, B.id)]);   // ATLAS-24 item 5
+    who(req).then(by => SAME.sameGifts(query, req.user.orgId, kept.id, other.id, { by, keptId: kept.id }))]);   // ATLAS-24 item 5, FIX-63 item 4
   return {
     keptId: kept.id, otherId: other.id,
     records: { [A.id]: A, [B.id]: B },
@@ -630,7 +631,7 @@ async function pairBody(req) {
     lifetimeCents: { [A.id]: cents(A.total_giving), [B.id]: cents(B.total_giving) },
     // ATLAS-24 item 5: the gifts both records hold (one amount on one day), and Lifetime if each is one gift entered twice.
     sameGifts: shared,
-    ifOneCents: shared.length ? require("../shared/numbers/sameGifts").ifOneCents(cents(A.total_giving) + cents(B.total_giving), shared) : null,
+    ifOneCents: shared.length ? SAME.ifOneCents(cents(A.total_giving) + cents(B.total_giving), shared) : null,
     undoDays: UNDO_DAYS,
   };
 }
@@ -657,13 +658,13 @@ const giftCentsTx = async (client, orgId, id) => {
 // aside a twin the kept person already has), write the chosen values onto the
 // kept record, soft-delete the merged one, check the money foots to the cent,
 // and record all of it so undo can put it back.
-async function mergePeople(orgId, keptId, mergedId, { choices = null, me, confidence = null, reasons = null, bulk = false }) {
+async function mergePeople(orgId, keptId, mergedId, { choices = null, me, confidence = null, reasons = null, bulk = false, oneGift = null, unseen = false }) {
   if (!keptId || !mergedId || keptId === mergedId) throw new MergeRefused("Choose two different people.");
-  const merged = await mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk });
+  const merged = await mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, since: await require("./crm").reportHooks.thanksSince(orgId) });
   recheckSoon(orgId, "merge");   // FIX-59
   return merged;
 }
-function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk }) {
+function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, since }) {
   return withAdvisoryLock(`merge:${orgId}`, () => withTransaction(async (raw) => {
     const client = require("../db").countedClient(raw);   // SPEED-2: TEST_MODE counts each statement; prod: the same client
     const snap = await queryTx(client, `SELECT id, to_jsonb(d.*) AS j FROM donors d WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL FOR UPDATE`, [orgId, [keptId, mergedId]]);
@@ -678,6 +679,9 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     const moved = [], setAside = [];
     const pick = choices && typeof choices === "object" ? { ...DH.defaultChoices(keptJ, mergedJ), ...choices } : DH.defaultChoices(keptJ, mergedJ);
     for (const k of Object.keys(pick)) if (pick[k] !== "kept" && pick[k] !== "other") pick[k] = "kept";
+
+    // 0. FIX-63 item 4: the copies she said are one gift, taken off (and kept on the merge for its Undo) before anything moves.
+    const taken = await MG.takeCopies(client, { orgId, keptId, mergedId, answers: oneGift, unseen, by: me, Refused: MergeRefused });
 
     // 1. Rows that would make a person related to, or soft-credited on,
     //    themselves. Set aside whole, before anything moves.
@@ -736,8 +740,8 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 
     // 4. The money foots, to the cent, or nothing happened.
     const keptCentsAfter = await giftCentsTx(client, orgId, keptId);
-    if (keptCentsAfter !== keptCentsBefore + mergedCentsBefore) {
-      throw new Error(`merge did not foot: ${keptCentsBefore} + ${mergedCentsBefore} != ${keptCentsAfter}`);
+    if (keptCentsAfter !== keptCentsBefore + mergedCentsBefore - taken.cents) {
+      throw new Error(`merge did not foot: ${keptCentsBefore} + ${mergedCentsBefore} - ${taken.cents} != ${keptCentsAfter}`);
     }
     // NUMBERS-2: an imported total on either person is folded into one, so the
     // merged Lifetime is exactly the two Lifetimes added up. The covered days
@@ -754,12 +758,12 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
       const firsts = [kept.imported_first_gift_date, other.imported_first_gift_date].filter(Boolean).sort();
       const lasts = [kept, other].filter(x => x.imported_last_gift_date).sort((a, b) => (a.imported_last_gift_date < b.imported_last_gift_date ? 1 : -1));
       const srcs = [...new Set([kept, other].filter(x => x.imported_total != null).map(x => x.imported_source || "your old system"))];
-      const n = (Number(kept.gift_count) || 0) + (Number(other.gift_count) || 0) - (aft ? aft.n : 0);
+      const n = (Number(kept.gift_count) || 0) + (Number(other.gift_count) || 0) - taken.lifeCount - (aft ? aft.n : 0);
       await runTx(client,
         `UPDATE donors SET imported_total = $3, imported_gift_count = $4, imported_first_gift_date = $5, imported_last_gift_date = $6,
                 imported_last_gift_amount = $7, imported_through = $8, imported_source = $9,
                 imported_on = COALESCE(imported_on, $10) WHERE id = $1 AND org_id = $2`,
-        [keptId, orgId, (cents(kept.total_giving) + cents(other.total_giving) - cents(aft ? aft.t : 0)) / 100, n > 0 ? n : null,
+        [keptId, orgId, (cents(kept.total_giving) + cents(other.total_giving) - taken.lifeCents - cents(aft ? aft.t : 0)) / 100, n > 0 ? n : null,
          firsts[0] || null, lasts[0] ? lasts[0].imported_last_gift_date : null, lasts[0] ? lasts[0].imported_last_gift_amount : null,
          through, srcs.join(" and "), other.imported_on || null]);
     }
@@ -768,6 +772,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 
     const [lifeAfter] = await queryTx(client, "SELECT total_giving FROM donors WHERE id=? AND org_id=?", [keptId, orgId]);
     const keptLifetimeAfter = cents(lifeAfter && lifeAfter.total_giving);
+    const drafts = await MG.oneDraft(client, { orgId, keptId, since });   // FIX-63 item 4: one thank-you per person
 
     // 5. One line on the kept person's timeline, and the record undo reads.
     const movedCount = moved.reduce((n, m) => n + (m.ids ? m.ids.length : m.keys.length), 0);
@@ -781,13 +786,14 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     const mergeId = newId("dm");
     await runTx(client,
       `INSERT INTO donor_merges (id, org_id, kept_id, merged_id, kept_name, merged_name, kept_before, merged_before, moved, set_aside,
-                                 choices, note_id, confidence, reasons, bulk, created_by, created_by_name)
-       VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?,?,?::jsonb,?,?,?)`,
+                                 choices, note_id, confidence, reasons, bulk, created_by, created_by_name, gift_undo)
+       VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?,?,?::jsonb,?,?,?,?::jsonb)`,
       [mergeId, orgId, keptId, mergedId, kept.name, other.name, JSON.stringify(keptJ), JSON.stringify(mergedJ),
-       JSON.stringify(moved), JSON.stringify(setAside), JSON.stringify(pick), noteId, confidence, JSON.stringify(reasons || []), bulk, me.id, me.name]);
-    return { mergeId, keptId, mergedId, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
+       JSON.stringify(moved), JSON.stringify(setAside), JSON.stringify(pick), noteId, confidence, JSON.stringify(reasons || []), bulk, me.id, me.name,
+       taken.removed.length || drafts.length ? JSON.stringify({ removed: taken.removed, drafts }) : null]);
+    return { mergeId, keptId, mergedId, giftsRemoved: taken.removed.map(s => s.gift.id), giftWords: taken.words, draftsFolded: drafts.length, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
       setAside: setAside.map(s => ({ table: s.table, why: s.why })),
-      lifetime: { keptBeforeCents: lifeBefore.get(keptId) || 0, mergedBeforeCents: lifeBefore.get(mergedId) || 0, keptAfterCents: keptLifetimeAfter } };
+      lifetime: { keptBeforeCents: lifeBefore.get(keptId) || 0, mergedBeforeCents: lifeBefore.get(mergedId) || 0, keptAfterCents: keptLifetimeAfter, removedCents: taken.lifeCents } };
   }));
 }
 
@@ -800,7 +806,7 @@ function sendRefusal(res, e) {
 }
 
 app.post("/data-health/merge", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { keptId, mergedId, choices } = req.body || {};
+  const { keptId, mergedId, choices, oneGift } = req.body || {};   // oneGift: the extra copies she said to take off
   const me = await who(req);
   try {
     // SPEED-2: under TEST_MODE the answer says how many statements the merge
@@ -808,12 +814,12 @@ app.post("/data-health/merge", requireAuth, checkWriteAccess, wrap(async (req, r
     const { result: out, trips } = await require("../db").countRoundTrips(async () => {
       const [a, b] = await Promise.all([keptId, mergedId].map(id => query("SELECT * FROM donors WHERE id=? AND org_id=?", [id, req.user.orgId]).then(r => r[0])));
       const judged = a && b ? await judge(a, b) : null;
-      const merged = await mergePeople(req.user.orgId, keptId, mergedId, { choices, me, confidence: judged?.confidence || null, reasons: judged?.reasons || null });
+      const merged = await mergePeople(req.user.orgId, keptId, mergedId, { choices, me, confidence: judged?.confidence || null, reasons: judged?.reasons || null, oneGift: Array.isArray(oneGift) ? oneGift.slice(0, 500) : null });
       await afterMerge(req.user.orgId, keptId);
       return merged;
     });
     if (trips != null) res.set("X-Steward-Round-Trips", String(trips));
-    req.audit = { ...(req.audit || {}), record: { donor_id: keptId, merged_id: mergedId, merge_id: out.mergeId } };
+    MG.auditMerge(req.audit, out);
     res.status(201).json(out);
   } catch (e) { sendRefusal(res, e); }
 }));
@@ -836,8 +842,11 @@ async function bulkCandidates(orgId) {
   return out;
 }
 app.get("/data-health/bulk-preview", requireAuth, wrap(async (req, res) => {
-  const pairs = await bulkCandidates(req.user.orgId);
-  res.json({ pairs, sentence: `${pairs.length} high-confidence pair${pairs.length === 1 ? "" : "s"} can be merged together. Pairs from two different households are left for you to merge one at a time.` });
+  const all = await bulkCandidates(req.user.orgId);
+  // FIX-63 item 4: two records that hold the same gift are a question for her, never merged in a batch.
+  const ask = await SAME.pairsWithSameMoney(query, req.user.orgId, all.map(p => [p.keptId, p.mergedId]));
+  const pairs = all.filter(p => !ask.has(`${p.keptId}|${p.mergedId}`)), left = all.length - pairs.length;
+  res.json({ pairs, sentence: `${pairs.length} high-confidence pair${pairs.length === 1 ? "" : "s"} can be merged together. Pairs from two different households are left for you to merge one at a time.${left ? ` So ${left === 1 ? "is 1 more" : `are ${left} more`} where both records hold what looks like the same gift.` : ""}` });
 }));
 app.post("/data-health/bulk-merge", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const keys = Array.isArray(req.body?.keys) ? req.body.keys.map(String) : null;
@@ -846,19 +855,20 @@ app.post("/data-health/bulk-merge", requireAuth, checkWriteAccess, wrap(async (r
   // Re-decided now, not trusted from the preview: a pair that is no longer
   // high, or now spans two households, is skipped and named.
   const now = new Map((await bulkCandidates(req.user.orgId)).map(p => [p.key, p]));
-  const merged = [], skipped = [];
+  const merged = [], skipped = [], rows = [];
   for (const k of keys) {
     const p = now.get(k);
     if (!p) { skipped.push({ key: k, why: "no longer a high-confidence pair" }); continue; }
     try {
-      const out = await mergePeople(req.user.orgId, p.keptId, p.mergedId, { me, confidence: p.confidence, reasons: p.reasons, bulk: true });
+      const out = await mergePeople(req.user.orgId, p.keptId, p.mergedId, { me, confidence: p.confidence, reasons: p.reasons, bulk: true, unseen: true });
       await afterMerge(req.user.orgId, p.keptId);
-      merged.push({ key: k, mergeId: out.mergeId, keptId: p.keptId, mergedId: p.mergedId });
+      merged.push({ key: k, mergeId: out.mergeId, keptId: p.keptId, mergedId: p.mergedId }); rows.push(MG.auditOf(out));
     } catch (e) {
       if (!(e instanceof MergeRefused)) throw e;
       skipped.push({ key: k, why: e.sentence });
     }
   }
+  if (req.audit && rows.length) req.audit.perRecord(rows);
   res.status(201).json({ merged, skipped });
 }));
 
@@ -958,6 +968,7 @@ async function undoMergeIn(client, orgId, mergeId, me) {
       // writes only what differs: a person whose gifts did not change comes
       // back exactly as they were (the random test: merge, split, undo; merge,
       // edit a date, undo).
+      await MG.putBack(client, orgId, m.gift_undo);   // FIX-63 item 4: the copies the merge took off, and each thank-you as it was
       for (const id of [m.kept_id, m.merged_id]) {
         {
           // NUMBERS-1: the whole summary, by the one statement. This set the
@@ -976,7 +987,7 @@ app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(asy
     const out = await withAdvisoryLock(`merge:${orgId}`, () => withTransaction(client => undoMergeIn(client, orgId, req.params.id, me)));
     // No geocode re-mark: both records came back with the coordinates and
     // geocode state they had, which belong to the addresses they came back with.
-    req.audit = { ...(req.audit || {}), record: { donor_id: out.keptId, merged_id: out.mergedId, merge_id: req.params.id } };
+    if (req.audit) { req.audit.entity("donor", out.keptId); req.audit.summary("Undid a merge into this record. Both records are back."); req.audit.after({ merged_id: out.mergedId, merge_id: req.params.id }); }
     recheckSoon(orgId, "merge_undo");   // FIX-59
     res.json(out);
   } catch (e) { sendRefusal(res, e); }
@@ -1246,9 +1257,9 @@ app.post("/data-health/event-pairs/answer", requireAuth, checkWriteAccess, wrap(
   const kept = keepA ? A : B, other = keepA ? B : A;
   const nd = (await NN()).nearDuplicate(A.name, B.name);
   try {
-    const out = await mergePeople(orgId, kept.id, other.id, { me, confidence: null, reasons: nd ? [`on one event's list: ${nd.sentence}`] : null });
+    const out = await mergePeople(orgId, kept.id, other.id, { me, confidence: null, reasons: nd ? [`on one event's list: ${nd.sentence}`] : null, unseen: true });
     await afterMerge(orgId, kept.id);
-    req.audit = { ...(req.audit || {}), record: { donor_id: kept.id, merged_id: other.id, merge_id: out.mergeId } };
+    MG.auditMerge(req.audit, out);
     res.status(201).json({ answer, ...out, sentence: `${other.name} is merged into ${kept.name}. Undo it from the merges list for ${UNDO_DAYS} days.` });
   } catch (e) { sendRefusal(res, e); }
 }));

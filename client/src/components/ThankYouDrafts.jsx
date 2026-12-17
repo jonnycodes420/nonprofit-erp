@@ -34,7 +34,11 @@ import { useLiveRead } from "../lib/liveRead";
 import { BeforeSteward, inDollars } from "./fundraising/BeforeSteward";   // FIX-63 item 5: drafts for gifts from before Steward
 import { SkippedThanks } from "./fundraising/SkippedThanks";   // SAFE-4 item 1: Acknowledgments' Skipped list, with Restore
 // NUMBERS-10 item 4: a draft for one person's day of gifts names each one ("$1,000 and $25 on …").
-const giftsOnDate = d => giftOnDate(0, d.giftDate).replace(/^\$0/, giftListWords([d.amount, ...d.alsoGifts.map(a => a.amount)].map(a => Math.round(Number(a) * 100))));
+const giftsOnDate = d => {
+  const list = giftListWords([d.amount, ...d.alsoGifts.map(a => a.amount)].map(a => Math.round(Number(a) * 100)));
+  // FIX-63 item 4: after a merge one draft can thank for gifts of several days, so no one day is named.
+  return d.alsoGifts.some(a => a.date && a.date !== String(d.giftDate || "").slice(0, 10)) ? list : giftOnDate(0, d.giftDate).replace(/^\$0/, list);
+};
 
 export const THANK_YOUS_CHANGED = "steward:thank-yous-changed";
 const CAPTURE_CHANGED = "steward:capture-changed";

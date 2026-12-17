@@ -25,10 +25,10 @@ run(async () => {
   const form = (amount, extra = {}) => api("POST", `/donors/${p}/gifts`, tok, { amount, date: civilDay(), type: "cash", ...extra });
 
   const before = await n(), bad = [];
-  for (const a of ["999999.99", "750000"]) { const r = await form(a); if (!asks(r)) bad.push([a, r.status, r.body && r.body.sentence]); }
+  for (const a of ["9999999", "999999.99", "750000"]) { const r = await form(a); if (!asks(r)) bad.push([a, r.status, r.body && r.body.sentence]); }
   const np = await api("POST", "/gifts/new-person", tok, { person: { firstName: "Pellam", lastName: "Newgrave" }, amount: "750000", date: civilDay(), type: "cash" });
   if (!asks(np)) bad.push(["+ New person", np.status, np.body && np.body.sentence]);
-  ok(`$999,999.99 and $750,000 ask "${SAID}" with a confirmed $1,000,000 on file, on Record a gift and + New person, and write nothing`, !bad.length && (await n()) === before, bad);
+  ok(`$9,999,999, $999,999.99 and $750,000 ask "${SAID}" with a confirmed $1,000,000 on file, on Record a gift and + New person, and write nothing`, !bad.length && (await n()) === before, bad);
 
   const small = await form("25");
   const gid = small.body && small.body.gift && small.body.gift.id;

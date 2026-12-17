@@ -44,7 +44,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
             ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds f.name AS fund_name, f.public_name AS fund_public, g.fund_id,
             -- NUMBERS-10 item 4: the day's other gifts this draft thanks for (ONE-MOVE-1), each by its amount
-            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'fund_id', ag.fund_id) ORDER BY ag.created_at, ag.id)
+            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'fund_id', ag.fund_id, 'date', LEFT(ag.date, 10)) ORDER BY ag.created_at, ag.id)
                FROM gifts ag WHERE ag.org_id = t.org_id AND ag.id = ANY(t.also_gift_ids)) AS also_gifts
        FROM thank_you_drafts t
        JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
@@ -69,7 +69,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
     const also = Array.isArray(r.also_gifts) ? r.also_gifts : [];
     const oneFund = also.every(a => a.fund_id === r.fund_id);
     const pub = String(r.fund_public || "").trim() || null;
-    return { cents: [r.amount, ...also.map(a => a.amount)].map(a => Math.round(Number(a) * 100)), date: r.gift_date ? String(r.gift_date).slice(0, 10) : null,
+    return { cents: [r.amount, ...also.map(a => a.amount)].map(a => Math.round(Number(a) * 100)), date: r.gift_date && also.every(a => !a.date || a.date === String(r.gift_date).slice(0, 10)) ? String(r.gift_date).slice(0, 10) : null,   // FIX-63 item 4: a merged person's one draft can hold several days
       fund: oneFund ? (pub || r.fund_name || null) : null, general: oneFund && !pub && !!genFund && r.fund_id === genFund };
   };
   const voice = draftMod.voiceFrom(samples);

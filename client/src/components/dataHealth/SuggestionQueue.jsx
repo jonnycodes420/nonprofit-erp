@@ -135,7 +135,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
                 </div>
                 {!isReadOnly && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <button type="button" data-testid="dhq-accept" disabled={busy || !r.canAccept} title={r.canAccept ? undefined : "Type the fix with Edit"} onClick={() => accept(r)} style={btn(true, busy || !r.canAccept)}>Accept</button>
-                  <button type="button" data-testid="dhq-edit-open" disabled={busy} onClick={() => r.kind === "duplicate" ? onCompare && onCompare({ a: r.keptId, b: r.mergedId, keep: r.keptId }) : setEditing(editing === r.key ? null : r.key)} style={btn(false, busy)}>{r.kind === "duplicate" ? "Compare" : "Edit"}</button>
+                  <button type="button" data-testid="dhq-edit-open" disabled={busy} onClick={() => r.kind === "duplicate" ? onCompare && onCompare({ a: r.keptId, b: r.mergedId, ids: [r.keptId, ...(r.mergedIds || [r.mergedId])] }) : setEditing(editing === r.key ? null : r.key)} style={btn(false, busy)}>{r.kind === "duplicate" ? "Compare" : "Edit"}</button>
                   <button type="button" data-testid="dhq-dismiss" disabled={busy} onClick={() => dismiss(r)} style={btn(false, busy)}>Dismiss</button>
                 </div>}
               </div>

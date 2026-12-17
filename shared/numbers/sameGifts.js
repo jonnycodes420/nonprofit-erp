@@ -1,28 +1,83 @@
-// shared/numbers/sameGifts.js · ATLAS-24 item 5. THE MERGE DIALOG NEVER PROMISES A DOUBLED TOTAL.
+// shared/numbers/sameGifts.js · ATLAS-24 item 5, FIX-63 item 4. WHICH GIFTS TWO RECORDS BEING MERGED BOTH HOLD.
 //
-// Jarvis (13 to 14 Dec): "The merge dialog promises $5,372.40 by doubling two identical $2,686.20 Ledger gifts" with no
-// identical-gift warning. Compare and merge said "Lifetime giving after the merge: $5,372.40": the two records'
-// lifetimes added, though each holds one $2,686.20 gift on the same day, which is most often one gift entered twice.
-// A merge moves every gift and adds nothing up by itself; the dialog now names each gift the two records share (the
-// same amount on the same day) and says what Lifetime would be if it is one gift, before she merges.
+// Jarvis (13 to 14 Dec): "The merge dialog promises $5,372.40 by doubling two identical $2,686.20 Ledger gifts."
+// The fleet (17 Dec): "Merging keeps every gift … and the director must delete the extra by hand."
+//
+// THE ONE RULE, read by the compare screen, the merge and the merges nobody opens a pair for:
+//   SAME MONEY   the same payment id; or the same day, amount, fund and source, unless each carries a payment id
+//                of its own (two payments of one amount on one day are two gifts).
+//   ALIKE        the same day and amount only (another fund, or another source). Named, and both are kept unless
+//                she says otherwise.
+// Which copy stays: the one with a receipt, a refund, a pledge, a payment id or a thank-you on it. A copy with a
+// receipt, a refund or a pledge is never the one removed, nor one the person merging may not delete (SECURE-1).
 "use strict";
 const { GIFT } = require("./money");
+const { DUE } = require("./scheduled");
 const { storedCentsOr0 } = require("../../server/money/cents");
 
-// [{ cents, date, a, b }]: an amount on a day both records hold, and how many times each holds it.
-async function sameGifts(query, orgId, a, b) {
+// Every payment id gift `g` carries, as one text[].
+const IDS = g => `ARRAY_REMOVE(ARRAY[${g}.external_id, ${g}.stripe_payment_id] || ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(${g}.also_external_ids) = 'array' THEN ${g}.also_external_ids ELSE '[]'::jsonb END)), NULL)`;
+const SOURCE = g => `COALESCE(${g}.giving_source_id, CASE WHEN ${g}.stripe_payment_id IS NOT NULL THEN 'stripe' ELSE '' END)`;
+const DAY = g => `LEFT(${g}.date::text, 10)`;
+const ONE_ID = (a, b) => `(${a}.external_id = ${b}.external_id OR ${a}.stripe_payment_id = ${b}.stripe_payment_id OR ${IDS(a)} && ${IDS(b)})`;
+const ALIKE = (a, b) => `(${DAY(a)} = ${DAY(b)} AND ${a}.amount = ${b}.amount)`;
+const SAME_MONEY = (a, b) => `COALESCE(${ONE_ID(a, b)} OR (${ALIKE(a, b)} AND ${a}.fund_id IS NOT DISTINCT FROM ${b}.fund_id AND ${SOURCE(a)} = ${SOURCE(b)}
+    AND NOT (cardinality(${IDS(a)}) > 0 AND cardinality(${IDS(b)}) > 0)), false)`;
+
+const side = g => `json_build_object('id', ${g}.id, 'donorId', ${g}.donor_id, 'amount', ${g}.amount, 'date', ${DAY(g)}, 'createdBy', ${g}.created_by, 'createdByName', ${g}.created_by_name,
+    'fund', (SELECT f.name FROM fin_funds f WHERE f.id = ${g}.fund_id AND f.org_id = ${g}.org_id),
+    'source', (SELECT s.display_name FROM giving_sources s WHERE s.id = ${g}.giving_source_id AND s.org_id = ${g}.org_id), 'stripe', ${g}.stripe_payment_id IS NOT NULL, 'file', ${g}.import_id IS NOT NULL,
+    'paymentId', cardinality(${IDS(g)}) > 0, 'pledge', ${g}.pledge_id IS NOT NULL, 'thanked', (${g}.acknowledgement_sent IS TRUE OR ${g}.thanked_at IS NOT NULL),
+    'counts', ${DUE(g)} AND NOT EXISTS (SELECT 1 FROM donors p WHERE p.id = ${g}.donor_id AND p.org_id = ${g}.org_id AND p.imported_total IS NOT NULL AND ${DAY(g)} <= LEFT(p.imported_through::text, 10)),
+    'receipt', EXISTS (SELECT 1 FROM receipts r WHERE r.gift_id = ${g}.id AND r.org_id = ${g}.org_id AND r.voided_at IS NULL),
+    'refund', EXISTS (SELECT 1 FROM gifts rf WHERE rf.refund_of = ${g}.id AND rf.org_id = ${g}.org_id))`;   // ACK-READ-OK: which copy carries a thank-you, never whether one is owed
+
+const stays = (g, by) => g.receipt ? "has a tax receipt" : g.refund ? "has a refund against it" : g.pledge ? "pays a pledge"
+  : !(by && (by.admin || (g.createdBy && g.createdBy === by.id))) ? "not yours" : null;
+const whyBoth = ([p, q]) => p.stays === "not yours" || q.stays === "not yours" ? "Only the person who entered a gift, or an administrator, can remove it, so both stay."
+  : p.stays === q.stays ? `Each one ${p.stays}, so both stay.` : `One ${p.stays} and the other ${q.stays}, so both stay.`;
+const weight = g => (g.receipt ? 32 : 0) + (g.refund ? 16 : 0) + (g.pledge ? 8 : 0) + (g.paymentId ? 4 : 0) + (g.thanked ? 2 : 0);
+
+// The gifts records `a` and `b` both hold: [{ cents, date, same, removeId, mayGo, why, gifts: [onA, onB] }], each gift in one
+// pair only. `removeId` is the copy that goes if it is one gift (null: neither may go, and `why` says so); `mayGo` every
+// copy this person may take off; `removeCents` what Lifetime drops by (nothing when the copy is not in it: a scheduled
+// gift, or one an imported total already covers, lifetime.js).
+// `by`: { id, admin } of the person merging. Between two copies that weigh the same, the one not on `keptId` goes.
+async function sameGifts(query, orgId, a, b, { by = null, keptId = a } = {}) {
   if (!a || !b || a === b) return [];
   const rows = await query(
-    `SELECT g.donor_id, g.amount, LEFT(g.date::text, 10) AS day, COUNT(*)::int AS n
-       FROM gifts g WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${GIFT("g")}
-      GROUP BY 1, 2, 3`, [orgId, [a, b]]);
-  const of = id => new Map(rows.filter(r => r.donor_id === id).map(r => { const cents = storedCentsOr0(r.amount); return [`${cents}|${r.day}`, { ...r, cents }]; }));
-  const A = of(a), B = of(b), out = [];
-  for (const [k, r] of A) { const s = B.get(k); if (s) out.push({ cents: r.cents, date: r.day, a: r.n, b: s.n }); }
-  return out.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : y.cents - x.cents));
+    `SELECT ${side("ga")} AS x, ${side("gb")} AS y, ${SAME_MONEY("ga", "gb")} AS same
+       FROM gifts ga JOIN gifts gb ON gb.org_id = ga.org_id AND gb.donor_id = ? AND ${GIFT("gb")} AND (${ALIKE("ga", "gb")} OR ${ONE_ID("ga", "gb")})
+      WHERE ga.org_id = ? AND ga.donor_id = ? AND ${GIFT("ga")}
+      ORDER BY 3 DESC, ${DAY("ga")}, ga.amount DESC, ga.created_at, ga.id, gb.created_at, gb.id`, [b, orgId, a]);
+  const used = new Set(), out = [];
+  for (const r of rows) {
+    if (used.has(r.x.id) || used.has(r.y.id)) continue;
+    used.add(r.x.id).add(r.y.id);
+    const pair = [r.x, r.y].map(g => ({ ...g, cents: storedCentsOr0(g.amount), stays: stays(g, by) }));
+    const free = pair.filter(g => !g.stays).sort((p, q) => weight(p) - weight(q) || Number(p.donorId === keptId) - Number(q.donorId === keptId));
+    const goes = free[0] || null;
+    out.push({ cents: pair[0].cents, date: pair[0].date, same: r.same === true, removeId: goes ? goes.id : null,
+      removeCents: goes && goes.counts ? goes.cents : 0, mayGo: free.map(g => g.id), why: goes ? null : whyBoth(pair),
+      gifts: pair.map(g => ({ id: g.id, donorId: g.donorId, cents: g.cents, counts: g.counts, date: g.date, fund: g.fund || null, from: cameFrom(g) })) });
+  }
+  return out;
+}
+const cameFrom = g => g.source ? `from ${g.source}` : g.stripe ? "from your giving pages" : g.file ? "from a file you imported"
+  : g.createdByName && !/^system:/.test(String(g.createdBy || "")) ? `entered by ${g.createdByName}` : "entered by hand";
+
+// Of many pairs [[a, b]], the ones that hold the same money: a Set of "a|b". One statement.
+async function pairsWithSameMoney(query, orgId, pairs) {
+  if (!pairs.length) return new Set();
+  const rows = await query(
+    `SELECT DISTINCT p.a, p.b FROM unnest(?::text[], ?::text[]) AS p(a, b)
+       JOIN gifts ga ON ga.org_id = ? AND ga.donor_id = p.a AND ${GIFT("ga")}
+       JOIN gifts gb ON gb.org_id = ga.org_id AND gb.donor_id = p.b AND ${GIFT("gb")} AND ${SAME_MONEY("ga", "gb")}`,
+    [pairs.map(p => p[0]), pairs.map(p => p[1]), orgId]);
+  return new Set(rows.map(r => `${r.a}|${r.b}`));
 }
 
-// What Lifetime would be if each shared gift is one gift entered twice: the sum less one copy of each.
-const ifOneCents = (sumCents, shared) => sumCents - shared.reduce((n, g) => n + g.cents * Math.min(g.a, g.b), 0);
+// What Lifetime would be if each shared gift is one gift entered twice: the sum less the copy that goes.
+const ifOneCents = (sumCents, shared) => sumCents - shared.reduce((n, g) => n + (g.same ? g.removeCents : 0), 0);
 
-module.exports = { sameGifts, ifOneCents };
+module.exports = { sameGifts, pairsWithSameMoney, ifOneCents, SAME_MONEY };
