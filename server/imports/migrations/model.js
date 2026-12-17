@@ -33,8 +33,10 @@ async function loadMigration(query, orgId, id) {
   const signers = signerRows.length ? (await C.staffOf(query, orgId, signerRows.map(r => r.user_id))).map(u => ({ user_id: u.id, name: u.name, email: u.email })) : [];
   const undone = runs0.filter(r => r.reversed_at), runs = runs0.filter(r => !r.reversed_at).map(r => {
     const s = parse(r.summary_json), files = Array.isArray(s.files) ? s.files : [];
+    const foot = importFooting(r, s), parts = (foot.rows.file && s.receipt && s.receipt.parts) || null;
     return { id: r.id, fileName: r.source_filename || r.name, on: r.committed_at, by: r.actor_user_name, staged: !!r.staged_at && !r.accepted_at, files,
-      fixedAside: s.fixedAside || [], aside: (s.aside || []).map(a => ({ ...a, reasonKey: reasonKey(a.reason) })), moneyCents: importFooting(r, s).dollars.moneyFileCents };
+      fixedAside: s.fixedAside || [], aside: (s.aside || []).map(a => ({ ...a, reasonKey: reasonKey(a.reason) })), moneyCents: foot.dollars.moneyFileCents,
+      made: { cents: foot.dollars.giftCents, gifts: parts ? (Number(parts.gift) || 0) + (Number(parts.pledge_payment) || 0) : Number(r.gifts_created) || 0 } };
   });
   const ledger = await readLedger(query, orgId, runs.map(r => r.id));
   const start = require("../../../shared/numbers/orgTime").orgFiscalStartMonth(org);
@@ -145,7 +147,7 @@ function buildSheet(L) {
   const work = !L.runs.length ? "importing" : L.importing || staged ? "importing" : differs ? "differences" : "ties";
   const cantSee = [...new Set(L.reports.filter(r => !r.unreadable).flatMap(r => r.cantSee))];
   if (!B.T) cantSee.unshift(`There is no summary report from ${systemLabel(L.m.system)} here, so the old numbers are your export file's own totals. They show that everything in the file is in Steward. They can't show a gift that was never in the file.`);
-  if (!B.kept) cantSee.push("One of these files was imported before Steward kept every row of a file, so its set-aside rows have no date or fund here.");
+  if (!B.kept) cantSee.push("One of these files was imported before Steward kept every row of a file, so its set-aside rows, and gifts deleted since, have no date or fund here.");
   return { id: mid, name: L.m.name, system: L.m.system, systemLabel: systemLabel(L.m.system), orgName: L.org.legal_name || L.org.name, sections, cantSee, hint: hintOf(L, B),
     state: work, unexplained, staged,
     runs: L.runs.map(({ aside, fixedAside, ...r }) => r), undone: L.undone, reports: L.reports.map(r => ({ ...rep(r), unreadable: r.unreadable || null })),

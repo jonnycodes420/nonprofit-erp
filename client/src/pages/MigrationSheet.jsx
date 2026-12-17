@@ -86,7 +86,7 @@ export default function MigrationSheet() {
   const runIds = d.runs.map(r => r.id), signers = d.signers.map(s => s.userId), dirtyReport = d.reports.some(r => !r.unreadable);
   return shell(<>
     <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 30, margin: "14px 0 4px" }}>Verification sheet</h1>
-    <p style={{ margin: 0, color: C.muted }}>{d.orgName}. {d.name}.</p>
+    <p style={{ margin: 0, color: C.muted }}>{d.orgName.replace(/\.$/, "")}. {d.name}.</p>
     <div style={{ ...card, borderLeft: `4px solid ${d.changed || d.state === "differences" || d.state === "importing" ? C.brass : C.emerald}` }}>
       <div data-testid="sheet-state" style={{ fontSize: 13.5, fontWeight: 700 }}>{d.stateWords}</div>
       <div data-testid="sheet-headline" style={{ fontSize: 21, fontFamily: SERIF, marginTop: 4, lineHeight: 1.35 }}>{d.headline}</div>
@@ -121,7 +121,7 @@ export default function MigrationSheet() {
       ))}
       {d.canEdit && <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 10 }}>
         <button type="button" data-testid="sheet-add-report" style={quiet} onClick={() => setAdding(true)}>Add a report from {d.systemLabel}</button>
-        {d.otherReports.length > 0 && <select aria-label="Use a report already in Steward" data-testid="sheet-use-report" value="" disabled={busy} style={{ ...quiet, maxWidth: 320 }} onChange={e => e.target.value && saveReports([...reports, { id: e.target.value }])}>
+        {d.otherReports.length > 0 && <select aria-label="Use a report already in Steward" data-testid="sheet-use-report" value="" disabled={busy} style={{ ...quiet, maxWidth: "min(320px, 100%)" }} onChange={e => e.target.value && saveReports([...reports, { id: e.target.value }])}>
           <option value="">Use a report already in Steward</option>{d.otherReports.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}</select>}
       </div>}
     </div>
@@ -138,7 +138,7 @@ export default function MigrationSheet() {
         </div>
       ))}
       {d.undone.length > 0 && <p style={{ fontSize: 13, color: C.muted, margin: "8px 0 0" }}>Undone, so not on this sheet: {d.undone.map(u => u.fileName).join(", ")}.</p>}
-      {d.canEdit && d.otherImports.length > 0 && <select aria-label="Add another import to this move" data-testid="sheet-add-import" value="" disabled={busy} style={{ ...quiet, maxWidth: 360, marginTop: 8 }} onChange={e => e.target.value && act("", "PATCH", { importIds: [...runIds, e.target.value] })}>
+      {d.canEdit && d.otherImports.length > 0 && <select aria-label="Add another import to this move" data-testid="sheet-add-import" value="" disabled={busy} style={{ ...quiet, maxWidth: "min(360px, 100%)", marginTop: 8 }} onChange={e => e.target.value && act("", "PATCH", { importIds: [...runIds, e.target.value] })}>
         <option value="">Add another import to this move</option>{d.otherImports.map(r => <option key={r.id} value={r.id}>{r.fileName}, {displayOrgDate(r.on)}</option>)}</select>}
     </div>
 

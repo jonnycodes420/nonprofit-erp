@@ -75,12 +75,20 @@ function rowsOf(ledger, runs) {
   }
   for (const r of runs) if (!ledger.kept.has(r.id)) (r.aside || []).forEach((a, i) => a.cents && a.reasonKey !== "total" && !a.splitTotal && out.push({ id: `${r.id}:a${i}`, importId: r.id, file: r.fileName, sheet: a.sheet, line: a.line,
     kind: "aside", reason: a.reasonKey, words: a.reason, donorId: null, who: a.who || null, oldKey: null, oldId: null, date: null, cents: a.cents, fund: null, campaign: null, gift: null, owner: false }));
+  // ...and what that import brought in that is no longer its gifts' total: deleted or edited since. It can't say which rows,
+  // only how much, because nothing kept them; a newer import names each one.
+  for (const r of runs) if (!ledger.kept.has(r.id) && r.made && r.made.cents > 0) {
+    const left = ledger.gifts.filter(g => g.import_id === r.id), cents = r.made.cents - left.reduce((n, g) => n + g.cents, 0), n = r.made.gifts - left.filter(g => g.cents > 0).length;
+    if (cents || n > 0) out.push({ id: `${r.id}:since`, importId: r.id, file: r.fileName, sheet: null, line: null, kind: "since", reason: null, n: Math.max(0, n), donorId: null, who: "Changed after the import", oldKey: null, oldId: null, date: null, cents, fund: null, campaign: null, gift: null, owner: false,
+      words: `${n > 0 ? `${n.toLocaleString("en-US")} of the gifts this import brought in ${n === 1 ? "is" : "are"} no longer in Steward` : "gifts from this import were edited after it"}. Steward didn't keep this file's rows, so it can't say which` });
+  }
   return out;
 }
 
 // What the old number holds because of this row: { cents, n }, or null for nothing. counts = null reads the export file itself.
 function oldPart(r, counts) {
   if (r.kind === "added") return null;
+  if (r.kind === "since") return { cents: r.cents, n: r.n };
   const whole = { cents: r.cents, n: r.cents > 0 ? 1 : 0 };
   if (r.kind === "pledge") return counts && counts.pledges ? whole : null;
   if (r.kind === "soft") return counts && counts.soft ? whole : null;
@@ -110,6 +118,7 @@ function nowPart(r) {
 function groupOf(r) {
   const g = r.gift;
   if (r.kind === "added") return ["changed", "added to this import in Steward, not in the file"];
+  if (r.kind === "since") return ["changed", r.words];
   if (r.kind === "soft") return ["soft", "a soft credit: recognition, not money"];
   if (r.kind === "pledge") return ["pledge", "a pledge: a promise, not a payment"];
   if (r.kind === "aside") {
@@ -191,7 +200,7 @@ function donorCells(cells) {
   const old = new Map(), now = new Set(), claimed = new Map(), out = [];
   for (const c of cells) {
     if (c.now && c.now.n) now.add(c.r.gift.donor_id);
-    if (!c.old || c.old.n <= 0) continue;
+    if (!c.old || c.old.n <= 0 || c.r.kind === "since") continue;   // gifts it can't name are nobody it can count
     const k = c.r.oldKey || `row:${c.r.id}`;
     if (!old.has(k)) old.set(k, { row: c, donors: [] });
     const o = old.get(k);
