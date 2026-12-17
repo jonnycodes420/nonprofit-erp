@@ -6,6 +6,7 @@
 //
 // The organization is the one she is signed in to. No tool takes one, and every look-up is asked as her.
 "use strict";
+const { isLate } = require("../couldntLook");
 const { recordAiFallback } = require("../../ai/aiClient");
 const { agentSetting, tokensLeft, spend } = require("../../org/atlasAgent");
 const { MODEL, BUDGET_LINE } = require("./settings");
@@ -66,7 +67,7 @@ async function answer(req, text, h) {
     usage = out.usage;
   } catch (e) {
     await recordAiFallback(orgId, "atlas.agent", e).catch(() => {});
-    if (!asksAnyWhy(text)) return { failed: true };
+    if (!asksAnyWhy(text)) return { failed: true, late: isLate(e) };
     out = { back: "failed", trace: [] }; usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 };   // a why needs no model: code words it (why.js)
   }
   await spend(h.query, orgId, usage).catch(e => console.error("[atlas agent] tokens:", e.message));
@@ -74,7 +75,7 @@ async function answer(req, text, h) {
   const said = await whyReply(out.back ? null : out.reply || null, { text, ctx, trace: out.trace, onPage: h.onPage });
   if (out.back && !said) {
     if (!["hand_back", "failed"].includes(out.back)) await recordAiFallback(orgId, "atlas.agent", out.back).catch(() => {});
-    if (["failed", "out of time"].includes(out.back)) return { failed: true, usage: record };
+    if (["failed", "out of time"].includes(out.back)) return { failed: true, late: out.back === "out of time", usage: record };
     return { usage: record, unsure: out.back !== "hand_back" };   // the usual path answers; its first line keeps what this cost
   }
   const r = { ...said, person_ids: said.person_ids || [], figure_refs: said.figure_refs || [] };

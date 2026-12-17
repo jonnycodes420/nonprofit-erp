@@ -9,9 +9,9 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1030 | 144 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1031 | 144 |
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 324 | 96 |
-| **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 300 | 72 |
+| **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 301 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 174 | 59 |
 | **Imports** | file import, shape detection, migrations, exports, the verification sheet | writes that skip `recordGift` (the listed bulk exceptions stay) | 177 | 12 |
 | **Atlas** | the helper, Ask, briefs, the Monday briefing, help | a SQL query of its own (ATLAS-15): it reads Core's functions | 163 | 13 |
@@ -1078,7 +1078,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/groups/`: atlasExpiry.js, groups.js, reportSource.js, starterCounts.js, starterReport.js
 - `server/insights/`: engagement.js
 - `server/jobs/`: bootGate.js, jobAudit.js, jobQueue.js, jobTick.js, wake.js
-- `server/money/`: campaignMatch.js, cents.js, creditTotals.js, creditTypes.js, giftAudit.js, giftAuditFields.js, giftTypeStored.js, historyGifts.js, matchingGifts.js, negativeGift.js, recordGifts.js
+- `server/money/`: campaignMatch.js, cents.js, creditTotals.js, creditTypes.js, giftAudit.js, giftAuditFields.js, giftTypeStored.js, historyGifts.js, matchingGifts.js, negativeGift.js, recordGifts.js, takenOut.js
 - `server/numbers/`: cameDue.js, numberCheck.js, screenTotals.js
 - `server/onboard/`: alreadyHeld.js, board.js, dayOne.js, firstPassword.js, firstSession.js, firstWinRoutes.js, guided.js, guidedRoutes.js, jobs.js, opsBoardRoutes.js, routes.js, sampleData.js, setup.js, setupData.js, setupPageRoutes.js, setupRoutes.js, setupSite.js, setupSources.js, signals.js, stages.js, stuck.js
 - `server/org/`: apiCheck.js, atlasAgent.js, branding.js, data.js, einLine.js, helpers.js, integrations.js, inviteMail.js, invites.js, joinOrg.js, me.js, menu.js, navTurnOn.js, publicPages.js, routes.js, switchOrg.js, teamAccess.js
@@ -1150,7 +1150,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/onboard/`: weekNotes.js
 - `server/org/`: morningEmail.js
 - `server/outreach/`: audienceReach.js, audienceSources.js, audienceView.js, autoSend.js, campaignMerge.js, campaignTiers.js, campaignTurnOn.js, canReceive.js, draftGifts.js, draftPlans.js, firstGiftRule.js, giftDay.js, giftNotThanked.js, helpers.js, journeyActive.js, journeyBands.js, journeyBatchOptions.js, journeyBatchPeople.js, journeyTurnOn.js, journeys.js, olderTemplate.js, previewPerson.js, rename.js, routes.js, sendsOff.js, sequenceCounts.js, skipRows.js, skippedThanks.js, testAsPerson.js, thankYouBatch.js, thankYouUnsend.js, thanks.js, thanksSources.js
-- `server/outreach/handlers/`: giftFacts.js, giftRemoved.js, journeys.js, sequences.js, thankYouDraft.js
+- `server/outreach/handlers/`: giftFacts.js, giftRemoved.js, journeys.js, reviewedOut.js, sequences.js, thankYouDraft.js
 - `server/shared/`: journeyPaused.js, journeySchedule.js, journeyStart.js, thankYouOnce.js
 - `server/smartMoves/`: index.js, marks.js
 - `server/tasks/`: calendar.js, dupThanks.js, kindOnce.js, logClose.js, meetingCancel.js, nextStep.js, openTaskRule.js, repeat.js, routes.js, stewardMeetings.js, systemTasks.js, taskTickEffects.js, thankGift.js, threadDone.js

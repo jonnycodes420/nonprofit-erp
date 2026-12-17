@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch } from "../api";
+import { useLive } from "../lib/liveRead";
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { T, fmtFull } from "./shared";
 import { retryImport } from "../lib/lazyRetry";
@@ -81,10 +82,10 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
   const endRef = useRef(null);
   const donorId = scope && scope.donor ? scope.donor.id : null;
 
-  useEffect(() => {
-    apiFetch(`/ask/guided${donorId ? `?donor=${encodeURIComponent(donorId)}` : ""}`).then(setLists)
-      .catch(e => setListErr(errorMessage(e, "The questions did not load.")));
-  }, [donorId]);
+  const readLists = () => apiFetch(`/ask/guided${donorId ? `?donor=${encodeURIComponent(donorId)}` : ""}`).then(setLists)
+    .catch(e => setListErr(errorMessage(e, "The questions did not load.")));
+  useEffect(() => { readLists(); }, [donorId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("ask.guided", ["person", "gift", "fund"], readLists);   // FIX-61: a gift saved or a campaign added while it is open
   useEffect(() => {
     const k = e => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);

@@ -44,9 +44,11 @@ function pageFor(text, { all = [], onPage = null } = {}) {
 }
 
 const SAID = "I couldn't look that up just now.";
+const isLate = e => /timed? ?out|timeout|out of time/i.test(`${(e && e.name) || ""} ${(e && e.message) || e || ""}`);
+// `late`: the model was reached and ran past its time (ATLAS-21 item 6 says so in words).
 function couldntLook(text, opts) {
   const page = pageFor(text, opts);
-  return { line: `${SAID} Ask me again in a minute${page ? `, or open ${page.label} yourself` : ""}.`, link: page ? page.link : null, page: page ? { label: page.label, href: page.href } : null };
+  return { line: `${SAID}${opts && opts.late ? " I ran out of time." : ""} Ask me again in a minute${page ? `, or open ${page.label} yourself` : ""}.`, link: page ? page.link : null, page: page ? { label: page.label, href: page.href } : null };
 }
 
-module.exports = { SAID, couldntLook, pageFor };
+module.exports = { SAID, couldntLook, isLate, pageFor };

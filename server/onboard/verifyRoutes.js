@@ -64,7 +64,10 @@ function mount(ctx) {
     // FIX-61: and gifts whose person was deleted since the import: named, with their dollars
     const removedGap = [own, before].filter(h => h && h.removed && h.removed.rows).map(h => ({ bucket: "removed since", reason: "person_deleted", rows: h.removed.rows, cents: h.removed.cents, lines: h.removed.lines,
       words: "from people deleted in Steward after the import" }));
-    const money = sheet ? V.moneyFootingFromGaps({ fileCents: fileCentsOne != null ? fileCentsOne : vf.fileCents, gaps: [...(vf.gaps || []), ...schedGap, ...removedGap], heldCents: held.cents })
+    // ...and what a person decided is not a gift, whole or in part
+    const taken = sheet ? (await Promise.all([r.id, before && vf.already.from].filter(Boolean).map(id => require("../money/takenOut").takenOut(query, req.user.orgId, id)))).flat() : [];
+    const takenGap = taken.map(x => ({ bucket: "changed in Steward since", reason: "reviewed", rows: x.rows, cents: x.cents, lines: x.lines, words: x.words }));
+    const money = sheet ? V.moneyFootingFromGaps({ fileCents: fileCentsOne != null ? fileCentsOne : vf.fileCents, gaps: [...(vf.gaps || []), ...schedGap, ...removedGap, ...takenGap], heldCents: held.cents })
       : V.moneyFooting({ reconciliation: summary.reconciliation, refusedRows: summary.refusedRows || [], heldCents: held.cents });
     // what each total opens: this import's gifts, or the earlier import's when the file brought nothing new
     if (already && already.gifts) Object.assign(money, { alreadyCents: already.cents, alreadySentence: `${already.gifts.toLocaleString("en-US")} of these gifts were in Steward before this import, so it did not add them again.` });

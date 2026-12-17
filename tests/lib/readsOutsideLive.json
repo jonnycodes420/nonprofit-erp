@@ -4,7 +4,6 @@
   "components/AgentDraftReview.jsx",
   "components/ApiKeysPanel.jsx",
   "components/AskPanel.jsx",
-  "components/AskRail.jsx",
   "components/AtlasSettings.jsx",
   "components/Auctions.jsx",
   "components/AutoSend.jsx",
