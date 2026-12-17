@@ -34,7 +34,8 @@ tool that moves nothing.
   "Set up. Nothing has moved yet" before any read), never "Connected". Read now: the card says what it read and when. In its
   settings the list box shows the list under "Current list".
 - **FIX-64-F11 (off the path)** · Go Back in the browser while a report is still loading, then Forward. Right: each heading
-  matches its content. Then as an officer, not an administrator, open Connections → Xero: the accounts can be read, not changed.
+  matches its content. Then as an officer, not an administrator, open Connections → Xero: one card,
+  with what waits to be sent, and no lists to change.
 
 **What could have broken nearby:**
 - A link to a saved dashboard, and printing or exporting a report opened from a link.
