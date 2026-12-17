@@ -132,7 +132,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `households` | Money (4 files), Outreach (2 files), Programs (2 files), Imports (4 files), Atlas (2 files) | Function `core.person`: who a person is: name, contact, stage, status, household, relationships, custom fields, scores |
 | `impact_updates` | Money (3 files) | Function `core.reports`: saved reports and impact figures |
 | `interaction_attachments` | Imports (1 file), Atlas (1 file) | Function `core.timeline`: what happened with a person, in order |
-| `interactions` | Money (6 files), Outreach (21 files), Programs (12 files), Imports (10 files), Atlas (6 files) | Function `core.timeline`: what happened with a person, in order |
+| `interactions` | Money (6 files), Outreach (20 files), Programs (12 files), Imports (10 files), Atlas (6 files) | Function `core.timeline`: what happened with a person, in order |
 | `invitation_requests` | Money (1 file) | Function `core.staff`: who works here, their role and their session |
 | `invites` | Programs (1 file), Imports (1 file) | Function `core.staff`: who works here, their role and their session |
 | `job_queue` | Money (1 file), Outreach (1 file), Imports (2 files) | Function `core.platform`: the queue, the event outbox, change marks, stored files, /ops checks and the staging walk's mail |
@@ -198,7 +198,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `pos_sales` | Core (3 files) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `qbo_read_lines` | Core (1 file) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `qbo_read_runs` | Core (1 file) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
-| `receipts` | Core (20 files), Outreach (2 files), Programs (1 file), Imports (2 files), Atlas (1 file) | Signal `receipt.sent`: a receipt or statement went to a person |
+| `receipts` | Core (20 files), Outreach (1 file), Programs (1 file), Imports (2 files), Atlas (1 file) | Signal `receipt.sent`: a receipt or statement went to a person |
 | `reconnect_sends` | Core (2 files) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
 | `recurring_change_log` | Core (1 file) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
 | `recurring_proposals` | Core (1 file) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |

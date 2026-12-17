@@ -240,10 +240,29 @@ async function locksLetGo(tok) {
   ok("§3b a gift saves while another new row about the same person is still being written", during === 201, { during, after: answered });
 }
 
+// Work set going inside the lock and run after it was let go (the journey nudge's timer) takes its turn like anyone:
+// it kept "I hold this" from the request that started it, and moved a journey between an Undo's two halves.
+async function laterWorkWaits() {
+  const { withPersonLock } = require("../server/shared/personLock");
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  let busy = false, sawBusy = null, again = false, startLater, held;
+  const started = new Promise(r => { startLater = r; }), holding = new Promise(r => { held = r; });
+  let later;
+  await withPersonLock("race1", ORG, "later", async () => {
+    await withPersonLock("race1", ORG, "later", async () => { again = true; });
+    later = started.then(() => withPersonLock("race1", ORG, "later", async () => { sawBusy = busy; }));
+  });
+  const other = withPersonLock("race1", ORG, "later", async () => { busy = true; held(); await pause(400); busy = false; });
+  await holding; startLater();
+  await Promise.all([other, later]);
+  ok("§1 work left over from a lock waits for whoever holds it now; inside the lock it still runs straight through", sawBusy === false && again, { sawBusy, again });
+}
+
 (async () => {
   await freshOrg();
   const tok = await login(ADMIN);
   await journeyRace(tok);
+  await laterWorkWaits();
   await enrolment(tok);
   await nextStep(tok);
   await yearly(tok);
