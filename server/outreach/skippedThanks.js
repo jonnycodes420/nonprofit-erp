@@ -47,7 +47,7 @@ async function recentRows(query, orgId, userId) {
        JOIN gifts g ON g.id = td.gift_id AND g.org_id = td.org_id
        JOIN donors d ON d.erased_at IS NULL AND d.id = td.donor_id AND d.org_id = td.org_id
       WHERE td.org_id = ? AND td.skipped_by = ? AND td.skipped_at > NOW() - INTERVAL '${LIST_DAYS} days'
-        AND ${SKIPPED("td", "g", "d")} AND td.sent_batch_id IS NULL   -- FIX-63: a Clear is one row of its own (beforeSteward.js)
+        AND ${SKIPPED("td", "g", "d")} AND COALESCE(td.sent_batch_id, '') NOT LIKE '${require("./beforeSteward").PREFIX}\\_%'   -- FIX-63: a Clear is one row of its own (beforeSteward.js); a Mark sent since undone keeps its own tag
       ORDER BY td.skipped_at DESC LIMIT 20`, [orgId, userId]);
   const cleared = await require("./beforeSteward").recentRows(query, orgId, userId);   // FIX-63 item 5: old thank-yous cleared, one row a Clear
   return cleared.concat(rows.map(r => ({
