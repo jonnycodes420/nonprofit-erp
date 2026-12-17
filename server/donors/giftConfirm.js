@@ -64,8 +64,11 @@ function mount(ctx) {
     const amount = usd(centsOf(g));
     if (CHECK.isUnconfirmed(g)) {
       const who = actor(req);
-      await run("UPDATE gifts SET amount_confirmed_at = NOW(), amount_confirmed_by = ?, amount_confirmed_by_name = ? WHERE id = ? AND org_id = ? AND amount_confirmed_at IS NULL",
-        [who.id, who.name, g.id, orgId]);
+      await require("../core/signals").together(async () => {   // SIGNALS-1
+        const [now] = await query("UPDATE gifts SET amount_confirmed_at = NOW(), amount_confirmed_by = ?, amount_confirmed_by_name = ? WHERE id = ? AND org_id = ? AND amount_confirmed_at IS NULL RETURNING *",
+          [who.id, who.name, g.id, orgId]);
+        if (now) await require("./giftSignals").changed(orgId, "confirmed", null, now, who);
+      });
       await require("../effects/afterChange").afterChange(orgId, [g.donor_id], { door: "gift_form", recalc: false })
         .catch(e => console.error("[gift-confirm] after-change:", e.message));
     }

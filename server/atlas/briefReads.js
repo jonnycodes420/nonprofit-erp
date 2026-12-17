@@ -12,6 +12,7 @@
 // what the profile's About section shows beside the note: roles, employer,
 // spouse, birthday and tags.
 "use strict";
+const SIG = require("../core/signals");
 
 const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const TYPE = { call: "Call", meeting: "Meeting", email: "Email", note: "Note", visit: "Visit", ask: "Ask", stewardship: "Thank-you", letter: "Letter",
@@ -22,11 +23,11 @@ async function lastConversations(query, orgId, donorId, limit = 3, today = null)
   const M = require("../donors/meetings");
   const [talk, shifts] = await Promise.all([
     M.conversationsWith(orgId, donorId, { limit }).catch(e => { console.error("[atlas] brief conversations:", e.message); return []; }),
-    query(`SELECT id, LEFT(date, 10) AS date, hours, role, note FROM volunteer_shifts WHERE org_id=? AND person_id=? AND date IS NOT NULL AND LEFT(date, 10) <= ? ORDER BY date DESC, id DESC LIMIT ?`, [orgId, donorId, today || "9999-12-31", limit]).catch(() => []),
+    SIG.signalsFor(donorId, { orgId, kinds: ["shift.worked"], until: today, limit, rowsOnly: true, q: query }).catch(() => []),   // SIGNALS-1: through Core
   ]);
   const rows = [
     ...talk.map(c => ({ id: c.id, type: c.type, date: String(c.date || "").slice(0, 10), note: c.note || "", section: "timeline" })),
-    ...shifts.map(s => ({ id: s.id, type: "volunteer", date: String(s.date).slice(0, 10), note: [`${Number(s.hours)} ${Number(s.hours) === 1 ? "hour" : "hours"}`, s.role, s.note].filter(Boolean).join(", "), section: "timeline" })),
+    ...shifts.map(s => ({ id: s.sourceId, type: "volunteer", date: s.date, note: [`${s.facts.hundredths / 100} ${s.facts.hundredths === 100 ? "hour" : "hours"}`, s.words.role, s.words.note].filter(Boolean).join(", "), section: "timeline" })),
   ];
   const seen = new Set();
   return rows.filter(r => r.date && !seen.has(r.id) && seen.add(r.id))

@@ -690,8 +690,8 @@ app.post("/imports", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     if (taken.length) return res.status(409).json({ error: "run_already_recorded", id: String(b.id) });
     id = String(b.id);
   }
-  const thanksSaved = await thanksFrom(id);
-  await run(
+  const thanksSaved = await thanksFrom(id), SIG = require("../core/signals");
+  await SIG.together(async () => { await run(
     `INSERT INTO imports (id, org_id, name, source_filename, shape, started_at, committed_at,
        rows_in, gifts_created, donors_created, donors_merged, rows_set_aside, rows_errored,
        dollars_in, dollars_created, actor_user_id, actor_user_name, summary_json, migration_source, thanks_answer)
@@ -700,6 +700,7 @@ app.post("/imports", requireAuth, checkWriteAccess, wrap(async (req, res) => {
      int(b.rowsIn), int(b.giftsCreated), int(b.donorsCreated), int(b.donorsMerged),
      int(b.rowsSetAside), int(b.rowsErrored), dol(b.dollarsIn), dol(b.dollarsCreated),
      act.id, actorName, JSON.stringify(summary), migrationSource, thanksSaved]);
+    await require("../core/importSignals").landed(orgId, id, { id: act.id, name: actorName }); });   // SIGNALS-1
   const [row] = await query("SELECT * FROM imports WHERE id=? AND org_id=?", [id, orgId]);
   // MAIL-1: her first real donor file is what turns Steward's mail on for the org.
   await require("../mail/onboarded").stampOnboardedFromImport(query, orgId, id)

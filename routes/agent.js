@@ -15,6 +15,7 @@
 //     against this file, one folder down (readSource reads it back as "./x").
 // Tests read this file through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
+const GSIG = require("../server/donors/giftSignals");   // SIGNALS-1
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 3: the one door to a model (asks the org's AI switch on every call).
 const { anthropicFor, AI_OFF_MESSAGE, recordAiFallback } = require("../server/ai/aiClient");
@@ -2613,7 +2614,7 @@ async function approveWaitingItem(req, kind, id) {
       [intId, orgId, d.donor_id, "stewardship", "Thank-you sent.", today, who.id, actorName, d.gift_id,
        JSON.stringify({ via: "approval_queue", draftId: d.id })]);
     await run("UPDATE thank_you_drafts SET sent_at=NOW(), opened_at=COALESCE(opened_at,NOW()) WHERE id=? AND org_id=?", [d.id, orgId]);
-    await run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id=? AND org_id=?", [d.gift_id, orgId]);
+    await GSIG.thanked(orgId, d.gift_id, { id: who.id, name: actorName }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id=? AND org_id=?", [d.gift_id, orgId]));
     await query(
       `UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=?
         WHERE org_id=? AND donor_id=? AND closed_at IS NULL AND next_step_type IN ('thank','thank_you_note') RETURNING id`,
@@ -2660,11 +2661,11 @@ async function approveWaitingItem(req, kind, id) {
     const marked = giftIds.length ? (await query(
       `SELECT id FROM gifts WHERE org_id=? AND donor_id=? AND id = ANY(?) AND NOT ${TH_RULE.THANKED("gifts")}`, [orgId, d.donor_id, giftIds])).map(g => g.id) : [];
     if (giftIds.length) {
-      await run(
+      await GSIG.thanked(orgId, giftIds, { id: who.id, name: actorName }, () => run(
         `UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()),
                           acknowledged_by=COALESCE(acknowledged_by, ?), acknowledged_by_name=COALESCE(acknowledged_by_name, ?),
                           acknowledged_via=COALESCE(acknowledged_via, 'email')
-          WHERE org_id=? AND donor_id=? AND id = ANY(?)`, [who.id, actorName, orgId, d.donor_id, giftIds]);
+          WHERE org_id=? AND donor_id=? AND id = ANY(?)`, [who.id, actorName, orgId, d.donor_id, giftIds]));
       await run("UPDATE thank_you_drafts SET sent_at=COALESCE(sent_at, NOW()) WHERE org_id=? AND (gift_id = ANY(?) OR also_gift_ids && ?::text[]) AND sent_at IS NULL AND skipped_at IS NULL", [orgId, giftIds, giftIds]).catch(() => {});
     }
     const line = await TLa.timelineLine({ orgId, donorId: d.donor_id, actorId: who.id, actorName, date: today, key: `agent_draft_approved:${d.id}`,

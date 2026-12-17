@@ -31,6 +31,7 @@
 const HISTORY = require("./historyGifts");
 const OUTBOX = require("../shared/outbox");
 const { newId } = require("../shared/newId");
+const SIG = require("../core/signals");   // SIGNALS-1
 
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const COLS = ["id", "org_id", "donor_id", "amount", "date", "type", "campaign", "notes", "fund_id", "payment_method", "pledge_id",
@@ -98,9 +99,14 @@ async function recordGifts(list, deps) {
     r.o.quidProQuoValue != null ? round2(Number(r.o.quidProQuoValue)) : null,
     r.date ? require("../../shared/numbers/scheduled").scheduledOn(r.date, r.o.today || today) : null,
     r.o.externalId ? String(r.o.externalId).slice(0, 200) : null]);
-  const made = new Set((await query(
+  const made = new Set((await SIG.together(async () => { const ins = await query(
     `INSERT INTO gifts (${COLS.join(",")}) VALUES ${rows.map(() => "(" + COLS.map(() => "?").join(",") + ")").join(",")}
-     ON CONFLICT DO NOTHING RETURNING id`, vals)).map(r => r.id));   // IMPORT-13: the same key, or a gift ID already here, is a duplicate
+     ON CONFLICT DO NOTHING RETURNING id`, vals);
+    const by = new Map();   // each gift's signal names who recorded it
+    const of = new Map(rows.map(r => [r.id, r.o]));
+    for (const { id } of ins) { const o = of.get(id), k = o.actorId || "system:gifts"; (by.get(k) || by.set(k, { who: { id: k, name: o.actorName || null }, ids: [] }).get(k)).ids.push(id); }
+    for (const { who, ids } of by.values()) await SIG.tell(orgId, "gift.recorded", ids, who);
+    return ins; })).map(r => r.id));   // IMPORT-13: the same key, or a gift ID already here, is a duplicate
   const kept = rows.filter(r => made.has(r.id));
   if (kept.length) {
     const people = [...new Set(kept.map(r => r.o.donorId))];

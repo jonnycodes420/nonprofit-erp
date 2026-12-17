@@ -46,6 +46,11 @@ export function refPath(ref) {
   if (k === "plan") return donorPage(id ? "plan-" + id : null);
   // Anything logged on a person (a call, an ask, a visit) is a line on them.
   if (ITEM_KINDS.has(k) || (ref.logged && ref.donorId)) return donorPage(id ? "item-" + id : null);
+  // SIGNALS-1: rows that live on the person's own page: a membership, a volunteer shift, and what a connected email tool
+  // sent them.
+  if (k === "membership") return donorPage("membership");
+  if (k === "shift") return donorPage(id ? "shift-" + id : null);
+  if (k === "newsletter") return donorPage("emails");
   if (k === "meeting") {
     // A meeting that was logged is a line on the person; one on the calendar
     // opens the calendar on its day.
@@ -60,6 +65,9 @@ export function refPath(ref) {
   if (k === "campaign") return ref.fundraising ? `/app/fundraising?fr=campaigns&campaign=${enc(id)}` : `/app/communications?campaign=${enc(id)}`;
   if (k === "event") return `/app/events?event=${enc(id)}`;
   if (k === "grant") return `/app/grants?grant=${enc(id)}`;
+  if (k === "declined") return `/app/fundraising?fr=unfinished&focus=${enc(id)}`;
+  if (k === "survey") return `/app/communications?subtab=surveys&survey=${enc(id)}`;
+  if (k === "import") return `/app/settings?section=imports&import=${enc(id)}`;
   return null;
 }
 
@@ -71,7 +79,8 @@ export function refLabel(ref) {
   if (PERSON_KINDS.has(ref.kind)) return nameOrFallback(null, ref.email);
   return { gift: "the gift", pledge: "the pledge", plan: "the monthly gift", task: "the task", meeting: "the meeting",
     email: "the email", call: "the call", note: "the note", group: "the group", journey: "the journey",
-    campaign: "the campaign", event: "the event", grant: "the grant", household: "the household" }[ref.kind] || "it";
+    campaign: "the campaign", event: "the event", grant: "the grant", household: "the household", membership: "the membership", declined: "the gift they started", shift: "the hours",
+    newsletter: "their emails", survey: "the survey", import: "the import" }[ref.kind] || "it";
 }
 
 // A sentence cut into plain text and named things. Each ref with a name is

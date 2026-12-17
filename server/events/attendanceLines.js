@@ -44,6 +44,7 @@ async function syncAttendanceLine(orgId, attendeeId) {
                             WHERE a.id = ? AND a.org_id = ?`, [attendeeId, orgId]);
   if (!a) return;
   const status = String(a.status || "").toLowerCase();
+  if (status !== "attended") await require("../core/signals").forget(orgId, "event.attended", a.id);   // SIGNALS-1: they did not come after all
   if (NOTE[status]) {
     await run(`UPDATE interactions SET note = ?, metadata = jsonb_set(metadata, '{status}', to_jsonb(?::text))
                 WHERE org_id = ? AND metadata->>'attendee_id' = ? AND metadata->>'via' = 'event_attendance'

@@ -114,6 +114,14 @@ function problems(files, read, map) {
   const REG = "client/src/lib/tabRegistry.js";
   if (set.has(REG)) for (const m of (/const TABS\s*=\s*\[([\s\S]*?)\n\];/.exec(read(REG)) || ["", ""])[1].matchAll(/^\s*\{\s*id\s*:\s*"([^"]+)"/gm))
     if (!ok.has((map.screens || {})[m[1]])) bad.push(`the tab ${m[1]} has no product. Add it under "screens" in ${MAP}`);
+  // SIGNALS-1: the signals this map lists are the ones Core takes, from the same products
+  const KIND = "server/core/signalKinds.js";
+  if (set.has(KIND)) {
+    const taken = new Map([...read(KIND).matchAll(/^\s*"([a-z]+\.[a-z_]+)"\s*:\s*\{\s*from:\s*"([a-z]+)"/gm)].map(m => [m[1], m[2]]));
+    const listed = new Map((map.signals || []).map(s => [s.kind, s.from]));
+    for (const [k, from] of listed) if (taken.get(k) !== from) bad.push(`the signal ${k} (${from}) is in ${MAP} but ${taken.has(k) ? `${KIND} says ${taken.get(k)}` : `not in ${KIND}`}`);
+    for (const k of taken.keys()) if (!listed.has(k)) bad.push(`the signal ${k} is in ${KIND} but not under "signals" in ${MAP}`);
+  }
   return [...new Set(bad)];
 }
 

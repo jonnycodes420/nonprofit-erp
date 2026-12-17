@@ -20,10 +20,10 @@ const quiet = { background: T.white, color: T.ink, border: "1px solid " + T.bg3,
 const blankQuestion = () => ({ type: "one", label: "", required: false, options: ["", ""] });
 const blankSurvey = () => ({ title: "", intro: "", thankYou: "", mode: "named", audience: "donors", sections: [{ title: "", questions: [blankQuestion()] }] });
 
-export function SurveysPanel({ isReadOnly, orgName, onOpenDrafts }) {
+export function SurveysPanel({ isReadOnly, orgName, onOpenDrafts, openId = null }) {
   const [d, setD] = useState(null);
   const [edit, setEdit] = useState(null);       // survey being built or edited
-  const [results, setResults] = useState(null); // survey id
+  const [results, setResults] = useState(openId); // survey id; a link can name one (SIGNALS-1)
   const [share, setShare] = useState(null);     // survey
   const [msg, setMsg] = useState("");
   const load = () => apiFetch("/surveys").then(setD).catch(() => setD({ surveys: [] }));

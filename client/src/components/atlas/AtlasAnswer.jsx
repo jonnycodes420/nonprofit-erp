@@ -11,6 +11,8 @@ import { useState } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
+import { RefLink } from "../Linked";
+import { refPath } from "../../../../shared/itemLinks.js";
 import { AgentFigures, AgentPeople } from "./AgentAnswer";   // AGENT-6
 import { Figure } from "../Figure";   // ATLAS-13 item 4: a total with a source opens the rows behind it
 
@@ -35,7 +37,7 @@ export default function AtlasAnswer({ line, onGo, onAsk, busy }) {
   if (a.type === "person") return (
     <ul data-testid="atlas-person" style={{ listStyle: "none", margin: "6px 0 0", padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
       {a.facts.map((f, i) => <li key={i} data-fact={f.kind} style={{ fontSize: 13.5, lineHeight: 1.45, color: T.ink }}>
-        <button type="button" style={link} onClick={() => onGo(f.link)}>{f.line}</button></li>)}
+        {f.ref && refPath(f.ref) ? <RefLink refItem={f.ref} style={link}>{f.line}</RefLink> : <button type="button" style={link} onClick={() => onGo(f.link)}>{f.line}</button>}</li>)}
     </ul>
   );
   // ATLAS-8: a why answer draws every person behind its total: their reason and what is at stake,

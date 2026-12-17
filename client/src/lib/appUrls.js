@@ -34,7 +34,7 @@ const QUERY_KEYS = [
   // group as its audience (/app/communications?audience=<id>).
   ["audienceId", "audience"],
   // SEARCH-2: ⌘K opens the calendar on a meeting's day, and Settings on one import.
-  ["day", "day"], ["importId", "import"],
+  ["day", "day"], ["importId", "import"], ["surveyId", "survey"],   // SIGNALS-1: a survey's answers
   // FIX-39: "Edit in editor" opens one email template, and `back` is the
   // screen it came from, so the editor's Back returns there.
   ["templateId", "template"], ["back", "back"],

@@ -17,6 +17,7 @@
 const { query } = require("../../db");
 const orgTime = require("../../shared/numbers/orgTime");
 const AW = require("./appealWhy");
+const SIG = require("../core/signals");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-4: one home for every giving number
 
 let HN = null;
@@ -506,22 +507,29 @@ async function lapse(orgId, deps = {}) {
 async function volunteers(orgId) {
   const t = await today(orgId);
   const Y = t.slice(0, 4);
-  const vs = await query(`SELECT d.id, d.name, d.assigned_to,
-       COALESCE(SUM(s.hours) FILTER (WHERE LEFT(s.date,4) = ?), 0)::numeric AS hours_year,
-       COALESCE(SUM(s.hours), 0)::numeric AS hours_all, MAX(LEFT(s.date,10)) AS last_served,
+  // SIGNALS-1: the hours each person has served are Programs' signals, read through Core.
+  const served = new Map();
+  for (const x of await SIG.recentSignals(orgId, { kinds: ["shift.worked"], rowsOnly: true })) {
+    const v = served.get(x.personId) || { year: 0, all: 0, last: null, by: new Map() };
+    v.all += x.facts.hundredths; if (x.date.slice(0, 4) === Y) v.year += x.facts.hundredths;
+    if (!v.last || x.date > v.last) v.last = x.date;
+    if (x.byId) v.by.set(x.byId, (v.by.get(x.byId) || 0) + 1);
+    served.set(x.personId, v);
+  }
+  const ids = [...served].filter(([, v]) => v.all > 0).map(([id]) => id);
+  const vs = (ids.length ? await query(`SELECT d.id, d.name, d.assigned_to,
        EXISTS (SELECT 1 FROM interactions i WHERE i.org_id = d.org_id AND i.donor_id = d.id AND i.type IN ('ask','solicitation'))
          OR EXISTS (SELECT 1 FROM opportunities o WHERE o.org_id = d.org_id AND o.donor_id = d.id) AS asked
-     FROM donors d JOIN volunteer_shifts s ON s.person_id = d.id AND s.org_id = d.org_id
-     WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.person_types @> '["volunteer"]'::jsonb   -- HONEST-10 item 4: an erased person is asked for nothing
+     FROM donors d
+     WHERE d.org_id = ? AND d.id = ANY(?) AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.person_types @> '["volunteer"]'::jsonb   -- HONEST-10 item 4: an erased person is asked for nothing
        AND COALESCE(d.deceased,false) = false AND COALESCE(d.do_not_contact,false) = false AND COALESCE(d.do_not_solicit,false) = false
-       AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id)
-     GROUP BY d.id, d.name, d.assigned_to HAVING SUM(s.hours) > 0`, [Y, orgId]);
-  const ids = vs.map(v => v.id);
-  const loggers = ids.length ? await query(`SELECT s.person_id, s.created_by, u.name, COUNT(*)::int AS n FROM volunteer_shifts s
-     JOIN users u ON u.id = s.created_by AND u.org_id = s.org_id
-     WHERE s.org_id = ? AND s.person_id = ANY(?) GROUP BY 1,2,3 ORDER BY n DESC, u.name`, [orgId, ids]) : [];
+       AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id)`, [orgId, ids]) : [])
+    .map(d => { const v = served.get(d.id); return { ...d, hours_year: v.year / 100, hours_all: v.all / 100, last_served: v.last }; });
   const [coord] = await query(`SELECT id, name FROM users WHERE org_id = ? AND role = 'volunteer_coordinator' ORDER BY created_at LIMIT 1`, [orgId]);
   const users = new Map((await query(`SELECT id, name FROM users WHERE org_id = ?`, [orgId])).map(u => [u.id, u.name]));
+  // the staff member who logged most of somebody's shifts
+  const loggers = vs.map(v => [...served.get(v.id).by].filter(([u]) => users.has(u)).map(([u, n]) => ({ person_id: v.id, created_by: u, name: users.get(u), n }))
+    .sort((a, b) => b.n - a.n || String(a.name).localeCompare(String(b.name)))[0]).filter(Boolean);
   const knows = id => {
     const l = loggers.find(x => x.person_id === id);
     if (l) return { id: l.created_by, name: l.name, why: `logged ${l.n === 1 ? "their shift" : `${l.n} of their shifts`}` };
@@ -698,9 +706,9 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
              AND type IN ('call','meeting','email','stewardship','note') ORDER BY date DESC NULLS LAST LIMIT 5`, [orgId, d.id]),
     query(`SELECT id, next_step_label, LEFT(due_date::text,10) AS due, owner_name FROM threads WHERE org_id = ? AND donor_id = ? AND closed_at IS NULL
             ORDER BY due_date NULLS LAST LIMIT 1`, [orgId, d.id]),
-    query(`SELECT a.id, e.name, LEFT(e.date::text,10) AS date FROM event_attendees a JOIN events e ON e.id = a.event_id AND e.org_id = a.org_id
-            WHERE a.org_id = ? AND a.donor_id = ? ORDER BY e.date DESC NULLS LAST`, [orgId, d.id]).catch(() => []),
-    query(`SELECT id, LEFT(date,10) AS date, hours, role FROM volunteer_shifts WHERE org_id = ? AND person_id = ? ORDER BY date DESC NULLS LAST`, [orgId, d.id]).catch(() => []),
+    // SIGNALS-1: what Programs noticed, through Core: the events they came to and the hours they have served.
+    SIG.signalsFor(d.id, { orgId, kinds: ["event.attended"], until: t, rowsOnly: true }).catch(() => []),
+    SIG.signalsFor(d.id, { orgId, kinds: ["shift.worked"], rowsOnly: true }).catch(() => []),
     query(`SELECT id, amount, status, COALESCE(last_failed_at, first_failed_at)::date::text AS failed FROM recurring_subscriptions
             WHERE org_id = ? AND donor_id = ? AND first_failed_at IS NOT NULL AND status IN ('past_due','recovering','canceled','lost')`, [orgId, d.id]),
   ]);
@@ -757,10 +765,10 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
     measure: "count", phrase: `their last gift of ${fmt(toC(last.amount))} was never marked thanked`, definition: "Their most recent gift, which has no thank-you marked." }));
   if (subs.length) reasons.push(reason("card", "A card payment failed", subs.map(x => row(x.id, "subscription", d.id, name, x.failed, toC(x.amount), `Recurring ${fmt(toC(x.amount))}, ${x.status.replace("_", " ")}`)), {
     measure: "count", phrase: "their recurring card failed", definition: "Each recurring gift of theirs whose card payment failed." }));
-  if (events.length) reasons.push(reason("events", `Came to ${events.length === 1 ? "an event" : `${spell(events.length)} events`}`, events.map(e => row(e.id, "event", d.id, name, e.date, null, e.name)), {
-    measure: "count", phrase: `came to ${events[0].name}`, definition: "Each event they are on the guest list for." }));
-  const hoursAll = hours.reduce((s, h) => s + Number(h.hours || 0), 0);
-  if (hours.length) reasons.push(reason("hours", `Volunteered ${Math.round(hoursAll * 10) / 10} hours`, hours.map(h => row(h.id, "shift", d.id, name, h.date, null, `${Number(h.hours)} hours${h.role ? `, ${h.role}` : ""}`)), {
+  if (events.length) reasons.push(reason("events", `Came to ${events.length === 1 ? "an event" : `${spell(events.length)} events`}`, events.map(e => row(e.sourceId, "event", d.id, name, e.date, null, e.label)), {
+    measure: "count", phrase: `came to ${events[0].label}`, definition: "Each event they came to." }));
+  const hoursAll = hours.reduce((s, h) => s + h.facts.hundredths, 0) / 100;
+  if (hours.length) reasons.push(reason("hours", `Volunteered ${Math.round(hoursAll * 10) / 10} hours`, hours.map(h => row(h.sourceId, "shift", d.id, name, h.date, null, `${h.facts.hundredths / 100} hours${h.words.role ? `, ${h.words.role}` : ""}`)), {
     measure: "count", phrase: `volunteered ${Math.round(hoursAll * 10) / 10} hours`, definition: "Each volunteer shift on their record." }));
   // Room to give, for staff allowed to see it.
   const P = require("../wealth/prospect");

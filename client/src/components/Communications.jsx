@@ -2372,7 +2372,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
         {/* ── MILESTONE DRAFTS ──────────────────────────────────────────────── */}
         {nav === "milestones" && <MilestoneDraftsPanel highlightDraftId={highlightDraftId || heldDraftId} onEditTemplate={id => openTemplateEditor(id, () => setNav("milestones"))}/>}
         {nav === "letters" && <PrintedLetters isReadOnly={isReadOnly} />}
-        {nav === "surveys" && <SurveysPanel isReadOnly={isReadOnly} orgName={data?.org?.name || ""} onOpenDrafts={() => setNav("milestones")} />}
+        {nav === "surveys" && <SurveysPanel openId={urlParam("communications", "survey")} isReadOnly={isReadOnly} orgName={data?.org?.name || ""} onOpenDrafts={() => setNav("milestones")} />}
       </div>
     </div>
   );

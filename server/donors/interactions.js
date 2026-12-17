@@ -8,6 +8,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const { storedCentsOr0 } = require("../money/cents");   // IMPORT-11: a stored amount, read exactly; none is 0
+const SIG = require("../core/signals");   // SIGNALS-1
 const GA = require("./giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -52,13 +53,14 @@ app.post("/donors/:id/interactions", requireAuth, wrap(async (req, res) => {
   const userRow = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
   const userName = userRow[0]?.name || "";
   const id = newId("int");
-  await run(
+  await SIG.together(async () => { await run(
     "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata) VALUES (?,?,?,?,?,?,?,?,?)",
     [id, req.user.orgId, req.params.id, type, note || "",
      // FIX-14 Part 1 — no date means the ORG's today (this was the UTC day).
      /^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) ? date : orgToday(await orgTz(req.user.orgId)), req.user.userId,   // ORG_TZ_SEAM_OK
      userName, metadata ? JSON.stringify(metadata) : null]
   );
+  await SIG.tell(req.user.orgId, "touch.logged", id, { id: req.user.userId, name: userName }); });   // SIGNALS-1
   const rows = await query("SELECT * FROM interactions WHERE id = ?", [id]);
   calcWealthScore(req.params.id, req.user.orgId).catch(e => console.error("score recalc:", e.message));
   // LIVE-1 — a logged touch is a change to the person: the after-change step.
@@ -762,6 +764,7 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
                         ...(outcome ? { outcome } : {}), ...(t1 ? t1.meta : {}),
                         // ONBOARD-2: logged from one of Steward's moves (Home's deck, or Who to call tomorrow): a kickoff signal.
                         ...(req.body?.fromMove === true ? { from_move: true } : {}) })]);
+    await SIG.tell(orgId, "touch.logged", intId, { id: userId, name: userName }, { on: client });   // SIGNALS-1
 
     // An open thread on this donor closes on this conversation, the outcome.
     // SENDS-1: a skip closes nothing at all, the follow-up it was opened on

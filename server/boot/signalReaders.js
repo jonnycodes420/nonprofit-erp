@@ -1,0 +1,9 @@
+// server/boot/signalReaders.js · SIGNALS-1. LOADS EACH PRODUCT'S SIGNAL READERS (server/core/signalSources.js).
+// Wiring only (docs/architecture/products.json "wiring"): it is the one file that names every product's.
+"use strict";
+require("../core/signalReaders");
+require("../pledges/signals");
+require("../events/signals");
+require("../volunteers/signals");
+require("../grants/signals");
+require("../outreach/signals");

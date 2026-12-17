@@ -150,6 +150,7 @@ function mount(app, ctx) {
         if (!d || d.deleted_at) return { status: 409, body: { error: "donor_gone", sentence: "The person this gift was from is in the trash. Restore them first." } };
       }
       await db.run("INSERT INTO gifts SELECT * FROM jsonb_populate_record(NULL::gifts, ?::jsonb)", [JSON.stringify(s.gift)]);
+      await require("./giftSignals").changed(orgId, "restored", null, s.gift, who, { on: client });   // SIGNALS-1
       for (const row of s.ledger || []) await db.run("INSERT INTO fin_transactions SELECT * FROM jsonb_populate_record(NULL::fin_transactions, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify(row)]);
       for (const c of s.cascade || []) {
         if (!IDENT.test(c.table)) continue;

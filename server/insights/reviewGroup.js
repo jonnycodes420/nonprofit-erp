@@ -119,7 +119,7 @@ function mount(app, { wrap, requireAuth, checkWriteAccess, actor }) {
     const failed = [], donorIds = new Set(), roles = new Map();
     for (const r of rows) {
       if (r.roles_prev && r.donor_id) roles.set(r.donor_id, r.roles_prev);
-      const u = await DECIDE.undo(orgId, r);
+      const u = await DECIDE.undo(orgId, r, actor(req));
       if (u.status === 200) { undone++; if (u.donorId) donorIds.add(u.donorId); if (r.donor_id) donorIds.add(r.donor_id); }
       else failed.push({ giftId: r.gift_id, sentence: u.body && u.body.sentence });
     }

@@ -49,7 +49,7 @@ module.exports = function page(files, crossings, map) {
 
   p("## How a product learns from another", "",
     "1. A product writes what it noticed about a person to Core, as a **signal**, through one function called from the",
-    "   after-change step: `core.signal(personId, kind, facts, actor)` (SIGNALS-1 builds it; the names below are its starting list).",
+    "   after-change step: `core.signal(personId, kind, facts, actor)` (`server/core/signals.js`; a kind not on the list below is refused).",
     "2. A product reads the whole person from Core: the timeline, the figures and the signals, through Core's functions.",
     "3. Dedupe, merge, address cleanup and erasure are Core's, and run before any product counts or ranks people.",
     "4. A new signal kind is added to the list below, with its one sentence, in the same PR.", "");
@@ -68,7 +68,7 @@ module.exports = function page(files, crossings, map) {
   for (const [d, s] of c.doors) p(`| \`${d}\` | ${c.listed.has(d) ? "yes" : "no"} | ${s.size ? [...s].sort().map(f => `\`${f}\``).join("<br>") : "a call that passes the door in a variable"} |`);
 
   p("", "## Reads that cross today", "",
-    "Each table that SQL in another product names, who names it, and what that read becomes. The names are SIGNALS-1's to settle.",
+    "Each table that SQL in another product names, who names it, and what that read becomes.",
     "An import, a merge, an erasure, a restore or an export that touches every product's tables becomes a signal each product answers for its own tables.", "");
   const become = new Map(); for (const b of map.becomes) for (const t of b.tables) become.set(t, b);
   const sql = crossings.filter(x => x.kind === "table");

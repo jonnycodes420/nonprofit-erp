@@ -9,7 +9,7 @@
 //   §3 a person is one row with one timeline, whatever kinds of person they are
 //   §4 the figure functions agree: every surface gives one answer (assertSurfacesAgree)
 //   §5 org scoping holds on a sample of each product's routes: another org's record is never served
-//   §6 signals: SIGNALS-1 has not landed. This goes red the day Core can write one, until it is read back here
+//   §6 signals: a call logged is one signal with its facts, read back through Core, and no other org's
 //
 // HOW IT GOES RED (each planted and watched, then put back): recordGift writing the amount twice (§1);
 // the after-change handler returning early (§2); `AND org_id` off GET /events/:id (§5).
@@ -17,8 +17,6 @@
 // Standard scratch stack (tests/README.md). Made-up people. Sends nothing.
 "use strict";
 if (!require("./lib/pinnedStack").runPinnedOrContinue(__filename)) return;
-const fs = require("fs");
-const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, drainQueue } = require("./helpers");
 const { civilDay, dayOffset } = require("./clock");
@@ -133,10 +131,17 @@ async function seed(org, tag) {
   }
 
   // ── §6 signals ────────────────────────────────────────────────────────────
-  const ROOT = path.join(__dirname, "..");
-  const walk = d => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(`${d}/${e.name}`) : e.name.endsWith(".js") ? [`${d}/${e.name}`] : []));
-  const writers = walk("server").filter(f => /CREATE TABLE IF NOT EXISTS (?:person_)?signals\b/.test(fs.readFileSync(path.join(ROOT, f), "utf8")));
-  ok("§6 Core cannot write a signal yet (SIGNALS-1). When it can, write one and read it back here", writers.length === 0, writers);
+  // Through a door, as a product would: a call logged on somebody's page. Then read back the one way Core reads them.
+  const who = (await q("SELECT id FROM donors WHERE org_id=$1 AND deleted_at IS NULL ORDER BY id LIMIT 1", [A]))[0].id;
+  const call = await api("POST", `/donors/${who}/interactions`, a.tok, { type: "call", note: "Asked about the marigold bed", date: dayOffset(0) });
+  const told = await q("SELECT person_id, source_id, created_by, facts FROM person_signals WHERE org_id=$1 AND kind='touch.logged' AND source_id=$2", [A, (call.body.interaction || call.body).id]);
+  ok("§6 a call logged is one signal, stamped with who, and none of what was typed", call.status === 201 && told.length === 1 && told[0].person_id === who && !!told[0].created_by && !/marigold/i.test(JSON.stringify(told[0].facts)), [call.status, told]);
+  require("../server/boot/signalReaders");
+  const SIG = require("../server/core/signals");
+  const back = (await SIG.signalsFor(who, { kinds: ["touch.logged"] })).filter(s => told[0] && s.sourceId === told[0].source_id);
+  ok("§6 …read back through signalsFor, with the row it came from", back.length === 1 && back[0].personId === who, back);
+  const elsewhere = await SIG.recentSignals(B, { kinds: ["touch.logged"] });
+  ok("§6 …and another org's signals hold none of it", !elsewhere.some(s => s.personId === who), elsewhere.length);
 
   for (const org of [A, B]) await wipe(org);
   await closeDb();

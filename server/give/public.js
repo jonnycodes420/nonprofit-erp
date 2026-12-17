@@ -8,6 +8,7 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
+const SIG = require("../core/signals");   // SIGNALS-1
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -71,8 +72,13 @@ app = routers.r1;
 app.get("/track/:recipientId/open.gif", wrap(async (req, res) => {
   const { recipientId } = req.params;
   const wasAlreadyOpen = await query("SELECT opened_at FROM campaign_recipients WHERE id=?", [recipientId]);
-  const alreadyOpened = wasAlreadyOpen[0]?.opened_at != null;
-  await run("UPDATE campaign_recipients SET opened_at = NOW() WHERE id = ? AND opened_at IS NULL", [recipientId]);
+  let alreadyOpened = wasAlreadyOpen[0]?.opened_at != null;
+  // SIGNALS-1: the first open and its signal, saved together. The picture is always served: a failed save counts nothing
+  // this time, and the next load of the picture is the first open again.
+  await SIG.together(async () => {
+    const [r] = await query("UPDATE campaign_recipients SET opened_at = NOW() WHERE id = ? AND opened_at IS NULL RETURNING id, org_id", [recipientId]);
+    if (r && r.org_id) await SIG.tell(r.org_id, "email.opened", r.id, { id: "system:email-open", name: "Email" });
+  }).catch(e => { alreadyOpened = true; console.error("[open] not saved:", e.message); });
   // Count UNIQUE opens only — this counter is divided by recipient_count as
   // "open rate" in the UI, so counting every pixel refetch inflated rates
   // (and could push them past 100%). BUILD-06 Phase C fix.
@@ -100,8 +106,8 @@ app.get("/track/:recipientId/open.gif", wrap(async (req, res) => {
           : null);
         if (!donorId) return;
         const today = orgToday(await orgTz(rec.org_id));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
-        await run("INSERT INTO interactions (id,org_id,donor_id,type,note,date) VALUES (?,?,?,'email',?,?)",
-          [newId("i"), rec.org_id, donorId, `Opened campaign: ${rec.campaign_name}`, today]);
+        await run("INSERT INTO interactions (id,org_id,donor_id,type,note,date,metadata) VALUES (?,?,?,'email',?,?,?)",
+          [newId("i"), rec.org_id, donorId, `Opened campaign: ${rec.campaign_name}`, today, JSON.stringify({ via: "campaign_open", campaign_recipient_id: recipientId })]);
         // Check last 3 email interactions for engagement signals
         const recent = await query(
           "SELECT note FROM interactions WHERE donor_id=? AND org_id=? AND type='email' ORDER BY date DESC NULLS LAST, created_at DESC LIMIT 3",

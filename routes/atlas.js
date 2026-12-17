@@ -791,7 +791,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
       case "top100": await log(await require("../server/majorGifts/top100Atlas").answer({ req, query, step: st, today, top100Rows: require("../server/majorGifts/top100").top100Rows })); break;   // TOP100-1
       case "about": {
         // ATLAS-3: what Steward knows about them, not only their numbers.
-        const pa = await AN.personAnswer({ query, orgId, donorId: id, today });
+        const pa = await (st.news ? require("../server/atlas/whatsNew").answer : AN.personAnswer)({ query, orgId, donorId: id, name: nm(id), today });   // SIGNALS-1: "what's new with ..."
         const aid = await log({ kind: "answer", state: "done", line: pa ? pa.spoke : `I couldn't read ${nm(id)}'s record just now.`, ...person(id) });
         if (pa) await saveAnswer(orgId, m.id, aid, { type: "person", ...pa });
         break;
@@ -1015,7 +1015,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // names nothing Steward keeps (server/atlas/noSource.js) skip the model's read and the lookup loop.
   // ATLAS-8: "list them" after an answer, LYBUNT, Home's figures: rows a screen already holds.
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk). ATLAS-17: another org named (otherOrg.js).
-  const other = erasedLine || pageNo || inCtx || group ? null : await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) });
+  const other = erasedLine || pageNo || inCtx || group ? null : await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) }) || require("../server/atlas/whatsNew").read(text, await all.catch(() => []), onPage || talkedAbout);
   // AGENT-6: a question is answered by looking (server/atlas/agent); null leaves everything below as it was.
   const looked = erasedLine || pageNo || (inCtx && !AG.mayLook(ic, asked)) || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
   req.atlasLookFailed = !!(looked && looked.failed); req.atlasLate = !!(looked && looked.late);
