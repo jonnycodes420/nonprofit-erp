@@ -20,6 +20,7 @@
 "use strict";
 const net = require("net"), path = require("path"), { spawn } = require("child_process");
 const bcrypt = require("bcryptjs");
+const BG = require("../shared/numbers/booksGifts");
 const C = require("./books1/company");
 const { testNow } = require("./clock");
 const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
@@ -123,6 +124,13 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     ok("§1 it says when it ran, what it can't see, and what it left out", /^Checked at /.test(d1.checked) && /journal entries aren't read/.test(d1.cantSee) && /1 skipped gift left out; 1 QuickBooks line on other accounts/.test(d1.leftOut || ""), d1);
     is("§1 nothing was written to QuickBooks", state.writes, []);
 
+    // The same day read twice: everything that agreed is judged again whole, never left over as money Steward lacks.
+    const twice = await api("POST", "/qbo/morning/run", tok, {}), d1b = await card();
+    is("§1 Check now on the same day finds the same three figures", [twice.body.ok, cents(d1b)], [true, cents(d1)]);
+    is("§1 …and offers to record nothing that agreed a minute ago", d1b.qboOnly.filter(r => r.recordable).map(r => r.name), ["Dee Moss"]);
+    is("§1 each figure's count is its rows", await Promise.all(["agree", "qbo_only", "steward_only"].map(async k => (await rowsOf(d1b, k)).length)), ["agree", "qbo_only", "steward_only"].map(k => d1b.figures[k].count));
+    Object.assign(d1, d1b);
+
     console.log("\n§2 who can do what");
     const s1 = await card(staff);
     is("§2 staff see the same figures and no send", [cents(s1), s1.can], [cents(d1), { send: false, record: true }]);
@@ -166,6 +174,18 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     const again = (await rowsOf(d3, "agree")).map(r => r.name);
     ok("§5 yesterday's settled gifts are not counted a second time", !again.some(n => /^(Ben|Hana|Ivo|Jo) /.test(n)) && again.some(n => /^Faye/.test(n)), again);
 
+    // Half of Ben's two-part deposit is edited, long agreed: the pair is judged again together, at today's amounts.
+    const half = state.companies[A].Deposit.concat(state.companies[A].SalesReceipt).filter(t => JSON.stringify(t).includes("Ben Hollis"))[0], was = half.TotalAmt, at = half.MetaData;
+    const edit = d => { half.TotalAmt = d; half.Line[0].Amount = d; half.MetaData = { LastUpdatedTime: new Date().toISOString() }; };
+    edit(was); await api("POST", "/qbo/morning/run", tok, {});
+    is("§5 a note added to half a split deposit: still one gift in both", [(await rowsOf(await card(), "agree")).filter(r => /^Ben/.test(r.name)).map(r => Number(r.amount)), (await card()).qboOnly.some(r => /^Ben/.test(r.name))], [[500], false]);
+    edit(was + 10); await api("POST", "/qbo/morning/run", tok, {});
+    const ben = await card();
+    is("§5 …its amount changed: both sides show it", [BG.total(ben.qboOnly.filter(r => /^Ben/.test(r.name))), BG.total(ben.stewardOnly.filter(r => /^Ben/.test(r.name)))], [51000, 50000]);
+    ok("§5 …and it can't be recorded as a new gift", !ben.qboOnly.some(r => /^Ben/.test(r.name) && r.recordable), ben.qboOnly);
+    edit(was); await api("POST", "/qbo/morning/run", tok, {});
+    Object.assign(d3, await card());
+
     console.log("\n§6 disconnect, another company, the same company");
     const pendingIds = async () => ((await api("GET", "/qbo/pending", tok)).body.rows || []).map(g => g.giftId).sort();
     const waiting = await pendingIds();
@@ -192,6 +212,9 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     const run = await api("POST", "/qbo/morning/run", tok, {}), dead = await card();
     is("§7 one line and a way to reconnect, with no figure", [run.body.ok, dead.state, dead.fix, /signing in again/.test(dead.sentence), dead.figures === undefined], [false, "failed", "reconnect", true, true]);
     state.deny = false;
+    await connect(A);
+    const fresh = await card();
+    is("§7 signed in again: the card stops asking for it", [fresh.state, fresh.fix === undefined, /connected again/.test(fresh.sentence)], ["waiting", true, true]);
     const back = await api("POST", "/qbo/morning/run", tok, {});
     is("§7 signed in again, Check now works and says what it looked at", [back.body.ok, (await card()).state], [true, "ok"]);
     is("§8 no check, card, record or reconnect wrote anything to QuickBooks", state.writes.length, writesAfterSync);

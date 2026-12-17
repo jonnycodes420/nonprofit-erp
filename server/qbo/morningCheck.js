@@ -87,8 +87,8 @@ async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }
 
   const open = last ? await query(`SELECT * FROM (${liveRowsSql()}) o WHERE o.bucket <> 'agree'`, [orgId, last.id]) : [];
   const openIds = open.filter(r => r.bucket === "steward_only").map(r => r.gift_id).filter(Boolean);
-  const scope = await scopeGifts(orgId, realmId, { floor, through, openIds });
-  const inScope = new Set(scope.map(g => g.id));
+  let scope = await scopeGifts(orgId, realmId, { floor, through, openIds });
+  let inScope = new Set(scope.map(g => g.id));
 
   // The entries to ask for by id: where a gift in scope was sent or read, and what was open in QuickBooks last time.
   const ids = Object.fromEntries(ENTITIES.map(e => [e, []]));
@@ -104,14 +104,32 @@ async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }
   const ctx = { orgId, realmId, token: conn.credentials_sealed && tokenFor ? force => tokenFor(conn, force) : null };
   const earliest = least(from, ...scope.flatMap(g => [g.date, g.depositDay]));
   const oldest = T.addDays(today, -400);
-  const got = await QR.fetchCompany(ctx, T.addDays(earliest > oldest ? earliest : oldest, -QR.DAY_WINDOW), { changedSince, ids });
-  if (!got.ok) return save("failed", [], { error: got.kind === "auth" || /sign/i.test(got.sentence || "") ? "auth" : "unreachable",
+  let got = await QR.fetchCompany(ctx, T.addDays(earliest > oldest ? earliest : oldest, -QR.DAY_WINDOW), { changedSince, ids });
+  const refused = () => save("failed", [], { error: got.kind === "auth" || /sign/i.test(got.sentence || "") ? "auth" : "unreachable",
     sentence: got.kind === "auth" || /sign/i.test(got.sentence || "") ? "Steward couldn't read QuickBooks: it needs signing in again." : "Steward couldn't reach QuickBooks, so nothing was checked." });
+  if (!got.ok) return refused();
 
-  const changed = new Set();
+  const changed = new Set(), seen = new Set(), days = new Map();
   for (const e of ENTITIES) for (const t of got.data[e]) {
     const at = t.MetaData && t.MetaData.LastUpdatedTime;
+    seen.add(`${e}:${t.Id}`); days.set(`${e}:${t.Id}`, t.TxnDate);
     if (changedSince && at && new Date(at) >= new Date(changedSince)) changed.add(`${e}:${t.Id}`);
+  }
+  // AGREED ON AN EARLIER CHECK, AND AN ENTRY BEHIND IT IS BEING READ AGAIN (the same day checked twice, or the entry edited
+  // since): the agreement is judged again whole, with every gift and every entry that was in it. Otherwise an entry comes
+  // back with nothing left to match it, and the card would offer to record money Steward already has.
+  const again = [...seen].filter(k => changed.has(k) || carried.has(k) || (days.get(k) >= from && days.get(k) <= through));
+  const before = last ? await query(`SELECT gift_id, txns FROM books_check_rows WHERE org_id=? AND realm_id=? AND bucket='agree' AND gift_id IS NOT NULL AND txns && ?::text[]`, [orgId, realmId, again]) : [];
+  if (before.length) {
+    scope = await scopeGifts(orgId, realmId, { floor, through, openIds: [...openIds, ...before.map(r => r.gift_id)] });
+    inScope = new Set(scope.map(g => g.id));
+    const all = [...new Set(before.flatMap(r => r.txns))], missing = all.filter(k => !seen.has(k));
+    all.forEach(k => carried.add(k));
+    if (missing.length) {
+      missing.forEach(k => want(...k.split(":")));
+      got = await QR.fetchCompany(ctx, T.addDays(earliest > oldest ? earliest : oldest, -QR.DAY_WINDOW), { changedSince, ids });
+      if (!got.ok) return refused();
+    }
   }
   const parsed = QR.linesFrom(got.data, { realmId, ticked: new Set(Object.keys(accounts)) });
   const customers = new Map((got.data.Customer || []).map(c => [String(c.Id), c]));
@@ -127,7 +145,7 @@ async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }
   const agree = (lines, gifts, reason) => {
     lines.forEach(l => used.add(l.key)); gifts.forEach(g => claimed.add(g.id));
     if (!lines.some(looked) && !gifts.some(g => inScope.has(g.id))) return;   // agreed on an earlier morning
-    const l = lines[0], at = { day: l.date, txnType: l.txnType, txnId: l.txnId, lineKey: lines.length === 1 && gifts.length === 1 ? l.key : null };
+    const l = lines[0], at = { day: l.date, txnType: l.txnType, txnId: l.txnId, lineKey: lines.length === 1 && gifts.length === 1 ? l.key : null, txns: [...new Set(lines.map(txnOf))] };
     for (const g of gifts) rows.push({ bucket: "agree", kind: "gift", cents: g.cents, giftId: g.id, reason, ...at });
     const fees = sum(gifts, g => g.cents) - sum(lines, x => x.cents);
     if (fees) rows.push({ bucket: "agree", kind: "fee", cents: -fees, name: "Processing fees", reason: "Taken out before the money reached the bank.", ...at });
@@ -239,8 +257,10 @@ async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }
     const set = hit(net) || (net !== gross ? hit(gross) : null);
     if (set) agree(set, gifts, set.length > 1 ? `One deposit here, entered in QuickBooks as ${set.length} that add up to it.` : "The same deposit in both.");
   }
+  const stood = new Set(before.flatMap(r => r.txns));
   for (const l of free()) {
-    if (l.bucket === "payout") only(l, `${l.reason.split(".")[0]}. No deposit in Steward adds up to it.`);
+    if (stood.has(txnOf(l))) only(l, "This matched a gift in Steward on an earlier check, and one of them has changed since. Compare the two before changing either.");
+    else if (l.bucket === "payout") only(l, `${l.reason.split(".")[0]}. No deposit in Steward adds up to it.`);
     else if (l.donorId && (await QR.sameGift(orgId, l.donorId, l.cents, l.date)).length)
       only(l, "Steward has this gift, and another QuickBooks entry already stands for it. QuickBooks may have it twice. If it is a second gift, add it from the person's page.");
     else only(l, l.bucket === "gift" ? "Nothing in Steward from this person matches the amount and the day."
@@ -277,13 +297,13 @@ async function saveCheck(c) {
        c.startedAt, new Date(), c.who.id, c.who.name]);
     const list = c.rows.map(r => ({ id: newId("bkcr"), bucket: r.bucket, kind: r.kind, cents: r.cents, day: r.day || null, gift_id: r.giftId || null, line_key: r.lineKey || null,
       txn_type: r.txnType || null, txn_id: r.txnId || null, customer_id: r.customerId || null, name: r.bucket === "qbo_only" || r.kind === "fee" ? (r.name || null) : null,
-      reason: r.reason || null, recordable: r.recordable === true, fund_id: r.recordable ? r.fundId || null : null, method: r.recordable ? r.line.method || null : null,
+      reason: r.reason || null, txns: r.txns || (r.txnType ? [`${r.txnType}:${r.txnId}`] : []), recordable: r.recordable === true, fund_id: r.recordable ? r.fundId || null : null, method: r.recordable ? r.line.method || null : null,
       check_number: r.recordable ? r.line.checkNumber || null : null, memo: r.recordable && r.line.memo ? String(r.line.memo).slice(0, 2000) : null }));
     if (list.length) await client.query(
-      `INSERT INTO books_check_rows (id,org_id,check_id,realm_id,bucket,kind,cents,day,gift_id,line_key,txn_type,txn_id,customer_id,name,reason,recordable,fund_id,method,check_number,memo)
-       SELECT x.id,$1,$2,$3,x.bucket,x.kind,x.cents,x.day,x.gift_id,x.line_key,x.txn_type,x.txn_id,x.customer_id,x.name,x.reason,x.recordable,x.fund_id,x.method,x.check_number,x.memo
+      `INSERT INTO books_check_rows (id,org_id,check_id,realm_id,bucket,kind,cents,day,gift_id,line_key,txn_type,txn_id,customer_id,name,reason,recordable,fund_id,method,check_number,memo,txns)
+       SELECT x.id,$1,$2,$3,x.bucket,x.kind,x.cents,x.day,x.gift_id,x.line_key,x.txn_type,x.txn_id,x.customer_id,x.name,x.reason,x.recordable,x.fund_id,x.method,x.check_number,x.memo,x.txns
          FROM jsonb_to_recordset($4::jsonb) AS x(id text,bucket text,kind text,cents bigint,day text,gift_id text,line_key text,txn_type text,txn_id text,customer_id text,
-              name text,reason text,recordable boolean,fund_id text,method text,check_number text,memo text)`, [c.orgId, c.id, c.realmId, JSON.stringify(list)]);
+              name text,reason text,recordable boolean,fund_id text,method text,check_number text,memo text,txns text[])`, [c.orgId, c.id, c.realmId, JSON.stringify(list)]);
   });
   if (c.status === "ok") await run(
     `DELETE FROM books_check_rows WHERE org_id=? AND realm_id=? AND check_id IN (SELECT id FROM books_checks WHERE org_id=? AND realm_id=? AND org_day < ? AND id <> ?)`,

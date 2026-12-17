@@ -115,7 +115,7 @@ export default function BooksMorning({ onNavigate }) {
               <div style={{ fontSize: 12.5, fontWeight: 700, color: T.ink3 }}>{f.label}</div>
               <div style={{ fontSize: 20, fontWeight: 800, color: T.ink }}>
                 <Figure variant="inline" kind="money" value={f.value} figureKey={`books-${k}`} label={f.label} definition={f.definition} source={f.source} /></div>
-              <div style={small}>{countLabel(f.count, "entry", "entries")}. {f.definition}</div>
+              <div style={small}>{countLabel(f.count, "row")}. {f.definition}</div>
             </div>); })}
         </div>
         <Differences title="In QuickBooks, not in Steward" testid="books-list-qbo" rows={d.qboOnly}>

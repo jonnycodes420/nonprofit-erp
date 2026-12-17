@@ -10,9 +10,12 @@
 //   books_check_rows         the rows that check found, in one of three buckets: agree, qbo_only, steward_only. The card's
 //                            three figures are sums of these rows and nothing else. A person is reached through the gift;
 //                            `name` is the QuickBooks customer, kept only on a row that is in QuickBooks alone.
+//                            `txns` is every QuickBooks entry behind the row, so a set is judged again whole.
+//   bookkeeping_connections.signed_in_at   when somebody last signed in to this company.
 async function run(pool) {
   await pool.query(`ALTER TABLE orgs ADD COLUMN IF NOT EXISTS qbo_morning_check BOOLEAN NOT NULL DEFAULT true`);
   await pool.query(`ALTER TABLE orgs ADD COLUMN IF NOT EXISTS qbo_morning_lock TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE bookkeeping_connections ADD COLUMN IF NOT EXISTS signed_in_at TIMESTAMPTZ`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS books_checks (
       id TEXT PRIMARY KEY,
@@ -54,10 +57,12 @@ async function run(pool) {
       fund_id TEXT,
       method TEXT,
       check_number TEXT,
-      memo TEXT
+      memo TEXT,
+      txns TEXT[] NOT NULL DEFAULT '{}'
     )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_books_check_rows_check ON books_check_rows (org_id, check_id, bucket)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_books_check_rows_gift ON books_check_rows (org_id, realm_id, gift_id)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_books_check_rows_txns ON books_check_rows USING GIN (txns)`);
 }
 
 module.exports = { run };

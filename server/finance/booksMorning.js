@@ -59,6 +59,9 @@ function mount(ctx) {
     if (!last) return res.json({ ...base, state: "waiting", sentence: base.auto
       ? "No check of this QuickBooks company yet. The first one runs at 5 AM tomorrow and looks at the day before."
       : "No check of this QuickBooks company yet, and the morning check is off." });
+    // Signed in again since: the failed try says nothing about the sign-in held now.
+    const signedInSince = last.status !== "ok" && last.error === "auth" && conn.signed_in_at && new Date(conn.signed_in_at) > new Date(last.started_at);
+    if (signedInSince) return res.json({ ...base, state: "waiting", sentence: "QuickBooks is connected again. Press Check now, or the next check runs in the morning." });
     if (last.status !== "ok") {
       const [good] = await query("SELECT finished_at FROM books_checks WHERE org_id=? AND realm_id=? AND status='ok' ORDER BY started_at DESC LIMIT 1", [orgId, realm]);
       return res.json({ ...base, state: "failed", fix: last.error === "does_not_foot" ? "again" : "reconnect", at: last.finished_at,
@@ -68,7 +71,7 @@ function mount(ctx) {
     const figures = {};
     for (const k of Object.keys(BUCKETS)) {
       const mine = rows.filter(r => r.bucket === k), cents = BG.total(mine);
-      figures[k] = { key: k, label: BUCKETS[k].label, definition: BUCKETS[k].sentence, count: mine.filter(r => r.kind !== "fee").length, cents, value: cents / 100, kind: "money",
+      figures[k] = { key: k, label: BUCKETS[k].label, definition: BUCKETS[k].sentence, count: mine.length, cents, value: cents / 100, kind: "money",
         source: { key: "books-morning", params: { check: last.id, bucket: k } } };
     }
     // Which of Steward's rows can go: exactly the ones Sync has waiting, under its own rule.
@@ -110,7 +113,7 @@ function mount(ctx) {
     if (!out) return res.status(409).json({ error: "busy", sentence: "A check is already running. Look again in a minute." });
     if (req.audit) req.audit.summary(out.ok ? "Checked Steward against QuickBooks" : "Tried to check Steward against QuickBooks");
     if (!out.ok && !out.checkId) return res.status(out.status).json({ error: out.error, sentence: out.sentence });
-    res.json({ ok: out.ok, checkId: out.checkId, sentence: out.sentence });
+    res.json({ ok: out.ok, checkId: out.checkId });   // the card says what it found, once
   }));
 
   app.put("/qbo/morning/auto", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
