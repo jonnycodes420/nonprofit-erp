@@ -319,7 +319,11 @@ export function useInsights(view, skip) {
   const [data, setData] = useState(() => (skip ? null : takeParked(path) || null));
   const [err, setErr] = useState("");
   const had = useRef(data != null);
-  const load = () => apiFetch(path).then(r => { setData(r); setErr(""); }).catch(e => setErr(e.message || "Couldn't read the cards."));
+  const [fails, setFails] = useState(0);
+  const load = () => apiFetch(path).then(r => { setData(r); setErr(""); setFails(0); }).catch(e => { setErr(e.message || "Couldn't read the cards."); setFails(n => n + 1); });
+  // FIX-61 (lag1's red, 17 Dec): one read that failed was the last one unless something changed, and Home's moves stayed
+  // blank. It is asked again after 1, 2, 4 and 8 seconds.
+  useEffect(() => { if (skip || !fails || fails > 4) return undefined; const t = setTimeout(load, 500 * 2 ** fails); return () => clearTimeout(t); }, [fails, skip]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (had.current) { had.current = false; return; } if (!skip) load(); }, [view, skip]);
   // STALE-1: a gift, a pledge payment or a task made anywhere moves the deck.
   // LAG-1: and the worker's build of it landing (lib/catchUp.js announces "insights").
@@ -518,7 +522,9 @@ export function HomeMoves({ onNavigate, isReadOnly, noDonors = false, sample = f
   // MOPUP-2: the drawn deck's height is what a phone reserves next time (Home passes reserve and onDeckHeight; lib/movesGate.js).
   const deckRef = useRef(null);
   useEffect(() => { if (deck && deckRef.current && onDeckHeight) onDeckHeight(deckRef.current.offsetHeight); }, [!!deck]);
-  if (err) return null;
+  // FIX-61: a deck already drawn stays; with none, it says so (it drew nothing at all).
+  if (err && !deck) return <section aria-label="Your moves" data-testid="home-moves-failed" style={{ ...CARD, color: T.ink, fontSize: 14 }}>Your moves didn't load.{" "}
+    <button type="button" onClick={load} style={{ border: 0, background: "none", padding: 0, font: "inherit", color: T.em, textDecoration: "underline", cursor: "pointer" }}>Try again</button></section>;
   // MOPUP-2: on a phone the stand-in is as tall as the deck it becomes (lib/movesGate.js).
   if (!deck) return <section aria-label="Your moves" data-testid="home-moves" style={{ ...CARD, color: T.ink3, fontSize: 14, boxSizing: "border-box", minHeight: reserve || undefined }}>Reading your donors…</section>;
 
