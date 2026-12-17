@@ -313,6 +313,10 @@ async function resolveAuditNames(rows, orgId) {
     }
     if (!r.entity_label && r.entity_id && PERSON_ENTITY_RE.test(String(r.entity_type || ""))) {
       out.entity_label = people.get(String(r.entity_id)) || "A person no longer in Steward";
+      // A declined card's sentence held the giver's name until SIGNALS-1. Those rows cannot be rewritten; once the
+      // person is erased (or gone) the sentence is read without it.
+      if (r.action === "declined" && out.summary && (people.get(String(r.entity_id)) || "Erased person") === "Erased person")
+        out.summary = String(out.summary).replace(/ from .* was declined \(/s, " was declined (");
     }
     return out;
   });

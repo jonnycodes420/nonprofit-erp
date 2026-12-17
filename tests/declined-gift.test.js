@@ -16,7 +16,7 @@
 const http = require("http");
 const bcrypt = require("bcryptjs");
 const Stripe = require("stripe");
-const { BASE, ok, summary, q, closeDb, SINK_PORT, STRIPE_MOCK_PORT } = require("./helpers");
+const { BASE, ok, summary, api, q, closeDb, SINK_PORT, STRIPE_MOCK_PORT } = require("./helpers");
 const { testNow, civilDay } = require("./clock");
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
@@ -169,6 +169,19 @@ async function totals() {
   ok("a later success on the same checkout closes the declined task (They gave after all)", closed && closed.done === 1 && closed.outcome === "gave", closed);
 
   ok("Steward emailed nobody about a declined card", !mail.some(m => [].concat(m.to || []).some(t => /declined\.test$/.test(String(t)))), mail.map(m => [m.to, m.subject]));
+
+  // SIGNALS-1: erased, the declined line names nobody: not the new one, nor one written before (those can't be rewritten)
+  const [giver] = await q("SELECT name FROM donors WHERE org_id=$1 AND id='d_m3_otto'", [ORG]);
+  const stored = await q("SELECT summary FROM fin_audit_log WHERE org_id=$1 AND action='declined' AND entity_id='d_m3_otto' AND created_at >= $2", [ORG, run0]);
+  ok("the audit row is written without the giver's name", stored.length > 0 && !stored.some(r => r.summary.includes(giver.name)), stored);
+  const oldId = await require("../middleware/auditTrail").insertAuditRow({ orgId: ORG, actorId: "system:stripe-webhook", actorName: "Stripe (online)", actorKind: "system", action: "declined",
+    entityType: "donor", entityId: "d_m3_otto", changes: {}, summary: `A $50 gift from ${giver.name} was declined (the card was declined). No gift was recorded; a follow-up task was opened.`, recordCount: 1 });
+  const admin = (await api("POST", "/auth/login", null, { email: "admin@declined.test", password: PW })).body.token;
+  const line = async () => JSON.stringify((await api("GET", "/audit/log?limit=200", admin)).body);
+  const named = (await line()).includes(giver.name);
+  const er = await api("POST", "/donors/d_m3_otto/erase", admin, { confirm: "ERASE" });
+  const after = await line();
+  ok("erased: the audit list still says a card was declined, and no line names them", named && er.status === 200 && after.includes(oldId) && after.includes("was declined (") && !after.includes(giver.name), [named, er.status, after.includes(oldId)]);
 
   if (mock) mock.close(); if (mailSink) mailSink.close();
   await closeDb();
