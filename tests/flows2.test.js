@@ -272,7 +272,7 @@ async function seed() {
     const visit = async () => {
       await page.goto(APP + url, { waitUntil: "load" });
       await page.waitForSelector(readySel, { timeout: 30000 });
-      await page.waitForTimeout(600);
+      await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
     };
     await visit();
     const home = page.url();
@@ -295,8 +295,9 @@ async function seed() {
       let before = await sig();
       let clicked = await el.click({ timeout: 3000 }).then(() => true).catch(() => false);
       if (!clicked) { await visit(); before = await sig(); clicked = await page.locator(`${rootSel} :is(${SEL})`).nth(i).click({ timeout: 3000 }).then(() => true).catch(() => false); }
-      await page.waitForTimeout(500);
-      const after = await sig().catch(() => "gone");
+      // FIX-62: what it opens is waited for (a slow read is not a dead button); only a dead one uses all ten seconds.
+      let after = before;
+      for (const end = performance.now() + 10000; after === before && performance.now() < end; await page.evaluate(() => new Promise(requestAnimationFrame)).catch(() => {})) after = await sig().catch(() => "gone");
       if (after === before) { dead.push(info.text || info.tag); continue; }
       // Put the page back: Back from a route change, Escape from a dialog or panel.
       if (page.url() !== home) { await page.goBack({ waitUntil: "load" }).catch(() => {}); }
@@ -318,18 +319,20 @@ async function seed() {
     await page.locator(".dir-donor-row").first().waitFor({ timeout: 30000 });
     await page.locator('[data-testid="dir-stage-filter"]').selectOption("cultivate");
     await page.locator('[data-testid="dir-owner-filter"]').selectOption(STAFF);
-    await page.waitForTimeout(1200);
+    const two = () => page.waitForFunction(() => document.querySelectorAll(".dir-donor-row").length === 2, null, { timeout: 30000 }).catch(() => {});   // FIX-62: the filtered rows have landed
+    await two();
     const rowsOf = () => page.locator(".dir-donor-row").evaluateAll(rs => rs.map(r => r.innerText.split("\n")[0].trim()).sort());
     const want = await rowsOf();
     await page.locator('[data-testid="dir-views"]').selectOption("__save");
     await page.locator('[data-testid="dir-view-name"]').fill("Tobin's cultivating two");
+    const saved = page.waitForResponse(x => x.request().method() === "POST" && /view/i.test(x.url()), { timeout: 30000 }).catch(() => {});
     await page.locator('[data-testid="dir-view-save"]').click();
-    await page.waitForTimeout(800);
+    await saved;
     await page.goto(APP + "/donors", { waitUntil: "load" });
     await page.locator(".dir-donor-row").first().waitFor({ timeout: 30000 });
     const viewId = await page.locator('[data-testid="dir-views"] option', { hasText: "Tobin's cultivating two" }).getAttribute("value");
     await page.locator('[data-testid="dir-views"]').selectOption(viewId);
-    await page.waitForTimeout(1500);
+    await two();
     const stage = await page.locator('[data-testid="dir-stage-filter"]').inputValue();
     const owner = await page.locator('[data-testid="dir-owner-filter"]').inputValue();
     const got = await rowsOf();
@@ -365,11 +368,11 @@ async function seed() {
     await page.goto(APP + "/app/settings", { waitUntil: "load" });
     const edit = page.locator('[data-testid="settings-org-name-edit"]');
     await edit.waitFor({ timeout: 20000 });
-    await page.waitForTimeout(1500);   // the fields must still be there after the page settles
+    await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});   // the fields must still be there after the page settles
     await edit.click();
     const input = page.locator('[data-testid="settings-org-name-input"]');
     await input.fill("Larkspur Tide Collective");
-    await page.waitForTimeout(1500);
+    await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
     const stillThere = await input.isVisible();
     await page.locator('[data-testid="settings-org-name-save"]').click();
     await page.locator('[data-testid="settings-org-name-text"]', { hasText: "Larkspur Tide Collective" }).waitFor({ timeout: 15000 }).catch(() => {});
@@ -386,7 +389,7 @@ async function seed() {
     await page.getByRole("tab", { name: /^Files/ }).first().click({ timeout: 30000 }).catch(async () => { await page.getByRole("button", { name: /^Files/ }).first().click(); });
     const panel = page.locator('[data-testid="dp-tab-files"]');
     await panel.waitFor({ timeout: 20000 });
-    await page.waitForTimeout(1500);
+    await panel.getByText(/annual-report\.pdf/).first().waitFor({ timeout: 30000 }).catch(() => {});
     const text = await panel.innerText();
     const head = await page.locator('[data-testid="dp-files-head"]').innerText().catch(() => "");
     // POLISH-8: the header counts uploads only; an attached file is said on its own line.

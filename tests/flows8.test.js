@@ -125,6 +125,8 @@ const short = iso => `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}`;
       [lg.body.token, JSON.stringify(lg.body.user), JSON.stringify(lg.body.org)]);
     const shot = n => process.env.FLOWS8_SHOTS ? page.screenshot({ path: path.join(process.env.FLOWS8_SHOTS, n + ".png"), fullPage: true }) : null;
     const step = async (name, fn) => { try { await fn(); } catch (e) { await shot(name + "-fail"); ok(`${name} ran to the end on the screen`, false, String(e.message || e).split("\n").slice(0, 3).join(" | ")); } };
+    // Whether it comes on the screen (or, with "detached", leaves it) within the page's own time.
+    const shown = (loc, state = "visible", timeout = 30000) => loc.first().waitFor({ state, timeout }).then(() => true, () => false);
     const eventPage = async () => { await page.goto(`${APP}/app/events?eventId=${f.eventId}`, { waitUntil: "networkidle", timeout: 60000 }); await page.locator('[data-testid="ev-report"]').first().waitFor({ timeout: 20000 }); };
 
     await step("§17", async () => {
@@ -133,15 +135,14 @@ const short = iso => `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}`;
       const form = page.locator('[data-testid="cal-quick-form"]');
       // A part of a name, nobody picked: Add says what is missing, in the dialog.
       await page.locator('[data-testid="cal-donor-search"]').fill("Ines Qu");
-      await page.waitForTimeout(900);
+      await shown(form.getByText("Ines Quarry").first());   // FIX-62: the search has answered (was a 0.9 s pause)
       await form.getByRole("button", { name: "Add", exact: true }).click({ timeout: 8000 });
       const said = (await form.locator('[data-testid="cal-quick-why"]').textContent({ timeout: 4000 }).catch(() => "")) || "";
       // The whole name typed, still not picked: it is that person, and it saves.
       await page.locator('[data-testid="cal-donor-search"]').fill("Ines Quarry");
-      await page.waitForTimeout(1200);
+      await shown(form.getByText("Ines Quarry").first());
       await form.getByRole("button", { name: "Add", exact: true }).click({ timeout: 8000 });
-      await page.waitForTimeout(2000);
-      const open = await form.count();
+      const open = await shown(form, "detached") ? 0 : await form.count();
       const booked = await q(`SELECT id FROM calendar_events WHERE org_id=$1 AND $2 = ANY(person_ids)`, [f.org, ids.ines]);
       ok("§17 Add with a name half typed says to pick who it is with; with the whole name it saves, closes, and the meeting is on her record",
         /^Pick who the meeting is with/.test(said) && open === 0 && booked.length === 1, { said, open, booked: booked.length });
@@ -152,14 +153,14 @@ const short = iso => `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}`;
       await eventPage();
       await page.getByRole("button", { name: "From Directory" }).click();
       await page.locator('[data-testid="ev-dir-search"]').fill("zoe angstrom");
-      await page.waitForTimeout(1500);
+      await shown(page.locator("button", { hasText: "Zoë Ångström" }));
       const found = await page.locator("button", { hasText: "Zoë Ångström" }).count();
       await page.getByRole("button", { name: "Add Guest" }).click();
       await page.getByPlaceholder("Guest name *").fill("Zoë Ångström");
       await page.getByRole("button", { name: /Add Guest →/ }).click();
       const asked = await page.locator('[data-testid="confirm-yes"]').textContent({ timeout: 5000 }).catch(() => "");
       await page.getByRole("button", { name: "Find them in the directory" }).click().catch(() => {});
-      await page.waitForTimeout(600);
+      await shown(page.locator('[data-testid="confirm-yes"]'), "detached");
       const guests = await q(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND name='Zoë Ångström' AND deleted_at IS NULL`, [f.org]);
       ok("§20 From Directory finds Zoë (never gave) without her accents; Add guest with her exact name asks first and makes no second Zoë",
         found >= 1 && asked === "Add a new person" && guests[0].n === 1, { found, asked, zoes: guests[0].n });
@@ -168,22 +169,22 @@ const short = iso => `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}`;
 
     await step("§01X", async () => {
       await eventPage();
-      // Hold every re-read of After the event for 2.5 s once Attended has been pressed.
-      let hold = false;
-      await page.route(`**/events/${f.eventId}/report`, async r => { if (hold) await new Promise(res => setTimeout(res, 2500)); await r.continue(); });
+      // FIX-62: every re-read of After the event is held, once Attended has been pressed, until this step has
+      // looked. It was held 2.5 s and looked at after 150 ms, so a slow draw was read before it said anything.
+      let hold = false, letGo;
+      const gate = new Promise(res => { letGo = res; });
+      await page.route(`**/events/${f.eventId}/report`, async r => { if (hold) await gate; await r.continue(); });
       const came0 = (await page.locator('[data-testid="ev-report"]').innerText()).replace(/\s+/g, " ");
       await page.getByRole("button", { name: /Confirmed/ }).first().click();
       hold = true;
-      const patched = page.waitForResponse(x => x.request().method() === "PATCH" && /\/attendees\//.test(x.url()), { timeout: 15000 });
       await page.locator("select").filter({ has: page.locator("option", { hasText: "Attended" }) }).first().selectOption("attended");
-      await patched; await page.waitForTimeout(150);
-      const updating = await page.locator('[data-testid="ev-report-updating"]').count();
+      const updating = await shown(page.locator('[data-testid="ev-report-updating"]'));
       const tilesNow = await page.locator('[data-testid="ev-report-tiles"]').count();
-      await page.waitForTimeout(3500);
-      const landed = await page.locator('[data-testid="ev-report-tiles"]').count();
+      letGo();
+      const landed = await shown(page.locator('[data-testid="ev-report-tiles"]'));
       await page.unroute(`**/events/${f.eventId}/report`);
       ok("§01X right after Attended, After the event says it is updating instead of painting the count from before; then the new counts land",
-        updating === 1 && tilesNow === 0 && landed === 1, { updating, tilesNow, landed, before: came0.slice(0, 120) });
+        updating && tilesNow === 0 && landed, { updating, tilesNow, landed, before: came0.slice(0, 120) });
       await shot("s01x");
     });
 
@@ -193,7 +194,7 @@ const short = iso => `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}`;
       await page.route(/\/attendees\/[^/]+$/, r => (r.request().method() === "PATCH" ? new Promise(() => {}) : r.continue()));
       await page.getByRole("button", { name: /Attended/ }).first().click();
       await page.locator("select").filter({ has: page.locator("option", { hasText: "Declined" }) }).first().selectOption("declined");
-      await page.waitForTimeout(21500);
+      await shown(page.locator('[data-testid="ev-action-error"]'));   // it says so itself, at 20 seconds
       const saving = await page.getByText("Saving…", { exact: true }).count();
       const said = (await page.locator('[data-testid="ev-action-error"]').textContent().catch(() => "")) || "";
       await page.unroute(/\/attendees\/[^/]+$/);
@@ -201,8 +202,9 @@ const short = iso => `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}`;
         saving === 0 && /didn't hear back within 20 seconds/.test(said), { saving, said });
       // And with an answer: Attended → Declined saves, and the counts move.
       await page.getByRole("button", { name: /Attended/ }).first().click();
+      const saved = page.waitForResponse(x => x.request().method() === "PATCH" && /\/attendees\//.test(x.url()), { timeout: 30000 });
       await page.locator("select").filter({ has: page.locator("option", { hasText: "Declined" }) }).first().selectOption("declined");
-      await page.waitForTimeout(2000);
+      await saved;
       const row = await q(`SELECT status FROM event_attendees WHERE id=$1`, [f.attId]);
       const rep = (await api("GET", `/events/${f.eventId}/report`, tok)).body || {};
       const came = (rep.figures || []).find(x => x.key === "attended") || {};

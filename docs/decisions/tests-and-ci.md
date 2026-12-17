@@ -484,3 +484,4 @@ Full before/after + break-glass: `audit/deploy-rewire.md`. The shape:
   - A suite counts its own mail, rows and SQL (an address or id made for the run), never everybody's.
   - To prove a race, hold it open at a named point (`server/shared/raceHold.js`, test mode only) and let the other side in. Repeating until it fails proves nothing about the fix.
 - **A background index is built by `server/db/concurrentIndex.js` (FIX-62).** `CREATE INDEX CONCURRENTLY` that times out leaves an INVALID index; a retry with `IF NOT EXISTS` skips it and it is never read. `buildIndex` drops it first, and says built only of a valid one.
+- **A suite that runs a folder of files needs a client when any of them does (FIX-62).** `needsDist` (`tests/lib/suites.js`) reads `tests/<suite>/*.test.js` too; fleet had passed only because another suite on its shard had asked for the build.
