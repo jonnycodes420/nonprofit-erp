@@ -25,7 +25,7 @@ const ROOT = path.join(__dirname, "..", "..");
 const ALWAYS = ["core-contract", "tenant-isolation", "smoke-walk"];
 const SMOKE_S = 300;       // smoke-walk on one product's screens; its recorded time is the whole walk's
 const LANE_S = 2300;       // suite seconds across the six shards: about 6.5 minutes each, beside 5 of setup
-const ONE_S = 240;         // a related suite longer than this is the battery's
+const ONE_S = 150;        // a related suite longer than this is the battery's: its retry alone would pass 15 minutes (#792: fleet twice, 16 min 37 s)
 const RELATED = ["own", "import", "pin", "route"];
 const lane = () => process.env.SUITE_LANE || "full";
 
@@ -49,7 +49,7 @@ function pick({ product, map, all, timings, why, files }) {
     const t = (map.touches || {})[n];
     return !t ? 5 : t.split(" ").includes(product) ? 6 : -1;
   };
-  const more = all.filter(n => !have.has(n)).map(n => ({ n, r: rank(n), s: secs(n) })).filter(x => x.r >= 0 && x.s <= ONE_S && x.n !== "tenant-matrix")
+  const more = all.filter(n => !have.has(n)).map(n => ({ n, r: rank(n), s: secs(n) })).filter(x => x.r >= 0 && (x.r === 0 || x.s <= ONE_S) && x.n !== "tenant-matrix")
     .sort((a, b) => a.r - b.r || a.s - b.s || a.n.localeCompare(b.n));
   for (const x of more) if (x.r === 0 || spent + x.s <= LANE_S) { have.add(x.n); spent += x.s; }
   return { names: all.filter(n => have.has(n)), must: must.length, spent };

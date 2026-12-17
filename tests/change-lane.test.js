@@ -240,6 +240,9 @@ const need = L.required("programs");
 planOf([...need, "fleet"]); ok("the gate takes a plan that holds them", wants() === need.length + 1, wants());
 planOf(need.filter(n => n !== "core-contract")); ok("…refuses one without core-contract, by name", /core-contract/.test(String(wants())), wants());
 planOf(need, "product:atlas"); ok("…and one made for another lane", /the plan is for product:atlas/.test(String(wants())), wants());
+const picked = files => L.pick({ product: "programs", map, all: ["core-contract", "smoke-walk", "fleet", "lag1"], timings: { fleet: 212, "core-contract": 10, lag1: 5 }, why: new Map(), files }).names;
+ok("a related suite whose retry would pass 15 minutes is left to main (fleet)", !picked(["client/src/components/Grants.jsx"]).includes("fleet"), picked([]));
+ok("…unless the change is to a fleet check", picked(["tests/fleet/W-1209-Events-02.test.js"]).includes("fleet"));
 ok("ci.yml names the plan with its lane, gives the shards the product, and hands the gate the lane",
   /name: plan \(\$\{\{ needs\.tree-check\.outputs\.lane \}\}\)/.test(jobBlock("plan")) && /SUITE_LANE: \$\{\{ needs\.tree-check\.outputs\.lane \}\}/.test(jobBlock("plan"))
   && /SMOKE_PRODUCT: \$\{\{ needs\.tree-check\.outputs\.product \}\}/.test(jobBlock("shard")) && /SUITE_LANE: \$\{\{ needs\.tree-check\.outputs\.lane \}\}/.test(comb) && /LANE_PLAN: \/tmp\/plan\/plan\.json/.test(comb));
