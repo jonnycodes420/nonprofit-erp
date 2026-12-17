@@ -355,14 +355,17 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
     // not consent to send; turning auto-sync on is a separate, later choice,
     // and it cannot be made until every fund is mapped.
     if (vendorKey === "quickbooks") await run("UPDATE orgs SET qbo_auto_sync=false WHERE id=?", [req.user.orgId]);
+    // BOOKS-1 item 5: the same company connected again keeps its accounts and the day Pending starts from, so it picks
+    // up where it left off. Another company finds no row here and starts with nothing.
+    const before = vendorKey === "quickbooks" ? await qboSyncMod().lastMapping(query, req.user.orgId, account) : {};
     await run(
       `INSERT INTO bookkeeping_connections (id,org_id,vendor,status,realm_id,credentials_sealed,token_expires_at,
                                             mapping,connected_by,connected_by_name,created_by,created_by_name)
-       VALUES (?,?,?, 'active', ?, ?, ?, '{}'::jsonb, ?,?,?,?)
+       VALUES (?,?,?, 'active', ?, ?, ?, ?::jsonb, ?,?,?,?)
        ON CONFLICT (org_id, vendor) WHERE status <> 'disconnected'
        DO UPDATE SET status='active', realm_id=EXCLUDED.realm_id, credentials_sealed=EXCLUDED.credentials_sealed,
                      token_expires_at=EXCLUDED.token_expires_at, last_error=NULL, updated_at=NOW()`,
-      [newId("bkc"), req.user.orgId, vendorKey, account, sealed, expiresAt,
+      [newId("bkc"), req.user.orgId, vendorKey, account, sealed, expiresAt, JSON.stringify(before),
        who.id, who.name, who.id, who.name]);
   } else {
     await run(

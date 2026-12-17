@@ -48,6 +48,7 @@ export const SURFACES = [
   // FRESH-3 item 1 (W-1112-Volunteers-01X, Area 3 F1): every Finance panel, so a money write that reaches none fails.
   { name: "finance.ledger", file: "components/Finance.jsx", read: "Finance: transactions, accounts, budgets, the period tiles and cash on hand", shows: ["fin_transactions", "gifts", "fin_funds", "budgets"] },
   { name: "finance.this-month", file: "components/Finance.jsx", read: "Overview → This month: the four figures, the months, gifts with no fund", shows: ["gifts", "fin_transactions", "pledges"] },
+  { name: "finance.books-morning", file: "components/finance/BooksMorning.jsx", read: "QuickBooks this morning: the three figures, the rows that don't line up and the time of the check", shows: ["books_checks", "gifts", "donors"] },
   { name: "finance.month-close", file: "components/Finance.jsx", read: "Exports → Month close: the bookkeeper's file and the deposits for the month", shows: ["gifts", "deposits"] },
   { name: "finance.fund-cards", file: "components/finance/FundCards.jsx", read: "Funds: each fund's card, its balance and the dialog it opens", shows: ["gifts", "fin_funds", "pledges"] },
   { name: "finance.post-to-books", file: "components/finance/PostToBooks.jsx", read: "Transactions: gifts waiting to post to the books", shows: ["gifts", "fin_transactions"] },

@@ -35,6 +35,7 @@ import PostToBooks from "./finance/PostToBooks";   // LEDGER-3: a waiting gift c
 import { FinFundCards, Definitions4 } from "./finance/FundCards";   // NUMBERS-8: the fund cards and their dialog, one module
 import { Figure } from "./Figure";   // TRUTH-3: the ledger's three figures open their gifts
 import PayoutLineWho from "./finance/PayoutLineWho";   // HONEST-11 item 4: an unmatched charge records as a gift
+import BooksMorning from "./finance/BooksMorning";   // BOOKS-1: QuickBooks this morning
 import LedgerFoot from "./finance/LedgerFoot";   // NUMBERS-11 item 3: the gifts in no bucket, so the three foot
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { ConnectionLines, FlowWord } from "./connections/flowParts";   // HONEST-1, HONEST-2
@@ -1207,6 +1208,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
             </div>
           </Card>
         )}
+        <BooksMorning onNavigate={onNavigate} />
         {summary && !summary.ledgerEmpty && (
           <>
             <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))", gap:10 }}>

@@ -304,7 +304,7 @@
    {
     "h": "Good to know",
     "p": [
-     "Your email tool reports on sends from Mailchimp or Constant Contact once connected. It cannot resend them. \"Email this audience\" on Audience opens a new campaign; choose who it goes to under \"Audience Segment\"."
+     "Your email tool reports on sends from Mailchimp once connected. It cannot resend them. \"Email this audience\" on Audience opens a new campaign; choose who it goes to under \"Audience Segment\"."
     ]
    }
   ]

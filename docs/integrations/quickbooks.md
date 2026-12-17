@@ -1,7 +1,7 @@
 # QuickBooks Online: the sync, and the answers for Intuit's app assessment
 
 Read this when you touch QuickBooks sync (`qboSync.js`, the `/qbo` routes in
-`routes/finance.js`, `client/src/components/QboSync.jsx`) or when you fill in
+`server/finance/`, `client/src/components/QboSync.jsx`) or when you fill in
 Intuit's app assessment. PARITY-2 Part 5.
 
 ## What it does
@@ -30,6 +30,34 @@ Intuit's app assessment. PARITY-2 Part 5.
 - Errors are sentences with a Retry, never codes (`plainError` in `qboSync.js`).
 - Disconnecting revokes the token at Intuit, drops it in Steward, and keeps the
   history. The bookkeeper file (FIX-BOOKS) stays for every org that does not connect.
+
+## The morning check (BOOKS-1)
+
+- At 5 AM in the org's own time (`processBooksMorning`, every 15 minutes it looks for orgs past 5 with no check today; up
+  to three tries, two hours apart, if QuickBooks can't be reached), and when an admin presses **Check now**. It runs where
+  QuickBooks is connected, the founder's flag is on and `orgs.qbo_morning_check` is on (on by default, the admin's switch).
+- It **only reads**: sales receipts, payments, deposits and refund receipts dated since the last check, whatever changed there
+  since (`MetaData.LastUpdatedTime`), and whatever was still open last time. Only lines on a donation account: the income
+  accounts ticked for reading, or mapped for sending. `server/qbo/morningCheck.js`.
+- It compares them with gifts on a deposit in Steward, in this order: what Steward sent or read, by its QuickBooks id; then
+  amount, date (three days) and payer, with the matcher the read uses (`qboRead.matchLines`, the only one); then sets that
+  add up exactly (one gift entered as two deposits, one deposit entered as lumps, before or after its fees).
+- Finance shows **Agree**, **In QuickBooks, not in Steward** and **In Steward, not in QuickBooks**. Agree plus the second is
+  every cent QuickBooks held for the days looked at; a check that doesn't add up shows no figure.
+- **Record this gift** writes one gift through `recordGift`, on the person somebody picks, once per QuickBooks line
+  (`qbo_read_gifts`). It sends nothing to QuickBooks. A refund or a payout is never offered as a gift.
+- What it can't see: journal entries, undeposited gifts, refunds recorded only in Steward.
+- Everything is kept by company (`realm_id`). Disconnect stops it and the card says so. Another company starts with no
+  mapping, no check and no sent list. The same company again has its accounts, its start day and its sent list
+  (`lastMapping.js`); auto-sync is off after every connect.
+
+## What Sync shows first (BOOKS-1)
+
+Every press of Sync, Sync all or Send to QuickBooks opens the list of what will be written (`POST /qbo/sync/preview`,
+`syncPlan.js`): each row's account, class and amount, and the total. Send passes the same list back. If any gift on it was
+edited, re-mapped, sent or joined by another in its deposit, **nothing** is sent. A gift with no account stays in Pending
+with its sentence. So does a gift the morning check already found in QuickBooks, because sending it would enter it twice;
+pressing Sync on that one gift still lists it. Auto-sync has no list: it is the admin's standing yes.
 
 ## The rules
 
@@ -76,7 +104,8 @@ OpenID or profile scopes.
 
 **What is read from QuickBooks.** The chart of accounts and classes (for the
 mapping lists), customers by email or display name (to avoid duplicates), and
-items by name (Steward's own "Steward gifts" service items).
+items by name (Steward's own "Steward gifts" service items). Where the org turns on reading gifts or the morning check:
+sales receipts, payments and the invoices they pay, deposits and refund receipts, to match them to gifts in Steward.
 
 **What is written to QuickBooks.** Customers (one per donor, only when no
 match exists), service items (one per mapped income account), sales receipts
@@ -92,8 +121,11 @@ advertising, or used to train any model.
 
 **What Steward stores from QuickBooks.** The company (realm) id; the account
 and class ids and names the org chose; the id of each customer, item, sales
-receipt and deposit Steward created or matched. No QuickBooks financial
-reports, balances or other transactions are stored.
+receipt and deposit Steward created or matched. Where the org reads gifts or
+has the morning check on: the donation lines looked at (id, date, amount, and
+the customer's name when no gift in Steward matches). A check's lines are deleted
+after 90 days. No QuickBooks financial reports, balances or other transactions
+are stored.
 
 **Where tokens are stored and how they are encrypted.** The access and
 refresh tokens are stored only in Steward's PostgreSQL database, on the org's
@@ -111,7 +143,7 @@ at once.
 Intuit.
 
 **Access control inside Steward.** Only an org owner or admin can connect,
-map, sync, skip or disconnect. Every action is recorded in the org's audit log
+map, sync, skip, check or disconnect. Staff can record a gift from the check. Every action is recorded in the org's audit log
 with the person (or `system:qbo/auto-sync`) who did it. Each org sees only its
 own connection; this is covered by the tenant isolation battery.
 

@@ -38,6 +38,7 @@
 // the SHA-256 of the verifier are the route's job, because shared/ is bundled
 // into the browser and node:crypto is not.
 
+import { notLiveSentence } from "./connectionsLive.js";
 export const PROVIDERS = {
   xero: {
     key: "xero", label: "Xero", kind: "bookkeeping", vendor: "xero",
@@ -64,7 +65,8 @@ export const PROVIDERS = {
     // made after 2 March 2026 take only granular scopes. CONNECT-2: the list
     // above is the granular one INT-PROD-1 settled, so the hold is lifted and
     // the card offers Connect once XERO_CLIENT_ID, XERO_CLIENT_SECRET and
-    // XERO_REDIRECT_URI are set. A provider can still be held with `held`.
+    // XERO_REDIRECT_URI are set. BOOKS-1: whether it is offered at all is
+    // shared/connectionsLive.js's to say; `held` is set from that list below.
   },
   intuit: {
     key: "intuit", label: "QuickBooks Online", kind: "bookkeeping",
@@ -227,6 +229,8 @@ export const PROVIDERS = {
   // alongside it. `PAYPAL_WAITING` is the sentence the card says instead of
   // offering a button that opens a page nobody can complete.
 };
+// BOOKS-1 item 4: what isn't proven on the live site is held, from the one list every screen reads.
+for (const k of Object.keys(PROVIDERS)) { const why = notLiveSentence(k); if (why) PROVIDERS[k].held = why; }
 export const PROVIDER_KEYS = Object.keys(PROVIDERS);
 export const isProvider = k => PROVIDER_KEYS.includes(k);
 // The key the REST of the product stores for this connection.

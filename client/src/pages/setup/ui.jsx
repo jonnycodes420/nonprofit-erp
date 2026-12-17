@@ -96,18 +96,19 @@ export function TrustLine({ scopes }) {
 }
 
 // One connection, the mockup's Stripe page: logo, what it takes, one Connect, four things it does.
-export function Connection({ name, logo, minutes, connectedAs, onConnect, onManage, busy, gets, children, scopes, testid, note, flowProvider = null }) {
+export function Connection({ name, logo, minutes, connectedAs, onConnect, onManage, busy, gets, children, scopes, testid, note, flowProvider = null, unavailable = null }) {
   return <div data-testid={testid} style={card}>
     <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
       <Logo name={name} src={logo} />
       <div style={{ flex: "1 1 220px", minWidth: 0 }}>
         <h3 style={{ margin: 0, fontSize: 17, color: C.ink }}>{name}</h3>
         <p style={{ margin: "2px 0 0", color: C.dim, fontSize: 14 }}>{connectedAs ? <Status>{flowProvider ? <>{connectedAs} · <FlowWord provider={flowProvider} fallback="Set up" /></> : <>Connected as {connectedAs}</>}</Status>
+          : unavailable ? <span data-testid={`${testid}-unavailable`}>{unavailable}</span>
           : `Takes about ${countLabel(minutes, "minute")}. You sign in on ${name}'s own page.`}</p>
       </div>
       <div className="setup-act">{connectedAs
         ? <button type="button" style={btn("quiet")} onClick={onManage}>Manage</button>
-        : <button type="button" data-testid={`${testid}-connect`} style={btn("primary")} disabled={busy} onClick={onConnect}>{busy ? "Opening…" : `Connect ${name}`}</button>}</div>
+        : unavailable ? null : <button type="button" data-testid={`${testid}-connect`} style={btn("primary")} disabled={busy} onClick={onConnect}>{busy ? "Opening…" : `Connect ${name}`}</button>}</div>
     </div>
     {note}
     <ul className="setup-gets" style={{ margin: "16px 0 0", padding: 0, listStyle: "none", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 18px", fontSize: 14 }}>

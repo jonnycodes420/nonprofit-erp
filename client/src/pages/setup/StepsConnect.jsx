@@ -10,13 +10,17 @@ import { apiFetch } from "../../api";
 import { C, Card, Connection, Logo, Message, Status, TrustLine, label, side, input, why, btn, link, count } from "./ui";
 
 const errText = (e, fallback) => (e && e.body && (e.body.message || e.body.sentence || (typeof e.body.error === "string" && e.body.error.includes(" ") ? e.body.error : null))) || fallback;
-const LOGO = { stripe: "/logos/stripe.svg", paypal: "/logos/paypal.svg", zeffy: "/logos/zeffy.png", givebutter: "/logos/givebutter.png" };
-const BRINGS = { stripe: "Online gifts and monthly donors", paypal: "Gifts and PayPal Giving Fund donations", zeffy: "Donations, events and tickets", givebutter: "Campaigns and peer-to-peer" };
+const LOGO = { stripe: "/logos/stripe.svg", paypal: "/logos/paypal.svg", zeffy: "/logos/zeffy.png", givebutter: "/logos/givebutter.png", square: "/logos/square.svg" };
+const BRINGS = { stripe: "Online gifts and monthly donors", paypal: "Gifts and PayPal Giving Fund donations", zeffy: "Donations, events and tickets", givebutter: "Campaigns and peer-to-peer", square: "Donations taken on Square, once you name the locations that take gifts" };
 // The order on the page; a provider shows only when its adapter is live (available).
-const API_ORDER = ["stripe", "paypal", "zeffy", "givebutter"];
+// BOOKS-1 item 4: available is shared/connectionsLive.js's answer. Square asks which locations take gifts once it is connected.
+const API_ORDER = ["stripe", "paypal", "zeffy", "givebutter", "square"];
 // Before an OAuth sign-in, where to come back to (OAuthCallback.jsx reads it once).
 export const RETURN_KEY = "steward.setup.return";
 const manage = section => { window.location.href = `/app/settings?section=${section}`; };
+
+// Whether a sign-in can't be opened here: not proven live, or not set up on this server. Unknown until the status is read.
+const oauthOff = (status, key) => !!(status && status.providers && status.providers[key] && status.providers[key].ready === false);
 
 async function startOAuth(provider, step, setBusy, setMsg, refusals = {}) {
   setBusy(true); setMsg(null);
@@ -105,12 +109,16 @@ export function QuickBooks({ status }) {
   useEffect(() => { apiFetch("/onboarding/setup/connections").then(setC).catch(() => setC({ quickbooks: {}, email: { mine: [] } })); }, []);
   const qb = (c && c.quickbooks) || {};
   const scopes = status && status.providers && status.providers.intuit ? status.providers.intuit.scopes : null;
+  // BOOKS-1 item 4: no button that leads to "not available". It is off until Steward switches it on for this organization.
+  const off = !c ? "One moment…" : qb.connected ? null
+    : qb.enabled !== true ? "Not available yet. Steward switches QuickBooks on for each organization; ask us and we'll turn it on for yours. You can skip this step."
+    : oauthOff(status, "intuit") ? "Not available yet. You can skip this step." : null;
   return <Connection testid="setup-qb" flowProvider="quickbooks" name="QuickBooks" logo="/logos/quickbooks.svg" minutes={2} busy={busy}
-    connectedAs={qb.connected ? qb.connected.as : null} onManage={() => manage("connections")}
+    connectedAs={qb.connected ? qb.connected.as : null} onManage={() => manage("connections")} unavailable={off}
     onConnect={() => startOAuth("intuit", "quickbooks", setBusy, setMsg, {
       qbo_not_enabled: "QuickBooks opens for your organization once Steward switches it on for you. Book 30 minutes below, or skip this for now.",
       not_configured: "QuickBooks can't be connected from this server yet. Skip it for now; it waits on Home." })}
-    gets={["Gifts post as deposits by fund", "Checks entered in QuickBooks flow in", "One monthly match report", "You choose which accounts"]}
+    gets={["Gifts post as deposits by fund", "Checks entered in QuickBooks flow in", "A check each morning of what agrees, to the cent", "You choose which accounts"]}
     scopes={scopes} note={<Message {...(msg || {})} />} />;
 }
 
@@ -163,14 +171,17 @@ export function Email({ status }) {
   const mine = (c && c.email && c.email.mine) || [];
   const linked = mine[0] || null;
   const scopes = p => (status && status.providers && status.providers[p] ? status.providers[p].scopes : null);
-  const name = linked && linked.provider === "google" ? "Google" : "Outlook";
+  // BOOKS-1 item 4: whichever mailbox sign-in can be opened here is the one offered; with neither, no button.
+  const ms = !oauthOff(status, "microsoft"), gg = !oauthOff(status, "google"), first = ms ? "microsoft" : "google";
+  const name = (linked ? linked.provider : ms || !gg ? "microsoft" : "google") === "google" ? "Google" : "Outlook";
   const refusals = { demo_org: "This is a demo organization, so no mailbox connects here.", not_configured: "Email can't be connected from this server yet. Skip it for now; it waits on Home." };
   return <Connection testid="setup-email" name={name} logo={name === "Google" ? "/logos/google.svg" : "/logos/outlook.svg"} minutes={1} busy={busy}
     connectedAs={linked ? linked.as : null} onManage={() => manage("connections")}
-    onConnect={() => startOAuth("microsoft", "email", setBusy, setMsg, refusals)}
+    unavailable={!linked && !ms && !gg ? "Not available yet. You can skip this step." : null}
+    onConnect={() => startOAuth(first, "email", setBusy, setMsg, refusals)}
     gets={["Mail with your donors lands on their page", "Meetings go on your calendar", "Thank-yous send from your own address", "Steward never sends from your mailbox"]}
-    scopes={scopes(linked ? linked.provider : "microsoft")} note={<Message {...(msg || {})} />}>
-    {!linked && <p style={{ ...side, marginTop: 14 }}>Using Gmail? <button type="button" data-testid="setup-google" style={link} onClick={() => startOAuth("google", "email", setBusy, setMsg, refusals)}>Connect Google instead</button></p>}
+    scopes={scopes(linked ? linked.provider : first)} note={<Message {...(msg || {})} />}>
+    {!linked && ms && gg && <p style={{ ...side, marginTop: 14 }}>Using Gmail? <button type="button" data-testid="setup-google" style={link} onClick={() => startOAuth("google", "email", setBusy, setMsg, refusals)}>Connect Google instead</button></p>}
     <SendingDomain />
     <div data-testid="setup-automatic" style={why}><b>{mail && mail.state === "on" ? `${count(mail.count, "automatic email")} ${mail.count === 1 ? "is" : "are"} on.` : "Automatic emails are off."}</b>{" "}
       {mail && mail.state === "on" ? "Change them any time in Settings." : "Receipts and reminders stay off until you turn them on in Settings, so nothing reaches a donor until you choose."}{" "}

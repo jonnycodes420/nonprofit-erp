@@ -25,6 +25,7 @@ import QboRead from "./QboRead";
 import { displayDate } from "../../../shared/displayDate.js";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
+import SyncPreview from "./qbo/SyncPreview";
 import QboChecklist from "./qbo/QboChecklist";   // HONEST-1 item 3
 const NO_FUND_ID = "__none";   // server/qbo/qboSync.js NO_FUND: gifts that name no fund
 import { countLabel } from "../../../shared/countWords.js";   // POLISH-15 item 6
@@ -67,6 +68,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
   const [mapOpen, setMapOpen] = useState(false);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState("");
+  const [ask, setAsk] = useState(null);   // what Sync was pressed for, while its list is open
   const can = !isReadOnly && isAdmin;
   // INT-PROD-1 · what Steward can see in the connected company: read only.
   const [seen, setSeen] = useState(null);
@@ -117,30 +119,8 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
     catch (e) { setMsg(said(e)); }
     setBusy("");
   };
-  const doneSentence = (sent, held, r) => (!sent && !held) ? (r && r.sentence) || "Nothing was waiting."
-    : [`${sent} sent to QuickBooks`, held ? `${held} could not go yet and ${held === 1 ? "stays" : "stay"} in Pending with the reason` : null].filter(Boolean).join("; ") + ".";
-  // FIX-20 Part 3: Sync all is one run in batches of d.batchSize. Each batch
-  // is asked for in turn while the server says some are left, and the screen
-  // counts as it goes. A batch that sends nothing and fails nothing ends it.
-  const sync = async body => {
-    setBusy(body.all ? "all" : "g:" + body.giftIds[0]); setMsg("");
-    try {
-      if (!body.all) {
-        const r = await apiFetch("/qbo/sync", { method: "POST", body: JSON.stringify(body) }); setMsg(r.sentence);
-      } else {
-        let runStartedAt = null, sent = 0, held = 0, r = null;
-        for (let i = 0; i < 500; i++) {
-          r = await apiFetch("/qbo/sync", { method: "POST", body: JSON.stringify({ all: true, ...(runStartedAt ? { runStartedAt } : {}) }) });
-          runStartedAt = r.runStartedAt; sent += r.synced || 0; held += r.failed || 0;
-          if (!r.remaining || !((r.synced || 0) + (r.failed || 0))) break;
-          setMsg(`${sent} sent to QuickBooks so far${held ? `, ${held} staying in Pending with a reason` : ""}. ${r.remaining} still to go…`);
-        }
-        setMsg(doneSentence(sent, held, r));
-      }
-    }
-    catch (e) { setMsg(said(e)); }
-    setBusy(""); load();
-  };
+  // BOOKS-1 item 3: nothing is sent from here. Every press opens the list of what would go (qbo/SyncPreview.jsx).
+  const sync = body => { setMsg(""); setAsk(body); };
   const skip = async (giftId, restore = false) => {
     setBusy("s:" + giftId); setMsg("");
     try { const r = await apiFetch("/qbo/skip", { method: "POST", body: JSON.stringify({ giftIds: [giftId], restore }) }); setMsg(r.sentence); }
@@ -194,7 +174,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
       {d.paused && <div data-testid="qbo-paused" style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 6 }}>
         <span style={{ flex: "1 1 240px", minWidth: 0 }}>{d.paused.sentence}</span>
         {can && <button type="button" id="qbo-try-again" data-testid="qbo-try-again" disabled={!!busy} onClick={() => sync({ all: true })} style={btn(false)}>
-          {busy === "all" ? "Trying…" : "Try again"}</button>}
+          Try again</button>}
       </div>}
       {d.mappingGaps && <div data-testid="qbo-map-gaps" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>{d.mappingGaps.sentence}</div>}
       <QboChecklist d={d} m={m} can={can} lists={lists} loadLists={loadLists} Pick={Pick} setMap={setMap} setPart={setPart} save={save} busy={busy} />
@@ -202,6 +182,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
       {d.mappingOtherCompany && <div data-testid="qbo-map-other-company" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>
         The mapping below was chosen in a different QuickBooks company, so nothing is sent until this company's accounts are chosen.</div>}
       {d.demoSentence && <div data-testid="qbo-demo" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>{d.demoSentence}</div>}
+      {ask && <SyncPreview ask={ask} onClose={() => setAsk(null)} onDone={x => { setAsk(null); setMsg(x); load(); }} />}
       {msg && <div role="status" style={{ fontSize: 12.5, color: T.ink, marginTop: 8, lineHeight: 1.5 }}>{msg}</div>}
 
       {/* WHAT STEWARD CAN SEE · read from QuickBooks, nothing sent */}
@@ -302,7 +283,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
           </span>
           {can && p.count > 0 && d.canSync !== false && <button type="button" data-testid="qbo-sync-all" disabled={!!busy || d.demo}
             style={{ ...btn(true), marginLeft: "auto" }} onClick={() => sync({ all: true })}>
-            {busy === "all" ? "Sending…" : p.count > (d.batchSize || 100) ? `Sync all ${p.count}, ${d.batchSize || 100} at a time` : "Sync all"}</button>}
+            {p.count > (d.batchSize || 100) ? `Sync all ${p.count}` : "Sync all"}</button>}
         </div>
         <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginTop: 2 }}>{p.total.definition}</div>
         {p.undated && p.undated.sentence && <div data-testid="qbo-pending-undated" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>{p.undated.sentence}</div>}
@@ -323,7 +304,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
             </div>
             {can && <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
               {d.canSync !== false && <button type="button" data-testid="qbo-sync-one" disabled={!!busy || d.demo} style={btn(false)}
-                onClick={() => sync({ giftIds: [r.giftId] })}>{busy === "g:" + r.giftId ? "Sending…" : r.tried ? "Retry" : "Sync"}</button>}
+                onClick={() => sync({ giftIds: [r.giftId] })}>{r.tried ? "Retry" : "Sync"}</button>}
               <button type="button" data-testid="qbo-skip" disabled={!!busy} style={btn(false)} onClick={() => skip(r.giftId)}>Skip</button>
             </div>}
           </div>))}

@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1935 routes · 291 screens · 0 Two sources rows
+1940 routes · 293 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -860,6 +860,10 @@ None.
 | `POST /qbo/auto-sync/run` | `server/finance/bookkeeping.js` | the handler itself |
 | `POST /qbo/lists` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` isDemoOrg() |
 | `PUT /qbo/mapping` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` |
+| `GET /qbo/morning` | `server/finance/booksMorning.js` | `server/auth/access.js` liveRoleIn()<br>`server/figures/engine.js` orgTz()<br>`server/money/cents.js` formatCents()<br>`server/qbo/morningCheck.js` accountsOf(), liveRowsSql()<br>`shared/numbers/orgTime.js` civilLocale(), orgClock(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/depositMatch.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `PUT /qbo/morning/auto` | `server/finance/booksMorning.js` | the handler itself |
+| `POST /qbo/morning/record` | `server/finance/booksMorning.js` | `server/money/cents.js` formatCents()<br>`server/qbo/qboRead.js` sameGift()<br>`shared/numbers/orgTime.js` civilLocale()<br>→ `shared/numbers/amount.js`, `shared/numbers/giftPerson.js` |
+| `POST /qbo/morning/run` | `server/finance/booksMorning.js` | `server/qbo/morningCheck.js` checkOrg()<br>→ `shared/numbers/depositMatch.js`, `shared/numbers/orgTime.js` |
 | `GET /qbo/pending` | `server/finance/bookkeeping.js` | `server/qbo/giftParts.js` landingsOf(), landsSentence(), loadLines(), partsOf()<br>`shared/numbers/giftPerson.js` PERSON_NAME()<br>→ `shared/numbers/fundLines.js` |
 | `POST /qbo/preview` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` isDemoOrg() |
 | `GET /qbo/read` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` |
@@ -871,6 +875,7 @@ None.
 | `POST /qbo/read/undo` | `server/finance/bookkeeping.js` | `server/imports/undoMoves.js` rowsFor() |
 | `POST /qbo/skip` | `server/finance/bookkeeping.js` | the handler itself |
 | `POST /qbo/sync` | `server/finance/bookkeeping.js` | the handler itself |
+| `POST /qbo/sync/preview` | `server/finance/booksMorning.js` | the handler itself |
 | `GET /xero` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` isDemoOrg()<br>`shared/numbers/orgTime.js` civilOf() |
 | `PUT /xero/auto-sync` | `server/finance/bookkeeping.js` | the handler itself |
 | `POST /xero/auto-sync/run` | `server/finance/bookkeeping.js` | the handler itself |
@@ -2403,6 +2408,7 @@ None.
 | `client/src/components/EventsDesk.jsx` | `GET /events/:id/guests`, `GET /events/:id/levels`, `GET /events/:id/waitlist`, `GET /events`, `POST /events/:id/attendance`, `POST /events/:id/levels`, `POST /events/:id/register`, `POST /events/:id/waitlist/:wid/offer`, `POST /events`, `PUT /events/:id/attendees/:attendeeId/table` |
 | `client/src/components/EveryoneBreakdown.jsx` | `GET /people/:id`, `GET /people/everyone-breakdown` |
 | `client/src/components/Finance.jsx` | `DELETE /finance/budgets/:id`, `DELETE /gifts/:id`, `DELETE /grants/:id`, `GET /donors`, `GET /finance/accounts`, `GET /finance/bookkeeper-flavours`, `GET /finance/budgets`, `GET /finance/funds`, `GET /finance/month-close`, `GET /finance/overview/month`, `GET /finance/overview/rows`, `GET /finance/overview`, `GET /finance/payout-lines`, `GET /finance/stripe-summary`, `GET /finance/summary`, `GET /finance/transactions`, `GET /grants/:id`, `GET /grants`, `POST /donors/:id/gifts`, `POST /donors`, `POST /finance/accounts`, `POST /finance/budgets`, `POST /finance/funds`, `POST /finance/imported-deposited/undo`, `POST /finance/imported-deposited`, `POST /finance/transactions`, `POST /grants`, `PUT /finance/funds/:id`, `PUT /gifts/:id`, `PUT /grants/:id` |
+| `client/src/components/finance/BooksMorning.jsx` | `GET /donors`, `GET /qbo/morning`, `POST /donors`, `POST /oauth/:provider/start`, `POST /qbo/morning/record`, `POST /qbo/morning/run`, `PUT /qbo/morning/auto` |
 | `client/src/components/finance/FundCards.jsx` | `GET /finance/funds-detail/rows`, `GET /finance/funds-detail` |
 | `client/src/components/finance/MergeFunds.jsx` | `GET /finance/funds/near-duplicates`, `POST /finance/funds/merge/:id/undo`, `POST /finance/funds/merge/preview`, `POST /finance/funds/merge`, `PUT /finance/funds/:id` |
 | `client/src/components/finance/PayoutLineWho.jsx` | `GET /donors`, `POST /donors`, `POST /finance/payout-lines/record` |
@@ -2535,8 +2541,9 @@ None.
 | `client/src/components/ProfileStatus.jsx` | `GET /donors/:id/status` |
 | `client/src/components/ProfileTimeline.jsx` | `GET /donors/:id/attachments`, `GET /donors/:id/tasks`, `GET /donors/:id/volunteer-hours`, `POST /donors/:id/volunteer-hours` |
 | `client/src/components/ProfileTimelineParts.jsx` | `DELETE /interactions/:id/attachments`, `POST /interactions/:id/attachments` |
+| `client/src/components/qbo/SyncPreview.jsx` | `POST /qbo/sync/preview`, `POST /qbo/sync` |
 | `client/src/components/QboRead.jsx` | `GET /qbo/read/run`, `GET /qbo/read`, `POST /qbo/lists`, `POST /qbo/read/preview`, `POST /qbo/read/save`, `POST /qbo/read/undo`, `PUT /qbo/read/settings` |
-| `client/src/components/QboSync.jsx` | `GET /qbo/pending`, `GET /qbo`, `POST /oauth/:provider/disconnect`, `POST /qbo/lists`, `POST /qbo/preview`, `POST /qbo/skip`, `POST /qbo/sync`, `PUT /qbo/auto-sync`, `PUT /qbo/mapping` |
+| `client/src/components/QboSync.jsx` | `GET /qbo/pending`, `GET /qbo`, `POST /oauth/:provider/disconnect`, `POST /qbo/lists`, `POST /qbo/preview`, `POST /qbo/skip`, `PUT /qbo/auto-sync`, `PUT /qbo/mapping` |
 | `client/src/components/ReceiptDrift.jsx` | `POST /receipts/:id/reissue` |
 | `client/src/components/RecentChanges.jsx` | `GET /atlas/:id`, `GET /atlas/activity`, `GET /recent-changes` |
 | `client/src/components/RecurringGiving.jsx` | `GET /donors`, `GET /finance/funds`, `GET /recurring/exceptions`, `GET /recurring/movement`, `GET /recurring/recovery`, `GET /recurring/roster`, `GET /recurring/unlinked`, `POST /donors`, `POST /finance/funds`, `POST /recurring/:donorId/resend`, `POST /recurring/proposals/:id/resend`, `POST /recurring/proposals`, `POST /recurring/subs/:subId/cancel`, `POST /recurring/subs/:subId/pause`, `POST /recurring/subs/:subId/resume`, `PUT /recurring/subs/:subId/fund` |
