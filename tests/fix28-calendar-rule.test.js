@@ -26,6 +26,7 @@ const http = require("http");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { dayOffset } = require("./clock");
+const { landed } = require("./lib/auditLanded");
 
 const ORG = "org_fix28cal", ORG2 = "org_fix28cal2";
 const PORT = Number(process.env.CALENDAR_MOCK_PORT || 5618);
@@ -123,7 +124,8 @@ async function reset() {
   const r = await api(mv.method, mv.path, tok, mv.body);
   const f2 = await feed();
   ok("§2 moved there", r.status === 200 && f2.items.find(i => i.id === dl[0]).start === plus(13), [r.status, f2.items.find(i => i.id === dl[0])]);
-  const [aud] = await q(`SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND request_path=$2`, [ORG, mv.path]);
+  // the audit row is written after the answer goes out
+  const aud = { n: await landed(q, `SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND request_path=$2`, [ORG, mv.path]) };
   ok("§2 one audit row for the move", aud.n === 1, aud);
   const u = await api(mv.undo.method, mv.undo.path, tok, mv.undo.body);
   ok("§2 Undo puts it back exactly", u.status === 200 && (await feed()).items.find(i => i.id === dl[0]).start === plus(10));
