@@ -25,17 +25,26 @@ const ALL = (g = "g", d = "d") => `(${LIVE(d)} AND ${MONEY(g)} AND (${UNDATED(g)
 const usd = c => (c < 0 ? "−" : "") + "$" + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: Math.abs(c) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const gifts = n => `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"}`;
 
-// { n, cents, undated: { n, cents } }
+// FIX-63 item 6 (fleet, 17 Dec): Finance read $6,808,099.02 and the Donors tab $6,807,866.02, "$233.00 apart, every count
+// the same", and neither said why. An erased person's gifts stay as money with no name (TRUTH-2), so they are in this
+// total; the person is gone from the Donors tab, so they are not in its total. Both are right. `erased` below is that
+// difference, worked out here once; Finance, the Donors tab and Atlas each say it, and it opens its gifts (`gifts-erased`).
+const ERASED = (g = "g", d = "d") => `(${ALL(g, d)} AND ${d}.erased_at IS NOT NULL)`;
+
+// { n, cents, undated: { n, cents }, erased: { people, gifts, cents } }
 async function allGifts(query, orgId) {
   const [r] = await query(
     `SELECT COUNT(*) FILTER (WHERE ${GIFT("g")})::int AS n, COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents,
             COUNT(*) FILTER (WHERE ${GIFT("g")} AND ${UNDATED("g")})::int AS un,
             COALESCE(SUM(ROUND(g.amount * 100)) FILTER (WHERE ${UNDATED("g")}), 0)::bigint AS uc,
+            COUNT(DISTINCT d.id) FILTER (WHERE d.erased_at IS NOT NULL)::int AS ep, COUNT(*) FILTER (WHERE d.erased_at IS NOT NULL AND ${GIFT("g")})::int AS en,
+            COALESCE(SUM(ROUND(g.amount * 100)) FILTER (WHERE d.erased_at IS NOT NULL), 0)::bigint AS ec,
             ${RF.RETURNED_CENTS("g")} AS rc, ${RF.GIFTS_AFFECTED("g")} AS rg, (COUNT(*) FILTER (WHERE g.amount < 0))::int AS rr
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND ${ALL("g", "d")}`, [orgId]);
   // ATLAS-21 item 2: the refunds inside the total, the same rows, so gross is this figure with them added back (refunds.js withBasis).
   return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, undated: { n: Number(r && r.un) || 0, cents: Number(r && r.uc) || 0 },
+    erased: { people: Number(r && r.ep) || 0, gifts: Number(r && r.en) || 0, cents: Number(r && r.ec) || 0 },
     refunds: { rows: Number(r && r.rr) || 0, gifts: Number(r && r.rg) || 0, cents: Number(r && r.rc) || 0 } };
 }
 
@@ -50,4 +59,18 @@ function undatedWords(undated, where = "reports") {
     : `${lead} ${u.n === 1 ? "It is" : "They are"} in this total and in Finance's Waiting to post, and in no year's total (Year over year lists ${u.n === 1 ? "it" : "them"} as "No date on the gift").`;
 }
 
-module.exports = { DATED, UNDATED, ALL, SENTENCE, allGifts, undatedWords };
+const exact = c => (c < 0 ? "−" : "") + "$" + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// The line that names it, on the screen that counts these gifts (finance) and the one that doesn't (donors). `rest` follows
+// the amount, which is a figure that opens its gifts. null when no erased person has a gift.
+function erasedLine(all, where = "finance") {
+  const e = all && all.erased;
+  if (!e || !e.cents) return null;
+  const who = `${e.people.toLocaleString("en-US")} erased ${e.people === 1 ? "person" : "people"}`;
+  const rest = where === "donors"
+    ? `more is in Finance's total of ${exact(all.cents)}: the gifts of ${who}. Their names are gone and the money stays on file, so they are not on the Donors tab.`
+    : `of that is the gifts of ${who}. Their names are gone and the money stays on file, so the Donors tab's total leaves it out.`;
+  return { amount: e.cents / 100, people: e.people, gifts: e.gifts, all: all.cents / 100, rest, sentence: `${exact(e.cents)} ${rest}` };
+}
+const ERASED_SENTENCE = "Gifts of people who have been erased. The name is gone and the money stays on file: it is in Finance's total, Reports' All time and Atlas's lifetime total, and not in the Donors tab's.";
+
+module.exports = { DATED, UNDATED, ALL, ERASED, ERASED_SENTENCE, erasedLine, SENTENCE, allGifts, undatedWords };

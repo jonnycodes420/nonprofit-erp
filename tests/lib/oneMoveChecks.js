@@ -75,6 +75,7 @@ async function oneMove({ ok, api, q, freshOrg }) {
     const ORG = "org_om1thanks";
     const tok = await freshOrg(ORG, "One Move Thanks (test)");
     const d = (await api("POST", "/donors", tok, { name: "Tamsin Twicegift", email: "tamsin@om1.test" })).body;
+    await q(`UPDATE donors SET created_at = NOW() - INTERVAL '30 days' WHERE org_id = $1`, [ORG]);   // FIX-63 item 5: started with Steward before yesterday's gifts, so their draft is a ready one
     await api("POST", `/donors/${d.id}/gifts`, tok, { amount: "40", date: dayOffset(-1), type: "cash" });
     await api("POST", `/donors/${d.id}/gifts`, tok, { amount: "60", date: dayOffset(-1), type: "cash" });
     let drafts = [];

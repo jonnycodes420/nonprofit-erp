@@ -1,4 +1,5 @@
-// server/org/atlasAgent.js · AGENT-6 items 1 and 6. WHICH ORGANIZATIONS ATLAS LOOKS THINGS UP FOR, AND WHAT IT MAY SPEND IN A DAY.
+// server/org/atlasAgent.js · AGENT-6 items 1 and 6. WHICH ORGANIZATIONS ATLAS LOOKS THINGS UP FOR, AND WHAT A LOOK-UP WEIGHS.
+// What it may spend in a day is server/org/aiBudget.js.
 // Core's: the setting is the organization's own and the day's tokens sit on its AI usage row. Atlas, Settings and the
 // Privacy tab all read it here (PRODUCTS-1).
 "use strict";
@@ -29,18 +30,12 @@ async function orgFacts(query, orgId) {
   return { name: o.name, majorCents: o.major_prospect_cents != null ? o.major_prospect_cents : 100000 };
 }
 
-// A day's budget in input-token equivalents. $1 buys 500,000 of them at $2 a million (Claude Sonnet 5.5).
-const DAILY_TOKENS = () => { const n = parseInt(process.env.ATLAS_AGENT_DAILY_TOKENS, 10); return n >= 0 ? n : 500000; };
 // What one answer's usage weighs: output costs five times input, a cache write 1.25, a cache read a twentieth.
 const weigh = u => Math.round((u.input || 0) + 5 * (u.output || 0) + 1.25 * (u.cacheWrite || 0) + 0.05 * (u.cacheRead || 0));
 
-async function tokensLeft(query, orgId) {
-  const [r] = await query("SELECT agent_tokens FROM ai_usage WHERE org_id=? AND day=(NOW() AT TIME ZONE 'UTC')::date", [orgId]);
-  return DAILY_TOKENS() - Number((r && r.agent_tokens) || 0);
-}
 async function spend(query, orgId, usage) {
   await query(`INSERT INTO ai_usage (org_id, day, calls, agent_tokens) VALUES (?, (NOW() AT TIME ZONE 'UTC')::date, 0, ?)
                ON CONFLICT (org_id, day) DO UPDATE SET agent_tokens = ai_usage.agent_tokens + EXCLUDED.agent_tokens RETURNING agent_tokens`, [orgId, weigh(usage)]);
 }
 
-module.exports = { agentSetting, setAgent, orgFacts, tokensLeft, spend, weigh, DAILY_TOKENS };
+module.exports = { agentSetting, setAgent, orgFacts, spend, weigh };

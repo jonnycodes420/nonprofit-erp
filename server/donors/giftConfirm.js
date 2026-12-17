@@ -28,17 +28,17 @@ async function afterAmountEdit({ query, run }, { orgId, g, newCents, answers }) 
 }
 
 // The one step for somebody whose newest big gift nobody has confirmed.
-const CHECK_STEP = "A gift on file is larger than any other and nobody has confirmed its amount. Open Giving and press The amount is right, or edit the gift. Steward suggests no ask until then.";
+const CHECK_STEP = "A gift on file is far larger than usual and nobody has confirmed its amount. Open Giving and press The amount is right, or edit the gift. Steward suggests no ask until then.";
 
 // The org's line today, and the one sentence that says it.
 async function lineFor(query, orgId) {
-  const { setCents } = await O.orgLine(query, orgId);
-  const p = await O.patternOf(query, orgId, null);
-  const how = setCents ? "the amount set here"
-    : p.orgGifts >= O.ORG_PATTERN && p.recentCents > 0 ? `${O.ORG_TIMES} times your largest gift in the last ${O.RECENT_YEARS} years (${usd(p.recentCents)})`
-    : "Steward's first line, until you have ten gifts on file to compare with";
-  return { setCents, lineCents: p.line, largestCents: p.largestCents,
-    sentence: `When somebody types a gift of ${usd(p.line)} or more that is larger than any gift on file, Steward asks before it saves: ${how}. A gift saved that way counts in your totals, and no suggested ask uses it until someone confirms the amount on the person's Giving tab.` };
+  const p = await O.orgPattern(query, orgId);
+  const how = p.setCents ? "the amount set here"
+    : p.gifts >= O.ORG_PATTERN && p.typicalCents > 0 && p.line > O.ORG_TIMES * p.typicalCents ? `the lowest amount Steward checks on its own (${O.ORG_TIMES} times your usual large gift of the last ${O.RECENT_YEARS} years, ${usd(p.typicalCents)}, is less)`
+    : p.gifts >= O.ORG_PATTERN && p.typicalCents > 0 ? `${O.ORG_TIMES} times your usual large gift of the last ${O.RECENT_YEARS} years (${usd(p.typicalCents)}: ${Math.round(O.TYPICAL * 100)} of every 100 gifts are that size or smaller)`
+    : `Steward's first line, until you have ${O.ORG_PATTERN} gifts from the last ${O.RECENT_YEARS} years to compare with`;
+  return { setCents: p.setCents, lineCents: p.line, typicalCents: p.typicalCents,
+    sentence: `When somebody types a gift of ${usd(p.line)} or more, Steward asks before it saves: ${how}. One very large gift does not move this amount. A gift saved that way counts in your totals, and no suggested ask uses it until someone confirms the amount on the person's Giving tab.` };
 }
 
 function mount(ctx) {

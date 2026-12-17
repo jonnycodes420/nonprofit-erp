@@ -138,6 +138,8 @@ async function erasePerson(orgId, donorId, who) {
       await step(`DELETE FROM ${t} WHERE org_id=$1 AND person_id=$2`, [orgId, donorId]);
     await step(`DELETE FROM volunteer_applications WHERE org_id=$1 AND (person_id=$2 OR lower(email) = ANY($3::text[]))`, [orgId, donorId, emails]);
     await step(`DELETE FROM agent_writes WHERE org_id=$1 AND entity_id=$2`, [orgId, donorId]);
+    // FIX-63: what a merge kept for its Undo (a gift's notes, the words of a thank-you draft).
+    await step(`UPDATE donor_merges SET gift_undo=NULL WHERE org_id=$1 AND (kept_id=$2 OR merged_id=$2)`, [orgId, donorId]);
     // SAFE-7 item 5: a journey email still waiting to go is closed; one already sent keeps its row, without its words.
     await step(`DELETE FROM journey_sends WHERE org_id=$1 AND donor_id=$2 AND sent_at IS NULL`, [orgId, donorId]);
     await step(`UPDATE journey_sends SET subject=NULL, reason=NULL, error=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);

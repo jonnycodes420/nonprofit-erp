@@ -20,6 +20,7 @@ const src = p => fs.readFileSync(path.join(__dirname, "..", "..", p), "utf8");
 run(async () => {
   const tok = await freshOrg(ORG, "Fleet W-1130-Home-03 (test)");
   const who = await person(tok, "Perpetua Galloway");
+  await q(`UPDATE donors SET created_at = '2026-10-01' WHERE org_id = $1`, [ORG]);   // FIX-63 item 5: started with Steward before these gifts, so their drafts are ready ones
   const g1 = await give(tok, who, { amount: 50, date: "2026-11-02" });
   const g2 = await give(tok, who, { amount: 25, date: "2026-11-20" });
 

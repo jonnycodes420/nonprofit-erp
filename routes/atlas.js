@@ -554,7 +554,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
     steps = kept;
   }
   const cardId = () => newId("vc");
-  const log = a => logAction(req, { ...base, ...a });
+  const log = BD.linesOf(req, m.text, AG.isTask, a => logAction(req, { ...base, ...a }));
   const refusedClients = new Set();
   const missing = new Set();
   let giftCard = null;
@@ -850,7 +850,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         // FIX-61 item 4: Ask could not reach the model, AI was turned off since she asked, or the agent's own look came to nothing:
         // then "Steward doesn't keep that" is not known, so it is not said.
         const cant0 = r.status >= 300 || !said0 || !!AT_.plainCant(st.target || st.words, said0);
-        if (cant0 && (r.status >= 300 || !said0 || (r.body && r.body.couldntLook) || req.atlasUnsure || (ai === "on" && !(await agentGate(orgId)).ok))) { await sayMissed(req, log, st.target || st.words); break; }
+        if ((req.atlasBudget && r.body && r.body.couldntLook) || cant0 && (r.status >= 300 || !said0 || (r.body && r.body.couldntLook) || req.atlasUnsure || (ai === "on" && !(await agentGate(orgId)).ok))) { await sayMissed(req, log, st.target || st.words); break; }
         const said1 = AT_.plainCant(st.target || st.words, said0, { failed: req.atlasLookFailed }) || said0;   // ATLAS-5: plain words when Ask can't answer
         // ATLAS-6: every amount and date in the sentence is one Ask read, or the template goes instead.
         const read6 = r.body && typeof r.body === "object" ? (({ sentence, headline, answer, ...rest }) => rest)(r.body) : {};
@@ -882,8 +882,8 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         // ATLAS-20: every kind rowsSteps answers runs here, so a new reader needs no second list (KINDS is the one list).
         if (RS.KINDS.has(st.kind)) { await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role }); break; }
         // ATLAS-21 item 6: a read that failed or ran out of time says so, never "AI is off" (it is on) or nothing.
-        if (ai === "failed" && !AG.isTask(m.text)) { if (!req.atlasMissed) await sayMissed(req, log, m.text); req.atlasMissed = true; break; }   // FIX-61: a question, not something to do; said once
-        await log({ kind: "cant", state: "refused", line: ai === "on" ? AT_.CANT_LINE(st.words) : ai === "failed" ? RS.READ_FAILED : AT_.AI_OFF_REFUSAL });   // ATLAS-11 item 5: the header says AI is off
+        if ((ai === "failed" || req.atlasBudget) && !AG.isTask(m.text)) { if (!req.atlasMissed) await sayMissed(req, log, m.text); req.atlasMissed = true; break; }   // FIX-61: a question, not something to do; said once
+        await log({ kind: "cant", state: "refused", line: req.atlasBudget ? req.atlasBudget.sentence : ai === "on" ? AT_.CANT_LINE(st.words) : ai === "failed" ? RS.READ_FAILED : AT_.AI_OFF_REFUSAL });   // ATLAS-11 item 5: the header says AI is off
     }
   }
   // SENDS-1: everything she would have had written is one proposal, saved only by her Save.
@@ -1020,6 +1020,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const looked = erasedLine || pageNo || (inCtx && !AG.mayLook(ic, asked)) || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
   req.atlasLookFailed = !!(looked && looked.failed); req.atlasLate = !!(looked && looked.late);
   if (looked && looked.memoId) { PG.lap(req, "agent"); return res.status(201).json({ request: await requestOut(orgId, looked.memoId) }); }
+  if (req.atlasBudget) req.atlasCtx.gate = BD.gateFor(req);   // FIX-63: the day's AI budget is spent, so no model is asked
   // FIX-61 item 4: the model could not be reached, so Atlas says that and names the page, and no older reader guesses.
   req.atlasUnsure = !!(looked && looked.unsure);
   const missed = looked && looked.failed ? { kind: "cant_know", ...CL.couldntLook(text, { all: await all.catch(() => []), onPage: onPage || talkedAbout, late: req.atlasLate }), words: text } : null;
@@ -1051,7 +1052,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const source = req.body.source === "speech" ? "atlas_speech" : "atlas";
   const spoke = questions.length ? (questions.length === 1 ? "One question first, then I'll do all of it." : `${questions.length} questions first, then I'll do all of it.`) : null;
   await run(`INSERT INTO voice_memos (id,org_id,text,source,status,ai,donor_ids,read,cards,run_ids,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,?,'[]','[]',?,?)`,
-    [id, orgId, text, source, questions.length ? "needs_answers" : "planned", read.ai === "on" ? "on" : "off",
+    [id, orgId, text, source, questions.length ? "needs_answers" : "planned", read.ai === "on" || req.atlasBudget ? "on" : "off",
      JSON.stringify(RQ.donorIdsOf(steps)),
      JSON.stringify({ atlas: { steps, questions, spoke, onPage: onPage ? onPage.id : null, follows: prior ? prior.id : null, timings: { readMs: t1 - t0 } } }), actor(req).id, actor(req).name]);
   if (questions.length) return res.json({ request: await requestOut(orgId, id) });
@@ -1066,8 +1067,8 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
 }));
 
 // AGENT-6: what the agent borrows from this file. It reads as her and writes only Atlas's own request, lines and proposal.
-const CL = require("../server/atlas/couldntLook");   // FIX-61 item 4
-const sayMissed = async (req, log, asked) => { const { line, link } = CL.couldntLook(asked, { all: await people(req.user.orgId, req).catch(() => []), late: req.atlasLate }); return log({ kind: "answer", state: "done", line, link }); };
+const CL = require("../server/atlas/couldntLook"), BD = require("../server/atlas/budgetDoor");   // FIX-61 item 4; FIX-63 item 3
+const sayMissed = async (req, log, asked) => { const { line, link } = req.atlasBudget ? BD.missed(req, asked, await people(req.user.orgId, req).catch(() => [])) : CL.couldntLook(asked, { all: await people(req.user.orgId, req).catch(() => []), late: req.atlasLate }); return log({ kind: "answer", state: "done", line, link }); };
 const agentLends = (req, { today, tz, prior, onPage }) => require("../server/atlas/agent/lend").lend(req, { today, tz, prior, onPage }, { query, run, newId, actor, parse: j, asHer, anthropicFor, logAction, saveAnswer,
   finishRequest, writeDraft, atlasToday, PG, PROP, figureDeps: { computeRetentionRate, computeDriftForDonors } });
 

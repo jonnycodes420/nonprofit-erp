@@ -39,20 +39,24 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const TB_LIST = require("../../shared/numbers/thankBacklog");
   const NET = require("../../shared/numbers/refunds").NET_AMOUNT;
-  const rows = await query(
+  const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);
+  const open = await query(
     `SELECT t.id, t.donor_id, t.gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind, t.also_gift_ids,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
             ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds f.name AS fund_name, f.public_name AS fund_public, g.fund_id,
             -- NUMBERS-10 item 4: the day's other gifts this draft thanks for (ONE-MOVE-1), each by its amount
-            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'fund_id', ag.fund_id) ORDER BY ag.created_at, ag.id)
+            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'fund_id', ag.fund_id, 'date', LEFT(ag.date, 10)) ORDER BY ag.created_at, ag.id)
                FROM gifts ag WHERE ag.org_id = t.org_id AND ag.id = ANY(t.also_gift_ids)) AS also_gifts
        FROM thank_you_drafts t
        JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
        JOIN gifts g ON g.id = t.gift_id AND g.org_id = t.org_id
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = t.org_id
-      WHERE t.org_id = ? AND ${TB_LIST.READY("t", "g", "d")}   -- IMPORT-14: the backlog's READY (PEOPLE-1's deleted and deceased stay out)
-      ORDER BY g.amount DESC, t.created_at ASC`, [orgId]);
-  const refundLines = await require("../donors/refundDraft").linesFor({ query }, orgId, rows);   // MONEY-3 item 2: every refund says why
+      WHERE t.org_id = ? AND ${TB_LIST.OPEN_DRAFT("t", "g", "d")}   -- IMPORT-14: the backlog's own rule (PEOPLE-1's deleted and deceased stay out)
+      ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC, t.id`, [orgId]);
+  // FIX-63 item 5: newest gift first; a gift from before the org's first day with Steward is never ready (READY and BEFORE, split here).
+  const isBefore = r => String(r.gift_date || "").slice(0, 10) < String(since).slice(0, 10);
+  const rows = open.filter(r => !isBefore(r)), old = open.filter(isBefore);
+  const refundLines = await require("../donors/refundDraft").linesFor({ query }, orgId, open);   // MONEY-3 item 2: every refund says why
   const [org] = await query("SELECT name, voice_samples FROM orgs WHERE id=?", [orgId]);
   const BKq = await import("../../shared/brandKit.js");
   const [me] = await query(`SELECT ${BKq.SIGN_COLUMNS} FROM users WHERE id=? AND org_id=?`, [req.user.userId, orgId]);
@@ -66,7 +70,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
     const also = Array.isArray(r.also_gifts) ? r.also_gifts : [];
     const oneFund = also.every(a => a.fund_id === r.fund_id);
     const pub = String(r.fund_public || "").trim() || null;
-    return { cents: [r.amount, ...also.map(a => a.amount)].map(a => Math.round(Number(a) * 100)), date: r.gift_date ? String(r.gift_date).slice(0, 10) : null,
+    return { cents: [r.amount, ...also.map(a => a.amount)].map(a => Math.round(Number(a) * 100)), date: r.gift_date && also.every(a => !a.date || a.date === String(r.gift_date).slice(0, 10)) ? String(r.gift_date).slice(0, 10) : null,   // FIX-63 item 4: a merged person's one draft can hold several days
       fund: oneFund ? (pub || r.fund_name || null) : null, general: oneFund && !pub && !!genFund && r.fund_id === genFund };
   };
   const voice = draftMod.voiceFrom(samples);
@@ -74,21 +78,17 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   // waiting behind them ("4 thank-yous ready" beside 7 gifts not yet thanked). The backlog is the
   // one definition (shared/numbers/thankBacklog.js); the card says it whenever it differs.
   const TB = require("../../shared/numbers/thankBacklog");
-  const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);
   const bl = await TB.backlog(query, orgId, since);
   const sinceWords = orgTime.formatCivil(since);
-  // ONE-MOVE-1 item 3: the window the sentence names is the list's window. A draft for a gift dated
-  // before it (a gift typed in late) is still listed, and said as such, never counted as inside it.
-  const before = rows.filter(r => r.gift_date && String(r.gift_date).slice(0, 10) < String(since).slice(0, 10)).length;
-  const inside = rows.length - before;
-  const beforeWords = before ? ` ${before.toLocaleString("en-US")} more ${before === 1 ? "draft is" : "drafts are"} for ${before === 1 ? "a gift" : "gifts"} dated before ${sinceWords}.` : "";
-  const backlog = { ...bl, sinceWords, inside, before, source: { key: "unthanked", params: { since } }, definition: TB.SENTENCE,
-    sentence: bl.n !== inside || bl.drafted !== bl.n || before ? TB.backlogWords(bl, sinceWords, inside) + beforeWords : null };
+  // ONE-MOVE-1 item 3: the window the sentence names is the list's window.
+  const backlog = { ...bl, sinceWords, inside: rows.length, source: { key: "unthanked", params: { since } }, definition: TB.SENTENCE,
+    sentence: bl.n !== rows.length || bl.drafted !== bl.n ? TB.backlogWords(bl, sinceWords, rows.length) : null };
   // IMPORT-14 item 5: the headline's number is the backlog's own count of ready drafts, the call its detail
   // line and Reports read; the list above is that same set (READY), so the two cannot part.
   const ready = bl.ready;
+  const centsOf = list => list.reduce((n, r) => n + giftNow(r).cents.reduce((a, b) => a + b, 0), 0);
   res.json({
-    count: ready,
+    count: ready, cents: centsOf(rows),   // FIX-63 item 5: the dollars of the drafts listed
     backlog,
     // The sentence Home shows. Numbers under ten spelled, BUILD-86 C.2's rule.
     headline: ready === 0 ? null
@@ -96,15 +96,19 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
     // "Mark all as sent" is offered only when every draft has been opened.
     allOpened: rows.length > 0 && rows.every(r => !!r.opened_at),
     voice: { ready: voice.ready, samples: voice.count, needs: Math.max(0, draftMod.VOICE_SAMPLE_MIN - voice.count) },
-    drafts: rows.map(r => ({ id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,
+    drafts: rows.map(shape),
+    before: { label: require("./beforeSteward").LABEL, count: old.length, cents: centsOf(old), sinceWords, drafts: old.map(shape) },
+  });
+  function shape(r) {
+    return { id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,
       donorEmail: r.donor_email || null, amount: r.amount, giftDate: r.gift_date, alsoGifts: r.also_gifts || [],
       fundName: r.fund_name || null, voiceUsed: r.voice, opened: !!r.opened_at,
       amountNote: r.amount_note || (refundLines.get(r.id) || {}).note || null, amountNoteKind: r.amount_note_kind || (refundLines.get(r.id) || {}).kind || null,   // MONEY-2 item 3 / MONEY-3 item 2: what a refund changed
       subject: "Thank you for your gift",   // COMMS-3: Open in my email's subject line
       // POLISH-2: signed by whoever is reading the queue, since she sends it.
       body: draftMod.signThankYou(GT.restateGift(r.body, giftNow(r)), { donorName: r.donor_name, senderName: (me && (BKq.personSignature(me) || me.name)), orgName: org && org.name, voiceUsed: r.voice,
-        person: { salutation: r.donor_salutation, spouseName: r.donor_spouse, kind: r.donor_kind } }) })),
-  });
+        person: { salutation: r.donor_salutation, spouseName: r.donor_spouse, kind: r.donor_kind } }) };
+  }
 }));
 
 // SAFE-4 item 1: the skipped drafts, each with Restore (Acknowledgments' Skipped list).
@@ -113,6 +117,19 @@ app.get("/thank-yous/skipped", requireAuth, wrap(async (req, res) => {
   const drafts = await SKIPPED.skippedList(query, req.user.orgId);
   res.json({ drafts, count: drafts.length,
     sentence: "Thank-yous you or a colleague skipped, for gifts nobody has thanked yet. Restore puts one back in the list to send." });
+}));
+
+// FIX-63 item 5: Clear for the drafts from before the org's first day with Steward, and its Undo (beforeSteward.js).
+const OLD = require("./beforeSteward");
+app.post("/thank-yous/before/clear", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const r = await OLD.clear({ query, newId }, req.user.orgId, await require("../../routes/crm").reportHooks.thanksSince(req.user.orgId), actor(req));
+  if (req.audit && r.cleared) req.audit.summary(r.sentence.replace(/^Cleared/, "cleared").replace(/\. Steward sent nothing\.$/, ""), { count: r.cleared });
+  res.json(r);
+}));
+app.post("/thank-yous/before/:id/restore", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const r = await OLD.restore({ query }, req.user.orgId, String(req.params.id).slice(0, 64));
+  if (req.audit && r.status === 200) req.audit.summary(`brought back ${r.body.back === 1 ? "a thank-you" : `${r.body.back} thank-yous`} from before Steward`, { count: r.body.back });
+  res.status(r.status).json(r.body);
 }));
 
 // Opening a draft is recorded, because "Mark all as sent" depends on it.
@@ -218,7 +235,9 @@ app.post("/gifts/:id/not-thanked", requireAuth, checkWriteAccess, wrap(async (re
 app.post("/thank-yous/mark-all-sent", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const open = await query(
-    "SELECT id, opened_at FROM thank_you_drafts WHERE org_id=? AND sent_at IS NULL AND skipped_at IS NULL", [orgId]);
+    // FIX-63 item 5: Mark all is for the drafts the list shows as ready, never one waiting in the section from before Steward.
+    `SELECT t.id, t.opened_at FROM thank_you_drafts t ${require("../../shared/numbers/thankBacklog").OF_DRAFT("t", "g", "d")}
+      WHERE t.org_id=? AND ${require("../../shared/numbers/thankBacklog").READY("t", "g", "d")}`, [orgId, await require("../../routes/crm").reportHooks.thanksSince(orgId)]);
   if (!open.length) return res.json({ marked: 0 });
   const unopened = open.filter(d => !d.opened_at).length;
   if (unopened) {

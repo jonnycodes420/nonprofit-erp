@@ -9,17 +9,18 @@ const O = require("../../shared/numbers/giftOutlier");
 async function depositFarAsk(query, orgId, lines, confirmed = []) {
   const ok = new Set((Array.isArray(confirmed) ? confirmed : []).map(Number));
   const asks = [];
+  let org = null;   // the org's line, read once for the whole slip
   for (const l of lines || []) {
     if ((l.state !== "placed" && l.state !== "placed_new_donor") || !(l.cents > 0) || ok.has(Number(l.line))) continue;
-    const p = await O.patternOf(query, orgId, l.donorId || null);
-    const f = O.farOutside({ cents: l.cents, ...p });
-    if (f) asks.push({ line: Number(l.line), name: l.donorName || null, cents: l.cents, sentence: O.sentence(p) });
+    org = org || await O.orgPattern(query, orgId);
+    const f = await O.askFor(query, { orgId, donorId: l.donorId || null, cents: l.cents, org });
+    if (f) asks.push({ line: Number(l.line), name: l.donorName || null, cents: l.cents, sentence: f.sentence });
   }
   if (!asks.length) return null;
   const who = a => `$${(a.cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}${a.name ? ` from ${a.name}` : ""}`;
   const sentence = asks.length === 1
     ? `${who(asks[0])}: ${asks[0].sentence}`
-    : `${asks.length} lines are larger than any gift on file. ${asks.map(a => `${who(a)}: ${a.sentence.replace(/ Save anyway\?$/, "")}`).join(" ")} Save them anyway?`;
+    : `${asks.length} lines are far larger than usual. ${asks.map(a => `${who(a)}: ${a.sentence.replace(/ Save anyway\?$/, "")}`).join(" ")} Save them anyway?`;
   return { error: "far_outside", code: "far_outside", lines: asks.map(a => a.line), sentence };
 }
 

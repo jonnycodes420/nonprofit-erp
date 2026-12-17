@@ -8,12 +8,14 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   `parseMoneyOrThrow` code `over_cap`), and `ck_gifts_amount_within_cap` (NOT VALID, so old rows stay as they are)
   refuses the write. A value Steward stored is read with `storedCents` / `storedCentsOr0`, never `toCents(x) || 0`,
   which turned a stored $1,000,000,000 into $0. Old rows: `scripts/ops/import11-over-cap.js`.
-- **A typed gift larger than any gift on file asks first (IMPORT-11, SAFE-5, HONEST-16, `shared/numbers/giftOutlier.js`).**
-  It asks when it is larger than the largest gift on file and at or above the org's line (`lineCents`): the amount set in
-  Settings ("Gifts that look too big", `orgs.gift_ask_over_cents`), else 10 times the org's largest gift in the last 3
-  years (`ORG_TIMES`, `RECENT_YEARS`) once it holds 10 gifts of money (`ORG_PATTERN`), else $50,000 (`FIRST_LINE`). Below
-  the line it still asks at 100 times the person's usual gift and 10 times the org's largest gift. The answer is a 409
-  `far_outside`: "This is larger than any gift on file ($24,000). Save anyway?"; `confirmFarOutside: true` saves it.
+- **A typed gift at or above the org's line asks first, whatever is on file (IMPORT-11, SAFE-5, HONEST-16, FIX-63, `shared/numbers/giftOutlier.js`).**
+  The line (`lineCents`) is the amount set in Settings ("Gifts that look too big", `orgs.gift_ask_over_cents`), else
+  10 times the org's usual large gift (`ORG_TIMES`; the 95th percentile, `TYPICAL`, of its gifts of the last 3 years, `RECENT_YEARS`)
+  once it has 10 of them (`ORG_PATTERN`) and never below $25,000 (`LOWEST_LINE`), else $50,000 (`FIRST_LINE`). Never the single largest gift: one giant gift had
+  switched the question off for good, three builds running. Scheduled, refunded and unconfirmed gifts, and those of people
+  in the Trash, never feed it (`FEEDS`). An org with too little history also asks at 100 times the person's usual gift and
+  10 times the largest on file. The answer is a 409 `far_outside`: "This is far larger than this organization's usual
+  large gift ($24,000). Save anyway?"; `confirmFarOutside: true` saves it. Saving one never stops the next from asking.
 - **A gift saved through that question feeds no ask until a person confirms it (HONEST-16, `shared/numbers/giftCheck.js`).**
   `recordGift` stamps `gifts.amount_asked_at` (the door passes `amountAsked`, from `giftAsks.savedAnyway`). It is money in
   every total, the ledger and the receipts. Until "The amount is right" on the Giving tab (`POST /gifts/:id/confirm-amount`)
@@ -21,7 +23,7 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   figure and no usual gift, and it is not a gift the next question compares with. An edit to the amount asks and marks by
   the same rule. Gifts saved before this: `scripts/ops/honest16-mark-big-gifts.js` (dry run by default).
 - **The two questions, asked by one step on every door a person types a gift into (SAFE-6, `server/donors/giftAsks.js`).**
-  Larger than any gift on file (above), then already on file (`giftOnFile.js`: the same person, cents and date as a gift
+  Far larger than usual (above), then already on file (`giftOnFile.js`: the same person, cents and date as a gift
   of theirs, "Already on file: $25 from Ana Ruiz, Dec 5. Record it anyway?", answered by `confirmOnFile: true`).
   The step runs before any other refusal (a blank date refused first hid the question from the fleet's $750,000),
   and a replay of the same press (its idempotency key already a gift) is never asked. In the browser every door saves

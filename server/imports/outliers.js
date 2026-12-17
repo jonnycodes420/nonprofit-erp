@@ -43,7 +43,7 @@ async function importOutliers(query, orgId, u, matches) {
     const own = gifts.filter(x => x.personKey === g.personKey && x !== g).map(x => x.cents);
     const usual = median([...(held.get(idOf(g.personKey)) || []), ...own]);
     const f = O.farOutside({ cents: g.cents, usualCents: usual, largestCents: largestBut(g.cents) });
-    if (f) out.push({ key: `${g.sheet}:${g.line}`, sheet: g.sheet, line: g.line, who: g.who, cents: g.cents, sentence: O.sentence(f).replace(/ Record it\?$/, "") });
+    if (f) out.push({ key: `${g.sheet}:${g.line}`, sheet: g.sheet, line: g.line, who: g.who, cents: g.cents, sentence: O.compared({ by: "person", usualCents: usual }) });
   }
   if (!out.length) return null;
   return { count: out.length, rows: out, keys: out.map(r => r.key) };

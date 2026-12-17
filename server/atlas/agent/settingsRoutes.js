@@ -13,6 +13,11 @@ function mount({ query, run, wrap, requireAuth, checkWriteAccess, agentGate }) {
     const [{ ATLAS_TERMS }, s, gate] = await Promise.all([import("../../../shared/atlasTerms.js"), agentSetting(query, req.user.orgId), agentGate(req.user.orgId)]);
     res.json({ terms: ATLAS_TERMS.map(t => ({ key: t.key, term: t.term, means: t.means })), agent: { on: s.on, ai: gate.ok, mayChange: s.mayTurnOn && req.user.role === "admin" } });
   }));
+  // FIX-63 item 3: what is left of the day's AI budget, shown in the Atlas panel before anything is asked.
+  app.get("/atlas/agent/budget", requireAuth, wrap(async (req, res) => {
+    const [gate, b] = await Promise.all([agentGate(req.user.orgId), require("../../org/aiBudget").budget(query, req.user.orgId)]);
+    res.json(gate.ok ? { on: true, spent: b.spent, low: b.low, pct: b.pct, sentence: b.sentence } : { on: false });
+  }));
   // The one switch, for an organization Steward has opened it to. Turning it on anywhere else is Steward's to do first.
   app.post("/atlas/agent/setting", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     if (req.user.role !== "admin") return res.status(403).json({ error: "admin_only", sentence: "Only an admin can change this." });

@@ -86,6 +86,9 @@ const GUARDED_WRITERS = [
   // HONEST-16: typed gifts far larger than any on file, saved before Steward asked (ids and amounts only). Dry run by
   // default (READ ONLY); --apply marks them for someone to confirm through writerDbUrl, by system:honest-16. Never at deploy.
   "honest16-mark-big-gifts",
+  // FIX-63: open thank-you drafts for gifts from before an organization's first day with Steward (counts only). Dry run by
+  // default (READ ONLY); --apply sets them aside through writerDbUrl, by system:fix-63. Never at deploy.
+  "fix63-old-thank-yous",
   // CONNECT-5: giving sources whose first read was made by the old rules, and possible doubles (counts only). Dry run by
   // default (READ ONLY); --apply --before=<day> offers their preview again through writerDbUrl, by system:connect-5. Never at deploy.
   "connect5-first-read",

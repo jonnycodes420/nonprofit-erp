@@ -42,7 +42,7 @@ async function giftAskShows(browser, auth, { ok, api, APP }) {
     const onTop = box ? await page.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return !!el && !!el.closest('[data-testid="confirm-yes"]'); }, [box.x + box.width / 2, box.y + box.height / 2]) : false;
     const words = ((await page.locator('[role="dialog"]').filter({ hasText: "Is this amount right?" }).last().innerText().catch(() => "")) || "").replace(/\s+/g, " ");
     ok("§SAFE-6 Record a gift's $750,000 shows \"Is this amount right?\" with Go back and Save anyway, drawn on top of the form",
-      (await title.count()) > 0 && /This is larger than any gift on file \(\$[\d,.]+\)\. Save anyway\?/.test(words) && /Go back/.test(words) && onTop && answers.includes(409),
+      (await title.count()) > 0 && /This is far larger than this organization's usual large gift \(\$[\d,.]+\)\. Save anyway\?/.test(words) && /Go back/.test(words) && onTop && answers.includes(409),
       { words: words.slice(0, 200), onTop, answers });
     await page.locator('[data-testid="confirm-no"]').last().click().catch(() => {});
     await wait(800);

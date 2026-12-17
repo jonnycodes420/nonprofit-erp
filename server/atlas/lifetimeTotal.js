@@ -44,7 +44,7 @@ async function run(st, { query, orgId }) {
         sources: { raised: SOURCE }, period: { words: "all time" }, giftCount: a.n, definition: AG.SENTENCE } };
   }
   const line = a.cents || a.n
-    ? `Your lifetime total is ${usd(a.cents)} in ${gifts}, the same figure as Finance's All gifts on file and Reports' All time: ${AG.SENTENCE.charAt(0).toLowerCase()}${AG.SENTENCE.slice(1)} The figure opens the gifts behind it. ${counted}`
+    ? `Your lifetime total is ${usd(a.cents)} in ${gifts}, the same figure as Finance's All gifts on file and Reports' All time: ${AG.SENTENCE.charAt(0).toLowerCase()}${AG.SENTENCE.slice(1)} The figure opens the gifts behind it.${a.erased.cents ? ` ${AG.erasedLine(a, "finance").sentence}` : ""} ${counted}`
     : "Nothing has been given yet: no gift is on file.";
   return { line, link: { tab: "reports" },
     answer: { type: "figure", topic: "total", parts: [{ label: "Raised all time", cents: a.cents, source: SOURCE }], sources: { raised: SOURCE },

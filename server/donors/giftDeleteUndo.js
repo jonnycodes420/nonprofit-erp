@@ -122,6 +122,30 @@ async function reopenWhatItStopped(db, orgId, s) {
   return kept;
 }
 
+// Every row a removed gift took with it, back as the snapshot has it (the delete's Undo here, a merge's Undo in
+// server/dataHealth/mergeGifts.js). Answers how many next steps stayed closed because a newer one is open.
+async function putBack(db, orgId, s, who, client) {
+  const giftId = s.gift.id;
+  await db.run("INSERT INTO gifts SELECT * FROM jsonb_populate_record(NULL::gifts, ?::jsonb)", [JSON.stringify(s.gift)]);
+  await require("./giftSignals").changed(orgId, "restored", null, s.gift, who, { on: client });   // SIGNALS-1
+  for (const row of s.ledger || []) await db.run("INSERT INTO fin_transactions SELECT * FROM jsonb_populate_record(NULL::fin_transactions, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify(row)]);
+  for (const c of s.cascade || []) {
+    if (!IDENT.test(c.table)) continue;
+    for (const row of c.rows) await db.run(`INSERT INTO ${c.table} SELECT * FROM jsonb_populate_record(NULL::${c.table}, ?::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(row)]);
+  }
+  for (const r of s.repoint || []) {
+    if (!IDENT.test(r.table) || !IDENT.test(r.col)) continue;
+    await db.run(`UPDATE ${r.table} SET ${r.col} = ? WHERE org_id = ? AND id = ANY(?::text[]) AND ${r.col} IS NULL`, [giftId, orgId, r.ids]);
+  }
+  for (const row of s.timeline || []) await db.run("INSERT INTO interactions SELECT * FROM jsonb_populate_record(NULL::interactions, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify(row)]);
+  const keptThreads = await reopenWhatItStopped(db, orgId, s);
+  await require("../thanks/thankPair").restoreAfterDelete(db, orgId, s);   // MONEY-3 item 6: the drafts it changed or retired, as they were
+  // NUMBERS-10 item 6: the line that said its thank-you was cancelled goes, as the thank-you comes back.
+  // SAFE-3 item 6: the "Gift deleted" line and, when one was pending, "Thank-you cancelled" (cancelLineId: before SAFE-3)
+  for (const lineId of [].concat(s.cancelLineIds || [], s.cancelLineId || [])) await db.run("DELETE FROM interactions WHERE org_id = ? AND id = ?", [orgId, lineId]);
+  return keptThreads;
+}
+
 function mount(app, ctx) {
   const { query, requireAuth, checkWriteAccess, wrap, actor, withAdvisoryLock, withTransaction, queryTx, runTx,
     recalcDonorSummary, recalcPledgePayment } = ctx;
@@ -149,23 +173,7 @@ function mount(app, ctx) {
         const [d] = await db.query("SELECT deleted_at FROM donors WHERE id = ? AND org_id = ?", [s.gift.donor_id, orgId]);
         if (!d || d.deleted_at) return { status: 409, body: { error: "donor_gone", sentence: "The person this gift was from is in the trash. Restore them first." } };
       }
-      await db.run("INSERT INTO gifts SELECT * FROM jsonb_populate_record(NULL::gifts, ?::jsonb)", [JSON.stringify(s.gift)]);
-      await require("./giftSignals").changed(orgId, "restored", null, s.gift, who, { on: client });   // SIGNALS-1
-      for (const row of s.ledger || []) await db.run("INSERT INTO fin_transactions SELECT * FROM jsonb_populate_record(NULL::fin_transactions, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify(row)]);
-      for (const c of s.cascade || []) {
-        if (!IDENT.test(c.table)) continue;
-        for (const row of c.rows) await db.run(`INSERT INTO ${c.table} SELECT * FROM jsonb_populate_record(NULL::${c.table}, ?::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(row)]);
-      }
-      for (const r of s.repoint || []) {
-        if (!IDENT.test(r.table) || !IDENT.test(r.col)) continue;
-        await db.run(`UPDATE ${r.table} SET ${r.col} = ? WHERE org_id = ? AND id = ANY(?::text[]) AND ${r.col} IS NULL`, [giftId, orgId, r.ids]);
-      }
-      for (const row of s.timeline || []) await db.run("INSERT INTO interactions SELECT * FROM jsonb_populate_record(NULL::interactions, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify(row)]);
-      const keptThreads = await reopenWhatItStopped(db, orgId, s);
-      await require("../thanks/thankPair").restoreAfterDelete(db, orgId, s);   // MONEY-3 item 6: the drafts it changed or retired, as they were
-      // NUMBERS-10 item 6: the line that said its thank-you was cancelled goes, as the thank-you comes back.
-      // SAFE-3 item 6: the "Gift deleted" line and, when one was pending, "Thank-you cancelled" (cancelLineId: before SAFE-3)
-      for (const lineId of [].concat(s.cancelLineIds || [], s.cancelLineId || [])) await db.run("DELETE FROM interactions WHERE org_id = ? AND id = ?", [orgId, lineId]);
+      const keptThreads = await putBack(db, orgId, s, who, client);
       await WE.finish(db, orgId, KIND, giftId, who, "Undo");
       const kept = [keptThreads ? "A newer next step is open, so the one this gift started stays closed." : "",
         s.guestListChanged ? "The guest list stays as it is." : ""].filter(Boolean).join(" ");
@@ -187,4 +195,4 @@ function mount(app, ctx) {
 // The delete's own statement for the timeline line (args: org, gift), inside its transaction.
 const TIMELINE_SQL = "DELETE FROM interactions WHERE org_id = ? AND gift_id = ? AND type = 'gift'";
 
-module.exports = { snapshot, recordDelete, mount, sentence, KIND, TIMELINE_SQL };
+module.exports = { snapshot, putBack, recordDelete, mount, sentence, KIND, TIMELINE_SQL };

@@ -17,7 +17,7 @@ export default function ConfirmAmount({ giftId, isReadOnly, onDone }) {
   };
   return (
     <div data-testid="dp-gift-unconfirmed" style={{ fontSize: 11, fontWeight: 600, color: T.ink, whiteSpace: "normal", maxWidth: 220, lineHeight: 1.4, marginTop: 2 }}>
-      Larger than any other gift when it was saved. No ask uses it until someone confirms the amount.{" "}
+      Far larger than usual when it was saved. No ask uses it until someone confirms the amount.{" "}
       {!isReadOnly && <button type="button" data-testid="dp-gift-confirm-amount" onClick={go} disabled={busy}
         style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 11, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 2, cursor: busy ? "default" : "pointer", fontFamily: "inherit" }}>
         {busy ? "Saving…" : "The amount is right"}</button>}

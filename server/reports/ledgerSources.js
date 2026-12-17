@@ -89,6 +89,21 @@ module.exports = function ledgerSources({ FigureParamError }) {
         args: [orgId],
       }),
     },
+    // FIX-63 item 6: what Finance's total holds and the Donors tab's does not (allGifts.js erased). Each row reads "Former donor (erased)".
+    "gifts-erased": {
+      label: "Gifts of erased people",
+      measure: () => "sum",
+      params: {},
+      sentence: () => AG.ERASED_SENTENCE,
+      sql: async orgId => ({
+        sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
+                     CASE WHEN g.amount < 0 THEN 'Refund' ELSE COALESCE(f.name, 'Unrestricted') END AS detail
+                FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+                LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
+               WHERE g.org_id = ? AND ${AG.ERASED("g", "d")}`,
+        args: [orgId],
+      }),
+    },
     // NUMBERS-9 item 1: the rows behind each line that says why a fund's gifts on the books and its
     // transactions in differ (shared/numbers/fundGap.js). A gift's row is the gift less its ledger row;
     // a hand-entered income row is itself.

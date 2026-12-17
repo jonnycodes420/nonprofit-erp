@@ -21,9 +21,9 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[+m[2] - 1]} ${+m[3]}, ${m[1]}` : ""; };
 
 // Skipped, not sent, and its gift still waiting: what Restore would put back in the list.
-// READY with skipped_at reversed, so the two can never disagree about a draft.
+// An open draft (of any date) with skipped_at reversed, so the two can never disagree about a draft.
 const SKIPPED = (t = "td", g = "g", d = "d") =>
-  `(${t}.skipped_at IS NOT NULL AND ${TB.READY(t, g, d).replace(`${t}.skipped_at IS NULL`, "TRUE")})`;
+  `(${t}.skipped_at IS NOT NULL AND ${TB.OPEN_DRAFT(t, g, d).replace(`${t}.skipped_at IS NULL`, "TRUE")})`;
 
 async function skippedList(query, orgId) {
   const rows = await query(
@@ -47,14 +47,15 @@ async function recentRows(query, orgId, userId) {
        JOIN gifts g ON g.id = td.gift_id AND g.org_id = td.org_id
        JOIN donors d ON d.erased_at IS NULL AND d.id = td.donor_id AND d.org_id = td.org_id
       WHERE td.org_id = ? AND td.skipped_by = ? AND td.skipped_at > NOW() - INTERVAL '${LIST_DAYS} days'
-        AND ${SKIPPED("td", "g", "d")}
+        AND ${SKIPPED("td", "g", "d")} AND COALESCE(td.sent_batch_id, '') NOT LIKE '${require("./beforeSteward").PREFIX}\\_%'   -- FIX-63: a Clear is one row of its own (beforeSteward.js); a Mark sent since undone keeps its own tag
       ORDER BY td.skipped_at DESC LIMIT 20`, [orgId, userId]);
-  return rows.map(r => ({
+  const cleared = await require("./beforeSteward").recentRows(query, orgId, userId);   // FIX-63 item 5: old thank-yous cleared, one row a Clear
+  return cleared.concat(rows.map(r => ({
     id: "tys:" + r.id, kind: "thank_you_skipped", at: r.skipped_at,
     sentence: `Skipped the ${usd(storedCentsOr0(r.amount))} thank-you to ${r.donor_name || "a donor"} for ${dayWords(r.gift_date)}.`,
     until: new Date(new Date(r.skipped_at).getTime() + LIST_DAYS * 864e5).toISOString(), undoLabel: "Bring back",
     undo: { method: "POST", path: `/thank-yous/${encodeURIComponent(r.id)}/unskip`, body: {} },
-  }));
+  })));
 }
 
 // The skip stamp, one SQL fragment for every door that skips a draft.
