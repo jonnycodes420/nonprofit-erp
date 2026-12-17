@@ -374,6 +374,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/taskDue.js": "which tasks are due or overdue",
   "shared/numbers/thankBacklog.js": "the gifts waiting to be thanked, as a list",
   "shared/numbers/thankDue.js": "when a thank-you is due",
+  "shared/numbers/thankWindow.js": "the words for which gifts a count of waiting thank-yous covers",
   "shared/numbers/thanks.js": "which gifts are thanked, and which wait",
   "shared/numbers/topDonors.js": "top donors by lifetime giving",
   "shared/numbers/trash.js": "who is in the Trash",

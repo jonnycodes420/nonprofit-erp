@@ -31,3 +31,10 @@ register("recurring.failed", async ({ q, orgId, ...w }) => {
     ...tries.map(s => ({ personId: s.donor_id, sourceId: s.id, date: s.date, at: s.declined_at, facts: { cents: toCents(s.amount), date: s.date, monthly: !!s.declined_plan_id, planId: s.declined_plan_id || null }, ref: open(s.declined_plan_id, s.donor_id, s.listed ? s.id : null) })),
   ];
 });
+
+// FIX-64 item 5: a pledge an imported gift kept points at that gift (fulfilled_gift_id). It lets go when the gift goes.
+require("../core/giftsGone").register({
+  kind: "pledges",
+  pointing: async (q, orgId, ids) => (await q("SELECT id FROM pledges WHERE org_id=? AND fulfilled_gift_id = ANY(?::text[])", [orgId, ids])).map(p => p.id),
+  letGo: (x, orgId, ids) => x("UPDATE pledges SET fulfilled_gift_id=NULL, updated_at=NOW() WHERE org_id=$1 AND fulfilled_gift_id = ANY($2::text[])", [orgId, ids]),
+});
