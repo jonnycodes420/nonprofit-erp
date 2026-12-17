@@ -397,7 +397,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
   const setPref = patch => setPrefs(p => { const n = { ...p, ...patch }; saveTimelinePrefs(n); return n; });
   const setFilter = f => setPrefs(p => ({ ...p, filter: f }));   // this record only (POLISH-1)
   const [openId, setOpenId] = useState(null);
-  const [limit, setLimit] = useState(lately || (/^#shift-/.test(window.location.hash) ? 500 : 12));   // SIGNALS-1: a link to a shift finds it however far back
+  const [limit, setLimit] = useState(lately || (/^#(shift|item)-/.test(window.location.hash) ? 500 : 12));   // SIGNALS-1: a link to a shift or a logged line finds it however far back
   const [tickSaid, setTickSaid] = useState({});   // FLOWS-17: what the server said about a tick, by task
   const taskSheet = useProfileTaskSheet({ isReadOnly: !canWrite, onTaskOutcome });   // EDIT-1: the Tasks page's own sheet
   if (!rel) return null;
@@ -604,7 +604,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
             {canWrite && isOpen && <AttachButton interactionId={lg.id}/>}
           </div>) : null;
         const card = (
-          <div key={it.id} className="tl-card" id={it.kind === "gift" && !it.g.matched ? `gift-${it.g.id}` : it.kind === "service" ? `shift-${it.v.id}` : undefined} role="button" tabIndex={0} aria-expanded={isOpen} data-kind={it.kind}
+          <div key={it.id} className="tl-card" id={it.kind === "gift" && !it.g.matched ? `gift-${it.g.id}` : it.kind === "service" ? `shift-${it.v.id}` : it.logged && it.logged.id ? `item-${it.logged.id}` : undefined} role="button" tabIndex={0} aria-expanded={isOpen} data-kind={it.kind}
             data-task-id={it.kind === "task" ? it.task.id : undefined} data-task-state={it.kind === "task" ? taskRowOf(it.task).state : undefined}
             onClick={() => setOpenId(isOpen ? null : it.id)} onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenId(isOpen ? null : it.id); } }}
             style={{ background: T.white, borderRadius: 16, padding: "22px 26px", display: "grid", gridTemplateColumns: "44px minmax(0, 1fr) auto", gap: 18, alignItems: "start", cursor: "pointer" }}>

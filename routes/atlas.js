@@ -791,7 +791,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
       case "top100": await log(await require("../server/majorGifts/top100Atlas").answer({ req, query, step: st, today, top100Rows: require("../server/majorGifts/top100").top100Rows })); break;   // TOP100-1
       case "about": {
         // ATLAS-3: what Steward knows about them, not only their numbers.
-        const pa = await (st.news ? require("../server/atlas/whatsNew").answer : AN.personAnswer)({ query, orgId, donorId: id, today });   // SIGNALS-1: "what's new with ..."
+        const pa = await (st.news ? require("../server/atlas/whatsNew").answer : AN.personAnswer)({ query, orgId, donorId: id, name: nm(id), today });   // SIGNALS-1: "what's new with ..."
         const aid = await log({ kind: "answer", state: "done", line: pa ? pa.spoke : `I couldn't read ${nm(id)}'s record just now.`, ...person(id) });
         if (pa) await saveAnswer(orgId, m.id, aid, { type: "person", ...pa });
         break;

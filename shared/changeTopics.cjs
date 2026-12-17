@@ -28,6 +28,7 @@ const RULES = [
   [/^(events?|event_|auction|attendee|guest|ticket|table_)/, ["event", "person"]],
   [/^(tasks|note_reminders|call_snoozes|cultivation_|care_|journey_|sequence_enrollments|sequences|plan_steps|moves)$|^(cultivation_|care_|journey_)/, ["task", "person"]],
   [/^(group_|groups$|audiences|segments)/, ["group", "person"]],
+  [/^person_signals$/, ["person"]],   // SIGNALS-1: what their timeline says; the row it came from is heard through its own table
   [/^volunteer_notes$/, ["note", "volunteer", "person"]],   // LIVE-2 item 3: a note from the Volunteers hub is a note
   [/^(volunteer|shift|hours)/, ["volunteer", "person"]],
   [/^(funds|fin_funds|fund_merges|campaign_merges|financials|budgets|annual_fund_goals|fundraising_goals|campaigns|appeals|campaign_recipients|impact_metrics|impact_updates)$/, ["fund", "totals"]],

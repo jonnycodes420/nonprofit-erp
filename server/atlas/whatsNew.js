@@ -36,9 +36,8 @@ async function lines(orgId, donorId, today, { days = DAYS } = {}) {
 }
 
 // The same shape personAnswer gives, so the answer is saved, followed up and drawn as a person's answer is.
-async function answer({ query, orgId, donorId, today }) {
-  const [d] = await query("SELECT id, name FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL", [donorId, orgId]);
-  if (!d) return null;
+async function answer({ orgId, donorId, name, today }) {
+  const d = { name };   // the person the resolver just found
   const all = await lines(orgId, donorId, today), shown = all.slice(0, SHOWN), left = all.length - shown.length;
   const spoke = all.length
     ? `${all.length === 1 ? "One thing" : `${all.length} things`} new with ${d.name} in the last ${DAYS} days${left ? `; here are the newest ${SHOWN}` : ""}.`
