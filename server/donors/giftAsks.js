@@ -9,8 +9,8 @@
 //
 // So the two questions are asked here, once, by every door a person types a gift into, before anything else can refuse
 // the gift and before anything is written:
-//   far outside   shared/numbers/giftOutlier.js: at least 10 times the org's largest gift once the org holds 10 or
-//                 more (ORG_TIMES, ORG_PATTERN), or 100 times the person's usual gift and 10 times the org's largest.
+//   far outside   shared/numbers/giftOutlier.js: at or above the org's line: 10 times its usual large gift once
+//                 it holds 10 or more (ORG_TIMES, ORG_PATTERN), the amount set in Settings, or $50,000.
 //                 Answered by confirmFarOutside.
 //   on file       server/donors/giftOnFile.js: the same person, cents and date as a gift of theirs already on file.
 //                 Answered by confirmOnFile. Needs a date and someone on file; a new person has nothing on file.

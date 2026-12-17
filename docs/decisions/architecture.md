@@ -259,7 +259,7 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   data that is the same everywhere are fine. The two general per-request ceilings stay in memory on
   purpose and each replica takes `1/WEB_REPLICAS` of them. (SCALE-1)
 - **Every model call is counted against the org's daily AI budget** in `aiClient.requireAi`
-  (`AI_DAILY_CALLS_PER_ORG`, default 500). Past it the call is refused like AI off (`ai_budget`, 429),
+  (`AI_DAILY_CALLS_PER_ORG`, default 2,000; `server/org/aiBudget.js`, FIX-63). Past it the call is refused like AI off (`ai_budget`, 429),
   so the route's non-AI path answers. (SCALE-1)
 - **When to add a web replica or a bigger worker is the Capacity card on /ops** (`server/perf/capacity.js`,
   one `capacity_samples` row per process every five minutes). Do the steps in `docs/needs-jonathan/SCALE-3.md`

@@ -1115,7 +1115,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // only when it has something in it, so a single row has nothing under it.
   const TY_WORDS=["no","one","two","three","four","five","six","seven","eight","nine"];
   const tyFooter=!!thankYous&&(thankYous.drafts.length>6||thankYous.allOpened||!!tyErr);
-  const thankYouSection=HL.thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyOpen, tyOpenDraft, tyShowAll });
+  const thankYouSection=HL.thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyOpen, tyOpenDraft, tyReload:loadThankYous, tyShowAll });
 
   // BUILD-83 Part 3.1 — Drift is its own section, third, after the monthly donors.
 

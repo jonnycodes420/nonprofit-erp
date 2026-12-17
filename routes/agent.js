@@ -124,7 +124,7 @@ app.post("/ai/draft-email", requireAuth, checkWriteAccess, wrap(async (req, res)
     text = msg.stop_reason && msg.stop_reason !== "end_turn" ? "" : ((msg.content || []).find(x => x.type === "text") || {}).text || "";
   } catch (e) {
     recordAiFallback(req.user.orgId, "draft_email", e);
-    if (e && e.code === "ai_off") return res.json({ ...tpl, source: "template", aiOff: true, whyNot: W.whyNot(e.reason, { isAdmin: W.isAdminReq(req) }), reasons: ["AI is turned off for your organization."] });
+    if (e && e.code === "ai_off") return res.json({ ...tpl, source: "template", aiOff: true, whyNot: W.whyNot(e.reason, { isAdmin: W.isAdminReq(req), said: e.message }), reasons: ["AI is turned off for your organization."] });
     return res.json({ ...tpl, source: "template", reasons: ["The draft could not be written just now."] });
   }
   const lines = text.split("\n");
@@ -2524,9 +2524,9 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
   }
   const ty = await query(
     `SELECT t.id, t.donor_id, t.body, t.created_at, d.name, d.kind, d.funder_type
-       FROM thank_you_drafts t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-      WHERE t.org_id=? AND t.sent_at IS NULL AND t.skipped_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
-      ORDER BY t.created_at ASC LIMIT 200`, [orgId]);
+       FROM thank_you_drafts t ${require("../shared/numbers/thankBacklog").OF_DRAFT("t", "g", "d")}
+      WHERE t.org_id=? AND d.erased_at IS NULL AND ${require("../shared/numbers/thankBacklog").READY("t", "g", "d")}   -- FIX-63: the one rule for a ready draft
+      ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC LIMIT 200`, [orgId, await require("./crm").reportHooks.thanksSince(orgId)]);
   for (const t of ty) items.push({ kind: "thank_you", id: t.id, createdAt: t.created_at, donorId: t.donor_id,
     title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(t.body) });
   const tn = await query(

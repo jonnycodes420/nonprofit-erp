@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1948 routes · 294 screens · 0 Two sources rows
+1951 routes · 296 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -191,7 +191,7 @@ None.
 | `POST /agent/preview` | `routes/agent.js` | the handler itself |
 | `POST /agent/resume-all` | `routes/agent.js` | the handler itself |
 | `GET /agent/runs/:id` | `routes/agent.js` | the handler itself |
-| `GET /agent/waiting` | `routes/agent.js` | `server/drafts/render.js` renderDrafts()<br>→ `shared/numbers/draftRender.js`, `shared/numbers/index.js` |
+| `GET /agent/waiting` | `routes/agent.js` | `server/drafts/render.js` renderDrafts()<br>`shared/numbers/thankBacklog.js` OF_DRAFT(), READY()<br>→ `shared/numbers/draftRender.js`, `shared/numbers/index.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /agent/waiting/:kind/:id/approve` | `routes/agent.js` | the handler itself |
 | `POST /agent/waiting/:kind/:id/skip` | `routes/agent.js` | the handler itself |
 | `POST /agent/waiting/agent_draft/:id/reopen` | `routes/agent.js` | `shared/numbers/thanks.js`<br>→ `shared/numbers/giftCount.js` |
@@ -253,6 +253,7 @@ None.
 | `POST /atlas/actions/:id/undo` | `routes/atlas.js` | the handler itself |
 | `POST /atlas/actions/:id/yes` | `routes/atlas.js` | `server/atlas/cardToken.js`<br>`server/atlas/giftConfirm.js` readConfirm(), sheet()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js` |
 | `GET /atlas/activity` | `routes/atlas.js` | `server/atlas/bellUndo.js` withUndo()<br>`server/atlas/erasedQuestions.js` dropErasedLines()<br>`server/atlas/giftConfirm.js` foldLines()<br>`server/atlas/waiting.js` openQuestions()<br>`server/mail/emailTogether.js` openMentions()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js`, `shared/numbers/giftPerson.js` |
+| `GET /atlas/agent/budget` | `server/atlas/agent/settingsRoutes.js` | `server/org/aiBudget.js` budget() |
 | `POST /atlas/agent/setting` | `server/atlas/agent/settingsRoutes.js` | `server/org/atlasAgent.js` agentSetting(), setAgent() |
 | `GET /atlas/agent/terms` | `server/atlas/agent/settingsRoutes.js` | `server/org/atlasAgent.js` agentSetting() |
 | `GET /atlas/conversation` | `server/atlas/conversation.js` | the handler itself |
@@ -456,7 +457,7 @@ None.
 | `GET /data-health/addresses` | `routes/dataHealth.js` | the handler itself |
 | `POST /data-health/addresses/apply` | `routes/dataHealth.js` | `server/dataHealth/dataHealth.js` tidyAddress() |
 | `POST /data-health/addresses/dismiss` | `routes/dataHealth.js` | `server/dataHealth/dataHealth.js` oneLine(), tidyAddress() |
-| `POST /data-health/bulk-merge` | `routes/dataHealth.js` | the handler itself |
+| `POST /data-health/bulk-merge` | `routes/dataHealth.js` | `server/dataHealth/mergeGifts.js` auditOf()<br>→ `shared/numbers/giftText.js`, `shared/numbers/sameGifts.js` |
 | `GET /data-health/bulk-preview` | `routes/dataHealth.js` | the handler itself |
 | `GET /data-health/businesses` | `routes/dataHealth.js` | the handler itself |
 | `POST /data-health/businesses/dismiss` | `routes/dataHealth.js` | `server/dataHealth/dataHealth.js` pairKey() |
@@ -470,11 +471,11 @@ None.
 | `POST /data-health/emails/dismiss` | `routes/dataHealth.js` | the handler itself |
 | `POST /data-health/emails/fix` | `routes/dataHealth.js` | `server/dataHealth/dataHealth.js` isValidEmail() |
 | `GET /data-health/event-pairs` | `routes/dataHealth.js` | the handler itself |
-| `POST /data-health/event-pairs/answer` | `routes/dataHealth.js` | `server/dataHealth/dataHealth.js` pairKey() |
+| `POST /data-health/event-pairs/answer` | `routes/dataHealth.js` | `server/dataHealth/dataHealth.js` pairKey()<br>`server/dataHealth/mergeGifts.js` auditMerge()<br>→ `shared/numbers/giftText.js`, `shared/numbers/sameGifts.js` |
 | `GET /data-health/families` | `routes/dataHealth.js` | the handler itself |
 | `POST /data-health/families/dismiss` | `routes/dataHealth.js` | `server/dataHealth/dataHealth.js` pairKey() |
 | `GET /data-health/identical-gifts` | `routes/dataHealth.js` | `server/dataHealth/integrity.js` identicalGiftRows()<br>→ `shared/numbers/everyone.js`, `shared/numbers/money.js` |
-| `POST /data-health/merge` | `routes/dataHealth.js` | the handler itself |
+| `POST /data-health/merge` | `routes/dataHealth.js` | `server/dataHealth/mergeGifts.js` auditMerge()<br>→ `shared/numbers/giftText.js`, `shared/numbers/sameGifts.js` |
 | `GET /data-health/merges` | `routes/dataHealth.js` | the handler itself |
 | `POST /data-health/merges/:id/undo` | `routes/dataHealth.js` | the handler itself |
 | `GET /data-health/names` | `routes/dataHealth.js` | the handler itself |
@@ -497,7 +498,7 @@ None.
 | `POST /data-health/run` | `routes/dataHealth.js` | the handler itself |
 | `GET /data-health/shared-emails` | `routes/dataHealth.js` | `server/dataHealth/integrity.js` sharedEmailRows()<br>→ `shared/numbers/everyone.js`, `shared/numbers/money.js` |
 | `GET /data-health/suggestions` | `server/dataHealth/suggestionRoutes.js` | `server/dataHealth/suggestions.js` countsOf(), isKind(), sentenceOf() |
-| `POST /data-health/suggestions/accept` | `server/dataHealth/suggestionRoutes.js` | `server/dataHealth/suggestions.js` cleanEdit(), isKind()<br>`server/effects/afterChange.js` afterChange()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js` |
+| `POST /data-health/suggestions/accept` | `server/dataHealth/suggestionRoutes.js` | `server/dataHealth/mergeGifts.js` auditOf()<br>`server/dataHealth/suggestions.js` cleanEdit(), isKind()<br>`server/effects/afterChange.js` afterChange()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/giftText.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js`, `shared/numbers/sameGifts.js` |
 | `POST /data-health/suggestions/dismiss` | `server/dataHealth/suggestionRoutes.js` | `server/dataHealth/dataHealth.js` pairKey()<br>`server/dataHealth/suggestions.js` isKind() |
 | `POST /data-health/suggestions/undo` | `server/dataHealth/suggestionRoutes.js` | the handler itself |
 | `GET /data-health/unreachable` | `routes/dataHealth.js` | the handler itself |
@@ -602,7 +603,7 @@ None.
 | `GET /donors/export/csv` | `server/donors/records.js` | `server/auth/exportGuard.js` largeExportRefused()<br>`server/auth/orgUsers.js` orgUser(), refuse()<br>`server/donors/customFields.js` loadDefs()<br>`server/donors/donorTags.js` visibleTags()<br>`server/donors/householdExport.js` shape()<br>`server/figures/engine.js` orgTz()<br>`server/wealth/access.js` maySee()<br>`server/wealth/prospect.js` latestScreening(), rtg()<br>`shared/mailingAddress.js` mailingAddress()<br>`shared/numbers/exportFooting.js`<br>`shared/numbers/giftCount.js` DONOR_GIFT_COUNT()<br>`shared/numbers/lifetime.js` lifetimeCents()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/householdGiving.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/thanks.js` |
 | `GET /donors/list-pins` | `server/donors/listPins.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `PUT /donors/list-pins` | `server/donors/listPins.js` | the handler itself |
-| `POST /donors/merge` | `server/donors/records.js` | `routes/dataHealth.js` mergePeople()<br>`server/dataHealth/dataHealth.js`<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/giftPerson.js`, `shared/numbers/money.js`, `shared/numbers/sameGifts.js` |
+| `POST /donors/merge` | `server/donors/records.js` | `routes/dataHealth.js` mergePeople()<br>`server/dataHealth/dataHealth.js`<br>`server/dataHealth/mergeGifts.js` auditMerge()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/giftPerson.js`, `shared/numbers/giftText.js`, `shared/numbers/money.js`, `shared/numbers/sameGifts.js` |
 | `POST /donors/purge-trash` | `server/donors/records.js` | `server/donors/trashList.js` purgeRows()<br>→ `shared/numbers/everyoneBreakdown.js`, `shared/numbers/trash.js` |
 | `GET /donors/purge-trash/preview` | `server/donors/records.js` | the handler itself |
 | `GET /donors/stage-counts` | `server/donors/routes.js` | `server/auth/portfolio.js` visibleSql()<br>`shared/numbers/pipeline.js` funnelCounts()<br>→ `shared/numbers/orgTime.js` |
@@ -622,7 +623,7 @@ None.
 | `POST /gifts/:id/receipt` | `server/donors/gifts.js` | `server/money/cents.js`<br>`server/receipts/receiptParts.js`<br>→ `shared/numbers/amount.js` |
 | `POST /gifts/:id/refund` | `server/donors/refunds.js` | `server/donors/refundCore.js` writeRefund()<br>`server/figures/engine.js` orgTz()<br>`server/money/cents.js` parseMoneyOrThrow()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /gifts/:id/refunds` | `server/donors/refunds.js` | the handler itself |
-| `POST /gifts/:id/restore` | `server/donors/giftDeleteUndo.js` | `server/donors/giftSignals.js` changed()<br>`server/effects/afterChange.js` afterChange()<br>`server/effects/writeEffects.js` finish(), onClient()<br>`server/thanks/thankPair.js` restoreAfterDelete()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/giftText.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/refunds.js`, `shared/numbers/rhythm.js`, `shared/numbers/thanks.js` |
+| `POST /gifts/:id/restore` | `server/donors/giftDeleteUndo.js` | `server/effects/afterChange.js` afterChange()<br>`server/effects/writeEffects.js` finish(), onClient()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js` |
 | `POST /gifts/new-person` | `server/donors/quickAdd.js` | `server/donors/addPerson.js` addPerson()<br>`server/donors/giftAttribution.js` checkAttribution()<br>`server/donors/gifts.js` body()<br>→ `shared/numbers/fundLines.js`, `shared/numbers/giftOutlier.js`, `shared/numbers/giftPerson.js`, `shared/numbers/money.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js` |
 | `POST /giving-pages/:id/fundraisers` | `server/donors/people.js` | `server/donors/timelineLine.js` timelineLine()<br>`server/give/p2pCampaign.js`<br>`server/shared/publicUrl.js` publicAppUrl()<br>→ `shared/numbers/orgTime.js` |
 | `GET /giving-pages/:id/membership-data` | `server/donors/people.js` | `server/memberships/membershipPage.js` memberCount()<br>→ `shared/numbers/memberRows.js` |
@@ -1766,14 +1767,16 @@ None.
 | `POST /milestone-drafts/:id/reviewed` | `server/outreach/thanks.js` | the handler itself |
 | `POST /milestone-drafts/:id/send` | `server/outreach/thanks.js` | the handler itself |
 | `POST /milestone-drafts/send-reviewed` | `server/outreach/thanks.js` | `server/mail/sendPlan.js` PLAN_REQUIRED() |
-| `GET /thank-yous` | `server/outreach/thanks.js` | `server/donors/refundDraft.js` linesFor()<br>`shared/numbers/defaultFund.js` defaultFundId()<br>`shared/numbers/giftText.js` restateGift()<br>`shared/numbers/orgTime.js` formatCivil()<br>`shared/numbers/refunds.js` NET_AMOUNT()<br>`shared/numbers/thankBacklog.js` READY(), backlog(), backlogWords()<br>→ `shared/numbers/giftPerson.js`, `shared/numbers/money.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `GET /thank-yous` | `server/outreach/thanks.js` | `server/donors/refundDraft.js` linesFor()<br>`server/outreach/beforeSteward.js` LABEL()<br>`shared/numbers/defaultFund.js` defaultFundId()<br>`shared/numbers/giftText.js` restateGift()<br>`shared/numbers/orgTime.js` formatCivil()<br>`shared/numbers/refunds.js` NET_AMOUNT()<br>`shared/numbers/thankBacklog.js` OPEN_DRAFT(), backlog(), backlogWords()<br>→ `shared/numbers/giftPerson.js`, `shared/numbers/money.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /thank-yous/:id/opened` | `server/outreach/thanks.js` | the handler itself |
 | `POST /thank-yous/:id/sent` | `server/outreach/thanks.js` | `server/donors/giftSignals.js` thanked()<br>`server/figures/engine.js` orgTz()<br>`server/outreach/draftGifts.js` giftIdsOf()<br>`server/outreach/thankYouBatch.js` auditWords()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /thank-yous/:id/skip` | `server/outreach/thanks.js` | `server/outreach/skippedThanks.js`<br>→ `shared/numbers/thankBacklog.js` |
 | `POST /thank-yous/:id/unsent` | `server/outreach/thanks.js` | `server/outreach/thankYouUnsend.js` |
 | `POST /thank-yous/:id/unskip` | `server/outreach/thanks.js` | the handler itself |
 | `POST /thank-yous/batches/:id/unsend` | `server/outreach/thanks.js` | `server/outreach/thankYouBatch.js` unsendBatch()<br>`server/outreach/thankYouUnsend.js`<br>→ `shared/numbers/giftPerson.js` |
-| `POST /thank-yous/mark-all-sent` | `server/outreach/thanks.js` | `server/donors/giftSignals.js` thanked()<br>`server/figures/engine.js` orgTz()<br>`server/outreach/draftGifts.js` giftIdsOf()<br>`server/outreach/thankYouBatch.js` auditWords(), batchSentence()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `POST /thank-yous/before/:id/restore` | `server/outreach/thanks.js` | `server/outreach/beforeSteward.js` restore()<br>→ `shared/numbers/thankBacklog.js` |
+| `POST /thank-yous/before/clear` | `server/outreach/thanks.js` | `server/outreach/beforeSteward.js` clear()<br>→ `shared/numbers/thankBacklog.js` |
+| `POST /thank-yous/mark-all-sent` | `server/outreach/thanks.js` | `server/donors/giftSignals.js` thanked()<br>`server/figures/engine.js` orgTz()<br>`server/outreach/draftGifts.js` giftIdsOf()<br>`server/outreach/thankYouBatch.js` auditWords(), batchSentence()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/thankBacklog.js` OF_DRAFT(), READY()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /thank-yous/skipped` | `server/outreach/thanks.js` | `server/outreach/skippedThanks.js` skippedList()<br>→ `shared/numbers/thankBacklog.js` |
 | `GET /tribute-notices` | `server/outreach/thanks.js` | the handler itself |
 | `POST /tribute-notices/:id/sent` | `server/outreach/thanks.js` | the handler itself |
@@ -2352,6 +2355,7 @@ None.
 | `client/src/components/ApiKeysPanel.jsx` | `DELETE /api-keys/:id`, `GET /api-keys/scopes`, `GET /api-keys`, `POST /api-keys` |
 | `client/src/components/AskPanel.jsx` | `DELETE /ask/pins/:id`, `GET /ask/pins`, `GET /ask/suggestions`, `GET /saved-dashboards`, `POST /ask/pins`, `POST /ask/save-to-dashboard`, `POST /ask`, `POST /donors/:id/threads`, `POST /saved-dashboards` |
 | `client/src/components/atlas/AtlasAnswer.jsx` | `POST /atlas/actions/:id/group` |
+| `client/src/components/atlas/BudgetLine.jsx` | `GET /atlas/agent/budget` |
 | `client/src/components/atlas/GiftConfirm.jsx` | `GET /atlas/actions/:id/confirm` |
 | `client/src/components/AtlasNote.jsx` | `GET /atlas/:id`, `GET /atlas/activity`, `GET /atlas/notes`, `POST /atlas/notes/seen` |
 | `client/src/components/AtlasSettings.jsx` | `GET /agent/instructions`, `GET /atlas/:id`, `GET /atlas/agent/terms`, `GET /atlas/status`, `POST /agent/instructions`, `POST /atlas/agent/setting` |
@@ -2424,6 +2428,7 @@ None.
 | `client/src/components/finance/TxnSplit.jsx` | `GET /finance/funds-detail` |
 | `client/src/components/FunderPanel.jsx` | `GET /funders/:donorId/documents`, `GET /funders/:donorId/grants`, `POST /funders/:donorId/grants`, `PUT /funders/:donorId` |
 | `client/src/components/Fundraising.jsx` | `DELETE /campaigns/:id`, `GET /acknowledgments/backlog`, `GET /acknowledgments/templates`, `GET /campaigns/:id/plan`, `GET /campaigns/:id`, `GET /capture/count`, `GET /dashboard/home`, `GET /fundraising/campaigns`, `GET /giving-page-templates`, `GET /giving-pages`, `GET /imports`, `POST /acknowledgments/letters/preview`, `POST /acknowledgments/mark`, `POST /acknowledgments/templates`, `POST /campaigns/from-template`, `POST /fundraising/campaigns`, `POST /giving-pages`, `POST /imports`, `PUT /acknowledgments/settings`, `PUT /campaigns/:id/match`, `PUT /campaigns/:id`, `PUT /fundraising/campaigns/:id` |
+| `client/src/components/fundraising/BeforeSteward.jsx` | `POST /thank-yous/before/clear` |
 | `client/src/components/fundraising/SkippedThanks.jsx` | `GET /thank-yous/skipped`, `POST /thank-yous/:id/unskip` |
 | `client/src/components/fundraising/ThankClock.jsx` | `GET /thank-yous/clock` |
 | `client/src/components/gifts/AttributionField.jsx` | `GET /gift-attribution/:kind` |

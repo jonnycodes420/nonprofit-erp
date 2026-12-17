@@ -27,6 +27,7 @@ const FACETS = [
   { key: "thanks", label: "Thank-yous waiting", re: /\bthank(?:-| )?yous?\b|\bunthanked\b|\backnowledg\w*|\bthanks? (?:waiting|owed|due|to (?:send|write))\b/ },
   { key: "recurring", label: "Recurring", re: /\brecurring\b|\bmonthly (?:gifts?|givers?|donors?|revenue|plans?)\b|\bsustainers?\b|\bmrr\b/ },
   { key: "lapsed", label: "Lapsed (LYBUNT)", re: /\blapsed\b|\blybunt\b|\bstopped giving\b/ },
+  { key: "retention", label: "Retention", re: /\bretention\b/ },   // FIX-63 item 3: "give me a retention briefing"
   { key: "goal", label: "Goal", re: /\bgoal\b|\btarget\b/ },
   { key: "call", label: "Who to call first", re: /\bwho (?:to|should i|do i) call\b|\bcall first\b|\bcalls? to make\b/ },
   { key: "year_end", label: "Year-end so far", re: /\byear[\s-]?end\b(?![^,;]*\b(?:goal|target|receipts?|statements?|letters?)\b)/ },   // ATLAS-19 item 3

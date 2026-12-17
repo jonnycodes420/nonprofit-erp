@@ -766,7 +766,7 @@ app.post("/email-templates/:id/draft-ai", requireAuth, checkWriteAccess, wrap(as
       sentence: "Steward proposed these words from your organization's own details and the template as it stands. Read each one; nothing changes until you apply it and press Save." });
   } catch (e) {
     console.warn("[email-template draft-ai] fell back to the template:", e.message);
-    if (e && e.code === "ai_off") { const W = require("../server/ai/whyNot"); const wn = W.whyNot(e.reason, { isAdmin: W.isAdminReq(req) }); return templateAnswer(wn.sentence, wn); }
+    if (e && e.code === "ai_off") { const W = require("../server/ai/whyNot"); const wn = W.whyNot(e.reason, { isAdmin: W.isAdminReq(req), said: e.message }); return templateAnswer(wn.sentence, wn); }
     { recordAiFallback(req.user.orgId, "email_template.draft_ai", "Drafting could not be reached just now."); return templateAnswer("Drafting could not be reached just now."); };
   }
 }));

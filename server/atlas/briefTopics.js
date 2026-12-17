@@ -16,10 +16,11 @@
 const TOPICS = [
   { re: /^(?:our |the |my )?(?:lapsed|lapsing|lybunt)(?: (?:donors?|supporters|givers|people|members of our donor base))?$|^(?:our |the )?(?:donors?|people|supporters) who(?:'ve| have)? (?:lapsed|stopped giving)$/, facets: ["lapsed", "lapsed_list", "lapsed_call"] },
   { re: /^(?:our |the |my )?major (?:donors?|givers|supporters|gifts?(?: donors| program)?)$/, facets: ["major", "major_asks"] },
+  { re: /^(?:our |the |my )?(?:donor |overall )?retention(?: rate| figures?| numbers?)?(?: .*)?$/, facets: ["retention", "lapsed", "lapsed_call"] },   // FIX-63 item 3
   { re: /^(?:our |the |my )?(?:memberships?|members|membership program)$/, facets: ["members", "members_next"] },
 ];
 
-const LABEL = { lapsed_list: "Lapsed 12+ months", lapsed_call: "Who to call first", major: "Major donors", major_asks: "Open asks", members: "Memberships", members_next: "Next to run out" };
+const LABEL = { retention: "Retention",  lapsed_list: "Lapsed 12+ months", lapsed_call: "Who to call first", major: "Major donors", major_asks: "Open asks", members: "Memberships", members_next: "Next to run out" };
 const first = s => { const m = /^(.+?[.!?])(?:\s|$)/.exec(String(s || "")); return (m ? m[1] : String(s || "")).trim(); };
 const usd = c => require("../money/cents").formatCentsPlain(Math.round(Number(c) || 0));
 
@@ -29,6 +30,10 @@ async function facetLine(key, { get, query, orgId }) {
   const label = LABEL[key];
   if (!label) return null;
   const cant = { label, line: `${label}: I can't read that one here just now; ask it on its own.`, cant: true };
+  if (key === "retention") {   // FIX-63 item 3: the Home and Reports figure, this year against last
+    const o = await require("./retentionAsk").run({ kind: "retention", why: true }, { get, query, orgId });
+    return o && o.answer ? { label, line: o.line, link: o.link, answer: o.answer } : cant;
+  }
   if (key === "lapsed_list") {
     const o = await require("./populations").populationAnswer("lapsed", { get, query, orgId });
     return o && o.line ? { label, line: `${label}: ${first(o.line)} No gift in the last 12 months, the Donors list's Lapsed filter.`, link: { tab: "people" } } : cant;

@@ -33,6 +33,10 @@ const {
   wrap, writeAuditLog,
 } = ctx;
 
+// FIX-63 item 2: an ask as it was typed ("124.50", "$1,240"), to the cent, by the one amount reader; nothing typed is 0.
+// bodyCheck has already refused what can't be read.
+const askDollars = v => toDollars(require("../../shared/numbers/amount").readAmount(v).cents || 0);
+
 // ── Grants ─────────────────────────────────────────────────────────────────
 // Optional ?search= (lower LIKE on funder/program) + ?limit= for the top-bar
 // global search; no params → unchanged full list (plain array either way).
@@ -112,7 +116,7 @@ app.post("/grants", requireAuth, checkWriteAccess, require("../forms/refuse").bo
   const isAwarded = false;
   await run(
     "INSERT INTO grants (id,org_id,funder,funder_donor_id,program,amount,status,deadline,report_due,officer,notes,campaign_id,awarded_at,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-    [id, req.user.orgId, funder, fl.donorId, program || "", amount || 0,
+    [id, req.user.orgId, funder, fl.donorId, program || "", askDollars(amount),
      status || "prospecting", deadline || "", reportDue || "", officer || "", notes || "",
      campaignId, isAwarded ? new Date().toISOString() : null, actor(req).id, actor(req).name]
   );
@@ -193,7 +197,7 @@ app.put("/grants/:id", requireAuth, checkWriteAccess, require("../forms/refuse")
     // GIFTS-1: Received is not typed any more. It is the payments recorded on
     // the award (Record a payment received); the old typed column is kept as
     // it was, for scripts/ops/gifts1-grant-received.js to reconcile.
-    [funder, program || "", amount || 0, status, deadline || "",
+    [funder, program || "", askDollars(amount), status, deadline || "",
      reportDue || "", officer || "", notes || "", description || "", requirements || "",
      newCampaignId, newAwardedAt,
      req.params.id, orgId]

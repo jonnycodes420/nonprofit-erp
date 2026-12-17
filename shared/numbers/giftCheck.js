@@ -1,12 +1,12 @@
 // shared/numbers/giftCheck.js · HONEST-16 item 1. A GIFT WHOSE AMOUNT NOBODY HAS CONFIRMED FEEDS NO ASK.
 //
 // Fleet, 16 Dec: a $999,999.99 test gift saved with no question "and immediately suggested a $1,499,000 ask". A gift
-// saved through "This is larger than any gift on file. Save anyway?" (giftOutlier.js) carries amount_asked_at, and until
+// saved through the question "Save anyway?" (giftOutlier.js) carries amount_asked_at, and until
 // a person presses "The amount is right" on the profile (amount_confirmed_at) it is UNCONFIRMED:
 //   · it is money: it is in every total, the ledger and the receipts, because somebody said to save it;
 //   · nobody in that person's household is asked for anything (mayAsk.js, the hold "check");
 //   · it is in no suggested ask (ask.js), no at-stake figure (atRisk.js, Insights) and no usual gift (Drift);
-//   · it is not "the largest gift on file" for the next question (giftOutlier.js), so one mistyped gift never
+//   · it does not feed the org's line for the next question (giftOutlier.js), so one mistyped gift never
 //     raises the line for the one after it.
 "use strict";
 

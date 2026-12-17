@@ -31,9 +31,16 @@ import { giftOnDate, giftListWords } from "../../../shared/draftNote";
 import { dismissDrafts, SelectBox } from "./DraftDismiss";   // COMMS-1 item 4
 import { offerUndo } from "./EditHistory";
 import { useLiveRead } from "../lib/liveRead";
+import { Figure } from "./Figure";
+import SUMS from "../../../shared/numbers/chosenSums.js";
+import { BeforeSteward } from "./fundraising/BeforeSteward";   // FIX-63 item 5: drafts for gifts from before Steward
 import { SkippedThanks } from "./fundraising/SkippedThanks";   // SAFE-4 item 1: Acknowledgments' Skipped list, with Restore
 // NUMBERS-10 item 4: a draft for one person's day of gifts names each one ("$1,000 and $25 on …").
-const giftsOnDate = d => giftOnDate(0, d.giftDate).replace(/^\$0/, giftListWords([d.amount, ...d.alsoGifts.map(a => a.amount)].map(a => Math.round(Number(a) * 100))));
+const giftsOnDate = d => {
+  const list = giftListWords([d.amount, ...d.alsoGifts.map(a => a.amount)].map(a => Math.round(Number(a) * 100)));
+  // FIX-63 item 4: after a merge one draft can thank for gifts of several days, so no one day is named.
+  return d.alsoGifts.some(a => a.date && a.date !== String(d.giftDate || "").slice(0, 10)) ? list : giftOnDate(0, d.giftDate).replace(/^\$0/, list);
+};
 
 export const THANK_YOUS_CHANGED = "steward:thank-yous-changed";
 const CAPTURE_CHANGED = "steward:capture-changed";
@@ -66,11 +73,15 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
   // NUMBERS-9 item 6: the gifts waiting to be thanked behind these drafts (shared/numbers/thankBacklog.js),
   // said only org-wide and only when the two counts differ.
   const [backlogLine, setBacklogLine] = useState(null);
+  const [old, setOld] = useState(null);
 
   const read = useLiveRead("comms.thank-yous", ["draft"],
-    () => apiFetch("/thank-yous").then(r => { if (!donorId) setBacklogLine((r && r.backlog && r.backlog.sentence) || null); return ((r && r.drafts) || []).filter(d => !donorId || d.donorId === donorId); }).catch(() => []),
+    () => apiFetch("/thank-yous").then(r => { if (!donorId) setBacklogLine((r && r.backlog && r.backlog.sentence) || null); const mine = d => !donorId || d.donorId === donorId;
+      setOld(r && r.before ? { ...r.before, drafts: r.before.drafts.filter(mine) } : null);
+      return ((r && r.drafts) || []).filter(mine); }).catch(() => []),
     [donorId]);
   const { reload } = read;
+  const oldRows = ((old && old.drafts) || []).filter(d => !gone.has(d.id));
   useEffect(() => {
     const on = () => reload();
     window.addEventListener(THANK_YOUS_CHANGED, on);
@@ -85,7 +96,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
   const landed = useRef(false);
   useEffect(() => {
     if (!highlightId || !rows || landed.current) return;
-    const d = rows.find(x => x.id === highlightId);
+    const d = [...rows, ...oldRows].find(x => x.id === highlightId);
     if (!d) return;
     landed.current = true;
     setOpen(d.id); markOpened(d);
@@ -125,12 +136,57 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
       .catch(e => { unhide(d.id); setErr(errorMessage(e, "That draft was not set aside.")); });
   };
 
+  const row = (d, i) => {
+    const isOpen = open === d.id, mail = mailtoFor(d), who = displayName(d.donorName);
+    return (
+      <div key={d.id} ref={el => { refs.current[d.id] = el; }} data-thank-you={d.id} data-testid="ty-draft-row" data-open={isOpen ? "1" : undefined}
+        style={{ padding: "12px 14px", borderTop: i ? "1px solid " + T.bg2 : "none", boxShadow: highlightId === d.id ? "inset 3px 0 0 " + T.gold : "none" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          {selection && selection.selecting && <SelectBox checked={selection.has("thank_you", d.id)} onChange={on => selection.toggle("thank_you", d.id, on)} label={`Select the thank-you to ${who}`} />}
+          {!donorId && <PersonMark id={d.donorId} name={d.donorName} size={28} />}
+          <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+              {!donorId && (
+                <DonorLink id={d.donorId} onOpen={onNavigate ? () => onNavigate("donors", { selectDonorId: d.donorId }) : undefined}
+                  style={{ background: "none", border: "none", padding: 0, font: "inherit", fontSize: 14, fontWeight: 700, color: T.ink, cursor: "pointer", textAlign: "left" }}>{who}</DonorLink>
+              )}
+              <span style={{ fontSize: 13, color: T.ink2, fontVariantNumeric: "tabular-nums" }}>
+                <RecordLink to={giftHref(d.donorId, d.giftId)} data-record-link="gift" title="Open the gift"
+                  onOpen={onNavigate ? () => onNavigate("donors", { selectDonorId: d.donorId, anchor: "gift-" + d.giftId }) : undefined}
+                  style={{ color: "inherit" }}>{(d.alsoGifts || []).length ? giftsOnDate(d) : giftOnDate(Math.round(Number(d.amount) * 100), d.giftDate)}</RecordLink>{(d.alsoGifts || []).length > 0 && <span data-testid="ty-draft-also">{`, ${(d.alsoGifts || []).length + 1} gifts on one thank-you`}</span>}{d.fundName ? ` · ${d.fundName}` : ""}
+              </span>
+            </div>
+            {d.amountNote && <div data-testid="ty-draft-amount-note" role="note" style={{ fontSize: 12.5, color: d.amountNoteKind === "changed" ? T.gold700 : T.ink3, fontWeight: d.amountNoteKind === "changed" ? 700 : 400, marginTop: 2 }}>{d.amountNote}</div>}{/* MONEY-2 item 3: seen without opening the draft */}
+            {!isOpen && <div data-testid="ty-draft-preview" style={{ fontSize: 12.5, color: T.ink3, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{firstLine(d.body)}</div>}
+          </div>
+          <button type="button" data-testid="ty-draft-open" aria-expanded={isOpen} onClick={() => toggle(d)} style={{ ...plain, flexShrink: 0 }}>
+            {isOpen ? "Close" : "Read the draft"}
+          </button>
+        </div>
+        {isOpen && (
+          <div style={{ marginTop: 10 }}>
+            <textarea readOnly value={d.body || ""} aria-label={`Thank-you for ${who}`} data-testid="ty-draft-body"
+              style={{ width: "100%", minHeight: 150, background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "10px 12px", color: T.ink, fontSize: 13, lineHeight: 1.55, fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
+            {!mail && <div data-testid="ty-draft-no-email" style={{ fontSize: 12.5, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8, marginTop: 6 }}>
+              There is no email address on file for {who}. Copy the words and send them however you reach {who}.</div>}
+            <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
+              {mail && <a href={mail} data-testid="ty-draft-mailto" onClick={() => track("draft_opened_in_email", { draft: "thank_you", on_profile: !!donorId })} style={primary}>Open in my email</a>}
+              <button type="button" data-testid="ty-draft-copy" onClick={() => copy(d)} style={mail ? plain : { ...primary, border: "none" }}>{copied === d.id ? "Copied" : "Copy"}</button>
+              <button type="button" data-testid="ty-draft-sent" onClick={() => sent(d)} style={plain}>I sent it</button>
+              <button type="button" data-testid="ty-draft-not-sending" onClick={() => notSending(d)} style={{ ...quiet, marginLeft: "auto" }}>Not sending this</button>
+            </div>
+            <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 6 }}>Steward does not send it. It goes from your own email, then you mark it sent.</div>
+          </div>
+        )}
+      </div>
+    );
+  };
   if (rows == null) return null;
-  if (!rows.length && hideWhenEmpty) return skipped ? <SkippedThanks {...skipped} /> : null;
+  if (!rows.length && !oldRows.length && hideWhenEmpty) return skipped ? <SkippedThanks {...skipped} /> : null;
   return (
     <section data-testid={testid} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div>
-        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{title}{rows.length ? <span data-testid="ty-drafts-count"> · {rows.length.toLocaleString("en-US")} {rows.length === 1 ? "draft" : "drafts"}</span> : ""}</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{title}{rows.length ? <span data-testid="ty-drafts-count"> · {rows.length.toLocaleString("en-US")} {rows.length === 1 ? "draft" : "drafts"}, <Figure variant="inline" kind="money" value={SUMS.draftsCents(rows) / 100} label="Gifts these thank-yous are for" source={{ key: "thanks-ready", params: donorId ? { donor: donorId } : {} }} /></span> : ""}</div>
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>
           {intro || "Steward wrote these for you. Read one, send it from your own email, then mark it sent."}
         </div>
@@ -139,53 +195,10 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
       {!rows.length && <div style={{ fontSize: 13, color: T.ink3 }}>{donorId ? "No thank-you is waiting for this person." : "No thank-you is waiting to be sent."}</div>}
       {rows.length > 0 && (
         <div style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12 }}>
-          {rows.map((d, i) => {
-            const isOpen = open === d.id, mail = mailtoFor(d), who = displayName(d.donorName);
-            return (
-              <div key={d.id} ref={el => { refs.current[d.id] = el; }} data-thank-you={d.id} data-testid="ty-draft-row" data-open={isOpen ? "1" : undefined}
-                style={{ padding: "12px 14px", borderTop: i ? "1px solid " + T.bg2 : "none", boxShadow: highlightId === d.id ? "inset 3px 0 0 " + T.gold : "none" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                  {selection && selection.selecting && <SelectBox checked={selection.has("thank_you", d.id)} onChange={on => selection.toggle("thank_you", d.id, on)} label={`Select the thank-you to ${who}`} />}
-                  {!donorId && <PersonMark id={d.donorId} name={d.donorName} size={28} />}
-                  <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
-                      {!donorId && (
-                        <DonorLink id={d.donorId} onOpen={onNavigate ? () => onNavigate("donors", { selectDonorId: d.donorId }) : undefined}
-                          style={{ background: "none", border: "none", padding: 0, font: "inherit", fontSize: 14, fontWeight: 700, color: T.ink, cursor: "pointer", textAlign: "left" }}>{who}</DonorLink>
-                      )}
-                      <span style={{ fontSize: 13, color: T.ink2, fontVariantNumeric: "tabular-nums" }}>
-                        <RecordLink to={giftHref(d.donorId, d.giftId)} data-record-link="gift" title="Open the gift"
-                          onOpen={onNavigate ? () => onNavigate("donors", { selectDonorId: d.donorId, anchor: "gift-" + d.giftId }) : undefined}
-                          style={{ color: "inherit" }}>{(d.alsoGifts || []).length ? giftsOnDate(d) : giftOnDate(Math.round(Number(d.amount) * 100), d.giftDate)}</RecordLink>{(d.alsoGifts || []).length > 0 && <span data-testid="ty-draft-also">{`, ${(d.alsoGifts || []).length + 1} gifts on one thank-you`}</span>}{d.fundName ? ` · ${d.fundName}` : ""}
-                      </span>
-                    </div>
-                    {d.amountNote && <div data-testid="ty-draft-amount-note" role="note" style={{ fontSize: 12.5, color: d.amountNoteKind === "changed" ? T.gold700 : T.ink3, fontWeight: d.amountNoteKind === "changed" ? 700 : 400, marginTop: 2 }}>{d.amountNote}</div>}{/* MONEY-2 item 3: seen without opening the draft */}
-                    {!isOpen && <div data-testid="ty-draft-preview" style={{ fontSize: 12.5, color: T.ink3, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{firstLine(d.body)}</div>}
-                  </div>
-                  <button type="button" data-testid="ty-draft-open" aria-expanded={isOpen} onClick={() => toggle(d)} style={{ ...plain, flexShrink: 0 }}>
-                    {isOpen ? "Close" : "Read the draft"}
-                  </button>
-                </div>
-                {isOpen && (
-                  <div style={{ marginTop: 10 }}>
-                    <textarea readOnly value={d.body || ""} aria-label={`Thank-you for ${who}`} data-testid="ty-draft-body"
-                      style={{ width: "100%", minHeight: 150, background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "10px 12px", color: T.ink, fontSize: 13, lineHeight: 1.55, fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
-                    {!mail && <div data-testid="ty-draft-no-email" style={{ fontSize: 12.5, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8, marginTop: 6 }}>
-                      There is no email address on file for {who}. Copy the words and send them however you reach {who}.</div>}
-                    <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
-                      {mail && <a href={mail} data-testid="ty-draft-mailto" onClick={() => track("draft_opened_in_email", { draft: "thank_you", on_profile: !!donorId })} style={primary}>Open in my email</a>}
-                      <button type="button" data-testid="ty-draft-copy" onClick={() => copy(d)} style={mail ? plain : { ...primary, border: "none" }}>{copied === d.id ? "Copied" : "Copy"}</button>
-                      <button type="button" data-testid="ty-draft-sent" onClick={() => sent(d)} style={plain}>I sent it</button>
-                      <button type="button" data-testid="ty-draft-not-sending" onClick={() => notSending(d)} style={{ ...quiet, marginLeft: "auto" }}>Not sending this</button>
-                    </div>
-                    <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 6 }}>Steward does not send it. It goes from your own email, then you mark it sent.</div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {rows.map(row)}
         </div>
       )}
+      <BeforeSteward donorId={donorId} before={old} rows={oldRows} startOpen={!!highlightId && oldRows.some(d => d.id === highlightId)} onChanged={() => { reload(); announce(); }}>{oldRows.map(row)}</BeforeSteward>
       {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8 }}>{err}</div>}
       {skipped && <SkippedThanks {...skipped} />}
     </section>

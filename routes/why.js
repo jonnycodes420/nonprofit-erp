@@ -37,6 +37,7 @@ const spellN = n => (["no", "one", "two", "three", "four", "five", "six", "seven
 
 
 function mount(ctx) {
+const BD = require("../server/atlas/budgetDoor");   // FIX-63 item 3: the day's AI budget
 const { whyAskLimiter, AGENT_MODEL, aiGate, anthropicFor, computeDriftForDonors, computeRetentionRate, orgTime, orgToday, orgTz, query, requireAuth, run, wrap } = ctx;
 const app = routers.r0;
 let S = null, SMm = null;
@@ -87,7 +88,7 @@ function sentenceFacts(a) {
 
 async function writeSentence(orgId, questionText, a, Sx) {
   const template = Sx.templateSentence(a.key, a.facts);
-  const gate = await aiGate(orgId);
+  const gate = await BD.readGate({ user: { orgId } }, { query, aiGate });
   if (!gate.ok) return { sentence: template, source: "template", template, aiOff: gate.reason === "ai_disabled" };
   const facts = sentenceFacts(a);
   try {
@@ -209,7 +210,7 @@ async function showMe(req, res, typed, preset = null) {
   let spec = preset, specSource = "template", aiOff = false;
   // HARDEN-1: a question the donor list's own filters read in full (preset)
   // is answered from them exactly; the model is not asked.
-  const gate = preset ? { ok: false, reason: null } : await aiGate(orgId);
+  const gate = preset ? { ok: false, reason: null } : await BD.readGate(req, { query, aiGate });
   if (gate.ok) {
     try {
       const out = await anthropicFor(orgId).messages.create({
@@ -580,7 +581,7 @@ async function runQueryPlan(req, plan, typed, source) {
 async function tryQuery(req, typed, previousQuery = null) {
   if (!typed) return null;
   const orgId = req.user.orgId;
-  const gate = await aiGate(orgId);
+  const gate = await BD.readGate(req, { query, aiGate });
   if (!gate.ok) return null;
   try {
     const today = orgToday(await orgTz(orgId));
@@ -611,7 +612,7 @@ async function askRefuse(req, res, typed, what, C, extra = {}, sentence = null) 
   await logQuestion(req.user.orgId, typed || "(plan)", "ask: refused", false);
   // FIX-61 item 4: the model could not be reached, so whether Steward can answer this is not known: say that, and the page.
   if (req.askLookFailed && !sentence && !extra.top100) {
-    const cl = require("../server/atlas/couldntLook").couldntLook(typed);
+    const cl = BD.askMissed(req, typed);   // FIX-63: with the budget's sentence when that is why
     return res.json({ answered: false, refused: true, couldntLook: true, kind: "answer", sentence: cl.line, page: cl.page, question: { text: typed }, followUps: [], ...extra });
   }
   // ASK-3: never a neighbouring list; the three closest questions it can answer.
@@ -1144,7 +1145,7 @@ async function askHandler(req, res) {
   }
   // AI on: the model fills the plan's form. It never writes a number.
   if (!raw && typed) {
-    const gate = await aiGate(orgId);
+    const gate = await BD.readGate(req, { query, aiGate });
     if (gate.ok) {
       try {
         const out = await anthropicFor(orgId).messages.create({

@@ -253,13 +253,16 @@ async function merge(c) {
     const pick = p.choices[f.key] === "other" ? b : a;
     rows.push({ label: f.label, before: `${shown(a)} / ${shown(b)}`, after: shown(pick) });
   }
+  // FIX-63 item 4: a gift both records hold is on the card, kept once, before she approves.
+  const twice = (p.sameGifts || []).filter(g => g.same && g.removeId);
+  for (const g of twice) rows.push({ label: "Same gift?", before: `${usd(g.cents)} on ${g.date}, on both records`, after: "kept once" });
   const life = (p.lifetimeCents[p.keptId] || 0) + (p.lifetimeCents[p.otherId] || 0);
   return {
     kind: "merge", donorId: p.keptId,
     card: { title: kept.name === other.name ? `Merge the two records of ${kept.name}` : `Merge ${other.name} into ${kept.name}`, rows,
-      totals: [{ label: `Lifetime giving of ${kept.name}`, before: `${usd(p.lifetimeCents[p.keptId] || 0)} and ${usd(p.lifetimeCents[p.otherId] || 0)}`, after: usd(life) }],
+      totals: [{ label: `Lifetime giving of ${kept.name}`, before: `${usd(p.lifetimeCents[p.keptId] || 0)} and ${usd(p.lifetimeCents[p.otherId] || 0)}`, after: usd(twice.length ? p.ifOneCents : life) }],
       sentence: `Steward rates these two a ${p.confidence} match (${(p.reasons || []).slice(0, 2).join("; ") || "the same name"}). I'd keep ${kept.name === other.name ? "the record with more on it" : `${kept.name}'s record`} and bring the other one's gifts, notes and history into it. Each field below shows both records, then the one kept. Data health can undo it for 30 days.` },
-    plan: [{ method: "POST", path: "/data-health/merge", body: { keptId: p.keptId, mergedId: p.otherId, choices: p.choices } }],
+    plan: [{ method: "POST", path: "/data-health/merge", body: { keptId: p.keptId, mergedId: p.otherId, choices: p.choices, ...(twice.length ? { oneGift: twice.map(g => g.removeId) } : {}) } }],
     undo: [{ method: "POST", path: "/data-health/merges/{{0.mergeId}}/undo", body: {} }],
     after: { tab: "donor", donorId: p.keptId },
   };

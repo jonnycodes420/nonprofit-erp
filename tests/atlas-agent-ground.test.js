@@ -32,7 +32,7 @@ const { login, api, q, closeDb } = require("./helpers");
 const FX = require("./atlas-eval/agent-fixture");
 const ROOT = path.join(__dirname, "..");
 let pass = 0, fail = 0;
-const ok = (c, m, extra) => { if (c) { pass++; console.log("  ok  " + m); } else { fail++; console.log("FAIL  " + m + (extra !== undefined ? `\n        ${JSON.stringify(extra).slice(0, 900)}` : "")); } };
+const ok = (c, m, extra) => { if (c) { pass++; console.log("  ok  " + m); } else { fail++; console.log("FAIL  " + m + (extra !== undefined ? `\n        ${JSON.stringify(extra).slice(0, Number(process.env.SHOW || 900))}` : "")); } };
 const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
 // ── THE SCRIPTED MODEL ──────────────────────────────────────────────────────
@@ -248,7 +248,23 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     const n = await off("UPDATE orgs SET ai_enabled=false WHERE id=$1", "UPDATE orgs SET ai_enabled=true WHERE id=$1");
     ok(n.calls.length === 0 && n.req.ai === "off" && n.req.lines.length > 0, "AI off: the same", n.req.ai);
     const b = await off("UPDATE ai_usage SET agent_tokens=999999999 WHERE org_id=$1", "UPDATE ai_usage SET agent_tokens=0 WHERE org_id=$1");
-    ok(b.calls.length === 0 && b.req.lines.some(l => /today's budget/.test(l.line)) && b.req.lines.length > 1, "a spent budget: Atlas says so and answers the simpler way", b.req.lines.map(l => l.line));
+    // FIX-63 item 3 (fleet, 17 Dec): one budget, one sentence. Spent, no model is asked; what Steward counts without one is
+    // answered, and nothing says the figure isn't there. Red on main: "I've used today's budget …", then "I couldn't find
+    // donor retention … in Steward. Add them first".
+    const SPENT = /^Your organization's AI budget for today is used up \(0% left\)\. It resets at \d{1,2}:\d{2} [AP]M \S+ (?:today|tomorrow)\.$/;
+    const DENIES = /couldn't find|could not find|isn't in|not in Steward|doesn't keep|Add them first|AI is off|in a minute/i;
+    ok(b.calls.length === 0 && b.req.lines.some(l => SPENT.test(l.line)) && b.req.lines.length > 1, "a spent budget: Atlas says so and answers the simpler way", b.req.lines.map(l => l.line));
+    const at = async (tokens, qs) => { await q("INSERT INTO ai_usage (org_id,day,calls,agent_tokens) VALUES ($1,(NOW() AT TIME ZONE 'UTC')::date,0,$2) ON CONFLICT (org_id,day) DO UPDATE SET calls=0, agent_tokens=$2", [FX.ORG, tokens]);
+      const out = []; for (const x of qs) out.push(await ask(tok, x, [() => reply({ sentence: "Looked." })])); const left = (await api("GET", "/atlas/agent/budget", tok)).body;
+      await q("UPDATE ai_usage SET agent_tokens=0, calls=0 WHERE org_id=$1", [FX.ORG]); return { out, left }; };
+    const QS = ["How many donors lapsed this year?", "Give me a retention briefing", "Give me a briefing on donor retention this fiscal year compared with last", "Why do people in Boyle give in threes?"];
+    const none = await at(999999999, QS), said = none.out.map(r => r.req.lines.map(l => l.line));
+    ok(none.out.every(r => r.calls.length === 0) && said.every(ls => ls.filter(l => SPENT.test(l)).length === 1 && ls.length > 1 && !ls.some(l => DENIES.test(l))) && new Set(said.map(ls => ls.find(l => SPENT.test(l)))).size === 1 && none.out.every(r => r.req.ai === "on"),
+      "spent: a count, two retention briefings and a question all say the same budget sentence, and none says the figure isn't there", said);
+    ok(/Retention/.test(said[1].join(" ")) && /Retention/.test(said[2].join(" ")), "and a retention briefing is answered from the Reports figure", said.slice(1, 3));
+    ok(none.left.spent === true && SPENT.test(none.left.sentence), "the panel shows the same sentence before she asks", none.left);
+    const BUD = require("../server/org/aiBudget"), nearly = Math.round(BUD.DAILY_TOKENS() * 0.95), low = await at(nearly, ["Who gave over $10,000?", "Brief me on Rowena Blackthorn"]);
+    ok(low.out[0].calls.length === 0 && low.out[0].req.lines.some(l => /nearly used up \(5% left, kept for briefings\)/.test(l.line)) && low.out[1].calls.length > 0 && !low.out[1].req.lines.some(l => /budget/.test(l.line)), "nearly spent: the rest is kept for briefings", low.out.map(r => r.req.lines.map(l => l.line)));
     const h = await ask(tok, "Lucius stopped by this morning and seemed well", [() => use("hand_back", { reason: "something happened" })]);
     ok(h.calls.length === 1 && h.status < 300 && !(h.a && h.a.type === "agent"), "something that happened goes to the usual path", h.req.lines);
     const t = await ask(tok, "Log a call with Odessa Varnell, we talked about the reading room", [() => use("hand_back", { reason: "x" })]);

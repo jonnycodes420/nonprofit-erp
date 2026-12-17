@@ -585,7 +585,7 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
     // whole job is "your giving history lives in Reports", so it must equal
     // what Reports actually shows (trashed donors' gifts excluded).
     // NUMBERS-5: and Reports leaves credit rows out (money.js), so this does too.
-    NUM.allGifts.allGifts(query, orgId).then(a => [{ total: a.cents / 100, n: a.n, undated: a.undated }]),   // POLISH-14 item 3: Reports' All time, the one rule
+    NUM.allGifts.allGifts(query, orgId).then(a => [{ total: a.cents / 100, n: a.n, undated: a.undated, all: a }]),   // POLISH-14 item 3: Reports' All time, the one rule
     query(`SELECT COALESCE(SUM(amount),0) AS total FROM fin_transactions WHERE org_id = ? AND type='income' AND source IN ('gift','import','online','event') AND ${NUM.money.LEDGER_LIVE("fin_transactions")}`, [orgId]),
   ]);
 
@@ -630,7 +630,7 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
   const undated = giftHistRows[0] && giftHistRows[0].undated;
   if (undated && undated.n + undated.cents) ledgerStatus.waiting.sentence += " " + NUM.allGifts.undatedWords(undated, "finance");
   ledgerStatus.all.sentence = `${NUM.allGifts.SENTENCE} ${NUM.allGifts.undatedWords(undated, "finance")}`;
-  ledgerStatus.foot = split.foot;   // NUMBERS-11 item 3: what the three hold, what is beside them, every gift on file
+  ledgerStatus.foot = { ...split.foot, total: giftHistoryTotal, erased: NUM.allGifts.erasedLine(giftHistRows[0] && giftHistRows[0].all, "finance") };   // NUMBERS-11 item 3: what the three hold, what is beside them, every gift on file; FIX-63 item 6: the total, and the erased people's part
 
   const FB = NUM.financeBasis;   // TRUTH-6 (W-1107-Finance-39X): each basis named, one line to Fundraising's figure
   const basis = { ...FB.BASIS, ...(await FB.financeBasis(query, orgId, { from: cur.start, to: cur.end, today: orgToday(_fpTz), revenueCents: Math.round(ytdRevenue * 100) })) };   // ORG_TZ_SEAM_OK

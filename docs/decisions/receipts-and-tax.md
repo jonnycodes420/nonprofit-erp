@@ -15,6 +15,10 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   a legacy mark with no receipt ever made for the gift); a screen reads `g.thanked` and shows the
   receipt as its own fact ("Receipt #… issued"). `scripts/ci/ack-read-scan.js` fails CI on a new read of
   the mark outside the receipt code; a line that truly needs the IRS mark says `ACK-READ-OK`. (THANKS-1)
+- **A draft is ready only for a gift dated since the org's first day with Steward (FIX-63).** `thankBacklog.js` `READY`, asked
+  by every list, newest gift first. An older one waits in "From before you used Steward" (`BEFORE`,
+  `server/outreach/beforeSteward.js`): one Clear, one Undo, nothing sent and nothing marked thanked. An older draft still holds
+  an ask until it is sent or cleared (`mayAsk.js`). On an org's old drafts: `scripts/ops/fix63-old-thank-yous.js` (dry run; `--apply`).
 - **Taking a thank-you back never takes the receipt's mark with it.** Undo and the un-ticked Thanked
   box use `UNTHANK_SET`, which puts the mark back to what the receipts say. (THANKS-1)
 - **A gift receipt names the donee, never the vendor.** `renderReceiptPdf` prints the org's legal name,

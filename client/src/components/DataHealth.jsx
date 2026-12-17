@@ -12,6 +12,8 @@ import { displayDate } from "../../../shared/displayDate.js";
 import { countLabel } from "../../../shared/countWords.js";
 import { displayOrgDate } from "../lib/orgDay";
 import { KeptHeads, keptSentence } from "./merge/KeptHeads";   // FLOWS-2
+import { SameGifts, oneGiftIds, lifetimeAfter, goingFrom } from "./merge/SameGifts";   // FIX-63 item 4
+import { CompareGroup } from "./merge/CompareGroup";
 import { SuggestionQueue } from "./dataHealth/SuggestionQueue";   // DATA-1: the queue of suggestions
 import { useAtlasScreen } from "../lib/atlasScreen";   // ATLAS-14: the duplicates on screen are the ones Atlas merges
 
@@ -163,7 +165,7 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }} data-testid="data-health">
       <SuggestionQueue importId={dhImport} onClearImport={() => setDhImport(null)} tick={tick} isReadOnly={isReadOnly} onOpenDonor={onOpenDonor}
         onCompare={setCmpQ} onDone={() => { setTick(t => t + 1); load(); setTimeout(load, 1200); }} />
-      {cmpQ && <CompareModal pair={cmpQ} onClose={() => setCmpQ(null)} onMerged={msg => { setCmpQ(null); done(msg); }} />}
+      {cmpQ && <CompareGroup ids={cmpQ.ids || [cmpQ.a, cmpQ.b]} onClose={() => setCmpQ(null)} onMerged={msg => { setCmpQ(null); done(msg); }} />}
       <Card>
         <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, marginBottom: 4 }}>Every check</div>
         <div style={{ fontSize: 13, color: T.ink3, marginBottom: 6 }}>
@@ -267,14 +269,14 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button style={btn(true, isReadOnly)} disabled={isReadOnly} onClick={() => setCmp(p)}>{p.people.length > 2 ? "Compare the first two" : "Compare"}</button>
+            <button style={btn(true, isReadOnly)} disabled={isReadOnly} onClick={() => setCmp(p)}>{p.people.length > 2 ? `Compare all ${p.people.length}` : "Compare"}</button>
             <button style={btn(false, isReadOnly)} disabled={isReadOnly} onClick={() => notDup(p)}>{p.people.length > 2 ? "Not duplicates" : "Not a duplicate"}</button>
           </div>
         </div>
       ))}
       {pairs.length < total && <button data-testid="dh-pairs-more" style={{ ...btn(false), marginTop: 12 }} onClick={more}>
         Show {Math.min(PAGE, total - pairs.length)} more of {total.toLocaleString("en-US")}</button>}
-      {cmp && <CompareModal pair={cmp} onClose={() => setCmp(null)} onMerged={msg => { setCmp(null); load(); onDone(msg); }} />}
+      {cmp && <CompareGroup ids={cmp.people.map(x => x.id)} onClose={() => setCmp(null)} onMerged={msg => { setCmp(null); load(); onDone(msg); }} />}
       {bulk && (
         <Modal onClose={() => setBulk(null)} title="Merge all high-confidence pairs" width={620}
           footer={<div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
@@ -297,7 +299,8 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
 }
 
 // POLISH-4: the profile's More → Merge with… opens this too, on a pair she chose.
-export function CompareModal({ pair, onClose, onMerged, undoWhere = "below" }) {
+export function CompareModal({ pair, onClose, onMerged, undoWhere = "below", step = null }) {
+  const [two, setTwo] = useState({});   // FIX-63 item 4: "Same gift?" answered "Two gifts", by the pair's place
   const [d, setD] = useState(null);
   const [keptId, setKeptId] = useState(null);
   const [choices, setChoices] = useState({});
@@ -321,19 +324,21 @@ export function CompareModal({ pair, onClose, onMerged, undoWhere = "below" }) {
     : f === "assigned_to" ? (rec.assigned_to ? ((d.users || {})[rec.assigned_to] || rec.assigned_to_name || "A former teammate") : null) : show(rec[f]);
   const moving = useMemo(() => {
     if (!d || !otherId) return "";
-    const m = d.moving[otherId] || {};
+    // FIX-63: a copy answered "Same gift" goes, so it is not among what moves.
+    const m = { ...(d.moving[otherId] || {}) }, gone = goingFrom(d.sameGifts, two, otherId === pair.b ? 1 : 0);
+    if (m["gifts.donor_id"]) { m["gifts.donor_id"] -= gone; if (m["gifts.donor_id"] <= 0) delete m["gifts.donor_id"]; }
     const total = Object.values(m).reduce((a, b) => a + b, 0);
     const names = Object.entries(m).filter(([k]) => !HIDDEN_TABLES.has(k.split(".")[0]))
       .map(([k, n]) => { const [one, many] = TABLE_WORDS[k.split(".")[0]] || ["linked record", "linked records"]; return plural(n, one, many); });
     // POLISH-5: only rows she can't see (scores, logs) is not "Moves to the kept record: ."
     return names.length ? `Moves to the kept record: ${names.join(", ")}.` : "Nothing else points at the other record.";
-  }, [d, otherId]);
+  }, [d, otherId, two, pair.b]);
   const merge = async () => {
     setBusy(true); setErr(null);
     try {
-      const r = await apiFetch("/data-health/merge", { method: "POST", body: JSON.stringify({ keptId, mergedId: otherId, choices }) });
+      const r = await apiFetch("/data-health/merge", { method: "POST", body: JSON.stringify({ keptId, mergedId: otherId, choices, oneGift: oneGiftIds(d.sameGifts, two) }) });
       const kept = { ...d.records[keptId], name: resultingName() };
-      onMerged(`Merged into ${kept.name}. Lifetime giving is now ${fmtMoney(r.lifetime.keptAfterCents)}, the two records' ${fmtMoney(r.lifetime.keptBeforeCents)} and ${fmtMoney(r.lifetime.mergedBeforeCents)}. You can undo this ${undoWhere} for 30 days.`, { ...r, keptId, keptName: kept.name });
+      onMerged(`Merged into ${kept.name}. Lifetime giving is now ${fmtMoney(r.lifetime.keptAfterCents)}, the two records' ${fmtMoney(r.lifetime.keptBeforeCents)} and ${fmtMoney(r.lifetime.mergedBeforeCents)}${r.lifetime.removedCents ? ` less the ${fmtMoney(r.lifetime.removedCents)} both held` : ""}. You can undo this ${undoWhere} for 30 days.`, { ...r, keptId, keptName: kept.name });
     } catch (e) { setErr(e.sentence || e.message); setBusy(false); }
   };
   if (!d) return <Modal onClose={onClose} title="Compare">{err || "Loading both records…"}</Modal>;
@@ -357,7 +362,7 @@ export function CompareModal({ pair, onClose, onMerged, undoWhere = "below" }) {
     );
   };
   return (
-    <Modal onClose={onClose} title="Compare and merge" width={760}
+    <Modal onClose={onClose} title={step ? `Compare and merge, ${step.n} of ${step.of}` : "Compare and merge"} width={760}
       subtitle={d.reasons.length ? `${cap(d.reasons.join("; "))}${d.confidence ? `. ${CONF_WORD[d.confidence]} confidence.` : ""}` : "You chose these two records. Pick the one to keep and, where they differ, which value stays."}
       footer={<div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
         <button style={btn(false)} onClick={onClose}>Cancel</button>
@@ -370,13 +375,9 @@ export function CompareModal({ pair, onClose, onMerged, undoWhere = "below" }) {
       <KeptHeads kept={K} other={O} lifetimeCents={d.lifetimeCents} />
       <div data-testid="merge-sentence" style={{ fontSize: 13, color: T.ink, marginBottom: 10 }}>{keptSentence(resultingName(), keptId, O)} In each row below, the value on the left is the kept record's.</div>
       {d.crossHousehold && <div style={{ background: T.gold100, border: "1px solid " + T.gold300, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: T.ink, marginBottom: 10 }}>These two are in different households. Check that they are one person before you merge.</div>}
-      {/* ATLAS-24 item 5: two gifts of one amount on one day are named, and the total is never promised as certain. */}
-      {(d.sameGifts || []).length ? (
-        <div data-same-gifts style={{ fontSize: 12.5, color: T.ink2, background: T.gold50, border: `1px solid ${T.gold300}`, borderRadius: 6, padding: "6px 9px", marginBottom: 6 }}>
-          Both records hold {d.sameGifts.length === 1 ? "a gift" : `${d.sameGifts.length} gifts`} of the same amount on the same day: {d.sameGifts.slice(0, 3).map(g => `${fmtMoney(g.cents)} on ${displayDate(g.date)}`).join(", ")}{d.sameGifts.length > 3 ? ` and ${d.sameGifts.length - 3} more` : ""}. {d.sameGifts.length === 1 ? "It may be one gift entered twice." : "They may be gifts entered twice."} Merging keeps every gift, so Lifetime would be {fmtMoney(d.lifetimeCents[keptId] + d.lifetimeCents[otherId])}; if {d.sameGifts.length === 1 ? "it is one gift" : "each is one gift"}, it is {fmtMoney(d.ifOneCents)}. After merging, delete the extra copy from the person's Gifts.
-        </div>
-      ) : null}
-      <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 6 }}>{(d.sameGifts || []).length ? "Lifetime with every gift kept" : "Lifetime giving after the merge"}: {fmtMoney(d.lifetimeCents[keptId] + d.lifetimeCents[otherId])}. {moving} Both emails and phones are kept. You can undo the merge for {d.undoDays || 30} days.</div>
+      {/* ATLAS-24 item 5, FIX-63 item 4: a gift both records hold is asked about, and Lifetime is the answer's. */}
+      <SameGifts list={d.sameGifts} two={two} onAnswer={(i, v) => setTwo(x => ({ ...x, [i]: v }))} />
+      <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 6 }}><span data-testid="merge-lifetime">Lifetime giving after the merge: {fmtMoney(lifetimeAfter(d.lifetimeCents[keptId] + d.lifetimeCents[otherId], d.sameGifts, two))}.</span> {moving} Both emails and phones are kept. You can undo the merge for {d.undoDays || 30} days.</div>
       {differing.length === 0 && <div style={{ fontSize: 13, color: T.ink3 }}>Every field already agrees.</div>}
       {differing.map(f => (
         <div key={f.key} style={{ padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>

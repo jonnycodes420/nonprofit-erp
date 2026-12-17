@@ -43,6 +43,7 @@ export const SURFACES = [
   { name: "atlas.gift-confirm", file: "components/atlas/GiftConfirm.jsx", read: "Record this gift?: the suggestion's amount, date, person and fund", shows: ["gifts", "donors"] },
   { name: "comms.thank-yous", file: "components/ThankYouDrafts.jsx", read: "Thank-yous waiting to send, and their count", shows: ["thank_you_drafts"] },
   // SAFE-4: the skipped thank-yous under them, each with Restore.
+  { name: "atlas.budget", file: "components/atlas/BudgetLine.jsx", read: "Atlas: what is left of the day's AI budget, before she asks", shows: ["orgs"] },
   { name: "comms.thank-yous-skipped", file: "components/fundraising/SkippedThanks.jsx", read: "Skipped thank-yous whose gift still waits, and their count", shows: ["thank_you_drafts"] },
   { name: "volunteers.roster", file: "components/VolunteersHub.jsx", read: "Volunteers header sentence, the counts card, the list", shows: ["donors", "volunteer_shifts"] },
   { name: "volunteers.shifts", file: "components/VolunteersHub.jsx", read: "Records → Recent shifts", shows: ["volunteer_shifts", "donors"] },

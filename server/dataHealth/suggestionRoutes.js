@@ -113,10 +113,10 @@ function mount(c) {
       try {
         const into = mergedOf(r);
         for (const [i, mergedId] of into.entries()) {
-          const out = await mergePeople(orgId, r.keptId, mergedId, { me, confidence: r.confidence, reasons: null, bulk: asked.length > 1 || into.length > 1 });
+          const out = await mergePeople(orgId, r.keptId, mergedId, { me, confidence: r.confidence, reasons: null, bulk: asked.length > 1 || into.length > 1, unseen: true });
           await afterMerge(orgId, r.keptId);
           if (i === 0) accepted.push({ kind: "duplicate", key: a.key, mergeId: out.mergeId, keptId: r.keptId });
-          audit.push({ entityType: "donor", entityId: r.keptId, action: "merged", summary: "Data health suggestion: a likely duplicate merged in", before: { merged_id: mergedId }, after: { merge_id: out.mergeId } });
+          audit.push(require("./mergeGifts").auditOf(out));   // FIX-63 item 4: the row names both records
         }
       } catch (e) {
         if (!(MergeRefused && e instanceof MergeRefused)) throw e;

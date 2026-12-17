@@ -25,9 +25,15 @@ import GrantOverview from "./GrantOverview";
 import GrantEmailPath from "./GrantEmailPath";
 import SheetImport from "./SheetImport";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import { toAmountInput } from "../lib/amountInput";
 import FieldMsg from "./inputs/FieldMsg";
 import { useRequired } from "../lib/required";   // NUMBERS-11 item 5
+import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
 import { grantAmountProblem } from "../../../shared/formChecks.js";   // SAFE-5 item 6: the server's own sentence
+
+// FIX-63 item 2: a typed ask ("124.50", "$1,240") in dollars, to the cent; nothing typed is 0. What can't be read is said
+// by grantAmountProblem before this runs.
+const askOf=v=>(AMOUNT_READER.readAmount(v).cents||0)/100;
 
 // ── Grant Log Modal ────────────────────────────────────────────────────────
 function GrantLogModal({grant,onSave,onClose}){
@@ -80,12 +86,12 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
   // follows the grant's one stage (Move Stage, the board, an Undo), so the two controls never disagree and a
   // Save from Edit can't put back the stage the form opened with.
   const efOf=g=>({
-    funder:g.funder,program:g.program,amount:g.amount,received:g.received||0,
+    funder:g.funder,program:g.program,amount:toAmountInput(askOf(g.amount)*100),received:g.received||0,
     status:normalizeStatus(g.status)||g.status,deadline:g.deadline||"",reportDue:g.reportDue||"",officer:g.officer||"",
     description:g.description||"",requirements:g.requirements||"",
     campaignId:g.campaignId||"",
   });
-  const[ef,setEf]=useState(()=>efOf(grant));
+  const[ef,setEf]=useState(()=>efOf(grant)),[efSays,setEfSays]=useState("");
   useEffect(()=>{setEf(p=>({...p,status:normalizeStatus(grant.status)||grant.status}));},[grant.status]);
   const[interactions,setInteractions]=useState([]);
   // Goal'd fundraising campaigns for the optional "counts toward" link — an
@@ -154,17 +160,18 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
   };
 
   const saveEdit=async()=>{
+    const says=grantAmountProblem(ef.amount);setEfSays(says||"");if(says)return;
     // GRANTS-FIX: a stage into Awarded from the edit form is the award step first; the rest saves after it.
     const to=normalizeStatus(ef.status)||ef.status,from=normalizeStatus(grant.status)||grant.status;
     if(AWARDED_STATUS_KEYS.includes(to)&&!AWARDED_STATUS_KEYS.includes(from)&&!grant.awardPledgeId){setAwarding({target:to,thenSave:true});return;}
     const adoptTxnId=await resolveAwardAdoption(grant.id,grant.status,ef.status);
-    const raw=await apiFetch(`/grants/${grant.id}`,{method:"PUT",body:JSON.stringify({funder:ef.funder,program:ef.program,amount:Number(ef.amount)||0,received:Number(ef.received)||0,status:ef.status,deadline:ef.deadline||"",reportDue:ef.reportDue||"",officer:ef.officer,notes:grant.notes,description:ef.description||"",requirements:ef.requirements||"",campaignId:ef.campaignId||"",adoptTxnId})});
+    const raw=await apiFetch(`/grants/${grant.id}`,{method:"PUT",body:JSON.stringify({funder:ef.funder,program:ef.program,amount:askOf(ef.amount),received:Number(ef.received)||0,status:ef.status,deadline:ef.deadline||"",reportDue:ef.reportDue||"",officer:ef.officer,notes:grant.notes,description:ef.description||"",requirements:ef.requirements||"",campaignId:ef.campaignId||"",adoptTxnId})});
     const adapted={id:raw.id,funder:raw.funder,program:raw.program||"",amount:raw.amount||0,received:raw.received||0,status:raw.status,deadline:raw.deadline||"",reportDue:raw.report_due||null,officer:raw.officer||"",notes:raw.notes||"",description:raw.description||"",requirements:raw.requirements||"",campaignId:raw.campaign_id||null,history:Array.isArray(raw.history)?raw.history:JSON.parse(raw.history||"[]")};
     onUpdate(adapted);setEditing(false);
   };
 
   const saveEditAfterAward=async(g)=>{
-    const raw=await apiFetch(`/grants/${grant.id}`,{method:"PUT",body:JSON.stringify({funder:ef.funder,program:ef.program,amount:Number(ef.amount)||0,received:Number(ef.received)||0,status:ef.status,deadline:ef.deadline||"",reportDue:ef.reportDue||"",officer:ef.officer,notes:grant.notes,description:ef.description||"",requirements:ef.requirements||"",campaignId:ef.campaignId||""})});
+    const raw=await apiFetch(`/grants/${grant.id}`,{method:"PUT",body:JSON.stringify({funder:ef.funder,program:ef.program,amount:askOf(ef.amount),received:Number(ef.received)||0,status:ef.status,deadline:ef.deadline||"",reportDue:ef.reportDue||"",officer:ef.officer,notes:grant.notes,description:ef.description||"",requirements:ef.requirements||"",campaignId:ef.campaignId||""})});
     onUpdate({...g,...adaptGrant(raw)});setEditing(false);
   };
 
@@ -180,7 +187,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
     <div className="fade-in page-takeover" data-testid="grant-profile" style={{position:"relative",background:T.bg,display:"flex",flexDirection:"column"}}>
       {logOpen&&<GrantLogModal grant={grant} onSave={handleLogged} onClose={()=>setLogOpen(false)}/>}
       {awarding&&<AwardStep target={awarding.target} onClose={()=>setAwarding(null)}
-        grant={{id:grant.id,funderName:grant.funder,funderLinked:!!grant.funderId,askCents:Math.round((Number(awarding.thenSave?ef.amount:grant.amount)||0)*100)}}
+        grant={{id:grant.id,funderName:grant.funder,funderLinked:!!grant.funderId,askCents:Math.round(askOf(awarding.thenSave?ef.amount:grant.amount)*100)}}
         onDone={async({award,moved})=>{
           const a=awarding;setAwarding(null);
           const next={...grant,status:(moved&&moved.status)||"awarded",awardPledgeId:award.awardPledgeId||award.pledgeId,funderId:award.funderId};
@@ -231,7 +238,8 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
           ))}
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
             <div><div style={{fontSize:11,color:T.ink3,marginBottom:4}}>Ask Amount ($)</div>
-              <input type="number" value={ef.amount} onChange={e=>setEf(p=>({...p,amount:e.target.value}))} style={inp}/></div>
+              <input type="text" inputMode="decimal" aria-label="Ask amount in dollars" data-testid="grant-edit-amount" value={ef.amount} onChange={e=>{setEfSays("");setEf(p=>({...p,amount:e.target.value}));}} style={inp}/>
+              {efSays&&<div role="alert" data-testid="grant-edit-amount-error" style={{fontSize:12,color:T.ink,marginTop:4}}>{efSays}</div>}</div>
             {/* GIFTS-1: Received is the payments recorded on the award, never typed. */}
             <div><div style={{fontSize:11,color:T.ink3,marginBottom:4}}>Received ($)</div>
               <div data-testid="grant-edit-received" style={{...inp,background:T.bg,color:T.ink2}}>{fmtFull(grant.received||0)}</div>
@@ -484,7 +492,7 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
     try{
       const raw=await apiFetch("/grants",{method:"POST",body:JSON.stringify({
         funder:newGrant.funder.trim(),program:newGrant.program.trim(),
-        amount:parseFloat(newGrant.amount)||0,status:newGrant.status,
+        amount:askOf(newGrant.amount),status:newGrant.status,
         deadline:newGrant.deadline||"",officer:newGrant.officer.trim(),
       })});
       const adapted={id:raw.id,funder:raw.funder,program:raw.program||"",amount:raw.amount||0,
@@ -568,10 +576,10 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
       return <Card data-testid="grant-new-form" data-form-guard="" style={{display:"flex",flexDirection:"column",gap:12}}>
         <div style={{fontSize:14,fontWeight:700,color:T.ink}}>New grant</div>
         <div className="grant-add-form-grid" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:10}}>
-          {[["funder","Funder *","text","e.g. Meridian Foundation"],["program","Program","text","e.g. After-school sailing"],["amount","Ask ($)","number","e.g. 50,000"],["officer","Program officer","text",""]].map(([k,l,t,ph])=>(
+          {[["funder","Funder *","text","e.g. Meridian Foundation"],["program","Program","text","e.g. After-school sailing"],["amount","Ask ($)","decimal","e.g. 50,000"],["officer","Program officer","text",""]].map(([k,l,t,ph])=>(
             <div key={k} style={{display:"flex",flexDirection:"column",gap:4}}>
               <label style={{fontSize:11,fontWeight:700,color:T.ink3}}>{l}</label>
-              <input type={t} value={newGrant[k]} onChange={e=>setNewGrant(p=>({...p,[k]:e.target.value}))} placeholder={ph} style={inp} data-testid={`grant-new-${k}`} {...(k==="funder"||k==="amount"?grantReq.field(k):{})}/>
+              <input type="text" inputMode={t==="decimal"?"decimal":undefined} value={newGrant[k]} onChange={e=>setNewGrant(p=>({...p,[k]:e.target.value}))} placeholder={ph} style={inp} data-testid={`grant-new-${k}`} {...(k==="funder"||k==="amount"?grantReq.field(k):{})}/>
               {(k==="funder"||k==="amount")&&<FieldMsg {...grantReq.msg(k)}/>}
             </div>
           ))}

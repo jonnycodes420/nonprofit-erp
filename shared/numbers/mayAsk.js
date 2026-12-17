@@ -13,7 +13,7 @@
 //   null      they may be asked.
 //
 // OWED is the gift that holds the ask: one WAITING counts (dated since the org started with Steward), or one from
-// before that day with a thank-you draft open (Home lists it as ready), because then Steward itself is asking for it. Other older
+// before that day with a thank-you draft open (FIX-63: kept in "From before you used Steward" until it is sent or cleared), because then Steward itself is asking for it. Other older
 // gifts are history: Home and Acknowledgments wait for no thanks for them, and neither does this.
 // The profile's "thank them" line (server/insights/afterMove.js) reads OWED too, so it never stands beside an ask.
 //
@@ -40,7 +40,7 @@ const mayAsk = (person, today) => askHold(person, today) === null;
 
 // Why nobody is asking, in one sentence, for the places that would have shown an amount.
 const HOLD_WORDS = {
-  check: "No ask yet: one of their gifts is larger than any other on file, and nobody has confirmed the amount. Confirm it on the Giving tab first.",
+  check: "No ask yet: one of their gifts is far larger than usual, and nobody has confirmed the amount. Confirm it on the Giving tab first.",
   thank: "No ask yet: they have a gift that isn't thanked. A thank-you comes before any new ask.",
   wait: `No ask yet: their first gift is under ${SECOND_ASK_DAYS} days old. Show them what it did first.`,
 };

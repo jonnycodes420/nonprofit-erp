@@ -525,17 +525,18 @@ app.post("/donors/merge", requireAuth, checkWriteAccess, wrap(async (req, res) =
   const choices = Object.fromEntries(DH.MERGE_FIELDS.map(([f]) => [f, blank(primary[f]) && !blank(secondary[f]) ? "other" : "kept"]));
   const addrBlank = blank(primary.address) && blank(primary.city) && blank(primary.zip);
   for (const f of DH.ADDRESS_GROUP) choices[f] = addrBlank ? "other" : "kept";
-  const [u] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
+  const [u] = await query("SELECT name, role FROM users WHERE id=?", [req.user.userId]);
   let out;
   try {
     out = await require("../../routes/dataHealth").mergePeople(orgId, primaryId, secondaryId,
-      { choices, me: { id: req.user.userId, name: (u && u.name) || req.user.email || "" } });
+      { choices, unseen: true, me: { id: req.user.userId, name: (u && u.name) || req.user.email || "", admin: !!u && u.role === "admin" } });   // FIX-63 item 4: a gift both hold is asked about on the compare screen
   } catch (e) {
     if (e && e.sentence) return res.status(e.status || 409).json({ error: "merge_refused", sentence: e.sentence });
     throw e;
   }
   try { await markDonorsForGeocoding(orgId, { donorIds: [primaryId] }); }
   catch (e) { console.error("[geocode] mark after merge failed:", e.message); }
+  require("../dataHealth/mergeGifts").auditMerge(req.audit, out);
   const reassigned = Object.fromEntries(out.moved.map(m => [m.table, m.rows]));
   res.json({ merged: true, primaryId, secondaryId, reassigned, mergeId: out.mergeId });
 }));

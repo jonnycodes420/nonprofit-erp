@@ -789,6 +789,9 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 
 ## POLISH-14 · all time, so far, and a backlog at real size (2026-11-27)
 
+- **Finance and Donors name the money between them (FIX-63).** Finance keeps an erased person's gifts (the books do);
+  Donors has no row for them. `allGifts.js` `erased` is that amount, said on both screens, and it opens its rows
+  (`gifts-erased`, no names). Atlas's lifetime is Finance's figure.
 - **All time is every gift on file dated to today, or with no date** (`shared/numbers/allGifts.js`). Reports' All
   time (Top donors, the `gifts-all` source) and Finance's gifts on file (the empty-ledger line) read it; a gift dated
   after today counts from its day, as every span reads it. Finance's Posted + Waiting + History keep every money row

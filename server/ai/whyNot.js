@@ -9,15 +9,15 @@
 
 const SETTINGS_AI = "/app/settings?section=data";
 
-function whyNot(reason, { isAdmin = false } = {}) {
+function whyNot(reason, { isAdmin = false, said = null } = {}) {
   if (reason === "ai_disabled") {
     return { reason, sentence: "AI drafting is off for your organization, so nothing was drafted.",
       what: isAdmin ? "Turn it on in Settings, Your Data, Reading and drafting, or write the words yourself." : "An admin can turn it on in Settings, Your Data. Until then, write the words yourself.",
       link: isAdmin ? { label: "Settings, Your Data", href: SETTINGS_AI } : null };
   }
   if (reason === "ai_budget") {
-    return { reason, sentence: "Your organization has used today's AI requests, so nothing was drafted.",
-      what: "AI drafting starts again at midnight UTC. Until then, write the words yourself.", link: null };
+    return { reason, sentence: said || require("../org/aiBudget").stateOf({ calls: Infinity }).sentence,   // FIX-63: the budget's one sentence
+      what: "Nothing was drafted. Until then, write the words yourself.", link: null };
   }
   // ai_no_key, or anything else the gate says: Steward's state, not the organization's.
   return { reason: reason || "ai_no_key", sentence: "AI drafting is not available on this server, so nothing was drafted.",

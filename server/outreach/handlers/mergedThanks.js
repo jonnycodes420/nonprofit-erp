@@ -1,0 +1,50 @@
+// server/outreach/handlers/mergedThanks.js · FIX-63 item 4. ONE PERSON, ONE THANK-YOU, AFTER A MERGE.
+//
+// The fleet merged three copies of one person and each copy's draft waited on its own. Outreach's part of a merge
+// (server/donors/mergeParts.js):
+//   a copy of a gift goes   its thank-you step, task and journey go with it, as on a gift delete (giftThanks.js)
+//   the two are one         the ready drafts become one, on the newest gift, naming every gift
+//   the merge is undone     each draft as it was, unless the one was sent meanwhile: that letter thanked for every gift on it
+"use strict";
+const { queryTx, runTx } = require("../../db/query");
+const TB = require("../../../shared/numbers/thankBacklog");
+
+async function copyGoing(client, { orgId, gift, who, snap }) {
+  await runTx(client, "UPDATE threads SET closed_at = NOW(), close_kind = 'dismissed', close_reason = 'gift_deleted' WHERE org_id = ? AND opening_gift_id = ? AND closed_at IS NULL", [orgId, gift.id]);
+  await runTx(client, "UPDATE tasks SET voided_at = NOW(), voided_reason = 'gift_deleted', updated_at = NOW() WHERE org_id = ? AND source_gift_id = ? AND voided_at IS NULL", [orgId, gift.id]);
+  await require("../../donors/giftThanks").stopJourneysOfGift(client, orgId, gift.donor_id, gift.id, who, snap);
+}
+
+async function merged(client, { orgId, keptId, since }) {
+  const q = (s, a) => queryTx(client, s, a);
+  const open = (await q(`SELECT to_jsonb(t) AS row FROM thank_you_drafts t WHERE t.org_id = ? AND t.donor_id = ? AND t.sent_at IS NULL AND t.skipped_at IS NULL FOR UPDATE`, [orgId, keptId])).map(r => r.row);
+  if (open.length < 2) return null;
+  // newest gift first; a draft whose gift waits for no thanks, or is from before Steward, is left alone
+  const gifts = await TB.giftsToThank(q, orgId, open.flatMap(t => [t.gift_id, ...(t.also_gift_ids || [])]), since);
+  const at = new Map(gifts.map((g, i) => [g.id, i]));
+  const before = open.filter(t => at.has(t.gift_id)).sort((a, b) => at.get(a.gift_id) - at.get(b.gift_id));
+  if (before.length < 2) return null;
+  const named = gifts.filter(g => before.some(t => t.gift_id === g.id || (t.also_gift_ids || []).includes(g.id)));
+  const [f] = named, oneFund = named.every(g => g.fundId === f.fundId), oneDay = named.every(g => g.day === f.day);
+  const general = oneFund && !!f.fundId && !f.fundPublic && f.fundId === await require("../../../shared/numbers/defaultFund").defaultFundId(q, orgId);
+  const D = await import("../../../shared/draftNote.js");
+  const draft = D.thankYouDraft({ donorName: f.person.name, giftsCents: named.map(g => g.cents), fundName: oneFund ? f.fundPublic || f.fund : null, generalFund: general,
+    orgName: f.org.name, voice: D.voiceFrom(f.org.samples), person: f.person, date: oneDay ? f.day : null });
+  const [keep, ...rest] = before;
+  await runTx(client, "DELETE FROM thank_you_drafts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, rest.map(t => t.id)]);
+  await runTx(client, "UPDATE thank_you_drafts SET body = ?, voice = ?, also_gift_ids = ?::text[], opened_at = NULL WHERE id = ? AND org_id = ?",
+    [draft.body, draft.voice, named.map(g => g.id).filter(id => id !== keep.gift_id), keep.id, orgId]);
+  return { undo: before, words: `${before.length} thank-you drafts became one.` };
+}
+
+async function unmerged(client, { orgId, undo: [keep, ...rest] }) {
+  const r = await runTx(client, "UPDATE thank_you_drafts SET body = ?, voice = ?, also_gift_ids = ?::text[], opened_at = ?::timestamptz WHERE id = ? AND org_id = ? AND sent_at IS NULL AND skipped_at IS NULL",
+    [keep.body, keep.voice, keep.also_gift_ids || [], keep.opened_at, keep.id, orgId]);
+  if (!r || !r.changes) return;
+  const of = await TB.donorOfGifts((s, a) => queryTx(client, s, a), orgId, rest.map(t => t.gift_id));   // each goes back to the person its gift went back to
+  for (const t of rest) if (of.has(t.gift_id)) {
+    await runTx(client, "INSERT INTO thank_you_drafts SELECT * FROM jsonb_populate_record(NULL::thank_you_drafts, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify({ ...t, donor_id: of.get(t.gift_id) })]);
+  }
+}
+
+require("../../donors/mergeParts").on("thanks", { copyGoing, merged, unmerged });

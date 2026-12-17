@@ -43,6 +43,7 @@ const openDrafts = where => `FROM thank_you_drafts td WHERE ${where} AND td.sent
 // SQL: gift `g` has a thank-you draft ready.
 const DRAFTED = (g = "g") =>
   `EXISTS (SELECT 1 ${openDrafts(`td.org_id = ${g}.org_id AND (td.gift_id = ${g}.id OR ${g}.id = ANY(td.also_gift_ids))`)})`;   // ONE-MOVE-1: a gift folded into the day's one draft is drafted
+
 // SQL: the same gifts as one set, for `g.id IN (…)` over a whole org: one bound org id, read once, not once per gift (HONEST-15:
 // 60,000 imported gifts and 500 drafts took 3.9 s the other way).
 const DRAFTED_IDS = `SELECT unnest(td.gift_id || td.also_gift_ids) ${openDrafts("td.org_id = ?")}`;
@@ -52,8 +53,14 @@ const DRAFTED_IDS = `SELECT unnest(td.gift_id || td.also_gift_ids) ${openDrafts(
 // ready. Home's headline counted every open draft ("139 thank-yous ready") while its own detail line and
 // the Reports backlog said 132 gifts: the extra seven were drafts for scheduled December gifts. The card's
 // list and its headline both read this.
-const READY = (t = "td", g = "g", d = "d") =>
+const OPEN_DRAFT = (t = "td", g = "g", d = "d") =>
   `(${t}.sent_at IS NULL AND ${t}.skipped_at IS NULL AND ${d}.deceased IS NOT TRUE AND ${WAITING(g, d, "'0001-01-01'")})`;
+
+// FIX-63 item 5: ready also means the gift is dated on or after the day the org started with Steward (`since`, a bound
+// placeholder after the gift's own): nobody owes a thank-you today for a gift from 2016. BEFORE is the rest of the open
+// drafts, kept in a section of their own (server/outreach/beforeSteward.js).
+const READY = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}.date >= ?)`;
+const BEFORE = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}.date < ?)`;
 
 // { n, cents, drafted, ready, since } for one org. `ready` is the drafts READY (the headline's number).
 async function backlog(query, orgId, since) {
@@ -64,7 +71,7 @@ async function backlog(query, orgId, since) {
                JOIN donors d ON d.id = td.donor_id AND d.org_id = td.org_id
               WHERE td.org_id = ? AND ${READY("td", "g", "d")}) AS ready
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, orgId, since]);
+      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, since, orgId, since]);
   return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, drafted: Number(r && r.drafted) || 0, ready: Number(r && r.ready) || 0, since };
 }
 
@@ -107,6 +114,35 @@ const OLDER_ROWS = (orgId, before) => ({
   args: [orgId, EVER, before],
 });
 
+// SQL: the gift and the person behind draft `t`, for a query over thank_you_drafts that asks READY, BEFORE or OPEN_DRAFT.
+const OF_DRAFT = (t = "t", g = "g", d = "d") => `JOIN gifts ${g} ON ${g}.id = ${t}.gift_id AND ${g}.org_id = ${t}.org_id JOIN donors ${d} ON ${d}.id = ${t}.donor_id AND ${d}.org_id = ${t}.org_id`;
+
+// FIX-63 item 4: of these gift ids, the ones that still wait for thanks since `since`, newest first, each with what a
+// letter needs to name it (server/outreach/handlers/mergedThanks.js).
+async function giftsToThank(query, orgId, ids, since) {
+  const rows = await query(
+    `SELECT g.id, ROUND(${AMOUNT("g")} * 100)::bigint AS cents, LEFT(g.date, 10) AS day, g.fund_id, f.name AS fund, NULLIF(TRIM(f.public_name), '') AS fund_public,
+            d.name, d.kind, d.salutation, d.spouse_name, o.name AS org_name, o.voice_samples
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.erased_at IS NULL JOIN orgs o ON o.id = g.org_id LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
+      WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND d.deceased IS NOT TRUE AND ${WAITING("g", "d")}
+      ORDER BY g.date DESC, g.created_at DESC, g.id`, [orgId, ids, since]);
+  const samples = v => (Array.isArray(v) ? v : typeof v === "string" ? JSON.parse(v || "[]") : []);
+  return rows.map(r => ({ id: r.id, cents: Number(r.cents), day: r.day, fundId: r.fund_id || null, fund: r.fund || null, fundPublic: r.fund_public || null,
+    person: { name: r.name, kind: r.kind, salutation: r.salutation, spouseName: r.spouse_name }, org: { name: r.org_name, samples: samples(r.voice_samples) } }));
+}
+// Whose gift each is now: Map gift id → donor id.
+async function donorOfGifts(query, orgId, ids) {
+  return new Map((await query("SELECT id, donor_id FROM gifts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids])).map(r => [r.id, r.donor_id]));
+}
+
+// The gifts a subquery names (`ids`, with its `args`), one row each, less its refunds (server/outreach/thanksSources.js).
+const GIFT_ROWS = (orgId, ids, args) => ({
+  sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND((${AMOUNT("g")})::numeric, 2) AS amount, COALESCE(f.name, 'Unrestricted') AS detail
+          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
+         WHERE g.org_id = ? AND d.erased_at IS NULL AND g.id IN (${ids})`,
+  args: [orgId, ...args],
+});
+
 const SENTENCE = "Waiting to be thanked: every gift dated on or after the day you started with Steward with no thank-you logged. A refund, a gift refunded in full, sample data and a deleted person's gifts wait for no thanks. A drafted thank-you still waits until it is marked sent.";
 
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -125,4 +161,4 @@ function backlogWords(b, sinceWords, drafts = null) {
   return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${tail}.`;
 }
 
-module.exports = { AMOUNT, EVER, READY, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };
+module.exports = { OF_DRAFT, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };
