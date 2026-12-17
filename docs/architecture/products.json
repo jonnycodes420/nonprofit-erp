@@ -1975,6 +1975,7 @@
   "suites": {
     "core": [
       "automerge-workflows.test.js",
+      "connect2/fix64.js",
       "devboard1-ops.test.js",
       "devboard2-map.test.js",
       "devboard3-journey.test.js",
@@ -2539,6 +2540,7 @@
       "lib/dupFixture.js",
       "lib/equivalenceSnap.js",
       "lib/erase2Fixture.js",
+      "lib/fix64Checks.js",
       "lib/flows11Checks.js",
       "lib/flows14Checks.js",
       "lib/flows18Checks.js",
