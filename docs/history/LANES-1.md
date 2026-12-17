@@ -40,3 +40,6 @@ jobs waited. The lane sets how long the tests run. It cannot set how long they q
 **`core-contract` itself went red on main once, on its first run.** It logged a conversation, which rescores the person a moment
 later, and read the surfaces without waiting: the Directory answered from the old score and the profile from the new one. It
 waits for the scores now (`drainQueue({ scores: true })`), proven by forcing the scores to land between the two reads.
+
+**With runners free, it is 10 minutes 15 seconds.** #801, one line of Volunteers copy opened when CI was nearly idle and closed
+unmerged once timed: 10 minutes 15 from opening to green, longest shard 9 minutes.
