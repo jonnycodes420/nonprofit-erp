@@ -46,9 +46,7 @@
 // id list, the "(Demo)" name rule and the is_demo_org flag no longer decide it
 // here: each of them now becomes Kind = Demo when an org is created, and the
 // migration (orgDemoMigration.js) set Kind for every org that one of them used to catch.
-// DEMO_ORG_IDS stays exported for the scripts that name the seeded orgs.
 const ORG_KIND = require("../orgs/orgKind");
-const DEMO_ORG_IDS = [...new Set(["org_b72demo", "org_creo", ...ORG_KIND.DEMO_ORG_IDS])];
 const isDemoOrg = ORG_KIND.isDemoOrg;
 
 // FIX-45 (Muse, 19 Oct): THE SAME RULE, AT THE SOURCE. A sweep that chooses
@@ -176,5 +174,5 @@ const REASON_SENTENCE = {
   billing_mail_off: "Billing mail is switched off for this organization.",
 };
 
-module.exports = { CATEGORY, KIND_CATEGORY, categoryOf, orgMailDecision, mailSwitches, switchSince, TURN_ON_SENTENCE, STAFF_ON_REQUEST, waitsForOnboarding, isDemoOrg, orgSendsSql, DEMO_ORG_IDS,
+module.exports = { CATEGORY, KIND_CATEGORY, categoryOf, orgMailDecision, mailSwitches, switchSince, TURN_ON_SENTENCE, STAFF_ON_REQUEST, waitsForOnboarding, isDemoOrg, orgSendsSql,
   billingBeforeOnboarding, REASON_SENTENCE, NOT_BILLED_KINDS };

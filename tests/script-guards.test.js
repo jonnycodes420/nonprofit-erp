@@ -583,6 +583,7 @@ const LOOPBACK_CAPTURES = [
 
 // Out of scope for BASE/DB guarding, each for a stated reason.
 const EXEMPT = {
+  "org-names": "ORG-1 — a pure SOURCE scan (app code) for a line that names one organization by id or slug. Reads only; no BASE, no DB, no network, no writes",
   "erased-name": "ERASE-2 — a pure SOURCE scan (server, routes, shared) for an erased person's stored name, or a query that names a person on a gift, hours or work row without asking if they were erased. No BASE, no DB, no network, no writes",
   "served-scan": "RULES-1 — a pure SOURCE scan (app code) for a SUM over volunteer_shifts.hours without SERVED. Its text names INSERT INTO only as a self-test fixture that must NOT be caught; no BASE, no DB, no network, no writes",
   "ack-read-scan": "THANKS-1 — a pure SOURCE scan for a read of gifts.acknowledgement_sent (the receipt's IRS mark) as \"thanked\"; it names UPDATE … SET only in its self-test fixture and opens no database, no server and no network",
