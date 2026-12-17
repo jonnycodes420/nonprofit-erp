@@ -64,12 +64,13 @@ async function signalMany(orgId, list, actor, { on = null, importId = null, rene
   const q = within(on, rows[0].kind);
   const out = [];
   for (let i = 0; i < rows.length; i += 2000) {
+    const part = rows.slice(i, i + 2000);   // the ids as a list, not a join: a big import's rows have no counts yet
     out.push(...await q(
       `WITH x AS (SELECT * FROM ${RECORD.replace("$A", "$1")}),
-            who AS (SELECT d.id FROM donors d WHERE d.org_id = $2 AND d.erased_at IS NULL AND d.id IN (SELECT person_id FROM x) ORDER BY d.id FOR KEY SHARE)
+            who AS (SELECT d.id FROM donors d WHERE d.org_id = $2 AND d.erased_at IS NULL AND d.id = ANY($3::text[]) ORDER BY d.id FOR KEY SHARE)
        INSERT INTO person_signals (${COLS})
        SELECT ${PICK.replace("$B", "$2")} FROM x JOIN who ON who.id = x.person_id
-       ON CONFLICT (org_id, idem_key) ${renew ? RENEW : "DO NOTHING"} RETURNING id, person_id, kind, source_id`, [JSON.stringify(rows.slice(i, i + 2000)), orgId]));
+       ON CONFLICT (org_id, idem_key) ${renew ? RENEW : "DO NOTHING"} RETURNING id, person_id, kind, source_id`, [JSON.stringify(part), orgId, [...new Set(part.map(r => r.person_id))]]));
   }
   return out;
 }

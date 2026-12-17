@@ -99,10 +99,12 @@ const PROBE = () => {
   // the rows on screen by their words: a "Show N" must bring N rows whose words were not on screen before
   // the people on screen (their profile links): a list of people that names N must show N people it did not show before
   // whether the list a control belongs to lists people: the nearest card, section or panel around it links a profile
+  // a link to a row of the page it is on (SIGNALS-1: a timeline line opening its gift) is not a person it lists
+  const PROFILE = () => `a[href^="/donors/"]:not([href^="${location.pathname}#"])`;
   dc.listsPeople = el => { const box = el && el.closest('section, [role=tabpanel], [role=dialog], .home-card, article, [data-testid]:not(button):not(a)');
-    return !!(box && box !== document.body && box.querySelector('a[href^="/donors/"]')); };
+    return !!(box && box !== document.body && box.querySelector(PROFILE())); };
   const hostOf = sc => (sc && document.querySelector(sc)) || document.querySelector(".app-content") || document.body;   // a dialog's own controls count in the dialog
-  dc.people = sc => [...new Set([...hostOf(sc).querySelectorAll('a[href^="/donors/"]')].filter(shown).map(el => el.getAttribute("href").split(/[?#]/)[0]))];
+  dc.people = sc => [...new Set([...hostOf(sc).querySelectorAll(PROFILE())].filter(shown).map(el => el.getAttribute("href").split(/[?#]/)[0]))];
   // and when the list isn't people, the page's lines of text (a deposit or a timeline entry is often a plain div)
   dc.rowTexts = sc => { const m = hostOf(sc);
     return [...new Set((m.innerText || "").split("\n").map(t => t.replace(/\s+/g, " ").trim()).filter(Boolean))]; };

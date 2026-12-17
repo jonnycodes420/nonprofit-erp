@@ -34,3 +34,5 @@ which need a Core function and not a signal. The ones a signal could answer next
 
 **Not here.** Moving files. A signal for a pledge deleted for good (its signal goes with it). The waitlist offer in
 `server/events/routes.js` names `DONOR_MAIL_ADDR`, which that file never defines; it was so before this build.
+
+**Found by CI, before the merge.** A 25,000-person import ran past its 150 seconds: `import.landed` is written in the import's own transaction, where the planner has no counts of the new rows, and it chose a join that never ended. Both queries now pass over the rows once with no join (83 ms). A signal with no day of its own used its UTC day; it uses the organization's. The dead-control walk took a link to a row of the same page for a person in a list.
