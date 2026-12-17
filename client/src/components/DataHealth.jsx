@@ -12,7 +12,7 @@ import { displayDate } from "../../../shared/displayDate.js";
 import { countLabel } from "../../../shared/countWords.js";
 import { displayOrgDate } from "../lib/orgDay";
 import { KeptHeads, keptSentence } from "./merge/KeptHeads";   // FLOWS-2
-import { SameGifts, oneGiftIds, lifetimeAfter } from "./merge/SameGifts";   // FIX-63 item 4
+import { SameGifts, oneGiftIds, lifetimeAfter, goingFrom } from "./merge/SameGifts";   // FIX-63 item 4
 import { CompareGroup } from "./merge/CompareGroup";
 import { SuggestionQueue } from "./dataHealth/SuggestionQueue";   // DATA-1: the queue of suggestions
 import { useAtlasScreen } from "../lib/atlasScreen";   // ATLAS-14: the duplicates on screen are the ones Atlas merges
@@ -324,13 +324,15 @@ export function CompareModal({ pair, onClose, onMerged, undoWhere = "below", ste
     : f === "assigned_to" ? (rec.assigned_to ? ((d.users || {})[rec.assigned_to] || rec.assigned_to_name || "A former teammate") : null) : show(rec[f]);
   const moving = useMemo(() => {
     if (!d || !otherId) return "";
-    const m = d.moving[otherId] || {};
+    // FIX-63: a copy answered "Same gift" goes, so it is not among what moves.
+    const m = { ...(d.moving[otherId] || {}) }, gone = goingFrom(d.sameGifts, two, otherId === pair.b ? 1 : 0);
+    if (m["gifts.donor_id"]) { m["gifts.donor_id"] -= gone; if (m["gifts.donor_id"] <= 0) delete m["gifts.donor_id"]; }
     const total = Object.values(m).reduce((a, b) => a + b, 0);
     const names = Object.entries(m).filter(([k]) => !HIDDEN_TABLES.has(k.split(".")[0]))
       .map(([k, n]) => { const [one, many] = TABLE_WORDS[k.split(".")[0]] || ["linked record", "linked records"]; return plural(n, one, many); });
     // POLISH-5: only rows she can't see (scores, logs) is not "Moves to the kept record: ."
     return names.length ? `Moves to the kept record: ${names.join(", ")}.` : "Nothing else points at the other record.";
-  }, [d, otherId]);
+  }, [d, otherId, two, pair.b]);
   const merge = async () => {
     setBusy(true); setErr(null);
     try {

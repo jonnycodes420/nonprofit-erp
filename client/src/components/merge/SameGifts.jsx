@@ -14,6 +14,9 @@ const isOne = (g, i, two) => !!g.removeId && (two[i] === undefined ? g.same : tw
 export const oneGiftIds = (list, two) => (list || []).filter((g, i) => isOne(g, i, two)).map(g => g.removeId);
 export const lifetimeAfter = (sumCents, list, two) => SUMS.lifetimeAfterCents(sumCents, (list || []).filter((g, i) => isOne(g, i, two)));
 
+// How many copies go from one record: `at` is its place in each pair (0 for the pair's first record, 1 for its second).
+export const goingFrom = (list, two, at) => (list || []).filter((g, i) => isOne(g, i, two) && g.gifts[at].id === g.removeId).length;
+
 const side = g => [g.fund, g.from].filter(Boolean).join(", ");
 
 export function SameGifts({ list, two, onAnswer }) {
@@ -22,7 +25,7 @@ export function SameGifts({ list, two, onAnswer }) {
   return (
     <div data-same-gifts data-testid="merge-same-gifts" style={{ background: T.gold50, border: `1px solid ${T.gold300}`, borderRadius: 8, padding: "8px 12px", marginBottom: 10 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>Same gift? ({list.length})</div>
-      <div style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>Both records hold {list.length === 1 ? "this gift" : "these gifts"}. Same gift keeps one copy and removes the other. Two gifts keeps both. Undoing the merge brings everything back.</div>
+      <div style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>Both records hold {list.length === 1 ? "this gift" : "these gifts"}.{list.some(g => g.removeId) ? " Same gift keeps one copy and removes the other. Two gifts keeps both. Undoing the merge brings everything back." : ""}</div>
       <div style={{ maxHeight: 260, overflowY: "auto" }}>
         {list.map((g, i) => {
           const one = isOne(g, i, two), [x, y] = g.gifts;
