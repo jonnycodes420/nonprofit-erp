@@ -176,7 +176,7 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
 
     // Half of Ben's two-part deposit is edited, long agreed: the pair is judged again together, at today's amounts.
     const half = state.companies[A].Deposit.concat(state.companies[A].SalesReceipt).filter(t => JSON.stringify(t).includes("Ben Hollis"))[0], was = half.TotalAmt, at = half.MetaData;
-    const edit = d => { half.TotalAmt = d; half.Line[0].Amount = d; half.MetaData = { LastUpdatedTime: new Date().toISOString() }; };
+    const edit = d => { half.TotalAmt = d; half.Line[0].Amount = d; half.MetaData = { LastUpdatedTime: new Date(testNow()).toISOString() }; };
     edit(was); await api("POST", "/qbo/morning/run", tok, {});
     is("§5 a note added to half a split deposit: still one gift in both", [(await rowsOf(await card(), "agree")).filter(r => /^Ben/.test(r.name)).map(r => Number(r.amount)), (await card()).qboOnly.some(r => /^Ben/.test(r.name))], [[500], false]);
     edit(was + 10); await api("POST", "/qbo/morning/run", tok, {});

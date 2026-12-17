@@ -860,10 +860,10 @@ None.
 | `POST /qbo/auto-sync/run` | `server/finance/bookkeeping.js` | the handler itself |
 | `POST /qbo/lists` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` isDemoOrg() |
 | `PUT /qbo/mapping` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` |
-| `GET /qbo/morning` | `server/finance/booksMorning.js` | `server/auth/access.js` liveRoleIn()<br>`server/figures/engine.js` orgTz()<br>`server/money/cents.js` formatCents()<br>`server/qbo/morningCheck.js` accountsOf(), liveRowsSql()<br>`shared/numbers/orgTime.js` civilLocale(), orgClock(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/depositMatch.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `PUT /qbo/morning/auto` | `server/finance/booksMorning.js` | the handler itself |
-| `POST /qbo/morning/record` | `server/finance/booksMorning.js` | `server/money/cents.js` formatCents()<br>`server/qbo/qboRead.js` sameGift()<br>`shared/numbers/orgTime.js` civilLocale()<br>→ `shared/numbers/amount.js`, `shared/numbers/giftPerson.js` |
-| `POST /qbo/morning/run` | `server/finance/booksMorning.js` | `server/qbo/morningCheck.js` checkOrg()<br>→ `shared/numbers/depositMatch.js`, `shared/numbers/orgTime.js` |
+| `GET /qbo/morning` | `server/finance/booksMorning.js` | `server/auth/access.js` liveRoleIn()<br>`server/figures/engine.js` orgTz()<br>`server/money/cents.js` formatCents()<br>`server/org/booksSwitch.js` orgOf()<br>`server/qbo/morningCheck.js` accountsOf(), liveRowsSql()<br>`shared/numbers/booksGifts.js` total(), whole()<br>`shared/numbers/orgTime.js` civilLocale(), orgClock(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/depositMatch.js`, `shared/numbers/deposited.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `PUT /qbo/morning/auto` | `server/finance/booksMorning.js` | `server/org/booksSwitch.js` setCheck() |
+| `POST /qbo/morning/record` | `server/finance/booksMorning.js` | `server/money/cents.js` formatCents()<br>`server/qbo/qboRead.js` sameGift()<br>`shared/numbers/booksGifts.js` whole()<br>`shared/numbers/orgTime.js` civilLocale()<br>→ `shared/numbers/amount.js`, `shared/numbers/deposited.js`, `shared/numbers/giftPerson.js`, `shared/numbers/money.js` |
+| `POST /qbo/morning/run` | `server/finance/booksMorning.js` | `server/org/booksSwitch.js` once()<br>`server/qbo/morningCheck.js` checkOrg()<br>→ `shared/numbers/booksGifts.js`, `shared/numbers/depositMatch.js`, `shared/numbers/orgTime.js` |
 | `GET /qbo/pending` | `server/finance/bookkeeping.js` | `server/qbo/giftParts.js` landingsOf(), landsSentence(), loadLines(), partsOf()<br>`shared/numbers/giftPerson.js` PERSON_NAME()<br>→ `shared/numbers/fundLines.js` |
 | `POST /qbo/preview` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` isDemoOrg() |
 | `GET /qbo/read` | `server/finance/bookkeeping.js` | `server/orgs/orgKind.js` |
@@ -1580,12 +1580,12 @@ None.
 | `DELETE /me/home-layout` | `server/org/me.js` | the handler itself |
 | `GET /me/home-layout` | `server/org/me.js` | the handler itself |
 | `PUT /me/home-layout` | `server/org/me.js` | the handler itself |
-| `GET /me/mfa` | `server/org/me.js` | `server/auth/twoFactor.js` isDemoOrg(), recoveryLeft() |
-| `POST /me/mfa/disable` | `server/org/me.js` | `server/auth/twoFactor.js` mailUser() |
+| `GET /me/mfa` | `server/org/me.js` | `server/auth/twoFactor.js` isDemoOrg(), recoveryLeft()<br>`server/org/booksSwitch.js` orgOf() |
+| `POST /me/mfa/disable` | `server/org/me.js` | `server/auth/twoFactor.js` mailUser()<br>`server/org/booksSwitch.js` orgOf() |
 | `POST /me/mfa/email-code` | `server/org/me.js` | `server/auth/twoFactor.js` sendEmailCode() |
-| `POST /me/mfa/enable` | `server/org/me.js` | `server/auth/portfolio.js` flagFor()<br>`server/auth/totp.js` verify()<br>`server/auth/twoFactor.js` isDemoOrg(), issueSession(), makeRecoveryCodes(), useEmailCode() |
+| `POST /me/mfa/enable` | `server/org/me.js` | `server/auth/portfolio.js` flagFor()<br>`server/auth/totp.js` verify()<br>`server/auth/twoFactor.js` isDemoOrg(), issueSession(), makeRecoveryCodes(), useEmailCode()<br>`server/org/booksSwitch.js` orgOf() |
 | `POST /me/mfa/recovery-codes` | `server/org/me.js` | `server/auth/twoFactor.js` makeRecoveryCodes() |
-| `POST /me/mfa/setup` | `server/org/me.js` | `server/auth/totp.js` newSecret(), otpauthUrl()<br>`server/auth/twoFactor.js` isDemoOrg(), sendEmailCode() |
+| `POST /me/mfa/setup` | `server/org/me.js` | `server/auth/totp.js` newSecret(), otpauthUrl()<br>`server/auth/twoFactor.js` isDemoOrg(), sendEmailCode()<br>`server/org/booksSwitch.js` orgOf() |
 | `GET /me/morning-email` | `server/org/morningEmail.js` | `server/mail/morningBrief.js` itemCount()<br>→ `shared/numbers/taskDue.js` |
 | `POST /me/morning-email/test` | `server/org/morningEmail.js` | `server/mail/morningBrief.js` itemCount()<br>→ `shared/numbers/taskDue.js` |
 | `DELETE /me/nav-layout` | `server/org/me.js` | the handler itself |
@@ -1593,13 +1593,13 @@ None.
 | `PUT /me/nav-layout` | `server/org/me.js` | the handler itself |
 | `PUT /me/notification-prefs` | `server/org/me.js` | `routes/email.js` BRIEF_SECTIONS(), briefSettings()<br>→ `shared/numbers/orgTime.js` |
 | `GET /me/orgs` | `server/org/switchOrg.js` | `server/auth/access.js` isCustomerOrg(), orgsFor() |
-| `POST /me/password` | `server/org/me.js` | `server/auth/sessionCache.js` sessionCache()<br>`server/auth/twoFactor.js` isDemoOrg(), issueSession(), revokeSessions() |
+| `POST /me/password` | `server/org/me.js` | `server/auth/sessionCache.js` sessionCache()<br>`server/auth/twoFactor.js` isDemoOrg(), issueSession(), revokeSessions()<br>`server/org/booksSwitch.js` orgOf() |
 | `GET /me/portfolio-routes` | `server/org/teamAccess.js` | `server/auth/portfolio.js` isScoped(), openRoutes() |
 | `GET /me/profile` | `server/org/me.js` | the handler itself |
 | `PUT /me/profile` | `server/org/me.js` | the handler itself |
 | `GET /me/sessions` | `server/org/me.js` | `server/auth/twoFactor.js` describeAgent() |
 | `POST /me/sessions/:id/sign-out` | `server/org/me.js` | `server/auth/twoFactor.js` revokeSessions() |
-| `POST /me/sessions/sign-out-others` | `server/org/me.js` | `server/auth/sessionCache.js` sessionCache()<br>`server/auth/twoFactor.js` isDemoOrg(), issueSession(), revokeSessions() |
+| `POST /me/sessions/sign-out-others` | `server/org/me.js` | `server/auth/sessionCache.js` sessionCache()<br>`server/auth/twoFactor.js` isDemoOrg(), issueSession(), revokeSessions()<br>`server/org/booksSwitch.js` orgOf() |
 | `POST /onboarding/complete` | `server/org/routes.js` | the handler itself |
 | `GET /org` | `server/org/routes.js` | `server/billing/stripeKeys.js` donationStripeKey()<br>`server/donors/geocode.js` geocodingConfigured()<br>`server/insights/deckMoves.js` forOrg()<br>`server/orgs/orgKind.js` isDemoOrg() |
 | `GET /org-form/page/preview` | `server/org/publicPages.js` | the handler itself |
@@ -1634,7 +1634,7 @@ None.
 | `PUT /org/menu` | `server/org/menu.js` | the handler itself |
 | `GET /org/public-list` | `server/org/publicPages.js` | the handler itself |
 | `GET /org/sample-data-status` | `server/org/data.js` | `server/onboard/sampleData.js` countSampleData()<br>→ `shared/numbers/donorTotals.js` |
-| `PUT /org/security` | `server/org/routes.js` | `server/auth/twoFactor.js` isDemoOrg() |
+| `PUT /org/security` | `server/org/routes.js` | `server/auth/twoFactor.js` isDemoOrg()<br>`server/org/booksSwitch.js` orgOf() |
 | `DELETE /org/sending-domain` | `server/org/routes.js` | the handler itself |
 | `GET /org/sending-domain` | `server/org/routes.js` | the handler itself |
 | `POST /org/sending-domain` | `server/org/routes.js` | the handler itself |
@@ -1644,8 +1644,8 @@ None.
 | `GET /org/setup-status` | `server/org/routes.js` | `server/onboard/firstWinRoutes.js` firstWinFor()<br>`server/onboard/setupRoutes.js` inOnboarding()<br>`server/orgs/orgKind.js` isDemoOrg()<br>`server/orgs/orgSummary.js` cached()<br>`shared/numbers/index.js`<br>→ `shared/numbers/allGifts.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
 | `GET /org/team` | `server/org/routes.js` | `server/org/joinOrg.js` teamOf() |
 | `PUT /org/users/:id/access` | `server/org/teamAccess.js` | the handler itself |
-| `POST /org/users/:id/mfa/reset` | `server/org/routes.js` | `server/auth/sessionCache.js` sessionCache()<br>`server/auth/twoFactor.js` isDemoOrg(), mailUser(), revokeSessions() |
-| `POST /org/users/:id/sign-out-everywhere` | `server/org/routes.js` | `server/auth/sessionCache.js` sessionCache()<br>`server/auth/twoFactor.js` isDemoOrg(), revokeSessions() |
+| `POST /org/users/:id/mfa/reset` | `server/org/routes.js` | `server/auth/sessionCache.js` sessionCache()<br>`server/auth/twoFactor.js` isDemoOrg(), mailUser(), revokeSessions()<br>`server/org/booksSwitch.js` orgOf() |
+| `POST /org/users/:id/sign-out-everywhere` | `server/org/routes.js` | `server/auth/sessionCache.js` sessionCache()<br>`server/auth/twoFactor.js` isDemoOrg(), revokeSessions()<br>`server/org/booksSwitch.js` orgOf() |
 | `GET /org/viewer-exports` | `server/org/switchOrg.js` | the handler itself |
 | `PUT /org/viewer-exports` | `server/org/switchOrg.js` | the handler itself |
 | `GET /org/vocabulary` | `server/org/routes.js` | the handler itself |

@@ -2060,6 +2060,7 @@
       "connect2/connect4.js",
       "connect2/sources.js",
       "connect2/xero.js",
+      "connect5/onTheList.js",
       "declined-gift.test.js",
       "fix20-qbo-realm-switch.test.js",
       "fix34/d-books-paypal.js",
