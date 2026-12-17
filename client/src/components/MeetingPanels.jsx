@@ -19,7 +19,7 @@
 //
 // No pronoun is ever guessed from a name: the copy says the person's first
 // name, or "they".
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { apiFetch } from "../api";
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { T, firstNameOf, fmtFull } from "./shared";
@@ -122,23 +122,25 @@ function TimeForm({ initialStart, initialMinutes = 60, onSubmit, submitLabel, bu
 
 // FIX-33: the Next step's Prep and Reschedule buttons open this card's brief
 // or its move form, so there is one brief and one move on the page.
+// FIX-61: useAskedMeeting (below) hears the press, on any tab, and hands it here as `ask`.
 export const MEETING_ACTION = "steward:meeting-action";
-export function MeetingCard({ meeting, donor, onReload, before = null }) {
+function MeetingCard({ meeting, donor, onReload, before = null, ask = null, take = null, label = "The next meeting" }) {
   const [moving, setMoving] = useState(false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [marked, setMarked] = useState(0);   // the press that brought her here: the card is ringed for a moment, so a press on a card already open answers too
   const ref = useRef(null);
+  const press = ask ? ask.n : 0;
   useEffect(() => {
-    const on = e => {
-      if (!meeting || (e.detail?.eventId && e.detail.eventId !== meeting.id)) return;
-      if (e.detail?.action === "prep") setOpen(true);
-      if (e.detail?.action === "reschedule") setMoving(true);
-      ref.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    };
-    window.addEventListener(MEETING_ACTION, on);
-    return () => window.removeEventListener(MEETING_ACTION, on);
-  }, [meeting]);
+    if (!press || !take || !take(press)) return;
+    if (ask.action === "reschedule") setMoving(true); else setOpen(true);
+    setMarked(press);
+    ref.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    ref.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [press]);
+  useEffect(() => { if (!marked) return; const t = setTimeout(() => setMarked(0), 1600); return () => clearTimeout(t); }, [marked]);
   const cancel = async () => {
     if (!(await askConfirm({ title: "Cancel this meeting?", body: "It comes off your calendar, the prep and follow-up close, and the next step goes back to what it was.", yes: "Cancel the meeting", danger: true }))) return;
     setBusy(true); setMsg("");
@@ -155,8 +157,8 @@ export function MeetingCard({ meeting, donor, onReload, before = null }) {
     setBusy(false);
   };
   return (
-    <section ref={ref} aria-label="The next meeting" data-testid="dp-meeting-card"
-      style={{ background: T.white, borderRadius: 20, padding: "30px 34px", display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 32 }}
+    <section ref={ref} tabIndex={-1} aria-label={label} data-testid="dp-meeting-card" data-marked={marked || undefined}
+      style={{ background: T.white, outline: marked ? "2px solid " + DARK_BRASS : "none", borderRadius: 20, padding: "30px 34px", display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 32 }}
       className="dp-meeting-card">
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontSize: 12, color: DARK_BRASS, fontWeight: 600 }}>{whenLabel(meeting.startsAt)}</div>
@@ -187,6 +189,51 @@ export function MeetingCard({ meeting, donor, onReload, before = null }) {
       </div>
     </section>
   );
+}
+
+// FIX-61 · A MEETING PRESSED ANYWHERE ON THE PROFILE OPENS.
+//
+// Coming up (on the rail, beside every tab) and the Next step's Prep and Reschedule each say
+// MEETING_ACTION. Only the next meeting's card used to listen, and that card is drawn on the Activity
+// tab alone, so on any other tab every meeting was a dead button; so was any meeting after the next
+// one, and the next one once its brief was open. The profile hears it now, whatever tab is showing:
+// it turns to Activity, draws the card of the meeting asked for, and the card marks itself.
+export function useAskedMeeting({ donorId, rel, loadRel, setDpTab }) {
+  const [ask, setAsk] = useState(null);   // { eventId, action, n }
+  const n = useRef(0), now = useRef({}); now.current = { rel, loadRel, setDpTab };
+  const heard = useRef(0);                // the last press a card has answered: coming back to Activity does not open it again
+  useEffect(() => { setAsk(null); }, [donorId]);
+  useEffect(() => {
+    const on = e => {
+      setAsk({ eventId: e.detail?.eventId || null, action: e.detail?.action || "prep", n: ++n.current });
+      now.current.setDpTab("activity");
+      if (!now.current.rel) now.current.loadRel();   // the read failed or is still out: ask again
+    };
+    window.addEventListener(MEETING_ACTION, on);
+    return () => window.removeEventListener(MEETING_ACTION, on);
+  }, []);
+  const take = useCallback(press => { if (press <= heard.current) return false; heard.current = press; return true; }, []);
+  return { ask, take };
+}
+
+const askedLine = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "14px 18px", fontSize: 14, color: T.ink };
+
+export function MeetingCards({ asked, rel, donor, before, onReload }) {
+  const { ask, take } = asked;
+  const next = rel?.nextMeeting || null;
+  const other = ask && ask.eventId && (!next || ask.eventId !== next.id) ? (rel?.upcoming || []).find(m => m.id === ask.eventId) : null;
+  const unknown = ask && ask.eventId && !other && !(next && ask.eventId === next.id);
+  return <>
+    {next && <MeetingCard key={next.id} meeting={next} donor={donor} ask={ask && (!ask.eventId || ask.eventId === next.id) ? ask : null} take={take}
+      before={before && before.meeting.id === next.id ? before : null} onReload={onReload}/>}
+    {other && (other.startsAt
+      ? <MeetingCard key={other.id} meeting={{ ...other, brief: rel.brief }} donor={donor} ask={ask} take={take} label="The meeting you opened" onReload={onReload}/>
+      : <div key={ask.n} data-testid="dp-meeting-logged" style={askedLine}>
+          <div style={{ fontWeight: 700 }}>{other.title}, {displayDate(other.date)}</div>
+          {other.note ? <div style={{ marginTop: 6, lineHeight: 1.5 }}>{other.note}</div> : <div style={{ marginTop: 6, color: T.ink3 }}>Nothing is written down for this meeting yet.</div>}
+        </div>)}
+    {unknown && <div key={ask.n} role="status" data-testid="dp-meeting-asked" style={askedLine}>{rel ? "That meeting is not ahead any more. It may have been moved, cancelled or written up." : "Opening the meeting…"}</div>}
+  </>;
 }
 
 // ── EVERYTHING WITH THEM ────────────────────────────────────────────────────

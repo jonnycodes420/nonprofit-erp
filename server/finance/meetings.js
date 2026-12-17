@@ -166,7 +166,9 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
   const upcoming = [...calUpcoming.map(e => ({ ...e, kind: "calendar" })),
     ...allMeetings.filter(m => !m.held && m.kind === "logged").map(loggedOut)]
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  const nextMeeting = soon ? { ...soon, brief: await meetingBrief(orgId, donorId, soon.startsAt) } : null;
+  // FIX-61: one brief for every meeting ahead (it reads what has already happened), so a later one opens with it too.
+  const brief = calUpcoming[0] ? await meetingBrief(orgId, donorId, calUpcoming[0].startsAt) : null;
+  const nextMeeting = soon ? { ...soon, brief } : null;
 
   // THE RHYTHM: the last twelve calendar months, this one last, each month's
   // count from the ONE meetings source. A month with a meeting still to come
@@ -257,7 +259,7 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
       WHERE g.org_id=? AND g.match_employer_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [orgId, donorId]).catch(() => []);
   res.json({
-    today, upcoming, past, meetings, nextMeeting, rhythm, thisYear, matchedGifts,
+    today, upcoming, past, meetings, nextMeeting, brief, rhythm, thisYear, matchedGifts,
     emailThreads: [...threads.values()],
     nextStep: thread ? { id: thread.id, label: thread.next_step_label, due: thread.due_date } : null,
     // FIX-34: the calendars a visit can be booked on, for "Add to:".
