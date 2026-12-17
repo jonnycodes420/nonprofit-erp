@@ -17,3 +17,6 @@ system printed. This build sets the two beside each other and lets her sign it.
 - **The demo's sheet adds no gift.** Gifts Harborlight already had are named as the import's, so no other figure moved.
 - Walking it found: a by-fund report refused for having no dates, cents dropped from whole dollars, and PDF headings printed
   over the first row.
+- **Found on staging, after the merge.** An import from before this build had 10,002 of its gifts deleted since. With no kept rows
+  the sheet called their $2.3 million "Not explained". It is "Changed in Steward since the import" now, with a row that says how many
+  gifts and that Steward can't say which. Local runs had only tried an older import nobody had touched.
