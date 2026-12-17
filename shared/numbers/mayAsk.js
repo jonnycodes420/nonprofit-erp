@@ -40,7 +40,7 @@ const mayAsk = (person, today) => askHold(person, today) === null;
 
 // Why nobody is asking, in one sentence, for the places that would have shown an amount.
 const HOLD_WORDS = {
-  check: "No ask yet: one of their gifts is larger than any other on file, and nobody has confirmed the amount. Confirm it on the Giving tab first.",
+  check: "No ask yet: one of their gifts is far larger than usual, and nobody has confirmed the amount. Confirm it on the Giving tab first.",
   thank: "No ask yet: they have a gift that isn't thanked. A thank-you comes before any new ask.",
   wait: `No ask yet: their first gift is under ${SECOND_ASK_DAYS} days old. Show them what it did first.`,
 };

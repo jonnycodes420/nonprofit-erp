@@ -56,7 +56,7 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
   const g0 = await giftsOf(fen);
   const blank = await gift(fen, "750000", "", { askIfOnFile: true, idempotencyKey: "s6-blank" });
   ok("§S6.1 the gift form's $750,000 with a blank date asks far outside first, not the date refusal (main: 400)",
-    blank.status === 409 && blank.body.code === "far_outside" && /^This is larger than any gift on file \(\$24,000\)\. Save anyway\?$/.test(blank.body.sentence || "")
+    blank.status === 409 && blank.body.code === "far_outside" && /^This is far larger than this organization's usual large gift \(\$10,000\)\. Save anyway\?$/.test(blank.body.sentence || "")
     && (await giftsOf(fen)) === g0, { status: blank.status, body: blank.body });
   const blankYes = await gift(fen, "750000", "", { askIfOnFile: true, idempotencyKey: "s6-blank", confirmFarOutside: true });
   ok("§S6.1 …and once she says Record it, the blank date is refused in its own words and nothing is written",
@@ -170,8 +170,8 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
   // 7. One number, said once.
   const O = require("../../shared/numbers/giftOutlier");
   const dec = read("docs/decisions/money-and-gifts.md"), fleet = read("docs/fleet/SAFE-6.md");
-  ok("§S6.7 the org rule is 10 times the org's largest gift once the org holds 10 or more, in the code, the decisions file and docs/fleet/SAFE-6.md",
-    O.ORG_TIMES === 10 && O.ORG_PATTERN === 10 && /10 times the org's largest gift/.test(dec) && /10 times the org's largest gift/.test(fleet)
+  ok("§S6.7 the org rule is 10 times the org's usual large gift (FIX-63; its largest gift until then) once the org holds 10 or more, in the code and the decisions file",
+    O.ORG_TIMES === 10 && O.ORG_PATTERN === 10 && /10 times the org's usual large gift/.test(dec)
     && !/25 times (its|the org's) largest/.test(dec + fleet + read("shared/numbers/giftOutlier.js")), { ORG_TIMES: O.ORG_TIMES, ORG_PATTERN: O.ORG_PATTERN });
 
   await surfaces(ORG, { step: "§S6 after every door", token: tok });

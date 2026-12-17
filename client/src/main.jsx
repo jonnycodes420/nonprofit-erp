@@ -21,6 +21,7 @@ import { clearSignedIn, markSignedIn, installBackAfterSignOut } from "./lib/sign
 import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHere } from "./lib/orgBinding";
 import { installCommitGuard } from "./lib/commitGuard";
 import { installCopyFallback } from "./lib/copyFallback";   // GUARD-1: a copy the browser refuses still copies
+import { installNumberWheel } from "./lib/numberWheel";   // FIX-63: scrolling never changes a typed number
 import { installChunkReload, reopenAfterUpdate, REOPENING_WORDS } from "./lib/chunkReload";   // FRESH-1 item 2
 import { safeNext } from "./lib/appUrls";
 import { start as startAnalytics, identifyFrom, forget as forgetAnalytics } from "./lib/analyticsDoor";   // ANALYTICS-1
@@ -137,6 +138,7 @@ installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
 // HARDEN-1: only a click on a commit button commits (lib/commitGuard.js).
 installCommitGuard();
 installCopyFallback();
+installNumberWheel();
 installChunkReload();
 function RouteFallback() {
   const path = typeof window !== "undefined" ? window.location.pathname : "/";

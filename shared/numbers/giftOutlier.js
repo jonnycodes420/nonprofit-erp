@@ -21,18 +21,24 @@
 // ANY gift at least 10 times its largest, whoever it is from. An org with fewer still asks only by the person's
 // pattern, as before. The import preview keeps its own rule (it passes no orgGifts).
 //
-// HONEST-16 item 1 (fleet, 16 Dec: "$750,000 and $999,999.99 save with no warning"). THE LINE, SAID ONCE. A typed gift
-// asks when it is larger than any gift on file AND at or above the org's line:
+// HONEST-16 item 1 (fleet, 16 Dec: "$750,000 and $999,999.99 save with no warning") asked only of a gift LARGER THAN ANY
+// GIFT ON FILE. FIX-63 item 1 (fleet, 17 Dec: the same two amounts, "no warning ... on every build walked"): the walk org
+// held one confirmed $999,999.99, so nothing under it could ever ask again. One giant gift switched the guard off.
+//
+// THE LINE, SAID ONCE. A typed gift asks when it is at or above the org's line, WHATEVER IS ON FILE:
 //   · the amount the org set in Settings (orgs.gift_ask_over_cents), when it set one;
-//   · else ORG_TIMES the largest gift of the last RECENT_YEARS years, for an org with ORG_PATTERN gifts or more.
-//     An old giant gift no longer raises the line for good;
-//   · else FIRST_LINE ($50,000): an org with no history yet to compare with.
-// The person's own pattern still asks below the line, as it did (100 times their usual and 10 times the org's largest).
-// A gift whose amount nobody has confirmed (giftCheck.js) is not a gift to compare with: each of the fleet's fake gifts
-// had raised the line for the next one.
-// The sentence is one sentence on every door: "This is larger than any gift on file ($24,000). Save anyway?"
+//   · else ORG_TIMES the org's USUAL LARGE GIFT: the 95th percentile (TYPICAL) of its gifts of the last RECENT_YEARS
+//     years, never the largest one, for an org with ORG_PATTERN such gifts or more. One giant gift in a hundred moves it
+//     by nothing;
+//   · else FIRST_LINE ($50,000): an org with too little history to compare with.
+// Below FIRST_LINE, an org with that little history also asks by the person's own pattern, as before: 100 times their usual gift
+// and 10 times the org's largest. (With a usual large gift that could only be true above the line, so it isn't read.)
+// What feeds the line: a gift received (above zero, dated today or before), not refunded in full or in part, from
+// someone not in the trash, whose amount nobody has been asked about or somebody confirmed (giftCheck.js). A
+// scheduled gift never does.
+// The sentence names what the gift was compared with, and is one sentence on every door.
 "use strict";
-const { MONEY, LIVE } = require("./money");
+const { MONEY, GIFT, LIVE } = require("./money");
 const { CONFIRMED } = require("./giftCheck");
 const TIME = require("./orgTime");
 
@@ -41,28 +47,34 @@ const ORG_TIMES = 10;
 const ORG_PATTERN = 10;   // SAFE-5: gifts of money the org holds before its own largest is a pattern
 
 const RECENT_YEARS = 3;
+const TYPICAL = 0.95;
 const FIRST_LINE = 5000000;   // $50,000, in cents
 
-// The amount at which a typed gift asks, in cents.
-function lineCents({ setCents = null, recentCents = 0, orgGifts = 0 } = {}) {
+// The amount at which a typed gift asks, in cents. `gifts` is how many gifts the usual large gift was read from.
+function lineCents({ setCents = null, typicalCents = 0, gifts = 0 } = {}) {
   if (Number(setCents) > 0) return Number(setCents);
-  if (Number(orgGifts) >= ORG_PATTERN && Number(recentCents) > 0) return ORG_TIMES * Number(recentCents);
+  if (Number(gifts) >= ORG_PATTERN && Number(typicalCents) > 0) return ORG_TIMES * Number(typicalCents);
   return FIRST_LINE;
 }
 
-// The rule, on cents already read. `line` (lineCents) is passed by the doors a person types a gift into; the import
-// preview keeps its own rule and passes neither it nor orgGifts.
-function farOutside({ cents, usualCents, largestCents, orgGifts = 0, line = null }) {
+// The usual large gift of amounts already read: the smallest amount that TYPICAL of them are at or below (an amount
+// somebody gave, never an average of two). Never the single largest: of fewer than 20 gifts the 95th percentile IS the
+// largest, so it is the one below it. The SQL's percentile_disc, in code.
+const FEW = 20;
+function typicalOf(cents) {
+  const a = (cents || []).map(Number).filter(x => x > 0).sort((p, q) => p - q);
+  return a.length ? a[Math.max(0, Math.min(Math.ceil(TYPICAL * a.length), a.length - 1) - 1)] : 0;
+}
+
+// A person's own pattern: 100 times their usual gift and 10 times the largest on file. The import preview's whole rule.
+function farOutside({ cents, usualCents, largestCents, line = null }) {
   const c = Math.abs(Number(cents) || 0);
   if (!c) return null;
   const largest = Number(largestCents) || 0;
   const orgX = largest > 0 ? c / largest : null, personX = usualCents > 0 ? c / usualCents : null;
   const found = { personTimes: personX, orgTimes: orgX };
-  if (line != null && c > largest && c >= line) return found;
-  if (!(largest > 0) || orgX < ORG_TIMES) return null;
-  const byPerson = personX != null && personX >= PERSON_TIMES;
-  if (!byPerson && !(Number(orgGifts) >= ORG_PATTERN)) return null;
-  return found;
+  if (orgX != null && orgX >= ORG_TIMES && personX != null && personX >= PERSON_TIMES) return { ...found, by: "person" };
+  return line != null && c >= line ? { ...found, by: "line" } : null;
 }
 
 // "81,000 times": two significant figures once it is in the hundreds.
@@ -74,53 +86,63 @@ function times(x) {
 
 const usd = c => "$" + (Number(c) / 100).toLocaleString("en-US", Number(c) % 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {});
 
-// The question a person is asked, with the largest gift it was compared with.
-const compared = largestCents => (Number(largestCents) > 0 ? `This is larger than any gift on file (${usd(largestCents)}).` : "This is a large first gift, and there is no gift on file to compare it with.");
-function sentence({ largestCents }) { return `${compared(largestCents)} Save anyway?`; }
+// What the gift was compared with, in one sentence, and the question it is asked as. p is patternOf's answer.
+function compared({ by = "line", setCents = null, typicalCents = 0, gifts = 0, usualCents = 0 } = {}) {
+  if (by === "person") return `This is far larger than this person's usual gift (${usd(usualCents)}).`;
+  if (Number(setCents) > 0) return `This is at or above the amount your organization checks (${usd(setCents)}).`;
+  if (Number(gifts) >= ORG_PATTERN && Number(typicalCents) > 0) return `This is far larger than this organization's usual large gift (${usd(typicalCents)}).`;
+  return "This is a large gift, and there are too few recent gifts on file to compare it with.";
+}
+const sentence = p => `${compared(p)} Save anyway?`;
 
 // What the org set, and the first day of the last RECENT_YEARS years in the org's own time.
 async function orgLine(query, orgId) {
   const [o] = await query("SELECT gift_ask_over_cents, timezone FROM orgs WHERE id = ?", [orgId]);
   const today = TIME.orgToday(o || {});   // ORG_TZ_SEAM_OK
   return { setCents: o && o.gift_ask_over_cents != null ? Number(o.gift_ask_over_cents) : null,
-           since: `${Number(today.slice(0, 4)) - RECENT_YEARS}${today.slice(4)}` };
+           since: `${Number(today.slice(0, 4)) - RECENT_YEARS}${today.slice(4)}`, today };
 }
 
-// The person's usual gift and the org's largest, from the database. `except`
-// is the gift being edited, left out of both so it is not its own pattern.
-async function patternOf(query, orgId, donorId, except = null) {
-  const { setCents, since } = await orgLine(query, orgId);
+// SQL: gift row `g` of person `d` feeds the line.
+const FEEDS = (g = "g", d = "d") => `(${GIFT(g)} AND ${CONFIRMED(g)} AND ${LIVE(d)}
+  AND NOT EXISTS (SELECT 1 FROM gifts r WHERE r.org_id = ${g}.org_id AND r.refund_of = ${g}.id))`;
+
+// The org's half: its usual large gift and its line. `except` is a gift being edited, left out so it is not compared
+// with itself. On a 25,000-person org with 200,000 gifts this is about 100 ms (it was 788); a door that asks about many
+// gifts at once reads it once and hands it to patternOf.
+async function orgPattern(query, orgId, except = null) {
+  const { setCents, since, today } = await orgLine(query, orgId);
+  if (setCents) return { setCents, typicalCents: 0, gifts: 0, line: lineCents({ setCents }) };
+  const from = `FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = ? AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ? AND ${FEEDS("g", "d")} AND (?::text IS NULL OR g.id <> ?)`;
+  const args = [orgId, since, today, except, except];
+  const [r] = await query(`SELECT ROUND(100 * percentile_disc(${TYPICAL}) WITHIN GROUP (ORDER BY g.amount))::bigint AS typical, COUNT(*)::int AS gifts ${from}`, args);
+  const gifts = r ? Number(r.gifts) || 0 : 0;
+  const typicalCents = gifts >= ORG_PATTERN && gifts < FEW
+    ? typicalOf((await query(`SELECT ROUND(100 * g.amount)::bigint AS cents ${from}`, args)).map(x => x.cents))
+    : r && r.typical != null ? Number(r.typical) : 0;
+  return { setCents, typicalCents, gifts, line: lineCents({ setCents, typicalCents, gifts }) };
+}
+
+// The org's half and, for an org with too little history for a line of its own, the person's usual gift and the largest
+// on file.
+async function patternOf(query, orgId, donorId, except = null, org = null) {
+  const o = org || await orgPattern(query, orgId, except);
+  if (!donorId || o.setCents || o.gifts >= ORG_PATTERN) return { ...o, usualCents: 0, largestCents: 0 };
   const [r] = await query(
-    `SELECT
-       (SELECT ROUND(100 * percentile_cont(0.5) WITHIN GROUP (ORDER BY g.amount))::bigint
-          FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND (?::text IS NULL OR g.id <> ?)) AS usual,
-       o.largest, o.recent, o.gifts
-       FROM (SELECT ROUND(100 * MAX(g.amount))::bigint AS largest, ROUND(100 * MAX(g.amount) FILTER (WHERE LEFT(g.date, 10) >= ?))::bigint AS recent, COUNT(*)::int AS gifts
-          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-         WHERE g.org_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) o`,
-    [orgId, donorId || "", except, except, since, orgId, except, except]);
-  const recentCents = r && r.recent != null ? Number(r.recent) : 0, orgGifts = r && r.gifts != null ? Number(r.gifts) : 0;
-  return { usualCents: r && r.usual != null ? Number(r.usual) : 0, largestCents: r && r.largest != null ? Number(r.largest) : 0,
-           recentCents, orgGifts, line: lineCents({ setCents, recentCents, orgGifts }) };
+    `SELECT (SELECT ROUND(100 * percentile_cont(0.5) WITHIN GROUP (ORDER BY g.amount))::bigint
+               FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND (?::text IS NULL OR g.id <> ?)) AS usual,
+            (SELECT ROUND(100 * MAX(g.amount))::bigint FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+              WHERE g.org_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) AS largest`,
+    [orgId, donorId, except, except, orgId, except, except]);
+  return { ...o, usualCents: r && r.usual != null ? Number(r.usual) : 0, largestCents: r && r.largest != null ? Number(r.largest) : 0 };
 }
 
-// LOAD-2 item 3 · ANSWERED FROM ONE GIFT, NOT EVERY GIFT. A gift no larger than one already on file never asks, so one
-// live, confirmed gift of at least this amount settles it. patternOf reads every gift the org has (788 of the 815 ms of
-// recording a gift on a 25,000-person org), and now runs only for a gift that may be asked about.
-async function withinPattern(query, orgId, cents, except = null) {
-  const r = await query(   // the bound is for the (org_id, amount) index
-    `SELECT 1 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND g.amount >= ?::numeric AND ${MONEY("g")} AND ${CONFIRMED("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?) LIMIT 1`,
-    [orgId, String(Math.abs(Number(cents) || 0) / 100), except, except]);
-  return r.length > 0;
-}
-
-// The form's question, or null: { code, sentence } for a 409.
-async function askFor(query, { orgId, donorId, cents, except = null }) {
-  if (await withinPattern(query, orgId, cents, except)) return null;
-  const p = await patternOf(query, orgId, donorId, except);
+// The form's question, or null: { code, sentence } for a 409. `org` is orgPattern's answer, when a door already read it.
+async function askFor(query, { orgId, donorId, cents, except = null, org = null }) {
+  const p = await patternOf(query, orgId, donorId, except, org);
   const f = farOutside({ cents, ...p });
-  return f ? { error: "far_outside", code: "far_outside", sentence: sentence(p), ...p } : null;
+  return f ? { error: "far_outside", code: "far_outside", sentence: sentence({ ...p, by: f.by }), ...p } : null;
 }
 
-module.exports = { farOutside, sentence, compared, times, patternOf, askFor, lineCents, orgLine, usd, PERSON_TIMES, ORG_TIMES, ORG_PATTERN, RECENT_YEARS, FIRST_LINE };
+module.exports = { farOutside, sentence, compared, times, orgPattern, patternOf, askFor, lineCents, typicalOf, orgLine, usd, FEEDS, PERSON_TIMES, ORG_TIMES, ORG_PATTERN, RECENT_YEARS, TYPICAL, FIRST_LINE };

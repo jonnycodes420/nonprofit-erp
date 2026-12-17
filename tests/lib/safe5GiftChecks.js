@@ -44,8 +44,8 @@ async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   // 1a. Record a gift's + New person (quick add's door).
   const np = { person: { firstName: "Pellam", lastName: "Newgrave" }, amount: "750000", date: today, type: "cash", payment_method: "Check" };
   const a1 = await api("POST", "/gifts/new-person", tok, np);
-  ok("§S5.1 a new person's $750,000 asks: \"This is larger than any gift on file ($24,000). Save anyway?\", and adds nobody and nothing",
-    a1.status === 409 && a1.body.code === "far_outside" && /^This is larger than any gift on file \(\$24,000\)\. Save anyway\?$/.test(a1.body.sentence || "")
+  ok("§S5.1 a new person's $750,000 asks: \"This is far larger than this organization's usual large gift ($10,000). Save anyway?\", and adds nobody and nothing",
+    a1.status === 409 && a1.body.code === "far_outside" && /^This is far larger than this organization's usual large gift \(\$10,000\)\. Save anyway\?$/.test(a1.body.sentence || "")
     && (await gifts()) === before.g && (await people()) === before.p, { status: a1.status, body: a1.body, g: await gifts(), p: await people() });
   const y1 = await api("POST", "/gifts/new-person", tok, { ...np, confirmFarOutside: true });
   ok("§S5.1 …\"Save anyway\" adds the person and the gift", y1.status === 201 && (await gifts()) === before.g + 1 && (await people()) === before.p + 1, y1.body);
@@ -62,7 +62,7 @@ async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   const res = fundId ? { 1: { fundId } } : {};
   const c1 = await api("POST", "/deposits/commit", tok, { ...slip, resolutions: res });
   ok("§S5.1 the deposit sheet asks before it records a $750,000 line, naming the line, and writes nothing",
-    c1.status === 409 && c1.body.code === "far_outside" && JSON.stringify(c1.body.lines) === "[1]" && /Quenby Faraday: This is larger than any gift on file \(\$24,000\)\. Save anyway\?$/.test(c1.body.sentence || "")
+    c1.status === 409 && c1.body.code === "far_outside" && JSON.stringify(c1.body.lines) === "[1]" && /Quenby Faraday: This is far larger than this organization's usual large gift \(\$10,000\)\. Save anyway\?$/.test(c1.body.sentence || "")
     && (await gifts()) === before.g, { status: c1.status, body: c1.body });
   const c2 = await api("POST", "/deposits/commit", tok, { ...slip, resolutions: res, confirmFarOutsideLines: [1] });
   ok("§S5.1 …\"Save anyway\" records the slip", c2.status === 201 && c2.body.gifts === 1 && (await gifts()) === before.g + 1, { status: c2.status, body: c2.body });

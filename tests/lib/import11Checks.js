@@ -184,8 +184,8 @@ async function import11({ ok, api, q, freshOrg, importJob, surfaces, XLSX, drain
       JSON.stringify([orow, (ou.counts || {}).gifts, (skip.counts || {}).gifts]));
     const asked = await api("PUT", `/gifts/${gid}`, tok3, { amount: "10000000" });
     const still = await one("SELECT amount::numeric AS a FROM gifts WHERE id=$1", [gid]);
-    ok("§I11.3 the edit to $10,000,000 asks \"This is larger than any gift on file ($500,000). Save anyway?\" and saves nothing",
-      asked.status === 409 && asked.body.code === "far_outside" && asked.body.sentence === "This is larger than any gift on file ($500,000). Save anyway?"
+    ok("§I11.3 the edit to $10,000,000 asks \"This is far larger than this person's usual gift ($123.45). Save anyway?\" and saves nothing",
+      asked.status === 409 && asked.body.code === "far_outside" && asked.body.sentence === "This is far larger than this person's usual gift ($123.45). Save anyway?"
       && centsOf(still.a) === 12345, JSON.stringify([asked.status, asked.body, still]));
     const yes = await api("PUT", `/gifts/${gid}`, tok3, { amount: "10000000", confirmFarOutside: true });
     const now = await one("SELECT amount::numeric AS a FROM gifts WHERE id=$1", [gid]);

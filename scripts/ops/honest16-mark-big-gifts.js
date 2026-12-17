@@ -24,11 +24,11 @@ function toMark(rows, setCents) {
   const seen = [], out = [];
   for (const g of rows) {
     const since = `${Number(g.day.slice(0, 4)) - O.RECENT_YEARS}${g.day.slice(4)}`;
-    const largestCents = seen.reduce((m, s) => Math.max(m, s.cents), 0), recentCents = seen.reduce((m, s) => (s.date >= since ? Math.max(m, s.cents) : m), 0);
+    const largestCents = seen.reduce((m, s) => Math.max(m, s.cents), 0), recent = seen.filter(s => s.date >= since).map(s => s.cents);
     const mine = seen.filter(s => s.donorId === g.donorId).map(s => s.cents).sort((a, b) => a - b), mid = mine.length >> 1;
     const usualCents = !mine.length ? 0 : mine.length % 2 ? mine[mid] : (mine[mid - 1] + mine[mid]) / 2;
-    const orgGifts = seen.length, line = O.lineCents({ setCents, recentCents, orgGifts });
-    const asks = g.typed && !!O.farOutside({ cents: g.cents, usualCents, largestCents, orgGifts, line });
+    const line = O.lineCents({ setCents, typicalCents: O.typicalOf(recent), gifts: recent.length });   // FIX-63: the usual large gift, not the largest
+    const asks = g.typed && !!O.farOutside({ cents: g.cents, usualCents, largestCents, line });
     if (asks && !g.confirmed) { if (!g.asked) out.push({ ...g, largestCents }); continue; }   // never a gift to compare the next one with
     seen.push(g);
   }
@@ -61,7 +61,7 @@ async function main() {
       if (!apply || !mark.length) continue;
       const done = (await c.query("UPDATE gifts SET amount_asked_at = NOW() WHERE org_id = $1 AND id = ANY($2::text[]) AND amount_asked_at IS NULL AND amount_confirmed_at IS NULL RETURNING id", [o.id, mark.map(g => g.id)])).rowCount;
       await c.query(`INSERT INTO fin_audit_log (id, org_id, user_id, user_name, actor_kind, action, entity_type, entity_id, summary, record_count, request_path) VALUES ($1,$2,$3,$4,'system','updated','gift',$5,$6,$7,$3)`,
-        ["al_" + crypto.randomBytes(10).toString("hex"), o.id, ACTOR.id, ACTOR.name, mark[0].id, `${done} ${done === 1 ? "gift" : "gifts"} larger than any on file marked for someone to confirm the amount. No amount changed.`, done]);
+        ["al_" + crypto.randomBytes(10).toString("hex"), o.id, ACTOR.id, ACTOR.name, mark[0].id, `${done} ${done === 1 ? "gift" : "gifts"} far larger than usual marked for someone to confirm the amount. No amount changed.`, done]);
     }
     await c.query(apply ? "COMMIT" : "ROLLBACK");
     console.log(`${n} ${n === 1 ? "gift" : "gifts"} ${apply ? "marked" : "would be marked"}.${apply ? "" : " Dry run: nothing was written."}`);
