@@ -158,12 +158,29 @@ async function changeOf(p, s, text, ctx, n) {
   return { text: out.filter(Boolean).join(" "), refs };
 }
 
+// Someone she names as giving, stopping or leaving, whom the Donors list, asked as her, does not have. Whether there is no
+// such person or they are not hers to see, the words are the same. A fund, campaign or event by that name is not a person.
+const GIVES = "stop|stopped|quit|leave|left|lapse|lapsed|give|gives|giving|given|gave|been|donate|donates|donating|donated|pledge|pledged|drop|dropped|decrease|decreased|reduce|reduced|increase|increased|cancel|canceled|cancelled|skip|skipped|not|no";
+const NAMED = new RegExp(`\\b(?:[Ww]hy|[Hh]ow come)\\s+(?:(?:did|didn't|has|hasn't|have|haven't|had|is|isn't|are|aren't|was|wasn't|does|doesn't|do|don't)\\s+)?((?:[A-Z][\\w.&-]*\\s+){1,5})(?:${GIVES})\\b`);
+async function nobody(text, ctx) {
+  const m = NAMED.exec(flat(text)), name = m && m[1].trim();
+  if (!name || !nameTokens(`about ${name}`).some(t => !t.weak)) return null;
+  const actx = ctx.ask || (ctx.ask = await require("../../ai/askEngine").askContext(ctx.orgId)), low = name.toLowerCase();
+  return [...(actx.funds || []), ...(actx.campaigns || []), ...(actx.events || [])].some(x => flat(x.name).toLowerCase().includes(low)) ? null : name;
+}
+
 // The reply to show for a why about a person or a gift, or null when the question is not one.
 async function whyPerson(text, o) {
   if (!WHY.test(flat(text))) return null;
   const { ctx, reply } = o, who = await subjects(text, o);
-  if (!who) return null;
   const blank = { sentence: "", question: null, person_ids: [], figure_refs: [], next_step: null };
+  if (!who) {
+    const name = reply && await nobody(text, ctx);
+    if (name) return { ...blank, sentence: `Steward can't see why, and finds nobody named ${name} among the people you can open.` };
+    // A why answered with nothing looked up is the model's own guess. A question back to her is not an answer.
+    const asks = reply && reply.question && String(reply.question.ask || "").trim();
+    return reply && !asks && !(o.trace || []).some(t => t.tool) ? { ...blank, sentence: `Steward can't see why. Ask about a person, a gift or a year, and Atlas can show what changed.` } : null;
+  }
   if (who.which) {
     const names = [...new Map(who.which.map(p => [flat(p.name).toLowerCase(), p.name])).values()];
     if (names.length > 1) return { ...blank, question: { ask: names.length > CHOICES ? `${names.length} people on file fit that. Which one do you mean? These have given the most.` : "More than one person on file fits that. Which one do you mean?",

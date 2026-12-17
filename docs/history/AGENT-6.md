@@ -37,6 +37,8 @@ The reply is a sentence, the people as cards, figures that open, and at most one
 - "Which gifts over $2,000 came in this year?" had the right count and total and showed nobody. When the gifts are the whole
   answer and all of them were read, code puts who gave them on cards. One stuck model call had made it take 50 seconds; a call
   is now dropped at 15 and asked again.
+- A why about someone Atlas couldn't find, or one answered with nothing looked up, still showed the model's own words, cause
+  and all. Code words both now, and says the same for a person who isn't hers to see as for one not on file.
 - On staging those cards showed one person three times, filed as three records, under "6 people". The gift look-up now counts
   each person once, the way the people look-up does, and says the card is several records.
 - The eval workspace reached its spending limit mid-run, and Atlas said of a pledge on file "I can't answer that from what
