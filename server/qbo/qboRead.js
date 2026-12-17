@@ -256,13 +256,22 @@ async function readByIds(ctx, entity, ids) {
   }
   return { ok: true, rows };
 }
-async function fetchCompany(ctx, from) {
+// `extra` (BOOKS-1): also what changed since an instant, and named transactions by id, each held once.
+async function fetchCompany(ctx, from, extra = {}) {
   const since = `TxnDate >= '${from}'`;
   const data = {};
   for (const e of ["SalesReceipt", "Payment", "Deposit", "RefundReceipt"]) {
     const r = await readAll(ctx, e, since);
-    if (!r.ok) return { ok: false, sentence: QS.plainError(r) };
+    if (!r.ok) return { ok: false, kind: r.kind, sentence: QS.plainError(r) };
     data[e] = r.rows;
+    const more = [];
+    if (extra.changedSince) more.push(await readAll(ctx, e, `MetaData.LastUpdatedTime >= '${extra.changedSince}'`));
+    if (extra.ids && (extra.ids[e] || []).length) more.push(await readByIds(ctx, e, extra.ids[e]));
+    for (const m of more) {
+      if (!m.ok) return { ok: false, kind: m.kind, sentence: QS.plainError(m) };
+      const have = new Set(data[e].map(t => String(t.Id)));
+      data[e].push(...m.rows.filter(t => !have.has(String(t.Id))));
+    }
   }
   const items = await readAll(ctx, "Item", null);
   if (!items.ok) return { ok: false, sentence: QS.plainError(items) };
@@ -300,21 +309,22 @@ function customerFacts(c, fallbackName) {
   };
 }
 
-// ── THE PLAN: A READ, WRITTEN TO STEWARD'S OWN RUN TABLES, NEVER TO GIFTS ─
-async function planRead({ orgId, conn, today, who, tokenFor, automatic = false }) {
-  const settings = readSettings(conn, today);
-  const ticked = new Set(Object.keys(settings.accounts));
-  if (!ticked.size) return { ok: false, status: 409, error: "no_accounts",
-    sentence: "Tick at least one QuickBooks income account as a donation account first. Until then Steward reads nothing." };
-  const realmId = String(conn.realm_id || "");
-  if (!realmId) return { ok: false, status: 409, error: "no_company", sentence: "Steward does not know which QuickBooks company this is. Connect it again." };
-  const ctx = { orgId, realmId, token: conn.credentials_sealed && tokenFor ? force => tokenFor(conn, force) : null };
-  const got = await fetchCompany(ctx, settings.from);
-  if (!got.ok) return { ok: false, status: 502, error: "read_failed", sentence: got.sentence };
-  const { lines, refunds, seen, voided, bankedLines } = linesFrom(got.data, { realmId, ticked });
-  const customers = new Map((got.data.Customer || []).map(c => [String(c.Id), c]));
-  const sendMap = QS.readMapping(conn);
+// The same person, the same cents, within three days, nearest day first: a gift in Steward this money may already be.
+async function sameGift(orgId, donorId, cents, date) {
+  return query(
+    `SELECT g.id, g.date, g.payment_method, COALESCE(s.display_name, s.provider) AS src FROM gifts g
+       LEFT JOIN giving_sources s ON s.id = g.giving_source_id AND s.org_id = g.org_id
+      WHERE g.org_id=? AND g.donor_id=? AND g.read_from_vendor IS NULL AND ROUND(g.amount * 100) = ?
+        AND g.date ~ '^\\d{4}-\\d{2}-\\d{2}' AND LEFT(g.date, 10)::date BETWEEN ?::date - ?::int AND ?::date + ?::int
+      ORDER BY ABS(LEFT(g.date, 10)::date - ?::date), g.id LIMIT 5`,
+    [orgId, donorId, cents, date, DAY_WINDOW, date, DAY_WINDOW, date]);
+}
 
+// ── THE ONE MATCHER ───────────────────────────────────────────────────────
+// Which Steward gift each QuickBooks line already is: the sent ledger, the line read before, then the processor's id, then
+// the same person, the same cents, within three days. The read below and the morning check (morningCheck.js, BOOKS-1)
+// both ask this; nothing else matches a QuickBooks line to a gift. `claimed` names gifts another line already stands for.
+async function matchLines({ orgId, realmId, settings, sendMap, lines, refunds, customers, claimed = [] }) {
   // What Steward sent, by QuickBooks id, for this company.
   const sent = await query(
     `SELECT gift_id, txn_type, qbo_id FROM gift_bookkeeping_syncs
@@ -326,8 +336,7 @@ async function planRead({ orgId, conn, today, who, tokenFor, automatic = false }
     `SELECT r.line_key, r.gift_id, r.status FROM qbo_read_gifts r WHERE r.org_id=? AND r.realm_id=?`, [orgId, realmId])).map(r => [r.line_key, r]));
   const funds = new Set((await query(`SELECT id FROM fin_funds WHERE org_id=?`, [orgId])).map(f => f.id));
 
-  const runId = "qbr_" + uuid().replace(/-/g, "").slice(0, 16);
-  const claimedGifts = new Set();
+  const claimedGifts = new Set(claimed);
   const out = [];
   const matchCache = new Map();
   for (const l of lines) {
@@ -367,13 +376,7 @@ async function planRead({ orgId, conn, today, who, tokenFor, automatic = false }
                  OR split_part(g.external_id, ':', 2) = ANY(?)) LIMIT 1`, [orgId, l.refs, l.refs, l.refs]);
     }
     if (!dup && row.donorId) {
-      const rows = await query(
-        `SELECT g.id, g.date, g.payment_method, COALESCE(s.display_name, s.provider) AS src FROM gifts g
-           LEFT JOIN giving_sources s ON s.id = g.giving_source_id AND s.org_id = g.org_id
-          WHERE g.org_id=? AND g.donor_id=? AND g.read_from_vendor IS NULL AND ROUND(g.amount * 100) = ?
-            AND g.date ~ '^\\d{4}-\\d{2}-\\d{2}' AND LEFT(g.date, 10)::date BETWEEN ?::date - ?::int AND ?::date + ?::int
-          ORDER BY ABS(LEFT(g.date, 10)::date - ?::date), g.id LIMIT 5`,
-        [orgId, row.donorId, l.cents, l.date, DAY_WINDOW, l.date, DAY_WINDOW, l.date]);
+      const rows = await sameGift(orgId, row.donorId, l.cents, l.date);
       dup = rows.find(g => !claimedGifts.has(g.id)) || null;
     }
     if (dup) {
@@ -404,6 +407,26 @@ async function planRead({ orgId, conn, today, who, tokenFor, automatic = false }
       row.reason = "Refunded in QuickBooks. Saving marks this gift refunded."; }
     else { row.bucket = "refund_unmatched"; row.reason = "A refund in QuickBooks that matches no gift Steward read from it. Nothing in Steward changes."; }
   }
+  return out;
+}
+
+// ── THE PLAN: A READ, WRITTEN TO STEWARD'S OWN RUN TABLES, NEVER TO GIFTS ─
+async function planRead({ orgId, conn, today, who, tokenFor, automatic = false }) {
+  const settings = readSettings(conn, today);
+  const ticked = new Set(Object.keys(settings.accounts));
+  if (!ticked.size) return { ok: false, status: 409, error: "no_accounts",
+    sentence: "Tick at least one QuickBooks income account as a donation account first. Until then Steward reads nothing." };
+  const realmId = String(conn.realm_id || "");
+  if (!realmId) return { ok: false, status: 409, error: "no_company", sentence: "Steward does not know which QuickBooks company this is. Connect it again." };
+  const ctx = { orgId, realmId, token: conn.credentials_sealed && tokenFor ? force => tokenFor(conn, force) : null };
+  const got = await fetchCompany(ctx, settings.from);
+  if (!got.ok) return { ok: false, status: 502, error: "read_failed", sentence: got.sentence };
+  const { lines, refunds, seen, voided, bankedLines } = linesFrom(got.data, { realmId, ticked });
+  const customers = new Map((got.data.Customer || []).map(c => [String(c.Id), c]));
+  const sendMap = QS.readMapping(conn);
+
+  const runId = "qbr_" + uuid().replace(/-/g, "").slice(0, 16);
+  const out = await matchLines({ orgId, realmId, settings, sendMap, lines, refunds, customers });
   // Voided or deleted after Steward read it: a transaction Steward recorded,
   // dated inside the window, that QuickBooks no longer has or has voided.
   const recorded = await query(
@@ -717,5 +740,5 @@ async function undoRun({ orgId, runId, who, deps }) {
 
 module.exports = {
   VENDOR, BUCKETS, DAY_WINDOW, readSettings, defaultFundFor, methodOf, processorRefs, linesFrom, customerFacts,
-  fetchCompany, planRead, summarize, runLines, saveRun, undoRun, reverseGift, addMonths,
+  fetchCompany, matchLines, sameGift, planRead, summarize, runLines, saveRun, undoRun, reverseGift, addMonths,
 };

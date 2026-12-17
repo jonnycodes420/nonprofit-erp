@@ -81,6 +81,11 @@ export const NO_SCREEN_READS = [
   // MIGRATE-1: starting or widening a move opens its sheet, a page of its own that reads itself. No gift or person changes.
   { method: "POST", re: /^\/migrations$/, why: "it goes straight to the new sheet, which reads itself" },
   { method: "PATCH", re: /^\/migrations\/[^/]+$/, why: "the sheet re-reads itself; no other screen shows a move's files" },
+  // BOOKS-1: the QuickBooks card reads itself again after a check or its switch; the list before Sync writes nothing; and a
+  // sign-in leaves the app for QuickBooks' own page.
+  { method: "POST", re: /^\/qbo\/(morning\/run|sync\/preview)$/, why: "the QuickBooks card re-reads itself; the list before Sync writes nothing" },
+  { method: "PUT", re: /^\/qbo\/morning\/auto$/, why: "only the QuickBooks card shows it, and it re-reads itself" },
+  { method: "POST", re: /^\/oauth\/intuit\/start$/, why: "it leaves the app for QuickBooks' sign-in" },
   // LANDING-6 item 6: the website's "In their words" shows only on the public site and on /ops → Site partners,
   // which re-reads itself after each save, upload and removal. No app screen shows it.
   { method: "PUT", re: /^\/ops\/site-partners\/quote$/, why: "the quote shows on the public site and /ops → Site partners, which re-reads itself" },

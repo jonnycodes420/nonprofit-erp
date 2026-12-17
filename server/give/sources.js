@@ -59,6 +59,7 @@ let app = routers.r1;
 app.get("/giving-sources/providers", requireAuth, wrap(async (req, res) => {
   const { PROVIDERS } = await import("../../shared/givingSources.js");
   const { credentialsConfigured, credentialKeyProblem } = await import("../../shared/secretBox.js");
+  const { isLive } = await import("../../shared/connectionsLive.js");   // BOOKS-1 item 4
   res.json({
     // A provider is offered only when an adapter for it actually exists and
     // loads. An advertised connection that does not work is worse than an
@@ -71,7 +72,7 @@ app.get("/giving-sources/providers", requireAuth, wrap(async (req, res) => {
       // company's screens. Both are optional; a provider without them falls
       // back to `help`.
       steps: p.steps || null, waitNote: p.waitNote || null,
-      available: p.mode === "file" ? true : sourceAdapters.adapterAvailable(p.key),
+      available: p.mode === "file" ? true : isLive(p.key) && sourceAdapters.adapterAvailable(p.key),
     })),
     // The one honest reason a connect button can be unavailable for every
     // provider at once. 89f turns this into a sentence for an administrator.

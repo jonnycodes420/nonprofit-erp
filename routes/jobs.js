@@ -111,11 +111,12 @@ if (!backgroundTicksDisabled()) {
   every("processEmailMarketing", EMAIL_MARKETING_SYNC_INTERVAL_MS, () => recordTick("processEmailMarketing", runEmailMarketing), 120000);
 }
 
+const financeJobs = () => require("./finance");
 // PARITY-2 Part 5: QUICKBOOKS AUTO-SYNC, hourly, and only for orgs whose
 // admin turned it on. Off, nothing goes to QuickBooks until a person presses
 // Sync. The tick is the same engine as the button, as `system:qbo/auto-sync`.
 if (!backgroundTicksDisabled()) {
-  const runQboAutoSync = () => require("./finance").processQboAutoSync();
+  const runQboAutoSync = () => financeJobs().processQboAutoSync();
   every("processQboAutoSync", 60 * 60 * 1000, () => recordTick("processQboAutoSync", runQboAutoSync));
 }
 
@@ -123,8 +124,14 @@ if (!backgroundTicksDisabled()) {
 // turned on "Read new gifts automatically" after a reviewed first save. It
 // reads QuickBooks and writes nothing there.
 if (!backgroundTicksDisabled()) {
-  const runQboAutoRead = () => require("./finance").processQboAutoRead();
+  const runQboAutoRead = () => financeJobs().processQboAutoRead();
   every("processQboAutoRead", 60 * 60 * 1000, () => recordTick("processQboAutoRead", runQboAutoRead));
+}
+
+// BOOKS-1: THE MORNING CHECK AGAINST QUICKBOOKS. Every quarter hour it looks for orgs whose own clock has passed 5 AM
+// with no check today. It reads QuickBooks and writes nothing there.
+if (!backgroundTicksDisabled()) {
+  every("processBooksMorning", 15 * 60 * 1000, () => recordTick("processBooksMorning", () => require("../server/finance/booksMorning").processBooksMorning()));
 }
 
 // CONNECT-2: XERO AUTO-SYNC, the same rule as QuickBooks. Hourly, only for

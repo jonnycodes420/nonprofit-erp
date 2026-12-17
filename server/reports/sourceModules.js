@@ -18,6 +18,7 @@ module.exports = function sourceModules({ FigureParamError, query }) {
     require("../majorGifts/plannedSources")(),   // HOME-7: Home's Planned giving card, the people who hold a bequest
     require("../finance/xeroSources")(),   // CONNECT-5: the gifts waiting to go to Xero
     require("../imports/migrations/sources")({ query }),   // MIGRATE-1: the verification sheet
+    require("../finance/booksMorning").sources({ FigureParamError }),   // BOOKS-1: the morning check's three figures
     require("../atlas/weekSources")(),   // ATLAS-17 item 6: what changed this week, people added and imports
   );
 };

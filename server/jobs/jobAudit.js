@@ -29,6 +29,7 @@ const JOB_WRITES = {
   processEmailMarketing:             "syncs an audience out and campaign activity back in",
   processQboAutoSync:                "sends waiting gifts to QuickBooks for orgs that turned auto-sync on",
   processQboAutoRead:                "reads new gifts from QuickBooks for orgs that turned automatic reading on",
+  processBooksMorning:               "checks Steward's deposits against QuickBooks each morning, and only reads QuickBooks",
   processXeroAutoSync:               "sends waiting gifts to Xero for orgs that turned auto-sync on and mapped every fund",
   processTrackedSequences:           "advances a donor through a sequence the org turned on",
   processSmartMoves:                 "moves a donor's stage and logs the move",
