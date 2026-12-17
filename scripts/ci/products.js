@@ -5,6 +5,7 @@
 // the marketing site, which is not a product). This reads it, and the source, never a server:
 //
 //   node scripts/ci/products.js              write docs/architecture/products.md
+//                                            (and, LANES-1, every test's product into products.json "suites")
 //   node scripts/ci/products.js --check      fail (exit 1) if a module or a table has no product, if the
 //                                            map names one that is gone, or if products.md is stale
 //   node scripts/ci/products.js --list [f]   every crossing (in file f), with its line
@@ -42,7 +43,11 @@ function loadMap(root) {
   for (const [prod, list] of Object.entries(j.tables)) for (const t of list) { if (tables.has(t)) twice.push(t); tables.set(t, prod); }
   const folders = Object.entries(j.folders).sort((a, b) => b[0].length - a[0].length);   // the deepest folder wins
   const productOf = f => exact.get(f) || (folders.find(([d]) => f.startsWith(d)) || [])[1] || null;
-  return { ...j, exact, tableOf: tables, twice, folderList: folders, productOf };
+  // LANES-1: every test's product (scripts/ci/suite-products.js writes "suites"), by its path.
+  const suites = new Map();
+  for (const [prod, list] of Object.entries(j.suites || {})) for (const t of list) { if (suites.has(t)) twice.push(t); suites.set(t, prod); }
+  const suiteOf = f => suites.get(f.replace(/^tests\//, "")) || null;
+  return { ...j, raw: j, exact, tableOf: tables, twice, folderList: folders, productOf, suiteNames: suites, suiteOf };
 }
 
 // Comment lines out, positions kept, so a line number is still the file's.
@@ -105,6 +110,10 @@ function problems(files, read, map) {
   const named = new Set(map.becomes.flatMap(b => b.tables));
   for (const t of named) if (!map.tableOf.has(t)) bad.push(`"becomes" names ${t}, which is not a table in ${MAP}`);
   for (const c of crossings(files, read, map)) if (c.kind === "table" && !named.has(c.target)) bad.push(`${c.target} is read across products with nothing under "becomes" in ${MAP}; say which signal or Core function replaces the read`);
+  // LANES-1: every tab the app has names its product, so a product lane knows which screens to walk
+  const REG = "client/src/lib/tabRegistry.js";
+  if (set.has(REG)) for (const m of (/const TABS\s*=\s*\[([\s\S]*?)\n\];/.exec(read(REG)) || ["", ""])[1].matchAll(/^\s*\{\s*id\s*:\s*"([^"]+)"/gm))
+    if (!ok.has((map.screens || {})[m[1]])) bad.push(`the tab ${m[1]} has no product. Add it under "screens" in ${MAP}`);
   return [...new Set(bad)];
 }
 
@@ -125,6 +134,14 @@ if (require.main === module) {
   }
   const bad = problems(files, read, map);
   if (bad.length) { console.error(`products: ${bad.length} thing(s) to fix in the map:`); for (const b of bad) console.error("  " + b); process.exit(1); }
+  // LANES-1 · the tests' products, worked out from the source. A test with no product, or a stale copy, fails.
+  const sp = require("./suite-products").table(files, read, map);
+  const want = JSON.stringify({ ...map.raw, ...sp }, null, 2) + "\n";
+  if (process.argv.includes("--check")) {
+    for (const f of sp.tests) if (!map.suiteOf(f)) bad.push(`${f} has no product`);
+    if (!bad.length && read(MAP) !== want) bad.push(`"suites" in ${MAP} is stale`);
+    if (bad.length) { console.error("products: " + bad.slice(0, 20).join("\n  ") + `\nRun: node scripts/ci/products.js, and commit the result.`); process.exit(1); }
+  } else fs.writeFileSync(path.join(ROOT, MAP), want);
   const text = require("./products-page")(files, crossings(files, read, map), map);
   if (process.argv.includes("--check")) {
     const have = fs.existsSync(path.join(ROOT, OUT)) ? read(OUT) : "";

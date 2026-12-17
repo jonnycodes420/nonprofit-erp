@@ -632,7 +632,9 @@ const EXEMPT = {
   "affected-slots": "CI-SPEED-1 — the two machine slots `npm run affected` runs in: mkdir locks under /tmp holding a pid. No BASE, no DB, no network",
   "raw-write-scan": "FRESH-5 item 2 — a pure SOURCE scan (client/src) for a non-GET fetch( outside api.js. No BASE, no DB, no network, no writes",
   "queue-pr": "QUEUE-1 — reads the PR number out of a merge-queue branch name given as its argument and prints it. No network, no BASE, no DB, no writes",
-  "change-lane": "FASTLANE-1 — classifies the changed paths (git diff) as docs, marketing or full, and with --since-health reads staging's public /health buildSha. Read-only, no BASE, no DB, no app call, no secret; writes only $GITHUB_OUTPUT and the step summary; every doubt says full",
+  "change-lane": "FASTLANE-1 — classifies the changed paths (git diff) as docs, marketing, one product (LANES-1) or full, and with --since-health reads staging's public /health buildSha. Read-only, no BASE, no DB, no app call, no secret; writes only $GITHUB_OUTPUT and the step summary; every doubt says full",
+  "lane-suites": "LANES-1 — names the suites a product lane runs, from products.json, the git diff and the timings file, and checks a plan holds them. Read-only, no BASE, no DB, no network, no secret, writes nothing",
+  "suite-products": "LANES-1 — a pure SOURCE read (tests/, routes) that works out which product each test belongs to, for products.js to write. No BASE, no DB, no network, writes nothing",
   "marketing-pages": "FASTLANE-1 — opens the marketing pages of the local preview (loopback APP_URL only) in a headless browser and reads their text and console. Read-only, no DB, no secret, writes nothing",
   "tree-already-passed": "CHORE-2 — asks the GitHub Actions API whether this exact git TREE already passed, and writes two job outputs. Read-only against GitHub, no BASE, no DB, no app writes; every failure mode falls back to running the battery",
 };

@@ -32,6 +32,33 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   A marketing or docs run tested only the change, so it is trusted only when main's own run for the
   commit the push sits on (`github.event.before`) passed; otherwise main runs the battery.
   docs-only is unchanged. `tests/change-lane.test.js` holds the rule.
+- **A change inside one product takes that product's lane: 15 minutes, not the battery (LANES-1, 2026-12-16).**
+  *The target is 15 minutes from push to a green `test`.* The lanes are `product:programs`, `product:outreach` and
+  `product:atlas`. A PR or queue run takes one when every path that isn't docs belongs to that one product (its modules, its
+  screens, its suites; `docs/architecture/products.json`) and none of these is true, any of which says `full`:
+  - a Core, Money or Imports path (Money until MOVE-MONEY, Imports until MOVE-IMPORTS), or two products;
+  - a path with no product: `server.js`, `db.js`, `package.json`, a lockfile, `.github/`, `scripts/`, `tests/lib/`, the
+    quarantine list, or a suite marked `all`;
+  - a file named for sign-in, sessions, roles, access or scope; one that records or takes money (`recordGift`, Stripe, a
+    write to a money table) or holds DDL;
+  - a changed server line that is a route or its sign-in check, or that sets or filters by `org_id` (tenant-matrix proves
+    those, and only the battery runs it);
+  - a change to `products.json` beyond that product's own entries. That file picks the tests, so it is not docs.
+  `scripts/ci/change-lane.js` decides and says why in the run summary ("all 6 paths are Programs (volunteers, events)").
+  **What runs:** the guards and semgrep; that product's suites, `core-contract`, `tenant-isolation` and smoke-walk on that
+  product's screens (required: the gate works the list out itself and refuses a plan without one); then, while the plan stays
+  inside its time, the suites the diff reaches and the `all` suites that touch the product (`scripts/ci/lane-suites.js`).
+  `test` still needs every one to run once and pass on its first run (SIGNAL-1, the quarantine and the count ratchet
+  unchanged). **Main always runs the full battery** on the merge, whatever lane the PR took: the plan job is named for its
+  lane, and `tree-already-passed.js` trusts only a run of the whole battery for a product push. Staging deploys only after
+  it. A product PR that main then finds red is fixed in the next PR or reverted.
+  Found by replaying history: none of the last 400 merged PRs would have taken a product lane, because Steward's PRs cross
+  products or change a shared suite. The lane pays off as the MOVE builds and smaller PRs land. `tests/change-lane.test.js`
+  §6 holds the rule.
+- **Every test has a product (LANES-1).** `node scripts/ci/products.js` works it out from what each test imports, names,
+  calls and opens (`scripts/ci/suite-products.js`) and writes `suites` and `touches` in `products.json`; `--check` (the guards
+  job) fails on a test with no product or a stale list. A test of two products, of the whole tree, of sign-in, or a browser
+  walk is `all`. Never sort one by hand: add the test, run the script, commit the result.
 - **A marketing-only merge is not held overnight (FASTLANE-1).** `deploy-staging` asks
   `change-lane.js --since-health` what changed since the commit staging's web serves. When that is
   only the marketing site or docs, STAGE-3's hold does not apply: inside the walk window the static
