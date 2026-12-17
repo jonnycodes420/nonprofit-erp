@@ -105,6 +105,10 @@ async function seed(org, tag) {
   ok("§3 the volunteer's page and the donor's page are the same person", vol.status === 200 && don.status === 200 && vol.text.includes("Fennimore Person1") && don.text.includes("Fennimore Person1"), [vol.status, don.status]);
 
   // ── §4 the figure functions agree ─────────────────────────────────────────
+  // §3 logged a conversation, which rescores the person after a short wait: read the surfaces once that has run,
+  // or the Directory answers from the old score and the profile from the new one.
+  const scored = await drainQueue({ orgId: A, scores: true });
+  ok("§4 the scores that follow the changes above have run", scored.drained, scored);
   const r = await assertSurfacesAgree(A, { soft: true, token: a.tok, label: "core contract", skip: ["atlas", "ask"], people: [P] });
   ok("§4 every surface gives one answer", r.ok, (r.diffs || []).slice(0, 6));
 
