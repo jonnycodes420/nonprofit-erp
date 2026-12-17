@@ -3819,6 +3819,7 @@ async function main() {
   await require("../seed/voice1-memos").seedVoice1(q, ORG, { TODAY, dAdd });   // VOICE-1: three memos from the last week, what each filed, and the two cards still waiting
   await require("../seed/home2-days").seedHome2(q, ORG, { TODAY, TZ, orgTime, draftMod: await import("../../shared/draftNote.js") });   // HOME-2: what leads Home today (the lunch, the $7,500 gift, Priya's coffee)
   await require("../seed/clientsafe1-meadowbrook").seedClientSafe1(q, { teardownOrg, TZ, TODAY });   // CLIENT-SAFE-1: a third demo org, Meadowbrook Riding Center, in privacy mode
+  await require("../seed/migrate1-sheet").seedMigrate1(q, ORG, { TODAY, dAdd });   // MIGRATE-1: a move from DonorPerfect with its signed sheet
 
   // NUMBERS-1 · EVERY NUMBER ON THE DEMO ADDS UP. Gift dates and owners move
   // after the rollup near the top ran, so the totals kept on each person are

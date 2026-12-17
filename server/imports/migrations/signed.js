@@ -1,0 +1,42 @@
+// server/imports/migrations/signed.js · MIGRATE-1. WHAT IS SIGNED, AND WHETHER IT STILL READS THE SAME.
+//
+// Signing stores three things: the sheet as it read, its PDF, and a short state for each gift in the migration (its
+// amount, day, fund, donor, and whether it still counts). A later read compares the gifts as they stand with the gifts as
+// signed, so "Changed since signed" is worked out on the page and no write has to remember to raise it. A scheduled gift
+// coming due is not a change: nothing was edited.
+//
+// The signed copy is never changed, and a person may ask to be erased after it is signed. So it names no donor: a top
+// donor is written by their number in the old system. Their names are on the screen, where an erasure reaches them.
+"use strict";
+const crypto = require("crypto");
+
+const sha = s => crypto.createHash("sha256").update(s).digest("hex");
+
+function giftState(L) {
+  const mine = new Set(L.runs.map(r => r.id)), out = {};
+  for (const g of L.ledger.gifts) if (mine.has(g.import_id)) out[g.id] = sha([g.cents, g.day || "", g.fund_id || "", g.donor_id, g.type.trim().toLowerCase(), g.live ? 1 : 0, g.full_refund ? 1 : 0].join("|")).slice(0, 10);
+  return out;
+}
+const stateText = st => JSON.stringify(Object.keys(st).sort().map(k => [k, st[k]]));
+// What she is about to sign: every gift, every file, every report and what it is taken to count.
+const stateKey = L => sha(stateText(giftState(L)) + JSON.stringify([L.runs.map(r => r.id).sort(), L.reports.map(r => [r.id, r.total, r.counts])]));
+
+// The gifts that differ from a signature: { edited, removed, added } as ids.
+function changedSince(sig, L) {
+  const was = new Map(JSON.parse(sig.gift_state)), is = giftState(L), out = { edited: [], removed: [], added: [] };
+  for (const [id, h] of was) { if (!(id in is)) out.removed.push(id); else if (is[id] !== h) out.edited.push(id); }
+  for (const id of Object.keys(is)) if (!was.has(id)) out.added.push(id);
+  return out;
+}
+const anyChange = c => c.edited.length + c.removed.length + c.added.length > 0;
+
+// The sheet without a donor's name in it.
+function forPaper(sheet) {
+  return { ...sheet, reports: sheet.reports, hint: null, sections: sheet.sections.map(s => ({ ...s, lines: s.lines.map(l => {
+    const { sources, donorId, ...x } = l;
+    if (s.key !== "donors") return x;
+    return { ...x, label: l.oldIds && l.oldIds.length ? `Donor ${l.oldIds.join(" and ")} in ${sheet.systemLabel}` : `Donor ranked ${l.rank} (no number in your file)` };
+  }) })) };
+}
+
+module.exports = { giftState, stateText, stateKey, changedSince, anyChange, forPaper, sha };

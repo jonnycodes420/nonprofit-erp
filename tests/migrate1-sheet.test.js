@@ -1,0 +1,173 @@
+// tests/migrate1-sheet.test.js · MIGRATE-1. THE SIGNED VERIFICATION SHEET IS RIGHT TO THE CENT, AND STAYS SIGNED.
+// Guards donor data and money: an executive director signs this page.
+//
+//   §1 DonorPerfect and Bloomerang, an export and that system's own reports (tests/lib/migrateFiles.js, whose key is added
+//      up from the rows it writes, never by Steward): the sheet prints the report's totals, Steward's side is the database's,
+//      and each planted difference is on its own name: a duplicate, a refund, a future gift, and $12.34 as Not explained.
+//   §2 the rows behind every number on the totals and every reason add up to that number (the figure's own route).
+//   §3 PLANTED: leave one reason's rows out and Not explained grows by exactly that amount, on every line.
+//   §4 sign: an admin, or a person an admin named; a sheet that moved is not signed unseen; the PDF holds the org, the files
+//      and their SHA-256, the report, the signer and the build, and no donor's name; a signed row can't be changed.
+//   §5 one imported gift edited: "Changed since signed on …", the changed gift opens, the PDF's bytes are the same.
+//   §6 TYPES-1's generated files (every kind of row mixed): the file's side and Steward's foot with nothing unexplained.
+//
+// RED WHEN: a reason is dropped from sheet.js groupOf or a row kind from keepRows.js (§1, §3, §6); giftState stops reading
+// the amount (§5); the route's maySign is loosened (§4). Standard scratch stack. Sends nothing.
+"use strict";
+const crypto = require("crypto");
+const bcrypt = require("bcryptjs");
+const { ok, summary, api, q, closeDb, BASE } = require("./helpers");
+const F = require("./lib/migrateFiles");
+const G = require("./fixtures/import/types1/gen.cjs");
+const { assertSurfacesAgree } = require("./lib/surfacesAgree");
+const M = require("../server/imports/migrations/model");
+const Sheet = require("../server/imports/migrations/sheet");
+
+const PASSWORD = "loadtest1234", sha = t => crypto.createHash("sha256").update(t).digest("hex");
+let R = null;
+async function login(email) { const r = await api("POST", "/auth/login", null, { email, password: PASSWORD }); if (!r.body.token) throw new Error("login failed for " + email); return r.body.token; }
+async function freshOrg(id) {
+  const all = (await q(`SELECT table_name AS t FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.t);
+  for (let pass = 0; pass < 4; pass++) {
+    for (const t of all) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [id]).catch(() => {});
+    if (await q(`DELETE FROM orgs WHERE id=$1`, [id]).then(() => true).catch(() => false)) break;
+  }
+  await q(`INSERT INTO orgs (id,name,legal_name,org_slug,onboarding_complete,subscription_status,plan,receipt_address) VALUES ($1,'Fernhollow (test)','Fernhollow Library Friends, Inc.',$2,1,'active','team','1 Test Way, Testville, TS 00000')`, [id, id.replace(/_/g, "-")]);
+  for (const [k, role] of [["a", "admin"], ["o", "staff"], ["v", "viewer"]]) await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$5,$6)`, [`u_${k}_${id}`, id, `${k}.${id}@test.local`, bcrypt.hashSync(PASSWORD, 4), `Test ${role}`, role]);
+  return { id, a: await login(`a.${id}@test.local`), o: await login(`o.${id}@test.local`), v: await login(`v.${id}@test.local`), officer: `u_o_${id}` };
+}
+async function importFiles(O, files) {
+  const body = { fileName: files.map(f => f.name).join(" + "), sheets: files.map(f => ({ name: f.name.replace(/\.csv$/, ""), grid: f.grid || R.gridFromText(f.text) })), answers: {} };
+  const u = (await api("POST", "/sheet-import/understand", O.a, body)).body;
+  const answers = {};
+  const c = await api("POST", "/sheet-import/commit", O.a, { ...body, answers, fileKey: u.fileKey, files: files.map(f => ({ name: f.name, bytes: Buffer.byteLength(f.text || ""), sha256: sha(f.text || "") })) });
+  return { u, c };
+}
+async function addReports(O, mig, f) {
+  const batch = (await api("POST", "/old-reports/batches", O.a, {})).body.id, ids = [];
+  for (const r of Object.values(f.reports)) {
+    const file = { fileName: r.fileName, file: "data:text/csv;base64," + Buffer.from(r.text).toString("base64") }, read = (await api("POST", "/old-reports/read", O.a, file)).body;
+    const s = await api("POST", `/old-reports/batches/${batch}/files`, O.a, { ...file, kind: read.kind, system: read.system, mapping: read.mapping });
+    ids.push({ id: s.body.sheetId });
+  }
+  return api("PUT", `/migrations/${mig}/reports`, O.a, { reports: ids });
+}
+const lineOf = (s, key) => s.sections.flatMap(x => x.lines).find(l => l.key === key) || {};
+const part = (l, key) => ((l.reasons || []).find(r => r.key === key) || { value: 0 }).value;
+async function rowsOf(O, src) {
+  const rows = []; let r;
+  for (let page = 1; page < 20; page++) { r = await api("GET", `/figures/${src.key}/rows?${new URLSearchParams({ ...src.params, pageSize: "200", page })}`, O.a); rows.push(...((r.body && r.body.rows) || [])); if (((r.body && r.body.rows) || []).length < 200) break; }
+  return { status: r.status, body: { ...r.body, rows } };
+}
+const held = async id => (await q(`SELECT COALESCE(SUM(ROUND(g.amount*100)),0)::bigint AS c, COUNT(*) FILTER (WHERE g.amount > 0 AND NOT COALESCE(g.refunded_in_full, FALSE))::int AS n FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND d.deleted_at IS NULL AND g.scheduled_on IS NULL`, [id]))[0];
+
+// The truth check's import and sheet lines. Its lapsed and on-time lines differ on main too, for a person whose latest gift
+// was refunded in full (docs/needs-jonathan/MIGRATE-1.md names it for the next brief), so they are printed and not graded here.
+async function truth(O) {
+  const said = await assertSurfacesAgree(O.id, { token: O.a, step: "MIGRATE-1" }).then(() => [], e => e.message.split("\n").slice(1));
+  const mine = said.filter(l => /^\s*- (import |verification sheet)/.test(l));
+  for (const l of said) if (!mine.includes(l)) console.log("  (also on main)" + l.slice(0, 160));
+  return mine.join("\n");
+}
+
+async function system(k) {
+  const f = F[k](), O = await freshOrg(`org_migrate1_${k.toLowerCase()}`);
+  console.log(`\n§1 ${f.system}: ${f.gifts} gifts on its report, $${(f.total / 100).toFixed(2)}`);
+  const { c } = await importFiles(O, f.files);
+  ok(`§1 ${k}: the export imported`, c.status === 201, JSON.stringify(c.body).slice(0, 200));
+  const list = (await api("GET", "/migrations", O.a)).body, s0 = (list.suggestions || [])[0] || { imports: [] };
+  ok(`§1 ${k}: Steward suggests one move from ${f.system}, and has written none`, list.migrations.length === 0 && list.suggestions.length === 1 && s0.systemLabel === f.system && s0.imports.length === 1, list);
+  const mig = (await api("POST", "/migrations", O.a, { system: s0.system, importIds: s0.imports.map(i => i.id) })).body.id;
+  const file = (await api("GET", `/migrations/${mig}`, O.a)).body;
+  ok(`§1 ${k}: with no report it says "your export file", never ${f.system}`, file.sections.every(s => s.from === "From your export file") && /export file's own totals/.test(file.cantSee[0]), file.sections.map(s => s.from));
+  ok(`§1 ${k}: the file's side has nothing unexplained`, file.sections.flatMap(s => s.lines).every(l => !l.unexplained));
+  ok(`§1 ${k}: the reports went on`, (await addReports(O, mig, f)).status === 200);
+  const s = (await api("GET", `/migrations/${mig}`, O.a)).body, total = lineOf(s, "total"), db = await held(O.id);
+  ok(`§1 ${k}: the old total is the report's, to the cent`, total.old === f.total, [total.old, f.total]);
+  ok(`§1 ${k}: Steward's total and gifts are the database's`, total.steward === Number(db.c) && lineOf(s, "gifts").steward === db.n, [total.steward, db]);
+  ok(`§1 ${k}: the report's gifts and donors are on the sheet`, lineOf(s, "gifts").old === f.gifts && lineOf(s, "donors").old === f.people, [lineOf(s, "gifts").old, lineOf(s, "donors").old, f.gifts, f.people]);
+  ok(`§1 ${k}: the future gift is $750.00 under its name`, part(total, "future") === F.FUTURE && part(lineOf(s, "y:2031"), "future") === F.FUTURE, total.reasons);
+  ok(`§1 ${k}: the duplicate is $325.00 under its name`, part(total, "dup") === F.TWICE && part(lineOf(s, "y:2025"), "dup") === F.TWICE, total.reasons);
+  ok(`§1 ${k}: the refund is on its name and year`, part(lineOf(s, "y:2025"), "refund") === F.REFUND && part(total, "refund") >= F.REFUND, lineOf(s, "y:2025").reasons);
+  ok(`§1 ${k}: $12.34 is Not explained, on the total and on 2025 and nowhere else`, total.unexplained === F.UNEXPLAINED && lineOf(s, "y:2025").unexplained === F.UNEXPLAINED
+    && s.sections.flatMap(x => x.lines).filter(l => l.unexplained).length === 2, s.sections.flatMap(x => x.lines).filter(l => l.unexplained).map(l => [l.label, l.unexplained]));
+  ok(`§1 ${k}: ${f.system}'s top 25 donors are all there`, s.sections[3].lines.length === 25 && s.sections[3].from.includes("Top Donors"), s.sections[3].lines.length);
+  ok(`§1 ${k}: it says what the report doesn't break out`, s.cantSee.includes("Your old system's report doesn't break out soft credits."), s.cantSee);
+
+  const opens = s.sections.flatMap(x => (x.key === "totals" || x.key === "years" ? x.lines : x.lines.slice(0, 3))).flatMap(l => [["old", l.old, l.sources.old], ["steward", l.steward, l.sources.steward], ...[...l.reasons, { key: "unexplained", value: l.unexplained }].filter(r => r.value).map(r => [r.key, r.value, l.sources.reason[r.key]])].map(x => [l, ...x]));
+  const wrong = [];
+  for (const [l, p, v, src] of opens) { const r = await rowsOf(O, src), rows = r.body.rows || [], sum = Math.round(rows.reduce((n, x) => n + Number(x.amount), 0) * (l.kind === "money" ? 100 : 1)); if (r.status !== 200 || sum !== v || (v && !rows.length)) wrong.push([l.label, p, v, sum, r.status]); }
+  ok(`§2 ${k}: all ${opens.length} numbers open rows that add up to them`, !wrong.length, wrong.slice(0, 5));
+
+  const { query } = require("../db"), L = await M.loadMigration(query, O.id, mig), before = M.buildSheet(L);
+  for (const [kind, drop, want] of [["the duplicate", r => r.kind === "aside" && r.cents === F.TWICE, F.TWICE], ["the future gift", r => r.cents === F.FUTURE, F.FUTURE]]) {
+    const gone = new Set(L.ledger.rows.filter(drop).map(r => r.gift_id)), after = M.buildSheet({ ...L, ledger: { ...L.ledger, rows: L.ledger.rows.filter(r => !drop(r)), gifts: L.ledger.gifts.filter(g => !gone.has(g.id)) } });
+    ok(`§3 ${k}: leave out ${kind} and Not explained grows by exactly that`, lineOf(after, "total").unexplained - lineOf(before, "total").unexplained === want, [lineOf(after, "total").unexplained, want]);
+  }
+  const bad = await truth(O);
+  ok(`§1 ${k}: the truth check agrees`, !bad, bad && bad.slice(0, 600));
+  return { O, mig, s, f };
+}
+
+async function signing({ O, mig, f }) {
+  const at = `/migrations/${mig}`, s = (await api("GET", at, O.a)).body, who = { name: "Odessa Fennimore", title: "Executive Director", stateKey: s.stateKey };
+  const officer = (await api("GET", at, O.o)).body;
+  ok("§4 an officer reads the sheet and isn't offered the pen", officer.headline === s.headline && officer.canSign === false && (await api("POST", at + "/sign", O.o, who)).status === 403, officer.canSign);
+  ok("§4 a viewer reads it and can change nothing", (await api("GET", at, O.v)).status === 200 && (await api("PUT", at + "/reports", O.v, { reports: [] })).status === 403 && (await api("POST", at + "/sign", O.v, who)).status === 403);
+  ok("§4 an officer can't name herself", (await api("PUT", at + "/signers", O.o, { userIds: [O.officer] })).status === 403);
+  ok("§4 a name and a title are both needed", (await api("POST", at + "/sign", O.a, { ...who, title: " " })).status === 400);
+  ok("§4 a sheet that moved isn't signed unseen", (await api("POST", at + "/sign", O.a, { ...who, stateKey: "0".repeat(64) })).status === 409);
+  await api("PUT", at + "/signers", O.a, { userIds: [O.officer] });
+  const signed = await api("POST", at + "/sign", O.o, who), now = (await api("GET", at, O.a)).body;
+  ok("§4 named, she signs, and the sheet reads Signed", signed.status === 201 && now.state === "signed" && now.stateWords === "Signed" && now.signatures.length === 1, [signed.status, signed.body, now.stateWords]);
+  const pdf = async () => Buffer.from(await (await fetch(`${BASE}${at}/signatures/${signed.body.id}/pdf`, { headers: { Authorization: `Bearer ${O.a}` } })).arrayBuffer());
+  const one = await pdf(), raw = one.toString("latin1"), words = [...raw.matchAll(/\[([^\]]*)\] TJ/g)].map(m => [...m[1].matchAll(/<([0-9a-f]+)>/g)].map(h => Buffer.from(h[1], "hex").toString("latin1")).join("")).join("\n"), flat = words.replace(/\s+/g, "");
+  const has = t => flat.includes(String(t).replace(/\s+/g, ""));
+  ok("§4 the PDF has the legal name, both files and their SHA-256", has("Fernhollow Library Friends, Inc.") && f.files.every(x => has(x.name) && has(sha(x.text))), words.slice(0, 300));
+  ok("§4 … the report by name, the total, Not explained, the signer and the build", has(`${f.system} Giving Summary`) && has((f.total / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })) && has("Not explained") && has("$12.34") && has("Odessa Fennimore, Executive Director") && /Steward build \S+/.test(words), words.slice(-500));
+  const names = (await q(`SELECT name FROM donors WHERE org_id=$1 AND name IS NOT NULL`, [O.id])).map(r => r.name), leaked = names.filter(n => n.includes(" ") && has(n));
+  ok("§4 … and no donor's name", !leaked.length, leaked.slice(0, 3));
+  ok("§4 its hash is the one the page keeps", sha(one) === now.signatures[0].pdfSha256);
+  const refused = await q(`UPDATE migration_signatures SET signer_name='x' WHERE org_id=$1`, [O.id]).then(() => "changed", e => e.message);
+  ok("§4 a signed row can't be changed, even in the database", /never changed/.test(refused), refused);
+
+  const [g] = await q(`SELECT g.id, g.amount FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND g.import_id IS NOT NULL AND g.amount > 20 AND g.scheduled_on IS NULL AND g.refund_of IS NULL AND g.pledge_id IS NULL AND NOT EXISTS (SELECT 1 FROM gifts r WHERE r.refund_of = g.id) ORDER BY g.id LIMIT 1`, [O.id]);
+  const edit = await api("PUT", `/gifts/${g.id}`, O.a, { amount: Number(g.amount) + 5 });
+  const after = (await api("GET", at, O.a)).body, opened = after.changedSource ? await rowsOf(O, after.changedSource) : { body: {} };
+  ok("§5 one gift edited", edit.status === 200, [edit.status, edit.body]);
+  ok("§5 the sheet reads Changed since signed on the day it was signed", /^Changed since signed on [A-Z][a-z]{2} \d{1,2}$/.test(after.stateWords) && after.changedGifts === 1, after.stateWords);
+  ok("§5 the changed gift opens", (opened.body.rows || []).length === 1 && opened.body.rows[0].id === g.id, opened.body.rows);
+  ok("§5 the edit is a $5.00 difference named Changed in Steward", part(lineOf(after, "total"), "changed") === -500, lineOf(after, "total").reasons);
+  ok("§5 the signed PDF is the same bytes", (await pdf()).equals(one));
+  const fresh = await api("POST", at + "/sign", O.a, { ...who, stateKey: after.stateKey }), last = (await api("GET", at, O.a)).body;
+  ok("§5 a fresh sheet is signed beside the first", fresh.status === 201 && last.signatures.length === 2 && last.state === "signed", [fresh.status, last.stateWords]);
+}
+
+async function types1() {
+  const O = await freshOrg("org_migrate1_types1");
+  let key = 0, n = 0;
+  for (const seed of [3, 11, 42, 97, 256]) {
+    const f = G.genFile(seed), { decodeSpreadsheetBytesDetailed } = await import("../shared/importShape/readText.js");
+    const { c } = await importFiles(O, [{ name: f.name, grid: R.gridFromText(decodeSpreadsheetBytesDetailed(new Uint8Array(f.bytes)).text) }]);
+    if (c.status === 201) { key += f.key.moneyCents; n++; } else console.log("  seed", seed, JSON.stringify(c.body).slice(0, 200));
+  }
+  ok("§6 the generated files imported", n === 5, n);
+  const sug = (await api("GET", "/migrations", O.a)).body.suggestions;
+  const mig = (await api("POST", "/migrations", O.a, { system: "spreadsheet", importIds: sug.flatMap(s => s.imports.map(i => i.id)) })).body.id, s = (await api("GET", `/migrations/${mig}`, O.a)).body, t = lineOf(s, "total");
+  ok("§6 five files are one suggested move", sug.length === 1 && sug[0].imports.length === 5, sug);
+  ok("§6 Steward's side is the generator's money", t.steward === key, [t.steward, key]);
+  ok("§6 nothing on the file's side is unexplained, on any line", s.sections.flatMap(x => x.lines).every(l => !l.unexplained), s.sections.flatMap(x => x.lines).filter(l => l.unexplained));
+  const bad = await truth(O);
+  ok("§6 the truth check agrees", !bad, bad && bad.slice(0, 600));
+}
+
+(async () => {
+  R = await import("../shared/sheetRead.js");
+  ok("every reason has a name", Object.values(Sheet.GROUPS).every(Boolean));
+  const dp = await system("donorPerfect");
+  await system("bloomerang");
+  await signing(dp);
+  await types1();
+  summary();
+  await closeDb(); process.exit(process.exitCode || 0);
+})().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });
