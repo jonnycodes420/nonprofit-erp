@@ -24,6 +24,7 @@
 // truth, and the stored signal adds who did it. A row that was deleted, unchecked or undone is therefore not a signal
 // any more, whoever forgot to say so. A kind with no source (a merge, an import landing) is the stored row alone.
 "use strict";
+const orgTime = require("../../shared/numbers/orgTime");
 const { query, queryTx, withAmbientTransaction, inAmbientTransaction } = require("../db/query");
 const { newId } = require("../shared/newId");
 const { KINDS, checkedFacts } = require("./signalKinds");
@@ -136,7 +137,7 @@ async function erasePerson(on, orgId, personId, actor) {
 const dropImport = (orgId, importId) => query("DELETE FROM person_signals WHERE org_id = $1 AND import_id = $2 RETURNING id", [orgId, importId]);
 
 // ── Reading ─────────────────────────────────────────────────────────────────
-const iso = v => (v instanceof Date ? v.toISOString() : new Date(v).toISOString());
+const stamp = moment => new Date(moment).toISOString();   // a moment, never a day
 function checkKinds(kinds) {
   const list = kinds && kinds.length ? [...new Set(kinds)] : Object.keys(KINDS);
   for (const k of list) if (!KINDS[k]) throw new Error(`signal: "${k}" is not on the list in docs/architecture/products.md`);
@@ -157,7 +158,7 @@ async function read(orgId, { people = null, kinds = null, since = null, until = 
   const opts = { q, orgId, people: who, since, until, limit };
   const live = (await Promise.all(list.filter(k => SOURCES.has(k)).map(async k => (await SOURCES.read(k, opts)).map(r => ({ ...r, kind: k }))))).flat();
   const stored = rowsOnly && list.every(k => SOURCES.has(k)) ? [] : await q(
-    `SELECT s.id, s.person_id, s.kind, s.facts, s.occurred_at, s.source_id, s.import_id, s.created_by, s.created_by_name
+    `SELECT s.id, s.person_id, s.kind, s.facts, s.occurred_at, ${orgTime.orgDateOfSql("s.occurred_at", orgTime.orgTzSql("s.org_id"))}::text AS day, s.source_id, s.import_id, s.created_by, s.created_by_name
        FROM person_signals s WHERE s.org_id = ? AND s.kind = ANY(?::text[])
         ${who ? "AND s.person_id = ANY(?::text[])" : ""} ${since ? "AND s.occurred_at >= ?::date" : ""} ${until ? "AND s.occurred_at < ?::date + 1" : ""}
       ORDER BY s.occurred_at DESC, s.id DESC ${limit ? "LIMIT ?" : ""}`,
@@ -166,13 +167,13 @@ async function read(orgId, { people = null, kinds = null, since = null, until = 
   const out = live.map(r => {
     const t = told.get(`${r.kind}|${r.sourceId}|${r.personId}`);
     const by = t && !String(t.created_by).startsWith("system:") ? t.created_by_name : null;
-    return { id: t ? t.id : `${r.kind}:${r.sourceId}`, personId: r.personId, kind: r.kind, date: r.date || null, at: r.at ? iso(r.at) : r.date ? `${r.date}T12:00:00.000Z` : null,
+    return { id: t ? t.id : `${r.kind}:${r.sourceId}`, personId: r.personId, kind: r.kind, date: r.date || null, at: r.at ? stamp(r.at) : r.date ? `${r.date}T12:00:00.000Z` : null,
       facts: r.facts || {}, sourceId: String(r.sourceId), importId: r.importId || null, label: r.label || null, by: r.by || by || null, byId: r.byId || null, words: r.words || null, ref: r.ref || null, told: !!t };
   });
   for (const s of stored) {
     if (SOURCES.has(s.kind) && !(s.facts && s.facts.what === "changed")) continue;   // the product's own row said it, or is gone
     const f = s.facts || {};
-    out.push({ id: s.id, personId: s.person_id, kind: s.kind, date: f.date || iso(s.occurred_at).slice(0, 10), at: iso(s.occurred_at), facts: f, sourceId: s.source_id,
+    out.push({ id: s.id, personId: s.person_id, kind: s.kind, date: f.date || s.day, at: stamp(s.occurred_at), facts: f, sourceId: s.source_id,
       importId: s.import_id, label: null, by: String(s.created_by).startsWith("system:") ? null : s.created_by_name, ref: null, told: true });
   }
   const rows = forAsk || onFile ? await only(q, orgId, out, forAsk) : out;
