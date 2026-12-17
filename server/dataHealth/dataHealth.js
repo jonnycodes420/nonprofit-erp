@@ -198,7 +198,9 @@ function judgePair(a, b, { near = null, shared = null } = {}) {
   if (rel === "same" && !sameEmail && sameState && givingOverlaps(a, b)) meet("low", "same name, different emails, both giving in the same years: check before merging");
   // HOTFIX-RHYTHM: a name alone is a pair only when nothing says two people:
   // "Mary Wilson" and "Mark Wilson" at two addresses, with two emails, are two.
-  if (!confidence && nd && rel && !RV.contradicts(a, b, { shared, addressKey })) meet("low", `name only: ${nd.sentence}; no address, phone or email in common`);
+  // HONEST-16: the same name exactly is the plainest case of that, and nearNames.js answers null for it.
+  const alone = nd ? nd.sentence : near && rel === "same" ? "the names are the same" : null;
+  if (!confidence && alone && rel && !RV.contradicts(a, b, { shared, addressKey })) meet("low", `name only: ${alone}; no address, phone or email in common`);
   if (!confidence) return null;
   return { confidence, reasons: joinReasons(reasons) };
 }

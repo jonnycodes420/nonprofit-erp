@@ -379,6 +379,10 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     ok(ruf.a && ruf.a.figures.some(f => f.cents === t.left && f.source.key === "pledges-open" && /^As of today/.test(f.period)), "what is left on a person's pledges, opening the pledges", ruf.a || ruf.line);
     const out = await ask(wt, "How much is left on Rufus Tallgrass's pledges?", ["fail", "fail", "fail"]), heard = (out.req.lines || []).map(l => l.line).join(" ");
     ok(/couldn't look that up just now/.test(heard) && !/Steward keeps/.test(heard), "with the model out of reach it says it couldn't look, never that Steward doesn't keep it", heard);
+    // Staging, 16 December: one person filed as three records got three cards, under "6 people".
+    const over = await ask(wt, "Which gifts over $2,000 came in this year?", [() => use("gifts", { from: "2026-07-01", to: "", over: "2000", fund: "", campaign: "", person_id: "", sort: "largest", limit: 20 }), () => reply({ sentence: "Here are the gifts." })]);
+    const cards = (over.a && over.a.people) || [], filed = cards.filter(p => p.records > 1);
+    ok(cards.length && new Set(cards.map(p => p.name)).size === cards.length && filed.length && filed.every(p => p.recordIds.length === p.records), "who gave the gifts: someone filed as several records is on one card", cards.map(p => [p.name, p.records, p.reason]));
     const mon = await ask(wt, "How many monthly donors do we have and how much do they give?", [() => [fig("recurring_donors"), fig("recurring_monthly_value")], x => reply({ sentence: "Here they are.", figure_refs: refs(x) })]), m = mon.a ? mon.a.figures : [];
     ok(m.length === 2 && m[0].count === t.monthly.people && m[1].cents === t.monthly.cents, "the monthly donors are the people whose plans are the money beside them", m);
     const top = await ask(wt, "Who are our top 5 donors?", [() => find({ limit: 5 }), x => reply({ sentence: "Your top five.", person_ids: results(x)[0].people.map(p => p.id) })]);
