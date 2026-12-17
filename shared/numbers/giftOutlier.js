@@ -95,14 +95,6 @@ function compared({ by = "line", setCents = null, typicalCents = 0, gifts = 0, u
 }
 const sentence = p => `${compared(p)} Save anyway?`;
 
-// What the org set, and the first day of the last RECENT_YEARS years in the org's own time.
-async function orgLine(query, orgId) {
-  const [o] = await query("SELECT gift_ask_over_cents, timezone FROM orgs WHERE id = ?", [orgId]);
-  const today = TIME.orgToday(o || {});   // ORG_TZ_SEAM_OK
-  return { setCents: o && o.gift_ask_over_cents != null ? Number(o.gift_ask_over_cents) : null,
-           since: `${Number(today.slice(0, 4)) - RECENT_YEARS}${today.slice(4)}`, today };
-}
-
 // SQL: gift row `g` of person `d` feeds the line.
 const FEEDS = (g = "g", d = "d") => `(${GIFT(g)} AND ${CONFIRMED(g)} AND ${LIVE(d)}
   AND NOT EXISTS (SELECT 1 FROM gifts r WHERE r.org_id = ${g}.org_id AND r.refund_of = ${g}.id))`;
@@ -110,32 +102,33 @@ const FEEDS = (g = "g", d = "d") => `(${GIFT(g)} AND ${CONFIRMED(g)} AND ${LIVE(
 // The org's half: its usual large gift and its line. `except` is a gift being edited, left out so it is not compared
 // with itself. On a 25,000-person org with 200,000 gifts this is about 100 ms (it was 788); a door that asks about many
 // gifts at once reads it once and hands it to patternOf.
-async function orgPattern(query, orgId, except = null) {
-  const { setCents, since, today } = await orgLine(query, orgId);
-  if (setCents) return { setCents, typicalCents: 0, gifts: 0, line: lineCents({ setCents }) };
-  const from = `FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ? AND ${FEEDS("g", "d")} AND (?::text IS NULL OR g.id <> ?)`;
-  const args = [orgId, since, today, except, except];
-  const [r] = await query(`SELECT ROUND(100 * percentile_disc(${TYPICAL}) WITHIN GROUP (ORDER BY g.amount))::bigint AS typical, COUNT(*)::int AS gifts ${from}`, args);
-  const gifts = r ? Number(r.gifts) || 0 : 0;
-  const typicalCents = gifts >= ORG_PATTERN && gifts < FEW
-    ? typicalOf((await query(`SELECT ROUND(100 * g.amount)::bigint AS cents ${from}`, args)).map(x => x.cents))
-    : r && r.typical != null ? Number(r.typical) : 0;
-  return { setCents, typicalCents, gifts, line: lineCents({ setCents, typicalCents, gifts }) };
-}
+async function orgPattern(query, orgId, except = null) { return patternOf(query, orgId, null, except); }
 
-// The org's half and, for an org with too little history for a line of its own, the person's usual gift and the largest
-// on file.
+// Both halves in ONE statement, so recording a gift waits on one round trip. `x` is the gifts that feed the line, none
+// when the org set its own amount; `below` is the one below the largest, the usual large gift of fewer than FEW
+// (typicalOf). The person's usual gift and the largest on file are worked out only for an org with neither. `org` is
+// orgPattern's answer, when a door that asks about many gifts already read it.
 async function patternOf(query, orgId, donorId, except = null, org = null) {
-  const o = org || await orgPattern(query, orgId, except);
-  if (!donorId || o.setCents || o.gifts >= ORG_PATTERN) return { ...o, usualCents: 0, largestCents: 0 };
+  const own = { usualCents: 0, largestCents: 0 };
+  if (org && (!donorId || org.setCents || org.gifts >= ORG_PATTERN)) return { ...own, ...org };
   const [r] = await query(
-    `SELECT (SELECT ROUND(100 * percentile_cont(0.5) WITHIN GROUP (ORDER BY g.amount))::bigint
-               FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND (?::text IS NULL OR g.id <> ?)) AS usual,
-            (SELECT ROUND(100 * MAX(g.amount))::bigint FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-              WHERE g.org_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) AS largest`,
-    [orgId, donorId, except, except, orgId, except, except]);
-  return { ...o, usualCents: r && r.usual != null ? Number(r.usual) : 0, largestCents: r && r.largest != null ? Number(r.largest) : 0 };
+    `WITH o AS MATERIALIZED (SELECT w.id, w.gift_ask_over_cents AS line, ${TIME.orgTodaySql("COALESCE(NULLIF(w.timezone, ''), 'America/New_York')")}::text AS today FROM orgs w WHERE w.id = ?),
+          x AS MATERIALIZED (SELECT g.amount FROM o JOIN gifts g ON g.org_id = o.id JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+                              WHERE o.line IS NULL AND LEFT(g.date, 10) >= (LEFT(o.today, 4)::int - ${RECENT_YEARS}) || SUBSTR(o.today, 5) AND LEFT(g.date, 10) <= o.today
+                                AND ${FEEDS("g", "d")} AND (?::text IS NULL OR g.id <> ?)),
+          n AS MATERIALIZED (SELECT COUNT(*)::int AS gifts, ROUND(100 * percentile_disc(${TYPICAL}) WITHIN GROUP (ORDER BY x.amount))::bigint AS typical FROM x)
+     SELECT o.line, n.gifts, n.typical,
+            CASE WHEN n.gifts < ${FEW} THEN (SELECT ROUND(100 * y.amount)::bigint FROM x y ORDER BY y.amount DESC OFFSET 1 LIMIT 1) END AS below,
+            CASE WHEN o.line IS NULL AND n.gifts < ${ORG_PATTERN} THEN
+              (SELECT ROUND(100 * percentile_cont(0.5) WITHIN GROUP (ORDER BY g.amount))::bigint
+                 FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND (?::text IS NULL OR g.id <> ?)) END AS usual,
+            CASE WHEN o.line IS NULL AND n.gifts < ${ORG_PATTERN} THEN
+              (SELECT ROUND(100 * MAX(g.amount))::bigint FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+                WHERE g.org_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) END AS largest
+       FROM n LEFT JOIN o ON TRUE`, [orgId, except, except, orgId, donorId, except, except, orgId, except, except]);
+  const setCents = r.line != null ? Number(r.line) : null, gifts = Number(r.gifts) || 0;
+  const typicalCents = Number((gifts < FEW ? r.below : r.typical) || 0);
+  return { setCents, typicalCents, gifts, line: lineCents({ setCents, typicalCents, gifts }), usualCents: Number(r.usual || 0), largestCents: Number(r.largest || 0) };
 }
 
 // The form's question, or null: { code, sentence } for a 409. `org` is orgPattern's answer, when a door already read it.
@@ -145,4 +138,4 @@ async function askFor(query, { orgId, donorId, cents, except = null, org = null 
   return f ? { error: "far_outside", code: "far_outside", sentence: sentence({ ...p, by: f.by }), ...p } : null;
 }
 
-module.exports = { farOutside, sentence, compared, times, orgPattern, patternOf, askFor, lineCents, typicalOf, orgLine, usd, FEEDS, PERSON_TIMES, ORG_TIMES, ORG_PATTERN, RECENT_YEARS, TYPICAL, FIRST_LINE };
+module.exports = { farOutside, sentence, compared, times, orgPattern, patternOf, askFor, lineCents, typicalOf, usd, FEEDS, PERSON_TIMES, ORG_TIMES, ORG_PATTERN, RECENT_YEARS, TYPICAL, FIRST_LINE };

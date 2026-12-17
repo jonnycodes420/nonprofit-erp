@@ -1,0 +1,38 @@
+// server/donors/mergeParts.js · FIX-63 item 4. WHAT EACH PRODUCT DOES WHEN TWO RECORDS BECOME ONE.
+//
+// A merge is Core's (PRODUCTS-1); a receipt is Money's and a thank-you is Outreach's. Each registers its own part once, at
+// boot (server/boot/steps-2.js), and the merge (server/dataHealth/mergeGifts.js) asks every part, so it names none of
+// their tables. All of it runs inside the merge's own transaction (`client`).
+//   about(query, orgId, giftIds)              → { giftId: { receipt } }   facts that decide which copy of a gift may go
+//   sourceNames(query, orgId)                 → { sourceId: name }                 the org's giving sources, for the words
+//   copyGoing(client, { orgId, gift, who, snap })   one copy of a gift is about to be taken off
+//   merged(client, { orgId, keptId, since })  → { undo, words } or null            the two people are one now
+//   unmerged(client, { orgId, undo })         the merge was undone: `undo` is what `merged` answered
+"use strict";
+const parts = new Map();
+const on = (name, part) => { parts.set(name, part); };
+
+async function about(query, orgId, giftIds) {
+  const out = {};
+  if (giftIds.length) for (const p of parts.values()) if (p.about) for (const [id, f] of Object.entries(await p.about(query, orgId, giftIds))) out[id] = { ...out[id], ...f };
+  return out;
+}
+async function sourceNames(query, orgId) {
+  const out = {};
+  for (const p of parts.values()) if (p.sourceNames) Object.assign(out, await p.sourceNames(query, orgId));
+  return out;
+}
+async function copyGoing(client, ctx) { for (const p of parts.values()) if (p.copyGoing) await p.copyGoing(client, ctx); }
+async function merged(client, ctx) {
+  const undo = {}, words = [];
+  for (const [name, p] of parts) {
+    const r = p.merged ? await p.merged(client, ctx) : null;
+    if (r) { undo[name] = r.undo; words.push(r.words); }
+  }
+  return { undo, words };
+}
+async function unmerged(client, { orgId, undo }) {
+  for (const [name, p] of parts) if (p.unmerged && undo && undo[name]) await p.unmerged(client, { orgId, undo: undo[name] });
+}
+
+module.exports = { on, about, sourceNames, copyGoing, merged, unmerged };

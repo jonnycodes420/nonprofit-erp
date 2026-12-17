@@ -110,6 +110,27 @@ const OLDER_ROWS = (orgId, before) => ({
   args: [orgId, EVER, before],
 });
 
+// SQL: the gift and the person behind draft `t`, for a query over thank_you_drafts that asks READY, BEFORE or OPEN_DRAFT.
+const OF_DRAFT = (t = "t", g = "g", d = "d") => `JOIN gifts ${g} ON ${g}.id = ${t}.gift_id AND ${g}.org_id = ${t}.org_id JOIN donors ${d} ON ${d}.id = ${t}.donor_id AND ${d}.org_id = ${t}.org_id`;
+
+// FIX-63 item 4: of these gift ids, the ones that still wait for thanks since `since`, newest first, each with what a
+// letter needs to name it (server/outreach/handlers/mergedThanks.js).
+async function giftsToThank(query, orgId, ids, since) {
+  const rows = await query(
+    `SELECT g.id, ROUND(${AMOUNT("g")} * 100)::bigint AS cents, LEFT(g.date, 10) AS day, g.fund_id, f.name AS fund, NULLIF(TRIM(f.public_name), '') AS fund_public,
+            d.name, d.kind, d.salutation, d.spouse_name, o.name AS org_name, o.voice_samples
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.erased_at IS NULL JOIN orgs o ON o.id = g.org_id LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
+      WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND d.deceased IS NOT TRUE AND ${WAITING("g", "d")}
+      ORDER BY g.date DESC, g.created_at DESC, g.id`, [orgId, ids, since]);
+  const samples = v => (Array.isArray(v) ? v : typeof v === "string" ? JSON.parse(v || "[]") : []);
+  return rows.map(r => ({ id: r.id, cents: Number(r.cents), day: r.day, fundId: r.fund_id || null, fund: r.fund || null, fundPublic: r.fund_public || null,
+    person: { name: r.name, kind: r.kind, salutation: r.salutation, spouseName: r.spouse_name }, org: { name: r.org_name, samples: samples(r.voice_samples) } }));
+}
+// Whose gift each is now: Map gift id → donor id.
+async function donorOfGifts(query, orgId, ids) {
+  return new Map((await query("SELECT id, donor_id FROM gifts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids])).map(r => [r.id, r.donor_id]));
+}
+
 const SENTENCE = "Waiting to be thanked: every gift dated on or after the day you started with Steward with no thank-you logged. A refund, a gift refunded in full, sample data and a deleted person's gifts wait for no thanks. A drafted thank-you still waits until it is marked sent.";
 
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -128,4 +149,4 @@ function backlogWords(b, sinceWords, drafts = null) {
   return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${tail}.`;
 }
 
-module.exports = { AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, backlog, backlogWords, SENTENCE };
+module.exports = { OF_DRAFT, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, backlog, backlogWords, SENTENCE };

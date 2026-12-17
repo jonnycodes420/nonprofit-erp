@@ -235,7 +235,7 @@ app.post("/thank-yous/mark-all-sent", requireAuth, checkWriteAccess, wrap(async 
   const orgId = req.user.orgId;
   const open = await query(
     // FIX-63 item 5: Mark all is for the drafts the list shows as ready, never one waiting in the section from before Steward.
-    `SELECT t.id, t.opened_at FROM thank_you_drafts t JOIN gifts g ON g.id = t.gift_id AND g.org_id = t.org_id JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
+    `SELECT t.id, t.opened_at FROM thank_you_drafts t ${require("../../shared/numbers/thankBacklog").OF_DRAFT("t", "g", "d")}
       WHERE t.org_id=? AND ${require("../../shared/numbers/thankBacklog").READY("t", "g", "d")}`, [orgId, await require("../../routes/crm").reportHooks.thanksSince(orgId)]);
   if (!open.length) return res.json({ marked: 0 });
   const unopened = open.filter(d => !d.opened_at).length;

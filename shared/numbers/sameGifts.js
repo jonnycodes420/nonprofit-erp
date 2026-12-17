@@ -26,10 +26,9 @@ const SAME_MONEY = (a, b) => `COALESCE(${ONE_ID(a, b)} OR (${ALIKE(a, b)} AND ${
 
 const side = g => `json_build_object('id', ${g}.id, 'donorId', ${g}.donor_id, 'amount', ${g}.amount, 'date', ${DAY(g)}, 'createdBy', ${g}.created_by, 'createdByName', ${g}.created_by_name,
     'fund', (SELECT f.name FROM fin_funds f WHERE f.id = ${g}.fund_id AND f.org_id = ${g}.org_id),
-    'source', (SELECT s.display_name FROM giving_sources s WHERE s.id = ${g}.giving_source_id AND s.org_id = ${g}.org_id), 'stripe', ${g}.stripe_payment_id IS NOT NULL, 'file', ${g}.import_id IS NOT NULL,
+    'sourceId', ${g}.giving_source_id, 'stripe', ${g}.stripe_payment_id IS NOT NULL, 'file', ${g}.import_id IS NOT NULL,
     'paymentId', cardinality(${IDS(g)}) > 0, 'pledge', ${g}.pledge_id IS NOT NULL, 'thanked', (${g}.acknowledgement_sent IS TRUE OR ${g}.thanked_at IS NOT NULL),
     'counts', ${DUE(g)} AND NOT EXISTS (SELECT 1 FROM donors p WHERE p.id = ${g}.donor_id AND p.org_id = ${g}.org_id AND p.imported_total IS NOT NULL AND ${DAY(g)} <= LEFT(p.imported_through::text, 10)),
-    'receipt', EXISTS (SELECT 1 FROM receipts r WHERE r.gift_id = ${g}.id AND r.org_id = ${g}.org_id AND r.voided_at IS NULL),
     'refund', EXISTS (SELECT 1 FROM gifts rf WHERE rf.refund_of = ${g}.id AND rf.org_id = ${g}.org_id))`;   // ACK-READ-OK: which copy carries a thank-you, never whether one is owed
 
 const stays = (g, by) => g.receipt ? "has a tax receipt" : g.refund ? "has a refund against it" : g.pledge ? "pays a pledge"
@@ -42,19 +41,22 @@ const weight = g => (g.receipt ? 32 : 0) + (g.refund ? 16 : 0) + (g.pledge ? 8 :
 // pair only. `removeId` is the copy that goes if it is one gift (null: neither may go, and `why` says so); `mayGo` every
 // copy this person may take off; `removeCents` what Lifetime drops by (nothing when the copy is not in it: a scheduled
 // gift, or one an imported total already covers, lifetime.js).
-// `by`: { id, admin } of the person merging. Between two copies that weigh the same, the one not on `keptId` goes.
-async function sameGifts(query, orgId, a, b, { by = null, keptId = a } = {}) {
+// `about` and `sourceNames` are what Money knows of them (server/donors/mergeParts.js). `by`: { id, admin } of the person merging. Between two copies that weigh the same, the one not on `keptId` goes.
+async function sameGifts(query, orgId, a, b, { by = null, keptId = a, about, sourceNames } = {}) {
   if (!a || !b || a === b) return [];
   const rows = await query(
     `SELECT ${side("ga")} AS x, ${side("gb")} AS y, ${SAME_MONEY("ga", "gb")} AS same
        FROM gifts ga JOIN gifts gb ON gb.org_id = ga.org_id AND gb.donor_id = ? AND ${GIFT("gb")} AND (${ALIKE("ga", "gb")} OR ${ONE_ID("ga", "gb")})
       WHERE ga.org_id = ? AND ga.donor_id = ? AND ${GIFT("ga")}
       ORDER BY 3 DESC, ${DAY("ga")}, ga.amount DESC, ga.created_at, ga.id, gb.created_at, gb.id`, [b, orgId, a]);
+  if (!rows.length) return [];
+  const facts = await about(query, orgId, [...new Set(rows.flatMap(r => [r.x.id, r.y.id]))]);
+  const names = rows.some(r => r.x.sourceId || r.y.sourceId) ? await sourceNames(query, orgId) : {};
   const used = new Set(), out = [];
   for (const r of rows) {
     if (used.has(r.x.id) || used.has(r.y.id)) continue;
     used.add(r.x.id).add(r.y.id);
-    const pair = [r.x, r.y].map(g => ({ ...g, cents: storedCentsOr0(g.amount), stays: stays(g, by) }));
+    const pair = [r.x, r.y].map(x => ({ ...x, ...facts[x.id], source: names[x.sourceId] || null })).map(g => ({ ...g, cents: storedCentsOr0(g.amount), stays: stays(g, by) }));
     const free = pair.filter(g => !g.stays).sort((p, q) => weight(p) - weight(q) || Number(p.donorId === keptId) - Number(q.donorId === keptId));
     const goes = free[0] || null;
     out.push({ cents: pair[0].cents, date: pair[0].date, same: r.same === true, removeId: goes ? goes.id : null,

@@ -270,6 +270,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/broughtIn.js": "what the people someone brought in have given",
   "shared/numbers/bunt.js": "LYBUNT and SYBUNT",
   "shared/numbers/byYear.js": "giving by fiscal year, a person's and the org's",
+  "shared/numbers/chosenSums.js": "the total of the rows a screen shows, as someone answers or hides one",
   "shared/numbers/connectionGifts.js": "the gifts that came through one connection",
   "shared/numbers/contacted.js": "what counts as being in touch with someone",
   "shared/numbers/deductible.js": "what is deductible across the gifts a receipt covers",

@@ -5,13 +5,14 @@
 // Same gift keeps one copy, Two gifts keeps both. The same money starts on Same gift. A gift of the same amount and
 // day but another fund or source starts on Two gifts. Nothing is removed that is not listed here.
 import { T } from "../shared";
+import SUMS from "../../../../shared/numbers/chosenSums.js";
 import { displayDate } from "../../../../shared/displayDate.js";
 
 const money = c => "$" + (Number(c || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // Pair `i` is one gift: her answer, else the server's own (the same money).
 const isOne = (g, i, two) => !!g.removeId && (two[i] === undefined ? g.same : two[i] === false);
 export const oneGiftIds = (list, two) => (list || []).filter((g, i) => isOne(g, i, two)).map(g => g.removeId);
-export const lifetimeAfter = (sumCents, list, two) => (list || []).reduce((n, g, i) => n - (isOne(g, i, two) ? g.removeCents : 0), sumCents);
+export const lifetimeAfter = (sumCents, list, two) => SUMS.lifetimeAfterCents(sumCents, (list || []).filter((g, i) => isOne(g, i, two)));
 
 const side = g => [g.fund, g.from].filter(Boolean).join(", ");
 

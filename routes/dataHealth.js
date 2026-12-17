@@ -614,7 +614,7 @@ async function pairBody(req) {
     query("SELECT id, name FROM households WHERE org_id=? AND id = ANY(?)", [req.user.orgId, [A.household_id, B.household_id].filter(Boolean)]).catch(() => []),
     judge(A, B), movingCounts(req.user.orgId, A.id), movingCounts(req.user.orgId, B.id),
     require("../server/dataHealth/pairOwners").ownersByName(query, req.user.orgId, [A.assigned_to, B.assigned_to]),
-    who(req).then(by => SAME.sameGifts(query, req.user.orgId, kept.id, other.id, { by, keptId: kept.id }))]);   // ATLAS-24 item 5, FIX-63 item 4
+    who(req).then(by => MG.pairs(query, req.user.orgId, kept.id, other.id, { by, keptId: kept.id }))]);   // ATLAS-24 item 5, FIX-63 item 4
   return {
     keptId: kept.id, otherId: other.id,
     records: { [A.id]: A, [B.id]: B },
@@ -772,7 +772,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 
     const [lifeAfter] = await queryTx(client, "SELECT total_giving FROM donors WHERE id=? AND org_id=?", [keptId, orgId]);
     const keptLifetimeAfter = cents(lifeAfter && lifeAfter.total_giving);
-    const drafts = await MG.oneDraft(client, { orgId, keptId, since });   // FIX-63 item 4: one thank-you per person
+    const parts = await MG.merged(client, { orgId, keptId, since });   // FIX-63 item 4: each product's part (one thank-you per person)
 
     // 5. One line on the kept person's timeline, and the record undo reads.
     const movedCount = moved.reduce((n, m) => n + (m.ids ? m.ids.length : m.keys.length), 0);
@@ -790,8 +790,8 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
        VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?,?,?::jsonb,?,?,?,?::jsonb)`,
       [mergeId, orgId, keptId, mergedId, kept.name, other.name, JSON.stringify(keptJ), JSON.stringify(mergedJ),
        JSON.stringify(moved), JSON.stringify(setAside), JSON.stringify(pick), noteId, confidence, JSON.stringify(reasons || []), bulk, me.id, me.name,
-       taken.removed.length || drafts.length ? JSON.stringify({ removed: taken.removed, drafts }) : null]);
-    return { mergeId, keptId, mergedId, giftsRemoved: taken.removed.map(s => s.gift.id), giftWords: taken.words, draftsFolded: drafts.length, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
+       taken.removed.length || parts.words.length ? JSON.stringify({ removed: taken.removed, parts: parts.undo }) : null]);
+    return { mergeId, keptId, mergedId, giftsRemoved: taken.removed.map(s => s.gift.id), giftWords: taken.words, partWords: parts.words, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
       setAside: setAside.map(s => ({ table: s.table, why: s.why })),
       lifetime: { keptBeforeCents: lifeBefore.get(keptId) || 0, mergedBeforeCents: lifeBefore.get(mergedId) || 0, keptAfterCents: keptLifetimeAfter, removedCents: taken.lifeCents } };
   }));

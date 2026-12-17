@@ -49,12 +49,13 @@ async function recentRows(query, orgId, userId) {
       WHERE td.org_id = ? AND td.skipped_by = ? AND td.skipped_at > NOW() - INTERVAL '${LIST_DAYS} days'
         AND ${SKIPPED("td", "g", "d")} AND td.sent_batch_id IS NULL   -- FIX-63: a Clear is one row of its own (beforeSteward.js)
       ORDER BY td.skipped_at DESC LIMIT 20`, [orgId, userId]);
-  return rows.map(r => ({
+  const cleared = await require("./beforeSteward").recentRows(query, orgId, userId);   // FIX-63 item 5: old thank-yous cleared, one row a Clear
+  return cleared.concat(rows.map(r => ({
     id: "tys:" + r.id, kind: "thank_you_skipped", at: r.skipped_at,
     sentence: `Skipped the ${usd(storedCentsOr0(r.amount))} thank-you to ${r.donor_name || "a donor"} for ${dayWords(r.gift_date)}.`,
     until: new Date(new Date(r.skipped_at).getTime() + LIST_DAYS * 864e5).toISOString(), undoLabel: "Bring back",
     undo: { method: "POST", path: `/thank-yous/${encodeURIComponent(r.id)}/unskip`, body: {} },
-  }));
+  })));
 }
 
 // The skip stamp, one SQL fragment for every door that skips a draft.

@@ -11,11 +11,12 @@ import { DonorLink } from "../RecordLink";
 import { offerUndo } from "../EditHistory";
 import { errorMessage } from "../../lib/domainError";
 import { displayName } from "../../../../shared/displayName.js";
+import SUMS from "../../../../shared/numbers/chosenSums.js";
 import { displayDate } from "../../../../shared/displayDate";
 
 // What a list of drafts thanks for: each gift in it, after refunds.
 export const inDollars = drafts => {
-  const c = drafts.reduce((n, d) => n + [d.amount, ...(d.alsoGifts || []).map(a => a.amount)].reduce((s, a) => s + Math.round(Number(a) * 100), 0), 0);
+  const c = SUMS.draftsCents(drafts);
   return "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 };
 const SHOWN = 50;
