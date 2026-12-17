@@ -249,6 +249,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   removed.tasks += (await query(`DELETE FROM tasks WHERE org_id=? AND (import_id=? OR (created_by=? AND COALESCE(done,0)::int = 0)) RETURNING id`,
     [orgId, id, `system:data-health/import/${id}`])).length;
   await run("DELETE FROM donor_relationships WHERE org_id=? AND import_id=?", [orgId, id]).catch(() => {});
+  await run("DELETE FROM import_file_rows WHERE org_id=? AND import_id=?", [orgId, id]);   // MIGRATE-1: the file's rows go with it; a signed PDF stays
   // Flags and tags are reverted only where this run turned them on and they
   // are still on: a flag somebody set by hand afterwards is not this run's.
   const sj = imp.summary_json ? (typeof imp.summary_json === "string" ? JSON.parse(imp.summary_json) : imp.summary_json) : {};

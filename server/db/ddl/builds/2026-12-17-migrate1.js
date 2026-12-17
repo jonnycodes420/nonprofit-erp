@@ -16,7 +16,9 @@ async function run(pool) {
       org_id TEXT NOT NULL, import_id TEXT NOT NULL, n INTEGER NOT NULL,
       sheet TEXT, line INTEGER,
       kind TEXT NOT NULL, reason TEXT, words TEXT,
-      gift_id TEXT, donor_id TEXT, who TEXT, old_key TEXT, old_id TEXT,
+      gift_id TEXT,
+      donor_id TEXT,
+      who TEXT, old_key TEXT, old_id TEXT,
       date TEXT, cents BIGINT NOT NULL, fund TEXT, campaign TEXT,
       PRIMARY KEY (import_id, n)
     )`);

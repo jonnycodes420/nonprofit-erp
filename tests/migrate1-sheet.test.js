@@ -180,6 +180,7 @@ async function types1() {
   for (let i = 0; i < 60 && !(await q("SELECT reversed_at FROM imports WHERE id=$1", [one]))[0].reversed_at; i++) await new Promise(r => setTimeout(r, 250));
   const after = (await api("GET", at, O.a)).body;
   ok("§8 an import undone after signing reads Changed since signed, and leaves the sheet", signed.status === 201 && /^Changed since signed/.test(after.stateWords) && after.runs.length === 4 && after.signatures.length === 1, [signed.status, undo.status, undo.body, after.stateWords, after.runs.length]);
+  ok("§8 … and the file's rows go with it", !(await q("SELECT 1 FROM import_file_rows WHERE import_id=$1 LIMIT 1", [one])).length);
   ok("§8 … and what is left still adds up", after.sections.flatMap(x => x.lines).every(l => !l.unexplained) && lineOf(after, "total").diff === lineOf(after, "total").reasons.reduce((n, r) => n + r.value, 0), lineOf(after, "total"));
 }
 
