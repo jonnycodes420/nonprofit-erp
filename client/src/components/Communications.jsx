@@ -1130,7 +1130,7 @@ function EmailToolPanel({ onNavigate }) {
         <div style={{ background: T.cream, border: `1px solid ${T.line}`, borderRadius: 10, padding: 20 }}>
           <div style={{ fontWeight: 600, color: T.ink }}>Nothing read back yet.</div>
           <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 6 }}>
-            Connect Mailchimp or Constant Contact on the Connections screen, choose which audience to keep
+            Connect Mailchimp on the Connections screen, choose which audience to keep
             in step, and the campaigns you have already sent will appear here.
           </div>
           {onNavigate && (

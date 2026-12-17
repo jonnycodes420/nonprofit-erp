@@ -30,6 +30,9 @@ const {
   wrap,
 } = ctx;
 let app = routers.r0;
+// BOOKS-1: the morning check against QuickBooks, and the list Sync shows before it sends.
+require("./booksMorning").mount(ctx);
+app.use(require("./booksMorning").routers.r0);
 
 // The accounting connection, its mapping, and whether it is ready to send.
 app.get("/bookkeeping", requireAuth, wrap(async (req, res) => {
@@ -502,8 +505,11 @@ app.post("/qbo/sync", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
   // FIX-20 Part 3: Sync all runs in batches. The screen sends back the
   // run's start (the server's own clock, from the first batch's answer) and
   // asks again while `remaining` is above nought.
-  const runStartedAt = all && typeof req.body?.runStartedAt === "string" ? req.body.runStartedAt : null;
-  const out = await QS.syncGifts({ orgId, giftIds, all, runStartedAt, who: actor(req), tokenFor: qboTokenFor(orgId) });
+  const runStartedAt = (all || Array.isArray(req.body?.shown)) && typeof req.body?.runStartedAt === "string" ? req.body.runStartedAt : null;
+  // BOOKS-1: the list the person saw before pressing Send (server/qbo/syncPlan.js). Nothing off it is sent.
+  const shown = Array.isArray(req.body?.shown) ? req.body.shown.filter(x => x && x.id && x.sig) : null;
+  if (shown && !shown.length) return res.status(400).json({ error: "nothing_chosen", sentence: "There was nothing on that list to send." });
+  const out = await QS.syncGifts({ orgId, giftIds, all, shown, runStartedAt, who: actor(req), tokenFor: qboTokenFor(orgId) });
   if (!out.ok) return res.status(out.status || 409).json({ error: out.error, sentence: out.sentence });
   res.json(out);
 }));

@@ -399,7 +399,7 @@
    "link": "/help/communications",
    "route": "/app/communications",
    "screen": "communications",
-   "text": "Your email tool reports on sends from Mailchimp or Constant Contact once connected. It cannot resend them. \"Email this audience\" on Audience opens a new campaign; choose who it goes to under \"Audience Segment\"."
+   "text": "Your email tool reports on sends from Mailchimp once connected. It cannot resend them. \"Email this audience\" on Audience opens a new campaign; choose who it goes to under \"Audience Segment\"."
   },
   {
    "id": "help:donor-portal:0",

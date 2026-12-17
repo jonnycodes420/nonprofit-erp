@@ -78,6 +78,11 @@ export const WRITE_TO_READ = [
 // fails CI on a write in client/src that announces nothing (lib/changes.js kindsOfWrite
 // answers "other") unless it is named here, with why no figure on any screen shows it.
 export const NO_SCREEN_READS = [
+  // BOOKS-1: the QuickBooks card reads itself again after a check or its switch; the list before Sync writes nothing; and a
+  // sign-in leaves the app for QuickBooks' own page.
+  { method: "POST", re: /^\/qbo\/(morning\/run|sync\/preview)$/, why: "the QuickBooks card re-reads itself; the list before Sync writes nothing" },
+  { method: "PUT", re: /^\/qbo\/morning\/auto$/, why: "only the QuickBooks card shows it, and it re-reads itself" },
+  { method: "POST", re: /^\/oauth\/intuit\/start$/, why: "it leaves the app for QuickBooks' sign-in" },
   // LANDING-6 item 6: the website's "In their words" shows only on the public site and on /ops → Site partners,
   // which re-reads itself after each save, upload and removal. No app screen shows it.
   { method: "PUT", re: /^\/ops\/site-partners\/quote$/, why: "the quote shows on the public site and /ops → Site partners, which re-reads itself" },

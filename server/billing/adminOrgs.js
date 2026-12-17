@@ -800,7 +800,8 @@ app.delete("/admin/orgs/:id", requireAuth, requireSuperAdmin, wrap(async (req, r
   await run("DELETE FROM users WHERE org_id=?", [orgId]).catch(() => {});
   // PARITY-2 Part 5: the accounting connection and what it sent go with the
   // org (the connection row was missing from this list since INT-2).
-  for (const t of ["gift_bookkeeping_syncs", "bookkeeping_customers", "bookkeeping_deposits", "bookkeeping_connections"])
+  for (const t of ["gift_bookkeeping_syncs", "bookkeeping_customers", "bookkeeping_deposits", "bookkeeping_connections",
+    "books_check_rows", "books_checks", "qbo_read_lines", "qbo_read_gifts", "qbo_read_runs"])
     await run(`DELETE FROM ${t} WHERE org_id=?`, [orgId]).catch(() => {});
   // SCALE-2: the stored answers (Home's figures, each person's Drift answer)
   // and the change rows that kept them honest go with the org.

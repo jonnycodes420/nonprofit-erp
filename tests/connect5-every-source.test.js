@@ -17,6 +17,8 @@
 //   §9  A DONATION THROUGH STEWARD'S OWN PAGES (the Stripe webhook) that looks like a typed gift: a 200, one question, no
 //       second gift and no second person, however often Stripe sends it. Both answers; money given back while it waited.
 //       The donor is told it arrived, it is never "started, not finished", and the next month's payment is its own gift.
+//   §10 ONE LIST SAYS WHICH CONNECTIONS ARE OFFERED (shared/connectionsLive.js, BOOKS-1 item 4; tests/connect5/onTheList.js).
+//       Every connection that exists is on it, and no screen or sign-in route offers one it says isn't proven.
 //
 // HOW IT GOES RED (run against main): see docs/history/CONNECT-5.md for the count per section.
 // Standard scratch stack (tests/README.md). Sends nothing; every provider is local.
@@ -283,6 +285,7 @@ async function ownPages() {
     await part("a file and the form", otherDoors);
     await part("match them all", matchAll);
     await part("Steward's own giving pages", ownPages);
+    await part("which connections are offered", async () => require("./connect5/onTheList")({ ok, api, o: await fresh("list") }));
     ok("Steward only ever read from a provider", seen.length > 0 && seen.every(s => s.method === "GET" || s.token));
   } finally {
     for (const s of servers) await new Promise(r => s.close(r));
