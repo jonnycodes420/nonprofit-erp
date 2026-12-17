@@ -291,6 +291,9 @@ const GUARDED_WRITERS = [
   // FIX-62: gifts saved just before a deadlock since 8 Dec, with no ledger row and no timeline line; --apply writes both,
   // stamped system:fix62-half-saved-gifts. Dry run by default; writes through writerDbUrl. org_creo and the demo left out.
   "fix62-half-saved-gifts",
+  // ORG-1: turns on the background-work switch for staging's walk org if its Kind would not keep it running, one audit row;
+  // reads org_creo and the demos' Kind and never writes them. Dry run by default; --apply writes through writerDbUrl.
+  "org1-settings",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",

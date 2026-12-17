@@ -27,6 +27,7 @@
 
 const crypto = require("crypto");
 const ORG_KIND = require("../../server/orgs/orgKind");
+const { DEMO_ORG_IDS } = require("../lib/fixtureOrgs");   // ORG-1: the ids live with the scripts, never in app code
 
 const ACTOR = { id: "system:scripts/ci/admin-clean", name: "Admin clean-up", kind: "system" };
 
@@ -52,7 +53,7 @@ function decide(org, facts, opts = {}) {
   if (org.archived_at && !opts.unarchive?.has(org.id)) return out("keep", "already archived");
   if (opts.unarchive?.has(org.id)) return out("unarchive", "named with --unarchive");
   if (opts.archive?.has(org.id)) return out("archive", "named with --archive");
-  if (ORG_KIND.DEMO_ORG_IDS.includes(org.id)) return out("keep", "the demo org prospects are shown");
+  if (DEMO_ORG_IDS.includes(org.id)) return out("keep", "the demo org prospects are shown");
 
   // Duplicates of a real prospect: never merged, the empty twin archived.
   const twins = (opts.dupes?.get(normName(org.name)) || []).filter(o => o.id !== org.id && !o.archived_at && !opts.archive?.has(o.id));
@@ -183,7 +184,7 @@ async function apply(rows, orgs, db) {
       // The two demo orgs are never written (CLAUDE.md: only seed-demo writes
       // org_b72demo, and org_creo is never written on prod); they are known
       // by id everywhere a kind matters.
-      if (ORG_KIND.DEMO_ORG_IDS.includes(r.id)) continue;
+      if (DEMO_ORG_IDS.includes(r.id)) continue;
       if (r.action !== "delete" && o.org_kind !== r.kind) {
         await runTx(client, "UPDATE orgs SET org_kind=?, org_kind_set_at=NOW(), org_kind_set_by=? WHERE id=?", [r.kind, ACTOR.id, r.id]);
         await audit(runTx, client, r.id, "set org kind", `Kind set to ${ORG_KIND.KIND_LABEL[r.kind]} (${r.kindReason})`, { org_kind: o.org_kind }, { org_kind: r.kind });

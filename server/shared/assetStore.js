@@ -479,10 +479,11 @@ async function refreshRetentionCounts() {
 // are the same is the row switched to S3 and its Postgres copy cleared. The
 // id and URL never change, so no page, email or pointer moves. A row whose
 // put still fails stays exactly as it is and is tried on the next pass.
-// org_creo (the boot-seed fixture) is never touched. Returns counts by kind
-// and the oldest and newest day moved, never a name or an id.
-const ASSET_MOVE_SKIP_ORGS = ["org_creo"];
-async function moveFallbackAssetsToS3({ limit = 50, skipOrgs = ASSET_MOVE_SKIP_ORGS } = {}) {
+// ORG-1: run by scripts/ops/move-theme-assets-to-s3.js only. Since FIX-58 an upload
+// goes to S3 or fails, so no new row falls back and the half-hour job is gone. The
+// script says which orgs to leave out. Returns counts by kind and the oldest and
+// newest day moved, never a name or an id.
+async function moveFallbackAssetsToS3({ limit = 50, skipOrgs = [] } = {}) {
   const cfg = s3Config();
   if (!cfg) return { configured: false, moved: 0, failed: 0, byKind: {}, orgs: [] };
   let rows;
@@ -579,7 +580,7 @@ const ASSET_CSP = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-i
 module.exports = {
   ASSET_CSP,
   s3Config, putThemeAsset, getThemeAsset, getAssetMeta, pruneThemeAssets, pruneUnreferencedAssets,
-  refreshAssetFallbackCount, refreshRetentionCounts, assetHealth, moveFallbackAssetsToS3, ASSET_MOVE_SKIP_ORGS,
+  refreshAssetFallbackCount, refreshRetentionCounts, assetHealth, moveFallbackAssetsToS3,
   collectLiveAssetRefs, purgeExpiredAssets, ASSET_RETENTION_DAYS,
   assetIdFor, assetPath, ASSET_ID_RE, AssetStoreUnavailable, sealAssetInPlace, rewrapAsset,
 };

@@ -162,7 +162,10 @@ function mount(app, ctx) {
   // STAGING ONLY. Anywhere else this path does not exist.
   app.get("/embed-demo.html", wrap(async (req, res) => {
     if (process.env.STEWARD_ENV !== "staging") return res.status(404).send("Not found");
-    const slug = SLUG_RE.test(String(req.query.org || "")) ? String(req.query.org) : (process.env.STAGING_WALK_ORG_SLUG || "org-stagewalk");
+    // No ?org: the test org somebody is using here, which is the one whose background work is switched on (ORG-1).
+    const asked = SLUG_RE.test(String(req.query.org || "")) ? String(req.query.org) : null;
+    const slug = asked || await require("../orgs/liveOrgs").switchedOnSlug(query);
+    if (!slug) return res.status(404).send("Add ?org= and an organization's web address name.");
     res.set("Cache-Control", "no-store");
     res.type("html").send(demoPageHtml(slug));
   }));

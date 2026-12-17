@@ -81,7 +81,6 @@ const JOB_READS_ONLY = {
   recomputeScores:        "ENGAGE-1: recomputes the engagement and generosity scores from gifts and touches already on file; no field a person entered changes",
   // AUDIT-3: the jobs registered straight on jobQueue.define, which passed no seam until now.
   checkWebhookSubscriptions: "asks Stripe and the giving sources whether their webhooks still point here, for /health",
-  moveFallbackAssets:     "moves an upload's bytes from the database fallback to the bucket; the pointer and the picture stay the same",
   purgeExpiredAssets:     "destroys the bytes of an image nothing has pointed to for 90 days (asset_purge_log keeps the line)",
   numberCheckNightly:     "reads every screen's numbers and records which disagree; it changes none",
   opsBoardRefresh:        "recomputes Steward's own /ops board",

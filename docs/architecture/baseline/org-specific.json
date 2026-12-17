@@ -2,10 +2,6 @@
   "check": "org-specific",
   "what": "app code naming one org (an org id or slug in code; tests, scripts and fixtures excepted)",
   "counts": {
-    "routes/agent.js": 1,
-    "server/db/seed.js": 2,
-    "server/memberships/embed.js": 1,
-    "server/orgs/orgKind.js": 2,
-    "server/shared/assetStore.js": 1
+    "server/db/seed.js": 1
   }
 }
