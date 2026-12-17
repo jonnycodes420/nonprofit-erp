@@ -3,13 +3,13 @@
 // Every product tells Core what it noticed about a person (server/core/signals.js): a call logged, a check-in at an event,
 // hours given, a card declined, a gift, a thank-you. This reads those signals, newest first, and says each in the sentence
 // their timeline uses (shared/signalLines.js), each opening its own row. Nothing is worked out and no model is asked, so
-// the answer can only hold what happened. The same lines go to the model's own look-up of a person (agent/look.js).
+// the answer can only hold what happened. ("What's going on with ...?" is the fuller answer, agent/index.js.) The same lines go to the model's own look-up of a person (agent/look.js).
 "use strict";
 const DAYS = 90, SHOWN = 12;
 const KINDS = ["gift.recorded", "pledge.made", "recurring.failed", "shift.worked", "event.registered", "event.attended", "membership.lapsed", "grant.awarded", "touch.logged", "mail.synced",
   "email.opened", "thanks.sent", "survey.answered", "import.landed", "people.merged", "person.deceased"];
 
-const LEAD = /^(?:(?:hey|ok|okay|so|and)[,\s]+)?(?:atlas[,]?\s+)?(?:what(?:'s| is|s| has been)?\s+(?:new|happening|going on|been happening|happened(?: lately| recently)?)\s+(?:with|for|on)|any(?:thing| news)?\s+(?:new\s+)?(?:with|on|about)|what has happened with|catch me up on|any updates? on)\s+(.+?)[\s?.!]*$/i;
+const LEAD = /^(?:(?:hey|ok|okay|so|and)[,\s]+)?(?:atlas[,]?\s+)?(?:what(?:'s| is|s| has been| has)?\s+(?:new|happened|been happening)(?: lately| recently)?\s+(?:with|for)|any(?:thing)?\s+(?:new|news)\s+(?:with|on|about|from))\s+(.+?)[\s?.!]*$/i;
 const TAIL = /\s+(?:lately|recently|these days|this (?:week|month)|today|please)$/i;
 const THEM = /^(?:them|her|him|this (?:donor|person|one))$/i;
 

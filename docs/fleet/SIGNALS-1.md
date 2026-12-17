@@ -5,7 +5,7 @@
 ## Surfaces changed
 - A person's page, Activity: new lines (card declined, email opened, survey answered, thanked, membership lapsed, grant
   awarded, imported, merged, deceased), and an "Open the ..." link under a line. Hours read "Volunteered 3 hours".
-- Atlas: "What's new with ...?", "Anything new with ...?", "Catch me up on ...".
+- Atlas: "What's new with ...?", "Anything new with ...?", "What's happened with ...?". "What's going on with ...?" answers as before.
 - Links to one row on a person's page (from search, Atlas, the timeline) scroll to that row and outline it.
 - Fundraising, Started, not finished: a link can mark one gift. Communications, Surveys: a link opens one survey's answers.
 - Engagement, Last contact, "why" answers: same rules, now read from signals.

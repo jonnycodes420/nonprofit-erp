@@ -14,6 +14,7 @@
 // PLANTED (before this suite was trusted): the signal in server/boot/helpers-3.js insertShift moved after its
 // `together` (its own transaction) turns §3 "hours" red: the hours stay with no signal.
 "use strict";
+process.env.JWT_SECRET = process.env.JWT_SECRET || "local-test-secret";   // signs the survey link, as the server reads it
 const { api, ok, q } = require("./helpers");
 const { freshOrg, run, person, give, wait } = require("./fleet/lib/org");
 const { dayOffset, testNow } = require("./clock");
