@@ -246,6 +246,8 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
               style={{ background: "transparent", border: "none", padding: 0, fontSize: 12, color: T.ink3, cursor: "pointer", fontFamily: "inherit", textDecoration: status === s ? "none" : "underline dotted" }}>{STATUS_LABEL[s]}</button>
           </div>))}
       </div>
+      {/* HONEST-16: what the counts leave out, named */}
+      {list.leftOut?.sentence && <div data-testid="members-left-out" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: -8 }}>{list.leftOut.sentence}</div>}
 
       {settings && (
         <div data-testid="membership-settings" style={{ fontSize: 13, color: T.ink2, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

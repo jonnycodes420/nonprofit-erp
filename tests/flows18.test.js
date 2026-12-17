@@ -59,7 +59,7 @@ const addDays = require("../shared/numbers/orgTime").addDays;
     return r.body.id;
   };
   const give = async (id, amount, date) => {
-    const g = await api("POST", `/donors/${id}/gifts`, tok, { amount, date, type: "cash", paymentMethod: "Check" });
+    const g = await require("./lib/typedGift").typedGift(api, tok, id, { amount, date, type: "cash", paymentMethod: "Check" });
     const gid = g.body && (g.body.gift ? g.body.gift.id : g.body.id);
     if (!gid) throw new Error(`gift: ${g.status} ${JSON.stringify(g.body).slice(0, 160)}`);
     return gid;

@@ -24,6 +24,7 @@
 "use strict";
 const { GIFT, isMoney, centsOf } = require("./money");
 const { LAST_GIFT_ORDER } = require("./lastGift");
+const { CONFIRMED } = require("./giftCheck");   // HONEST-16: a gift whose amount nobody confirmed feeds no ask
 
 let SA = null;
 const ready = import("../smartAmounts.js").then(m => { SA = m; return m; });
@@ -32,7 +33,7 @@ const RULE = "Every suggested ask is one rule: the larger of their largest gift 
 
 // One person's gifts, newest first, for the rule. `?` org, `?` person.
 const GIFTS_SQL = `SELECT LEFT(g.date, 10) AS date, g.amount::text AS amount, g.type FROM gifts g
-   WHERE g.org_id = ? AND g.donor_id = ? AND ${GIFT("g")} ORDER BY ${LAST_GIFT_ORDER}`;
+   WHERE g.org_id = ? AND g.donor_id = ? AND ${GIFT("g")} AND ${CONFIRMED("g")} ORDER BY ${LAST_GIFT_ORDER}`;
 
 // The rule's two inputs from gift rows ({ date, amount|cents|amount_cents, type? }).
 function inputsOf(rows) {

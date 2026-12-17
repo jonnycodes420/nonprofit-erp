@@ -1,8 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import { T, Modal } from "./shared";
 import { tabHref } from "../lib/appUrls";
+import { planDisplayName } from "../lib/planNames";
 
-const PLAN_NAME = { seed: "Seed", growth: "Growth", impact: "Impact", trial: "Trial" };
 
 export default function UpgradeModal({ open, onClose, reason, current, limit, plan }) {
   const navigate = useNavigate();
@@ -10,7 +10,7 @@ export default function UpgradeModal({ open, onClose, reason, current, limit, pl
   if (!open) return null;
 
   const isSeat = reason === "seat_limit";
-  const planName = PLAN_NAME[plan] || (plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : "");
+  const planName = planDisplayName(plan) || ""   /* HONEST-16: Billing's own name for it, never a second list */;
 
   return (
     <Modal onClose={onClose} width={440} zIndex={900} backdrop="rgba(15,26,18,0.72)" blur={false}
@@ -22,7 +22,7 @@ export default function UpgradeModal({ open, onClose, reason, current, limit, pl
         </div>
         <div style={{ fontSize:14,color:T.ink3,lineHeight:1.65,marginBottom:8 }}>
           {isSeat
-            ? <>You're using all <strong>{limit}</strong> seats on the {planName} plan. Upgrade to add your whole team and keep growing.</>
+            ? <>You're using all <strong>{limit}</strong> seats on your plan{planName ? ` (${planName})` : ""}. Upgrade to add your whole team and keep growing.</>
             : <>You've reached <strong>{limit}</strong> donor records on your current plan. Upgrade to keep adding contacts and growing your database.</>}
         </div>
         <div style={{ fontSize:12,color:T.ink3,marginBottom:28 }}>

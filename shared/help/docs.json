@@ -186,7 +186,7 @@
    {
     "h": "Merge duplicates",
     "steps": [
-     "On \"Possible duplicates\", click \"Review pairs\". Each pair carries a High, Medium or Low confidence.",
+     "On \"Possible duplicates\", click \"Review duplicates\". Records with one name are one group, however many there are. Each group carries a High, Medium or Low confidence.",
      "Click \"Compare\" to see the two records side by side, then \"Compare and merge\" to choose which record to keep. \"Keep the other record instead\" swaps them.",
      "If they are not the same person, click \"Not a duplicate\".",
      "\"Merge all high-confidence pairs\" merges every high-confidence pair at once. Pairs from two different households are left for you to merge one at a time.",

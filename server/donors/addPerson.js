@@ -41,13 +41,12 @@ async function addPerson(ctx, req, b) {
   // SAFE-EDIT-1 item 1: an email already on someone in this org is offered BEFORE the create
   // ("Open them, or add a new person anyway?"). The form asks with askFirst; her "add anyway"
   // sends it again without. Only the INTEGRITY-1 warning after the save existed before.
-  if (b.askFirst === true && email) {
-    const on = await require("../dataHealth/integrity").emailWarning(query, req.user.orgId, email, null);
-    if (on && on.others.length) {
+  // HONEST-16 item 2: or their exact name (personOnFile.js), which is how one person was filed four times.
+  if (b.askFirst === true) {
+    const ask = await require("./personOnFile").askBeforePerson(query, req.user.orgId, { name, email, confirmNew: b.confirmNew });
+    if (ask) {
       if (req.audit && req.audit.skip) req.audit.skip("a question before a create: nothing changed");
-      const who = on.others[0];
-      return { status: 409, body: { error: "email_on_file", email: on.email, others: on.others,
-        sentence: `${on.email} is already on ${who.name || "a person with no name"}${on.others.length > 1 ? ` and ${on.others.length - 1} more` : ""}. Open them, or add a new person anyway?` } };
+      return { status: 409, body: ask };
     }
   }
   const orgForLimit = await query("SELECT * FROM orgs WHERE id=?", [req.user.orgId]);

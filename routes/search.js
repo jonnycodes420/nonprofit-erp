@@ -43,6 +43,7 @@ const express = require("express");
 const { readSearch } = require("../server/donors/searchTerms");
 const { meetingsSql } = require("../server/donors/meetings");
 const PM = require("../server/donors/personMatch");   // LIST-2: who a search for a person finds
+const { IN_TRASH } = require("../shared/numbers/trash");
 const { NOT_ERASED } = require("../shared/numbers/pickable");   // SAFE-7 item 4: an erased person's gift is found by no search
 
 const routers = { r0: express.Router() };
@@ -307,6 +308,12 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
       A[k] = [...A[k], orgId, ...vis.args];
     }
   }
+  // HONEST-16 item 6: somebody in the Trash is not listed, and the answer says how many match, so a person who can't be
+  // found is explained. Not for a portfolio user: the Trash is the whole org's.
+  if (!vis.scoped && !want && T.people) {
+    T.inTrash = `SELECT COUNT(*)::int AS n FROM donors WHERE org_id = ? AND ${IN_TRASH("donors")} AND ${PM.PERSON_MATCH_SQL}`;
+    A.inTrash = [orgId, ...PM.personMatchSql(fp).args];
+  }
   // One statement: each kind a json array of its rows.
   const keys = Object.keys(T).filter(k => !want || want.has(k));
   if (!keys.length) return res.json({ q, results: [], more: {} });
@@ -383,7 +390,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   for (const n of r.notes) results.push({ kind: "note", id: n.id, title: snippet(n.note, q), date: day10(n.date), donorId: n.donor_id, donorName: n.donor_name || "" });
   for (const i of r.imports) results.push({ kind: "import", id: i.id, title: i.source_filename || i.name, name: i.name || "", date: i.day || null,
     rows: i.rows_in || 0, gifts: i.gifts_created || 0, undone: !!i.reversed_at });
-  res.json({ q, results, more });
+  res.json({ q, results, more, inTrash: row && row.inTrash && row.inTrash[0] ? Number(row.inTrash[0].n) || 0 : 0 });
 }));
 }
 

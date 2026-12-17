@@ -249,6 +249,13 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   email fixes and change-of-address moves; each change is a POST a person pressed. "Not a duplicate" is a
   `data_health_dismissals` row by the two ids, so it survives every later import. A bounce mark clears only
   on a separate confirm. The old address is kept in `donor_address_history`. (CLEAN-1)
+- **A name or an email already on file is shown before a second record is made (HONEST-16).** `server/donors/personOnFile.js`
+  asks (409 `person_on_file`) for + Add, Record a gift's + New person, To confirm's new person, Add a volunteer and a voice
+  memo: Open them, or Add anyway (`confirmNew`). A form sends `askFirst`; an import keeps its own matching.
+- **Data health counts duplicate GROUPS (`server/dataHealth/groups.js`, HONEST-16).** Three records of one name are one group
+  of three. Accept merges the whole group into the first added; "Not a duplicate" answers every pair in it.
+- **Search says when the Trash holds a match (HONEST-16).** A person in the Trash is never listed in search; `inTrash` on
+  `GET /search` counts them, and the top bar says so with a link. Not for a portfolio user.
 - **Spouses are a family, never a duplicate (FIX-59).** Two people of one surname with two different full first
   names (not one cut short, not a short name a letter off) who share an address, email or phone are offered under
   Data health's "Possible families" (Make one household / Not a family), never as a pair. A shared phone with two

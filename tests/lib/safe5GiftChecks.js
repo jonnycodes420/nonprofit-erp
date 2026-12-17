@@ -4,10 +4,10 @@
 // An org with a pattern: twelve made-up people, gifts from $40 to its largest, $24,000. Then the fleet's
 // $750,000 (31 times $24,000) on each path a person writes a gift by:
 //   · Record a gift's + New person (POST /gifts/new-person, also quick add): asks; nobody and nothing is added;
-//     "Record it" adds both.
+//     "Save anyway" adds both.
 //   · the gift form on someone on file whose usual gift is $10,000 (75 times: under the person rule): asks.
-//   · the deposit sheet (POST /deposits/commit): asks, naming the line; "Record it" records the slip.
-//   · an Atlas suggestion (POST /atlas, then Confirm): asks; "Record it" records it.
+//   · the deposit sheet (POST /deposits/commit): asks, naming the line; "Save anyway" records the slip.
+//   · an Atlas suggestion (POST /atlas, then Confirm): asks; "Save anyway" records it.
 // An org with three gifts has no pattern yet: a new person's first large gift asks nothing (IMPORT-11's rule).
 // Item 2: the identical $25 three times on the gift form: the second asks "Already on file: $25 from Wren
 // Dupliss, <date>. Record it anyway?" and writes nothing; "Record it anyway" writes it; a replay of the same press
@@ -20,7 +20,7 @@ const { civilDay } = require("../clock");
 
 async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   console.log("\n§S5 a gift is checked before it's written on every entry path");
-  // Each path gets its own org with the same pattern, so one path's "Record it" never moves another's largest gift.
+  // Each path gets its own org with the same pattern, so one path's "Save anyway" never moves another's largest gift.
   const amounts = [40, 55, 75, 100, 120, 250, 300, 500, 800, 1200, 10000, 24000];
   const names = ["Ansel Brightwater", "Bryony Cask", "Corwin Dellamy", "Della Fenwright", "Emrys Galloway", "Fenna Hartwell",
     "Garrick Ilsley", "Hollis Juniper", "Ida Kestrel", "Jory Lantham", "Keturah Marlow", "Lisle Northcott"];
@@ -44,11 +44,11 @@ async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   // 1a. Record a gift's + New person (quick add's door).
   const np = { person: { firstName: "Pellam", lastName: "Newgrave" }, amount: "750000", date: today, type: "cash", payment_method: "Check" };
   const a1 = await api("POST", "/gifts/new-person", tok, np);
-  ok("§S5.1 a new person's $750,000 asks: \"…31 times the largest gift your org has. Record it?\", and adds nobody and nothing",
-    a1.status === 409 && a1.body.code === "far_outside" && /31 times the largest gift your org has\. Record it\?$/.test(a1.body.sentence || "")
+  ok("§S5.1 a new person's $750,000 asks: \"This is larger than any gift on file ($24,000). Save anyway?\", and adds nobody and nothing",
+    a1.status === 409 && a1.body.code === "far_outside" && /^This is larger than any gift on file \(\$24,000\)\. Save anyway\?$/.test(a1.body.sentence || "")
     && (await gifts()) === before.g && (await people()) === before.p, { status: a1.status, body: a1.body, g: await gifts(), p: await people() });
   const y1 = await api("POST", "/gifts/new-person", tok, { ...np, confirmFarOutside: true });
-  ok("§S5.1 …\"Record it\" adds the person and the gift", y1.status === 201 && (await gifts()) === before.g + 1 && (await people()) === before.p + 1, y1.body);
+  ok("§S5.1 …\"Save anyway\" adds the person and the gift", y1.status === 201 && (await gifts()) === before.g + 1 && (await people()) === before.p + 1, y1.body);
 
   await withPattern("org_s5giftform"); before = { g: await gifts(), p: await people() };
   // 1b. The gift form, someone on file whose usual gift is $10,000 (75 times: under the person rule alone).
@@ -62,10 +62,10 @@ async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   const res = fundId ? { 1: { fundId } } : {};
   const c1 = await api("POST", "/deposits/commit", tok, { ...slip, resolutions: res });
   ok("§S5.1 the deposit sheet asks before it records a $750,000 line, naming the line, and writes nothing",
-    c1.status === 409 && c1.body.code === "far_outside" && JSON.stringify(c1.body.lines) === "[1]" && /Quenby Faraday: This is 31 times/.test(c1.body.sentence || "")
+    c1.status === 409 && c1.body.code === "far_outside" && JSON.stringify(c1.body.lines) === "[1]" && /Quenby Faraday: This is larger than any gift on file \(\$24,000\)\. Save anyway\?$/.test(c1.body.sentence || "")
     && (await gifts()) === before.g, { status: c1.status, body: c1.body });
   const c2 = await api("POST", "/deposits/commit", tok, { ...slip, resolutions: res, confirmFarOutsideLines: [1] });
-  ok("§S5.1 …\"Record it\" records the slip", c2.status === 201 && c2.body.gifts === 1 && (await gifts()) === before.g + 1, { status: c2.status, body: c2.body });
+  ok("§S5.1 …\"Save anyway\" records the slip", c2.status === 201 && c2.body.gifts === 1 && (await gifts()) === before.g + 1, { status: c2.status, body: c2.body });
 
   await withPattern("org_s5atlas");
   // 1d. An Atlas suggestion, confirmed.
@@ -80,7 +80,7 @@ async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   ok("§S5.1 Atlas's suggested $750,000, confirmed, asks and writes nothing", !!line && yA.status === 409 && yA.body.code === "far_outside" && (await atlasGifts()) === 0,
     { line: !!line, status: yA.status, body: yA.body });
   const yB = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { cardToken: line.token, confirm: { amount: sheet.amount, date: sheet.date }, confirmFarOutside: true }) : { status: 0 };
-  ok("§S5.1 …\"Record it\" records it", yB.status === 200 && (await atlasGifts()) === 1, { status: yB.status, body: yB.body });
+  ok("§S5.1 …\"Save anyway\" records it", yB.status === 200 && (await atlasGifts()) === 1, { status: yB.status, body: yB.body });
 
   // 1e. An org with no pattern yet asks nothing of a new person's first large gift.
   const ORG2 = "org_s5young";

@@ -472,7 +472,8 @@ app.post("/voice/memos/:id/people", requireAuth, checkWriteAccess, wrap(async (r
   const names = (read.pending && read.pending.names) || [];
   for (const name of (Array.isArray(req.body.add) ? req.body.add : []).map(String).slice(0, 6)) {
     if (!names.includes(name)) return res.status(400).json({ error: "not_heard", sentence: "Steward did not hear that name in the memo." });
-    const r = await asHer(req, "POST", "/donors", { name, stage: "prospect", source: "Tell Steward" });
+    const r = await asHer(req, "POST", "/donors", { name, stage: "prospect", source: "Tell Steward", askFirst: true, confirmNew: req.body.confirmNew === true });
+    if (r.status === 409 && r.body && r.body.code === "person_on_file") return res.status(409).json(r.body);   // HONEST-16: she picks them, or sends confirmNew
     if (r.status >= 300 || !r.body || !r.body.id) return res.status(r.status >= 400 ? r.status : 400).json({ error: "add_failed", sentence: (r.body && (r.body.sentence || r.body.error)) || "Steward could not add that person." });
     ids.push(r.body.id);
   }

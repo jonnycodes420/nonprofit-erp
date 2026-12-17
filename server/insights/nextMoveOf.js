@@ -30,14 +30,16 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   }
   // HONEST-15 item 1: a gift of theirs waits for a thank-you, so that is the move: the profile's thank-you line says it
   // (afterMove), read from the rows now. Inside the ninety days after a thanked first gift, only a move that asks nothing stands.
+  // HONEST-16: an amount nobody has confirmed is the step, whatever else there is to say.
+  const hold = (await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, [d.id], asOf)).get(d.id) || null;
   if (move) {
-    const hold = (await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, [d.id], asOf)).get(d.id) || null;
-    if (hold === "thank" || move.kind === "thank" || !require("./thankFirst").allowed(move.kind, hold)) move = null;
+    if (hold === "check" || hold === "thank" || move.kind === "thank" || !require("./thankFirst").allowed(move.kind, hold)) move = null;
   }
   // THANKS-1 item 4: with no move, the step the rules still give (thank the newest gift), or why none.
   const unit = r.unitOf(d.id);
   // MONEY-3 item 6 (W151): for someone marked deceased the line says why nothing is suggested, never "thank them".
   const after = d.deceased === true ? { deceased: true, why: "Marked deceased: Steward suggests no thank-you, ask or touch for them. Their giving history stays." }
+    : hold === "check" ? { why: require("../donors/giftConfirm").CHECK_STEP }
     : !move ? await require("./afterMove").afterMove(query, orgId, unit ? unit.ids : [d.id], d.id) : null;
   // ONE-MOVE-1 item 2: another household member's gift is named as theirs, never thanked in this person's name
   if (after && after.giverId && after.giverId !== d.id) after.household = { line: `Household: thank ${after.giver || "them"} for the ${after.amount} gift on ${after.day}.`,

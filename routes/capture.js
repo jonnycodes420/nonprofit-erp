@@ -275,6 +275,10 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(async (req,
       const ask = await GA.askBeforeGift(query, { orgId, donorId, cents, date, answers, replayKey: "capture:" + c.id, ask: { onFile: false } });
       if (ask) { await release(); return res.status(409).json(ask); }
     }
+    if (!donorId && b.newPerson) {   // HONEST-16 item 2: somebody of that name or email is shown before a second record is made
+      const ask = await require("../server/donors/personOnFile").askBeforePerson(query, orgId, { ...b.newPerson, confirmNew: b.confirmNew });
+      if (ask) { await release(); return res.status(409).json(ask); }
+    }
     if (!donorId && b.newPerson) donorId = await newPerson(orgId, b.newPerson, who);
     if (!donorId) { await release(); return res.status(400).json({ error: "who", sentence: "Choose who this is from, or add them as a new person." }); }
     if (fundId && !fRows[0]) { await release(); return res.status(404).json({ error: "fund_not_found" }); }
@@ -350,6 +354,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(async (req,
           memo: String((c.read && c.read.memo) || "").replace(/\s*\[bank number not kept\]/g, "").replace(/\s{2,}/g, " ").trim() || null,
           ...(pl ? { pledgeId: pl.pledgeId, ...(pl.installmentId ? { applyToInstallmentId: pl.installmentId } : { applyInstallment: false }) } : {}),
           idempotencyKey: "capture:" + c.id, conflict: "idempotency",
+          amountAsked: await GA.savedAnyway(query, { orgId, donorId, cents, answers }),   // HONEST-16
           notes: kind === "daf_grant" ? "Donor-advised fund grant, from To confirm." : "",
           actorId: who.id, actorName: who.name, source: "capture", door: "capture", extras,
           // FIX-45: she is waiting on this button. The journeys, groups and

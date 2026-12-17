@@ -303,6 +303,10 @@ app.post("/volunteer-hub/people", requireAuth, checkWriteAccess, require("../ser
   // FIX-24: the record's fields are checked before anybody is made.
   const chk = await checkVolunteerFields(b);
   if (chk.errors.length) return res.status(400).json({ error: "bad_fields", message: chk.errors[0] });
+  if (b.askFirst === true) {   // HONEST-16 item 2: the form shows somebody of that name first
+    const ask = await require("../server/donors/personOnFile").askBeforePerson(query, orgId, { name, confirmNew: b.confirmNew });
+    if (ask) return res.status(409).json(ask);
+  }
   const id = newId("d");
   await run(
     `INSERT INTO donors (id,org_id,name,email,phone,stage,status,tags,person_types,created_by,created_by_name)

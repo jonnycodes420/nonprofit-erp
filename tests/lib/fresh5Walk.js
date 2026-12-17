@@ -125,7 +125,10 @@ async function walk(page, fx) {
     const c = page.locator('[role=dialog] button:has-text("Delete"), [role=alertdialog] button:has-text("Delete")');
     if (await c.count()) await c.last().click();
   }, t => ![...document.querySelectorAll('[data-testid="vol-shift-row"]')].some(r => r.innerText.includes(`walkrole ${t}`)), tag);
-  results.push({ label: "…and the header's hours are back where they were (a logged and removed shift nets to nothing)", ok: (await hoursSaid()) === h0, h0, h1: await hoursSaid() });
+  // HONEST-16: it read the header once, the moment the row left, and raced the header's own re-read (it failed on "20" and "20").
+  for (let i = 0; i < 30 && (await hoursSaid()) !== h0; i++) await page.waitForTimeout(50);
+  const h2 = await hoursSaid();
+  results.push({ label: "…and the header's hours are back where they were (a logged and removed shift nets to nothing)", ok: h2 === h0, h0, h1: h2 });
   return results;
 }
 

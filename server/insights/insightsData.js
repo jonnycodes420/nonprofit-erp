@@ -30,7 +30,7 @@ async function rowsFor(orgId) {
              FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(is_sample,false)=false`, [orgId]),
     query(`SELECT id, name FROM households WHERE org_id=?`, [orgId]),
     query(`SELECT g.id, g.donor_id, g.amount, g.date::text AS date, g.memo, g.notes, g.campaign, g.payment_method, g.gift_type, g.type,
-                  g.tribute_type, g.tribute_name, g.import_id, g.pledge_id, e.name AS event_name, g.giving_source_id, g.stripe_payment_id,
+                  g.tribute_type, g.tribute_name, g.import_id, g.pledge_id, e.name AS event_name, g.giving_source_id, g.stripe_payment_id, g.amount_asked_at, g.amount_confirmed_at,
                   -- PLEDGES-2: the fund the gift is booked to (fundSplit's rule: restricted is a designation)
                   NULLIF(g.fund_id, '') AS fund_id, rf.name AS restricted_fund,
                   -- FLOWS-3: the gift's own fund, restricted or not, for the words that name it
@@ -97,11 +97,12 @@ async function roomKnownFor(orgId, rows) {
 // day's answer built on the old code stayed "fresh" until a gift moved
 // ("Create tasks for Nov 1" and a $75,000 ask after the fix was live).
 // Bump it whenever computeInsights' output changes for the same rows.
-const ENGINE = "honest15-2026-12-16";   // HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
+const ENGINE = "honest16-2026-12-16";   // HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
 async function fingerprint(orgId) {
   const [f] = await query(`SELECT
       (SELECT COUNT(*)::text || ':' || COALESCE(SUM(amount),0)::text || ':' || COALESCE(MAX(created_at)::text,'')
               -- HONEST-15: a thank-you marked (or taken back) changes who may be asked
+              || ':' || COUNT(amount_asked_at)::text || ':' || COUNT(amount_confirmed_at)::text   -- HONEST-16
               || ':' || COUNT(thanked_at)::text || ':' || COALESCE(MAX(thanked_at)::text,'') FROM gifts WHERE org_id=?) AS g,
       (SELECT COUNT(*)::text || ':' || COALESCE(MAX(updated_at)::text,'') FROM pledges WHERE org_id=?) AS p,
       -- ONE-MOVE-1: a person moved to the trash (or back) changes the answer, whatever updated_at says; ERASE-2: so does an erasure

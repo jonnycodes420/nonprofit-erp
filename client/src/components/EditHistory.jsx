@@ -20,7 +20,7 @@ import { apiFetch } from "../api";
 import { T, firstNameOf } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { rememberOffer, markUndone, announceUndone } from "../lib/recentUndo";
-import { openRecentChanges } from "./RecentChanges";
+import { openRecentChanges } from "../lib/openRecentChanges";
 
 const linkBtn = { background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" };
 const UNDO_TOAST_SECONDS = 60;   // FIX-45: a minute, or until dismissed

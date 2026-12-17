@@ -3500,6 +3500,52 @@
    "test": "tests/fleet/W-1216-Receipts-03.test.js",
    "words": "\"Erased people are $96 in the reconciliation and $156 in Left out, and why (a $60 gap)\"",
    "evidence": ".claude/reports/YEAREND-2.md"
+  },
+  {
+   "id": "W-1216-Gifts-01",
+   "status": "fixed",
+   "build": "HONEST-16",
+   "test": "tests/fleet/W-1216-Gifts-01.test.js",
+   "words": "\"$750,000 (waves 86, 127), $999,999.99 (waves 16, 213) save with no warning. The $999,999.99 save also wrote two identical Audit rows for one save (wave 217) and immediately suggested a $1,499,000 ask (waves 213, 219).\"",
+   "evidence": ".claude/reports/HONEST-16.md"
+  },
+  {
+   "id": "W-1216-Donors-01",
+   "status": "fixed",
+   "build": "HONEST-16",
+   "test": "tests/fleet/W-1216-Donors-01.test.js",
+   "words": "\"Ledger Recheck One filed 3 times and Ledger Recheck Two 4 times, each added with no warning\" and \"Data Health lists pairs, not the group of three\"",
+   "evidence": ".claude/reports/HONEST-16.md"
+  },
+  {
+   "id": "W-1216-Members-01",
+   "status": "fixed",
+   "build": "HONEST-16",
+   "test": "tests/fleet/W-1216-Members-01.test.js",
+   "words": "\"Memberships headline and dialogs read Active 2 / Canceled 8 while the list and levels read Active 4 / Canceled 9\" and \"Hadley Undo-Walk is missing from the Active dialog\"",
+   "evidence": ".claude/reports/HONEST-16.md"
+  },
+  {
+   "id": "W-1216-Receipts-04",
+   "status": "fixed",
+   "build": "HONEST-16",
+   "test": "tests/fleet/W-1216-Receipts-04.test.js",
+   "words": "\"Statements run totals disagree (96, 103, 97 with $4,390.50, 102) on the same data\" and \"the statements export says 103 rows\"",
+   "evidence": ".claude/reports/HONEST-16.md"
+  },
+  {
+   "id": "W-1216-Gifts-02",
+   "status": "open",
+   "build": "HONEST-16",
+   "words": "one save wrote two identical Audit rows (wave 217)",
+   "why": "Not reproduced: the gift on staging has one created row, no gift since Dec 10 has two, and /audit/log, /finance/audit-log and the Audit log screen show one each. W-1216-Gifts-01 holds one save to one row. Open for the fleet's exact clicks."
+  },
+  {
+   "id": "W-1216-Team-01",
+   "status": "open",
+   "build": "HONEST-16",
+   "words": "Team lists different role names in different sessions (wave 53)",
+   "why": "Not reproduced: the list the fleet read is nowhere in the code. Two real second lists were found and removed (the setup screens, the owner pickers). Open for the fleet's exact clicks."
   }
  ]
 }

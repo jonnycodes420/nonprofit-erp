@@ -91,7 +91,7 @@ async function seed() {
     return id;
   };
   const give = async (donorId, amount, date) => {
-    const r = await api("POST", `/donors/${donorId}/gifts`, tok, { type: "one-time", amount, date, method: "check" });
+    const r = await require("./lib/typedGift").typedGift(api, tok, donorId, { type: "one-time", amount, date, method: "check" });
     const g = r.body && (r.body.gift || r.body);
     if (!g || !g.id) throw new Error("gift not recorded: " + JSON.stringify(r.body).slice(0, 200));
     return g.id;

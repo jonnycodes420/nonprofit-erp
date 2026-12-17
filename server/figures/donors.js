@@ -30,7 +30,7 @@ module.exports = [
         sql: `SELECT m.id, 'membership' AS type, m.donor_id, d.name, COALESCE(${require("../memberships/canceledOn").CANCELED_ON_SQL("m")}, m.expires_on::text, m.starts_on::text) AS date,
                      NULL::numeric AS amount, l.name || ' · ' || CASE WHEN m.status = 'cancelled' THEN 'Canceled' ELSE INITCAP(m.status) END AS detail
                 FROM memberships m JOIN membership_levels l ON l.id = m.level_id AND l.org_id = m.org_id
-                JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id AND d.deleted_at IS NULL
+                JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id AND ${require("../../shared/numbers/memberRows").ON_FILE("d")}
                WHERE m.org_id = ?${w}`,
         args,
       };

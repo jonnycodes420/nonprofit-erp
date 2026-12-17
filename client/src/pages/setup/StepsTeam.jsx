@@ -5,11 +5,12 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { C, Card, Choices, Message, side, input, why, btn, link, count } from "./ui";
 import { Figure } from "../../components/Figure";
+import { ROLE_LABEL, roleWord } from "../../../../shared/viewOnly.js";
 import { plural } from "../../../../shared/countWords.js";
 
 const errText = (e, fallback) => (e && e.body && (e.body.message || e.body.error)) || (e && e.message) || fallback;
-const ROLE_WORDS = { admin: "Admin · can connect apps", staff: "Staff", viewer: "Reports only", volunteer_coordinator: "Volunteers only" };
-const ROLES = [{ key: "admin", label: "Admin, can connect apps" }, { key: "staff", label: "Staff" }, { key: "viewer", label: "Reports only" }];
+// HONEST-16 item 5: a role is named by shared/viewOnly.js, here as in Settings, Team. This screen had its own words ("Reports only").
+const ROLES = ["admin", "staff", "viewer"].map(key => ({ key, label: ROLE_LABEL[key] }));
 const OWNS = [{ key: "", label: "No donors yet" }, { key: "major", label: "The major donors" }, { key: "unowned", label: "Everyone without an owner" }];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const blank = () => ({ email: "", role: { key: "staff" }, sees: "everyone", canExport: false, owns: "" });
@@ -51,8 +52,8 @@ export function InviteTeam({ reload }) {
   const row = { display: "flex", justifyContent: "space-between", gap: 12, padding: "11px 0", borderTop: `1px solid ${C.line}`, fontSize: 14.5, flexWrap: "wrap" };
   return <Card testid="setup-team">
     <div>{d.people.map(p => <div key={p.id} style={row}><span>{p.name || p.email}{p.id === d.me ? " (you)" : ""}</span>
-      <span style={{ color: C.dim, fontSize: 13.5 }}>{ROLE_WORDS[p.role] || p.role}{p.owns ? ` · owns ${count(p.owns, "donor")}` : ""}</span></div>)}
-      {d.invites.map(i => <div key={i.id} style={row}><span>{i.email}</span><span style={{ color: C.dim, fontSize: 13.5 }}>{ROLE_WORDS[i.role] || i.role} · invited</span></div>)}</div>
+      <span style={{ color: C.dim, fontSize: 13.5 }}>{roleWord(p.role)}{p.owns ? ` · owns ${count(p.owns, "donor")}` : ""}</span></div>)}
+      {d.invites.map(i => <div key={i.id} style={row}><span>{i.email}</span><span style={{ color: C.dim, fontSize: 13.5 }}>{roleWord(i.role)} · invited</span></div>)}</div>
     {rows.map((r, i) => <div key={i} data-testid="setup-invite-row" style={{ borderTop: `1px solid ${C.line}`, paddingTop: 14, marginTop: 4 }}>
       <input aria-label="Their email address" type="email" placeholder="Add an email address" value={r.email} onChange={e => set(i, { email: e.target.value })} style={input} />
       {r.email.trim() && <>

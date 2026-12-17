@@ -16,6 +16,7 @@ export const SURFACES = [
   // silent: its POSTs answer with the list; the deck's outcomes announce "insights").
   { name: "home.year-end-statements", file: "components/home/YearEndReadyCard.jsx", read: "Year-end statements, December and January: how many donors get one, who has no email or address, what is missing", shows: ["gifts", "donors", "orgs", "receipts"] },
   { name: "settings.year-end-statements", file: "components/settings/YearEndStatements.jsx", read: "Settings, Tax receipts: who gets a year-end statement, the runs, and the run on screen", shows: ["gifts", "donors", "orgs", "receipts"] },
+  { name: "settings.gift-check", file: "components/settings/GiftCheckCard.jsx", read: "Settings, Giving pages: the amount a typed gift asks from, and the largest gift it comes from", shows: ["gifts", "orgs"] },
   { name: "settings.year-end-preview", file: "components/settings/YearEndStatements.jsx", read: "Settings, Tax receipts: one donor's statement as it would be made now", shows: ["gifts", "donors", "orgs"] },
   { name: "home.handled", file: "components/home/HandledMoves.jsx", read: "Moves browser: the moves marked done or set aside this week, each with Reopen", shows: ["insight_outcomes"] },
   // DATA-1: the suggestion queue, the donors list's tab counts, a field's history, an import's suggestion count

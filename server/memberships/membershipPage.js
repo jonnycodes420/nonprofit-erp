@@ -61,7 +61,7 @@ const STARTERS = {
 // second member).
 async function memberCount(orgId) {
   const [r] = await query(
-    `SELECT COUNT(DISTINCT donor_id)::int AS n FROM memberships WHERE org_id = ? AND status IN ('active','grace') AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("memberships.donor_id")}`, [orgId]);
+    `SELECT COUNT(DISTINCT donor_id)::int AS n FROM memberships WHERE org_id = ? AND status IN ('active','grace') AND ${require("../../shared/numbers/memberRows").ON_FILE_ID("memberships.donor_id")}`, [orgId]);
   return (r && r.n) || 0;
 }
 const MEMBER_SENTENCE = "Everyone with an active membership today, or in its grace period, counted once.";

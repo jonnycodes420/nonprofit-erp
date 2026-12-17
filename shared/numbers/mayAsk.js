@@ -4,6 +4,8 @@
 // still waiting for a thank-you. Every asking move had its own rule for who it took, and none read whether
 // the person had been thanked. One answer now, read by every move, card, briefing and draft that asks:
 //
+//   "check"   HONEST-16: a gift of theirs was saved through "Save anyway?" and nobody has confirmed its amount
+//             (giftCheck.js). Nothing asks, and nothing thanks them for an amount that may be a slip of the keys.
 //   "thank"   a gift of theirs waits to be thanked (thankBacklog.js WAITING, the number Home and the
 //             Acknowledgments page count). The thank-you is their move, and nothing asks.
 //   "wait"    a first-time donor (one gift, nothing stated from before Steward), thanked, whose first gift
@@ -24,10 +26,11 @@ const SECOND_ASK_DAYS = 90;
 
 const dayNo = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 : null; };
 
-// person: { waiting: n gifts not yet thanked, gifts: n gifts counted, firstGift: "YYYY-MM-DD", stated: true when a
+// person: { unconfirmed: n gifts whose amount nobody confirmed, waiting: n gifts not yet thanked, gifts: n gifts counted, firstGift: "YYYY-MM-DD", stated: true when a
 // file stated giving from before Steward }
 function askHold(person, today) {
   const p = person || {};
+  if (Number(p.unconfirmed) > 0) return "check";
   if (Number(p.waiting) > 0) return "thank";
   const first = dayNo(p.firstGift), now = dayNo(today);
   if (Number(p.gifts) === 1 && !p.stated && first != null && now != null && now - first < SECOND_ASK_DAYS) return "wait";
@@ -37,6 +40,7 @@ const mayAsk = (person, today) => askHold(person, today) === null;
 
 // Why nobody is asking, in one sentence, for the places that would have shown an amount.
 const HOLD_WORDS = {
+  check: "No ask yet: one of their gifts is larger than any other on file, and nobody has confirmed the amount. Confirm it on the Giving tab first.",
   thank: "No ask yet: they have a gift that isn't thanked. A thank-you comes before any new ask.",
   wait: `No ask yet: their first gift is under ${SECOND_ASK_DAYS} days old. Show them what it did first.`,
 };
@@ -52,14 +56,14 @@ function OWED(g = "g", d = "d") {
   return `(${WAITING(g, d)} OR (${g}.id IN (${DRAFTED_IDS}) AND ${WAITING(g, d, `'${EVER}'`)}))`;
 }
 
-// donorId -> "thank" | "wait", for the people held today (a person who may be asked is not in the map).
+// donorId -> "check" | "thank" | "wait", for the people held today (a person who may be asked is not in the map).
 // `since` is the day the org started with Steward (reportHooks.thanksSince): an imported gift from before it
 // is history and waits for no thanks. A deceased member's gifts hold nobody.
 async function heldFor(query, orgId, donorIds, today, since) {
   const ids = [...new Set((donorIds || []).filter(Boolean).map(String))];
   const out = new Map();
   if (!ids.length) return out;
-  const { COUNTED } = require("./giftCount");
+  const { COUNTED } = require("./giftCount"), { UNCONFIRMED } = require("./giftCheck");
   const rows = await query(
     `WITH asked AS (SELECT id, NULLIF(household_id, '') AS hh FROM donors WHERE org_id = ? AND id = ANY(?::text[])),
           unit AS (SELECT a.id AS asked_id, d.id, d.deceased, d.imported_import_id, d.imported_total
@@ -68,6 +72,7 @@ async function heldFor(query, orgId, donorIds, today, since) {
      SELECT u.asked_id AS id,
             COUNT(g.id) FILTER (WHERE ${COUNTED("g")})::int AS gifts,
             COUNT(g.id) FILTER (WHERE u.deceased IS NOT TRUE AND ${OWED("g", "gd")})::int AS waiting,
+            COUNT(g.id) FILTER (WHERE ${UNCONFIRMED("g")})::int AS unconfirmed,
             MIN(LEFT(g.date::text, 10)) FILTER (WHERE ${COUNTED("g")}) AS first,
             BOOL_OR(u.imported_import_id IS NOT NULL AND COALESCE(u.imported_total, 0) > 0) AS stated
        FROM unit u
@@ -75,7 +80,7 @@ async function heldFor(query, orgId, donorIds, today, since) {
        LEFT JOIN gifts g ON g.donor_id = u.id AND g.org_id = gd.org_id AND COALESCE(g.is_sample, false) = false
       GROUP BY u.asked_id`, [orgId, ids, orgId, since, orgId, orgId]);
   for (const r of rows) {
-    const h = askHold({ waiting: r.waiting, gifts: r.gifts, firstGift: r.first, stated: r.stated === true }, today);
+    const h = askHold({ unconfirmed: r.unconfirmed, waiting: r.waiting, gifts: r.gifts, firstGift: r.first, stated: r.stated === true }, today);
     if (h) out.set(r.id, h);
   }
   return out;

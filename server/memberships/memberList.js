@@ -8,12 +8,12 @@
 
 const { CANCELED_ON_SQL } = require("./canceledOn");   // HONEST-13 item 2: canceled ones show that day, and sort after the rest (they have no expiry)
 
-const STATUSES = ["active", "grace", "lapsed", "cancelled"];
+const { ON_FILE, STATUSES } = require("../../shared/numbers/memberRows");
 
 // opts: { status, sort, levelId } as the screen sends them. `lapsedSql` is
 // figureSources.LAPSED_MEMBER_SQL (the Lapsed count's own predicate).
 async function listMembers(query, orgId, opts = {}, lapsedSql) {
-  const where = ["m.org_id=?", "d.erased_at IS NULL"], args = [orgId];
+  const where = ["m.org_id=?", ON_FILE("d")], args = [orgId];   // HONEST-16: the one rule for whose memberships count
   const status = STATUSES.includes(String(opts.status || "")) ? String(opts.status) : "";
   if (status) { where.push("m.status=?"); args.push(status); }
   // "Lapsed" means a PERSON who lapsed, once: their latest membership lapsed

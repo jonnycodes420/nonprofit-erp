@@ -330,10 +330,10 @@ async function reset(org) {
   const wantBiz = links.length * 2 + 2;   // 6 people + 6 organizations, each once
   ok("§5 People and their businesses counts each person and organization once", new RegExp(`\\b${wantBiz}\\b`).test(lineText) && !/\d{3},\d{3}/.test(lineText), lineText.slice(0, 200));
   const dup = page.locator('[data-testid="dh-line-duplicates"]');
-  await dup.locator("button", { hasText: "Review pairs" }).first().click({ timeout: 10000 }).catch(() => dup.click().catch(() => {}));
+  await dup.locator("button", { hasText: "Review duplicates" }).first().click({ timeout: 10000 }).catch(() => dup.click().catch(() => {}));
   const done5 = await page.locator('[data-testid="dh-duplicates"]').waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
   const panel = await page.locator('[data-testid="dh-duplicates"]').innerText().catch(() => "");
-  ok("§5 Review pairs finishes in under 5 s with the pairs to review", done5 && /\d+ possible duplicates?/.test(panel), `${Math.round(performance.now() - t5)}ms ${panel.slice(0, 80)}`);
+  ok("§5 Review duplicates finishes in under 5 s with the pairs to review", done5 && /\d+ possible duplicates?/.test(panel), `${Math.round(performance.now() - t5)}ms ${panel.slice(0, 80)}`);
 
   // ── §6 timing: the filtered list at 20 ms added latency ──
   const slow = await browser.newContext({ viewport: { width: 1600, height: 1100 } });

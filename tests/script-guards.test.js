@@ -79,6 +79,9 @@ const GUARDED_WRITERS = [
   // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
   "square1-first-read",
   "bill1-close-links",
+  // HONEST-16: typed gifts far larger than any on file, saved before Steward asked (ids and amounts only). Dry run by
+  // default (READ ONLY); --apply marks them for someone to confirm through writerDbUrl, by system:honest-16. Never at deploy.
+  "honest16-mark-big-gifts",
   // CONNECT-5: giving sources whose first read was made by the old rules, and possible doubles (counts only). Dry run by
   // default (READ ONLY); --apply --before=<day> offers their preview again through writerDbUrl, by system:connect-5. Never at deploy.
   "connect5-first-read",
