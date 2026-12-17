@@ -343,20 +343,20 @@ async function reportBuntList(orgId, p, kind) {
   const syb = kind === "sybunt" ? B.sybuntSet(orgId, cur) : null;
   const rows = syb ? await query(
     `SELECT d.id, d.name, d.email, d.assigned_to_name,
-            ROUND(${NUMBERS.lifetime.LIFETIME_JOINED("d")}, 2) AS total_giving, d.last_gift_date, d.last_gift_amount,
+            ROUND(${NUMBERS.lifetime.LIFETIME_JOINED("d")}, 2) AS total_giving,
             COALESCE(ga.ly_sum, 0) AS prior_year_total, ga.ly_from AS last_year_from, ga.ly_to AS last_year_to
        FROM donors d JOIN ${syb.sql} ga ON ga.donor_id = d.id LEFT JOIN ${NUMBERS.lifetime.LIFETIME_SET} lt ON lt.donor_id = d.id
       WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${B.LIVE_PERSON("d")}
       ORDER BY 5 DESC, d.id`, [...syb.args, orgId, orgId]) : fast ? await query(
     `SELECT d.id, d.name, d.email, d.assigned_to_name,
-            ROUND(${NUMBERS.lifetime.LIFETIME_JOINED("d")}, 2) AS total_giving, d.last_gift_date, d.last_gift_amount,   -- NUMBERS-9 item 4: the profile's Lifetime, live
+            ROUND(${NUMBERS.lifetime.LIFETIME_JOINED("d")}, 2) AS total_giving,   -- NUMBERS-9 item 4: the profile's Lifetime, live
             COALESCE(ga.prior_sum, 0) AS prior_year_total, ?::text AS last_year_from, ?::text AS last_year_to
        FROM donors d JOIN ${fast.sql} ga ON ga.donor_id = d.id LEFT JOIN ${NUMBERS.lifetime.LIFETIME_SET} lt ON lt.donor_id = d.id
       WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${B.LIVE_PERSON("d")}
       ORDER BY 5 DESC, d.id`,
     [prior.from, prior.to, ...fast.args, orgId, orgId]) : await query(
     `SELECT d.id, d.name, d.email, d.assigned_to_name,
-            ROUND(${NUMBERS.lifetime.LIFETIME("d")}, 2) AS total_giving, d.last_gift_date, d.last_gift_amount,   -- NUMBERS-9 item 4: the profile's Lifetime, live
+            ROUND(${NUMBERS.lifetime.LIFETIME("d")}, 2) AS total_giving,   -- NUMBERS-9 item 4: the profile's Lifetime, live
             ${NUMBERS.givingBetween.LAST_YEAR_SUM("d")} AS prior_year_total, ly.f AS last_year_from, ly.t AS last_year_to
      FROM donors d ${NUMBERS.givingBetween.LAST_YEAR_JOIN("d")}
      WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
@@ -366,11 +366,11 @@ async function reportBuntList(orgId, p, kind) {
     // gave (givingBetween.LAST_YEAR_SUM): last year for LYBUNT, and for SYBUNT
     // their own last year, never the prior year they did not give in.
     [...NUMBERS.givingBetween.lastYearArgs(cur.from), orgId, ...bp0.args]);
-  const figures = await pFigures;
+  // FIX-64 item 5: the last gift is read live by the profile's own rule (lastGift.js), never from the stored summary.
+  const [figures, last] = await Promise.all([pFigures, NUMBERS.lastGift.lastGifts(query, orgId, rows.map(r => r.id))]);
   const people = rows.map(r => ({
-      id: r.id, name: r.name, email: r.email, assignedTo: r.assigned_to_name,
-      lifetimeGiving: Number(r.total_giving), lastGiftDate: r.last_gift_date,
-      lastGiftAmount: Number(r.last_gift_amount || 0), priorYearTotal: Number(r.prior_year_total),
+      id: r.id, name: r.name, email: r.email, assignedTo: r.assigned_to_name, lifetimeGiving: Number(r.total_giving),
+      lastGiftDate: (last.get(r.id) || {}).date || null, lastGiftAmount: ((last.get(r.id) || {}).cents || 0) / 100, priorYearTotal: Number(r.prior_year_total),
       lastYear: r.last_year_from ? { from: r.last_year_from, to: r.last_year_to } : null,
   }));
   return {

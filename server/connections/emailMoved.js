@@ -13,8 +13,8 @@ async function emailMoved(query, orgId, rows, campaigns) {
   const out = {};
   for (const r of rows) {
     const at = r.last_synced_at, updated = Number(r.last_updated_count) || 0, sent = Number(r.last_pushed_count) || 0;
-    if (at && updated) { out[r.provider] = { at, count: updated, one: "record updated", many: "records updated" }; continue; }
-    if (at && sent) { out[r.provider] = { at, count: sent, one: "person kept on the list", many: "people kept on the list" }; continue; }
+    if (at && updated) { out[r.provider] = { at, count: updated, one: "person updated from it", many: "people updated from it" }; continue; }
+    if (at && sent) { out[r.provider] = { at, count: sent, one: "person kept on the list there", many: "people kept on the list there" }; continue; }
     const by = `system:email-marketing/${r.provider}`;
     const [m] = await query(
       `WITH newest AS (SELECT MAX(created_at) AS at FROM interactions WHERE org_id = ? AND created_by = ?)
@@ -23,10 +23,24 @@ async function emailMoved(query, orgId, rows, campaigns) {
         GROUP BY newest.at`, [orgId, by, orgId, by]);
     const read = campaigns.filter(c => c.provider === r.provider && c.readAt).map(c => new Date(c.readAt).getTime());
     const newest = read.length ? Math.max(...read) : 0, people = m && m.at ? new Date(m.at).getTime() : 0;
-    if (people && people > newest - MINUTES) out[r.provider] = { at: m.at, count: m.n, one: "record updated", many: "records updated" };
+    if (people && people > newest - MINUTES) out[r.provider] = { at: m.at, count: m.n, one: "person updated from it", many: "people updated from it" };
     else if (newest) out[r.provider] = { at: new Date(newest).toISOString(), count: read.filter(t => t > newest - MINUTES).length, one: "campaign read back", many: "campaigns read back" };
   }
   return out;
 }
 
-module.exports = { emailMoved };
+// FIX-64 item 6. THE CARD'S OWN SENTENCE, ONCE. The pill said "Set up, nothing has moved yet" and the line under it said
+// "Connected. Nothing has been sent from it yet": two answers to one question. The line never says Connected; it says what
+// has come through, or that nothing is moving and why. cards.js puts it on the card and status.js repeats it.
+// `moved`: what emailMoved found, or null. `days`: since the last campaign; `quiet`: longer than its usual gap.
+function emailSentence({ mapped, noun = "audience", pushOn, moved, campaigns = 0, days = null, quiet = false }) {
+  if (!mapped) return `Set up, and reading nothing yet. Choose which ${noun} to read from.`;
+  const off = pushOn ? "" : " Adding people is off.";
+  if (quiet) return `Nothing has gone out through it for ${days} days. That is either a quiet spell or a newsletter that has stopped.${off}`;
+  if (campaigns) return `${campaigns} campaign${campaigns === 1 ? "" : "s"} read back${days === null ? "" : days === 0 ? ", the last one today" : `, the last one ${days} day${days === 1 ? "" : "s"} ago`}.${off}`;
+  if (moved) return `No campaign has been sent from it yet, so there are no opens or clicks to read.${off}`;
+  return pushOn ? "Set up. Nothing has moved yet: nobody has been added, and no campaign has been sent from it to read back."
+    : "Set up. Nothing is moving: adding people is off, and no campaign has been sent from it to read back.";
+}
+
+module.exports = { emailMoved, emailSentence };

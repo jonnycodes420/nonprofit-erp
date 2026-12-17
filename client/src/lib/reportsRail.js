@@ -67,10 +67,12 @@ export const NEW_DASH_ID = "new-dashboard";
 export const STORED_REPORTS_ID = "board-files";
 // INSIGHTS-1: what happened after each kind of suggestion.
 export const WHAT_WORKED_ID = "what-worked";
+// FIX-64 item 1: meetings per staff member is a report of its own, not a table under every other one.
+export const STAFF_MEETINGS_ID = "meetings-by-staff";
 // REPORTS-6 item 4: the dashboard a new org opens Reports on (server/reports/yourDashboard.js).
 export const YOUR_DASH_ID = "your-dashboard";
 export const isDashboardGroupId = id =>
-  isDashboard(id) || isSavedDashboard(id) || id === YOUR_DASH_ID || id === BOARD_PACK_ID || id === NEW_DASH_ID || id === STORED_REPORTS_ID || id === WHAT_WORKED_ID;
+  isDashboard(id) || isSavedDashboard(id) || id === YOUR_DASH_ID || id === BOARD_PACK_ID || id === NEW_DASH_ID || id === STORED_REPORTS_ID || id === WHAT_WORKED_ID || id === STAFF_MEETINGS_ID;
 
 export const RAIL_GROUPS = [
   { id: "dashboards", question: "Dashboards", items: [] },
@@ -130,6 +132,7 @@ export function railGroups(tabDefs = [], standard = [], saved = [], dashboards =
          { id: BOARD_PACK_ID, label: "Board pack", sub: null },
          { id: STORED_REPORTS_ID, label: "Past reports", sub: null },
          { id: WHAT_WORKED_ID, label: "What worked", sub: null },
+         { id: STAFF_MEETINGS_ID, label: "Meetings by staff member", sub: null },
          { id: NEW_DASH_ID, label: "New dashboard", sub: null }]
       : g.id === "saved"
       ? saved.map(s => ({ id: s.id, label: s.name, sub: s.schedule ? String(s.schedule) : (s.mine && !s.shared ? "just you" : null) }))
@@ -144,6 +147,7 @@ export function reportLabel(id, tabDefs = [], standard = [], saved = [], dashboa
   if (id === NEW_DASH_ID) return "New dashboard";
   if (id === STORED_REPORTS_ID) return "Past reports";
   if (id === WHAT_WORKED_ID) return "What worked";
+  if (id === STAFF_MEETINGS_ID) return "Meetings by staff member";
   if (isSavedDashboard(id)) return (savedDashboards.find(d => SDASH_PREFIX + d.id === id) || {}).name || null;
   if (isDashboard(id)) return (dashboards.find(d => DASH_PREFIX + d.key === id) || {}).label || null;
   return (tabDefs.find(r => r.key === id) || {}).label

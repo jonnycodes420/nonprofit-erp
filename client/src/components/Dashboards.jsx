@@ -391,20 +391,25 @@ export function RecurringBody({ get }) {
 // rails side by side would be exactly the scanning problem NAV-1 set out to
 // fix. Called with no `dashKey` it is the screen it always was, rail and all,
 // so nothing about it is deleted.
-export function Dashboards({ data, onNavigate, dashKey }) {
+export function Dashboards({ data, onNavigate, dashKey, dashLabel = null }) {
   const [rail, setRail] = useState([]);
   const [ownKey, setOwnKey] = useState("board");
-  const [board, setBoard] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // FIX-64 item 1: an answer is kept with the dashboard it is for. One for a dashboard no longer picked is never drawn,
+  // so the last one's heading and figures never stand under the next one's name, and a late answer can't replace it.
+  const [got, setGot] = useState(null);
   const t = makeT(data?.org?.vocabulary);
   const ownRail = !dashKey;
   const key = dashKey || ownKey;
 
   useEffect(() => { if (ownRail) apiFetch("/dashboards").then(r => setRail(r.dashboards || [])).catch(() => {}); }, [ownRail]);
   useEffect(() => {
-    setLoading(true);
-    apiFetch(`/dashboards/${key}`).then(r => { setBoard(r); setLoading(false); }).catch(() => setLoading(false));
+    let dead = false;
+    apiFetch(`/dashboards/${key}`).then(r => { if (!dead) setGot({ key, board: r }); }).catch(() => { if (!dead) setGot({ key, board: null }); });
+    return () => { dead = true; };
   }, [key]);
+  const loading = !got || got.key !== key;
+  const board = loading ? null : got.board;
+  const name = board?.label || dashLabel || (rail.find(d => d.key === key) || {}).label || "";
 
   const metrics = board?.metrics || [];
   const get = k => metrics.find(m => m.key === k) || null;
@@ -451,7 +456,7 @@ export function Dashboards({ data, onNavigate, dashKey }) {
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
             <div style={{ minWidth: 0, flex: "1 1 420px" }}>
               <div style={{ fontSize: 12, color: T.ink3, fontWeight: 700 }}>
-                {board?.label || ""}{board?.question ? " · " + board.question : ""}
+                {name}{board?.question ? " · " + board.question : ""}
               </div>
               {/* THE ANSWER, in a sentence. A number in it is a figure too. */}
               <h1 className="dash-answer" data-dash-answer>
@@ -482,7 +487,7 @@ export function Dashboards({ data, onNavigate, dashKey }) {
             </div>}
           </div>
 
-          {loading && <div style={{ padding: 30 }}><Spin /></div>}
+          {loading && <div data-testid="dash-loading" style={{ padding: 30 }}><Spin /></div>}
           {!loading && board?.key === "board" && <BoardBody get={get} fyShort={board?.fiscalYear?.short} />}
           {!loading && board?.key === "fundraising" && <FundraisingBody get={get} />}
           {!loading && board?.key === "people" && <PeopleBody get={get} openPerson={openPerson} />}

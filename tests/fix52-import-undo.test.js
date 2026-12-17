@@ -325,8 +325,17 @@ async function dropped() {
   const rc = (await api("GET", `/imports/${RUN}`, tok)).body.import || {};
   ok("§8 a deliberately dropped row still shows \"Does not reconcile\"", rc.reconciled === false && /Rows do not reconcile/.test((rc.findings || []).join(" ")), JSON.stringify(rc.findings));
   ok("§8 and the receipt still offers Undo", rc.canUndo === true, rc.canUndo);
+  // FIX-64 item 5: a pledge an imported gift kept points at that gift. On staging the database refused to remove it, the
+  // undo stopped half way with 10,000 gifts gone, and 2,299 people kept a last gift nobody had given (LYBUNT listed them).
+  // Red on main: the undo answers 500, pledges_fulfilled_gift_id_fkey.
+  const kept = await one("SELECT id FROM gifts WHERE org_id=$1 AND import_id=$2 ORDER BY id LIMIT 1", [ORG, RUN]);
+  await q(`INSERT INTO donors (id,org_id,name,stage,status,created_by,created_by_name) VALUES ('d_f52_pledger',$1,'Pledge Keeper','solicit','active','system:test','test')`, [ORG]);
+  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,status,fulfilled_gift_id,fulfilled_at,created_by,created_by_name) VALUES ('pl_f52_kept',$1,'d_f52_pledger',100,'fulfilled',$2,NOW(),'system:test','test')`, [ORG, kept.id]);
   const un = await api("POST", `/imports/${RUN}/reverse`, tok, {});
-  ok("§8 undo answers 200", un.status === 200, un.status + " " + JSON.stringify(un.body));
+  ok("§8 undo answers 200, with a pledge one of its gifts had kept", !!kept.id && un.status === 200, un.status + " " + JSON.stringify(un.body));
+  const pl = await one("SELECT status, fulfilled_gift_id FROM pledges WHERE id='pl_f52_kept'");
+  ok("§8 …and that pledge is open again, kept by no gift", pl && pl.fulfilled_gift_id === null && pl.status === "open", pl);
+  await q("DELETE FROM pledges WHERE id='pl_f52_kept'"); await q("DELETE FROM donors WHERE id='d_f52_pledger'");
   const diff = snapDiff(before, await snapshot(ORG));
   ok("§8 the org is exactly as before", diff.length === 0, diff.join("\n"));
   await surfacesAgree("after the undo of a dropped request", ORG, tok);

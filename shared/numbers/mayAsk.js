@@ -104,11 +104,12 @@ async function holdsFor(query, orgId, donorIds, today = null) {
   return heldFor(query, orgId, ids, day, since);
 }
 
-// donorId -> { hold, gifts: [{ id, donorId, giver, greet, cents, date }] }: the same people, with the gifts that wait
+// donorId -> { hold, since, gifts: [{ id, donorId, giver, greet, cents, date }] }: the same people, with the gifts that wait
 // (the household's, newest first) for the words of the thank-you.
 async function owedFor(query, orgId, donorIds, today = null) {
   const held = await holdsFor(query, orgId, donorIds, today);
-  const out = new Map([...held].map(([id, hold]) => [id, { hold, gifts: [] }]));
+  const since = await sinceOf(query, orgId);
+  const out = new Map([...held].map(([id, hold]) => [id, { hold, since, gifts: [] }]));
   const ids = [...held].filter(([, h]) => h === "thank").map(([id]) => id);
   if (!ids.length) return out;
   const { AMOUNT } = require("./thankBacklog");
@@ -119,7 +120,7 @@ async function owedFor(query, orgId, donorIds, today = null) {
        JOIN donors d ON d.org_id = a.org_id AND d.deceased IS NOT TRUE AND (d.id = a.id OR (NULLIF(a.household_id, '') IS NOT NULL AND d.household_id = a.household_id))
        JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id
       WHERE a.org_id = ? AND a.id = ANY(?::text[]) AND d.erased_at IS NULL AND ${OWED("g", "d")}
-      ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, await sinceOf(query, orgId), orgId]);
+      ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, since, orgId]);
   for (const r of rows) out.get(r.asked_id).gifts.push({ id: r.id, donorId: r.donor_id, giver: r.name, cents: r.cents, date: r.date,
     greet: G.greetingLine({ name: r.name, kind: r.kind, salutation: r.salutation, contactName: r.contact_name, spouseName: r.spouse_name }, { word: "Hi", punct: "" }) });
   for (const [id, o] of out) if (o.hold === "thank" && !o.gifts.length) out.delete(id);
@@ -137,13 +138,13 @@ async function newestOwed(query, orgId, donorIds) {
   return new Map(rows.map(r => [r.donor_id, r.id]));
 }
 
-// gift id -> what it is worth after refunds, for every gift in the org that waits to be thanked (the worker's build).
+// { cents: gift id -> what it is worth after refunds, since }, for every gift in the org that waits to be thanked (the worker's build).
 async function waitingGifts(query, orgId) {
-  const { AMOUNT } = require("./thankBacklog");
+  const { AMOUNT } = require("./thankBacklog"), since = await sinceOf(query, orgId);
   const rows = await query(
     `SELECT g.id, ROUND(${AMOUNT("g")} * 100)::float8 AS cents FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND COALESCE(g.is_sample, false) = false AND ${OWED("g", "d")}`, [orgId, await sinceOf(query, orgId), orgId]);
-  return new Map(rows.map(r => [r.id, r.cents]));
+      WHERE g.org_id = ? AND COALESCE(g.is_sample, false) = false AND ${OWED("g", "d")}`, [orgId, since, orgId]);
+  return { cents: new Map(rows.map(r => [r.id, r.cents])), since };
 }
 
 module.exports = { OWED, newestOwed, waitingGifts, SECOND_ASK_DAYS, askHold, mayAsk, noAskYet, HOLD_WORDS, NOTE_WHY, heldFor, holdsFor, owedFor };

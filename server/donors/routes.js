@@ -680,7 +680,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   const contact = { email: d.email || null, phone: d.phone || null, address, addressBad: d.address_unmailable === true, preferred: null, flags,
     isClient: d.is_client === true, privacyOn: d.client_privacy === true };
 
-  res.json({ today, rhythm, recurring, thankYous, thankYousSource: thankYous.length ? thankYousSource : null,
+  res.json({ today, rhythm, recurring, thankYous, thankYousSource: thankYous.length ? thankYousSource : null, thankYousWindow: require("../../shared/numbers/thankWindow").sinceWords(since),   // FIX-64 item 5
     comingUp: comingUp.slice(0, 6), volunteering, connected, contact,
     // WEALTH-1: the Contact card's Wealth Score row, only for someone who may see it (null otherwise).
     wealth: await safe("wealth score", () => require("../wealth/profileRow").forViewer(req, d.id), null),

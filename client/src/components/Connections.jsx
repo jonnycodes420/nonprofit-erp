@@ -31,7 +31,8 @@ import { PrivacyLine, usePrivacy } from "./PrivacyPanel";
 import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
 import { FLOW_WORD, bucketOf, isBrass, FlowSentence, FileRow, UnavailableLine } from "./connections/flowParts";   // HONEST-1
 import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL } from "../../../shared/connectionWords.js";   // HONEST-5: one bucket per card
-import { CardFacts, mailboxShape, bccShape, keysShape, hooksShape } from "./connections/cardParts";   // CONNECT-5 item 6
+import { useSquareFirst } from "./connections/SquareFirst";   // FIX-64 item 3
+import { CardFacts, LastChecks, mailboxShape, bccShape, keysShape, hooksShape } from "./connections/cardParts";   // CONNECT-5 item 6
 import { SameGiftList } from "./settings/SourceFirstRead";
 import { useStatementUpload, lastFileLine } from "./connections/statementUpload";   // POLISH-15 item 5
 
@@ -320,10 +321,10 @@ function EmailToolMapping({ card, onSaved, onError }) {
   // Steward never managed to ask. Saying the first as the second sends somebody
   // into another company's settings to fix something that is not broken there.
   const [askFailed, setAskFailed] = useState("");
-  const [groups, setGroups] = useState({});          // audienceId -> tag name
+  const [groups, setGroups] = useState(card.groups || {});   // group id -> tag name, as saved
   // MAILCHIMP-1: adding people is its own yes, off until she turns it on.
   const [push, setPush] = useState(!!card.pushOn);
-  const [audienceId, setAudienceId] = useState("");
+  const [audienceId, setAudienceId] = useState(card.audienceId || "");   // FIX-64 item 6: the list that is saved, never "Choose one" over it
   const [meta, setMeta] = useState(null);            // /email-marketing
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState("");
@@ -378,6 +379,7 @@ function EmailToolMapping({ card, onSaved, onError }) {
           style={{ marginTop: 8, width: "100%", maxWidth: 380, padding: "8px 10px", fontFamily: "inherit",
                    fontSize: 13, border: "1px solid " + T.bg3, borderRadius: 8, background: "#fff", color: T.ink }}>
           <option value="">Choose one</option>
+          {card.audienceId && !audiences.some(a => a.id === card.audienceId) && <option value={card.audienceId}>{card.audienceName || card.audienceId} (not listed there now)</option>}
           {audiences.map(a => (
             <option key={a.id} value={a.id}>
               {a.name}{a.members === null || a.members === undefined ? "" : ` (${a.members.toLocaleString()} there now)`}
@@ -522,6 +524,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
       setMsg(e?.body?.sentence || errorMessage(e, "That connection could not be started."));
     }
   };
+  const [askConnect, squareFirst] = useSquareFirst(startConnect, busy);
 
   // INT-3 — one sync, on demand. The same run the daily job does: opt-outs
   // come in first, then the campaigns, then the push.
@@ -637,7 +640,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                   data-provider={c.oauthProvider} data-ready={String(oauthReady(c) !== false)}
                   disabled={oauthReady(c) === false || busy === "connect:" + c.id}
                   title={oauthReady(c) === false ? (oauth?.[c.oauthProvider]?.sentence || "") : ""}
-                  onClick={() => startConnect(c)}>
+                  onClick={() => askConnect(c)}>
                   {busy === "connect:" + c.id ? "Opening…" : c.actionLabel}
                 </button>
               ) : (
@@ -807,7 +810,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                 <div style={{ fontSize: 13.5, color: T.ink, marginTop: 4 }}>
                   {c.audienceName || (c.connected ? "None chosen yet" : "not connected")}
                 </div>
-                <div style={{ fontSize: 11.5, color: T.ink3 }}>{c.audienceNoun || "audience"} kept in step</div>
+                <div style={{ fontSize: 11.5, color: T.ink3 }}>{c.pushOn ? `${c.audienceNoun || "audience"} kept in step` : `the ${c.audienceNoun || "audience"} Steward reads`}</div>
               </div>
               <div>
                 <div style={{ fontSize: 13.5, color: T.ink, marginTop: 4 }}>{shortDate(c.lastSyncedAt)}</div>
@@ -873,15 +876,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
           {/* HONEST-4 item 1: the panel says the same proof as the card: the last real activity, and what moved. */}
           {c.proof && <div data-testid="connection-proof" data-example={c.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 8 }}>
             {c.proof.lastWords} · {c.proof.moved30.words}{c.proof.moved30.why ? <span data-testid="proof-why"> · {c.proof.moved30.why}</span> : null}</div>}
-          {/* HONEST-3 item 1: the daily check's last three runs, with what each one read. */}
-          {c.connected && c.badge && c.badge.state !== "file" && (
-            <div data-testid="connection-checks" style={{ marginTop: 10, borderTop: "1px solid " + T.bg2, paddingTop: 8 }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: T.ink3, marginBottom: 4 }}>Last three checks</div>
-              {(c.checks || []).length ? c.checks.slice(0, 3).map(k => (
-                <div key={k.at} data-testid="connection-check-row" data-ok={k.ok ? "1" : "0"}
-                  style={{ fontSize: 12.5, color: k.ok ? T.ink : T.gold700, lineHeight: 1.6 }}>{k.sentence}</div>))
-                : <div data-testid="connection-check-none" style={{ fontSize: 12.5, color: T.ink3 }}>Steward's daily check hasn't run on this one yet.</div>}
-            </div>)}
+          <LastChecks card={c} />
 
           {openId === c.id + ":gifts" && (
             <div data-testid="connection-rows" style={{ marginTop: 12, background: T.bg2, border: "1px solid " + T.bg3,
@@ -946,7 +941,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
       {(!bare || mappings === "pos") && <ItemMapping isReadOnly={isReadOnly} isAdmin={isAdmin} />}
       {(!bare || mappings === "books") && <Bookkeeping isReadOnly={isReadOnly} isAdmin={isAdmin} />}
       {mappings === "books" && <QboSync connectionId={onlyIds && onlyIds[0]} isReadOnly={isReadOnly} isAdmin={isAdmin} />}
-      {mappings === "books" && <XeroSync connectionId={onlyIds && onlyIds[0]} isReadOnly={isReadOnly} isAdmin={isAdmin} />}
+      {squareFirst}
     </div>
   );
 }
@@ -1008,7 +1003,7 @@ const PAGE_CSS = `.conn-grid{display:grid;grid-template-columns:repeat(2,minmax(
 .conn-grid > .conn-detail{grid-column:1 / -1}
 @media (max-width:760px){.conn-grid{grid-template-columns:minmax(0,1fr)}}`;
 
-function ConnCard({ card, open, onButton, isAdmin, isReadOnly, onChanged }) {
+function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, onChanged }) {
   const Icon = CONN_ICON[card.icon] || FileText;
   // HONEST-3 item 1: the badge is the server's one badge (server/connections/checks.js badgeOf) when the
   // card carries one: Connected only with a sign-in held, connecting on and a passing check today.
@@ -1020,7 +1015,7 @@ function ConnCard({ card, open, onButton, isAdmin, isReadOnly, onChanged }) {
   return (
     <div id={"conn-" + card.key} data-testid="conn-card" data-key={card.key} data-status={card.status}
       style={{ background: T.white, border: "1px solid " + (open ? T.ink3 : T.bg2), borderRadius: 12,
-        padding: "16px 18px", display: "flex", gap: 14, alignItems: "flex-start", minWidth: 0, scrollMarginTop: 80 }}>
+        padding: "16px 18px", display: "flex", gap: 14, alignItems: "flex-start", minWidth: 0, scrollMarginTop: 80, gridColumn: inside ? "1 / -1" : undefined }}>
       <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 10, background: T.bg, color: T.ink,
         display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
         <Icon size={19} strokeWidth={1.75} />
@@ -1061,6 +1056,7 @@ function ConnCard({ card, open, onButton, isAdmin, isReadOnly, onChanged }) {
           {card.proof.lastWords} · {card.proof.moved30.words}{card.proof.moved30.why ? <span data-testid="proof-why"> · {card.proof.moved30.why}</span> : null}</div>}
         <CardFacts shape={card.shape} canPress={!isReadOnly && (isAdmin || card.own)} onAnswer={open ? undefined : onButton} onChanged={onChanged} />
         {card.note}
+        {inside}
       </div>
     </div>
   );
@@ -1114,6 +1110,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       window.location.href = r.url;
     } catch (e) { setBusy(""); setMsg(e?.body?.sentence || errorMessage(e, "That connection could not be started.")); }
   };
+  const [askOauth, squareFirst] = useSquareFirst(startOauth, busy);
   const toggle = (key, auto = null) => {
     setNonce(n => n + 1);
     setOpen(o => (o === key && !auto ? "" : key));
@@ -1150,7 +1147,8 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     let button;
     // HONEST-4 item 6 (F20): a connected row opens its own panel, its proof and checks first, and
     // the giving-pages setup after; it never opens on Connect.
-    const detail = () => <>
+    // FIX-64 item 4: Xero has one card. Its accounts, its queue and its checks open inside it, with no second Xero under it.
+    const detail = () => c.provider === "xero" ? <XeroSync card={c} isReadOnly={isReadOnly} isAdmin={isAdmin} onChanged={reloadCards} /> : <>
       {/* CONNECT-4: a connected register (Square) is a giving source too; its own tile (locations,
           Gifts go to, Check now) comes first, then the item mapping and the figures. */}
       {c.kind === "pos" && c.connected && c.mode !== "file" && giving(null, c.provider)}
@@ -1169,7 +1167,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     if (status === "not_connected") {
       if (c.kind === "own_stripe") button = { kind: "connect", label: stripeLoading ? "Opening…" : "Connect", adminOnly: true, writes: true, onClick: () => onConnectStripe && onConnectStripe() };
       else if (c.oauthProvider) button = { kind: "connect", label: busy === "connect:" + c.id ? "Opening…" : "Connect", adminOnly: true, writes: true,
-        disabled: oauthNotReady(c), title: oauthNotReady(c) ? oauth[c.oauthProvider].sentence : "", onClick: () => startOauth(c) };
+        disabled: oauthNotReady(c), title: oauthNotReady(c) ? oauth[c.oauthProvider].sentence : "", onClick: () => askOauth(c) };
       else if (c.kind === "statements") button = { kind: "import", label: stmt.opening ? "Opening…" : "Upload", adminOnly: true, onClick: stmt.open };   // POLISH-15 item 5
       else if (isFile) button = { kind: "import", label: "Import a file", opens: true, adminOnly: true, onClick: () => toggle(key), detail: () => giving(null) };
       else if (isSource) button = { kind: "connect", label: "Connect", opens: true, adminOnly: true, writes: true, onClick: () => toggle(key, c.provider), detail: () => giving(c.provider) };
@@ -1317,6 +1315,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
         </div>
       </div>
       {msg && <div role="status" style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
+      {squareFirst}
 
       {SECTIONS.map(sec => {
         const all = shown.filter(c => c.section === sec.id).sort((a, b) => sec.id === "giving" || sec.id === "files" ? order(a) - order(b) : 0);
@@ -1336,10 +1335,10 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
                   style={{ minWidth: 0 }}>{c.button.detail()}</div>);
                 return out;
               }) : list.flatMap(c => {
-                const isOpen = open === c.key && c.button && c.button.detail;
-                const out = [<ConnCard key={c.key} card={c} open={isOpen} isAdmin={isAdmin} isReadOnly={isReadOnly}
+                const isOpen = open === c.key && c.button && c.button.detail, inside = isOpen && c.key === "xero";
+                const out = [<ConnCard key={c.key} card={c} open={isOpen} inside={inside ? c.button.detail() : null} isAdmin={isAdmin} isReadOnly={isReadOnly}
                   onButton={c.button ? c.button.onClick : undefined} onChanged={reloadAll} />];
-                if (isOpen) out.push(<div key={c.key + ":detail"} className="conn-detail" data-testid="conn-detail" data-key={c.key}
+                if (isOpen && !inside) out.push(<div key={c.key + ":detail"} className="conn-detail" data-testid="conn-detail" data-key={c.key}
                   style={{ minWidth: 0 }}>{c.button.detail()}</div>);
                 return out;
               })}

@@ -51,6 +51,19 @@ export function hooksShape(eps, { zap = false } = {}) {
     calls: eps.map(e => post("DELETE", `/webhooks/${encodeURIComponent(e.id)}`)) });
 }
 
+// HONEST-3 item 1: the daily check's last three runs, with what each one read.
+export function LastChecks({ card: c }) {
+  if (!(c.connected && c.badge && c.badge.state !== "file")) return null;
+  return (
+    <div data-testid="connection-checks" style={{ marginTop: 10, borderTop: "1px solid " + T.bg2, paddingTop: 8 }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, color: T.ink3, marginBottom: 4 }}>Last three checks</div>
+      {(c.checks || []).length ? c.checks.slice(0, 3).map(k => (
+        <div key={k.at} data-testid="connection-check-row" data-ok={k.ok ? "1" : "0"}
+          style={{ fontSize: 12.5, color: k.ok ? T.ink : T.gold700, lineHeight: 1.6 }}>{k.sentence}</div>))
+        : <div data-testid="connection-check-none" style={{ fontSize: 12.5, color: T.ink3 }}>Steward's daily check hasn't run on this one yet.</div>}
+    </div>);
+}
+
 const link = { background: "none", border: "none", padding: 0, font: "inherit", fontSize: 12.5, color: T.ink, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" };
 
 export function CardFacts({ shape, canPress, onAnswer, onChanged }) {

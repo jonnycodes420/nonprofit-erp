@@ -15,7 +15,7 @@ const insights = require("./insights");
 
 async function rowsFor(orgId) {
   // HONEST-15: the gifts waiting to be thanked (what each is worth after refunds), and who somebody here has talked with
-  const [waitingCents, talked] = await Promise.all([require("../../shared/numbers/mayAsk").waitingGifts(query, orgId), require("../donors/meetings").talkedWith(query, orgId)]);
+  const [{ cents: waitingCents, since: thanksSince }, talked] = await Promise.all([require("../../shared/numbers/mayAsk").waitingGifts(query, orgId), require("../donors/meetings").talkedWith(query, orgId)]);
   const [people, households, gifts, pledges, installments, programs, funds, org, reviews, links, outcomes, imports] = await Promise.all([
     query(`SELECT id, name, kind, salutation, contact_name, email, spouse_name, household_id, assigned_to_name, deceased, do_not_contact, do_not_solicit, address, city, is_sample, deleted_at, erased_at,
                   ROUND(COALESCE(total_giving, 0) * 100)::bigint AS lifetime_cents,
@@ -63,7 +63,7 @@ async function rowsFor(orgId) {
     // NUMBERS-4: the ladder's major line is the org's Giving levels cut (shared/numbers/tags.js).
     org: { name: org[0] && org[0].name, cuts: require("../../shared/numbers/tags").cutsOf(org[0]), fiscalStartMonth: org[0] ? require("../../shared/numbers/orgTime").orgFiscalStartMonth(org[0]) : 7 },
     people, households, talked,
-    gifts: gifts.map(g => (waitingCents.has(g.id) ? { ...g, waiting: true, waiting_cents: waitingCents.get(g.id) } : g)),
+    gifts: gifts.map(g => (waitingCents.has(g.id) ? { ...g, waiting: true, waiting_cents: waitingCents.get(g.id), waiting_since: thanksSince } : g)),
     pledges: pledges.map(p => ({ ...p, installments: inst.get(p.id) || [] })),
     // PLEDGES-2: a fund is named from the fund a gift is booked to, never from its memo
     // (W-1107-Finance-20X: the move credited a fund the money was not in).

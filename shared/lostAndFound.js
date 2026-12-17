@@ -132,6 +132,28 @@ export function giftFromRow(row, map, opts = {}) {
   return { name, email, cents: Math.round(amount.value * 100), date: iso, year: Number(iso.slice(0, 4)), recurring };
 }
 
+// ── THE SAME ROW TWICE (FIX-64 item 2) ────────────────────────────────────
+// The fleet gave the tool one $25 gift twice and it answered 2 gifts and $50 with no word about it. Rows with the same
+// person (name and email), the same day and the same amount are one gift, counted once and said. Two people who share
+// an email are two people, so the name is part of the match.
+export function dropRepeats(gifts) {
+  const seen = new Set(), kept = [];
+  for (const g of gifts || []) {
+    const k = [String(g.email || "").toLowerCase().trim(), String(g.name || "").toLowerCase().replace(/\s+/g, " ").trim(), g.date, g.cents].join("|");
+    if (seen.has(k)) continue;
+    seen.add(k); kept.push(g);
+  }
+  return { gifts: kept, repeats: (gifts || []).length - kept.length };
+}
+
+// What was read, in words: the gifts counted, the rows passed over, and the rows that repeat another.
+export function fileSentence({ gifts, rows, skipped = 0, repeats = 0 }) {
+  const n = (k, one, many) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
+  return `${n(gifts, "gift", "gifts")} read from ${n(rows, "row", "rows")}`
+    + (skipped ? `, ${skipped.toLocaleString("en-US")} skipped because ${skipped === 1 ? "it" : "they"} had no readable amount, date or donor.` : ".")
+    + (repeats ? ` ${repeats === 1 ? "1 row looked like a repeat of another, so it's counted once." : `${repeats.toLocaleString("en-US")} rows looked like repeats of others, so each gift is counted once.`}` : "");
+}
+
 // ── ONE DONOR, FROM MANY GIFTS ───────────────────────────────────────────
 // Matched on EMAIL where there is one, on the normalised name where there is
 // not. Never on both at once with a merge, because merging two people who

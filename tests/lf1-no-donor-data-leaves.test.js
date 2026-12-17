@@ -177,6 +177,21 @@ global.Image = function () { calls.push({ how: "Image", args: [] }); };
       ["Leopold Danvers", "Gave about every three months for 2 years, usually around $500. Nothing for 6 months. Now 3 months past their usual time."],
       ["Rupert Gale", "Two gifts on record, a year apart. Nothing for 3 years."],
     ]) ok(`§6 the fact for ${n} is read off the file`, fact(n) === want, fact(n));
+    // FIX-64 item 2 (W-1217): the same $25 row twice and one other donor. One gift each: the copy is counted once and
+    // named, and nobody with two gifts on one day is told they have one gift. Red on main: no dropRepeats, 3 gifts,
+    // "2 donors have one gift on file".
+    {
+      const row = (name, email, cents, date) => ({ name, email, cents, date });
+      const twice = [row("Ada Pike", "ada@example.org", 2500, "2026-09-01"), row("ada pike", "Ada@example.org", 2500, "2026-09-01"), row("Ben Moss", "", 10000, "2026-09-02")];
+      const { gifts: once = twice, repeats = 0 } = LF.dropRepeats ? LF.dropRepeats(twice) : {};
+      ok("§6 a row that repeats another is counted once", once.length === 2 && repeats === 1, { gifts: once.length, repeats });
+      const said = LF.fileSentence ? LF.fileSentence({ gifts: once.length, rows: 3, skipped: 0, repeats }) : "";
+      ok("§6 …and the page says so", said === "2 gifts read from 3 rows. 1 row looked like a repeat of another, so it's counted once.", said);
+      const other = LF.dropRepeats ? LF.dropRepeats([twice[0], row("Ada Pike", "ada@example.org", 3000, "2026-09-01"), row("Ada Pike", "ada@example.org", 2500, "2026-09-03"), row("Cy Pike", "ada@example.org", 2500, "2026-09-01")]) : { repeats: -1 };
+      ok("§6 another amount, another day or another name is another gift", other.repeats === 0, other.repeats);
+      const day2 = R.rescuePlan([twice[0], row("Ada Pike", "ada@example.org", 3000, "2026-09-01"), twice[2]], { today: "2026-10-18" }).notJudgedSentence;
+      ok("§6 two gifts on one day are never called one gift", /^1 donor has one gift on file/.test(day2) && /1 (?:donor )?has more than one gift, all on one day/.test(day2), day2);
+    }
     ok("§6 each group says it in one sentence, with its count and dollars",
        g("week").sentence === "1 donor who gave $1,000 in their last year of giving is past their usual time. Call this one this week.",
        g("week").sentence);

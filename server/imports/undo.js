@@ -201,7 +201,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // picks this up later still recomputes the people whose gifts are gone
   // HONOR-1: the gift IDs this import wrote are marked undone and kept, never removed with the gifts
   if (!st.giftIdsMarked) { await require("./giftIdLedger").markUndone(query, orgId, id, who); await saveState(orgId, id, { removed, giftIdsMarked: true }); }
-  const pledgeIds = [...new Set([...(st.pledgeIds || []), ...gifts.map(g => g.pledge_id).filter(Boolean)])];
+  const GONE = require("../core/giftsGone"), keptBy = (await GONE.pointing(query, orgId, giftIds)).pledges || [];   // FIX-64: recomputed below too
+  const pledgeIds = [...new Set([...(st.pledgeIds || []), ...gifts.map(g => g.pledge_id).filter(Boolean), ...keptBy])];
   const donorIds = [...new Set([...(st.donorIds || []), ...gifts.map(g => g.donor_id)])];
   await keep({ donorIds, pledgeIds });
   for (let k = 0; k < giftIds.length; k += UNDO_CHUNK) {
@@ -213,6 +214,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     const gone = await require("../../db").withTransaction(async (client) => {
       const x = PAIRS.onClient(client);
       await x("UPDATE pledge_installments SET paid_gift_id=NULL, paid_at=NULL WHERE org_id=$1 AND paid_gift_id = ANY($2::text[])", [orgId, chunk]);
+      await GONE.letGo(x, orgId, chunk);   // FIX-64 item 5: a pledge one of these gifts kept points at it, and the undo stopped half way
       const refunds = await PAIRS.removeRefundsOf(x, orgId, chunk);
       await x("DELETE FROM thank_you_drafts WHERE org_id=$1 AND gift_id = ANY($2::text[])", [orgId, chunk]);
       await x("DELETE FROM fin_transactions WHERE org_id=$1 AND gift_id = ANY($2::text[])", [orgId, chunk]);

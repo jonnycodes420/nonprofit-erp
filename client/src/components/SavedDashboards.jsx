@@ -104,7 +104,7 @@ function useFilterLists() {
 }
 
 // ── ONE SAVED DASHBOARD ────────────────────────────────────────────────────
-export function SavedDashboardView({ id, onNavigate, onEdit, onDeleted }) {
+export function SavedDashboardView({ id, name = null, onNavigate, onEdit, onDeleted }) {
   const goUrl = useUrlWriter();
   const { funds, campaigns, officers, groups } = useFilterLists();
   const urlFilters = () => {
@@ -174,7 +174,7 @@ export function SavedDashboardView({ id, onNavigate, onEdit, onDeleted }) {
   // working in never move. (Found by typing a date in a browser; no server
   // test can see this.)
   if (err) return <Card style={{ padding: "22px 24px" }}><div style={{ fontSize: 13, color: T.terracotta }}>{err}</div></Card>;
-  if (loading && !data) return <Card style={{ padding: 30 }}><Spin /></Card>;
+  if (loading && !data) return <Card style={{ padding: 30 }}>{name && <div data-testid="sdash-loading-name" style={{ fontSize: 17, fontWeight: 800, color: T.ink, marginBottom: 12 }}>{name}</div>}<Spin /></Card>;
   if (!data) return null;
 
   return <div><style>{SD_CSS}</style>

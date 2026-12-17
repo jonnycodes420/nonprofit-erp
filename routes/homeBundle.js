@@ -48,7 +48,7 @@ const HOME_READS = new Set([
   "/donors/list-pins", "/org/menu",   // DATA-1: Donors' pinned tabs (with their counts) and the org's menu. Plain GETs.
   "/privacy", "/me", "/donors/list-setup", "/org/team", "/portfolio/officers", "/custom-fields", "/donors/custom-field-values/all",
   "/giving-pages", "/fundraising/campaigns",
-  "/ask/suggestions", "/meetings/by-staff", "/saved-reports", "/dashboards", "/saved-dashboards", "/finance/funds",
+  "/ask/suggestions", "/saved-reports", "/dashboards", "/saved-dashboards", "/finance/funds",
   "/reports/top-donors", "/campaigns", "/reports/giving-summary",
   "/journeys", "/auto-send/settings",
   "/people", "/custom-fields/kept-raw", "/org/sending-domain", "/org/voice-samples", "/impact-metrics", "/org/ai-status",

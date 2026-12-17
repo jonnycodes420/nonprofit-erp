@@ -25,7 +25,7 @@ import {
   parseCsvRecords, detectHeaderRow, decodeSpreadsheetBytes,
   inferDateConvention, inferAmountConvention,
 } from "../../../shared/importShape.js";
-import { mapColumns, fileReadiness, giftFromRow, audit } from "../../../shared/lostAndFound.js";
+import { mapColumns, fileReadiness, giftFromRow, audit, dropRepeats, fileSentence } from "../../../shared/lostAndFound.js";
 import { rescuePlan } from "../../../shared/lostAndFoundRescue.js";
 
 // XLSX first, CSV otherwise, decided by the BYTES rather than by the file
@@ -87,15 +87,16 @@ function run({ bytes, name, today }) {
   const amountConvention = inferAmountConvention(col(map.amount));
 
   const asObj = r => { const o = {}; headers.forEach((h, i) => { o[h] = r[i]; }); return o; };
-  const gifts = [];
+  const read = [];
   let skipped = 0;
   for (const r of body) {
     const g = giftFromRow(asObj(r), map, {
       dateConvention: dateConvention && dateConvention.convention,
       amountConvention: amountConvention && amountConvention.columnConvention,
     });
-    if (g) gifts.push(g); else skipped++;
+    if (g) read.push(g); else skipped++;
   }
+  const { gifts, repeats } = dropRepeats(read);   // FIX-64 item 2: the same row twice is one gift, for every number below
   if (!gifts.length) {
     return { error: "no_gifts", message: "Steward read the file and could not make a single gift out of it. "
       + "Check that the amount column holds numbers and the date column holds dates." };
@@ -106,10 +107,9 @@ function run({ bytes, name, today }) {
     ...result,
     // AUDIT-2 · the rescue plan: each donor judged against their own rhythm.
     rescue: rescuePlan(gifts, { today }),
-    file: { name: name || "your file", sheet, headers, rowCount: body.length, skipped,
+    file: { name: name || "your file", sheet, headers, rowCount: body.length, skipped, repeats,
       dateConvention: dateConvention && dateConvention.convention,
-      sentence: `${gifts.length.toLocaleString()} gifts read from ${body.length.toLocaleString()} rows`
-        + (skipped ? `, ${skipped.toLocaleString()} skipped because they had no readable amount, date or donor.` : ".") },
+      sentence: fileSentence({ gifts: gifts.length, rows: body.length, skipped, repeats }) },
   };
 }
 

@@ -1111,7 +1111,7 @@ export function SectionTabs({tabs,active,onSelect,className,style,dataKey,stripP
         marginBottom:-1.5,padding:"10px 14px",
         color:T.ink3,fontSize:13,fontWeight:500,
         cursor:"pointer",display:"flex",alignItems:"center",gap:7,whiteSpace:"nowrap",flexShrink:0,
-        transition:"color 0.15s,box-shadow 0.15s,background 0.15s",
+        transition:"color 0.15s",   // FIX-64 item 1: the rule under a tab moves at once; faded, two tabs stood underlined
         ...activeMark(on,"bottom")}}>
         {t.icon&&<span style={{fontSize:13,opacity:0.7}}>{t.icon}</span>}
         {t.label}
