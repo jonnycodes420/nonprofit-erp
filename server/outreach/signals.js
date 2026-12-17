@@ -15,7 +15,7 @@ register("email.opened", async ({ q, orgId, ...w }) => {
         WHERE a.org_id = ? AND a.donor_id IS NOT NULL AND (a.opened OR a.clicked) AND a.occurred_at IS NOT NULL ${y.sql}`, [orgId, ...y.args])]);
   return [
     ...appeals.map(r => ({ personId: r.donor_id, sourceId: r.id, date: r.date, at: r.at, facts: { campaignId: r.campaign_id, opened: true, clicked: false, via: "appeal", date: r.date }, label: r.name, ref: { kind: "campaign", id: r.campaign_id, name: r.name } })),
-    ...newsletters.map(a => ({ personId: a.donor_id, sourceId: a.id, date: a.date, at: a.at, facts: { campaignId: a.campaign_id, opened: true, clicked: a.clicked === true, via: "newsletter", date: a.date }, label: a.name, ref: { kind: "newsletter", id: a.campaign_id, name: a.name } })),
+    ...newsletters.map(a => ({ personId: a.donor_id, sourceId: a.id, date: a.date, at: a.at, facts: { campaignId: a.campaign_id, opened: true, clicked: a.clicked === true, via: "newsletter", date: a.date }, label: a.name, ref: { kind: "newsletter", id: a.campaign_id, name: a.name, donorId: a.donor_id } })),
   ];
 });
 

@@ -44,7 +44,7 @@ async function signalLines(orgId, donorId, today, { limit = 400, kinds = KINDS, 
     }
     out.push(s);
   }
-  return out.map(s => ({ id: s.id, kind: s.kind, date: s.date, sentence: signalSentence(s, today), by: s.kind === "thanks.sent" ? null : s.by, mass: s.kind === "email.opened",
+  return out.map(s => ({ id: s.id, kind: s.kind, date: s.date, sentence: signalSentence(s, today), by: s.kind === "thanks.sent" ? null : s.by, mass: s.kind === "email.opened", count: s.count || 1,
     ref: s.ref || null, lineId: lineOf(s) })).filter(l => l.sentence);
 }
 module.exports = { signalLines, KINDS };

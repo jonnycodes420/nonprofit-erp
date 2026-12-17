@@ -332,6 +332,8 @@ export function buildTimelineItems({ rel, gifts = [], pledges = [], interactions
   // that line, with the row it opens; any other is a line of its own.
   for (const s of rel.signals || []) {
     const line = s.lineId && items.find(i => i.logged && i.logged.id === s.lineId);
+    // Thanked the day it came: the gift's own card, drawn for that day, says who thanked them.
+    if (s.kind === "thanks.sent" && s.count === 1 && s.ref && items.some(i => i.kind === "gift" && i.g.id === s.ref.id && i.date === s.date)) continue;
     if (line) line.sig = s;
     else items.push({ kind: "signal", bucket: "activity", mass: !!s.mass, id: "s:" + s.id, date: s.date || "", undated: !s.date, sig: s });
   }
