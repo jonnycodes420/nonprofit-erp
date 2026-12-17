@@ -3,7 +3,7 @@
 // from, so the drawer foots to the sheet. Amounts may be negative (a refund, a row only Steward holds).
 "use strict";
 const M = require("./model");
-const { GROUPS } = require("./sheet");
+const { GROUPS } = require("../../../shared/numbers/migrationSheet");
 const PART = p => (p.part === "old" ? "what your old system's side counts" : p.part === "steward" ? "what Steward counts" : `the difference called "${GROUPS[p.part] || p.part}"`);
 
 module.exports = function migrationSources({ query }) {

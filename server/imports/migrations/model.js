@@ -1,13 +1,14 @@
 // server/imports/migrations/model.js · MIGRATE-1. ONE MIGRATION, READ AND WORKED OUT.
 //
 //   loadMigration   the migration, its imports, its reports, its ledger (one read of each)
-//   buildSheet      every line of the sheet, from the one arithmetic (sheet.js)
+//   buildSheet      every line of the sheet, from the one arithmetic (shared/numbers/migrationSheet.js)
 //   partRows        the rows behind one number on it: the same cells the number is the sum of
 // The screen, the PDF, the figure sources and the state all call buildSheet; none of them adds anything up.
 "use strict";
-const S = require("./sheet");
+const S = require("../../../shared/numbers/migrationSheet");
 const { readReport } = require("./oldReport");
-const { migrationLedger } = require("../../../shared/numbers/migrationLedger");
+const { readLedger } = require("./ledger");
+const C = require("../../org/migrationReads");
 const { importFooting, reasonKey } = require("../footing");
 const R = () => require("../../reports/reconcile");   // on first use: the figure sources load this file, and reconcile loads them
 
@@ -19,22 +20,23 @@ const systemLabel = k => (SYSTEMS[k] ? SYSTEMS[k].label : k && k !== "spreadshee
 async function loadMigration(query, orgId, id) {
   const [m] = await query("SELECT * FROM migrations WHERE id = ? AND org_id = ?", [id, orgId]);
   if (!m) return null;
-  const [runs0, reps, signers, sigs, [org], jobs, funds, fundMaps] = await Promise.all([
+  const [runs0, reps, signerRows, sigs, org, jobs, funds, fundMaps] = await Promise.all([
     query(`SELECT i.* FROM migration_runs r JOIN imports i ON i.id = r.import_id AND i.org_id = r.org_id WHERE r.org_id = ? AND r.migration_id = ? ORDER BY i.committed_at, i.id`, [orgId, id]),
     query("SELECT sheet_id, counts FROM migration_reports WHERE org_id = ? AND migration_id = ? ORDER BY created_at, sheet_id", [orgId, id]),
-    query(`SELECT s.user_id, u.name, u.email FROM migration_signers s JOIN users u ON u.id = s.user_id AND u.org_id = s.org_id WHERE s.org_id = ? AND s.migration_id = ? ORDER BY u.name`, [orgId, id]),
+    query("SELECT user_id FROM migration_signers WHERE org_id = ? AND migration_id = ? ORDER BY user_id", [orgId, id]),
     query(`SELECT id, signer_name, signer_title, signed_at, state_key, gift_state, pdf_sha256, build_sha FROM migration_signatures WHERE org_id = ? AND migration_id = ? ORDER BY signed_at DESC, id DESC`, [orgId, id]),
-    query("SELECT * FROM orgs WHERE id = ?", [orgId]),
+    C.orgOf(query, orgId),
     query("SELECT j.id FROM sheet_import_jobs j WHERE j.org_id = ? AND j.status = 'running' AND j.updated_at > NOW() - interval '10 minutes'", [orgId]),
-    query("SELECT id, name FROM fin_funds WHERE org_id = ? ORDER BY created_at, id", [orgId]),
-    query("SELECT label_key, fund_id FROM old_report_fund_maps WHERE org_id = ?", [orgId]),
+    C.fundsOf(query, orgId),
+    C.fundMapsOf(query, orgId),
   ]);
+  const signers = signerRows.length ? (await C.staffOf(query, orgId, signerRows.map(r => r.user_id))).map(u => ({ user_id: u.id, name: u.name, email: u.email })) : [];
   const undone = runs0.filter(r => r.reversed_at), runs = runs0.filter(r => !r.reversed_at).map(r => {
     const s = parse(r.summary_json), files = Array.isArray(s.files) ? s.files : [];
     return { id: r.id, fileName: r.source_filename || r.name, on: r.committed_at, by: r.actor_user_name, staged: !!r.staged_at && !r.accepted_at, files,
       fixedAside: s.fixedAside || [], aside: (s.aside || []).map(a => ({ ...a, reasonKey: reasonKey(a.reason) })), moneyCents: importFooting(r, s).dollars.moneyFileCents };
   });
-  const ledger = await migrationLedger(query, orgId, runs.map(r => r.id));
+  const ledger = await readLedger(query, orgId, runs.map(r => r.id));
   const start = require("../../../shared/numbers/orgTime").orgFiscalStartMonth(org);
   const reports = [];
   for (const x of reps) {
@@ -59,12 +61,11 @@ function build(L) {
 
   // the totals: her report's when one prints a total, else the export file's own (the check page's "Your file", FIX-61)
   const T = from(r => r.total != null && r.kind === "giving_summary") || from(r => r.total != null), tot = S.cellsOf(rows, src(T)), file = !T;
-  const fileRows = side => rows.filter(r => S.oldPart(r, null)).map(r => ({ r, v: S.oldPart(r, null)[side] }));
   const kept = L.runs.every(r => L.ledger.kept.has(r.id));
   const dupRep = T ? [{ name: T.title, detail: `The total printed on ${T.fileName}`, cents: T.total }] : null;
-  put("totals", S.lineOf({ key: "total", label: "Total giving", kind: "money", printed: T ? T.total : L.runs.length ? L.runs.reduce((n, r) => n + r.moneyCents, 0) : null, cells: tot }), { cells: tot, oldRows: dupRep });
+  put("totals", S.lineOf({ key: "total", label: "Total giving", kind: "money", printed: T ? T.total : L.runs.length ? S.fileCents(L.runs) : null, cells: tot }), { cells: tot, oldRows: dupRep });
   const G = T && T.gifts == null ? from(r => r.gifts != null) : T, gc = G === T ? tot : S.cellsOf(rows, src(G));
-  put("totals", S.lineOf({ key: "gifts", label: "Gifts", kind: "gifts", printed: G ? G.gifts : file ? fileRows("n").reduce((n, x) => n + x.v, 0) : null, cells: gc,
+  put("totals", S.lineOf({ key: "gifts", label: "Gifts", kind: "gifts", printed: G ? G.gifts : file ? S.oldGifts(rows) : null, cells: gc,
     note: T && !G ? "Your old system's report doesn't print a number of gifts." : null }), { cells: gc, oldRows: G ? [{ name: G.title, detail: `The number of gifts printed on ${G.fileName}`, n: G.gifts }] : null });
   const N = T && T.donors == null ? from(r => r.donors != null) : T, nc = N === T ? tot : S.cellsOf(rows, src(N)), dc = S.donorCells(nc);
   const dPrinted = N ? N.donors : file ? dc.old : null, dBy = new Map();
@@ -79,10 +80,10 @@ function build(L) {
   const years = Y ? Y.years : [...new Set(rows.flatMap(r => [S.oldPart(r, null) && r.date, S.nowPart(r) && r.gift.day]).filter(Boolean).map(d => Number(d.slice(0, 4))))].sort((a, b) => b - a).map(y => ({ year: y, from: `${y}-01-01`, to: `${y}-12-31` }));
   for (const y of years) {
     const cells = S.cellsOf(rows, { counts: yc, span: y });
-    put("years", S.lineOf({ key: `y:${y.year}`, label: y.fiscal ? `FY${y.year}` : String(y.year), kind: "money", printed: Y ? y.cents : cells.reduce((n, c) => n + (c.old ? c.old.cents : 0), 0), cells }), { cells, oldRows: Y ? [{ name: Y.title, detail: `${y.year} on ${Y.fileName}`, cents: y.cents }] : null });
+    put("years", S.lineOf({ key: `y:${y.year}`, label: y.fiscal ? `FY${y.year}` : String(y.year), kind: "money", printed: Y ? y.cents : S.oldCents(cells), cells }), { cells, oldRows: Y ? [{ name: Y.title, detail: `${y.year} on ${Y.fileName}`, cents: y.cents }] : null });
   }
   if (!Y) { const cells = rows.map(r => ({ r, old: !r.date ? S.oldPart(r, null) : null, now: r.gift && !r.gift.day ? S.nowPart(r) : null })).filter(c => c.old || c.now);
-    if (cells.length) put("years", S.lineOf({ key: "y:none", label: "No date in the file", kind: "money", printed: cells.reduce((n, c) => n + (c.old ? c.old.cents : 0), 0), cells }), { cells }); }
+    if (cells.length) put("years", S.lineOf({ key: "y:none", label: "No date in the file", kind: "money", printed: S.oldCents(cells), cells }), { cells }); }
 
   // by fund, or by campaign when that is what the report (or the file) has
   const F = from(r => r.funds.length), campKeys = new Set(rows.filter(r => r.campaign).map(r => D.campaign.old(r))), fundLabels = new Set([...L.funds.map(f => S.nameKey(f.name)), ...rows.filter(r => r.fund).map(r => S.nameKey(r.fund))]);
@@ -98,7 +99,7 @@ function build(L) {
   }
   for (const k of fundKeys) {
     const cells = S.cellsOf(rows, { ...fs, dim, key: k }), rep = seen.get(k);
-    put("funds", S.lineOf({ key: k, label: (k.startsWith("f:") && dim.label(k)) || (rep && rep.label) || dim.label(k), kind: "money", printed: F ? (rep ? rep.cents : 0) : cells.reduce((n, c) => n + (c.old ? c.old.cents : 0), 0), cells,
+    put("funds", S.lineOf({ key: k, label: (k.startsWith("f:") && dim.label(k)) || (rep && rep.label) || dim.label(k), kind: "money", printed: F ? (rep ? rep.cents : 0) : S.oldCents(cells), cells,
       note: F && !rep ? "Not a line on your old system's report." : null }), { cells, oldRows: F ? (rep ? rep.parts.map(p => ({ name: p.label || "No name", detail: `A line on ${F.fileName}`, cents: p.cents })) : []) : null });
   }
 

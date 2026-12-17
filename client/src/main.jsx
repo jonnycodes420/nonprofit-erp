@@ -360,7 +360,7 @@ function Root() {
           <Route path="/start/:token" element={<OnboardPages />} />
           <Route path="/close/:token" element={<OnboardPages page="close" />} />
           <Route path="/imports/:importId/verify" element={<RequireOnboarded><OnboardPages page="verify" /></RequireOnboarded>} />
-          <Route path="/migrations/:migrationId" element={<RequireOnboarded><OnboardPages page="sheet" /></RequireOnboarded>} />
+          <Route path="/migrations/:migrationId" element={<RequireOnboarded><OnboardPages page="verify" /></RequireOnboarded>} />
           <Route path="/onboard/totals" element={<RequireOnboarded><OnboardPages page="totals" /></RequireOnboarded>} />
           <Route path="/onboard/setup" element={<RequireOnboarded><OnboardPages page="setup" /></RequireOnboarded>} />
           <Route path="/print/notes" element={<RequireOnboarded><OnboardPages page="notes" /></RequireOnboarded>} />

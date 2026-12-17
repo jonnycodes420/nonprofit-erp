@@ -1,4 +1,4 @@
-// server/imports/migrations/sheet.js · MIGRATE-1. THE VERIFICATION SHEET, WORKED OUT ONCE. Pure.
+// shared/numbers/migrationSheet.js · MIGRATE-1. THE VERIFICATION SHEET, WORKED OUT ONCE. Pure.
 //
 // Three columns: her old system, Steward, the difference; and every difference in named parts. One rule makes the parts
 // add up, whatever the line (the total, a year, a fund, one donor, the counts):
@@ -207,4 +207,9 @@ function donorCells(cells) {
   return { old: old.size, steward: now.size, parts: out, now: [...now] };
 }
 
-module.exports = { GROUPS, ORDER, COUNTS, countsOf, rowsOf, oldPart, nowPart, groupOf, dimsOf, cellsOf, lineOf, donorCells, hash, nameKey };
+// What the old side of these cells comes to, and the files' own totals added up.
+const oldCents = cells => cells.reduce((n, c) => n + (c.old ? c.old.cents : 0), 0);
+const oldGifts = rows => rows.reduce((n, r) => { const o = oldPart(r, null); return n + (o ? o.n : 0); }, 0);
+const fileCents = runs => runs.reduce((n, r) => n + r.moneyCents, 0);
+
+module.exports = { oldCents, oldGifts, fileCents, GROUPS, ORDER, COUNTS, countsOf, rowsOf, oldPart, nowPart, groupOf, dimsOf, cellsOf, lineOf, donorCells, hash, nameKey };

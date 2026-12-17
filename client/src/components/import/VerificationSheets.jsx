@@ -54,7 +54,7 @@ export function VerificationSheets({ isReadOnly, start = false }) {
               <span>{x.fileName}, {displayOrgDate(x.on)}</span>
             </label>
           ))}
-          <button type="button" data-testid="migration-start" disabled={busy || s.imports.every(x => off[x.id])} onClick={() => begin(s)} style={{ ...btn, marginTop: 10, opacity: busy || s.imports.every(x => off[x.id]) ? 0.55 : 1 }}>{s.into ? "Add to that sheet" : "Start the verification sheet"}</button>
+          <button type="button" data-testid="migration-start" title={s.imports.every(x => off[x.id]) ? "Tick at least one import first" : undefined} disabled={busy || s.imports.every(x => off[x.id])} onClick={() => begin(s)} style={{ ...btn, marginTop: 10, opacity: busy || s.imports.every(x => off[x.id]) ? 0.55 : 1 }}>{s.into ? "Add to that sheet" : "Start the verification sheet"}</button>
         </div>
       ))}
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink, fontWeight: 600, marginTop: 12 }}>{err}</div>}

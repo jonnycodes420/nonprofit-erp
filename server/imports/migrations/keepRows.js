@@ -14,6 +14,7 @@
 "use strict";
 const crypto = require("crypto");
 const { reasonKey } = require("../footing");
+const { giftsForRows } = require("../../../shared/numbers/migrationLedger");
 
 const BATCH = 2000;
 // A donor the old system gave no number: one key per person in the file, never their name or address in the clear.
@@ -54,14 +55,12 @@ async function heldGifts(query, orgId, { u, personId, giftIdByRow, dupLines }) {
   const out = new Map();
   if (!mine.length) return out;
   const donors = [...new Set(mine.map(g => personId.get(g.personKey)).filter(Boolean))];
-  const rows = await query(`SELECT id, donor_id, idempotency_key AS key, external_id, LEFT(date::text, 10) AS day, ROUND(amount * 100)::bigint AS cents FROM gifts
-      WHERE org_id = ? AND (idempotency_key = ANY(?::text[]) OR external_id = ANY(?::text[]) OR donor_id = ANY(?::text[])) ORDER BY id`,
-    [orgId, mine.map(g => "sheet:" + g.rowId), mine.map(g => g.externalId).filter(Boolean).map(String), donors]);
+  const rows = await giftsForRows(query, orgId, { keys: mine.map(g => "sheet:" + g.rowId), refs: mine.map(g => g.externalId).filter(Boolean).map(String), donors });
   const byKey = new Map(), byExt = new Map(), byFacts = new Map();
   for (const r of rows) {
     if (r.key) byKey.set(r.key, r.id);
     if (r.external_id) byExt.set(String(r.external_id), r.id);
-    const k = `${r.donor_id}|${r.day || ""}|${Number(r.cents)}`; byFacts.set(k, [...(byFacts.get(k) || []), r.id]);
+    const k = `${r.donor_id}|${r.day || ""}|${r.cents}`; byFacts.set(k, [...(byFacts.get(k) || []), r.id]);
   }
   const used = new Set();
   for (const g of mine) {

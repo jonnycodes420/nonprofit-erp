@@ -54,8 +54,7 @@ import { EmptyTrash } from "./settings/EmptyTrash";
 import { TrashLink, useTrashCount, trashLabel } from "./settings/TrashLink";   // FLOWS-4
 import { DataSectionTop } from "./settings/DataSectionTop";   // FLOWS-4
 import { SavedMappings } from "./settings/SavedMappings";
-import { ImportsHistory } from "./settings/ImportsHistory";
-import { VerificationSheets } from "./import/VerificationSheets";   // MIGRATE-1
+import { ImportsHistory, VerificationSheets } from "./settings/ImportsHistory";   // MIGRATE-1: the sheets
 import { InboundEmailCard } from "./settings/InboundEmailCard";
 import { GivingSourcesManager } from "./settings/GivingSourcesManager";
 import { BccAddressCard } from "./settings/BccAddressCard";

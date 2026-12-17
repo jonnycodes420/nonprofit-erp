@@ -153,7 +153,7 @@ export default function MigrationSheet() {
             <label style={{ flex: "1 1 220px", fontSize: 13, fontWeight: 600 }}>Your name<input data-testid="sign-name" value={who.name} maxLength={120} autoComplete="name" onChange={e => setWho(w => ({ ...w, name: e.target.value }))} style={field} /></label>
             <label style={{ flex: "1 1 220px", fontSize: 13, fontWeight: 600 }}>Your title<input data-testid="sign-title" value={who.title} maxLength={120} autoComplete="organization-title" onChange={e => setWho(w => ({ ...w, title: e.target.value }))} style={field} /></label>
           </div>
-          <button type="submit" data-testid="sign-submit" disabled={busy || !who.name.trim() || !who.title.trim()} style={{ ...main, marginTop: 12, opacity: busy || !who.name.trim() || !who.title.trim() ? 0.55 : 1 }}>{d.changed ? "Sign a fresh sheet" : "Sign"}</button>
+          <button type="submit" data-testid="sign-submit" title={who.name.trim() && who.title.trim() ? undefined : "Type your name and your title first"} disabled={busy || !who.name.trim() || !who.title.trim()} style={{ ...main, marginTop: 12, opacity: busy || !who.name.trim() || !who.title.trim() ? 0.55 : 1 }}>{d.changed ? "Sign a fresh sheet" : "Sign"}</button>
         </form>}
       {d.canName && d.people.length > 0 && <div data-testid="sheet-signers" style={{ borderTop: `1px solid ${C.line}`, marginTop: 14, paddingTop: 12 }}>
         <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>Who else can sign</div>

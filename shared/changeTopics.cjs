@@ -20,7 +20,7 @@ const RULES = [
   // GATE-1: Jonathan's Approve or Decline of a change to docs/INVARIANTS.md (/ops → Invariant changes, no org's data).
   [/^invariant_decisions$/, ["invariant"]],
   [/^(stored_insights|insight_)/, ["insights"]],
-  [/^(imports?|import_|sheet_import_jobs|setup_runs|setup_files|old_report_|screening_imports|statement_mappings|stored_sheets)/, ["import"]],
+  [/^(imports?|import_|migrations$|migration_|sheet_import_jobs|setup_runs|setup_files|old_report_|screening_imports|statement_mappings|stored_sheets)/, ["import"]],
   [/^(agent_drafts|milestone_drafts|thank_you_drafts|video_thanks|tribute_notices|email_starter_reviews)$/, ["draft", "task"]],
   [/^(pledges?|pledge_|planned_gifts)/, ["pledge", "gift", "person", "totals"]],
   [/^(gifts|gift_|giving_recurring|recurring_|receipts|statement_run|deposit_marks|capture_|ledger_|fin_transactions|dispute_reversals|payment_recovery_events|offline_recurring_plans|qbo_read_|bookkeeping_deposits|pos_sales|historical_totals|donations|soft_credits|deposits|checks|batches|auto_mail_sent|reconnect_sends)/, GIFT],

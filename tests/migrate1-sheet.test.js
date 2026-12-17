@@ -10,8 +10,9 @@
 //      and their SHA-256, the report, the signer and the build, and no donor's name; a signed row can't be changed.
 //   §5 one imported gift edited: "Changed since signed on …", the changed gift opens, the PDF's bytes are the same.
 //   §6 TYPES-1's generated files (every kind of row mixed): the file's side and Steward's foot with nothing unexplained.
+//   §7 a person erased is erased from the rows the sheet keeps.
 //
-// RED WHEN: a reason is dropped from sheet.js groupOf or a row kind from keepRows.js (§1, §3, §6); giftState stops reading
+// RED WHEN: a reason is dropped from migrationSheet.js groupOf or a row kind from keepRows.js (§1, §3, §6); giftState stops reading
 // the amount (§5); the route's maySign is loosened (§4). Standard scratch stack. Sends nothing.
 "use strict";
 const crypto = require("crypto");
@@ -21,7 +22,7 @@ const F = require("./lib/migrateFiles");
 const G = require("./fixtures/import/types1/gen.cjs");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const M = require("../server/imports/migrations/model");
-const Sheet = require("../server/imports/migrations/sheet");
+const Sheet = require("../shared/numbers/migrationSheet");
 
 const PASSWORD = "loadtest1234", sha = t => crypto.createHash("sha256").update(t).digest("hex");
 let R = null;
@@ -143,6 +144,16 @@ async function signing({ O, mig, f }) {
   ok("§5 a fresh sheet is signed beside the first", fresh.status === 201 && last.signatures.length === 2 && last.state === "signed", [fresh.status, last.stateWords]);
 }
 
+// A row that never matched anyone keeps the name the file had; erasing that person takes it out there too.
+async function erased({ O }) {
+  const [d] = await q(`SELECT id, name FROM donors WHERE org_id=$1 AND name LIKE '% %' AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=donors.id) ORDER BY id LIMIT 1`, [O.id]);
+  const [i] = await q(`SELECT import_id FROM import_file_rows WHERE org_id=$1 LIMIT 1`, [O.id]);
+  await q(`INSERT INTO import_file_rows (org_id, import_id, n, kind, reason, words, who, cents) VALUES ($1,$2,99999,'aside','other','a row for this test',$3,0)`, [O.id, i.import_id, d.name]);
+  const r = await require("./helpers").api("POST", `/donors/${d.id}/erase`, O.a, { confirm: "ERASE" });
+  const [left] = await q(`SELECT who FROM import_file_rows WHERE org_id=$1 AND n=99999`, [O.id]);
+  ok("§7 a person erased is erased from the file's rows", r.status === 200 && left.who === null, [r.status, r.body, left]);
+}
+
 async function types1() {
   const O = await freshOrg("org_migrate1_types1");
   let key = 0, n = 0;
@@ -167,6 +178,7 @@ async function types1() {
   const dp = await system("donorPerfect");
   await system("bloomerang");
   await signing(dp);
+  await erased(dp);
   await types1();
   summary();
   await closeDb(); process.exit(process.exitCode || 0);

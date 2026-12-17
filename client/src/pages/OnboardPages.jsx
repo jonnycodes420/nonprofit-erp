@@ -7,11 +7,9 @@ import TotalsCheck from "./TotalsCheck";   // ONBOARD-3
 import PrintNotes from "./PrintNotes";   // ONBOARD-3 Part B
 import { lazy, Suspense } from "react";
 // ONBOARD-5: the ten-step setup is its own chunk, fetched only when she opens it.
-const MigrationSheet = lazy(() => import("./MigrationSheet"));   // MIGRATE-1
 const SetupPage = lazy(() => import("./setup/SetupPage"));
 
 export default function OnboardPages({ page }) {
   if (page === "setup") return <Suspense fallback={null}><SetupPage /></Suspense>;
-  if (page === "sheet") return <Suspense fallback={null}><MigrationSheet /></Suspense>;
   return page === "verify" ? <ImportVerify /> : page === "totals" ? <TotalsCheck /> : page === "notes" ? <PrintNotes /> : page === "close" ? <ClosePage /> : <StartPage />;
 }

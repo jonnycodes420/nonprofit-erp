@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1935 routes · 291 screens · 0 Two sources rows
+1943 routes · 292 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1250,6 +1250,14 @@ None.
 | `POST /imports/:id/set-aside/unfix` | `server/imports/setAsideFix.js` | `server/effects/afterChange.js` afterChange()<br>`server/money/cents.js` formatCents()<br>`shared/numbers/depositMatch.js` heldCents()<br>`shared/numbers/donorTotals.js` recomputeStoredTotals()<br>→ `shared/numbers/amount.js`, `shared/numbers/drift.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js` |
 | `GET /imports/:id/undo-preview` | `server/imports/routes.js` | `server/figures/engine.js` orgTz()<br>`server/imports/undoPeople.js` peopleWithActivity()<br>`server/imports/undoReceipts.js` moveReceipts()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /imports/:id/undo-status` | `server/imports/undo.js` | the handler itself |
+| `GET /migrations` | `server/imports/migrations/routes.js` | `server/imports/migrations/model.js` loadMigration()<br>→ `shared/numbers/migrationSheet.js`, `shared/numbers/orgTime.js` |
+| `POST /migrations` | `server/imports/migrations/routes.js` | `server/imports/migrations/model.js` systemLabel()<br>→ `shared/numbers/migrationSheet.js`, `shared/numbers/orgTime.js` |
+| `GET /migrations/:id` | `server/imports/migrations/routes.js` | `server/org/migrationReads.js` oldReportsOf(), staffOf() |
+| `PATCH /migrations/:id` | `server/imports/migrations/routes.js` | the handler itself |
+| `PUT /migrations/:id/reports` | `server/imports/migrations/routes.js` | `server/org/migrationReads.js` oldReportsOf()<br>`shared/numbers/migrationSheet.js` |
+| `POST /migrations/:id/sign` | `server/imports/migrations/routes.js` | the handler itself |
+| `GET /migrations/:id/signatures/:sid/pdf` | `server/imports/migrations/routes.js` | the handler itself |
+| `PUT /migrations/:id/signers` | `server/imports/migrations/routes.js` | `server/org/migrationReads.js` staffOf() |
 | `GET /move` | `server/imports/gifts.js` | `server/imports/importThanks.js`<br>`server/money/cents.js` MONEY()<br>`shared/numbers/index.js`<br>→ `shared/numbers/allGifts.js`, `shared/numbers/amount.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
 | `POST /move/complete` | `server/imports/gifts.js` | the handler itself |
 | `GET /move/sources` | `server/imports/gifts.js` | the handler itself |
@@ -2463,6 +2471,7 @@ None.
 | `client/src/components/import/ImportReview.jsx` | `GET /custom-fields`, `POST /custom-fields` |
 | `client/src/components/import/MergeDuplicatesModal.jsx` | `DELETE /donors/:id`, `GET /donors/:id`, `GET /donors/duplicates`, `POST /donors/merge`, `PUT /donors/:id` |
 | `client/src/components/import/ThanksQuestion.jsx` | `GET /imports/:id`, `POST /imports/thank-you-preview` |
+| `client/src/components/import/VerificationSheets.jsx` | `GET /migrations/:id`, `GET /migrations`, `PATCH /migrations/:id`, `POST /migrations` |
 | `client/src/components/ImportUndo.jsx` | `DELETE /donors/:id`, `GET /donors/:id`, `GET /imports/:id/undo-preview`, `GET /imports/:id/undo-status`, `POST /donors/bulk-delete`, `POST /imports/:id/reverse`, `PUT /donors/:id` |
 | `client/src/components/InboxConnect.jsx` | `DELETE /mailbox/never-log/:id`, `GET /calendar/first-sync`, `GET /settings/inbound-email`, `POST /mailbox/never-log`, `POST /oauth/:provider/start` |
 | `client/src/components/Insights.jsx` | `GET /groups`, `GET /insights/donor/:id`, `GET /insights/worked`, `GET /tasks`, `POST /groups/:id/members`, `POST /groups`, `POST /insights/link`, `POST /insights/outcome`, `POST /insights/review/:giftId/undo`, `POST /insights/review/:giftId`, `POST /insights/seen`, `POST /org/load-sample-data`, `POST /tasks` |

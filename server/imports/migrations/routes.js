@@ -13,6 +13,7 @@
 const express = require("express");
 const { newId } = require("../../shared/newId");
 const M = require("./model");
+const C = require("../../org/migrationReads");
 const G = require("./signed");
 const W = require("./words");
 
@@ -103,8 +104,8 @@ function mount(ctx) {
     const L = await own(req, res); if (!L) return;
     const orgId = req.user.orgId, v = view(req, L);
     const [rest, sheets, users] = await Promise.all([free(orgId),
-      query("SELECT id, title, file_name, created_at, source_system FROM stored_sheets WHERE org_id = ? AND kind = 'old_report' AND removed_at IS NULL ORDER BY created_at DESC LIMIT 100", [orgId]),
-      v.canName ? query("SELECT id, name, email, role FROM users WHERE org_id = ? ORDER BY name", [orgId]) : []]);
+      C.oldReportsOf(query, orgId),
+      v.canName ? C.staffOf(query, orgId) : []]);
     res.json({ ...v, otherImports: rest.map(r => ({ id: r.id, fileName: r.source_filename || r.name, on: r.committed_at })),
       otherReports: sheets.filter(s => !L.reports.some(r => r.id === s.id)).map(s => ({ id: s.id, title: s.title || s.file_name, fileName: s.file_name })),
       people: users.filter(u => u.role !== "admin" && u.role !== "volunteer_coordinator").map(u => ({ userId: u.id, name: u.name || u.email })) });
@@ -124,9 +125,9 @@ function mount(ctx) {
 
   app.put("/migrations/:id/reports", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const L = await own(req, res); if (!L) return;
-    const orgId = req.user.orgId, who = actor(req), { COUNTS } = require("./sheet"), want = new Map();
+    const orgId = req.user.orgId, who = actor(req), { COUNTS } = require("../../../shared/numbers/migrationSheet"), want = new Map();
     for (const r of (Array.isArray((req.body || {}).reports) ? req.body.reports : []).slice(0, 20)) if (r && r.id) want.set(String(r.id), Object.fromEntries(Object.keys(COUNTS).filter(k => r.counts && typeof r.counts[k] === "boolean").map(k => [k, r.counts[k]])));
-    const ids = [...want.keys()], found = ids.length ? await query("SELECT id FROM stored_sheets WHERE org_id = ? AND kind = 'old_report' AND removed_at IS NULL AND id = ANY(?::text[])", [orgId, ids]) : [];
+    const ids = [...want.keys()], found = ids.length ? await C.oldReportsOf(query, orgId, ids) : [];
     if (found.length !== ids.length) return no(res, 404, "no_report", "That report isn't in Steward any more. Add it again.");
     await withTransaction(async t => {
       await t.query("DELETE FROM migration_reports WHERE org_id=$1 AND migration_id=$2 AND NOT (sheet_id = ANY($3::text[]))", [orgId, L.m.id, ids]);
@@ -140,7 +141,7 @@ function mount(ctx) {
     if (req.user.role !== "admin") return no(res, 403, "admin_only", "An admin names who can sign this sheet.");
     const L = await own(req, res); if (!L) return;
     const orgId = req.user.orgId, who = actor(req), ids = [...new Set((Array.isArray((req.body || {}).userIds) ? req.body.userIds : []).map(String))].slice(0, 50);
-    const found = ids.length ? await query("SELECT id FROM users WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids]) : [];
+    const found = ids.length ? await C.staffOf(query, orgId, ids) : [];
     if (found.length !== ids.length) return no(res, 404, "no_user", "That person isn't on your team.");
     await withTransaction(async t => {
       await t.query("DELETE FROM migration_signers WHERE org_id=$1 AND migration_id=$2 AND NOT (user_id = ANY($3::text[]))", [orgId, L.m.id, ids]);

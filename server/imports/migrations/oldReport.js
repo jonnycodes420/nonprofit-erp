@@ -7,17 +7,17 @@
 const O = require("../../reports/oldReports");
 const R = () => require("../../reports/reconcile");   // on first use: the figure sources load this file, and reconcile loads them
 
+const { yearStarting } = require("../../../shared/numbers/fiscalYear");
+
 const ALL = { from: "1900-01-01", to: "2999-12-31" };
 const TOTAL_RE = /^(grand\s+)?totals?:?$/i;
 const norm = s => String(s ?? "").trim().toLowerCase().replace(/[\s_]+/g, " ");
 const count = v => { const t = String(v ?? "").trim().replace(/,/g, ""); return /^\d+$/.test(t) ? Number(t) : null; };
-const pad = n => String(n).padStart(2, "0");
 
 // FY2024 in an org whose year starts in July is Jul 1, 2023 to Jun 30, 2024. A calendar start reads as the calendar year.
 function fiscalSpan(y, startMonth) {
-  if (!startMonth || startMonth === 1) return { from: `${y}-01-01`, to: `${y}-12-31` };
-  const end = startMonth - 1;
-  return { from: `${y - 1}-${pad(startMonth)}-01`, to: `${y}-${pad(end)}-${pad(new Date(Date.UTC(y, end, 0)).getUTCDate())}` };
+  const f = yearStarting(startMonth > 1 ? y - 1 : y, startMonth || 1);
+  return { from: f.start, to: f.end };
 }
 
 // `sheet` is reconcile.loadSheet()'s row. → { id, title, fileName, savedOn, system, kind, span, total, gifts, donors, years, funds, people, cantSee }
