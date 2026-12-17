@@ -8,26 +8,26 @@
 // deploy. It is idempotent.
 //
 //   1. An org nobody set a Kind for, that the console showed as Demo (the
-//      flag, a seeded demo id, or "demo" in its name), gets Kind = Demo, so
+//      flag, or "demo" in its name), gets Kind = Demo, so
 //      nothing that was fiction starts mailing.
 //   2. is_demo_org is set to match Kind for every org. An org whose flag goes
 //      off was fiction a moment ago, so its donor mail waits for the switch
 //      (as POST /admin/orgs/:id/kind has done since #234).
 //   3. From then on a trigger decides the flag from Kind on every write. A
 //      seed or provisioning run that creates an org flagged demo (or named
-//      "(Demo)", or with a seeded demo id) and no Kind gets Kind = Demo. An
+//      "(Demo)") and no Kind gets Kind = Demo. An
 //      older writer that flips only the flag changes Kind with it.
 //
+// ORG-1: the demo orgs' ids are no longer read here. Each seed says its org is a
+// demo (is_demo_org, or org_kind itself) when it creates it.
+//
 // Returns { kindsSet, flagsChanged }: counts only.
-
-const { DEMO_ORG_IDS } = require("./orgKind");
-const IDS = DEMO_ORG_IDS.map(id => `'${id}'`).join(",");   // constants, never input
 
 async function matchDemoFlagToKind(pool) {
   await pool.query(`ALTER TABLE orgs ADD COLUMN IF NOT EXISTS org_kind_before_demo TEXT`);
   await pool.query(`DROP TRIGGER IF EXISTS trg_org_demo_sync ON orgs`);
   const k = await pool.query(`UPDATE orgs SET org_kind='demo', org_kind_set_at=NOW(), org_kind_set_by='system:fix50-migration'
-    WHERE org_kind IS NULL AND (is_demo_org IS TRUE OR id IN (${IDS})
+    WHERE org_kind IS NULL AND (is_demo_org IS TRUE
       OR COALESCE(name, '') ~* '\\(\\s*demo\\s*\\)' OR COALESCE(name, '') ~* '\\mdemo\\M')`);
   const f = await pool.query(`UPDATE orgs SET is_demo_org = (COALESCE(org_kind, '') = 'demo'),
       emails_enabled = CASE WHEN is_demo_org IS TRUE AND COALESCE(org_kind, '') <> 'demo' THEN FALSE ELSE emails_enabled END
@@ -36,7 +36,7 @@ async function matchDemoFlagToKind(pool) {
     CREATE OR REPLACE FUNCTION steward_org_demo_sync() RETURNS TRIGGER AS $fn$
     BEGIN
       IF TG_OP = 'INSERT' THEN
-        IF NEW.org_kind IS NULL AND (NEW.is_demo_org IS TRUE OR NEW.id IN (${IDS})
+        IF NEW.org_kind IS NULL AND (NEW.is_demo_org IS TRUE
             OR COALESCE(NEW.name, '') ~* '\\(\\s*demo\\s*\\)') THEN
           NEW.org_kind := 'demo';
         END IF;

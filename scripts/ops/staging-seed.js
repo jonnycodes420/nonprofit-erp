@@ -172,6 +172,8 @@ async function main() {
   // 2. the walk org: people through the app's own routes, each gift through recordGift
   const wt = await freshOrg(WALK, "Staging walk (made-up people)", WALK_EMAIL, "Walk Account");
   await ensureCiWalker(q);
+  // ORG-1: its background work is on by the org's own setting (the super admin's switch), not by its id in app code
+  await q(`UPDATE orgs SET run_background_work = true WHERE id = $1`, [WALK]);
   for (const [i, name] of WALK_PEOPLE.entries()) {
     const d = await api("POST", "/donors", wt, { name, email: `${name.toLowerCase().replace(/[^a-z]+/g, ".")}@walk.staging.invalid` });
     const id = d.body && (d.body.id || (d.body.donor && d.body.donor.id));

@@ -35,7 +35,7 @@ if (apply) process.env.DATABASE_URL = require("../lib/prodGuard").writerDbUrl();
     console.error("S3 is not configured (PORTAL_ASSETS_S3_*). Nothing to move to; nothing was changed.");
     process.exit(2);
   }
-  const skip = AS.ASSET_MOVE_SKIP_ORGS;
+  const skip = ["org_creo"];   // the boot fixture: never written on prod
   const rows = await query(
     `SELECT org_id, kind, COUNT(*)::int AS n, COALESCE(SUM(bytes),0)::bigint AS bytes
        FROM portal_assets
@@ -50,7 +50,7 @@ if (apply) process.env.DATABASE_URL = require("../lib/prodGuard").writerDbUrl();
   }
   let moved = 0, failed = 0;
   for (;;) {
-    const out = await AS.moveFallbackAssetsToS3({ limit: BATCH });
+    const out = await AS.moveFallbackAssetsToS3({ limit: BATCH, skipOrgs: skip });
     moved += out.moved; failed += out.failed;
     if (!out.moved) break;   // nothing more moved this pass (done, or only failures left)
   }

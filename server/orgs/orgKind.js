@@ -23,12 +23,6 @@ const KIND_LABEL = {
 const COUNTED_KINDS = new Set(["customer", "prospect_trial"]);
 const countsAsCustomer = kind => COUNTED_KINDS.has(kind);
 
-// The demo orgs: the two mailPolicy.js and twoFactor.js name, ONBOARD-1's
-// Riverbend Food Pantry (seeded before setup, so it has no donors and the
-// cleanup would otherwise call it junk and delete it), and CLIENT-SAFE-1's
-// Meadowbrook Riding Center (privacy mode on).
-const DEMO_ORG_IDS = ["org_b72demo", "org_creo", "org_riverbend_demo", "org_meadowbrook_demo"];
-
 // Jonathan's addresses. A "+tag" alias of one is the same person. More can be
 // added without a deploy through STEWARD_INTERNAL_EMAILS (comma separated).
 const INTERNAL_EMAILS = ["xjca2006@gmail.com"];
@@ -107,18 +101,14 @@ const demoOrgSql = (alias = "orgs") => `(COALESCE(${alias}.org_kind, '') = 'demo
 // not archived, and of a kind a person looks at (a customer, a prospect trying
 // Steward, a demo prospects see). Jonathan's test orgs and the fixtures a walk
 // or a suite made are skipped: before this, the five-minute smart moves swept
-// two 25,000-person test orgs 288 times a day (prod's /ops, 17 Nov). CREO is
-// kept by id, as ADMIN-CLEAN keeps it, because the fleet's prod check and the
-// demos use it whatever its Kind says. The kind is inferKind's (set wins,
-// otherwise inferred), so a sweep and the console never disagree.
+// two 25,000-person test orgs 288 times a day (prod's /ops, 17 Nov). The kind is
+// inferKind's (set wins, otherwise inferred), so a sweep and the console never
+// disagree. ORG-1: a test org that does need its sweeps has one way in, the super
+// admin's switch below; CREO and staging's walk org used to be kept by id.
 // server/orgs/liveOrgs.js reads the facts and caches the list.
 const LIVE_KINDS = new Set(["customer", "prospect_trial", "demo"]);
-// Staging's walk org is kept the same way: the fleet makes its writes there and
-// checks what the sweeps did with them, so it is kept too (it exists only on staging).
-const KEPT_FIXTURE_IDS = ["org_creo", "org_stagewalk"];
 function isLiveOrg(org, facts = {}, env = process.env) {
   if (!org || org.archived_at) return false;
-  if (KEPT_FIXTURE_IDS.includes(org.id)) return true;
   // BGWORK-1: the super admin's "Run background work for this test org" (orgs.run_background_work).
   if (org.run_background_work === true) return true;
   return LIVE_KINDS.has(inferKind(org, facts, env).kind);
@@ -195,8 +185,8 @@ function targetFor(month, target = DEFAULT_TARGET) {
 }
 
 module.exports = {
-  KINDS, KIND_LABEL, COUNTED_KINDS, countsAsCustomer, DEMO_ORG_IDS, isDemoOrg, demoOrgSql,
+  KINDS, KIND_LABEL, COUNTED_KINDS, countsAsCustomer, isDemoOrg, demoOrgSql,
   inferKind, isInternalEmail, baseEmail, internalEmails, orgMrrCents,
   monthlyCentsFromSubscription, monthlyCentsFromInvoice, perMonth,
-  DEFAULT_TARGET, targetFor, LIVE_KINDS, KEPT_FIXTURE_IDS, isLiveOrg, LIVE_STATUSES, ENDED_STATUSES, JUNK_NAME_RE, FIXTURE_NAME_RE,
+  DEFAULT_TARGET, targetFor, LIVE_KINDS, isLiveOrg, LIVE_STATUSES, ENDED_STATUSES, JUNK_NAME_RE, FIXTURE_NAME_RE,
 };

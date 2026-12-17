@@ -1428,7 +1428,7 @@ None.
 |---|---|---|
 | `GET /donors/:id/memberships` | `server/memberships/routes.js` | `server/memberships/canceledOn.js` CANCELED_ON_SQL()<br>→ `shared/numbers/orgTime.js` |
 | `POST /donors/:id/memberships` | `server/memberships/routes.js` | the handler itself |
-| `GET /embed-demo.html` | `server/memberships/embed.js` | the handler itself |
+| `GET /embed-demo.html` | `server/memberships/embed.js` | `server/orgs/liveOrgs.js` switchedOnSlug() |
 | `GET /give/:orgSlug/membership-confirmation` | `server/memberships/embed.js` | the handler itself |
 | `GET /membership-levels` | `server/memberships/routes.js` | `server/figures/engine.js` LAPSED_MEMBER_SQL()<br>`server/memberships/memberCounts.js` empty(), levelCounts()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/memberRows.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /membership-levels` | `server/memberships/routes.js` | the handler itself |
