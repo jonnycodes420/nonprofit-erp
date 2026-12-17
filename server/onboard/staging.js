@@ -82,9 +82,10 @@ async function heldFacts(query, orgId, importId, MONEY_CENTS, MONEY) {
   const [g] = await query(`SELECT COUNT(*)::int AS gifts, ${MONEY_CENTS("g")} AS cents, COUNT(DISTINCT g.donor_id)::int AS people
       FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE ${GIFT_PEOPLE("d")} AND g.import_id = ?`, P);
   // Each gift's day and cents (MONEY's rule), grouped by year here: the year is the day's first four characters.
-  const dated = await query(`SELECT g.date AS day, ROUND(g.amount * 100)::bigint AS cents
-      FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE ${GIFT_PEOPLE("d")} AND g.import_id = ?
-       AND g.date IS NOT NULL AND ${MONEY("g")}`, P);
+  // FIX-61: `here` is false for a gift whose person has been deleted since. The check page names those; it called them "not explained".
+  const money$ = await query(`SELECT g.date AS day, g.import_row AS line, ROUND(g.amount * 100)::bigint AS cents, ${GIFT_PEOPLE("d")} IS TRUE AS here
+      FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE g.import_id = ? AND ${MONEY("g")}`, P);
+  const dated = money$.filter(r => r.here && r.day);
   const yearMap = new Map();
   for (const r of dated) { const y = Number(String(r.day).slice(0, 4)); if (y) yearMap.set(y, (yearMap.get(y) || 0) + Number(r.cents)); }
   const years = [...yearMap.entries()].sort((a, b) => b[0] - a[0]).map(([year, cents]) => ({ year, cents }));
@@ -93,11 +94,13 @@ async function heldFacts(query, orgId, importId, MONEY_CENTS, MONEY) {
      WHERE ${GIFT_PEOPLE("d")} AND g.import_id = ? GROUP BY 1 ORDER BY 1`, P);
   const [all] = await query(`SELECT COUNT(*)::int AS n FROM donors d WHERE ${HELD_PEOPLE("d")}`, [orgId, importId, back]);
   // IMPORT-11: the batch's gifts dated after today, which In Steward leaves out until their day (TRUTH-6)
-  const { SCHEDULED } = require("../../shared/numbers/scheduled");
-  const sched = await query(`SELECT g.date AS day, g.import_row AS line, ROUND(g.amount * 100)::bigint AS cents
-      FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE ${GIFT_PEOPLE("d")} AND g.import_id = ? AND g.amount > 0 AND ${SCHEDULED("g")}
+  const { SCHEDULED } = require("../../shared/numbers/scheduled"), { sumCents } = require("../../shared/numbers/money");
+  const ahead = await query(`SELECT g.date AS day, g.import_row AS line, ROUND(g.amount * 100)::bigint AS cents, ${GIFT_PEOPLE("d")} IS TRUE AS here
+      FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE g.import_id = ? AND g.amount > 0 AND ${SCHEDULED("g")}
      ORDER BY g.date`, P);
+  const sched = ahead.filter(r => r.here), gone = [...money$, ...ahead].filter(r => !r.here);
   return {
+    removed: { rows: gone.length, cents: sumCents(gone), lines: gone.map(r => r.line).filter(x => x != null).sort((a, b) => a - b).slice(0, 50) },
     scheduled: { rows: sched.length, cents: sched.reduce((n, r) => n + Number(r.cents), 0), lines: sched.map(r => r.line).filter(x => x != null).slice(0, 50) },
     peopleAll: Number(all && all.n) || 0,
     people: Number(g && g.people) || 0, gifts: Number(g && g.gifts) || 0, cents: Number(g && g.cents) || 0,

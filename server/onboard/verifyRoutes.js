@@ -61,7 +61,10 @@ function mount(ctx) {
     // IMPORT-11: gifts dated after today are in the file and not yet In Steward's money: their own line, never "not explained"
     const schedGap = held.scheduled && held.scheduled.rows ? [{ bucket: "scheduled", reason: "scheduled", rows: held.scheduled.rows, cents: held.scheduled.cents, lines: held.scheduled.lines,
       words: "dated after today, so they count on their dates, not yet" }] : [];
-    const money = sheet ? V.moneyFootingFromGaps({ fileCents: fileCentsOne != null ? fileCentsOne : vf.fileCents, gaps: [...(vf.gaps || []), ...schedGap], heldCents: held.cents })
+    // FIX-61: and gifts whose person was deleted since the import: named, with their dollars
+    const removedGap = [own, before].filter(h => h && h.removed && h.removed.rows).map(h => ({ bucket: "removed since", reason: "person_deleted", rows: h.removed.rows, cents: h.removed.cents, lines: h.removed.lines,
+      words: "from people deleted in Steward after the import" }));
+    const money = sheet ? V.moneyFootingFromGaps({ fileCents: fileCentsOne != null ? fileCentsOne : vf.fileCents, gaps: [...(vf.gaps || []), ...schedGap, ...removedGap], heldCents: held.cents })
       : V.moneyFooting({ reconciliation: summary.reconciliation, refusedRows: summary.refusedRows || [], heldCents: held.cents });
     // what each total opens: this import's gifts, or the earlier import's when the file brought nothing new
     if (already && already.gifts) Object.assign(money, { alreadyCents: already.cents, alreadySentence: `${already.gifts.toLocaleString("en-US")} of these gifts were in Steward before this import, so it did not add them again.` });
