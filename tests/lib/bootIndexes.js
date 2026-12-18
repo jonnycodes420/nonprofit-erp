@@ -9,19 +9,20 @@
 // CREATE INDEX CONCURRENTLY gifts_person_money). Product code is not hurt: the build retries, and nothing in the app
 // takes that lock. A suite that does should call this first.
 "use strict";
+const { testNow } = require("../clock");
 const NAMES = [...require("../../server/db/list5Indexes").INDEXES, ...require("../../server/db/scale4Indexes").INDEXES].map(i => i.name);
 
 // `query(sql, params)` returns rows on the suite's database. Resolves when every boot index is valid and no
 // CONCURRENTLY build is running there; throws after `timeoutMs`.
 async function untilBootIndexes(query, { timeoutMs = 120000 } = {}) {
-  const until = Date.now() + timeoutMs;
+  const until = testNow() + timeoutMs;
   for (;;) {
     const [r] = await query(
       `SELECT (SELECT COUNT(*)::int FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid
                 WHERE c.relname = ANY($1) AND c.relnamespace = 'public'::regnamespace AND i.indisvalid) AS valid,
               (SELECT COUNT(*)::int FROM pg_stat_progress_create_index p WHERE p.datname = current_database()) AS building`, [NAMES]);
     if (r.valid === NAMES.length && r.building === 0) return;
-    if (Date.now() > until) throw new Error(`the boot's background indexes were not built in ${timeoutMs} ms: ${JSON.stringify(r)} of ${NAMES.length}`);
+    if (testNow() > until) throw new Error(`the boot's background indexes were not built in ${timeoutMs} ms: ${JSON.stringify(r)} of ${NAMES.length}`);
     await new Promise(res => setTimeout(res, 250));
   }
 }
