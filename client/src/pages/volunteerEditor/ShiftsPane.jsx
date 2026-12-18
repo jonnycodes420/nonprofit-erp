@@ -152,7 +152,7 @@ export default function ShiftsPane({ pageId, shifts = [], opportunities = [], on
           <button type="button" key={s.slotId} data-testid="shift-card" data-slot={s.slotId} onClick={() => { setPick(p => (p === s.slotId ? null : s.slotId)); setAdding(false); }}
             style={{ ...box, textAlign: "left", padding: "10px 12px", cursor: "pointer", borderColor: pick === s.slotId ? T.green : T.bg3, boxShadow: pick === s.slotId ? "0 0 0 1px " + T.green + " inset" : "none" }}>
             <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{s.oppName}</div>
-            <div style={{ fontSize: 12.5, color: T.ink2, marginTop: 2 }}>{s.repeats ? `${s.repeats} · ${s.timeWords}` : s.label}</div>
+            <div style={{ fontSize: 12.5, color: T.ink2, marginTop: 2 }}>{s.label}{s.repeats ? " · repeats weekly" : ""}</div>
             <div style={{ fontSize: 12.5, marginTop: 2, color: s.full ? T.gold700 : T.ink3, fontWeight: s.full ? 700 : 400 }} data-testid="shift-card-spots">{s.full ? "Full" : spotsLine(s)}</div>
           </button>
         ))}

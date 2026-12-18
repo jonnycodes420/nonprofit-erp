@@ -36,7 +36,10 @@ function pagesByCampaign(rows, { isLive, orgSlug, site }) {
     const path = `/give/${encodeURIComponent(orgSlug || "")}/${encodeURIComponent(r.slug || "")}`;
     out[r.campaign_id] = {
       id: r.id, title: r.title, isCampaignPage: r.is_campaign_page === true,
-      status: live ? "live" : "draft", statusWords: live ? "Live page" : "Draft page",
+      // Three states, as the giving-pages list draws them: live (takes a gift now), a draft, or published and
+      // waiting on payments (pageLive.js NOT_LIVE_SENTENCE). A published page is never called a draft.
+      status: live ? "live" : r.status === "active" ? "waiting" : r.status === "draft" ? "draft" : "archived",
+      statusWords: live ? "Live page" : r.status === "active" ? "Published, can't take a gift yet" : r.status === "draft" ? "Draft page" : "Archived page",
       look: r.look || "classic", thumb: thumbOf(r),
       edit: `/portal-editor?page=${encodeURIComponent(r.id)}&back=${encodeURIComponent("/app/fundraising")}`,
       preview: path, link: live && site ? site + path : null,
@@ -81,7 +84,8 @@ function decision(goals, { takesGifts }) {
       say("and its page can't take a gift until payments are connected in Settings.");
       return { parts, step: { kind: "connect", label: "Connect payments" } };
     }
-    say("and its page is still a draft. Open it, send yourself a test, then publish it.");
+    say(waiting.page.status === "archived" ? "and its page is archived. Open it, then publish it again."
+      : "and its page is still a draft. Open it, send yourself a test, then publish it.");
     return { parts, step: { kind: "edit", label: "Edit page", href: waiting.page.edit } };
   }
   const top = byLeft[0];

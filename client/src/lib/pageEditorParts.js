@@ -8,3 +8,5 @@
 export { default as ShiftsPane } from "../pages/volunteerEditor/ShiftsPane";
 export { default as DoorQr } from "../pages/volunteerEditor/DoorQr";
 export { VolunteerTabs, HoursPreview } from "../pages/volunteerEditor/VolunteerEditorParts";
+export { default as VolunteerLook } from "../pages/looks/VolunteerLook";
+export { default as MembershipLook } from "../pages/looks/MembershipLook";

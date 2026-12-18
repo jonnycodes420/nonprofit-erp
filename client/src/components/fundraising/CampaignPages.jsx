@@ -60,7 +60,7 @@ export function CampaignPageTile({ page, isReadOnly }) {
         <div style={{ display: "flex", gap: 12, marginTop: 4, flexWrap: "wrap" }}>
           {!isReadOnly && <a href={page.edit} data-testid="campaign-page-edit" style={{ ...link, textDecoration: "none" }} onClick={stop}>Edit page</a>}
           {live ? <CopyLinkButton href={page.link} testid="campaign-page-copy" />
-            : <span style={{ fontSize: 12, color: T.ink3 }}>No link until it is live</span>}
+            : <span style={{ fontSize: 12, color: T.ink3 }}>{page.status === "waiting" ? "Connect payments first" : "No link until it is live"}</span>}
         </div>
       </div>
     </div>

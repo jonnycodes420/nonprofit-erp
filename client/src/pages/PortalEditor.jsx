@@ -56,7 +56,8 @@ import { pageCheck } from "../components/page-layers/pageCheck";
 import { PaneTabs, paneNote } from "../components/email-builder/controls";
 import { blockedSentence } from "../../../shared/pagePrePublish.js";
 import { pageTestSend, pageThankYou } from "../components/page-layers/pageTest";
-import { ShiftsPane, DoorQr, VolunteerTabs, HoursPreview } from "../lib/pageEditorParts";   // DONOR-2 item 4: Programs' parts, through the wiring file
+import { ShiftsPane, DoorQr, VolunteerTabs, HoursPreview } from "../lib/pageEditorParts";
+import BlockLookCanvas from "../components/page-layers/BlockLookCanvas";   // DONOR-2: a block page in its look   // DONOR-2 item 4: Programs' parts, through the wiring file
 
 // Part 3: Steward's photos, opened from the cover and from a photo block.
 const LazyStockPicker = lazy(() => retryImport(() => import("../components/StockPhotoPicker")));
@@ -319,7 +320,7 @@ export default function PortalEditor() {
     Promise.all([
       apiFetch(`/org/${encodeURIComponent(ps.org_slug)}/memberships/public`).catch(() => ({})),
       apiFetch(`/giving-pages/${givingPageId}/membership-data`).catch(() => ({})),
-    ]).then(([pub, md]) => setMemData({ levels: Array.isArray(pub && pub.levels) ? pub.levels : [], members: (md && md.members) || null }));
+    ]).then(([pub, md]) => setMemData({ levels: Array.isArray(pub && pub.levels) ? pub.levels : [], members: (md && md.members) || null, mostChosenId: (md && md.mostChosenId) || null }));
   }, [isMembership, ps && ps.org_slug, givingPageId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Design mode: appearance/content settings, saved via PUT /portal-settings
@@ -484,7 +485,8 @@ export default function PortalEditor() {
   const [previewOnly, setPreviewOnly] = useState(false);   // Preview: the page alone, no editing marks
   const [testNote, setTestNote] = useState("");
   const scrolledTo = useRef(null);   // the layer the page last scrolled to, so typing never scrolls it
-  const [volTab, setVolTab] = useState("signup");   // DONOR-2 item 4: Sign-up page · Hours page
+  // DONOR-2 item 4: Sign-up page · Hours page. Volunteers' "Hours page" links here with &tab=hours.
+  const [volTab, setVolTab] = useState(() => (new URLSearchParams(window.location.search).get("tab") === "hours" ? "hours" : "signup"));
   const [volThanks, setVolThanks] = useState(null);
   useEffect(() => {
     if (!layersOn || surface !== "volunteer" || !givingPageId) return;
@@ -812,8 +814,12 @@ ${INLINE_CSS}`;
         ...(surface === "give" && !previewOnly ? { onText: onPreviewText, photoTools, decorate: decorateWidget, afterBlocks: layersOn ? null : addBlockRow } : {}) }} />
     </div>
   ) : null;
-  const canvasInner = useRealPage
-    ? (device === "desktop" && !narrow ? <ScaledDesktop>{realPage}</ScaledDesktop> : realPage)
+  // DONOR-2: a volunteer or membership page in a look is drawn as its public page draws it (BlockLookCanvas).
+  const blockLook = isBlockPage && layersOn && !!(ds && ds.design && ds.design.look && ds.design.look !== "classic") ? (
+    <BlockLookCanvas pageId={givingPageId} kind={surface} draftKey={JSON.stringify([ds.design, widgets, dsSave, saveState])} volData={volData} memData={memData}
+      orgSlug={ps.org_slug} pageSlug={meta?.pageSlug} widgets={widgets || []} />) : null;   // a click selects its layer through the canvas's own layerAt
+  const canvasInner = useRealPage || blockLook
+    ? (device === "desktop" && !narrow ? <ScaledDesktop>{realPage || blockLook}</ScaledDesktop> : (realPage || blockLook))
     : (
       <div className={(device === "desktop" ? "pe-desktop " : "") + (isBlockPage ? "pg-themed" + (pageThemeNow.button === "outline" ? " pg-btn-outline" : "") + (pageThemeNow.sections === "dark" ? " pg-dark" : "") : "")}
         data-testid={isBlockPage ? "block-page-preview" : undefined}
@@ -858,7 +864,12 @@ ${INLINE_CSS}`;
         onLibrary={LazyStockPicker ? () => choosePhoto(setCover) : undefined} />
     </RailSection>
   );
-  if ((surface === "give" || isBlockPage) && ds) sections.push(
+  if (isBlockPage && layersOn && ds) sections.push(
+    <RailSection key="look" id="look" testid="rail-look-section" title="Look" focus={at("look")} defaultOpen={false}>
+      <LookRail design={ds.design || {}} keeps={isVolunteer ? "words, shifts and photos" : "words, levels and photos"} who="People" setDesign={patch => setSetting("design", { ...((dsRef.current && dsRef.current.design) || {}), ...patch })} />
+    </RailSection>
+  );
+  if ((surface === "give" || (isBlockPage && !blockLook)) && ds) sections.push(
     <RailSection key="pagetheme" id="pagetheme" testid="rail-page-theme" title="Page theme" focus={at("pagetheme")} defaultOpen={false}>
       <PageThemeRail brand={{ primary: ps.primary_color, button: ps.button_color }} theme={pageThemeNow} onChange={setPageTheme} />
     </RailSection>
@@ -961,7 +972,7 @@ ${INLINE_CSS}`;
           name={meta?.pageTitle || typeLabel} badge={typeLabel + " · " + stateWord}
           device={device} onDevice={setDevice} status={/autosaves/.test(status) ? "Draft saved" : status}
           actions={[
-            surface === "give" && { id: "look", testid: "editor-look", label: "Look: " + lookLabel, onClick: () => { selectLayer(null); setHistoryOpen(false); setPreviewOnly(false); } },
+            (surface === "give" || isBlockPage) && { id: "look", testid: "editor-look", label: "Look: " + lookLabel, onClick: () => { selectLayer(null); setHistoryOpen(false); setPreviewOnly(false); } },
             surface === "give" && { id: "test", testid: "editor-send-test", label: "Send me a test", onClick: async () => {
               setTestNote("Sending…");
               try { const r = await pageTestSend(givingPageId); setTestNote(r.sentence); } catch (e) { setTestNote(errorMessage(e, "The test could not be sent.")); }
