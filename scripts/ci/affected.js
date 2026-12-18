@@ -39,7 +39,7 @@
 const fs = require("fs");
 const path = require("path");
 const { execFileSync, spawn } = require("child_process");
-const { discover, MARK, needsDist } = require("../../tests/lib/suites");
+const { discover, MARK, needsDist, dynamicParts } = require("../../tests/lib/suites");
 const slots = require("./affected-slots");
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -105,6 +105,8 @@ function directDeps(file) {
     const parts = [...m[1].matchAll(/["'`]([^"'`]+)["'`]/g)].map(x => x[1]);
     const r = resolveFrom(file, path.join(...parts)); if (r) out.add(r);
   }
+  // FIX-65: parts loaded by name from a folder (connect2-sources' tests/connect2/*.js) are each a dependency.
+  for (const f of dynamicParts(path.join(ROOT, file))) out.add(path.relative(ROOT, f));
   depCache.set(file, out);
   return out;
 }
@@ -172,11 +174,15 @@ function relevance(files, base, suites) {
     if (fs.existsSync(path.join(TESTS, `${s}.spec.js`))) for (const x of closure(`tests/${s}.spec.js`)) d.add(x);
     return [s, d];
   }));
+  // FIX-65: a part a suite loads by name from a folder (tests/connect2/fix64.js for connect2-sources) is the suite's own code.
+  const partOf = new Map();
+  for (const s of suites) for (const f of dynamicParts(path.join(TESTS, `${s}.test.js`))) partOf.set(path.relative(ROOT, f), s);
   let broad = [];
   for (const f of files) {
     if (IGNORE.test(f)) continue;
     const own = f.match(/^tests\/([^/]+)\.(test|spec)\.js$/);
     if (own && suites.includes(own[1])) { give(own[1], "own", f); continue; }
+    if (partOf.has(f)) { give(partOf.get(f), "own", f); continue; }
     if (BROAD.test(f)) broad.push(f);
     const base_ = path.basename(f), dir = path.dirname(f);
     const prefixes = isRouteFile(f) ? touchedRoutes(f, base) : new Set();
